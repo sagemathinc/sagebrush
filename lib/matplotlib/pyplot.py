@@ -1883,6 +1883,12 @@ class Axes:
             for g in self._group(a):
                 g.__dict__["_aread_" + a] = g.__dict__.get("_areq_" + a, 0)
 
+    def _mark_read_axis(self, a, group=True):
+        """limits set on the a axis: its autoscale requests answered, as matplotlib's Axis._set_lim clears the stale
+        flag (of each Axes sharing it, with emit; of this one only without)"""
+        for g in (self._group(a) if group else [self]):
+            g.__dict__["_aread_" + a] = g.__dict__.get("_areq_" + a, 0)
+
     def _pending(self, a):
         """whether an Axes sharing the a axis has asked for an autoscale not yet read (matplotlib's stale view)"""
         return any(g.__dict__.get("_areq_" + a, 0) > g.__dict__.get("_aread_" + a, 0) for g in self._group(a))
@@ -2005,10 +2011,13 @@ class Axes:
         # (an Axes of the group joined with an autoscale not yet read (its data never read): the view autoscales again
         # over them all, as matplotlib's get_xlim of a stale shared view; the views earlier joins settled go)
         if other._pending(a):
+            # (the group's held views (autoscaling ones: a join's settled view, an image's or one set with auto=True or
+            # None) go, as matplotlib's autoscale_view of the stale group sets them all again; limits set and fixed
+            # stay. Not pending (an image or a limit set since the last data), the view is kept)
             for g in other._group(a):
-                # (only a view still the one a join settled: one set since (an image's, a limit's) stays)
-                settled_view = g._opts.pop("_" + a + "view_settled", None)
-                if settled_view is not None and g._opts.get("_" + a + "view") == settled_view:
+                g._opts.pop("_" + a + "view_settled", None)
+                if g._opts.get(a + "min") is None and g._opts.get(a + "max") is None and \
+                        not g._opts.get("_" + a + "fixed"):
                     g._opts.pop("_" + a + "view", None)
         settled = other._xlim() if a == "x" else other._ylim()
         if other._opts.get(a + "min") is None and other._opts.get(a + "max") is None:
@@ -3715,6 +3724,8 @@ class Axes:
                 self._opts[a + "invert"] = hi_ < lo_
                 self._opts["_" + a + "view"] = (min(lo_, hi_), max(lo_, hi_))
                 self._sync(a)
+                # (as matplotlib's set_extent sets it with set_xlim(auto=None): the axis's requests answered)
+                self._mark_read_axis(a)
         self._opts["_image"] = True
         if aspect is None:
             pass
@@ -3965,6 +3976,7 @@ class Axes:
     def _set_lim(self, a, lo, hi, auto=False, emit=True):
         # (emit False: the Axes sharing the axis not told, as matplotlib's)
         sync = self._sync if emit else (lambda a: None)
+        self._mark_read_axis(a, group=emit)
         # (a nonpositive limit of a log axis: matplotlib's warning for each, and that limit ignored, the view's kept;
         # then the identical-limits warning, if the limits are now equal)
         if self._opts.get(a + "scale") == "log" and self._opts.get("log_autoscale") != "domain" \

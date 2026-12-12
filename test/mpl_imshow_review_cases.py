@@ -243,3 +243,39 @@ def r5_image_then_empty(axis, ext):
 for axis in ("x", "y"):
     for ext in (None, (0, 2, 0, 2)):
         case("r5 image then an empty sharer, %s %s" % (axis, ext), r5_image_then_empty(axis, ext))
+# ---- round 6: a limit set (an image's set_xlim(auto=None), set_xlim(auto=True/None)) answers the axis's requests, so
+# an empty Axes joining keeps that view; a joiner with data never read is a pending autoscale over them all
+def r6_join_after_set(axis, how, joiner):
+    def f():
+        fig = plt.figure(); a = fig.add_subplot(3, 1, 1); a.plot([0, 1, 2, 3], [0, 1, 2, 3])
+        kw = {"share" + axis: a}
+        b = fig.add_subplot(3, 1, 2, **kw)
+        if how == "image":
+            b.imshow([[0, 1], [1, 0]])
+        elif how == "image extent":
+            b.imshow([[0, 1], [1, 0]], extent=(0, 2, 0, 2))
+        else:
+            (b.set_xlim if axis == "x" else b.set_ylim)(0, 2, auto=True)
+        if joiner == "empty":
+            c = fig.add_subplot(3, 1, 3, **kw)
+        else:
+            c = fig.add_subplot(3, 1, 3); c.plot([5, 6], [5, 6]); (c.sharex if axis == "x" else c.sharey)(a)
+        g = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+        return r(g(a)), r(g(c))
+    return f
+for axis in ("x", "y"):
+    for how in ("image", "image extent", "set_lim auto"):
+        for joiner in ("empty", "populated"):
+            case("r6 %s then a %s joiner, %s" % (how, joiner, axis), r6_join_after_set(axis, how, joiner))
+def r7_image_then_populated(axis):
+    # (the image's own Axes joined by a sharer with data: the view autoscaled over both, the issue's case)
+    def f():
+        fig, (a, b) = plt.subplots(2, 1)
+        a.imshow(np.arange(12).reshape(3, 4))
+        b.plot([0, 10], [0, 1]) if axis == "x" else b.plot([0, 1], [0, 10])
+        (b.sharex if axis == "x" else b.sharey)(a)
+        g = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+        return r(g(a)), r(g(b))
+    return f
+for axis in ("x", "y"):
+    case("r7 image then a populated sharer, %s" % axis, r7_image_then_populated(axis))
