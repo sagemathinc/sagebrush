@@ -117,13 +117,16 @@ export function shellWorkerPolicy(): string {
 // (webR) in a frame sandboxed with allow-scripts only (an opaque origin, by this policy's sandbox too). Its scripts only from the two pinned version
 // directories (and blob: URLs of bytes it has checked against pinned hashes), its own inline script by hash; it
 // connects only to those directories, and nothing else of the site is reachable from it.
-export const FALLBACK_SOURCES = Object.freeze(["https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/"]);
+// GNU Octave (spike, Dec 12 2026): xeus-octave as its project's JupyterLite site deploys it, every file pinned by hash in
+// the page (the site isn't versioned: a path is the narrowest this source can be). Its side modules are loaded from
+// blob: URLs the page makes of those checked bytes, so connect-src has blob: too.
+export const FALLBACK_SOURCES = Object.freeze(["https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/", "https://jupyter-xeus.github.io/xeus-octave/xeus/xeus-octave-wasm-host/"]);
 export function fallbackPolicy(scriptHashes: string[] = []): string {
   return [
     "default-src 'none'",
     ["script-src 'unsafe-eval' 'wasm-unsafe-eval' blob:", ...FALLBACK_SOURCES, ...scriptHashes].join(" "),
     ["worker-src blob:", ...FALLBACK_SOURCES].join(" "),
-    ["connect-src", ...FALLBACK_SOURCES].join(" "),
+    ["connect-src blob:", ...FALLBACK_SOURCES].join(" "),
     "img-src blob: data:",
     "base-uri 'none'",
     "form-action 'none'",

@@ -97,14 +97,14 @@ function wrongOf(dir, headers = headersFor) {
 }
 // script-src (security audit G-2), per policy: exactly the tokens it has today (web/csp-policy.mts, the
 // files-runner srcdoc's meta, the preview Worker's scripts), less the analytics beacon's host; 'sha256-' hashes
-// where a policy takes its pages' scripts by hash.  No host, scheme, * or other keyword anywhere, but the fallback frame's two pinned CDN directories.
+// where a policy takes its pages' scripts by hash.  No host, scheme, * or other keyword anywhere, but the fallback frame's three pinned runtime directories.
 const SCRIPT_SRC = {
   page: ["'self'", "'wasm-unsafe-eval'"], // pagePolicy (and the atlas's, web/atlas/server.ts)
   shell: ["'self'", "blob:"], // shellWorkerPolicy
   runner: ["'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // runnerPolicy (/runner/*, /engine/*)
   frame: ["'self'", "'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // framePolicy (/frame/*)
-  // fallbackPolicy (/fallback/*): the two pinned runtime directories, the only hosts anywhere here
-  fallback: ["'unsafe-eval'", "'wasm-unsafe-eval'", "blob:", "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/"],
+  // fallbackPolicy (/fallback/*): the three pinned runtime directories, the only hosts anywhere here
+  fallback: ["'unsafe-eval'", "'wasm-unsafe-eval'", "blob:", "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/", "https://jupyter-xeus.github.io/xeus-octave/xeus/xeus-octave-wasm-host/"],
   srcdoc: ["'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // web/notebook/files-runner.js's meta
   preview: ["'self'", "blob:", "'unsafe-eval'", "'wasm-unsafe-eval'"], // web/preview/worker.mjs SCRIPT_POLICY
 };
@@ -163,9 +163,9 @@ function checkSite(dir, label) {
 // Its sandbox directive keeps the page at an opaque origin even opened by itself or framed without the attribute.
 const FALLBACK_POLICY = [
   "default-src 'none'",
-  "script-src 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
-  "worker-src blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
-  "connect-src https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
+  "script-src 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/ https://jupyter-xeus.github.io/xeus-octave/xeus/xeus-octave-wasm-host/",
+  "worker-src blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/ https://jupyter-xeus.github.io/xeus-octave/xeus/xeus-octave-wasm-host/",
+  "connect-src blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/ https://jupyter-xeus.github.io/xeus-octave/xeus/xeus-octave-wasm-host/",
   "img-src blob: data:",
   "base-uri 'none'",
   "form-action 'none'",

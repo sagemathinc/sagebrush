@@ -18,6 +18,7 @@ const KERNELSPEC = {
   // (the fallback runtimes, fallback-kernel.js: standard Python and R, as other tools know them)
   cpython: { name: "python3", display_name: "Python 3", language: "python" },
   gnur: { name: "ir", display_name: "R", language: "R" },
+  octave: { name: "octave", display_name: "Octave", language: "octave" },
 };
 /** The .ipynb text of a document.  What Sagebrush does not use (notebook and
  * cell metadata: widgets, tags, ...; raw cells) is written back as it was
@@ -108,7 +109,7 @@ export function fromFile(name, text, mode = "python") {
  * mode: .sage Sage, .m MATLAB or Magma, .R R, .py Python). */
 export function scriptFile(mode) {
   if (mode === "sage") return { ext: ".sage", type: "text/x-python" };
-  if (mode === "magma" || mode === "matlab") return { ext: ".m", type: "text/plain" };
+  if (mode === "magma" || mode === "matlab" || mode === "octave") return { ext: ".m", type: "text/plain" };
   if (mode === "r" || mode === "gnur") return { ext: ".R", type: "text/plain" };
   return { ext: ".py", type: "text/x-python" };
 }

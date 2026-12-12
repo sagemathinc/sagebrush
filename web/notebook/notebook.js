@@ -300,14 +300,15 @@ export function createNotebook(root, opts = {}) {
   const emit = (event, ...args) => { for (const f of listeners[event] ?? []) f(...args); };
   const isSage = () => mode === "sage";
   const isMagma = () => mode === "magma";
-  const isMatlab = () => mode === "matlab";
+  // (GNU Octave, a fallback runtime, is MATLAB to the editor: highlighting, comments, indentation)
+  const isMatlab = () => mode === "matlab" || mode === "octave";
   // (a fallback runtime's mode (fallback-kernel.js: "cpython", "gnur") is its base language's for everything but where
   //  it runs: highlighting, indentation, the reactive analysis)
-  const lang = () => (mode === "cpython" ? "python" : mode === "gnur" ? "r" : mode);
+  const lang = () => (mode === "cpython" ? "python" : mode === "gnur" ? "r" : mode === "octave" ? "matlab" : mode);
   const isR = () => lang() === "r";
   // (a fallback runtime (web/notebook/fallback-kernel.js): the browser's own CPython or GNU R, chosen as the notebook's
   //  language; it runs in this page whatever interpreter is selected, a remote one included)
-  const isFallback = () => mode === "cpython" || mode === "gnur";
+  const isFallback = () => mode === "cpython" || mode === "gnur" || mode === "octave";
   const remoteRuns = () => !!kernel?.remote && !isFallback();
 
   root.classList.add("sbnb");
@@ -3242,7 +3243,7 @@ export function createNotebook(root, opts = {}) {
   }
   function setMode(m, notify = true) {
     const before = mode, wasReactive = reactive();
-    mode = ["python", "sage", "magma", "matlab", "r", "cpython", "gnur"].includes(m) ? m : "python";
+    mode = ["python", "sage", "magma", "matlab", "r", "cpython", "gnur", "octave"].includes(m) ? m : "python";
     gateCfg = null;
     for (const c of cells()) paint(c);
     // (a rendered Markdown cell's unlabelled fences are highlighted in the notebook's language: only they are highlighted

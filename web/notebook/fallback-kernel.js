@@ -1,11 +1,11 @@
 // The fallback runtimes' kernel (prototype, Dec 11 2026, behind ?fallback-runtimes): standard CPython (Pyodide) and
-// GNU R (webR), each a notebook language the person chooses explicitly, "Python (CPython)" and "R (GNU R)". Nothing
-// ever switches to one by itself.
+// GNU R (webR), each a notebook language the person chooses explicitly, "Python (CPython)" and "R (GNU R)", and (spike,
+// Dec 12 2026) GNU Octave (xeus-octave), "MATLAB (GNU Octave)". Nothing ever switches to one by itself.
 //
 // Each runtime runs in its own sandboxed frame (web/fallback/index.html: an opaque origin, its own CSP, the runtime's
 // pinned files checked by hash), started on the first cell that needs it. The notebook keeps its reactive scheduling:
 // its own static analysis (the base language's, python or r) decides what runs, and this kernel only executes what it
-// is given. What a runtime can't do here (input(), interact, completion, keeping variables across Stop) isn't faked:
+// is given. What a runtime can't do here (input() but in Octave, interact, completion, keeping variables across Stop) isn't faked:
 // Stop restarts the runtime, so every output is stale and reruns.
 //
 // routeFallback(kernel, makeFallback) gives the notebook one kernel: cells of a fallback mode go to its own fallback
@@ -15,6 +15,8 @@
 export const FALLBACK_MODES = Object.freeze({
   cpython: Object.freeze({ runtime: "pyodide", base: "python", label: "Python (CPython)" }),
   gnur: Object.freeze({ runtime: "webr", base: "r", label: "R (GNU R)" }),
+  // (spike, Dec 12 2026: GNU Octave by xeus-octave; Sagebrush's own MATLAB mode stays the primary one)
+  octave: Object.freeze({ runtime: "octave", base: "matlab", label: "MATLAB (GNU Octave)" }),
 });
 export const isFallbackMode = (m) => Object.prototype.hasOwnProperty.call(FALLBACK_MODES, m);
 
@@ -95,6 +97,13 @@ export class FallbackKernel {
     if (!sink) return;
     // (how the run ended, as Sagebrush's own kernel says it: an error fails the cell and cancels what depends on it)
     if (d.t === "done") { f.runs.delete(d.id); f.sizes?.delete(d.id); sink.done(Number(d.ms) || 0, { error: d.error === true && d.interrupted !== true, shown: d.shown === true, ...(d.interrupted === true ? { interrupted: true } : {}) }); return; }
+    // (input(): the cell's own field, as Sagebrush's kernel asks; a sink that can't ask is answered with nothing)
+    if (d.t === "input") {
+      const answer = (value) => { try { f.port.postMessage({ op: "answer", value: typeof value === "string" ? value : null }); } catch { /* (closed) */ } };
+      if (typeof sink.input === "function") sink.input(String(d.prompt ?? ""), answer);
+      else answer(null);
+      return;
+    }
     // (at most OUTPUT_CAP of a run's output shown; past it, one note and nothing more of that run)
     const size = d.t === "out" ? String(d.text ?? "").length : d.t === "display" && d.bundle && typeof d.bundle === "object" ? JSON.stringify(d.bundle).length : 0;
     f.sizes ??= new Map();
@@ -173,7 +182,7 @@ export class FallbackKernel {
   }
 }
 const OUTPUT_CAP = 16 * 2 ** 20;
-const FALLBACK_LABEL = { pyodide: FALLBACK_MODES.cpython.label, webr: FALLBACK_MODES.gnur.label };
+const FALLBACK_LABEL = { pyodide: FALLBACK_MODES.cpython.label, webr: FALLBACK_MODES.gnur.label, octave: FALLBACK_MODES.octave.label };
 
 /** One kernel for the notebook: a fallback mode's cells (and questions, and warming up) go to its own fallback kernel,
  *  made by `makeFallback` the first time one is needed; everything else to `inner`, as it is. Stop and Restart reach

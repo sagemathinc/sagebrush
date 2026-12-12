@@ -3,14 +3,14 @@
 <title>Sagebrush fallback runtimes</title>
 <!--
 The fallback runtimes (prototype, Dec 11 2026, behind ?fallback-runtimes): standard CPython (Pyodide) and GNU R
-(webR), chosen explicitly in the notebook's language menu as "Python (CPython)" and "R (GNU R)"; never a fallback
-taken by itself. A temporary crutch until Sagebrush's own engine covers a course.
+(webR), chosen explicitly in the notebook's language menu as "Python (CPython)" and "R (GNU R)", and (spike, Dec 12
+2026) GNU Octave (xeus-octave) as "MATLAB (GNU Octave)"; never a fallback taken by itself. A temporary crutch until Sagebrush's own engine covers a course.
 
 A page loads this in <iframe sandbox="allow-scripts"> (no allow-same-origin): an opaque origin, so the runtimes'
 code, downloaded from a CDN, reaches no cookie, no IndexedDB, no localStorage and nothing of the page. By this page's
-Content-Security-Policy (web/csp-policy.mts fallbackPolicy) its scripts come only from the two pinned version
+Content-Security-Policy (web/csp-policy.mts fallbackPolicy) its scripts come only from the three pinned version
 directories below (and from blob: URLs this page makes of bytes it has checked), and it connects only to those two
-hosts.
+hosts (and blob: URLs of bytes it has checked: Octave's side modules).
 
 Each runtime is fetched only when chosen, at an exact version. What is pinned: the entry module (pyodide.mjs,
 webr.mjs), checked against the SHA-384 here and imported from those checked bytes. Everything else trusts the CDN:
@@ -21,11 +21,16 @@ code. Pinning everything means self-hosting: these files under /vendor/<runtime>
 checked at build time (the CSP's two CDN entries then become 'self' paths).
 
 Licenses: Pyodide is MPL-2.0 and webR ships GNU R (GPL), both as separate, unmodified downloads (William, Dec 11 2026).
+GNU Octave is GPL-3.0-or-later and xeus-octave GPL-3.0-only (xeus and xeus-lite BSD-3-Clause; the Octave packages in
+its environment, fuzzy-logic-toolkit and splines, GPL-3.0-or-later): a separate, unmodified download, run as it is.
+Octave's every file is pinned (its loader is this page's own, xeusWorker), unlike the other two.
 
-Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr"} with one MessagePort. Then, on the port:
+Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr" | "octave"} with one MessagePort. Then, on the port:
 in: {op: "run", id, code, key, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
+    | {op: "answer", value} (input()'s answer: a string, or null for none; Octave only)
     (Stop: the run going and every run up to `through` stopped) | {op: "close"} (the runtime ended, before the frame goes)
 out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
+     | {t: "input", id, prompt, password} (the run asks for a line: answered by {op: "answer"}; Octave only)
      | {t: "done", id, ms, error, shown, interrupted} | {t: "failed", text}
      | {t: "uninterruptible"} (Stop reached a run this runtime can't interrupt: restart it now) (the runtime didn't load)
 -->
@@ -43,6 +48,26 @@ out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "
       check: [
         ["webr-worker.js", "sha384-6+FaYUIU/WSAS6gnPjsypYYb8/Jj8Rc6LEBdbd43lssYE9VJ79HI8Sc2zCUWUzZx"],
         ["R.js", "sha384-K//2Z5afQocDs3XA5jJ+SAXtw73o5b+AtBK4mFcmjY8Ws4flzb2LEAPcN7wYJrML"],
+      ],
+    },
+    // (xeus-octave as the xeus-octave project's own JupyterLite site deploys it (built Mar 11 2026: xeus-octave with
+    //  Octave 10.3.0, xeus 6.0.2, xeus-lite 5.0.0, emscripten 4.0.9). That site isn't versioned, so every file is pinned
+    //  by its hash: a redeploy there fails here, said, until the pins move or the files are self-hosted. [file, SRI,
+    //  bytes])
+    octave: {
+      base: "https://jupyter-xeus.github.io/xeus-octave/xeus/xeus-octave-wasm-host/",
+      kernel: "bin/xoctave.js",
+      wasm: "bin/xoctave.wasm",
+      mounts: ["kernel_packages/mount_0.tar.gz", "kernel_packages/mount_1.tar.gz"],
+      files: [
+        ["bin/xoctave.js", "sha384-CmIUJ8liFqVbxP8BWvWrks5GyBnTedjgVfS4P/QdlZdLME6NZC+y0NLCPhmuLNql", 12072950],
+        ["bin/xoctave.wasm", "sha384-ihAEMBZPRN7RLX4oDy3VqJ7UM/1/gAKCgW8LGhODMOoAAoc5GiFtOaQJhdnhKBnr", 3048150],
+        ["libxeus.so", "sha384-9NTdXjRXSWexpRlArH86LSxbKw+6SqNRrdMwnVqJqzMgG59f8P2CnKduOfXPnPc0", 288907],
+        ["xoctave/liboctinterp.so", "sha384-yMVZl3Jn8lfWwXi6tOXE7X79GmaDiArbnbZAD2EeWgWV6nyFoVMKDxaF2xVTiM2e", 21532496],
+        ["xoctave/liboctave.so", "sha384-ZD74kFivtvdLxqJkaogX1ctAkt+pLXLdIL85Ajq9SN/OAmzccY3TffZEAmPlctRn", 18640794],
+        ["xoctave/libz.so", "sha384-VDViypZ+jezbd0TiH5drpSGGaPjtLvFpz0GnRvxU1mLes9awFCEr4By4s1xPhYWY", 80602],
+        ["kernel_packages/mount_0.tar.gz", "sha384-QgiZ8QaCUlPDzfK86l5ewVc129y00uL2PMPKHuiniq8TZRWQxq6D4YAY/88HxMcv", 8205068],
+        ["kernel_packages/mount_1.tar.gz", "sha384-gfamhFn43pyy06kRjEjlUv/sUNpuJkFqfg+wIOkP2p8iT2GL2y5WfExOIkYsiykQ", 3391],
       ],
     },
   };
@@ -648,6 +673,195 @@ def forget(names):
     };
   }
 
+  // GNU Octave: xeus-octave (a Jupyter kernel built with emscripten-forge, the one JupyterLite runs), in a worker of
+  // this frame. Every file it loads is fetched here and checked against its pin, then handed to the worker as bytes:
+  // the kernel's JS module (imported from a blob: of the checked bytes), its wasm (wasmBinary), its four side modules
+  // (blob: URLs given to its loader by locateFile) and the packed environment (Octave's own .m files and xeus-octave's,
+  // two tar.gz unpacked into its file system here). The kernel speaks the Jupyter protocol (xeus-lite): the worker
+  // sends it an execute_request and turns what it publishes (stream, display_data, execute_result, error) and its
+  // execute_reply into this page's messages (jupyterKernel: one adapter, for any xeus kernel). A run is synchronous in
+  // the worker and Octave's memory isn't shared, so Stop can't interrupt it: Stop restarts Octave, as R.
+  function xeusWorker(PIN) {
+    // (the worker's own postMessage: the global one is the kernel's, below)
+    const post = postMessage.bind(self);
+    const say = (text) => post({ t: "loading", text: String(text) });
+    let begin, through = null, sink = null, asked = null;
+    let chain = new Promise((r) => (begin = r));
+    // (a .tar.gz unpacked into the kernel's file system: ustar, GNU long names and pax paths)
+    async function untar(FS, buf) {
+      const u = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+      const dec = new TextDecoder();
+      const str = (a, b) => { let e = a; while (e < b && u[e]) e++; return dec.decode(u.subarray(a, e)); };
+      let off = 0, longName = null, n = 0;
+      const mk = (d) => { if (d && !FS.analyzePath(d).exists) FS.mkdirTree(d); };
+      while (off + 512 <= u.length && u[off]) {
+        let name = str(off, off + 100);
+        const size = parseInt(str(off + 124, off + 136).trim() || "0", 8);
+        const type = String.fromCharCode(u[off + 156] || 48);
+        const link = str(off + 157, off + 257);
+        const prefix = str(off + 345, off + 500);
+        if (str(off + 257, off + 262) === "ustar" && prefix) name = prefix + "/" + name;
+        const data = u.subarray(off + 512, off + 512 + size);
+        off += 512 + Math.ceil(size / 512) * 512;
+        if (type === "L") { longName = dec.decode(data).replace(/\0.*$/s, ""); continue; }
+        if (type === "x") { const m = /\d+ path=([^\n]*)\n/.exec(dec.decode(data)); if (m) longName = m[1]; continue; }
+        if (type === "g") continue;
+        if (longName) { name = longName; longName = null; }
+        const path = "/" + name.replace(/^\.?\/+/, "").replace(/\/+$/, "");
+        if (type === "5") { mk(path); continue; }
+        mk(path.slice(0, path.lastIndexOf("/")));
+        if (type === "2") { try { FS.symlink(link, path); } catch { /* (there) */ } continue; }
+        if (type === "0" || type === "7") { FS.writeFile(path, data); n++; }
+      }
+      return n;
+    }
+    // (a display's data as it is: text/plain, text/html, image/png, application/vnd.plotly.v1+json, ...)
+    const bundleOf = (c) => ({ ...(c?.data ?? {}) });
+    const plain = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, "");
+    // (what the kernel publishes: on its iopub channel, for the request going, and its reply on shell)
+    function heard(m) {
+      const type = m?.header?.msg_type;
+      // (web/fallback/test-fallback-octave.mjs SB_DEBUG=1: every message, said)
+      if (self.SB_DEBUG) post({ t: "loading", text: "raw " + JSON.stringify(m).slice(0, 1500) });
+      if (!sink || m?.parent_header?.msg_id !== sink.msgId) return;
+      const c = m.content ?? {};
+      if (type === "stream") post({ t: "out", id: sink.id, text: String(c.text ?? ""), err: c.name === "stderr" });
+      // (a display with an id (a figure: shown empty, then updated as it is drawn) is kept until the run ends, as it
+      //  is drawn last; an update of an earlier run's display is dropped: that run's outputs are its own)
+      else if (type === "display_data" && c.transient?.display_id) sink.held.set(c.transient.display_id, bundleOf(c));
+      else if (type === "update_display_data") { if (sink.held.has(c.transient?.display_id)) sink.held.set(c.transient.display_id, bundleOf(c)); }
+      else if (type === "display_data" || type === "execute_result") { post({ t: "display", id: sink.id, bundle: bundleOf(c) }); if (type === "execute_result") sink.shown = true; }
+      else if (type === "error") { sink.error = true; const tb = (c.traceback ?? []).map(plain).join("\n"); post({ t: "out", id: sink.id, text: (tb || `${c.ename}: ${c.evalue}`) + "\n", err: true }); }
+      else if (type === "execute_reply") { sink.replied = true; if (c.status === "error") sink.error = true; }
+      else if (type === "clear_output") { /* (not kept: the notebook's own outputs are a run's) */ }
+    }
+    let n = 0;
+    const session = "sagebrush-" + Math.random().toString(36).slice(2);
+    const message = (type, content) => ({ header: { msg_id: `${session}-${++n}`, msg_type: type, session, username: "sagebrush", date: new Date().toISOString(), version: "5.3" }, parent_header: {}, metadata: {}, content, buffers: [], channel: "shell" });
+    async function start(t0, files) {
+      say("starting GNU Octave");
+      const urls = {};
+      for (const [name, bytes] of Object.entries(files)) if (name.endsWith(".so")) urls[name.slice(name.lastIndexOf("/") + 1)] = URL.createObjectURL(new Blob([bytes], { type: "application/wasm" }));
+      // (what the kernel publishes comes to postMessage: heard here, never passed on as it is)
+      self.postMessage = (m) => { if (m && typeof m === "object" && m.header) heard(m); else if (m?._stream) post({ t: "loading", text: String(m._stream.text ?? "") }); };
+      importScripts(URL.createObjectURL(new Blob([files[PIN.kernel]], { type: "text/javascript" })));
+      const t1 = performance.now();
+      const Module = await self.createXeusModule({
+        wasmBinary: files[PIN.wasm],
+        locateFile: (f) => urls[f] ?? f,
+        print: (s) => post({ t: "loading", text: `octave: ${s}` }),
+        printErr: (s) => post({ t: "loading", text: `octave (stderr): ${s}` }),
+      });
+      await new Promise((r) => { Module.monitorRunDependencies = (left) => { if (left === 0) r(); }; Module.addRunDependency("sagebrush"); Module.removeRunDependency("sagebrush"); });
+      const t2 = performance.now();
+      let count = 0;
+      for (const f of PIN.mounts) count += await untar(Module.FS, files[f]);
+      const t3 = performance.now();
+      self.Module = Module;
+      // (input(): the kernel asks synchronously (xeus-lite's get_stdin), so the worker waits on shared memory for the
+      //  answer the page's field gives (the frame writes it there); without shared memory, or with no answer (Stop,
+      //  a page that can't ask), the request fails)
+      self.get_stdin = (req) => {
+        const reply = (value, status) => ({ ...message("input_reply", { value, status }), parent_header: req?.header ?? {}, channel: "stdin" });
+        if (!asked || !sink) return reply("", "error");
+        Atomics.store(asked.flag, 0, 0);
+        post({ t: "input", id: sink.id, prompt: String(req?.content?.prompt ?? ""), password: !!req?.content?.password });
+        Atomics.wait(asked.flag, 0, 0);
+        const len = Atomics.load(asked.flag, 1);
+        if (len < 0) return reply("", "error");
+        return reply(new TextDecoder().decode(asked.bytes.slice(0, len)), "ok");
+      };
+      const xkernel = new Module.xkernel(["xoctave", "-f", "{connection_file}"]);
+      const xserver = xkernel.get_server();
+      if (!xserver) throw new Error("the Octave kernel didn't start");
+      xkernel.start();
+      say(`Octave: module ${Math.round(t2 - t1)} ms, ${count} files unpacked in ${Math.round(t3 - t2)} ms, kernel ${Math.round(performance.now() - t3)} ms`);
+      post({ t: "ready", ms: Math.round(performance.now() - t0) });
+      return { Module, xkernel, xserver };
+    }
+    function run(rt, o) {
+      const msg = message("execute_request", { code: o.code, silent: false, store_history: true, user_expressions: {}, allow_stdin: false, stop_on_error: true });
+      sink = { id: o.id, msgId: msg.header.msg_id, error: false, shown: false, replied: false, held: new Map() };
+      try {
+        rt.xserver.notify_listener(msg);
+      } catch (e) {
+        sink.error = true;
+        const text = typeof e === "number" && rt.Module.get_exception_message ? rt.Module.get_exception_message(e) : e?.message ?? e;
+        post({ t: "out", id: o.id, text: `${text}\n`, err: true });
+      }
+      const end = sink;
+      sink = null;
+      for (const bundle of end.held.values()) if (Object.keys(bundle).length) post({ t: "display", id: o.id, bundle });
+      if (!end.replied && !end.error) post({ t: "out", id: o.id, text: "(Octave didn't reply)\n", err: true });
+      return end;
+    }
+    onmessage = (e) => {
+      const msg = e.data;
+      if (msg.op === "init") {
+        through = msg.through ?? null;
+        asked = msg.asked ?? null;
+        const started = start(msg.t0, msg.files);
+        started.catch((err) => post({ t: "failed", text: String(err?.message ?? err) }));
+        begin(started);
+        return;
+      }
+      chain = chain.then(async (rt) => {
+        if (msg.op === "forget") {
+          // (Octave's clear, of the names a rerun no longer defines)
+          const names = msg.names.filter((x) => /^[A-Za-z]\w*$/.test(x));
+          if (names.length) run(rt, { id: msg.id, code: `clear ${names.join(" ")}` });
+          post({ t: "done", id: msg.id, ms: 0 });
+          return rt;
+        }
+        if (through && msg.id <= Atomics.load(through, 0)) { post({ t: "done", id: msg.id, ms: 0, interrupted: true }); return rt; }
+        const s = performance.now();
+        const end = run(rt, msg);
+        post({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: !!end.error, shown: !!end.shown });
+        return rt;
+      });
+      chain.catch(() => {});
+    };
+  }
+
+  function xeus(port, say, t0) {
+    const pin = PIN.octave;
+    const shared = self.crossOriginIsolated && typeof SharedArrayBuffer === "function";
+    const through = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
+    // (input()'s answer: [state (1: answered), length (-1: none)] and its UTF-8 bytes, at most 64 kB)
+    const asked = shared ? { flag: new Int32Array(new SharedArrayBuffer(8)), bytes: new Uint8Array(new SharedArrayBuffer(65536)) } : null;
+    const src = `(${xeusWorker.toString()})(${JSON.stringify({ kernel: pin.kernel, wasm: pin.wasm, mounts: pin.mounts })});`;
+    const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    w.onmessage = (e) => port.postMessage(e.data);
+    w.onerror = (e) => { e.preventDefault?.(); port.postMessage({ t: "failed", text: `the Octave worker failed: ${e.message ?? "unknown error"}` }); };
+    say(`downloading ${pin.base}`);
+    let got = 0;
+    const total = pin.files.reduce((s, f) => s + f[2], 0);
+    Promise.all(pin.files.map(([f, h]) => checked(pin.base + f, h).then((b) => { got += b.byteLength; say(`downloaded ${f} (${Math.round(got / 2 ** 20)} of ${Math.round(total / 2 ** 20)} MB)`); return [f, b]; })))
+      .then((all) => {
+        const files = Object.fromEntries(all);
+        w.postMessage({ op: "init", t0, through, asked, files }, all.map(([, b]) => b));
+      }, (err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
+    return {
+      send: (msg) => w.postMessage(msg),
+      answer(value) {
+        if (!asked) return;
+        const b = typeof value === "string" ? new TextEncoder().encode(value).slice(0, asked.bytes.length) : null;
+        if (b) asked.bytes.set(b);
+        Atomics.store(asked.flag, 1, b ? b.length : -1);
+        Atomics.store(asked.flag, 0, 1);
+        Atomics.notify(asked.flag, 0);
+      },
+      interrupt(upTo) {
+        // (a question waiting is answered with nothing first)
+        this.answer(null);
+        if (through) Atomics.store(through, 0, Math.max(Atomics.load(through, 0), upTo));
+        // (a run going can't be interrupted: Octave restarted at once)
+        port.postMessage({ t: "uninterruptible" });
+      },
+      close: () => w.terminate(),
+    };
+  }
+
   let started = false;
   // (only ever as a frame of the site's own page (its origin is this URL's): opened by itself, nothing starts)
   if (parent !== self) addEventListener("message", (e) => {
@@ -657,7 +871,7 @@ def forget(names):
     const say = (text) => port.postMessage({ t: "loading", text: String(text) });
     const t0 = performance.now();
     let rt;
-    try { rt = (e.data.runtime === "pyodide" ? pyodide : webr)(port, say, t0); } catch (err) { port.postMessage({ t: "failed", text: String(err?.message ?? err) }); return; }
+    try { rt = ({ pyodide, webr, octave: xeus })[e.data.runtime](port, say, t0); } catch (err) { port.postMessage({ t: "failed", text: String(err?.message ?? err) }); return; }
     // (runs in order, one at a time, in the runtime; Stop and closing heard at once, whatever runs)
     port.onmessage = (m) => {
       const msg = m.data;
@@ -674,6 +888,7 @@ def forget(names):
         });
       } else if (msg.op === "forget" && Array.isArray(msg.names)) rt.send({ op: "forget", id: msg.id, names: msg.names.filter((n) => typeof n === "string") });
       else if (msg.op === "interrupt" && Number.isSafeInteger(msg.through)) rt.interrupt(msg.through);
+      else if (msg.op === "answer") rt.answer?.(typeof msg.value === "string" ? msg.value : null);
       else if (msg.op === "close") rt.close();
     };
   });
