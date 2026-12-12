@@ -98,3 +98,6 @@ show("float32 interpolate wide x", lambda ax: ax.fill_between([0, 1e8], f32(0.1,
 show("float32 interpolate overflow", lambda ax: ax.fill_between([0, 10], f32(3e38, -3e38), f32(-3e38, 3e38), where=[1, 0], interpolate=True))
 show("float32 mid step overflow", lambda ax: ax.fill_between(f32(3e38, 3.2e38), [1, 2], step="mid"))
 show("float32 mid step", lambda ax: ax.fill_between(f32(0.1, 0.7, 1.3), [1, 2, 3], step="mid"))
+# (complex x with step='mid': the midpoints' real parts, as matplotlib draws them)
+show("complex x mid step", lambda ax: ax.fill_between([0, 1 + 1j, 2], [1, 2, 3], step="mid"))
+show("complex array mid step", lambda ax: ax.fill_between(np.array([0, 2], complex), [1, 2], step="mid"))

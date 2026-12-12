@@ -1500,7 +1500,7 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
         elif step == "mid":
             # (the midpoints in x's own type, as NumPy adds them: an unsigned one wraps around, booleans or'ed)
             items = tn_r.tolist()
-            mids = [float(_fill_between_add(items[k], items[k + 1], tn_r.dtype)) / 2 for k in range(m - 1)]
+            mids = [float(_fill_between_add(items[k], items[k + 1], tn_r.dtype).real) / 2 for k in range(m - 1)]
             xs = [ts[0]] + [v for k in range(m - 1) for v in (mids[k],) * 2] + [ts[-1]]
             ya = [v for k in range(m) for v in (a[k], a[k])]
             yb = [v for k in range(m) for v in (b[k], b[k])]
@@ -3368,8 +3368,9 @@ class Axes:
             out.append(self.add_patch(p))
         return out
 
-    def errorbar(self, x, y, yerr=None, xerr=None, fmt="", ecolor=None, elinewidth=None, capsize=None, color=None,
-                 label=None, lolims=False, uplims=False, xlolims=False, xuplims=False, errorevery=1, **kw):
+    def errorbar(self, x, y, yerr=None, xerr=None, fmt="", *args, ecolor=None, elinewidth=None, capsize=None,
+                 barsabove=False, lolims=False, uplims=False, xlolims=False, xuplims=False, errorevery=1,
+                 capthick=None, elinestyle=None, **kw):
         """Error bars as matplotlib's: each of yerr and xerr a scalar, N values (both
         ways) or a (2, N) array of the lower and upper errors, broadcast as NumPy does; fmt '' draws the data
         as a line, 'o' (a marker alone) as markers, 'none' (any case) not at all; caps only with
@@ -3389,6 +3390,27 @@ class Axes:
         """
         import datetime as _dt
         import numpy as np
+        if args:
+            # (matplotlib 3.11.1's signature: the parameters after fmt in this order, keyword-only in 3.12, positional
+            # still taken with its deprecation warning naming the first; color and label are keywords only)
+            names = ("ecolor", "elinewidth", "capsize", "barsabove", "lolims", "uplims", "xlolims", "xuplims",
+                     "errorevery", "capthick", "elinestyle")
+            if len(args) > len(names):
+                raise TypeError("Axes.errorbar() takes from 3 to %d positional arguments but %d were given"
+                                % (6 + len(names), 3 + 3 + len(args)))
+            given = dict(ecolor=ecolor, elinewidth=elinewidth, capsize=capsize, barsabove=barsabove, lolims=lolims,
+                         uplims=uplims, xlolims=xlolims, xuplims=xuplims, errorevery=errorevery, capthick=capthick,
+                         elinestyle=elinestyle)
+            import warnings
+            from matplotlib import MatplotlibDeprecationWarning
+            warnings.warn("Passing the %s parameter of errorbar() positionally is deprecated since Matplotlib 3.10; "
+                          "the parameter will become keyword-only in 3.12." % names[0], MatplotlibDeprecationWarning,
+                          stacklevel=2)
+            for name, v in zip(names, args):
+                given[name] = v
+            (ecolor, elinewidth, capsize, barsabove, lolims, uplims, xlolims, xuplims, errorevery, capthick,
+             elinestyle) = (given[k] for k in names)
+        color, label = kw.pop("color", None), kw.pop("label", None)
         # (the arithmetic of matplotlib 3.11.1's Axes.errorbar, ported (matplotlib License, NOTICE.md): x, y and the
         # errors as given (a list's items as Python numbers), the bars' ends dep - err and dep + err, a limit's side
         # at the data, each direction's bars and caps in matplotlib's order)
@@ -3413,12 +3435,17 @@ class Axes:
                 data_prim = Line(xs, ys, color=col, thickness=1.5 * PT, marker=marker, markersize=3, label=label)
             else:
                 data_prim = Points(xs, ys, color=col, marker=marker or "o", size=3.5, label=label)
+        # (barsabove: the bars and caps drawn over the data line, as matplotlib's zorder below them puts it)
+        data = None
+        if barsabove and data_prim is not None:
+            data, data_prim = _Artist(self._add(data_prim), "lines.Line2D"), None
         try:
             self._eb_given = (x, y)
             caps, barlines = self._errorbar_bars(xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims,
                                                  every, ecol, elinewidth, capsize)
         finally:
-            data = None if data_prim is None else _Artist(self._add(data_prim), "lines.Line2D")
+            if data_prim is not None:
+                data = _Artist(self._add(data_prim), "lines.Line2D")
         # (the legend's entry is the ErrorbarContainer's, after the other artists)
         handle = data or (barlines[0] if barlines else None)
         if handle is not None:
@@ -3479,10 +3506,24 @@ class Axes:
                 # (a coordinate of more than one dimension: matplotlib's dep + signs * err broadcast as NumPy
                 # broadcasts it (a column against the (2, n) signs), the two rows its lower and upper ends, each
                 # coordinate raveled)
-                res = (np.atleast_1d(np.asarray(given, dtype=float)) +
-                       np.array([[-(1 - int(l)) for l in lo], [1 - int(u) for u in up]], dtype=float) *
-                       np.array([[float(v) for v in elo], [float(v) for v in ehi]], dtype=float))
-                low, high = res[0].reshape(-1).tolist(), res[1].reshape(-1).tolist()
+                # (in the values' own arithmetic, item by item as above: the broadcast found on index arrays)
+                if isinstance(given, np.ndarray):
+                    gshape = np.atleast_1d(given).shape
+                    gvals = [np.atleast_1d(given).reshape(-1)[k] for k in range(int(np.prod(gshape)))]
+                    if given.dtype.kind == "O":
+                        gvals = [_eb_item(v) if not isinstance(v, np.generic) else v for v in gvals]
+                else:
+                    gshape = _eb_shape(given) or (1,)
+                    gvals = _eb_flat(given)
+                try:
+                    gi, pi = np.broadcast_arrays(np.arange(len(gvals)).reshape(gshape), np.arange(2 * n).reshape(2, n))
+                except ValueError:
+                    raise ValueError("operands could not be broadcast together with shapes %s (2,%d) "
+                                     % (str(tuple(gshape)).replace(" ", ""), n)) from None
+                rows = [(-(1 - int(l)), a) for l, a in zip(lo, elo)] + [(1 - int(u), b) for u, b in zip(up, ehi)]
+                res = [add(gvals[g], *rows[q]) for g, q in zip(gi.reshape(-1).tolist(), pi.reshape(-1).tolist())]
+                half = len(res) // 2
+                low, high = res[:half], res[half:]
                 other = self._eb_given[1 if axis == "x" else 0]
                 indep = np.atleast_1d(np.asarray(other, dtype=float)).reshape(-1).tolist()
                 if len(low) != n or len(indep) != n:
