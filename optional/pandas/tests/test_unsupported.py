@@ -158,7 +158,6 @@ case("reach.series-all-bool-only", lambda: s.all(bool_only=True))
 case("reach.take-kwargs", lambda: s.take([0], is_copy=False))
 
 # Series arithmetic outside the subset
-case("arith.repeated-labels", lambda: pd.Series([1, 2], index=["a", "a"]) + pd.Series([10], index=["a"]))
 case("arith.with-frame", lambda: s + df)
 case("arith.datetime", lambda: sdt - sdt)
 case("arith.level", lambda: s.add(s, level=0))
@@ -169,6 +168,16 @@ case("arith.object-str", lambda: pd.Series(["a", "b"], dtype=object) + "x")
 case("arith.object-nan", lambda: pd.Series([1, np.nan], dtype=object) + 1)
 case("arith.with-object-series", lambda: s + pd.Series([1, None], dtype=object))
 case("arith.object-neg", lambda: -pd.Series([1, None], dtype=object))
+# (more than 16 repeated str labels out of order against an empty index: numpy's introsort orders their rows)
+sl = pd.Series(np.arange(18.0), index=pd.Index(list("bdxdbcdbdddccxxdac"), dtype="str"))
+se = pd.Series([], dtype=float, index=pd.Index([], dtype="str"))
+case("arith.empty-repeated-unsorted", lambda: pd.Series([], dtype="float64") + pd.Series([1, 2, 3], index=[1, 0, 1]))
+case("arith.empty-repeated-str", lambda: se.add(sl, fill_value=0))
+case("arith.repeated-str-empty", lambda: sl.add(se, fill_value=0))
+case("arith.empty-repeated-str-frames", lambda: pd.DataFrame({"a": se}).add(pd.DataFrame({"a": sl}), fill_value=0))
+case("arith.empty-repeated-str-frame-series", lambda: pd.DataFrame({"a": se}).add(sl, axis=0))
+case("arith.repeated-str-frame-empty-series", lambda: pd.DataFrame({"a": sl}).add(se, axis=0))
+case("arith.empty-repeated-str-zero-columns", lambda: pd.DataFrame(index=se.index) + pd.DataFrame(index=sl.index))
 
 # the frame arithmetic whose added all-missing columns take pandas' block-dependent dtype, and comparisons outside
 # the subset

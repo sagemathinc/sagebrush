@@ -1,0 +1,4870 @@
+== row-ax0-fillNone
+
+    a   b
+0  11  13
+1  22  24
+== row-ax0-fillNone.dtypes
+['int64', 'int64']
+== col-ax0-fillNone
+
+    a   b
+0  11  13
+1  22  24
+== col-ax0-fillNone.dtypes
+['int64', 'int64']
+== rsub-row-ax0-fillNone
+
+    a   b
+0   9   7
+1  18  16
+== rsub-row-ax0-fillNone.dtypes
+['int64', 'int64']
+== row-ax1-fillNone
+
+    a   b
+0  11  23
+1  12  24
+== row-ax1-fillNone.dtypes
+['int64', 'int64']
+== col-ax1-fillNone
+
+    a   b
+0  11  13
+1  22  24
+== col-ax1-fillNone.dtypes
+['int64', 'int64']
+== rsub-row-ax1-fillNone
+
+   a   b
+0  9  17
+1  8  16
+== rsub-row-ax1-fillNone.dtypes
+['int64', 'int64']
+== row-axindex-fillNone
+
+    a   b
+0  11  13
+1  22  24
+== row-axindex-fillNone.dtypes
+['int64', 'int64']
+== col-axindex-fillNone
+
+    a   b
+0  11  13
+1  22  24
+== col-axindex-fillNone.dtypes
+['int64', 'int64']
+== rsub-row-axindex-fillNone
+
+    a   b
+0   9   7
+1  18  16
+== rsub-row-axindex-fillNone.dtypes
+['int64', 'int64']
+== row-axcolumns-fillNone
+
+    a   b
+0  11  23
+1  12  24
+== row-axcolumns-fillNone.dtypes
+['int64', 'int64']
+== col-axcolumns-fillNone
+
+    a   b
+0  11  13
+1  22  24
+== col-axcolumns-fillNone.dtypes
+['int64', 'int64']
+== rsub-row-axcolumns-fillNone
+
+   a   b
+0  9  17
+1  8  16
+== rsub-row-axcolumns-fillNone.dtypes
+['int64', 'int64']
+== wide-row-ax0-fillNone
+!! ValueError: Unable to coerce to Series, length must be 2: given 3
+== wide-row-ax0-fillNone.dtypes
+!! ValueError: Unable to coerce to Series, length must be 2: given 3
+== wide-row2-ax0-fillNone
+!! ValueError: Unable to coerce to DataFrame, shape must be (2, 3): given (1, 2)
+== wide-row2-ax0-fillNone.dtypes
+!! ValueError: Unable to coerce to DataFrame, shape must be (2, 3): given (1, 2)
+== row-ax0-fill0
+
+    a   b
+0  11  13
+1  22  24
+== row-ax0-fill0.dtypes
+['int64', 'int64']
+== col-ax0-fill0
+
+    a   b
+0  11  13
+1  22  24
+== col-ax0-fill0.dtypes
+['int64', 'int64']
+== rsub-row-ax0-fill0
+
+    a   b
+0   9   7
+1  18  16
+== rsub-row-ax0-fill0.dtypes
+['int64', 'int64']
+== row-ax1-fill0
+
+    a   b
+0  11  23
+1  12  24
+== row-ax1-fill0.dtypes
+['int64', 'int64']
+== col-ax1-fill0
+
+    a   b
+0  11  13
+1  22  24
+== col-ax1-fill0.dtypes
+['int64', 'int64']
+== rsub-row-ax1-fill0
+
+   a   b
+0  9  17
+1  8  16
+== rsub-row-ax1-fill0.dtypes
+['int64', 'int64']
+== row-axindex-fill0
+
+    a   b
+0  11  13
+1  22  24
+== row-axindex-fill0.dtypes
+['int64', 'int64']
+== col-axindex-fill0
+
+    a   b
+0  11  13
+1  22  24
+== col-axindex-fill0.dtypes
+['int64', 'int64']
+== rsub-row-axindex-fill0
+
+    a   b
+0   9   7
+1  18  16
+== rsub-row-axindex-fill0.dtypes
+['int64', 'int64']
+== row-axcolumns-fill0
+
+    a   b
+0  11  23
+1  12  24
+== row-axcolumns-fill0.dtypes
+['int64', 'int64']
+== col-axcolumns-fill0
+
+    a   b
+0  11  13
+1  22  24
+== col-axcolumns-fill0.dtypes
+['int64', 'int64']
+== rsub-row-axcolumns-fill0
+
+   a   b
+0  9  17
+1  8  16
+== rsub-row-axcolumns-fill0.dtypes
+['int64', 'int64']
+== wide-row-ax0-fill0
+!! ValueError: Unable to coerce to Series, length must be 2: given 3
+== wide-row-ax0-fill0.dtypes
+!! ValueError: Unable to coerce to Series, length must be 2: given 3
+== wide-row2-ax0-fill0
+!! ValueError: Unable to coerce to DataFrame, shape must be (2, 3): given (1, 2)
+== wide-row2-ax0-fill0.dtypes
+!! ValueError: Unable to coerce to DataFrame, shape must be (2, 3): given (1, 2)
+== row-op
+
+    a   b
+0  11  23
+1  12  24
+== row-op.dtypes
+['int64', 'int64']
+== row-i8-ax0
+
+     a    b
+0  101  103
+1    3    5
+== row-i8-ax0.dtypes
+['int8', 'int8']
+== row-u8-ax0
+
+     a    b
+0  255    1
+1  253  255
+== row-u8-ax0.dtypes
+['uint8', 'uint8']
+== row-f-ax0
+
+     a    b
+0  0.5  1.5
+1  4.0  8.0
+== row-f-ax0.dtypes
+['float64', 'float64']
+== row-f32-ax0
+
+     a    b
+0  0.5  1.5
+1  0.5  1.0
+== row-f32-ax0.dtypes
+['float32', 'float32']
+== row-eq-ax0
+
+       a      b
+0   True  False
+1  False   True
+== row-eq-ax0.dtypes
+['bool', 'bool']
+== row-eq-ax1
+
+       a      b
+0   True  False
+1  False   True
+== row-eq-ax1.dtypes
+['bool', 'bool']
+== row-lt-ax0-wide
+!! ValueError: Unable to coerce to Series, length must be 2: given 3
+== row-lt-ax0-wide.dtypes
+!! ValueError: Unable to coerce to Series, length must be 2: given 3
+== frame-floordiv-fillNone
+
+     a
+0  inf
+== frame-floordiv-fillNone.dtypes
+['float64']
+== ints-floordiv-fillNone
+
+     a    b
+0  inf  inf
+1 -1.0  0.0
+2  NaN -inf
+== ints-floordiv-fillNone.dtypes
+['float64', 'float64']
+== flts-floordiv-fillNone
+
+     a    b
+0  inf  NaN
+1  inf  inf
+2  NaN  NaN
+== flts-floordiv-fillNone.dtypes
+['float64', 'float64']
+== i8-floordiv-fillNone
+
+     a    b
+0  inf  inf
+1 -1.0  0.0
+2  NaN -inf
+== i8-floordiv-fillNone.dtypes
+['float64', 'float64']
+== u8-floordiv-fillNone
+
+     a    b
+0  inf  inf
+1  0.0  0.0
+2  NaN  inf
+== u8-floordiv-fillNone.dtypes
+['float64', 'float64']
+== series-floordiv-fillNone
+
+     a    b
+0  inf  3.0
+1 -inf  0.0
+2  NaN -4.0
+== series-floordiv-fillNone.dtypes
+['float64', 'float64']
+== series-rows-floordiv-fillNone
+
+     a    b
+0  inf  inf
+1 -1.0  0.0
+2  NaN -inf
+== series-rows-floordiv-fillNone.dtypes
+['float64', 'float64']
+== list-floordiv-fillNone
+
+     a    b
+0  inf  3.0
+1 -inf  0.0
+2  NaN -4.0
+== list-floordiv-fillNone.dtypes
+['float64', 'float64']
+== array-floordiv-fillNone
+
+     a    b
+0  inf  inf
+1 -inf  NaN
+2  0.0 -7.0
+== array-floordiv-fillNone.dtypes
+['float64', 'float64']
+== block-floordiv-fillNone
+
+     a
+0  inf
+1 -1.0
+2  NaN
+== block-floordiv-fillNone.dtypes
+['float64']
+== scalar-floordiv-fillNone
+
+     a    b
+0  inf  inf
+1 -inf  NaN
+2  NaN -inf
+== scalar-floordiv-fillNone.dtypes
+['float64', 'float64']
+== frame-floordiv-fill0
+
+   a
+0  0
+== frame-floordiv-fill0.dtypes
+['int64']
+== ints-floordiv-fill0
+
+   a    b
+0  0  inf
+1 -1  0.0
+2  0 -inf
+== ints-floordiv-fill0.dtypes
+['int64', 'float64']
+== flts-floordiv-fill0
+
+     a    b
+0  inf  NaN
+1  inf  inf
+2  NaN  NaN
+== flts-floordiv-fill0.dtypes
+['float64', 'float64']
+== i8-floordiv-fill0
+
+   a    b
+0  0  inf
+1 -1  0.0
+2  0 -inf
+== i8-floordiv-fill0.dtypes
+['int8', 'float64']
+== u8-floordiv-fill0
+
+   a    b
+0  0  inf
+1  0  0.0
+2  0  inf
+== u8-floordiv-fill0.dtypes
+['uint8', 'float64']
+== series-floordiv-fill0
+
+   a    b
+0  0  3.0
+1  0  0.0
+2  0 -4.0
+== series-floordiv-fill0.dtypes
+['int64', 'float64']
+== series-rows-floordiv-fill0
+
+   a    b
+0  0  inf
+1 -1  0.0
+2  0 -inf
+== series-rows-floordiv-fill0.dtypes
+['int64', 'float64']
+== list-floordiv-fill0
+
+   a    b
+0  0  3.0
+1  0  0.0
+2  0 -4.0
+== list-floordiv-fill0.dtypes
+['int64', 'float64']
+== array-floordiv-fill0
+
+   a    b
+0  0  inf
+1  0  NaN
+2  0 -7.0
+== array-floordiv-fill0.dtypes
+['int64', 'float64']
+== block-floordiv-fill0
+
+   a
+0  0
+1 -1
+2  0
+== block-floordiv-fill0.dtypes
+['int64']
+== scalar-floordiv-fill0
+
+     a    b
+0  inf  inf
+1 -inf  NaN
+2  NaN -inf
+== scalar-floordiv-fill0.dtypes
+['float64', 'float64']
+== frame-floordiv-fill1
+
+   a
+0  0
+== frame-floordiv-fill1.dtypes
+['int64']
+== ints-floordiv-fill1
+
+   a    b
+0  0  inf
+1 -1  0.0
+2  0 -inf
+== ints-floordiv-fill1.dtypes
+['int64', 'float64']
+== flts-floordiv-fill1
+
+     a    b
+0  inf  inf
+1  inf  inf
+2  NaN -0.0
+== flts-floordiv-fill1.dtypes
+['float64', 'float64']
+== i8-floordiv-fill1
+
+   a    b
+0  0  inf
+1 -1  0.0
+2  0 -inf
+== i8-floordiv-fill1.dtypes
+['int8', 'float64']
+== u8-floordiv-fill1
+
+   a    b
+0  0  inf
+1  0  0.0
+2  0  inf
+== u8-floordiv-fill1.dtypes
+['uint8', 'float64']
+== series-floordiv-fill1
+
+   a    b
+0  0  3.0
+1  0  0.0
+2  0 -4.0
+== series-floordiv-fill1.dtypes
+['int64', 'float64']
+== series-rows-floordiv-fill1
+
+   a    b
+0  0  inf
+1 -1  0.0
+2  0 -inf
+== series-rows-floordiv-fill1.dtypes
+['int64', 'float64']
+== list-floordiv-fill1
+
+   a    b
+0  0  3.0
+1  0  0.0
+2  0 -4.0
+== list-floordiv-fill1.dtypes
+['int64', 'float64']
+== array-floordiv-fill1
+
+   a    b
+0  0  inf
+1  0  NaN
+2  0 -7.0
+== array-floordiv-fill1.dtypes
+['int64', 'float64']
+== block-floordiv-fill1
+
+   a
+0  0
+1 -1
+2  0
+== block-floordiv-fill1.dtypes
+['int64']
+== scalar-floordiv-fill1
+
+     a    b
+0  inf  inf
+1 -inf  NaN
+2  NaN -inf
+== scalar-floordiv-fill1.dtypes
+['float64', 'float64']
+== frame-mod-fillNone
+
+    a
+0 NaN
+== frame-mod-fillNone.dtypes
+['float64']
+== ints-mod-fillNone
+
+     a    b
+0  NaN  NaN
+1  1.0  0.0
+2  NaN  NaN
+== ints-mod-fillNone.dtypes
+['float64', 'float64']
+== flts-mod-fillNone
+
+    a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN
+== flts-mod-fillNone.dtypes
+['float64', 'float64']
+== i8-mod-fillNone
+
+     a    b
+0  NaN  NaN
+1  1.0  0.0
+2  NaN  NaN
+== i8-mod-fillNone.dtypes
+['float64', 'float64']
+== u8-mod-fillNone
+
+     a    b
+0  NaN  NaN
+1  1.0  0.0
+2  NaN  NaN
+== u8-mod-fillNone.dtypes
+['float64', 'float64']
+== series-mod-fillNone
+
+    a    b
+0 NaN  1.0
+1 NaN  0.0
+2 NaN  1.0
+== series-mod-fillNone.dtypes
+['float64', 'float64']
+== series-rows-mod-fillNone
+
+     a    b
+0  NaN  NaN
+1  0.0  0.0
+2  NaN  NaN
+== series-rows-mod-fillNone.dtypes
+['float64', 'float64']
+== list-mod-fillNone
+
+    a    b
+0 NaN  1.0
+1 NaN  0.0
+2 NaN  1.0
+== list-mod-fillNone.dtypes
+['float64', 'float64']
+== array-mod-fillNone
+
+     a    b
+0  NaN  NaN
+1  NaN  NaN
+2  0.0  0.0
+== array-mod-fillNone.dtypes
+['float64', 'float64']
+== block-mod-fillNone
+
+     a
+0  NaN
+1  1.0
+2  NaN
+== block-mod-fillNone.dtypes
+['float64']
+== scalar-mod-fillNone
+
+    a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN
+== scalar-mod-fillNone.dtypes
+['float64', 'float64']
+== frame-mod-fill0
+
+   a
+0  0
+== frame-mod-fill0.dtypes
+['int64']
+== ints-mod-fill0
+
+   a    b
+0  0  NaN
+1  1  0.0
+2  0  NaN
+== ints-mod-fill0.dtypes
+['int64', 'float64']
+== flts-mod-fill0
+
+    a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN
+== flts-mod-fill0.dtypes
+['float64', 'float64']
+== i8-mod-fill0
+
+   a    b
+0  0  NaN
+1  1  0.0
+2  0  NaN
+== i8-mod-fill0.dtypes
+['int8', 'float64']
+== u8-mod-fill0
+
+   a    b
+0  0  NaN
+1  1  0.0
+2  0  NaN
+== u8-mod-fill0.dtypes
+['uint8', 'float64']
+== series-mod-fill0
+
+   a    b
+0  0  1.0
+1  0  0.0
+2  0  1.0
+== series-mod-fill0.dtypes
+['int64', 'float64']
+== series-rows-mod-fill0
+
+   a    b
+0  0  NaN
+1  0  0.0
+2  0  NaN
+== series-rows-mod-fill0.dtypes
+['int64', 'float64']
+== list-mod-fill0
+
+   a    b
+0  0  1.0
+1  0  0.0
+2  0  1.0
+== list-mod-fill0.dtypes
+['int64', 'float64']
+== array-mod-fill0
+
+   a    b
+0  0  NaN
+1  0  NaN
+2  0  0.0
+== array-mod-fill0.dtypes
+['int64', 'float64']
+== block-mod-fill0
+
+   a
+0  0
+1  1
+2  0
+== block-mod-fill0.dtypes
+['int64']
+== scalar-mod-fill0
+
+    a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN
+== scalar-mod-fill0.dtypes
+['float64', 'float64']
+== frame-mod-fill1
+
+   a
+0  0
+== frame-mod-fill1.dtypes
+['int64']
+== ints-mod-fill1
+
+   a    b
+0  0  NaN
+1  1  0.0
+2  0  NaN
+== ints-mod-fill1.dtypes
+['int64', 'float64']
+== flts-mod-fill1
+
+    a    b
+0 NaN  NaN
+1 NaN  NaN
+2 NaN  0.0
+== flts-mod-fill1.dtypes
+['float64', 'float64']
+== i8-mod-fill1
+
+   a    b
+0  0  NaN
+1  1  0.0
+2  0  NaN
+== i8-mod-fill1.dtypes
+['int8', 'float64']
+== u8-mod-fill1
+
+   a    b
+0  0  NaN
+1  1  0.0
+2  0  NaN
+== u8-mod-fill1.dtypes
+['uint8', 'float64']
+== series-mod-fill1
+
+   a    b
+0  0  1.0
+1  0  0.0
+2  0  1.0
+== series-mod-fill1.dtypes
+['int64', 'float64']
+== series-rows-mod-fill1
+
+   a    b
+0  0  NaN
+1  0  0.0
+2  0  NaN
+== series-rows-mod-fill1.dtypes
+['int64', 'float64']
+== list-mod-fill1
+
+   a    b
+0  0  1.0
+1  0  0.0
+2  0  1.0
+== list-mod-fill1.dtypes
+['int64', 'float64']
+== array-mod-fill1
+
+   a    b
+0  0  NaN
+1  0  NaN
+2  0  0.0
+== array-mod-fill1.dtypes
+['int64', 'float64']
+== block-mod-fill1
+
+   a
+0  0
+1  1
+2  0
+== block-mod-fill1.dtypes
+['int64']
+== scalar-mod-fill1
+
+    a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN
+== scalar-mod-fill1.dtypes
+['float64', 'float64']
+== frame-truediv-fillNone
+
+     a
+0  inf
+== frame-truediv-fillNone.dtypes
+['float64']
+== ints-truediv-fillNone
+
+     a    b
+0  inf  inf
+1 -0.5  0.0
+2  NaN -inf
+== ints-truediv-fillNone.dtypes
+['float64', 'float64']
+== flts-truediv-fillNone
+
+     a    b
+0  inf  NaN
+1  inf  inf
+2  NaN  NaN
+== flts-truediv-fillNone.dtypes
+['float64', 'float64']
+== i8-truediv-fillNone
+
+     a    b
+0  inf  inf
+1 -0.5  0.0
+2  NaN -inf
+== i8-truediv-fillNone.dtypes
+['float64', 'float64']
+== u8-truediv-fillNone
+
+     a    b
+0  inf  inf
+1  0.5  0.0
+2  NaN  inf
+== u8-truediv-fillNone.dtypes
+['float64', 'float64']
+== series-truediv-fillNone
+
+     a    b
+0  inf  3.5
+1 -inf  0.0
+2  NaN -3.5
+== series-truediv-fillNone.dtypes
+['float64', 'float64']
+== series-rows-truediv-fillNone
+
+     a    b
+0  inf  inf
+1 -1.0  0.0
+2  NaN -inf
+== series-rows-truediv-fillNone.dtypes
+['float64', 'float64']
+== list-truediv-fillNone
+
+     a    b
+0  inf  3.5
+1 -inf  0.0
+2  NaN -3.5
+== list-truediv-fillNone.dtypes
+['float64', 'float64']
+== array-truediv-fillNone
+
+     a    b
+0  inf  inf
+1 -inf  NaN
+2  0.0 -7.0
+== array-truediv-fillNone.dtypes
+['float64', 'float64']
+== block-truediv-fillNone
+
+     a
+0  inf
+1 -0.5
+2  NaN
+== block-truediv-fillNone.dtypes
+['float64']
+== scalar-truediv-fillNone
+
+     a    b
+0  inf  inf
+1 -inf  NaN
+2  NaN -inf
+== scalar-truediv-fillNone.dtypes
+['float64', 'float64']
+== frame-truediv-fill0
+
+     a
+0  inf
+== frame-truediv-fill0.dtypes
+['float64']
+== ints-truediv-fill0
+
+     a    b
+0  inf  inf
+1 -0.5  0.0
+2  NaN -inf
+== ints-truediv-fill0.dtypes
+['float64', 'float64']
+== flts-truediv-fill0
+
+     a    b
+0  inf  NaN
+1  inf  inf
+2  NaN  NaN
+== flts-truediv-fill0.dtypes
+['float64', 'float64']
+== i8-truediv-fill0
+
+     a    b
+0  inf  inf
+1 -0.5  0.0
+2  NaN -inf
+== i8-truediv-fill0.dtypes
+['float64', 'float64']
+== u8-truediv-fill0
+
+     a    b
+0  inf  inf
+1  0.5  0.0
+2  NaN  inf
+== u8-truediv-fill0.dtypes
+['float64', 'float64']
+== series-truediv-fill0
+
+     a    b
+0  inf  3.5
+1 -inf  0.0
+2  NaN -3.5
+== series-truediv-fill0.dtypes
+['float64', 'float64']
+== series-rows-truediv-fill0
+
+     a    b
+0  inf  inf
+1 -1.0  0.0
+2  NaN -inf
+== series-rows-truediv-fill0.dtypes
+['float64', 'float64']
+== list-truediv-fill0
+
+     a    b
+0  inf  3.5
+1 -inf  0.0
+2  NaN -3.5
+== list-truediv-fill0.dtypes
+['float64', 'float64']
+== array-truediv-fill0
+
+     a    b
+0  inf  inf
+1 -inf  NaN
+2  0.0 -7.0
+== array-truediv-fill0.dtypes
+['float64', 'float64']
+== block-truediv-fill0
+
+     a
+0  inf
+1 -0.5
+2  NaN
+== block-truediv-fill0.dtypes
+['float64']
+== scalar-truediv-fill0
+
+     a    b
+0  inf  inf
+1 -inf  NaN
+2  NaN -inf
+== scalar-truediv-fill0.dtypes
+['float64', 'float64']
+== frame-truediv-fill1
+
+     a
+0  inf
+== frame-truediv-fill1.dtypes
+['float64']
+== ints-truediv-fill1
+
+     a    b
+0  inf  inf
+1 -0.5  0.0
+2  NaN -inf
+== ints-truediv-fill1.dtypes
+['float64', 'float64']
+== flts-truediv-fill1
+
+     a    b
+0  inf  inf
+1  inf  inf
+2  NaN -0.0
+== flts-truediv-fill1.dtypes
+['float64', 'float64']
+== i8-truediv-fill1
+
+     a    b
+0  inf  inf
+1 -0.5  0.0
+2  NaN -inf
+== i8-truediv-fill1.dtypes
+['float64', 'float64']
+== u8-truediv-fill1
+
+     a    b
+0  inf  inf
+1  0.5  0.0
+2  NaN  inf
+== u8-truediv-fill1.dtypes
+['float64', 'float64']
+== series-truediv-fill1
+
+     a    b
+0  inf  3.5
+1 -inf  0.0
+2  NaN -3.5
+== series-truediv-fill1.dtypes
+['float64', 'float64']
+== series-rows-truediv-fill1
+
+     a    b
+0  inf  inf
+1 -1.0  0.0
+2  NaN -inf
+== series-rows-truediv-fill1.dtypes
+['float64', 'float64']
+== list-truediv-fill1
+
+     a    b
+0  inf  3.5
+1 -inf  0.0
+2  NaN -3.5
+== list-truediv-fill1.dtypes
+['float64', 'float64']
+== array-truediv-fill1
+
+     a    b
+0  inf  inf
+1 -inf  NaN
+2  0.0 -7.0
+== array-truediv-fill1.dtypes
+['float64', 'float64']
+== block-truediv-fill1
+
+     a
+0  inf
+1 -0.5
+2  NaN
+== block-truediv-fill1.dtypes
+['float64']
+== scalar-truediv-fill1
+
+     a    b
+0  inf  inf
+1 -inf  NaN
+2  NaN -inf
+== scalar-truediv-fill1.dtypes
+['float64', 'float64']
+== frame-pow-fillNone
+
+   a
+0  1
+== frame-pow-fillNone.dtypes
+['int64']
+== ints-pow-fillNone
+
+   a    b
+0  1  1.0
+1  1  0.0
+2  1  1.0
+== ints-pow-fillNone.dtypes
+['int64', 'float64']
+== flts-pow-fillNone
+
+     a    b
+0  1.0  1.0
+1  1.0  1.0
+2  1.0  NaN
+== flts-pow-fillNone.dtypes
+['float64', 'float64']
+== i8-pow-fillNone
+
+   a    b
+0  1  1.0
+1  1  0.0
+2  1  1.0
+== i8-pow-fillNone.dtypes
+['int8', 'float64']
+== u8-pow-fillNone
+
+   a    b
+0  1  1.0
+1  1  0.0
+2  1  1.0
+== u8-pow-fillNone.dtypes
+['uint8', 'float64']
+== series-pow-fillNone
+
+   a     b
+0  1  49.0
+1  1   0.0
+2  1  49.0
+== series-pow-fillNone.dtypes
+['int64', 'float64']
+== series-rows-pow-fillNone
+
+   a    b
+0  1  1.0
+1 -1  0.0
+2  1  1.0
+== series-rows-pow-fillNone.dtypes
+['int64', 'float64']
+== list-pow-fillNone
+
+   a     b
+0  1  49.0
+1  1   0.0
+2  1  49.0
+== list-pow-fillNone.dtypes
+['int64', 'float64']
+== array-pow-fillNone
+
+   a    b
+0  1  1.0
+1  1  1.0
+2  0 -7.0
+== array-pow-fillNone.dtypes
+['int64', 'float64']
+== block-pow-fillNone
+
+   a
+0  1
+1  1
+2  1
+== block-pow-fillNone.dtypes
+['int64']
+== scalar-pow-fillNone
+
+   a    b
+0  1  1.0
+1  1  1.0
+2  1  1.0
+== scalar-pow-fillNone.dtypes
+['int64', 'float64']
+== frame-pow-fill0
+
+   a
+0  1
+== frame-pow-fill0.dtypes
+['int64']
+== ints-pow-fill0
+
+   a    b
+0  1  1.0
+1  1  0.0
+2  1  1.0
+== ints-pow-fill0.dtypes
+['int64', 'float64']
+== flts-pow-fill0
+
+     a    b
+0  1.0  1.0
+1  1.0  1.0
+2  1.0  1.0
+== flts-pow-fill0.dtypes
+['float64', 'float64']
+== i8-pow-fill0
+
+   a    b
+0  1  1.0
+1  1  0.0
+2  1  1.0
+== i8-pow-fill0.dtypes
+['int8', 'float64']
+== u8-pow-fill0
+
+   a    b
+0  1  1.0
+1  1  0.0
+2  1  1.0
+== u8-pow-fill0.dtypes
+['uint8', 'float64']
+== series-pow-fill0
+
+   a     b
+0  1  49.0
+1  1   0.0
+2  1  49.0
+== series-pow-fill0.dtypes
+['int64', 'float64']
+== series-rows-pow-fill0
+
+   a    b
+0  1  1.0
+1 -1  0.0
+2  1  1.0
+== series-rows-pow-fill0.dtypes
+['int64', 'float64']
+== list-pow-fill0
+
+   a     b
+0  1  49.0
+1  1   0.0
+2  1  49.0
+== list-pow-fill0.dtypes
+['int64', 'float64']
+== array-pow-fill0
+
+   a    b
+0  1  1.0
+1  1  1.0
+2  0 -7.0
+== array-pow-fill0.dtypes
+['int64', 'float64']
+== block-pow-fill0
+
+   a
+0  1
+1  1
+2  1
+== block-pow-fill0.dtypes
+['int64']
+== scalar-pow-fill0
+
+   a    b
+0  1  1.0
+1  1  1.0
+2  1  1.0
+== scalar-pow-fill0.dtypes
+['int64', 'float64']
+== frame-pow-fill1
+
+   a
+0  1
+== frame-pow-fill1.dtypes
+['int64']
+== ints-pow-fill1
+
+   a    b
+0  1  1.0
+1  1  0.0
+2  1  1.0
+== ints-pow-fill1.dtypes
+['int64', 'float64']
+== flts-pow-fill1
+
+     a    b
+0  1.0  1.0
+1  1.0  1.0
+2  1.0 -0.0
+== flts-pow-fill1.dtypes
+['float64', 'float64']
+== i8-pow-fill1
+
+   a    b
+0  1  1.0
+1  1  0.0
+2  1  1.0
+== i8-pow-fill1.dtypes
+['int8', 'float64']
+== u8-pow-fill1
+
+   a    b
+0  1  1.0
+1  1  0.0
+2  1  1.0
+== u8-pow-fill1.dtypes
+['uint8', 'float64']
+== series-pow-fill1
+
+   a     b
+0  1  49.0
+1  1   0.0
+2  1  49.0
+== series-pow-fill1.dtypes
+['int64', 'float64']
+== series-rows-pow-fill1
+
+   a    b
+0  1  1.0
+1 -1  0.0
+2  1  1.0
+== series-rows-pow-fill1.dtypes
+['int64', 'float64']
+== list-pow-fill1
+
+   a     b
+0  1  49.0
+1  1   0.0
+2  1  49.0
+== list-pow-fill1.dtypes
+['int64', 'float64']
+== array-pow-fill1
+
+   a    b
+0  1  1.0
+1  1  1.0
+2  0 -7.0
+== array-pow-fill1.dtypes
+['int64', 'float64']
+== block-pow-fill1
+
+   a
+0  1
+1  1
+2  1
+== block-pow-fill1.dtypes
+['int64']
+== scalar-pow-fill1
+
+   a    b
+0  1  1.0
+1  1  1.0
+2  1  1.0
+== scalar-pow-fill1.dtypes
+['int64', 'float64']
+== frame-rfloordiv-fillNone
+
+   a
+0  0
+== frame-rfloordiv-fillNone.dtypes
+['int64']
+== ints-rfloordiv-fillNone
+
+     a    b
+0  0.0  0.0
+1 -2.0  inf
+2  NaN -0.0
+== ints-rfloordiv-fillNone.dtypes
+['float64', 'float64']
+== flts-rfloordiv-fillNone
+
+     a    b
+0  0.0  NaN
+1  0.0  0.0
+2  NaN  NaN
+== flts-rfloordiv-fillNone.dtypes
+['float64', 'float64']
+== i8-rfloordiv-fillNone
+
+     a    b
+0  0.0  0.0
+1 -2.0  inf
+2  NaN -0.0
+== i8-rfloordiv-fillNone.dtypes
+['float64', 'float64']
+== u8-rfloordiv-fillNone
+
+     a    b
+0  0.0  0.0
+1  2.0  inf
+2  NaN  0.0
+== u8-rfloordiv-fillNone.dtypes
+['float64', 'float64']
+== series-rfloordiv-fillNone
+
+     a    b
+0  0.0  0.0
+1  0.0  inf
+2  NaN -1.0
+== series-rfloordiv-fillNone.dtypes
+['float64', 'float64']
+== series-rows-rfloordiv-fillNone
+
+     a    b
+0  0.0  0.0
+1 -1.0  inf
+2  NaN -0.0
+== series-rows-rfloordiv-fillNone.dtypes
+['float64', 'float64']
+== list-rfloordiv-fillNone
+
+     a    b
+0  0.0  0.0
+1  0.0  inf
+2  NaN -1.0
+== list-rfloordiv-fillNone.dtypes
+['float64', 'float64']
+== array-rfloordiv-fillNone
+
+     a    b
+0  0.0  0.0
+1  0.0  NaN
+2  inf -1.0
+== array-rfloordiv-fillNone.dtypes
+['float64', 'float64']
+== block-rfloordiv-fillNone
+
+     a
+0  0.0
+1 -2.0
+2  NaN
+== block-rfloordiv-fillNone.dtypes
+['float64']
+== scalar-rfloordiv-fillNone
+
+     a    b
+0  0.0  0.0
+1  0.0  NaN
+2  NaN -0.0
+== scalar-rfloordiv-fillNone.dtypes
+['float64', 'float64']
+== frame-rfloordiv-fill0
+
+   a
+0  0
+== frame-rfloordiv-fill0.dtypes
+['int64']
+== ints-rfloordiv-fill0
+
+   a    b
+0  0  0.0
+1 -2  inf
+2  0 -0.0
+== ints-rfloordiv-fill0.dtypes
+['int64', 'float64']
+== flts-rfloordiv-fill0
+
+     a    b
+0  0.0  NaN
+1  0.0  0.0
+2  NaN  NaN
+== flts-rfloordiv-fill0.dtypes
+['float64', 'float64']
+== i8-rfloordiv-fill0
+
+   a    b
+0  0  0.0
+1 -2  inf
+2  0 -0.0
+== i8-rfloordiv-fill0.dtypes
+['int8', 'float64']
+== u8-rfloordiv-fill0
+
+   a    b
+0  0  0.0
+1  2  inf
+2  0  0.0
+== u8-rfloordiv-fill0.dtypes
+['uint8', 'float64']
+== series-rfloordiv-fill0
+
+   a    b
+0  0  0.0
+1  0  inf
+2  0 -1.0
+== series-rfloordiv-fill0.dtypes
+['int64', 'float64']
+== series-rows-rfloordiv-fill0
+
+   a    b
+0  0  0.0
+1 -1  inf
+2  0 -0.0
+== series-rows-rfloordiv-fill0.dtypes
+['int64', 'float64']
+== list-rfloordiv-fill0
+
+   a    b
+0  0  0.0
+1  0  inf
+2  0 -1.0
+== list-rfloordiv-fill0.dtypes
+['int64', 'float64']
+== array-rfloordiv-fill0
+
+   a    b
+0  0  0.0
+1  0  NaN
+2  0 -1.0
+== array-rfloordiv-fill0.dtypes
+['int64', 'float64']
+== block-rfloordiv-fill0
+
+   a
+0  0
+1 -2
+2  0
+== block-rfloordiv-fill0.dtypes
+['int64']
+== scalar-rfloordiv-fill0
+
+     a    b
+0  0.0  0.0
+1  0.0  NaN
+2  NaN -0.0
+== scalar-rfloordiv-fill0.dtypes
+['float64', 'float64']
+== frame-rfloordiv-fill1
+
+   a
+0  0
+== frame-rfloordiv-fill1.dtypes
+['int64']
+== ints-rfloordiv-fill1
+
+   a    b
+0  0  0.0
+1 -2  inf
+2  0 -0.0
+== ints-rfloordiv-fill1.dtypes
+['int64', 'float64']
+== flts-rfloordiv-fill1
+
+     a    b
+0  0.0  0.0
+1  0.0  0.0
+2  NaN -inf
+== flts-rfloordiv-fill1.dtypes
+['float64', 'float64']
+== i8-rfloordiv-fill1
+
+   a    b
+0  0  0.0
+1 -2  inf
+2  0 -0.0
+== i8-rfloordiv-fill1.dtypes
+['int8', 'float64']
+== u8-rfloordiv-fill1
+
+   a    b
+0  0  0.0
+1  2  inf
+2  0  0.0
+== u8-rfloordiv-fill1.dtypes
+['uint8', 'float64']
+== series-rfloordiv-fill1
+
+   a    b
+0  0  0.0
+1  0  inf
+2  0 -1.0
+== series-rfloordiv-fill1.dtypes
+['int64', 'float64']
+== series-rows-rfloordiv-fill1
+
+   a    b
+0  0  0.0
+1 -1  inf
+2  0 -0.0
+== series-rows-rfloordiv-fill1.dtypes
+['int64', 'float64']
+== list-rfloordiv-fill1
+
+   a    b
+0  0  0.0
+1  0  inf
+2  0 -1.0
+== list-rfloordiv-fill1.dtypes
+['int64', 'float64']
+== array-rfloordiv-fill1
+
+   a    b
+0  0  0.0
+1  0  NaN
+2  0 -1.0
+== array-rfloordiv-fill1.dtypes
+['int64', 'float64']
+== block-rfloordiv-fill1
+
+   a
+0  0
+1 -2
+2  0
+== block-rfloordiv-fill1.dtypes
+['int64']
+== scalar-rfloordiv-fill1
+
+     a    b
+0  0.0  0.0
+1  0.0  NaN
+2  NaN -0.0
+== scalar-rfloordiv-fill1.dtypes
+['float64', 'float64']
+== frame-rmod-fillNone
+
+   a
+0  0
+== frame-rmod-fillNone.dtypes
+['int64']
+== ints-rmod-fillNone
+
+     a    b
+0  0.0  0.0
+1  0.0  NaN
+2  NaN -0.0
+== ints-rmod-fillNone.dtypes
+['float64', 'float64']
+== flts-rmod-fillNone
+
+     a    b
+0  0.0  NaN
+1 -0.0  0.0
+2  NaN  NaN
+== flts-rmod-fillNone.dtypes
+['float64', 'float64']
+== i8-rmod-fillNone
+
+     a    b
+0  0.0  0.0
+1  0.0  NaN
+2  NaN -0.0
+== i8-rmod-fillNone.dtypes
+['float64', 'float64']
+== u8-rmod-fillNone
+
+     a    b
+0  0.0  0.0
+1  0.0  NaN
+2  NaN  0.0
+== u8-rmod-fillNone.dtypes
+['float64', 'float64']
+== series-rmod-fillNone
+
+     a    b
+0  0.0  2.0
+1  0.0  NaN
+2  NaN -5.0
+== series-rmod-fillNone.dtypes
+['float64', 'float64']
+== series-rows-rmod-fillNone
+
+     a    b
+0  0.0  0.0
+1  0.0  NaN
+2  NaN -0.0
+== series-rows-rmod-fillNone.dtypes
+['float64', 'float64']
+== list-rmod-fillNone
+
+     a    b
+0  0.0  2.0
+1  0.0  NaN
+2  NaN -5.0
+== list-rmod-fillNone.dtypes
+['float64', 'float64']
+== array-rmod-fillNone
+
+     a    b
+0  0.0  0.0
+1  0.0  NaN
+2  NaN -6.0
+== array-rmod-fillNone.dtypes
+['float64', 'float64']
+== block-rmod-fillNone
+
+     a
+0  0.0
+1  0.0
+2  NaN
+== block-rmod-fillNone.dtypes
+['float64']
+== scalar-rmod-fillNone
+
+     a    b
+0  0.0  0.0
+1  0.0  NaN
+2  NaN -0.0
+== scalar-rmod-fillNone.dtypes
+['float64', 'float64']
+== frame-rmod-fill0
+
+   a
+0  0
+== frame-rmod-fill0.dtypes
+['int64']
+== ints-rmod-fill0
+
+   a    b
+0  0  0.0
+1  0  NaN
+2  0 -0.0
+== ints-rmod-fill0.dtypes
+['int64', 'float64']
+== flts-rmod-fill0
+
+     a    b
+0  0.0  NaN
+1 -0.0  0.0
+2  NaN  NaN
+== flts-rmod-fill0.dtypes
+['float64', 'float64']
+== i8-rmod-fill0
+
+   a    b
+0  0  0.0
+1  0  NaN
+2  0 -0.0
+== i8-rmod-fill0.dtypes
+['int8', 'float64']
+== u8-rmod-fill0
+
+   a    b
+0  0  0.0
+1  0  NaN
+2  0  0.0
+== u8-rmod-fill0.dtypes
+['uint8', 'float64']
+== series-rmod-fill0
+
+   a    b
+0  0  2.0
+1  0  NaN
+2  0 -5.0
+== series-rmod-fill0.dtypes
+['int64', 'float64']
+== series-rows-rmod-fill0
+
+   a    b
+0  0  0.0
+1  0  NaN
+2  0 -0.0
+== series-rows-rmod-fill0.dtypes
+['int64', 'float64']
+== list-rmod-fill0
+
+   a    b
+0  0  2.0
+1  0  NaN
+2  0 -5.0
+== list-rmod-fill0.dtypes
+['int64', 'float64']
+== array-rmod-fill0
+
+   a    b
+0  0  0.0
+1  0  NaN
+2  0 -6.0
+== array-rmod-fill0.dtypes
+['int64', 'float64']
+== block-rmod-fill0
+
+   a
+0  0
+1  0
+2  0
+== block-rmod-fill0.dtypes
+['int64']
+== scalar-rmod-fill0
+
+     a    b
+0  0.0  0.0
+1  0.0  NaN
+2  NaN -0.0
+== scalar-rmod-fill0.dtypes
+['float64', 'float64']
+== frame-rmod-fill1
+
+   a
+0  0
+== frame-rmod-fill1.dtypes
+['int64']
+== ints-rmod-fill1
+
+   a    b
+0  0  0.0
+1  0  NaN
+2  0 -0.0
+== ints-rmod-fill1.dtypes
+['int64', 'float64']
+== flts-rmod-fill1
+
+     a    b
+0  0.0  0.0
+1 -0.0  0.0
+2  NaN  NaN
+== flts-rmod-fill1.dtypes
+['float64', 'float64']
+== i8-rmod-fill1
+
+   a    b
+0  0  0.0
+1  0  NaN
+2  0 -0.0
+== i8-rmod-fill1.dtypes
+['int8', 'float64']
+== u8-rmod-fill1
+
+   a    b
+0  0  0.0
+1  0  NaN
+2  0  0.0
+== u8-rmod-fill1.dtypes
+['uint8', 'float64']
+== series-rmod-fill1
+
+   a    b
+0  0  2.0
+1  0  NaN
+2  0 -5.0
+== series-rmod-fill1.dtypes
+['int64', 'float64']
+== series-rows-rmod-fill1
+
+   a    b
+0  0  0.0
+1  0  NaN
+2  0 -0.0
+== series-rows-rmod-fill1.dtypes
+['int64', 'float64']
+== list-rmod-fill1
+
+   a    b
+0  0  2.0
+1  0  NaN
+2  0 -5.0
+== list-rmod-fill1.dtypes
+['int64', 'float64']
+== array-rmod-fill1
+
+   a    b
+0  0  0.0
+1  0  NaN
+2  0 -6.0
+== array-rmod-fill1.dtypes
+['int64', 'float64']
+== block-rmod-fill1
+
+   a
+0  0
+1  0
+2  0
+== block-rmod-fill1.dtypes
+['int64']
+== scalar-rmod-fill1
+
+     a    b
+0  0.0  0.0
+1  0.0  NaN
+2  NaN -0.0
+== scalar-rmod-fill1.dtypes
+['float64', 'float64']
+== frame-rtruediv-fillNone
+
+     a
+0  0.0
+== frame-rtruediv-fillNone.dtypes
+['float64']
+== ints-rtruediv-fillNone
+
+     a    b
+0  0.0  0.0
+1 -2.0  inf
+2  NaN -0.0
+== ints-rtruediv-fillNone.dtypes
+['float64', 'float64']
+== flts-rtruediv-fillNone
+
+     a    b
+0  0.0  NaN
+1  0.0  0.0
+2  NaN  NaN
+== flts-rtruediv-fillNone.dtypes
+['float64', 'float64']
+== i8-rtruediv-fillNone
+
+     a    b
+0  0.0  0.0
+1 -2.0  inf
+2  NaN -0.0
+== i8-rtruediv-fillNone.dtypes
+['float64', 'float64']
+== u8-rtruediv-fillNone
+
+     a    b
+0  0.0  0.0
+1  2.0  inf
+2  NaN  0.0
+== u8-rtruediv-fillNone.dtypes
+['float64', 'float64']
+== series-rtruediv-fillNone
+
+     a         b
+0  0.0  0.285714
+1 -0.0       inf
+2  NaN -0.285714
+== series-rtruediv-fillNone.dtypes
+['float64', 'float64']
+== series-rows-rtruediv-fillNone
+
+     a    b
+0  0.0  0.0
+1 -1.0  inf
+2  NaN -0.0
+== series-rows-rtruediv-fillNone.dtypes
+['float64', 'float64']
+== list-rtruediv-fillNone
+
+     a         b
+0  0.0  0.285714
+1 -0.0       inf
+2  NaN -0.285714
+== list-rtruediv-fillNone.dtypes
+['float64', 'float64']
+== array-rtruediv-fillNone
+
+     a         b
+0  0.0  0.000000
+1 -0.0       NaN
+2  inf -0.142857
+== array-rtruediv-fillNone.dtypes
+['float64', 'float64']
+== block-rtruediv-fillNone
+
+     a
+0  0.0
+1 -2.0
+2  NaN
+== block-rtruediv-fillNone.dtypes
+['float64']
+== scalar-rtruediv-fillNone
+
+     a    b
+0  0.0  0.0
+1 -0.0  NaN
+2  NaN -0.0
+== scalar-rtruediv-fillNone.dtypes
+['float64', 'float64']
+== frame-rtruediv-fill0
+
+     a
+0  0.0
+== frame-rtruediv-fill0.dtypes
+['float64']
+== ints-rtruediv-fill0
+
+     a    b
+0  0.0  0.0
+1 -2.0  inf
+2  NaN -0.0
+== ints-rtruediv-fill0.dtypes
+['float64', 'float64']
+== flts-rtruediv-fill0
+
+     a    b
+0  0.0  NaN
+1  0.0  0.0
+2  NaN  NaN
+== flts-rtruediv-fill0.dtypes
+['float64', 'float64']
+== i8-rtruediv-fill0
+
+     a    b
+0  0.0  0.0
+1 -2.0  inf
+2  NaN -0.0
+== i8-rtruediv-fill0.dtypes
+['float64', 'float64']
+== u8-rtruediv-fill0
+
+     a    b
+0  0.0  0.0
+1  2.0  inf
+2  NaN  0.0
+== u8-rtruediv-fill0.dtypes
+['float64', 'float64']
+== series-rtruediv-fill0
+
+     a         b
+0  0.0  0.285714
+1 -0.0       inf
+2  NaN -0.285714
+== series-rtruediv-fill0.dtypes
+['float64', 'float64']
+== series-rows-rtruediv-fill0
+
+     a    b
+0  0.0  0.0
+1 -1.0  inf
+2  NaN -0.0
+== series-rows-rtruediv-fill0.dtypes
+['float64', 'float64']
+== list-rtruediv-fill0
+
+     a         b
+0  0.0  0.285714
+1 -0.0       inf
+2  NaN -0.285714
+== list-rtruediv-fill0.dtypes
+['float64', 'float64']
+== array-rtruediv-fill0
+
+     a         b
+0  0.0  0.000000
+1 -0.0       NaN
+2  inf -0.142857
+== array-rtruediv-fill0.dtypes
+['float64', 'float64']
+== block-rtruediv-fill0
+
+     a
+0  0.0
+1 -2.0
+2  NaN
+== block-rtruediv-fill0.dtypes
+['float64']
+== scalar-rtruediv-fill0
+
+     a    b
+0  0.0  0.0
+1 -0.0  NaN
+2  NaN -0.0
+== scalar-rtruediv-fill0.dtypes
+['float64', 'float64']
+== frame-rtruediv-fill1
+
+     a
+0  0.0
+== frame-rtruediv-fill1.dtypes
+['float64']
+== ints-rtruediv-fill1
+
+     a    b
+0  0.0  0.0
+1 -2.0  inf
+2  NaN -0.0
+== ints-rtruediv-fill1.dtypes
+['float64', 'float64']
+== flts-rtruediv-fill1
+
+     a    b
+0  0.0  0.0
+1  0.0  0.0
+2  NaN -inf
+== flts-rtruediv-fill1.dtypes
+['float64', 'float64']
+== i8-rtruediv-fill1
+
+     a    b
+0  0.0  0.0
+1 -2.0  inf
+2  NaN -0.0
+== i8-rtruediv-fill1.dtypes
+['float64', 'float64']
+== u8-rtruediv-fill1
+
+     a    b
+0  0.0  0.0
+1  2.0  inf
+2  NaN  0.0
+== u8-rtruediv-fill1.dtypes
+['float64', 'float64']
+== series-rtruediv-fill1
+
+     a         b
+0  0.0  0.285714
+1 -0.0       inf
+2  NaN -0.285714
+== series-rtruediv-fill1.dtypes
+['float64', 'float64']
+== series-rows-rtruediv-fill1
+
+     a    b
+0  0.0  0.0
+1 -1.0  inf
+2  NaN -0.0
+== series-rows-rtruediv-fill1.dtypes
+['float64', 'float64']
+== list-rtruediv-fill1
+
+     a         b
+0  0.0  0.285714
+1 -0.0       inf
+2  NaN -0.285714
+== list-rtruediv-fill1.dtypes
+['float64', 'float64']
+== array-rtruediv-fill1
+
+     a         b
+0  0.0  0.000000
+1 -0.0       NaN
+2  inf -0.142857
+== array-rtruediv-fill1.dtypes
+['float64', 'float64']
+== block-rtruediv-fill1
+
+     a
+0  0.0
+1 -2.0
+2  NaN
+== block-rtruediv-fill1.dtypes
+['float64']
+== scalar-rtruediv-fill1
+
+     a    b
+0  0.0  0.0
+1 -0.0  NaN
+2  NaN -0.0
+== scalar-rtruediv-fill1.dtypes
+['float64', 'float64']
+== frame-floordiv-fill-rows
+
+     a
+0  inf
+1  inf
+2  NaN
+== frame-floordiv-fill-rows.dtypes
+['float64']
+== frame-mod-fill-nan
+
+    a
+0 NaN
+1 NaN
+== frame-mod-fill-nan.dtypes
+['float64']
+== reorder-int8-fillNone
+
+a   -128
+b      0
+dtype: int8
+== reorder-int8-fillNone.dtypes
+'int8'
+== reorder-int8-rev-fillNone
+
+a   -128
+b      0
+dtype: int8
+== reorder-int8-rev-fillNone.dtypes
+'int8'
+== reorder-int8-mul-fillNone
+
+a    125
+b      0
+dtype: int8
+== reorder-int8-mul-fillNone.dtypes
+'int8'
+== missing-int8-fillNone
+
+a   NaN
+b   NaN
+c   NaN
+dtype: float64
+== missing-int8-fillNone.dtypes
+'float64'
+== reorder-int8-fill0
+
+a   -128
+b      0
+dtype: int8
+== reorder-int8-fill0.dtypes
+'int8'
+== reorder-int8-rev-fill0
+
+a   -128
+b      0
+dtype: int8
+== reorder-int8-rev-fill0.dtypes
+'int8'
+== reorder-int8-mul-fill0
+
+a    125
+b      0
+dtype: int8
+== reorder-int8-mul-fill0.dtypes
+'int8'
+== missing-int8-fill0
+
+a    127.0
+b      0.0
+c      1.0
+dtype: float64
+== missing-int8-fill0.dtypes
+'float64'
+== reorder-int8-op
+
+a   -128
+b      0
+dtype: int8
+== reorder-int8-op.dtypes
+'int8'
+== reorder-int8-rop
+
+a   -126
+b      0
+dtype: int8
+== reorder-int8-rop.dtypes
+'int8'
+== reorder-int8-frame
+
+     x
+a -128
+b    0
+== reorder-int8-frame.dtypes
+['int8']
+== reorder-uint8-fillNone
+
+a    128
+b      0
+dtype: uint8
+== reorder-uint8-fillNone.dtypes
+'uint8'
+== reorder-uint8-rev-fillNone
+
+a    128
+b      0
+dtype: uint8
+== reorder-uint8-rev-fillNone.dtypes
+'uint8'
+== reorder-uint8-mul-fillNone
+
+a    125
+b      0
+dtype: uint8
+== reorder-uint8-mul-fillNone.dtypes
+'uint8'
+== missing-uint8-fillNone
+
+a   NaN
+b   NaN
+c   NaN
+dtype: float64
+== missing-uint8-fillNone.dtypes
+'float64'
+== reorder-uint8-fill0
+
+a    128
+b      0
+dtype: uint8
+== reorder-uint8-fill0.dtypes
+'uint8'
+== reorder-uint8-rev-fill0
+
+a    128
+b      0
+dtype: uint8
+== reorder-uint8-rev-fill0.dtypes
+'uint8'
+== reorder-uint8-mul-fill0
+
+a    125
+b      0
+dtype: uint8
+== reorder-uint8-mul-fill0.dtypes
+'uint8'
+== missing-uint8-fill0
+
+a    127.0
+b      0.0
+c      1.0
+dtype: float64
+== missing-uint8-fill0.dtypes
+'float64'
+== reorder-uint8-op
+
+a    128
+b      0
+dtype: uint8
+== reorder-uint8-op.dtypes
+'uint8'
+== reorder-uint8-rop
+
+a    130
+b      0
+dtype: uint8
+== reorder-uint8-rop.dtypes
+'uint8'
+== reorder-uint8-frame
+
+     x
+a  128
+b    0
+== reorder-uint8-frame.dtypes
+['uint8']
+== reorder-int16-fillNone
+
+a    128
+b      0
+dtype: int16
+== reorder-int16-fillNone.dtypes
+'int16'
+== reorder-int16-rev-fillNone
+
+a    128
+b      0
+dtype: int16
+== reorder-int16-rev-fillNone.dtypes
+'int16'
+== reorder-int16-mul-fillNone
+
+a    381
+b      0
+dtype: int16
+== reorder-int16-mul-fillNone.dtypes
+'int16'
+== missing-int16-fillNone
+
+a   NaN
+b   NaN
+c   NaN
+dtype: float64
+== missing-int16-fillNone.dtypes
+'float64'
+== reorder-int16-fill0
+
+a    128
+b      0
+dtype: int16
+== reorder-int16-fill0.dtypes
+'int16'
+== reorder-int16-rev-fill0
+
+a    128
+b      0
+dtype: int16
+== reorder-int16-rev-fill0.dtypes
+'int16'
+== reorder-int16-mul-fill0
+
+a    381
+b      0
+dtype: int16
+== reorder-int16-mul-fill0.dtypes
+'int16'
+== missing-int16-fill0
+
+a    127.0
+b      0.0
+c      1.0
+dtype: float64
+== missing-int16-fill0.dtypes
+'float64'
+== reorder-int16-op
+
+a    128
+b      0
+dtype: int16
+== reorder-int16-op.dtypes
+'int16'
+== reorder-int16-rop
+
+a   -126
+b      0
+dtype: int16
+== reorder-int16-rop.dtypes
+'int16'
+== reorder-int16-frame
+
+     x
+a  128
+b    0
+== reorder-int16-frame.dtypes
+['int16']
+== reorder-bool
+
+a    True
+b    True
+dtype: bool
+== reorder-bool.dtypes
+'bool'
+== reorder-str
+
+a    xq
+b    yp
+dtype: str
+== reorder-str.dtypes
+'str'
+== zerodim-int8-rsub-fillNone
+
+     a
+0   -1
+1 -249
+== zerodim-int8-rsub-fillNone.dtypes
+['int16']
+== zerodim-int8-add-fillNone
+
+     a
+0    3
+1  251
+== zerodim-int8-add-fillNone.dtypes
+['int16']
+== zerodim-int8-series-fillNone
+
+0    255
+1      7
+Name: a, dtype: uint8
+== zerodim-int8-series-fillNone.dtypes
+'uint8'
+== zerodim-int8-rsub-fill0
+
+     a
+0   -1
+1 -249
+== zerodim-int8-rsub-fill0.dtypes
+['int16']
+== zerodim-int8-add-fill0
+
+     a
+0    3
+1  251
+== zerodim-int8-add-fill0.dtypes
+['int16']
+== zerodim-int8-series-fill0
+
+0    255
+1      7
+Name: a, dtype: uint8
+== zerodim-int8-series-fill0.dtypes
+'uint8'
+== zerodim-int8-op
+
+     a
+0    1
+1  249
+== zerodim-int8-op.dtypes
+['uint8']
+== zerodim-int8-scalar
+
+     a
+0  255
+1    7
+== zerodim-int8-scalar.dtypes
+['uint8']
+== zerodim-uint8-rsub-fillNone
+
+     a
+0  255
+1    7
+== zerodim-uint8-rsub-fillNone.dtypes
+['uint8']
+== zerodim-uint8-add-fillNone
+
+     a
+0    3
+1  251
+== zerodim-uint8-add-fillNone.dtypes
+['uint8']
+== zerodim-uint8-series-fillNone
+
+0    255
+1      7
+Name: a, dtype: uint8
+== zerodim-uint8-series-fillNone.dtypes
+'uint8'
+== zerodim-uint8-rsub-fill0
+
+     a
+0  255
+1    7
+== zerodim-uint8-rsub-fill0.dtypes
+['uint8']
+== zerodim-uint8-add-fill0
+
+     a
+0    3
+1  251
+== zerodim-uint8-add-fill0.dtypes
+['uint8']
+== zerodim-uint8-series-fill0
+
+0    255
+1      7
+Name: a, dtype: uint8
+== zerodim-uint8-series-fill0.dtypes
+'uint8'
+== zerodim-uint8-op
+
+     a
+0    1
+1  249
+== zerodim-uint8-op.dtypes
+['uint8']
+== zerodim-uint8-scalar
+
+     a
+0  255
+1    7
+== zerodim-uint8-scalar.dtypes
+['uint8']
+== zerodim-int16-rsub-fillNone
+
+     a
+0  298
+1   50
+== zerodim-int16-rsub-fillNone.dtypes
+['int16']
+== zerodim-int16-add-fillNone
+
+     a
+0  302
+1  550
+== zerodim-int16-add-fillNone.dtypes
+['int16']
+== zerodim-int16-series-fillNone
+!! OverflowError: Python integer 300 out of bounds for uint8
+== zerodim-int16-series-fillNone.dtypes
+!! OverflowError: Python integer 300 out of bounds for uint8
+== zerodim-int16-rsub-fill0
+
+     a
+0  298
+1   50
+== zerodim-int16-rsub-fill0.dtypes
+['int16']
+== zerodim-int16-add-fill0
+
+     a
+0  302
+1  550
+== zerodim-int16-add-fill0.dtypes
+['int16']
+== zerodim-int16-series-fill0
+!! OverflowError: Python integer 300 out of bounds for uint8
+== zerodim-int16-series-fill0.dtypes
+!! OverflowError: Python integer 300 out of bounds for uint8
+== zerodim-int16-op
+!! OverflowError: Python integer 300 out of bounds for uint8
+== zerodim-int16-op.dtypes
+!! OverflowError: Python integer 300 out of bounds for uint8
+== zerodim-int16-scalar
+!! OverflowError: Python integer 300 out of bounds for uint8
+== zerodim-int16-scalar.dtypes
+!! OverflowError: Python integer 300 out of bounds for uint8
+== zerodim-float32-rsub-fillNone
+
+       a
+0   -0.5
+1 -248.5
+== zerodim-float32-rsub-fillNone.dtypes
+['float32']
+== zerodim-float32-add-fillNone
+
+       a
+0    3.5
+1  251.5
+== zerodim-float32-add-fillNone.dtypes
+['float32']
+== zerodim-float32-series-fillNone
+
+0     -0.5
+1   -248.5
+Name: a, dtype: float64
+== zerodim-float32-series-fillNone.dtypes
+'float64'
+== zerodim-float32-rsub-fill0
+
+       a
+0   -0.5
+1 -248.5
+== zerodim-float32-rsub-fill0.dtypes
+['float32']
+== zerodim-float32-add-fill0
+
+       a
+0    3.5
+1  251.5
+== zerodim-float32-add-fill0.dtypes
+['float32']
+== zerodim-float32-series-fill0
+
+0     -0.5
+1   -248.5
+Name: a, dtype: float64
+== zerodim-float32-series-fill0.dtypes
+'float64'
+== zerodim-float32-op
+
+       a
+0    0.5
+1  248.5
+== zerodim-float32-op.dtypes
+['float64']
+== zerodim-float32-scalar
+
+       a
+0   -0.5
+1 -248.5
+== zerodim-float32-scalar.dtypes
+['float64']
+== zerodim-float64-rsub-fillNone
+
+       a
+0    0.0
+1 -248.0
+== zerodim-float64-rsub-fillNone.dtypes
+['float64']
+== zerodim-float64-add-fillNone
+
+       a
+0    4.0
+1  252.0
+== zerodim-float64-add-fillNone.dtypes
+['float64']
+== zerodim-float64-series-fillNone
+
+0      0.0
+1   -248.0
+Name: a, dtype: float64
+== zerodim-float64-series-fillNone.dtypes
+'float64'
+== zerodim-float64-rsub-fill0
+
+       a
+0    0.0
+1 -248.0
+== zerodim-float64-rsub-fill0.dtypes
+['float64']
+== zerodim-float64-add-fill0
+
+       a
+0    4.0
+1  252.0
+== zerodim-float64-add-fill0.dtypes
+['float64']
+== zerodim-float64-series-fill0
+
+0      0.0
+1   -248.0
+Name: a, dtype: float64
+== zerodim-float64-series-fill0.dtypes
+'float64'
+== zerodim-float64-op
+
+       a
+0    0.0
+1  248.0
+== zerodim-float64-op.dtypes
+['float64']
+== zerodim-float64-scalar
+
+       a
+0    0.0
+1 -248.0
+== zerodim-float64-scalar.dtypes
+['float64']
+== zerodim-bool-rsub-fillNone
+
+     a
+0  255
+1    7
+== zerodim-bool-rsub-fillNone.dtypes
+['uint8']
+== zerodim-bool-add-fillNone
+
+     a
+0    3
+1  251
+== zerodim-bool-add-fillNone.dtypes
+['uint8']
+== zerodim-bool-series-fillNone
+
+0    255
+1      7
+Name: a, dtype: uint8
+== zerodim-bool-series-fillNone.dtypes
+'uint8'
+== zerodim-bool-rsub-fill0
+
+     a
+0  255
+1    7
+== zerodim-bool-rsub-fill0.dtypes
+['uint8']
+== zerodim-bool-add-fill0
+
+     a
+0    3
+1  251
+== zerodim-bool-add-fill0.dtypes
+['uint8']
+== zerodim-bool-series-fill0
+
+0    255
+1      7
+Name: a, dtype: uint8
+== zerodim-bool-series-fill0.dtypes
+'uint8'
+== zerodim-bool-op
+
+     a
+0    1
+1  249
+== zerodim-bool-op.dtypes
+['uint8']
+== zerodim-bool-scalar
+
+     a
+0  255
+1    7
+== zerodim-bool-scalar.dtypes
+['uint8']
+== zerodim-f32-frame
+
+     a
+0  4.5
+== zerodim-f32-frame.dtypes
+['float64']
+== zerodim-nan-fill
+
+    a
+0 NaN
+1 NaN
+== zerodim-nan-fill.dtypes
+['float64']
+== zerodim-zero-floordiv
+
+     a
+0  inf
+1  NaN
+== zerodim-zero-floordiv.dtypes
+['float64']
+== empty-frame-[0, 0]-[1]-fillNone
+Index([0, 0, 1], dtype='int64')
+== empty-series-[0, 0]-[1]-fillNone
+!! ValueError: cannot reindex on an axis with duplicate labels
+== empty-frame-[0, 0]-[1]-fill0
+Index([0, 0, 1], dtype='int64')
+== empty-series-[0, 0]-[1]-fill0
+!! ValueError: cannot reindex on an axis with duplicate labels
+== empty-op-[0, 0]-[1]
+Index([0, 0, 1], dtype='int64')
+== empty-frame-[1]-[0, 0]-fillNone
+Index([0, 0, 1], dtype='int64')
+== empty-series-[1]-[0, 0]-fillNone
+Index([0, 0, 1], dtype='int64')
+== empty-frame-[1]-[0, 0]-fill0
+Index([0, 0, 1], dtype='int64')
+== empty-series-[1]-[0, 0]-fill0
+Index([0, 0, 1], dtype='int64')
+== empty-op-[1]-[0, 0]
+Index([0, 0, 1], dtype='int64')
+== empty-frame-[0, 0]-[0]-fillNone
+Index([0, 0], dtype='int64')
+== empty-series-[0, 0]-[0]-fillNone
+Index([0, 0], dtype='int64')
+== empty-frame-[0, 0]-[0]-fill0
+Index([0, 0], dtype='int64')
+== empty-series-[0, 0]-[0]-fill0
+Index([0, 0], dtype='int64')
+== empty-op-[0, 0]-[0]
+Index([0, 0], dtype='int64')
+== empty-frame-[0, 0]-[0, 0]-fillNone
+Index([0, 0], dtype='int64')
+== empty-series-[0, 0]-[0, 0]-fillNone
+Index([0, 0], dtype='int64')
+== empty-frame-[0, 0]-[0, 0]-fill0
+Index([0, 0], dtype='int64')
+== empty-series-[0, 0]-[0, 0]-fill0
+Index([0, 0], dtype='int64')
+== empty-op-[0, 0]-[0, 0]
+Index([0, 0], dtype='int64')
+== empty-frame-[1, 0]-[0, 0]-fillNone
+Index([0, 0, 1], dtype='int64')
+== empty-series-[1, 0]-[0, 0]-fillNone
+Index([0, 0, 1], dtype='int64')
+== empty-frame-[1, 0]-[0, 0]-fill0
+Index([0, 0, 1], dtype='int64')
+== empty-series-[1, 0]-[0, 0]-fill0
+Index([0, 0, 1], dtype='int64')
+== empty-op-[1, 0]-[0, 0]
+Index([0, 0, 1], dtype='int64')
+== empty-frame-[2, 0, 0]-[1]-fillNone
+Index([0, 0, 1, 2], dtype='int64')
+== empty-series-[2, 0, 0]-[1]-fillNone
+!! ValueError: cannot reindex on an axis with duplicate labels
+== empty-frame-[2, 0, 0]-[1]-fill0
+Index([0, 0, 1, 2], dtype='int64')
+== empty-series-[2, 0, 0]-[1]-fill0
+!! ValueError: cannot reindex on an axis with duplicate labels
+== empty-op-[2, 0, 0]-[1]
+Index([0, 0, 1, 2], dtype='int64')
+== rows-dup-series
+!! ValueError: cannot reindex on an axis with duplicate labels
+== join-['x', 1]-[0]-fillNone
+
+0   NaN
+1   NaN
+x   NaN
+dtype: float64
+== join-['x', 1]-[0]-fillNone.dtypes
+'float64'
+== join-['x', 1]-[0]-fill0
+
+0    10.0
+1     2.0
+x     1.0
+dtype: float64
+== join-['x', 1]-[0]-fill0.dtypes
+'float64'
+== join-['x', 1]-[0].index
+Index([0, 1, 'x'], dtype='object')
+== join-frame-['x', 1]-[0].index
+Index([0, 1, 'x'], dtype='object')
+== join-eq-['x', 1]-[0].index
+Index([0, 1, 'x'], dtype='object')
+== join-[0]-['x', 1]-fillNone
+
+0   NaN
+1   NaN
+x   NaN
+dtype: float64
+== join-[0]-['x', 1]-fillNone.dtypes
+'float64'
+== join-[0]-['x', 1]-fill0
+
+0     1.0
+1    10.0
+x    10.0
+dtype: float64
+== join-[0]-['x', 1]-fill0.dtypes
+'float64'
+== join-[0]-['x', 1].index
+Index([0, 1, 'x'], dtype='object')
+== join-frame-[0]-['x', 1].index
+Index([0, 1, 'x'], dtype='object')
+== join-eq-[0]-['x', 1].index
+Index([0, 1, 'x'], dtype='object')
+== join-[nan]-[0.0]-fillNone
+
+0.0   NaN
+NaN   NaN
+dtype: float64
+== join-[nan]-[0.0]-fillNone.dtypes
+'float64'
+== join-[nan]-[0.0]-fill0
+
+0.0    10.0
+NaN     1.0
+dtype: float64
+== join-[nan]-[0.0]-fill0.dtypes
+'float64'
+== join-[nan]-[0.0].index
+Index([0.0, nan], dtype='float64')
+== join-frame-[nan]-[0.0].index
+Index([0.0, nan], dtype='float64')
+== join-eq-[nan]-[0.0].index
+Index([0.0, nan], dtype='float64')
+== join-[0.0]-[nan]-fillNone
+
+0.0   NaN
+NaN   NaN
+dtype: float64
+== join-[0.0]-[nan]-fillNone.dtypes
+'float64'
+== join-[0.0]-[nan]-fill0
+
+0.0     1.0
+NaN    10.0
+dtype: float64
+== join-[0.0]-[nan]-fill0.dtypes
+'float64'
+== join-[0.0]-[nan].index
+Index([0.0, nan], dtype='float64')
+== join-frame-[0.0]-[nan].index
+Index([0.0, nan], dtype='float64')
+== join-eq-[0.0]-[nan].index
+Index([0.0, nan], dtype='float64')
+== join-[nan, 2.0]-[0.0, nan]-fillNone
+
+0.0     NaN
+2.0     NaN
+NaN    11.0
+dtype: float64
+== join-[nan, 2.0]-[0.0, nan]-fillNone.dtypes
+'float64'
+== join-[nan, 2.0]-[0.0, nan]-fill0
+
+0.0    10.0
+2.0     2.0
+NaN    11.0
+dtype: float64
+== join-[nan, 2.0]-[0.0, nan]-fill0.dtypes
+'float64'
+== join-[nan, 2.0]-[0.0, nan].index
+Index([0.0, 2.0, nan], dtype='float64')
+== join-frame-[nan, 2.0]-[0.0, nan].index
+Index([0.0, 2.0, nan], dtype='float64')
+== join-eq-[nan, 2.0]-[0.0, nan].index
+Index([0.0, 2.0, nan], dtype='float64')
+== join-['b', 1, 'a']-[0, 2]-fillNone
+
+0   NaN
+1   NaN
+2   NaN
+a   NaN
+b   NaN
+dtype: float64
+== join-['b', 1, 'a']-[0, 2]-fillNone.dtypes
+'float64'
+== join-['b', 1, 'a']-[0, 2]-fill0
+
+0    10.0
+1     2.0
+2    10.0
+a     3.0
+b     1.0
+dtype: float64
+== join-['b', 1, 'a']-[0, 2]-fill0.dtypes
+'float64'
+== join-['b', 1, 'a']-[0, 2].index
+Index([0, 1, 2, 'a', 'b'], dtype='object')
+== join-frame-['b', 1, 'a']-[0, 2].index
+Index([0, 1, 2, 'a', 'b'], dtype='object')
+== join-eq-['b', 1, 'a']-[0, 2].index
+Index([0, 1, 2, 'a', 'b'], dtype='object')
+== join-[1, 'x']-[0, 'x']-fillNone
+
+0     NaN
+1     NaN
+x    12.0
+dtype: float64
+== join-[1, 'x']-[0, 'x']-fillNone.dtypes
+'float64'
+== join-[1, 'x']-[0, 'x']-fill0
+
+0    10.0
+1     1.0
+x    12.0
+dtype: float64
+== join-[1, 'x']-[0, 'x']-fill0.dtypes
+'float64'
+== join-[1, 'x']-[0, 'x'].index
+Index([0, 1, 'x'], dtype='object')
+== join-frame-[1, 'x']-[0, 'x'].index
+Index([0, 1, 'x'], dtype='object')
+== join-eq-[1, 'x']-[0, 'x'].index
+Index([0, 1, 'x'], dtype='object')
+== join-['x']-[0]-fillNone
+
+x   NaN
+0   NaN
+dtype: float64
+== join-['x']-[0]-fillNone.dtypes
+'float64'
+== join-['x']-[0]-fill0
+
+x     1.0
+0    10.0
+dtype: float64
+== join-['x']-[0]-fill0.dtypes
+'float64'
+== join-['x']-[0].index
+Index(['x', 0], dtype='object')
+== join-frame-['x']-[0].index
+Index(['x', 0], dtype='object')
+== join-eq-['x']-[0].index
+Index(['x', 0], dtype='object')
+== join-[2, 1]-[1, 3]-fillNone
+
+1    12.0
+2     NaN
+3     NaN
+dtype: float64
+== join-[2, 1]-[1, 3]-fillNone.dtypes
+'float64'
+== join-[2, 1]-[1, 3]-fill0
+
+1    12.0
+2     1.0
+3    10.0
+dtype: float64
+== join-[2, 1]-[1, 3]-fill0.dtypes
+'float64'
+== join-[2, 1]-[1, 3].index
+Index([1, 2, 3], dtype='int64')
+== join-frame-[2, 1]-[1, 3].index
+Index([1, 2, 3], dtype='int64')
+== join-eq-[2, 1]-[1, 3].index
+Index([1, 2, 3], dtype='int64')
+== join-['b', 'a']-['a', 'c']-fillNone
+
+a    12.0
+b     NaN
+c     NaN
+dtype: float64
+== join-['b', 'a']-['a', 'c']-fillNone.dtypes
+'float64'
+== join-['b', 'a']-['a', 'c']-fill0
+
+a    12.0
+b     1.0
+c    10.0
+dtype: float64
+== join-['b', 'a']-['a', 'c']-fill0.dtypes
+'float64'
+== join-['b', 'a']-['a', 'c'].index
+Index(['a', 'b', 'c'], dtype='str')
+== join-frame-['b', 'a']-['a', 'c'].index
+Index(['a', 'b', 'c'], dtype='str')
+== join-eq-['b', 'a']-['a', 'c'].index
+Index(['a', 'b', 'c'], dtype='str')
+== join-[1.5, nan]-[0.5, 1.5]-fillNone
+
+0.5     NaN
+1.5    11.0
+NaN     NaN
+dtype: float64
+== join-[1.5, nan]-[0.5, 1.5]-fillNone.dtypes
+'float64'
+== join-[1.5, nan]-[0.5, 1.5]-fill0
+
+0.5    10.0
+1.5    11.0
+NaN     2.0
+dtype: float64
+== join-[1.5, nan]-[0.5, 1.5]-fill0.dtypes
+'float64'
+== join-[1.5, nan]-[0.5, 1.5].index
+Index([0.5, 1.5, nan], dtype='float64')
+== join-frame-[1.5, nan]-[0.5, 1.5].index
+Index([0.5, 1.5, nan], dtype='float64')
+== join-eq-[1.5, nan]-[0.5, 1.5].index
+Index([0.5, 1.5, nan], dtype='float64')
+== join-[0, 'b']-['a', 1.5]-fillNone
+
+0     NaN
+1.5   NaN
+a     NaN
+b     NaN
+dtype: float64
+== join-[0, 'b']-['a', 1.5]-fillNone.dtypes
+'float64'
+== join-[0, 'b']-['a', 1.5]-fill0
+
+0       1.0
+1.5    10.0
+a      10.0
+b       2.0
+dtype: float64
+== join-[0, 'b']-['a', 1.5]-fill0.dtypes
+'float64'
+== join-[0, 'b']-['a', 1.5].index
+Index([0, 1.5, 'a', 'b'], dtype='object')
+== join-frame-[0, 'b']-['a', 1.5].index
+Index([0, 1.5, 'a', 'b'], dtype='object')
+== join-eq-[0, 'b']-['a', 1.5].index
+Index([0, 1.5, 'a', 'b'], dtype='object')
+== join-name-left
+Index([0, 1], dtype='int64', name='left')
+== join-name-same
+Index([0, 1], dtype='int64', name='k')
+== series-cols-add-fillNone
+
+    a   b
+0  12  21
+== series-cols-add-fillNone.dtypes
+['int64', 'int64']
+== series-cols-sub-fillNone
+
+   a   b
+0 -8 -19
+== series-cols-sub-fillNone.dtypes
+['int64', 'int64']
+== series-cols-rsub-fillNone
+
+   a   b
+0  8  19
+== series-cols-rsub-fillNone.dtypes
+['int64', 'int64']
+== series-cols-mul-fillNone
+
+    a   b
+0  20  20
+== series-cols-mul-fillNone.dtypes
+['int64', 'int64']
+== series-cols-floordiv-fillNone
+
+   a  b
+0  0  0
+== series-cols-floordiv-fillNone.dtypes
+['int64', 'int64']
+== series-cols-u8-fillNone
+
+    a   b
+0  12  21
+== series-cols-u8-fillNone.dtypes
+['uint8', 'uint8']
+== series-cols-add-fill0
+
+    a   b
+0  12  21
+== series-cols-add-fill0.dtypes
+['int64', 'int64']
+== series-cols-sub-fill0
+
+   a   b
+0 -8 -19
+== series-cols-sub-fill0.dtypes
+['int64', 'int64']
+== series-cols-rsub-fill0
+
+   a   b
+0  8  19
+== series-cols-rsub-fill0.dtypes
+['int64', 'int64']
+== series-cols-mul-fill0
+
+    a   b
+0  20  20
+== series-cols-mul-fill0.dtypes
+['int64', 'int64']
+== series-cols-floordiv-fill0
+
+   a  b
+0  0  0
+== series-cols-floordiv-fill0.dtypes
+['int64', 'int64']
+== series-cols-u8-fill0
+
+    a   b
+0  12  21
+== series-cols-u8-fill0.dtypes
+['uint8', 'uint8']
+== series-cols-op
+
+    a   b
+0  12  21
+== series-cols-op.dtypes
+['int64', 'int64']
+== series-cols-rop
+
+   a   b
+0  8  19
+== series-cols-rop.dtypes
+['int64', 'int64']
+== series-cols-same
+
+    b   a
+0  11  22
+== series-cols-same.dtypes
+['int64', 'int64']
+== series-cols-mixed
+
+    1   x
+0  12  21
+== series-cols-mixed.dtypes
+['int64', 'int64']
+== series-cols-eq
+
+       a      b
+0  False  False
+== series-cols-eq.dtypes
+['bool', 'bool']
+== divmod-inf
+(     a    b
+0  0.0  0.0
+1 -1.0 -1.0
+2  0.0  0.0,      a    b
+0  NaN  NaN
+1  inf  inf
+2  NaN  NaN)
+== divmod-inf.dtypes
+[['float64', 'float64'], ['float64', 'float64']]
+== rdivmod-inf
+(    a    b
+0 NaN  NaN
+1 NaN  NaN
+2 NaN  inf,     a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN)
+== divmod-series-inf
+(0    0.0
+1   -1.0
+2    0.0
+Name: a, dtype: float64, 0    1.0
+1    inf
+2    7.0
+Name: a, dtype: float64)
+== divmod--inf
+(     a    b
+0 -1.0 -1.0
+1  0.0  0.0
+2 -1.0 -0.0,      a    b
+0 -inf -inf
+1  NaN  NaN
+2 -inf  NaN)
+== divmod--inf.dtypes
+[['float64', 'float64'], ['float64', 'float64']]
+== rdivmod--inf
+(    a    b
+0 NaN  NaN
+1 NaN  NaN
+2 NaN -inf,     a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN)
+== divmod-series--inf
+(0   -1.0
+1    0.0
+2   -1.0
+Name: a, dtype: float64, 0   -inf
+1   -1.0
+2   -inf
+Name: a, dtype: float64)
+== divmod-0
+(     a    b
+0  inf  inf
+1 -inf -inf
+2  inf  NaN,     a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN)
+== divmod-0.dtypes
+[['float64', 'float64'], ['float64', 'float64']]
+== rdivmod-0
+(     a    b
+0  0.0  0.0
+1 -0.0  0.0
+2  0.0  NaN,      a    b
+0  0.0  0.0
+1  0.0  0.0
+2  0.0  NaN)
+== divmod-series-0
+(0    inf
+1   -inf
+2    inf
+Name: a, dtype: float64, 0   NaN
+1   NaN
+2   NaN
+Name: a, dtype: float64)
+== divmod-0.0
+(     a    b
+0  inf  inf
+1 -inf -inf
+2  inf  NaN,     a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN)
+== divmod-0.0.dtypes
+[['float64', 'float64'], ['float64', 'float64']]
+== rdivmod-0.0
+(     a    b
+0  0.0  0.0
+1 -0.0 -0.0
+2  0.0  NaN,      a    b
+0  0.0  0.0
+1  0.0  0.0
+2  0.0  NaN)
+== divmod-series-0.0
+(0    inf
+1   -inf
+2    inf
+Name: a, dtype: float64, 0   NaN
+1   NaN
+2   NaN
+Name: a, dtype: float64)
+== divmod-2
+(     a  b
+0  0.0  2
+1 -1.0 -3
+2  3.0  0,      a  b
+0  1.0  1
+1  1.0  1
+2  1.0  0)
+== divmod-2.dtypes
+[['float64', 'int64'], ['float64', 'int64']]
+== rdivmod-2
+(     a    b
+0  2.0  0.0
+1 -2.0 -1.0
+2  0.0  inf,      a    b
+0  0.0  2.0
+1  0.0 -3.0
+2  2.0  NaN)
+== divmod-series-2
+(0    0.0
+1   -1.0
+2    3.0
+Name: a, dtype: float64, 0    1.0
+1    1.0
+2    1.0
+Name: a, dtype: float64)
+== divmod--2.5
+(     a    b
+0 -1.0 -2.0
+1  0.0  2.0
+2 -3.0 -0.0,      a    b
+0 -1.5  0.0
+1 -1.0  0.0
+2 -0.5  0.0)
+== divmod--2.5.dtypes
+[['float64', 'float64'], ['float64', 'float64']]
+== rdivmod--2.5
+(     a    b
+0 -3.0 -1.0
+1  2.0  0.0
+2 -1.0 -inf,      a    b
+0  0.5  2.5
+1 -0.5 -2.5
+2  4.5  NaN)
+== divmod-series--2.5
+(0   -1.0
+1    0.0
+2   -3.0
+Name: a, dtype: float64, 0   -1.5
+1   -1.0
+2   -0.5
+Name: a, dtype: float64)
+== divmod-nan
+(    a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN,     a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN)
+== divmod-nan.dtypes
+[['float64', 'float64'], ['float64', 'float64']]
+== rdivmod-nan
+(    a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN,     a   b
+0 NaN NaN
+1 NaN NaN
+2 NaN NaN)
+== divmod-series-nan
+(0   NaN
+1   NaN
+2   NaN
+Name: a, dtype: float64, 0   NaN
+1   NaN
+2   NaN
+Name: a, dtype: float64)
+== divmod-witness
+(     a
+0  0.0,     a
+0 NaN)
+== divmod-frame
+(     a    b
+0  0.0  inf
+1 -1.0 -2.0
+2  inf  NaN,      a    b
+0  NaN  NaN
+1  1.0  1.0
+2  NaN  NaN)
+== divmod-row
+(     a    b
+0  0.0  2.0
+1 -1.0 -3.0
+2  0.0  0.0,      a    b
+0  NaN  1.0
+1  inf  1.0
+2  NaN  0.0)
+== divmod-list
+(     a    b
+0  0.0  inf
+1 -1.0 -inf
+2  0.0  NaN,      a   b
+0  NaN NaN
+1  inf NaN
+2  NaN NaN)
+== divmod-i8
+(    a
+0  33
+1  -3,    a
+0  1
+1  2)
+== mod-False
+
+0    0
+1    0
+2    0
+dtype: int64
+== mod-False.dtypes
+'int64'
+== floordiv-False
+
+0    inf
+1    NaN
+2   -inf
+dtype: float64
+== floordiv-False.dtypes
+'float64'
+== rmod-False
+
+0    0.0
+1    NaN
+2    0.0
+dtype: float64
+== rmod-False.dtypes
+'float64'
+== mod-float-False
+
+0   NaN
+1   NaN
+dtype: float64
+== mod-float-False.dtypes
+'float64'
+== frame-mod-False
+
+   a   b
+0  0 NaN
+1  0 NaN
+== frame-mod-False.dtypes
+['int64', 'float64']
+== u8-mod-False
+
+0    0
+1    0
+dtype: uint8
+== u8-mod-False.dtypes
+'uint8'
+== mod-True
+
+0    0
+1    0
+2    0
+dtype: int64
+== mod-True.dtypes
+'int64'
+== floordiv-True
+
+0    2
+1    0
+2   -3
+dtype: int64
+== floordiv-True.dtypes
+'int64'
+== rmod-True
+
+0    1.0
+1    NaN
+2   -2.0
+dtype: float64
+== rmod-True.dtypes
+'float64'
+== mod-float-True
+
+0    0.5
+1    0.0
+dtype: float64
+== mod-float-True.dtypes
+'float64'
+== frame-mod-True
+
+   a    b
+0  0  0.5
+1  0  0.0
+== frame-mod-True.dtypes
+['int64', 'float64']
+== u8-mod-True
+
+0    0
+1    0
+dtype: uint8
+== u8-mod-True.dtypes
+'uint8'
+== mod-np.False_
+
+0    0
+1    0
+2    0
+dtype: int64
+== mod-np.False_.dtypes
+'int64'
+== floordiv-np.False_
+
+0    inf
+1    NaN
+2   -inf
+dtype: float64
+== floordiv-np.False_.dtypes
+'float64'
+== rmod-np.False_
+
+0    0.0
+1    NaN
+2    0.0
+dtype: float64
+== rmod-np.False_.dtypes
+'float64'
+== mod-float-np.False_
+
+0   NaN
+1   NaN
+dtype: float64
+== mod-float-np.False_.dtypes
+'float64'
+== frame-mod-np.False_
+
+   a   b
+0  0 NaN
+1  0 NaN
+== frame-mod-np.False_.dtypes
+['int64', 'float64']
+== u8-mod-np.False_
+
+0    0
+1    0
+dtype: uint8
+== u8-mod-np.False_.dtypes
+'uint8'
+== mod-bool-series
+
+0    0
+1    0
+dtype: int64
+== mod-bool-series.dtypes
+'int64'
+== rmod-bool-series
+
+0    0.0
+1    NaN
+dtype: float64
+== rmod-bool-series.dtypes
+'float64'
+== rmod-int-bool
+
+0    0
+1    0
+dtype: int64
+== rmod-int-bool.dtypes
+'int64'
+== mod-bool-array
+
+0    0
+1    0
+dtype: int64
+== mod-bool-array.dtypes
+'int64'
+== mod-bool-list
+
+0    0
+1    0
+dtype: int64
+== mod-bool-list.dtypes
+'int64'
+== mod-bool-frame
+
+   a
+0  0
+1  0
+== mod-bool-frame.dtypes
+['int64']
+== divmod-bool
+
+0    0
+1    0
+dtype: int64
+== divmod-bool.dtypes
+'int64'
+== index-int8-op
+
+0   -128
+1      3
+dtype: int8
+== index-int8-op.dtypes
+'int8'
+== index-int8-rop
+
+0   -126
+1     -3
+dtype: int8
+== index-int8-rop.dtypes
+'int8'
+== index-int8-method
+
+0   -128
+1      3
+dtype: int8
+== index-int8-method.dtypes
+'int8'
+== index-int8-frame-row
+
+     a  b
+0 -128  3
+== index-int8-frame-row.dtypes
+['int8', 'int8']
+== index-int8-frame-col
+
+     a
+0 -128
+1    3
+== index-int8-frame-col.dtypes
+['int8']
+== index-int8-frame-op
+
+     a  b
+0 -128  3
+== index-int8-frame-op.dtypes
+['int8', 'int8']
+== index-uint8-op
+
+0    128
+1      3
+dtype: int16
+== index-uint8-op.dtypes
+'int16'
+== index-uint8-rop
+
+0   -126
+1     -3
+dtype: int16
+== index-uint8-rop.dtypes
+'int16'
+== index-uint8-method
+
+0    128
+1      3
+dtype: int16
+== index-uint8-method.dtypes
+'int16'
+== index-uint8-frame-row
+
+     a  b
+0  128  3
+== index-uint8-frame-row.dtypes
+['int16', 'int16']
+== index-uint8-frame-col
+
+     a
+0  128
+1    3
+== index-uint8-frame-col.dtypes
+['int16']
+== index-uint8-frame-op
+
+     a  b
+0  128  3
+== index-uint8-frame-op.dtypes
+['int16', 'int16']
+== index-int16-op
+
+0    128
+1      3
+dtype: int16
+== index-int16-op.dtypes
+'int16'
+== index-int16-rop
+
+0   -126
+1     -3
+dtype: int16
+== index-int16-rop.dtypes
+'int16'
+== index-int16-method
+
+0    128
+1      3
+dtype: int16
+== index-int16-method.dtypes
+'int16'
+== index-int16-frame-row
+
+     a  b
+0  128  3
+== index-int16-frame-row.dtypes
+['int16', 'int16']
+== index-int16-frame-col
+
+     a
+0  128
+1    3
+== index-int16-frame-col.dtypes
+['int16']
+== index-int16-frame-op
+
+     a  b
+0  128  3
+== index-int16-frame-op.dtypes
+['int16', 'int16']
+== index-float32-op
+
+0    128.0
+1      3.0
+dtype: float32
+== index-float32-op.dtypes
+'float32'
+== index-float32-rop
+
+0   -126.0
+1     -3.0
+dtype: float32
+== index-float32-rop.dtypes
+'float32'
+== index-float32-method
+
+0    128.0
+1      3.0
+dtype: float32
+== index-float32-method.dtypes
+'float32'
+== index-float32-frame-row
+
+       a    b
+0  128.0  3.0
+== index-float32-frame-row.dtypes
+['float32', 'float32']
+== index-float32-frame-col
+
+       a
+0  128.0
+1    3.0
+== index-float32-frame-col.dtypes
+['float32']
+== index-float32-frame-op
+
+       a    b
+0  128.0  3.0
+== index-float32-frame-op.dtypes
+['float32', 'float32']
+== index-float64-op
+
+0    128.0
+1      3.0
+dtype: float64
+== index-float64-op.dtypes
+'float64'
+== index-float64-rop
+
+0   -126.0
+1     -3.0
+dtype: float64
+== index-float64-rop.dtypes
+'float64'
+== index-float64-method
+
+0    128.0
+1      3.0
+dtype: float64
+== index-float64-method.dtypes
+'float64'
+== index-float64-frame-row
+
+       a    b
+0  128.0  3.0
+== index-float64-frame-row.dtypes
+['float64', 'float64']
+== index-float64-frame-col
+
+       a
+0  128.0
+1    3.0
+== index-float64-frame-col.dtypes
+['float64']
+== index-float64-frame-op
+
+       a    b
+0  128.0  3.0
+== index-float64-frame-op.dtypes
+['float64', 'float64']
+== index-bool-op
+
+0   -128
+1      3
+dtype: int8
+== index-bool-op.dtypes
+'int8'
+== index-bool-rop
+
+0   -126
+1     -3
+dtype: int8
+== index-bool-rop.dtypes
+'int8'
+== index-bool-method
+
+0   -128
+1      3
+dtype: int8
+== index-bool-method.dtypes
+'int8'
+== index-bool-frame-row
+
+     a  b
+0 -128  3
+== index-bool-frame-row.dtypes
+['int8', 'int8']
+== index-bool-frame-col
+
+     a
+0 -128
+1    3
+== index-bool-frame-col.dtypes
+['int8']
+== index-bool-frame-op
+
+     a  b
+0 -128  3
+== index-bool-frame-op.dtypes
+['int8', 'int8']
+== index-witness
+
+0   -128
+dtype: int8
+== index-witness.dtypes
+'int8'
+== index-floordiv-zero
+
+0    inf
+1    2.0
+dtype: float64
+== index-floordiv-zero.dtypes
+'float64'
+== index-length
+('ValueError', 'operands could not be broadcast together with shapes (2,) (3,) ')
+== index-nan-fillNone
+
+0   NaN
+dtype: float64
+== index-nan-fillNone.dtypes
+'float64'
+== index-nan-self-fillNone
+
+0   NaN
+dtype: float64
+== index-nan-self-fillNone.dtypes
+'float64'
+== index-nan-both-fillNone
+
+0   NaN
+dtype: float64
+== index-nan-both-fillNone.dtypes
+'float64'
+== index-two-fillNone
+
+0   NaN
+1   NaN
+dtype: float64
+== index-two-fillNone.dtypes
+'float64'
+== index-two-clean-fillNone
+
+0    4.0
+1    6.0
+dtype: float64
+== index-two-clean-fillNone.dtypes
+'float64'
+== index-empty-fillNone
+
+Series([], dtype: float64)
+== index-empty-fillNone.dtypes
+'float64'
+== index-int-fillNone
+
+0    4
+1    3
+dtype: int8
+== index-int-fillNone.dtypes
+'int8'
+== index-frame-fillNone
+
+    a
+0 NaN
+1 NaN
+== index-frame-fillNone.dtypes
+['float64']
+== range-fillNone
+
+0    1.0
+1    NaN
+dtype: float64
+== range-fillNone.dtypes
+'float64'
+== index-nan-fill0
+
+0    1.0
+dtype: float64
+== index-nan-fill0.dtypes
+'float64'
+== index-nan-self-fill0
+
+0    2.0
+dtype: float64
+== index-nan-self-fill0.dtypes
+'float64'
+== index-nan-both-fill0
+
+0   NaN
+dtype: float64
+== index-nan-both-fill0.dtypes
+'float64'
+== index-two-fill0
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== index-two-fill0.dtypes
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== index-two-clean-fill0
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== index-two-clean-fill0.dtypes
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== index-empty-fill0
+!! ValueError: The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.
+== index-empty-fill0.dtypes
+!! ValueError: The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.
+== index-int-fill0
+
+0    4
+1    3
+dtype: int8
+== index-int-fill0.dtypes
+'int8'
+== index-frame-fill0
+
+     a
+0  1.0
+1  2.0
+== index-frame-fill0.dtypes
+['float64']
+== range-fill0
+
+0    1.0
+1    1.0
+dtype: float64
+== range-fill0.dtypes
+'float64'
+== index-nan-fill5.5
+
+0    6.5
+dtype: float64
+== index-nan-fill5.5.dtypes
+'float64'
+== index-nan-self-fill5.5
+
+0    7.5
+dtype: float64
+== index-nan-self-fill5.5.dtypes
+'float64'
+== index-nan-both-fill5.5
+
+0   NaN
+dtype: float64
+== index-nan-both-fill5.5.dtypes
+'float64'
+== index-two-fill5.5
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== index-two-fill5.5.dtypes
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== index-two-clean-fill5.5
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== index-two-clean-fill5.5.dtypes
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== index-empty-fill5.5
+!! ValueError: The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.
+== index-empty-fill5.5.dtypes
+!! ValueError: The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.
+== index-int-fill5.5
+
+0    4
+1    3
+dtype: int8
+== index-int-fill5.5.dtypes
+'int8'
+== index-frame-fill5.5
+
+     a
+0  6.5
+1  7.5
+== index-frame-fill5.5.dtypes
+['float64']
+== range-fill5.5
+
+0    1.0
+1    6.5
+dtype: float64
+== range-fill5.5.dtypes
+'float64'
+== bool-pow-fill
+
+0    1
+dtype: int8
+== bool-pow-fill.dtypes
+'int8'
+== bool-truediv-flex
+
+0    inf
+1    NaN
+dtype: float64
+== bool-truediv-flex.dtypes
+'float64'
+== bool-floordiv-fill
+
+0    1
+1    0
+dtype: int8
+== bool-floordiv-fill.dtypes
+'int8'
+== bool-mod-list
+
+0    0
+dtype: int8
+== bool-mod-list.dtypes
+'int8'
+== bool-sub-flex
+!! TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, or the logical_xor function instead.
+== bool-sub-flex.dtypes
+!! TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, or the logical_xor function instead.
+== bool-frame-truediv-fill
+
+     a
+0  inf
+== bool-frame-truediv-fill.dtypes
+['float64']
+== bool-truediv-op
+!! NotImplementedError: operator 'truediv' not implemented for bool dtypes
+== bool-truediv-op.dtypes
+!! NotImplementedError: operator 'truediv' not implemented for bool dtypes
+== broadcast-list
+
+0    4
+1    5
+dtype: int64
+== broadcast-list.dtypes
+'int64'
+== broadcast-array
+
+0    inf
+1    inf
+dtype: float64
+== broadcast-array.dtypes
+'float64'
+== broadcast-tuple
+
+0    3
+1    6
+dtype: int64
+== broadcast-tuple.dtypes
+'int64'
+== broadcast-empty
+
+Series([], dtype: int64)
+== broadcast-empty.dtypes
+'int64'
+== broadcast-one-row
+!! ValueError: Length of values (3) does not match length of index (1)
+== broadcast-one-row.dtypes
+!! ValueError: Length of values (3) does not match length of index (1)
+== broadcast-named
+!! ValueError: Lengths must be equal
+== broadcast-named.dtypes
+!! ValueError: Lengths must be equal
+== truediv-int8-256
+
+0    0.003906
+1   -0.011719
+dtype: float64
+== truediv-int8-256.dtypes
+'float64'
+== rtruediv-uint8-256
+
+0    256.0
+1     64.0
+dtype: float64
+== rtruediv-uint8-256.dtypes
+'float64'
+== truediv-int8--2
+
+0   -0.5
+1    1.5
+dtype: float64
+== truediv-int8--2.dtypes
+'float64'
+== rtruediv-uint8--2
+
+0   -2.0
+1   -0.5
+dtype: float64
+== rtruediv-uint8--2.dtypes
+'float64'
+== truediv-int8-1000
+
+0    0.001
+1   -0.003
+dtype: float64
+== truediv-int8-1000.dtypes
+'float64'
+== rtruediv-uint8-1000
+
+0    1000.0
+1     250.0
+dtype: float64
+== rtruediv-uint8-1000.dtypes
+'float64'
+== truediv-int8-1099511627776
+
+0    9.094947e-13
+1   -2.728484e-12
+dtype: float64
+== truediv-int8-1099511627776.dtypes
+'float64'
+== rtruediv-uint8-1099511627776
+
+0    1.099512e+12
+1    2.748779e+11
+dtype: float64
+== rtruediv-uint8-1099511627776.dtypes
+'float64'
+== add-int8-256
+!! OverflowError: Python integer 256 out of bounds for int8
+== add-int8-256.dtypes
+!! OverflowError: Python integer 256 out of bounds for int8
+== series-axis-None
+
+0    2
+dtype: int64
+== frame-axis-None
+
+   a
+0  2
+== series-axis-0
+
+0    2
+dtype: int64
+== frame-axis-0
+
+   a
+0  2
+== series-axis-'index'
+
+0    2
+dtype: int64
+== frame-axis-'index'
+
+   a
+0  2
+== series-axis-'rows'
+
+0    2
+dtype: int64
+== frame-axis-'rows'
+
+   a
+0  2
+== series-axis-1
+!! ValueError: No axis named 1 for object type Series
+== frame-axis-1
+
+   a
+0  2
+== series-axis-'columns'
+!! ValueError: No axis named columns for object type Series
+== frame-axis-'columns'
+
+   a
+0  2
+== series-axis-[]
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== frame-axis-[]
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== series-axis-0.0
+
+0    2
+dtype: int64
+== frame-axis-0.0
+
+   a
+0  2
+== series-frame-add
+!! TypeError: Series.add does not support a DataFrame `other`. Use df.add(ser) instead.
+== series-frame-radd
+!! TypeError: Series.radd does not support a DataFrame `other`. Use df.radd(ser) instead.
+== series-frame-subtract
+!! TypeError: Series.sub does not support a DataFrame `other`. Use df.sub(ser) instead.
+== series-frame-rsub
+!! TypeError: Series.rsub does not support a DataFrame `other`. Use df.rsub(ser) instead.
+== series-frame-div
+!! TypeError: Series.truediv does not support a DataFrame `other`. Use df.truediv(ser) instead.
+== series-frame-rdiv
+!! TypeError: Series.rtruediv does not support a DataFrame `other`. Use df.rtruediv(ser) instead.
+== series-frame-multiply
+!! TypeError: Series.mul does not support a DataFrame `other`. Use df.mul(ser) instead.
+== series-frame-floordiv
+!! TypeError: Series.floordiv does not support a DataFrame `other`. Use df.floordiv(ser) instead.
+== series-frame-rpow
+!! TypeError: Series.rpow does not support a DataFrame `other`. Use df.rpow(ser) instead.
+== series-frame-mod
+!! TypeError: Series.mod does not support a DataFrame `other`. Use df.mod(ser) instead.
+== series-frame-axis
+!! ValueError: No axis named 1 for object type Series
+== zerodim-uint64-2-float-add
+
+     a
+0  3.5
+1  0.0
+== zerodim-uint64-2-float-add.dtypes
+['float64']
+== zerodim-uint64-2-float-rsub
+
+     a
+0  0.5
+1  4.0
+== zerodim-uint64-2-float-rsub.dtypes
+['float64']
+== zerodim-uint64-2-float-mul
+
+     a
+0  3.0
+1 -4.0
+== zerodim-uint64-2-float-mul.dtypes
+['float64']
+== zerodim-uint64-2-float-truediv
+
+      a
+0  0.75
+1 -1.00
+== zerodim-uint64-2-float-truediv.dtypes
+['float64']
+== zerodim-uint64-2-float-floordiv
+
+     a
+0  0.0
+1 -1.0
+== zerodim-uint64-2-float-floordiv.dtypes
+['float64']
+== zerodim-uint64-2-float-mod
+
+     a
+0  1.5
+1  0.0
+== zerodim-uint64-2-float-mod.dtypes
+['float64']
+== zerodim-uint64-2-float-pow
+
+      a
+0  2.25
+1  4.00
+== zerodim-uint64-2-float-pow.dtypes
+['float64']
+== zerodim-uint64-2-int-add
+
+     a
+0  3.0
+1 -1.0
+== zerodim-uint64-2-int-add.dtypes
+['float64']
+== zerodim-uint64-2-int-rsub
+
+     a
+0  1.0
+1  5.0
+== zerodim-uint64-2-int-rsub.dtypes
+['float64']
+== zerodim-uint64-2-int-mul
+
+     a
+0  2.0
+1 -6.0
+== zerodim-uint64-2-int-mul.dtypes
+['float64']
+== zerodim-uint64-2-int-truediv
+
+     a
+0  0.5
+1 -1.5
+== zerodim-uint64-2-int-truediv.dtypes
+['float64']
+== zerodim-uint64-2-int-floordiv
+
+     a
+0  0.0
+1 -2.0
+== zerodim-uint64-2-int-floordiv.dtypes
+['float64']
+== zerodim-uint64-2-int-mod
+
+     a
+0  1.0
+1  1.0
+== zerodim-uint64-2-int-mod.dtypes
+['float64']
+== zerodim-uint64-2-int-pow
+
+     a
+0  1.0
+1  9.0
+== zerodim-uint64-2-int-pow.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-float-add
+
+              a
+0  9.223372e+18
+1  9.223372e+18
+== zerodim-uint64-9223372036854775808-float-add.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-float-rsub
+
+              a
+0  9.223372e+18
+1  9.223372e+18
+== zerodim-uint64-9223372036854775808-float-rsub.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-float-mul
+
+              a
+0  1.383506e+19
+1 -1.844674e+19
+== zerodim-uint64-9223372036854775808-float-mul.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-float-truediv
+
+              a
+0  1.626303e-19
+1 -2.168404e-19
+== zerodim-uint64-9223372036854775808-float-truediv.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-float-floordiv
+
+     a
+0  0.0
+1 -1.0
+== zerodim-uint64-9223372036854775808-float-floordiv.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-float-mod
+
+              a
+0  1.500000e+00
+1  9.223372e+18
+== zerodim-uint64-9223372036854775808-float-mod.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-float-pow
+
+     a
+0  inf
+1  inf
+== zerodim-uint64-9223372036854775808-float-pow.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-int-add
+
+              a
+0  9.223372e+18
+1  9.223372e+18
+== zerodim-uint64-9223372036854775808-int-add.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-int-rsub
+
+              a
+0  9.223372e+18
+1  9.223372e+18
+== zerodim-uint64-9223372036854775808-int-rsub.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-int-mul
+
+              a
+0  9.223372e+18
+1 -2.767012e+19
+== zerodim-uint64-9223372036854775808-int-mul.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-int-truediv
+
+              a
+0  1.084202e-19
+1 -3.252607e-19
+== zerodim-uint64-9223372036854775808-int-truediv.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-int-floordiv
+
+     a
+0  0.0
+1 -1.0
+== zerodim-uint64-9223372036854775808-int-floordiv.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-int-mod
+
+              a
+0  1.000000e+00
+1  9.223372e+18
+== zerodim-uint64-9223372036854775808-int-mod.dtypes
+['float64']
+== zerodim-uint64-9223372036854775808-int-pow
+
+     a
+0  1.0
+1  inf
+== zerodim-uint64-9223372036854775808-int-pow.dtypes
+['float64']
+== zerodim-uint64-bool-truediv
+
+     a
+0  0.5
+1  0.0
+== zerodim-uint64-bool-truediv.dtypes
+['float64']
+== zerodim-complex-add
+[(1.5+1j)]
+== zerodim-complex-sub
+[(1.5-1j)]
+== zerodim-complex-mul
+[1.5j]
+== zerodim-complex-truediv
+[-1.5j]
+== zerodim-complex-pow
+[(0.9189190364394997+0.3944461997143608j)]
+== zero-col-mixed-repeated.index
+Index([0, 1, 'a', 'b', 'b'], dtype='object')
+== zero-col-nan-repeated.index
+Index([1.0, nan, nan], dtype='float64')
+== zero-col-none-str.index
+Index([1, 'x', 'x', nan], dtype='object')
+== zero-col-none-int.index
+Index([2, None, None], dtype='object')
+== zero-col-bool-int.index
+Index([0, 0, 1], dtype='object')
+== zero-col-bool-int-unique.index
+Index([0, 1, 2], dtype='object')
+== zero-col-int-bool.index
+Index([0, 0, 1], dtype='object')
+== zero-col-empty-unsorted.index
+Index([0, 'a', 'b'], dtype='object')
+== zero-col-empty-repeated-mixed.index
+!! IndexError: cannot do a non-empty take from an empty axes.
+== series-bool-int
+
+0    11.0
+1    22.0
+2     NaN
+dtype: float64
+== series-bool-int.dtypes
+'float64'
+== series-int-object
+
+0   NaN
+3   NaN
+4   NaN
+dtype: float64
+== series-int-object.dtypes
+'float64'
+== series-repeated
+
+a    11
+a    12
+dtype: int64
+== series-repeated.dtypes
+'int64'
+== series-repeated-fill
+
+1    11.0
+1    21.0
+1    12.0
+1    22.0
+2     3.0
+dtype: float64
+== series-repeated-fill.dtypes
+'float64'
+== series-repeated-mixed
+
+0   -8.0
+x    0.0
+x    2.0
+dtype: float64
+== series-repeated-mixed.dtypes
+'float64'
+== series-repeated-missing
+
+1.0     NaN
+NaN    21.0
+NaN    22.0
+dtype: float64
+== series-repeated-missing.dtypes
+'float64'
+== series-empty-repeated-sorted
+
+0   NaN
+0   NaN
+1   NaN
+dtype: float64
+== series-empty-repeated-sorted.dtypes
+'float64'
+== series-empty-repeated-unsortable
+!! IndexError: cannot do a non-empty take from an empty axes.
+== frame-repeated-rows-series-fillNone
+
+    a
+1  11
+1  12
+== frame-repeated-rows-series-fillNone.dtypes
+['int64']
+== frame-repeated-rows-str-fillNone
+!! ValueError: cannot reindex on an axis with duplicate labels
+== frame-repeated-rows-other-fillNone
+!! ValueError: cannot reindex on an axis with duplicate labels
+== frame-series-repeated-fillNone
+
+      a
+1  11.0
+1  21.0
+2   NaN
+== frame-series-repeated-fillNone.dtypes
+['float64']
+== frame-frame-repeated-fillNone
+
+    a
+1  11
+1  12
+== frame-frame-repeated-fillNone.dtypes
+['int64']
+== frame-repeated-rows-series-fill0
+
+    a
+1  11
+1  12
+== frame-repeated-rows-series-fill0.dtypes
+['int64']
+== frame-repeated-rows-str-fill0
+!! ValueError: cannot reindex on an axis with duplicate labels
+== frame-repeated-rows-other-fill0
+!! ValueError: cannot reindex on an axis with duplicate labels
+== frame-series-repeated-fill0
+
+      a
+1  11.0
+1  21.0
+2   2.0
+== frame-series-repeated-fill0.dtypes
+['float64']
+== frame-frame-repeated-fill0
+
+    a
+1  11
+1  12
+== frame-frame-repeated-fill0.dtypes
+['int64']
+== frame-frame-bool-int
+
+      a
+0  11.0
+1  22.0
+2   NaN
+== frame-frame-bool-int.dtypes
+['float64']
+== frame-bool-int-series
+
+      a
+0  11.0
+1  22.0
+2   NaN
+== frame-bool-int-series.dtypes
+['float64']
+== empty-left-name
+'right'
+== empty-left-unsorted.index
+Index([2, 3], dtype='int64', name='right')
+== empty-right-name.index
+Index([2], dtype='int64', name='left')
+== object-none-label
+
+1       2.0
+2       3.0
+None    1.0
+dtype: float64
+== object-none-label.dtypes
+'float64'
+== object-labels-kept.index
+Index(['a', 'b'], dtype='object')
+== fill-False-frame-add
+
+     a
+0  1.0
+1  1.0
+== fill-False-frame-add.dtypes
+['float64']
+== fill-False-array-add
+
+     a
+0  1.0
+1  1.0
+== fill-False-array-add.dtypes
+['float64']
+== fill-False-series-add
+
+0    1.0
+1    1.0
+Name: a, dtype: float64
+== fill-False-series-add.dtypes
+'float64'
+== fill-False-frame-floordiv
+
+     a
+0  inf
+1  0.0
+== fill-False-frame-floordiv.dtypes
+['float64']
+== fill-False-array-floordiv
+
+     a
+0  inf
+1  0.0
+== fill-False-array-floordiv.dtypes
+['float64']
+== fill-False-series-floordiv
+
+0    inf
+1    0.0
+Name: a, dtype: float64
+== fill-False-series-floordiv.dtypes
+'float64'
+== fill-False-frame-mod
+
+     a
+0  NaN
+1  0.0
+== fill-False-frame-mod.dtypes
+['float64']
+== fill-False-array-mod
+
+     a
+0  NaN
+1  0.0
+== fill-False-array-mod.dtypes
+['float64']
+== fill-False-series-mod
+
+0    NaN
+1    0.0
+Name: a, dtype: float64
+== fill-False-series-mod.dtypes
+'float64'
+== fill-False-frame-rpow
+
+     a
+0  0.0
+1  1.0
+== fill-False-frame-rpow.dtypes
+['float64']
+== fill-False-array-rpow
+
+     a
+0  0.0
+1  1.0
+== fill-False-array-rpow.dtypes
+['float64']
+== fill-False-series-rpow
+
+0    0.0
+1    1.0
+Name: a, dtype: float64
+== fill-False-series-rpow.dtypes
+'float64'
+== fill-True-frame-add
+
+     a
+0  2.0
+1  2.0
+== fill-True-frame-add.dtypes
+['float64']
+== fill-True-array-add
+
+     a
+0  2.0
+1  2.0
+== fill-True-array-add.dtypes
+['float64']
+== fill-True-series-add
+
+0    2.0
+1    2.0
+Name: a, dtype: float64
+== fill-True-series-add.dtypes
+'float64'
+== fill-True-frame-floordiv
+
+     a
+0  1.0
+1  1.0
+== fill-True-frame-floordiv.dtypes
+['float64']
+== fill-True-array-floordiv
+
+     a
+0  1.0
+1  1.0
+== fill-True-array-floordiv.dtypes
+['float64']
+== fill-True-series-floordiv
+
+0    1.0
+1    1.0
+Name: a, dtype: float64
+== fill-True-series-floordiv.dtypes
+'float64'
+== fill-True-frame-mod
+
+     a
+0  0.0
+1  0.0
+== fill-True-frame-mod.dtypes
+['float64']
+== fill-True-array-mod
+
+     a
+0  0.0
+1  0.0
+== fill-True-array-mod.dtypes
+['float64']
+== fill-True-series-mod
+
+0    0.0
+1    0.0
+Name: a, dtype: float64
+== fill-True-series-mod.dtypes
+'float64'
+== fill-True-frame-rpow
+
+     a
+0  1.0
+1  1.0
+== fill-True-frame-rpow.dtypes
+['float64']
+== fill-True-array-rpow
+
+     a
+0  1.0
+1  1.0
+== fill-True-array-rpow.dtypes
+['float64']
+== fill-True-series-rpow
+
+0    1.0
+1    1.0
+Name: a, dtype: float64
+== fill-True-series-rpow.dtypes
+'float64'
+== fill-'0'-frame-add
+
+     a
+0  1.0
+1  1.0
+== fill-'0'-frame-add.dtypes
+['float64']
+== fill-'0'-array-add
+
+     a
+0  1.0
+1  1.0
+== fill-'0'-array-add.dtypes
+['float64']
+== fill-'0'-series-add
+
+0    1.0
+1    1.0
+Name: a, dtype: float64
+== fill-'0'-series-add.dtypes
+'float64'
+== fill-'0'-frame-floordiv
+
+     a
+0  inf
+1  0.0
+== fill-'0'-frame-floordiv.dtypes
+['float64']
+== fill-'0'-array-floordiv
+
+     a
+0  inf
+1  0.0
+== fill-'0'-array-floordiv.dtypes
+['float64']
+== fill-'0'-series-floordiv
+
+0    inf
+1    0.0
+Name: a, dtype: float64
+== fill-'0'-series-floordiv.dtypes
+'float64'
+== fill-'0'-frame-mod
+
+     a
+0  NaN
+1  0.0
+== fill-'0'-frame-mod.dtypes
+['float64']
+== fill-'0'-array-mod
+
+     a
+0  NaN
+1  0.0
+== fill-'0'-array-mod.dtypes
+['float64']
+== fill-'0'-series-mod
+
+0    NaN
+1    0.0
+Name: a, dtype: float64
+== fill-'0'-series-mod.dtypes
+'float64'
+== fill-'0'-frame-rpow
+
+     a
+0  0.0
+1  1.0
+== fill-'0'-frame-rpow.dtypes
+['float64']
+== fill-'0'-array-rpow
+
+     a
+0  0.0
+1  1.0
+== fill-'0'-array-rpow.dtypes
+['float64']
+== fill-'0'-series-rpow
+
+0    0.0
+1    1.0
+Name: a, dtype: float64
+== fill-'0'-series-rpow.dtypes
+'float64'
+== fill-'1.5'-frame-add
+
+     a
+0  2.5
+1  2.5
+== fill-'1.5'-frame-add.dtypes
+['float64']
+== fill-'1.5'-array-add
+
+     a
+0  2.5
+1  2.5
+== fill-'1.5'-array-add.dtypes
+['float64']
+== fill-'1.5'-series-add
+
+0    2.5
+1    2.5
+Name: a, dtype: float64
+== fill-'1.5'-series-add.dtypes
+'float64'
+== fill-'1.5'-frame-floordiv
+
+     a
+0  0.0
+1  1.0
+== fill-'1.5'-frame-floordiv.dtypes
+['float64']
+== fill-'1.5'-array-floordiv
+
+     a
+0  0.0
+1  1.0
+== fill-'1.5'-array-floordiv.dtypes
+['float64']
+== fill-'1.5'-series-floordiv
+
+0    0.0
+1    1.0
+Name: a, dtype: float64
+== fill-'1.5'-series-floordiv.dtypes
+'float64'
+== fill-'1.5'-frame-mod
+
+     a
+0  1.0
+1  0.5
+== fill-'1.5'-frame-mod.dtypes
+['float64']
+== fill-'1.5'-array-mod
+
+     a
+0  1.0
+1  0.5
+== fill-'1.5'-array-mod.dtypes
+['float64']
+== fill-'1.5'-series-mod
+
+0    1.0
+1    0.5
+Name: a, dtype: float64
+== fill-'1.5'-series-mod.dtypes
+'float64'
+== fill-'1.5'-frame-rpow
+
+     a
+0  1.5
+1  1.0
+== fill-'1.5'-frame-rpow.dtypes
+['float64']
+== fill-'1.5'-array-rpow
+
+     a
+0  1.5
+1  1.0
+== fill-'1.5'-array-rpow.dtypes
+['float64']
+== fill-'1.5'-series-rpow
+
+0    1.5
+1    1.0
+Name: a, dtype: float64
+== fill-'1.5'-series-rpow.dtypes
+'float64'
+== fill-'x'-frame-add
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-frame-add.dtypes
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-array-add
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-array-add.dtypes
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-series-add
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-series-add.dtypes
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-frame-floordiv
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-frame-floordiv.dtypes
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-array-floordiv
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-array-floordiv.dtypes
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-series-floordiv
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-series-floordiv.dtypes
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-frame-mod
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-frame-mod.dtypes
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-array-mod
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-array-mod.dtypes
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-series-mod
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-series-mod.dtypes
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-frame-rpow
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-frame-rpow.dtypes
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-array-rpow
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-array-rpow.dtypes
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-series-rpow
+!! ValueError: could not convert string to float: 'x'
+== fill-'x'-series-rpow.dtypes
+!! ValueError: could not convert string to float: 'x'
