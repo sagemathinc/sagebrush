@@ -80,6 +80,38 @@
    "new": "(*args=, out=, **kw=)",
    "reason": "NumPy's matmul is a ufunc (NumPy 2.5.1): matmul(x1, x2, /, out=None, *, casting, order, dtype, subok, signature, axes, axis), its operands positional-only, so matmul(a=x, b=y) is a TypeError there. The operands are taken from *args to give NumPy's argument-count and keyword errors; every positional call and out= keep their meaning.",
    "pr": 9311
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.errorbar",
+   "old": "(self, x, y, yerr=, xerr=, fmt=, ecolor=, elinewidth=, capsize=, color=, label=, **kw=)",
+   "new": "(self, x, y, yerr=, xerr=, fmt=, ecolor=, elinewidth=, capsize=, color=, label=, lolims=, uplims=, xlolims=, xuplims=, errorevery=, **kw=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own errorbar parameters (Axes.errorbar: lolims, uplims, xlolims, xuplims, errorevery): a call that passed them before had them swallowed by **kw and ignored, drawing symmetric bars at every point (the Codex audit B1574, P1 items 6 and 7, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
+   "pr": 12266
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.errorbar",
+   "old": "(self, x, y, yerr=, xerr=, fmt=, ecolor=, elinewidth=, capsize=, color=, label=, **kw=)",
+   "new": "(self, x, y, yerr=, xerr=, fmt=, ecolor=, elinewidth=, capsize=, color=, label=, lolims=, uplims=, xlolims=, xuplims=, errorevery=, **kw=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own errorbar parameters (Axes.errorbar: lolims, uplims, xlolims, xuplims, errorevery): a call that passed them before had them swallowed by **kw and ignored, drawing symmetric bars at every point (the Codex audit B1574, P1 items 6 and 7, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
+   "pr": 12266
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.errorbar",
+   "old": "(self, x, y, yerr=, xerr=, fmt=, ecolor=, elinewidth=, capsize=, color=, label=, **kw=)",
+   "new": "(self, x, y, yerr=, xerr=, fmt=, ecolor=, elinewidth=, capsize=, color=, label=, lolims=, uplims=, xlolims=, xuplims=, errorevery=, **kw=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own errorbar parameters (Axes.errorbar: lolims, uplims, xlolims, xuplims, errorevery): a call that passed them before had them swallowed by **kw and ignored, drawing symmetric bars at every point (the Codex audit B1574, P1 items 6 and 7, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
+   "pr": 12266
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.errorbar",
+   "old": "(self, x, y, yerr=, xerr=, fmt=, ecolor=, elinewidth=, capsize=, color=, label=, **kw=)",
+   "new": "(self, x, y, yerr=, xerr=, fmt=, ecolor=, elinewidth=, capsize=, color=, label=, lolims=, uplims=, xlolims=, xuplims=, errorevery=, **kw=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own errorbar parameters (Axes.errorbar: lolims, uplims, xlolims, xuplims, errorevery): a call that passed them before had them swallowed by **kw and ignored, drawing symmetric bars at every point (the Codex audit B1574, P1 items 6 and 7, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
+   "pr": 12266
   }
  ]
 }
