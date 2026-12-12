@@ -115,6 +115,145 @@ for label, timeout in (("nan", float("nan")), ("inf", float("inf")), ("str", "1"
     show("SimpleQueue item " + label, lambda: sq.get(timeout=timeout))
     while not sq.empty():
         sq.get_nowait()
+# (the timeout's conversion takes a subclass's value, not its overrides, and refuses an __index__ that isn't an int's
+# before the item is taken)
+class IndexReturns:
+    def __init__(self, v):
+        self.v = v
+
+    def __index__(self):
+        return self.v
+
+
+class IndexRaises:
+    def __init__(self, e):
+        self.e = e
+
+    def __index__(self):
+        raise self.e
+
+
+class IntIndex(int):
+    def __index__(self):
+        return -5
+
+
+class FloatOverrides(float):
+    def __abs__(self):
+        raise RuntimeError("abs!")
+
+    def __ne__(self, other):
+        return False
+
+    def __lt__(self, other):
+        raise RuntimeError("lt!")
+
+    def __float__(self):
+        raise RuntimeError("float!")
+
+
+import warnings
+for label, timeout in (("index float", IndexReturns(3.0)), ("index str", IndexReturns("1")),
+                       ("index None", IndexReturns(None)), ("index bool", IndexReturns(True)),
+                       ("index neg", IndexReturns(-1)), ("index 2**70", IndexReturns(2 ** 70)),
+                       ("index TypeError", IndexRaises(TypeError("own"))),
+                       ("index AttributeError", IndexRaises(AttributeError("attr"))),
+                       ("index ValueError", IndexRaises(ValueError("val"))), ("int subclass", IntIndex(0)),
+                       ("int subclass neg", IntIndex(-1)), ("float subclass", FloatOverrides(0.0)),
+                       ("float subclass neg", FloatOverrides(-1.0)), ("float subclass nan", FloatOverrides("nan")),
+                       ("float subclass big", FloatOverrides(1e300)), ("complex", 1j)):
+    sq.put(1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        show("SimpleQueue timeout " + label, lambda: sq.get(timeout=timeout))
+    print("  kept", sq.qsize(), [type(w.message).__name__ for w in caught])
+    while not sq.empty():
+        sq.get_nowait()
+# (the timeout's own type decides, not the __class__ it reports; the TypeError names the type by its own __module__
+# and __qualname__, not a metaclass's, and has no context; a strict int subclass from __index__ is the
+# DeprecationWarning at get's caller, shown under the default filters)
+class PretendsFloat(int):
+    @property
+    def __class__(self):
+        return float
+
+
+class PretendsInt:
+    @property
+    def __class__(self):
+        return int
+
+    def __index__(self):
+        return 0
+
+
+class NoModule:
+    __module__ = None
+
+
+class AdvertisingMeta(type):
+    def __getattribute__(cls, name):
+        if name == "__module__":
+            return "advertised"
+        if name == "__qualname__":
+            return "Advertised"
+        return type.__getattribute__(cls, name)
+
+
+class MetaNamed(metaclass=AdvertisingMeta):
+    pass
+
+
+type.__setattr__(MetaNamed, "__module__", "actual")
+
+
+class IndexNone:
+    __index__ = None
+
+
+instance_index = IndexNone()
+instance_index.__dict__["__index__"] = lambda: 0
+for label, timeout in (("pretends float", PretendsFloat(0)), ("pretends int", PretendsInt()),
+                       ("module None", NoModule()), ("metaclass names", MetaNamed()),
+                       ("index None", IndexNone()), ("instance index", instance_index),
+                       ("index returns float", IndexReturns(3.0)), ("index raises TypeError", IndexRaises(TypeError("own")))):
+    sq.put(1)
+    try:
+        print("SimpleQueue type " + label, "->", repr(sq.get(timeout=timeout)))
+    except TypeError as e:
+        print("SimpleQueue type " + label, "!", e, "| context", repr(e.__context__), e.__suppress_context__)
+    print("  kept", sq.qsize())
+    while not sq.empty():
+        sq.get_nowait()
+with warnings.catch_warnings(record=True) as caught:
+    sq.put(1)
+    sq.get(timeout=IndexReturns(True))
+print("SimpleQueue default filters", [(type(w.message).__name__, w.filename == __file__, w.lineno) for w in caught])
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    sq.put(1)
+    show("SimpleQueue warning as error", lambda: sq.get(timeout=IndexReturns(True)))
+    print("  kept", sq.qsize())
+    sq.get_nowait()
+# (the warning names the int subclass by type's own __name__, not a metaclass's that fails)
+class NamelessMeta(type):
+    @property
+    def __name__(cls):
+        raise AttributeError("name unavailable")
+
+
+class NamelessInt(int, metaclass=NamelessMeta):
+    pass
+
+
+sq.put(1)
+sq.put(2)
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    show("SimpleQueue nameless int subclass", lambda: sq.get(timeout=IndexReturns(NamelessInt(0))))
+print("  kept", sq.qsize(), [str(w.message)[:45] for w in caught])
+while not sq.empty():
+    sq.get_nowait()
 sq.put(1)
 show("SimpleQueue copy", lambda: copy.copy(sq))
 print("SimpleQueue kept", sq.qsize())
