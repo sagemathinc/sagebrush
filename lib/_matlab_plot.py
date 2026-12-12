@@ -491,13 +491,15 @@ class Axes(GObj):
         if not rs:
             return np.array([[0.0], [1.0]])
         lo, hi = min(r[0] for r in rs), max(r[1] for r in rs)
-        tight = any(isinstance(c, Image) or (isinstance(c, Contour) and not (isinstance(c, Surface) and self.is3d())) or (type(c) is Bar and (axis.lower() == "x") != (_m._text(c.props["Horizontal"]) == "on"))
+        # (each child judged by its own axes, so the group's decision, and its limits, are the same whichever linked
+        # axes is asked: TESTS on #8833, a 3-D surface linked with a 2-D line)
+        tight = any(isinstance(c, Image) or (isinstance(c, Contour) and not (isinstance(c, Surface) and a.is3d())) or (type(c) is Bar and (axis.lower() == "x") != (_m._text(c.props["Horizontal"]) == "on"))
                     for a in group for c in a.children)
         if lo == hi:
             lo, hi = lo - 1, hi + 1
         elif not tight:
             lo, hi = _nice_limits(lo, hi, _m._text(self.props.get(axis.upper() + "Scale", _m.Char("linear"))) == "log",
-                                  3 if axis.upper() == "Z" and self.is3d() else 5)
+                                  3 if axis.upper() == "Z" and any(a.is3d() for a in group) else 5)
         return np.array([[float(lo)], [float(hi)]])
 
     def auto_clim(self):
