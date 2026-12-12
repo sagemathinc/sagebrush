@@ -363,11 +363,12 @@ window.run = async () => {
     if (kind === "deleted") t.project.disk.delete(PATH); else t.project.touch(PATH, nbText("x = 6"));
     letRecheck();
     await a1; await a2;
-    await t.store.check();
     await sleep(200);
-    const res = { editor: t.editor(), reloadOff: t.button("Reload")?.disabled, overwriteOff: t.button("Overwrite")?.disabled };
-    if (kind === "changed") { t.button("Reload")?.click(); await waitFor(() => t.editor() === "x = 6", 3000); res.reloaded = t.editor(); }
-    else res.unsaved = t.store.ownUnsaved();
+    // (then Reload, at once: no other check in between, as the witness has it)
+    t.button("Reload")?.click();
+    await waitFor(() => t.editor() === "x = 6" || t.editor() === "x = 5", 3000);
+    await sleep(300);
+    const res = { editor: t.editor(), reloadOff: t.button("Reload")?.disabled, overwriteOff: t.button("Overwrite")?.disabled, unsaved: t.store.ownUnsaved() };
     out.r6overlap[kind] = res;
     t.done();
   }

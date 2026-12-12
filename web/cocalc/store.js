@@ -552,9 +552,32 @@ export class CocalcProjectStore {
     if (!this.asking || this.closed) return;
     this.markUnknown();
     const epoch = this.epoch;
-    const p = this.checkOnce(epoch).catch(() => {});
-    this.checking = p; this.checkingEpoch = epoch;
-    try { await p; } finally { if (this.checking === p) this.checking = null; }
+    const once = async () => {
+      const p = this.checkOnce(epoch).catch(() => {});
+      this.checking = p; this.checkingEpoch = epoch;
+      try { await p; } finally { if (this.checking === p) this.checking = null; }
+    };
+    await once();
+    // (and confirmed: a read's answer can be out of date by the time it lands (the file changed, or went, while it was
+    //  out: a Codex review, overlapping rechecks), so the version is asked once more; moved on since, it's read again.
+    //  Still moving after a few rounds: left unknown, Reload and Overwrite off, for the next check to decide)
+    for (let round = 0; round < 3; round++) {
+      if (!this.asking || this.stale(epoch)) return;
+      const d = this.lastDisk;
+      if (!d || d.unknown) return; // (the read failed: unknown already)
+      let v;
+      try { [v] = await this.files.versions([this.path]); } catch { if (!this.stale(epoch) && this.asking) this.markUnknown(); return; }
+      if (!this.asking || this.stale(epoch)) return;
+      if (!v || v.missing) { if (!d.missing) { this.askProblem = GONE; this.setState(this.asking, GONE, MISSING); } return; }
+      if (!d.missing && versionKey(v) === d.key) return; // (confirmed: the version asked about is the disk's now)
+      let r;
+      try { r = await this.files.read(this.path); } catch { if (!this.stale(epoch) && this.asking) this.markUnknown(); return; }
+      if (!this.asking || this.stale(epoch)) return;
+      const text = decode(r.bytes);
+      if (!d.missing && text === d.text) return; // (confirmed by content: the same file)
+      this.changed(text, versionKey(r.version), r.sha256 ?? null); // (moved on: the question is about this version; confirmed next round)
+    }
+    if (this.asking && !this.stale(epoch)) this.markUnknown();
   }
   markUnknown() {
     const d = this.lastDisk;

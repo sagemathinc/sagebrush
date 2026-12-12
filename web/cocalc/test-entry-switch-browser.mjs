@@ -103,8 +103,8 @@ try {
   const r2 = r?.r6typeDuringLoad;
   check(r2?.shownWhileLoading === "b = 1" && r2?.fileB === "b = 2" && r2?.shownA === true && r2?.editor === "x = 1", "R6-2: b = 2 typed into the shown B while A loads: B's file gets it, then A is shown", r2);
   const o6 = r?.r6overlap?.changed, o6d = r?.r6overlap?.deleted;
-  check(o6?.reloaded === "x = 6", "R6-3: overlapping rechecks, the older read answering last: Reload shows x = 6, never x = 5", o6);
-  check(o6d?.reloadOff === true && o6d?.overwriteOff === true && o6d?.unsaved === true, "R6-3: …and after a deletion: Reload and Overwrite off, the edit kept", o6d);
+  check(o6?.editor === "x = 6", "R6-3: overlapping rechecks, the recheck's read answering after the file changed to x = 6, then Reload: x = 6, never x = 5", o6);
+  check(o6d?.editor === "x = 2" && o6d?.reloadOff === true && o6d?.overwriteOff === true && o6d?.unsaved === true, "R6-3: …the file deleted instead, then Reload: nothing reloaded, Reload and Overwrite off, the edit x = 2 kept", o6d);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
