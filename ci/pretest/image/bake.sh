@@ -144,7 +144,7 @@ tar -xzf uv.tgz && install -m 0755 uv-x86_64-unknown-linux-gnu/uv /usr/local/bin
 NX=cargo-nextest-$NEXTEST_VERSION-x86_64-unknown-linux-gnu.tar.gz
 curl -fsSL --retry 3 -o "$NX" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$NEXTEST_VERSION/$NX"
 echo "$NEXTEST_SHA256  $NX" | sha256sum -c -
-# (one command per line: set -e doesn't stop on a failure inside an && chain except its last (Codex and tests4 on #12981),
+# (one command per line: set -e doesn't stop on a failure inside an && chain except its last (review on #12981),
 #  and the installed copy is checked again, so a short or failed copy stops the bake instead of reaching every worker)
 install -d -m 0755 /opt/pretest/tools/nextest
 install -m 0644 "$NX" "/opt/pretest/tools/nextest/$NX"
