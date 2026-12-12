@@ -1274,6 +1274,152 @@ class _Artist:
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
 
 
+def _eb_item(v):
+    """a NumPy scalar as Python's number (a float32 exactly, then added in doubles), anything else as it is"""
+    import numpy as np
+    return v.item() if isinstance(v, np.generic) else v
+
+
+def _eb_refuse_units(v):
+    import datetime
+    if isinstance(v, (str, bytes, datetime.date, datetime.timedelta)):
+        raise NotImplementedError("errorbar of strings, dates or time spans (matplotlib's unit conversion: "
+                                  "categories, dates) is not in Sagebrush yet")
+
+
+def _eb_values(v):
+    """errorbar's x or y as matplotlib takes it: (whether it is an object array (anything but a NumPy array), its
+    values); a list's items as given, a NumPy array's as NumPy scalars, a single value as one"""
+    import numpy as np
+    if isinstance(v, np.ndarray):
+        if v.dtype.kind in "USMm":
+            _eb_refuse_units("")
+        a = np.atleast_1d(v)
+        if a.dtype.kind == "O":
+            vals = a.tolist()
+            for e in vals:
+                _eb_refuse_units(e)
+            return True, vals
+        return False, [a[i] for i in range(len(a))]
+    if isinstance(v, (str, bytes)) or not np.iterable(v):
+        vals = [v]
+    else:
+        vals = list(v)
+    for e in vals:
+        _eb_refuse_units(e)
+    return True, vals
+
+
+def _eb_shape(v):
+    """a nested list's shape as NumPy reads it: its depth while every level is a list of equal lengths"""
+    import numpy as np
+    if isinstance(v, (str, bytes)) or not np.iterable(v):
+        return ()
+    items = list(v)
+    subs = [_eb_shape(e) for e in items]
+    if items and all(len(t) > 0 for t in subs) and len(set(subs)) == 1:
+        return (len(items),) + subs[0]
+    return (len(items),)
+
+
+def _eb_flat(v):
+    """a nested list's values, depth first"""
+    import numpy as np
+    if isinstance(v, (str, bytes)) or not np.iterable(v):
+        return [v]
+    return [x for e in v for x in _eb_flat(e)]
+
+
+def _eb_errors(err, n, axis):
+    """errorbar's xerr or yerr broadcast to (2, n), as NumPy broadcasts it, and checked as matplotlib checks it (the
+    errors as given, before broadcasting): (whether an object array, the lower errors, the upper errors), a NumPy
+    array's values as NumPy scalars (so its arithmetic is NumPy's), a list's as given; matplotlib's errors"""
+    import numpy as np
+    if isinstance(err, np.ndarray):
+        if err.dtype.kind in "USMm":
+            _eb_refuse_units("")
+        obj, shape = err.dtype.kind == "O", tuple(err.shape)
+    else:
+        # (a list of NumPy arrays becomes an object array of their items as Python numbers, as NumPy converts them)
+        if np.iterable(err) and not isinstance(err, (str, bytes)):
+            err = [e.tolist() if isinstance(e, np.ndarray) else e for e in err]
+        obj, shape = True, _eb_shape(err)
+
+    def fail():
+        raise ValueError("'%serr' (shape: %s) must be a scalar or a 1D or (2, n) array-like whose shape matches "
+                         "'%s' (shape: (%d,))" % (axis, shape, axis, n)) from None
+    ok = (len(shape) == 0 or (len(shape) == 1 and shape[0] in (1, n)) or
+          (len(shape) == 2 and shape[0] in (1, 2) and shape[1] in (1, n)))
+    if not ok:
+        fail()
+    if isinstance(err, np.ndarray) and not obj:
+        # (NumPy's own check, in the array's type: an unsigned array's negation wraps, a boolean one is refused)
+        c = err[err == err]
+        if np.any(c < -c):
+            raise ValueError("'%serr' must not contain negative values" % axis)
+        pair = np.broadcast_to(err, (2, n))
+        return False, [pair[0][i] for i in range(n)], [pair[1][i] for i in range(n)]
+    flat = err.reshape(-1).tolist() if isinstance(err, np.ndarray) else _eb_flat(err)
+    for e in flat:
+        _eb_refuse_units(e)
+    if any(e is None for e in flat):
+        raise ValueError("'%serr' must not contain None. Use NaN if you want to skip a value." % axis)
+    if any(e == e and e < -e for e in flat):
+        raise ValueError("'%serr' must not contain negative values" % axis)
+    rows = err.tolist() if isinstance(err, np.ndarray) else err
+    if len(shape) == 0:
+        lo = hi = [rows] * n
+    elif len(shape) == 1:
+        lo = hi = list(rows) * n if shape[0] == 1 and n != 1 else list(rows)
+    else:
+        r = [list(row) * n if shape[1] == 1 and n != 1 else list(row) for row in rows]
+        lo, hi = (r[0], r[0]) if shape[0] == 1 else (r[0], r[1])
+    if n == 0:
+        lo = hi = []
+    return True, list(lo), list(hi)
+
+
+def _errorevery_mask(n, errorevery):
+    """errorbar's errorevery as a mask of the n points, as matplotlib 3.11.1's Axes._errorevery_to_mask (ported,
+    matplotlib License, NOTICE.md): N or (start, N) every Nth from start, a slice, or a fancy index"""
+    import numbers
+    import numpy as np
+    if isinstance(errorevery, numbers.Integral):
+        errorevery = (0, errorevery)
+    if isinstance(errorevery, tuple):
+        if len(errorevery) == 2 and all(isinstance(v, numbers.Integral) for v in errorevery):
+            errorevery = slice(errorevery[0], None, errorevery[1])
+        else:
+            raise ValueError("errorevery=%r is a not a tuple of two integers" % (errorevery,))
+    elif isinstance(errorevery, slice):
+        pass
+    elif not isinstance(errorevery, str) and np.iterable(errorevery):
+        given = errorevery
+        if not isinstance(errorevery, np.ndarray):
+            # (a range, a buffer or any other sequence, as NumPy reads a fancy index; an empty one selects nothing)
+            items = errorevery.tolist() if hasattr(errorevery, "tolist") else list(errorevery)
+            errorevery = np.asarray(items) if items else np.zeros(0, dtype=int)
+        try:
+            np.zeros(n)[errorevery]
+        except (ValueError, IndexError) as err:
+            raise ValueError("errorevery=%r is iterable but not a valid NumPy fancy index to match 'xerr'/'yerr'"
+                             % (given,)) from err
+    else:
+        raise ValueError("errorevery=%r is not a recognized value" % (errorevery,))
+    mask = np.zeros(n, bool)
+    mask[errorevery] = True
+    return [bool(v) for v in mask.tolist()]
+
+
+class _ErrorbarLines(_Artist):
+    """an errorbar's LineCollection of bars: its segments, as matplotlib's"""
+
+    def get_segments(self):
+        """each bar's two ends, a 2 x 2 array"""
+        import numpy as np
+        return [np.array(s, dtype=float).reshape(-1, 2) for s in self._segs]
+
+
 def _scatter_sizes(s):
     """scatter's s as matplotlib keeps it: an array of the sizes as given (dtype kept, a buffer's items too), 36.0
     by default"""
@@ -1773,7 +1919,15 @@ class Axes:
         lead = self._share_lead[a]
         if lead is not None and lead is not other:
             raise ValueError("%s-axis is already shared" % a)
-        if other is self or self in other._group(a):
+        if other is self:
+            return
+        if self in other._group(a):
+            # (sharing again with the Axes it shares with: its view taken again, as matplotlib's sharex sets it:
+            # set_xlim(other.get_xlim(), emit=False, auto=other.get_autoscalex_on()))
+            self._take_view(a, other)
+            self._take_fixed(a, other)
+            auto = other._autos[a][0] if getattr(other, "_lim", None) is not None else other._autoscale_on(a)
+            self._set_lim(a, *self._shared_from_lims(a, other), auto=auto, emit=False)
             return
         group = other._group(a)
         for ax in self._group(a):
@@ -1788,12 +1942,31 @@ class Axes:
             # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
             ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
-        other._sync(a)
+        # (other's view taken by this Axes alone, as matplotlib's sharex sets it with emit=False: the others in the
+        # group keep theirs)
+        self._take_view(a, other)
         other._share_ticks(a)
         # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
         self._take_fixed(a, other)
+        if getattr(other, "_lim", None) is not None:
+            # (a 3-D Axes joined: its limits and autoscaling, kept in its own form, set here as matplotlib's sharex)
+            self._set_lim(a, *other._lim[a], auto=other._autos[a][0], emit=False)
         # (and other's minor locator and formatter, as matplotlib's sharex shares them: its own set before are gone)
         for k in ("_" + a + "minor", "_" + a + "minorfmt"):
+            if k in other._opts:
+                self._opts[k] = other._opts[k]
+            else:
+                self._opts.pop(k, None)
+
+    def _shared_from_lims(self, a, other):
+        """other's limits on its a axis, as matplotlib's get_xlim gives them (a 3-D Axes' in its own form)"""
+        if getattr(other, "_lim", None) is not None:
+            return tuple(other._lim[a])
+        return other._xlim() if a == "x" else other._ylim()
+
+    def _take_view(self, a, other):
+        """other's limits, scale and direction on its a axis, taken by this Axes only"""
+        for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "view_auto"):
             if k in other._opts:
                 self._opts[k] = other._opts[k]
             else:
@@ -1844,6 +2017,22 @@ class Axes:
         use = all(getattr(ax, "use_sticky_edges", True) for ax in group)
         oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())] if use else []
         r = Panel(prims, **oo).ranges(500, 400)
+        # (the view autoscaled again, in the reading Axes' direction (a decreasing view it held too), is set on all of
+        # the group that autoscale, as matplotlib's autoscale_view sets it with emit: one direction for them again (a
+        # log leader's cla leaves its peers' views decreasing until then))
+        inv = bool(self._opts.get(a + "invert")) != bool(self._opts.get("_" + a + "view_rev"))
+        if inv:
+            o[a + "invert"] = True
+        else:
+            o.pop(a + "invert", None)
+        for g in group:
+            if g._opts.get(a + "min") is None and g._opts.get(a + "max") is None \
+                    and g._opts.get("_" + a + "view") is None:
+                g._opts.pop("_" + a + "view_rev", None)
+                if inv:
+                    g._opts[a + "invert"] = True
+                else:
+                    g._opts.pop(a + "invert", None)
         return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
     # ---------------------------------------------------------------- plots
@@ -2874,73 +3063,164 @@ class Axes:
         return out
 
     def errorbar(self, x, y, yerr=None, xerr=None, fmt="", ecolor=None, elinewidth=None, capsize=None, color=None,
-                 label=None, **kw):
+                 label=None, lolims=False, uplims=False, xlolims=False, xuplims=False, errorevery=1, **kw):
         """Error bars as matplotlib's: each of yerr and xerr a scalar, N values (both
-        ways) or a (2, N) array of the lower and upper errors; fmt '' draws the data
-        as a line, 'o' (a marker alone) as markers, 'none' not at all; caps only with
-        capsize > 0 (matplotlib's default is 0)."""
-        import numpy as np
-        xs, ys = _list(x), _list(y)
-        if not isinstance(xs, list):
-            xs = [xs]
-        if not isinstance(ys, list):
-            ys = [ys]
-        n = len(xs)
+        ways) or a (2, N) array of the lower and upper errors, broadcast as NumPy does; fmt '' draws the data
+        as a line, 'o' (a marker alone) as markers, 'none' (any case) not at all; caps only with
+        capsize > 0 (rcParams['errorbar.capsize'], 0 by default); lolims, uplims, xlolims and xuplims make a bar
+        one-sided, a caret at its end; errorevery N, (start, N), a slice or a mask draws the bars of those points
+        only. The bars' ends are the data plus or minus the errors in the values' own arithmetic (Python integers
+        exactly). Returns an ErrorbarContainer (data line, caplines, barlinecols), the x bars before the y bars, as
+        matplotlib's.
 
-        def lohi(err, name):
-            if err is None:
-                return None
-            a = np.asarray(err, dtype=float)
-            if a.ndim == 0 or (a.ndim == 1 and a.shape[0] == 1 and n != 1):
-                v = float(a.reshape(-1)[0])
-                lo = hi = [v] * n
-            elif a.ndim == 1 and a.shape[0] == n:
-                lo = hi = [float(v) for v in a]
-            elif a.ndim == 2 and a.shape[0] == 2 and a.shape[1] == n:
-                lo, hi = [float(v) for v in a[0]], [float(v) for v in a[1]]
-            else:
-                raise ValueError("'%s' (shape: %s) must be a scalar or a 1D or (2, n) array-like whose shape matches "
-                                 "'%s' (shape: (%d,))" % (name, tuple(a.shape), "y" if name == "yerr" else "x", n))
-            if any(v < 0 for v in lo + hi):
-                raise ValueError("'%s' must not contain negative values" % name)
-            return lo, hi
-        ye, xe = lohi(yerr, "yerr"), lohi(xerr, "xerr")
-        fcolor, marker, ls = _parse_fmt(fmt) if fmt not in ("none", "None") else (None, None, None)
+        EXAMPLES::
+
+            sage: import matplotlib.pyplot as plt
+            sage: fig, ax = plt.subplots()
+            sage: c = ax.errorbar([0, 1], [1, 2], yerr=[[0.5, 1], [1, 2]])
+            sage: [s.tolist() for s in c[2][0].get_segments()]
+            [[[0.0, 0.5], [0.0, 2.0]], [[1.0, 1.0], [1.0, 4.0]]]
+        """
+        import datetime as _dt
+        import numpy as np
+        # (the arithmetic of matplotlib 3.11.1's Axes.errorbar, ported (matplotlib License, NOTICE.md): x, y and the
+        # errors as given (a list's items as Python numbers), the bars' ends dep - err and dep + err, a limit's side
+        # at the data, each direction's bars and caps in matplotlib's order)
+        xobj, xv = _eb_values(x)
+        yobj, yv = _eb_values(y)
+        if len(xv) != len(yv):
+            raise ValueError("'x' and 'y' must have the same size")
+        n = len(xv)
+        every = _errorevery_mask(n, errorevery)
+        xs, ys = [float(v) for v in xv], [float(v) for v in yv]
+        none = isinstance(fmt, str) and fmt.lower() == "none"
+        fcolor, marker, ls = _parse_fmt(fmt) if not none else (None, None, None)
         col = self._color(color or fcolor)
         ecol = to_color(ecolor) if ecolor is not None else col
-        # (matplotlib's ErrorbarContainer: the data line or None, the caps (each
-        # direction's lower ones, then its upper ones) and each direction's bars)
-        caplines, barlines = [], []
-        thick = (float(elinewidth) if elinewidth is not None else rcParams["lines.linewidth"]) * PT
-        for err, cap in ((ye, "_"), (xe, "|")):
-            if err is None:
-                continue
-            lo = [(xi, yi - err[0][i]) if cap == "_" else (xi - err[0][i], yi) for i, (xi, yi) in enumerate(zip(xs, ys))]
-            hi = [(xi, yi + err[1][i]) if cap == "_" else (xi + err[1][i], yi) for i, (xi, yi) in enumerate(zip(xs, ys))]
-            sx, sy = [], []
-            for a, b in zip(lo, hi):
-                sx += [a[0], b[0], None]
-                sy += [a[1], b[1], None]
-            barlines.append(_Artist(self._add(Line(sx, sy, color=ecol, thickness=thick, legend_role="none")), "collections.LineCollection"))
-            if capsize:
-                for ends in (lo, hi):
-                    p = Points([e[0] for e in ends], [e[1] for e in ends], color=ecol, marker=cap, size=float(capsize) * PT,
-                               legend_role="none")
-                    caplines.append(_Artist(self._add(p), "lines.Line2D"))
-        data = None
-        if fmt not in ("none", "None"):
+        # (the data line made first and kept even when an error is refused, as matplotlib adds it before it checks
+        # the errors; drawn above the bars, as its zorder puts it)
+        data_prim = None
+        if not none:
             if ls is None:
                 ls = "-"
             if ls != "None":
-                p = Line(xs, ys, color=col, thickness=1.5 * PT, marker=marker, markersize=3, label=label)
+                data_prim = Line(xs, ys, color=col, thickness=1.5 * PT, marker=marker, markersize=3, label=label)
             else:
-                p = Points(xs, ys, color=col, marker=marker or "o", size=3.5, label=label)
-            data = _Artist(self._add(p), "lines.Line2D")
+                data_prim = Points(xs, ys, color=col, marker=marker or "o", size=3.5, label=label)
+        try:
+            self._eb_given = (x, y)
+            caps, barlines = self._errorbar_bars(xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims,
+                                                 every, ecol, elinewidth, capsize)
+        finally:
+            data = None if data_prim is None else _Artist(self._add(data_prim), "lines.Line2D")
         # (the legend's entry is the ErrorbarContainer's, after the other artists)
         handle = data or (barlines[0] if barlines else None)
         if handle is not None:
             handle._prim.options.update(legend_role="container", label=label)
-        return ErrorbarContainer((data, tuple(caplines), tuple(barlines)), has_xerr=xe is not None, has_yerr=ye is not None)
+        return ErrorbarContainer((data, tuple(caps), tuple(barlines)), has_xerr=xerr is not None,
+                                 has_yerr=yerr is not None)
+
+    def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims, every, ecol,
+                       elinewidth, capsize):
+        """errorbar's bars and caps, each direction's added as matplotlib adds them (the x ones first): (caplines,
+        bar collections)"""
+        import numpy as np
+        n = len(xv)
+        if capsize is None:
+            capsize = rcParams["errorbar.capsize"]
+        thick = (float(elinewidth) if elinewidth is not None else rcParams["lines.linewidth"]) * PT
+        caplines, barlines = {"x": [], "y": []}, []
+        carets = {8: "caretleftbase", 9: "caretrightbase", 10: "caretupbase", 11: "caretdownbase"}
+
+        # (a cap's marker size 2 * capsize, else the lines' default, as matplotlib's; drawn after all the bars, as
+        # matplotlib adds the caplines only once every direction's errors are accepted)
+        ms = 2.0 * float(capsize) if capsize > 0 else float(rcParams["lines.markersize"])
+
+        def cap(axis, cx, cy, m):
+            # (a capline: its points drawn as the marker (a caret open, its base at the point, as matplotlib's),
+            # its data as matplotlib's Line2D of them)
+            pt = Points([float(v) for v in cx], [float(v) for v in cy], color=ecol, marker=carets.get(m, m),
+                        size=ms / 2 * PT, legend_role="none")
+            pt._xgiven, pt._ygiven = list(cx), list(cy)
+            pt._style_spec = {"marker": m, "linestyle": "None", "markersize": ms}
+            caplines[axis].append(pt)
+
+        for axis, dep, err, lo, up, indep, m, lom, him in (
+                ("x", xv, xerr, xlolims, xuplims, yv, "|", 9, 8),
+                ("y", yv, yerr, lolims, uplims, xv, "_", 10, 11)):
+            if err is None:
+                continue
+            lo = [bool(v) for v in np.broadcast_to(np.asarray(lo, dtype=bool), (n,)).tolist()]
+            up = [bool(v) for v in np.broadcast_to(np.asarray(up, dtype=bool), (n,)).tolist()]
+            eobj, elo, ehi = _eb_errors(err, n, axis)
+            # (each end dep - err and dep + err in the values' own arithmetic, as NumPy's arrays do it: an object
+            # array (anything but a NumPy array) item by item in Python, a numeric array's items then Python's
+            # numbers; two numeric arrays in NumPy, its type promotion and wrap-around included)
+            dobj = xobj if axis == "x" else yobj
+
+            def end(d, sgn, e):
+                if eobj:
+                    return _eb_item(d) if not dobj else d, sgn * e
+                return d, np.int64(sgn) * e
+
+            def add(d, sgn, e):
+                dv, p = end(d, sgn, e)
+                if dobj and not eobj:
+                    p = _eb_item(p)
+                return dv + p
+            given = self._eb_given[0 if axis == "x" else 1]
+            if any(isinstance(g, np.ndarray) and g.ndim > 1 for g in self._eb_given):
+                # (a coordinate of more than one dimension: matplotlib's dep + signs * err broadcast as NumPy
+                # broadcasts it (a column against the (2, n) signs), the two rows its lower and upper ends, each
+                # coordinate raveled)
+                res = (np.atleast_1d(np.asarray(given, dtype=float)) +
+                       np.array([[-(1 - int(l)) for l in lo], [1 - int(u) for u in up]], dtype=float) *
+                       np.array([[float(v) for v in elo], [float(v) for v in ehi]], dtype=float))
+                low, high = res[0].reshape(-1).tolist(), res[1].reshape(-1).tolist()
+                other = self._eb_given[1 if axis == "x" else 0]
+                indep = np.atleast_1d(np.asarray(other, dtype=float)).reshape(-1).tolist()
+                if len(low) != n or len(indep) != n:
+                    raise ValueError("operands could not be broadcast together: %r with %d bars"
+                                     % (tuple(np.shape(given)), n))
+            else:
+                low = [add(d, -(1 - int(l)), a) for d, l, a in zip(dep, lo, elo)]
+                high = [add(d, 1 - int(u), b) for d, u, b in zip(dep, up, ehi)]
+            idx = [i for i in range(n) if every[i]]
+            segs = [((float(indep[i]), float(low[i])), (float(indep[i]), float(high[i]))) if axis == "y" else
+                    ((float(low[i]), float(indep[i])), (float(high[i]), float(indep[i]))) for i in idx]
+            # (an end not finite is left out of its bar, as matplotlib's masked vertex: one end left, or none)
+            segs = [tuple(q for q in s if all(math.isfinite(v) for v in q)) for s in segs]
+            sx, sy = [], []
+            for sg in segs:
+                for q in sg:
+                    sx.append(q[0])
+                    sy.append(q[1])
+                sx.append(None)
+                sy.append(None)
+            bars = _ErrorbarLines(self._add(Line(sx, sy, color=ecol, thickness=thick, legend_role="none")),
+                                  "collections.LineCollection")
+            bars._segs = segs
+            barlines.append(bars)
+            # (the plain caps whenever any point has no limit, as matplotlib's nolims.any(): empty caplines when
+            # errorevery selects none of those points)
+            plain = [i for i in idx if not (lo[i] or up[i])]
+            if any(not (lo[i] or up[i]) for i in range(n)) and capsize > 0:
+                for ends in (low, high):
+                    pts = [ends[i] for i in plain]
+                    ind = [indep[i] for i in plain]
+                    cap(axis, *((ind, pts) if axis == "y" else (pts, ind)), m)
+            inverted = (self.yaxis_inverted() if axis == "y" else self.xaxis_inverted())
+            for k, (lims, ends) in enumerate(((lo, high), (up, low))):
+                sel = [i for i in idx if lims[i]]
+                if not any(lims):
+                    continue
+                mk = him if inverted ^ bool(k) else lom
+                ind = [indep[i] for i in sel]
+                pts = [ends[i] for i in sel]
+                cap(axis, *((ind, pts) if axis == "y" else (pts, ind)), mk)
+                if capsize > 0:
+                    cap(axis, [xv[i] for i in sel], [yv[i] for i in sel], m)
+        return [Line2D(self._add(pt)) for pt in caplines["x"] + caplines["y"]], barlines
 
     def step(self, x, y, *args, where="pre", **kw):
         # (the arguments read as plot reads them, every group checked before any line is drawn, as matplotlib's step
@@ -3073,6 +3353,28 @@ class Axes:
         for p, a, b in zip(vs, spread(lo), spread(hi)):
             xs, ys = ([p, p], [a, b]) if name == "vlines" else ([a, b], [p, p])
             prims.append(Line(*((xs, ys) if all(map(math.isfinite, (p, a, b))) else ([], [])), legend_role="none"))
+        # (the data limits the collection adds are two corners, as matplotlib's hlines and vlines add them: the
+        # smallest and largest finite x and y of all its ends (a NaN end leaves the other's), carried by the first
+        # line, the others adding none; on a log axis its smallest positive value is a corner's)
+        # (which vertices count, as matplotlib's _combine_masks and masked vertices give them: an end given per
+        # position, with a value not finite there, masks its whole segment, which adds nothing; an end given once
+        # for several positions, NaN, masks only that vertex, its segment's other vertex still counted)
+        per_lo, per_hi = len(_flat_floats(lo)) == n, len(_flat_floats(hi)) == n
+        ex, ey = [], []
+        for p, a, b in zip(vs, spread(lo), spread(hi)):
+            if not math.isfinite(p) or (per_lo and not math.isfinite(a)) or (per_hi and not math.isfinite(b)):
+                continue
+            for q in (a, b):
+                if math.isnan(q):
+                    continue
+                (ex if name == "hlines" else ey).append(q)
+                (ey if name == "hlines" else ex).append(p)
+        ex = [q for q in ex if math.isfinite(q)]
+        ey = [q for q in ey if math.isfinite(q)]
+        corners = (min(ex), max(ex), min(ey), max(ey)) if ex and ey else None
+        for k, t in enumerate(prims):
+            t.options["data_box"] = corners if (k == 0 and corners is not None) else "none"
+            t._plotted_xs, t._plotted_ys = ([corners[0], corners[1]], [corners[2], corners[3]]) if (k == 0 and corners) else ([], [])
         # (an empty collection is an artist too: an undrawn line, out of the limits, carries its legend entry)
         prims = prims or [Line([], [], nodata=True)]
         prims[0].options["legend_role"] = "child"
@@ -3115,7 +3417,8 @@ class Axes:
         return _Artist(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=kw.get("horizontalalignment", ha),
                        vertical_alignment=kw.get("verticalalignment", va), rotation=rotation, no_bbox=True,
-                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later)), "text.Text")
+                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
+                       no_layout=not kw.get("in_layout", True))), "text.Text")
 
     @property
     def transAxes(self):
@@ -3448,35 +3751,72 @@ class Axes:
             Z = args[0]
             if len(args) > 1 and levels is None:
                 levels = args[1]
+        Zin = np.asarray(Z)
         Z = np.asarray(Z, dtype=float)
         ny, nx = Z.shape
-        finite = Z[~np.isnan(Z)]
-        zlo, zhi = (float(finite.min()), float(finite.max())) if finite.size else (0.0, 1.0)
-        if levels is None or isinstance(levels, int):
-            from _graphics import nice_ticks
-            L, _ = nice_ticks(zlo, zhi, (levels or 7) + 1)
-            L = [float(v) for v in L]
-            if L[0] > zlo:
-                L.insert(0, L[0] - (L[1] - L[0]))
-            if L[-1] < zhi:
-                L.append(L[-1] + (L[-1] - L[-2]))
-        else:
-            L = [float(v) for v in (levels.tolist() if hasattr(levels, "tolist") else levels)]
-        cs = ContourSet(L, cmap, colors, extend, alpha)
+        norm, locator = kw.pop("norm", None), kw.pop("locator", None)
+        from matplotlib.colors import LogNorm, Normalize
+        # (log levels and layers for a LogNorm given, as matplotlib's isinstance test; a 'log' scale name's norm made
+        # here is not one there)
+        logscale = isinstance(norm, LogNorm)
+        if isinstance(norm, str):
+            # (a scale's name: its norm, as matplotlib's, for 'linear' and 'log'; the others ('symlog', 'asinh', ...)
+            # not supported here yet: the levels' linear colors, as before)
+            norm = _norm_for(norm, None, None) if norm in ("linear", "log") else None
+        if norm is None and (vmin is not None or vmax is not None):
+            norm = Normalize()
+        if norm is not None:
+            # (vmin and vmax set on the norm, given or made, as matplotlib's ContourSet does)
+            if vmin is not None:
+                norm.vmin = vmin
+            if vmax is not None:
+                norm.vmax = vmax
+        finite = Z[np.isfinite(Z)]
+        if logscale and finite.size and float(finite.min()) <= 0:
+            # (matplotlib masks them, warning, whether the levels are given or not; nothing drawn there)
+            import warnings
+            warnings.warn("Log scale: values of z <= 0 have been masked", UserWarning, stacklevel=2)
+        levels = _contour_levels(Z, levels, locator, logscale, extend, Zin.dtype == bool)
+        L = [float(v) for v in levels]
+        if any(math.isnan(v) for v in L):
+            raise ValueError("lower_level and upper_level cannot be NaN")
+        # (colors given: matplotlib's NoNorm, the norm not kept, nor its log colorbar)
+        cs = ContourSet(L, cmap, colors, extend, alpha, norm=None if colors is not None else norm, log=logscale)
+        cs.levels = levels
         x0, x1 = (float(np.min(X)), float(np.max(X))) if X is not None else (0.0, float(nx - 1))
         y0, y1 = (float(np.min(Y)), float(np.max(Y))) if Y is not None else (0.0, float(ny - 1))
-        Zs = _fine(Z, X, Y, x0, x1, y0, y1)
+        # (an infinite value invalid, as a NaN, as matplotlib's masked_invalid; under a log norm the values at or
+        # below 0 masked too, before the bands are found: no band drawn around them)
+        valid = np.isfinite(Z)
+        if logscale:
+            valid &= ~(Z <= 0)
+        Z = np.where(valid, Z, np.nan)
+        corner_mask = kw.pop("corner_mask", None)
+        if corner_mask is None:
+            corner_mask = rcParams.get("contour.corner_mask", True)
+        Zs = _fine(Z, X, Y, x0, x1, y0, y1, corner_mask=bool(corner_mask))
         if Zs is None:
             # (a grid that is not rectangular: at most about 640 x 512 of its own samples)
             sx, sy = max(1, -(-nx // 640)), max(1, -(-ny // 512))
             Zs = Z[::sy, ::sx]
-        idx = np.digitize(Zs, np.array(L))
-        # the top level belongs to the top band, as in matplotlib
-        idx[Zs == L[-1]] = len(L) - 1
-        # (NaN: no band, transparent)
+        # (each band lower < z <= upper, as matplotlib's filled contours; the data's minimum, at the first level, in
+        # the first band)
+        idx = np.digitize(Zs, np.array(L), right=True)
+        valid_z = Z[~np.isnan(Z)]  # (the data left after masking: its minimum at the first level is in the first band)
+        if valid_z.size and float(valid_z.min()) == L[0]:
+            idx[Zs == L[0]] = 1
+        # (NaN: no band, transparent; under a log norm a value at or below 0 too, as matplotlib masks it)
         idx[np.isnan(Zs)] = len(cs._lut)
-        # (a palette picture: one byte, the band, per sample; its first row is y1's)
-        self._add(Image(_png_url(idx.astype(np.uint8)[::-1], cs._lut + [(0, 0, 0, 0)]), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
+        if logscale:
+            idx[~np.isnan(Zs) & (Zs <= 0)] = len(cs._lut)
+        palette = cs._lut + [(0, 0, 0, 0)]
+        if len(palette) <= 256:
+            # (a palette picture: one byte, the band, per sample; its first row is y1's)
+            url = _png_url(idx.astype(np.uint8)[::-1], palette)
+        else:
+            # (more colors than a palette holds: each sample's color)
+            url = _png_url(np.array(palette, dtype=np.uint8)[idx[::-1]])
+        self._add(Image(url, x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
                         pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))))
         self._opts.setdefault("xmin", x0)
         self._opts.setdefault("xmax", x1)
@@ -3838,7 +4178,9 @@ class Axes:
         from matplotlib._axes_geometry import TickText
         pos, labs = self._minor_ticks(a)
         rot = float(self._opts.get("_" + a + "minor_rotation") or 0)
-        return [TickText(v, t, rot, a) for v, t in zip(pos, labs)]
+        # (labeltop alone: the labels matplotlib lists are those above, at y=1)
+        far = a == "x" and self._opts.get("xminor_labels") is False and bool(self._opts.get("_xminor_labels_other"))
+        return [TickText(v, t, rot, a, far) for v, t in zip(pos, labs)]
 
     def grid(self, visible=True, **kw):
         self._opts["grid"] = bool(visible)
@@ -4060,6 +4402,14 @@ class Axes:
             f(v)
 
     def cla(self):
+        # (the views of the log Axes sharing an axis with this one, if it is the one the others joined, as they are
+        # before its data goes: matplotlib's cla sets (0, 1) on them, keeping a log one's left limit)
+        before = {}
+        for a in ("x", "y"):
+            group = self._group(a)
+            if len(group) > 1 and self._share_lead[a] is None:
+                before[a] = {id(ax): (ax._xlim() if a == "x" else ax._ylim()) for ax in group
+                             if ax is not self and ax._opts.get(a + "scale") == "log"}
         # (the adjustable kept, as matplotlib's)
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
         self._opts = {k: v for k, v in self._opts.items() if k == "_adjustable"}
@@ -4077,11 +4427,29 @@ class Axes:
                 lead._sync(a)
                 self._take_fixed(a, lead)
             else:
-                # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined)
+                # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined: its limits
+                # (0, 1) set on each, auto=True. One still log ignores the 0, with matplotlib's warning (each), and
+                # keeps its view's left limit; then equal limits warn (each) and are widened by the major locator
+                # they share, the cleared Axes' linear one, 5% each way; the direction as the limits give it)
+                import warnings
+                logs = before.get(a, {})
                 for ax in group:
                     for k in (a + "min", a + "max", a + "invert", "_" + a + "fixed", "_" + a + "off"):
                         ax._opts.pop(k, None)
-                    ax._opts["_" + a + "view"] = (0.0, 1.0)
+                    v0, v1 = 0.0, 1.0
+                    if id(ax) in logs:
+                        warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a,
+                                      UserWarning, stacklevel=2)
+                        v0 = logs[id(ax)][0]
+                        if v0 == v1:
+                            warnings.warn("Attempting to set identical low and high %slims makes transformation "
+                                          "singular; automatically expanding." % a, UserWarning, stacklevel=2)
+                            v0, v1 = v0 - 0.05 * abs(v0), v1 + 0.05 * abs(v1)
+                    # (its direction as the limits give it, decreasing too: this view's (view_rev), until an Axes of
+                    # the group reads a view autoscaled again, whose direction they all then take, as matplotlib's)
+                    if v0 > v1:
+                        ax._opts["_" + a + "view_rev"] = True
+                    ax._opts["_" + a + "view"] = (min(v0, v1), max(v0, v1))
         # (pyplot's current image goes with the axes it was in)
         if getattr(getattr(self.figure, "_gci", None), "_ax", None) is self:
             self.figure._gci = None
@@ -4207,6 +4575,13 @@ class Axes:
             o.setdefault(k, v)
         o.setdefault("title_weight", "normal")
         o.setdefault("tick_format", "matplotlib")
+        # (labeltop: the x tick labels drawn above the panel too, as matplotlib's label2)
+        if self._opts.get("_xtick_labels_other"):
+            o["xtick_labels_top"] = True
+        if self._opts.get("_xminor_labels_other"):
+            o["xminor_labels_top"] = True
+        # (labeltop as set (None if not): a top x axis's labels are matplotlib's label2, shown by it)
+        o["xtick_label2"] = self._opts.get("_xtick_labels_other")
         o.setdefault("frame", True)
         o.setdefault("margins", 0.05)
         o.setdefault("autoscale", "matplotlib")
@@ -4251,7 +4626,9 @@ class Axes:
         for a in ("x", "y"):
             view = self._opts.get("_" + a + "view")
             if view is not None and o.get(a + "min") is None and o.get(a + "max") is None:
-                # (in increasing order under an invert flag, which turns it)
+                # (in increasing order under an invert flag, which turns it; a view held decreasing (view_rev) turned)
+                if self._opts.get("_" + a + "view_rev"):
+                    o[a + "invert"] = not o.get(a + "invert")
                 o[a + "min"], o[a + "max"] = sorted(view) if o.get(a + "invert") else view
         for k, v in self._style.items():
             if not k.startswith("_"):
@@ -4734,10 +5111,12 @@ class Figure:
         head, rest = svg.split(">", 1)
         vx, vy, vw, vh = (float(v) for v in _re.search(r'viewBox="([^"]*)"', head).group(1).split())
         dpi = float(dpi)
-        boxes = _ink_outside(svg, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
-        box = _ink_box(svg, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
+        # (what is measured: the drawing without the artists made with in_layout=False, as matplotlib's tight box)
+        measured = _re.sub(r'<g data-nolayout="1">.*?<!--/nolayout--></g>', "", svg, flags=_re.S)
+        boxes = _ink_outside(measured, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
+        box = _ink_box(measured, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
         if box is not None and box[4] > 100.0 / dpi:
-            fine = _ink_box(svg, box[0] - 2 * box[4], box[1] - 2 * box[4], box[2] - box[0] + 4 * box[4],
+            fine = _ink_box(measured, box[0] - 2 * box[4], box[1] - 2 * box[4], box[2] - box[0] + 4 * box[4],
                             box[3] - box[1] + 4 * box[4], dpi)
             box = fine or box
         if box is not None:
@@ -5717,7 +6096,7 @@ def _short(v):
     return ("%.4g" % v).replace("-", "\u2212")
 
 
-def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360):
+def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360, corner_mask=True):
     """Z on a fine W x H raster of [x0, x1] x [y0, y1] (rows from y0 up), interpolated
     bilinearly within the grid's cells, as matplotlib's filled contours follow the
     levels' linear crossings; None when the grid is not rectangular"""
@@ -5756,14 +6135,183 @@ def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360):
     ty = (fy - i0).reshape((H, 1))
     I0 = np.tile(i0.reshape((H, 1)), (1, W))
     J0 = np.tile(j0.reshape((1, W)), (H, 1))
-    return (Z[I0, J0] * (1 - tx) + Z[I0, J0 + 1] * tx) * (1 - ty) + (Z[I0 + 1, J0] * (1 - tx) + Z[I0 + 1, J0 + 1] * tx) * ty
+    a, b, c, d = Z[I0, J0], Z[I0, J0 + 1], Z[I0 + 1, J0], Z[I0 + 1, J0 + 1]
+    # (in the form that leaves a constant cell's value exact, so it stays in its band)
+    top, bot = a + (b - a) * tx, c + (d - c) * tx
+    out = top + (bot - top) * ty
+    na, nb, nc, nd = np.isnan(a), np.isnan(b), np.isnan(c), np.isnan(d)
+    one = (na.astype(int) + nb + nc + nd) == 1
+    if corner_mask and bool(one.any()):
+        # (a cell with one invalid corner: the triangle of the other three drawn, as matplotlib's corner_mask,
+        # linear across it; the invalid corner's half not drawn)
+        tx, ty = np.broadcast_to(tx, out.shape), np.broadcast_to(ty, out.shape)
+        nan = np.full(out.shape, np.nan)
+        with np.errstate(invalid="ignore"):
+            for miss, inside, plane in (
+                    (na, tx + ty >= 1, d + (1 - ty) * (b - d) + (1 - tx) * (c - d)),
+                    (nb, ty >= tx, a + ty * (c - a) + tx * (d - c)),
+                    (nc, tx >= ty, a + tx * (b - a) + ty * (d - b)),
+                    (nd, tx + ty <= 1, a + tx * (b - a) + ty * (c - a))):
+                m = one & miss
+                out = np.where(m, np.where(inside, plane, nan), out)
+    return out
+
+
+def _maxn_ticks(vmin, vmax, nbins, min_n_ticks):
+    """matplotlib's MaxNLocator(nbins, min_n_ticks=min_n_ticks).tick_values(vmin, vmax), its default steps (ported
+    from Matplotlib 3.11.1's ticker.py, matplotlib License, PSF-based)"""
+    import numpy as np, math
+    from _graphics import _mpl_nonsingular
+    vmin, vmax = _mpl_nonsingular(float(vmin), float(vmax), 1e-13, 1e-14)
+    dv = abs(vmax - vmin)
+    meanv = (vmax + vmin) / 2
+    offset = 0 if abs(meanv) / dv < 100 else math.copysign(10 ** (math.log10(abs(meanv)) // 1), meanv)
+    scale = 10 ** (math.log10(dv / nbins) // 1)
+    _vmin, _vmax = vmin - offset, vmax - offset
+    base = np.array([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10])
+    steps = np.concatenate([0.1 * base[:-1], base, [10 * base[1]]]) * scale
+    raw = (_vmax - _vmin) / nbins
+    large = steps >= raw
+    if rcParams.get("axes.autolimit_mode") == "round_numbers":
+        # (a step whose nbins intervals from the floored start reach the end, as matplotlib's)
+        large = large & ((_vmin // steps) * steps + steps * nbins >= _vmax)
+    large = np.nonzero(large)[0]
+    istep = int(large[0]) if len(large) else len(steps) - 1
+
+    def closeto(ms, edge, step):
+        # (matplotlib's _Edge_integer: more slop when the offset is large for the step)
+        tol = min(0.4999, max(1e-10, 10 ** (math.log10(abs(offset) / step) - 12))) if offset else 1e-10
+        return abs(ms - edge) < tol
+    for step in steps[:istep + 1][::-1]:
+        best_vmin = (_vmin // step) * step
+        d, m = divmod(_vmin - best_vmin, step)
+        low = d + 1 if closeto(m / step, 1, step) else d
+        d, m = divmod(_vmax - best_vmin, step)
+        high = d if closeto(m / step, 0, step) else d + 1
+        ticks = np.arange(low, high + 1) * step + best_vmin
+        if int(((ticks <= _vmax) & (ticks >= _vmin)).sum()) >= min_n_ticks:
+            break
+    return ticks + offset
+
+
+def _log_ticks10(vmin, vmax, numticks):
+    """matplotlib's LogLocator(numticks=numticks).tick_values(vmin, vmax) with no axis: base 10, major ticks only
+    (numticks None asks for 9; ported from Matplotlib 3.11.1's ticker.py, matplotlib License, PSF-based)"""
+    import numpy as np, math
+    n_request = 9 if numticks is None else numticks
+    if vmin <= 0.0 or not math.isfinite(vmin):
+        raise ValueError("Data cannot be log-scaled because all values are <= 0.")
+    if vmax < vmin:
+        vmin, vmax = vmax, vmin
+    efmin, efmax = (float(v) for v in np.log10([vmin, vmax]))
+    emin, emax = math.ceil(efmin), math.floor(efmax)
+    n_avail = emax - emin + 1
+    stride = n_avail // (n_request + 1) + 1
+    nr = math.ceil(n_avail / stride)
+    if nr <= n_request:
+        n_request = nr
+    if n_request == 0:
+        decades = [emin - 1, emax + 1]
+    elif n_request == 1:
+        mid = round((efmin + efmax) / 2)
+        stride = max(mid - (emin - 1), (emax + 1) - mid)
+        decades = [mid - stride, mid, mid + stride]
+    else:
+        stride = (n_avail - 1) // (n_request - 1)
+        if stride < n_avail / n_request:
+            stride = n_avail // n_request
+        olo = max(n_avail - stride * n_request, 0)
+        ohi = min(n_avail - stride * (n_request - 1), stride)
+        offset = (-emin) % stride
+        if not olo <= offset < ohi:
+            offset = olo
+        decades = list(builtin_range(emin + offset - stride, emax + stride + 1, stride))
+    return 10.0 ** np.array(decades)
+
+
+def _contour_levels(Z, levels, locator, logscale, extend, is_bool, filled=True):
+    """matplotlib's ContourSet levels (_process_contour_level_args and _autolev): those given, as floats, or a
+    count's (7 by default) from its locator (MaxNLocator(N + 1, min_n_ticks=1), LogLocator(numticks=N) for a log
+    norm, or the one given) over the data's finite range, trimmed to it (one fewer each side extended)"""
+    import numpy as np, numbers
+    if levels is None and is_bool:
+        levels = [0, .5, 1] if filled else [.5]
+    if levels is None or isinstance(levels, numbers.Integral):
+        finite = Z[np.isfinite(Z)]
+        # (no finite value: NaN bounds, as matplotlib's fully masked array gives; its locator widens them)
+        zmin, zmax = (float(finite.min()), float(finite.max())) if finite.size else (math.nan, math.nan)
+        if logscale and zmin <= 0:
+            pos = finite[finite > 0]  # (contourf warned: the values at or below 0 masked)
+            zmin = float(pos.min()) if pos.size else zmin
+        if locator is not None:
+            # (what it returns, kept: a list stays a list, as matplotlib's)
+            lev = locator.tick_values(zmin, zmax)
+        elif logscale:
+            lev = _log_ticks10(zmin, zmax, None if levels is None else int(levels))
+        else:
+            lev = _maxn_ticks(zmin, zmax, (7 if levels is None else int(levels)) + 1, 1)
+        if getattr(locator, "_symmetric", False):
+            out = lev
+        else:
+            a = np.asarray(lev, dtype=float)
+            under = np.nonzero(a < zmin)[0]
+            i0 = int(under[-1]) if len(under) else 0
+            over = np.nonzero(a > zmax)[0]
+            i1 = int(over[0]) + 1 if len(over) else len(lev)
+            if extend in ("min", "both"):
+                i0 += 1
+            if extend in ("max", "both"):
+                i1 -= 1
+            if i1 - i0 < 3:
+                i0, i1 = 0, len(lev)
+            out = lev[i0:i1]
+    else:
+        out = np.asarray(levels, np.float64)
+    if filled and len(out) < 2:
+        raise ValueError("Filled contours require at least 2 levels.")
+    if len(out) > 1 and np.min(np.diff(out)) <= 0.0:
+        raise ValueError("Contour levels must be increasing")
+    return out
+
+
+def _contour_color(v, cmap):
+    """a contour band's color from its norm's value v, as matplotlib's to_rgba: an integer (BoundaryNorm's) the
+    colormap's color of that index (its alpha too), a number the colormap's at that fraction, below 0 or above 1 (an
+    infinity too) its under or over color (its first or last), NaN none"""
+    import numpy as np
+    v = v.item() if hasattr(v, "item") else v
+    cobj = _cmap_object(cmap or _default_cmap())
+    if isinstance(v, (int, np.integer)) and not isinstance(v, bool):
+        n = int(getattr(cobj, "N", 256) or 256)
+        r, g, b, al = (float(t) for t in cobj(min(max(int(v), 0), n - 1)))
+        rgb = (round(r * 255), round(g * 255), round(b * 255))
+        return "#%02x%02x%02x" % rgb if al >= 1 else "rgba(%d, %d, %d, %s)" % (rgb + (("%.6f" % al).rstrip("0").rstrip("."),))
+    if v is None or (isinstance(v, float) and math.isnan(v)) or (hasattr(np, "ma") and v is np.ma.masked):
+        return "none"
+    v = float(v)
+    if math.isnan(v):
+        return "none"
+    return colormap(min(max(v, 0.0), 1.0), cmap or _default_cmap())
 
 
 class ContourSet:
     """What contourf returns: the levels and the bands' colors (a mappable for colorbar)."""
 
-    def __init__(self, levels, cmap, colors, extend, alpha):
-        self.levels = levels
+    def __init__(self, levels, cmap, colors, extend, alpha, norm=None, log=None):
+        import numpy as np
+        # (levels: an ndarray, as matplotlib's; _L the same floats, for drawing)
+        self._L = levels = [float(v) for v in levels]
+        self.levels = np.asarray(levels, dtype=np.float64)
+        from matplotlib.colors import LogNorm
+        log = isinstance(norm, LogNorm) if log is None else log
+        if norm is not None:
+            self.norm = norm
+            if hasattr(norm, "autoscale_None"):
+                # (a log norm scaled to the levels it can take, positive and finite, as matplotlib's)
+                norm.autoscale_None(np.array([v for v in levels if 0 < v < math.inf] or levels)
+                                    if isinstance(norm, LogNorm) else self.levels)
+            if extend not in (None, "neither") and getattr(norm, "clip", False):
+                norm.clip = False  # (extensions need the values past the ends, as matplotlib's)
         self.cmap = cmap
         if colors is not None and not isinstance(colors, str):
             colors = list(colors)  # (an iterator read once)
@@ -5781,21 +6329,51 @@ class ContourSet:
             cl = [colors] if isinstance(colors, str) else list(colors)
             band = [to_color(cl[i % len(cl)]) for i in builtin_range(n)]
         else:
-            band = [colormap((m - lo) / (hi - lo) if hi > lo else 0.5, cmap or _default_cmap()) for m in mids]
+            if norm is not None:
+                # (each band at its norm's value of its middle, as matplotlib's to_rgba of the layers: for a log norm
+                # the middle in log space, sqrt(lower) * sqrt(upper), a band of a level at or below 0 not drawn; an
+                # integer (BoundaryNorm's) the colormap's color of that index)
+                rt = lambda v: math.sqrt(v) if v >= 0 else math.nan
+                if log:
+                    mids = [rt(levels[i]) * rt(levels[i + 1]) for i in builtin_range(n)]
+                band = []
+                for m in mids:
+                    if log and not m > 0:
+                        band.append("none")
+                        continue
+                    band.append(_contour_color(norm(m), cmap))
+            else:
+                band = [colormap((m - lo) / (hi - lo) if hi > lo else 0.5, cmap or _default_cmap()) for m in mids]
         self._band = band
         a = int(round(255 * (1.0 if alpha is None else float(alpha))))
-        rgb = [_rgb(c) for c in band]
         clear = (0, 0, 0, 0)
-        below = rgb[0] + (a,) if extend in ("min", "both") else clear
-        above = rgb[-1] + (a,) if extend in ("max", "both") else clear
+        rgba = [clear if c == "none" else _rgb(c) + (a,) for c in band]
+        if colors is None and norm is not None and (log or hasattr(norm, "autoscale_None")):
+            # (an extension's color: its norm's value of the layer past the levels (+-1e250, or 1e-250 and 1e250
+            # under a log norm, as matplotlib's), the colormap's under or over color past its ends)
+            ends = ((rt(1e-250) * rt(levels[0]), rt(levels[-1]) * rt(1e250)) if log else
+                    ((-1e250 + levels[0]) / 2, (levels[-1] + 1e250) / 2))
+            lo_c, hi_c = ((clear if c == "none" else _rgb(c) + (a,)) for c in (_contour_color(norm(e), cmap) for e in ends))
+        elif colors is None:
+            # (an extension's color: the colormap's under or over color, its first or last, as matplotlib's layer
+            # past the levels maps to, not the end band's)
+            lo_c, hi_c = (_rgb(colormap(f, cmap or _default_cmap())) + (a,) for f in (0.0, 1.0))
+        else:
+            lo_c, hi_c = rgba[0], rgba[-1]
+        below = lo_c if extend in ("min", "both") else clear
+        above = hi_c if extend in ("max", "both") else clear
         # digitize: 0 below the first level, 1..n the bands, n+1 above
-        self._lut = [below] + [c + (a,) for c in rgb] + [above]
+        self._lut = [below] + rgba + [above]
 
     def get_cmap(self):
         return self.cmap
 
     def get_clim(self):
-        return (self.levels[0], self.levels[-1])
+        # (its norm's limits (given, or scaled to the levels), as matplotlib's)
+        norm = getattr(self, "norm", None)
+        if norm is not None and getattr(norm, "vmin", None) is not None and getattr(norm, "vmax", None) is not None:
+            return (norm.vmin, norm.vmax)
+        return (self._L[0], self._L[-1])
 
 
 _CB_XLABEL_SHIFT = 2  # (px: a colorbar below its Axes, its label moved away from the strip to matplotlib's place)
@@ -5858,7 +6436,7 @@ class Colorbar:
         # matplotlib's)
         log = not plain and isinstance(getattr(mappable, "norm", None), LogNorm)
         if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
-            L = mappable.levels
+            L = getattr(mappable, "_L", mappable.levels)
             rects = [(L[i], 0.0, L[i + 1] - L[i], 1.0) if across else (0.0, L[i], 1.0, L[i + 1] - L[i])
                      for i in builtin_range(len(L) - 1)]
             cax._prims = [Rects(rects, colors=list(mappable._band))]
@@ -5882,11 +6460,34 @@ class Colorbar:
             # (256 rows of the colormap, the highest value at the top; across, 256 columns, the lowest at the left)
             cmap = mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
             px = np.zeros((1, 256, 4) if across else (256, 1, 4), dtype=np.uint8)
-            for i in builtin_range(256):
-                if across:
-                    px[0, i] = tuple(_rgb(colormap(i / 255, cmap or _default_cmap()))) + (255,)
+            # (each color's alpha, the colormap's (a ListedColormap's '#ff00ff40'), or the mappable's alpha in its place,
+            # as matplotlib's colorbar draws its solids)
+            artist_alpha = getattr(mappable, "_alpha", None)
+            if artist_alpha is None and hasattr(mappable, "get_alpha"):
+                try:
+                    artist_alpha = mappable.get_alpha()
+                except Exception:
+                    artist_alpha = None
+            cobj = _cmap_object(cmap or _default_cmap())
+            # (one cell per colormap entry, as matplotlib's colorbar of a continuous norm: none skipped, a 512-color
+            # map's too; 256 at least, as before)
+            n = max(256, int(getattr(cobj, "N", 256) or 256))
+            px = np.zeros((1, n, 4) if across else (n, 1, 4), dtype=np.uint8)
+            for i in builtin_range(n):
+                k = i if across else n - 1 - i
+                if n == 256:
+                    t = k / 255
+                    rgb = tuple(_rgb(colormap(t, cmap or _default_cmap())))
+                    a = cobj(t)[3]
                 else:
-                    px[i, 0] = tuple(_rgb(colormap((255 - i) / 255, cmap or _default_cmap()))) + (255,)
+                    r, g_, b, a = cobj(k * int(getattr(cobj, "N", n)) // n)
+                    rgb = (int(round(r * 255)), int(round(g_ * 255)), int(round(b * 255)))
+                a = float(artist_alpha) if isinstance(artist_alpha, (int, float)) else float(a)
+                c = rgb + (int(round(a * 255)),)
+                if across:
+                    px[0, i] = c
+                else:
+                    px[i, 0] = c
             what = "colorbar from %s to %s" % (_short(lo), _short(hi))
             cax._prims = [Image(_png_url(px), lo, hi, 0.0, 1.0, first_col_x=lo, what=what) if across else
                           Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what=what)]

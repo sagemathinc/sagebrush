@@ -1,67 +1,67 @@
 {
  "engine/mp/src/gamma.rs ::  :: const MAX_BERNOULLI_CACHE: i64 = 3000; #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/gamma.rs ::  :: const MAX_GAMMA_TAYLOR_PREC: i64 = 5000; #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/gamma.rs :: mpf_bernoulli :: if n > MAX_BERNOULLI_CACHE { #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/gamma.rs :: mpf_bernoulli :: if prec > bernoulli_size(MAX_BERNOULLI_CACHE) && prec as f64 > bernoulli_size(n) as f64 * 1.1 + 1000.0 { #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/gamma.rs :: mpf_gamma :: if !(n < n_for_stirling.max(100) && wp < MAX_GAMMA_TAYLOR_PREC) { #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/gamma.rs :: zeta_array :: fn zeta_array(n_max: i64, prec: i64) -> Option<Vec<Int>> { #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/gamma.rs :: zeta_array :: for k in 0..n_max + 2 { #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/gamma.rs :: zeta_array :: let mut bs = Vec::with_capacity((n_max + 2) as usize); #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/gamma.rs :: zeta_array :: let mut zv = vec![Int::zero(); (n_max + 2) as usize]; #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/gamma.rs :: zeta_array :: while n < n_max + 2 { #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/gamma.rs :: zeta_array :: while n <= n_max { #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/gamma.rs :: zeta_array :: while n <= n_max { #1": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/gamma.rs :: zeta_array :: while n <= n_max { #2": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  }
 }

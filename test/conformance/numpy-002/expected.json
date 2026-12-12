@@ -4035,6 +4035,24 @@
         "kind": "str",
         "value": "EigResult"
       },
+      "tuple_api": {
+        "is_tuple": {
+          "kind": "bool",
+          "value": true
+        },
+        "length": {
+          "kind": "int",
+          "value": "2"
+        },
+        "unpacks_to_fields": {
+          "kind": "bool",
+          "value": true
+        },
+        "indexes_to_fields": {
+          "kind": "bool",
+          "value": true
+        }
+      },
       "raw_column_norms": {
         "kind": "list",
         "items": [
@@ -4177,6 +4195,24 @@
       "result_type": {
         "kind": "str",
         "value": "EigResult"
+      },
+      "tuple_api": {
+        "is_tuple": {
+          "kind": "bool",
+          "value": true
+        },
+        "length": {
+          "kind": "int",
+          "value": "2"
+        },
+        "unpacks_to_fields": {
+          "kind": "bool",
+          "value": true
+        },
+        "indexes_to_fields": {
+          "kind": "bool",
+          "value": true
+        }
       },
       "raw_column_norms": {
         "kind": "list",
@@ -4321,6 +4357,24 @@
         "kind": "str",
         "value": "EigResult"
       },
+      "tuple_api": {
+        "is_tuple": {
+          "kind": "bool",
+          "value": true
+        },
+        "length": {
+          "kind": "int",
+          "value": "2"
+        },
+        "unpacks_to_fields": {
+          "kind": "bool",
+          "value": true
+        },
+        "indexes_to_fields": {
+          "kind": "bool",
+          "value": true
+        }
+      },
       "raw_column_norms": {
         "kind": "list",
         "items": [
@@ -4464,6 +4518,24 @@
         "kind": "str",
         "value": "EigResult"
       },
+      "tuple_api": {
+        "is_tuple": {
+          "kind": "bool",
+          "value": true
+        },
+        "length": {
+          "kind": "int",
+          "value": "2"
+        },
+        "unpacks_to_fields": {
+          "kind": "bool",
+          "value": true
+        },
+        "indexes_to_fields": {
+          "kind": "bool",
+          "value": true
+        }
+      },
       "raw_column_norms": {
         "kind": "list",
         "items": [
@@ -4553,6 +4625,24 @@
       "result_type": {
         "kind": "str",
         "value": "EigResult"
+      },
+      "tuple_api": {
+        "is_tuple": {
+          "kind": "bool",
+          "value": true
+        },
+        "length": {
+          "kind": "int",
+          "value": "2"
+        },
+        "unpacks_to_fields": {
+          "kind": "bool",
+          "value": true
+        },
+        "indexes_to_fields": {
+          "kind": "bool",
+          "value": true
+        }
       },
       "raw_column_norms": {
         "kind": "list",
@@ -4696,6 +4786,24 @@
       "result_type": {
         "kind": "str",
         "value": "EigResult"
+      },
+      "tuple_api": {
+        "is_tuple": {
+          "kind": "bool",
+          "value": true
+        },
+        "length": {
+          "kind": "int",
+          "value": "2"
+        },
+        "unpacks_to_fields": {
+          "kind": "bool",
+          "value": true
+        },
+        "indexes_to_fields": {
+          "kind": "bool",
+          "value": true
+        }
       },
       "raw_column_norms": {
         "kind": "list",

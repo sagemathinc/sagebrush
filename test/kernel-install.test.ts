@@ -59,12 +59,30 @@ test("installed bundle paths remain absolute when Jupyter starts elsewhere (#710
   }
 });
 
+// The lines of a document that show `--install-jupyter-kernel` with `--mode all` or with no `--mode` (the
+// default, Sage). A line installing one other mode (`--mode r`) doesn't count: it isn't the `--mode all` list (#6166).
+const allModeLines = (text: string) =>
+  text.split("\n").filter((l) => /--install-jupyter-kernel/.test(l) && !/--mode[\s=]+(?![\s=]|all\b)/.test(l)).join("\n");
+
+test("a kernel named only on a single-mode install line is not in the --mode all list (#6166)", () => {
+  const doc = [
+    "npx sagebrush --install-jupyter-kernel                 # \"Sagebrush (Sage)\"",
+    "npx sagebrush --install-jupyter-kernel --mode  all     # + \"Sagebrush (Python)\", \"Sagebrush (MATLAB)\"",
+    "npx sagebrush --install-jupyter-kernel --mode r        # \"Sagebrush (R)\"",
+    "npx sagebrush --install-jupyter-kernel --mode=magma    # \"Sagebrush (Magma)\"",
+  ].join("\n");
+  const lines = allModeLines(doc);
+  assert.ok(lines.includes('"Sagebrush (Sage)"') && lines.includes('"Sagebrush (Python)"') && lines.includes('"Sagebrush (MATLAB)"'), lines);
+  assert.ok(!lines.includes('"Sagebrush (R)"'), lines);
+  assert.ok(!lines.includes('"Sagebrush (Magma)"'), lines);
+});
+
 // The documented kernel lists (the repository's README, the npm package's, and llms.txt) name every kernel
 // `--install-jupyter-kernel --mode all` installs: each mode's display name, or its kernelspec directory.
 test("the documented kernel lists name every kernel --mode all installs", () => {
   const modes = Object.entries(KERNEL_SPECS);
-  // (every line of the file that shows the install command)
-  const lines = (file: string) => readFileSync(file, "utf8").split("\n").filter((l) => /--install-jupyter-kernel/.test(l)).join("\n");
+  // (the lines of the file that show the default or `--mode all` install command)
+  const lines = (file: string) => allModeLines(readFileSync(file, "utf8"));
   const readme = lines("README.md"), pkg = lines(join("packages", "sagebrush", "README.md")), llms = lines(join("web", "llms.txt"));
   for (const [mode, spec] of modes) {
     const word = spec.display.replace(/^Sagebrush \((.*)\)$/, "$1");
