@@ -1,4 +1,5 @@
 // ci: web-runner order=472
+// ci: inline (cloud-entry.yml, before each deploy of this Worker)
 // The p-<k> entry's Worker (worker.mjs): only a project origin is served, only GET and HEAD, and what it serves is the
 // assets binding's answer untouched (the build's _headers are the single source of the entry's headers).
 import worker, { HOST_RE } from "./worker.mjs";

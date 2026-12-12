@@ -875,7 +875,7 @@ import { Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIM
 import { mountBrowser } from "./workspace/browser.ts";
 import { mountAccount } from "./workspace/account.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
-import { latexBoot, latexHereFor, mountTex, texNew } from "./latex/boot.ts";
+import { latexBoot, latexHereFor, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";
 // (whether this is the desktop app: in every build, the editor's or not)
 import { desktopApp } from "./desktop-app.ts";
 import { phoneOpenFilters } from "./open-filters.ts";
@@ -1254,7 +1254,7 @@ function makeKernel(owner) {
     onMessage: (m, sender) => {
       // (a worker's file request onto a cocalc.ai project's files: served by its channel; from a worker without one,
       // dropped)
-      if (m.fileReq !== undefined) {
+      if (m.fileReq !== undefined || m.fileTaken !== undefined) {
         projectAt.get(sender)?.take(m);
         return true;
       }
@@ -1684,6 +1684,8 @@ async function useRemote() {
       }
       if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
       hostName = info.name || "your machine";
+      // (the machine's files pane, if open already, named for it now: its heading and its label)
+      if (hostFilesEl) { hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`); hostFilesView?.retitle?.(); }
       const opt = kernelPick.selectedOptions[0];
       if (opt) { opt.textContent = hostName; opt.dataset.name = hostName; }
       syncRunsIn();
@@ -4080,7 +4082,7 @@ class AppTexWorker {
     return new NativeWorker(TAURI.core, { name, fallback: () => new Worker("sagebrush-worker.js", { type: "module", name }) });
   }
 }
-const texSandbox = () => (RUNNER ? { WorkerKernel, RunnerWorker } : desktopApp() ? { WorkerKernel, RunnerWorker: AppTexWorker } : null);
+const texSandbox = () => texSandboxFor({ runner: !!RUNNER, desktop: desktopApp() }, { WorkerKernel, RunnerWorker, AppTexWorker });
 const texShare = LOCAL || TAURI ? null : (doc) => void openTalkShare(doc);
 // (the app has no share server at its own origin, so a share couldn't be checked or made there: File ▸ Share… is
 //  disabled, saying where to share instead, the header's Share follows it, and Share folder… and Your shares… aren't
@@ -5899,14 +5901,14 @@ async function toggleHostFiles() {
   if (hostFilesEl && !hostFilesEl.hidden) { hostFilesEl.hidden = true; return; }
   if (!hostFilesEl) {
     hostFilesEl = Object.assign(document.createElement("aside"), { id: "hostfiles" });
-    hostFilesEl.setAttribute("aria-label", "Files on your machine");
+    hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`);
     document.body.append(hostFilesEl);
   }
   hostFilesEl.hidden = false;
   if (!hostFilesView) {
     hostLoad ??= loadModule("/agents/fleet/host.js");
     const hostMod = await hostLoad;
-    hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5));
+    hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5), () => hostName);
     // (leaving with unsaved edits in the host files pane: the page asks, as for its own files. Added only once the pane
     //  exists: a page with no beforeunload listener reloads and leaves as before)
     addEventListener("beforeunload", (e) => { if (hostFilesView?.dirty()) { e.preventDefault(); e.returnValue = ""; } });
@@ -6408,6 +6410,8 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       void Promise.race([dropEntryNotebook(), new Promise((r) => setTimeout(r, 5000))]).finally(() => { historyQueue = []; location.reload(); });
     };
     e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
+      // (with ENTRY_WRITES on: the notebook whose edits and runs reach the store; the dialog and offers go by the bar)
+      notebook: nb,
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a
       //  rejection is something not saved, and sign-out offers Download and discard)
       flushEdits: () => nb.saved(),

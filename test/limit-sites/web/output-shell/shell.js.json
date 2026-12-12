@@ -4,7 +4,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer",
   "reason": "OUT-ISO phase 1: the frame messages' limits (LIMITS), the shell's wait and height rate, the host's deadlines and live-frame cap: past one, dropped, refused or shown as text, never truncated. Candidates measured by web/test-output-frames.mjs (Nov 7), frozen before rich output is enabled"
  },
  "web/output-shell/shell.js ::  :: export const READY_MS = SHELL_LIMITS.readyMs; #0": {
@@ -12,7 +12,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer",
   "reason": "OUT-ISO phase 1: the frame messages' limits (LIMITS), the shell's wait and height rate, the host's deadlines and live-frame cap: past one, dropped, refused or shown as text, never truncated. Candidates measured by web/test-output-frames.mjs (Nov 7), frozen before rich output is enabled"
  },
  "web/output-shell/shell.js ::  :: export const SHELL_LIMITS = Object.freeze({ readyMs: 3000, heightHz: 30 }); #0": {
@@ -20,12 +20,12 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer",
   "reason": "OUT-ISO phase 1: the frame messages' limits (LIMITS), the shell's wait and height rate, the host's deadlines and live-frame cap: past one, dropped, refused or shown as text, never truncated. Candidates measured by web/test-output-frames.mjs (Nov 7), frozen before rich output is enabled"
  },
  "web/output-shell/shell.js ::  :: import { LIMITS, decode, encode } from \"./protocol.js\"; #0": {
   "class": "none",
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer",
   "reason": "matched text that refuses nothing: an import line"
  },
  "web/output-shell/shell.js :: measure :: const measure = () => Math.min(LIMITS.heightPx, Math.ceil(root.getBoundingClientRect().height)); #0": {
@@ -33,7 +33,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer",
   "reason": "OUT-ISO phase 1: the frame messages' limits (LIMITS), the shell's wait and height rate, the host's deadlines and live-frame cap: past one, dropped, refused or shown as text, never truncated. Candidates measured by web/test-output-frames.mjs (Nov 7), frozen before rich output is enabled"
  },
  "web/output-shell/shell.js :: receive :: export const MATH_OPTIONS = Object.freeze({ displayMode: true, trust: false, throwOnError: false, strict: \"ignore\", maxExpand: 1000, maxSize: 50 }); #0": {

@@ -92,6 +92,12 @@ const HEADERS = { "content-type": "application/json", "cache-control": "no-store
 const json = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: HEADERS });
 const refusal = (code: string, extra: Record<string, unknown> = {}) => json(STATUS[code] ?? 500, { error: code, ...extra });
 const bare = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } });
+// (a 503 for missing configuration names what is missing, by name only, never a value, so a DEV gap is obvious from
+//  one request: header fleet-unconfigured)
+const unconfigured = (env: Record<string, unknown>, names: readonly string[]): Response | null => {
+  const missing = names.filter((n) => !env[n]);
+  return missing.length ? new Response(null, { status: 503, headers: { "cache-control": "no-store", "fleet-unconfigured": missing.join(",") } }) : null;
+};
 const utf8 = new TextEncoder(), utf8d = new TextDecoder("utf-8", { fatal: true });
 class Refused extends Error { constructor(readonly code: string, readonly extra: Record<string, unknown> = {}) { super(code); } }
 const no = (code: string, extra?: Record<string, unknown>): never => { throw new Refused(code, extra); };
@@ -117,7 +123,8 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
   // (the write gate: an approve not under the signer's deps is refused before anything, its body included, is read)
   if (path === APPROVE && deps?.signedWrites !== true) return refusal("signer_required");
   const db = env.FLEET_DB, aud = env.FLEET_AUD;
-  if (!db || !aud || !env.LEASE_KEY_SEED) return bare(503);
+  const gap = unconfigured(env as unknown as Record<string, unknown>, ["FLEET_DB", "FLEET_AUD", "LEASE_KEY_SEED"]);
+  if (gap || !db || !aud || !env.LEASE_KEY_SEED) return gap ?? bare(503);
   const core = getCore();
   const now = hooks.now ?? (() => Date.now());
   try {

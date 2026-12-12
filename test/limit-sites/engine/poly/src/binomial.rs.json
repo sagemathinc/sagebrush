@@ -11,7 +11,7 @@
  },
  "engine/poly/src/binomial.rs :: fold_minus :: (if s == u64::MAX { 0 } else { s }, if s48 == M48 { 0 } else { s48 }) #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/binomial.rs :: fold_passes :: let b = Budget::unlimited(); #0": {
   "class": "none",
@@ -20,31 +20,31 @@
  },
  "engine/poly/src/binomial.rs :: not_a_power :: fn not_a_power(b: &Budget, n: &BigInt, l: u64) -> FResult<bool> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/binomial.rs :: not_a_power_with :: fn not_a_power_with(b: &Budget, n: &BigInt, f: &mut Folds, l: u64) -> FResult<bool> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/binomial.rs :: of :: fn of(b: &Budget, n: &BigInt) -> FResult<Folds> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/binomial.rs :: phis_certify :: fn phis_certify(b: &Budget, phis: &[(u64, Held)], pieces: &[Held], p: &BigInt, q: &BigInt, h: usize, costs: &[PieceCost]) -> FResult<()> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/binomial.rs :: plus :: fn plus(&mut self, b: &Budget, n: &BigInt) -> FResult<u128> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/binomial.rs :: prefilter_plan :: let pmax = WITNESS_K.checked_mul(l).and_then(|x| x.checked_add(1)).map_or(1 << 32, |p| p.min(1 << 32)); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/binomial.rs :: prefilter_plan :: let trial = WITNESS_K.checked_mul(pmax.sqrt() + 1)?; #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/binomial.rs :: spend :: fn spend(b: &Budget, f: Family, units: Option<u64>) -> FResult<Owed> { #0": {
   "class": "none",
@@ -63,7 +63,7 @@
  },
  "engine/poly/src/binomial.rs :: stage_b :: let _t = crate::budget::tag(\"piece costs\"); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/binomial.rs :: stage_b :: let len = usize::try_from(k.len).map_err(|_| b.refuse(\"memory (overflow)\", u64::MAX, 0))?; #0": {
   "class": "2",

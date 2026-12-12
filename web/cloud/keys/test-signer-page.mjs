@@ -40,7 +40,7 @@ const S = {
   host: null, code: "abcd2345", expired: false, tamper: false,
   // (the Codex review's round 1 cases: an identical genesis answered 409 as the running worker does; chain reads, the
   //  session or an approval's answer failing; pairings the server already approved)
-  dup409: false, chainReadFail: 0, sessionFail: false, approveLost: false, paired: new Set(),
+  dup409: false, chainReadFail: 0, sessionFail: false, approveLost: false, grantHold: null, paired: new Set(),
   // (the hosts the approve route paired, as GET /hosts lists them, and the grants POST /hosts/<id>/grants took)
   hostRows: new Map(), grants: [],
   // (the service's own rule, before it compares a genesis: an entry's auth_time_ms is exactly the session's reauth_ms)
@@ -144,6 +144,9 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   // (a host's grant, verified on THIS clock as the Worker's applyGrant verifies it: the browser's clock never counts)
   const gm = /^\/api\/fleet\/v1\/hosts\/([a-z2-7]{26})\/grants$/.exec(url.pathname);
   if (gm && req.method === "POST") {
+    // (S.grantHold: the grant's answer waits until the test releases it, so a case sees the page's in-between status
+    //  "Turning on its notebooks and terminals…" every run, as a slow machine does, instead of only sometimes)
+    if (S.grantHold) await S.grantHold;
     if (!expectOk()) return json(409, { error: "session_changed" });
     const row = S.hostRows.get(gm[1]);
     if (!row) return json(404, { error: "not_found" });
@@ -258,7 +261,9 @@ try {
   ok(fp === "Fingerprint: " + S.host.shown && S.approvals.length === 0 && !S.requests.some((r) => r.url === "/api/fleet/v1/pairings/approve"), "P-6: the host's fingerprint, recomputed from its keys, is shown; nothing is sent for approval before the click", fp);
   ok(S.requests.filter((r) => r.url.startsWith("/api/fleet/v1/pairings/lookup")).every((r) => r.url === "/api/fleet/v1/pairings/lookup" && r.body.includes("ABCD-2345")), "P-6: the code goes in the lookup's POST body only, never in a URL");
   await P.click("Approve this machine");
-  await P.until(`/^(Approved|Not approved)/.test(document.getElementById("status").textContent)`, 20000);
+  // (the approve's final status: "Approved: … Turning on its notebooks and terminals…" comes first, and the engine
+  //  grant's answer replaces it; P-8 starts only after that, or the late answer overwrites P-8's own status)
+  await P.until(`(() => { const t = document.getElementById("status").textContent; return /^(Approved|Not approved)/.test(t) && !/Turning on its notebooks and terminals/.test(t); })()`, 20000);
   ok(S.approvals.length === 1 && /^Approved: /.test(await P.status()), "P-7: Approve: the server's core verifies the approval and the certificate; the page says Approved", await P.status());
   // ---- a tampered lookup (its fingerprint isn't its keys'): nothing approved
   const before = S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length;
@@ -322,8 +327,14 @@ try {
     await showNew();
     await P.ev(`(() => { if (!window.__realNow) window.__realNow = Date.now; Date.now = () => window.__realNow() + 120_000; return true; })()`);
     const g0 = S.grants.length;
+    // (the grant's answer is held until the page shows its in-between status, then released: the slow-machine order,
+    //  every run)
+    let release; S.grantHold = new Promise((r) => { release = r; });
     await P.click("Approve this machine");
     await P.until(`/^Approved/.test(document.getElementById("status").textContent)`, 15000);
+    release(); S.grantHold = null;
+    // (the outcome is the status after the grant's answer, never the in-between "Turning on…": wait until it's gone)
+    await P.until(`(() => { const t = document.getElementById("status").textContent; return /^Approved/.test(t) && !/Turning on its notebooks/.test(t); })()`, 15000);
     const st = await P.status();
     await P.ev(`(Date.now = window.__realNow, true)`);
     ok(/with notebooks and terminals on/.test(st) && S.grants.length === g0 + 1 && S.grants.at(-1).at_ms <= Date.now(), "P-30 (Codex #3): a browser clock 120 s ahead: the machine is approved AND gets its grant (dated on the service's clock)", { st, at: S.grants.at(-1)?.at_ms });
