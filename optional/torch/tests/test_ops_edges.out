@@ -1,0 +1,88 @@
+tensor([201], dtype=torch.int16) torch.int16
+tensor([-199], dtype=torch.int16) torch.int16
+tensor([201], dtype=torch.int16) torch.int16
+RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+RuntimeError Boolean alpha only supported for Boolean results.
+tensor([7]) torch.int64
+tensor([nan]) torch.float32
+[1.4210854715202004e-14] 
+RuntimeError ZeroDivisionError
+RuntimeError ZeroDivisionError
+tensor([], dtype=torch.int64) torch.int64
+RuntimeError value cannot be converted to type int8_t without overflow
+NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+NotImplementedError Subtraction, the `-` operator, with two bool tensors is not supported. Use the `^` or `logical_xor()` operator instead.
+NotImplementedError "abs_cpu" not implemented for 'Bool'
+NotImplementedError "div_floor_cpu" not implemented for 'Bool'
+NotImplementedError "remainder_cpu" not implemented for 'Bool'
+NotImplementedError "pow" not implemented for 'Bool'
+NotImplementedError "round_vml_cpu" not implemented for 'Bool'
+NotImplementedError "floor_vml_cpu" not implemented for 'Bool'
+NotImplementedError "ceil_vml_cpu" not implemented for 'Bool'
+NotImplementedError Boolean inputs not supported for relu
+NotImplementedError "lt_cpu" not implemented for 'ComplexFloat'
+NotImplementedError clamp is not supported for complex types
+NotImplementedError floor is not supported for complex inputs
+TypeError maximum not implemented for complex tensors.
+NotImplementedError "bitwise_and_cpu" not implemented for 'Double'
+NotImplementedError "bitwise_or_cpu" not implemented for 'ComplexFloat'
+RuntimeError output with shape [1] doesn't match the broadcast shape [2, 1]
+RuntimeError The size of tensor a (2) must match the size of tensor b (3) at non-singleton dimension 0
+RuntimeError where expected condition to be a boolean tensor, but got a tensor with dtype Long
+RuntimeError value cannot be converted to type uint8_t without overflow
+tensor([3.0000, 9.5000]) torch.float32
+tensor([1.], dtype=torch.float64) torch.float64
+tensor([1.], dtype=torch.float64) torch.float64
+tensor([1.]) torch.float32
+tensor([nan, -0., 0., 2.]) torch.float32
+tensor([-0., 0., nan]) torch.float32
+tensor([-0., 0., nan]) torch.float32
+tensor([-0.]) torch.float32
+tensor([0.0000, 5.0000, 5.5000]) torch.float32
+tensor([0, 5, 7], dtype=torch.uint8) torch.uint8
+RuntimeError torch.clamp: At least one of 'min' or 'max' must not be None
+NotImplementedError "clamp_min_scalar_cpu" not implemented for 'Bool'
+tensor([2., 4., nan]) torch.float32
+tensor([0, 1, 2]) torch.int64
+tensor([254, 255,   0,   1,   2], dtype=torch.uint8) torch.uint8
+[0, 9007199254740992] 
+RuntimeError upper bound and lower bound inconsistent with step sign
+RuntimeError unsupported range: 0 -> nan
+RuntimeError step must be finite but got inf
+RuntimeError unsupported range: 0 -> inf
+[0.0, 1e-170] 
+NotImplementedError "arange_cpu" not implemented for 'Bool'
+NotImplementedError "arange_cpu" not implemented for 'ComplexFloat'
+NotImplementedError "linspace_cpu" not implemented for 'Bool'
+tensor([0, 1, 2]) torch.int64
+tensor([5, 4, 3, 2]) torch.int64
+tensor([], dtype=torch.int64) torch.int64
+tensor([0, 1, 2, 4], dtype=torch.int32) torch.int32
+RuntimeError value cannot be converted to type uint8_t without overflow
+tensor([0.+1.j, 0.+2.j, 0.+3.j]) torch.complex64
+[-1.0, -0.6666666269302368, -0.3333333134651184, -2.9802322387695312e-08, 0.3333333134651184, 0.6666666269302368, 1.0] 
+[1.0, 0.7, 0.4, 0.10000000000000003, -0.19999999999999996, -0.49999999999999994, -0.7999999999999999] 
+[0.0, 0.16666666666666666, 0.3333333333333333, 0.5, 0.6666666666666667, 0.8333333333333334, 1.0] 
+[0.0, 0.1, 0.2, 0.30000000000000004, 0.4, 0.5, 0.6000000000000001, 0.7000000000000001, 0.8, 0.9] 
+[-3.299999952316284, -2.0, -0.7000000476837158, 0.5999999046325684, 1.9000000953674316, 3.200000047683716, 4.5, 5.800000190734863, 7.099999904632568] 
+['0x0.0p+0']
+['0x1.1ccf385ebc8a0p+1023']
+['0x1.1ccf385ebc8a0p+1023'] ['0x1.6666660000000p-1', '0x1.99999a0000000p+0']
+['0x1.dcd6500000000p+29', 'inf']
+['0x0.0p+0']
+[0]
+[0, 9007199254740992]
+['0x1.999999999999ap-4', '0x1.999999999999ap-2', '0x1.6666666666666p-1', '0x1.0000000000000p+0', '0x1.4cccccccccccdp+0', '0x1.999999999999ap+0', '0x1.e666666666666p+0', '0x1.199999999999ap+1', '0x1.4000000000000p+1', '0x1.6666666666666p+1', '0x1.8cccccccccccdp+1', '0x1.b333333333333p+1', '0x1.d999999999999p+1', '0x1.fffffffffffffp+1', '0x1.1333333333333p+2', '0x1.2666666666666p+2', '0x1.3999999999999p+2', '0x1.4ccccccccccccp+2', '0x1.5ffffffffffffp+2', '0x1.7333333333333p+2', '0x1.8666666666666p+2', '0x1.9999999999999p+2', '0x1.accccccccccccp+2', '0x1.c000000000000p+2', '0x1.d333333333333p+2', '0x1.e666666666666p+2', '0x1.f999999999999p+2', '0x1.0666666666666p+3', '0x1.1000000000000p+3', '0x1.1999999999999p+3'] ['-0x1.d9999a0000000p+1', '-0x1.a000000000000p+1', '-0x1.6666660000000p+1', '-0x1.2cccce0000000p+1', '-0x1.e666680000000p+0', '-0x1.7333340000000p+0', '-0x1.0000000000000p+0', '-0x1.19999c0000000p-1', '-0x1.99999a0000000p-4', '0x1.6666660000000p-2', '0x1.99999a0000000p-1', '0x1.4000000000000p+0', '0x1.b333340000000p+0', '0x1.1333340000000p+1', '0x1.4ccccc0000000p+1', '0x1.8666660000000p+1', '0x1.c000000000000p+1', '0x1.f9999a0000000p+1', '0x1.19999a0000000p+2', '0x1.3666660000000p+2']
+[16777217, 16777218, 16777219] [-7, -4, -2, 0, 3]
+['0x0.0p+0', '0x0.0p+0', '-0x0.0p+0', '-0x0.0p+0'] ['0x0.0p+0', '0x0.0p+0', '-0x0.0p+0', '-0x0.0p+0', '-0x0.0p+0']
+[('0x1.99999a0000000p-4', '0x1.99999a0000000p-3'), ('0x1.7777780000000p-2', '0x1.1111100000000p-6'), ('0x1.4444460000000p-1', '-0x1.5555560000000p-3'), ('0x1.cccccc0000000p-1', '-0x1.6666640000000p-2'), ('0x1.2aaaac0000000p+0', '-0x1.1111100000000p-1'), ('0x1.6eeef00000000p+0', '-0x1.6eeeee0000000p-1'), ('0x1.b333340000000p+0', '-0x1.cccccc0000000p-1')]
+[('0x1.999999999999ap-4', '0x1.999999999999ap-3'), ('0x1.ae147ae147ae0p-2', '-0x1.47ae147ae1480p-6'), ('0x1.7ae147ae147adp-1', '-0x1.eb851eb851ebap-3'), ('0x1.0f5c28f5c28f6p+0', '-0x1.d70a3d70a3d70p-2'), ('0x1.6147ae147ae14p+0', '-0x1.5c28f5c28f5c2p-1'), ('0x1.b333333333333p+0', '-0x1.ccccccccccccdp-1')]
+['-0x1.2c40000000000p+8', '-0x1.1242e8ba2e8bap+8', '-0x1.f08ba2e8ba2e9p+7', '-0x1.bc91745d1745dp+7', '-0x1.889745d1745d2p+7', '-0x1.549d1745d1746p+7', '-0x1.20a2e8ba2e8bap+7', '-0x1.d951745d1745dp+6', '-0x1.715d1745d1746p+6', '-0x1.0968ba2e8ba2fp+6', '-0x1.42e8ba2e8ba2fp+5', '-0x1.cbffffffffffep+3', '0x1.73a2e8ba2e8bcp+3', '0x1.2cd1745d1745ep+5', '0x1.fcba2e8ba2e8cp+5', '0x1.6651745d1745dp+6', '0x1.ce45d1745d174p+6', '0x1.1b1d1745d1746p+7', '0x1.4f1745d1745d2p+7', '0x1.8311745d1745dp+7', '0x1.b70ba2e8ba2e9p+7', '0x1.eb05d1745d174p+7', '0x1.0f80000000000p+8']
+[253, 211, 169, 128, 86, 44, 3] [250, 250, 250, 250, 250, 250, 250, 250, 250, 250, 251]
+[-1, -1, -1, -1, 0, 0] 1
+[-4, -3, -2, -1, 0, 1, 2, 3, 4] 1
+[-2147483648, -1610612736, -1073741824, -536870912, 0, 536870911, 1073741823, 1610612735, 2147483647]
+['0x0.0000000000002p-1022', '0x0.0000000000002p-1022', '0x0.0000000000001p-1022', '0x0.0000000004001p-1022', '-0x0.0093445b87314p-1022']
+['-0x0.0p+0', '0x0.0p+0', '-0x0.0000000000001p-1022', '0x0.0000000003fffp-1022', '-0x0.0093445b87316p-1022']
+['0x0.0p+0', '0x0.0000000000002p-1022', '0x0.0p+0', '0x0.0000000004000p-1022', '-0x0.0093445b87316p-1022']
+['0x0.0000000000004p-1022', '0x0.0000000000004p-1022', '0x0.0000000000003p-1022', '0x0.0000000004003p-1022', '-0x0.0093445b87312p-1022']

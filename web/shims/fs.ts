@@ -618,11 +618,14 @@ export function readFd(fd: number, n: number): Uint8Array {
   h.pos += out.length;
   return out;
 }
-// os.chmod: the permission bits only (never the kind or identity), checked before the change; session-local
+// os.chmod: the permission bits only (never the kind or identity), checked before the change; session-local.  A
+// page's path: the page asked first whether it may be changed (its "access" check, as os.access(W_OK) asks), so a
+// path Python may not write keeps its metadata too (a PermissionError, as a write there)
 export function chmodSync(p: string, mode: number) {
   const r = resolve(p);
   if (live(r)) {
     statOf(r);
+    ask("access", { path: r, write: true });
     livePerm.set(r, mode & 0o7777);
     return;
   }
@@ -632,11 +635,13 @@ export function chmodSync(p: string, mode: number) {
   if (f) f.perm = mode & 0o7777;
   else dirPerm.set(r, mode & 0o7777);
 }
-// os.utime: access and modification times in milliseconds, checked before the change; session-local
+// os.utime: access and modification times in milliseconds, checked before the change; session-local (a page's
+// path: asked first, as os.chmod's)
 export function utimesMs(p: string, atimeMs: number, mtimeMs: number) {
   const r = resolve(p);
   if (live(r)) {
     statOf(r);
+    ask("access", { path: r, write: true });
     liveTimes.set(r, [atimeMs, mtimeMs]);
     return;
   }
