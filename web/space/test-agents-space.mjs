@@ -158,8 +158,12 @@ await until(`!!${DOC}.querySelector('[data-c="overlay"] .md b')`, 10000);
 ok((await ev(`${DOC}.querySelector('[data-c="overlay"] .md b')?.textContent ?? null`)) === "bold", "a note's formatting HTML is kept");
 await sleep(300);
 ok((await ev(`window.__pwned ?? null`)) === null && (await ev(`${DOC}.querySelectorAll('[data-c="overlay"] .md script, [data-c="overlay"] .md [onerror]').length`)) === 0, "a note's script and handlers never run (nor are kept)");
-await sleep(1200);
-const read2 = await call("workspace.read", { path });
+let read2;
+for (const start = Date.now(); Date.now() - start < 10000;) {
+  read2 = await call("workspace.read", { path });
+  if (JSON.parse(textOf(read2)).selected === "added") break;
+  await sleep(150);
+}
 ok(JSON.parse(textOf(read2)).selected === "added" && JSON.parse(textOf(read2)).nodes.length === space.nodes.length + 1, "a new selection replaces it, and keeps the agent's objects");
 
 // ---- a selection is written only when it names an object of the space shown
@@ -220,9 +224,28 @@ ok(written.nodes.length === after4.nodes.length + 1 && written.nodes.at(-1).grou
 await press("delete");
 await call("workspace.write", { path, content: { text: JSON.stringify({ ...written, title: "Another version" }) }, base: edited.rev });
 await until(`!${DOC}.querySelector('[data-c="copy"]').hidden`, 10000);
-ok(await ev(`(${W}).unsaved && (${W}).space.nodes.length === ${after4.nodes.length} && ${DOC}.querySelector('[data-c="save"]').disabled`),
+ok(await ev(`(${W}).unsaved && (${W}).space.nodes.length === ${after4.nodes.length} && !${DOC}.querySelector('[data-c="save"]').disabled`),
   "an external change leaves the draft intact and offers Save a copy");
+await press("save");
+await until(`!${DOC}.querySelector('[data-c="save"]').disabled`, 10000).catch(() => false);
+ok(JSON.parse(textOf(await call("workspace.read", { path }))).title === "Another version", "retry never overwrites the external revision");
+await ev(`window.cleared = false;
+  window.addEventListener("message", e => {
+    if (e.data?.sagebrush === "space-select" && e.source === ${DOC}.defaultView && e.data.selection === null) window.cleared = true;
+  })`);
 await press("undo");
+ok(await until(`!${W}.unsaved && ${W}.space.title === "Another version"`, 10000).catch(() => false),
+  "undo after conflict shows the latest revision before Saved");
+if (await ev(`${DOC}.querySelector('[data-c="tools"]').hidden`)) await press("edit");
+await press("add");
+await press("note");
+ok(await ev(`${W}.unsaved && !${DOC}.querySelector('[data-c="save"]').disabled`), "Save enabled after conflict recovery");
+await press("save");
+const savedAgain = await until(`!${W}.unsaved`, 10000).catch(() => false);
+const latest = JSON.parse(textOf(await call("workspace.read", { path })));
+ok(!await ev("window.cleared") && latest.selected === held, "undo does not write the editor highlight over the file selection");
+ok(savedAgain && latest.title === "Another version" && latest.nodes.length === written.nodes.length + 1,
+  "next edit saves to the new revision", { savedAgain, title: latest.title, count: latest.nodes.length });
 await press("edit");
 
 // ---- a .space.json larger than a space may be isn't read whole: the pane says so

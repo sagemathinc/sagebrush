@@ -43,7 +43,9 @@ Notes are Markdown with math (`$...$`, `$$...$$`) typeset by KaTeX; raw HTML is 
 
 Press **I** or choose **Edit** to work on the ground. This releases mouse look and parks the drone. **M** focuses the map while exploring. Add (N) a note or code at the sight, drag a board by its face or nudge it with the arrow keys. Choose an object in the list or tap it. Use **Text** to edit, **Link** then another object to join them, and **Delete** to remove a selected object or link. Undo with Ctrl or Cmd + Z, redo with Shift added. **Done** returns to exploring and keeps the changes in memory.
 
-**Save a copy** puts an example in your files. Open a `.space.json` from the file browser with **Open in 3D**. **Save** updates that file, or the file shown in a chat. Generated rooms inside a space are for exploring.
+**Save a copy** puts an example in your files. Open a `.space.json` from the file browser with **Open in 3D**. **Save** updates that file, or the file shown in a chat. Generated rooms inside a space are for exploring. In a tree space, `nodes` and `edges` hold your additions alongside the generated top directory. The generated files, folders and import links stay out of the saved document.
+
+Changing code or its language clears the previous output. Each Run has a 30-second wall-clock limit including setup and preview. At the limit the interpreter restarts and loses its variables. Leaving the space interrupts a running program.
 
 ## What each object is for: `summary`
 

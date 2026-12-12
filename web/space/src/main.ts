@@ -20,7 +20,7 @@ import { navigation } from "./navigation.ts";
 import { sizeOf } from "./sizes.ts";
 import { treeRoom, resolveImport } from "./treeroom.ts";
 import { checkSpace, readText, readable, sameSite, utf8Bytes, ROOM_TEXT, LIMITS } from "./read.ts";
-import { editSpace } from "./edit.ts";
+import { clearOutput, editSpace } from "./edit.ts";
 import { hostWriter, readOwn, type WriteSpace } from "./files.ts";
 import { textures } from "./textures.ts";
 import { preset, defaults } from "./patterns.ts";
@@ -454,6 +454,7 @@ function setPlot(group, obj) {
     dispose(group.userData.plot);
     group.userData.plot.traverse((m) => { const k = pickables.indexOf(m); if (k >= 0) pickables.splice(k, 1); });
   }
+  if (!obj) { group.userData.plot = null; return; }
   obj.position.z = d / 2;
   obj.traverse((m) => { if (m.isMesh) { m.userData.node = nd; pickables.push(m); } });
   group.add(obj);
@@ -759,6 +760,14 @@ function positionsOf(nodes, edges, d) {
   return { P: layout(nodes.map((n) => ({ ...n, position: n[key] })), edges, { dims: d, spacing }), laid: true };
 }
 
+// Only the authored objects and links belong to the file. Append the directory for display
+// so the indices of editable objects stay the same in the file and on screen.
+let directory = null, implicit = false;
+function display(doc, room = directory) {
+  return room ? { ...room, ...doc, tree: room.tree, nodes: [...(doc.nodes ?? []), ...room.nodes],
+    edges: [...(doc.edges ?? []), ...room.edges] } : doc;
+}
+
 // (`data`: the space itself, as the page around an embedded one sends it; `again`: the same space written again (by
 //  an agent), so the camera, the selection and Back stay as they are)
 // (`opts.room`: a room being entered or left (rooms.js below): Back's history is kept, and `opts.P` gives the places
@@ -766,11 +775,21 @@ function positionsOf(nodes, edges, d) {
 async function load(name, data = null, again = false, opts: { room?: boolean; edit?: boolean; write?: WriteSpace; P?: Float64Array | null } = {}) {
   ui.status.textContent = "loading " + name + "…";
   let next = checkSpace(data ?? JSON.parse(await readText(sameSite(name, { space: true }))));
-  // (a space carrying a whole tree instead of objects: its top directory's room)
-  // (and the room made from it, checked the same way: treeroom.js refuses a folder over the limits before laying it out)
-  if (next?.format === "sagebrush-space" && next.tree && !next.nodes?.length) next = checkSpace({ ...treeRoom(next.tree, ""), title: next.title ?? next.tree.name, summary: next.summary });
+  const opening = !opts.edit && !opts.room;
+  if (opening) {
+    // Resolving imports annotates the tree it receives. Keep those annotations out of the file.
+    const room = next.tree && !next.room ? treeRoom(structuredClone(next.tree)) : null;
+    const doc = room && !next.nodes ? { ...next, nodes: [] } : next;
+    if (!Array.isArray(doc.nodes)) throw new Error(name + " has no objects");
+    next = checkSpace(display(doc, room));
+    forgetDrafts();
+    if (editing.loading) editing.busy(false);
+    directory = room;
+    implicit = doc.textures == null;
+    editing.reset(doc, name, opts.write);
+  } else if (opts.edit) next = display(next);
+  else if (next.tree && !next.room) next = checkSpace(display(next, treeRoom(structuredClone(next.tree))));
   if (!Array.isArray(next.nodes)) throw new Error(name + " has no objects");
-  if (!opts.edit && !opts.room) editing.reset(next, name, opts.write);
   // (the file written again while you are inside one of its rooms: it is what you'll come back out to)
   if (again && scopes.length && !opts.room) {
     if (tour && tour.space === scopes[0].space) { refreshTour(next); renderTours(); }
@@ -798,19 +817,19 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     const p = preset(nd);
     if (p) { nd.text ??= p.text; nd.lang ??= p.lang; }
   }
-  if (!opts.edit && !(opts.room && outer)) {
-    restore(nodes);
-    if (outer) nodes.forEach((n, i) => {
-      if (runnable(n)) {
-        for (const k of ["text", ...KEEP]) if (n[k] !== undefined) next.nodes[i][k] = n[k];
-      }
-    });
-  }
+  const stored = !opts.edit && !(opts.room && outer);
+  if (stored) restore(nodes, outer);
   objects = nodes.map(makeObject);
   objects.forEach((o) => scene.add(o));
-  const extra = space.textures == null ? defaults(space.nodes) : [];
+  const extra = (outer ? implicit : space.textures == null) ? defaults(space.nodes) : [];
   restore(extra);
-  layers = textures({ extra, postMat, flat: lowLook,
+  layers = textures({ extra, postMat, flat: lowLook, stored, original: outer ? editing.original : space.textures,
+    change(bindings, key) {
+      if (!outer || part("edit").hidden) return true;
+      if (!editing.bindings(bindings)) return false;
+      draftKeys.add(key);
+      return true;
+    },
     space, name: JSON.stringify([spaceName, scopes.length ? roomPath() : ""]), objects, ground, sky, panel: patternsPanel,
     horizon() { paintGround(); if (hovered) showHover(); },
     open: (nd) => showOverlay(nd), runnable, sideColor, maxSize: renderer.capabilities.maxTextureSize,
@@ -820,6 +839,10 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
       runState(nd, message, false);
     },
   });
+  if (opening && !opts.write) {
+    editing.recovered();
+    draftKeys.clear();
+  }
   const pairs = [], kinds = [], indices = [];
   for (const [k, e] of (space.edges ?? []).entries()) {
     const i = index.get(e.from), j = index.get(e.to);
@@ -1194,6 +1217,7 @@ function openOverlay(nd) {
 const linkLabels = (nd) => (space.room?.kind === "notebook" ? (nd.kind === "note" ? ["Explains", "Explained by"] : ["Read by", "Uses names from"]) : space.room && ROOM_KINDS.has(nd.kind) ? ["Calls and uses", "Called or used by"] : nd.kind === "file" || nd.kind === "dir" ? ["Imports", "Imported by"] : ["Links to", "Linked from"]);
 const RUNS = ["python", "sage", "matlab", "magma"];
 // (a notebook's cell in its room is read, not run here: it ran in its notebook, with the cells before it)
+const language = (nd) => RUNS.includes(nd.lang) ? nd.lang : nd.kind === "plot3d" ? "sage" : "python";
 const runnable = (nd) => (nd.kind === "code" || nd.kind === "plot3d") && !nd.cell;
 let drawerNode = null;
 function showOverlay(nd) {
@@ -1225,7 +1249,7 @@ function showOverlay(nd) {
       `<div class="label">Output, as the notebook last showed it</div><div class="output">${outputHtml(nd)}</div>`;
   } else if (nd.kind === "note") body += `<div class="md">${markdown(String(nd.text ?? ""), { remote: false })}</div>`;
   else if (runnable(nd)) {
-    const mode = RUNS.includes(nd.lang) ? nd.lang : nd.kind === "plot3d" ? "sage" : "python";
+    const mode = language(nd);
     body += `<div class="runbar"><select class="mode" title="The language">${RUNS.map((m) => `<option${m === mode ? " selected" : ""}>${m}</option>`).join("")}</select>` +
       `<button class="run" title="Run (Shift+Enter)">▶ Run</button><button class="stop" title="Stop" hidden>■ Stop</button><span class="runstate"></span></div>` +
       `<div class="code-edit"></div><div class="bind"><select class="surface" aria-label="Surface"></select><button class="use">Use as texture</button></div>` +
@@ -1607,8 +1631,9 @@ async function roomFor(nd, k) {
 }
 async function enterRoom(nd) {
   const k = enterKind(nd);
-  if (!k || entering || editing.active) return false;
+  if (!k || entering || editing.active || editing.loading || editing.saving) return false;
   entering = true;
+  editing.busy(true);
   ui.status.textContent = "entering " + shortTitle(nd) + "…";
   const from = space, P = P3 ? Float64Array.from(P3) : null;
   let pushed = false;
@@ -1642,6 +1667,7 @@ async function enterRoom(nd) {
     return false;
   } finally {
     entering = false;
+    editing.busy(false);
   }
 }
 // (out of the room you are in, to the space around it, as it was; returns where you were in it when you entered)
@@ -1740,20 +1766,31 @@ function mountRunner(nd) {
     onRun: () => go(),
     onChange: (v) => {
       const before = nd.text;
+      if (v === (before ?? "")) return;
       nd.text = v;
       if (!edited()) ed.value = nd.text = before ?? "";
     },
   });
   mode.onchange = () => {
     const before = nd.lang;
+    if (mode.value === language(nd)) return;
     nd.lang = mode.value;
-    if (!edited()) { nd.lang = before; mode.value = before ?? "python"; }
+    if (!edited(true)) { nd.lang = before; mode.value = language(nd); }
     ed.lang = mode.value;
   };
-  function edited() {
-    if (!scopes.length && editing.code(space.nodes.indexOf(nd), nd) === false) return false;
-    layers.cancel(nd, "Edited");
-    nd.png = nd.svg = null;
+  function edited(modeChanged = false) {
+    const i = space.nodes.indexOf(nd);
+    if (editing.loading) return false;
+    if (!scopes.length && editing.code(i, nd, modeChanged) === false) return false;
+    if (runningNode === nd) runAbort?.abort();
+    layers.cancel(nd, "Earlier output · Run to update");
+    if (nd.scene && objects[i]) setPlot(objects[i], null);
+    clearOutput(nd);
+    if (objects[i]) {
+      const u = objects[i].userData;
+      for (const t of u.tex) t?.dispose();
+      u.tex = []; u.level = -1;
+    }
     use.textContent = "Run & use as texture";
     out.innerHTML = '<p class="hint">Run to update the output.</p>';
     keep(nd);
@@ -1762,7 +1799,6 @@ function mountRunner(nd) {
   layers.mount(box, nd, go);
   async function go() {
     if (runningNode === nd) return;
-    nd.text = ed.value; nd.lang = mode.value;
     await runNode(nd);
   }
   runB.onclick = go;
@@ -1783,9 +1819,10 @@ function runState(nd, text, busy) {
   use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
 }
 async function runNode(nd) {
-  const mode = RUNS.includes(nd.lang) ? nd.lang : nd.kind === "plot3d" ? "sage" : "python";
+  const mode = language(nd);
   const t0 = performance.now();
   const current = layers, text = String(nd.text ?? "");
+  runAbort?.abort();
   current.cancel(nd, "Running");
   runningNode = nd;
   const abort = runAbort = new AbortController();
@@ -1794,10 +1831,10 @@ async function runNode(nd) {
     const r = await run(text, mode, {
       signal: abort.signal, texture: current.active(nd), preview: current.preview(nd),
       start: () => runState(nd, "running…", true),
-      update: (r) => { const box = shownRunner(nd); if (box) box.querySelector<HTMLElement>(".output").innerHTML = liveHtml(r); },
+      update: (r) => { if (abort.signal.aborted) return; const box = shownRunner(nd); if (box) box.querySelector<HTMLElement>(".output").innerHTML = liveHtml(r); },
     });
     if (current !== layers) return { ok: false, stopped: true };
-    if (text !== String(nd.text ?? "") || (RUNS.includes(nd.lang) && mode !== nd.lang)) {
+    if (text !== String(nd.text ?? "") || mode !== language(nd)) {
       runState(nd, "Changed during run", false);
       return { ok: false, stopped: true };
     }
@@ -1874,24 +1911,46 @@ function liveHtml(r) {
 // what was edited and run here, kept in this browser per space and object (an agent edits the file itself). Each copy
 // names the file's text it was made from (`base`): once the file says something else (the agent wrote it again),
 // the file wins and the copy is dropped. The code itself is kept only if it was really edited here.
-const KEEP = ["lang", "output", "outputError", "svg", "png", "scene"];
+const KEEP = ["lang", "output", "outputError", "displays", "svg", "png", "scene"];
+// Include objects since deleted and layers since closed. Never erase another space's entries
+// or its content-addressed images when abandoning the current draft.
+const draftKeys = new Set<string>();
+function forgetDrafts() {
+  for (const key of draftKeys) try { localStorage.removeItem(key); } catch {}
+  draftKeys.clear();
+}
 // (kept by keep.js: in this browser, on this site, within its byte limits)
 const keyOf = (nd) => `${EDIT}${spaceName}:${nd.id}`;
 const fileText = (nd) => (nd._file ? nd._file.text : String(nd.text ?? ""));
 function keep(nd) {
   const edited = String(nd.text ?? "") !== fileText(nd);
-  const v = { base: fileText(nd), text: edited ? nd.text : null, ...Object.fromEntries(KEEP.map((k) => [k, nd[k] ?? null])) };
+  const v = { base: fileText(nd), baseLang: nd._file?.lang ?? null, text: edited ? nd.text : null, ...Object.fromEntries(KEEP.map((k) => [k, nd[k] ?? null])) };
+  if (!scopes.length && space.nodes.includes(nd) && (edited || nd.lang !== nd._file?.lang)) draftKeys.add(keyOf(nd));
   try { keepEdit(localStorage, keyOf(nd), { at: Date.now(), ...v }); } catch {}
 }
-function restore(nodes) {
-  for (const nd of nodes) {
-    nd._file = { text: String(nd.text ?? "") };
+function restore(nodes, outer = false) {
+  for (const [i, nd] of nodes.entries()) {
+    nd._file = { text: String(nd.text ?? ""), lang: nd.lang };
     try {
       const key = keyOf(nd), v = JSON.parse(localStorage.getItem(key) ?? "null");
       if (!v) continue;
       // (a copy from before `base` was kept: its text stands in for it, so an old copy of other code is dropped too)
-      if ((v.base ?? v.text) !== nd._file.text) { localStorage.removeItem(key); continue; }
-      if (typeof v.text === "string" && v.text !== nd._file.text) nd.text = v.text;
+      if ((v.base ?? v.text) !== nd._file.text || ("baseLang" in v && v.baseLang !== (nd.lang ?? null))) {
+        localStorage.removeItem(key);
+        continue;
+      }
+      const code = typeof v.text === "string" && v.text !== nd._file.text;
+      const mode = v.lang != null && v.lang !== nd.lang;
+      if (code || mode) {
+        if (outer) draftKeys.add(key);
+        clearOutput(nd);
+        if (code) nd.text = v.text;
+        if (mode) nd.lang = v.lang;
+        if (outer && runnable(nd)) {
+          if (code) editing.code(i, nd);
+          if (mode) editing.code(i, nd, true);
+        }
+      }
       for (const k of KEEP) if (v[k] !== null && v[k] !== undefined) nd[k] = v[k];
     } catch {}
   }
@@ -2429,6 +2488,13 @@ ui.q.addEventListener("input", search);
 const embedded = new URLSearchParams(location.search).has("embed") && window.parent !== window;
 let detached = false;
 const editing = editSpace(root, {
+  display, runnable, language,
+  file(doc) {
+    if (!implicit || !doc.textures) return doc;
+    // A customized default layer needs its source when opened in another browser.
+    const extra = layers.sources().map(({ _out, _in, _file, _full, ...n }) => n);
+    return extra.length ? { ...doc, nodes: [...doc.nodes, ...extra] } : doc;
+  },
   scene, camera, canvas, pick: (ev) => pick(ev.clientX, ev.clientY), groundAt, typeset, languages: RUNS, embedded,
   get objects() { return objects; },
   get nodes() { return space.nodes; },
@@ -2502,9 +2568,14 @@ const editing = editSpace(root, {
     for (const n of space.nodes) {
       if (!runnable(n)) continue;
       const old = before.get(n.id);
-      n._file = old?._file ?? { text: String(n.text ?? "") };
+      n._file = old?._file ?? { text: String(n.text ?? ""), lang: n.lang };
       if (old && (old.text !== n.text || old.lang !== n.lang)) keep(n);
     }
+  },
+  saved() {
+    forgetDrafts();
+    for (const n of space.nodes) if (runnable(n)) n._file = { text: String(n.text ?? ""), lang: n.lang };
+    layers.saved(JSON.stringify([spaceName, ""]));
   },
   copied(path) {
     spaceName = path;
@@ -2522,7 +2593,10 @@ function embed() {
     if (e.source !== window.parent || e.origin !== location.origin || m?.version !== 1) return;
     if (m.sagebrush === "space-file" && Number.isSafeInteger(m.id)) return answered(m);
     if (m.sagebrush !== "space-load" || detached) return;
-    if (editing.dirty) { editing.external(); return; }
+    if (editing.dirty) editing.external(() => receive(m));
+    else receive(m);
+  });
+  function receive(m) {
     const name = String(m.name ?? "space");
     const again = name === current;
     if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`;
@@ -2530,27 +2604,37 @@ function embed() {
     load(name, m.space, again, { write: Number.isSafeInteger(m.revision) ? hostWriter(m.revision) : undefined }).then(() => {
       if (!again && typeof m.selected === "string") setTimeout(() => window.space3d.select(m.selected), 300);
     }, fail);
-  });
+  }
   window.parent.postMessage({ sagebrush: "space-ready", version: 1 }, location.origin);
 }
 async function start() {
   if (embedded) return embed();
-  const list = await (await fetch("spaces.json")).json().catch(() => []);
+  editing.busy(true);
+  const list = await fetch("spaces.json").then(r => r.json()).catch(() => []);
   const want = new URLSearchParams(location.search).get("space") ?? (list.includes("intro.space.json") ? "intro.space.json" : list[0]);
   const sel = ui.space;
   sel.innerHTML = list.map((f) => `<option${f === want ? " selected" : ""}>${esc(f)}</option>`).join("");
   const own = new URLSearchParams(location.search).get("file");
   if (own) sel.add(new Option(own, own, true, true));
   const open = async (path, local) => {
-    if (!local) return load(path);
-    const { data, write } = await readOwn(path);
-    await load(path, data, false, { write });
+    sel.disabled = true;
+    if (!editing.loading) editing.busy(true);
+    try {
+      if (local) {
+        const { data, write } = await readOwn(path);
+        await load(path, data, false, { write });
+      } else await load(path);
+    } finally {
+      if (editing.loading) editing.busy(false);
+      sel.disabled = false;
+    }
   };
   sel.onchange = () => {
-    if (editing.saving || (editing.dirty && !confirm("Discard unsaved space edits?"))) { sel.value = spaceName; return; }
+    if (editing.loading || editing.saving || (editing.dirty && !confirm("Discard unsaved space edits?"))) { sel.value = spaceName; return; }
     const path = sel.value, local = !list.includes(path);
-    window.history.replaceState(null, "", (local ? "?file=" : "?space=") + encodeURIComponent(path));
-    open(path, local).catch(fail);
+    open(path, local).then(() => {
+      window.history.replaceState(null, "", (local ? "?file=" : "?space=") + encodeURIComponent(path));
+    }, (e) => { sel.value = spaceName; fail(e); });
   };
   // (#sel=ID: that object selected, as an agent or a link left it)
   const wantSel = /#sel=([^&]+)/.exec(location.hash)?.[1];
@@ -2665,8 +2749,9 @@ part("about").onclick = () => {
 part("export").onclick = () => {
   if (!space) return;
   try {
-    const nodes = [...space.nodes, ...layers.sources()].map(({ _out, _in, _file, _full, ...node }) => node);
-    const data = JSON.stringify(checkSpace({ ...space, nodes, textures: layers.snapshot() }));
+    const doc = directory && !scopes.length ? editing.document : space;
+    const nodes = [...space.nodes.slice(0, doc.nodes.length), ...layers.sources()].map(({ _out, _in, _file, _full, ...node }) => node);
+    const data = JSON.stringify(checkSpace({ ...doc, nodes, textures: layers.snapshot() }));
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
     a.download = "patterns.space.json";
@@ -2731,7 +2816,7 @@ window.space3d = {
   get unsaved() { return editing.dirty; },
   get space() { return space; }, get objects() { return objects; }, camera, controls,
   // (a space given directly: checked as one read from a file)
-  load: (s, name = "space") => editing.saving || (editing.dirty && !confirm("Discard unsaved space edits?")) ? Promise.resolve() : load(String(name), s),
+  load: (s, name = "space") => editing.loading || editing.saving || (editing.dirty && !confirm("Discard unsaved space edits?")) ? Promise.resolve() : load(String(name), s),
   get selection() { return selectionOf(selected); },
   select(id) { const nd = space?.nodes.find((n) => n.id === id); if (!nd) return false; openOverlay(nd); return true; },
   back, forward, frame: () => frame(positions, true), flyTo,

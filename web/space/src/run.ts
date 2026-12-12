@@ -78,12 +78,39 @@ del _space_install`;
 const installed = new WeakMap();
 /** Auto previews and built-ins have their own disposable interpreter. A space never gets to submit its text
  * to that interpreter or leave names behind for a person's Run. */
-export async function run(code, mode, on: {
+type RunOptions = {
   update?: (r: any) => void; start?: () => void; signal?: AbortSignal; kernel?: any; texture?: boolean;
   preview?: { code: string; show: (png: string) => Promise<unknown> };
-} = {}): Promise<any> {
-  const k = on.kernel ?? await engine(mode);
-  const stop = () => k.interrupt();
+};
+
+// One wall clock for startup, setup, preview and execution. A program can catch an
+// interrupt, so at the deadline terminate its worker, even if it hasn't yielded.
+const RUN_MS = 30000;
+export async function run(code, mode, on: RunOptions = {}): Promise<any> {
+  let kernel, timer;
+  const deadline = new AbortController();
+  const signal = on.signal ? AbortSignal.any([on.signal, deadline.signal]) : deadline.signal;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => {
+      const stopped = `Time limit (${RUN_MS / 1000} s) · interpreter restarted`;
+      resolve({ stopped, error: true, displays: [], out: "" });
+      deadline.abort();
+      kernel?.restart(stopped);
+    }, RUN_MS);
+  });
+  try {
+    const work = async () => {
+      kernel = on.kernel ?? await engine(mode);
+      return compute(kernel, code, mode, { ...on, signal }, deadline.signal);
+    };
+    return await Promise.race([work(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function compute(k, code, mode, on: RunOptions, deadline: AbortSignal) {
+  const stop = () => { if (!deadline.aborted) k.interrupt(); };
   on.signal?.addEventListener("abort", stop);
   const stopped = { stopped: "stopped", error: true, displays: [], out: "" };
   try {

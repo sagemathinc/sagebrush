@@ -11,6 +11,10 @@ import { SIGN, standY } from "./ground.ts";
 type Point = [number, number];
 const snap = (x: number) => Math.abs(x - Math.round(x)) < 0.23 ? Math.round(x) : Math.round(x * 100) / 100;
 
+export function clearOutput(n) {
+  for (const k of ["output", "outputError", "displays", "png", "svg", "scene"]) delete n[k];
+}
+
 export function editSpace(root: HTMLElement, view) {
   const part = <T extends HTMLElement = HTMLButtonElement>(name: string) => root.querySelector<T>(`[data-c="${name}"]`)!;
   const toggle = part("edit"), tools = part("tools"), hint = part("hint"), saved = part("saved"), kinds = part("kinds");
@@ -20,20 +24,26 @@ export function editSpace(root: HTMLElement, view) {
   const canvas: HTMLCanvasElement = view.canvas, camera: THREE.PerspectiveCamera = view.camera;
   let active = false, linking = false, saving = false, conflict = false, changed = false;
   let doc, clean, write: WriteSpace | undefined, file = "", index = -1, edge = -1;
-  const dirty = () => doc !== clean || changed;
+  let loading = false, pending: (() => void) | undefined;
+  const dirty = () => doc !== clean || changed || !!pending;
   const node = () => doc?.nodes[index];
   const edges = () => doc.edges ?? [];
   const point = (i: number): Point => [view.objects[i].position.x, view.objects[i].position.z];
   const status = () => {
+    // The frame may have received several revisions while this draft was open.
+    // Finish the current undo, dialog close or save before installing the latest one.
+    if (pending && doc === clean && !changed && !saving) queueMicrotask(() => {
+      if (doc === clean && !changed && !saving) pending?.();
+    });
     saved.textContent = saving ? "Saving…" : dirty() ? "● Unsaved" : write ? "✓ Saved" : "Read only";
     saved.classList.toggle("dirty", dirty());
     toggle.classList.toggle("dirty", dirty());
-    toggle.textContent = active ? "Done" : dirty() ? "Edit · Unsaved" : "Edit";
+    toggle.textContent = loading ? "loading…" : active ? "Done" : dirty() ? "Edit · Unsaved" : "Edit";
     toggle.setAttribute("aria-pressed", String(active));
     part("save").textContent = write ? "Save" : "Save a copy";
-    part("save").disabled = saving || (!!write && (!dirty() || conflict));
+    part("save").disabled = loading || saving || (!!write && !dirty());
     part("copy").hidden = !write || !conflict;
-    part("copy").disabled = saving;
+    part("copy").disabled = loading || saving;
   };
   const warn = (s: string) => { hint.textContent = s; };
   addEventListener("beforeunload", (e) => { if (dirty() || saving) { e.preventDefault(); e.returnValue = true; } });
@@ -127,7 +137,8 @@ export function editSpace(root: HTMLElement, view) {
     refresh(message);
   }
   function commit(next, i, message, draw = true) {
-    try { checkSpace(next); }
+    if (loading) return false;
+    try { checkSpace(view.display(next)); }
     catch (e) {
       const error = (e as Error).message;
       if (dialog.open) problem.textContent = error;
@@ -139,7 +150,8 @@ export function editSpace(root: HTMLElement, view) {
     // by this step against the reader's byte budget, keeping at least the last undo.
     const kept = new Set([...next.nodes, ...(next.edges ?? [])]);
     const cost = [...doc.nodes, ...edges()].reduce((sum, x) => sum + 8 + (kept.has(x) ? 0 : jsonSize(x)), 0)
-      + (doc.tours !== next.tours ? jsonSize(doc.tours) : 0);
+      + (doc.tours !== next.tours ? jsonSize(doc.tours) : 0)
+      + (doc.textures !== next.textures ? jsonSize(doc.textures) : 0);
     past.push({ before: doc, after: next, from: index, to: i, cost });
     bytes += cost;
     while (past.length > 1 && bytes > LIMITS.bytes) bytes -= past.shift().cost;
@@ -151,6 +163,7 @@ export function editSpace(root: HTMLElement, view) {
   function replace(i, patch, message, draw = true) {
     const nodes = doc.nodes.slice();
     nodes[i] = { ...nodes[i], ...patch };
+    if (view.runnable(nodes[i]) && (nodes[i].text !== doc.nodes[i].text || nodes[i].lang !== doc.nodes[i].lang)) clearOutput(nodes[i]);
     return commit({ ...doc, nodes }, i, message, draw);
   }
   function undo(redo = false) {
@@ -174,14 +187,15 @@ export function editSpace(root: HTMLElement, view) {
     }), edges: edges().filter((e) => e.from !== id && e.to !== id) };
     if (next.selected === id) next.selected = null;
     if (Array.isArray(next.tours)) next.tours = next.tours.map((t) => Array.isArray(t?.steps) ? { ...t, steps: t.steps.filter((s) => s.node !== id) } : t);
-    if (!next.nodes.length) delete next.tree;
+    if (next.textures) next.textures = Object.fromEntries(Object.entries(next.textures)
+      .filter(([target, source]) => source !== id && target !== "face:" + id));
     commit(next, -1, "Object removed · Undo to restore");
   };
 
   // Work in the horizontal plane. Allow space for each post and for a path between faces.
   function free(n, x, z, skip = -1) {
     const [w, , d] = sizeOf(n);
-    return !doc.nodes.some((other, j) => {
+    return !view.nodes.some((other, j) => {
       if (j === skip) return false;
       const [a, b] = point(j), [ow, , od] = sizeOf(other);
       return Math.abs(x - a) < (w + ow) / 2 + 0.6 && Math.abs(z - b) < (d + od) / 2 + 2;
@@ -189,9 +203,12 @@ export function editSpace(root: HTMLElement, view) {
   }
   function add(kind: string) {
     let k = 1;
-    const ids = new Set(doc.nodes.map((n) => n.id));
-    while (ids.has(kind + k)) k++;
-    const n = { id: kind + k, kind, title: (kind === "note" ? "Note " : "Code ") + k, text: "", ...(kind === "code" ? { lang: "python" } : {}) };
+    const prefix = kind === "note" ? "Note " : "Code ";
+    const titles = new Set(doc.nodes.map((n) => n.title));
+    while (titles.has(prefix + k)) k++;
+    // Titles can fill gaps. Identity must survive deletion, history eviction and reopening.
+    const id = kind + "-" + Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(16).padStart(8, "0")).join("");
+    const n = { id, kind, title: prefix + k, text: "", ...(kind === "code" ? { lang: "python" } : {}) };
     const dir = camera.getWorldDirection(new THREE.Vector3()), eye = camera.position;
     const t = dir.y < -0.05 ? Math.max(8, (SIGN - eye.y) / dir.y) : 12;
     const x = snap(eye.x + t * dir.x), z = snap(eye.z + t * dir.z);
@@ -230,11 +247,12 @@ export function editSpace(root: HTMLElement, view) {
     else refresh();
   }
   canvas.addEventListener("pointerdown", (e) => {
-    if (!active || e.button !== 0) return;
+    if (loading || !active || e.button !== 0) return;
     if (drag) { e.stopImmediatePropagation(); return; }
     const hit = view.pick(e);
     const i = hit ? view.nodes.indexOf(hit) : -1;
     const link = i < 0 ? view.edgeAt(e) : -1;
+    if (i >= doc.nodes.length || link >= edges().length) { select(); return; }
     if (i < 0 && link < 0) { select(); return; }
     e.stopImmediatePropagation();
     (document.activeElement as HTMLElement)?.blur();
@@ -298,7 +316,7 @@ export function editSpace(root: HTMLElement, view) {
   dialog.addEventListener("keydown", (e) => e.stopPropagation());
   dialog.oninput = () => { changed = true; status(); };
   function compose(copy = false) {
-    const n = node(), note = n?.kind === "note";
+    const n = node(), note = n?.kind === "note", shown = view.nodes[index];
     part("kind").textContent = copy ? "Save a copy in your files" : note ? "Markdown" : "Code";
     name.setAttribute("aria-label", copy ? "File name" : "Title");
     name.value = copy ? (file.split("/").pop() || "My space").replace(/\.space\.json$/i, "") + " copy" : n.title ?? n.id;
@@ -325,8 +343,8 @@ export function editSpace(root: HTMLElement, view) {
       ta.focus();
     } else if (!copy) {
       lang.replaceChildren(...view.languages.map((l) => new Option(l, l)));
-      lang.value = n.lang ?? "python";
-      const ed = editor(draft, { value: n.text, lang: lang.value, onRun: () => form.requestSubmit(), onChange: () => { changed = true; status(); } });
+      lang.value = view.language(shown);
+      const ed = editor(draft, { value: shown.text, lang: lang.value, onRun: () => form.requestSubmit(), onChange: () => { changed = true; status(); } });
       draft.querySelector("textarea")!.setAttribute("aria-label", "Code");
       lang.onchange = () => { ed.lang = lang.value; };
       value = () => ed.value;
@@ -334,8 +352,11 @@ export function editSpace(root: HTMLElement, view) {
     } else name.select();
     form.onsubmit = (e) => {
       e.preventDefault();
+      if (loading) return;
       if (copy) { void persist(name.value.trim()); return; }
-      const patch = { title: name.value, text: value(), ...(note ? {} : { lang: lang.value }) };
+      const patch = { title: name.value,
+        ...(value() !== (shown.text ?? "") ? { text: value() } : {}),
+        ...(!note && lang.value !== view.language(shown) ? { lang: lang.value } : {}) };
       if (Object.entries(patch).every(([key, v]) => n[key] === v) || replace(index, patch, "Text updated")) dismiss();
     };
   }
@@ -343,21 +364,24 @@ export function editSpace(root: HTMLElement, view) {
   part("copy").onclick = () => compose(true);
 
   async function persist(copy?: string) {
-    if (saving) return;
+    if (saving || loading) return;
     const savingDoc = doc;
     saving = true;
     apply.disabled = part("cancel").disabled = true;
     status();
     try {
+      const data = view.file(savingDoc);
       if (copy !== undefined) {
-        const made = await copyOwn(copy, savingDoc);
+        const made = await copyOwn(copy, data);
         file = made.path;
         write = made.write;
         view.copied(file);
-        conflict = false;
+        pending = undefined;
         dismiss();
-      } else await write!(savingDoc);
+      } else await write!(data);
+      conflict = false;
       clean = savingDoc;
+      if (doc === clean) view.saved();
       warn("Saved · " + file);
     } catch (e) {
       const error = (e as Error).message;
@@ -373,17 +397,21 @@ export function editSpace(root: HTMLElement, view) {
 
   function mode(on: boolean) {
     stopDrag(false);
+    // Clear an editor highlight while it is still private. On conflict recovery,
+    // posting it as a selection would race the next save on the new revision.
+    if (!on) view.highlight(null);
     active = on;
     root.classList.toggle("editing", on);
     tools.hidden = part("sight").hidden = !on;
     linking = false;
     view.mode(on);
     if (on) { choices(); tools.focus({ preventScroll: true }); }
-    else { view.highlight(null); pick.replaceChildren(); }
+    else pick.replaceChildren();
     refresh();
   }
   toggle.onclick = () => mode(!active);
   addEventListener("keydown", (e) => {
+    if (loading) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (dialog.open) {
       if (mod && (k === "s" || k === "enter")) { e.preventDefault(); e.stopImmediatePropagation(); form.requestSubmit(); }
@@ -429,8 +457,21 @@ export function editSpace(root: HTMLElement, view) {
     get active() { return active; },
     get dirty() { return dirty() || saving; },
     get saving() { return saving; },
+    get loading() { return loading; },
+    busy(on: boolean) {
+      loading = on;
+      if (on) stopDrag(false);
+      tools.inert = dialog.inert = part("overlay").inert = part("patterns").inert = on;
+      toggle.disabled = part("add").disabled = part("note").disabled = part("code").disabled = apply.disabled = on;
+      part("add").textContent = on ? "loading…" : "+ Add";
+      apply.textContent = on ? "loading…" : preview.hidden && lang.hidden ? "Create" : "Apply";
+      status();
+    },
     get edge() { return active ? edge : -1; },
+    get document() { return doc; },
+    get original() { return clean?.textures; },
     reset(data, path, writer?: WriteSpace) {
+      pending = undefined;
       if (active) mode(false);
       if (dialog.open) dismiss();
       doc = clean = data;
@@ -440,22 +481,32 @@ export function editSpace(root: HTMLElement, view) {
       conflict = false;
       status();
     },
+    // A reopened example lives only in this browser. A workspace file instead
+    // keeps recovered edits dirty until they are actually written to that file.
+    recovered() {
+      clean = doc;
+      past.length = future.length = bytes = 0;
+      status();
+    },
     available(on: boolean) {
       if (!on && active) mode(false);
       toggle.hidden = !on;
     },
-    external() {
+    external(reload: () => void) {
+      pending = reload;
       conflict = true;
       status();
       warn("File changed elsewhere. Keep your work in a copy.");
     },
+    bindings(textures) {
+      return commit({ ...doc, textures }, index, "", false);
+    },
     // Changes from the existing Run drawer. A run alone is kept in the browser as before.
-    code(i, n) {
+    code(i, n, modeChanged = false) {
+      if (loading) return false;
       if (i < 0 || !doc || toggle.hidden) return;
       const old = doc.nodes[i];
-      if (old && (old.text !== n.text || old.lang !== n.lang)) {
-        if (!replace(i, { text: n.text, lang: n.lang }, "", false)) return false;
-      }
+      if (old) return replace(i, modeChanged ? { lang: n.lang } : { text: n.text }, "", false);
       return true;
     },
   };

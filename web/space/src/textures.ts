@@ -57,11 +57,11 @@ function picture(nd) {
 
 const surfaces = ["sky", "ground", "sides"];
 const face = (id) => "face:" + id;
-export function textures({ extra, postMat, flat, space, name, objects, ground, sky, horizon, panel, open, runnable, refresh, sideColor, maxSize }) {
+export function textures({ extra, postMat, flat, stored, original, change, space, name, objects, ground, sky, horizon, panel, open, runnable, refresh, sideColor, maxSize }) {
   const nodes = new Map<string, any>(space.nodes.map((n) => [n.id, n]));
-  const key = prefix + "bindings:" + name;
-  const saved = read(key);
-  const base = JSON.stringify(space.textures ?? Object.fromEntries(surfaces.map((t, i) => [t, extra[i].id])));
+  let key = prefix + "bindings:" + name;
+  const saved = stored && read(key);
+  let base = JSON.stringify(original ?? Object.fromEntries(surfaces.map((t, i) => [t, extra[i].id])));
   const sources = new Map(nodes);
   for (const n of extra) sources.set(n.id, n);
   const bindings = new Map<string, any>();
@@ -73,7 +73,10 @@ export function textures({ extra, postMat, flat, space, name, objects, ground, s
     }
   }
   const snapshot = () => Object.fromEntries([...bindings].map(([t, n]) => [t, n.id]));
-  loadBindings(saved?.base === base ? saved.bindings : JSON.parse(base));
+  if (saved?.base === base) {
+    loadBindings(saved.bindings);
+    if (!change(snapshot(), key)) { bindings.clear(); loadBindings(JSON.parse(base)); }
+  } else loadBindings(space.textures ?? JSON.parse(base));
   if (space.textures != null) space.textures = snapshot();
   const maps = new Map<string, any>(), jobs = new Map<any, AbortController>(), stats = new Map();
   let gone = false, batch = 0, muted = flat();
@@ -200,7 +203,7 @@ export function textures({ extra, postMat, flat, space, name, objects, ground, s
         const r = await run(text, p.lang, { signal, kernel });
         if (!valid()) return;
         const png = r.displays.at(-1)?.["image/png"];
-        if (!png || r.error) throw Error("Run to see the error");
+        if (!png || r.error) throw Error(r.stopped || "Run to see the error");
         const url = picture({ png });
         const small = await paint(nd, url, valid, !preview);
         if (!valid()) return;
@@ -229,6 +232,10 @@ export function textures({ extra, postMat, flat, space, name, objects, ground, s
   function bind(target, nd) {
     const old = bindings.get(target);
     if (old === nd) return;
+    const next = snapshot();
+    if (nd) next[target] = nd.id;
+    else delete next[target];
+    if (!change(next, key)) return false;
     drop(target);
     if (nd) bindings.set(target, nd);
     else bindings.delete(target);
@@ -279,6 +286,7 @@ export function textures({ extra, postMat, flat, space, name, objects, ground, s
   }
   panel.querySelector(".halt").onclick = halt;
   panel.querySelector(".reset").onclick = () => {
+    if (!change(JSON.parse(base), key)) return;
     halt();
     for (const t of maps.keys()) drop(t);
     bindings.clear();
@@ -302,6 +310,11 @@ export function textures({ extra, postMat, flat, space, name, objects, ground, s
   start();
   return {
     snapshot, sources: () => extra.filter(active),
+    saved(scope) {
+      name = scope;
+      key = prefix + "bindings:" + name;
+      base = JSON.stringify(snapshot());
+    },
     quality() {
       if (muted === flat()) return;
       muted = flat();
@@ -318,7 +331,7 @@ export function textures({ extra, postMat, flat, space, name, objects, ground, s
       select.value = [...bindings].find(([, n]) => n === nd)?.[0] ?? "ground";
       box.querySelector(".use").onclick = async () => {
         const target = select.value;
-        bind(target, nd);
+        if (bind(target, nd) === false) return;
         if ((nd.png || nd.svg) && !nd.outputError) await this.update(nd);
         else await go();
       };
