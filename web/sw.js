@@ -377,10 +377,12 @@ async function pkgReconcile(cache) {
 }
 
 async function pkgFetch(url, r) {
-  const res = await fetch(url.href, { redirect: "error", credentials: r.credentials, referrerPolicy: r.referrerPolicy, cache: "no-store" });
-  if (res.status !== 200 || res.type !== "basic") throw new Error("HTTP " + res.status);
-  const len = Number(res.headers.get("content-length") ?? 0);
-  if (len > PKG_MAX_BODY) throw new Error("too large");
+  const res = await fetch(url.href, { redirect: "manual", credentials: r.credentials, referrerPolicy: r.referrerPolicy, cache: "no-store" });
+  const s = res.status;
+  if (s !== 200 || res.type !== "basic" || Number(res.headers.get("content-length") ?? 0) > PKG_MAX_BODY) {
+    res.body?.cancel().catch(() => {}); // (an open body holds a connection)
+    throw s > 499 || s === 429 ? 503 : s > 399 ? s : 403;
+  }
   const reader = res.body.getReader();
   const parts = [];
   let n = 0;
@@ -390,7 +392,7 @@ async function pkgFetch(url, r) {
     n += value.length;
     if (n > PKG_MAX_BODY) {
       await reader.cancel();
-      throw new Error("too large");
+      throw 403;
     }
     parts.push(value);
   }
@@ -418,11 +420,11 @@ async function pkgResponse(url, digest, ev) {
   let b;
   try {
     b = await pkgFetch(url, ev.request);
-  } catch {
-    // (offline, or not there: no stand-in is ever served)
-    return new Response(null, { status: 504 });
+  } catch (e) {
+    // (no stand-in is ever served: 503, the one the page tries again, offline; 403 a redirect)
+    return new Response(null, { status: e > 0 ? e : 503 });
   }
-  if (hex(await crypto.subtle.digest("SHA-256", b)) !== digest) return new Response(null, { status: 502 });
+  if (hex(await crypto.subtle.digest("SHA-256", b)) !== digest) return new Response(null, { status: 403 });
   ev.waitUntil(pkgSerial(() => keepPkg(cache, key, digest, b)).catch(() => {}));
   return pkgMade(b);
 }

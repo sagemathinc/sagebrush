@@ -27,20 +27,26 @@
 export const NOT_RUN = "This code wasn't run: the sandboxed runner didn't start, and code doesn't run outside it by itself. Run it again to run it in this page's own interpreter.\n";
 
 import { FILES_RUNNER } from "./files-runner.js";
-import { fetchMoving, fetchMovingRetried } from "../stall-fetch.js";
+import { fetchMovingRetried, transientFetch } from "../stall-fetch.js";
 
-// A package set's index or chunk (pkgset/<sha256>.json, pkg/<sha256>.json). While a service worker controls the page,
-// web/sw.js fetches these itself and answers any failure with 504, a redirect too, so the page can't tell a redirect
-// from a dropped connection: those get the one try they had before the retry (#5437 review); every other URL, and these
-// without a service worker, are tried again for a passing failure (web/stall-fetch.js fetchMovingRetried).
+// A package set's index or chunk (pkgset/<sha256>.json, pkg/<sha256>.json), which a service worker controlling the page
+// fetches itself (web/sw.js pkgFetch): it answers a passing failure (no answer, a 5xx or 429) with 503 and nothing else
+// it says is worth another try (#5853). A service worker from before that, still in control while the new one
+// installs, answers every failure with 504 or 502, a redirect and the wrong bytes too: never asked again.
 const SW_PACKAGE = /\/(?:pkg|pkgset)\/[0-9a-f]{64}\.json$/;
-/** Whether the page's fetch of `raw` for the runner is tried again; `controlled`: a service worker controls the page. */
-export const retriedFetch = (raw, controlled) => !(controlled && SW_PACKAGE.test(new URL(raw).pathname));
+const swPassing = (e, signal) => e?.status === 503 && !signal?.aborted;
+/** Which failures of the page's fetch of `raw` for the runner are tried again; `controlled`: a service worker controls
+ *  the page. */
+export const runnerTransient = (raw, controlled) => (controlled && SW_PACKAGE.test(new URL(raw).pathname) ? swPassing : transientFetch);
 /** Whether a service worker controls this page: false where reading navigator.serviceWorker throws (a sandboxed
  *  frame's opaque origin, SecurityError), as no service worker can control one there. */
 export function swControlled() {
   try { return !!globalThis.navigator?.serviceWorker?.controller; } catch { return false; }
 }
+/** The page's fetch of `raw` for the runner: bounded between pieces of data, a redirect refused, and tried twice more
+ *  for a passing failure (runnerTransient). */
+export const runnerFetch = (raw, signal) =>
+  fetchMovingRetried(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal }, { transient: runnerTransient(raw, swControlled()) });
 
 // the files the runner may have the page fetch for its worker, exactly (G-10): the engine and the PNG module
 // with their ?h=, the Python library's chunks (web/lib-lazy.ts) and the pinned zone data's index, as the build
@@ -259,11 +265,9 @@ export class RunnerWorker {
       const raw = String(url);
       const ix = this.indexes.get(raw);
       if (this.base && raw === new URL(raw).href && (this.allowed.has(raw) || ix || this.zones.has(raw) || this.mounted.has(raw))) {
-        // (bounded between pieces of data, as the plain worker's own fetches, and tried twice more for a 5xx or 429,
-        // unless the service worker answers it: retriedFetch, web/stall-fetch.js; a redirect is refused and never asked
-        // again)
-        const get = retriedFetch(raw, swControlled()) ? fetchMovingRetried : fetchMoving;
-        const u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
+        // (bounded between pieces of data, as the plain worker's own fetches, and tried twice more for a passing
+        // failure: runnerFetch, web/stall-fetch.js; a redirect is refused and never asked again)
+        const u = await runnerFetch(raw, this.fetches.signal);
         // (its own buffer when the bytes fill it, as one piece does: no copy of a 13.6 MB chunk)
         bytes = u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
         if (bytes && ix) {
