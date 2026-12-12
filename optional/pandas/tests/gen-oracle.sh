@@ -21,6 +21,8 @@ O=${1:-/scratch/sagebrush-python-pandas-oracle}
 PY="$O/venv/bin/python"
 # (NumPy on its X86_V3 loops on every machine NumPy dispatches to X86_V3, as in CI: its AVX-512 loops sum in another order)
 export NPY_DISABLE_CPU_FEATURES="${NPY_DISABLE_CPU_FEATURES-X86_V4 AVX512_ICL AVX512_SPR}"
+# (OpenBLAS on its Haswell kernels on every x86-64 host: it picks kernels by CPU, and on AVX-512 its BLAS sums in another order)
+export OPENBLAS_CORETYPE="${OPENBLAS_CORETYPE-Haswell}"
 export LD_LIBRARY_PATH="$O/py3149/root/lib"
 ldd "$PY" | grep -q "$O/py3149/root/lib/libpython3.14.so.1.0" || { echo "gen-oracle: $PY does not load the pinned libpython" >&2; exit 1; }
 ENV_NOW=$(mktemp)
