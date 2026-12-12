@@ -141,12 +141,12 @@ export interface CellAnalysis {
    * (src/notebook-graph.ts).  fnRefs: the names read inside its function bodies (read when one is called, by the
    * calling cell).  Absent when the cell is opaque.
    */
-  ordered?: { defs: Set<string>; refs: Set<string>; deleted: Set<string>; fnRefs: Set<string> };
+  ordered?: { defs: Set<string>; refs: Set<string>; deleted: Set<string>; fnRefs: Set<string>; mutates: Set<string> };
   /**
    * an opaque R cell's kind (src/r-names.ts): "session" binds no name a later cell would read; "dispatch" defines a
    * method later cells may dispatch to; absent: it may bind any name
    */
-  opaqueKind?: "session" | "dispatch";
+  opaqueKind?: "session" | "dispatch" | "unknown";
 }
 
 const clone = (x: any): any =>
@@ -535,7 +535,8 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     // text can't tell; turning it on by default waits on the GNU R probe running clean over the review's findings)
     if (!(opts.rNames ?? R_NAMES_DEFAULT)) return { ...none, opaque: true };
     const r = analyzeR(source);
-    return r.opaque ? { ...none, opaque: true, ...(r.kind ? { opaqueKind: r.kind } : {}) } : { ...none, ordered: r.names };
+    // (an opaque cell keeps the names its text shows, for the graph's read-modify-write rule)
+    return r.opaque ? { ...none, opaque: true, ...(r.kind ? { opaqueKind: r.kind } : {}), ...(r.names ? { ordered: r.names } : {}) } : { ...none, ordered: r.names };
   }
   // (marimo: some frontends send non-breaking spaces)
   source = source.replaceAll(" ", " ");

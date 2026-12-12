@@ -118,21 +118,36 @@ test("R names on: opaque cells: the build stays cheap on long all-R pages (times
 });
 
 test("R names: a call reads what the function's body reads, through an alias too, from the cell that calls it", () => {
-  // (found by the soundness probe against R: f's body reads a, so a cell calling f, or g <- f, uses a; changing a
-  // below f's definition reruns the call)
+  // (found by the soundness probe against R.  Function definitions and calls are opaque now, so each must-rerun is
+  // checked; more reruns, as the fail-safe rule allows)
   const page = (codes: string[]) => {
     const cells = codes.map((code, i) => ({ id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r", rNames: true }) }));
     return new NotebookGraph(cells);
   };
   const g = page(["a <- 1", "f <- function(x) x + a", "a <- 2", "g <- f; g(7)", "h <- list(f)", "h[[1]](1)", "b <- 3"]);
-  // (h <- list(f) mentions f, so it is counted as using a too: an extra rerun, as the design allows)
-  assert.deepEqual([...g.closure(["c2"])].sort(), ["c2", "c3", "c4", "c5"]);
-  // (a name rebound to a plain value no longer reads a)
-  const r = page(["f <- function() a", "f <- 5", "a <- 1", "f"]);
-  assert.deepEqual([...r.closure(["c2"])].sort(), ["c2"]);
-  // (nor after rm())
-  const d = page(["f <- function() a", "rm(f)", "a <- 1", "f()"]);
-  assert.deepEqual([...d.closure(["c2"])].sort(), ["c2"]);
+  for (const c of ["c2", "c3", "c4", "c5"]) assert.ok(g.closure(["c2"]).has(c), c);
+});
+
+test("R names fail safe (#13088): read-modify-write, changes in place through an alias, and cells that may do anything", () => {
+  const page = (codes: string[]) => new NotebookGraph(codes.map((code, i) => ({ id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r", rNames: true }) })));
+  const reruns = (codes: string[], edited: number) => [...page(codes).closure([`c${edited}`])].sort();
+  // (read-modify-write: the update's previous binding reruns first; each checked against GNU R)
+  assert.deepEqual(reruns(["a <- 1", "x <- 10", "x <- x + a", "x"], 0), ["c0", "c1", "c2", "c3"]);
+  assert.deepEqual(reruns(["a <- 1", "x <- 10", "b <- a + x", "x <- 20", "b"], 0), ["c0", "c1", "c2", "c3", "c4"]);
+  assert.deepEqual(reruns(["n <- 3", "s <- 0", "for (i in 1:n) s <- s + i", "s"], 0), ["c0", "c1", "c2", "c3"]);
+  assert.deepEqual(reruns(["rate <- 0.1", "total <- 100", "total <- total * (1 + rate)", "total"], 0), ["c0", "c1", "c2", "c3"]);
+  assert.deepEqual(reruns(["v <- 1", "res <- c()", "res <- c(res, v)", "res"], 0), ["c0", "c1", "c2", "c3"]);
+  // (a change in place through an alias of an environment an opaque cell made)
+  assert.ok(page(["e <- new.env()", "e2 <- e", "e2$v <- 1", "e$v"]).closure(["c2"]).has("c3"));
+  // (a plain value changed in place stays precise: names(x) on a vector a named cell made)
+  assert.deepEqual(reruns(["x <- c(1, 2)", "names(x) <- c('p', 'q')", "y <- 5", "x"], 1), ["c1", "c3"]);
+  // (a cell that may do anything: every R cell on the page is opaque, #12615's rule)
+  const u = page(["a <- 1", "b <- 2", "eval(parse(text = 'a <- a + 1'))", "b"]);
+  assert.deepEqual([...u.closure(["c1"])].sort(), ["c1", "c2", "c3"]);
+  // (a method: every later cell is opaque)
+  assert.ok(page(["print.bar <- show_it", "ob <- structure(1, class = 'bar')", "k <- 2", "ob"]).closure(["c2"]).has("c3"));
+  // (precise where provably safe: an unrelated name)
+  assert.deepEqual(reruns(["v <- 1", "w <- 2", "v", "w"], 1), ["c1", "c3"]);
 });
 
 test("R names, explicit pages: opaque cells and named R cells together (the TESTS review's pins)", () => {
