@@ -314,7 +314,7 @@ function session(opts = {}) {
     ok(r2 === true && dec(s.fs.get("/course/hw1/f.txt")) === "g", `…and a move onto its name now is a plain move (the old failure is gone) (${JSON.stringify(r2)})`);
   }
   {
-    // (sec2's round 1: a merge read under a write isn't Python reading the file. An r+ write of one byte after the
+    // (the security review's round 1: a merge read under a write isn't Python reading the file. An r+ write of one byte after the
     // conflict, stopped during its merge read (EIO, nothing written), then rm: still ECONFLICT, theirs kept)
     let stop = false;
     const s = await conflicted(undefined, { cancelled: () => stop });
@@ -385,7 +385,7 @@ function session(opts = {}) {
     ok(r === true && s.fs.trashed.includes("/course/hw1/f.txt"), `recreated elsewhere after a fresh listing saw it gone: removed as any file, not ECONFLICT (${JSON.stringify(r)})`);
   }
   {
-    // (sec2 round 2: a listing asked before the failure, answered after it, doesn't clear it: it may predate the file
+    // (the security review's round 2: a listing asked before the failure, answered after it, doesn't clear it: it may predate the file
     // that made the push fail. Python creates n.txt; a listing is taken, its answer held; another writer creates n.txt;
     // Python's push hits EEXIST; then the stale listing (no n.txt) arrives; rm must still be ECONFLICT, theirs kept)
     const s = session({ listMs: 0 });
@@ -797,7 +797,7 @@ function session(opts = {}) {
     const x = await rm(s);
     const preserved = dec(s.fs.get("/course/hw1/f.txt") ?? new Uint8Array()) === REPLACEMENT && !s.fs.trashed.includes("/course/hw1/f.txt");
     ok(o.size === 6 && r.status === RELAY_STATUS.ERROR && r.v?.code === "EIO" && x?.code === "ECONFLICT" && preserved,
-      `cx16's witness: opened at ${o.size} bytes, grown to ${REPLACEMENT.length}, the read's answer too large for its room (EIO in Python: ${r.v?.code}): not counted as read, rm ${x?.code ?? JSON.stringify(x)}, filePreserved ${preserved}`);
+      `the round-2 witness: opened at ${o.size} bytes, grown to ${REPLACEMENT.length}, the read's answer too large for its room (EIO in Python: ${r.v?.code}): not counted as read, rm ${x?.code ?? JSON.stringify(x)}, filePreserved ${preserved}`);
     await s.a.close();
   }
   {
@@ -855,7 +855,7 @@ function session(opts = {}) {
   }
 }
 
-// sec2's probe5 (round 4): a push failure recorded AFTER a read began isn't cleared by that read's `taken`.  Python
+// Probe 5 (the security review's round 4): a push failure recorded AFTER a read began isn't cleared by that read's `taken`.  Python
 // writes "mine" (pending), the project changes to "theirs", the push waits; Python reads "mine" from the pending write;
 // the push's CONFLICT lands; then the worker takes the read's bytes: rm still ECONFLICT, theirs kept
 {
