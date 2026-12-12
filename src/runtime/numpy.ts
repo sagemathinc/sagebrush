@@ -2251,6 +2251,19 @@ function fusedSum32(x: number, y: number): number {
 // products with parts from 1e-25 to 1e25; np.multiply(np.complex64(1e20+1e20j), same) is -inf+inf j (1e40 - inf).
 const cmulFused32 = (ar: number, ai: number, br: number, bi: number): [number, number] =>
   [fusedSum32(ar * br, -f32(ai * bi)), fusedSum32(ar * bi, f32(ai * br))];
+// The complex64 multiply loop's kernel by the operands' layout, as NumPy 2.5.1 on x86-64 with FMA was observed to
+// choose (1,500 random layouts of 1 to 3 dimensions, each classified by which formula gave every element): no
+// negative stride in the inputs or the output (contiguous, positively strided, broadcast, scalars): fused
+// (cmulFused32), always; a one-dimensional result with a negative input stride (a reversed operand, size 1 too) and
+// none in the output: each operation rounded to float (cmul32), always (np.multiply(a, a[::-1]) for a =
+// np.full(3, 1e19+1e19j, np.complex64) is 1.9999999e38j, for 1e20+1e20j nan+inf j); any other layout, which
+// NumPy computes one way or the other: the double formula rounded once, as before
+function c64MultiplyKernel(a: NDArray, b: NDArray, out: NDArray, nd: number): CBin {
+  const neg = (x: NDArray) => x.strides.some((s) => s < 0);
+  const inNeg = neg(a) || neg(b), outNeg = neg(out);
+  const k = !inNeg && !outNeg ? cmulFused32 : inNeg && !outNeg && nd === 1 ? cmul32 : null;
+  return k === null ? BIN.multiply.c! : (p, q, u, v) => k(f32(p), f32(q), f32(u), f32(v));
+}
 // a ** b as NumPy's npy_cpow (npymath/npy_math_complex.c.src): 0 ** b is 0
 // for b with a positive real part, else NaN; an integer exponent below 100
 // in magnitude by its unrolled 1, 2 and 3 (which keep infinities and signed
@@ -2911,13 +2924,12 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const ad = a.data, bd = b.data, od = res.data, ost = res.strides, oo = res.offset;
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
-    // (complex64 division as NumPy's CFLOAT divide loop, in float32, each operand cast to complex64 first; its
-    // products as its multiply loop's, fused (cmulFused32))
+    // (complex64 division as NumPy's CFLOAT divide loop, in float32, each operand cast to complex64 first)
     // (and its powers as its scalar math's, C32's: an integer exponent's products and quotient each operation in
     // float, the rest cpow's single; NumPy 2.5.1's complex64 power loop and scalar power agreed bit for bit on 20,000
     // bases with |z| from 1e-41 to 1e30 and eleven integer exponents; 1e-40 to the power -1 is inf+nanj in both)
     const fc = ct === D.complex64 && op === "true_divide" ? (p: number, q: number, u: number, v: number) => cdiv32(f32(p), f32(q), f32(u), f32(v))
-      : ct === D.complex64 && op === "multiply" ? (p: number, q: number, u: number, v: number) => cmulFused32(f32(p), f32(q), f32(u), f32(v))
+      : ct === D.complex64 && op === "multiply" ? c64MultiplyKernel(a, b, res, shape.length)
       : ct === D.complex64 && op === "power" ? (p: number, q: number, u: number, v: number) => C32.power(f32(p), f32(q), f32(u), f32(v))
       : spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);

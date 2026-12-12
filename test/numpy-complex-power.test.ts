@@ -52,3 +52,21 @@ test("complex128 powers of a base near the largest double: finite and subnormal 
     }
   }
 });
+
+// The final review round's witnesses, each NumPy 2.5.1's exact output (also compared live in the oracle test above):
+// a complex64 product with a reversed operand is each operation rounded to float, not fused (no real part 2.8e30,
+// and nan+inf j for 1e20+1e20j); np.complex64(x, 2) keeps x's __complex__ value; a 0-d real array as the real part
+// gives the imaginary part +0 whatever imag's zero sign, so the phase of np.complex64(np.array(-1.), -0.) is +pi
+test("complex64 reversed products, a __complex__ real part and a 0-d array's zero sign, as NumPy 2.5.1", () => {
+  const code =
+    "import cmath, warnings\nimport numpy as np\nwarnings.simplefilter(\"ignore\")\nclass X:\n    def __complex__(self): return 3+4j\n    def __float__(self): return 3.0\n" +
+    "for v in (1e19+1e19j, 1e20+1e20j):\n    a = np.full(3, v, dtype=np.complex64)\n    r = np.multiply(a, a[::-1])[0]\n    print(repr(r), repr(float(r.real)), repr(float(r.imag)))\n" +
+    "print(repr(np.complex64(X(), 2)))\nprint(repr(cmath.phase(np.complex64(np.array(-1.), -0.))))\n";
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "np.complex64(2e+38j) 0.0 1.9999999360571385e+38",
+    "np.complex64(nan+infj) nan inf",
+    "np.complex64(3+6j)",
+    "3.141592653589793",
+  ]);
+});

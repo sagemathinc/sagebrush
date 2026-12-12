@@ -595,10 +595,14 @@ def _c64_texts(v):
 
 
 def _c64_parts(real, imag):
-    # np.complex64(real, imag) as NumPy 2.5.1 behaves: real + imag*1j, where real may be a NumPy complex (a
-    # complex64 scalar, a 0-d array) and keeps its imaginary part, and a NumPy complex imag gives its real part with
-    # a ComplexWarning (np.complex64(1, np.complex64(2j)) is 1+0j); None, a str, bytes, a Python complex (a complex128
-    # too) or an object with no __float__ in either place raise TypeError
+    # np.complex64(real, imag) as NumPy 2.5.1 behaves: real's complex value + imag*1j, where real may be a NumPy
+    # complex (a complex64 scalar, a 0-d array) or an object with __complex__ and __float__ or __index__, whose
+    # complex conversion is kept (x with __complex__ 3+4j and __float__ 3.0: np.complex64(x, 2) is 3+6j), and a NumPy
+    # complex imag gives its real part with a ComplexWarning (np.complex64(1, np.complex64(2j)) is 1+0j); None, a
+    # str, bytes, a Python complex (a complex128 too) or an object with no __float__ or __index__ raise TypeError.
+    # Signed zeros: the imaginary part is imag itself for a real that is a Python or NumPy real scalar or an object
+    # converted by __float__ or __index__, and the sum real.imag + imag otherwise, a 0-d real array's imaginary part
+    # being +0 (np.complex64(np.array(-1.), -0.) is -1+0j, NumPy's; np.complex64(-1., -0.) is -1-0j)
     def bad():
         raise TypeError("Could not convert arguments into a complex scalar. '%r' given." % ((real, imag),))
 
@@ -609,6 +613,8 @@ def _c64_parts(real, imag):
                     raise TypeError("float() argument must be a string or a real number, not 'complex'")
                 return complex(v[()])
             v = v[()]
+            if keep_imag:
+                return complex(float(v), 0.0)
         if isinstance(v, complex64):
             if keep_imag:
                 return complex(v)
@@ -617,6 +623,13 @@ def _c64_parts(real, imag):
             return complex(v).real
         if v is None or isinstance(v, (str, bytes, complex)):
             bad()
+        t = type(v)
+        # (a __complex__ of the object's own classes: not one the float or int type may carry)
+        if keep_imag and not isinstance(v, generic) and _builtins.any("__complex__" in c.__dict__ for c in t.__mro__
+                                                                    if c not in (_builtins.float, _builtins.int, _builtins.object)):
+            if not (hasattr(t, "__float__") or hasattr(t, "__index__")):
+                bad()
+            return complex(v)
         try:
             return float(v)
         except TypeError:

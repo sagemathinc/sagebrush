@@ -94,3 +94,108 @@ for expr in ["np.complex64(1, np.complex64(2j))", "np.complex64(1, np.complex64(
         except Exception as e:
             r = "%s: %s" % (type(e).__name__, e)
     print(expr, "->", r, [x.category.__name__ for x in rec])
+
+# complex64 multiply by layout: fused where no stride is negative, each operation rounded to float for a 1-d result
+# with a reversed input (NumPy's, observed; other layouts with negative strides are left out: NumPy's choice there
+# is not pinned down, and Sagebrush keeps the double formula rounded once)
+for v in (1e19 + 1e19j, 1e20 + 1e20j):
+    a = np.full(3, v, dtype=np.complex64)
+    print("layout witness", repr(np.multiply(a, a[::-1])[0]), repr((a * a[::-1])[0]), repr(np.multiply(a[::-1], a)[1]), repr(np.multiply(a, a)[0]),
+          repr(np.multiply(a[::-1], np.complex64(v))[0]), repr(np.multiply(a[:1][::-1], a[:1])[0]))
+
+
+def nd(r):
+    parts = np.concatenate([np.asarray(r).real.ravel(), np.asarray(r).imag.ravel()]).astype(np.float64)
+    return int.from_bytes(np.where(np.isnan(parts), np.nan, parts).tobytes(), "little") % (2 ** 61 - 1)
+
+
+for n in (1, 2, 3, 8, 17, 100):
+    A = (rng.standard_normal(3 * n) * 10 ** rng.uniform(-20, 20, 3 * n) + 1j * rng.standard_normal(3 * n) * 10 ** rng.uniform(-20, 20, 3 * n)).astype(np.complex64)
+    B = (rng.standard_normal(3 * n) * 10 ** rng.uniform(-20, 20, 3 * n) + 1j * rng.standard_normal(3 * n) * 10 ** rng.uniform(-20, 20, 3 * n)).astype(np.complex64)
+    a, b, s = A[:n], B[:n], B[0]
+    X, Y = A[:2 * n].reshape(2, n), B[:2 * n].reshape(2, n)
+    print("layout", n, [nd(r) for r in (np.multiply(a, b), np.multiply(A[::2][:n], B[::3][:n]), np.multiply(a, s), np.multiply(s, a), np.multiply(a, complex(s)),
+                                        np.multiply(a, b[:1]), np.multiply(a, b[::-1]), np.multiply(a[::-1], b), np.multiply(a[::-1], b[::-1]),
+                                        np.multiply(A[::-3][:n], b), np.multiply(a[::-1], s), np.multiply(a[::-1], np.array(s)), X * Y, X.T * Y.T, X[:, ::2] * Y[:, ::2], X * b[:1])])
+
+# the two-argument constructor: the first argument's complex conversion kept (__complex__ over __float__), and the
+# signs of zeros, for each kind of argument
+class CF:
+    def __init__(self, v):
+        self.v = v
+
+    def __complex__(self):
+        return complex(self.v)
+
+    def __float__(self):
+        return float(complex(self.v).real)
+
+
+class OnlyComplex:
+    def __complex__(self):
+        return 3 + 4j
+
+
+class Flt:
+    def __init__(self, v):
+        self.v = v
+
+    def __float__(self):
+        return self.v
+
+
+class Idx:
+    def __index__(self):
+        return 7
+
+
+class BadFloat:
+    def __complex__(self):
+        return 3 + 4j
+
+    def __float__(self):
+        raise ValueError("no float")
+
+
+def show(label, f):
+    try:
+        r = repr(f())
+    except Exception as e:
+        r = "%s: %s" % (type(e).__name__, e)
+    print(label, re.sub(" at 0x[0-9a-f]+", "", r))
+
+
+import cmath  # noqa: E402
+import re  # noqa: E402
+
+show("complex64(CF(3+4j), 2)", lambda: np.complex64(CF(3 + 4j), 2))
+show("complex64(2, CF(3+4j))", lambda: np.complex64(2, CF(3 + 4j)))
+show("phase complex64(np.array(-1.), -0.)", lambda: cmath.phase(np.complex64(np.array(-1.), -0.)))
+show("phase complex64(-1., -0.)", lambda: cmath.phase(np.complex64(-1., -0.)))
+show("complex64(OnlyComplex(), 2)", lambda: np.complex64(OnlyComplex(), 2))
+show("complex64(BadFloat(), 2)", lambda: np.complex64(BadFloat(), 2))
+show("complex64(2, BadFloat())", lambda: np.complex64(2, BadFloat()))
+show("complex64(Idx(), Idx())", lambda: np.complex64(Idx(), Idx()))
+
+
+def sg(x):
+    x = float(x)
+    return "-0" if x == 0 and math.copysign(1, x) < 0 else "+0" if x == 0 else "%g" % x
+
+
+reals = []
+for v in (0.0, -0.0, -1.0):
+    reals += [v, np.float32(v), np.float64(v), np.array(v), np.array(v, np.float32), Flt(v), CF(complex(v, 0.0))]
+reals += [0, False, Idx()]
+for re_, im_ in ((0.0, -0.0), (-1.0, -0.0), (-0.0, 0.0)):
+    reals += [np.complex64(complex(re_, im_)), np.array(complex(re_, im_)), np.array(complex(re_, im_), np.complex64), CF(complex(re_, im_))]
+imags = []
+for v in (0.0, -0.0):
+    imags += [v, np.float32(v), np.float64(v), np.array(v), np.array(v, np.float32), Flt(v), np.complex64(complex(v, -0.0))]
+imags += [0, False]
+for k, r in enumerate(reals):
+    row = []
+    for i in imags:
+        z = np.complex64(r, i)
+        row.append(sg(z.real) + sg(z.imag))
+    print("signs", k, type(r).__name__, " ".join(row))
