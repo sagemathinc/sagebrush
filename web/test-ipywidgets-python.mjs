@@ -80,6 +80,32 @@ y15 = w.IntSlider(4); w.interact(lambda x, scale=3: None, x=y15); i15 = y15._vie
 n16 = w.IntSlider(1); n16.observe(lambda c: setattr(n16, "value", 5) if c["new"] > 5 else None, names="value"); a16 = show(n16)
 w.interact(lambda x: None, x=n16); b16 = n16._views[-1][0]; page.move(b16, "x", 9); r16 = [n16.value, page.vals[a16]["_w0"], page.vals[b16]["x"]]
 page.move(b16, "x", 3); R["interact_views"] = r16 + [n16.value, page.vals[a16]["_w0"]]
+d17 = w.Dropdown(options=["a", "b"]); d17.options = (x for x in "xyz"); R["options_iter"] = [d17.value, list(d17.options)]
+r18 = w.FloatRangeSlider(value=(2, 5), min=0, max=10); R["reversed_range"] = [err(lambda: setattr(r18, "value", (6, 3))), list(r18.value), err(lambda: w.IntRangeSlider(value=(6, 3)))]
+seen19 = []; L19 = w.FloatLogSlider(value=1000); w.interact(lambda x: seen19.append(x), x=L19); i19 = L19._views[-1][0]
+page.move(i19, "x", page.vals[i19]["x"]); R["log_exact"] = [seen19, L19.value]
+x20 = w.BoundedIntText(value=5, max=10); a20 = show(x20); w.interact(lambda v: None, v=x20); b20 = x20._views[-1][0]; page.move(b20, "v", "50")
+R["bounded_interact"] = [x20.value, page.vals[a20]["_w0"], page.vals[b20]["v"]]
+t21 = w.IntText(3); a21 = show(t21); page.move(a21, "_w0", "1.9"); R["int_text"] = [t21.value, page.vals[a21]["_w0"]]
+x22 = w.FloatLogSlider(value=4, base=2); a22 = show(x22); x22.base = 10; page.move(a22, "_w0", 3); R["log_base"] = x22.value
+f23 = w.FloatsInput(value=[float("nan"), 1.5]); a23 = show(f23); R["nan_tags"] = page.vals[a23]["_w0"]
+R["password"] = [repr(w.Password(value="SECRET_MARKER")), "SECRET_MARKER" in repr(w.Password(value="SECRET_MARKER", description="p"))]
+def ref(f):
+    try:
+        return repr(f())
+    except w.TraitError:
+        return "TraitError"
+import io
+R["reference"] = [ref(lambda: w.FloatLogSlider().value), ref(lambda: w.FloatLogSlider(base=.5, value=.5).value),
+    ref(lambda: w.FloatRangeSlider(min=10, max=20).value), ref(lambda: w.IntRangeSlider(min=10, max=20).value),
+    ref(lambda: w.SelectMultiple(options=["a", "b", "c"], index=(1, 2)).value), ref(lambda: w.Select(options=["a", "b"], index=-1)),
+    ref(lambda: w.Dropdown(options=["a", "b"], value="z")), ref(lambda: w.Dropdown(options=["a", "b"], label="b").value),
+    ref(lambda: w.SelectionSlider()), ref(lambda: w.TagsInput(value=["a", "z"], allowed_tags=["a", "b"])),
+    ref(lambda: w.Combobox(options=["red"], ensure_option=True, value="blue").value), ref(lambda: w.Image(value=b"ab").value.tobytes()),
+    ref(lambda: w.Image.from_file(io.BytesIO(b"ab"), format="png").value.tobytes()), ref(lambda: w.FileUpload(value=()).value),
+    ref(lambda: w.BoundedIntText(min=5, max=3)), ref(lambda: w.Valid(value="False")), ref(lambda: w.ColorsInput(value=["not-a-color"])),
+    ref(lambda: w.IntText().step), ref(lambda: w.FloatRangeSlider(value=(1, 3)).lower), ref(lambda: w.TimePicker().step),
+    ref(lambda: (lambda x: (x.value, x.index))(w.SelectionRangeSlider(options=["a", "b", "c"], label=("b", "c"))))]
 o24 = ["a", "b"]; d24 = w.Dropdown(options=o24, value="b"); a24 = show(d24); o24.append("c"); d24.options = o24
 R["appended_options"] = [d24.value, page.specs[a24]["_w0"]["options"], page.specs[a24]["_w0"]["value"]]
 e25 = w.Dropdown(options=[]); e25.options = ["e", "f"]; a25 = show(e25); seen25 = []; w.interact(lambda x: seen25.append(x), x=e25)
@@ -159,6 +185,16 @@ check(J(r.float_range) === J([[0.25, 0.75], [0.35, 0.9]]), "FloatRangeSlider kee
 check(J(r.same_options) === J(["b", null]), "options equal to the current ones keep the selection; options filled in from empty select nothing (ipywidgets 8.1.8)", r.same_options);
 check(J(r.widget_default) === J([[2, 6], ["scale", "x"]]), "a widget as a parameter's default is its control, the function getting its value; other defaults keep their controls", r.widget_default);
 check(J(r.interact_views) === J([5, 5, 5, 3, 3]), "a move of interact's control is drawn on the widget's other views, an observer's correction on all of them", r.interact_views);
+check(J(r.options_iter) === J(["x", ["x", "y", "z"]]), "options given as a generator are taken once, as a tuple (ipywidgets 8.1.8)", r.options_iter);
+check(J(r.reversed_range) === J(["TraitError", [2, 5], "TraitError"]), "a range slider's value with lower > upper is a TraitError, the value kept (ipywidgets 8.1.8)", r.reversed_range);
+check(J(r.log_exact) === J([[1000, 1000], 1000]), "a FloatLogSlider given to interact: the function gets its exact value (1000, never 999.999...), also when the page sends its control unchanged", r.log_exact);
+check(J(r.bounded_interact) === J([10, "10", "10"]), "a BoundedIntText edited through interact: clipped, the clipped value drawn in both views", r.bounded_interact);
+check(J(r.int_text) === J([3, "3"]), "IntText given 1.9: not an integer, the value kept and drawn again (never 1)", r.int_text);
+check(r.log_base === 1000.0, "a FloatLogSlider's base set from Python is the one its control uses", r.log_base);
+check(J(r.nan_tags) === J(["nan", 1.5]), "a FloatsInput holding nan is drawn (nan as text, never invalid JSON)", r.nan_tags);
+check(J(r.password) === J(["Password()", false]), "a Password's value is never in its repr", r.password);
+check(J(r.reference) === J(["1.0", "0.0625", "(12.5, 17.5)", "(12, 17)", "('b', 'c')", "TraitError", "TraitError", "'b'", "TraitError", "TraitError",
+  "'blue'", "b'ab'", "b'ab'", "()", "TraitError", "TraitError", "TraitError", "1", "1.0", "60.0", "(('b', 'c'), (1, 2))"]), "values and errors as ipywidgets 8.1.8's, case by case", r.reference);
 check(J(r.appended_options) === J(["a", ["a", "b", "c"], 0]), "the same options list appended to and given again: new options, the first selected and drawn (ipywidgets 8.1.8)", r.appended_options);
 check(J(r.empty_filled) === J([null, null, null, [null], "f", [null, "f"]]), "an empty Dropdown filled: nothing selected in Python, on the page and for interact (None), until one is chosen", r.empty_filled);
 check(J(r.none_option) === J([[null, "All", 0], 0, 0, ["a", "a", 0]]), "choosing a None-valued option on the page selects it (index 0, label All), in both views; new options then select the first", r.none_option);

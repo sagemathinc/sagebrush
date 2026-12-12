@@ -119,6 +119,20 @@
 .sbnb .interact .note { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
 .sbnb .interact .iout pre.txt { padding: 6px 0 0; }
 .sbnb .interact .iout figure.plot { margin: 6px 0 0; }
+.sbnb .interact textarea, .sbnb .interact input[type=password], .sbnb .interact input[type=date], .sbnb .interact input[type=time], .sbnb .interact input[type=datetime-local] { font: 13px ui-monospace, Menlo, monospace; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--code); color: var(--fg); }
+.sbnb .interact textarea, .sbnb .interact input[type=password] { width: 100%; }
+.sbnb .interact select[multiple], .sbnb .interact select[size] { min-width: 10em; }
+.sbnb .interact .radios { display: flex; flex-direction: column; gap: 2px; }
+.sbnb .interact .radios label { color: var(--fg); font-family: inherit; font-size: 14px; display: flex; gap: 6px; align-items: center; }
+.sbnb .interact button.toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.sbnb .interact .valid.ok { color: #3b8a3b; font-weight: 600; }
+.sbnb .interact .valid.bad { color: #c0392b; }
+.sbnb .interact .media { max-width: 100%; height: auto; }
+.sbnb .interact .tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; flex: 1; }
+.sbnb .interact .tags input[type=text] { width: 8em; }
+.sbnb .interact .tag { display: inline-flex; gap: 4px; align-items: center; padding: 1px 4px 1px 8px; border: 1px solid var(--line); border-radius: 10px; font: 13px ui-monospace, Menlo, monospace; }
+.sbnb .interact .tag button { border: 0; background: none; padding: 0 3px; cursor: pointer; color: var(--muted); }
+.sbnb .interact .tag .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .sbnb .interact button.play { padding: 0 8px; font-size: 12px; min-width: 2.2em; }
 .sbnb .player { display: flex; gap: 10px; align-items: center; margin-top: 4px; max-width: 640px; font-size: 13px; }
 .sbnb .player button { padding: 1px 10px; min-width: 2.6em; }
