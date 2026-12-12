@@ -1199,6 +1199,18 @@ mod tests {
                 assert_eq!(z.len(), a.len() + rhs.len() - 1);
                 assert_eq!(measured, counted);
                 assert!(measured <= conv_work(log).unwrap(), "log={log}, measured={measured}");
+                // each counter on its own, from the stages' sizes: (n/2) lg n
+                // butterflies per transform plus n pointwise products; the
+                // loaded words and the len final reductions; n words filled
+                // per load (a square loads and forward-transforms once)
+                let len = a.len() + rhs.len() - 1;
+                let lg = len.next_power_of_two().trailing_zeros() as u64;
+                let m = 1u64 << lg;
+                let square = std::ptr::eq(a.as_ptr(), rhs.as_ptr());
+                let (loads, loaded) = if square { (1, a.len()) } else { (2, a.len() + rhs.len()) };
+                let want = [(loads + 1) * (m / 2) * lg + m, (loaded + len) as u64, loads * m];
+                let got: [u64; 3] = std::array::from_fn(|i| after[i].wrapping_sub(before[i]));
+                assert_eq!(got, want, "log={log}, square={square}");
             }
         }
     }
