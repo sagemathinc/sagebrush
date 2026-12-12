@@ -395,7 +395,7 @@ getset(type, "__dict__", (c) => {
   const d = new PyDict();
   // (a builtin method leaves the type's dict as its receiver-checking form, so
   // vars(cls)[name](receiver, ...) cannot run it on a wrong receiver)
-  for (const [k, v] of c.$dict) dictSet(d, k, v !== null && typeof v === "function" && v.$owner !== undefined ? selfChecked(v) : v);
+  for (const [k, v] of c.$dict) dictSet(d, (c.$dict as any).$origKeys?.get(k) ?? k, v !== null && typeof v === "function" && v.$owner !== undefined ? selfChecked(v) : v);
   // The class that first gives its instances a __dict__ shows the slot: a descriptor of its own, as CPython's
   // (`<attribute '__dict__' of 'C' objects>`, __objclass__ C), made once, the object's __dict__ get and set.
   // (inspect.getattr_static reads its owner: object's in its place hid every instance's values)
@@ -489,12 +489,40 @@ typeNew.$kw = (pos: any[], names: string[], values: any[]) => {
   return typeNewImpl(pos[0], pos[1], pos[2], pos[3], new Map(names.map((n, i) => [n, values[i]])));
 };
 type.$dict.set("__new__", typeNew);
+// Preserve the original string key objects while the runtime indexes their values by text.
+class TypeNamespace extends Map<string, any> {
+  $origKeys: Map<string, any> | null = null;
+  set(key: string, value: any): this {
+    if (!this.has(key)) this.$origKeys?.delete(key);
+    return super.set(key, value);
+  }
+  delete(key: string): boolean {
+    this.$origKeys?.delete(key);
+    return super.delete(key);
+  }
+  clear(): void {
+    this.$origKeys?.clear();
+    super.clear();
+  }
+}
 function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, any>): PyType {
   if (!isType(mcls) || !mcls.$mro.includes(type)) raise(T.TypeError, `type.__new__(X): X is not a type object (${typeName(mcls)})`);
   if (typeof name !== "string") raise(T.TypeError, `type.__new__() argument 1 must be str, not ${typeName(name)}`);
   if (!(ns instanceof PyDict)) raise(T.TypeError, `type.__new__() argument 3 must be dict, not ${typeName(ns)}`);
-  const m = new Map<string, any>();
-  for (const [k, v] of (ns as PyDict).$m) m.set(dictKeyOf(ns, k), v);
+  const m = new TypeNamespace();
+  // A dict subclass with its own iterator is copied through its mapping lookup.
+  const iterator = lookupType(typeOf(ns), "__iter__"), dictIterator = lookupType(T.dict, "__iter__");
+  const direct = iterator === dictIterator || iterator === dictIterator.$selfChecked;
+  const copied = direct ? ns : new PyDict();
+  if (!direct) {
+    const keys = O.toArray(callObj(getattr(ns, "keys"), []));
+    for (const key of keys) dictSet(copied, key, O.getitem(ns, key));
+  }
+  for (const [k, v] of (copied as PyDict).$m) {
+    const original = dictKeyOf(copied, k);
+    m.set(typeof k === "string" ? k : original, v);
+    if (typeof k === "string" && original !== k) (m.$origKeys ??= new Map()).set(k, original);
+  }
   const b = O.toArray(bases);
   let winner: PyType = mcls;
   for (const x of b) {
@@ -503,7 +531,7 @@ function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, 
     if (mb.$mro.includes(winner)) winner = mb;
     else raise(T.TypeError, "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases");
   }
-  return buildClass(name, b, m, m.get("__module__") ?? hooks.callerModule(), m.get("__qualname__") ?? name, kw, winner);
+  return buildClass(name, b, m, m.get("__module__") ?? hooks.callerModule(), m.get("__qualname__") ?? name, kw, winner, bases);
 }
 const typeInit = method(type, "__init__", (_c: any, ..._args: any[]) => null);
 typeInit.$kw = () => null;
@@ -668,7 +696,7 @@ export class PyClassMethod {
   constructor(public f: any) {}
   $d: any;
   asDunder(): any {
-    return (this.$d ??= pyfn((self: any, ...a: any[]) => callObj(this.f, [isType(self) ? self : typeOf(self), ...a]), "classmethod"));
+    return (this.$d ??= pyfn((self: any, ...a: any[]) => callObj(this.f, [typeOf(self), ...a]), "classmethod"));
   }
 }
 const staticmethod = builtinType("staticmethod", [object], (f: any) => new PyStaticMethod(f));
@@ -1179,7 +1207,7 @@ function nsDict(ns: Map<string, any>, module: string, qualname: string): PyDict 
   return classDictHooks.view!(ns);
 }
 
-function buildClass(name: string, bases: any[], ns: Map<string, any>, module: string, qualname: string, kw: Map<string, any>, meta: PyType): PyType {
+function buildClass(name: string, bases: any[], ns: Map<string, any>, module: string, qualname: string, kw: Map<string, any>, meta: PyType, basesTuple?: any): PyType {
   for (const b of bases) if (!isType(b)) raise(T.TypeError, `bases must be types, not ${typeName(b)}`);
   if (!ns.has("__module__")) ns.set("__module__", module);
   if (!ns.has("__qualname__")) ns.set("__qualname__", qualname);
@@ -1191,7 +1219,7 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   if (typeof nw2 === "function") nw2.$static = true;
   for (const k of ["__init_subclass__", "__class_getitem__"]) {
     const f = ns.get(k);
-    if (typeof f === "function") ns.set(k, new PyClassMethod(f));
+    if (typeof f === "function" && f.$pyfn === true && f.$builtinMethod !== true) ns.set(k, new PyClassMethod(f));
   }
   // __classcell__: the class body's cell for its methods' __class__, set
   // here, before __set_name__ and __init_subclass__, and not kept in the dict
@@ -1254,6 +1282,7 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
     slotNames.sort(cmpCodePoints);
   }
   const cls = objectType(name, bases.length ? bases : [object], ns, module);
+  if (bases.length && basesTuple !== undefined) (cls as any).$basesTuple = basesTuple;
   (cls as any).$heap = true;
   (cls as any).$bestBase = best;
   if (slotNames !== null) {

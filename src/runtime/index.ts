@@ -1252,6 +1252,7 @@ class ClassMap {
 function dictOver(m: Map<string, any>, cls: any): any {
   const d = new Obj.PyDict();
   (d as any).$m = new ClassMap(m, cls);
+  d.$orig = (m as any).$origKeys ?? null;
   (d as any).$strOnly = true;
   return d;
 }
