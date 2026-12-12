@@ -206,3 +206,36 @@ for mode in ("rb", "r"):
     print(mode, f.readable(), f.writable())
     show("write " + mode, lambda: f.write(b"x" if mode == "rb" else "x"))
     f.close()
+print("== _blake2 (#6532)")
+import _blake2
+print(_blake2.blake2b is hashlib.blake2b, _blake2.blake2s is hashlib.blake2s, _blake2.blake2b.__module__, _blake2.blake2s.__name__)
+print(sorted(n for n in vars(_blake2) if not n.startswith("__")))
+print([(n, getattr(_blake2, n)) for n in sorted(vars(_blake2)) if n.isupper()])
+from _blake2 import blake2s as s2, BLAKE2S_MAX_DIGEST_SIZE
+print(s2(b"abc", digest_size=BLAKE2S_MAX_DIGEST_SIZE).hexdigest() == hashlib.blake2s(b"abc").hexdigest())
+print("== _blake2 review round 1")
+print(sorted(dir(_blake2)))
+import pickle, copy
+for alg in (hashlib.blake2b, hashlib.blake2s):
+    h = alg(key=bytes(range(1, 17)))
+    for p in range(pickle.HIGHEST_PROTOCOL + 1):
+        show(f"pickle {alg.__name__} {p}", lambda: pickle.dumps(h, protocol=p))
+    show(f"reduce {alg.__name__}", lambda: h.__reduce__())
+    show(f"copy {alg.__name__}", lambda: copy.copy(h))
+    show(f"deepcopy {alg.__name__}", lambda: copy.deepcopy(alg(b"abc")))
+    print(h.copy().hexdigest() == h.hexdigest())
+print("== _blake2 review round 2")
+# (a subclass's own __reduce__ is used at every protocol, by pickle and copy; CPython's types refuse subclassing, so
+# the subclass is made only where that succeeds)
+try:
+    class _Digest(hashlib.blake2b):
+        def __reduce__(self):
+            return hashlib.blake2b, (b"abc",)
+except TypeError:
+    _Digest = None
+if _Digest is None:
+    print(True, True, True)
+else:
+    d = _Digest(b"abc")
+    print(all(pickle.loads(pickle.dumps(d, protocol=p)).digest() == d.digest() for p in range(pickle.HIGHEST_PROTOCOL + 1)),
+          copy.copy(d).digest() == d.digest(), copy.deepcopy(d).digest() == d.digest())

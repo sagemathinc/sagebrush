@@ -208,3 +208,32 @@ rb True False
 write rb ! UnsupportedOperation write
 r True False
 write r ! UnsupportedOperation not writable
+== _blake2 (#6532)
+True True _blake2 blake2s
+['BLAKE2B_MAX_DIGEST_SIZE', 'BLAKE2B_MAX_KEY_SIZE', 'BLAKE2B_PERSON_SIZE', 'BLAKE2B_SALT_SIZE', 'BLAKE2S_MAX_DIGEST_SIZE', 'BLAKE2S_MAX_KEY_SIZE', 'BLAKE2S_PERSON_SIZE', 'BLAKE2S_SALT_SIZE', '_GIL_MINSIZE', 'blake2b', 'blake2s']
+[('BLAKE2B_MAX_DIGEST_SIZE', 64), ('BLAKE2B_MAX_KEY_SIZE', 64), ('BLAKE2B_PERSON_SIZE', 16), ('BLAKE2B_SALT_SIZE', 16), ('BLAKE2S_MAX_DIGEST_SIZE', 32), ('BLAKE2S_MAX_KEY_SIZE', 32), ('BLAKE2S_PERSON_SIZE', 8), ('BLAKE2S_SALT_SIZE', 8), ('_GIL_MINSIZE', 2048)]
+True
+== _blake2 review round 1
+['BLAKE2B_MAX_DIGEST_SIZE', 'BLAKE2B_MAX_KEY_SIZE', 'BLAKE2B_PERSON_SIZE', 'BLAKE2B_SALT_SIZE', 'BLAKE2S_MAX_DIGEST_SIZE', 'BLAKE2S_MAX_KEY_SIZE', 'BLAKE2S_PERSON_SIZE', 'BLAKE2S_SALT_SIZE', '_GIL_MINSIZE', '__doc__', '__loader__', '__name__', '__package__', '__spec__', 'blake2b', 'blake2s']
+pickle blake2b 0 ! TypeError cannot pickle 'blake2b' object
+pickle blake2b 1 ! TypeError cannot pickle 'blake2b' object
+pickle blake2b 2 ! TypeError cannot pickle '_blake2.blake2b' object
+pickle blake2b 3 ! TypeError cannot pickle '_blake2.blake2b' object
+pickle blake2b 4 ! TypeError cannot pickle '_blake2.blake2b' object
+pickle blake2b 5 ! TypeError cannot pickle '_blake2.blake2b' object
+reduce blake2b ! TypeError cannot pickle 'blake2b' object
+copy blake2b ! TypeError cannot pickle '_blake2.blake2b' object
+deepcopy blake2b ! TypeError cannot pickle '_blake2.blake2b' object
+True
+pickle blake2s 0 ! TypeError cannot pickle 'blake2s' object
+pickle blake2s 1 ! TypeError cannot pickle 'blake2s' object
+pickle blake2s 2 ! TypeError cannot pickle '_blake2.blake2s' object
+pickle blake2s 3 ! TypeError cannot pickle '_blake2.blake2s' object
+pickle blake2s 4 ! TypeError cannot pickle '_blake2.blake2s' object
+pickle blake2s 5 ! TypeError cannot pickle '_blake2.blake2s' object
+reduce blake2s ! TypeError cannot pickle 'blake2s' object
+copy blake2s ! TypeError cannot pickle '_blake2.blake2s' object
+deepcopy blake2s ! TypeError cannot pickle '_blake2.blake2s' object
+True
+== _blake2 review round 2
+True True True
