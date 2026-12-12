@@ -32,16 +32,72 @@ A space is a board in 3D: notes, code with its output, files and 3D plots, place
 - `src`: for a `file`, where its whole text is: a path on the same site, such as `/files/lib.rs` (files of other sites aren't read). Then `text` can be just its first lines: the whole file is read when it is opened. A file can be entered when its language has a parser here (Python and Sage, `.py` and `.sage`; JavaScript and TypeScript), or when its name ends in `.space.json`: it opens as a room of its own, and Back leaves it. A Python or JavaScript file's room holds its functions, classes (entered in turn: their methods) and imports; an import of a file in the same tree leads there (Go there). At most 1 MiB of a file (in UTF-8) is parsed, and a room has at most as many parts and links as a space may have objects and links.
 - `group`: objects of a group cluster together, in one color, with the group's name above them from afar. Use groups for directories, crates, modules or topics.
 - `near`: another object's id; this one is placed beside it (a sample beside the code it illustrates).
-- Don't give `position`: the layout is computed and is the same each time for the same file.
+- By default the layout is computed and is the same each time for the same file. To pin an object on the ground, give it `"groundPosition": [12, -3.5]`. These are finite numbers in world units, x to the right and z toward the front. This overrides the computed plan (including any `position2d` or `position`) after spacing, at standing height on the floor or terrace. Float still uses the 3D layout. Remove the pair to use the plan again.
 - The space stands on the ground: each object on a post at eye height, where a person walks among them. A space whose objects should float in the air, seen from all sides (3D plots, say), can say so at the top level: `"layout": "floating"`.
 
 Sage 3D graphics that run in the space (checked Nov 20 2026; each becomes the object): `plot3d`, `parametric_plot3d`, `implicit_plot3d`, `spherical_plot3d`, `cylindrical_plot3d`, `revolution_plot3d`, `sphere`, `cube`, `tetrahedron`, `octahedron`, `icosahedron`, `dodecahedron`, `point3d`, `line3d`, `arrow3d`, `polygon3d`, `text3d`, sums of these (`P + Q`), and the options `color=` (names such as 'seagreen', or 'rainbow' as a colormap), `opacity=`, `mesh=`, `frame=`. Not yet: `list_plot3d`, and `polytopes.X().plot()`.
 
 Notes are Markdown with math (`$...$`, `$$...$$`) typeset by KaTeX; raw HTML is limited to formatting, and pictures from other sites aren't shown.
 
+## Editing
+
+Press **I** or choose **Edit** to work on the ground. This releases mouse look and parks the drone. **M** focuses the map while exploring. Add (N) a note or code at the sight, drag a board by its face or nudge it with the arrow keys. Choose an object in the list or tap it. Use **Text** to edit, **Link** then another object to join them, and **Delete** to remove a selected object or link. Undo with Ctrl or Cmd + Z, redo with Shift added. **Done** returns to exploring and keeps the changes in memory.
+
+**Save a copy** puts an example in your files. Open a `.space.json` from the file browser with **Open in 3D**. **Save** updates that file, or the file shown in a chat. Generated rooms inside a space are for exploring. In a tree space, `nodes` and `edges` hold your additions alongside the generated top directory. The generated files, folders and import links stay out of the saved document.
+
+Changing code or its language clears the previous output. Each Run has a 30-second wall-clock limit including setup and preview. At the limit the interpreter restarts and loses its variables. Leaving the space interrupts a running program.
+
 ## What each object is for: `summary`
 
 Give every object a `summary`: one to three sentences on what it is *for* (a file's purpose and its key functions, named as in the code), not a restatement of its text. It is drawn on the object's face, readable from a distance, and at the top of the drawer, so a person learns the shape of the whole before reading any code. Math in `$...$`. For a file, also give `lines` (its length): its slab grows with it.
+
+## Patterns and textures
+
+`textures` is optional in version 1. It maps each surface to the id of a runnable code object. Use `sky`, `ground`,
+`sides` (the sides and backs of all the objects), or `face:` followed by the exact id of one object. A face
+keeps its pattern at every zoom level. Its text is still in its drawer. Unknown targets and missing sources are ignored.
+
+```json
+{
+  "format": "sagebrush-space",
+  "version": 1,
+  "nodes": [
+    { "id": "clouds", "kind": "code", "title": "Nebula", "pattern": "julia" },
+    { "id": "tiles", "kind": "code", "title": "Resonance", "pattern": "waves" },
+    { "id": "weave", "kind": "code", "title": "Rule 110", "pattern": "cells" }
+  ],
+  "textures": { "sky": "clouds", "ground": "tiles", "sides": "weave", "face:tiles": "weave" }
+}
+```
+
+The optional `pattern` supplies a starting program and language when omitted. The built-ins are `julia`,
+`cells`, `motifs` (Python with NumPy) and `waves` (MATLAB). Only these exact bundled programs can start on open.
+They run after the first frame, first at preview resolution and then at the editor's resolution.
+On an explicit Run of a pattern, the `# preview` or `% preview` marker on its `n` assignment requests both
+passes. Remove the marker before adding code with side effects.
+
+Spaces without `textures` get a Julia sky, a wave floor and a shared NumPy sheet for the sides and posts.
+The sheet has four square tiles in a row. The group selects Rule 30, a sine wave, Truchet tiles or a
+Lissajous curve. These defaults add no objects to the layout. **Save .space.json** in Patterns includes
+the bound default programs as code objects. Use `"textures": {}` for a space with no initial bindings.
+
+Open **Patterns** from the main panel or **Settings**, or use **About this pattern** in Help.
+Low quality keeps flat colours and skips automatic runs. Switch to Auto or High to see the textures.
+Pick a layer to edit its source. **Run** (Shift+Enter) updates every bound surface.
+For an ordinary program, select the destination and choose **Use as texture**. This uses the last image or
+runs the program if necessary. A PNG or SVG works, as does a numeric array as the final expression.
+
+- A scalar field has shape (height, width). Finite values span the colormap, complex values use magnitude,
+  and nonfinite values are transparent. The default is viridis. Set e.g. `cmap = "plasma"` in Python or Sage.
+- RGB and RGBA have three or four channels last. Use floats in [0, 1] or integers in [0, 255].
+  Row zero is the top. In MATLAB leave the final array expression without a semicolon.
+
+**×** removes a binding. **Reset layers** restores the file's bindings. Edits, bindings and cached images
+share the browser keep limits. The cache key includes the build, language and full program with its parameters.
+An explicit Run always recomputes. A cache miss for custom code needs saved output or a Run.
+The usual worker limits apply. Decoded textures together must fit the space byte budget and each image must
+fit the device's texture dimensions. **Save .space.json** downloads the current space, including edits and
+bindings, subject to the usual file limits. It leaves the original file unchanged.
 
 ## Guided tours: `tours`
 
@@ -50,7 +106,7 @@ Give every object a `summary`: one to three sentences on what it is *for* (a fil
   "steps": [ { "node": "picking", "text": "It starts with the mouse: …" }, { "node": "flying", "text": "…" } ] } ]
 ```
 
-A tour is a path through objects in an order that teaches, each stop with a few sentences of narration: what to notice there, and how it leads to the next. The person picks a tour and goes Next / Back. Three or four tours of four to seven stops are a good start for a codebase. Use real function names.
+A tour is a path through objects in an order that teaches, each stop with a few sentences of narration: what to notice there, and how it leads to the next. Picking a tour starts a quest. Walk or fly near each numbered beacon, tap it, or use Next / Back. The browser remembers progress for this space and route. Pick the same tour to resume, or Replay to start over. Three or four tours of four to seven stops are a good start for a codebase. Use real function names.
 
 ## Folders as rooms: `tree`
 

@@ -1,7 +1,8 @@
-// Running code in the space: Sagebrush's own engine (Python, Sage, MATLAB, Magma) in a Web Worker, started at the
-// first Run.  The notebook component and the worker come from the page's own origin (serve.mjs fetches them from
+// Running code in the space: Sagebrush's own engine (Python, Sage, MATLAB, Magma) in a Web Worker, started on
+// demand.  The notebook component and the worker come from the page's own origin (serve.mjs fetches them from
 // Sagebrush's site; deployed under that site, they are simply there).  A 3D plot's scene becomes a real object.
 import * as THREE from "three";
+import { LIMITS } from "./read.ts";
 
 // (one engine per language: a MATLAB object doesn't see the names a Sage or Python one left behind, such as Sage's
 //  `norm`, which MATLAB's norm(...) would otherwise find first)
@@ -9,26 +10,139 @@ const kernels = new Map();
 export function engine(mode = "python") {
   let kernelP = kernels.get(mode);
   if (!kernelP) {
-    // (not bundled: the engine is Sagebrush's, loaded from where the page is)
-    const url = new URL("/sagebrush-notebook.js", location.href).href;
-    kernelP = import(url).then((m) => {
-      const k = new m.WorkerKernel({ createWorker: () => new Worker("/sagebrush-worker.js", { type: "module" }) });
-      k.start();
-      return k;
-    });
+    kernelP = newKernel();
     kernelP.catch(() => kernels.delete(mode));
     kernels.set(mode, kernelP);
   }
   return kernelP;
 }
 
-/** Run code; `on.update(result)` as output arrives; resolves with {out, error, displays, ms, stopped} */
-let running = null; // (the engine running code now: the one Stop interrupts)
-export async function run(code, mode, on: { update?: (r: any) => void; start?: () => void } = {}): Promise<any> {
-  const k = await engine(mode);
-  running = k;
-  return new Promise<any>((done) => {
-    const resolve = (r) => { if (running === k) running = null; done(r); };
+export async function newKernel() {
+  const url = new URL("/sagebrush-notebook.js", location.href).href;
+  const m = await import(url);
+  const k = new m.WorkerKernel({ createWorker: () => new Worker("/sagebrush-worker.js", { type: "module" }) });
+  k.start();
+  return k;
+}
+
+// In this viewer only, the worker's display hook also sends a PNG for a numeric array. Use the same colormap
+// and encoder as imshow. No scraping (possibly truncated) printed rows, or transferring a matrix to the page.
+const arrayDisplay = (matlab, texture) => `def _space_install():
+    import builtins as b
+    def picture(v):
+        if type(v).__name__ != 'ndarray' and not (isinstance(v, (list, tuple)) and v and isinstance(v[0], (list, tuple))):
+            return False
+        import numpy as np
+        from _graphics import image_rgba, png_url
+        try:
+            a = np.asarray(v)
+        except (TypeError, ValueError):
+            return False
+        if a.ndim not in (2, 3) or not a.size or a.dtype.kind not in 'buifc':
+            return False
+        if a.ndim == 3 and a.shape[2] not in (3, 4):
+            return False
+        if a.shape[0] * a.shape[1] * 4 > ${LIMITS.bytes}:
+            raise MemoryError("texture exceeds the space byte budget")
+        if a.ndim == 2:
+            f = np.abs(a) if a.dtype.kind == 'c' else a.astype(float)
+            finite = f[np.isfinite(f)]
+            lo, hi = (finite.min(), finite.max()) if finite.size else (0, 1)
+            px = image_rgba(f, globals().get('cmap', 'viridis'), lo, hi)
+        else:
+            rgb = np.clip(a * 255 if a.dtype.kind == 'f' else a, 0, 255)
+            px = np.full((*a.shape[:2], 4), 255, dtype=np.uint8)
+            px[:, :, :a.shape[2]] = rgb
+        data = png_url(px).split(',', 1)[1]
+        class Picture:
+            def _repr_png_(self):
+                return data
+        b.__pyjs_display__(Picture())
+        return True
+${matlab ? `    import _matlab as m
+    plain = m.display
+    def hook(name, v):
+        # Undo the reversed axes of the MATLAB runtime at its display boundary.
+        shown = picture(v.T if type(v).__name__ == 'ndarray' else v)
+        if not shown or not m._space_texture:
+            plain(name, v)
+    m._space_texture = ${texture ? "True" : "False"}
+    m.display = hook` : `    plain = b.__pyjs_displayhook__
+    def hook(v):
+        plain(v)
+        picture(v)
+    b.__pyjs_displayhook__ = hook`}
+_space_install()
+del _space_install`;
+
+const installed = new WeakMap();
+/** Auto previews and built-ins have their own disposable interpreter. A space never gets to submit its text
+ * to that interpreter or leave names behind for a person's Run. */
+type RunOptions = {
+  update?: (r: any) => void; start?: () => void; signal?: AbortSignal; kernel?: any; texture?: boolean;
+  preview?: { code: string; show: (png: string) => Promise<unknown> };
+};
+
+// One wall clock for startup, setup, preview and execution. A program can catch an
+// interrupt, so at the deadline terminate its worker, even if it hasn't yielded.
+const RUN_MS = 30000;
+export async function run(code, mode, on: RunOptions = {}): Promise<any> {
+  let kernel, timer;
+  const deadline = new AbortController();
+  const signal = on.signal ? AbortSignal.any([on.signal, deadline.signal]) : deadline.signal;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => {
+      const stopped = `Time limit (${RUN_MS / 1000} s) · interpreter restarted`;
+      resolve({ stopped, error: true, displays: [], out: "" });
+      deadline.abort();
+      kernel?.restart(stopped);
+    }, RUN_MS);
+  });
+  try {
+    const work = async () => {
+      kernel = on.kernel ?? await engine(mode);
+      return compute(kernel, code, mode, { ...on, signal }, deadline.signal);
+    };
+    return await Promise.race([work(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function compute(k, code, mode, on: RunOptions, deadline: AbortSignal) {
+  const stop = () => { if (!deadline.aborted) k.interrupt(); };
+  on.signal?.addEventListener("abort", stop);
+  const stopped = { stopped: "stopped", error: true, displays: [], out: "" };
+  try {
+    if (on.signal?.aborted) return stopped;
+    const texture = !!(on.texture || on.kernel);
+    const prev = installed.get(k);
+    if (prev?.generation !== k.generation) {
+      if (mode === "matlab") await k.warm(mode);
+      if (on.signal?.aborted) return stopped;
+      const setup = await execute(k, arrayDisplay(mode === "matlab", texture), "python", {});
+      if (setup.error || setup.stopped) return setup;
+      installed.set(k, { generation: k.generation, texture });
+    } else if (mode === "matlab" && prev.texture !== texture) {
+      const toggle = await execute(k, `import _matlab; _matlab._space_texture = ${texture ? "True" : "False"}`, "python", {});
+      if (toggle.error || toggle.stopped) return toggle;
+      prev.texture = texture;
+    }
+    if (on.preview && !on.signal?.aborted) {
+      const draft = await execute(k, on.preview.code, mode, {});
+      if (draft.error || draft.stopped) return draft;
+      const png = draft.displays.at(-1)?.["image/png"];
+      if (png) await on.preview.show(png);
+    }
+    if (on.signal?.aborted) return stopped;
+    return await execute(k, code, mode, on);
+  } finally {
+    on.signal?.removeEventListener("abort", stop);
+  }
+}
+
+function execute(k, code, mode, on) {
+  return new Promise<any>((resolve) => {
     const r = { out: "", error: false, displays: [], ms: 0, stopped: null };
     const tell = () => on.update?.(r);
     k.execute(code, { mode }, {
@@ -43,7 +157,6 @@ export async function run(code, mode, on: { update?: (r: any) => void; start?: (
     });
   });
 }
-export function interrupt() { running?.interrupt(); }
 
 export const SCENE = "application/vnd.sagebrush.scene3d+json";
 

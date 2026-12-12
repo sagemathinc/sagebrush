@@ -1,0 +1,256 @@
+// ci: web-browser/space order=24 chrome
+// In-place editing against the built site. After bun web/build.ts run node web/space/test-edit.mjs.
+import { spawn } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startChrome } from "../test-port.mjs";
+
+const here = new URL(".", import.meta.url).pathname;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failures = 0;
+const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); if (!c) failures++; };
+const port = 8700 + Math.floor(Math.random() * 90);
+const server = spawn("python3", [join(here, "..", "serve.py"), String(port)], { stdio: "ignore" });
+const profile = mkdtempSync(join(tmpdir(), "space-edit-"));
+let chrome;
+process.on("exit", () => { chrome?.kill("SIGKILL"); server.kill("SIGKILL"); });
+// (Chrome's start, shared: up to 60 s for its DevTools port, one retry, and a failure that says why: web/test-port.mjs)
+const { port: cdpPort } = await startChrome(profile, () => (chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+  "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1400,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] })));
+const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
+const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+let id = 0;
+const pending = new Map(), errors = [];
+ws.addEventListener("message", (e) => {
+  const m = JSON.parse(e.data);
+  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description?.slice(0, 300) ?? m.params.exceptionDetails.text);
+});
+const send = (method, params = {}, ms = 30000) => Promise.race([new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); }), sleep(ms).then(() => ({ timeout: method }))]);
+const ev = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; };
+const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; ) { if (await ev(expr).catch(() => false)) return true; await sleep(150); } return false; };
+const key = async (k, down = true, extra = {}) => send("Input.dispatchKeyEvent", { type: down ? "keyDown" : "keyUp", key: k, ...extra });
+await send("Runtime.enable");
+await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+await send("Page.navigate", { url: `http://127.0.0.1:${port}/space/?space=intro.space.json` });
+setTimeout(() => process.exit(1), 150000).unref();
+const tap = async (k, modifiers = 0) => { await key(k, true, { modifiers }); await key(k, false); };
+const el = (id) => `document.querySelector('[data-c="${id}"]')`;
+const click = (id) => ev(`${el(id)}.click()`);
+const fill = (selector, value) => ev(`(() => { const field = ${selector}; field.value = ${JSON.stringify(value)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+const choose = (value) => ev(`(() => { const s = ${el("pick")}; s.value = "${value}"; s.dispatchEvent(new Event("change")); })()`);
+const nodes = "space3d.space.nodes", edges = "space3d.space.edges", pos = "space3d.objects[0].position";
+ok(await until("space3d.frames > 3 && !!space3d.space", 30000), "intro loads", errors);
+const sample = { format: "sagebrush-space", version: 1, title: "Sketch", extra: { field: true }, nodes: [
+  { id: "a", title: "One", kind: "note", text: "Initial", position2d: [0, 0] },
+  { id: "b", title: "Two", kind: "code", text: "print(1)", lang: "python", position2d: [10, 0] },
+], edges: [], tours: [{ title: "Visit", steps: [{ node: "a" }] }], groundView: { from: [0, 12, 20], to: [0, 7, 0] } };
+await ev(`space3d.load(${JSON.stringify(sample)}, "Sketch")`);
+await until("Math.abs(space3d.camera.position.y - 12) < 0.01");
+await tap("n");
+ok(await ev(`${el("tools")}.hidden && !space3d.unsaved`), "exploring is safe");
+await tap("i");
+await tap("n");
+ok(await ev(`!${el("kinds")}.hidden`), "I then N offers both kinds");
+await click("note");
+ok(await ev(`${nodes}.length === 3 && ${nodes}[2].kind === 'note' && ${nodes}[2].groundPosition[1] !== 0 && space3d.unsaved`), "placing at an occupied sight finds room");
+ok(await ev(`!dispatchEvent(new Event("beforeunload", {cancelable:true}))`), "leaving would warn about the draft");
+await tap("z", 2);
+ok(await ev(`${nodes}.length === 2 && !space3d.unsaved`), "undo to clean");
+await tap("z", 12);
+ok(await ev(`${nodes}.length === 3`), "Shift + Cmd + Z redoes");
+await click("undo");
+
+// Drag the centre of One by one world unit and a tenth, then try to move it onto Two.
+const mouse = (type, x) => send("Input.dispatchMouseEvent", { type, x, y: 450, button: "left", buttons: type === "mouseReleased" ? 0 : 1 });
+const drag = async (a, b) => { await mouse("mousePressed", a); await mouse("mouseMoved", b); await mouse("mouseReleased", b); };
+await sleep(450);
+await drag(700, 746);
+ok(await ev(`${pos}.x === 1 && ${nodes}[0].groundPosition[0] === 1 && space3d.objects[1].position.x === 10`), "drag snaps and leaves its neighbour fixed", await ev(`${pos}.toArray()`));
+await drag(742, 1119);
+ok(await ev(`${pos}.x === 1`), "the occupied drop is blocked");
+await tap("ArrowRight");
+ok(await ev(`${pos}.x === 2`), "keyboard nudge");
+await click("undo");
+await click("undo");
+ok(await ev(`${pos}.x === 0 && !space3d.unsaved`), "a drag is one undo");
+await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+for (const [type, x] of [["touchStart", 700], ["touchMove", 784], ["touchEnd", 0]])
+  await send("Input.dispatchTouchEvent", { type, touchPoints: x ? [{ x, y: 450 }] : [] });
+ok(await until(`${pos}.x === 2`, 3000), "touch drag", await ev(`${pos}.toArray()`));
+await choose("n0");
+await click("text");
+await fill(`${el("draft")}.querySelector("textarea")`, "**Live** <script>bad()</script>");
+ok(await ev(`${el("preview")}.querySelector('strong')?.textContent === 'Live' && !${el("preview")}.querySelector('script')`), "live Markdown, no script");
+await click("apply");
+await click("undo");
+ok(await ev(`${nodes}[0].text === 'Initial'`), "note undo");
+await click("redo");
+await click("link");
+await choose("n1");
+ok(await ev(`${edges}[0]?.from === 'a' && ${edges}[0].to === 'b'`), "link two objects");
+const [mx, my] = await ev(`(() => {
+  const p = space3d.objects[0].position.clone().lerp(space3d.objects[1].position, 0.5).setY(0).project(space3d.camera);
+  return [700 * (1 + p.x), 450 * (1 - p.y)];
+})()`);
+for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: mx, y: my, button: "left" });
+ok(await ev(`${el("pick")}.value === "e0"`), "a click on the floor ribbon selects that link");
+await choose("e0");
+await click("delete");
+ok(await ev(`${edges}.length === 0`), "select a link to unlink");
+await click("undo");
+await choose("n0");
+await tap("Delete");
+ok(await ev(`${nodes}.length === 1 && !${edges}.length && !space3d.space.tours[0].steps.length`), "delete also removes links and stops");
+await click("undo");
+ok(await ev(`${nodes}.length === 2 && ${edges}.length === 1 && space3d.space.tours[0].steps.length === 1`), "undo restores the graph and tour");
+await click("add");
+await click("code");
+await click("text");
+await fill(`${el("draft")}.querySelector("textarea")`, "print(42)");
+await click("apply");
+await tap("z", 2);
+ok(await ev(`${nodes}[2].text === ""`), "undo code");
+await click("redo");
+ok(await ev(`${nodes}[2].text === "print(42)" && ${el("save")}.textContent === "Save a copy"`), "redo code in a read-only space");
+await click("save");
+await fill(el("name"), "Sketch");
+await click("apply");
+ok(await until(`!space3d.unsaved && location.search.includes("file=")`, 8000), "copy in the workspace", await ev(`${el("problem")}.textContent`));
+if (!await ev("space3d.unsaved")) {
+  await ev("window.beforeReload = true");
+  await send("Page.reload");
+  ok(await until(`!window.beforeReload && space3d.frames > 3 && ${nodes}[2]?.text === "print(42)"`, 30000) &&
+    await ev(`${pos}.x === 2 && ${nodes}[0].text.startsWith("**Live") && space3d.space.extra.field && ${edges}.length === 1`), "reopen the copy with all edits and extra fields");
+  await ev("space3d.select('b')");
+  await fill(`${el("overlay")}.querySelector(".editor textarea")`, "print(99)");
+  await ev(`${el("overlay")}.querySelector(".close").click()`);
+  await click("edit");
+  await click("undo");
+  ok(await ev(`${nodes}[1].text === "print(1)" && !space3d.unsaved`), "ordinary Run drawer edits join the same history");
+  await choose("n1");
+  await click("delete");
+  await tap("s", 2);
+  ok(await until(`!space3d.unsaved && ${el("saved")}.textContent.includes("Saved")`), "save to the same file");
+  await ev(`(async () => {
+    const ws = window.testFiles = await (await import("/sagebrush-share-copy.js")).openWorkspace();
+    const r = await ws.readUpTo("/Sketch.space.json", 1 << 20);
+    window.stored = JSON.parse(new TextDecoder().decode(r.content));
+    await ws.write("/Sketch.space.json", JSON.stringify({...stored, title: "External"}), {base: r.entry.rev});
+  })()`);
+  ok(await ev("stored.nodes.length === 2 && !stored.edges.length && stored.nodes.every(n => !('_file' in n || '_in' in n || '_out' in n))"), "valid JSON without viewer fields");
+  await click("undo");
+  await click("save");
+  ok(await until(`space3d.unsaved && !${el("copy")}.hidden`) && await ev(`testFiles.readUpTo("/Sketch.space.json", 1<<20).then(r => JSON.parse(new TextDecoder().decode(r.content)).title === "External")`), "stale save keeps both versions");
+  await click("copy");
+  await fill(el("name"), "Sketch");
+  await click("apply");
+  ok(await until(`!!${el("problem")}.textContent && space3d.unsaved`, 5000), "Save a copy refuses an occupied name");
+  await click("cancel");
+}
+
+// Read back the workspace bytes, independently of the renderer and its browser cache.
+await ev(`window.confirm = () => true;
+  window.readSpace = path => testFiles.readUpTo(path, 1<<20).then(r => JSON.parse(new TextDecoder().decode(r.content)));
+  window.switchTo = path => {
+    const s = ${el("space")};
+    s.value = path;
+    s.dispatchEvent(new Event("change"));
+  }; true`);
+const copy = async (name) => {
+  await click("edit");
+  await click("save");
+  await fill(el("name"), name);
+  await click("apply");
+  ok(await until(`!space3d.unsaved && ${el("compose")}.open === false`), "created " + name);
+  await click("edit");
+};
+const fixture = { format: "sagebrush-space", version: 1, title: "Programs", textures: {}, nodes: [
+  { id: "array", kind: "code", text: "[[1]]" },
+  { id: "plot", kind: "plot3d", text: "sphere()" },
+  { id: "print", kind: "code", text: "print(1)", output: "1", outputError: false, displays: ["1"], scene: { objects: [] }, svg: "<svg/>", png: "AA==" },
+] };
+await ev(`space3d.load(${JSON.stringify(fixture)}, "Programs")`);
+await copy("Programs");
+await ev("space3d.select('array')");
+await fill(`${el("overlay")}.querySelector(".editor textarea")`, "[[99]]");
+await ev(`${el("overlay")}.querySelector(".close").click(); window.confirm = () => false; switchTo("intro.space.json")`);
+ok(await ev(`space3d.unsaved && ${nodes}[0].text === "[[99]]"`), "declining discard keeps the draft");
+await ev('window.confirm = () => true; switchTo("intro.space.json")');
+await until('space3d.space.title !== "Programs"');
+await ev('switchTo("/Programs.space.json")');
+await until('space3d.space.title === "Programs"');
+await ev("space3d.select('array')");
+const shown = await ev(`${el("overlay")}.querySelector(".editor textarea").value`);
+await click("edit");
+await click("add");
+await click("note");
+await click("save");
+await until("!space3d.unsaved");
+const readPrograms = () => ev('readSpace("/Programs.space.json")');
+const back = await readPrograms();
+ok(shown === "[[1]]" && back.nodes[0].text === shown && back.nodes.at(-1).kind === "note", "discard forgets Run code on return and save", [shown, back.nodes[0].text]);
+
+await choose("n1");
+await click("text");
+const language = await ev(`${el("language")}.value`);
+await fill(el("name"), "Globe");
+await click("apply");
+await choose("n2");
+await click("text");
+await fill(`${el("draft")}.querySelector("textarea")`, "print(2)");
+await click("apply");
+await click("save");
+await until("!space3d.unsaved");
+const [, plot, print] = (await readPrograms()).nodes;
+await click("edit");
+await ev('space3d.select("plot")');
+ok(language === "sage" && plot.title === "Globe" && plot.text === "sphere()" && !("lang" in plot) &&
+  await ev('document.querySelector(".mode").value === "sage"'), "renaming preserves implicit Sage mode", plot);
+await ev('space3d.select("print")');
+ok(print.text === "print(2)" && !["output", "outputError", "displays", "png", "svg", "scene"].some(k => k in print)
+  && await ev('document.querySelector(".output").textContent.includes("Not run") && !space3d.objects[2].userData.plot'),
+  "Text clears stale output in the file and drawer", print);
+await ev(`${el("overlay")}.querySelector(".close").click()`);
+
+// Hold the response until after the attempted edit. No timing race with the server.
+await ev(`const fetchNow = window.fetch;
+  window.fetch = (...args) => new Promise(resolve => {
+    window.releaseLoad = () => { window.fetch = fetchNow; resolve(fetchNow(...args)); };
+  });
+  switchTo("intro.space.json")`);
+await until("!!window.releaseLoad");
+const locked = await ev(`[${el("edit")}, ${el("add")}, ${el("apply")}].every(b => b.disabled && b.textContent === "loading…")`);
+await tap("i");
+if (await ev(`!${el("tools")}.hidden`)) {
+  await click("add");
+  await click("note");
+  await click("text");
+  await fill(`${el("draft")}.querySelector("textarea")`, "pending");
+  await click("apply");
+}
+const accepted = await ev("space3d.unsaved");
+await ev("releaseLoad()");
+ok(await until(`space3d.space.title !== "Programs" && !${el("edit")}.disabled`) && locked && !accepted,
+  "pending switch locks editing until the response", { locked, accepted });
+
+const tree = { format: "sagebrush-space", version: 1, title: "Files", tree: { name: "Files", base: "/files/", files: [["a.md", 1]], pyimports: {} },
+  textures: {}, tours: [{ title: "Visit", steps: [{ node: "p:a.md" }] }], foo: 42 };
+await ev(`space3d.load(${JSON.stringify(tree)}, "Files")`);
+await copy("Files");
+await click("edit");
+await click("add");
+await click("note");
+await click("save");
+await until("!space3d.unsaved");
+const savedTree = await ev('readSpace("/Files.space.json")');
+ok(Object.keys(tree).every(k => JSON.stringify(tree[k]) === JSON.stringify(savedTree[k])) &&
+  !savedTree.room && savedTree.nodes.length === 1 && savedTree.nodes[0].kind === "note", "tree save keeps metadata and excludes generated files", savedTree);
+await ev(`space3d.load(${JSON.stringify(savedTree)})`);
+ok(await ev(`${nodes}.length === 2 && ${nodes}.some(n => n.id === "p:a.md") && ${nodes}.some(n => n.kind === "note")`),
+  "reopened tree regenerates the directory alongside the note");
+ok(errors.length === 0, "no page errors", errors.slice(0, 3));
+console.log(failures ? `${failures} FAILED` : "all passed");
+process.exit(failures ? 1 : 0);
