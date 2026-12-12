@@ -882,6 +882,44 @@ function session(opts = {}) {
   ok((await s.readAll(f)) === "theirs" && (await s.req("remove", { path: f, folder: false, recursive: false })) === true, "…a read begun after the failure (theirs): counted, rm goes ahead");
 }
 
+// Codex narrow round at 387517e1: the same order through serve() and the relay's buffer.  The read's answer is
+// published, then the push's CONFLICT lands, then the worker's {fileTaken}: the newer failure survives, rm ECONFLICT
+{
+  const f = "/course/hw1/f.txt";
+  const fs = new FakeFileSync();
+  fs.put(f, "orig");
+  const failed = [];
+  const a = attachProjectFiles({ postMessage: () => {} }, { files: fs, gen: 1, folder: "/course/hw1", failed: (p) => failed.push(p) });
+  let rid = 0;
+  const ask = async (op, args, body = null) => {
+    const buffer = new SharedArrayBuffer(RELAY_HEADER + (4 << 20)), ctl = new Int32Array(buffer, 0, 4), id = ++rid;
+    a.take({ fileReq: { op, args, ...(body ? { length: body.length } : {}) }, body, buffer, rid: id });
+    await Atomics.waitAsync(ctl, 0, 0).value;
+    const b = new Uint8Array(buffer, RELAY_HEADER, Atomics.load(ctl, 2)).slice();
+    return { id, v: Atomics.load(ctl, 1) === RELAY_STATUS.BYTES ? b : JSON.parse(dec(b)) };
+  };
+  const o = (await ask("open", { path: f })).v;
+  const r0 = await ask("read", { path: f, fid: o.fid, pos: 0, max: 64 });
+  a.take({ fileTaken: r0.id });
+  let release, started;
+  const held = new Promise((r) => (release = r)), pushing = new Promise((r) => (started = r));
+  const wiu = fs.writeIfUnchanged.bind(fs);
+  fs.writeIfUnchanged = async (...x) => { started(); await held; return wiu(...x); };
+  const w = (await ask("openw", { path: f, create: false, trunc: false, excl: false })).v;
+  await ask("write", { path: f, fid: w.fid, mode: "at", rev: w.rev, pos: 0 }, enc("mine"));
+  fs.put(f, "theirs");
+  const settled = a.settle();
+  await pushing;
+  const r = await ask("read", { path: f, fid: w.fid, pos: 0, max: 64 });
+  release();
+  await settled;
+  a.take({ fileTaken: r.id });
+  const x = (await ask("remove", { path: f, folder: false, recursive: false })).v;
+  ok(dec(r.v) === "mine" && failed.includes(f) && x.code === "ECONFLICT" && dec(fs.get(f)) === "theirs" && !fs.trashed.includes(f),
+    `the read's answer published, then the conflict, then its {fileTaken}: the newer failure survives, rm ECONFLICT, theirs kept (${JSON.stringify(dec(r.v))}; ${x.code ?? JSON.stringify(x)})`);
+  await a.close();
+}
+
 // The relay's worker side: {fileTaken} posted after a read's bytes are returned, under the request's rid; never for an
 // error (E2BIG included) or a Stop that lands with the answer
 {
