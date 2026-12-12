@@ -9,17 +9,20 @@
 // Occurrences are found in the MATLAB lexer's tokens (src/matlab.ts lex):
 // names, not field names (s.x), strings, comments or command-syntax words.  A
 // function defined in the cell has its own workspace: its names are not the
-// notebook's, and are kept.  Refused (null), so the notebook asks for a rename
-// by hand as before: a name used as a command (`x on`), named by an anonymous
-// function's parameter, or declared global or persistent; and a cell using
-// eval, evalin, evalc, assignin, exist, clear, clearvars, save, load, who,
-// whos, inputname or isvarname where a string or a command's word names it
-// (they reach the workspace by name, which renaming the code does not change).
+// notebook's, and are kept, as are an anonymous function's parameter and its
+// uses in that function's body.  Refused (null), so the notebook asks for a
+// rename by hand as before: a name used as a command (`x on`) or declared global
+// or persistent; a cell listing the workspace with who or whos; and a cell
+// using eval, evalin, evalc, assignin, exist, clear, clearvars, save, load,
+// inputname or isvarname where a string or a command's word names it (they
+// reach the workspace by name, which renaming the code does not change).
 import { lex, matlabToPython } from "./matlab";
 
 type Tok = ReturnType<typeof lex>[number];
 
 const DYNAMIC = new Set(["eval", "evalin", "evalc", "assignin", "exist", "clear", "clearvars", "save", "load", "who", "whos", "inputname", "isvarname"]);
+// (the functions whose arguments may be patterns selecting workspace names: who x*, clear -regexp ^x)
+const SELECTS = new Set(["who", "whos", "clear", "clearvars", "save", "load"]);
 const OPENERS = new Set(["if", "for", "parfor", "while", "switch", "try"]);
 
 interface Occ {
@@ -29,6 +32,154 @@ interface Occ {
   // or may not run (in an if, a loop, a try; a for loop's or a catch's variable)
   partial: boolean;
   stmt: [number, number]; // the token indexes of its statement, first and last
+}
+
+/**
+ * The token ranges, [first, last], of the anonymous functions in `toks` that have a parameter matching `re`: from the
+ * @ to the end of the body (a , or ; or newline outside the body's brackets, or a bracket closing one it is in). The
+ * parameter's occurrences there are the function's own, not the workspace's.
+ */
+function anonScopes(toks: Tok[], re: RegExp): [number, number][] {
+  const out: [number, number][] = [];
+  const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
+  for (let k = 0; k < toks.length; k++) {
+    if (!isOp(toks[k], "@") || !isOp(toks[k + 1], "(")) continue;
+    let c = k + 1, d = 0;
+    for (; c < toks.length; c++) {
+      const t = toks[c];
+      if (t.t !== "op") continue;
+      if ("([{".includes(t.v)) d++;
+      else if (")]}".includes(t.v) && --d === 0) break;
+    }
+    if (!toks.slice(k + 2, c).some((p) => p.t === "id" && re.test(p.v))) continue;
+    let e = c + 1;
+    d = 0;
+    for (; e < toks.length; e++) {
+      const t = toks[e];
+      if (t.t === "eof" || (t.t === "nl" && d <= 0)) break;
+      if (t.t !== "op") continue;
+      if ("([{".includes(t.v)) d++;
+      else if (")]}".includes(t.v)) { if (d === 0) break; d--; }
+      else if (d === 0 && (t.v === "," || t.v === ";")) break;
+    }
+    out.push([k, e - 1]);
+  }
+  return out;
+}
+
+/**
+ * Whether a cell reaches the workspace by names the code does not spell: who or whos listing it (B1343), or eval,
+ * clear, exist, ... called with a computed argument, clear(q) with q = 'x' (B1378). A field, s.who or s.load(x), is
+ * not the function (Codex round 1 on #9253).
+ */
+function reachesWorkspace(toks: Tok[]): boolean {
+  const field = (k: number) => toks[k - 1]?.t === "op" && toks[k - 1].v === ".";
+  // (a name the cell first assigns, `who = 5;` or `load = [10 20]; load(2)`, is its variable there, not the function,
+  // unless that statement's right-hand side names it too: Codex final round on #9253)
+  const vars = new Set<string>();
+  const seen = new Set<string>();
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k];
+    if (t.t !== "id" || field(k) || seen.has(t.v)) continue;
+    seen.add(t.v);
+    const prev = toks[k - 1];
+    const atStmt = !prev || prev.t === "nl" || (prev.t === "op" && (prev.v === ";" || prev.v === ","));
+    if (!atStmt || !(toks[k + 1]?.t === "op" && toks[k + 1].v === "=")) continue;
+    let j = k + 2, rhsNames = false;
+    for (; j < toks.length; j++) {
+      const u = toks[j];
+      if (u.t === "nl" || u.t === "eof" || (u.t === "op" && (u.v === ";" || u.v === ","))) break;
+      if (u.t === "id" && u.v === t.v) rhsNames = true;
+    }
+    if (!rhsNames) vars.add(t.v);
+  }
+  // (an anonymous function's parameter named who, load, ... is its own in its body, @(who) who+1: not the function,
+  // Codex train review on #12160)
+  const anon = new Map<string, [number, number][]>();
+  const anonParam = (k: number) => {
+    const v = toks[k].v;
+    if (!anon.has(v)) anon.set(v, anonScopes(toks, new RegExp(`^${v}$`)));
+    return anon.get(v)!.some(([a, b]) => k >= a && k <= b);
+  };
+  // (a pattern that selects workspace names, who x* or clear('x*') or save f -regexp ^x: it reaches names it does not
+  // spell, a generated xʹ2 among them, Codex train review on #12160)
+  const pattern = (a: string) => a.includes("*") || /^-regexp$/i.test(a);
+  return toks.some((t, k) => {
+    if (field(k) || vars.has(t.v)) return false;
+    if (t.t === "id" && DYNAMIC.has(t.v) && anonParam(k)) return false;
+    if (t.t === "id" && (t.v === "who" || t.v === "whos")) return true;
+    if (t.t === "cmd" && (t.v === "who" || t.v === "whos") && !t.args?.length) return true;
+    if (t.t === "cmd" && SELECTS.has(t.v) && t.args?.some(pattern)) return true;
+    if (t.t === "id" && SELECTS.has(t.v) && toks[k + 1]?.t === "op" && toks[k + 1].v === "(" && literalArgs(toks, k + 1).some(pattern)) return true;
+    return t.t === "id" && DYNAMIC.has(t.v) && toks[k + 1]?.t === "op" && toks[k + 1].v === "(" && !argsLiteral(toks, k + 1);
+  });
+}
+
+/**
+ * Whether a MATLAB cell reaches the workspace by names its code does not spell (reachesWorkspace): a notebook renaming
+ * a name refuses when any cell after its second definition does, even one that never names it (Codex round 1 on
+ * #9253). A cell that does not lex is not this function's to refuse.
+ */
+export function matlabNamesInWorkspace(source: string, name: string): boolean {
+  // (a cell that names the variable to save, load, clear, exist, ... in a string or a command's word reaches it by
+  // that spelling, which a rename does not change: save('out.mat','x') after x's second definition would write the
+  // first one. The notebook's analysis finds no read of x there, so this is checked for every cell after the second
+  // definition, Codex train review on #12855)
+  try {
+    const toks = lex(source);
+    const named = word(name);
+    if (toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return true;
+    const dynamic = toks.some((t) => (t.t === "id" || t.t === "cmd") && DYNAMIC.has(t.v));
+    return dynamic && toks.some((t) => (t.t === "str" || t.t === "dqstr") && named.test(t.v));
+  } catch {
+    return false;
+  }
+}
+
+export function matlabReachesWorkspace(source: string): boolean {
+  try {
+    return reachesWorkspace(lex(source));
+  } catch {
+    return false;
+  }
+}
+
+/** The string literal arguments' texts of the call whose ( is at `open`, to its closing ). */
+function literalArgs(toks: Tok[], open: number): string[] {
+  const out: string[] = [];
+  let d = 0;
+  for (let j = open; j < toks.length; j++) {
+    const t = toks[j];
+    if (t.t === "op" && "([{".includes(t.v)) d++;
+    else if (t.t === "op" && ")]}".includes(t.v)) { if (--d === 0) break; }
+    else if (d === 1 && (t.t === "str" || t.t === "dqstr")) out.push(t.v);
+  }
+  return out;
+}
+
+/** Whether the call whose ( is at `open` has only string literals as arguments (or none). */
+function argsLiteral(toks: Tok[], open: number): boolean {
+  let d = 0;
+  for (let j = open; j < toks.length; j++) {
+    const t = toks[j];
+    if (t.t === "op" && "([{".includes(t.v)) { d++; if (j > open) return false; continue; }
+    if (t.t === "op" && ")]}".includes(t.v)) { if (--d === 0) return true; continue; }
+    if ((t.t === "op" && t.v === ",") || t.t === "nl") continue;
+    if (t.t !== "str" && t.t !== "dqstr") return false;
+  }
+  return false;
+}
+
+/** How many [ or { brackets are open at token k. */
+function bracketDepth(toks: Tok[], k: number): number {
+  const stack: string[] = [];
+  for (let j = 0; j < k; j++) {
+    const t = toks[j];
+    if (t.t !== "op") continue;
+    if ("([{".includes(t.v)) stack.push(t.v);
+    else if (")]}".includes(t.v)) stack.pop();
+  }
+  return stack.filter((b) => b !== "(").length;
 }
 
 const word = (name: string) => new RegExp(`(?<![A-Za-z0-9_\u02b9])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_\u02b9])`);
@@ -41,6 +192,12 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
   const named = word(name);
   if (toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
   const dynamic = toks.some((t) => (t.t === "id" || t.t === "cmd") && DYNAMIC.has(t.v));
+  if (reachesWorkspace(toks)) return null;
+  const own = anonScopes(toks, new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+  // (one inside [ ] or { }, where a space ends an element and so its body ({@(x) (x+1) x}): refused, as before, rather
+  // than guessed (Codex round 1 on #9253))
+  if (own.some(([a]) => bracketDepth(toks, a) > 0)) return null;
+  const inOwn = (k: number) => own.some(([a, b]) => k >= a && k <= b);
   if (dynamic && toks.some((t) => (t.t === "str" || t.t === "dqstr") && named.test(t.v))) return null;
   const out: Occ[] = [];
   const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
@@ -102,11 +259,6 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
         const c = close(k);
         if (isOp(toks[c + 1], "=")) lhsEnd = c;
       }
-      // (an anonymous function's parameters are its own)
-      if (fnBlock < 0 && t.v === "@" && isOp(toks[k + 1], "(")) {
-        const c = close(k + 1);
-        if (toks.slice(k + 2, c).some((p) => p.t === "id" && p.v === name)) return null;
-      }
       if (k === lhsEnd) lhsEnd = -1;
       continue;
     }
@@ -127,6 +279,8 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
       continue;
     }
     if (t.t !== "id" || t.v !== name || fnBlock >= 0) continue;
+    // (an anonymous function's parameter, and its uses in that function's body, are the function's own (audit B1343))
+    if (inOwn(k)) continue;
     // (a field, s.x; a function handle, @x, names a function)
     if (isOp(prev, ".") || isOp(prev, "@")) continue;
     // (a name-value argument's name, f(x=3) or f(a, x=3): a label, not the variable (audit B1303))
@@ -222,12 +376,14 @@ export function matlabSpellings(source: string, name: string): number | null {
   const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
   const re = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\u02b9\\d+)?$`);
   const seen = new Set<string>();
+  const own = anonScopes(toks, re);
   let depth = 0;
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k], prev = toks[k - 1];
     if (t.t === "op" && "([{".includes(t.v)) depth++;
     else if (t.t === "op" && ")]}".includes(t.v)) depth--;
     if (t.t !== "id" || !re.test(t.v)) continue;
+    if (own.some(([a, b]) => k >= a && k <= b)) continue;
     if (isOp(prev, ".") || isOp(prev, "@")) continue;
     const forVar = isOp(prev, "(") && toks[k - 2]?.t === "kw" && (toks[k - 2].v === "for" || toks[k - 2].v === "parfor");
     if (depth > 0 && !forVar && isOp(toks[k + 1], "=") && (isOp(prev, "(") || isOp(prev, ","))) continue;
