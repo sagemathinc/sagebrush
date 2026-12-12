@@ -273,3 +273,27 @@ test("after the sixth review: a float subclass beside RR, and a field below 53 b
     "1.00000 Real Field with 24 bits of precision",
   ]);
 });
+
+test("a range slider's default quartiles in doubles, as ipywidgets' (issue #6168)", () => {
+  // (Sage 10.10's (2^53, 2^53 + 4): past 2^53 the double sums round, then the
+  // default is clamped to the range; integers past the doubles' range exactly)
+  assert.deepEqual(run([
+    "val(lambda: range_slider(2^53, 2^53 + 4)), val(lambda: range_slider(-2^60, 2^60 + 7))",
+    "val(lambda: range_slider(2^53 + 1, 2^53 + 3)), val(lambda: range_slider(-3, 0)), val(lambda: range_slider(-7, -1))",
+    "val(lambda: range_slider(0, 10^400)) and LOG[-1] == (10^400 // 4, 3 * 10^400 // 4)",
+    "val(lambda: range_slider(float(-3.3), float(0.2))), val(lambda: range_slider(float(-1e308), float(1e308)))",
+  ]), [
+    "(9007199254740992, 9007199254740996) (-576460752303423488, 576460752303423488)",
+    "(9007199254740993, 9007199254740995) (-2, 0) (-5, -2)",
+    "True",
+    "(-2.425, -0.6749999999999999) (-5e+307, 5e+307)",
+  ]);
+});
+
+test("a subnormal range slider keeps a default where the doubles' quartiles cross (review of #6168)", () => {
+  // (0.75 a + 0.25 b > 0.25 a + 0.75 b in doubles here, which Sage 10.10
+  // refuses as "setting lower > upper": the exact quartiles instead)
+  assert.deepEqual(run([
+    "val(lambda: range_slider(float(1e-323), float(1.5e-323))), val(lambda: range_slider(float(-1.5e-323), float(-1e-323)))",
+  ]), ["(1e-323, 1.5e-323) (-1.5e-323, -1e-323)"]);
+});
