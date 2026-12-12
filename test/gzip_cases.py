@@ -356,3 +356,53 @@ def round2_zlib():
 
 
 round2_zlib()
+
+
+# ---- #6401: BufferedReader's parameters are positional-only, C's: a keyword is refused before anything else (a
+# subclass's call obj.m(...) names the defining class, as CPython does); truncate's message is C's older parser's;
+# positional calls unchanged
+def round3_keywords():
+    class R(io.BufferedReader): pass
+    def br(): return io.BufferedReader(io.BytesIO(b'abc\ndef'))
+    for name, a, kw in (('read', (), {'size': 2}), ('read', (1,), {'size': 2}), ('read', (), {'n': 2}), ('peek', (), {'size': 1}),
+                        ('read1', (), {'size': 1}), ('readline', (), {'size': 1}), ('seek', (0,), {'whence': 0}),
+                        ('seek', (), {'pos': 0}), ('seek', (), {}), ('truncate', (), {'pos': 0}), ('truncate', (0,), {'pos': 0}),
+                        ('truncate', (), {'x': 1, 'y': 2}), ('read', (2,), {}), ('peek', (1,), {}), ('read1', (1,), {}),
+                        ('readline', (1,), {}), ('seek', (1, 0), {})):
+        show('6401 ' + name + repr((a, kw)), lambda: getattr(br(), name)(*a, **kw))
+    show('6401 subclass', lambda: R(io.BytesIO(b'abc')).read(size=1))
+    show('6401 subclass seek', lambda: R(io.BytesIO(b'abc')).seek(target=0))
+
+
+round3_keywords()
+
+
+# ---- #6401 review: keywords refused before the argument count (a keyword named self too, in truncate); readinto and
+# readinto1 refuse a keyword without reading; inspect's binding refuses what the method refuses; an unbound call
+def round4_keywords():
+    def br(): return io.BufferedReader(io.BytesIO(b'abc'))
+    def ty(f):
+        try: return len(f().arguments)
+        except Exception as e: return type(e).__name__
+    show('6401b read(1, 2, size=3)', lambda: br().read(1, 2, size=3))
+    show('6401b seek(1, 2, 3, whence=0)', lambda: br().seek(1, 2, 3, whence=0))
+    show('6401b read(1, 2)', lambda: br().read(1, 2))
+    show('6401b seek(1, 2, 3)', lambda: br().seek(1, 2, 3))
+    show('6401b truncate(self=0)', lambda: br().truncate(self=0))
+    show('6401b truncate(0, self=0)', lambda: br().truncate(0, self=0))
+    for m in ('readinto', 'readinto1'):
+        r = br(); buf = bytearray(2)
+        show('6401b ' + m + '(b=)', lambda: getattr(r, m)(b=buf))
+        print('6401b', m, buf, r.tell())
+        show('6401b ' + m + '()', lambda: getattr(r, m)())
+        show('6401b ' + m + '(buf, buf)', lambda: getattr(r, m)(buf, buf))
+        show('6401b ' + m + '(buf)', lambda: (getattr(r, m)(buf), bytes(buf)))
+    import inspect
+    r = br()
+    print('6401b bind', ty(lambda: inspect.signature(r.read).bind(size=1)), ty(lambda: inspect.signature(r.read).bind(1, 2)),
+          ty(lambda: inspect.signature(r.read).bind(1)), ty(lambda: inspect.signature(r.readinto).bind(bytearray(1), extra=0)),
+          ty(lambda: inspect.signature(r.seek).bind()), ty(lambda: inspect.signature(r.truncate).bind(1, 2)))
+    show('6401b unbound', lambda: io.BufferedReader.read())
+
+
+round4_keywords()
