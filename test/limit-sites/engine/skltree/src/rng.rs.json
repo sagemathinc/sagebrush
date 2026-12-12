@@ -1,17 +1,17 @@
 {
  "engine/skltree/src/rng.rs ::  :: pub const RAND_R_MAX: u32 = 2_147_483_647; #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/rng.rs :: a_zero_state_is_the_default_seed_and_draws_stay_below_2_31 :: assert!(our_rand_r(&mut s) <= RAND_R_MAX); #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/rng.rs :: a_zero_state_is_the_default_seed_and_draws_stay_below_2_31 :: let mut s = u32::MAX; #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  }
 }

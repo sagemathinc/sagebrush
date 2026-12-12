@@ -1,12 +1,12 @@
 {
  "lib/_pydatetime.py :: date._add_days :: if 0 < ordinal <= _MAXORDINAL: #0": {
   "class": "none",
-  "owner": "sagebrush-python",
+  "owner": "python",
   "reason": "CPython date and datetime representable range"
  },
  "lib/_pydatetime.py :: datetime._add_delta :: if 0 < ordinal <= _MAXORDINAL: #0": {
   "class": "none",
-  "owner": "sagebrush-python",
+  "owner": "python",
   "reason": "CPython date and datetime representable range"
  }
 }

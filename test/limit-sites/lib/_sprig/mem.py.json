@@ -7,7 +7,7 @@
    }
   },
   "explained": true,
-  "owner": "Sprig (@sagebrush-matlab)",
+  "owner": "Sprig",
   "reason": "Sprig's memory ledger (design/sprig-mvp.md §8.4): reserved before allocating; refused with lib/_memguard.py's error, shown as General::memory"
  },
  "lib/_sprig/mem.py :: _refusal :: r = SprigMemoryError(str(e), e.what, e.need_bytes, e.limit_bytes, e.allowance_for, fixed=e.fixed, #0": {
@@ -18,7 +18,7 @@
    }
   },
   "explained": true,
-  "owner": "Sprig (@sagebrush-matlab)",
+  "owner": "Sprig",
   "reason": "Sprig's memory ledger (design/sprig-mvp.md §8.4): reserved before allocating; refused with lib/_memguard.py's error, shown as General::memory"
  }
 }

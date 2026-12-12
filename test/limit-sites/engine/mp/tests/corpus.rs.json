@@ -1,22 +1,22 @@
 {
  "engine/mp/tests/corpus.rs :: corpus :: eprintln!(\"{} cases, {} mismatches ({} refused by the limit where the reference ran out of memory); the kernel took {}, {} mismatches\", n, bad, limited, kn, kbad); #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/tests/corpus.rs :: corpus :: let (mut n, mut bad, mut kn, mut kbad, mut limited) = (0, 0, 0, 0, 0); #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/tests/corpus.rs :: corpus :: let refused = matches!(got, Err(Fail::Limit { .. }) | Err(Fail::Memory { .. })) && (want == \"ERR MemoryError\" || want == \"ERR OverflowError\"); #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/tests/corpus.rs :: corpus :: limited += 1; #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  }
 }

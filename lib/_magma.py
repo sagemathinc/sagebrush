@@ -109,7 +109,7 @@ def _names(names):
     return tuple(out)
 
 
-def _fninfo(f, label, line, names, procedure):
+def _fninfo(f, label, line, names, procedure, opts=None):
     """A user function made (a function or procedure's def, or _func's wrapper of a func< >): what its frame shows
     (its label, the line its definition starts on, the source that line is in, its parameters) and how it prints,
     as Magma's Minimal level does (function(x) ... end function)."""
@@ -117,7 +117,40 @@ def _fninfo(f, label, line, names, procedure):
     f._mframe = (label, line, _src[1], params)
     f._mparams = tuple(("~" if r else "") + m for m, _, r in params)
     f._mproc = procedure
+    if opts is not None:
+        # (the parameters it declares, Python names: a call's others are refused before it starts, _kw_check)
+        f._mopts = frozenset(opts.split(",")) if opts else frozenset()
     return f
+
+
+def _kw_refuse(f, kw):
+    """A user program called with parameters it doesn't declare (its signature gathered them, so none was bound to
+    an argument or a captured name): Magma 2.18-5's refusal before the program runs (#7438)."""
+    opts = getattr(f, "_mopts", None) or frozenset()
+    k = next(iter(kw))
+    if not opts:
+        raise MagmaError("No parameters are possible", "procedure call", False)
+    name = k[:-1] if k.endswith("_") and (k[:-1] in _PYKW or k.startswith("_m") or k.startswith("__")) else k
+    raise MagmaError("Parameter '%s' is not defined for this function" % name, "procedure call", False)
+
+
+def _kw_check(f, nargs, kw, pos=None):
+    """A call of a user program with parameters, checked as Magma 2.18-5 checks it before the program starts: its
+    arguments' count first, then each parameter one it declares ("No parameters are possible" when it declares
+    none).  A parameter it doesn't declare is never bound to an argument or a name it captured (#7438)."""
+    params = getattr(f, "_mparams", None)
+    opts = getattr(f, "_mopts", None)
+    if params is None or opts is None or not kw:
+        return
+    if nargs != len(params):
+        raise MagmaError("Number of arguments (%d) does not equal expected number of arguments (%d)" % (nargs, len(params)),
+                         "procedure call", False, pos)
+    for k in kw:
+        if k not in opts:
+            if not opts:
+                raise MagmaError("No parameters are possible", "procedure call", False, pos)
+            name = k[:-1] if k.endswith("_") and (k[:-1] in _PYKW or k.startswith("_m") or k.startswith("__")) else k
+            raise MagmaError("Parameter '%s' is not defined for this function" % name, "procedure call", False, pos)
 
 
 _UNASSIGNED = object()  # (a parameter deleted in the body: <unassigned>, as Magma's frame shows it)
@@ -155,6 +188,10 @@ def _func(f, label, line, names, body_line, body_col, opts):
     n, keys = len(params), frozenset(opts.split(",")) if opts else frozenset()
 
     def call(*args, **kw):
+        if kw and not keys.issuperset(kw):
+            # (a parameter it doesn't declare: refused before the lambda binds it to an argument or a captured
+            # name, its arguments' count first, as Magma's, #7438)
+            _kw_check(call, len(args), kw)
         if len(args) != n or not keys.issuperset(kw):
             return f(*args, **kw)
         try:
@@ -166,7 +203,7 @@ def _func(f, label, line, names, body_line, body_col, opts):
     # adds no frame of the wrapper's to the stack, so recursion goes as deep as before frames)
     call._mfunc = (f, n, keys, params, (body_line, body_col))
     call._mfunc_raw = f
-    return _fninfo(call, label, line, names, False)
+    return _fninfo(call, label, line, names, False, opts)
 
 
 def _call_frame(f, e, args, kw):
@@ -3097,20 +3134,23 @@ def _short_self(make):
 # a call's parameters evaluated before its arguments (Parser.args): _kwc(f, "P", v, ...)(x, ...) evaluates f, then
 # them, in order, then the arguments; the first of a name given twice is kept.  _call and _refcall see f itself
 class _KwBound:
-    __slots__ = ("f", "kw")
+    __slots__ = ("f", "kw", "pos")
 
-    def __init__(self, f, kw):
-        self.f, self.kw = f, kw
+    def __init__(self, f, kw, pos=None):
+        self.f, self.kw, self.pos = f, kw, pos
 
     def __call__(self, *args):
+        _kw_check(self.f, len(args), self.kw, self.pos)
         return self.f(*args, **self.kw)
 
 
-def _kwc(f, *flat):
+def _kwc(f, line, col, *flat):
+    """f bound to a call's parameters (names and values in turn, the first of a name given twice kept, as Magma's),
+    the call's "(" at (line, col)."""
     d = {}
     for i in range(0, len(flat), 2):
         d.setdefault(flat[i], flat[i + 1])
-    return _KwBound(f, d)
+    return _KwBound(f, d, (line, col))
 
 
 def _not_supported(what, pos=None):
@@ -7739,11 +7779,17 @@ class _MPolyRingZQ(_sp.PolynomialRing_):
 _REFCALL = [None]
 
 
-def _refcall(f, refs, *args, **kw):
+def _refcall(*args, **kw):
     """f(*args) called as a procedure statement, the arguments at refs by
-    reference."""
+    reference: _refcall(f, refs, *args, **kw), f and refs taken from args so
+    that no name of this function's meets a parameter of the call's
+    (P(~y : f := 10), #6793)."""
+    f, refs, args = args[0], args[1], args[2:]
+    at = None
     if isinstance(f, _KwBound):
-        f, kw = f.f, {**f.kw, **kw}
+        f, kw, at = f.f, {**f.kw, **kw}, f.pos
+    if kw:
+        _kw_check(f, len(args), kw, at)
     old = _REFCALL[0]
     _REFCALL[0] = (f, tuple(refs))
     try:
@@ -8362,6 +8408,15 @@ def _ffp_admit(work, R, what, op):
                          % (what, _FFPOLY_WORK), "'%s'" % op, True)
 
 
+def _ffp_engine(f, cap, *lens):
+    """Whether f's ring takes the engine's nmod_poly for polynomials of
+    these lengths (lib/_sage_ff.py's routes: a prime field below 2^63, each
+    length at most cap), so that _FFPOLY_WORK, which bounds the Python
+    loops, does not apply: the engine's own limits and memory ledger do."""
+    B = f._ring._base
+    return isinstance(B, _sff.IntegerModRing_) and bool(_sff._engine_prime(B)) and max(lens) <= cap
+
+
 class _MFFPoly:
     """An element of PolynomialRing(GF(q)): Magma's printing and rules over
     a polynomial of lib/_sage_ff.py (_ffpoly_check decides what meets it)."""
@@ -8520,7 +8575,14 @@ def _ffpoly_op(o, a, b, pos):
             # (a monomial c*x^k: c^e x^(k e), made directly)
             z = R.F.K(0)
             return _MFFPoly(R, R.P([z] * d + [f._c[-1] ** e]))
-        _ffp_admit(d * d // 2, R, "a power", "^")
+        # (by squarings and products, Polynomial_ff.__pow__'s: the longest
+        # operand is the last square, f^(2^k) for 2^k the top bit of e, of
+        # deg f 2^k + 1 coefficients (the partial products are shorter): the
+        # engine's when that is within its length, so f^3 of degree 32769 is
+        # too, its operands f and f^2)
+        top = f.degree() * (1 << max(e.bit_length() - 1, 0)) + 1  # (e = 0: f^0 is 1, no product at all)
+        if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, top):
+            _ffp_admit(d * d // 2, R, "a power", "^")
         return _MFFPoly(R, f ** e)
     f, g = R._lift(a), R._lift(b)
     if o == "+":
@@ -8528,7 +8590,8 @@ def _ffpoly_op(o, a, b, pos):
     if o == "-":
         return _MFFPoly(R, f - g)
     if o == "*":
-        _ffp_admit(max(f.degree(), 0) * max(g.degree(), 0), R, "a product", "*")
+        if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, f.degree() + 1, g.degree() + 1):
+            _ffp_admit(max(f.degree(), 0) * max(g.degree(), 0), R, "a product", "*")
         return _MFFPoly(R, f * g)
     if not g._c:
         if o == "/":
@@ -8537,7 +8600,9 @@ def _ffpoly_op(o, a, b, pos):
     if o == "/":
         # (by a scalar only: _ffpoly_check refuses rational functions)
         return _MFFPoly(R, f * R.P([1 / g._c[0]]))
-    _ffp_admit(max(f.degree() - g.degree() + 1, 0) * max(g.degree(), 1), R, "a division", o)
+    # (a dividend shorter than g: no step, the quotient 0)
+    if not _ffp_engine(f, _sff._ENGINE_POLY_DIV_MAX, f.degree() + 1):
+        _ffp_admit(max(f.degree() - g.degree() + 1, 0) * max(g.degree(), 1), R, "a division", o)
     q, r = f.quo_rem(g)
     return _MFFPoly(R, q if o == "div" else r)
 
@@ -8792,37 +8857,112 @@ def PreviousPrime(n, *, Proof=None):
     return _sa.previous_prime(n, proof=Proof)
 
 
-# Prime enumeration is admitted before any sieve is made, by the heap the
-# shared sieve may take (sage_all.prime_range, segmented: a narrow window
-# near 10^12 is cheap; HARD-3BE-1)
+# Prime enumeration is the engine's sieve (engine/primes sieve.rs, the
+# "primes" op) in windows of _PRIMES_WINDOW integers, with stops below
+# _PRIMES_ENGINE_STOP; NthPrime counts with its prime_pi (prime_pi.rs,
+# up to 10^16; NthPrime stays far below) and sieves one window.  An enumeration is admitted
+# before it starts by its result, at most _PRIME_BYTES bytes a prime (an int
+# and its list slot) for a bound on how many there are, within the heap's
+# share _PRIME_RESULT_SHARE.  Past the engine's stop, sage_all.prime_range
+# and its own admission by the sieve (HARD-3BE-1).
+_PRIMES_WINDOW = 1 << 20
+_PRIMES_ENGINE_STOP = 1 << 53
+_PRIME_BYTES = 48
+_PRIME_RESULT_SHARE = 8
+# Magma 2.18's own limits: NthPrime(n) for n at most pi(10^10), and
+# PrimesInInterval's upper limit below 2^49 ("Integer is too large",
+# "Limits are too large")
+_NTHPRIME_MAX = 455052511
+_PRIMES_INTERVAL_STOP = 1 << 49
+
+
+def _prime_count_bound(start, stop):
+    """At least the number of primes in [start, stop): pi(x) < 1.25506 x /
+    log x for x > 1 (Rosser and Schoenfeld), and at most 2 h / log h primes
+    in any h > 1 consecutive integers (Montgomery and Vaughan); in integers,
+    each logarithm rounded down (a larger bound), so a stop of any size has
+    one (10^400 too)."""
+    import math
+    h = stop - start
+    if h <= 16:
+        return max(h, 0)
+    return min(stop * 125507 // (100000 * int(math.log(stop))), 2 * h // int(math.log(h)))
+
+
 def _admit_primes(name, start, stop, what=None):
-    if not _sa._prime_sieve_admits(start, stop):
+    """An enumeration admitted by its result (at most _PRIME_BYTES a prime, a bound on their number, within the
+    heap's share _PRIME_RESULT_SHARE), or by the shared sieve's own admission (sage_all, HARD-3BE-1), as before
+    the engine's sieve took it: neither refuses what the other admits."""
+    import _capacity
+    if _sa._prime_sieve_admits(start, stop):
+        return
+    need = _PRIME_BYTES * _prime_count_bound(start, stop)
+    if stop > _PRIMES_ENGINE_STOP or need > _capacity.heap_figure() // _PRIME_RESULT_SHARE:
         raise MagmaError("%s needs more memory than Sagebrush has: not supported yet" % (what or "%s up to %d" % (name, stop - 1)), "'%s'" % name)
 
 
+def _primes_in(start, stop):
+    """The primes p with start <= p < stop, in increasing order (admitted)."""
+    start = max(start, 2)
+    if stop > _PRIMES_ENGINE_STOP:
+        return _sa.prime_range(start, stop)
+    from _sagebrush_lib._engine import call
+    out = []
+    while start < stop:
+        end = min(stop, start + _PRIMES_WINDOW)
+        out.extend(call("primes", start=start, stop=end))
+        start = end
+    return out
+
+
 def PrimesUpTo(n):
+    if not isinstance(n, int) or isinstance(n, bool):
+        raise _bad_types("PrimesUpTo", (n,))
     if n < 1:
         raise _arg_error("PrimesUpTo", "Limit must be positive")
     _admit_primes("PrimesUpTo", 2, n + 1)
-    return MSeq(_sa.prime_range(n + 1))
+    return MSeq(_primes_in(2, n + 1))
 
 
 def PrimesInInterval(a, b):
+    if any(not isinstance(v, int) or isinstance(v, bool) for v in (a, b)):
+        raise _bad_types("PrimesInInterval", (a, b))
     if a < 1:
         raise _arg_error("PrimesInInterval", "Lower limit must be positive")
     if b < a:
         raise _arg_error("PrimesInInterval", "Upper limit < Lower Limit !")
+    if b >= _PRIMES_INTERVAL_STOP:
+        raise _arg_error("PrimesInInterval", "Limits are too large")
     _admit_primes("PrimesInInterval", a, b + 1)
-    return MSeq(_sa.prime_range(a, b + 1))
+    return MSeq(_primes_in(a, b + 1))
 
 
 def NthPrime(n):
+    if not isinstance(n, int) or isinstance(n, bool):
+        raise _bad_types("NthPrime", (n,))
     if n < 0:
         raise _arg_error("NthPrime", "Argument 1 (%d) should be >= 0" % n)
     if n == 0:
         return 1  # (Magma's NthPrime(0) is 1)
-    _admit_primes("NthPrime", 2, _sa._nth_prime_bound(n) + 1, "NthPrime(%d)" % n)
-    return _sa.nth_prime(n)
+    if n > _NTHPRIME_MAX:
+        raise _arg_error("NthPrime", "Integer is too large")
+    from _sagebrush_lib._engine import call
+    import math
+    # pi(lo) < n <= pi(hi): lo below n (log n + log log n - 1), hi above
+    # n (log n + log log n) (Rosser; Dusart), narrowed by bisection on the
+    # engine's pi to one window
+    lo, hi = 1, _sa._nth_prime_bound(n)
+    if n >= 6:
+        lo = max(int(n * (math.log(n) + math.log(math.log(n)) - 1)) - 1, 1)
+    c = int(call("prime_pi", x=str(lo))) if lo > 1 else 0
+    while hi - lo > _PRIMES_WINDOW:
+        mid = (lo + hi) // 2
+        m = int(call("prime_pi", x=str(mid)))
+        if m >= n:
+            hi = mid
+        else:
+            lo, c = mid, m
+    return _primes_in(lo + 1, hi + 1)[n - c - 1]
 
 
 def _int_arg(name, n):
@@ -9310,6 +9450,7 @@ def Sqrt(x):
 _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
+    "NthPrime PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
     "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate").split())
@@ -9332,6 +9473,8 @@ def _call(*args, **kw):
     pos, f, args = (args[0], args[1]), args[2], args[3:]
     if isinstance(f, _KwBound):
         f, kw = f.f, {**f.kw, **kw}
+    if kw:
+        _kw_check(f, len(args), kw, pos)
     if isinstance(f, _IsoNotModelled):
         f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):
@@ -13495,7 +13638,11 @@ def _ffmat_op(o, a, b, pos):
         return _MFFMat(F, x.M ** e)
     if isinstance(a, _MFFMat) and isinstance(b, _MFFMat):
         if o == "*":
-            _ffm_admit(a.nrows() * a.ncols() * b.ncols(), F, "a product", "'*'")
+            # (over a prime field the engine's nmod_mat_mul, under the
+            # binary route's memory admission, its refusal the memory
+            # guards' error; the loop's work admitted otherwise)
+            if _sffmat._mul_bin(a.M._base, a.nrows(), a.ncols(), b.ncols()) is None:
+                _ffm_admit(a.nrows() * a.ncols() * b.ncols(), F, "a product", "'*'")
             if a.nrows() == b.ncols() and (a.nrows() != a.ncols() or b.nrows() != b.ncols()):
                 # (Magma's is a square matrix of a KMatrixSpace, ModMatFldElt,
                 # not of the matrix algebra: not modelled over a finite
@@ -13580,7 +13727,18 @@ def _ffm_square(A, name):
 
 
 def _ffm_elim(A, name):
+    """The admission of an elimination of A (name its intrinsic): over a
+    prime field the engine's (lib/_sage_ffmat.py: nmod_charpoly up to its
+    dimension, else the binary nmod_echelon under its memory admission,
+    whose refusal is the memory guards' error), so the Python loops' work
+    bound _FFMAT_WORK applies to the rest."""
     n, m = A.nrows(), A.ncols()
+    base = A.M._base
+    if name == "CharacteristicPolynomial":
+        if _sff._engine_prime(base) and 0 < n <= _sffmat._ENGINE_CHARPOLY_MAX_N:
+            return
+    elif _sffmat._ech_bin(base, n, m) is not None:
+        return
     _ffm_admit(n * m * min(n, m), A.F, name, "'%s'" % name)
 
 

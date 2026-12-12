@@ -1,7 +1,7 @@
 {
  "lib/_matlab_numeric.py ::  :: _CAP_PLANES = {\"xmin\": (1, 0), \"xmax\": (1, 1), \"ymin\": (0, 0), \"ymax\": (0, 1), \"zmin\": (2, 0), \"zmax\": (2, 1)} #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
  },
  "lib/_matlab_numeric.py ::  :: _CUBIC_SETUP_MAX = 1_000_000 #0": {
@@ -21,12 +21,12 @@
  },
  "lib/_matlab_numeric.py :: interp_method :: raise _err(\"%s: the '%s' method is not supported in Sagebrush.\" % (fname, method), \"Sagebrush:%s:unsupportedMethod\" % fname) #0": {
   "class": "coverage",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "interp3 and slice refuse the interpolation methods Sagebrush doesn't implement (makima, and next and previous, which MATLAB's interp3 page doesn't list): an unsupported option, not a cap"
  },
  "lib/_matlab_numeric.py :: isocaps_mesh :: def isocaps_mesh(x, y, z, V, iso, below=False, planes=(\"xmin\", \"xmax\", \"ymin\", \"ymax\", \"zmin\", \"zmax\"), held=0): #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
  }
 }
