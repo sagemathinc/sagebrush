@@ -784,17 +784,32 @@ export class Emitter {
         // (the names every inlined comprehension of the outermost one binds, the nested ones' too: CPython isolates
         // them for the whole comprehension, so one not bound where locals() is called is absent, the function's own
         // value of that name hidden)
+        // (each such name is isolated where CPython's inlining isolates it: a nested comprehension's names merge into
+        // its parent's, unless the parent reads the name, which keeps the reader's value and isolates the name at the
+        // nested comprehension alone; the outermost one isolates what reaches it. A name is hidden here when its point
+        // of isolation is a comprehension of this chain, the one locals() is called in or one enclosing it)
+        const onChain = new Set<Scope>(chain);
         const hidden = new Set<string>();
-        const collect = (c: Scope) => {
-          for (const x of c.bound) if (!c.globals.has(x)) hidden.add(x);
-          for (const k of c.children.values()) if (k.kind === "comp" && k.inlined) collect(k);
+        const reads = (c: Scope, x: string) => {
+          const f = c.before.get(x);
+          return f !== undefined && (f & 1) !== 0 && !c.bound.has(x);
         };
-        collect(chain[0]);
+        const merged = (c: Scope): Set<string> => {
+          const m = new Set<string>();
+          for (const x of c.bound) if (!c.globals.has(x)) m.add(x);
+          for (const k of c.children.values()) {
+            if (k.kind !== "comp" || !k.inlined) continue;
+            for (const x of merged(k)) {
+              if (reads(c, x)) {
+                if (onChain.has(k)) hidden.add(x);
+              } else m.add(x);
+            }
+          }
+          return m;
+        };
+        for (const x of merged(chain[0])) hidden.add(x);
         const own = new Set<string>();
         for (const c of chain) for (const x of c.bound) if (!c.globals.has(x)) own.add(x);
-        // (a name a comprehension of the chain itself reads is no isolated one: the nested comprehension binding it
-        // isolates it only for itself, as CPython's inlining keeps the reader's)
-        for (const c of chain) for (const [x, f] of c.before) if ((f & 1) !== 0 && !c.bound.has(x)) hidden.delete(x);
         // (in the frame's order, as CPython's locals(): the function's own variables, the comprehensions' variables,
         // then the free variables read, the function's and the comprehensions')
         if (b.kind === "function") for (const x of b.bound) if (!b.globals.has(x)) add(x);

@@ -172,6 +172,15 @@ def f():
     x = 42
     return [(x, locals().get('x'), [x for x in (0,)]) for i in (0,)]
 print("nested reader", f())
+# (final check: the isolation point is the comprehension the reader's child is, so a middle comprehension that doesn't
+# read the name hides it from its own locals() while the outer reader keeps its value; and the mirror case)
+def f_middle():
+    x = 42
+    return [(x, [(locals().get('x'), [x for x in (0,)]) for j in (1,)]) for i in (0,)]
+def f_mirror():
+    x = 42
+    return [(locals().get('x'), [(x, [x for x in (0,)]) for j in (1,)]) for i in (0,)]
+print("middle comprehension", f_middle(), f_mirror())
 def outer():
     x = 2
     def f():
