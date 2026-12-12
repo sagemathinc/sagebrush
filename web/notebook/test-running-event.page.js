@@ -81,6 +81,18 @@ window.run = async () => {
   await Promise.all([slow, rerun]);
   await sleep(450);
   out.settleOther.end = count;
+  // (a run started while notebook A is shown, which ends after notebook B is attached: its "running" false names A's
+  //  store, the one it began in, never B's, #12690)
+  const ownerEvents = [];
+  const offOwner = nb.on("running", (on, owner) => ownerEvents.push({ on, a: owner === st, b: owner === stB }));
+  const stB = { load: async () => ({ name: "b", mode: "python", cells: [{ id: "b1", type: "code", code: "b = 1" }] }), save: async () => "saved", subscribe: () => () => {} };
+  const slowA = nb.run(nb.cells()[4]);
+  await sleep(20);
+  await nb.attach(stB);
+  await slowA.catch(() => {});
+  await sleep(450);
+  offOwner?.();
+  out.switchOwner = { events: ownerEvents, end: count, shownB: nb.store === stB };
   nb.destroy();
   await st.release();
   root.remove();
