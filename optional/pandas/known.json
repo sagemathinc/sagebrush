@@ -299,7 +299,37 @@
     {
       "case": "arith.empty-repeated-unsorted",
       "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
-      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order; for numbers that is numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine (str labels and up to 16 object labels sort stably and work); it raises before any work"
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here int labels; it raises before any work"
+    },
+    {
+      "case": "arith.empty-repeated-str",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here 18 str labels, the empty Series on the left; it raises before any work"
+    },
+    {
+      "case": "arith.repeated-str-empty",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here 18 str labels, the empty Series on the right; it raises before any work"
+    },
+    {
+      "case": "arith.empty-repeated-str-frames",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here two frames' rows (18 str labels); it raises before any work"
+    },
+    {
+      "case": "arith.empty-repeated-str-frame-series",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here an empty frame's rows against a Series with axis='index' (18 str labels); it raises before any work"
+    },
+    {
+      "case": "arith.repeated-str-frame-empty-series",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here a frame's 18 str rows against an empty Series with axis='index'; it raises before any work"
+    },
+    {
+      "case": "arith.empty-repeated-str-zero-columns",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here frames with no columns (18 str labels); it raises before any work"
     },
     {
       "case": "frame-arith.other-columns",

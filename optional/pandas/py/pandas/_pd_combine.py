@@ -379,7 +379,7 @@ def join_outer(a, b):
 
     - an empty side: the other's labels, sorted (with their name) unless
       they don't compare; refused where repeated labels would come in
-      numpy's unstable argsort order;
+      numpy's argsort order (numbers, more than 16 object or str labels);
     - labels of different dtypes are joined as their common dtype (object
       for bools with numbers, strings with others);
     - both increasing and one side unique: libjoin's merge, a matched label
@@ -402,9 +402,9 @@ def join_outer(a, b):
             pass
         else:
             sd = db if lb else da
-            if order is not None and not _unique(src) and not (sd is STR or (sd == "object" and len(src) <= 16)):
-                # (their rows come in argsort's order: numpy's SIMD sort for numbers, not stable; str's is stable,
-                # and numpy's insertion sort of up to 16 objects)
+            if order is not None and not _unique(src) and not ((sd is STR or sd == "object") and len(src) <= 16):
+                # (their rows come in argsort's order: numpy's SIMD sort for numbers, not stable and machine-dependent;
+                # for object and str labels numpy's introsort, whose insertion sort of up to 16 labels is stable)
                 raise NotImplementedError("pandas: aligning with an empty index labels that repeat out of order "
                                           "(numpy's unstable argsort orders their rows) is not in Sagebrush's pandas "
                                           "0.x subset")
