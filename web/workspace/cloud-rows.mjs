@@ -191,9 +191,17 @@ export async function runRows({ h, cookies, serve, ok }) {
       const r = await b.ev(`push()`);
       const objectsAfter = await keys();
       const lost = objectsBefore.filter((k) => !k.endsWith("/HEAD") && !k.endsWith("/config") && !objectsAfter.includes(k));
-      ok(!r.ok && (await bucket.get(`v/${vid}/HEAD`)) === null && lost.length === 0,
-        "row 7: …a push fails too: no HEAD made (never an empty tree), nothing of the volume deleted", { r, lost });
-      ok(J(await b.ev(`files()`)) === J([...before, "/after-gone.txt"].sort()), "row 7: …and the device still has every file, the new edit included");
+      const all = J([...before, "/after-gone.txt"].sort());
+      ok(lost.length === 0, "row 7: …nothing of the volume deleted by the device", { lost });
+      // Either outcome is safe (gpu3 to pin one): the push fails and no HEAD appears; or the adapter recreates the
+      // volume and the new HEAD's tree holds EVERY local file (read back by device a, which kept its own copies).
+      // Never a HEAD with an empty or partial tree.
+      if (!r.ok) ok((await bucket.get(`v/${vid}/HEAD`)) === null, "row 7: …the push fails, and no HEAD is made (never an empty tree)", r);
+      else {
+        const pa = await a.ev(`pull()`);
+        ok(pa.ok && J(await a.ev(`files()`)) === all, "row 7: …or the volume is recreated: the new HEAD holds every local file, none lost (another device reads it whole)", { r, pa });
+      }
+      ok(J(await b.ev(`files()`)) === all, "row 7: …and the device still has every file, the new edit included");
     }
   } finally {
     for (const d of devices) await d.close().catch(() => {});
