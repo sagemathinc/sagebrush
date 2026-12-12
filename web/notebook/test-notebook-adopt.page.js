@@ -68,7 +68,8 @@ window.run = async () => {
     const t = await make("attached-a", "x = 1");
     const st2 = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), { name: "attached-b", mode: "python", cells: [{ id: "c1", code: "y = 2" }] }, H);
     const seen = [], actives = [];
-    t.nb.on("attached", (s) => seen.push(s === st2));
+    // (the notebook already shows the new store when "attached" fires: what reads nb.store then (the entry's shown()) sees it)
+    t.nb.on("attached", (s) => seen.push(s === st2 && t.nb.store === st2));
     t.nb.on("active", (id) => actives.push(id));
     await t.nb.attach(st2);
     out.attached = { seen, actives: actives.length, text: t.nb.cells()[0]?.ta?.value };
