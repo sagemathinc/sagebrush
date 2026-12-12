@@ -31,7 +31,7 @@ class _Mixin:
         if self._dirty:
             data = self.getvalue()
             if isinstance(data, str):
-                data = data.encode(self.encoding, self.errors)
+                data = str.encode(data, self.encoding, self.errors)
             _fs.write(self.name, data, self._append)
             if self._append:
                 self._reset()
@@ -146,6 +146,11 @@ class TextFile(_Mixin, io.StringIO):
         self._closed_check()
         if not self._w():
             raise io.UnsupportedOperation("not writable")
+        # A strict encoding failure belongs to this write, before StringIO's data or position changes. Otherwise
+        # one invalid record stays buffered and makes every later logging flush fail too. Other error handlers
+        # still run once, when flush encodes the buffer; use str's encoder, not a subclass's overridden method.
+        if self.errors == "strict":
+            str.encode(s, self.encoding, self.errors)
         return self._write(s)
 
     def seek(self, pos, whence=0):
