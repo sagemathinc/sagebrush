@@ -666,7 +666,9 @@ class SelectionRangeSlider(Dropdown):
     _nonempty = True
 
     def __init__(self, options=(), value=None, description="", **kw):
-        kw.setdefault("index", (0, 0))
+        # (index (0, 0) unless a value, an index or a label is given)
+        if value is None and "label" not in kw:
+            kw.setdefault("index", (0, 0))
         super().__init__(options, value, description, **kw)
 
     def _first(self):

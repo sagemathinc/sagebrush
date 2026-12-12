@@ -103,7 +103,8 @@ R["reference"] = [ref(lambda: w.FloatLogSlider().value), ref(lambda: w.FloatLogS
     ref(lambda: w.Combobox(options=["red"], ensure_option=True, value="blue").value), ref(lambda: w.Image(value=b"ab").value.tobytes()),
     ref(lambda: w.Image.from_file(io.BytesIO(b"ab"), format="png").value.tobytes()), ref(lambda: w.FileUpload(value=()).value),
     ref(lambda: w.BoundedIntText(min=5, max=3)), ref(lambda: w.Valid(value="False")), ref(lambda: w.ColorsInput(value=["not-a-color"])),
-    ref(lambda: w.IntText().step), ref(lambda: w.FloatRangeSlider(value=(1, 3)).lower), ref(lambda: w.TimePicker().step)]
+    ref(lambda: w.IntText().step), ref(lambda: w.FloatRangeSlider(value=(1, 3)).lower), ref(lambda: w.TimePicker().step),
+    ref(lambda: (lambda x: (x.value, x.index))(w.SelectionRangeSlider(options=["a", "b", "c"], label=("b", "c"))))]
 print(json.dumps(R))
 `;
 let r;
@@ -144,6 +145,6 @@ check(r.log_base === 1000.0, "a FloatLogSlider's base set from Python is the one
 check(J(r.nan_tags) === J(["nan", 1.5]), "a FloatsInput holding nan is drawn (nan as text, never invalid JSON)", r.nan_tags);
 check(J(r.password) === J(["Password()", false]), "a Password's value is never in its repr", r.password);
 check(J(r.reference) === J(["1.0", "0.0625", "(12.5, 17.5)", "(12, 17)", "('b', 'c')", "TraitError", "TraitError", "'b'", "TraitError", "TraitError",
-  "'blue'", "b'ab'", "b'ab'", "()", "TraitError", "TraitError", "TraitError", "1", "1.0", "60.0"]), "values and errors as ipywidgets 8.1.8's, case by case", r.reference);
+  "'blue'", "b'ab'", "b'ab'", "()", "TraitError", "TraitError", "TraitError", "1", "1.0", "60.0", "(('b', 'c'), (1, 2))"]), "values and errors as ipywidgets 8.1.8's, case by case", r.reference);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);
