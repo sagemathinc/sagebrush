@@ -507,3 +507,73 @@ def scope5():
     T = int
     return (r == s, len({r, s}), r.evaluate()), (u == v, len({u, v}), u.evaluate())
 print("r5", scope5())
+# ---- a hand-written __annotate__'s fake-globals run reaches only its own code (and code it makes): a function it calls
+# that shares its globals, from another exec, a sibling lambda on its line, or itself called again, misses with its
+# own NameError (#6291)
+FW = "def helper():\n    try:\n        return undefined_name\n    except NameError:\n        return 42\n"
+HK = "def hook(format):\n    if format > 2: raise NotImplementedError\n    return {'x': helper()}\n"
+ns = {}
+exec(FW, ns)
+exec(HK, ns)
+print("h1", call_annotate_function(ns["hook"], Format.FORWARDREF))
+ns = {}
+exec(FW + HK, ns)
+print("h2", call_annotate_function(ns["hook"], Format.FORWARDREF))
+ns = {}
+exec(FW, ns)
+exec("hook, sib = (lambda format: {'x': sib()} if format <= 2 else (_ for _ in ()).throw(NotImplementedError)), (lambda: helper())\n", ns)
+print("h3", call_annotate_function(ns["hook"], Format.FORWARDREF))
+ns = {}
+exec(FW, ns)
+exec("def hook(format, *rest):\n    if format > 2: raise NotImplementedError\n    return {'x': helper()}\n", ns)
+print("h4", call_annotate_function(ns["hook"], Format.FORWARDREF))
+def h_apply(g): return g()
+def h_helper():
+    try:
+        return undefined_name
+    except NameError:
+        return 42
+def h_hook(format):
+    if format > 2: raise NotImplementedError
+    def inner(): return u2
+    def calls(): return h_helper()
+    return {'b': inner(), 'c': calls(), 'd': eval("u4"), 'e': eval("h_helper()"), 'f': [u5 for _ in (1,)], 'h': h_apply(h_helper)}
+print("h5", call_annotate_function(h_hook, Format.FORWARDREF))
+def h_rec(format):
+    if format > 2: raise NotImplementedError
+    if format == 1:
+        try:
+            return {'r': u7}
+        except NameError:
+            return {'r': 42}
+    return {'x': h_rec(1)['r'], 'y': u8}
+print("h6", call_annotate_function(h_rec, Format.FORWARDREF))
+# ---- code the fake globals reach beyond the hook's own text (#6291 review): exec/eval code run with them (here
+# through a helper given the hook's globals()), functions that code makes, and a nested hook's call of a function an
+# outer hook's run made
+def h_eval_in(ns):
+    try:
+        return eval('M_eval_ns', ns)
+    except NameError:
+        return 42
+def h_try(f):
+    try:
+        return f()
+    except NameError:
+        return 42
+def h_hook7(format):
+    if format > 2: raise NotImplementedError
+    loc = {}
+    exec('def f(): return M_exec_def', globals(), loc)
+    return {'a': h_eval_in(globals()), 'b': h_try(lambda: eval('(lambda: M_inline)()')), 'c': h_try(eval('lambda: M_returned')), 'd': h_try(loc['f'])}
+print("h7", call_annotate_function(h_hook7, Format.FORWARDREF))
+def h_make_inner(cb):
+    def inner(format):
+        if format > 2: raise NotImplementedError
+        return {'x': h_try(cb)}
+    return inner
+def h_outer(format):
+    if format > 2: raise NotImplementedError
+    def cb(): return M_outer_callback
+    return {'r': call_annotate_function(h_make_inner(cb), Format.FORWARDREF)}
+print("h8", call_annotate_function(h_outer, Format.FORWARDREF))

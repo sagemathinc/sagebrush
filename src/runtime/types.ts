@@ -760,9 +760,21 @@ getset(cellType, "cell_contents", (c: PyCell) => (c.v === undefined ? raise(T.Va
 export const newCell = (v?: any) => new PyCell(v);
 // (annotationlib's fake-globals run of an __annotate__, sys._sagebrush_fake_annotate: the function, its globals, the
 // _StringifierDict whose __missing__ makes a stringifier of a name not found, whether names found are evaluated, and,
-// a compiled one's (src/emit.ts annotateFn), the dict of its closure cells)
-export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any };
-export const annotateState: { fake: FakeRun | null } = { fake: null };
+// a compiled one's (src/emit.ts annotateFn), the dict of its closure cells; the run this one is nested in, and the
+// scripts of exec/eval code run with its globals during it, src/runtime/index.ts scripts)
+export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any; outer: FakeRun | null; scripts: Set<string> | null };
+// (own: whether a global name's miss here is in the run's function's own code, as against a function it calls that
+// shares its globals; null where the stack can't tell: src/runtime/index.ts fakeOwnMiss)
+export const annotateState: { fake: FakeRun | null; own: (fake: FakeRun) => boolean | null } = { fake: null, own: () => null };
+// (the run calls its function inside this marker, a method, whose name is its key and so survives bundling and
+// minification: the frames between a miss and it are the run's)
+export const FAKE_RUN_NAME = "$fakeAnnotate$$";
+const fakeRunMarker = {
+  $fakeAnnotate$$(f: any, a: any[]): any {
+    return callObj(f, a);
+  },
+};
+export const fakeRunCall = (f: any, a: any[]): any => fakeRunMarker[FAKE_RUN_NAME](f, a);
 // (a cell over a compiled function's variable, a __class__ an enclosing function binds: its contents that variable,
 // read and written through the cell; what sys._sagebrush_class_cell gives a function closing over it)
 export function varCell(get: () => any, set: (v: any) => void): PyCell {
