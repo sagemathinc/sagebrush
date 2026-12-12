@@ -545,8 +545,8 @@ class Line2D:
             p = self._prim
             if hasattr(p, "_xgiven"):
                 # (set_xdata's values as given: Decimals, Fractions, integers and booleans too; a step line's
-                # data as given, its vertices drawn as steps)
-                return list(p._xgiven)
+                # data as given, its vertices drawn as steps; an array as an array)
+                return p._xgiven if hasattr(p._xgiven, "dtype") else list(p._xgiven)
             return _given_data(getattr(p, "_xdata", p.xs), p.xs)
         return self._cached("x")[0]
 
@@ -554,7 +554,7 @@ class Line2D:
         if orig:
             p = self._prim
             if hasattr(p, "_ygiven"):
-                return list(p._ygiven)
+                return p._ygiven if hasattr(p._ygiven, "dtype") else list(p._ygiven)
             return _given_data(getattr(p, "_ydata", p.ys), p.ys)
         return self._cached("y")[1]
 
@@ -917,11 +917,13 @@ def _proxy_line(xdata, ydata, kw):
     mec = rcParams["lines.markeredgecolor"] if mec is None else mec
     auto = lambda c: isinstance(c, str) and c == "auto"
     label = o.get("label")
+    # (an 'auto' face or edge is the line's color as it is when drawn (set_color later too): None here, the edge
+    # flagged to be drawn, _graphics._marker_colors)
     opts = {"color": color, "color_given": given, "alpha": alpha, "label_given": "" if label is None else str(label),
             "label": None if label is None or str(label).startswith("_") else str(label),
-            "marker_face": given if auto(mfc) else _resolved_color(mfc),
-            "marker_edge": given if auto(mec) else _resolved_color(mec), "marker_edge_width": mew,
-            "swatch_size": ms * PT / 2}
+            "marker_face": None if auto(mfc) else _resolved_color(mfc),
+            "marker_edge": None if auto(mec) else _resolved_color(mec), "marker_edge_auto": True,
+            "marker_edge_width": mew, "swatch_size": ms * PT / 2}
     has_marker = marker not in _NO_MARKER
     if ls in ("None", "none", " ", ""):
         p = Points(xs, ys, marker=marker if has_marker else "o", size=ms * PT / 2, hidden=not has_marker, **opts)
@@ -929,11 +931,15 @@ def _proxy_line(xdata, ydata, kw):
         if has_marker:
             opts["marker"], opts["markersize"] = marker, ms * PT / 2
         p = Line(xs, ys, thickness=lw * PT, linestyle=ls, **opts)
-    p._xgiven, p._ygiven = xg, yg
+    # (the coordinates as given, an array kept an array, as matplotlib's get_xdata)
+    p._xgiven, p._ygiven = xdata, ydata
+    # (the colors as given, read again when a legend takes the line: 'C<n>' from the color cycle then, as
+    # matplotlib resolves them when drawn)
+    p._proxy_colors = (cspec, None if auto(mfc) else mfc, None if auto(mec) else mec)
     p._style_spec = {"color": cspec, "linestyle": "None" if ls in ("None", "none", " ", "") else lname.get(ls, ls),
                      "marker": marker if has_marker else "None", "linewidth": lw, "markersize": ms,
-                     "markerfacecolor": cspec if auto(mfc) else mfc, "markeredgecolor": cspec if auto(mec) else mec,
-                     "markeredgewidth": o.get("markeredgewidth")}
+                     "markerfacecolor": None if auto(mfc) else mfc, "markeredgecolor": None if auto(mec) else mec,
+                     "markeredgewidth": o["markeredgewidth"] if o.get("markeredgewidth") is not None else mew}
     return p
 
 
@@ -1387,14 +1393,29 @@ def _handle_prim(h):
     if isinstance(h, ErrorbarContainer):
         h = h[0] if h[0] is not None else (h[2][0] if h[2] else None)
     p = getattr(h, "_prim", None)
+    if p is not None and getattr(p, "_proxy_colors", None) is not None:
+        # (a Line2D made directly: its colors as given read now, 'C<n>' from the color cycle as the legend is made)
+        c, mfc, mec = p._proxy_colors
+        c = p._style_spec.get("color", c)
+        o = p.options
+        o["color_given"] = _resolved_color(c)
+        o["color"] = _opaque(o["color_given"]) if o.get("alpha") is not None else o["color_given"]
+        o["marker_face"] = None if mfc is None else _resolved_color(mfc)
+        o["marker_edge"] = None if mec is None else _resolved_color(mec)
     if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
         # (a plain Patch, a legend proxy with no shape of its own: its swatch alone, as matplotlib's legend draws it)
         proxy = type(h).get_verts is _patches_mod().Patch.get_verts
-        # (a plain Patch's defaults rcParams' patch.facecolor, and patch.edgecolor when patch.force_edgecolor)
-        p = _patch_prim(h, _resolved_color(rcParams["patch.facecolor"]) if proxy else "#1f77b4", proxy=proxy)
-        if proxy and h._edge is None and rcParams["patch.force_edgecolor"]:
-            p.options["edgecolor"] = _resolved_color(rcParams["patch.edgecolor"])
-            p.options["thickness"] = float(h._lw) if h._lw is not None else float(rcParams["patch.linewidth"])
+        # (a plain Patch's defaults rcParams' patch.facecolor, and patch.edgecolor when patch.force_edgecolor, and
+        # patch.linewidth, as they were when it was made)
+        rc = getattr(h, "_rc_made", None) or (rcParams["patch.facecolor"], rcParams["patch.edgecolor"],
+                                              rcParams["patch.force_edgecolor"], rcParams["patch.linewidth"])
+        p = _patch_prim(h, _resolved_color(rc[0]) if proxy else "#1f77b4", proxy=proxy)
+        if proxy:
+            lw = float(h._lw) if h._lw is not None else float(rc[3])
+            p.options["linewidth"] = lw
+            if h._edge is None and rc[2]:
+                p.options["edgecolor"] = _resolved_color(rc[1])
+                p.options["thickness"] = lw
     if p is None:
         raise NotImplementedError("legend handles of type %s are not supported by sagebrush's matplotlib" % type(h).__name__)
     return p
@@ -2095,14 +2116,18 @@ class Axes:
                 o["markersize"] = ms * PT / 2
             # (the markers' face and edge colors and edge width as given, as matplotlib's: a face given draws its
             # edge too, the line's color unless one is given; 'auto' the line's color)
+            # (unless given, rcParams' lines.markerfacecolor and markeredgecolor as the line is made, 'auto' the
+            # line's color)
+            auto = lambda c: c is None or (isinstance(c, str) and c == "auto")
             mfc = kw.get("markerfacecolor", kw.get("mfc"))
+            mfc = rcParams["lines.markerfacecolor"] if mfc is None else mfc
             mec = kw.get("markeredgecolor", kw.get("mec"))
+            mec = rcParams["lines.markeredgecolor"] if mec is None else mec
             mew = kw.get("markeredgewidth", kw.get("mew"))
             mk = {}
-            if mfc is not None or mec is not None or mew is not None:
-                auto = lambda c: c is None or (isinstance(c, str) and c == "auto")
-                mk = {"marker_face": given if auto(mfc) else _resolved_color(mfc),
-                      "marker_edge": given if auto(mec) else _resolved_color(mec),
+            if not auto(mfc) or not auto(mec) or mew is not None:
+                mk = {"marker_face": None if auto(mfc) else _resolved_color(mfc),
+                      "marker_edge": None if auto(mec) else _resolved_color(mec), "marker_edge_auto": True,
                       "marker_edge_width": float(mew) if mew is not None else float(rcParams["lines.markeredgewidth"])}
                 o.update(mk)
             if ls in ("None", "none", " ", ""):
@@ -2121,8 +2146,8 @@ class Axes:
             p._style_spec = {"color": cspec, "linestyle": "None" if ls in ("None", "none", " ", "") else lname.get(ls, ls),
                              "marker": "None" if marker in (None, "", " ", "none") else marker,
                              "linewidth": lw, "markersize": ms, "child_label": self._child(),
-                             "markerfacecolor": None if mfc is None or mfc == "auto" else mfc,
-                             "markeredgecolor": None if mec is None or mec == "auto" else mec,
+                             "markerfacecolor": None if auto(mfc) else mfc,
+                             "markeredgecolor": None if auto(mec) else mec,
                              "markeredgewidth": mew}
             out.append(Line2D(self._add(p, scalex, scaley)))
         if not out:
