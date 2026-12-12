@@ -791,6 +791,8 @@ class Convert {
           if (v.t === "int") return { k: "Const", line, value: { t: "int", v: -v.v } };
           if (v.t === "float") return { k: "Const", line, value: { t: "float", v: -v.v } };
         }
+        // (Sage mode: ~ of an Integer is its inverse, 1/n, as Sage's)
+        if (this.sage && e.op._type === "Invert") return { k: "UnaryOp", line, op: "sage~", operand };
         return { k: "UnaryOp", line, op: UNARY[e.op._type], operand };
       }
       case "BoolOp":
