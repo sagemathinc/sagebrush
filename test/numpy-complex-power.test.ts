@@ -56,17 +56,29 @@ test("complex128 powers of a base near the largest double: finite and subnormal 
 // The final review round's witnesses, each NumPy 2.5.1's exact output (also compared live in the oracle test above):
 // a complex64 product with a reversed operand is each operation rounded to float, not fused (no real part 2.8e30,
 // and nan+inf j for 1e20+1e20j); np.complex64(x, 2) keeps x's __complex__ value; a 0-d real array as the real part
-// gives the imaginary part +0 whatever imag's zero sign, so the phase of np.complex64(np.array(-1.), -0.) is +pi
+// gives the imaginary part +0 whatever imag's zero sign, so the phase of np.complex64(np.array(-1.), -0.) is +pi;
+// reversed inputs into a reversed out= (or in place) are read forward, fused: at length 3 each part differs from the
+// per-operation rounding, and 2^64+2^62 j squared stays finite; a 0-d object array's complex element is kept
 test("complex64 reversed products, a __complex__ real part and a 0-d array's zero sign, as NumPy 2.5.1", () => {
   const code =
     "import cmath, warnings\nimport numpy as np\nwarnings.simplefilter(\"ignore\")\nclass X:\n    def __complex__(self): return 3+4j\n    def __float__(self): return 3.0\n" +
     "for v in (1e19+1e19j, 1e20+1e20j):\n    a = np.full(3, v, dtype=np.complex64)\n    r = np.multiply(a, a[::-1])[0]\n    print(repr(r), repr(float(r.real)), repr(float(r.imag)))\n" +
-    "print(repr(np.complex64(X(), 2)))\nprint(repr(cmath.phase(np.complex64(np.array(-1.), -0.))))\n";
+    "print(repr(np.complex64(X(), 2)))\nprint(repr(cmath.phase(np.complex64(np.array(-1.), -0.))))\n" +
+    "a = np.array([2915571597312-1892666572800j, -3651000074240-1508666638336j, 597285732352-718666661888j], dtype=np.complex64)\n" +
+    "b = np.array([-1836363677696+2556153823232j, -210818170880+173692305408j, -786545442816-271230779392j], dtype=np.complex64)\n" +
+    "o = np.empty(3, np.complex64)\nnp.multiply(a[::-1], b[::-1], out=o[::-1])\nprint([repr(complex(v)) for v in o])\n" +
+    "x = np.full(3, complex(2**64, 2**62), dtype=np.complex64)\nprint(repr(np.multiply(x[::-1], x[::-1], out=np.empty_like(x)[::-1])[0]))\n" +
+    "y = x.copy()\nyv = y[::-1]\nyv *= x[::-1]\nprint(repr(y[0]))\n" +
+    "print(repr(np.complex64(np.array(np.complex64(3+4j), dtype=object), 2)))\n";
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
   assert.deepEqual(out.trimEnd().split("\n"), [
     "np.complex64(2e+38j) 0.0 1.9999999360571385e+38",
     "np.complex64(nan+infj) nan inf",
     "np.complex64(3+6j)",
     "3.141592653589793",
+    "['(-5.161029336366518e+23+1.092827431145773e+25j)', '(1.0317409516765709e+24-3.160962727452771e+23j)', '(-6.647168934810776e+23+4.0326171415077616e+23j)']",
+    "np.complex64(3.1901472e+38+1.7014118e+38j)",
+    "np.complex64(3.1901472e+38+1.7014118e+38j)",
+    "np.complex64(3+6j)",
   ]);
 });

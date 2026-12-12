@@ -2251,18 +2251,37 @@ function fusedSum32(x: number, y: number): number {
 // products with parts from 1e-25 to 1e25; np.multiply(np.complex64(1e20+1e20j), same) is -inf+inf j (1e40 - inf).
 const cmulFused32 = (ar: number, ai: number, br: number, bi: number): [number, number] =>
   [fusedSum32(ar * br, -f32(ai * bi)), fusedSum32(ar * bi, f32(ai * br))];
-// The complex64 multiply loop's kernel by the operands' layout, as NumPy 2.5.1 on x86-64 with FMA was observed to
-// choose (1,500 random layouts of 1 to 3 dimensions, each classified by which formula gave every element): no
-// negative stride in the inputs or the output (contiguous, positively strided, broadcast, scalars): fused
-// (cmulFused32), always; a one-dimensional result with a negative input stride (a reversed operand, size 1 too) and
-// none in the output: each operation rounded to float (cmul32), always (np.multiply(a, a[::-1]) for a =
-// np.full(3, 1e19+1e19j, np.complex64) is 1.9999999e38j, for 1e20+1e20j nan+inf j); any other layout, which
-// NumPy computes one way or the other: the double formula rounded once, as before
-function c64MultiplyKernel(a: NDArray, b: NDArray, out: NDArray, nd: number): CBin {
-  const neg = (x: NDArray) => x.strides.some((s) => s < 0);
-  const inNeg = neg(a) || neg(b), outNeg = neg(out);
-  const k = !inNeg && !outNeg ? cmulFused32 : inNeg && !outNeg && nd === 1 ? cmul32 : null;
-  return k === null ? BIN.multiply.c! : (p, q, u, v) => k(f32(p), f32(q), f32(u), f32(v));
+// The complex64 multiply loop's kernel by the operands' and the output's layout, as NumPy 2.5.1 on x86-64 with FMA was
+// observed to choose (1,500 random layouts of 1 to 3 dimensions, and 1-d lengths 1 to 64 with forward, reversed,
+// strided and scalar inputs into a fresh, forward, reversed or strided out=, each classified by which formula gave
+// every element). One-dimensional, n elements, strides sa and sb of the inputs (0 broadcast) and so of the output:
+// for n >= 2 with none of the three positive, all three negated first (a reversed out= with reversed inputs is read
+// forward); then fused (cmulFused32) where neither input's stride is negative and, for n = 1, the output's isn't
+// either, else each operation rounded to float (cmul32). np.multiply(a, a[::-1]) for a = np.full(3, 1e19+1e19j,
+// np.complex64) is 1.9999999e38j, for 1e20+1e20j nan+inf j; np.multiply(a[::-1], a[::-1], out=o[::-1]) for a of
+// 2^64+2^62 j is 3.1901472e38+1.7014118e38j (fused; rounded per operation, 2^128 would overflow). More dimensions:
+// fused where no stride is negative, inputs and output; else, a layout NumPy computes one way or the other, the
+// double formula rounded once, as before. The output is out= (or an in-place operator's array) where there is one,
+// its layout given by mulOutHint when the result is stored into it afterwards.
+let mulOutHint: NDArray | null = null;
+function c64MultiplyKernel(a: NDArray, b: NDArray, res: NDArray, shape: number[]): CBin {
+  const hint = mulOutHint;
+  const out = hint !== null && hint.ndim === shape.length && hint.shape.every((v, i) => v === shape[i]) ? hint : res;
+  let k: ((ar: number, ai: number, br: number, bi: number) => [number, number]) | null;
+  if (shape.length === 1) {
+    const n = shape[0];
+    // (n = 1: the strides as they are, NumPy's for a length-1 view too; else broadcast, 0 for a length-1 input)
+    const st = (x: NDArray) => (x.ndim === 0 ? 0 : n === 1 ? x.strides[0] : bstrides(x, shape)[0]);
+    let sa = st(a), sb = st(b), so = out.strides[0];
+    if (n >= 2 && sa <= 0 && sb <= 0 && so <= 0) [sa, sb, so] = [-sa, -sb, -so];
+    k = sa >= 0 && sb >= 0 && (n >= 2 || so >= 0) ? cmulFused32 : cmul32;
+  } else {
+    const neg = (x: NDArray) => x.strides.some((s) => s < 0);
+    k = !neg(a) && !neg(b) && !neg(out) ? cmulFused32 : null;
+  }
+  if (k === null) return BIN.multiply.c!;
+  const kk = k;
+  return (p, q, u, v) => kk(f32(p), f32(q), f32(u), f32(v));
 }
 // a ** b as NumPy's npy_cpow (npymath/npy_math_complex.c.src): 0 ** b is 0
 // for b with a positive real part, else NaN; an integer exponent below 100
@@ -2929,7 +2948,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
     // float, the rest cpow's single; NumPy 2.5.1's complex64 power loop and scalar power agreed bit for bit on 20,000
     // bases with |z| from 1e-41 to 1e30 and eleven integer exponents; 1e-40 to the power -1 is inf+nanj in both)
     const fc = ct === D.complex64 && op === "true_divide" ? (p: number, q: number, u: number, v: number) => cdiv32(f32(p), f32(q), f32(u), f32(v))
-      : ct === D.complex64 && op === "multiply" ? c64MultiplyKernel(a, b, res, shape.length)
+      : ct === D.complex64 && op === "multiply" ? c64MultiplyKernel(a, b, res, shape)
       : ct === D.complex64 && op === "power" ? (p: number, q: number, u: number, v: number) => C32.power(f32(p), f32(q), f32(u), f32(v))
       : spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
@@ -7384,7 +7403,13 @@ newBuiltinModule("_numpy", (m) => {
       // in place when the result has a's dtype and shape and o is a itself or
       // shares no memory with it
       if ((o === a || !(o instanceof NDArray && o.data.buffer === a.data.buffer)) && binary(pick(a, o), a, o, a, true) !== undefined) return a;
-      const r = binary(pick(a, o), a, o);
+      let r: NDArray;
+      mulOutHint = a;
+      try {
+        r = binary(pick(a, o), a, o);
+      } finally {
+        mulOutHint = null;
+      }
       const rt = r.dt;
       if (rt !== a.dt && !sameKind(rt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
       assign(a, r);
@@ -7755,6 +7780,11 @@ newBuiltinModule("_numpy", (m) => {
     }
     const r = binary(op, x, y);
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
+  });
+  // (the out= array a ufunc's result is stored into afterwards, or None: its layout chooses complex64 multiply's kernel)
+  fn("out_hint", (o: any) => {
+    mulOutHint = o instanceof NDArray ? o : null;
+    return null;
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
     [maskedStart, maskedStartIm] = opt(start) === null ? [0, 0] : toC(start);

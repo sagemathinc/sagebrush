@@ -199,3 +199,40 @@ for k, r in enumerate(reals):
         z = np.complex64(r, i)
         row.append(sg(z.real) + sg(z.imag))
     print("signs", k, type(r).__name__, " ".join(row))
+
+# complex64 multiply into a reversed or strided out= (and in place), 1-d: with no stride positive among the inputs
+# and out, NumPy's loop reads them all forward (fused); a reversed out with forward inputs is fused, a length-1 one
+# not; a 0-d object array in the constructor converts its element
+o3a = np.array([2915571597312 - 1892666572800j, -3651000074240 - 1508666638336j, 597285732352 - 718666661888j], dtype=np.complex64)
+o3b = np.array([-1836363677696 + 2556153823232j, -210818170880 + 173692305408j, -786545442816 - 271230779392j], dtype=np.complex64)
+o = np.empty(3, np.complex64)
+np.multiply(o3a[::-1], o3b[::-1], out=o[::-1])
+print("reversed out 3", [repr(complex(v)) for v in o], [repr(complex(v)) for v in np.multiply(o3a[::-1], o3b[::-1])[::-1]])
+x = np.full(3, complex(2 ** 64, 2 ** 62), dtype=np.complex64)
+print("reversed out overflow", repr(np.multiply(x[::-1], x[::-1], out=np.empty_like(x)[::-1])[0]))
+y = x.copy()
+yv = y[::-1]
+yv *= x[::-1]
+print("reversed in place", repr(y[0]))
+for n in (1, 2, 3, 5, 8, 33):
+    A = (rng.standard_normal(3 * n) * 10 ** rng.uniform(-20, 20, 3 * n) + 1j * rng.standard_normal(3 * n) * 10 ** rng.uniform(-20, 20, 3 * n)).astype(np.complex64)
+    B = (rng.standard_normal(3 * n) * 10 ** rng.uniform(-20, 20, 3 * n) + 1j * rng.standard_normal(3 * n) * 10 ** rng.uniform(-20, 20, 3 * n)).astype(np.complex64)
+    row = []
+    for p, q in ((A[:n], B[:n]), (A[::-1][:n], B[:n]), (A[::-1][:n], B[::-1][:n]), (A[::-2][:n], B[::-1][:n]), (A[::-1][:n], np.array(B[0]))):
+        for k in ("f", "r", "s2", "s-2"):
+            O = np.empty(2 * n, np.complex64)
+            ov = {"f": O[:n], "r": O[::-1][:n], "s2": O[::2][:n], "s-2": O[::-2][:n]}[k]
+            np.multiply(p, q, out=ov)
+            row.append(nd(ov))
+    print("out layout", n, row)
+show("complex64(object 0-d complex64(3+4j), 2)", lambda: np.complex64(np.array(np.complex64(3 + 4j), dtype=object), 2))
+for e in (0.0, -0.0, -1.0, np.complex64(complex(0.0, -0.0)), np.complex64(complex(-1.0, -0.0)), CF(complex(-0.0, -0.0)), 3 + 4j, np.complex128(3 + 4j), "1"):
+    row = []
+    for i in (0.0, -0.0, np.float32(-0.0), 2.0):
+        for args in ((np.array(e, dtype=object), i), (i, np.array(e, dtype=object))):
+            try:
+                z = np.complex64(*args)
+                row.append(sg(z.real) + sg(z.imag))
+            except Exception as err:
+                row.append(type(err).__name__)
+    print("object signs", type(e).__name__, " ".join(row))

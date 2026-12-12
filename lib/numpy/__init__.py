@@ -608,6 +608,14 @@ def _c64_parts(real, imag):
 
     def part(v, keep_imag):
         if isinstance(v, ndarray) and v.ndim == 0:
+            if v.dtype.kind == "O":
+                # (a 0-d object array: its element converted as NumPy converts the array, complex() for the real
+                # part (a complex element's imaginary part kept, a real one's +0), float() for the imaginary part:
+                # np.complex64(np.array(np.complex64(3+4j), dtype=object), 2) is 3+6j)
+                e = v[()]
+                if e is None:
+                    bad()
+                return complex(e) if keep_imag else float(e)
             if v.dtype.kind == "c":
                 if not keep_imag:
                     raise TypeError("float() argument must be a string or a real number, not 'complex'")
@@ -1459,7 +1467,14 @@ class ufunc:
         else:
             if out is not None:
                 _out_cast(self.__name__, self._result_dtype(args), out, casting)
-            r = self._apply(args)
+                # (out's layout, which complex64 multiply's kernel follows as NumPy's loop does)
+                _np.out_hint(out[0] if isinstance(out, tuple) else out)
+                try:
+                    r = self._apply(args)
+                finally:
+                    _np.out_hint(None)
+            else:
+                r = self._apply(args)
         if dtype is not None:
             r = asarray(r)
             if r.dtype != dt:
