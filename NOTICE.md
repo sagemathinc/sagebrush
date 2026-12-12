@@ -605,7 +605,8 @@ PERFORMANCE OF THIS SOFTWARE.
 ### ipywidgets (BSD 3-Clause)
 
 `lib/ipywidgets`' selection widgets (Dropdown, RadioButtons, ToggleButtons,
-Select, SelectionSlider) port ipywidgets 8.1.8's `_Selection`
+Select, SelectionSlider, SelectMultiple, SelectionRangeSlider) port ipywidgets
+8.1.8's `_Selection`, `_MultipleSelection` and `_MultipleSelectionNonempty`
 (`ipywidgets/widgets/widget_selection.py`): `_exhaust_iterable`,
 `_make_options`, and its rules for options, value, index and label.
 `test/fixtures/ipywidgets-selection-oracle.json` holds ipywidgets 8.1.8's own
