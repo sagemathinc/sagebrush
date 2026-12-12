@@ -41,3 +41,29 @@ pairs = [("80 1+2^-53 / 1.0", R80(1) + R80(2)**-53, 1.0),
          ("80 2^2000 / inf", R80(2)**2000, float('inf'))]
 for lab, a, b in pairs:
     show(lab, lambda: (a == b, hash(a) == hash(b), len({a, b}), {a: 7}.get(b)))
+# Codex's round-1 review of #12798: RR keeps its exponent range, directed rounding, equal keys of two
+# precisions, literals after x + 0, underflow against a float
+def show2(label, f):
+    try:
+        print(label, f())
+    except Exception as e:
+        print(label, type(e).__name__)
+R = RealField(80); S = RealField(40)
+x = R(2)^-2000; y = R(2)^2000
+show2("1 range", lambda: (x == RR(0), x > RR(0), y == RR('inf'), y < RR('inf')))
+U = RealField(80, rnd='RNDU'); u = U(1) + U(2)^-55; v = RR(1) + RR(2)^-52
+show2("2 rndu", lambda: (u == v, u < v, u == RR(1)))
+a = R(2)^2000; b = S(2)^2000
+show2("3 big keys", lambda: (a == b, hash(a) == hash(b), {a: 7}.get(b)))
+a2 = R(2)^-2000; b2 = S(2)^-2000
+show2("3 small keys", lambda: (a2 == b2, hash(a2) == hash(b2), {a2: 7}.get(b2)))
+show2("3 inf keys", lambda: (R('inf') == S('inf'), hash(R('inf')) == hash(S('inf')), {R('-inf'): 7}.get(S('-inf'))))
+t = 1.2345678901234567
+show2("4 t+0", lambda: {t + 0: 7}.get(t))
+show2("4 t*1", lambda: {t * 1: 7}.get(t))
+x5 = R(1) + R(2)^-53; f = float(1)
+show2("5 order", lambda: (x5 == f, hash(x5) == hash(f), {x5: 7}.get(f), len({x5, f})))
+t6 = 1.2345678901234567e-400
+show2("6 underflow", lambda: (t6 == float(0), t6 == RDF(0), t6 == RR(0)))
+show2("7 80 vs 80-inf float", lambda: (R(2)^2000 == float('inf'), hash(R(2)^2000) == hash(float('inf'))))
+show2("9 80 1/3 float", lambda: (R(1)/3 == 1/3., len({R(1)/3, 1/3.})))
