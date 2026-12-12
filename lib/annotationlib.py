@@ -401,6 +401,42 @@ def _constant(value):
     return _Node(repr(value))
 
 
+_Template = type(t"")
+
+
+# (Sagebrush: CPython's _template_to_ast and ast.unparse of it, as text: a t-string literal of each field's expression
+# as written, or, when one is blank or doesn't parse, a call of Template and Interpolation)
+def _template_text(template):
+    literal = all(part.expression.strip() for part in template.interpolations)
+    if literal:
+        try:
+            for part in template.interpolations:
+                compile(f"({part.expression})", "<annotation>", "eval")
+        except SyntaxError:
+            literal = False
+    if not literal:
+        args = []
+        for part in template:
+            if isinstance(part, str):
+                args.append(_constant(part).text)
+            else:
+                fields = (part.value, part.expression, part.conversion, part.format_spec)
+                args.append("Interpolation(" + ", ".join(_constant(f).text for f in fields) + ")")
+        return f"Template({', '.join(args)})"
+    body = ""
+    for part in template:
+        if isinstance(part, str):
+            body += part.replace("{", "{{").replace("}", "}}")
+        else:
+            body += "{" + part.expression
+            if part.conversion:
+                body += "!" + part.conversion
+            if part.format_spec:
+                body += ":" + part.format_spec
+            body += "}"
+    return "t" + repr(body)
+
+
 _EXTRA_NAME = __import__("re").compile(r"\b__annotationlib_name_\d+__\b")
 
 
@@ -439,6 +475,8 @@ class _Stringifier:
     def __convert_to_ast(self, other):
         if isinstance(other, _Stringifier):
             return other.__ast_node__, other.__extra_names__
+        elif type(other) is _Template:
+            return _Node(_template_text(other)), None
         elif (
             # In STRING format we don't bother with the create_unique_name() dance;
             # it's better to emit the repr() of the object instead of an opaque name.
@@ -747,6 +785,8 @@ def type_repr(value):
         if module is None or module == "builtins":
             return value.__qualname__
         return f"{module}.{value.__qualname__}"
+    elif isinstance(value, _Template):
+        return _template_text(value)
     if value is ...:
         return "..."
     return repr(value)
@@ -915,6 +955,8 @@ def _stringify_single(anno):
     # We have to handle str specially to support PEP 563 stringified annotations.
     elif isinstance(anno, str):
         return anno
+    elif isinstance(anno, _Template):
+        return _template_text(anno)
     else:
         return repr(anno)
 

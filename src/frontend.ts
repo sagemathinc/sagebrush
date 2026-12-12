@@ -763,6 +763,30 @@ class Convert {
     return parts;
   }
 
+  // A t-string: string.templatelib.Template's strings and, between them,
+  // each interpolation's value, expression text, conversion and format spec
+  // (evaluated, as an f-string's), all in source order (R.$i.tstring,
+  // runtime/templatelib.ts)
+  tstring(e: any): A.Expr {
+    const line = e.lineno;
+    const str = (v: string): A.Expr => ({ k: "Const", line, value: { t: "str", v } });
+    const args: A.Expr[] = [];
+    let text = "";
+    // (its values are the parser's Constants and Interpolations)
+    for (const v of e.values) {
+      if (v._type === "Constant") text += v.value;
+      else {
+        args.push(str(text), this.expr(v.value), str(v.str),
+          v.conversion >= 0 ? str(String.fromCharCode(v.conversion)) : { k: "Const", line, value: { t: "None" } },
+          v.format_spec ? { k: "FString", line, parts: this.fparts(v.format_spec.values) } : str(""));
+        text = "";
+      }
+    }
+    args.push(str(text));
+    // (one array, not one argument each: a literal may have more fields than a call takes arguments)
+    return this.intrinsic("tstring", [{ k: "List", line, elts: args }], line);
+  }
+
   comp(e: any, kind: "list" | "set" | "gen" | "dict"): A.Expr {
     const generators = e.generators.map((g: any) => {
       if (g.is_async) this.unsupported(e, "async comprehensions");
@@ -839,7 +863,7 @@ class Convert {
       case "Await":
         this.unsupported(e, "await");
       case "TemplateStr":
-        this.unsupported(e, "t-strings");
+        return this.tstring(e);
       default:
         this.unsupported(e, e._type);
     }
