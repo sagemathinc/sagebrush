@@ -26,6 +26,7 @@ import _graphics
 from . import fmt
 from .args import match
 from .eval import NotSupported, RError, MISSING
+from .mat import dimnames, dims
 from .values import NULL, RList, RVector, Sym, has_class
 
 # the page size, in pixels: R's default device is 7 inches square
@@ -323,21 +324,25 @@ def _check_marker_lwd(style, t, fn):
 
 
 def _xy(sess, call, args, fn, call_text, frames):
-    """(xs, ys, x's expression, whether y was given) for plot(x, y), points(x, y) and lines(x, y): y missing means x
-    against its index."""
+    """(xs, ys, whether y was given, whether x is a matrix of two or more columns) for plot(x, y), points(x, y) and
+    lines(x, y): y missing means x against its index, or, for such a matrix, its first column against its second
+    (?xy.coords; a y given takes the matrix as a vector, as R's)."""
     x, y = _arg(args, "x"), _arg(args, "y")
     if x is MISSING:
         raise NotSupported("%s() without x" % fn)
     xs = _numbers(x, "%s(x =)" % fn)
     if y is MISSING or y is NULL:
-        return [float(i) for i in range(1, len(xs) + 1)], xs, False
+        d = dims(x)
+        if d is not None and d[1] >= 2:
+            return xs[:d[0]], xs[d[0]:2 * d[0]], False, True
+        return [float(i) for i in range(1, len(xs) + 1)], xs, False, False
     ys = _numbers(y, "%s(y =)" % fn)
     if len(xs) != len(ys):
         if fn == "plot":
             raise _error("'x' and 'y' lengths differ", "xy.coords(x, y, xlabel, ylabel, log)",
                          ["plot", "plot.default", "xy.coords"])
         raise _error("'x' and 'y' lengths differ", "xy.coords(x, y)", frames + ["xy.coords"])
-    return xs, ys, True
+    return xs, ys, True, False
 
 
 def _expression(call, formal, sig):
@@ -356,7 +361,11 @@ def _label(call, formal, sig):
     e = _expression(call, formal, sig)
     if e is None:
         raise NotSupported("plot() of arguments passed through ... without xlab and ylab")
-    return fmt.deparse(e)
+    # (deparse1(substitute(x)), as ?plot.default's labels: a name without backticks, and a deparse of more than one
+    #  line joined by spaces, at a width cutoff of 500)
+    if isinstance(e, Sym):
+        return e.name
+    return " ".join(fmt.deparse_lines(e, cutoff=500))
 
 
 def _type(args, default, fn, call_text, frames):
@@ -383,8 +392,9 @@ def _window(lo_hi, values, which):
     else:
         lo, hi = lo_hi
     if lo == hi:
-        # (a single value: R widens the window around it; refused until checked against the oracle)
-        raise NotSupported("plot() of a single distinct %s value" % which)
+        # (a single value: R widens the window by 40% of it each way, or to -1..1 around 0, then by its 4%; R's
+        #  par("usr") as a black box: 1.136 2.864 for 2, -1.08 1.08 for 0, the same for xlim = c(2, 2))
+        lo, hi = (lo - 0.4 * abs(lo), hi + 0.4 * abs(hi)) if lo != 0 else (-1.0, 1.0)
     if lo > hi:
         raise NotSupported("plot() with a reversed %slim" % which)
     d = (hi - lo) * 0.04
@@ -418,9 +428,22 @@ def plot(sess, call, args):
         if has_class(_arg(args, n), "Date") or has_class(_arg(args, n), "difftime"):
             # (R 4.5.3 labels a Date axis with calendar dates, and its plot method for difftime isn't fitted)
             raise NotSupported("plot() of dates or time differences")
-    xs, ys, has_y = _xy(sess, call, args, "plot", "plot.xy(xy, type, ...)", frames)
+    xs, ys, has_y, columns = _xy(sess, call, args, "plot", "plot.xy(xy, type, ...)", frames)
     sig = _plot_sig()
     xlab, ylab = _string1(_arg(args, "xlab"), "plot(xlab =)"), _string1(_arg(args, "ylab"), "plot(ylab =)")
+    if columns and (xlab is None or ylab is None):
+        # (a matrix's columns are labelled by its first two column names, or as x[,1] and x[,2] without them:
+        #  ?xy.coords, and xy.coords run as a black box)
+        names = dimnames(_arg(args, "x"))[1]
+        if names is None:
+            e = _label(call, "x", sig)
+            names = [e + "[,1]", e + "[,2]"]
+        else:
+            names = names.data[:2]
+        if (xlab is None and names[0] is None) or (ylab is None and names[1] is None):
+            raise NotSupported("plot() of a matrix with an NA column name")
+        xlab = names[0] if xlab is None else xlab
+        ylab = names[1] if ylab is None else ylab
     if xlab is None:
         xlab = _label(call, "x", sig) if has_y else "Index"
     if ylab is None:
@@ -450,7 +473,7 @@ def _low_level(sess, call, args, fn, default_type):
     frames = [fn, fn + ".default", "plot.xy"]
     page = _page(sess)
     _check_dots(args, ("x", "y", "type"), fn)
-    xs, ys, _ = _xy(sess, call, args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
+    xs, ys, _, _ = _xy(sess, call, args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     t = _type(args, default_type, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     style = _style(args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     _check_marker_lwd(style, t, fn)
