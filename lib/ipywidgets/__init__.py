@@ -482,17 +482,27 @@ class _Selection(_Widget):
         object.__setattr__(self, "_options_full", full)
         object.__setattr__(self, "_options_labels", tuple(i[0] for i in full))
         object.__setattr__(self, "_options_values", tuple(i[1] for i in full))
-        object.__setattr__(self, "_index", None)
-        object.__setattr__(self, "_label", None)
+        # (a selection that can't be empty starts at index 0 with no label or value yet, as its traits' defaults)
+        object.__setattr__(self, "_index", 0 if self._nonempty else None)
+        object.__setattr__(self, "_label", "" if self._nonempty else None)
         _Widget.__init__(self, None, description, **kw)
-        # (the first selected unless an index, a value or a label is given)
+        # (the first selected unless an index, a value or a label is given: all three set at once)
         if index is _NONE and value is _NONE and label is _NONE:
-            index = 0 if full else None
-        if index is not _NONE:
+            object.__setattr__(self, "_index", 0 if full else None)
+            object.__setattr__(self, "_label", full[0][0] if full else None)
+            self._value = full[0][1] if full else None
+        elif self._nonempty and value is None and index is _NONE:
+            # (as ipywidgets: a selection that can't be empty, made with nothing selected, is an error)
+            raise TraitError("Invalid selection: index out of bounds")
+        # (a trait given to the constructor is always a change, its default never having been set: it propagates)
+        elif index is not _NONE:
+            object.__setattr__(self, "_index", object())
             self.index = index
         elif value is not _NONE:
+            self._value = object()
             self.value = value
         else:
+            object.__setattr__(self, "_label", object())
             self.label = label
 
     # ---- options
@@ -569,8 +579,6 @@ class _Selection(_Widget):
                 v = next(x for x in self._options_values if self.equals(x, v))
             except StopIteration:
                 raise TraitError("Invalid selection: value not found") from None
-        elif self._nonempty:
-            raise TraitError("Invalid selection: value not found")
         old = self._value
         self._value = v
         if _same(old, v):
