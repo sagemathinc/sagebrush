@@ -668,8 +668,77 @@ def _cor_cov(cor):
         method = _cor_method(_arg(args, "method"), fn)
         if not cor and method != "pearson" and use == "pairwise.complete.obs":
             raise RError("cannot handle 'pairwise.complete.obs'", call)
-        return _two(sess, call, _arg(args, "x"), _arg(args, "y", NULL), use, method, cor)
+        x, y = _arg(args, "x"), _arg(args, "y", NULL)
+        if y is NULL and isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
+            return _matrix(sess, call, x, use, method, cor)
+        return _two(sess, call, x, y, use, method, cor)
     return f
+
+
+def _matrix(sess, call, x, use, method, cor):
+    """cor(m) or cov(m) of a numeric matrix, R 4.5.3, a p x p matrix with the columns' names on both sides.  Its
+    covariances are cov(x, y) of each pair of columns (_two), bit for bit R's; its correlations come from them:
+    c[i, j] / (sqrt(c[i, i]) * sqrt(c[j, j])), each root a double's, clamped to [-1, 1], the diagonal exactly 1 (R's
+    values, checked bit for bit on 920 entries).  A column with zero standard deviation is NA against the others, with
+    R's one warning; fewer than 2 rows is NA throughout.  Pearson's, with no NA, only."""
+    from .mat import dims
+    from .values import RList
+    d = dims(x)
+    # (R's own errors come before any refusal, so they stay catchable, R 4.5.3: a character matrix is "'x' must be
+    # numeric" in cor() and cov()'s check "is.numeric(x) || is.logical(x) is not TRUE"; then a missing value with
+    # use = "all.obs" is "missing observations in cov/cor", whatever the method)
+    plain = d is not None and not set(x.attrs) - {"dim", "dimnames"}
+    if plain and x.type == "character":
+        raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
+    if plain and x.type in ("logical", "integer", "double") and use == "all.obs" and any(e is None or e != e for e in x.data):
+        raise RError("missing observations in cov/cor", call)
+    if d is None or x.type not in ("logical", "integer", "double") or set(x.attrs) - {"dim", "dimnames"}:
+        raise NotSupported("cor() and cov() of this kind of matrix")
+    if method != "pearson":
+        raise NotSupported("cor() and cov() of a matrix with method = \"%s\"" % method)
+    nr, nc = d
+    if any(e is None or e != e for e in x.data):
+        raise NotSupported("cor() and cov() of a matrix with NA or NaN")
+    if use == "pairwise.complete.obs":
+        # (R 4.5.3 gives a constant column's own correlation NA there, not 1: not fitted)
+        raise NotSupported("cor() and cov() of a matrix with use = \"pairwise.complete.obs\"")
+    if nc == 0 or (nr == 0 and use != "everything"):
+        # (no columns is a 0 x 0 matrix, or R's "'x' is empty" with use = "all.obs": not fitted)
+        raise NotSupported("cor() and cov() of a matrix with no rows or no columns")
+    names = None
+    dn = x.attrs.get("dimnames")
+    if dn is not None and isinstance(dn, RList) and len(dn.data) == 2 and dn.data[1] is not NULL:
+        names = dn.data[1]
+    with mem.reserve(nc * nc, "double", (nr * nc, "double")):
+        cols = [RVector("double", [float(e) for e in x.data[j * nr:(j + 1) * nr]]) for j in range(nc)]
+        c = [None] * (nc * nc)
+        for i in range(nc):
+            for j in range(i, nc):
+                c[i + j * nc] = c[j + i * nc] = _two(sess, call, cols[i], cols[j], use, method, False).data[0]
+        out = c
+        if cor:
+            sd = [None if c[i + i * nc] is None else math.sqrt(c[i + i * nc]) for i in range(nc)]
+            out = [None] * (nc * nc)
+            zero = False
+            for i in range(nc):
+                for j in range(nc):
+                    if sd[i] is None or sd[j] is None:
+                        continue
+                    if i == j:
+                        out[i + j * nc] = 1.0
+                    elif sd[i] == 0 or sd[j] == 0:
+                        zero = True
+                    else:
+                        # (clamped to [-1, 1], a NaN kept: R 4.5.3, columns overflowing to Inf, or holding one, give
+                        # NaN against the others, the diagonal still 1)
+                        q = c[i + j * nc] / (sd[i] * sd[j])
+                        out[i + j * nc] = q if q != q else max(-1.0, min(1.0, q))
+            if zero:
+                sess.warn("the standard deviation is zero", call)
+        attrs = {"dim": RVector("integer", [nc, nc])}
+        if names is not None:
+            attrs["dimnames"] = RList([names, names])
+        return RVector("double", out, attrs)
 
 
 cor = _cor_cov(True)

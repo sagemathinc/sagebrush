@@ -1547,7 +1547,16 @@ def _preflight_coefmat(call, plan):
     preflight(call, plan)
 
 
+def _preflight_plot(call, plan):
+    # (R's generic is plot(x, y, ...): its own matching comes before x is forced, so a duplicated y is that error and
+    # x never runs: R 4.5.3, plot(x = stop("forced x"), y = 4:6, y = 7:9) is 'formal argument "y" matched by
+    # multiple actual arguments'. Only x and y: a duplicate in ... is plot.default's to report, after x)
+    from .args import match
+    match(call, PLOT_GENERIC, "plot")
+
+
 PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
+PREFLIGHT["plot"] = _preflight_plot
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
@@ -1799,11 +1808,17 @@ eapply_ = _lazy("envs", "eapply")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
+# plot.default's formals, ?plot.default (graphics.plot matches them after the generic's)
+PLOT_GENERIC = Closure("x", "y", DOTS, required=("x",))
+PLOT_DEFAULT = Closure("x", "y", "type", "xlim", "ylim", "log", "main", "sub", "xlab", "ylab", "ann", "axes",
+                       "frame.plot", "panel.first", "panel.last", "asp", "xgap.axis", "ygap.axis", DOTS, required=("x",))
+
 # arity (the operators and c() take any arguments and aren't listed)
 FORMALS = {
-    # (plot.default's, points.default's and lines.default's formals, ?plot.default: the generics dispatch to them)
-    "plot": Closure("x", "y", "type", "xlim", "ylim", "log", "main", "sub", "xlab", "ylab", "ann", "axes",
-                    "frame.plot", "panel.first", "panel.last", "asp", "xgap.axis", "ygap.axis", DOTS, required=("x",)),
+    # (plot is R's generic: only x is evaluated before dispatch (eval.LAZY_DOTS), the rest reaching graphics.plot
+    # unevaluated; plot.default's formals (PLOT_DEFAULT) are matched once x is known not to be an object another
+    # method takes, before any other argument is forced; points.default's and lines.default's formals, ?plot.default)
+    "plot": Closure("x", DOTS, required=("x",)),
     "points": Closure("x", "y", "type", DOTS, required=("x",)),
     "lines": Closure("x", "y", "type", DOTS, required=("x",)),
     "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),

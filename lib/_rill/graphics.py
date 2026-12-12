@@ -26,7 +26,7 @@ import _graphics
 from . import fmt
 from .args import match
 from .eval import NotSupported, RError, MISSING
-from .values import NULL, RList, RVector, Sym, has_class
+from .values import NULL, Lang, RList, RVector, Sym, has_class, sym
 
 # the page size, in pixels: R's default device is 7 inches square
 _SIZE = 504
@@ -402,12 +402,42 @@ def _window(lo_hi, values, which):
 # ------------------------------------------------------------------ the builtins
 
 def _plot_sig():
-    from .base import FORMALS
-    return FORMALS["plot"]
+    from .base import PLOT_DEFAULT
+    return PLOT_DEFAULT
+
+
+def _plot_default_args(call, args):
+    """args, matched by R's generic plot(x, y, ...), matched again to plot.default's formals, as the method R
+    dispatches to matches them: its errors under plot.default's call (R 4.5.3, plot(1:3, pan = 1) is "Error in
+    plot.default(1:3, pan = 1) : argument 2 matches multiple formal arguments", Calls: plot)."""
+    from .args import check_required, match
+    sig = _plot_sig()
+    probe = Lang(sym("plot.default"), list(args))
+    try:
+        plan = match(probe, sig, "plot.default")
+        check_required(probe, sig, plan)
+    except RError as err:
+        if err.call is probe:
+            err.call = Lang(sym("plot.default"), list(call.args))
+            err.frames = ["plot"]
+        raise
+    return [(formal if formal is not None else name, v) for (name, v), formal in zip(args, plan)]
 
 
 def plot(sess, call, args):
     """plot(x, y, ...) of numbers: plot.default's points, lines or both."""
+    x = _arg(args, "x")
+    cls = getattr(x, "attrs", None) and x.attrs.get("class")
+    if cls is not None and not set(cls.data) <= {"Date", "difftime", "AsIs"}:
+        # (an object R dispatches to its own plot method (lm, factor, data.frame, formula, ...): that method's
+        # arguments, not plot.default's, which aren't matched here; dates go on to their refusal below; I(x), class AsIs,
+        # has no plot method and is plot.default's, R 4.5.3: plot(I(1:3)) draws as plot(1:3))
+        raise NotSupported("plot() of an object of class \"%s\"" % cls.data[0])
+    args = _plot_default_args(call, args)
+    # (the other arguments forced only now, after plot.default's matching: R 4.5.3, plot(1:3, y = stop("y"),
+    # pan = 1) is the matching error, never y's)
+    from .eval import LazyArg, force_arg
+    args = [(name, force_arg(sess, v) if isinstance(v, LazyArg) else v) for name, v in args]
     frames = ["plot", "plot.default", "plot.xy"]
     own = ("x", "y", "type", "xlim", "ylim", "main", "xlab", "ylab")
     _check_dots(args, own, "plot")

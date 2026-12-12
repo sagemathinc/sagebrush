@@ -32,3 +32,8 @@ choose(5, 2); factorial(5); gamma(0.5); beta(2, 3)
 var(c(1, 2), c(3, 5)); cov(1:5, c(2, 4, 6, 8, 10))
 #-- stats-14
 weighted.mean(c(1, 2, 3), c(3, 2, 1))
+#-- cor-cov-matrix-errors-catchable
+print(tryCatch(cor(matrix("x")), error = function(e) 42L)); print(tryCatch(cor(matrix(c(1, NA), 2), use = "all.obs"), error = function(e) 42L))
+print(tryCatch(cor(matrix("x")), error = conditionMessage)); print(tryCatch(cov(matrix(c("a", "b"), 2)), error = conditionMessage))
+print(tryCatch(cov(matrix(c(1, NA), 2), use = "all.obs"), error = conditionMessage))
+print(tryCatch(cor(matrix(c(1, NA), 2), use = "all.obs", method = "spearman"), error = conditionMessage))
