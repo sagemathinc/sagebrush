@@ -426,8 +426,12 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   //  fails closed whatever it would compare as (the review of #13161)
   {
     const kv = memKv(); kv.m.set(SESSION_MARKER, { at: 1, outBefore: "200" });
-    const late = tab(kv, "a", 300);
-    ok((await code(late.writeDraft(doc("a"), "s", 1))) === "SIGNED_OUT" && (await code(late.saved(doc("a"), "s", "r"))) === "SIGNED_OUT", `a malformed outBefore ("200") refuses a session begun at 300 as well`);
+    // (through the real opening: startSession(300) doesn't open, the marker keeps "200" as it was, and neither write is
+    //  stored)
+    const late = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "a", account: "a", now: () => 600 });
+    const opened = await late.startSession(300);
+    const w1 = await code(late.writeDraft(doc("a"), "s", 1)), w2 = await code(late.saved(doc("a"), "s", "r"));
+    ok(opened === false && kv.m.get(SESSION_MARKER).outBefore === "200" && w1 === "SIGNED_OUT" && w2 === "SIGNED_OUT" && kv.entries() === 0, `a malformed outBefore ("200"): startSession(300) doesn't open nor normalize it, and a session begun at 300 keeps no draft or recovery copy`, { opened, outBefore: kv.m.get(SESSION_MARKER).outBefore, w1, w2, entries: kv.entries() });
   }
   // 3. outBy a Map, or naming A with undefined: A refused
   {
