@@ -454,7 +454,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     canon: canonPath,
     check: () => {},
     mutating,
-    ws: () => ({ stat: (p: string) => stat(p) }),
+    ws: () => ({ stat: (p: string, o?: { fresh?: boolean }) => stat(p, !!o?.fresh) }),
     // A read of p begins: what to call once Python has its content (a read that returned bytes, or the whole of an
     // empty file) and the run wasn't stopped.  Python has then seen the project's version, so a failed push of p
     // recorded before the read began no longer stands in the way of a change; one recorded after (the read was served
