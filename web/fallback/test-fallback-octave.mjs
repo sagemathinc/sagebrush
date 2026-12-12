@@ -102,6 +102,9 @@ window.ready = true;
   // ---- what runs
   const v = await oct("x = [1 2; 3 4]\ny = x \\ [5; 6];\nprintf('%.4f\\n', y)");
   check(/x =/.test(v.text) && v.disp[0]?.["text/html"] && /-4\.0000\n4\.5000\n/.test(v.out) && !v.info?.error, "Octave: a matrix shown (text/plain and text/html), a solve, printf", v);
+  // (the reactive notebook's cell-private names, k\u02b92: run as Octave identifiers, shown as written)
+  const sc = await oct("for k\u02b92 = 1:3, end, k\u02b92");
+  check(/^k = 3\s*$/.test(sc.text.trim()) && !sc.error, "Octave: a cell-private name (k\u02b92) runs, and prints as k", sc);
   const st = await oct("s = 0; for k = 1:1e6, s = s + k; end, s");
   check(/s = 5\.0000e\+11/.test(st.text), "Octave: a loop of a million steps", st);
   note(`loop of 1e6 steps: ${st.ms} ms`);
