@@ -194,7 +194,7 @@ def test_a_build_and_what_it_holds():
 def test_the_real_pins_are_the_reviewed_ones():
     # (the wheel's own pins: the reviewed agent release and Node 24.21.0's official, release-key-signed SHA-256s; and a
     # tree digest for every platform with a Node pin)
-    assert REAL["AGENT"]["sha256"] == "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237"
+    assert REAL["AGENT"]["sha256"] == "b02136f31bfda002c755a53ca617f653ffbb7f87feabcd30904e49f54b553169"
     assert REAL["NODE"]["linux-x64-gnu"][1] == "fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6"
     assert set(REAL["TREE_PINS"]) == set(REAL["NODE"]) == set(T.runtime.PLATFORMS)
 

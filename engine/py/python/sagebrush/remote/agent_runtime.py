@@ -36,9 +36,9 @@ from . import runtime
 _LOCK = threading.Lock()  # (one ensure at a time in this process; the state folder's lock file, between runners)
 
 AGENT = {
-    "version": "0.8.18",
-    "url": "https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.18.tgz",
-    "sha256": "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237",
+    "version": "0.8.19",
+    "url": "https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.19.tgz",
+    "sha256": "b02136f31bfda002c755a53ca617f653ffbb7f87feabcd30904e49f54b553169",
 }
 NODE_VERSION = "24.21.0"
 # (nodejs.org/dist/v24.21.0/SHASUMS256.txt)
@@ -52,10 +52,10 @@ NODE = {
 # its MANIFEST.json, computed once at release by building all four on Linux (nothing runs), is pinned here; verify()
 # checks it before trusting the manifest's file list, so a tree is checked against something outside itself)
 TREE_PINS = {
-    "linux-x64-gnu": "cfda345569b8b953469ce595b7e070ebd442f9ccd132a3ae12fef5651fe7eddb",
-    "linux-arm64-gnu": "498e9c9cc85bf52fd15517cc454adfce704668719dd55dbc165341185402168e",
-    "darwin-arm64": "92ef8b90c16d0b842644825e501b4ecf1fd949459b723659553f86f0b0dae97c",
-    "darwin-x64": "b6bcfe617af3c85deca8b6a3324ee135e22dd22e1543653e3a217acf99124eaf",
+    "linux-x64-gnu": "656772256f1f92157957d60359eb2d1013bef8aba977a0bc9da6e6f84d7a1790",
+    "linux-arm64-gnu": "4c19c39ef5b6c4f2d538681cfaf1f7f9b3484410de3a78a3e1280a6f90ca0be3",
+    "darwin-arm64": "efe60cd6c912dd5a474ec37dde8dd0c98ac934adf15463de4f3da90c18ac3a4b",
+    "darwin-x64": "12a3fdcc8561802ab02d9d759e40969f93ec92296945845f922b3c27fef9805b",
 }
 NODE_ORIGIN = "https://nodejs.org"
 AGENT_ORIGIN = "https://agents.sagebrush.cloud"
@@ -70,7 +70,7 @@ _NPM_PLATFORM = {
 }
 LIMITS = {
     "fileBytes": runtime.LIMITS["fileBytes"],  # (one download; the largest, the SDK's Claude Code package, is ~175 MB)
-    "packages": 512,                           # (the shrinkwrap's entries; 0.8.18 has 113)
+    "packages": 512,                           # (the shrinkwrap's entries; 0.8.19 has 113)
     "files": 50000,                            # (files in the whole tree)
     "treeBytes": 2 * 1024 * 1024 * 1024,       # (the unpacked tree)
 }
