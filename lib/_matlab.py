@@ -4111,8 +4111,13 @@ def _hex_double(x, single=False):
 
 
 def _round_away(v):
-    """MATLAB's round: half away from zero, as an exact integer"""
-    return int(_math.floor(v + 0.5)) if v >= 0 else -int(_math.floor(-v + 0.5))
+    """MATLAB's round: half away from zero, as an exact integer. The fraction is taken
+    exactly (|v| - floor(|v|)), not as floor(|v| + 0.5), whose addition rounds
+    0.5 - 2^-54 up to 1"""
+    a = abs(v)
+    f = _math.floor(a)
+    r = int(f) + (1 if a - f >= 0.5 else 0)
+    return r if v >= 0 else -r
 
 
 def _rat1(x, tol=None):
@@ -6484,9 +6489,12 @@ def _prod_axis(A, ax):
     return np.array(out, dtype=np.complex128).reshape(B.shape[:-1])
 
 
-def _cumprod_axis(A, ax):
+def _cumprod_axis(A, ax, skipnan=False):
     """the running products along axis ax: complex values multiplied one at a time by _cmul (in
-    single for complex64 values), each running product starting from the first value itself"""
+    single for complex64 values), each running product starting from the first value itself.
+    skipnan (cumprod's 'omitnan' on complex values): a value with a NaN in either part leaves the
+    running product as it is (1 before the first number), not multiplied by 1+0i, which would turn
+    an infinite part's partner into NaN (Inf*0)"""
     if A.dtype.kind != "c":
         return np.cumprod(A, axis=ax)
     one = A.dtype == np.complex64
@@ -6497,6 +6505,9 @@ def _cumprod_axis(A, ax):
         z = None
         for k in range(flat.shape[1]):
             v = complex(flat[r, k])
+            if skipnan and (v.real != v.real or v.imag != v.imag):
+                out[r, k] = 1.0 if z is None else z
+                continue
             z = v if z is None else _cmul(z, v, one)
             out[r, k] = z
     return np.moveaxis(out.reshape(B.shape), -1, ax)
@@ -6830,6 +6841,9 @@ def _cum(x, args, f, name):
         # observed MATLAB R2026b, cummax([1 3 NaN 2]) is [1 3 3 3]. numpy's fmax and fmin are that accumulation)
         if "includenan" not in flags:
             f = (lambda A, ax: np.fmax.accumulate(A, axis=ax)) if name == "cummax" else (lambda A, ax: np.fmin.accumulate(A, axis=ax))
+    elif "omitnan" in flags and name == "cumprod" and A.dtype.kind == "c" and dim <= A.ndim:
+        # (an omitted NaN leaves the running product unchanged: skipped, not multiplied by 1+0i)
+        f = lambda A, ax: _cumprod_axis(A, ax, skipnan=True)
     elif "omitnan" in flags:
         A = np.where(np.isnan(A), 1.0 if name == "cumprod" else 0.0, A)
     if dim > A.ndim:
@@ -12601,7 +12615,13 @@ def _is_nan_key(k):
 
 def _sort_keys(keys):
     if keys and type(keys[0]) is complex:
-        return sorted(keys, key=lambda z: (abs(z), _math.atan2(z.imag, z.real)))
+        # (sort's order of complex numbers (_ckeys): magnitude, then phase angle in (-pi, pi], so a
+        # negative real with a -0 imaginary part, atan2's -pi, is at pi: unique(complex([-1 0], [-0 1]))
+        # is [1i -1], as sort orders them)
+        def phase(z):
+            a = _math.atan2(z.imag, z.real)
+            return _math.pi if a == -_math.pi else a
+        return sorted(keys, key=lambda z: (abs(z), phase(z)))
     return sorted(keys)
 
 
