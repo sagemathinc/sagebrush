@@ -172,3 +172,19 @@ ax.legend(loc="best")
 print(float(re.search(r'<g class="sb-legend"><rect x="([0-9.]+)"', f._svg()).group(1)) > 200)`]);
   assert.equal(out, "True True\n165.6 0\n165.6 0\n79.1 10.0\n60\nTrue\n");
 });
+
+test("a turned, boxed label's arrow starts at its turned box, not at the upright rectangle drawn under the turn", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes [.125, .125, .75, .75], rotation=90 with bbox and arrowstyle '->':
+  // the box ends at x = 109.8 pt and the shaft starts at 112.301 pt, 2.5 pt on; Sagebrush's shrink leaves 2.16 pt.
+  // Clipped by the upright rectangle, the shaft started at 139.1 pt, 29.3 pt from the box)
+  const out = run(["-c", fig + `f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+ax.annotate("Sales growth", (.9, .5), xytext=(.3, .5), xycoords="axes fraction", ha="center", va="center", rotation=90, bbox=dict(facecolor="red"), arrowprops=dict(arrowstyle="->"))
+s = f._svg(background=False)
+r = re.search(r'<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"[^>]*transform="rotate\\(-90 ([0-9.]+) ([0-9.]+)\\)"', s)
+x, y, w, h, cx, cy = map(float, r.groups())
+right = cx + h / 2
+start = float(re.search(r'<path d="M([0-9.]+) [0-9.]+Q', s).group(1))
+print(round(right * .72, 1), 1.5 <= (start - right) * .72 <= 3.0)`]);
+  assert.equal(out, "109.8 True\n");
+});

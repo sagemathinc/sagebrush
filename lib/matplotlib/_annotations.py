@@ -274,7 +274,10 @@ def annotation_svg(t, P, p):
             cid, _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), cid)] + out + ["</g>"]
     a = o.get("arrow")
     if a:
-        arrow = _arrow_svg(a, P, (x0, y0, x1, y1), rect, t.string)
+        # (the arrow clipped by the box as turned with the text, about the turned text's extent, not the upright
+        # rectangle drawn under the turn)
+        clip = (x0 - b["pad"], y0 - b["pad"], x1 + b["pad"], y1 + b["pad"]) if b else None
+        arrow = _arrow_svg(a, P, (x0, y0, x1, y1), clip, t.string)
         if arrow:
             out.insert(0, arrow)
         # (what a tight export measures of it, as matplotlib's Annotation.get_tightbbox: its text's box (the point,
