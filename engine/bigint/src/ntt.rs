@@ -519,21 +519,23 @@ pub fn mul_mod_in(a: &[u64], b: &[u64], m: &Modulus, lt: &LocalTables) -> Vec<u6
 /// words; the result has a.len() + b.len() words. For N transform points,
 /// the three residue buffers and one scratch buffer take at most 4N
 /// words. Scratch drops before allocating the output (at most N+1 words).
+/// A square uses only the three residue buffers before reconstruction.
 /// Cached tables still use four words per point per prime.
 pub fn mul_words(a: &[u64], b: &[u64]) -> Vec<u64> {
     if a.is_empty() || b.is_empty() {
         return vec![0u64; a.len() + b.len()];
     }
-    let square = std::ptr::eq(a, b);
-    let conv = |i| {
-        if square {
-            conv_prime(a, a, i)
-        } else {
-            conv_prime(a, b, i)
-        }
-    };
-    let (r0, r1, r2) = (conv(0), conv(1), conv(2));
-    garner_words(&r0, &r1, &r2, a.len() + b.len())
+    if std::ptr::eq(a, b) && a.len() >= 2 {
+        let log = log2_len(2 * a.len() - 1);
+        let square = |i| {
+            let t = table(i, log);
+            let _phase = sagebrush_interrupt::enter("ntt");
+            ntt_core::word_square(a, &t, log)
+        };
+        return combine_words(&square(0), &square(1), &square(2), log);
+    }
+    let conv = |i| conv_prime(a, b, i);
+    garner_words(&conv(0), &conv(1), &conv(2), a.len() + b.len())
 }
 
 /// [`mul_words`] with the op's own tables instead of the shared cache: each
@@ -792,6 +794,70 @@ fn garner_signed(r0: &[u64], r1: &[u64], r2: &[u64], len: usize) -> (bool, Vec<u
         out.pop();
     }
     (negative && !out.is_empty(), out)
+}
+
+/// Reconstruct with carry in one pass. For P = p0 p1 p2
+/// and M_i = P/p_i, each coefficient is sum(c_i M_i) - q P. One Shoup
+/// multiply per residue removes the factor (N/4)/2^64 left by word_square
+/// and applies 1/M_i. No separate final reduction or scaling pass.
+fn combine_words(r0: &[u64], r1: &[u64], r2: &[u64], log: u32) -> Vec<u64> {
+    use crate::nmod::{mul_shoup, shoup};
+    const P0: u64 = PRIMES[0].0;
+    const P1: u64 = PRIMES[1].0;
+    const P2: u64 = PRIMES[2].0;
+    const M0: u128 = P1 as u128 * P2 as u128;
+    const M1: u128 = P0 as u128 * P2 as u128;
+    const M2: u128 = P0 as u128 * P1 as u128;
+    // Keep the range proof and Montgomery inverse tied to these primes.
+    const {
+        assert!(MAX_LOG == 50);
+        let mut i = 0;
+        while i < 3 {
+            let p = PRIMES[i].0;
+            assert!(p > 31 << 57 && p < 1 << 62 && (p - 1).trailing_zeros() >= MAX_LOG);
+            i += 1;
+        }
+    }
+    let weight = |m: u128, p: u64| {
+        let modulus = Modulus::new(p);
+        let inv = modulus.inv((m % p as u128) as u64).unwrap();
+        // R / (N/4) = 2^(66-log), with 2 <= log <= 50.
+        let w = (((inv as u128) << (66 - log)) % p as u128) as u64;
+        (w, shoup(w, p))
+    };
+    let (w0, wp0) = weight(M0, P0);
+    let (w1, wp1) = weight(M1, P1);
+    let (w2, wp2) = weight(M2, P2);
+    let low = |m: u128| (m as u64) as u128;
+    let mut carry = 0u128;
+    let mut out = Vec::with_capacity(r0.len() + 1);
+    for (i, chunk) in r0.chunks(4096).enumerate() {
+        sagebrush_interrupt::check_coarse();
+        let start = i * 4096;
+        for ((&x, &y), &z) in chunk.iter().zip(&r1[start..]).zip(&r2[start..]) {
+            let a = mul_shoup(x, w0, wp0, P0);
+            let b = mul_shoup(y, w1, wp1, P1);
+            let c = mul_shoup(z, w2, wp2, P2);
+            // sum(c_i/p_i) = q + coefficient/P. The fraction is < 1/128
+            // (at most 2^50 products of two limbs, P > 2^185). Replacing
+            // p_i by 2^62 loses < 3/32 since each p_i > 31*2^57.
+            let q = (a + b + c + (1 << 61)) >> 62;
+            let (a, b, c, d) = (a as u128, b as u128, c as u128, (q * P2) as u128);
+            // Sum the low and high halves separately. Each low product
+            // is < 2^126 and the incoming carry < 2^115.
+            let lo = a * low(M0) + b * low(M1) + c * low(M2) + carry;
+            let hi = a * (M0 >> 64) + b * (M1 >> 64) + c * (M2 >> 64);
+            let (s, borrow) = lo.overflowing_sub(d * low(M2));
+            out.push(s as u64);
+            carry = hi + (s >> 64) - d * (M2 >> 64) - ((borrow as u128) << 64);
+        }
+        let reductions = 3 * chunk.len() as u64;
+        ntt_core::count(reductions);
+        ntt_core::tally_reductions(reductions);
+    }
+    debug_assert!(carry <= u64::MAX as u128);
+    out.push(carry as u64);
+    out
 }
 
 fn garner_words(r0: &[u64], r1: &[u64], r2: &[u64], words: usize) -> Vec<u64> {
@@ -1132,6 +1198,61 @@ mod tests {
             // (other tests may use the cache meanwhile: only this thread's
             // calls are certain, so the count cannot have gone down)
             assert!(cache_stats().0 >= calls);
+        }
+    }
+
+    #[test]
+    fn cyclic_square_rows_and_work() {
+        // Little-endian dashu square crossing the 4p load boundary.
+        let a = [u64::MAX, 4 * PRIMES[0].0, 1 << 63, 17];
+        assert_eq!(
+            mul_words(&a, &a),
+            [
+                1, 0x011ffffffffffff6, 0xfa60000000000017, 0xfee050ffffffffe6,
+                0xec500000000000af, 0x4000000000000022, 0x132, 0,
+            ]
+        );
+        // Cross every group boundary with a larger cached table.
+        let mut seed = 317;
+        for words in 2..=129 {
+            let x: Vec<_> = (0..words).map(|_| rng(&mut seed)).collect();
+            assert_eq!(mul_words(&x, &x), mul_words_local64(&x, &x));
+        }
+        use crate::ntt_core::{BUTTERFLIES, WORK};
+        for words in [2, 3, 4, 5, 11, 4095, 4096, 4097, 5120, 65537] {
+            let x = vec![u64::MAX; words];
+            let len = 2 * words - 1;
+            let log = log2_len(len);
+            let n = 1usize << log;
+            let [r0, r1, r2] = PRIMES.map(|(p, g)| {
+                WORK.with(|w| w.set(0));
+                let t = Table::new(p, g, MAX_LOG, log);
+                assert!(WORK.with(|w| w.replace(0)) <= table_work(log).unwrap());
+                BUTTERFLIES.with(|w| w.set(0));
+                let before = units();
+                let r = ntt_core::word_square(&x, &t, log);
+                let after = units();
+                let delta = |i: usize| after[i].wrapping_sub(before[i]);
+                let products = 10 * len.div_ceil(4) as u64;
+                assert_eq!(delta(0), BUTTERFLIES.with(|w| w.get()) + products);
+                assert_eq!(delta(1), words as u64);
+                assert_eq!(delta(2), if n == 4 { 2 } else { (n - 2 * words) as u64 });
+                let measured = delta(0) + delta(1) + delta(2);
+                assert_eq!(measured, WORK.with(|w| w.get()));
+                assert!(measured + len as u64 <= conv_work(log).unwrap());
+                r
+            });
+            let before = units();
+            WORK.with(|w| w.set(0));
+            let got = combine_words(&r0, &r1, &r2, log);
+            assert_eq!(units()[1].wrapping_sub(before[1]), 3 * len as u64);
+            assert_eq!(WORK.with(|w| w.get()), 3 * len as u64);
+            // (B^words - 1)^2 in base B = 2^64.
+            let mut want = vec![0; words];
+            want[0] = 1;
+            want.extend_from_slice(&x);
+            want[words] -= 1;
+            assert_eq!(got, want);
         }
     }
 

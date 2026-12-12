@@ -89,6 +89,9 @@ pub const fn table_work(log: u32) -> Option<u64> {
 /// columns, counting a partial butterfly as one), at most N pointwise
 /// products and at most N final reductions. The bound is
 /// 3 (N / 2) log N + 6N, here 3 (N / 2) log N + 8N + 64.
+/// A word square stopping at four terms saves two stages per transform
+/// (2N butterflies) and uses at most 10N/4 products instead of N.
+/// The same bound includes its loads and final reductions.
 pub const fn conv_work(log: u32) -> Option<u64> {
     if log >= 63 {
         return None;
@@ -255,16 +258,18 @@ fn stage<W: NttWord, const INV: bool>(a: &mut [W], tw: &[[W; 2]], p: W, m: usize
     }
 }
 
-fn transform<W: NttWord, const INV: bool>(a: &mut [W], tw: &[[W; 2]], p: W) {
+// BASE = 1 for scalar spectra, 4 for cyclic four-term squares. The
+// latter stop before the two innermost stages in both directions.
+fn transform<W: NttWord, const INV: bool, const BASE: usize>(a: &mut [W], tw: &[[W; 2]], p: W) {
     let n = a.len();
-    if n <= 1 {
+    if n <= BASE {
         return;
     }
     if n > BLOCK {
         let (lo, hi) = a.split_at_mut(n / 2);
         if INV {
-            transform::<_, INV>(lo, tw, p);
-            transform::<_, INV>(hi, tw, p);
+            transform::<_, INV, BASE>(lo, tw, p);
+            transform::<_, INV, BASE>(hi, tw, p);
         }
         // At most BLOCK butterflies per outer chunk. Charge only completed chunks.
         for j in (0..n / 2).step_by(BLOCK) {
@@ -274,13 +279,13 @@ fn transform<W: NttWord, const INV: bool>(a: &mut [W], tw: &[[W; 2]], p: W) {
             tally(BLOCK as u64, 0, 0);
         }
         if !INV {
-            transform::<_, INV>(lo, tw, p);
-            transform::<_, INV>(hi, tw, p);
+            transform::<_, INV, BASE>(lo, tw, p);
+            transform::<_, INV, BASE>(hi, tw, p);
         }
         return;
     }
-    let mut m = if INV { 1 } else { n / 2 };
-    while m > 0 && m < n {
+    let mut m = if INV { BASE } else { n / 2 };
+    while m >= BASE && m < n {
         // Give the compiler constant strides for the innermost stages.
         match m {
             1 => stage::<_, INV>(a, tw, p, 1),
@@ -291,15 +296,15 @@ fn transform<W: NttWord, const INV: bool>(a: &mut [W], tw: &[[W; 2]], p: W) {
         }
         m = if INV { m * 2 } else { m / 2 };
     }
-    tally((n / 2) as u64 * n.trailing_zeros() as u64, 0, 0);
+    tally((n / 2) as u64 * (n / BASE).trailing_zeros() as u64, 0, 0);
 }
 
 fn dif<W: NttWord>(a: &mut [W], t: &Table<W>) {
-    transform::<_, false>(a, &t.tw, t.p);
+    transform::<_, false, 1>(a, &t.tw, t.p);
 }
 
 fn dit<W: NttWord>(a: &mut [W], t: &Table<W>) {
-    transform::<_, true>(a, &t.itw, t.p);
+    transform::<_, true, 1>(a, &t.itw, t.p);
 }
 
 // J. van der Hoeven, "The truncated Fourier transform and applications", §3.
@@ -328,12 +333,14 @@ fn columns<W: NttWord>(
     }
 }
 
-// First n bit-reversed frequencies, with only a[..z] supplied. Values
-// entering and leaving the forward transform are below 2p.
-fn tft<W: NttWord>(a: &mut [W], z: usize, n: usize, t: &Table<W>) {
+// First n entries in bit-reversed groups of BASE, with only a[..z]
+// supplied. Inputs and outputs are below 2p. Complete groups ensure
+// recursion stops before a split would separate their coefficients.
+fn tft<W: NttWord, const BASE: usize>(a: &mut [W], z: usize, n: usize, t: &Table<W>) {
+    debug_assert!(z % BASE == 0 && n % BASE == 0);
     debug_assert!(z > 0 && n > 0 && z.max(n) <= a.len());
     if z == a.len() && n == a.len() {
-        dif(a, t);
+        transform::<_, false, BASE>(a, &t.tw, t.p);
         return;
     }
     let h = a.len() / 2;
@@ -349,7 +356,7 @@ fn tft<W: NttWord>(a: &mut [W], z: usize, n: usize, t: &Table<W>) {
             }
             count_butterflies(l.len() as u64);
         });
-        tft(lo, live, n, t);
+        tft::<_, BASE>(lo, live, n, t);
     } else {
         let w = &t.tw[h..];
         columns(lo, hi, 0..both, |l, r, k| layer::<_, false>(l, r, &w[k], p, false));
@@ -357,19 +364,19 @@ fn tft<W: NttWord>(a: &mut [W], z: usize, n: usize, t: &Table<W>) {
         columns(lo, hi, both..live, |l, r, k| {
             weighted(l, r, &w[k], |x, _, [w, wp]| (x, W::mul_shoup_lazy(x, w, wp, p)));
         });
-        tft(lo, live, h, t);
-        tft(hi, live, n - h, t);
+        tft::<_, BASE>(lo, live, h, t);
+        tft::<_, BASE>(hi, live, n - h, t);
     }
 }
 
-// Input is n frequencies followed by either implicit zeros or the
-// remaining N-scaled coefficients (below 2p). Return N times the first n
-// coefficients, below 4p. Here N = 2h. Each column is visited at most
-// once per level, including the mixed and one-sided butterflies.
-fn itft<W: NttWord>(a: &mut [W], n: usize, zeros: bool, t: &Table<W>) {
+// Let N = a.len() / BASE. Input is n transformed entries followed by
+// implicit zeros or the remaining N-scaled coefficients (below 2p).
+// Return N times the first n coefficients, below 4p. Each column is
+// visited at most once per level, including mixed and one-sided pairs.
+fn itft<W: NttWord, const BASE: usize>(a: &mut [W], n: usize, zeros: bool, t: &Table<W>) {
     debug_assert!(n > 0 && n <= a.len());
     if n == a.len() {
-        dit(a, t);
+        transform::<_, true, BASE>(a, &t.itw, t.p);
         return;
     }
     let h = a.len() / 2;
@@ -378,7 +385,7 @@ fn itft<W: NttWord>(a: &mut [W], n: usize, zeros: bool, t: &Table<W>) {
     let p2 = p + p;
     let right = n.saturating_sub(h);
     if n <= h {
-        // Supply h*(x+y) for the missing part of the first row.
+        // Supply (N/2)*(x+y) for the missing part of the first row.
         if !zeros {
             columns(lo, hi, n..h, |l, r, _| {
                 for j in 0..l.len() {
@@ -389,11 +396,11 @@ fn itft<W: NttWord>(a: &mut [W], n: usize, zeros: bool, t: &Table<W>) {
                 count_butterflies(l.len() as u64);
             });
         }
-        itft(lo, n, zeros, t);
+        itft::<_, BASE>(lo, n, zeros, t);
     } else {
-        dit(lo, t);
+        transform::<_, true, BASE>(lo, &t.itw, t.p);
     }
-    // With u = h*(x+y) and v = N*y known, recover N*x = 2u-v and,
+    // With u = (N/2)*(x+y) and v = N*y known, recover N*x = 2u-v and,
     // for a partial second row, its known tail w*(u-v).
     columns(lo, hi, right..n.min(h), |l, r, k| {
         weighted(l, r, &t.tw[h + k.start..h + k.end], |x, y, [w, wp]| {
@@ -403,11 +410,90 @@ fn itft<W: NttWord>(a: &mut [W], n: usize, zeros: bool, t: &Table<W>) {
         });
     });
     if right != 0 {
-        itft(hi, right, false, t);
+        itft::<_, BASE>(hi, right, false, t);
         columns(lo, hi, 0..right, |l, r, k| {
             layer::<_, true>(l, r, &t.itw[h + k.start..h + k.end], p, false);
         });
     }
+}
+
+/// Square for the fixed word primes, x.len() >= 2. Splitting X^N - 1
+/// down to X^4 - 1 lets us square each block with ten products. At
+/// 2^23 bits four terms took 23.89 ms vs 24.77 for scalar points on
+/// one Genoa core. Both prefixes round up to whole groups. The inverse
+/// scales by N/4, so the CRT pass removes (N/4)/2^64.
+pub(crate) fn word_square(x: &[u64], t: &Table<u64>, log: u32) -> Vec<u64> {
+    debug_assert!(x.len() >= 2 && log <= t.log);
+    let n = 1usize << log;
+    let len = x.len() * 2 - 1;
+    debug_assert_eq!(n, len.next_power_of_two());
+    let p = t.p;
+    let size = len.next_multiple_of(4);
+    sagebrush_interrupt::check_coarse();
+    // 6p > 2^64, so removing 4p then 2p suffices for a lazy input.
+    let mut a = Vec::with_capacity(n);
+    for chunk in x.chunks(BLOCK) {
+        sagebrush_interrupt::check_coarse();
+        a.extend(chunk.iter().map(|&x| fold(fold(x, 4 * p), 2 * p)));
+        count(chunk.len() as u64);
+        tally(0, chunk.len() as u64, 0);
+    }
+    if n == 4 {
+        a.resize(4, 0);
+        count((4 - x.len()) as u64);
+        tally(0, 0, (4 - x.len()) as u64);
+    } else {
+        let half = n / 2;
+        let zeros = (half - x.len()) as u64;
+        // With a zero upper input row, emit the twisted prefix straight
+        // from the raw limbs. Only the two missing tails need a fill.
+        a.resize(half, 0);
+        count(zeros);
+        tally(0, 0, zeros);
+        for (i, part) in x.chunks(BLOCK).enumerate() {
+            sagebrush_interrupt::check_coarse();
+            let start = half + i * BLOCK;
+            a.extend(part.iter().zip(&t.tw[start..]).map(|(&x, &[w, wp])| u64::mul_shoup_lazy(x, w, wp, p)));
+            count_butterflies(part.len() as u64);
+            tally(part.len() as u64, 0, 0);
+        }
+        a.resize(n, 0);
+        count(zeros);
+        tally(0, 0, zeros);
+        let z = x.len().next_multiple_of(4);
+        let (lo, hi) = a.split_at_mut(half);
+        sagebrush_interrupt::check_coarse();
+        tft::<_, 4>(lo, z, half, t);
+        sagebrush_interrupt::check_coarse();
+        tft::<_, 4>(hi, z, size - half, t);
+    }
+    // Four products of inputs below 2p sum to z < 16p² < 4pR,
+    // R = 2^64. Since (p-1)^2 is divisible by R, 1/p = 2-p mod R.
+    // Thus (z-qp)/R is integral in (-p,4p), within the inverse's
+    // lazy bound after a single borrow correction.
+    let reduce = |z: u128| {
+        let q = (z as u64).wrapping_mul(2u64.wrapping_sub(p));
+        let (r, borrow) = ((z >> 64) as u64).overflowing_sub(((q as u128 * p as u128) >> 64) as u64);
+        if borrow { r.wrapping_add(p) } else { r }
+    };
+    for chunk in a[..size].chunks_mut(BLOCK) {
+        sagebrush_interrupt::check_coarse();
+        for x in chunk.as_chunks_mut::<4>().0 {
+            let [a, b, c, d] = x.map(u128::from);
+            x[0] = reduce(a * a + c * c + 2 * (b * d));
+            x[1] = reduce(2 * (a * b + c * d));
+            x[2] = reduce(b * b + d * d + 2 * (a * c));
+            x[3] = reduce(2 * (a * d + b * c));
+        }
+        let products = (chunk.len() / 4) as u64 * 10;
+        count(products);
+        tally(products, 0, 0);
+    }
+    sagebrush_interrupt::check_coarse();
+    itft::<_, 4>(&mut a, size, true, t);
+    sagebrush_interrupt::check_coarse();
+    a.truncate(len);
+    a
 }
 
 pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
@@ -443,7 +529,7 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
     sagebrush_interrupt::check_coarse();
     let mut fa = load(a);
     sagebrush_interrupt::check_coarse();
-    tft(&mut fa, a.len(), len, t);
+    tft::<_, 1>(&mut fa, a.len(), len, t);
     let product = W::pointwise(n, p);
     if square {
         for x in &mut fa[..len] {
@@ -452,7 +538,7 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
     } else {
         let mut fb = load(b);
         sagebrush_interrupt::check_coarse();
-        tft(&mut fb, b.len(), len, t);
+        tft::<_, 1>(&mut fb, b.len(), len, t);
         for (x, &y) in fa[..len].iter_mut().zip(&fb) {
             *x = product(*x, y);
         }
@@ -461,7 +547,7 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
     tally(len as u64, 0, 0);
     sagebrush_interrupt::check_coarse();
     // The scale is 1/N. All coefficients from len through N-1 are zero.
-    itft(&mut fa, len, true, t);
+    itft::<_, 1>(&mut fa, len, true, t);
     sagebrush_interrupt::check_coarse();
     fa.truncate(len);
     count(len as u64);
@@ -728,13 +814,13 @@ mod table_work_tests {
         // Direct evaluation at powers 0,4,2,6,1 of 3^((p-1)/8) mod p.
         // Poison both omitted regions, including the ones used as scratch.
         let mut a = [p - 1, 2, 0, 5, 3, u64::MAX, u64::MAX, u64::MAX];
-        tft(&mut a, 5, 5, &t);
+        tft::<_, 1>(&mut a, 5, 5, &t);
         assert_eq!(
             a[..5].iter().map(|x| x % p).collect::<Vec<_>>(),
             [9, p - 5, 3521641613112368082, 1079911306153436211, 1412883441069978144]
         );
         a[5..].fill(u64::MAX);
-        itft(&mut a, 5, true, &t);
+        itft::<_, 1>(&mut a, 5, true, &t);
         assert_eq!(a[..5].iter().map(|x| x % p).collect::<Vec<_>>(), [p - 8, 16, 0, 40, 24]);
 
         // Every input/output split, including a supplied nonzero tail
@@ -751,7 +837,7 @@ mod table_work_tests {
                 for n in 1..=size {
                     let mut got = input.clone();
                     got[z..].fill(u64::MAX);
-                    tft(&mut got, z, n, &t);
+                    tft::<_, 1>(&mut got, z, n, &t);
                     for i in 0..n {
                         assert!(got[i] < 2 * p);
                         assert_eq!(got[i] % p, full[i] % p);
@@ -759,7 +845,7 @@ mod table_work_tests {
                     for i in n..size {
                         got[i] = if n >= z { u64::MAX } else { t.modulus.mul(input[i], size as u64) };
                     }
-                    itft(&mut got, n, n >= z, &t);
+                    itft::<_, 1>(&mut got, n, n >= z, &t);
                     for i in 0..n {
                         assert!(got[i] < 4 * p);
                         assert_eq!(got[i] % p, t.modulus.mul(input[i], size as u64), "{size} {z} {n} {i}");
