@@ -277,3 +277,108 @@ def shared_empty_log(a, b):
     return t(a.get_xlim()), t(b.get_xlim())
 runw("shared empty autoscaled, then log", shared_empty_log, 2, sharex=True)
 runw("NaN-only bar, auto True view, log", lambda ax: (ax.bar([3], [float("nan")]), ax.set_xlim(2, 4, auto=True), ax.set_xscale("log"), t(ax.get_xlim()))[3])
+# rcParams["axes.autolimit_mode"] "round_numbers": the autoscaled view out to the locator's ticks around it (a larger
+# step where nbins intervals don't reach the data), kept by axis("scaled"); decades on a log axis; limits set kept;
+# the ticks listed (issue #4136)
+import matplotlib
+matplotlib.rcParams["axes.autolimit_mode"] = "round_numbers"
+r("round plot", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), None)[-1])
+r("round scaled", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), ax.axis("scaled"))[-1])
+r("round larger step", lambda ax: (ax.plot([-3.7, 12.2], [-0.013, 0.047]), tuple(ax.get_xticks()))[-1])
+r("round offset", lambda ax: (ax.plot([1000.21, 1000.83], [123456.1, 123459.7]), None)[-1])
+r("round bar", lambda ax: (ax.bar([1, 2, 3], [2.3, 4.1, 3.7]), None)[-1])
+r("round xlim set", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), ax.set_xlim(left=0.25))[-1])
+r("round point", lambda ax: (ax.plot([2.5], [3.5], "o"), None)[-1])
+r("round empty", lambda ax: None)
+r("round log", lambda ax: (ax.plot([0.21, 0.83], [1.3, 86]), ax.set_yscale("log"), None)[-1])
+def round_shared(ax):
+    b = ax.figure.add_subplot(1, 2, 2, sharey=ax)
+    ax.plot([0, 1], [1.3, 2.2]); b.plot([0, 1], [0.7, 8.6])
+    return t(b.get_ylim())
+r("round shared", round_shared)
+# (review round 1: fixed ticks keep the view; a shared axis rounds with the locator of the Axes the other joined,
+# whichever is read first; a view once resolved keeps its rounding through a change of the rcParam or of the figure's
+# size; tight views unrounded, until axis("auto") or autoscale(tight=False); limits set kept past the doubles; data
+# past the doubles refused as matplotlib refuses it; a log decade below the doubles; autoscale() of empty axes rounded)
+r("round fixed ticks", lambda ax: (ax.set_xticks([0, 1]), ax.plot([0.21, 0.83], [1.3, 8.6]), None)[-1])
+def round_sharex(ax, first):
+    fig = ax.figure; fig.clf()
+    a = fig.add_axes([.05, .1, .18, .35]); b = fig.add_axes([.05, .55, .85, .35]); b.sharex(a)
+    a.plot([-3.7, 12.2], [1, 2]); b.plot([-2, 11], [1, 2])
+    return str((t(b.get_xlim()), t(a.get_xlim())) if first == "b" else (t(a.get_xlim()), t(b.get_xlim())))
+r("round sharex a first", lambda ax: round_sharex(ax, "a"))
+r("round sharex b first", lambda ax: round_sharex(ax, "b"))
+def round_resize(ax):
+    ax.plot([-3.7, 12.2], [1, 2]); x = t(ax.get_xlim()); ax.figure.set_size_inches(1, 2)
+    return str((x, t(ax.get_xlim()), t(ax.get_xticks())))
+r("round resized", round_resize)
+def round_mode_later(ax):
+    matplotlib.rcParams["axes.autolimit_mode"] = "data"
+    ax.plot([0.21, 0.83], [1.3, 8.6]); x = t(ax.get_xlim())
+    matplotlib.rcParams["axes.autolimit_mode"] = "round_numbers"
+    out = x, t(ax.get_xlim())
+    ax.plot([0.3, 0.5], [2, 3])
+    return str(out + (t(ax.get_xlim()),))
+r("round mode after read", round_mode_later)
+r("round axis tight", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), ax.axis("tight"))[-1])
+r("round axis image", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), ax.axis("image"))[-1])
+r("round autoscale tight", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), ax.autoscale(tight=True), None)[-1])
+r("round tight then auto", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), ax.axis("tight"), ax.axis("auto"))[-1])
+r("round tight then not", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), ax.autoscale(tight=True), ax.autoscale(tight=False), None)[-1])
+r("round huge data, xlim set", lambda ax: (ax.set_xlim(0, 1), ax.plot([1e308, 1.1e308], [1, 2]), None)[-1])
+r("round huge data, log xlim set", lambda ax: (ax.set_xscale("log"), ax.set_xlim(1, 10), ax.plot([1e308, 1.1e308], [1, 2]), None)[-1])
+r("round huge span", lambda ax: (ax.plot([0, 1.5e308], [1, 2]), None)[-1])
+r("round huge data", lambda ax: (ax.plot([1e308, 1.1e308], [1, 2]), None)[-1])
+def round_warns(label, f):
+    fig, ax = plt.subplots()
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            f(ax)
+            out = "%r %s" % (tuple(float(v) for v in ax.get_xlim()), t(ax.get_ylim()))
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+    print(label, out, sorted(set(str(x.message)[:50] for x in w)))
+    plt.close(fig)
+round_warns("round huge data, log", lambda ax: (ax.set_xscale("log"), ax.plot([1e308, 1.1e308], [1, 2])))
+round_warns("round subnormal, log", lambda ax: (ax.set_xscale("log"), ax.plot([5e-324, 5e-323], [1, 2])))
+r("round autoscale empty", lambda ax: (ax.autoscale(), None)[-1])
+r("round autoscale empty x", lambda ax: (ax.autoscale(axis="x"), None)[-1])
+r("round autoscale empty tight", lambda ax: (ax.autoscale(tight=True), None)[-1])
+# (review round 2: a shared axis autoscaled tight by one Axes, one view for both; the other axis's view, and a view
+# whose ticks are then fixed, kept as resolved; a tight view of data spanning the doubles; a log axis whose rounded
+# decade underflows keeps the lower limit resolved before; empty axes rounded as first read, with the rcParam then)
+def round_shared_tight(ax):
+    fig = ax.figure; fig.clf()
+    a = fig.add_subplot(2, 1, 1); b = fig.add_subplot(2, 1, 2); b.sharex(a)
+    a.plot([0.21, 0.83], [1.3, 8.6]); b.plot([0.3, 0.6], [2, 3])
+    x = t(a.get_xlim()); b.autoscale(axis="x", tight=True)
+    return str((x, t(a.get_xlim()) == t(b.get_xlim())))
+r("round shared tight", round_shared_tight)
+def round_tight_other(ax):
+    ax.plot([0.21, 0.83], [1.3, 8.6]); y = t(ax.get_ylim()); ax.autoscale(axis="x", tight=True)
+    return str((y, t(ax.get_ylim())))
+r("round tight other axis kept", round_tight_other)
+def round_ticks_after(ax):
+    ax.plot([0.21, 0.83], [1.3, 8.6]); x = t(ax.get_xlim()); ax.set_xticks([0.3, 0.6])
+    return str((x, t(ax.get_xlim())))
+r("round ticks after read", round_ticks_after)
+r("round huge span tight", lambda ax: (ax.plot([0, 1.5e308], [1, 2]), ax.autoscale(tight=True), None)[-1])
+def round_huge_then_tight(ax):
+    ax.plot([0, 1.5e308], [1, 2])
+    try:
+        ax.get_xlim()
+    except ValueError as e:
+        print("round huge span read:", e)
+    ax.autoscale(tight=True)
+r("round huge span read then tight", round_huge_then_tight)
+round_warns("round subnormal after read, log", lambda ax: (ax.set_xscale("log"), ax.plot([1e-8, 1e-6], [1, 2]),
+            ax.get_xlim(), ax.plot([5e-324, 5e-323], [1, 2])))
+def round_empty_mode(ax):
+    ax.autoscale(); matplotlib.rcParams["axes.autolimit_mode"] = "data"
+    out = str((t(ax.get_xlim()), t(ax.get_ylim())))
+    matplotlib.rcParams["axes.autolimit_mode"] = "round_numbers"
+    return out
+r("round autoscale empty, mode changed", round_empty_mode)
+matplotlib.rcParams["axes.autolimit_mode"] = "data"
+r("data again", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), None)[-1])

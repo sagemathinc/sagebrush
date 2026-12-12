@@ -388,7 +388,7 @@ _VALIDATE = {
 # them says so)
 # (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
 _DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
-    "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
+    "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi", "axes.autolimit_mode",
     "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
 }
 

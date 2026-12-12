@@ -1150,6 +1150,7 @@ def _rescale_views(ax, a, old):
             initial = v is None or (tuple(sorted(v)) == (0.0, 1.0) and not g._opts.get(a + "invert"))
             if not (initial or g._opts.get("_" + a + "view_auto")) or g._opts.get(a + "min") is not None:
                 return
+    ax._unpin(a)
     for g in group:
         if not g._opts.get("_" + a + "fixed"):
             g._opts.pop("_" + a + "view", None)
@@ -1962,6 +1963,7 @@ class Axes:
             finite = b is not None and b[i] is not None
             if not finite and not data:
                 continue
+            self._unpin(a)
             for ax in self._group(a):
                 ax.__dict__["_mfrom_" + a] = self
                 if finite:
@@ -2080,7 +2082,8 @@ class Axes:
         for ax in self._group(a):
             if ax is not self:
                 # (a view held, with whether only autoscaling made it)
-                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "view_auto"):
+                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "view_auto",
+                          "_" + a + "view_round"):
                     if k in self._opts:
                         ax._opts[k] = self._opts[k]
                     else:
@@ -4059,6 +4062,7 @@ class Axes:
         self._opts.pop("_yview_auto", None)
         p = self._panel()
         r = p.ranges(500, 400)
+        self._opts["_xresolved"], self._opts["_yresolved"] = (r[0], r[1]), (r[2], r[3])
         return (r[0], r[1])
 
     def _ylim(self):
@@ -4067,6 +4071,7 @@ class Axes:
         self._opts.pop("_yview_auto", None)
         p = self._panel()
         r = p.ranges(500, 400)
+        self._opts["_xresolved"], self._opts["_yresolved"] = (r[0], r[1]), (r[2], r[3])
         return (r[2], r[3])
 
     def set_xscale(self, s, **kw):
@@ -4458,6 +4463,9 @@ class Axes:
                     self._opts["axes"], self._opts["_axis_off"] = False, True
             elif arg in ("equal", "tight", "scaled", "auto", "image", "square"):
                 from matplotlib._axes_geometry import set_aspect
+                # (a tight view for 'tight' and 'image', not rounded to round numbers; the others not tight, as
+                # matplotlib's autoscale_view(tight=...))
+                self._opts["_tight"] = arg in ("tight", "image")
                 self.autoscale(True)
                 set_aspect(self, "auto")
                 if arg == "equal":
@@ -4665,7 +4673,41 @@ class Axes:
             raise NotImplementedError("get_%sticks of a log axis is not supported by sagebrush's matplotlib" % axis)
         r = p.ranges(500, 400)
         lo, hi = (r[0], r[1]) if axis == "x" else (r[2], r[3])
-        return np.array(mpl_ticks(lo, hi, p.options["tick_bins"][axis]))
+        return np.array(mpl_ticks(lo, hi, p.options["tick_bins"][axis],
+                                  round_numbers=p.options.get("autolimit_mode") == "round_numbers"))
+
+    def _round_pin(self, a):
+        """(rcParams["axes.autolimit_mode"], tick intervals, tight, ticks fixed) the a axis's view autoscales with:
+        those it had when the view was first resolved since it was last asked to autoscale, as matplotlib autoscales
+        the view once, lazily, so that a later change of the rcParam, the figure's size, the tight flag (autoscale of
+        the other axis with tight=True) or the ticks (set_xticks) keeps it; a shared axis's from the Axes the others
+        joined, whose locator matplotlib's shared axes use, tight as the Axes whose margins it autoscales with (the
+        one that last asked), one for all of them"""
+        group = self._group(a)
+        root = self
+        while root._share_lead[a] is not None and root._share_lead[a] is not root:
+            root = root._share_lead[a]
+        key = "_" + a + "round_pin"
+        pin = root._opts.get(key)
+        if pin is None:
+            bins = root._tick_bins(root._opts.get("tick_size", root._style["_sizes"]["tick_size"]))
+            src = self.__dict__.get("_mfrom_" + a)
+            src = src if src is not None and src in group else self
+            pin = root._opts[key] = (rcParams.get("axes.autolimit_mode", "data"), bins.get(a),
+                                     bool(src._opts.get("_tight")),
+                                     any(g._opts.get(a + "ticks") is not None for g in group))
+        return pin
+
+    def _rounds(self, a):
+        # (whether the a axis's autoscaled view rounds out: rcParams["axes.autolimit_mode"] "round_numbers", not
+        # tight, its ticks not fixed, as the view was resolved)
+        mode, bins, tight, fixed = self._round_pin(a)
+        return mode == "round_numbers" and not tight and not fixed
+
+    def _unpin(self, a):
+        # (the view asked to autoscale again: rounded with the rcParam and tick room it has when next resolved)
+        for g in self._group(a):
+            g._opts.pop("_" + a + "round_pin", None)
 
     def _panel(self):
         o = {k: v for k, v in self._opts.items() if not k.startswith("_")}
@@ -4711,6 +4753,25 @@ class Axes:
         # (turned tick labels measured as matplotlib's Agg renderer measures them, for their place and room alike)
         o["text_measure"] = _tick_text_extent
         o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))
+        # (read when the axes autoscale, as matplotlib's locator reads it: its ticks drawn and listed now)
+        o.setdefault("autolimit_mode", rcParams.get("axes.autolimit_mode", "data"))
+        # (the axes whose view rounds, with the tick room it rounds to: as they were when the view was resolved)
+        # (not tight, axis("tight"), axis("image"), autoscale(tight=True), as matplotlib's _tight, nor with fixed ticks)
+        o["round_axes"] = {a: self._round_pin(a)[1] for a in ("x", "y") if self._rounds(a)}
+        for a in ("x", "y"):
+            # (a view only autoscaling made of an axis without data: rounded out as it is first resolved, as
+            # matplotlib's lazy view; the limits resolved last, whose lower one a log axis keeps where rounding it
+            # out underflows, as matplotlib's set_xlim refusing a nonpositive limit)
+            v = self._opts.get("_" + a + "view")
+            if v is not None and self._opts.pop("_" + a + "view_round", None) == v:
+                b = self._round_pin(a)[1]
+                if b and self._rounds(a) and self._opts.get(a + "scale", "linear") != "log":
+                    from _graphics import mpl_ticks
+                    t = mpl_ticks(v[0], v[1], b, round_numbers=True)
+                    self._opts["_" + a + "view"] = (t[0], t[-1])
+            prev = self._opts.get("_" + a + "resolved")
+            if prev is not None:
+                o[a + "resolved_lo"] = min(prev)
         # (matplotlib clips to the Axes box itself, W51)
         o.setdefault("clip_exact", True)
         # (an aspect with adjustable 'box': the limits stay and the box

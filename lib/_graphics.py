@@ -1915,6 +1915,22 @@ def _mpl_decade_greater(x, warn=None):
     return greater * 10.0 if greater == x else greater
 
 
+def _mpl_decade_le(x):
+    # (matplotlib.ticker._decade_less_equal, base 10, for x > 0: x if a decade, else the decade below it)
+    return 10.0 ** math.floor(math.log(x) / math.log(10.0))
+
+
+def _mpl_decade_ge(x):
+    # (matplotlib.ticker._decade_greater_equal, base 10, for x > 0: x if a decade, else the decade above it; past the
+    # doubles inf, with numpy's overflow warning)
+    try:
+        return 10.0 ** math.ceil(math.log(x) / math.log(10.0))
+    except OverflowError:
+        import warnings
+        warnings.warn("overflow encountered in scalar power", RuntimeWarning, stacklevel=4)
+        return math.inf
+
+
 def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
     """matplotlib's autoscaling of a log axis from its positive data limits: LogLocator.nonsingular (no positive
     data 1 to 10; a single value the decades around it, the data's smallest where the decade below underflows),
@@ -2046,13 +2062,16 @@ def _mpl_set_lim(lo, hi):
 _MPL_STEPS = (0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20)
 
 
-def mpl_ticks(vmin, vmax, nbins, three_d=False):
+def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False):
     """The ticks matplotlib's AutoLocator puts on an axis from vmin to vmax
     with room for `nbins` intervals (MaxNLocator.tick_values with at least
     two ticks in range; ported from matplotlib.ticker, NOTICE.md), including
     the ticks just outside the range, as its get_xticks() lists them.  three_d:
     an axis of a 3-D Axes, whose raw step matplotlib takes 23/24 of (ported from
-    Matplotlib 3.11.1's tick locator, matplotlib License, PSF-based)."""
+    Matplotlib 3.11.1's tick locator, matplotlib License, PSF-based).  round_numbers:
+    rcParams["axes.autolimit_mode"] "round_numbers", where the step is the
+    smallest whose nbins intervals from the first tick reach vmax, as
+    matplotlib's."""
     vmin, vmax = _mpl_nonsingular(min(vmin, vmax), max(vmin, vmax), 1e-13, 1e-14)
     dv = vmax - vmin
     if not math.isfinite(dv):  # (a span past the doubles: matplotlib's numpy.arange fails)
@@ -2067,6 +2086,9 @@ def mpl_ticks(vmin, vmax, nbins, three_d=False):
         raw = raw * 23 / 24
     large = [i for i, s in enumerate(steps) if s >= raw]
     istep = large[0] if large else len(steps) - 1
+    if round_numbers:
+        while istep < len(steps) - 1 and (_vmin // steps[istep]) * steps[istep] + steps[istep] * nbins < _vmax:
+            istep += 1
     if offset:  # (more slop when the offset is large for the step)
         tol = lambda step: min(0.4999, max(1e-10, 10 ** (math.log10(abs(offset) / step) - 12)))
     else:
@@ -2084,7 +2106,9 @@ def mpl_ticks(vmin, vmax, nbins, three_d=False):
 
 
 def _frange(a, b):
-    # (numpy.arange(a, b) of floats with step 1)
+    # (numpy.arange(a, b) of floats with step 1; NaN or infinite ends its ValueError, as numpy's)
+    if not (math.isfinite(a) and math.isfinite(b)):
+        raise ValueError("arange: cannot compute length")
     out, k = [], 0
     while a + k < b:
         out.append(a + k)
@@ -2414,6 +2438,7 @@ class Panel:
                or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and b is None
                                and p.options.get("autoscale_request") for p, b in zip(prims, boxes))))
               and not o.get(a + "invert") for a in ("x", "y")]
+        margins = {"x": m_x, "y": m_y}
         if mx:
             xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx, nf[0])
         if my:
@@ -2427,6 +2452,42 @@ class Panel:
             if o.get("ymin") is None or o.get("ymax") is None:
                 ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow")
             m_y = 0.0
+        ra = o.get("round_axes")
+        if ra is None:
+            ra = {} if o.get("autolimit_mode") != "round_numbers" or o.get("autolimit_tight") else \
+                {a: (o.get("tick_bins") or {}).get(a) for a in ("x", "y") if o.get(a + "ticks") is None}
+        if ra:
+            # (rcParams["axes.autolimit_mode"] "round_numbers": the autoscaled view widened out to its locator's ticks
+            # just outside it, as matplotlib's MaxNLocator.view_limits, or to the decades around it on a log axis, as
+            # its LogLocator.view_limits; not a tight view (axis("tight"), autoscale(tight=True)), an axis whose
+            # limits are both set, as it doesn't autoscale, nor one with fixed ticks (set_xticks: matplotlib's
+            # FixedLocator keeps the view); round_axes: the axes that round, with the tick room the view was
+            # resolved with, as matplotlib's view, once autoscaled, stays)
+            lims = {"x": [xlo, xhi], "y": [ylo, yhi]}
+            for a, lin, log in (("x", mx, mlog and xlog), ("y", my, mlog and ylog)):
+                lo, hi = lims[a]
+                if a not in ra or (o.get(a + "min") is not None and o.get(a + "max") is not None):
+                    continue
+                if lin and ra[a]:
+                    t = mpl_ticks(lo, hi, ra[a], round_numbers=True)
+                    lo, hi = t[0], t[-1]
+                elif log and lo is not None and 0 < lo <= hi:
+                    lo, hi = _mpl_decade_le(lo), _mpl_decade_ge(hi)
+                    if lo == 0:
+                        # (the decade below underflows: matplotlib's set_xlim refuses the nonpositive limit and keeps
+                        # the one before: the lower limit last resolved, else an axis without data's)
+                        import warnings
+                        warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a,
+                                      UserWarning, stacklevel=3)
+                        prev = o.get(a + "resolved_lo")
+                        lo = prev if prev is not None and 0 < prev else \
+                            _mpl_decade_le(_mpl_log_autoscale(None, None, margins[a])[0])
+                else:
+                    continue
+                if not (math.isfinite(lo) and math.isfinite(hi)):
+                    raise ValueError("Axis limits cannot be NaN or Inf")
+                lims[a] = [lo, hi]
+            (xlo, xhi), (ylo, yhi) = lims["x"], lims["y"]
         if m_x and xlo is not None and not mx:
             if xlog:
                 f = (xhi / xlo) ** m_x
@@ -2544,7 +2605,7 @@ class Panel:
         if bins and not log:
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
             tol = (hi - lo) * 1e-10
-            every = mpl_ticks(lo, hi, bins)
+            every = mpl_ticks(lo, hi, bins, round_numbers=self.options.get("autolimit_mode") == "round_numbers")
             self._majors[axis] = every
             if mpl and seq is not None:
                 # (labels set without ticks: by position among the locator's ticks, as matplotlib's FixedFormatter)
