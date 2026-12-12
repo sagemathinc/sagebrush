@@ -406,8 +406,15 @@ export async function openSession(o) {
       if (!signedOut) {
         const t = String(now());
         // (a record written: false when storage refuses it (a full quota) or throws)
-        const put = (k) => { try { return o.shared?.setItem(k, t) !== false; } catch { return false; } };
+        const put = (k, v = t) => { try { return o.shared?.setItem(k, v) !== false; } catch { return false; } };
         const drop = (k) => { try { o.shared?.removeItem?.(k); } catch {} };
+        const read = (k) => { try { return Number(o.shared?.getItem(k)) || 0; } catch { return 0; } };
+        // (an every-tab sign-out the project-wide record still holds (its time isn't the any-account record's: an
+        //  earlier quota fallback whose every-tab record didn't fit, or an earlier version's sign-out) is carried into
+        //  the every-tab record before anything is overwritten, so this sign-out never hides it (#12902, a Codex
+        //  review); refused, this sign-out falls back to every tab too, which keeps it in the project-wide record)
+        const pending = read(LEGACY_OUT_KEY(projectId));
+        const carried = !(pending > 0 && pending !== read(ANY_OUT_KEY(projectId)) && pending > read(ALL_OUT_KEY(projectId))) || put(ALL_OUT_KEY(projectId), String(pending));
         // (first the project-wide record an earlier version reads (an overwrite of a small key, so the likeliest to fit),
         //  then this account's and the any-account record; a sign-out is never lost to a full storage (a coordinator
         //  check): if any of them is refused, it's a sign-out of every tab of the project: the per-account and
@@ -415,7 +422,7 @@ export async function openSession(o) {
         //  the any-account one's), the project-wide record is written again (first: it reaches tabs of either version),
         //  then the every-tab record (so a later sign-out of another account, which makes the project-wide and
         //  any-account times equal again, never hides this one: #12902), and the broadcast names no account)
-        const everywhere = !(put(LEGACY_OUT_KEY(projectId)) && put(OUT_KEY(projectId, accountId)) && put(ANY_OUT_KEY(projectId)));
+        const everywhere = !(carried && put(LEGACY_OUT_KEY(projectId)) && put(OUT_KEY(projectId, accountId)) && put(ANY_OUT_KEY(projectId)));
         if (everywhere) {
           drop(ANY_OUT_KEY(projectId)); drop(OUT_KEY(projectId, accountId));
           put(LEGACY_OUT_KEY(projectId));

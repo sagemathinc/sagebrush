@@ -753,12 +753,14 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   // 4. #12902: A's sign-out falls back (storage nearly full) while A's other tab sleeps; then, room freed, account B
   //    signs out (the project-wide and any-account times equal again): A's sleeping tab still ends at its next call,
   //    and a later sign-out of B again doesn't hide it
-  for (const twice of [false, true]) {
+  // (headroom 180: both fallback records fit; 100: only the project-wide one, carried into the every-tab record by B's
+  //  sign-out before B overwrites it (a Codex review))
+  for (const [twice, room] of [[false, 180], [true, 180], [false, 100], [true, 100]]) {
     const OTHER = "88888888-8888-4888-8888-888888888888";
     const a = world(), a2 = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` }), b = world({ hash: `#code=C3&project=${PROJECT}&path=hw%2Flab1.ipynb`, account: OTHER });
     a2.shared = a.shared; b.shared = a.shared;
     const A = await a.open(), A2 = await a2.open();
-    a.quota = size(a.shared) + 180;
+    a.quota = size(a.shared) + room;
     await A.session.signOut(); await settle();
     a.quota = null; // (room freed)
     await b.advance(1);
@@ -767,7 +769,10 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
     await B.session.signOut(); await settle();
     if (twice) { const b2 = world({ hash: `#code=C4&project=${PROJECT}&path=hw%2Flab1.ipynb`, account: OTHER }); b2.shared = a.shared; await b2.advance(1); const B2 = await b2.open(); await b2.advance(1); await B2.session.signOut(); await settle(); }
     await a2.advance(1);
-    ok((await A2.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", `#12902: A's sign-out fell back to every tab, then B signed out${twice ? " twice" : ""}: A's sleeping tab still ends`);
+    const saved = a2.storage.get("sb-cocalc-session");
+    ok((await A2.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", `#12902: A's sign-out fell back to every tab (headroom ${room}), then B signed out${twice ? " twice" : ""}: A's sleeping tab still ends`);
+    const r = world({ hash: "", saved }); r.shared = a.shared;
+    ok((await r.open().then(() => "opened", (e) => e.code)) === "AUTH_LAPSED", `…and that tab reloaded is refused (headroom ${room}${twice ? ", B twice" : ""})`);
   }
   // (and a session begun after that every-tab sign-out isn't ended by its record)
   {
@@ -788,6 +793,19 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
     await a2.advance(1);
     ok(Number(a.shared.get(`sb-cocalc-signed-out:${PROJECT}`)) === a.now() && (await A2.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", `storage full, a leftover ${leftover} record: cleared to make room, the project-wide record written, A's other tab ends`);
   }
+}
+{
+  // (ordinary sign-outs one after another, by A then C, with room: B's tab, opened before both, stays signed in (an
+  //  ordinary sign-out is never carried into the every-tab record))
+  const C = "99999999-9999-4999-8999-999999999999", OTHER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const b = world({ account: OTHER }), a = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` }), c = world({ hash: `#code=C3&project=${PROJECT}&path=hw%2Flab1.ipynb`, account: C });
+  a.shared = b.shared; c.shared = b.shared;
+  const B = await b.open(), A = await a.open(), Cs = await c.open();
+  await A.session.signOut(); await settle();
+  await c.advance(1);
+  await Cs.session.signOut(); await settle();
+  await b.advance(1);
+  ok(!b.shared.has(`sb-cocalc-signed-out-all:${PROJECT}`) && (await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "read", "A then C sign out (room to spare): no every-tab record, and B's tab reads as usual");
 }
 // #6318: a sign-out in one tab signs every tab of the project out: broadcast, and recorded for tabs that missed it
 {
