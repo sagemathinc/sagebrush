@@ -128,3 +128,25 @@ case("empty-dict.alone", lambda: (repr(pd.DataFrame({}).columns), repr(pd.DataFr
 case("range-columns", lambda: shape(pd.DataFrame(columns=range(2, 7, 2))))
 case("range-index", lambda: repr(pd.DataFrame(index=range(2), columns=["a"]).index))
 case("range-index-alone", lambda: repr(pd.DataFrame(index=range(1, 3)).index))
+
+
+# to_numpy(na_value=) without dtype of a frame with object columns: pandas' object array, missing values na_value
+# (NaN and None too); with dtype=str beside numeric columns, the fill's text.
+def objects(**cols):
+    return pd.DataFrame({k: pd.Series(v, dtype=object) if k.startswith("o") else v for k, v in cols.items()})
+
+
+case("object-none.na-value-nan", lambda: array(pd.DataFrame({"x": [None]}, dtype=object).to_numpy(na_value=np.nan)))
+case("object-none-int.na-value-nan", lambda: array(pd.DataFrame({"x": [None, 1]}, dtype=object).to_numpy(na_value=np.nan)))
+case("object-none.na-value-none", lambda: array(pd.DataFrame({"x": [None]}, dtype=object).to_numpy(na_value=None)))
+case("object-none.na-value-0", lambda: array(pd.DataFrame({"x": [None]}, dtype=object).to_numpy(na_value=0)))
+case("object-str.na-value", lambda: array(pd.DataFrame({"x": [None, "a"]}, dtype=object).to_numpy(na_value="z")))
+case("object-float.na-value-nan", lambda: array(objects(o=[None], y=[1.5]).to_numpy(na_value=np.nan)))
+case("object-float.na-value-0", lambda: array(objects(o=[None], y=[1.5]).to_numpy(na_value=0)))
+case("object-float-nan.na-value-0", lambda: array(objects(o=[None, 2], y=[1.5, np.nan]).to_numpy(na_value=0)))
+case("blank.to_numpy-na-value-nan", lambda: array(blank().to_numpy(na_value=np.nan)))
+f32 = pd.DataFrame({"a": [None], "b": [0.1], "c": [5]}).astype({"b": "float32", "c": "int32"})
+for na in (3, 3.5, 0):
+    case("object-none-f32-i32.str-%r" % na, lambda: array(f32.to_numpy(dtype=str, na_value=na)))
+    case("object-none-bool.str-%r" % na, lambda: array(pd.DataFrame({"a": [None], "c": [True]}).to_numpy(dtype=str, na_value=na)))
+    case("object-none-int64.float-%r" % na, lambda: array(pd.DataFrame({"a": [None], "c": [5]}).to_numpy(dtype=float, na_value=na)))

@@ -982,6 +982,16 @@
       "reason": "value_counts(bins=) counts values in intervals, an IntervalIndex, which isn't in the subset; it raises before any work"
     },
     {
+      "case": "reshape.value_counts-list",
+      "message": "pandas.Series.value_counts of unhashable object values (list) is not in Sagebrush's pandas 0.x subset",
+      "reason": "value_counts (and mode) of an object column holding unhashable values (lists, dicts, sets, objects whose __hash__ is None): pandas' hash table hashes them as 0 and compares them with Python's ==, item by item for a list or a dict; Sagebrush's == of those can differ from CPython's (a Decimal against a NumPy integer, which CPython's decimal refuses, or a NaN against another NaN), which would give silently wrong counts, so the subset refuses them, as it refused them before (a TypeError then); it raises before any counting"
+    },
+    {
+      "case": "reshape.value_counts-dict",
+      "message": "pandas.Series.value_counts of unhashable object values (dict) is not in Sagebrush's pandas 0.x subset",
+      "reason": "value_counts (and mode) of an object column holding unhashable values (lists, dicts, sets, objects whose __hash__ is None): pandas' hash table hashes them as 0 and compares them with Python's ==, item by item for a list or a dict; Sagebrush's == of those can differ from CPython's (a Decimal against a NumPy integer, which CPython's decimal refuses, or a NaN against another NaN), which would give silently wrong counts, so the subset refuses them, as it refused them before (a TypeError then); it raises before any counting"
+    },
+    {
       "case": "reshape.concat-keys",
       "message": "pandas.concat(a dict, keys=, levels=, names=) (a MultiIndex) is not in Sagebrush's pandas 0.x subset",
       "reason": "concat(keys=) labels each object's rows with a key, a MultiIndex, which isn't in the subset; it raises before any work"
@@ -1527,6 +1537,11 @@
       "case": "value-counts.keyboard-interrupt",
       "where": "value_counts (and anything counting an object column's values) where a value's ==, the truth test of its result, or its hash raises KeyboardInterrupt: pandas' hash table clears it and takes the values as unequal (pd.Series([a, b], dtype=object).value_counts() gives counts [1, 1] there); Sagebrush lets the KeyboardInterrupt propagate. tests/test_value_counts_divergences.py pins Sagebrush's behaviour",
       "reason": "in Sagebrush a user's Stop (Ctrl-C) can surface as a KeyboardInterrupt inside that == or hash call, and there is no Python-level way to tell it from one the value raised itself; swallowing it would silently drop the user's interrupt. Every other exception (SystemExit and GeneratorExit included) is cleared as pandas clears it; MemoryError (Sagebrush's memory guards) propagates too (ruled a documented divergence)"
+    },
+    {
+      "case": "value-counts.memory-error",
+      "where": "value_counts (and anything counting an object column's values) where a value's ==, the truth test of its result, or its hash raises MemoryError: pandas' hash table clears it and takes the values as unequal (counts [1, 1] there); Sagebrush lets the MemoryError propagate. tests/test_value_counts_divergences.py pins Sagebrush's behaviour",
+      "reason": "Sagebrush's memory guards refuse an allocation with a MemoryError (SagebrushMemoryError), which can surface inside that == or hash call; clearing it would hide the refusal and let the computation go on past the guard, so it propagates, as KeyboardInterrupt does (ruled a documented divergence)"
     }
   ]
 }

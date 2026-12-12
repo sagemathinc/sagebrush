@@ -186,6 +186,10 @@ array(['a', 1], dtype=object)
 !! NotImplementedError: pandas.numpy.asarray(DataFrame) of str columns (DataFrame.to_numpy() gives a '<U' array of a frame of only str columns) is not in Sagebrush's pandas 0.x subset
 == reshape.value_counts-bins
 !! NotImplementedError: pandas.Series.value_counts(bins=) (an IntervalIndex) is not in Sagebrush's pandas 0.x subset
+== reshape.value_counts-list
+!! NotImplementedError: pandas.Series.value_counts of unhashable object values (list) is not in Sagebrush's pandas 0.x subset
+== reshape.value_counts-dict
+!! NotImplementedError: pandas.Series.value_counts of unhashable object values (dict) is not in Sagebrush's pandas 0.x subset
 == reshape.concat-keys
 !! NotImplementedError: pandas.concat(a dict, keys=, levels=, names=) (a MultiIndex) is not in Sagebrush's pandas 0.x subset
 == reshape.concat-dict

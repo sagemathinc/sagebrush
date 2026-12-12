@@ -24,3 +24,41 @@
 array([1, 'a'], dtype=object)
 == index.to_numpy
 ('ndarray', '<U2', ['a', 'bc'])
+== object-series.na-value-0
+('int64', [1, 0])
+== object-series.na-value-0-str
+('<U21', ['1', '0'])
+== object-series.na-value-nan
+('float64', [1.0, nan])
+== object-series.na-value-none
+('float64', [1.0, nan])
+== object-series.all-none-na-value-0
+('int64', [0])
+== object-series.float-na-value-0
+('float64', [1.5, 0.0])
+== object-series.str-na-value
+('<U1', ['a', 'b'])
+== object-none-f32-i32.str-3
+('<U19', [['3', '0.10000000149011612', '5']])
+== object-none-int64.str-3
+('<U21', [['3', '5']])
+== object-none-bool.str-3
+('<U4', [['3', 'True']])
+== object-nan-int64.str-3
+('<U21', [['3', '5']])
+== object-none-f32-i32.str-3.5
+('<U19', [['3.5', '0.10000000149011612', '5']])
+== object-none-int64.str-3.5
+('<U3', [['3.5', '5']])
+== object-none-bool.str-3.5
+('<U4', [['3.5', 'True']])
+== object-nan-int64.str-3.5
+('<U3', [['3.5', '5']])
+== object-none-f32-i32.str-0
+('<U19', [['0', '0.10000000149011612', '5']])
+== object-none-int64.str-0
+('<U21', [['0', '5']])
+== object-none-bool.str-0
+('<U4', [['0', 'True']])
+== object-nan-int64.str-0
+('<U21', [['0', '5']])

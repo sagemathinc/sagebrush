@@ -334,9 +334,28 @@ for tag, make in data:
 
 
 # Tuples matched item by item as pandas' hash table matches them (NaN meets NaN of the same type; Decimal(1) and
-# np.int32(1) apart when the Decimal is on the left; namedtuples too); unhashable values (lists, dicts) compared by ==.
+# np.int32(1) apart when the Decimal is on the left; namedtuples and other subclasses too, their items read by
+# position, never through an __iter__ of their own). Unhashable values (lists, dicts) are refused: test_unsupported.py.
 P = namedtuple("P", "a")
 nan = float("nan")
+
+
+class FirstOnly(tuple):
+    def __iter__(self):
+        return iter(self[:1])
+
+
+class Sub(tuple):
+    pass
+
+
+class Odd(tuple):
+    def __len__(self):
+        return 1
+
+    def __getitem__(self, i):
+        return 0
+
 tuples = [
     ("decimal-int32", lambda: [(Decimal(1),), (np.int32(1),)]),
     ("int32-decimal", lambda: [(np.int32(1),), (Decimal(1),)]),
@@ -358,13 +377,16 @@ tuples = [
     ("int32-decimal-nan", lambda: [(np.int32(1), nan), (Decimal(1), float("nan"))]),
     ("int32-decimal-decimal", lambda: [(np.int32(1),), (Decimal(1),), (Decimal(1),)]),
     ("decimal-and-tuple", lambda: [Decimal(1), (Decimal(1),)]),
-    ("tuple-and-list", lambda: [(1,), [1]]),
     ("nan-int-float", lambda: [(nan, 1), (nan, 1.0)]),
-    ("lists", lambda: [[1], [1], [2]]),
-    ("list-in-tuple", lambda: [([1],), ([1],)]),
-    ("dicts", lambda: [{1: 2}, {1: 2}]),
-    ("list-tuple-list", lambda: [[1], (1,), [1]]),
-    ("zero-list", lambda: [0, [0], 0.0, False]),
+    ("subclass-iter-differs", lambda: [FirstOnly((1, 2)), FirstOnly((1, 3))]),
+    ("subclass-iter-same", lambda: [FirstOnly((1, 2)), FirstOnly((1, 2))]),
+    ("subclass-iter-decimal-int32", lambda: [FirstOnly((1, Decimal(1))), FirstOnly((1, np.int32(1)))]),
+    ("subclass-decimal-int32", lambda: [Sub((Decimal(1),)), Sub((np.int32(1),))]),
+    ("subclass-int32-decimal", lambda: [Sub((np.int32(1),)), Sub((Decimal(1),))]),
+    ("subclass-same", lambda: [Sub((1, 2)), Sub((1, 2))]),
+    ("subclass-nan", lambda: [Sub((nan,)), Sub((float("nan"),))]),
+    ("subclass-len-getitem", lambda: [Odd((1, 2)), Odd((1, 3))]),
+    ("namedtuple-nan", lambda: [P(nan), P(float("nan"))]),
 ]
 for tag, make in tuples:
     case("tuples-%s" % tag, lambda: counts(pd.Series(make(), dtype=object).value_counts(sort=False, dropna=False)))

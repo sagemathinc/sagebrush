@@ -237,20 +237,33 @@ def _swallowed(e):
     # (pandas' hash table clears whatever error a hash or a comparison raises, SystemExit and GeneratorExit too.
     # Two still propagate here: KeyboardInterrupt, as which a user's Stop (Ctrl-C) can surface inside the == or
     # the hash, and which must never be dropped silently (pandas drops it; known.json's value_divergences); and
-    # Sagebrush's memory guards' refusals (MemoryError))
+    # Sagebrush's memory guards' refusals (MemoryError), which pandas also clears (known.json too))
     return not isinstance(e, (KeyboardInterrupt, MemoryError))
+
+
+def _items(v):
+    # (a tuple's items as pandas reads them, by position at C level: a subclass's own __iter__, __len__ or
+    # __getitem__ not called)
+    return [tuple.__getitem__(v, i) for i in range(tuple.__len__(v))]
 
 
 def _khash(v):
     """A hash consistent with _same_object, as pandas' kh_python_hash_func
-    (khash_python.h): a float or complex NaN is 0, a tuple's (a namedtuple's
-    too) is made of its items' (so equal tuples of NaNs meet), and a value whose hash raises
-    (a list) is 0, compared with == then."""
+    (khash_python.h): a float or complex NaN is 0, a tuple's (a subclass's,
+    a namedtuple's too) is made of its items' (so equal tuples of NaNs
+    meet), and a value whose hash raises is 0, compared with == then. An
+    unhashable value (a list, a dict, a set: its type's __hash__ is None) is
+    refused by name: pandas compares those with Python's own == of lists and
+    dicts, which in Sagebrush can differ from CPython's (a Decimal against a
+    NumPy integer, a NaN against another), so no wrong count is given."""
     t = type(v)
     if t is float or t is complex:
         return 0 if v != v else hash(v)
     if isinstance(v, tuple):
-        return hash(tuple(_khash(x) for x in v))
+        return hash(tuple(_khash(x) for x in _items(v)))
+    if t.__hash__ is None:
+        raise NotImplementedError("pandas.Series.value_counts of unhashable object values (%s) is not in Sagebrush's "
+                                  "pandas 0.x subset" % t.__name__)
     try:
         return hash(v)
     except BaseException as e:
@@ -282,7 +295,8 @@ def _same_object(stored, v, Decimal):
             return (stored.real == v.real or (stored.real != stored.real and v.real != v.real)) and \
                 (stored.imag == v.imag or (stored.imag != stored.imag and v.imag != v.imag))
         if isinstance(stored, tuple):
-            return len(stored) == len(v) and all(_same_object(a, b, Decimal) for a, b in zip(stored, v))
+            a, b = _items(stored), _items(v)
+            return len(a) == len(b) and all(_same_object(x, y, Decimal) for x, y in zip(a, b))
     if isinstance(v, np.integer) and isinstance(stored, Decimal) and _decimal_eq(t, Decimal):
         return False
     try:

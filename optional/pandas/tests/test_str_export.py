@@ -26,3 +26,26 @@ case("frame.mixed", lambda: pd.DataFrame({"x": ["a", "b"], "n": [1, 2]}).to_nump
 case("frame.mixed-values", lambda: pd.DataFrame({"x": ["a", "b"], "n": [1.5, 2.0]}).values)
 case("object.to_numpy", lambda: pd.Series([1, "a"]).to_numpy())
 case("index.to_numpy", lambda: (lambda a: (type(a).__name__, str(a.dtype), a.tolist()))(pd.Index(["a", "bc"]).to_numpy()))
+
+# (an object Series or frame exported with an na_value through a dtype, or a Series without one: Sagebrush's
+# columns-of-values path, a numeric or '<U' array where pandas gives an object array or a narrower '<U')
+o = pd.Series([1, None], dtype=object)
+
+
+def vals(a):
+    return (str(a.dtype), a.tolist())
+
+
+case("object-series.na-value-0", lambda: vals(o.to_numpy(na_value=0)))
+case("object-series.na-value-0-str", lambda: vals(o.to_numpy(dtype=str, na_value=0)))
+case("object-series.na-value-nan", lambda: vals(o.to_numpy(na_value=np.nan)))
+case("object-series.na-value-none", lambda: vals(o.to_numpy(na_value=None)))
+case("object-series.all-none-na-value-0", lambda: vals(pd.Series([None], dtype=object).to_numpy(na_value=0)))
+case("object-series.float-na-value-0", lambda: vals(pd.Series([1.5, np.nan], dtype=object).to_numpy(na_value=0)))
+case("object-series.str-na-value", lambda: vals(pd.Series(["a", None], dtype=object).to_numpy(na_value="b")))
+f32 = pd.DataFrame({"a": [None], "b": [0.1], "c": [5]}).astype({"b": "float32", "c": "int32"})
+for na in (3, 3.5, 0):
+    case("object-none-f32-i32.str-%r" % na, lambda: vals(f32.to_numpy(dtype=str, na_value=na)))
+    case("object-none-int64.str-%r" % na, lambda: vals(pd.DataFrame({"a": [None], "c": [5]}).to_numpy(dtype=str, na_value=na)))
+    case("object-none-bool.str-%r" % na, lambda: vals(pd.DataFrame({"a": [None], "c": [True]}).to_numpy(dtype=str, na_value=na)))
+    case("object-nan-int64.str-%r" % na, lambda: vals(pd.DataFrame({"a": pd.Series([np.nan], dtype=object), "c": [5]}).to_numpy(dtype=str, na_value=na)))

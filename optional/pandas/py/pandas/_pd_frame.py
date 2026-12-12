@@ -15,7 +15,7 @@ from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
-    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
+    with_na_value, object_filled, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
 from ._pd_datetime import DT, Timestamp, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
@@ -411,6 +411,12 @@ class DataFrame(object):
         as na_value if given (without dtype, the missing values). Read-only
         where pandas' is a view of its one block (see below)."""
         filling = na_value is not RS.NO_VALUE and not (isinstance(na_value, float) and na_value != na_value)
+        if dtype is None and na_value is not RS.NO_VALUE and any(c.dtype == "object" for c in self._pd_cols) and \
+                all(c.dtype == "object" or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in self._pd_cols):
+            # (object columns, with numeric or bool ones or not: pandas' object array of them all, interleaved, then
+            # its missing values na_value, NaN and None too; a writable copy)
+            cols = [object_filled(c, na_value) for c in self._pd_cols]
+            return DataFrame._pd_new(cols, self._pd_columns, self._pd_index)._pd_export("DataFrame.to_numpy()", True)
         if dtype is None and not filling:
             # (an na_value gives a writable copy, but NaN with only float columns: see na_kept)
             return self._pd_export("DataFrame.to_numpy()", copy or not na_kept(na_value, self._pd_cols))

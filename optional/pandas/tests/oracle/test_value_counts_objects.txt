@@ -1016,20 +1016,26 @@ Name: sample, dtype: float64
 ('count', 'int64', None, [('tuple', '(np.int32(1),)')], [3])
 == tuples-decimal-and-tuple
 ('count', 'int64', None, [('Decimal', '1'), ('tuple', "(Decimal('1'),)")], [1, 1])
-== tuples-tuple-and-list
-('count', 'int64', None, [('tuple', '(1,)'), ('list', '[1]')], [1, 1])
 == tuples-nan-int-float
 ('count', 'int64', None, [('tuple', '(nan, 1)')], [2])
-== tuples-lists
-('count', 'int64', None, [('list', '[1]'), ('list', '[2]')], [2, 1])
-== tuples-list-in-tuple
-('count', 'int64', None, [('tuple', '([1],)')], [2])
-== tuples-dicts
-('count', 'int64', None, [('dict', '{1: 2}')], [2])
-== tuples-list-tuple-list
-('count', 'int64', None, [('list', '[1]'), ('tuple', '(1,)')], [2, 1])
-== tuples-zero-list
-('count', 'int64', None, [('int', '0'), ('list', '[0]')], [3, 1])
+== tuples-subclass-iter-differs
+('count', 'int64', None, [('FirstOnly', '(1, 2)'), ('FirstOnly', '(1, 3)')], [1, 1])
+== tuples-subclass-iter-same
+('count', 'int64', None, [('FirstOnly', '(1, 2)')], [2])
+== tuples-subclass-iter-decimal-int32
+('count', 'int64', None, [('FirstOnly', "(1, Decimal('1'))"), ('FirstOnly', '(1, np.int32(1))')], [1, 1])
+== tuples-subclass-decimal-int32
+('count', 'int64', None, [('Sub', "(Decimal('1'),)"), ('Sub', '(np.int32(1),)')], [1, 1])
+== tuples-subclass-int32-decimal
+('count', 'int64', None, [('Sub', '(np.int32(1),)')], [2])
+== tuples-subclass-same
+('count', 'int64', None, [('Sub', '(1, 2)')], [2])
+== tuples-subclass-nan
+('count', 'int64', None, [('Sub', '(nan,)')], [2])
+== tuples-subclass-len-getitem
+('count', 'int64', None, [('Odd', '(1, 2)'), ('Odd', '(1, 3)')], [1, 1])
+== tuples-namedtuple-nan
+('count', 'int64', None, [('P', 'P(a=nan)')], [2])
 == raises-SystemExit
 ('count', 'int64', None, [('Raises', 'Raises(a)'), ('Raises', 'Raises(b)')], [1, 1])
 == hash-raises-SystemExit

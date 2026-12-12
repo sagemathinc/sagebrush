@@ -2,17 +2,18 @@
 # (sagebrush-only.txt). pandas' hash table clears any error a comparison, its truth test or a hash raises, and
 # counts the two values apart; Sagebrush does too, except for KeyboardInterrupt: a user's Stop (Ctrl-C) can surface
 # as one inside that == or hash, and dropping it silently would lose the interrupt. So it propagates here, where
-# pandas gives counts [1, 1] (raising ==, raising truth test) and [2, 1] (raising hash, then == by tag).
+# pandas gives counts [1, 1] (raising ==, raising truth test) and [2, 1] (raising hash, then == by tag). The same
+# holds for MemoryError, the refusal of Sagebrush's memory guards, which must not be hidden either.
 import pandas as pd
 
 
 def case(cid, fn):
-    # (_cases.case catches Exception only; KeyboardInterrupt is what's pinned)
+    # (KeyboardInterrupt and MemoryError propagating is what's pinned)
     print("== " + cid)
     try:
         r = fn()
-    except KeyboardInterrupt:
-        print("!! KeyboardInterrupt propagated")
+    except (KeyboardInterrupt, MemoryError) as e:
+        print("!! %s propagated" % type(e).__name__)
         return
     print(repr((r.index.tolist(), r.tolist())))
 
@@ -70,3 +71,26 @@ case("keyboard-interrupt.hash", lambda: pd.Series([HashRaises("a"), HashRaises("
 same = Raises("same")
 # (the same object twice: no comparison, so nothing raised, in pandas and here)
 case("keyboard-interrupt.same-object", lambda: pd.Series([same, same], dtype=object).value_counts())
+
+
+class MemoryRaises(object):
+    def __init__(self, tag):
+        self.tag = tag
+
+    def __hash__(self):
+        return 7
+
+    def __eq__(self, other):
+        raise MemoryError("a memory guard's refusal")
+
+    def __repr__(self):
+        return "MemoryRaises(%s)" % self.tag
+
+
+class MemoryHash(object):
+    def __hash__(self):
+        raise MemoryError("a memory guard's refusal")
+
+
+case("value-counts.memory-error", lambda: pd.Series([MemoryRaises("a"), MemoryRaises("b")], dtype=object).value_counts())
+case("memory-error.hash", lambda: pd.Series([MemoryHash(), MemoryHash()], dtype=object).value_counts())

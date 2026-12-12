@@ -5,6 +5,7 @@
 import builtins
 import io
 import math
+from decimal import Decimal
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -103,6 +104,9 @@ case("d1.frame-asarray-str", lambda: np.asarray(pd.DataFrame({"x": ["a"]})))
 # Counting, joining and reshaping's refusals: forms outside the subset (a MultiIndex, an IntervalIndex, the sizes of
 # Python objects) and conversions that need an object array or numpy's cast of NaN
 case("reshape.value_counts-bins", lambda: pd.Series([1.0, 2.0]).value_counts(bins=2))
+# (unhashable values: pandas compares lists and dicts with Python's ==, which in Sagebrush can differ from CPython's)
+case("reshape.value_counts-list", lambda: pd.Series([[Decimal(1)], [np.int32(1)]], dtype=object).value_counts(sort=False))
+case("reshape.value_counts-dict", lambda: pd.Series([{1: Decimal(1)}, {1: np.int32(1)}], dtype=object).value_counts(sort=False))
 case("reshape.concat-keys", lambda: pd.concat([df, df], keys=["p", "q"]))
 case("reshape.concat-dict", lambda: pd.concat({"p": df}))
 case("reshape.concat-repeated-column", lambda: pd.concat([pd.DataFrame([[1, 2]], columns=["a", "a"]), pd.DataFrame({"b": [1]})]))

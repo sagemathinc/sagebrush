@@ -9,7 +9,7 @@
 == unique
 True
 == count
-(298, 298)
+(300, 300)
 == missing
 []
 == extra
@@ -23,7 +23,7 @@ True
 == value-unique
 True
 == value-cases
-['blocks.added-nan-col', 'blocks.added-f32-std', 'str-dtype.no-na-value', 'cov.no-missing-dot', 'cov.no-missing-dot-overflow', 'blocks.derived-corr-callable', 'value-counts.keyboard-interrupt']
+['blocks.added-nan-col', 'blocks.added-f32-std', 'str-dtype.no-na-value', 'cov.no-missing-dot', 'cov.no-missing-dot-overflow', 'blocks.derived-corr-callable', 'value-counts.keyboard-interrupt', 'value-counts.memory-error']
 == value-cases-pinned
 []
 == sagebrush-only

@@ -1259,15 +1259,22 @@ def _intp(v):
     raise TypeError("int() argument must be a string, a bytes-like object or a real number, not '%s'" % type(v).__name__)
 
 
+def object_filled(col, na_value):
+    """An object column with its missing values replaced by na_value, still
+    object (a frame's to_numpy() without dtype: pandas' object block, filled;
+    NaN as na_value too)."""
+    return Column("object", [na_value if m else v for v, m in zip(col.tolist(), col.isna().tolist())])
+
+
 def with_na_value(col, na_value):
     """col with its missing values replaced by na_value (to_numpy's), the
     dtype kept where it holds the value (a float column filled with an int
-    stays float64; an object column stays object), else inferred."""
+    stays float64), else inferred."""
     missing = col.isna().tolist()
     if not any(missing):
         return col
     vals = [na_value if m else v for v, m in zip(col.tolist(), missing)]
-    d = "object" if col.dtype == "object" else infer(vals)
+    d = infer(vals)
     if d in ("int64", "float64") and col.dtype in FLOATS:
         d = col.dtype
     return column_from(vals, d)

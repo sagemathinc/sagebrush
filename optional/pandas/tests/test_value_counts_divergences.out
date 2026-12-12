@@ -6,3 +6,7 @@
 !! KeyboardInterrupt propagated
 == keyboard-interrupt.same-object
 ([Raises(same)], [2])
+== value-counts.memory-error
+!! MemoryError propagated
+== memory-error.hash
+!! MemoryError propagated
