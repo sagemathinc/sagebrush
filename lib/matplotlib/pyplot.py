@@ -19,6 +19,7 @@ Jupyter); on the command line show() writes an SVG file and prints its path.
 
 import math
 import os
+import sys as _sys
 import re as _re
 from collections.abc import Sequence as _Sequence
 from _graphics import image_rgba as _image_rgba, png_url as _png_url, rgb_bytes as _rgb
@@ -423,6 +424,10 @@ def _list(v, keep_none=False):
         return [v]
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
+        # (an object array's elements are Matplotlib's to convert one by one, as float(): an array among them, of
+        # one element too, is NumPy's 'setting an array element with a sequence')
+        if getattr(getattr(v, "dtype", None), "kind", None) == "O" and _ndarray_in(v):
+            raise ValueError("setting an array element with a sequence.")
         v = tolist()
         if not isinstance(v, list):
             # (a 0-d array: its one value)
@@ -430,15 +435,38 @@ def _list(v, keep_none=False):
     return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else _one_float(t) for t in v]
 
 
+def _ndarray_in(v):
+    import numpy as np
+    return any(isinstance(t, np.ndarray) for t in v.ravel().tolist())
+
+
 def _one_float(t):
-    # (a value, or a one-element NumPy array as its one value, as Matplotlib's asarray and ravel take it: NumPy 2.5's
-    # float() refuses an array that is not 0-d. Only an ndarray: another object, one with ndim and size attributes
-    # too, is an element of an object array there, which float() converts)
-    if getattr(t, "ndim", 0) and getattr(t, "size", 0) == 1:
-        import numpy as np
-        if isinstance(t, np.ndarray):
-            t = t.item()
+    # (a value as Matplotlib's asarray(..., float) takes it: a one-element NumPy array (only an ndarray: another
+    # object, one with ndim and size attributes, or one whose size raises, is an element of an object array there,
+    # which float() converts, never asked its size) as its one value, NumPy 2.5's float() refusing an array not
+    # 0-d; a complex value as its real part, with NumPy's ComplexWarning for the cast)
+    if type(t) is float:
+        return t
+    np = _sys.modules.get("numpy")
+    if np is not None and isinstance(t, np.ndarray) and t.ndim and t.size == 1:
+        t = t.reshape(-1)[0]
+    if type(t) is complex:
+        import warnings
+        import numpy
+        warnings.warn("Casting complex values to real discards the imaginary part", numpy.exceptions.ComplexWarning,
+                      stacklevel=3)
+        return t.real
     return float(t)
+
+
+def _raveled(v):
+    # (an array of more than one dimension, or a list of rows, raveled; a ragged one is NumPy's inhomogeneous-shape
+    # ValueError)
+    if isinstance(v, (list, tuple)) and any(isinstance(t, (list, tuple)) for t in v):
+        import numpy as np
+        return np.ravel(np.asarray(v))
+    np = _sys.modules.get("numpy")
+    return v.ravel() if np is not None and isinstance(v, np.ndarray) and v.ndim > 1 else v
 
 
 def _finite_or_none(f):
@@ -451,6 +479,9 @@ def _given_values(v):
         return [v]
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
+        # (an object array of arrays: NumPy's refusal, as _list's)
+        if getattr(getattr(v, "dtype", None), "kind", None) == "O" and _ndarray_in(v):
+            raise ValueError("setting an array element with a sequence.")
         v = tolist()
         if not isinstance(v, list):
             return [v]
@@ -2242,7 +2273,8 @@ class Axes:
 
     def scatter(self, x, y, s=None, c=None, marker=None, cmap=None, alpha=None, label=None,
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
-        xs, ys = _list(x), _list(y)
+        # (x and y raveled, as Matplotlib's np.ma.ravel: a column of values, np.array([[1.], [2.]]), its values)
+        xs, ys = _list(_raveled(x)), _list(_raveled(y))
         n = len(xs)
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None

@@ -25,3 +25,20 @@ test("Line2D setters take one-element arrays, scatter a float-convertible object
     "scatter float-convertible [[1.0, 3.0], [1.0, 4.0]]",
   ]);
 });
+
+// Codex round 1 of PR #12708, Matplotlib 3.11's output: scatter converts an object that is not an ndarray by float()
+// alone, never asking its size (finding 2); a one-element complex array is its real part with NumPy's ComplexWarning,
+// and an object array holding arrays NumPy's ValueError, in scatter and plot (finding 10); scatter ravels a column
+// and a list of rows.
+test("scatter and plot convert values as Matplotlib's asarray and ravel", () => {
+  assert.deepEqual(run(["-c", "import warnings\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nimport numpy as np\ndef run(label, f):\n    with warnings.catch_warnings(record=True) as w:\n        warnings.simplefilter(\"always\")\n        try:\n            r = f()\n        except Exception as e:\n            r = \"%s: %s\" % (type(e).__name__, e)\n    print(label, r, sorted(set(x.category.__name__ for x in w)))\n    plt.close(\"all\")\nclass Number:\n    ndim = 1\n    def __float__(self):\n        return 3.0\n    @property\n    def size(self):\n        raise ValueError(\"size unavailable\")\no = np.empty(2, dtype=object)\no[0], o[1] = np.array([1.]), np.array([2.])\nrun(\"scatter size raises\", lambda: plt.scatter([Number()], [0]).get_offsets().tolist())\nrun(\"scatter complex one-element arrays\", lambda: plt.scatter([np.array([1+2j]), np.array([3+4j])], [0, 1]).get_offsets().tolist())\nrun(\"scatter complex list\", lambda: plt.scatter([1+2j], [0]).get_offsets().tolist())\nrun(\"scatter object array of arrays\", lambda: plt.scatter(o, [0, 1]).get_offsets().tolist())\nrun(\"scatter column\", lambda: plt.scatter(np.array([[1.], [2.]]), [0, 1]).get_offsets().tolist())\nrun(\"scatter list of rows\", lambda: plt.scatter([[1.], [2.]], [0, 1]).get_offsets().tolist())\ndef line(x):\n    l, = plt.plot(x, [0, 1])\n    return [float(v) for v in l.get_xdata(orig=False)]\nrun(\"plot complex one-element arrays\", lambda: line([np.array([1+2j]), np.array([3+4j])]))\nrun(\"plot object array of arrays\", lambda: line(o))\n"]).trimEnd().split("\n"), [
+    "scatter size raises [[3.0, 0.0]] []",
+    "scatter complex one-element arrays [[1.0, 0.0], [3.0, 1.0]] ['ComplexWarning']",
+    "scatter complex list [[1.0, 0.0]] ['ComplexWarning']",
+    "scatter object array of arrays ValueError: setting an array element with a sequence. []",
+    "scatter column [[1.0, 0.0], [2.0, 1.0]] []",
+    "scatter list of rows [[1.0, 0.0], [2.0, 1.0]] []",
+    "plot complex one-element arrays [1.0, 3.0] ['ComplexWarning']",
+    "plot object array of arrays ValueError: setting an array element with a sequence. []",
+  ]);
+});

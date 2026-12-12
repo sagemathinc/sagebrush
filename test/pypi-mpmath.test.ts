@@ -387,3 +387,45 @@ test("Core API: a registry package's undeclared submodules aren't recorded; earl
   const h = createHash("sha256").update(JSON.stringify(keys.map((k) => [k, api.modules[k]]))).digest("hex");
   assert.equal(h, "2275c9889ccfaed2d0ffceeb5d24ea8e207b4c3e71743aad4ace47057188923a", "their recorded entries, byte for byte");
 });
+
+// Codex round 1 of PR #12708, mpmath 1.3.0's output (pure Python, CPython 3.14): from_man_exp's exponent takes
+// the reference's own steps, Python's operators on exp as given (finding 4): a NumPy int8 exponent wraps as its
+// own addition does (np.int8(-128), an int8), an int subclass's own __iadd__ (and __add__ for one trailing zero)
+// answers, and an exponent no shift touches comes back as it is (True, None, np.int8(4) after one); the mantissa is
+// int(man), an __index__ alone too. Decision: the RuntimeWarning (overflow encountered in scalar add) NumPy gives
+// for the int8 wrap is not given, as Sagebrush's np.int8(127) + 1 gives none (an int64's does); the value is NumPy's.
+test("from_man_exp's exponent by the reference's own steps, its mantissa by int()", () => {
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", "import warnings\nimport numpy as np\nfrom mpmath.libmp import from_man_exp\ndef show(label, f):\n    with warnings.catch_warnings():\n        warnings.simplefilter(\"ignore\")\n        try:\n            r = f()\n        except Exception as e:\n            r = \"%s: %s\" % (type(e).__name__, e)\n    print(label, r if isinstance(r, str) else repr(r))\nclass E(int):\n    def __iadd__(self, o):\n        return 42\n    def __add__(self, o):\n        return 43\nclass C(int):\n    n = 0\n    def __iadd__(self, o):\n        C.n += 1\n        return C(int(self) + o)\nclass I:\n    def __index__(self):\n        return 9\nshow(\"int8 exponent wraps\", lambda: from_man_exp(2, np.int8(127)))\nshow(\"int8 exponent type\", lambda: type(from_man_exp(2, np.int8(127))[2]).__name__)\nshow(\"int8 exponent untouched\", lambda: from_man_exp(6, np.int8(3)))\nshow(\"int8 exponent rounded\", lambda: from_man_exp(7, np.int8(127), 2))\nshow(\"iadd exponent\", lambda: from_man_exp(24, E(9)))\nshow(\"add exponent\", lambda: from_man_exp(6, E(9)))\nshow(\"iadd exponent rounded\", lambda: from_man_exp(255, E(9), 4))\nshow(\"iadd steps\", lambda: (from_man_exp(3*2**17, C(0)), C.n))\nshow(\"bool exponent\", lambda: from_man_exp(3, True))\nshow(\"float exponent\", lambda: from_man_exp(4, 1.0))\nshow(\"None exponent\", lambda: from_man_exp(3, None))\nshow(\"None exponent shifted\", lambda: from_man_exp(4, None))\nshow(\"index mantissa\", lambda: from_man_exp(I(), 0))\nshow(\"int8 mantissa\", lambda: from_man_exp(np.int8(6), 3))\n"], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "int8 exponent wraps (0, 1, np.int8(-128), 1)",
+    "int8 exponent type int8",
+    "int8 exponent untouched (0, 3, np.int8(4), 2)",
+    "int8 exponent rounded (0, 3, np.int8(-128), 2)",
+    "iadd exponent (0, 3, 42, 2)",
+    "add exponent (0, 3, 43, 2)",
+    "iadd exponent rounded (0, 15, 42, 4)",
+    "iadd steps ((0, 3, 17, 2), 3)",
+    "bool exponent (0, 3, True, 2)",
+    "float exponent (0, 1, 3.0, 1)",
+    "None exponent (0, 3, None, 2)",
+    "None exponent shifted TypeError: unsupported operand type(s) for +=: 'NoneType' and 'int'",
+    "index mantissa (0, 9, 0, 4)",
+    "int8 mantissa (0, 3, 4, 2)",
+  ]);
+});
+
+// Codex round 1 of PR #12708, CPython 3.14's and NumPy 2.5.1's output: an in-place operation two primitives refuse
+// names the in-place symbol (finding 11), and a NumPy scalar's operation with an object NumPy takes as an object
+// scalar, one with __iter__ or __len__ alone or a dict, not a sequence (__len__ and __getitem__ both), passes the
+// object the scalar's plain value (finding 12).
+test("in-place refusals of primitives, and NumPy scalars with iterable objects", () => {
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", "import numpy as np\ndef show(label, f):\n    try:\n        r = f()\n    except Exception as e:\n        r = \"%s: %s\" % (type(e).__name__, e)\n    print(label, r if isinstance(r, str) else repr(r))\ndef imatmul():\n    a = 1\n    a @= 2\ndef ilshift():\n    a = 1.5\n    a <<= 1\nshow(\"int @= int\", imatmul)\nshow(\"float <<= int\", ilshift)\nclass Iterable:\n    def __iter__(self):\n        return iter(())\n    def __radd__(self, x):\n        return type(x).__name__\nclass Sized:\n    def __len__(self):\n        return 0\n    def __radd__(self, x):\n        return type(x).__name__\nshow(\"int64 + iterable\", lambda: np.int64(1) + Iterable())\nshow(\"float32 + iterable\", lambda: np.float32(1) + Iterable())\nshow(\"int64 + sized\", lambda: np.int64(1) + Sized())\nshow(\"int64 + dict\", lambda: np.int64(1) + {})\n"], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "int @= int TypeError: unsupported operand type(s) for @=: 'int' and 'int'",
+    "float <<= int TypeError: unsupported operand type(s) for <<=: 'float' and 'int'",
+    "int64 + iterable int",
+    "float32 + iterable float",
+    "int64 + sized int",
+    "int64 + dict TypeError: unsupported operand type(s) for +: 'int' and 'dict'",
+  ]);
+});

@@ -423,3 +423,23 @@ test("solve_ivp events: a complex value with a NaN part never crosses, as SciPy'
     "real control 1 0.4 [[0.4]]",
   ]);
 });
+
+// Codex round 1 of PR #12708, SciPy 1.18.1's output: the event values compared with 0 as SciPy's array of them
+// compares them (finding 3: a Decimal makes an object array, its own exact comparisons, so Decimal("1e-1000") is
+// positive and never terminates; finding 9: an array beside a scalar is NumPy's inhomogeneous-shape ValueError; a
+// list's value is its row, no crossing without a root search), and an active event's value as brentq takes it,
+// np.isnan first (a Decimal refused) and then the C solver's conversion, 'must be real number, not list'.
+test("solve_ivp events: Decimal, list, mixed-shape and complex values, as SciPy's", () => {
+  assert.deepEqual(py("import warnings\nfrom decimal import Decimal\nimport numpy as np\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\ndef run(label, ev):\n    try:\n        r = solve_ivp(lambda t, y: [0.], (0, 1), [1.], first_step=.25, events=ev)\n        out = (int(r.status), float(r.t[-1]), [[float(v) for v in e] for e in r.t_events])\n    except Exception as e:\n        out = \"%s: %s\" % (type(e).__name__, e)\n    print(label, out)\ndef terminal(f):\n    f.terminal = True\n    return f\nrun(\"positive Decimal\", terminal(lambda t, y: Decimal(\"1e-1000\")))\nrun(\"negative Decimal\", terminal(lambda t, y: Decimal(\"-1e-1000\")))\nrun(\"zero Decimal\", terminal(lambda t, y: Decimal(0)))\nrun(\"array beside scalar\", [lambda t, y: np.array([1.]), lambda t, y: 1.])\nrun(\"scalar beside array\", [lambda t, y: 1., lambda t, y: np.array([1.])])\nrun(\"list value\", lambda t, y: [1.])\nrun(\"list value crossing\", lambda t, y: [t - .4])\nrun(\"tuple value crossing\", lambda t, y: (t - .4,))\nrun(\"complex value crossing\", lambda t, y: complex(t - .4, 1))\nrun(\"two-element list crossing\", lambda t, y: [t - .4, 1.])\n").trimEnd().split("\n"), [
+    "positive Decimal (0, 1.0, [[]])",
+    "negative Decimal (0, 1.0, [[]])",
+    "zero Decimal TypeError: ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''",
+    "array beside scalar ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.",
+    "scalar beside array ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.",
+    "list value (0, 1.0, [[]])",
+    "list value crossing TypeError: must be real number, not list",
+    "tuple value crossing TypeError: must be real number, not tuple",
+    "complex value crossing TypeError: must be real number, not complex",
+    "two-element list crossing ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()",
+  ]);
+});
