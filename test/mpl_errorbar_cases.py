@@ -113,6 +113,47 @@ show("float32 rows as a list", lambda ax: ax.errorbar([0], np.array([1], np.floa
 show("column arrays", lambda ax: ax.errorbar(np.array([[1], [2]]), np.array([[3], [4]]), yerr=1))
 show("column arrays capsize", lambda ax: ax.errorbar(np.array([[1], [2]]), np.array([[3], [4]]), yerr=1, capsize=2))
 show("column arrays x errors", lambda ax: ax.errorbar(np.array([[1], [2]]), np.array([[3], [4]]), xerr=[0.5, 1]))
+# (positional arguments in matplotlib 3.11.1's order after fmt, with its deprecation warning naming ecolor; color and
+# label keywords only; and column coordinates' ends in the values' own arithmetic, exact for Python integers)
+def show_warn(label, f):
+    fig, ax = plt.subplots()
+    w = []
+    def said():
+        return [type(x.message).__name__ + ": " + str(x.message) for x in w if "errorbar" in str(x.message)]
+    try:
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            c = f(ax)
+        caps = [line(l) for l in c[1]]
+        bars = [[[(r(a), r(b)) for a, b in s.tolist()] for s in b.get_segments()] for b in c[2]]
+        print(label, caps, bars, said())
+    except Exception as e:
+        print(label, type(e).__name__, e, said())
+    plt.close("all")
+def show_strict(label, f):
+    # (warnings as errors: the deprecation warning raised before a count or a repeat is refused)
+    fig, ax = plt.subplots()
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            f(ax)
+        print(label, "no error")
+    except Exception as e:
+        print(label, type(e).__name__, e)
+    plt.close("all")
+show_warn("positional lims", lambda ax: ax.errorbar([0], [1], 1, None, '', None, None, 0, False, False, True))
+show_warn("positional ecolor", lambda ax: ax.errorbar([0], [1], 1, None, 'o', 'r'))
+show_warn("positional capsize", lambda ax: ax.errorbar([0], [1], 1, None, '', None, None, 3))
+show_warn("positional errorevery", lambda ax: ax.errorbar([0, 1, 2], [1, 2, 3], 1, None, '', None, None, 0, False, False, False, False, False, 2))
+show_warn("positional xlims", lambda ax: ax.errorbar([0], [1], None, 1, '', None, None, 2, False, False, False, True))
+show_warn("too many positional", lambda ax: ax.errorbar([0], [1], 1, None, '', None, None, 0, False, False, False, False, False, 1, None, None, 99))
+show_warn("fmt positional no warning", lambda ax: ax.errorbar([0], [1], 1, None, 'o'))
+show_warn("color and label keywords", lambda ax: ax.errorbar([0], [1], 1, color='r', label='x'))
+show_warn("column exact", lambda ax: ax.errorbar(np.array([[0]]), [2**53 + 1], yerr=2**53))
+show_warn("column exact x", lambda ax: ax.errorbar([2**53 + 1], np.array([[0]]), xerr=2**53))
+show_warn("column int list err", lambda ax: ax.errorbar(np.array([[1], [2]]), np.array([[3], [4]]), yerr=[1, 2], capsize=1))
+show_warn("column three", lambda ax: ax.errorbar(np.array([[1], [2], [3]]), np.array([[3], [4], [5]]), yerr=1))
+show_warn("column float32", lambda ax: ax.errorbar(np.array([[0]]), np.array([[1]], np.float32), yerr=np.float32(1e-8)))
 def sizes(ax):
     c = ax.errorbar([0, 1], [1, 2], yerr=1, lolims=[True, False], capsize=12)
     d = ax.errorbar([0], [1], yerr=1, uplims=True)
@@ -124,3 +165,17 @@ def partial(ax):
     except ValueError as e:
         print("partial", e, tuple(r(v) for v in ax.get_xlim()), tuple(r(v) for v in ax.get_ylim()))
 partial(plt.subplots()[1])
+# (a parameter given both positionally and by keyword, the default value too: matplotlib's TypeError after the warning)
+show_warn("positional and keyword ecolor", lambda ax: ax.errorbar([0], [1], 1, None, '', 'r', ecolor='b'))
+show_warn("positional and keyword default", lambda ax: ax.errorbar([0], [1], 1, None, '', None, None, None, False, False, False, False, False, 1, uplims=False))
+show_warn("positional and keyword elinestyle", lambda ax: ax.errorbar([0], [1], 1, None, '', *([None] * 11), elinestyle=None))
+show_warn("pyplot repeat", lambda ax: plt.errorbar([0], [1], 1, None, '', 'r', ecolor='b'))
+show_warn("pyplot too many", lambda ax: plt.errorbar([0], [1], 1, None, '', *([None] * 12)))
+show_strict("strict too many", lambda ax: ax.errorbar([0], [1], 1, None, '', *([None] * 12)))
+show_strict("strict repeat", lambda ax: ax.errorbar([0], [1], 1, None, '', 'r', ecolor='b'))
+# (x or y of more than two dimensions: matplotlib's ValueError, with fmt 'none' too; the size checked first)
+show_warn("3-D y", lambda ax: ax.errorbar([0], np.array([[[1]]]), yerr=1))
+show_warn("3-D x", lambda ax: ax.errorbar(np.array([[[0]]]), [1], yerr=1))
+show_warn("3-D y fmt none", lambda ax: ax.errorbar([0], np.array([[[1, 2]]]), yerr=1, fmt="none"))
+show_warn("3-D y no errors", lambda ax: ax.errorbar([0], [[[1]]]))
+show_warn("3-D y size", lambda ax: ax.errorbar([0, 1], np.array([[[1]]]), yerr=1))
