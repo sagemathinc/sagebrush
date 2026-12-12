@@ -22,3 +22,4 @@ ok ('ba', ('aaaa', 2))
 3 bytearray release (False, 'operation forbidden on released memoryview object')
 3 caller-owned view kept (b'x', True)
 3 export released during acquisition b'xx'
+3 sliced own export released (False, 'operation forbidden on released memoryview object', b'z')

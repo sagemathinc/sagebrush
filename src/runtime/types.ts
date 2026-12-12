@@ -5096,17 +5096,13 @@ subclassable(bytearray, PyByteArray, ["a", "n"]);
 // (design/python-deviations.md). The runtime reads a builtin's storage directly: only a class statement's own
 // __buffer__ is a Python-level exporter, pyExporter)
 method(bytesType, "__buffer__", (b: any, _flags: any) => callObj(T.memoryview, [b]));
-method(bytearray, "__buffer__", (b: any, _flags: any) => {
-  const view = callObj(T.memoryview, [b]);
-  // (marked as this bytearray's own export: its __release_buffer__ releases only such a view)
-  view.$exportOf = b;
-  return view;
-});
+method(bytearray, "__buffer__", (b: any, _flags: any) => callObj(T.memoryview, [b]));
 // (a view released, as bytearray_releasebuffer ends the export: the memoryview its own __buffer__ gave is released, so it
 // compares unequal and refuses use after, as CPython's)
 method(bytearray, "__release_buffer__", (_b: any, view: any) => {
-  // (a view it gave out itself, not one another object owns that a subclass's __buffer__ returned)
-  if (typeOf(view) === T.memoryview && view.$exportOf === _b) callObj(getattr(view, "release"), []);
+  // (a view of this bytearray's own memory, a slice of its export too, as CPython checks the view's exporter; not one
+  // another object owns that a subclass's __buffer__ returned)
+  if (typeOf(view) === T.memoryview && view.obj === _b) callObj(getattr(view, "release"), []);
   return null;
 });
 // bytearray.__new__ makes an empty one, and __init__ fills it, as CPython's

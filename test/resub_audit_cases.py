@@ -117,3 +117,12 @@ class BRel(bytearray):
         views_rel.append(memoryview(b'x'))
         return views_rel[-1]
 show("3 export released during acquisition", lambda: re.sub(b'a', lambda m: BRel(b'x'), b'aa'))
+# (re-check: bytearray's release ends any view of its own memory, a slice of its export too, as CPython checks the
+# view's exporter)
+class BSlice(bytearray):
+    def __buffer__(self, flags): return super().__buffer__(flags)[:1]
+def sliced_release():
+    b = BSlice(b'xy'); v = b.__buffer__(0); b.__release_buffer__(v)
+    try: v[0]
+    except ValueError as e: return (v == b'x', str(e), re.sub(b'a', lambda m: BSlice(b'zq'), b'a'))
+show("3 sliced own export released", sliced_release)
