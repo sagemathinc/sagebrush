@@ -25,6 +25,12 @@ const CASES: { name: string; cells: string[]; forgetAfter?: [number, string[]]; 
     want: "false\n4.00000000000000000000000000000\n",
   },
   { name: "a loop's variable: the library's after the loop", cells: ["for GrpPC in [1, 2] do x := GrpPC; end for;", "print assigned GrpPC, x;"], want: "false 2\n" },
+  {
+    name: "a loop's variable: the session's value again after the loop, run or not",
+    cells: ["Sqrt := 9;", "for Sqrt in [1, 2] do x := Sqrt; end for;", "print Sqrt, x;", "for Sqrt := 2 to 1 do x := 1; end for;", "print assigned Sqrt, Sqrt;"],
+    want: "9 2\ntrue 9\n",
+  },
+  { name: "a witness found is the session's", cells: ["Sqrt := 9;", "print exists(Sqrt){v : v in [17]};", "print Sqrt;"], want: "true\n17\n" },
 ];
 
 /** Each cell its own translation, all run in one Python session (the compile builtin's way). */

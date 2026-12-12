@@ -2520,16 +2520,39 @@ def _session(g):
     return s
 
 
-def _forget(g, name, loop=False):
-    """The top-level variable `name` (Python's) deleted or left unassigned (or, `loop`, a loop's variable after the
-    loop): no longer the session's; a name the library binds too is the library's again (delete Sqrt; Sqrt(16))."""
-    if loop and name not in _LIB_NAMES():
-        return
+def _forget(g, name):
+    """The top-level variable `name` (Python's) deleted or left unassigned: no longer the session's; a name the
+    library binds too is the library's again (delete Sqrt; Sqrt(16))."""
     s = g.get("_magma_session")
     if isinstance(s, dict):
         s.pop(name, None)
     if name in _LIB_NAMES():
         g[name] = globals()[name]
+
+
+def _loop_save(g, name):
+    """Before a top-level for loop: what its variable's name holds (its value or none, and whether it is the
+    session's), given back by _loop_restore after the loop."""
+    s = g.get("_magma_session")
+    return (g.get(name, _NOVAL), isinstance(s, dict) and name in s)
+
+
+def _loop_restore(g, name, saved):
+    """After a top-level for loop, run or not: its variable's name as before it (Magma 2.18-5: the loop's variable
+    is the loop's own; Sqrt := 9; for Sqrt in [1, 2] do ... end for; leaves Sqrt 9, and a name unassigned before is
+    unassigned after, the library's again if the library binds it)."""
+    v, own = saved
+    s = g.get("_magma_session")
+    if v is _NOVAL:
+        g.pop(name, None)
+        _forget(g, name)
+        return
+    g[name] = v
+    if isinstance(s, dict):
+        if own:
+            s[name] = v
+        else:
+            s.pop(name, None)
 
 
 _LIB = []
@@ -2551,6 +2574,11 @@ def _unset(g, names):
         if g.get(n) is _NOVAL:
             del g[n]
             _forget(g, n)
+        elif n in g:
+            # (a witness found: assigned by the statement, the session's, as an assignment's)
+            s = g.get("_magma_session")
+            if isinstance(s, dict):
+                s[n] = g[n]
 
 
 def _wread(v, name, pos, local):

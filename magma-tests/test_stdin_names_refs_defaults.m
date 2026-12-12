@@ -93,3 +93,15 @@ function o1(k) h := func<x | (function(y) return k + y; end function)(x)>;
   return h(1); end function; print o1(5);
 fe := func<x : q := func<y | (function(w) return w + x; end function)(y)>
   | q(10)>; print fe(1);
+// A loop's variable is the loop's: the name as before it, run or not
+Sqrt := 9; for Sqrt := 2 to 1 do x := 1; end for; print assigned Sqrt, Sqrt;
+Sqrt := 9; for Sqrt in [] do x := 1; end for; print assigned Sqrt, Sqrt;
+Sqrt := 9; for Sqrt := 1 to 2 do x := 1; end for; print Sqrt;
+Sqrt := 9; for Sqrt in [1, 2] do x := Sqrt; end for; print Sqrt, x;
+i := 5; for i in [1, 2] do x := i; end for; print i;
+for GrpPC := 1 to 2 do x := 1; end for; print assigned GrpPC;
+for GrpPC in [] do x := 1; end for; print assigned GrpPC;
+// A witness found is assigned, one not found leaves its name unassigned
+Sqrt := 9; print exists(Sqrt){v : v in [17]}; print Sqrt;
+Sqrt := 9; print exists(Sqrt){v : v in [17] | v gt 20}; print assigned Sqrt;
+print Sqrt(16);

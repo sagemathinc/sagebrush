@@ -1231,6 +1231,11 @@ class Parser {
     this.expect("for");
     const v = pyName(this.ident());
     this.declareGlobal(v);
+    // (a loop's variable is the loop's own: at the top level, what the name held before (a value, the library's
+    // binding, or nothing) is its again after the loop, whether the body ran or not, as Magma 2.18-5's)
+    const top = this.atTop();
+    const saved = top ? this.fresh() : "";
+    if (top) this.emit(`${saved} = _m._loop_save(globals(), ${JSON.stringify(v)})`);
     if (this.eat(":=")) {
       const a = this.expr();
       this.expect("to");
@@ -1247,9 +1252,7 @@ class Parser {
     this.expect("end");
     this.expect("for");
     this.expect(";");
-    // (a loop's variable is the loop's: at the top level, a name the library binds too is the library's again after
-    // it, not the session's)
-    if (this.atTop()) this.emit(`_m._forget(globals(), ${JSON.stringify(v)}, True)`);
+    if (top) this.emit(`_m._loop_restore(globals(), ${JSON.stringify(v)}, ${saved})`);
   }
 
   whileStmt() {
