@@ -600,6 +600,13 @@ newBuiltinModule("sys", (m) => {
       Ty.annotateState.fake = was;
     }
   }, "_sagebrush_fake_annotate");
+  // (a __slots__ member made a CPython T_OBJECT member: unset, it reads None and deletes quietly; the member, or a
+  // TypeError for anything else)
+  m._sagebrush_member_none = builtin((d: any) => {
+    if (!(d instanceof Ty.PyMember)) raise(T.TypeError, "_sagebrush_member_none() argument must be a member_descriptor");
+    d.noneUnset = true;
+    return d;
+  }, "_sagebrush_member_none");
   m._sagebrush_class_cell = builtin((f: any) => (typeof f === "function" && f.$classCell instanceof Object ? f.$classCell : null), "_sagebrush_class_cell");
   sysRef.m = m;
   m.stdout = stdout;

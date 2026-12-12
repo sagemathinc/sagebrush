@@ -568,3 +568,85 @@ def under_export(n, data=b'ab', direct=False):
 for n in [2, 0, 1, -1, 2**40, sys.maxsize, sys.maxsize // 2 + 1, 2**63]:
     print(n, under_export(n), under_export(n, direct=True))
 print(under_export(5, b''), under_export(sys.maxsize, b''))
+
+# defaultdict.default_factory is a member descriptor on the class, as CPython's
+# (#6103): introspection, per-instance values, del, pickle, copy, dataclasses
+import collections, copy, dataclasses, inspect, pickle, types
+DD = collections.defaultdict
+def dd_try(l, f):
+    try: print(l, repr(f()))
+    except Exception as e: print(l, type(e).__name__, e)
+m = DD.__dict__['default_factory']
+print('dd member', type(DD.default_factory).__name__, m is DD.default_factory,
+      isinstance(m, types.MemberDescriptorType), inspect.ismemberdescriptor(m),
+      m.__name__, m.__objclass__ is DD, m.__get__(None, DD) is m)
+d = DD(list); d['a'].append(1)
+print('dd instance', d.default_factory, m.__get__(d, DD), d, hasattr(d, '__dict__'))
+d.default_factory = int; print('dd set', d.default_factory, d['z'])
+del d.default_factory; print('dd del', d.default_factory)
+dd_try('dd missing after del', lambda: d['nope'])
+try: setattr(DD(), 'foo', 1)
+except AttributeError: print('dd new attribute AttributeError')
+print('dd bare new', DD.__new__(DD).default_factory, DD().default_factory)
+class DDS(DD):
+    def __init__(self): pass
+s = DDS(); s.extra = 5
+print('dd subclass', s.default_factory, s, vars(s))
+print('dd reduce', DD().__reduce__()[:4], DD(list).__reduce__()[:4])
+for proto in range(pickle.HIGHEST_PROTOCOL + 1):
+    p = pickle.loads(pickle.dumps(DD(list, {'k': [1]}), proto))
+    print('dd pickle', proto, p, p.default_factory)
+p = pickle.loads(pickle.dumps(DD(None, k=1)))
+print('dd pickle None', p, p.default_factory)
+for f in (copy.copy, copy.deepcopy):
+    c = f(DD(list, a=[1])); print('dd', f.__name__, c, c.default_factory)
+@dataclasses.dataclass
+class DC:
+    d: dict
+print('dd asdict', dataclasses.asdict(DC(DD(list, {'a': [DD(int, b=2)]}))))
+# (the review's cases: an unset member reads None and deletes quietly, however it
+# got unset; the methods use the slot itself, not a subclass's attribute or setter)
+class DDW(DD):
+    def __init__(self):
+        object.__setattr__(self, 'writes', [])
+    def __setattr__(self, k, v):
+        self.writes.append(k); object.__setattr__(self, k, v)
+w = DDW(); print('dd no setter at construction', w.default_factory, w.writes)
+class DDRO(DD):
+    @property
+    def default_factory(self): return 'prop'
+r = DDRO(list)
+print('dd read-only property', r.default_factory, repr(r), r.__reduce__()[1], repr(r.copy()), r['k'])
+class DDC(DD):
+    default_factory = list
+c = DDC(); c.default_factory = int; del c.default_factory; print('dd del subclass attribute', c.default_factory)
+class DDP(DD):
+    log = []
+    default_factory = property(lambda self: 'g', lambda self, v: DDP.log.append(('set', v)), lambda self: DDP.log.append('del'))
+p = DDP(); del p.default_factory; print('dd del subclass property', DDP.log)
+d = DD(list); object.__delattr__(d, 'default_factory'); print('dd object.__delattr__', d.default_factory)
+d = DD(list); m.__delete__(d); print('dd __delete__', d.default_factory, getattr(d, 'default_factory', 'absent'))
+dd_try('dd missing after __delete__', lambda: d['x'])
+m.__delete__(d); del d.default_factory; print('dd delete twice', d.default_factory)
+x = dict.__new__(DD); print('dd dict.__new__', x.default_factory, repr(x))
+dd_try('dd dict.__new__ missing', lambda: x['q'])
+class DDG(DD):
+    def __getattribute__(self, n):
+        return list if n == 'default_factory' else super().__getattribute__(n)
+g = DDG(int)
+print('dd shadowed factory', g.__reduce__()[1], pickle.loads(pickle.dumps(g))['z'], copy.deepcopy(g)['z'])
+print('dd member copy', copy.copy(m) is m, copy.deepcopy(m) is m, pickle.loads(pickle.dumps(m)) is m)
+class Slotted:
+    __slots__ = ('a',)
+print('slot member pickle', pickle.loads(pickle.dumps(Slotted.a)) is Slotted.a, copy.copy(Slotted.a) is Slotted.a)
+try: DD.__reduce__(self=DD(list))
+except TypeError: print('dd __reduce__ keyword receiver TypeError')
+# (#6103 review round 2: a subclass's own pickled state keeps its __dict__ entry; the factory argument stays the
+# slot's, as CPython's C field)
+class DState(DD):
+    default_factory = list
+    def __reduce_ex__(self, proto):
+        return type(self), (int,), {'default_factory': tuple, 'tag': 'retained'}
+for proto in range(pickle.HIGHEST_PROTOCOL + 1):
+    p = pickle.loads(pickle.dumps(DState(int), proto))
+    print('dd subclass state', proto, vars(p), p.default_factory, p['new'])
