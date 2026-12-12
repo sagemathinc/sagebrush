@@ -1276,15 +1276,23 @@ def _fill_between_sub(a, b, dtype):
     if k == "b":
         raise TypeError("numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` "
                         "operator, or the logical_xor function instead.")
-    return _fill_between_wrap(int(a) - int(b), dtype) if k in "iu" else a - b
+    if k in "iu":
+        return _fill_between_wrap(int(a) - int(b), dtype)
+    # (a float or complex kind in its own type: float32 rounds, and overflows to inf, as NumPy's float32 does)
+    with np.errstate(all="ignore"):
+        return dtype.type(a) - dtype.type(b)
 
 
 def _fill_between_add(a, b, dtype):
     """a + b as NumPy adds two items of an array's type: integers wrap around its width, booleans or'ed"""
+    import numpy as np
     k = dtype.kind
     if k == "b":
         return bool(a) or bool(b)
-    return _fill_between_wrap(int(a) + int(b), dtype) if k in "iu" else a + b
+    if k in "iu":
+        return _fill_between_wrap(int(a) + int(b), dtype)
+    with np.errstate(all="ignore"):
+        return dtype.type(a) + dtype.type(b)
 
 
 def _fill_between_wrap(v, dtype):
