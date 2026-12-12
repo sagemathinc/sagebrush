@@ -591,6 +591,70 @@ const offerRows = (root) => all(root).filter((x) => x.className === "sb-offer");
   ok(root.children.length === 0, "closed while its kept-copy read was out: nothing attached after");
 }
 
+// ---- the Codex review's round 2 (#12264)
+// a delayed opening scan landing after a later read's offer: the row keeps the newer copy, and Save as copy copies it
+{
+  const kv = memKv();
+  const w = await offerWith(kv, (w) => w.saved(docOf("first"), "s1", "rev1"));
+  const b = barWith(kv);
+  const stale = await b.drafts.observedRead("other", "rev1"); // (the opening scan's result, held back)
+  await w.saved(docOf("second"), "s2", "rev1");
+  b.emit({ recovery: await b.drafts.observedRead("other", "rev1") }); await settle(); // (the later read lands first)
+  b.emit({ recovery: stale }); await settle(); await tick(5); await settle(); // (then the delayed one)
+  ok(offerRows(b.root).length === 1, "the delayed older offer: still one row");
+  await click(b.root, "Save as copy");
+  ok(b.copies.join() === "second", `…and Save as copy copies the newer content, as stored (${b.copies.join()})`);
+  b.off();
+}
+// (the same order, with the copy acted on in another tab meanwhile: the row goes, nothing to act on)
+{
+  const kv = memKv();
+  const w = await offerWith(kv, (w) => w.saved(docOf("first"), "s1", "rev1"));
+  const b = barWith(kv);
+  const [o1] = await b.drafts.observedRead("other", "rev1");
+  b.emit({ recovery: [o1] }); await settle();
+  await w.saved(docOf("second"), "s2", "rev1");
+  const [o2] = await b.drafts.observedRead("other", "rev1");
+  await b.drafts.markHandled(o2.key, { savedAt: o2.entry.savedAt, savedSha: o2.entry.savedSha }, "copy");
+  b.emit({ recovery: [o2] }); await settle(); await tick(5); await settle();
+  ok(offerRows(b.root).length === 0 && !buttons(b.root).some((x) => x.textContent === "Hide"), "a newer offer for a copy already saved as a copy elsewhere: the stale row goes");
+  b.off();
+}
+// (two re-reads of one key landing out of order: the later-asked one is what shows)
+{
+  const kv = memKv();
+  const w = await offerWith(kv, (w) => w.saved(docOf("v1"), "s1", "rev1"));
+  const b = barWith(kv);
+  b.emit({ recovery: await b.drafts.observedRead("other", "rev1") }); await settle();
+  const get = b.drafts.kv.get.bind(b.drafts.kv);
+  b.drafts.kv.get = async (k) => { const v = await get(k); if (v?.doc?.cells?.[0]?.code === "v2") await tick(30); return v; };
+  await w.saved(docOf("v2"), "s2", "rev1");
+  b.emit({ recovery: await b.drafts.observedRead("other", "rev1") }); // (its re-read reads v2, and lands late)
+  await w.saved(docOf("v3"), "s3", "rev1");
+  b.emit({ recovery: await b.drafts.observedRead("other", "rev1") }); // (its re-read reads v3, and lands first)
+  await tick(50); await settle();
+  b.drafts.kv.get = get;
+  await click(b.root, "Save as copy");
+  ok(b.copies.join() === "v3", `two re-reads landing out of order: the later one shows, Save as copy copies v3 (${b.copies.join()})`);
+  b.off();
+}
+// (the review's backlog) Kept copies clicked twice while its read is out: each copy listed once
+{
+  const kv = memKv();
+  const w = await offerWith(kv, (w) => w.saved(docOf("k"), "s1", "rev1"));
+  const b = barWith(kv);
+  const [o] = await b.drafts.observedRead("other", "rev1");
+  await b.drafts.markHandled(o.key, { savedAt: o.entry.savedAt, savedSha: o.entry.savedSha }, "hide");
+  b.emit({}); await settle();
+  const kept = b.drafts.kept.bind(b.drafts);
+  b.drafts.kept = async () => { await tick(30); return kept(); };
+  const k = buttons(b.root).find((x) => x.textContent.startsWith("Kept copies"));
+  const p1 = k.onclick(); await tick(10); const p2 = k.onclick();
+  await Promise.all([p1, p2]); await settle();
+  ok(buttons(b.root).filter((x) => x.textContent === "Discard").length === 1, "Kept copies clicked twice: the one copy listed once");
+  b.off();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
 process.exit(0);

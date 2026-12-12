@@ -159,15 +159,34 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
     return `A save from ${when(e.savedAt)} isn't in the project's file now (the project may have been moved or restored). A copy is kept in this browser.`;
   };
   const same = (a, b) => JSON.stringify(stampOf(a)) === JSON.stringify(stampOf(b));
+  const render = (item) => {
+    const was = shown.get(item.key);
+    const second = item.entry.kind === "draft" ? ["Discard", discard(item)] : ["Hide", hide(item)];
+    const r = row(labelOf(item), item, [["Save as copy…", saveCopy(item)], second]);
+    if (was) was.row.replaceWith(r); else box.append(r);
+    shown.set(item.key, { row: r, entry: item.entry });
+  };
+  // (each key's latest re-read: only the last one asked for is shown)
+  const rereads = new Map();
   const offer = (item) => {
     if (!item.entry?.doc) return;
     const was = shown.get(item.key);
-    if (was && same(was.entry, item.entry)) return;
-    const second = item.entry.kind === "draft" ? ["Discard", discard(item)] : ["Hide", hide(item)];
-    const r = row(labelOf(item), item, [["Save as copy…", saveCopy(item)], second]);
-    // (a newer entry for a key already offered (its tab wrote again, a new save): its row takes the old one's place)
-    if (was) was.row.replaceWith(r); else box.append(r);
-    shown.set(item.key, { row: r, entry: item.entry });
+    if (!was) return render(item);
+    if (same(was.entry, item.entry)) return;
+    // (another offer for a key already shown: the scans that found them can land in any order (an opening scan that
+    //  waited on the tabs' answers lands after a later read's), so neither is trusted to be the newer; the entry as
+    //  storage holds it now is what the row shows, and what its actions act on (a Codex review))
+    const n = (rereads.get(item.key) ?? 0) + 1;
+    rereads.set(item.key, n);
+    void (async () => {
+      let e;
+      try { e = await drafts().kv.get(item.key); } catch { return; }
+      const cur = shown.get(item.key);
+      if (closed || rereads.get(item.key) !== n || !cur) return;
+      if (!e?.doc || e.handled) { cur.row.remove(); shown.delete(item.key); show(); return; }
+      if (!same(cur.entry, e)) render({ ...item, entry: e });
+      show();
+    })();
   };
   // ("Kept copies (n)": the ones acted on already, listed on request)
   let reads = 0;
@@ -184,6 +203,9 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
       const b = doc.createElement("button");
       b.textContent = `Kept copies (${kept.length})`;
       b.onclick = async () => {
+        // (one opening at a time: a second click while the first reads lists nothing twice)
+        if (b.disabled) return;
+        b.disabled = true;
         // (read again as it opens: a copy confirmed or discarded since isn't listed)
         try { kept = (await drafts()?.kept?.()) ?? []; } catch {}
         if (closed || !keptRow) return;
