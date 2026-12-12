@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { check, reviewKey, STEP_REVIEWED } from "./check-release-toolchain.mjs";
+import { nodeStepRun } from "./node-version-step.mjs";
 
 // (one planted step reviewed by its key: no shell line, no working directory, its exact text; the same step edited,
 // or with another shell line, is not)
@@ -25,6 +26,9 @@ jobs:
 ${Object.entries(jobs).map(([n, j]) => `  ${n}:\n    ${j}`).join("\n")}
 `;
 const node = (v) => `- uses: ${NODE}\n  with:\n    node-version: ${v}`;
+// (the Node version step, then setup-node taking its output)
+const nodeStep = (fallback, shell = "bash") => `- id: node\n${shell ? `  shell: ${shell}\n` : ""}  run: |\n${nodeStepRun(fallback).trimEnd().split("\n").map((l) => "    " + l).join("\n")}`;
+const nodeOut = `- uses: ${NODE}\n  with:\n    node-version: \${{ steps.node.outputs.node }}`;
 const nodeFile = (f) => `- uses: ${NODE}\n  with:\n    node-version-file: ${f}`;
 const run = (s, shell) => `- ${shell ? `shell: ${shell}\n  ` : ""}run: |\n${s.split("\n").map((l) => "    " + l).join("\n")}`;
 const W = "permissions:\n  contents: write";
@@ -67,6 +71,12 @@ const cases = [
   ["node-version-file: no .node-version", wf(W, { a: job("", [nodeFile(".node-version")]) }), [".node-version: no such file"]],
   ["node-version-file: another file", wf(W, { a: job("", [nodeFile("package.json")]) }), ['node-version-file "package.json" isn\'t .node-version'], { "package.json": "{}\n" }],
   ["node-version and node-version-file both", wf(W, { a: job("", [`- uses: ${NODE}\n  with:\n    node-version: "24.21.0"\n    node-version-file: .node-version`]) }), ["names both node-version and node-version-file"], { ".node-version": "24.21.0\n" }],
+  // (node-version from the Node version step: only after that step, exactly as reviewed, its fallback .node-version's)
+  ["the Node version step, then its output: nothing", wf(W, { a: job("", [nodeStep("24.21.0"), nodeOut]) }), [], { ".node-version": "24.21.0\n" }],
+  ["its output with no Node version step", wf(W, { a: job("", [nodeOut]) }), ["no earlier Node version step"], { ".node-version": "24.21.0\n" }],
+  ["a Node version step whose fallback isn't .node-version's", wf(W, { a: job("", [nodeStep("24.22.3"), nodeOut]) }), ["outside the guard's grammar", "no earlier Node version step"], { ".node-version": "24.21.0\n" }],
+  ["a Node version step in another shell", wf(W, { a: job("", [nodeStep("24.21.0", ""), nodeOut]) }), ["outside the guard's grammar", "no earlier Node version step"], { ".node-version": "24.21.0\n" }],
+  ["the Node version step's output with no .node-version", wf(W, { a: job("", [nodeStep("24.21.0"), nodeOut]) }), ["outside the guard's grammar", "isn't there"]],
   ["a read-only workflow: not checked", wf(R, { a: job("", [node("24"), run("npm install -g npm@latest")]) }), []],
   ["a job's own read-only permissions win over the workflow's write", wf(W, { a: job("permissions:\n      contents: read", [node("24")]) }), []],
   ["a job's own write wins over the workflow's read", wf(R, { a: job("permissions:\n      id-token: write", [node("24")]) }), ["node-version 24 is not an exact"]],

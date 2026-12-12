@@ -6,7 +6,9 @@
 // and what it delegates to, is held to a small, checkable form, and anything else fails:
 //   - each setup action (SETUP below) names its version input, an exact X.Y.Z string; an action whose name looks
 //     like a toolchain setup and isn't in SETUP fails, so a new one is decided here; actions/setup-node may instead
-//     name the repository's .node-version (node-version-file: .node-version), which then holds one exact X.Y.Z line;
+//     name the repository's .node-version (node-version-file: .node-version), which then holds one exact X.Y.Z line,
+//     or take node-version: ${{ steps.node.outputs.node }} from the job's earlier Node version step, exactly
+//     scripts/node-version-step.mjs's text with .node-version's content as its fallback;
 //   - no Actions cache is restored (actions/cache, actions/cache/restore, a setup action's cache): any job of the
 //     repository can write one, a read-only job running unpinned code included;
 //   - a container or service image is pinned by digest (@sha256:...);
@@ -54,6 +56,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname, normalize, relative, isAbsolute } from "node:path";
+import { NODE_STEP_ID, NODE_STEP_OUTPUT, nodeStepRun } from "./node-version-step.mjs";
 
 const EXACT = /^\d+\.\d+\.\d+$/;
 export const DEPTH = 6;
@@ -487,6 +490,11 @@ export function skipped(cond, withs) {
 class Checker {
   constructor(root) {
     this.root = root;
+    this.nodeStepText = () => {
+      const p = join(this.root, ".node-version");
+      const t = existsSync(p) ? readFileSync(p, "utf8") : "";
+      return /^\d+\.\d+\.\d+\n?$/.test(t) ? nodeStepRun(t.trim()) : null;
+    };
     this.errors = [];
     this.jobs = 0;
   }
@@ -541,12 +549,12 @@ class Checker {
       if (inputs && skipped(step?.if, inputs)) return;
       const at = `${where}, step ${k + 1}${step?.name ? ` (${step.name})` : ""}`;
       this.env(`${at} (its env:)`, step?.env);
-      if (typeof step?.uses === "string") this.uses(at, step, depth);
+      if (typeof step?.uses === "string") this.uses(at, step, depth, steps.slice(0, k));
       if (typeof step?.run === "string") this.script(at, step.run, step.shell ?? shell, ".", depth, "step", step["working-directory"] ?? wd);
     });
   }
 
-  uses(at, step, depth) {
+  uses(at, step, depth, before = []) {
     const u = step.uses;
     if (u.startsWith("docker://")) {
       if (!/@sha256:[0-9a-f]{64}$/.test(u)) this.err(at, `${u} isn't pinned by @sha256 digest`);
@@ -577,6 +585,14 @@ class Checker {
           if (text === null || !/^\d+\.\d+\.\d+\n?$/.test(text)) this.err(at, `${repo} ${fileInput} ${fileName}: ${text === null ? "no such file" : `${JSON.stringify(text)} is not one exact X.Y.Z line`}`);
         }
       } else if (v !== undefined && f !== undefined) this.err(at, `${repo} names both ${input} and ${fileInput}`);
+      else if (repo === "actions/setup-node" && v === NODE_STEP_OUTPUT) {
+        // (the job's Node version step: the last step before this one with its id, exactly the reviewed text, its
+        //  fallback .node-version's own content)
+        const text = existsSync(join(this.root, ".node-version")) ? readFileSync(join(this.root, ".node-version"), "utf8") : null;
+        const resolver = before.filter((s) => s?.id === NODE_STEP_ID).at(-1);
+        if (text === null || !/^\d+\.\d+\.\d+\n?$/.test(text)) this.err(at, `${repo} ${input} from the Node version step, but .node-version ${text === null ? "isn't there" : `${JSON.stringify(text)} is not one exact X.Y.Z line`}`);
+        else if (!resolver || resolver.run !== nodeStepRun(text.trim()) || resolver.shell !== "bash") this.err(at, `${repo} ${input} ${v}: no earlier Node version step (id ${NODE_STEP_ID}, shell bash) exactly as reviewed, its fallback ${text.trim()}`);
+      }
       else if (v === undefined) this.err(at, `${repo} without ${input}: its default is whatever is current`);
       else if (typeof v !== "string" || !EXACT.test(v)) this.err(at, `${repo} ${input} ${JSON.stringify(v)} is not an exact X.Y.Z (a string)`);
     } else if (LOOKS_SETUP.test(repo)) {
@@ -590,6 +606,9 @@ class Checker {
     if (this.deep(at, depth)) return;
     const key = reviewKey(what === "step" ? shell : "script", what === "step" ? wd : undefined, text);
     if (key in STEP_REVIEWED) return;
+    // (the Node version step, reviewed in scripts/node-version-step.mjs: exactly its text, shell bash, its fallback
+    //  .node-version's content; cat, a [[ =~ ]] test and echo into $GITHUB_OUTPUT, no fetch)
+    if (what === "step" && shell === "bash" && text === this.nodeStepText()) return;
     const hint = `(or put it in STEP_REVIEWED: ${key})`;
     if (what === "step" && !GRAMMAR_SHELLS.has(shell ?? "")) {
       const sh = String(shell).split(/\s+/)[0];

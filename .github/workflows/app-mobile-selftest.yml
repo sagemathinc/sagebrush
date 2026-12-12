@@ -108,6 +108,9 @@ jobs:
       WEBVIEW_APK_SHA256: 2ac87d41b05a24fe22dbc00c574b113a6848b3c114446166dab7ad84c326fa27
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
       # (the judges on fixed inputs, before anything slow: the self-test report,
       # the WebView provider checker, and the hash gate with a wrong hash on a
       # small fixture, which must fail without reaching its command)
