@@ -50,7 +50,7 @@ const OPS = ["==", "~=", "!=", "<=", ">=", "&&", "||", ".*", "./", ".\\", ".^", 
 
 // Commands written without parentheses whose first argument starts with '-'
 // (save f -ascii); for any other name `x -1` is an expression.
-const DASH_COMMANDS = new Set(["save", "load", "format", "warning", "pkg", "close", "clear", "clearvars", "hold", "print", "graphics_toolkit", "addpath"]);
+export const DASH_COMMANDS = new Set(["save", "load", "format", "warning", "pkg", "close", "clear", "clearvars", "hold", "print", "graphics_toolkit", "addpath"]);
 
 export function lex(src: string): Tok[] {
   const out: Tok[] = [];
@@ -1305,7 +1305,7 @@ const CLEAR_VARIABLE_ITEMTYPES = new Set(["all", "classes", "java", "variables"]
 const wsDecl = (name: string, scope: { globals: Set<string>; persistents: Set<string> }): string =>
   (name === "who" || name === "whos") && (scope.globals.size || scope.persistents.size)
     ? `, (${JSON.stringify([...scope.globals].sort())}, ${JSON.stringify([...scope.persistents].sort())})` : "";
-const WORKSPACE_FNS = new Set(["clear", "clearvars", "exist", "who", "whos", "load", "save", "isvarname_ws", "which", "run"]);
+export const WORKSPACE_FNS = new Set(["clear", "clearvars", "exist", "who", "whos", "load", "save", "isvarname_ws", "which", "run"]);
 
 class Emitter {
   out: string[] = [];

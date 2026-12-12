@@ -1854,10 +1854,13 @@ export function createNotebook(root, opts = {}) {
     comp.sel = Math.min(comp.sel, comp.matches.length - 1);
     showCompleter();
   }
+  // (MATLAB's also in a file argument's literal, after its quote or a folder's /, fileread('dir/; its question is the
+  // cell up to the caret, so an argument continued from an earlier line (fileread( ...) is seen: #5337)
+  const askTab = (text) => /[\w.]$/.test(text) || (mode === "matlab" && /['"/]$/.test(text));
   async function tabComplete(cell) {
     const ta = cell.ta, pos = ta.selectionStart, value = ta.value;
-    const before = value.slice(value.lastIndexOf("\n", pos - 1) + 1, pos);
-    if (!kernel || ta.selectionEnd !== pos || !/[\w.]$/.test(before)) return false; // indent instead
+    const before = mode === "matlab" ? value.slice(0, pos) : value.slice(value.lastIndexOf("\n", pos - 1) + 1, pos);
+    if (!kernel || ta.selectionEnd !== pos || !askTab(before)) return false; // indent instead
     // (the first Tab in a language may wait for its environment to load, a few seconds on a cold start: after
     // 300 ms that wait is shown at the caret, in the list's place, until the answer replaces it)
     const asked = ++tabAsked;
@@ -1878,6 +1881,8 @@ export function createNotebook(root, opts = {}) {
     if (!comp) closeCompleter();
     if (ta.value !== value || ta.selectionStart !== pos || document.activeElement !== ta) return true; // stale
     const matches = m.matches ?? [], prefix = m.prefix ?? "";
+    // (none after a quote or a /, not a name: the indent that Tab otherwise is)
+    if (!matches.length && !/[\w.]$/.test(before)) document.execCommand("insertText", false, "    ");
     if (!matches.length) return true;
     let common = matches[0];
     for (const x of matches) while (!x.startsWith(common)) common = common.slice(0, -1);
@@ -2106,7 +2111,7 @@ export function createNotebook(root, opts = {}) {
       done();
       const v = ta.value, s0 = ta.selectionStart, s1 = ta.selectionEnd;
       if (v.slice(s0, s1).includes("\n")) editLines(ta, indentLines);
-      else if (cell.type === "code" && /[\w.]$/.test(v.slice(0, s0)) && s0 === s1) tabComplete(cell);
+      else if (cell.type === "code" && askTab(v.slice(0, s0)) && s0 === s1) tabComplete(cell);
       else document.execCommand("insertText", false, "    "); // keeps undo working
     } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !mod && !e.shiftKey && !e.altKey) {
       const up = e.key === "ArrowUp", to = up ? prevCell(cell) : nextCell(cell);
