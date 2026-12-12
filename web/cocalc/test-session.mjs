@@ -78,7 +78,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   };
   w.openWindow = (url) => { const win = { url, closed: false }; w.opened.push(win); return w.blockWindows ? null : win; };
   w.open = () => openSession({ hub: "https://cocalc.test", location: w.location, history: w.history,
-    storage: { getItem: (k) => w.storage.get(k) ?? null, setItem: (k, v) => w.storage.set(k, v), removeItem: (k) => w.storage.delete(k) },
+    storage: { getItem: (k) => w.storage.get(k) ?? null, setItem: (k, v) => { if (w.quota) throw new DOMException("full", "QuotaExceededError"); w.storage.set(k, v); }, removeItem: (k) => w.storage.delete(k) },
     fetch: (...a) => w.fetch(...a), channel: w.channel, connect: (...a) => w.connect(...a), openWindow: w.openWindow, now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer,
     // (localStorage as the page sees it (web/cocalc/entry-boot.js sharedStorage): a write over w.quota characters in all
     //  is refused, as a full quota's QuotaExceededError is, and said (false))
@@ -144,6 +144,29 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   ok(await code(files.read("a.txt")) === "AUTH_LAPSED", "lapsed: calls refuse AUTH_LAPSED");
   const n = w.requests.length; await w.advance(3_600_000);
   ok(w.requests.length === n, "lapsed: no more renews");
+}
+// (a Codex review of #10113) a renew to another host whose storing hits a quota error: the move is still reported, by the
+// next renew that stores, so a store hears of it; a move there and back before then is none
+{
+  const w = world();
+  const { files, session } = await w.open();
+  const moves = []; session.on("placementChanged", (h) => moves.push(h));
+  w.host = { id: "host-b", connect_url: "https://host-b.cocalc.test" };
+  w.quota = true;
+  await w.advance(900_000 - RENEW_LEAD_MS);
+  ok(session.placementRevision() === "host-b" && moves.length === 0, "renew to host-b, storing refused (quota): no event yet", moves);
+  w.quota = false;
+  await w.advance(60_000);
+  ok(moves.length === 1 && moves[0] === "host-b" && w.hosts.at(-1).host.id === "host-b" && (await files.read("a.txt")).host === "host-b", "the next renew stores: placementChanged for host-b, once, and calls go to host-b", moves);
+  await w.advance(900_000);
+  ok(moves.length === 1, "a later renew on host-b reports nothing more", moves);
+  w.host = { id: "host-c", connect_url: "https://host-c.cocalc.test" };
+  w.quota = true;
+  await w.advance(900_000);
+  w.host = { id: "host-b", connect_url: "https://host-b.cocalc.test" };
+  w.quota = false;
+  await w.advance(60_000);
+  ok(moves.length === 1 && session.placementRevision() === "host-b", "to host-c unstored, then back to host-b: no move reported", moves);
 }
 
 // ---- a reload of the tab: the stored token renews, even expired

@@ -154,6 +154,11 @@ export async function openSession(o) {
 
   // (what one exchange or renew gives; the token itself only in `cur` and sessionStorage)
   let cur = null; // {token, exp_ms, sid, project, account, host, path}
+  // (the host the last adopt that stored reported: when storing threw (a quota error) after `cur` had changed, the
+  //  next adopt that stores reports the move, and its caller reconnects and emits placementChanged; a move there and
+  //  back before then is none: a Codex review of #10113 (a store waits for that event before a read confirms a recovery
+  //  copy))
+  let reported = null, hasReported = false;
   const adopt = (r, first) => {
     if (!r || typeof r.token !== "string" || !Number.isFinite(r.exp)) throw fault("OFFLINE", "malformed answer");
     if (r.host !== undefined && !hostOk(r.host)) throw fault("OFFLINE", "a host outside the hub's domain", { reason: "HOST_REFUSED" });
@@ -162,9 +167,10 @@ export async function openSession(o) {
       account: r.account ?? cur?.account, host: r.host ?? cur?.host, path: first ? r.path ?? frag?.path ?? "" : cur?.path,
       // (when this session began: a sign-out recorded after it ends it, in whichever tab)
       since: first ? now() : cur?.since ?? 0 };
-    const hostMoved = cur && next.host?.id !== cur.host?.id;
+    const hostMoved = !!cur && next.host?.id !== (hasReported ? reported : cur.host?.id);
     cur = next;
     o.storage.setItem(STORE_KEY, JSON.stringify(cur));
+    reported = cur.host?.id; hasReported = true;
     return hostMoved;
   };
 
