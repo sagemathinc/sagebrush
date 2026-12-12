@@ -1062,7 +1062,14 @@ class AlgebraicNumber:
             # its hash follows: AA(1)/2 == 0.5 True, AA(1)/10 == 0.1 False, B1931)
             if x is False:
                 return False
-            o = x
+            # (only where the other side hashes as that exact value, so == always agrees with hash: RR(2)^1024 hashes
+            # as a float's overflow, not as 2^1024, so it is compared as before, B1931)
+            try:
+                same_hash = hash(o) == hash(x)
+            except TypeError:
+                same_hash = False
+            if same_hash:
+                o = x
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1708,7 +1715,7 @@ def _same_gen_elements(rows):
 # ------------------------------------------------------------------ conversion
 
 _INEXACT_REAL = ("RealNumberMP", "RealNumber", "_RealLiteral", "_RealLiteralMP", "RealDoubleElement")
-_INEXACT_COMPLEX = ("ComplexNumberMP", "ComplexNumber", "ComplexDoubleElement")
+_INEXACT_COMPLEX = ("ComplexNumberMP", "ComplexNumber")
 
 
 def _exact_of_inexact(o):

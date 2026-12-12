@@ -131,3 +131,7 @@ print(same_sequence([AA(1)/2], [float(0.5)]).ok, same_set([AA(1)/2], [float(0.5)
 # and a nonreal Python complex stay unequal to the algebraic numbers, as their hashes differ)
 pairs = [(AA(1)/2, 0.5), (AA(1)/2, float(0.5)), (QQbar(1)/2, complex(0.5, 0)), (AA(-3), RR(-3)), (AA(1)/4, RealField(100)(0.25)), (AA(1)/2, CDF(0.5, 0))]
 print(all(a == b and b == a and hash(a) == hash(b) and len({a, b}) == 1 and {a: 1}.get(b) == 1 and {b: 1}.get(a) == 1 for a, b in pairs), AA(1)/10 == 0.1, QQbar(1+2*I) == complex(1, 2), complex(1, 2) == QQbar(1+2*I))
+# (a real past the double range hashes as the float's overflow, so it stays unequal; an algebraic number and CDF agree
+# in both orders; text never equals a complex double)
+big, tiny = RR(2)**1024, RR(2)**-1075
+print(AA(big.exact_rational()) == big, big == AA(big.exact_rational()), AA(tiny.exact_rational()) == tiny, (AA(1)/10 == CDF(QQ(1)/10)) == (CDF(QQ(1)/10) == AA(1)/10), (AA(1)/3 == CDF(QQ(1)/3)) == (CDF(QQ(1)/3) == AA(1)/3), "1" == CDF(1), CDF(1) == "1", same_sequence(["1"], [CDF(1)]).ok)
