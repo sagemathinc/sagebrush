@@ -103,6 +103,8 @@ async function selfTest() {
     const key = req.url.split("?")[0].split("/").pop();
     if (mode === "500") return res.writeHead(500).end();
     if (mode === "slow") return; // never answers: the headers limit must fire
+    // answers, with the right bytes, only after the header limit and before the download limit of the control below
+    if (mode === "late") return void setTimeout(() => res.destroyed || res.writeHead(200, { "content-type": "application/wasm" }).end(served.get(key)), 650);
     if (mode === "stall") return res.writeHead(200, { "content-type": "application/wasm" }).write("\0asm"); // headers, then a body that never ends
     if (mode === "stream500") return res.writeHead(500).write("error page that never ends");
     if (mode === "biglen") return res.writeHead(200, { "content-length": String(1 << 30) }).write("\0asm");
@@ -115,7 +117,9 @@ async function selfTest() {
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}/wasm/sha256/`;
-  const fast = { ...LIMITS, headersMs: 300, downloadMs: 1_000, backoffMs: [10, 20], deadlineMs: 5_000 };
+  // Short enough that a control's failure comes fast, and loose enough for a local server on a loaded machine
+  // (a 300 ms header limit failed clean fetches there).  The controls that test a limit set it themselves.
+  const fast = { ...LIMITS, headersMs: 1_000, downloadMs: 5_000, backoffMs: [10, 20], deadlineMs: 30_000 };
   const root = (name) => {
     const r = join(dir, name);
     mkdirSync(join(r, "wasm"), { recursive: true });
@@ -163,10 +167,18 @@ async function selfTest() {
       await pass(`...and leaves no module and no partial file (${m})`, async () => MODULES.every((n) => !existsSync(modulePath(n, r))) && !execFileSync("find", [r, "-name", "*.part"], { encoding: "utf8" }).trim());
     }
     mode = "slow";
-    await expect("an origin that never answers fails within the limits", () => fetchModules(opts(root("r-slow"))), /no response headers/);
+    await expect("an origin that never answers fails within the limits", () => fetchModules(opts(root("r-slow"), { limits: { ...fast, headersMs: 300, downloadMs: 1_000, deadlineMs: 5_000 } })), /no response headers within 0\.3 s/);
+    // the header limit is its own timer: an answer that comes after it, though well within the download limit, is
+    // refused (the server's 650 ms timer starts after the fetch's 300 ms one, so this holds however loaded the machine)
+    mode = "late";
+    await expect("an origin that answers only after the header limit fails on it", () => fetchModules(opts(root("r-late"), { limits: { ...fast, headersMs: 300, downloadMs: 1_000 } })), /no response headers within 0\.3 s/);
     mode = "ok";
     // stopping: the whole-run deadline, a stalled body, and responses that are rejected mid-stream
-    const settle = () => new Promise((r) => setTimeout(r, 300));
+    // the server sees a rejected response close a little after the fetch aborts it (later on a loaded machine):
+    // wait until none is live, for at most 5 s
+    const settle = async () => {
+      for (const t0 = Date.now(); live > 0 && Date.now() - t0 < 5_000; ) await new Promise((r) => setTimeout(r, 20));
+    };
     mode = "stall";
     {
       // (in event order, not by the clock: a busy machine fires the deadline's timer late, and a request started
