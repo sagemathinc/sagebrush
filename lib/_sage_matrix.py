@@ -4239,21 +4239,63 @@ def block_matrix(*args, **kwds):
                 raise ValueError("must specify the number of rows or columns")
             grid = [L[i * k:(i + 1) * k] for i in range(k)]
     is_m = lambda b: isinstance(b, Matrix)
+    for r in grid if base is None else ():
+        for b in r:
+            if isinstance(b, (str, bytes)):
+                # (a string is converted only into a ring given explicitly)
+                raise ValueError("a block must be a matrix or a ring element, not %r" % (b,))
     heights = [next((b.nrows() for b in r if is_m(b)), None) for r in grid]
-    widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]))]
-    for i, h in enumerate(heights):
-        if h is None:
-            heights[i] = widths[i] if i < len(widths) and widths[i] is not None else 1
-    for j, w in enumerate(widths):
-        if w is None:
-            widths[j] = heights[j] if j < len(heights) else 1
+    ragged = any(len(r) != len(grid[0]) for r in grid)
+    if ragged and subdivide:
+        # (rows of different numbers of blocks have no common columns to subdivide)
+        raise ValueError("list of rows is not valid (rows are wrong types or lengths)")
+    if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
+        raise ValueError("incompatible submatrix heights")
+    if ragged:
+        # Without subdivisions (as Sage) each block row is built by itself.
+        # In a row of known height a nonzero scalar is c times the square
+        # identity and a zero is the rest of its row's width (one per row),
+        # which the rows made only of known widths decide.  The scalars of a
+        # row of scalars alone are square blocks of one size, together as wide
+        # as the other rows; an empty row is 0 high.
+        row_widths = [[b.ncols() if is_m(b) else heights[i] if heights[i] is not None and b != 0 else None
+                       for b in r] for i, r in enumerate(grid)]
+        known = {sum(w) for w in row_widths if None not in w}
+        if len(known) != 1:
+            raise ValueError("incompatible submatrix widths" if known else "insufficient information to determine submatrix widths")
+        total = known.pop()
+        for i, w in enumerate(row_widths):
+            if not w:
+                heights[i] = 0
+            elif heights[i] is None:
+                if total % len(w):
+                    raise ValueError("incompatible submatrix widths")
+                heights[i] = total // len(w)
+                row_widths[i] = [heights[i] for _ in w]
+            elif None in w:
+                if w.count(None) > 1:
+                    raise ValueError("insufficient information to determine submatrix widths")
+                rest = total - sum(x for x in w if x is not None)
+                if rest < 0:
+                    raise ValueError("incompatible submatrix widths")
+                w[w.index(None)] = rest
+        widths = [total]
+    else:
+        row_widths = None
+        widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]))]
+        for i, h in enumerate(heights):
+            if h is None:
+                heights[i] = widths[i] if i < len(widths) and widths[i] is not None else 1
+        for j, w in enumerate(widths):
+            if w is None:
+                widths[j] = heights[j] if j < len(heights) else 1
     _shape(sum(heights), sum(widths))
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
             not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
     rows = []
     for i, r in enumerate(grid):
-        bs = [_block(b, heights[i], widths[j], base) for j, b in enumerate(r)]
+        bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
         for t in range(heights[i]):
             rows.append([x for b in bs for x in b._rows[t]])
     m = Matrix(base, rows, sum(widths))
