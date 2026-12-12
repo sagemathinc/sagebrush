@@ -22,7 +22,7 @@ import { timsort } from "./listsort";
 import * as UC from "./unicodecs";
 import { admitHeap } from "./heap";
 import * as AC from "./argconv";
-import { repr, str, defaultRepr, dictRepr, setRepr, format, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
+import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 // (range: its positional counts, self included, when f's own parameter list doesn't say them)
@@ -2973,14 +2973,12 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
         if (level > 0) raise(T.ValueError, "expected '}' before end of string");
         const m = /^([^!:]*)(?:!([rsa]))?(?::(.*))?$/s.exec(t.slice(i + 1, j - 1));
         if (m === null) raise(T.ValueError, "invalid format string");
-        let v = lookup(m[1]);
+        const v = formatConvert(lookup(m[1]), m[2] ?? null);
         let spec = m[3] ?? "";
         if (spec.includes("{")) {
           if (depth > 1) raise(T.ValueError, "Max string recursion exceeded");
           spec = expand(spec, depth + 1);
         }
-        if (m[2] === "r" || m[2] === "a") v = repr(v);
-        else if (m[2] === "s") v = str(v);
         // (a field's ends are seams: no lone surrogates joined)
         seams.push(r.length);
         const f = format(v, spec);
