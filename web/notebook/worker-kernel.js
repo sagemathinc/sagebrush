@@ -166,7 +166,7 @@ function pinPackages() {
 // Int32 [0] the state, [1] the length, then UTF-8 JSON), once, in a buffer of
 // exactly the size the worker makes; the answers come checked
 // (web/notebook/live-data.js), and the worker checks them again.
-const LIVE_BUFFER = 8 + (8 << 20);
+const LIVE_BUFFER = 8 + 2 * (4 << 20) + 64; // src/live-data.ts's 8 + LIVE_MAX_BYTES
 function writeLive(buffer, a) {
   if (!(typeof SharedArrayBuffer === "function" && buffer instanceof SharedArrayBuffer) || buffer.byteLength !== LIVE_BUFFER) return;
   const ctl = new Int32Array(buffer, 0, 2);

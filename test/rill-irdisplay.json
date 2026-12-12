@@ -1,0 +1,589 @@
+{
+ "what": "IRkernel's display of synthetic R values, recorded as a black box (outputs only): each case's source run as one notebook cell, and the display_data bundle IRkernel sent (null: none, the value printed on stdout instead). Sagebrush's R notebook and Jupyter kernel show the same (lib/_rill/irdisplay.py).",
+ "oracle": {
+  "IRkernel": "1.3.2",
+  "repr": "1.1.7",
+  "R": "4.3.3 (2024-02-29)",
+  "platform": "aarch64 Ubuntu 24.04, CRAN binaries from packagemanager.posit.co",
+  "client": "nbclient, one kernel per recording"
+ },
+ "cases": [
+  {
+   "source": "data.frame(x = 1:3, y = c(\"a\", \"bb\", \"ccc\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 3 × 2</caption>\n<thead>\n\t<tr><th scope=col>x</th><th scope=col>y</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>1</td><td>a  </td></tr>\n\t<tr><td>2</td><td>bb </td></tr>\n\t<tr><td>3</td><td>ccc</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 3 × 2\n\n| x &lt;int&gt; | y &lt;chr&gt; |\n|---|---|\n| 1 | a   |\n| 2 | bb  |\n| 3 | ccc |\n\n",
+    "text/latex": "A data.frame: 3 × 2\n\\begin{tabular}{ll}\n x & y\\\\\n <int> & <chr>\\\\\n\\hline\n\t 1 & a  \\\\\n\t 2 & bb \\\\\n\t 3 & ccc\\\\\n\\end{tabular}\n",
+    "text/plain": "  x y  \n1 1 a  \n2 2 bb \n3 3 ccc"
+   }
+  },
+  {
+   "source": "data.frame(v = c(1.5, -2.25, 100), w = c(0.001, 12345.678, NA))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 3 × 2</caption>\n<thead>\n\t<tr><th scope=col>v</th><th scope=col>w</th></tr>\n\t<tr><th scope=col>&lt;dbl&gt;</th><th scope=col>&lt;dbl&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>  1.50</td><td>    0.001</td></tr>\n\t<tr><td> -2.25</td><td>12345.678</td></tr>\n\t<tr><td>100.00</td><td>       NA</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 3 × 2\n\n| v &lt;dbl&gt; | w &lt;dbl&gt; |\n|---|---|\n|   1.50 |     0.001 |\n|  -2.25 | 12345.678 |\n| 100.00 |        NA |\n\n",
+    "text/latex": "A data.frame: 3 × 2\n\\begin{tabular}{ll}\n v & w\\\\\n <dbl> & <dbl>\\\\\n\\hline\n\t   1.50 &     0.001\\\\\n\t  -2.25 & 12345.678\\\\\n\t 100.00 &        NA\\\\\n\\end{tabular}\n",
+    "text/plain": "  v      w        \n1   1.50     0.001\n2  -2.25 12345.678\n3 100.00        NA"
+   }
+  },
+  {
+   "source": "data.frame(ok = c(TRUE, FALSE, NA), n = c(NA, 2L, 3L))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 3 × 2</caption>\n<thead>\n\t<tr><th scope=col>ok</th><th scope=col>n</th></tr>\n\t<tr><th scope=col>&lt;lgl&gt;</th><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td> TRUE</td><td>NA</td></tr>\n\t<tr><td>FALSE</td><td> 2</td></tr>\n\t<tr><td>   NA</td><td> 3</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 3 × 2\n\n| ok &lt;lgl&gt; | n &lt;int&gt; |\n|---|---|\n|  TRUE | NA |\n| FALSE |  2 |\n|    NA |  3 |\n\n",
+    "text/latex": "A data.frame: 3 × 2\n\\begin{tabular}{ll}\n ok & n\\\\\n <lgl> & <int>\\\\\n\\hline\n\t  TRUE & NA\\\\\n\t FALSE &  2\\\\\n\t    NA &  3\\\\\n\\end{tabular}\n",
+    "text/plain": "  ok    n \n1  TRUE NA\n2 FALSE  2\n3    NA  3"
+   }
+  },
+  {
+   "source": "data.frame(f = factor(c(\"lo\", \"hi\", \"lo\")), g = 1:3)",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 3 × 2</caption>\n<thead>\n\t<tr><th scope=col>f</th><th scope=col>g</th></tr>\n\t<tr><th scope=col>&lt;fct&gt;</th><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>lo</td><td>1</td></tr>\n\t<tr><td>hi</td><td>2</td></tr>\n\t<tr><td>lo</td><td>3</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 3 × 2\n\n| f &lt;fct&gt; | g &lt;int&gt; |\n|---|---|\n| lo | 1 |\n| hi | 2 |\n| lo | 3 |\n\n",
+    "text/latex": "A data.frame: 3 × 2\n\\begin{tabular}{ll}\n f & g\\\\\n <fct> & <int>\\\\\n\\hline\n\t lo & 1\\\\\n\t hi & 2\\\\\n\t lo & 3\\\\\n\\end{tabular}\n",
+    "text/plain": "  f  g\n1 lo 1\n2 hi 2\n3 lo 3"
+   }
+  },
+  {
+   "source": "data.frame(s = c(\"x\", NA, \"z\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 3 × 1</caption>\n<thead>\n\t<tr><th scope=col>s</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>x </td></tr>\n\t<tr><td>NA</td></tr>\n\t<tr><td>z </td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 3 × 1\n\n| s &lt;chr&gt; |\n|---|\n| x  |\n| NA |\n| z  |\n\n",
+    "text/latex": "A data.frame: 3 × 1\n\\begin{tabular}{l}\n s\\\\\n <chr>\\\\\n\\hline\n\t x \\\\\n\t NA\\\\\n\t z \\\\\n\\end{tabular}\n",
+    "text/plain": "  s \n1 x \n2 NA\n3 z "
+   }
+  },
+  {
+   "source": "data.frame(t = c(\"<b>\", \"a & b\", \"\\\"q\\\"\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 3 × 1</caption>\n<thead>\n\t<tr><th scope=col>t</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td><span style=white-space:pre-wrap>&lt;b&gt;  </span></td></tr>\n\t<tr><td>a &amp; b</td></tr>\n\t<tr><td>\"q\"  </td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 3 × 1\n\n| t &lt;chr&gt; |\n|---|\n| &lt;b&gt;   |\n| a &amp; b |\n| \"q\"   |\n\n",
+    "text/latex": "A data.frame: 3 × 1\n\\begin{tabular}{l}\n t\\\\\n <chr>\\\\\n\\hline\n\t <b>  \\\\\n\t a \\& b\\\\\n\t \"q\"  \\\\\n\\end{tabular}\n",
+    "text/plain": "  t    \n1 <b>  \n2 a & b\n3 \"q\"  "
+   }
+  },
+  {
+   "source": "data.frame(a = 1:2, row.names = c(\"first\", \"second\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th></th><th scope=col>a</th></tr>\n\t<tr><th></th><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><th scope=row>first</th><td>1</td></tr>\n\t<tr><th scope=row>second</th><td>2</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| <!--/--> | a &lt;int&gt; |\n|---|---|\n| first | 1 |\n| second | 2 |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{r|l}\n  & a\\\\\n  & <int>\\\\\n\\hline\n\tfirst & 1\\\\\n\tsecond & 2\\\\\n\\end{tabular}\n",
+    "text/plain": "       a\nfirst  1\nsecond 2"
+   }
+  },
+  {
+   "source": "data.frame(i = 1:100, sq = (1:100)^2)",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 100 × 2</caption>\n<thead>\n\t<tr><th scope=col>i</th><th scope=col>sq</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th><th scope=col>&lt;dbl&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td> 1</td><td>  1</td></tr>\n\t<tr><td> 2</td><td>  4</td></tr>\n\t<tr><td> 3</td><td>  9</td></tr>\n\t<tr><td> 4</td><td> 16</td></tr>\n\t<tr><td> 5</td><td> 25</td></tr>\n\t<tr><td> 6</td><td> 36</td></tr>\n\t<tr><td> 7</td><td> 49</td></tr>\n\t<tr><td> 8</td><td> 64</td></tr>\n\t<tr><td> 9</td><td> 81</td></tr>\n\t<tr><td>10</td><td>100</td></tr>\n\t<tr><td>11</td><td>121</td></tr>\n\t<tr><td>12</td><td>144</td></tr>\n\t<tr><td>13</td><td>169</td></tr>\n\t<tr><td>14</td><td>196</td></tr>\n\t<tr><td>15</td><td>225</td></tr>\n\t<tr><td>16</td><td>256</td></tr>\n\t<tr><td>17</td><td>289</td></tr>\n\t<tr><td>18</td><td>324</td></tr>\n\t<tr><td>19</td><td>361</td></tr>\n\t<tr><td>20</td><td>400</td></tr>\n\t<tr><td>21</td><td>441</td></tr>\n\t<tr><td>22</td><td>484</td></tr>\n\t<tr><td>23</td><td>529</td></tr>\n\t<tr><td>24</td><td>576</td></tr>\n\t<tr><td>25</td><td>625</td></tr>\n\t<tr><td>26</td><td>676</td></tr>\n\t<tr><td>27</td><td>729</td></tr>\n\t<tr><td>28</td><td>784</td></tr>\n\t<tr><td>29</td><td>841</td></tr>\n\t<tr><td>30</td><td>900</td></tr>\n\t<tr><td>⋮</td><td>⋮</td></tr>\n\t<tr><td> 71</td><td> 5041</td></tr>\n\t<tr><td> 72</td><td> 5184</td></tr>\n\t<tr><td> 73</td><td> 5329</td></tr>\n\t<tr><td> 74</td><td> 5476</td></tr>\n\t<tr><td> 75</td><td> 5625</td></tr>\n\t<tr><td> 76</td><td> 5776</td></tr>\n\t<tr><td> 77</td><td> 5929</td></tr>\n\t<tr><td> 78</td><td> 6084</td></tr>\n\t<tr><td> 79</td><td> 6241</td></tr>\n\t<tr><td> 80</td><td> 6400</td></tr>\n\t<tr><td> 81</td><td> 6561</td></tr>\n\t<tr><td> 82</td><td> 6724</td></tr>\n\t<tr><td> 83</td><td> 6889</td></tr>\n\t<tr><td> 84</td><td> 7056</td></tr>\n\t<tr><td> 85</td><td> 7225</td></tr>\n\t<tr><td> 86</td><td> 7396</td></tr>\n\t<tr><td> 87</td><td> 7569</td></tr>\n\t<tr><td> 88</td><td> 7744</td></tr>\n\t<tr><td> 89</td><td> 7921</td></tr>\n\t<tr><td> 90</td><td> 8100</td></tr>\n\t<tr><td> 91</td><td> 8281</td></tr>\n\t<tr><td> 92</td><td> 8464</td></tr>\n\t<tr><td> 93</td><td> 8649</td></tr>\n\t<tr><td> 94</td><td> 8836</td></tr>\n\t<tr><td> 95</td><td> 9025</td></tr>\n\t<tr><td> 96</td><td> 9216</td></tr>\n\t<tr><td> 97</td><td> 9409</td></tr>\n\t<tr><td> 98</td><td> 9604</td></tr>\n\t<tr><td> 99</td><td> 9801</td></tr>\n\t<tr><td>100</td><td>10000</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 100 × 2\n\n| i &lt;int&gt; | sq &lt;dbl&gt; |\n|---|---|\n|  1 |   1 |\n|  2 |   4 |\n|  3 |   9 |\n|  4 |  16 |\n|  5 |  25 |\n|  6 |  36 |\n|  7 |  49 |\n|  8 |  64 |\n|  9 |  81 |\n| 10 | 100 |\n| 11 | 121 |\n| 12 | 144 |\n| 13 | 169 |\n| 14 | 196 |\n| 15 | 225 |\n| 16 | 256 |\n| 17 | 289 |\n| 18 | 324 |\n| 19 | 361 |\n| 20 | 400 |\n| 21 | 441 |\n| 22 | 484 |\n| 23 | 529 |\n| 24 | 576 |\n| 25 | 625 |\n| 26 | 676 |\n| 27 | 729 |\n| 28 | 784 |\n| 29 | 841 |\n| 30 | 900 |\n| ⋮ | ⋮ |\n|  71 |  5041 |\n|  72 |  5184 |\n|  73 |  5329 |\n|  74 |  5476 |\n|  75 |  5625 |\n|  76 |  5776 |\n|  77 |  5929 |\n|  78 |  6084 |\n|  79 |  6241 |\n|  80 |  6400 |\n|  81 |  6561 |\n|  82 |  6724 |\n|  83 |  6889 |\n|  84 |  7056 |\n|  85 |  7225 |\n|  86 |  7396 |\n|  87 |  7569 |\n|  88 |  7744 |\n|  89 |  7921 |\n|  90 |  8100 |\n|  91 |  8281 |\n|  92 |  8464 |\n|  93 |  8649 |\n|  94 |  8836 |\n|  95 |  9025 |\n|  96 |  9216 |\n|  97 |  9409 |\n|  98 |  9604 |\n|  99 |  9801 |\n| 100 | 10000 |\n\n",
+    "text/latex": "A data.frame: 100 × 2\n\\begin{tabular}{ll}\n i & sq\\\\\n <int> & <dbl>\\\\\n\\hline\n\t  1 &   1\\\\\n\t  2 &   4\\\\\n\t  3 &   9\\\\\n\t  4 &  16\\\\\n\t  5 &  25\\\\\n\t  6 &  36\\\\\n\t  7 &  49\\\\\n\t  8 &  64\\\\\n\t  9 &  81\\\\\n\t 10 & 100\\\\\n\t 11 & 121\\\\\n\t 12 & 144\\\\\n\t 13 & 169\\\\\n\t 14 & 196\\\\\n\t 15 & 225\\\\\n\t 16 & 256\\\\\n\t 17 & 289\\\\\n\t 18 & 324\\\\\n\t 19 & 361\\\\\n\t 20 & 400\\\\\n\t 21 & 441\\\\\n\t 22 & 484\\\\\n\t 23 & 529\\\\\n\t 24 & 576\\\\\n\t 25 & 625\\\\\n\t 26 & 676\\\\\n\t 27 & 729\\\\\n\t 28 & 784\\\\\n\t 29 & 841\\\\\n\t 30 & 900\\\\\n\t ⋮ & ⋮\\\\\n\t  71 &  5041\\\\\n\t  72 &  5184\\\\\n\t  73 &  5329\\\\\n\t  74 &  5476\\\\\n\t  75 &  5625\\\\\n\t  76 &  5776\\\\\n\t  77 &  5929\\\\\n\t  78 &  6084\\\\\n\t  79 &  6241\\\\\n\t  80 &  6400\\\\\n\t  81 &  6561\\\\\n\t  82 &  6724\\\\\n\t  83 &  6889\\\\\n\t  84 &  7056\\\\\n\t  85 &  7225\\\\\n\t  86 &  7396\\\\\n\t  87 &  7569\\\\\n\t  88 &  7744\\\\\n\t  89 &  7921\\\\\n\t  90 &  8100\\\\\n\t  91 &  8281\\\\\n\t  92 &  8464\\\\\n\t  93 &  8649\\\\\n\t  94 &  8836\\\\\n\t  95 &  9025\\\\\n\t  96 &  9216\\\\\n\t  97 &  9409\\\\\n\t  98 &  9604\\\\\n\t  99 &  9801\\\\\n\t 100 & 10000\\\\\n\\end{tabular}\n",
+    "text/plain": "    i   sq   \n1    1    1  \n2    2    4  \n3    3    9  \n4    4   16  \n5    5   25  \n6    6   36  \n7    7   49  \n8    8   64  \n9    9   81  \n10  10  100  \n11  11  121  \n12  12  144  \n13  13  169  \n14  14  196  \n15  15  225  \n16  16  256  \n17  17  289  \n18  18  324  \n19  19  361  \n20  20  400  \n21  21  441  \n22  22  484  \n23  23  529  \n24  24  576  \n25  25  625  \n26  26  676  \n27  27  729  \n28  28  784  \n29  29  841  \n30  30  900  \n⋮   ⋮   ⋮    \n71   71  5041\n72   72  5184\n73   73  5329\n74   74  5476\n75   75  5625\n76   76  5776\n77   77  5929\n78   78  6084\n79   79  6241\n80   80  6400\n81   81  6561\n82   82  6724\n83   83  6889\n84   84  7056\n85   85  7225\n86   86  7396\n87   87  7569\n88   88  7744\n89   89  7921\n90   90  8100\n91   91  8281\n92   92  8464\n93   93  8649\n94   94  8836\n95   95  9025\n96   96  9216\n97   97  9409\n98   98  9604\n99   99  9801\n100 100 10000"
+   }
+  },
+  {
+   "source": "data.frame(i = 1:60)",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 60 × 1</caption>\n<thead>\n\t<tr><th scope=col>i</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td> 1</td></tr>\n\t<tr><td> 2</td></tr>\n\t<tr><td> 3</td></tr>\n\t<tr><td> 4</td></tr>\n\t<tr><td> 5</td></tr>\n\t<tr><td> 6</td></tr>\n\t<tr><td> 7</td></tr>\n\t<tr><td> 8</td></tr>\n\t<tr><td> 9</td></tr>\n\t<tr><td>10</td></tr>\n\t<tr><td>11</td></tr>\n\t<tr><td>12</td></tr>\n\t<tr><td>13</td></tr>\n\t<tr><td>14</td></tr>\n\t<tr><td>15</td></tr>\n\t<tr><td>16</td></tr>\n\t<tr><td>17</td></tr>\n\t<tr><td>18</td></tr>\n\t<tr><td>19</td></tr>\n\t<tr><td>20</td></tr>\n\t<tr><td>21</td></tr>\n\t<tr><td>22</td></tr>\n\t<tr><td>23</td></tr>\n\t<tr><td>24</td></tr>\n\t<tr><td>25</td></tr>\n\t<tr><td>26</td></tr>\n\t<tr><td>27</td></tr>\n\t<tr><td>28</td></tr>\n\t<tr><td>29</td></tr>\n\t<tr><td>30</td></tr>\n\t<tr><td>31</td></tr>\n\t<tr><td>32</td></tr>\n\t<tr><td>33</td></tr>\n\t<tr><td>34</td></tr>\n\t<tr><td>35</td></tr>\n\t<tr><td>36</td></tr>\n\t<tr><td>37</td></tr>\n\t<tr><td>38</td></tr>\n\t<tr><td>39</td></tr>\n\t<tr><td>40</td></tr>\n\t<tr><td>41</td></tr>\n\t<tr><td>42</td></tr>\n\t<tr><td>43</td></tr>\n\t<tr><td>44</td></tr>\n\t<tr><td>45</td></tr>\n\t<tr><td>46</td></tr>\n\t<tr><td>47</td></tr>\n\t<tr><td>48</td></tr>\n\t<tr><td>49</td></tr>\n\t<tr><td>50</td></tr>\n\t<tr><td>51</td></tr>\n\t<tr><td>52</td></tr>\n\t<tr><td>53</td></tr>\n\t<tr><td>54</td></tr>\n\t<tr><td>55</td></tr>\n\t<tr><td>56</td></tr>\n\t<tr><td>57</td></tr>\n\t<tr><td>58</td></tr>\n\t<tr><td>59</td></tr>\n\t<tr><td>60</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 60 × 1\n\n| i &lt;int&gt; |\n|---|\n|  1 |\n|  2 |\n|  3 |\n|  4 |\n|  5 |\n|  6 |\n|  7 |\n|  8 |\n|  9 |\n| 10 |\n| 11 |\n| 12 |\n| 13 |\n| 14 |\n| 15 |\n| 16 |\n| 17 |\n| 18 |\n| 19 |\n| 20 |\n| 21 |\n| 22 |\n| 23 |\n| 24 |\n| 25 |\n| 26 |\n| 27 |\n| 28 |\n| 29 |\n| 30 |\n| 31 |\n| 32 |\n| 33 |\n| 34 |\n| 35 |\n| 36 |\n| 37 |\n| 38 |\n| 39 |\n| 40 |\n| 41 |\n| 42 |\n| 43 |\n| 44 |\n| 45 |\n| 46 |\n| 47 |\n| 48 |\n| 49 |\n| 50 |\n| 51 |\n| 52 |\n| 53 |\n| 54 |\n| 55 |\n| 56 |\n| 57 |\n| 58 |\n| 59 |\n| 60 |\n\n",
+    "text/latex": "A data.frame: 60 × 1\n\\begin{tabular}{l}\n i\\\\\n <int>\\\\\n\\hline\n\t  1\\\\\n\t  2\\\\\n\t  3\\\\\n\t  4\\\\\n\t  5\\\\\n\t  6\\\\\n\t  7\\\\\n\t  8\\\\\n\t  9\\\\\n\t 10\\\\\n\t 11\\\\\n\t 12\\\\\n\t 13\\\\\n\t 14\\\\\n\t 15\\\\\n\t 16\\\\\n\t 17\\\\\n\t 18\\\\\n\t 19\\\\\n\t 20\\\\\n\t 21\\\\\n\t 22\\\\\n\t 23\\\\\n\t 24\\\\\n\t 25\\\\\n\t 26\\\\\n\t 27\\\\\n\t 28\\\\\n\t 29\\\\\n\t 30\\\\\n\t 31\\\\\n\t 32\\\\\n\t 33\\\\\n\t 34\\\\\n\t 35\\\\\n\t 36\\\\\n\t 37\\\\\n\t 38\\\\\n\t 39\\\\\n\t 40\\\\\n\t 41\\\\\n\t 42\\\\\n\t 43\\\\\n\t 44\\\\\n\t 45\\\\\n\t 46\\\\\n\t 47\\\\\n\t 48\\\\\n\t 49\\\\\n\t 50\\\\\n\t 51\\\\\n\t 52\\\\\n\t 53\\\\\n\t 54\\\\\n\t 55\\\\\n\t 56\\\\\n\t 57\\\\\n\t 58\\\\\n\t 59\\\\\n\t 60\\\\\n\\end{tabular}\n",
+    "text/plain": "   i \n1   1\n2   2\n3   3\n4   4\n5   5\n6   6\n7   7\n8   8\n9   9\n10 10\n11 11\n12 12\n13 13\n14 14\n15 15\n16 16\n17 17\n18 18\n19 19\n20 20\n21 21\n22 22\n23 23\n24 24\n25 25\n26 26\n27 27\n28 28\n29 29\n30 30\n31 31\n32 32\n33 33\n34 34\n35 35\n36 36\n37 37\n38 38\n39 39\n40 40\n41 41\n42 42\n43 43\n44 44\n45 45\n46 46\n47 47\n48 48\n49 49\n50 50\n51 51\n52 52\n53 53\n54 54\n55 55\n56 56\n57 57\n58 58\n59 59\n60 60"
+   }
+  },
+  {
+   "source": "data.frame(i = 1:61)",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 61 × 1</caption>\n<thead>\n\t<tr><th scope=col>i</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td> 1</td></tr>\n\t<tr><td> 2</td></tr>\n\t<tr><td> 3</td></tr>\n\t<tr><td> 4</td></tr>\n\t<tr><td> 5</td></tr>\n\t<tr><td> 6</td></tr>\n\t<tr><td> 7</td></tr>\n\t<tr><td> 8</td></tr>\n\t<tr><td> 9</td></tr>\n\t<tr><td>10</td></tr>\n\t<tr><td>11</td></tr>\n\t<tr><td>12</td></tr>\n\t<tr><td>13</td></tr>\n\t<tr><td>14</td></tr>\n\t<tr><td>15</td></tr>\n\t<tr><td>16</td></tr>\n\t<tr><td>17</td></tr>\n\t<tr><td>18</td></tr>\n\t<tr><td>19</td></tr>\n\t<tr><td>20</td></tr>\n\t<tr><td>21</td></tr>\n\t<tr><td>22</td></tr>\n\t<tr><td>23</td></tr>\n\t<tr><td>24</td></tr>\n\t<tr><td>25</td></tr>\n\t<tr><td>26</td></tr>\n\t<tr><td>27</td></tr>\n\t<tr><td>28</td></tr>\n\t<tr><td>29</td></tr>\n\t<tr><td>30</td></tr>\n\t<tr><td>⋮</td></tr>\n\t<tr><td>32</td></tr>\n\t<tr><td>33</td></tr>\n\t<tr><td>34</td></tr>\n\t<tr><td>35</td></tr>\n\t<tr><td>36</td></tr>\n\t<tr><td>37</td></tr>\n\t<tr><td>38</td></tr>\n\t<tr><td>39</td></tr>\n\t<tr><td>40</td></tr>\n\t<tr><td>41</td></tr>\n\t<tr><td>42</td></tr>\n\t<tr><td>43</td></tr>\n\t<tr><td>44</td></tr>\n\t<tr><td>45</td></tr>\n\t<tr><td>46</td></tr>\n\t<tr><td>47</td></tr>\n\t<tr><td>48</td></tr>\n\t<tr><td>49</td></tr>\n\t<tr><td>50</td></tr>\n\t<tr><td>51</td></tr>\n\t<tr><td>52</td></tr>\n\t<tr><td>53</td></tr>\n\t<tr><td>54</td></tr>\n\t<tr><td>55</td></tr>\n\t<tr><td>56</td></tr>\n\t<tr><td>57</td></tr>\n\t<tr><td>58</td></tr>\n\t<tr><td>59</td></tr>\n\t<tr><td>60</td></tr>\n\t<tr><td>61</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 61 × 1\n\n| i &lt;int&gt; |\n|---|\n|  1 |\n|  2 |\n|  3 |\n|  4 |\n|  5 |\n|  6 |\n|  7 |\n|  8 |\n|  9 |\n| 10 |\n| 11 |\n| 12 |\n| 13 |\n| 14 |\n| 15 |\n| 16 |\n| 17 |\n| 18 |\n| 19 |\n| 20 |\n| 21 |\n| 22 |\n| 23 |\n| 24 |\n| 25 |\n| 26 |\n| 27 |\n| 28 |\n| 29 |\n| 30 |\n| ⋮ |\n| 32 |\n| 33 |\n| 34 |\n| 35 |\n| 36 |\n| 37 |\n| 38 |\n| 39 |\n| 40 |\n| 41 |\n| 42 |\n| 43 |\n| 44 |\n| 45 |\n| 46 |\n| 47 |\n| 48 |\n| 49 |\n| 50 |\n| 51 |\n| 52 |\n| 53 |\n| 54 |\n| 55 |\n| 56 |\n| 57 |\n| 58 |\n| 59 |\n| 60 |\n| 61 |\n\n",
+    "text/latex": "A data.frame: 61 × 1\n\\begin{tabular}{l}\n i\\\\\n <int>\\\\\n\\hline\n\t  1\\\\\n\t  2\\\\\n\t  3\\\\\n\t  4\\\\\n\t  5\\\\\n\t  6\\\\\n\t  7\\\\\n\t  8\\\\\n\t  9\\\\\n\t 10\\\\\n\t 11\\\\\n\t 12\\\\\n\t 13\\\\\n\t 14\\\\\n\t 15\\\\\n\t 16\\\\\n\t 17\\\\\n\t 18\\\\\n\t 19\\\\\n\t 20\\\\\n\t 21\\\\\n\t 22\\\\\n\t 23\\\\\n\t 24\\\\\n\t 25\\\\\n\t 26\\\\\n\t 27\\\\\n\t 28\\\\\n\t 29\\\\\n\t 30\\\\\n\t ⋮\\\\\n\t 32\\\\\n\t 33\\\\\n\t 34\\\\\n\t 35\\\\\n\t 36\\\\\n\t 37\\\\\n\t 38\\\\\n\t 39\\\\\n\t 40\\\\\n\t 41\\\\\n\t 42\\\\\n\t 43\\\\\n\t 44\\\\\n\t 45\\\\\n\t 46\\\\\n\t 47\\\\\n\t 48\\\\\n\t 49\\\\\n\t 50\\\\\n\t 51\\\\\n\t 52\\\\\n\t 53\\\\\n\t 54\\\\\n\t 55\\\\\n\t 56\\\\\n\t 57\\\\\n\t 58\\\\\n\t 59\\\\\n\t 60\\\\\n\t 61\\\\\n\\end{tabular}\n",
+    "text/plain": "   i \n1   1\n2   2\n3   3\n4   4\n5   5\n6   6\n7   7\n8   8\n9   9\n10 10\n11 11\n12 12\n13 13\n14 14\n15 15\n16 16\n17 17\n18 18\n19 19\n20 20\n21 21\n22 22\n23 23\n24 24\n25 25\n26 26\n27 27\n28 28\n29 29\n30 30\n⋮  ⋮ \n32 32\n33 33\n34 34\n35 35\n36 36\n37 37\n38 38\n39 39\n40 40\n41 41\n42 42\n43 43\n44 44\n45 45\n46 46\n47 47\n48 48\n49 49\n50 50\n51 51\n52 52\n53 53\n54 54\n55 55\n56 56\n57 57\n58 58\n59 59\n60 60\n61 61"
+   }
+  },
+  {
+   "source": "data.frame(a = integer(0), b = character(0))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 0 × 2</caption>\n<thead>\n\t<tr><th scope=col>a</th><th scope=col>b</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 0 × 2\n\n| a &lt;int&gt; | b &lt;chr&gt; |\n|---|---|\n\n",
+    "text/latex": "A data.frame: 0 × 2\n\\begin{tabular}{ll}\n a & b\\\\\n <int> & <chr>\\\\\n\\hline\n\\end{tabular}\n",
+    "text/plain": "     a b"
+   }
+  },
+  {
+   "source": "data.frame()",
+   "display": {
+    "text/html": "",
+    "text/markdown": "",
+    "text/latex": "",
+    "text/plain": "<0 x 0 matrix>"
+   }
+  },
+  {
+   "source": "df <- data.frame(n = c(\"p\", \"q\", \"r\", \"s\"), v = 1:4); df[c(1, 3, 4), ]",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 3 × 2</caption>\n<thead>\n\t<tr><th></th><th scope=col>n</th><th scope=col>v</th></tr>\n\t<tr><th></th><th scope=col>&lt;chr&gt;</th><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><th scope=row>1</th><td>p</td><td>1</td></tr>\n\t<tr><th scope=row>3</th><td>r</td><td>3</td></tr>\n\t<tr><th scope=row>4</th><td>s</td><td>4</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 3 × 2\n\n| <!--/--> | n &lt;chr&gt; | v &lt;int&gt; |\n|---|---|---|\n| 1 | p | 1 |\n| 3 | r | 3 |\n| 4 | s | 4 |\n\n",
+    "text/latex": "A data.frame: 3 × 2\n\\begin{tabular}{r|ll}\n  & n & v\\\\\n  & <chr> & <int>\\\\\n\\hline\n\t1 & p & 1\\\\\n\t3 & r & 3\\\\\n\t4 & s & 4\\\\\n\\end{tabular}\n",
+    "text/plain": "  n v\n1 p 1\n3 r 3\n4 s 4"
+   }
+  },
+  {
+   "source": "data.frame(nom = c(\"été\", \"naïve\"), x = 1:2)",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 2</caption>\n<thead>\n\t<tr><th scope=col>nom</th><th scope=col>x</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>été  </td><td>1</td></tr>\n\t<tr><td>naïve</td><td>2</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 2\n\n| nom &lt;chr&gt; | x &lt;int&gt; |\n|---|---|\n| été   | 1 |\n| naïve | 2 |\n\n",
+    "text/latex": "A data.frame: 2 × 2\n\\begin{tabular}{ll}\n nom & x\\\\\n <chr> & <int>\\\\\n\\hline\n\t été   & 1\\\\\n\t naïve & 2\\\\\n\\end{tabular}\n",
+    "text/plain": "  nom   x\n1 été   1\n2 naïve 2"
+   }
+  },
+  {
+   "source": "data.frame(big = c(1e10, 2.5e-7, -3))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 3 × 1</caption>\n<thead>\n\t<tr><th scope=col>big</th></tr>\n\t<tr><th scope=col>&lt;dbl&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td> 1.0e+10</td></tr>\n\t<tr><td> 2.5e-07</td></tr>\n\t<tr><td>-3.0e+00</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 3 × 1\n\n| big &lt;dbl&gt; |\n|---|\n|  1.0e+10 |\n|  2.5e-07 |\n| -3.0e+00 |\n\n",
+    "text/latex": "A data.frame: 3 × 1\n\\begin{tabular}{l}\n big\\\\\n <dbl>\\\\\n\\hline\n\t  1.0e+10\\\\\n\t  2.5e-07\\\\\n\t -3.0e+00\\\\\n\\end{tabular}\n",
+    "text/plain": "  big     \n1  1.0e+10\n2  2.5e-07\n3 -3.0e+00"
+   }
+  },
+  {
+   "source": "data.frame(txt = c(\"a long string with spaces\", \"b\"), n = c(10L, 200L))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 2</caption>\n<thead>\n\t<tr><th scope=col>txt</th><th scope=col>n</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>a long string with spaces</td><td> 10</td></tr>\n\t<tr><td>b                        </td><td>200</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 2\n\n| txt &lt;chr&gt; | n &lt;int&gt; |\n|---|---|\n| a long string with spaces |  10 |\n| b                         | 200 |\n\n",
+    "text/latex": "A data.frame: 2 × 2\n\\begin{tabular}{ll}\n txt & n\\\\\n <chr> & <int>\\\\\n\\hline\n\t a long string with spaces &  10\\\\\n\t b                         & 200\\\\\n\\end{tabular}\n",
+    "text/plain": "  txt                       n  \n1 a long string with spaces  10\n2 b                         200"
+   }
+  },
+  {
+   "source": "data.frame(i = 1:2, d = c(1, 2))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 2</caption>\n<thead>\n\t<tr><th scope=col>i</th><th scope=col>d</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th><th scope=col>&lt;dbl&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>1</td><td>1</td></tr>\n\t<tr><td>2</td><td>2</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 2\n\n| i &lt;int&gt; | d &lt;dbl&gt; |\n|---|---|\n| 1 | 1 |\n| 2 | 2 |\n\n",
+    "text/latex": "A data.frame: 2 × 2\n\\begin{tabular}{ll}\n i & d\\\\\n <int> & <dbl>\\\\\n\\hline\n\t 1 & 1\\\\\n\t 2 & 2\\\\\n\\end{tabular}\n",
+    "text/plain": "  i d\n1 1 1\n2 2 2"
+   }
+  },
+  {
+   "source": "print(data.frame(p = 1:2, q = c(\"u\", \"v\")))",
+   "display": null,
+   "stdout": "  p q\n1 1 u\n2 2 v\n"
+  },
+  {
+   "source": "invisible(data.frame(z = 1))",
+   "display": null,
+   "stdout": ""
+  },
+  {
+   "source": "list(a = 1, b = \"x\")",
+   "display": {
+    "text/html": "<dl>\n\t<dt>$a</dt>\n\t\t<dd>1</dd>\n\t<dt>$b</dt>\n\t\t<dd>'x'</dd>\n</dl>\n",
+    "text/markdown": "$a\n:   1\n$b\n:   'x'\n\n\n",
+    "text/latex": "\\begin{description}\n\\item[\\$a] 1\n\\item[\\$b] 'x'\n\\end{description}\n",
+    "text/plain": "$a\n[1] 1\n\n$b\n[1] \"x\"\n"
+   }
+  },
+  {
+   "source": "list(1, 2)",
+   "display": {
+    "text/html": "<ol>\n\t<li>1</li>\n\t<li>2</li>\n</ol>\n",
+    "text/markdown": "1. 1\n2. 2\n\n\n",
+    "text/latex": "\\begin{enumerate}\n\\item 1\n\\item 2\n\\end{enumerate}\n",
+    "text/plain": "[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n"
+   }
+  },
+  {
+   "source": "list(a = list(b = 1:3), c = NULL)",
+   "display": {
+    "text/html": "<dl>\n\t<dt>$a</dt>\n\t\t<dd><strong>$b</strong> = <style>\n.list-inline {list-style: none; margin:0; padding: 0}\n.list-inline>li {display: inline-block}\n.list-inline>li:not(:last-child)::after {content: \"\\00b7\"; padding: 0 .5ex}\n</style>\n<ol class=list-inline><li>1</li><li>2</li><li>3</li></ol>\n</dd>\n\t<dt>$c</dt>\n\t\t<dd>NULL</dd>\n</dl>\n",
+    "text/markdown": "$a\n:   **$b** = 1. 1\n2. 2\n3. 3\n\n\n\n$c\n:   NULL\n\n\n",
+    "text/latex": "\\begin{description}\n\\item[\\$a] \\textbf{\\$b} = \\begin{enumerate*}\n\\item 1\n\\item 2\n\\item 3\n\\end{enumerate*}\n\n\\item[\\$c] NULL\n\\end{description}\n",
+    "text/plain": "$a\n$a$b\n[1] 1 2 3\n\n\n$c\nNULL\n"
+   }
+  },
+  {
+   "source": "list(total = 6, mean = 2)",
+   "display": {
+    "text/html": "<dl>\n\t<dt>$total</dt>\n\t\t<dd>6</dd>\n\t<dt>$mean</dt>\n\t\t<dd>2</dd>\n</dl>\n",
+    "text/markdown": "$total\n:   6\n$mean\n:   2\n\n\n",
+    "text/latex": "\\begin{description}\n\\item[\\$total] 6\n\\item[\\$mean] 2\n\\end{description}\n",
+    "text/plain": "$total\n[1] 6\n\n$mean\n[1] 2\n"
+   }
+  },
+  {
+   "source": "list()",
+   "display": {
+    "text/html": "<ol>\n</ol>\n",
+    "text/markdown": "\n\n",
+    "text/latex": "\\begin{enumerate}\n\\end{enumerate}\n",
+    "text/plain": "list()"
+   }
+  },
+  {
+   "source": "list(a = 1:3, b = c(\"p\", \"q\"))",
+   "display": {
+    "text/html": "<dl>\n\t<dt>$a</dt>\n\t\t<dd><style>\n.list-inline {list-style: none; margin:0; padding: 0}\n.list-inline>li {display: inline-block}\n.list-inline>li:not(:last-child)::after {content: \"\\00b7\"; padding: 0 .5ex}\n</style>\n<ol class=list-inline><li>1</li><li>2</li><li>3</li></ol>\n</dd>\n\t<dt>$b</dt>\n\t\t<dd><style>\n.list-inline {list-style: none; margin:0; padding: 0}\n.list-inline>li {display: inline-block}\n.list-inline>li:not(:last-child)::after {content: \"\\00b7\"; padding: 0 .5ex}\n</style>\n<ol class=list-inline><li>'p'</li><li>'q'</li></ol>\n</dd>\n</dl>\n",
+    "text/markdown": "$a\n:   1. 1\n2. 2\n3. 3\n\n\n\n$b\n:   1. 'p'\n2. 'q'\n\n\n\n\n\n",
+    "text/latex": "\\begin{description}\n\\item[\\$a] \\begin{enumerate*}\n\\item 1\n\\item 2\n\\item 3\n\\end{enumerate*}\n\n\\item[\\$b] \\begin{enumerate*}\n\\item 'p'\n\\item 'q'\n\\end{enumerate*}\n\n\\end{description}\n",
+    "text/plain": "$a\n[1] 1 2 3\n\n$b\n[1] \"p\" \"q\"\n"
+   }
+  },
+  {
+   "source": "data.frame(x = c(0.1, 0.25, 1/3))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 3 × 1</caption>\n<thead>\n\t<tr><th scope=col>x</th></tr>\n\t<tr><th scope=col>&lt;dbl&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>0.1000000</td></tr>\n\t<tr><td>0.2500000</td></tr>\n\t<tr><td>0.3333333</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 3 × 1\n\n| x &lt;dbl&gt; |\n|---|\n| 0.1000000 |\n| 0.2500000 |\n| 0.3333333 |\n\n",
+    "text/latex": "A data.frame: 3 × 1\n\\begin{tabular}{l}\n x\\\\\n <dbl>\\\\\n\\hline\n\t 0.1000000\\\\\n\t 0.2500000\\\\\n\t 0.3333333\\\\\n\\end{tabular}\n",
+    "text/plain": "  x        \n1 0.1000000\n2 0.2500000\n3 0.3333333"
+   }
+  },
+  {
+   "source": "data.frame(neg = -2:2)",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 5 × 1</caption>\n<thead>\n\t<tr><th scope=col>neg</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>-2</td></tr>\n\t<tr><td>-1</td></tr>\n\t<tr><td> 0</td></tr>\n\t<tr><td> 1</td></tr>\n\t<tr><td> 2</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 5 × 1\n\n| neg &lt;int&gt; |\n|---|\n| -2 |\n| -1 |\n|  0 |\n|  1 |\n|  2 |\n\n",
+    "text/latex": "A data.frame: 5 × 1\n\\begin{tabular}{l}\n neg\\\\\n <int>\\\\\n\\hline\n\t -2\\\\\n\t -1\\\\\n\t  0\\\\\n\t  1\\\\\n\t  2\\\\\n\\end{tabular}\n",
+    "text/plain": "  neg\n1 -2 \n2 -1 \n3  0 \n4  1 \n5  2 "
+   }
+  },
+  {
+   "source": "data.frame(y = c(TRUE, TRUE))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th scope=col>y</th></tr>\n\t<tr><th scope=col>&lt;lgl&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>TRUE</td></tr>\n\t<tr><td>TRUE</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| y &lt;lgl&gt; |\n|---|\n| TRUE |\n| TRUE |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{l}\n y\\\\\n <lgl>\\\\\n\\hline\n\t TRUE\\\\\n\t TRUE\\\\\n\\end{tabular}\n",
+    "text/plain": "  y   \n1 TRUE\n2 TRUE"
+   }
+  },
+  {
+   "source": "data.frame(m = c(1, NA, 3), s = c(NA, \"b\", NA))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 3 × 2</caption>\n<thead>\n\t<tr><th scope=col>m</th><th scope=col>s</th></tr>\n\t<tr><th scope=col>&lt;dbl&gt;</th><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td> 1</td><td>NA</td></tr>\n\t<tr><td>NA</td><td>b </td></tr>\n\t<tr><td> 3</td><td>NA</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 3 × 2\n\n| m &lt;dbl&gt; | s &lt;chr&gt; |\n|---|---|\n|  1 | NA |\n| NA | b  |\n|  3 | NA |\n\n",
+    "text/latex": "A data.frame: 3 × 2\n\\begin{tabular}{ll}\n m & s\\\\\n <dbl> & <chr>\\\\\n\\hline\n\t  1 & NA\\\\\n\t NA & b \\\\\n\t  3 & NA\\\\\n\\end{tabular}\n",
+    "text/plain": "  m  s \n1  1 NA\n2 NA b \n3  3 NA"
+   }
+  },
+  {
+   "source": "data.frame(x = 1:3)[2:3, , drop = FALSE]",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th></th><th scope=col>x</th></tr>\n\t<tr><th></th><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><th scope=row>2</th><td>2</td></tr>\n\t<tr><th scope=row>3</th><td>3</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| <!--/--> | x &lt;int&gt; |\n|---|---|\n| 2 | 2 |\n| 3 | 3 |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{r|l}\n  & x\\\\\n  & <int>\\\\\n\\hline\n\t2 & 2\\\\\n\t3 & 3\\\\\n\\end{tabular}\n",
+    "text/plain": "  x\n2 2\n3 3"
+   }
+  },
+  {
+   "source": "data.frame(x = 1:3, y = 4:6)[0, ]",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 0 × 2</caption>\n<thead>\n\t<tr><th scope=col>x</th><th scope=col>y</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 0 × 2\n\n| x &lt;int&gt; | y &lt;int&gt; |\n|---|---|\n\n",
+    "text/latex": "A data.frame: 0 × 2\n\\begin{tabular}{ll}\n x & y\\\\\n <int> & <int>\\\\\n\\hline\n\\end{tabular}\n",
+    "text/plain": "     x y"
+   }
+  },
+  {
+   "source": "data.frame(i = 1:30, j = 30:1, k = letters[rep(1:26, length.out = 30)])",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 30 × 3</caption>\n<thead>\n\t<tr><th scope=col>i</th><th scope=col>j</th><th scope=col>k</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td> 1</td><td>30</td><td>a</td></tr>\n\t<tr><td> 2</td><td>29</td><td>b</td></tr>\n\t<tr><td> 3</td><td>28</td><td>c</td></tr>\n\t<tr><td> 4</td><td>27</td><td>d</td></tr>\n\t<tr><td> 5</td><td>26</td><td>e</td></tr>\n\t<tr><td> 6</td><td>25</td><td>f</td></tr>\n\t<tr><td> 7</td><td>24</td><td>g</td></tr>\n\t<tr><td> 8</td><td>23</td><td>h</td></tr>\n\t<tr><td> 9</td><td>22</td><td>i</td></tr>\n\t<tr><td>10</td><td>21</td><td>j</td></tr>\n\t<tr><td>11</td><td>20</td><td>k</td></tr>\n\t<tr><td>12</td><td>19</td><td>l</td></tr>\n\t<tr><td>13</td><td>18</td><td>m</td></tr>\n\t<tr><td>14</td><td>17</td><td>n</td></tr>\n\t<tr><td>15</td><td>16</td><td>o</td></tr>\n\t<tr><td>16</td><td>15</td><td>p</td></tr>\n\t<tr><td>17</td><td>14</td><td>q</td></tr>\n\t<tr><td>18</td><td>13</td><td>r</td></tr>\n\t<tr><td>19</td><td>12</td><td>s</td></tr>\n\t<tr><td>20</td><td>11</td><td>t</td></tr>\n\t<tr><td>21</td><td>10</td><td>u</td></tr>\n\t<tr><td>22</td><td> 9</td><td>v</td></tr>\n\t<tr><td>23</td><td> 8</td><td>w</td></tr>\n\t<tr><td>24</td><td> 7</td><td>x</td></tr>\n\t<tr><td>25</td><td> 6</td><td>y</td></tr>\n\t<tr><td>26</td><td> 5</td><td>z</td></tr>\n\t<tr><td>27</td><td> 4</td><td>a</td></tr>\n\t<tr><td>28</td><td> 3</td><td>b</td></tr>\n\t<tr><td>29</td><td> 2</td><td>c</td></tr>\n\t<tr><td>30</td><td> 1</td><td>d</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 30 × 3\n\n| i &lt;int&gt; | j &lt;int&gt; | k &lt;chr&gt; |\n|---|---|---|\n|  1 | 30 | a |\n|  2 | 29 | b |\n|  3 | 28 | c |\n|  4 | 27 | d |\n|  5 | 26 | e |\n|  6 | 25 | f |\n|  7 | 24 | g |\n|  8 | 23 | h |\n|  9 | 22 | i |\n| 10 | 21 | j |\n| 11 | 20 | k |\n| 12 | 19 | l |\n| 13 | 18 | m |\n| 14 | 17 | n |\n| 15 | 16 | o |\n| 16 | 15 | p |\n| 17 | 14 | q |\n| 18 | 13 | r |\n| 19 | 12 | s |\n| 20 | 11 | t |\n| 21 | 10 | u |\n| 22 |  9 | v |\n| 23 |  8 | w |\n| 24 |  7 | x |\n| 25 |  6 | y |\n| 26 |  5 | z |\n| 27 |  4 | a |\n| 28 |  3 | b |\n| 29 |  2 | c |\n| 30 |  1 | d |\n\n",
+    "text/latex": "A data.frame: 30 × 3\n\\begin{tabular}{lll}\n i & j & k\\\\\n <int> & <int> & <chr>\\\\\n\\hline\n\t  1 & 30 & a\\\\\n\t  2 & 29 & b\\\\\n\t  3 & 28 & c\\\\\n\t  4 & 27 & d\\\\\n\t  5 & 26 & e\\\\\n\t  6 & 25 & f\\\\\n\t  7 & 24 & g\\\\\n\t  8 & 23 & h\\\\\n\t  9 & 22 & i\\\\\n\t 10 & 21 & j\\\\\n\t 11 & 20 & k\\\\\n\t 12 & 19 & l\\\\\n\t 13 & 18 & m\\\\\n\t 14 & 17 & n\\\\\n\t 15 & 16 & o\\\\\n\t 16 & 15 & p\\\\\n\t 17 & 14 & q\\\\\n\t 18 & 13 & r\\\\\n\t 19 & 12 & s\\\\\n\t 20 & 11 & t\\\\\n\t 21 & 10 & u\\\\\n\t 22 &  9 & v\\\\\n\t 23 &  8 & w\\\\\n\t 24 &  7 & x\\\\\n\t 25 &  6 & y\\\\\n\t 26 &  5 & z\\\\\n\t 27 &  4 & a\\\\\n\t 28 &  3 & b\\\\\n\t 29 &  2 & c\\\\\n\t 30 &  1 & d\\\\\n\\end{tabular}\n",
+    "text/plain": "   i  j  k\n1   1 30 a\n2   2 29 b\n3   3 28 c\n4   4 27 d\n5   5 26 e\n6   6 25 f\n7   7 24 g\n8   8 23 h\n9   9 22 i\n10 10 21 j\n11 11 20 k\n12 12 19 l\n13 13 18 m\n14 14 17 n\n15 15 16 o\n16 16 15 p\n17 17 14 q\n18 18 13 r\n19 19 12 s\n20 20 11 t\n21 21 10 u\n22 22  9 v\n23 23  8 w\n24 24  7 x\n25 25  6 y\n26 26  5 z\n27 27  4 a\n28 28  3 b\n29 29  2 c\n30 30  1 d"
+   }
+  },
+  {
+   "source": "data.frame(s = c(\"<b>\", \"a\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th scope=col>s</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>&lt;b&gt;</td></tr>\n\t<tr><td>a  </td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| s &lt;chr&gt; |\n|---|\n| &lt;b&gt; |\n| a   |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{l}\n s\\\\\n <chr>\\\\\n\\hline\n\t <b>\\\\\n\t a  \\\\\n\\end{tabular}\n",
+    "text/plain": "  s  \n1 <b>\n2 a  "
+   }
+  },
+  {
+   "source": "data.frame(s = c(\"<\", \"ab\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th scope=col>s</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>&lt; </td></tr>\n\t<tr><td>ab</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| s &lt;chr&gt; |\n|---|\n| &lt;  |\n| ab |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{l}\n s\\\\\n <chr>\\\\\n\\hline\n\t < \\\\\n\t ab\\\\\n\\end{tabular}\n",
+    "text/plain": "  s \n1 < \n2 ab"
+   }
+  },
+  {
+   "source": "data.frame(s = c(\"x  y\", \"z\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th scope=col>s</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>x  y</td></tr>\n\t<tr><td>z   </td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| s &lt;chr&gt; |\n|---|\n| x  y |\n| z    |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{l}\n s\\\\\n <chr>\\\\\n\\hline\n\t x  y\\\\\n\t z   \\\\\n\\end{tabular}\n",
+    "text/plain": "  s   \n1 x  y\n2 z   "
+   }
+  },
+  {
+   "source": "data.frame(s = c(\" lead\", \"x\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th scope=col>s</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td> lead</td></tr>\n\t<tr><td>x    </td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| s &lt;chr&gt; |\n|---|\n|  lead |\n| x     |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{l}\n s\\\\\n <chr>\\\\\n\\hline\n\t  lead\\\\\n\t x    \\\\\n\\end{tabular}\n",
+    "text/plain": "  s    \n1  lead\n2 x    "
+   }
+  },
+  {
+   "source": "data.frame(s = c(\"a&\", \"bcd\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th scope=col>s</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>a&amp; </td></tr>\n\t<tr><td>bcd</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| s &lt;chr&gt; |\n|---|\n| a&amp;  |\n| bcd |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{l}\n s\\\\\n <chr>\\\\\n\\hline\n\t a\\& \\\\\n\t bcd\\\\\n\\end{tabular}\n",
+    "text/plain": "  s  \n1 a& \n2 bcd"
+   }
+  },
+  {
+   "source": "data.frame(s = c(\"a\", \"\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th scope=col>s</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>a</td></tr>\n\t<tr><td> </td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| s &lt;chr&gt; |\n|---|\n| a |\n| <!----> |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{l}\n s\\\\\n <chr>\\\\\n\\hline\n\t a\\\\\n\t  \\\\\n\\end{tabular}\n",
+    "text/plain": "  s\n1 a\n2  "
+   }
+  },
+  {
+   "source": "data.frame(s = c(\"100%\", \"$5\", \"a_b\", \"#1\", \"{x}\", \"~\", \"^\", \"back\\\\slash\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 8 × 1</caption>\n<thead>\n\t<tr><th scope=col>s</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>100%       </td></tr>\n\t<tr><td>$5         </td></tr>\n\t<tr><td>a_b        </td></tr>\n\t<tr><td>#1         </td></tr>\n\t<tr><td>{x}        </td></tr>\n\t<tr><td>~          </td></tr>\n\t<tr><td>^          </td></tr>\n\t<tr><td>back\\slash</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 8 × 1\n\n| s &lt;chr&gt; |\n|---|\n| 100%        |\n| $5          |\n| a_b         |\n| #1          |\n| {x}         |\n| ~           |\n| ^           |\n| back\\slash |\n\n",
+    "text/latex": "A data.frame: 8 × 1\n\\begin{tabular}{l}\n s\\\\\n <chr>\\\\\n\\hline\n\t 100\\%       \\\\\n\t \\$5         \\\\\n\t a\\_b        \\\\\n\t \\#1         \\\\\n\t \\{x\\}        \\\\\n\t \\textasciitilde{}          \\\\\n\t \\textasciicircum{}          \\\\\n\t back\\textbackslash{}slash\\\\\n\\end{tabular}\n",
+    "text/plain": "  s          \n1 100%       \n2 $5         \n3 a_b        \n4 #1         \n5 {x}        \n6 ~          \n7 ^          \n8 back\\\\slash"
+   }
+  },
+  {
+   "source": "data.frame(s = c(\"a|b\", \"c\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th scope=col>s</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>a|b</td></tr>\n\t<tr><td>c  </td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| s &lt;chr&gt; |\n|---|\n| a|b |\n| c   |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{l}\n s\\\\\n <chr>\\\\\n\\hline\n\t a\\textbar{}b\\\\\n\t c  \\\\\n\\end{tabular}\n",
+    "text/plain": "  s  \n1 a|b\n2 c  "
+   }
+  },
+  {
+   "source": "data.frame(s = c(\"tab\\there\", \"x\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th scope=col>s</th></tr>\n\t<tr><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>tab\there</td></tr>\n\t<tr><td>x        </td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| s &lt;chr&gt; |\n|---|\n| tab\there |\n| x         |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{l}\n s\\\\\n <chr>\\\\\n\\hline\n\t tab\there\\\\\n\t x        \\\\\n\\end{tabular}\n",
+    "text/plain": "  s        \n1 tab\\there\n2 x        "
+   }
+  },
+  {
+   "source": "data.frame(f = factor(c(\"a\", NA, \"b\")))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 3 × 1</caption>\n<thead>\n\t<tr><th scope=col>f</th></tr>\n\t<tr><th scope=col>&lt;fct&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>a </td></tr>\n\t<tr><td>NA</td></tr>\n\t<tr><td>b </td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 3 × 1\n\n| f &lt;fct&gt; |\n|---|\n| a  |\n| NA |\n| b  |\n\n",
+    "text/latex": "A data.frame: 3 × 1\n\\begin{tabular}{l}\n f\\\\\n <fct>\\\\\n\\hline\n\t a \\\\\n\t NA\\\\\n\t b \\\\\n\\end{tabular}\n",
+    "text/plain": "  f \n1 a \n2 NA\n3 b "
+   }
+  },
+  {
+   "source": "data.frame(v = c(NaN, Inf, -Inf, 1))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 4 × 1</caption>\n<thead>\n\t<tr><th scope=col>v</th></tr>\n\t<tr><th scope=col>&lt;dbl&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td> NaN</td></tr>\n\t<tr><td> Inf</td></tr>\n\t<tr><td>-Inf</td></tr>\n\t<tr><td>   1</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 4 × 1\n\n| v &lt;dbl&gt; |\n|---|\n|  NaN |\n|  Inf |\n| -Inf |\n|    1 |\n\n",
+    "text/latex": "A data.frame: 4 × 1\n\\begin{tabular}{l}\n v\\\\\n <dbl>\\\\\n\\hline\n\t  NaN\\\\\n\t  Inf\\\\\n\t -Inf\\\\\n\t    1\\\\\n\\end{tabular}\n",
+    "text/plain": "  v   \n1  NaN\n2  Inf\n3 -Inf\n4    1"
+   }
+  },
+  {
+   "source": "data.frame(v = c(123456789.123, 0.5))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th scope=col>v</th></tr>\n\t<tr><th scope=col>&lt;dbl&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>123456789.1</td></tr>\n\t<tr><td>        0.5</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| v &lt;dbl&gt; |\n|---|\n| 123456789.1 |\n|         0.5 |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{l}\n v\\\\\n <dbl>\\\\\n\\hline\n\t 123456789.1\\\\\n\t         0.5\\\\\n\\end{tabular}\n",
+    "text/plain": "  v          \n1 123456789.1\n2         0.5"
+   }
+  },
+  {
+   "source": "data.frame(v = c(1.123456789, 22.1))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th scope=col>v</th></tr>\n\t<tr><th scope=col>&lt;dbl&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td> 1.123457</td></tr>\n\t<tr><td>22.100000</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| v &lt;dbl&gt; |\n|---|\n|  1.123457 |\n| 22.100000 |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{l}\n v\\\\\n <dbl>\\\\\n\\hline\n\t  1.123457\\\\\n\t 22.100000\\\\\n\\end{tabular}\n",
+    "text/plain": "  v        \n1  1.123457\n2 22.100000"
+   }
+  },
+  {
+   "source": "data.frame(v = c(-0.5, 10, NA_real_))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 3 × 1</caption>\n<thead>\n\t<tr><th scope=col>v</th></tr>\n\t<tr><th scope=col>&lt;dbl&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>-0.5</td></tr>\n\t<tr><td>10.0</td></tr>\n\t<tr><td>  NA</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 3 × 1\n\n| v &lt;dbl&gt; |\n|---|\n| -0.5 |\n| 10.0 |\n|   NA |\n\n",
+    "text/latex": "A data.frame: 3 × 1\n\\begin{tabular}{l}\n v\\\\\n <dbl>\\\\\n\\hline\n\t -0.5\\\\\n\t 10.0\\\\\n\t   NA\\\\\n\\end{tabular}\n",
+    "text/plain": "  v   \n1 -0.5\n2 10.0\n3   NA"
+   }
+  },
+  {
+   "source": "data.frame(\"a b\" = 1:2, \"<x>\" = 3:4, check.names = FALSE)",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 2</caption>\n<thead>\n\t<tr><th scope=col>a b</th><th scope=col>&lt;x&gt;</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>1</td><td>3</td></tr>\n\t<tr><td>2</td><td>4</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 2\n\n| a b &lt;int&gt; | &lt;x&gt; &lt;int&gt; |\n|---|---|\n| 1 | 3 |\n| 2 | 4 |\n\n",
+    "text/latex": "A data.frame: 2 × 2\n\\begin{tabular}{ll}\n a b & <x>\\\\\n <int> & <int>\\\\\n\\hline\n\t 1 & 3\\\\\n\t 2 & 4\\\\\n\\end{tabular}\n",
+    "text/plain": "  a b <x>\n1 1   3  \n2 2   4  "
+   }
+  },
+  {
+   "source": "data.frame(x = 1:2, row.names = c(\"r&1\", \"<r2>\"))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 1</caption>\n<thead>\n\t<tr><th></th><th scope=col>x</th></tr>\n\t<tr><th></th><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><th scope=row>r&amp;1</th><td>1</td></tr>\n\t<tr><th scope=row>&lt;r2&gt;</th><td>2</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 1\n\n| <!--/--> | x &lt;int&gt; |\n|---|---|\n| r&amp;1 | 1 |\n| &lt;r2&gt; | 2 |\n\n",
+    "text/latex": "A data.frame: 2 × 1\n\\begin{tabular}{r|l}\n  & x\\\\\n  & <int>\\\\\n\\hline\n\tr\\&1 & 1\\\\\n\t<r2> & 2\\\\\n\\end{tabular}\n",
+    "text/plain": "     x\nr&1  1\n<r2> 2"
+   }
+  },
+  {
+   "source": "data.frame(x = 1:3, y = c(\"a\", \"b\", \"c\"))[c(3, 1), ]",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 2</caption>\n<thead>\n\t<tr><th></th><th scope=col>x</th><th scope=col>y</th></tr>\n\t<tr><th></th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><th scope=row>3</th><td>3</td><td>c</td></tr>\n\t<tr><th scope=row>1</th><td>1</td><td>a</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 2\n\n| <!--/--> | x &lt;int&gt; | y &lt;chr&gt; |\n|---|---|---|\n| 3 | 3 | c |\n| 1 | 1 | a |\n\n",
+    "text/latex": "A data.frame: 2 × 2\n\\begin{tabular}{r|ll}\n  & x & y\\\\\n  & <int> & <chr>\\\\\n\\hline\n\t3 & 3 & c\\\\\n\t1 & 1 & a\\\\\n\\end{tabular}\n",
+    "text/plain": "  x y\n3 3 c\n1 1 a"
+   }
+  },
+  {
+   "source": "data.frame(i = 1:62)",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 62 × 1</caption>\n<thead>\n\t<tr><th scope=col>i</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td> 1</td></tr>\n\t<tr><td> 2</td></tr>\n\t<tr><td> 3</td></tr>\n\t<tr><td> 4</td></tr>\n\t<tr><td> 5</td></tr>\n\t<tr><td> 6</td></tr>\n\t<tr><td> 7</td></tr>\n\t<tr><td> 8</td></tr>\n\t<tr><td> 9</td></tr>\n\t<tr><td>10</td></tr>\n\t<tr><td>11</td></tr>\n\t<tr><td>12</td></tr>\n\t<tr><td>13</td></tr>\n\t<tr><td>14</td></tr>\n\t<tr><td>15</td></tr>\n\t<tr><td>16</td></tr>\n\t<tr><td>17</td></tr>\n\t<tr><td>18</td></tr>\n\t<tr><td>19</td></tr>\n\t<tr><td>20</td></tr>\n\t<tr><td>21</td></tr>\n\t<tr><td>22</td></tr>\n\t<tr><td>23</td></tr>\n\t<tr><td>24</td></tr>\n\t<tr><td>25</td></tr>\n\t<tr><td>26</td></tr>\n\t<tr><td>27</td></tr>\n\t<tr><td>28</td></tr>\n\t<tr><td>29</td></tr>\n\t<tr><td>30</td></tr>\n\t<tr><td>⋮</td></tr>\n\t<tr><td>33</td></tr>\n\t<tr><td>34</td></tr>\n\t<tr><td>35</td></tr>\n\t<tr><td>36</td></tr>\n\t<tr><td>37</td></tr>\n\t<tr><td>38</td></tr>\n\t<tr><td>39</td></tr>\n\t<tr><td>40</td></tr>\n\t<tr><td>41</td></tr>\n\t<tr><td>42</td></tr>\n\t<tr><td>43</td></tr>\n\t<tr><td>44</td></tr>\n\t<tr><td>45</td></tr>\n\t<tr><td>46</td></tr>\n\t<tr><td>47</td></tr>\n\t<tr><td>48</td></tr>\n\t<tr><td>49</td></tr>\n\t<tr><td>50</td></tr>\n\t<tr><td>51</td></tr>\n\t<tr><td>52</td></tr>\n\t<tr><td>53</td></tr>\n\t<tr><td>54</td></tr>\n\t<tr><td>55</td></tr>\n\t<tr><td>56</td></tr>\n\t<tr><td>57</td></tr>\n\t<tr><td>58</td></tr>\n\t<tr><td>59</td></tr>\n\t<tr><td>60</td></tr>\n\t<tr><td>61</td></tr>\n\t<tr><td>62</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 62 × 1\n\n| i &lt;int&gt; |\n|---|\n|  1 |\n|  2 |\n|  3 |\n|  4 |\n|  5 |\n|  6 |\n|  7 |\n|  8 |\n|  9 |\n| 10 |\n| 11 |\n| 12 |\n| 13 |\n| 14 |\n| 15 |\n| 16 |\n| 17 |\n| 18 |\n| 19 |\n| 20 |\n| 21 |\n| 22 |\n| 23 |\n| 24 |\n| 25 |\n| 26 |\n| 27 |\n| 28 |\n| 29 |\n| 30 |\n| ⋮ |\n| 33 |\n| 34 |\n| 35 |\n| 36 |\n| 37 |\n| 38 |\n| 39 |\n| 40 |\n| 41 |\n| 42 |\n| 43 |\n| 44 |\n| 45 |\n| 46 |\n| 47 |\n| 48 |\n| 49 |\n| 50 |\n| 51 |\n| 52 |\n| 53 |\n| 54 |\n| 55 |\n| 56 |\n| 57 |\n| 58 |\n| 59 |\n| 60 |\n| 61 |\n| 62 |\n\n",
+    "text/latex": "A data.frame: 62 × 1\n\\begin{tabular}{l}\n i\\\\\n <int>\\\\\n\\hline\n\t  1\\\\\n\t  2\\\\\n\t  3\\\\\n\t  4\\\\\n\t  5\\\\\n\t  6\\\\\n\t  7\\\\\n\t  8\\\\\n\t  9\\\\\n\t 10\\\\\n\t 11\\\\\n\t 12\\\\\n\t 13\\\\\n\t 14\\\\\n\t 15\\\\\n\t 16\\\\\n\t 17\\\\\n\t 18\\\\\n\t 19\\\\\n\t 20\\\\\n\t 21\\\\\n\t 22\\\\\n\t 23\\\\\n\t 24\\\\\n\t 25\\\\\n\t 26\\\\\n\t 27\\\\\n\t 28\\\\\n\t 29\\\\\n\t 30\\\\\n\t ⋮\\\\\n\t 33\\\\\n\t 34\\\\\n\t 35\\\\\n\t 36\\\\\n\t 37\\\\\n\t 38\\\\\n\t 39\\\\\n\t 40\\\\\n\t 41\\\\\n\t 42\\\\\n\t 43\\\\\n\t 44\\\\\n\t 45\\\\\n\t 46\\\\\n\t 47\\\\\n\t 48\\\\\n\t 49\\\\\n\t 50\\\\\n\t 51\\\\\n\t 52\\\\\n\t 53\\\\\n\t 54\\\\\n\t 55\\\\\n\t 56\\\\\n\t 57\\\\\n\t 58\\\\\n\t 59\\\\\n\t 60\\\\\n\t 61\\\\\n\t 62\\\\\n\\end{tabular}\n",
+    "text/plain": "   i \n1   1\n2   2\n3   3\n4   4\n5   5\n6   6\n7   7\n8   8\n9   9\n10 10\n11 11\n12 12\n13 13\n14 14\n15 15\n16 16\n17 17\n18 18\n19 19\n20 20\n21 21\n22 22\n23 23\n24 24\n25 25\n26 26\n27 27\n28 28\n29 29\n30 30\n⋮  ⋮ \n33 33\n34 34\n35 35\n36 36\n37 37\n38 38\n39 39\n40 40\n41 41\n42 42\n43 43\n44 44\n45 45\n46 46\n47 47\n48 48\n49 49\n50 50\n51 51\n52 52\n53 53\n54 54\n55 55\n56 56\n57 57\n58 58\n59 59\n60 60\n61 61\n62 62"
+   }
+  },
+  {
+   "source": "data.frame(i = 1:70, s = c(\"short\", rep(\"a much longer string\", 69)))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 70 × 2</caption>\n<thead>\n\t<tr><th scope=col>i</th><th scope=col>s</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th><th scope=col>&lt;chr&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td> 1</td><td>short               </td></tr>\n\t<tr><td> 2</td><td>a much longer string</td></tr>\n\t<tr><td> 3</td><td>a much longer string</td></tr>\n\t<tr><td> 4</td><td>a much longer string</td></tr>\n\t<tr><td> 5</td><td>a much longer string</td></tr>\n\t<tr><td> 6</td><td>a much longer string</td></tr>\n\t<tr><td> 7</td><td>a much longer string</td></tr>\n\t<tr><td> 8</td><td>a much longer string</td></tr>\n\t<tr><td> 9</td><td>a much longer string</td></tr>\n\t<tr><td>10</td><td>a much longer string</td></tr>\n\t<tr><td>11</td><td>a much longer string</td></tr>\n\t<tr><td>12</td><td>a much longer string</td></tr>\n\t<tr><td>13</td><td>a much longer string</td></tr>\n\t<tr><td>14</td><td>a much longer string</td></tr>\n\t<tr><td>15</td><td>a much longer string</td></tr>\n\t<tr><td>16</td><td>a much longer string</td></tr>\n\t<tr><td>17</td><td>a much longer string</td></tr>\n\t<tr><td>18</td><td>a much longer string</td></tr>\n\t<tr><td>19</td><td>a much longer string</td></tr>\n\t<tr><td>20</td><td>a much longer string</td></tr>\n\t<tr><td>21</td><td>a much longer string</td></tr>\n\t<tr><td>22</td><td>a much longer string</td></tr>\n\t<tr><td>23</td><td>a much longer string</td></tr>\n\t<tr><td>24</td><td>a much longer string</td></tr>\n\t<tr><td>25</td><td>a much longer string</td></tr>\n\t<tr><td>26</td><td>a much longer string</td></tr>\n\t<tr><td>27</td><td>a much longer string</td></tr>\n\t<tr><td>28</td><td>a much longer string</td></tr>\n\t<tr><td>29</td><td>a much longer string</td></tr>\n\t<tr><td>30</td><td>a much longer string</td></tr>\n\t<tr><td>⋮</td><td>⋮</td></tr>\n\t<tr><td>41</td><td>a much longer string</td></tr>\n\t<tr><td>42</td><td>a much longer string</td></tr>\n\t<tr><td>43</td><td>a much longer string</td></tr>\n\t<tr><td>44</td><td>a much longer string</td></tr>\n\t<tr><td>45</td><td>a much longer string</td></tr>\n\t<tr><td>46</td><td>a much longer string</td></tr>\n\t<tr><td>47</td><td>a much longer string</td></tr>\n\t<tr><td>48</td><td>a much longer string</td></tr>\n\t<tr><td>49</td><td>a much longer string</td></tr>\n\t<tr><td>50</td><td>a much longer string</td></tr>\n\t<tr><td>51</td><td>a much longer string</td></tr>\n\t<tr><td>52</td><td>a much longer string</td></tr>\n\t<tr><td>53</td><td>a much longer string</td></tr>\n\t<tr><td>54</td><td>a much longer string</td></tr>\n\t<tr><td>55</td><td>a much longer string</td></tr>\n\t<tr><td>56</td><td>a much longer string</td></tr>\n\t<tr><td>57</td><td>a much longer string</td></tr>\n\t<tr><td>58</td><td>a much longer string</td></tr>\n\t<tr><td>59</td><td>a much longer string</td></tr>\n\t<tr><td>60</td><td>a much longer string</td></tr>\n\t<tr><td>61</td><td>a much longer string</td></tr>\n\t<tr><td>62</td><td>a much longer string</td></tr>\n\t<tr><td>63</td><td>a much longer string</td></tr>\n\t<tr><td>64</td><td>a much longer string</td></tr>\n\t<tr><td>65</td><td>a much longer string</td></tr>\n\t<tr><td>66</td><td>a much longer string</td></tr>\n\t<tr><td>67</td><td>a much longer string</td></tr>\n\t<tr><td>68</td><td>a much longer string</td></tr>\n\t<tr><td>69</td><td>a much longer string</td></tr>\n\t<tr><td>70</td><td>a much longer string</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 70 × 2\n\n| i &lt;int&gt; | s &lt;chr&gt; |\n|---|---|\n|  1 | short                |\n|  2 | a much longer string |\n|  3 | a much longer string |\n|  4 | a much longer string |\n|  5 | a much longer string |\n|  6 | a much longer string |\n|  7 | a much longer string |\n|  8 | a much longer string |\n|  9 | a much longer string |\n| 10 | a much longer string |\n| 11 | a much longer string |\n| 12 | a much longer string |\n| 13 | a much longer string |\n| 14 | a much longer string |\n| 15 | a much longer string |\n| 16 | a much longer string |\n| 17 | a much longer string |\n| 18 | a much longer string |\n| 19 | a much longer string |\n| 20 | a much longer string |\n| 21 | a much longer string |\n| 22 | a much longer string |\n| 23 | a much longer string |\n| 24 | a much longer string |\n| 25 | a much longer string |\n| 26 | a much longer string |\n| 27 | a much longer string |\n| 28 | a much longer string |\n| 29 | a much longer string |\n| 30 | a much longer string |\n| ⋮ | ⋮ |\n| 41 | a much longer string |\n| 42 | a much longer string |\n| 43 | a much longer string |\n| 44 | a much longer string |\n| 45 | a much longer string |\n| 46 | a much longer string |\n| 47 | a much longer string |\n| 48 | a much longer string |\n| 49 | a much longer string |\n| 50 | a much longer string |\n| 51 | a much longer string |\n| 52 | a much longer string |\n| 53 | a much longer string |\n| 54 | a much longer string |\n| 55 | a much longer string |\n| 56 | a much longer string |\n| 57 | a much longer string |\n| 58 | a much longer string |\n| 59 | a much longer string |\n| 60 | a much longer string |\n| 61 | a much longer string |\n| 62 | a much longer string |\n| 63 | a much longer string |\n| 64 | a much longer string |\n| 65 | a much longer string |\n| 66 | a much longer string |\n| 67 | a much longer string |\n| 68 | a much longer string |\n| 69 | a much longer string |\n| 70 | a much longer string |\n\n",
+    "text/latex": "A data.frame: 70 × 2\n\\begin{tabular}{ll}\n i & s\\\\\n <int> & <chr>\\\\\n\\hline\n\t  1 & short               \\\\\n\t  2 & a much longer string\\\\\n\t  3 & a much longer string\\\\\n\t  4 & a much longer string\\\\\n\t  5 & a much longer string\\\\\n\t  6 & a much longer string\\\\\n\t  7 & a much longer string\\\\\n\t  8 & a much longer string\\\\\n\t  9 & a much longer string\\\\\n\t 10 & a much longer string\\\\\n\t 11 & a much longer string\\\\\n\t 12 & a much longer string\\\\\n\t 13 & a much longer string\\\\\n\t 14 & a much longer string\\\\\n\t 15 & a much longer string\\\\\n\t 16 & a much longer string\\\\\n\t 17 & a much longer string\\\\\n\t 18 & a much longer string\\\\\n\t 19 & a much longer string\\\\\n\t 20 & a much longer string\\\\\n\t 21 & a much longer string\\\\\n\t 22 & a much longer string\\\\\n\t 23 & a much longer string\\\\\n\t 24 & a much longer string\\\\\n\t 25 & a much longer string\\\\\n\t 26 & a much longer string\\\\\n\t 27 & a much longer string\\\\\n\t 28 & a much longer string\\\\\n\t 29 & a much longer string\\\\\n\t 30 & a much longer string\\\\\n\t ⋮ & ⋮\\\\\n\t 41 & a much longer string\\\\\n\t 42 & a much longer string\\\\\n\t 43 & a much longer string\\\\\n\t 44 & a much longer string\\\\\n\t 45 & a much longer string\\\\\n\t 46 & a much longer string\\\\\n\t 47 & a much longer string\\\\\n\t 48 & a much longer string\\\\\n\t 49 & a much longer string\\\\\n\t 50 & a much longer string\\\\\n\t 51 & a much longer string\\\\\n\t 52 & a much longer string\\\\\n\t 53 & a much longer string\\\\\n\t 54 & a much longer string\\\\\n\t 55 & a much longer string\\\\\n\t 56 & a much longer string\\\\\n\t 57 & a much longer string\\\\\n\t 58 & a much longer string\\\\\n\t 59 & a much longer string\\\\\n\t 60 & a much longer string\\\\\n\t 61 & a much longer string\\\\\n\t 62 & a much longer string\\\\\n\t 63 & a much longer string\\\\\n\t 64 & a much longer string\\\\\n\t 65 & a much longer string\\\\\n\t 66 & a much longer string\\\\\n\t 67 & a much longer string\\\\\n\t 68 & a much longer string\\\\\n\t 69 & a much longer string\\\\\n\t 70 & a much longer string\\\\\n\\end{tabular}\n",
+    "text/plain": "   i  s                   \n1   1 short               \n2   2 a much longer string\n3   3 a much longer string\n4   4 a much longer string\n5   5 a much longer string\n6   6 a much longer string\n7   7 a much longer string\n8   8 a much longer string\n9   9 a much longer string\n10 10 a much longer string\n11 11 a much longer string\n12 12 a much longer string\n13 13 a much longer string\n14 14 a much longer string\n15 15 a much longer string\n16 16 a much longer string\n17 17 a much longer string\n18 18 a much longer string\n19 19 a much longer string\n20 20 a much longer string\n21 21 a much longer string\n22 22 a much longer string\n23 23 a much longer string\n24 24 a much longer string\n25 25 a much longer string\n26 26 a much longer string\n27 27 a much longer string\n28 28 a much longer string\n29 29 a much longer string\n30 30 a much longer string\n⋮  ⋮  ⋮                   \n41 41 a much longer string\n42 42 a much longer string\n43 43 a much longer string\n44 44 a much longer string\n45 45 a much longer string\n46 46 a much longer string\n47 47 a much longer string\n48 48 a much longer string\n49 49 a much longer string\n50 50 a much longer string\n51 51 a much longer string\n52 52 a much longer string\n53 53 a much longer string\n54 54 a much longer string\n55 55 a much longer string\n56 56 a much longer string\n57 57 a much longer string\n58 58 a much longer string\n59 59 a much longer string\n60 60 a much longer string\n61 61 a much longer string\n62 62 a much longer string\n63 63 a much longer string\n64 64 a much longer string\n65 65 a much longer string\n66 66 a much longer string\n67 67 a much longer string\n68 68 a much longer string\n69 69 a much longer string\n70 70 a much longer string"
+   }
+  },
+  {
+   "source": "list(a = TRUE, b = NA)",
+   "display": {
+    "text/html": "<dl>\n\t<dt>$a</dt>\n\t\t<dd>TRUE</dd>\n\t<dt>$b</dt>\n\t\t<dd>&lt;NA&gt;</dd>\n</dl>\n",
+    "text/markdown": "$a\n:   TRUE\n$b\n:   &lt;NA&gt;\n\n\n",
+    "text/latex": "\\begin{description}\n\\item[\\$a] TRUE\n\\item[\\$b] <NA>\n\\end{description}\n",
+    "text/plain": "$a\n[1] TRUE\n\n$b\n[1] NA\n"
+   }
+  },
+  {
+   "source": "list(NULL)",
+   "display": {
+    "text/html": "<ol>\n\t<li>NULL</li>\n</ol>\n",
+    "text/markdown": "1. NULL\n\n\n",
+    "text/latex": "\\begin{enumerate}\n\\item NULL\n\\end{enumerate}\n",
+    "text/plain": "[[1]]\nNULL\n"
+   }
+  },
+  {
+   "source": "list(a = 1L, 2)",
+   "display": {
+    "text/html": "<dl>\n\t<dt>$a</dt>\n\t\t<dd>1</dd>\n\t<dt>[[2]]</dt>\n\t\t<dd>2</dd>\n</dl>\n",
+    "text/markdown": "$a\n:   1\n[[2]]\n:   2\n\n\n",
+    "text/latex": "\\begin{description}\n\\item[\\$a] 1\n\\item[{[[2]]}] 2\n\\end{description}\n",
+    "text/plain": "$a\n[1] 1\n\n[[2]]\n[1] 2\n"
+   }
+  },
+  {
+   "source": "list(a = c(x = 1, y = 2))",
+   "display": {
+    "text/html": "<strong>$a</strong> = <style>\n.dl-inline {width: auto; margin:0; padding: 0}\n.dl-inline>dt, .dl-inline>dd {float: none; width: auto; display: inline-block}\n.dl-inline>dt::after {content: \":\\0020\"; padding-right: .5ex}\n.dl-inline>dt:not(:first-of-type) {padding-left: .5ex}\n</style><dl class=dl-inline><dt>x</dt><dd>1</dd><dt>y</dt><dd>2</dd></dl>\n",
+    "text/markdown": "**$a** = x\n:   1y\n:   2\n\n",
+    "text/latex": "\\textbf{\\$a} = \\begin{description*}\n\\item[x] 1\n\\item[y] 2\n\\end{description*}\n",
+    "text/plain": "$a\nx y \n1 2 \n"
+   }
+  },
+  {
+   "source": "list(a = list(b = list(c = 1)))",
+   "display": {
+    "text/html": "<strong>$a</strong> = <strong>$b</strong> = <strong>$c</strong> = 1",
+    "text/markdown": "**$a** = **$b** = **$c** = 1",
+    "text/latex": "\\textbf{\\$a} = \\textbf{\\$b} = \\textbf{\\$c} = 1",
+    "text/plain": "$a\n$a$b\n$a$b$c\n[1] 1\n\n\n"
+   }
+  },
+  {
+   "source": "list(x = NULL)",
+   "display": {
+    "text/plain": "$x\nNULL\n"
+   },
+   "note": "IRkernel sends [] as its html, markdown and latex; text only here"
+  },
+  {
+   "source": "list(s = \"<b>&\")",
+   "display": {
+    "text/html": "<strong>$s</strong> = '&lt;b&gt;&amp;'",
+    "text/markdown": "**$s** = '&lt;b&gt;&amp;'",
+    "text/latex": "\\textbf{\\$s} = '<b>\\&'",
+    "text/plain": "$s\n[1] \"<b>&\"\n"
+   }
+  },
+  {
+   "source": "list(a = 1.5, b = -2)",
+   "display": {
+    "text/html": "<dl>\n\t<dt>$a</dt>\n\t\t<dd>1.5</dd>\n\t<dt>$b</dt>\n\t\t<dd>-2</dd>\n</dl>\n",
+    "text/markdown": "$a\n:   1.5\n$b\n:   -2\n\n\n",
+    "text/latex": "\\begin{description}\n\\item[\\$a] 1.5\n\\item[\\$b] -2\n\\end{description}\n",
+    "text/plain": "$a\n[1] 1.5\n\n$b\n[1] -2\n"
+   }
+  },
+  {
+   "source": "list(a = 1:20)",
+   "display": {
+    "text/html": "<strong>$a</strong> = <style>\n.list-inline {list-style: none; margin:0; padding: 0}\n.list-inline>li {display: inline-block}\n.list-inline>li:not(:last-child)::after {content: \"\\00b7\"; padding: 0 .5ex}\n</style>\n<ol class=list-inline><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li>15</li><li>16</li><li>17</li><li>18</li><li>19</li><li>20</li></ol>\n",
+    "text/markdown": "**$a** = 1. 1\n2. 2\n3. 3\n4. 4\n5. 5\n6. 6\n7. 7\n8. 8\n9. 9\n10. 10\n11. 11\n12. 12\n13. 13\n14. 14\n15. 15\n16. 16\n17. 17\n18. 18\n19. 19\n20. 20\n\n\n",
+    "text/latex": "\\textbf{\\$a} = \\begin{enumerate*}\n\\item 1\n\\item 2\n\\item 3\n\\item 4\n\\item 5\n\\item 6\n\\item 7\n\\item 8\n\\item 9\n\\item 10\n\\item 11\n\\item 12\n\\item 13\n\\item 14\n\\item 15\n\\item 16\n\\item 17\n\\item 18\n\\item 19\n\\item 20\n\\end{enumerate*}\n",
+    "text/plain": "$a\n [1]  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20\n"
+   }
+  },
+  {
+   "source": "list(a = character(0))",
+   "display": {
+    "text/html": "<strong>$a</strong> = ",
+    "text/markdown": "**$a** = ",
+    "text/latex": "\\textbf{\\$a} = ",
+    "text/plain": "$a\ncharacter(0)\n"
+   }
+  },
+  {
+   "source": "list(a = c(TRUE, NA))",
+   "display": {
+    "text/html": "<strong>$a</strong> = <style>\n.list-inline {list-style: none; margin:0; padding: 0}\n.list-inline>li {display: inline-block}\n.list-inline>li:not(:last-child)::after {content: \"\\00b7\"; padding: 0 .5ex}\n</style>\n<ol class=list-inline><li>TRUE</li><li>&lt;NA&gt;</li></ol>\n",
+    "text/markdown": "**$a** = 1. TRUE\n2. &lt;NA&gt;\n\n\n",
+    "text/latex": "\\textbf{\\$a} = \\begin{enumerate*}\n\\item TRUE\n\\item <NA>\n\\end{enumerate*}\n",
+    "text/plain": "$a\n[1] TRUE   NA\n"
+   }
+  },
+  {
+   "source": "data.frame(z = c(1.5, NA), w = c(NA_integer_, 4L))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 2</caption>\n<thead>\n\t<tr><th scope=col>z</th><th scope=col>w</th></tr>\n\t<tr><th scope=col>&lt;dbl&gt;</th><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>1.5</td><td>NA</td></tr>\n\t<tr><td> NA</td><td> 4</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 2\n\n| z &lt;dbl&gt; | w &lt;int&gt; |\n|---|---|\n| 1.5 | NA |\n|  NA |  4 |\n\n",
+    "text/latex": "A data.frame: 2 × 2\n\\begin{tabular}{ll}\n z & w\\\\\n <dbl> & <int>\\\\\n\\hline\n\t 1.5 & NA\\\\\n\t  NA &  4\\\\\n\\end{tabular}\n",
+    "text/plain": "  z   w \n1 1.5 NA\n2  NA  4"
+   }
+  },
+  {
+   "source": "data.frame(V1 = c(1L, 2L), V2 = c(3L, 4L), V3 = c(5L, 6L), V4 = c(7L, 8L), V5 = c(9L, 10L), V6 = c(11L, 12L), V7 = c(13L, 14L), V8 = c(15L, 16L), V9 = c(17L, 18L), V10 = c(19L, 20L), V11 = c(21L, 22L), V12 = c(23L, 24L), V13 = c(25L, 26L), V14 = c(27L, 28L), V15 = c(29L, 30L), V16 = c(31L, 32L), V17 = c(33L, 34L), V18 = c(35L, 36L), V19 = c(37L, 38L), V20 = c(39L, 40L), V21 = c(41L, 42L), V22 = c(43L, 44L), V23 = c(45L, 46L), V24 = c(47L, 48L), V25 = c(49L, 50L))",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 2 × 25</caption>\n<thead>\n\t<tr><th scope=col>V1</th><th scope=col>V2</th><th scope=col>V3</th><th scope=col>V4</th><th scope=col>V5</th><th scope=col>V6</th><th scope=col>V7</th><th scope=col>V8</th><th scope=col>V9</th><th scope=col>V10</th><th scope=col>⋯</th><th scope=col>V16</th><th scope=col>V17</th><th scope=col>V18</th><th scope=col>V19</th><th scope=col>V20</th><th scope=col>V21</th><th scope=col>V22</th><th scope=col>V23</th><th scope=col>V24</th><th scope=col>V25</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>⋯</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>1</td><td>3</td><td>5</td><td>7</td><td> 9</td><td>11</td><td>13</td><td>15</td><td>17</td><td>19</td><td>⋯</td><td>31</td><td>33</td><td>35</td><td>37</td><td>39</td><td>41</td><td>43</td><td>45</td><td>47</td><td>49</td></tr>\n\t<tr><td>2</td><td>4</td><td>6</td><td>8</td><td>10</td><td>12</td><td>14</td><td>16</td><td>18</td><td>20</td><td>⋯</td><td>32</td><td>34</td><td>36</td><td>38</td><td>40</td><td>42</td><td>44</td><td>46</td><td>48</td><td>50</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 2 × 25\n\n| V1 &lt;int&gt; | V2 &lt;int&gt; | V3 &lt;int&gt; | V4 &lt;int&gt; | V5 &lt;int&gt; | V6 &lt;int&gt; | V7 &lt;int&gt; | V8 &lt;int&gt; | V9 &lt;int&gt; | V10 &lt;int&gt; | ⋯ ⋯ | V16 &lt;int&gt; | V17 &lt;int&gt; | V18 &lt;int&gt; | V19 &lt;int&gt; | V20 &lt;int&gt; | V21 &lt;int&gt; | V22 &lt;int&gt; | V23 &lt;int&gt; | V24 &lt;int&gt; | V25 &lt;int&gt; |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| 1 | 3 | 5 | 7 |  9 | 11 | 13 | 15 | 17 | 19 | ⋯ | 31 | 33 | 35 | 37 | 39 | 41 | 43 | 45 | 47 | 49 |\n| 2 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 20 | ⋯ | 32 | 34 | 36 | 38 | 40 | 42 | 44 | 46 | 48 | 50 |\n\n",
+    "text/latex": "A data.frame: 2 × 25\n\\begin{tabular}{lllllllllllllllllllll}\n V1 & V2 & V3 & V4 & V5 & V6 & V7 & V8 & V9 & V10 & ⋯ & V16 & V17 & V18 & V19 & V20 & V21 & V22 & V23 & V24 & V25\\\\\n <int> & <int> & <int> & <int> & <int> & <int> & <int> & <int> & <int> & <int> & ⋯ & <int> & <int> & <int> & <int> & <int> & <int> & <int> & <int> & <int> & <int>\\\\\n\\hline\n\t 1 & 3 & 5 & 7 &  9 & 11 & 13 & 15 & 17 & 19 & ⋯ & 31 & 33 & 35 & 37 & 39 & 41 & 43 & 45 & 47 & 49\\\\\n\t 2 & 4 & 6 & 8 & 10 & 12 & 14 & 16 & 18 & 20 & ⋯ & 32 & 34 & 36 & 38 & 40 & 42 & 44 & 46 & 48 & 50\\\\\n\\end{tabular}\n",
+    "text/plain": "  V1 V2 V3 V4 V5 V6 V7 V8 V9 V10 ⋯ V16 V17 V18 V19 V20 V21 V22 V23 V24 V25\n1 1  3  5  7   9 11 13 15 17 19  ⋯ 31  33  35  37  39  41  43  45  47  49 \n2 2  4  6  8  10 12 14 16 18 20  ⋯ 32  34  36  38  40  42  44  46  48  50 "
+   },
+   "recorded_for": "as.data.frame(matrix(1"
+  },
+  {
+   "source": "df <- data.frame(n = c(\"p\", \"q\", \"r\", \"s\"), v = 1:4); df[, \"v\", drop = FALSE]",
+   "display": {
+    "text/html": "<table class=\"dataframe\">\n<caption>A data.frame: 4 × 1</caption>\n<thead>\n\t<tr><th scope=col>v</th></tr>\n\t<tr><th scope=col>&lt;int&gt;</th></tr>\n</thead>\n<tbody>\n\t<tr><td>1</td></tr>\n\t<tr><td>2</td></tr>\n\t<tr><td>3</td></tr>\n\t<tr><td>4</td></tr>\n</tbody>\n</table>\n",
+    "text/markdown": "\nA data.frame: 4 × 1\n\n| v &lt;int&gt; |\n|---|\n| 1 |\n| 2 |\n| 3 |\n| 4 |\n\n",
+    "text/latex": "A data.frame: 4 × 1\n\\begin{tabular}{l}\n v\\\\\n <int>\\\\\n\\hline\n\t 1\\\\\n\t 2\\\\\n\t 3\\\\\n\t 4\\\\\n\\end{tabular}\n",
+    "text/plain": "  v\n1 1\n2 2\n3 3\n4 4"
+   },
+   "recorded_for": "as.data.frame(matrix(1"
+  }
+ ]
+}
