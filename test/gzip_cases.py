@@ -284,6 +284,11 @@ def round1_io():
         r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9s " + m, lambda: getattr(r, m)("x"))
     r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9 readinto b''", lambda: r.readinto(b''))
     r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9 readinto1 bytes", lambda: r.readinto1(b'xx'))
+    for m in ("readinto", "readinto1"):  # (a writable buffer that isn't C-contiguous: C's read-write message, nothing read)
+        for k, v in (("[::2]", memoryview(bytearray(6))[::2]), ("[::-1]", memoryview(bytearray(3))[::-1]),
+                     ("empty [::2]", memoryview(bytearray(0))[::2]), ("int [::2]", memoryview(bytearray(16)).cast("i")[::2]),
+                     ("readonly [::2]", memoryview(b'abcdef')[::2]), ("1 of [::2]", memoryview(bytearray(2))[::2])):
+            r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9c %s %s" % (m, k), lambda: getattr(r, m)(v)); print("9c", r.tell(), v.tolist())
     r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9 read -2", lambda: r.read(-2)); show("9 read1 -1", lambda: r.read1(-1)); show("9 peek -5", lambda: r.peek(-5))
     raw = Raw(b'abcdefgh', none_at=(1,)); r = io.BufferedReader(raw); show("7a", lambda: r.readinto(bytearray(1)))
     raw = Raw(b'abcdefgh', none_at=(1,)); r = io.BufferedReader(raw); show("7b", lambda: r.readinto1(bytearray(1)))
