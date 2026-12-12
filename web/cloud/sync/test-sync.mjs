@@ -289,7 +289,7 @@ const fetchAt = (origin, path, init = {}) => {
   return syncApi(path, init) ? p.then((r) => sniffed("sync", r)) : p;
 };
 // (a read on the user-content domain (files., tightfiles., openfiles.): redirects not followed, so that dispatch() checks
-// the answer is the files Worker's own and sets no cookie (sec2 U1); a followed answer isn't checked (#5816))
+// the answer is the files Worker's own and sets no cookie (review finding U1); a followed answer isn't checked (#5816))
 const filesAt = (url, init = {}, via = dispatch) => via(mf, url, { redirect: "manual", ...init });
 const signIn = makeSignIn(fetchAt, SITE);
 const post = (session, path, body, extra = {}) => fetchAt(SITE, path, { method: "POST", headers: { cookie: session, origin: SITE, "content-type": "application/json", ...extra }, body: JSON.stringify(body ?? {}) });
@@ -786,7 +786,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   r = await fetchAt(SITE, `/api/sync/v1/blob/${sha(big)}`, { headers: { cookie: await signIn(B), "sec-fetch-site": "same-origin" } });
   ok(r.status === 404, "another account can't read A's blob by its hash");
   const asked = filesAt(loc, { headers: { range: "bytes=10-19" } }, (m, url, init) => ({ m, url, init }));
-  ok(asked.m === mf && asked.url === loc && asked.init.redirect === "manual" && asked.init.headers.range === "bytes=10-19", "(a signed read here doesn't follow redirects, so dispatch() fails it on a Set-Cookie from the files domain, sec2 U1)");
+  ok(asked.m === mf && asked.url === loc && asked.init.redirect === "manual" && asked.init.headers.range === "bytes=10-19", "(a signed read here doesn't follow redirects, so dispatch() fails it on a Set-Cookie from the files domain, review finding U1)");
   const f = await filesAt(loc);
   const body = Buffer.from(await f.arrayBuffer());
   ok(f.status === 200 && body.equals(big) && f.headers.get("content-disposition") === "attachment" && f.headers.get("x-content-type-options") === "nosniff" && f.headers.get("access-control-allow-origin") === SITE && /sandbox/.test(f.headers.get("content-security-policy") ?? ""), "the signed URL serves the bytes as an attachment, nosniff, sandboxed, CORS for the site only");
