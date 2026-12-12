@@ -1,0 +1,349 @@
+# dict: a str key finds an equal str-subclass key, live values from vars(), o.__dict__ = d keeps d the instance's
+# dict, popitem without hashing again, and %-formatting through a mapping's own __getitem__ (bytes keys for bytes
+# formats). test/dict-audit.test.ts; the .out is CPython 3.14.10's.
+
+
+def show(label, f):
+    try:
+        print(label, repr(f()))
+    except Exception as e:
+        print(label, type(e).__name__, e)
+
+
+class M(dict):
+    def __missing__(self, k):
+        return "missing"
+
+
+class S(str):
+    def __hash__(self):
+        return str.__hash__(self)
+
+    def __eq__(self, o):
+        return str.__eq__(self, o)
+
+
+m = M()
+m[S("x")] = 1
+show("strsub missing", lambda: (m["x"], m.get("x"), "x" in m))
+d = {S("x"): 1, "y": 2}
+show("strsub get", lambda: (d.get("x"), d["x"], "x" in d, d.get("z")))
+d["x"] = 3
+show("strsub set", lambda: (len(d), [type(k).__name__ for k in d], d["x"]))
+del d["x"]
+show("strsub del", lambda: (len(d), list(d)))
+d[S("a")] = 1
+show("strsub pop", lambda: (d.pop("a"), d.pop("a", "gone"), d.setdefault("q", 9), d))
+
+
+class C:
+    pass
+
+
+c = C()
+c.x = 1
+c.y = 1
+i = iter(vars(c).values())
+it = iter(vars(c).items())
+c.x = 2
+c.y = 3
+show("vars values", lambda: list(i))
+show("vars items", lambda: list(it))
+
+# (o.__dict__ = d makes d the instance's dict, as CPython's: no copy)
+class C:
+    pass
+
+
+def a1():
+    c = C(); c.old = 0; d = {"x": 1}; c.__dict__ = d; d["y"] = 2; c.z = 3
+    return d.popitem(), hasattr(c, "x"), hasattr(c, "y"), hasattr(c, "old"), vars(c) is d, c.__dict__ is d, sorted(d)
+show("alias", a1)
+def a2():
+    c = C(); d = {"x": 1}; c.__dict__ = d; del c.x; return "x" in d, d
+show("alias del", a2)
+def a3():
+    c = C(); d = vars(c); c.__dict__ = d; d["x"] = 3; return vars(c) is d, c.x
+show("own dict", a3)
+def a4():
+    o = C(); o.x = 1; old = vars(o); it = iter(old.values()); o.__dict__ = {}; old['x'] = 2; return list(it), old, vars(o)
+show("old dict iterator", a4)
+
+
+log = []
+
+
+class K:
+    def __init__(self, fail=False):
+        self.fail = fail
+
+    def __hash__(self):
+        log.append("hash")
+        if self.fail and len(log) > 1:
+            raise ValueError("second hash")
+        return 7
+
+
+d7 = {K(): 1}
+show("popitem hashes", lambda: (d7.popitem()[1], log))
+log.clear()
+d8 = {K(True): 1}
+show("popitem second hash", lambda: (d8.popitem()[1], len(d8), log))
+
+
+class G(dict):
+    def __getitem__(self, k):
+        return "override"
+
+
+show("% getitem", lambda: "%(x)s" % G(x="base"))
+show("% missing", lambda: "%(x)s %(y)s" % M(y=1))
+show("% plain", lambda: ("%(x)s" % {"x": 1}, "%(x)s" % {S("x"): "sub"}))
+show("% plain miss", lambda: "%(x)s" % {})
+show("bytes %", lambda: b"%(x)s" % {b"x": b"bytes", "x": b"text"})
+show("bytes % miss", lambda: b"%(x)s" % {"x": b"text"})
+show("bytearray %", lambda: bytearray(b"%(k)s") % {b"k": b"v"})
+
+
+# A same-size mutation during iteration is implementation-defined (the language reference: it "may raise
+# RuntimeError or fail to iterate over all entries"); here it ends, never yields a key twice, and raises only
+# RuntimeError. A size change raises RuntimeError, as CPython's.
+def same_size(view, step):
+    d = {k: k for k in range(6)}
+    seen, err = [], None
+    try:
+        for n, x in enumerate(view(d)):
+            if n > 1000:
+                break
+            seen.append(x if not isinstance(x, tuple) else x[0])
+            k = step(d, n)
+            del d[k]
+            d[100 + n] = n
+    except RuntimeError as e:
+        err = "RuntimeError"
+    return len(seen) <= 1000, len(seen) == len(set(seen)), err in (None, "RuntimeError")
+
+
+for vname, view in [("keys", lambda d: d), ("items", lambda d: d.items()), ("keys view", lambda d: d.keys()),
+                    ("reversed", lambda d: reversed(d)), ("reversed items", lambda d: reversed(d.items()))]:
+    for sname, step in [("first", lambda d, n: next(iter(d))), ("last", lambda d, n: next(reversed(d)))]:
+        print("same size", vname, sname, same_size(view, step))
+
+
+def size_change(f):
+    d = {1: 1, 2: 2}
+    try:
+        for n, _ in enumerate(f(d)):
+            d[n + 10] = 0
+    except RuntimeError as e:
+        return str(e)
+
+
+print("size change", size_change(lambda d: d), size_change(lambda d: d.items()), size_change(lambda d: d.values()),
+      size_change(lambda d: reversed(d)))
+
+
+# An instance dict changed while it is iterated: a deleted attribute is passed over, an added one follows, a value
+# stored over one is the one seen (as CPython's here); in every case no name twice, none deleted, at most a
+# RuntimeError.
+class O:
+    pass
+
+
+def attr_run(view, mut):
+    o = O()
+    o.a, o.b, o.c = 1, 2, 3
+    out, err = [], None
+    try:
+        for n, x in enumerate(view(o.__dict__)):
+            out.append(x)
+            if n == 0:
+                mut(o)
+    except RuntimeError:
+        err = "RuntimeError"
+    return o, out, err
+
+
+def del_b_add_d(o):
+    del o.b
+    o.d = 4
+
+
+def del_c_add_d(o):
+    del o.c
+    o.d = 4
+
+
+def set_b(o):
+    o.b = 20
+
+
+def del_a_add_d(o):
+    del o.a
+    o.d = 4
+
+
+def del_b_readd(o):
+    del o.b
+    o.b = 5
+
+
+views = [("items", lambda d: d.items()), ("values", lambda d: d.values()), ("keys", lambda d: d)]
+for vname, view in views:
+    for mname, mut in [("del b add d", del_b_add_d), ("del c add d", del_c_add_d), ("set b", set_b)]:
+        print("attr iter", vname, mname, attr_run(view, mut)[1])
+for vname, view in views:
+    for mname, mut in [("del a add d", del_a_add_d), ("del b re-add b", del_b_readd)]:
+        o, out, err = attr_run(view, mut)
+        names = [x[0] if isinstance(x, tuple) else x for x in out] if vname != "values" else None
+        ok = (names is None or (len(names) == len(set(names)) and all(n in vars(o) or n == "a" for n in names))) and None not in out
+        print("attr iter properties", vname, mname, ok, err in (None, "RuntimeError"))
+
+
+# An iterator over an instance's __dict__ goes on in that dict after the instance gets another one (adopted, or
+# copied from a dict subclass), whatever the instance's attributes become.
+class DSub(dict):
+    pass
+
+
+# (a dict subclass is refused here: design/python-deviations.md, "Assigning __dict__ shares the dict or refuses")
+for label, new in (("plain", lambda: {"p": 3}),):
+    for start in (0, 1):
+        o = O()
+        o.a, o.b = 1, 2
+        it = iter(o.__dict__.items())
+        got = [next(it) for _ in range(start)]
+        o.__dict__ = new()
+        o.a = 9
+        o.z = 7
+        del o.p
+        print("replaced dict iter", label, start, got + list(it), sorted(vars(o).items()))
+
+
+# Codex round 1 rows: a second same-size edit, writes to a dict replaced since, a refused key leaving nothing behind,
+# pop comparing once (an iterated dict or a non-str key under __dict__ assignment: the documented refusals).
+class C:
+    pass
+
+
+def c1():
+    o = C(); o.a, o.b, o.c = 1, 2, 3
+    it = iter(vars(o).items()); kt = iter(vars(o)); out = [next(it), next(kt)]
+    del o.b, o.c; o.d, o.e = 4, 5
+    out += [next(it), next(kt)]
+    del o.e; o.f = 6
+    out += [next(it), next(kt)]
+    return out
+show("1 second edit", c1)
+def c5():
+    o = C(); o.x = 1; old = vars(o); it = iter(old.values()); o.__dict__ = {}; old['x'] = 2
+    return list(it), old
+show("5 detached writes", c5)
+class S(str):
+    def __hash__(self): return str.__hash__(self)
+    def __eq__(self, o):
+        calls.append(o); return str.__eq__(self, o)
+calls = []
+def c7():
+    o = C(); d = vars(o)
+    try: d[S('x')] = 1
+    except TypeError: pass
+    d['x'] = 2
+    return dict(d)
+show("7 after rejected", c7)
+def c8():
+    calls.clear(); d = {S('x'): 7}; r = d.pop('x', 'missing'); return r, len(d), calls
+show("8 pop once", c8)
+
+
+# Codex final-round rows at a09ab668: an ordinary str-subclass key in an instance dict, a colliding pop in one lookup,
+# iteration after same-size replacements staying linear.
+import time
+
+
+class C:
+    pass
+
+
+class S(str): pass
+def r1():
+    o = C(); vars(o)[S('x')] = 1; a = o.x; vars(o)[S('x')] = 2; return a, o.x, list(vars(o))
+show("str subclass key in instance dict", r1)
+calls2 = []
+class S2(str):
+    def __hash__(self): return hash("x")
+    def __eq__(self, other):
+        calls2.append(other)
+        return False
+def r2():
+    # (how many times CPython compares depends on the hash seed: whether it compared at all is the row)
+    d = {S2("different"): 7}; return d.pop("x", "missing"), len(d), len(calls2) > 0
+show("colliding pop unequal", r2)
+calls3 = []
+class S3(str):
+    def __hash__(self): return hash("x")
+    def __eq__(self, other):
+        calls3.append(other); return True
+def r3():
+    d = {S3("different"): 7}; return d.pop("x", "missing"), len(d), calls3
+show("colliding pop equal", r3)
+def r4():
+    o = C(); d = vars(o)
+    for i in range(4096): d['old%d' % i] = i
+    it = iter(d)
+    for i in range(4096):
+        del d['old%d' % i]; d['new%d' % i] = i
+    t = time.perf_counter(); out = list(it); dt = time.perf_counter() - t
+    return len(out), out[0], out[-1], dt < 0.5
+show("same-size replacements", r4)
+# (final check: a dict that once held a non-str key, since deleted, is shared as any str-keyed dict)
+class CK: pass
+def once_nonstr():
+    o = CK()
+    d = {'x': 1, (0,): 0}
+    del d[(0,)]
+    o.__dict__ = d
+    o.y = 2
+    return (o.x, o.__dict__ is d, sorted(d))
+show("8 deleted non-str key", once_nonstr)
+# (a str lookup whose key's __eq__ clears the dict: no stale entry kept, the same lines as the set audit's)
+class TextClear(str):
+    def __hash__(self): return super().__hash__()
+    def __eq__(self, other):
+        box[0].clear()
+        return super().__eq__(other)
+box = [None]
+def clear_assign():
+    c = {TextClear('a'): 1}; box[0] = c
+    c['a'] = 2
+    return (c.get('a'), list(c.values()), len(c))
+def clear_pop():
+    c = {TextClear('a'): 1}; box[0] = c
+    return (c.pop('a', 'missing'), len(c))
+show("9 __eq__ clears during a str lookup", lambda: (clear_assign(), clear_pop()))
+# (re-check: __eq__ that clears and re-inserts during a str lookup: the lookup restarted, as CPython's, so no duplicate
+# or stale key is left)
+class TextSwap(str):
+    def __hash__(self): return super().__hash__()
+    def __eq__(self, other):
+        c = box[0]
+        if isinstance(c, set):
+            c.clear(); c.add(other)
+        elif c[self] == 1:
+            c.clear(); c[self] = 3
+        return super().__eq__(other)
+def swap_dict():
+    c = {TextSwap('a'): 1}; box[0] = c
+    c['a'] = 2
+    del c['a']
+    return (c.get('a'), len(c))
+def swap_set():
+    c = {TextSwap('a')}; box[0] = c
+    c.discard('a')
+    return ('a' in c, len(c))
+def swap_get_pop():
+    c = {TextSwap('a'): 1}; box[0] = c
+    g = c.get('a')
+    c2 = {TextSwap('a'): 1}; box[0] = c2
+    return (g, c2.pop('a', 'missing'), len(c2))
+show("re-inserted during a str lookup", lambda: (swap_dict(), swap_set(), swap_get_pop()))
