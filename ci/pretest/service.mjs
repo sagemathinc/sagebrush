@@ -27,9 +27,10 @@
 // name) is done with its one infra line.  The PR list is read
 // anonymously from the public API (the repository is public); nothing here holds a GitHub credential.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import * as C from "./controller.mjs";
 import * as G from "./github.mjs";
 import * as T from "./train.mjs";
@@ -55,6 +56,8 @@ export function measured(text) {
     let r;
     try { r = JSON.parse(l); } catch { continue; }
     if (!r || !SHA.test(String(r.head ?? ""))) continue;
+    // (a record-only line, a replay's or a non-master base's, never stands for the live measurement of a head: Codex on #9917)
+    if (r.replay || r.base_ref) continue;
     const train = typeof r.train === "string" && T.ID.test(r.train);
     if (!train && !Number.isInteger(r.pr)) continue;
     const k = train ? `train:${r.train}:${r.head}` : `${r.pr}:${r.head}`;
@@ -324,6 +327,8 @@ export const PASS_GAP_MS = 10 * 60_000;
 export const RIGHTS_GAP_MS = 60 * 60_000;
 export const APP_FILE = new URL("./app.json", import.meta.url);
 export const MAX_LANES = 4;
+// (the most workers app.json may name: a 512 spot-vCPU quota / 4)
+export const MAX_WORKERS = 128;
 export function readApp(path = APP_FILE) {
   let text;
   try { text = readFileSync(path, "utf8"); } catch (e) { if (e?.code === "ENOENT") return null; throw e; }
@@ -346,12 +351,14 @@ export function readApp(path = APP_FILE) {
   if (j.installation_id !== undefined && !num("installation_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
   if (j.kms_key_version !== undefined && !num("kms_key_version", 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
   if (j.shadow !== undefined && typeof j.shadow !== "boolean") throw new Error("ci/pretest/app.json: shadow isn't true or false");
-  // (lanes: how many PRs at once, 1 to MAX_LANES; absent: 1. Each takes up to 8 of vm.mjs's 32 workers)
+  // (lanes: how many PRs at once, 1 to MAX_LANES; absent: 1. Each takes up to 8 of the workers)
   if (j.lanes !== undefined && !(num("lanes", MAX_LANES))) throw new Error(`ci/pretest/app.json: lanes isn't 1 to ${MAX_LANES}`);
-  return { appId: src.app_id, installationId: j.installation_id === undefined ? null : src.installation_id, kmsKeyVersion: j.kms_key_version === undefined ? 1 : Number(src.kms_key_version), shadow: j.shadow === true, lanes: j.lanes === undefined ? 1 : Number(src.lanes) };
+  // (workers: the VMs at once, 1 to MAX_WORKERS (the project's spot-vCPU quota / 4 must hold them); absent: vm.mjs's 32)
+  if (j.workers !== undefined && !(num("workers", MAX_WORKERS))) throw new Error(`ci/pretest/app.json: workers isn't 1 to ${MAX_WORKERS}`);
+  return { appId: src.app_id, installationId: j.installation_id === undefined ? null : src.installation_id, kmsKeyVersion: j.kms_key_version === undefined ? 1 : Number(src.kms_key_version), shadow: j.shadow === true, lanes: j.lanes === undefined ? 1 : Number(src.lanes), ...(j.workers === undefined ? {} : { workers: Number(src.workers) }) };
 }
 export function unitArgs(app, state = STATE) {
-  return { ...unitArgsOnly(app, state), lanes: app?.lanes ?? 1 };
+  return { ...unitArgsOnly(app, state), lanes: app?.lanes ?? 1, ...(app?.workers ? { workers: app.workers } : {}) };
 }
 function unitArgsOnly(app, state) {
   return parseArgs(["--bare", join(state, "bare.git"), "--master-checkout", join(state, "master"), "--out", join(state, "runs.jsonl"),
@@ -522,6 +529,145 @@ export async function reapOrphans(vm, { started, own = new Set(), log = console.
   return gone;
 }
 
+// ---- a replay (coordinator's ruling, Dec 10; sec2 SEC A with conditions; cx16's receipts): a frozen list committed in
+// the repository at ci/pretest/replay/<name>.jsonl, run once by the deployed service after a re-bake. Its first line is
+// the header {"kind": "pretest-replay", "lanes": <=24, "max_runs": <=40, "usd_cap": <=60, "image": "pretest-img-...",
+// "ci_local": "<sha>"}; every other line is one head, {"pr", "head", "base", "tree", ...GitHub's run receipts}. Each head
+// is measured at its pinned head against its pinned base (controller --pins: GitHub's tested tree or no measurement),
+// on exactly the header's image, record only (never posted). A done marker, keyed by the list's sha256, makes it once.
+export const REPLAY_LIMITS = { lanes: 24, max_runs: 40, usd_cap: 60 };
+export const REPLAY_DONE = (sha) => `replay-done-${sha}`;
+export function readReplay(path) {
+  const raw = readFileSync(path);
+  const sha256 = createHash("sha256").update(raw).digest("hex");
+  const lines = raw.toString("utf8").split("\n").filter((l) => l.trim());
+  let h;
+  try { h = JSON.parse(lines[0] ?? ""); } catch { throw new Error("the replay list's first line isn't JSON"); }
+  if (h?.kind !== "pretest-replay") throw new Error("the replay list's first line isn't its header");
+  for (const k of ["lanes", "max_runs", "usd_cap"]) {
+    if (!(Number.isFinite(h[k]) && h[k] > 0 && h[k] <= REPLAY_LIMITS[k])) throw new Error(`the replay header's ${k} is above its limit (${REPLAY_LIMITS[k]}) or missing`);
+  }
+  if (!Number.isInteger(h.lanes) || !Number.isInteger(h.max_runs)) throw new Error("the replay header's lanes and max_runs are whole numbers");
+  if (!/^pretest-img-[a-z0-9-]+$/.test(String(h.image))) throw new Error("the replay header names no pretest-img image");
+  if (!/^[0-9a-f]{40}$/.test(String(h.ci_local))) throw new Error("the replay header's ci_local isn't a full sha");
+  const pins = [];
+  const seen = new Set();
+  for (const [i, l] of lines.slice(1).entries()) {
+    let o;
+    try { o = JSON.parse(l); } catch { throw new Error(`replay line ${i + 2} isn't JSON`); }
+    if (!Number.isInteger(o?.pr) || o.pr < 1 || ![o.head, o.base, o.tree].every((x) => /^[0-9a-f]{40}$/.test(String(x)))) throw new Error(`replay line ${i + 2} isn't {pr, head, base, tree}`);
+    if (seen.has(o.pr)) throw new Error(`replay names PR ${o.pr} twice`);
+    seen.add(o.pr);
+    pins.push({ pr: o.pr, head: o.head, base: o.base, tree: o.tree });
+  }
+  if (!pins.length) throw new Error("the replay list has no heads");
+  if (pins.length > h.max_runs) throw new Error(`the replay list has ${pins.length} heads, more than its max_runs ${h.max_runs}`);
+  return { header: h, pins, sha256 };
+}
+// Runs one list: refused (and not marked done) unless the family's newest image is the header's; at most header.lanes
+// at once; no new head once the spend since the start reaches usd_cap (the day's ledger, as the workers' own cap reads
+// it). Each head through the controller with its pin; the lines go to runs.jsonl as usual, with replay.pins_sha256.
+export async function runReplay(a, d, file, { log = console.log } = {}) {
+  const { header, pins, sha256 } = readReplay(file);
+  const done = join(dirname(a.out), REPLAY_DONE(sha256));
+  if (existsSync(done)) return { skipped: "done" };
+  const newest = await d.newestImage();
+  if (newest !== header.image) {
+    log(`replay ${sha256.slice(0, 12)}: the newest image is ${newest}, not the list's ${header.image}: not run`);
+    return { skipped: "image" };
+  }
+  // (the image's own sha is the baked runner's revision: the header's ci_local must be it (Codex on #9917))
+  if (!header.image.endsWith(`-${header.ci_local.slice(0, 8)}`)) {
+    log(`replay ${sha256.slice(0, 12)}: the header's ci_local ${header.ci_local.slice(0, 8)} isn't the image's own sha: not run`);
+    return { skipped: "ci_local" };
+  }
+  // (heads at once: the header's lanes, but never more than the workers hold whole: each head's shards wait for free VMs
+  //  inside the head's own run budget, so a head waiting on another head's VMs would end as infra (run_budget), be
+  //  counted as started and never run again. The cap: floor(workers / shards per head); without a whole worker count
+  //  the list isn't run (nor marked done))
+  const perHead = Number.isInteger(a.shards) && a.shards > 0 ? a.shards : C.SHARDS;
+  const fit = Number.isInteger(d.workers) && d.workers > 0 ? Math.floor(d.workers / perHead) : 0;
+  if (fit < 1) {
+    log(`replay ${sha256.slice(0, 12)}: ${d.workers ?? "no"} workers can't hold one head's ${perHead} shards: not run`);
+    return { skipped: "workers" };
+  }
+  const width = Math.min(header.lanes, fit);
+  log(`replay ${sha256.slice(0, 12)}: ${pins.length} heads, ${width} at once (lanes ${header.lanes}, ${d.workers} workers / ${perHead} shards), cap $${header.usd_cap}, image ${header.image}`);
+  // (progress kept in state, keyed by the list's sha256: which heads were started and when the list first started. A
+  //  restart (a deploy) resumes after the heads already started, never starting one twice, and the window's spend is the
+  //  workers' spend since that first start, from the ledger, so neither a restart nor a new UTC day resets the cap (cx16
+  //  on #9917))
+  const progressFile = join(dirname(a.out), `replay-progress-${sha256}.json`);
+  let progress = { since: Date.now(), started: [] };
+  try { const p = JSON.parse(readFileSync(progressFile, "utf8")); if (Number.isFinite(p?.since) && Array.isArray(p?.started)) progress = p; } catch { /* (first start) */ }
+  const saveProgress = () => writeWhole(progressFile, JSON.stringify(progress) + "\n");
+  saveProgress();
+  const todo = pins.filter((p) => !progress.started.includes(p.pr));
+  let next = 0, ran = 0, failed = 0, stopped = null, active = 0;
+  // (a head's end wakes the lanes waiting for the day's budget to cover one more head)
+  let waiters = [], ends = 0;
+  const ended = () => { ends++; const w = waiters; waiters = []; for (const r of w) r(); };
+  const lane = async () => {
+    for (;;) {
+      if (stopped) return;
+      // (a spend or deploy read that fails stops new heads, never the lanes already running: the list waits for every
+      //  started head before it returns, so the live pass never starts beside replay runs (cx16 on #9917))
+      // (the heads ended so far, before the reads: a head that ends while a read is pending frees its reserve but its spend
+      //  may not be in that read, so the reads are taken again (cx16 on #10395))
+      const endsBefore = ends;
+      let spentNow, waiting;
+      try { spentNow = await d.spentSince(progress.since); waiting = d.deployWaiting?.(); } catch (e) { stopped ??= `a spend or deploy read failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`; return; }
+      // (a spend that isn't a finite number is a read that failed, never "nothing spent" (sec2 on #10395))
+      if (!Number.isFinite(spentNow)) { stopped ??= "a spend or deploy read failed: the spend isn't a number"; return; }
+      if (spentNow >= header.usd_cap) { stopped ??= `the cap ($${header.usd_cap}) is reached`; return; }
+      // (the heads in flight and the new one, each at its worst (RUN_RESERVE_USD, as a live lane reserves), must fit both
+      //  in what's left of usd_cap and in the day's budget left: the workers' own check only refuses once a day is spent,
+      //  so without this a wave of 16 heads could pass either cap by up to 16 heads' cost (Codex on #10395))
+      let dayLeft;
+      try { dayLeft = await d.budget(); } catch (e) { stopped ??= `a spend or deploy read failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`; return; }
+      if (ends !== endsBefore) continue;
+      // (the reserve counted after the last await, with the heads in flight as they are now: no await between it and the
+      //  head's admission below, so two lanes can't both pass on the same count; and no head ended since the reads, so
+      //  every head not in flight is in the spend read)
+      const need = RUN_RESERVE_USD * (active + 1);
+      if (!(header.usd_cap - spentNow >= need)) {
+        if (active > 0) { await new Promise((r) => waiters.push(r)); continue; }
+        stopped ??= `the cap ($${header.usd_cap}) would be passed`; return;
+      }
+      if (!(dayLeft >= need)) {
+        // (heads in flight: wait for one to end (its reservation is freed), then read again; none: the day's budget is
+        //  spent, so the list stops, not marked done, and resumes at the next start)
+        if (active > 0) { await new Promise((r) => waiters.push(r)); continue; }
+        stopped ??= "the day's budget is spent"; return;
+      }
+      // (a deploy waiting: no new head, as the live pass (Codex on #9917))
+      if (waiting) { stopped ??= "a deploy of master is waiting"; return; }
+      // (the shared stop checked again after the awaits: another lane's read may have failed or hit the cap meanwhile, and
+      //  no head starts after that (cx16 on #9917))
+      if (stopped) return;
+      // (the index taken only after the awaits, so two lanes never take one pin, nor one past the end (Codex on #9917))
+      if (next >= todo.length) return;
+      const p = todo[next++];
+      progress.started.push(p.pr);
+      saveProgress();
+      active++;
+      try { await d.replayOne(p, { sha256, image: header.image }); ran++; } catch (e) { failed++; log(`replay ${sha256.slice(0, 12)}: PR ${p.pr}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+      active--; ended();
+    }
+  };
+  await Promise.allSettled(Array.from({ length: Math.max(1, Math.min(width, todo.length)) }, lane));
+  // (a deploy that stopped it: not done, so the next start runs the rest of the list again)
+  if (stopped === "a deploy of master is waiting" || stopped === "the day's budget is spent" || String(stopped ?? "").startsWith("a spend or deploy read failed")) {
+    log(`replay ${sha256.slice(0, 12)}: ${ran} run, stopped (${stopped}): not marked done, resumes at the next start`);
+    return { ran, failed, stopped };
+  }
+  const summary = { v: 1, event: "replay", pins_sha256: sha256, image: header.image, heads: pins.length, ran, failed, stopped, at: new Date().toISOString() };
+  appendFileSync(a.out, JSON.stringify(summary) + "\n");
+  writeFileSync(done, JSON.stringify(summary) + "\n", { mode: 0o644 });
+  log(`replay ${sha256.slice(0, 12)}: ${ran} of ${pins.length} run, ${failed} failed${stopped ? ` (stopped: ${stopped})` : ""}`);
+  return { ran, failed, stopped };
+}
+
 // The live dependencies: the API, and the controller measuring one PR at the head chosen; each measurement marked busy
 export async function deps(a, { started = Date.now() } = {}) {
   const { vm, post, check } = await C.wire(a);
@@ -532,8 +678,18 @@ export async function deps(a, { started = Date.now() } = {}) {
   //  checkout and the preflight VM's name), and a train whole, under the one lock; the shards run side by side)
   const prep = lock();
   const measure = (pr, head) => marked(state, async (started, budgetStart) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]), runStarted: started, budgetNow: C.steadyNow, budgetStart, prep }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0);
+  // (a replay's head: the controller with its pin, on a VM client that boots only the list's image, never posted)
+  const vmModule = await import(a.vm);
+  // (one pinned client for the whole list, so its worker cap and capacity reads are shared by every lane, as the live
+  //  pass's one client is (Codex on #9917))
+  const pinnedVms = new Map();
+  const pinnedVm = (image) => { if (!pinnedVms.has(image)) pinnedVms.set(image, C.makeVm(vmModule, { ...a, pinImage: image })); return pinnedVms.get(image); };
+  const replayOne = (p, { sha256, image }) => marked(state, async (started, budgetStart) => C.main({ ...a, post: false, prs: [p.pr], pinned: new Map([[p.pr, { head: p.head, base: p.base, tree: p.tree }]]), pinsSha256: sha256, runStarted: started, budgetNow: C.steadyNow, budgetStart, prep }, pinnedVm(image), console.log, Date.now, undefined, C.runPreflight, null));
   return {
-    list: () => listOpen(), get: (n) => getPull(n), measure,
+    list: () => listOpen(), get: (n) => getPull(n), measure, replayOne, newestImage: () => vm.newestImage(),
+    // (the workers' cap the pinned client enforces: a replay runs no more heads at once than it holds whole)
+    workers: a.workers ?? vmModule.DEFAULTS?.workers,
+    deployWaiting: () => deployWaiting(state), spentSince: (t) => vm.spentSince(t),
     // (the day's budget left, for a lane beyond the first)
     budget: async () => (await vm.capacity()).dayUsdLeft,
     trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
@@ -558,7 +714,19 @@ export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app
   if (d.reap) {
     try { await d.reap(log); } catch (e) { log(`reap: the look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
   }
+  // (any replay list in ci/pretest/replay/ not yet done, before the passes; a list that can't be read or run is logged,
+  //  never the end of the service)
+  if (d.replayOne) {
+    for (const f of replayLists()) {
+      try { await runReplay(a, d, f, { log }); } catch (e) { log(`replay ${f}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+    }
+  }
   await run(a, d, { sleep, log });
+}
+export const REPLAY_DIR = new URL("./replay/", import.meta.url);
+export function replayLists(dir = REPLAY_DIR) {
+  // (a list's exclusions file, <name>.jsonl.exclusions.jsonl, is its record, not a list)
+  try { return readdirSync(dir).filter((f) => /^[a-z0-9][a-z0-9._-]*\.jsonl$/.test(f) && !f.endsWith(".exclusions.jsonl")).sort().map((f) => join(dir instanceof URL ? fileURLToPath(dir) : dir, f)); } catch { return []; }
 }
 
 export function parseArgs(argv) {
