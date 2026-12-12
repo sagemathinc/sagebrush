@@ -2,7 +2,7 @@
 // ci: checks.6 order=37
 // Tests for ci/pretest/service.mjs: which PRs a pass measures (same-repo heads only, never a fork's), which heads are
 // done, the re-check at launch, and the arguments.  No network: the PR list, the re-read and the measuring are fakes.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -616,6 +616,9 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: () => {}, sleep: async (ms) => { waits6.push(ms); } });
   ok(waits6.length === S.REAP_CONFIRM_TRIES - 1, `a VM that stays listed is read ${S.REAP_CONFIRM_TRIES} times, then left (${waits6.length} waits)`);
   ok(n4.length === 0 && recs4.length === 0 && logs4.some((l) => /couldn't be read to confirm/.test(l)), "... nor one whose deletion the listing can't confirm");
+  // (clean: every earlier worker confirmed gone; a failed delete, one still listed, or one unconfirmed isn't (Codex on #12059))
+  ok(gone.clean === false && n2.clean === true && n3.clean === false && n4.clean === false && n5.clean === true, `a reap is clean only when every earlier worker is confirmed gone (${[gone.clean, n2.clean, n3.clean, n4.clean, n5.clean]})`);
+  ok((await S.reapOrphans({ live: async () => [], destroy: async () => {} }, { started: T0, log: () => {}, sleep: async () => {} })).clean === true, "... and a reap with nothing to delete is clean");
   let threw = false;
   try { await S.reapOrphans(vm, { log: () => {} }); } catch { threw = true; }
   ok(threw && deleted.length === 2, "the reap refuses to run without the process's start time");
@@ -662,6 +665,24 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(JSON.stringify(order) === JSON.stringify([["deps", false], ["reap"], ["run"]]), `the unit's start removes an earlier busy marker, then reaps, then runs its passes (${JSON.stringify(order)})`);
     ok(logs.some((l) => l === "reap: the look failed: list 503"), "... a reap that failed is logged and the passes still start");
     ok(startedSeen === 5678, "... and its dependencies get the time it started, for the reap");
+    // (the reap's clean reaches the replay: an unended head isn't started again after an unclean reap, and is, once,
+    //  after a clean one (review on #12059))
+    for (const clean of [false, true]) {
+      const stU = join(d7, `state-clean-${clean}`), dirU = join(d7, `replay-clean-${clean}`);
+      mkdirSync(stU, { recursive: true }); mkdirSync(dirU, { recursive: true });
+      const sha = (c) => c.repeat(40);
+      const hU = { kind: "pretest-replay", lanes: 1, max_runs: 2, usd_cap: 50, image: "pretest-img-20261210-cccccccc", ci_local: sha("c") };
+      const fU = join(dirU, "l.jsonl");
+      writeFileSync(fU, [JSON.stringify(hU), ...[61, 62].map((pr) => JSON.stringify({ pr, head: sha("1"), base: sha("2"), tree: sha("3") }))].join("\n") + "\n");
+      writeFileSync(join(stU, `replay-progress-${S.readReplay(fU).sha256}.json`), JSON.stringify({ since: Date.now() - 60_000, started: [61], finished: [] }) + "\n");
+      const startsU = [];
+      const makeDepsU = async () => ({
+        reap: async () => Object.assign([], { clean }), workers: 64, budget: async () => 1000, newestImage: async () => hU.image, spentSince: async () => 0,
+        deployWaiting: () => false, replayOne: async (p) => { startsU.push(p.pr); },
+      });
+      await S.unit({ state: stU, app: () => null, makeDeps: makeDepsU, run: async () => {}, log: () => {}, replayDir: dirU });
+      ok(startsU.join() === (clean ? "61,62" : "62"), `the unit passes the reap's clean to the replay: ${clean ? "clean: the unended head is started again, once" : "not clean: the unended head isn't started again"} (starts ${startsU})`);
+    }
   } finally {
     rmSync(d7, { recursive: true, force: true });
   }
@@ -1263,6 +1284,83 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       deploy = false;
       const r7b = await S.runReplay({ out }, dRs, fR, { log: () => {} });
       ok(starts.join() === "1,2" && /deploy/.test(r7a.stopped ?? "") && new Set(sinceSeen).size === 1, `a restart after a deploy resumes after the heads started, never one twice (starts ${starts}), on the spend since the first start`);
+      // (a process cut off mid-head (a kill, a crash, ctl-1 preempted): the head started but never ended is started again,
+      //  once; one lost a second time isn't; a progress file from before "finished" keeps the old rule (coordinator, Dec 11))
+      {
+        const fK = write({ ...head, usd_cap: 50, max_runs: 4, lanes: 1 }, [41, 42, 43, 44]);
+        const progK = join(dR, `replay-progress-${S.readReplay(fK).sha256}.json`);
+        const T = Date.now() - 60_000;
+        writeFileSync(progK, JSON.stringify({ since: T, started: [41, 42], finished: [41] }) + "\n");
+        const startsK = [], logsK = [];
+        const dK = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => 0, deployWaiting: () => false,
+          replayOne: async (p) => { startsK.push(p.pr); if (p.pr === 43) throw new Error("killed"); } };
+        // (43 "dies" as an error here, which is an end: finished, not lost)
+        const rK = await S.runReplay({ out }, dK, fK, { log: (l) => logsK.push(l), reapClean: true });
+        const pK = JSON.parse(readFileSync(progK, "utf8"));
+        ok(startsK.join() === "42,43,44" && rK.ran === 2 && rK.failed === 1 && pK.since === T && JSON.stringify(pK.requeued) === "[42]"
+          && [41, 42, 43, 44].every((pr) => pK.finished.includes(pr)) && logsK.some((l) => /1 started head\(s\) never ended \(a process cut off\): requeued once/.test(l)),
+          `a head cut off with its process is started again, once, after the heads that ended (starts ${startsK}); the window's start is kept`);
+        // (lost again after its requeue: not run a third time, counted as ended with no result)
+        const fK2 = write({ ...head, usd_cap: 50, max_runs: 3, lanes: 1 }, [45, 46, 47]);
+        const progK2 = join(dR, `replay-progress-${S.readReplay(fK2).sha256}.json`);
+        writeFileSync(progK2, JSON.stringify({ since: T, started: [45, 46], finished: [45], requeued: [46] }) + "\n");
+        const startsK2 = [];
+        const rK2 = await S.runReplay({ out }, { ...dK, replayOne: async (p) => { startsK2.push(p.pr); } }, fK2, { log: () => {}, reapClean: true });
+        ok(startsK2.join() === "47" && rK2.ran === 1 && JSON.parse(readFileSync(progK2, "utf8")).finished.includes(46), `a head lost twice isn't started a third time (starts ${startsK2})`);
+        // (an old progress file, no "finished": every started head counts as ended, as before)
+        const fK3 = write({ ...head, usd_cap: 50, max_runs: 3, lanes: 1 }, [48, 49, 50]);
+        writeFileSync(join(dR, `replay-progress-${S.readReplay(fK3).sha256}.json`), JSON.stringify({ since: T, started: [48, 49] }) + "\n");
+        const startsK3 = [];
+        await S.runReplay({ out }, { ...dK, replayOne: async (p) => { startsK3.push(p.pr); } }, fK3, { log: () => {}, reapClean: true });
+        ok(startsK3.join() === "50", `a progress file from before "finished": its started heads aren't run again (starts ${startsK3})`);
+        // (Codex on #12059: not after a reap that didn't confirm every earlier worker gone (the old attempt may still run),
+        //  and not a head whose result is already in runs.jsonl (killed after the result, before its end was saved))
+        const fK4 = write({ ...head, usd_cap: 50, max_runs: 2, lanes: 1 }, [51, 52]);
+        writeFileSync(join(dR, `replay-progress-${S.readReplay(fK4).sha256}.json`), JSON.stringify({ since: T, started: [51], finished: [] }) + "\n");
+        const startsK4 = [], logsK4 = [];
+        await S.runReplay({ out }, { ...dK, replayOne: async (p) => { startsK4.push(p.pr); } }, fK4, { log: (l) => logsK4.push(l) });
+        ok(startsK4.join() === "52" && logsK4.some((l) => /aren't confirmed gone: not started again/.test(l)), `a reap not confirmed clean: the cut-off head isn't started again (starts ${startsK4})`);
+        const outR = join(dR, "runs-recorded.jsonl");
+        const fK5 = write({ ...head, usd_cap: 50, max_runs: 2, lanes: 1 }, [53, 54]);
+        const sK5 = S.readReplay(fK5).sha256;
+        writeFileSync(join(dR, `replay-progress-${sK5}.json`), JSON.stringify({ since: T, started: [53, 54], finished: [] }) + "\n");
+        writeFileSync(outR, JSON.stringify({ v: 1, pr: 53, outcome: "green", replay: { pins_sha256: sK5 } }) + "\n" + JSON.stringify({ v: 1, pr: 54, outcome: "red", replay: { pins_sha256: "e".repeat(64) } }) + "\n");
+        const startsK5 = [];
+        await S.runReplay({ out: outR }, { ...dK, replayOne: async (p) => { startsK5.push(p.pr); } }, fK5, { log: () => {}, reapClean: true });
+        ok(startsK5.join() === "54", `a head whose result is already recorded for this list isn't run again; another list's line doesn't count (starts ${startsK5})`);
+        // (a runs file that can't be read, or a torn line naming this list: nothing is started again (Codex on #12059))
+        for (const [what, a1, prep] of [["unreadable", 63, (f) => { writeFileSync(f, ""); chmodSync(f, 0o200); }], ["torn", 65, (f, sh) => writeFileSync(f, `{"v":1,"pr":65,"outcome":"gr` + JSON.stringify({ v: 1, pr: 65, outcome: "green", replay: { pins_sha256: sh } }) + "\n")]]) {
+          const fT = write({ ...head, usd_cap: 50, max_runs: 2, lanes: 1 }, [a1, a1 + 1]);
+          const sT = S.readReplay(fT).sha256, outT = join(dR, `runs-${what}.jsonl`);
+          writeFileSync(join(dR, `replay-progress-${sT}.json`), JSON.stringify({ since: T, started: [a1], finished: [] }) + "\n");
+          prep(outT, sT);
+          const startsT = [], logsT = [];
+          try { await S.runReplay({ out: outT }, { ...dK, replayOne: async (p) => { startsT.push(p.pr); } }, fT, { log: (l) => logsT.push(l), reapClean: true }); } finally { chmodSync(outT, 0o644); }
+          ok(startsT.join() === String(a1 + 1) && logsT.some((l) => /runs\.jsonl couldn't be read whole: not started again/.test(l)), `a runs file ${what}: the cut-off head isn't started again (starts ${startsT})`);
+        }
+        // (a list's spend cap already reached: nothing starts, and the requeue log promises no start)
+        const fK6 = write({ ...head, usd_cap: 2, max_runs: 1, lanes: 1 }, [55]);
+        writeFileSync(join(dR, `replay-progress-${S.readReplay(fK6).sha256}.json`), JSON.stringify({ since: T, started: [55], finished: [] }) + "\n");
+        const startsK6 = [], logsK6 = [];
+        const rK6 = await S.runReplay({ out }, { ...dK, spentSince: async () => 5, replayOne: async (p) => { startsK6.push(p.pr); } }, fK6, { log: (l) => logsK6.push(l), reapClean: true });
+        ok(startsK6.length === 0 && /cap/.test(rK6.stopped ?? "") && !logsK6.some((l) => /started again, once/.test(l)), `requeued at a reached cap: nothing starts, and no log says it did (${rK6.stopped})`);
+        // (a head's end that can't be saved (a full disk) never strands the lane waiting on it: both heads run, list done)
+        const dF2 = mkdtempSync(join(tmpdir(), "pretest-replay-enospc-"));
+        try {
+          const outF = join(dF2, "runs.jsonl");
+          const fK7 = write({ ...head, usd_cap: 50, max_runs: 2, lanes: 2 }, [56, 57]);
+          const startsK7 = [], logsK7 = [];
+          // (the day's budget holds one head at a time, so the second lane waits for the first head's end)
+          const dK7 = { ...dK, budget: async () => S.RUN_RESERVE_USD * 1.5,
+            replayOne: async (p) => { startsK7.push(p.pr); if (p.pr === 56) chmodSync(dF2, 0o555); } };
+          const rK7 = await Promise.race([
+            S.runReplay({ out: outF }, dK7, fK7, { log: (l) => { logsK7.push(l); if (/its end couldn't be saved/.test(l)) chmodSync(dF2, 0o755); } }),
+            new Promise((r) => setTimeout(() => r({ hung: true }), 5000)),
+          ]);
+          ok(!rK7.hung && startsK7.join() === "56,57" && rK7.ran === 2 && logsK7.some((l) => /PR 56: its end couldn't be saved/.test(l)) && existsSync(join(dF2, S.REPLAY_DONE(S.readReplay(fK7).sha256))),
+            `an end that can't be saved: logged, the waiting lane still wakes, both heads run, the list is done (starts ${startsK7}, ${JSON.stringify(rK7)})`);
+        } finally { chmodSync(dF2, 0o755); rmSync(dF2, { recursive: true, force: true }); }
+      }
       const fC = write({ ...head, usd_cap: 10, max_runs: 2, lanes: 1 }, [3, 4]);
       let spentC = 0, deployC = false;
       const startsC = [];
