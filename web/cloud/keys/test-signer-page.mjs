@@ -388,6 +388,32 @@ try {
       S.code = "abcd2345";
       ok(/No machine is waiting/.test(after), "P-35/Codex #2: a pairing approved (200) after an unconfirmed attempt under another code: that code's lookup is just not waiting", after);
     }
+    // (TESTS review: another tab approves code E and its answer is lost; this tab, holding an unrelated unconfirmed code,
+    //  looks E up: "No machine is waiting" here, and the list is read again, so E's machine is offered "Turn on")
+    {
+      const E = "efgh3456";
+      S.host = await fakeHost(); S.code = E;
+      const Q = await page();
+      await Q.go(`${site}/fleet/`);
+      await Q.until(`[...document.querySelectorAll("#app h2")].some((h) => h.textContent === "Pair a machine")`, 15000);
+      await Q.ev(`(() => { const i = document.querySelector("#app input"); i.value = ${JSON.stringify(E)}; return true; })()`);
+      await Q.click("Find the machine");
+      await Q.until(`!!document.querySelector(".fingerprint")`, 15000);
+      S.approveLost = true;
+      await Q.click("Approve this machine");
+      await Q.until(`/^Not confirmed/.test(document.getElementById("status").textContent)`, 15000);
+      S.approveLost = false;
+      const turnOns = () => P.ev(`[...document.querySelectorAll("button")].filter((b) => b.textContent === "Turn on notebooks and terminals").length`);
+      const before = await turnOns();
+      await P.ev(`(document.getElementById("status").textContent = "", true)`);
+      await type(E); await P.click("Find the machine");
+      await P.until(`document.getElementById("status").textContent !== ""`, 15000);
+      const said = await P.status();
+      await P.until(`[...document.querySelectorAll("button")].filter((b) => b.textContent === "Turn on notebooks and terminals").length > ${before}`, 15000).catch(() => {});
+      const after = await turnOns();
+      S.code = "abcd2345";
+      ok(/No machine is waiting/.test(said) && after === before + 1, "P-36: another tab's lost approval of code E: here, E's lookup says no machine is waiting AND the list is read again, offering E's machine 'Turn on notebooks and terminals'", { said, before, after });
+    }
   }
   // ---- Codex #7863 round 1, #3: the browser's clock 120 s ahead of the service: Approve still gives the machine its
   // grant (signed on the service's clock, the session's now_ms), never one dated in the service's future
@@ -396,7 +422,8 @@ try {
     await P.ev(`(() => { if (!window.__realNow) window.__realNow = Date.now; Date.now = () => window.__realNow() + 120_000; return true; })()`);
     const g0 = S.grants.length;
     await P.click("Approve this machine");
-    await P.until(`/^Approved/.test(document.getElementById("status").textContent)`, 15000);
+    // (the final status, after the grant, as P-7: the first "Approved: … Turning on…" isn't it)
+    await P.until(`/^Not approved|notebooks and terminals on|not turned on/.test(document.getElementById("status").textContent)`, 15000);
     const st = await P.status();
     await P.ev(`(Date.now = window.__realNow, true)`);
     ok(/with notebooks and terminals on/.test(st) && S.grants.length === g0 + 1 && S.grants.at(-1).at_ms <= Date.now(), "P-30 (Codex #3): a browser clock 120 s ahead: the machine is approved AND gets its grant (dated on the service's clock)", { st, at: S.grants.at(-1)?.at_ms });

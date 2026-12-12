@@ -398,8 +398,9 @@ function approveScreen(s: Session, f: Fleet) {
         // ("most likely went through" only for a code whose approval's answer was lost, #6851)
         const likely = isUnconfirmedCode(code);
         say(likely ? PROBABLY_DONE : "No machine is waiting for that code. Check it, or start the pairing again on the machine.");
-        // (most likely approved already: its "Turn on notebooks and terminals" is in the list, read again)
-        if (likely) refreshMachines(s, f, machines);
+        // (the list read again on every "not found": a machine approved elsewhere, another tab's lost answer included,
+        //  gets its "Turn on notebooks and terminals" row even when this page never saw that code (TESTS review))
+        refreshMachines(s, f, machines);
         return;
       }
       if (!r.ok) { say(`The lookup failed (${r.status}).`); return; }
