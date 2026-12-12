@@ -8,7 +8,7 @@ import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isType, raise, pyfn, builtin, sig, tuple,
   isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
-  bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
+  bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
@@ -391,6 +391,8 @@ method(mappingproxy, "__ror__", (p: MappingProxy, o: any) => O.or(unproxy(o), p.
 method(mappingproxy, "__ior__", (p: MappingProxy, o: any) => raise(T.TypeError, "'|=' is not supported by mappingproxy; use '|' instead"));
 method(mappingproxy, "__hash__", (p: MappingProxy) => O.hashExact(p.m)); // (as CPython's: the mapping's hash)
 
+// (a class's own __dict__ descriptor's get, set and delete: object's __dict__ getset's, below, but for a cleared class's)
+let classDict: { get: (o: any) => any; set: (o: any, v: any) => void; del: (o: any) => void };
 getset(type, "__dict__", (c) => {
   const d = new PyDict();
   // (a builtin method leaves the type's dict as its receiver-checking form, so
@@ -401,8 +403,7 @@ getset(type, "__dict__", (c) => {
   // (inspect.getattr_static reads its owner: object's in its place hid every instance's values)
   // (not once sys._clear_type_descriptors took it out, as CPython's)
   if (c.$ctor !== null && c !== object && !(c as any).$dictDescrCleared && !c.$dict.has("__slots__") && !c.$dict.has("__dict__") && c.$bases.every((b: any) => b.$ctor === null || b === object || b.$jsBase !== null)) {
-    const od = object.$dict.get("__dict__") as GetSet;
-    dictSet(d, "__dict__", ((c as any).$dictDescr ??= new GetSet(c, "__dict__", od.get, od.set, od.del)));
+    dictSet(d, "__dict__", ((c as any).$dictDescr ??= new GetSet(c, "__dict__", classDict.get, classDict.set, classDict.del)));
   }
   // (read-only, as CPython's: a class's attributes are set with setattr)
   return new MappingProxy(d);
@@ -4649,11 +4650,15 @@ const dictCleared = (o: any): boolean => {
   const mro = typeOf(o).$mro;
   return mro.some((c: any) => c.$dictDescrCleared === true) && !mro.some((c: any) => ownsDict(c) && c.$dictDescrCleared !== true);
 };
-getset(object, "__dict__", (o) => {
-  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
-  return instanceDict(o);
-}, (o, v) => {
-  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+// (an instance whose classes' descriptor is cleared still has its attributes, and "__dict__" is then one of them as
+// any other name, as CPython's generic getattr finds no descriptor: object.ts's genericGetattr, genericSetattr and
+// genericDelattr pass it by, so x.__dict__ = d stores d and vars(x) reads it back; reached anyway, by super(), object's
+// raises, and a class's own, saved from vars(C) before it was cleared, still reads and sets the instance's attributes)
+setDictClearedOf(dictCleared);
+const noDict = (o: any): never => raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+const dictOf = (o: any): any => (hasInstanceDict(o) ? instanceDict(o) : noDict(o));
+const setDictOf = (o: any, v: any): void => {
+  if (!hasInstanceDict(o)) noDict(o);
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
   const items = [...v.$m].map(([k, x]) => [dictKeyOf(v, k), x]);
   // (the dict it had keeps what it had, as CPython's: whoever holds it, and
@@ -4661,11 +4666,14 @@ getset(object, "__dict__", (o) => {
   detachInstanceDict(o);
   instanceDict(o).$m.clear();
   for (const [k, x] of items) instanceDict(o).$m.set(k, x);
-}, (o) => {
-  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+};
+const delDictOf = (o: any): void => {
+  if (!hasInstanceDict(o)) noDict(o);
   if (!typeOf(o).$mro.includes(T.BaseException)) raise(T.TypeError, "cannot delete __dict__");
   raise(T.AttributeError, "attribute '__dict__' of 'object' objects is not writable");
-});
+};
+getset(object, "__dict__", (o) => (dictCleared(o) ? noDict(o) : dictOf(o)), (o, v) => (dictCleared(o) ? noDict(o) : setDictOf(o, v)), (o) => (dictCleared(o) ? noDict(o) : delDictOf(o)));
+classDict = { get: dictOf, set: setDictOf, del: delDictOf };
 
 // bytes/bytearray methods that mirror str methods run the str version on a
 // latin-1 view and convert results back to the receiver's type.

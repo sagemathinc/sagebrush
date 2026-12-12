@@ -91,6 +91,33 @@ print(pickle.loads(pickle.dumps(NameError("m", name="n"))).args, copy.copy(Attri
 Ex = type("Ex", (), {"__dict__": property(lambda self: {"own": 1}), "v": 2})
 sys._clear_type_descriptors(Ex)
 print("__dict__" in vars(Ex), Ex.v)
+# (an instance of a cleared class: "__dict__" is then an ordinary attribute name, stored, read and deleted as any
+# other, with no check that it is a dict)
+class Cd:
+    __slots__ = ("s", "__dict__", "__weakref__")
+sys._clear_type_descriptors(Cd)
+cd = Cd(); cd.own = 1
+cd.__dict__ = {"q": 1}; print(vars(cd), hasattr(cd, "q"), cd.own)
+cd.__dict__ = 5; print(cd.__dict__)
+del cd.__dict__; print(hasattr(cd, "__dict__"), cd.own)
+try:
+    del cd.__dict__
+except AttributeError:
+    print("AttributeError")
+# (still not an attribute through super(), which reaches no descriptor of its own; and a class's descriptor saved
+# before its class was cleared reads and replaces the instance's attributes, "__dict__" among them)
+class Sd:
+    pass
+sd = Sd(); sd.tag = 7
+saved_sd = vars(Sd)["__dict__"]
+vars(sd)["__dict__"] = 42
+sys._clear_type_descriptors(Sd)
+try:
+    super(Sd, sd).__dict__
+except AttributeError:
+    print("AttributeError")
+print(sd.__dict__, saved_sd.__get__(sd, Sd))
+print(saved_sd.__set__(sd, {"new": 3}), hasattr(sd, "tag"), getattr(sd, "new", None), hasattr(sd, "__dict__"))
 
 # ---- a __bases__ assignment whose new MRO is valid for the class but not for a class below it: refused, everything
 # as it was
