@@ -397,6 +397,13 @@ ok(r.status === 400 && !seen.some(([u]) => u.includes("elsewhere")), "a discover
     same.push(`${r.status} ${(await j(r)).error}`);
   }
   ok(same.every((x) => x === "409 client_id_taken"), `F1: another spelling of a held origin is that origin (${same.join(", ")})`);
+  // the audience index on its own: another token endpoint origin, its audience naming client-1's held audience origin
+  const audOnly = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "client-1", deployments: ["m-dep"], policy: { ...Z5.policy, issuer: `https://iss${++isn}.vmtest`, token_endpoint: "https://aud-only.vmtest/token", token_aud: `${LMS}/` } });
+  ok(audOnly.status === 409 && (await j(audOnly)).error === "client_id_taken", `F1: a new token endpoint origin whose audience is a held audience origin of its client_id: 409 (the audience index alone) (${audOnly.status})`);
+  // an origin over 300 bytes (the origin columns' bound) is a clean refusal, not the column's CHECK
+  const bigHost = Array.from({ length: 5 }, (_, i) => String.fromCharCode(97 + i).repeat(60)).join(".") + ".vmtest";
+  const big = await man("big-1", `https://${bigHost}/token`);
+  ok(Buffer.byteLength(`https://${bigHost}`) > 300 && big.status === 400 && (await live("big-1")) === 0, `F1: a token endpoint whose origin is over 300 bytes: 400, nothing stored (${big.status})`);
   // the spellings another parser may read as another host are refused, as a token endpoint and as an audience
   const odd = ["https:\\\\lms.vmtest\\t", "https:lms.vmtest/t", "https:///lms.vmtest/t", "https://own.vmtest\\@lms.vmtest/t", "https://lms.vmtest/t\n", "https://lms.vm\ttest/t", " https://lms.vmtest/t", "https://lms.vmtest/t "];
   const oddR = [];
