@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // A module whose import raised leaves sys.modules, as CPython's _load_unlocked
 // deletes the entry (`except: del sys.modules[spec.name]`, whatever the entry
@@ -85,4 +88,24 @@ test("import failed: from pkg import sub reports what sub itself failed on, as C
     "p_halted left in sys.modules: False True",
     "",
   ].join("\n"));
+});
+
+// (the import cleanup above must not take the program's own module away: after `-i` on a program that doesn't
+// compile, or that raises, the prompt's __main__ is still sys.modules['__main__'], as CPython 3.14.10's, so
+// `import __main__` and pickling a class defined at the prompt work)
+test("import failed: after -i on a program that doesn't compile or raises, the prompt's __main__ is in sys.modules", () => {
+  const dir = mkdtempSync(join(tmpdir(), "import-failed-main-"));
+  try {
+    for (const [label, src] of [["SyntaxError", "x = (\n"], ["ValueError", "raise ValueError('oops')\n"]]) {
+      const file = join(dir, "bad.py");
+      writeFileSync(file, src);
+      const input = "v = 42\nprint(__import__('__main__').v)\nimport pickle\nclass A: pass\nprint(type(pickle.loads(pickle.dumps(A()))).__name__)\n";
+      const r = spawnSync(process.execPath, [CLI, "-q", "-i", file], { input, encoding: "utf8" });
+      assert.match(r.stderr, new RegExp(label), label);
+      assert.doesNotMatch(r.stderr, /ModuleNotFoundError|PicklingError/, label);
+      assert.match(r.stdout, /42\n[^]*A\n/, label);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
