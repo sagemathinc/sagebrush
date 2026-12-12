@@ -96,7 +96,8 @@ class Tree:
                 self._sk_arrays["value"] = a
             else:
                 return a
-        return a.view()
+        # (a view of the kept array in the tree's own shape: see _sk_array)
+        return a.reshape(self.node_count, self.n_outputs, self.max_n_classes).view()
 
     def _sk_array(self, name, dtype):
         """the node array: once the tree is built, a view of the one array kept, so that writes to it change the
@@ -108,9 +109,10 @@ class Tree:
                 self._sk_arrays[name] = a
             else:
                 return a
-        # (a new view of the kept array each time, as scikit-learn's properties: its data is the model's, its shape
-        # and strides the caller's)
-        return a.view()
+        # (a new view of the kept array each time, in the node arrays' shape, as scikit-learn's properties: its data
+        # is the model's, its shape the caller's; and the kept array's own shape (a view's base here, where
+        # scikit-learn's base is a wrapper made per read) never reaches the model or a later read)
+        return a.reshape(a.size).view()
 
     def _sk_freeze(self):
         """the tree is built: its arrays from now on the ones read and written"""

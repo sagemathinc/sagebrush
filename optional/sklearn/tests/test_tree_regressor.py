@@ -469,3 +469,32 @@ def _reshape_children():
 
 
 case("storage.view-shape.n_leaves", fit_result(_reshape_children))
+
+
+# (reshaping the array behind a returned view leaves the model's arrays and their shapes as they were)
+def _reshape_base(attr, shape, **kw):
+    def run():
+        m = DecisionTreeRegressor(random_state=0, **kw).fit([[0.], [1.]], [1., 3.])
+        a = getattr(m.tree_, attr)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            a.base.shape = shape
+        return (getattr(m.tree_, attr).shape, m.get_n_leaves(), m.get_depth(), m.predict([[0.], [1.]]).tolist(),
+                m.apply([[0.], [1.]]).tolist())
+    return run
+
+
+case("storage.base-shape.children_left", fit_result(_reshape_base("children_left", (3, 1))))
+case("storage.base-shape.children_left.best-first", fit_result(_reshape_base("children_left", (3, 1), max_leaf_nodes=2)))
+case("storage.base-shape.threshold", fit_result(_reshape_base("threshold", (1, 3))))
+case("storage.base-shape.feature", fit_result(_reshape_base("feature", (3, 1))))
+case("checks.cast-overflow-object-array", fit_result(lambda: DecisionTreeRegressor(random_state=0).fit(
+    np.array([[0.], [1e40]], dtype=object), [1., 3.])))
+
+
+def _object_raise():
+    with np.errstate(over="raise"):
+        return DecisionTreeRegressor(random_state=0).fit(np.array([[0.], [1e40]], dtype=object), [1., 3.])
+
+
+case("checks.cast-overflow-object-array-raise", fit_result(_object_raise))

@@ -1510,3 +1510,15 @@ Reshape your data either using array.reshape(-1, 1) if your data has a single fe
 ([1.5, 3.0], [])
 == storage.view-shape.n_leaves
 (((3,), np.int64(2), 1), [])
+== storage.base-shape.children_left
+(((3,), np.int64(2), 1, [1.0, 3.0], [1, 2]), [])
+== storage.base-shape.children_left.best-first
+(((3,), np.int64(2), 1, [1.0, 3.0], [1, 2]), [])
+== storage.base-shape.threshold
+(((3,), np.int64(2), 1, [1.0, 3.0], [1, 2]), [])
+== storage.base-shape.feature
+(((3,), np.int64(2), 1, [1.0, 3.0], [1, 2]), [])
+== checks.cast-overflow-object-array
+("!! ValueError: Input X contains infinity or a value too large for dtype('float32').", [('RuntimeWarning', 'overflow encountered in cast')])
+== checks.cast-overflow-object-array-raise
+('!! FloatingPointError: overflow encountered in cast', [])

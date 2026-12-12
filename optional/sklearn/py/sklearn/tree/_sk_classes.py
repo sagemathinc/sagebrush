@@ -36,7 +36,8 @@ def _sk_plain(X, depth=0):
     """converting X is unobservable: an ndarray, a pandas object, or exact lists and tuples of plain numbers (no
     __array__ or __float__ of the caller's to call)"""
     if depth == 0 and isinstance(X, np.ndarray):
-        return X.dtype != object
+        # (an object array only of plain numbers: no __float__ of the caller's to call)
+        return X.dtype != object or _sk_plain(X.ravel().tolist(), 1)
     if depth == 0 and type(X).__module__.startswith("pandas"):
         return True
     t = type(X)
