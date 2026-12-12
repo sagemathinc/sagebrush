@@ -87,3 +87,13 @@ def index_once():
     except struct.error: pass
     return (CountIndex.calls, b.hex())
 show("9 offset __index__ called once", index_once)
+# (Codex round 2 #2: an arithmetic NaN's sign kept by every 'e' pack, after the packing code is optimized too: the
+# sign was read through an array literal, whose double elements V8 stores as the canonical NaN once optimized)
+def nan_sign_repeated():
+    inf = float('inf')
+    bad = 0
+    for i in range(3000):
+        x = inf - inf
+        if struct.pack('>e', x) != b'\xfe\x00' or struct.pack('<e', -x) != b'\x00\x7e': bad += 1
+    return bad
+show("7 arithmetic NaN sign over repeated packs", nan_sign_repeated)

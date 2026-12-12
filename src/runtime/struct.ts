@@ -218,15 +218,19 @@ function unpackFrom(L: Layout, a: Uint8Array, base: number): any[] {
 // after the rounding an OverflowError; a NaN without its own bits (a FloatBox's, packed above) the quiet one)
 function toHalf(x: number): number {
   // (the sign bit read from the double itself: a NaN's too, an arithmetic one such as inf - inf negative here, as
-  // PyFloat_Pack2 copies it)
-  const signBit = new DataView(new Float64Array([x]).buffer).getUint32(4, true) >>> 31;
+  // PyFloat_Pack2 copies it; written with setFloat64, never through an array literal, whose double elements V8 may
+  // store as the canonical NaN once the code is optimized)
+  const dv = new DataView(new ArrayBuffer(8));
+  dv.setFloat64(0, x, true);
+  const signBit = dv.getUint32(4, true) >>> 31;
   const sign = signBit ? 0x8000 : 0;
   if (Number.isNaN(x)) return 0x7e00 | sign;
   const ax = Math.abs(x);
   if (ax === Infinity) return sign | 0x7c00;
   if (ax === 0) return sign;
   // (x = f * 2**e, 1 <= f < 2; a double below 2**-1022 is far below binary16's half-ulp, zero)
-  const hi = new DataView(new Float64Array([ax]).buffer).getUint32(4, true);
+  dv.setFloat64(0, ax, true);
+  const hi = dv.getUint32(4, true);
   let e = ((hi >>> 20) & 0x7ff) - 1023;
   if (e < -1022) return sign;
   let f = ax / 2 ** e;
