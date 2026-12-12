@@ -1917,6 +1917,18 @@ test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive 
   }
 });
 
+test("ConjugacyClasses in a 96 MiB heap: small lists after two large ones are admitted by the collection allowance alone, with no forced collection near the heap's limit", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"], {
+    input: 'G := CyclicGroup(900); C := ConjugacyClasses(G); #C; D := ConjugacyClasses(G); #D; for n in [3, 4, 5, 6] do print #ConjugacyClasses(CyclicGroup(n)); end for; print "done";\n',
+    encoding: "utf8", timeout: WALL(300000) });
+  assert.equal(r.signal, null, r.stderr);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /\n3\n4\n5\n6\ndone\n$/, r.stdout + r.stderr);
+});
+
 test("a permutation group's own lists and its engine work are admitted by the memory guards, at their boundary (LIMIT-GRP-1)", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");

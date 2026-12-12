@@ -132,6 +132,7 @@ _CLASS_BYTES = 2048
 
 _CYCLIC_CLASS_BYTES = 2 * _CLASS_BYTES
 _CYCLIC_POINT_BYTES = 24
+_HEAP_CHECK_BYTES = 1 << 20
 
 
 def _heap_admit(need, what):
@@ -329,7 +330,11 @@ def conjugacy_classes(G):
             allow = _m._COLLECT_MAX * _m._COLLECT_COST
             if m * each > allow:
                 raise _classes_refusal(n, m, allow, "a cyclic group of order %d" % m, each)
-            _heap_admit(m * each, "A list of %d conjugacy classes of a cyclic group of order %d" % (m, m))
+            # (the heap free now is read, after a full collection, only for a list of at least _HEAP_CHECK_BYTES:
+            # a smaller one is admitted by the collection allowance alone, as a forced collection in a heap near its
+            # limit can abort it)
+            if m * each >= _HEAP_CHECK_BYTES:
+                _heap_admit(m * each, "A list of %d conjugacy classes of a cyclic group of order %d" % (m, m))
             powers, p = [], tuple(range(1, n + 1))
             for k in range(m):
                 powers.append(p)
