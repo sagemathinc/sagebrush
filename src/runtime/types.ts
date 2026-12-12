@@ -3833,6 +3833,11 @@ method(sliceType, "indices", (s: O.PySlice, n: any) => {
   return tuple(O.sliceLongIndices(s, len).map(O.normBig));
 });
 method(sliceType, "__repr__", (s: O.PySlice) => `slice(${repr(s.start)}, ${repr(s.stop)}, ${repr(s.step)})`);
+// (hashable and ordered as CPython 3.12+'s: by (start, stop, step), compared as tuples; the hash is slice_hash's)
+method(sliceType, "__hash__", (s: O.PySlice) => O.hashSliceOf([s.start, s.stop, s.step]));
+for (const [name, cmp] of [["__eq__", O.eq], ["__ne__", O.ne], ["__lt__", O.lt], ["__le__", O.le], ["__gt__", O.gt], ["__ge__", O.ge]] as const) {
+  method(sliceType, name, (s: O.PySlice, o: any) => (o instanceof O.PySlice ? cmp(tuple([s.start, s.stop, s.step]), tuple([o.start, o.stop, o.step])) : NotImplemented));
+}
 
 // ------------------------------------------------------------------ bytes, bytearray
 
