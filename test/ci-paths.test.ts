@@ -274,6 +274,55 @@ test("a dispatch and a schedule always select the growth gate's inputs (size_inp
   assert.equal(classify(["README.md"]).size_inputs, "false");
 });
 
+// (the repositories the tests below build are git's defaults whatever the user's own ~/.gitconfig or /etc/gitconfig
+// says: core.quotePath=false changed diff's line output, and commit.gpgsign=true or a global hooks path can fail a
+// commit, #5945.  Every inherited GIT_* variable goes too: the command-scoped settings of a `git -c ...` alias or of
+// GIT_CONFIG_COUNT/KEY_n/VALUE_n, a hook's GIT_DIR or GIT_INDEX_FILE, a template directory.  Only the setup's git runs
+// without them; the script under test keeps the caller's configuration, below)
+const fixtureGitEnv = (base: NodeJS.ProcessEnv) => ({
+  ...Object.fromEntries(Object.entries(base).filter(([k]) => !k.startsWith("GIT_"))),
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+});
+const gitEnv = fixtureGitEnv(process.env);
+// (the script under test, run in a fixture repository, keeps the caller's configuration but not the variables that
+// name another repository: a shell alias or hook run in a worktree exports GIT_DIR, and the script then read that one)
+const repoLocal = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_GRAFT_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE"]);
+const scriptEnvOf = (base: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(base).filter(([k]) => !repoLocal.has(k)));
+const scriptEnv = scriptEnvOf(process.env);
+
+test("the fixtures' git ignores the caller's git configuration: file, command-scoped (-c) and GIT_CONFIG_COUNT", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ci-paths-gitenv-"));
+  const global = join(dir, "global.gitconfig");
+  writeFileSync(global, "[core]\n\tquotePath = false\n[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = /nonexistent-gpg\n");
+  const repo = join(dir, "repo");
+  mkdirSync(repo);
+  const hostile = {
+    ...process.env, GIT_CONFIG_GLOBAL: global,
+    GIT_CONFIG_PARAMETERS: "'commit.gpgsign'='true' 'gpg.program'='/nonexistent-gpg'",
+    GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "core.quotePath", GIT_CONFIG_VALUE_0: "false",
+    GIT_CONFIG_KEY_1: "commit.gpgsign", GIT_CONFIG_VALUE_1: "true",
+  };
+  const g = (env: NodeJS.ProcessEnv, ...args: string[]) =>
+    spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8", env });
+  assert.equal(g(fixtureGitEnv(hostile), "init", "-q").status, 0);
+  writeFileSync(join(repo, "caf\u00e9.txt"), "a\n");
+  assert.equal(g(fixtureGitEnv(hostile), "add", "-A").status, 0);
+  // (the hostile environment itself can't commit: the check below is not vacuous.  The probe runs no hooks, from an
+  // empty hooks directory: a caller's pre-commit hook could stage a file of its own before the signer fails)
+  const noHooks = join(dir, "no-hooks");
+  mkdirSync(noHooks);
+  assert.notEqual(g(hostile, "-c", `core.hooksPath=${noHooks}`, "commit", "-q", "-m", "one").status, 0);
+  const r = g(fixtureGitEnv(hostile), "commit", "-q", "-m", "one");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(g(fixtureGitEnv(hostile), "ls-files").stdout.trim(), '"caf\\303\\251.txt"');
+  // (the script's own runs keep that configuration, but not a GIT_DIR or index naming another repository)
+  const kept = scriptEnvOf({ ...hostile, GIT_DIR: join(dir, "elsewhere"), GIT_INDEX_FILE: join(dir, "index"), GIT_PREFIX: "" });
+  assert.deepEqual(["GIT_DIR", "GIT_INDEX_FILE", "GIT_PREFIX"].filter((k) => k in kept), []);
+  assert.deepEqual([kept.GIT_CONFIG_GLOBAL, kept.GIT_CONFIG_PARAMETERS, kept.GIT_CONFIG_KEY_1], [global, hostile.GIT_CONFIG_PARAMETERS, "commit.gpgsign"]);
+});
+
 // CORR-PR133-2 (astra2): with git's rename detection, diff --name-only names
 // only a rename's destination, so a file moved out of a selecting path
 // selected nothing.  A real repository: engine/py/needed.py moved to
@@ -281,7 +330,7 @@ test("a dispatch and a schedule always select the growth gate's inputs (size_inp
 test("a rename is classified by both of its names, from a real git history", () => {
   const repo = mkdtempSync(join(tmpdir(), "ci-paths-git-"));
   const git = (...a: string[]) => {
-    const r = spawnSync("git", a, { cwd: repo, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+    const r = spawnSync("git", a, { cwd: repo, encoding: "utf8", env: { ...gitEnv, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
@@ -294,7 +343,7 @@ test("a rename is classified by both of its names, from a real git history", () 
   git("commit", "-q", "-m", "one");
   const before = git("rev-parse", "HEAD");
   const classifyGit = () => {
-    const r = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: "", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_SHA: git("rev-parse", "HEAD"), GITHUB_EVENT_BEFORE: before } });
+    const r = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8", env: { ...scriptEnv, CI_PATHS_FILES: "", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_SHA: git("rev-parse", "HEAD"), GITHUB_EVENT_BEFORE: before } });
     assert.equal(r.status, 0, r.stderr);
     return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
   };
@@ -1037,7 +1086,7 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
 test("a changed path with a UTF-8 name is classified by its own name, from a real git history", () => {
   const repo = mkdtempSync(join(tmpdir(), "ci-paths-utf8-"));
   const g = (...args: string[]) => {
-    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.quotePath=true", ...args], { encoding: "utf8" });
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.quotePath=true", ...args], { encoding: "utf8", env: gitEnv });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
@@ -1051,10 +1100,10 @@ test("a changed path with a UTF-8 name is classified by its own name, from a rea
   g("add", "-A"); g("commit", "-q", "-m", "two");
   const sha = g("rev-parse", "HEAD");
   // (git's own line output quotes it: the form the rules never matched)
-  assert.match(g("diff", "--name-only", before, sha), /^"web\/cocalc\/fixtures\/caf\\303\\251\.ipynb"$/);
+  assert.match(g("-c", "core.quotePath=true", "diff", "--name-only", before, sha), /^"web\/cocalc\/fixtures\/caf\\303\\251\.ipynb"$/);
   const run = (env: Record<string, string>) => {
     const r = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8",
-      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", CI_PR_LABELS: "", CI_PATHS_PINS: "current", GITHUB_SHA: sha, ...env } });
+      env: { ...scriptEnv, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", CI_PR_LABELS: "", CI_PATHS_PINS: "current", GITHUB_SHA: sha, ...env } });
     assert.equal(r.status, 0, r.stderr);
     return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
   };
@@ -1074,7 +1123,7 @@ test("a changed path with a UTF-8 name is classified by its own name, from a rea
 test("a push with an unreachable before classifies the whole branch since master's merge-base, not just its last commit", () => {
   const repo = mkdtempSync(join(tmpdir(), "ci-paths-unreachable-"));
   const g = (...args: string[]) => {
-    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.quotePath=true", ...args], { encoding: "utf8" });
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.quotePath=true", ...args], { encoding: "utf8", env: gitEnv });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
@@ -1092,7 +1141,7 @@ test("a push with an unreachable before classifies the whole branch since master
   const sha = g("rev-parse", "HEAD");
   const run = (before: string) => {
     const r = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8",
-      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", CI_PR_LABELS: "", CI_PATHS_PINS: "current", GITHUB_SHA: sha,
+      env: { ...scriptEnv, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", CI_PR_LABELS: "", CI_PATHS_PINS: "current", GITHUB_SHA: sha,
         GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/x", GITHUB_EVENT_BEFORE: before } });
     assert.equal(r.status, 0, r.stderr);
     return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
@@ -1108,7 +1157,7 @@ test("a push with an unreachable before classifies the whole branch since master
 test("the pin group in a real repository: its diff from master's merge-base decides, not its diff from base_sha", () => {
   const repo = mkdtempSync(join(tmpdir(), "ci-paths-repo-"));
   const g = (...args: string[]) => {
-    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8", env: gitEnv });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
@@ -1132,7 +1181,7 @@ test("the pin group in a real repository: its diff from master's merge-base deci
     writeFileSync(event, JSON.stringify({ merge_group: group }));
     const r = spawnSync(process.execPath, [script], {
       cwd: repo, encoding: "utf8",
-      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+      env: { ...scriptEnv, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
         GITHUB_SHA: pins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-2-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
     });
     assert.equal(r.status, 0, r.stderr);
@@ -1159,7 +1208,7 @@ test("the pin group in a real repository: its diff from master's merge-base deci
     g("checkout", "-q", spaced.spacePins);
     const r = spawnSync(process.execPath, [script], {
       cwd: repo, encoding: "utf8",
-      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+      env: { ...scriptEnv, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
         GITHUB_SHA: spaced.spacePins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-3-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
     });
     g("checkout", "-q", pins);
@@ -1181,7 +1230,7 @@ test("the pin group in a real repository: its diff from master's merge-base deci
     writeFileSync(event, JSON.stringify({ merge_group: { base_sha: below, head_sha: pins, base_ref: "refs/heads/master" } }));
     const r = spawnSync(process.execPath, [script], {
       cwd: repo, encoding: "utf8",
-      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+      env: { ...scriptEnv, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
         GITHUB_SHA: pins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-4-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
     });
     assert.equal(r.status, 0, r.stderr);
