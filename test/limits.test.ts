@@ -169,6 +169,34 @@ test("the limit-sites registry's owners name a lane, never an agent's handle; --
   }
 });
 
+// (and the census itself: an entry already in a shard whose owner is a handle, hand-edited, is "invalid"; the
+// registry and the tree's sites are the real ones, with one entry's owner replaced, and a lane owner is the control)
+test("the limit-sites census counts an entry whose owner is an agent's handle invalid (test/limit_sites.py check)", () => {
+  const handle = ["sagebrush", "python"].join("-");
+  const owners = ["python", `python (@${handle})`, handle];
+  const py = [
+    "import json, sys",
+    "sys.path.insert(0, sys.argv[1])",
+    "import limit_sites",
+    "reg0, found = limit_sites.load(), limit_sites.sites()",
+    "limit_sites.sites = lambda rev=None: found",
+    "key = sorted(reg0)[0]",
+    "out = {}",
+    "for owner in sys.argv[2:]:",
+    "    reg = dict(reg0)",
+    "    reg[key] = dict(reg0[key], owner=owner)",
+    "    limit_sites.load = lambda rev=None, reg=reg: reg",
+    "    p = limit_sites.check()['problems']",
+    "    out[owner] = {'invalid': key in p['invalid'], 'others': sorted(n for n, v in p.items() if v and n != 'invalid')}",
+    "print(json.dumps(out))",
+  ].join("\n");
+  const r = spawnSync("python3", ["-c", py, TEST, ...owners], { encoding: "utf8", maxBuffer: 64 << 20 });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(out[owners[0]], { invalid: false, others: [] });
+  for (const owner of owners.slice(1)) assert.deepEqual(out[owner], { invalid: true, others: [] }, owner);
+});
+
 // The baseline sweep (plan-limit-sites-sweep-r3): its manifest is the one
 // rebuilt from the commit it names (that commit's files, registry and
 // baseline, whatever the working tree holds), and its tooling's fixture

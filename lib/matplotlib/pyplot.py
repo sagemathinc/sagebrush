@@ -2007,7 +2007,15 @@ class Axes:
         lead = self._share_lead[a]
         if lead is not None and lead is not other:
             raise ValueError("%s-axis is already shared" % a)
-        if other is self or self in other._group(a):
+        if other is self:
+            return
+        if self in other._group(a):
+            # (sharing again with the Axes it shares with: its view taken again, as matplotlib's sharex sets it:
+            # set_xlim(other.get_xlim(), emit=False, auto=other.get_autoscalex_on()))
+            self._take_view(a, other)
+            self._take_fixed(a, other)
+            auto = other._autos[a][0] if getattr(other, "_lim", None) is not None else other._autoscale_on(a)
+            self._set_lim(a, *self._shared_from_lims(a, other), auto=auto, emit=False)
             return
         group = other._group(a)
         for ax in self._group(a):
@@ -2022,12 +2030,31 @@ class Axes:
             # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
             ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
-        other._sync(a)
+        # (other's view taken by this Axes alone, as matplotlib's sharex sets it with emit=False: the others in the
+        # group keep theirs)
+        self._take_view(a, other)
         other._share_ticks(a)
         # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
         self._take_fixed(a, other)
+        if getattr(other, "_lim", None) is not None:
+            # (a 3-D Axes joined: its limits and autoscaling, kept in its own form, set here as matplotlib's sharex)
+            self._set_lim(a, *other._lim[a], auto=other._autos[a][0], emit=False)
         # (and other's minor locator and formatter, as matplotlib's sharex shares them: its own set before are gone)
         for k in ("_" + a + "minor", "_" + a + "minorfmt"):
+            if k in other._opts:
+                self._opts[k] = other._opts[k]
+            else:
+                self._opts.pop(k, None)
+
+    def _shared_from_lims(self, a, other):
+        """other's limits on its a axis, as matplotlib's get_xlim gives them (a 3-D Axes' in its own form)"""
+        if getattr(other, "_lim", None) is not None:
+            return tuple(other._lim[a])
+        return other._xlim() if a == "x" else other._ylim()
+
+    def _take_view(self, a, other):
+        """other's limits, scale and direction on its a axis, taken by this Axes only"""
+        for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "view_auto"):
             if k in other._opts:
                 self._opts[k] = other._opts[k]
             else:
@@ -2078,6 +2105,22 @@ class Axes:
         use = all(getattr(ax, "use_sticky_edges", True) for ax in group)
         oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())] if use else []
         r = Panel(prims, **oo).ranges(500, 400)
+        # (the view autoscaled again, in the reading Axes' direction (a decreasing view it held too), is set on all of
+        # the group that autoscale, as matplotlib's autoscale_view sets it with emit: one direction for them again (a
+        # log leader's cla leaves its peers' views decreasing until then))
+        inv = bool(self._opts.get(a + "invert")) != bool(self._opts.get("_" + a + "view_rev"))
+        if inv:
+            o[a + "invert"] = True
+        else:
+            o.pop(a + "invert", None)
+        for g in group:
+            if g._opts.get(a + "min") is None and g._opts.get(a + "max") is None \
+                    and g._opts.get("_" + a + "view") is None:
+                g._opts.pop("_" + a + "view_rev", None)
+                if inv:
+                    g._opts[a + "invert"] = True
+                else:
+                    g._opts.pop(a + "invert", None)
         return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
     # ---------------------------------------------------------------- plots
@@ -3410,6 +3453,28 @@ class Axes:
         for p, a, b in zip(vs, spread(lo), spread(hi)):
             xs, ys = ([p, p], [a, b]) if name == "vlines" else ([a, b], [p, p])
             prims.append(Line(*((xs, ys) if all(map(math.isfinite, (p, a, b))) else ([], [])), legend_role="none"))
+        # (the data limits the collection adds are two corners, as matplotlib's hlines and vlines add them: the
+        # smallest and largest finite x and y of all its ends (a NaN end leaves the other's), carried by the first
+        # line, the others adding none; on a log axis its smallest positive value is a corner's)
+        # (which vertices count, as matplotlib's _combine_masks and masked vertices give them: an end given per
+        # position, with a value not finite there, masks its whole segment, which adds nothing; an end given once
+        # for several positions, NaN, masks only that vertex, its segment's other vertex still counted)
+        per_lo, per_hi = len(_flat_floats(lo)) == n, len(_flat_floats(hi)) == n
+        ex, ey = [], []
+        for p, a, b in zip(vs, spread(lo), spread(hi)):
+            if not math.isfinite(p) or (per_lo and not math.isfinite(a)) or (per_hi and not math.isfinite(b)):
+                continue
+            for q in (a, b):
+                if math.isnan(q):
+                    continue
+                (ex if name == "hlines" else ey).append(q)
+                (ey if name == "hlines" else ex).append(p)
+        ex = [q for q in ex if math.isfinite(q)]
+        ey = [q for q in ey if math.isfinite(q)]
+        corners = (min(ex), max(ex), min(ey), max(ey)) if ex and ey else None
+        for k, t in enumerate(prims):
+            t.options["data_box"] = corners if (k == 0 and corners is not None) else "none"
+            t._plotted_xs, t._plotted_ys = ([corners[0], corners[1]], [corners[2], corners[3]]) if (k == 0 and corners) else ([], [])
         # (an empty collection is an artist too: an undrawn line, out of the limits, carries its legend entry)
         prims = prims or [Line([], [], nodata=True)]
         prims[0].options["legend_role"] = "child"
@@ -4437,6 +4502,14 @@ class Axes:
             f(v)
 
     def cla(self):
+        # (the views of the log Axes sharing an axis with this one, if it is the one the others joined, as they are
+        # before its data goes: matplotlib's cla sets (0, 1) on them, keeping a log one's left limit)
+        before = {}
+        for a in ("x", "y"):
+            group = self._group(a)
+            if len(group) > 1 and self._share_lead[a] is None:
+                before[a] = {id(ax): (ax._xlim() if a == "x" else ax._ylim()) for ax in group
+                             if ax is not self and ax._opts.get(a + "scale") == "log"}
         # (the adjustable kept, as matplotlib's)
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
         self._opts = {k: v for k, v in self._opts.items() if k == "_adjustable"}
@@ -4454,11 +4527,29 @@ class Axes:
                 lead._sync(a)
                 self._take_fixed(a, lead)
             else:
-                # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined)
+                # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined: its limits
+                # (0, 1) set on each, auto=True. One still log ignores the 0, with matplotlib's warning (each), and
+                # keeps its view's left limit; then equal limits warn (each) and are widened by the major locator
+                # they share, the cleared Axes' linear one, 5% each way; the direction as the limits give it)
+                import warnings
+                logs = before.get(a, {})
                 for ax in group:
                     for k in (a + "min", a + "max", a + "invert", "_" + a + "fixed", "_" + a + "off"):
                         ax._opts.pop(k, None)
-                    ax._opts["_" + a + "view"] = (0.0, 1.0)
+                    v0, v1 = 0.0, 1.0
+                    if id(ax) in logs:
+                        warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a,
+                                      UserWarning, stacklevel=2)
+                        v0 = logs[id(ax)][0]
+                        if v0 == v1:
+                            warnings.warn("Attempting to set identical low and high %slims makes transformation "
+                                          "singular; automatically expanding." % a, UserWarning, stacklevel=2)
+                            v0, v1 = v0 - 0.05 * abs(v0), v1 + 0.05 * abs(v1)
+                    # (its direction as the limits give it, decreasing too: this view's (view_rev), until an Axes of
+                    # the group reads a view autoscaled again, whose direction they all then take, as matplotlib's)
+                    if v0 > v1:
+                        ax._opts["_" + a + "view_rev"] = True
+                    ax._opts["_" + a + "view"] = (min(v0, v1), max(v0, v1))
         # (pyplot's current image goes with the axes it was in)
         if getattr(getattr(self.figure, "_gci", None), "_ax", None) is self:
             self.figure._gci = None
@@ -4635,7 +4726,9 @@ class Axes:
         for a in ("x", "y"):
             view = self._opts.get("_" + a + "view")
             if view is not None and o.get(a + "min") is None and o.get(a + "max") is None:
-                # (in increasing order under an invert flag, which turns it)
+                # (in increasing order under an invert flag, which turns it; a view held decreasing (view_rev) turned)
+                if self._opts.get("_" + a + "view_rev"):
+                    o[a + "invert"] = not o.get(a + "invert")
                 o[a + "min"], o[a + "max"] = sorted(view) if o.get(a + "invert") else view
         for k, v in self._style.items():
             if not k.startswith("_"):
