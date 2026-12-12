@@ -144,11 +144,20 @@ a = np.array([3,4,5,6], dtype="int64")
 f = px.line_3d(x=a, y=a, z=a, color=["a","b","a","b"])
 d = json.loads(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
 print([(t["name"], t["x"]["dtype"], list(struct.unpack("<bb", base64.b64decode(t["x"]["bdata"])))) for t in d["data"]])
+# A Series as color is named by its own name, so labels renames it by that name, not by "color" (#4753).
+df = pd.DataFrame(dict(x=[1,2], y=[3,4], z=[5,6], k=["a","b"], color=[7,8]))
+f = px.line_3d(df, x="x", y="y", z="z", color=df["k"], labels={"k": "color", "color": "Group"})
+print(f.layout.legend.title.text, f.data[0].hovertemplate)
+# A standalone Series named as another argument's field (z) is named by its argument, "color" (#4753).
+f = px.line_3d(x=[1,2], y=[3,4], z=[5,6], color=pd.Series(["a","b"], name="z"))
+print(f.layout.legend.title.text, f.data[0].hovertemplate)
 `], { encoding: "utf8", timeout: 60000 });
   assert.equal(out, [
     "[('a', [3.0, 5.0], [30.0, 50.0], [300.0, 500.0]), ('b', [4.0, 6.0], [40.0, 60.0], [400.0, 600.0])]",
     "['i1', 'i1']",
     "[('a', 'i1', [3, 5]), ('b', 'i1', [4, 6])]",
+    "color color=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>",
+    "color color=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>",
     "",
   ].join("\n"));
   } finally {
@@ -182,6 +191,46 @@ print(g)
     "grouped xyz [('a', [0.0, 1.0], [1.0, 0.0], [0.0, 1.0]), ('b', [2.0, 3.0], [1.0, 0.0], [2.0, 3.0])]",
     "rabbits J",
     "Figure(2 traces: Scatter3d(name='a', 2 points), Scatter3d(name='b', 2 points))",
+    "",
+  ].join("\n"));
+});
+
+test("labels renames an array color by its argument name, as x/y/z (#4753)", () => {
+  // An array argument is named by the argument, so labels={"color": ...} renames it: legend title and hover prefix.
+  // A color column is renamed by its own name only.
+  const out = py(`
+import numpy as np
+import plotly.express as px
+for f in (px.line_3d(x=[1,2,3], y=[1,2,3], z=[1,2,3], color=["a","b","a"], labels={"color":"Group"}),
+          px.line_3d(x=np.array([1,2]), y=[1,2], z=[1,2], color=np.array([1,2]), labels={"color":"G", "x":"X"}),
+          px.line_3d(x=[1,2], y=[1,2], z=[1,2], color=["a","b"]),
+          px.line_3d({"x":[1,2], "y":[1,2], "z":[1,2], "k":["a","b"]}, x="x", y="y", z="z", color="k", labels={"color":"G"})):
+    print(f.layout.legend.title.text, [t.hovertemplate for t in f.data])
+# A color label that is also an axis's label: one field, the axis's, in the color's (first) place.
+f = px.line_3d(x=[1,2], y=[3,4], z=[5,6], color=["a","b"], labels={"color":"z"})
+print(f.layout.legend.title.text, f.data[0].hovertemplate)
+# A label that is not a str is refused, as plotly does (TypeError).
+for bad in (7, None, ["Group"]):
+    try:
+        px.line_3d(x=[1,2], y=[3,4], z=[5,6], color=["a","b"], labels={"color": bad})
+    except TypeError as e:
+        print("TypeError", e)
+# No values: no traces and no legend title, whatever the label (plotly's empty figure).
+for label in (None, "Group"):
+    f = px.line_3d(x=[], y=[], z=[], color=[], labels={"color": label})
+    print(len(f.data), f.layout.legend.title.text)
+`);
+  assert.equal(out, [
+    "Group ['Group=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'Group=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
+    "G ['G=1<br>X=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'G=2<br>X=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
+    "color ['color=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'color=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
+    "k ['k=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'k=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
+    "z z=%{z}<br>x=%{x}<br>y=%{y}<extra></extra>",
+    "TypeError line_3d(labels=...): the label of 'color' must be a str, not int",
+    "TypeError line_3d(labels=...): the label of 'color' must be a str, not NoneType",
+    "TypeError line_3d(labels=...): the label of 'color' must be a str, not list",
+    "0 None",
+    "0 None",
     "",
   ].join("\n"));
 });

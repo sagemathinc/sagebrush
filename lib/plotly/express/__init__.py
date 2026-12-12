@@ -294,10 +294,11 @@ class Figure:
         self._legend_title = legend_title
         for t in self.data:
             if t.hovertemplate is None:
-                hover = ["%s=%%{%s}" % (name, key) for name, key in zip(self._axis_titles, ("x", "y", "z"))]
-                if legend_title is not None:
-                    hover.insert(0, "%s=%s" % (legend_title, t.name))
-                t.hovertemplate = "<br>".join(hover) + "<extra></extra>"
+                # One field per label, as plotly's: an axis with the color's label takes over its (first) place.
+                hover = {} if legend_title is None else {legend_title: t.name}
+                for name, key in zip(self._axis_titles, ("x", "y", "z")):
+                    hover[name] = "%%{%s}" % key
+                t.hovertemplate = "<br>".join("%s=%s" % field for field in hover.items()) + "<extra></extra>"
 
     def update_traces(self, patch=None, selector=None, row=None, col=None, secondary_y=None, overwrite=False,
                       **kwargs):
@@ -603,6 +604,16 @@ def _column(data, key, what):
                          % (what, cols, key))
 
 
+def _same_column(data_frame, name, keys):
+    """Whether data_frame has a column name holding exactly keys (a Series taken from it)."""
+    try:
+        column = data_frame[name]
+    except (KeyError, IndexError, TypeError):
+        return False
+    column = column.tolist() if hasattr(column, "tolist") else list(column)
+    return column == keys
+
+
 def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, title=None,
             color_discrete_sequence=None, line_group=None, **kwargs):
     """plotly.express.line_3d: one 3D line through the points (x, y, z), or one per value of the color column,
@@ -621,10 +632,11 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
         if kwargs.get(name) is not None:
             raise NotImplementedError("line_3d(%s=...): facets are not in Sagebrush's plotly" % name)
     labels = dict(labels or {})
-    names, cols, originals = [], [], []
+    names, cols, originals, fields = [], [], [], []
     for key, v in (("x", x), ("y", y), ("z", z)):
         if v is None:
             raise ValueError("line_3d needs x, y and z (%s is missing)" % key)
+        fields.append(v if isinstance(v, str) else key)
         if isinstance(v, str):
             names.append(labels.get(v, v))
             original = _column(data_frame, v, key)
@@ -670,7 +682,19 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
             traces.append(_Trace([cols[0][j] for j in idx], [cols[1][j] for j in idx], [cols[2][j] for j in idx],
                                  str(k), palette[i % len(palette)],
                                  [_json_column([v[j] for j in idx], dtype) for v, dtype in originals]))
-        legend_title = labels.get(color, color) if isinstance(color, str) else "color"
+        # An array (not a column name) is named by its own name (a Series'), else by its argument, "color"; labels
+        # renames it by that name.
+        name = color if isinstance(color, str) else getattr(color, "name", None)
+        name = name if isinstance(name, str) else "color"
+        if not isinstance(color, str) and name in fields and not _same_column(data_frame, name, keys):
+            # (a Series named as another argument's field, and not that column itself: named by its argument)
+            name = "color"
+        legend_title = labels.get(name, name)
+        if not traces:
+            legend_title = None  # (no values, no legend: plotly's empty figure has no legend title)
+        elif not isinstance(legend_title, str):
+            raise TypeError("line_3d(labels=...): the label of %r must be a str, not %s"
+                            % (name, type(legend_title).__name__))
     return Figure(traces, names, title, legend_title)
 
 
