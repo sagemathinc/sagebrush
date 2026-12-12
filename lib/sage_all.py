@@ -1801,12 +1801,19 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
         else:
             lit = None
     if rnd == "RNDN":
-        # (a literal's interval is open: its ends are not its p-bit value's
-        # rounding boundaries, and Sage excludes them; QQ(5000000000000000.1)
-        # is 45000000000000001/9, not the end 40000000000000001/8, audit
-        # B1910)
-        closed = m % 2 == 0 and lit is None
-        r = _simplest_in(A - below / 2, A + ulp / 2, closed, closed)
+        if lit is not None:
+            # (a literal's interval is half open, its lower end (in signed
+            # value) included and its upper end not, as Sage converts one,
+            # found by experiment: QQ(5000000000000000.1) is
+            # 45000000000000001/9, not the upper end 40000000000000001/8,
+            # while QQ(5000000000000000.9) is the lower end
+            # 40000000000000007/8 (audit B1910; Codex's review of #12814). Of
+            # 364 literals of 16 to 18 digits compared with Sage 10.10, two
+            # still differ, where Sage's answer lies outside this interval)
+            r = _simplest_in(A - below / 2, A + ulp / 2, not neg, neg)
+        else:
+            closed = m % 2 == 0
+            r = _simplest_in(A - below / 2, A + ulp / 2, closed, closed)
     elif rnd == "RNDZ" or (rnd == "RNDD" and not neg) or (rnd == "RNDU" and neg):
         # toward zero in magnitude: [A, A + ulp)
         r = _simplest_in(A, A + ulp, True, False)
@@ -2015,6 +2022,22 @@ def _QQ(x, d=None):
     return _QQ_exact(x, d)
 
 
+def _qq_base(b):
+    """A base for QQ(x, base) as Sage checks one: an integer (None or a string
+    is a TypeError), a C unsigned int (negative or past 2^32 an
+    OverflowError)."""
+    if b is None or isinstance(b, (str, bytes)):
+        raise TypeError("an integer is required")
+    v = _int_value(b)
+    if v < 0:
+        raise OverflowError("can't convert negative value to unsigned int")
+    if v >= 2 ** 64:
+        raise OverflowError("Python int too large to convert to C unsigned long")
+    if v >= 2 ** 32:
+        raise OverflowError("value too large to convert to unsigned int")
+    return v
+
+
 def _QQ_call(x=0, *base):
     """QQ(x) and QQ(x, base), as Sage converts: the base reads a string
     (QQ('12', 5) is 7); after another x it is not a denominator (it was:
@@ -2041,25 +2064,42 @@ def _QQ_call(x=0, *base):
     """
     if len(base) > 1:
         return _QQ(x, *base)  # (Python's TypeError for the count)
-    if type(x).__module__ == "numpy" and _parents._numpy_kind(type(x)) == "float" and type(x).__name__ != "float64":
-        # (Sage reads a float32 from its printed digits: the double nearest
-        # them, then as a float; np.float32(1/3) prints 0.33333334)
+    tn = type(x).__name__
+    if type(x).__module__ == "numpy" and tn != "float64" and (
+            _parents._numpy_kind(type(x)) == "float" or "longdouble" in tn or "float128" in tn or "float96" in tn):
+        # (Sage reads a float32 or a longdouble from its printed digits: the
+        # double nearest them, then as a float; np.float32(1/3) prints
+        # 0.33333334, np.longdouble('0.1') 0.1 (Codex's review of #12814))
         x = float(str(x))
     if not base:
         return _QQ(x)
     b = base[0]
+    if not isinstance(x, (str, bytes)):
+        # (the base is checked as Sage checks it, a C unsigned int, also
+        # where it is then unused: QQ(1/2, '2') is a TypeError and QQ(1/2,
+        # -2) an OverflowError (Codex's review of #12814))
+        _qq_base(b)
     if isinstance(x, (str, bytes, tuple, list)):
+        if b is None:
+            raise TypeError("an integer is required")
         return _QQ_exact(x, b)
     if x is None:
         return _QQ(0)
-    if isinstance(x, int) or type(x).__name__ in ("Integer", "IntegerMod"):
+    if type(x) is int or tn == "Integer" or (type(x).__module__ == "numpy" and _parents._numpy_kind(type(x)) == "int"):
         raise NotImplementedError("QQ(x, base) for an integer x is not implemented, as in Sage: QQ((x, d)) is x/d")
+    if isinstance(x, int):
+        # (a subclass of int converts by its value, as Sage: QQ(J(2), 2) is 2)
+        return _QQ(int.__int__(x))
     if isinstance(x, _Fraction):
         return _QQ(x)
     if _real_kind(x) is not None:
         if _int_value(b) == 0:
             return _QQ(x)
         raise NotImplementedError("QQ(x, base) for a real number x and a base other than 0 is not implemented: Sage reads x's digits in that base")
+    if isinstance(x, complex) or tn in ("ComplexNumber", "ComplexDoubleElement") or (
+            type(x).__module__ == "numpy" and _parents._numpy_kind(type(x)) in ("bool", "complex")):
+        # (Sage's TypeError, as without a base)
+        raise TypeError("unable to convert %r to a rational" % (x,))
     raise NotImplementedError("QQ(x, base) for %s is not implemented" % type(x).__name__)
 
 
