@@ -26,10 +26,14 @@
 // tab wrote meanwhile.  One tab's own operations run in the order they're asked for.
 //
 // The session marker (SESSION_MARKER, beside the entries, never one of them): written when a signed-in notebook opens
-// (startSession), turned first by sign-out (endSession) into the record of that sign-out, {out: ms}.  Every write of a draft or recovery copy checks, in its own
-// transaction, that the marker is there, and is refused (SIGNED_OUT) if not; so once sign-out has deleted it, no tab of
-// this origin can keep anything more, not even an autosave already queued, and one scan after it finds all there is.
-// (`kv.putIf(guard, key, value)` does the check and the write in one transaction, as idbKv; else read then write.)
+// (startSession), {at: ms}; an account's sign-out (endSession) records itself first, in the marker's `outBy`, {outBy:
+// {<account>: ms}}.  Every write of a draft or recovery copy checks, in its own transaction, that the marker is there
+// and its account isn't signed out, and is refused (SIGNED_OUT) if not; so once an account's sign-out began, no tab of
+// this origin keeps anything more for that account, not even an autosave already queued, and one scan after it finds
+// all there is.  Another account's sign-out never stops this account's drafts (a Codex review: on a shared browser,
+// signing out B left A's next edit unkept).  A marker {out: ms} (an origin-wide record) stops every account.
+// (`kv.putIf(guard, key, value, ok)` does the check, ok(marker), and the write in one transaction, as idbKv; else read
+//  then write.)
 
 export const RECOVERY_KEEP_MS = 24 * 60 * 60 * 1000;
 /** Unsaved drafts expire after this; an unconfirmed recovery copy never expires by age alone. */
@@ -38,7 +42,6 @@ export const DRAFT_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
 const PREFIX = "sb-cocalc-draft2:";
 /** The first key format's prefix (no account, path not encoded): read only. */
 const LEGACY = "sb-cocalc-draft:";
-const PREFIXES = [PREFIX, LEGACY];
 const UNKNOWN_ACCOUNT = "unknown";
 export const draftKey = (project, path, tab, account = UNKNOWN_ACCOUNT) => `${PREFIX}${project}:${encodeURIComponent(account)}:${encodeURIComponent(path)}:${tab}`;
 /** A first-format key (tests, and reading what an earlier version kept). */
@@ -57,8 +60,10 @@ const safeElsewhere = (e) => e?.handled?.how === "copy";
 export const keepableAccount = (a) => typeof a === "string" && a.length > 0 && a !== UNKNOWN_ACCOUNT;
 /** The session marker's key: outside PREFIX, so no scan of the entries ever counts or deletes it. */
 export const SESSION_MARKER = "sb-cocalc-session";
-// (a marker that lets drafts be kept: there, and not the record of a sign-out)
-const live = (m) => m !== undefined && m !== null && m.out === undefined;
+// (a marker that lets `account`'s drafts be kept: there, opened (`at`), with no sign-out of the origin or of that account)
+const liveFor = (account) => (m) => m !== undefined && m !== null && m.at !== undefined && m.out === undefined && m.outBy?.[account] === undefined;
+// (the marker's sign-outs without `account`'s)
+const outByWithout = (m, account) => { const o = { ...(m?.outBy ?? {}) }; delete o[account]; return o; };
 const signedOutFault = () => Object.assign(new Error("signed out of Sagebrush on this computer: not kept"), { code: "SIGNED_OUT" });
 
 export class Drafts {
@@ -83,18 +88,27 @@ export class Drafts {
    *  never keeps drafts again (#6318); resolves whether it was. With no `since` (a refused sign-out putting back the
    *  marker it took), written as it is. */
   async startSession(since) {
-    if (since === undefined) { await this.kv.put(SESSION_MARKER, { at: this.now() }); return true; }
     const at = this.now();
-    const r = await update(this.kv, SESSION_MARKER, (m) => (m?.out !== undefined && m.out >= since ? undefined : { at }));
+    // (only this account's own sign-out record is lifted: another account's stays, so its drafts stay stopped)
+    const opened = (m) => ({ at, outBy: outByWithout(m, this.account) });
+    if (since === undefined) { await update(this.kv, SESSION_MARKER, opened); return true; }
+    const r = await update(this.kv, SESSION_MARKER, (m) => {
+      const out = Math.max(m?.out ?? -Infinity, m?.outBy?.[this.account] ?? -Infinity);
+      return out >= since ? undefined : opened(m);
+    });
     return r !== undefined;
   }
-  /** Sign-out's first step: from now on no tab of this origin keeps a draft or recovery copy. */
-  endSession() { return this.kv.put(SESSION_MARKER, { out: this.now() }); }
+  /** Sign-out's first step: from now on no tab of this origin keeps a draft or recovery copy for this account (other
+   *  accounts' drafts are kept as before). */
+  endSession() {
+    return update(this.kv, SESSION_MARKER, (m) => ({ ...(m ?? {}), outBy: { ...(m?.outBy ?? {}), [this.account]: this.now() } }));
+  }
 
   // (a write of an entry, only while the marker is there, checked in the write's own transaction)
   async guardedPut(key, value) {
-    const done = this.kv.putIf ? await this.kv.putIf(SESSION_MARKER, key, value)
-      : live(await this.kv.get(SESSION_MARKER)) && (await this.kv.put(key, value), true);
+    const ok = liveFor(this.account);
+    const done = this.kv.putIf ? await this.kv.putIf(SESSION_MARKER, key, value, ok)
+      : ok(await this.kv.get(SESSION_MARKER)) && (await this.kv.put(key, value), true);
     if (!done) throw signedOutFault();
   }
 
@@ -197,7 +211,13 @@ export class Drafts {
    *  the entry is still the one offered (`stamp`). Resolves whether it was marked. */
   async markHandled(key, stamp, how) {
     let done = false;
-    await update(this.kv, key, (e) => (e && sameStamp(e, stamp) ? (done = true, { ...e, handled: { how, at: this.now() } }) : undefined));
+    await update(this.kv, key, (e) => {
+      if (!e || !sameStamp(e, stamp)) return undefined;
+      done = true;
+      // (saved as a copy already, in another tab: that stays; a later Hide never makes it block sign-out again)
+      if (safeElsewhere(e)) return undefined;
+      return { ...e, handled: { how, at: this.now() } };
+    });
     return done;
   }
 
@@ -218,14 +238,13 @@ export class Drafts {
   keep(e, placement) { return e?.kind === "draft" ? !this.expired(e) && !safeElsewhere(e) : e?.kind === "recovery" && !this.confirmed(e, placement) && !safeElsewhere(e); }
 
   // (what this account's sign-out checks and clears: its own entries in this project and an earlier version's; with no
-  //  known account (an origin-wide clearing), every entry, as before)
+  //  known account, its own "unknown" entries (a session without one keeps none on disk) and an earlier version's, never
+  //  an account's: a Codex review)
   async scopedKeys() {
-    if (!keepableAccount(this.account)) { const out = []; for (const pre of PREFIXES) out.push(...(await this.kv.keys(pre))); return out; }
     return [...(await this.kv.keys(accountPrefix(this.project, this.account))), ...(await this.kv.keys(`${LEGACY}${this.project}:`))];
   }
   /** How many entries this origin keeps for other accounts (said at sign-out; never cleared by it). */
   async othersKept() {
-    if (!keepableAccount(this.account)) return 0;
     const mine = new Set(await this.scopedKeys());
     return (await this.kv.keys(PREFIX)).filter((k) => !mine.has(k)).length;
   }
@@ -254,8 +273,9 @@ export class Drafts {
   }
 }
 
-// (an entry still the one an offer showed: a draft's time and editGen, a recovery copy's savedAt)
-const sameStamp = (e, s) => (e.kind === "draft" ? e.time === s?.time && e.editGen === s?.editGen : e.savedAt === s?.savedAt);
+// (an entry still the one an offer showed: a draft's time and editGen, a recovery copy's savedAt and savedSha (a save
+//  of other content at the same millisecond is another copy: a Codex review))
+const sameStamp = (e, s) => (e.kind === "draft" ? e.time === s?.time && e.editGen === s?.editGen : e.savedAt === s?.savedAt && e.savedSha === s?.savedSha);
 
 // (f applied to the entry at `key` in one transaction when the storage can, as idbKv; else read then write)
 async function update(kv, key, f) {
@@ -291,11 +311,11 @@ export function idbKv(dbName = "sagebrush-cocalc") {
     del: (k) => tx("readwrite", (s) => s.delete(k)),
     keys: async (prefix) => ((await tx("readonly", (s) => s.getAllKeys(IDBKeyRange.bound(prefix, prefix + "￿")))) ?? []),
     // (the write only while `guard` is there, checked in the same readwrite transaction: true if written)
-    putIf: (guard, k, v) => {
+    putIf: (guard, k, v, ok) => {
       let out = false;
       return tx("readwrite", (s) => {
         const g = s.get(guard);
-        g.onsuccess = () => { if (live(g.result)) { s.put(v, k); out = true; } };
+        g.onsuccess = () => { if (ok(g.result)) { s.put(v, k); out = true; } };
         return null;
       }).then(() => out);
     },

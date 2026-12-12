@@ -12,6 +12,12 @@
 import { Drafts, idbKv, keepableAccount, tabOfKey } from "./drafts.js";
 import { watchDiskChanged } from "./dialog.js";
 
+/** How long after the notebook's last "dirty" typing still counts as unsaved when no "change" came (an edit undone
+ *  before the save): a little over the notebook's own 500 ms. */
+export const TYPING_MS = 800;
+
+/** The key entryDrafts writes and removes to check the browser's storage takes writes (outside the drafts' prefixes). */
+const PROBE_KEY = "sb-cocalc-probe";
 /** How long a tab waits for another tab of the project to answer "are you open?" (ms). */
 export const LIVE_WAIT_MS = 300;
 
@@ -29,8 +35,13 @@ const newTabId = (crypto = globalThis.crypto) =>
 export async function entryDrafts({ session, path, channel, kv = idbKv(), tab = newTabId(), waitMs = LIVE_WAIT_MS }) {
   // (where the browser refuses site storage (IndexedDB blocked or failing), drafts are kept in this page's memory: they
   //  last as long as the page, as the entry's boot says, and the file still opens for saving)
+  //  (a write is probed too: storage that lists but refuses writes, a full quota, counts as refusing)
   let memoryOnly = false;
-  try { await kv.keys("sb-cocalc-draft:"); } catch { kv = memoryKv(); memoryOnly = true; }
+  try {
+    await kv.keys("sb-cocalc-draft:");
+    await kv.put(PROBE_KEY, { at: Date.now() });
+    await kv.del(PROBE_KEY);
+  } catch { kv = memoryKv(); memoryOnly = true; }
   // (a session with no account id: drafts in this page's memory only, never on disk under a shared "unknown" account)
   if (!memoryOnly && !keepableAccount(session.account?.account_id)) { kv = memoryKv(); memoryOnly = true; }
   // (the account is the session's own, from the exchange: never the URL's or storage's)
@@ -91,18 +102,19 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
   const box = doc.createElement("div");
   box.className = "sb-offers";
   box.setAttribute?.("role", "status");
-  const shown = new Set();
-  let attached = false, keptRow = null;
+  // (the offers shown, by key: each its row and the entry's stamp, so a newer entry for the same key replaces its row)
+  const shown = new Map();
+  let attached = false, keptRow = null, closed = false;
   const drafts = () => store.drafts;
-  const stampOf = (e) => (e.kind === "draft" ? { time: e.time, editGen: e.editGen } : { savedAt: e.savedAt });
-  const show = () => { if (box.children.length && !attached) { root.append(box); attached = true; } if (!box.children.length && attached) { box.remove(); attached = false; } };
+  const stampOf = (e) => (e.kind === "draft" ? { time: e.time, editGen: e.editGen } : { savedAt: e.savedAt, savedSha: e.savedSha });
+  const show = () => { if (closed) return; if (box.children.length && !attached) { root.append(box); attached = true; } if (!box.children.length && attached) { box.remove(); attached = false; } };
   const row = (label, item, actions) => {
     const r = doc.createElement("div");
     r.className = "sb-offer";
     const text = doc.createElement("span");
     text.textContent = label;
     const out = doc.createElement("span");
-    const gone = () => { r.remove(); shown.delete(item.key); show(); void refreshKept(); };
+    const gone = () => { r.remove(); if (shown.get(item.key)?.row === r) shown.delete(item.key); show(); void refreshKept(); };
     const btn = (name, f) => {
       const b = doc.createElement("button");
       b.textContent = name;
@@ -127,11 +139,16 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
   const discard = (item, { ask = null } = {}) => async (say) => {
     if (ask && !confirm(ask)) return false;
     if (!earlier(item)) return false;
-    if (item.entry.kind === "draft" && !item.legacy && (await store.isLive?.(tabOfKey(item.key)))) { say("That tab is open now: its work is still being edited there, so it wasn't discarded."); return false; }
-    if (!(await drafts().discardIf(item.key, stampOf(item.entry)))) { say("It changed since it was offered, so it wasn't discarded."); return false; }
+    if (item.entry.kind === "draft" && (await store.isLive?.(tabOfKey(item.key)))) { say("That tab is open now: its work is still being edited there, so it wasn't discarded."); return false; }
+    if (!(await drafts().discardIf(item.key, stampOf(item.entry)))) {
+      // (gone meanwhile: confirmed in the project and dropped, or discarded in another tab; its row goes)
+      if ((await drafts().kv.get(item.key)) === undefined) return true;
+      say("It changed since it was offered, so it wasn't discarded."); return false;
+    }
     return true;
   };
   const hide = (item) => async (say) => {
+    if (!earlier(item)) return false;
     if (!(await drafts().markHandled(item.key, stampOf(item.entry), "hide"))) { say("It changed since it was offered; still offered."); return false; }
     return true;
   };
@@ -141,24 +158,37 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
     if (e.kind === "draft") return `Unsaved work on this notebook from ${when(e.time)} was kept in this browser (a tab that closed before it saved).`;
     return `A save from ${when(e.savedAt)} isn't in the project's file now (the project may have been moved or restored). A copy is kept in this browser.`;
   };
+  const same = (a, b) => JSON.stringify(stampOf(a)) === JSON.stringify(stampOf(b));
   const offer = (item) => {
-    if (shown.has(item.key) || !item.entry?.doc) return;
-    shown.add(item.key);
+    if (!item.entry?.doc) return;
+    const was = shown.get(item.key);
+    if (was && same(was.entry, item.entry)) return;
     const second = item.entry.kind === "draft" ? ["Discard", discard(item)] : ["Hide", hide(item)];
-    box.append(row(labelOf(item), item, [["Save as copy…", saveCopy(item)], second]));
+    const r = row(labelOf(item), item, [["Save as copy…", saveCopy(item)], second]);
+    // (a newer entry for a key already offered (its tab wrote again, a new save): its row takes the old one's place)
+    if (was) was.row.replaceWith(r); else box.append(r);
+    shown.set(item.key, { row: r, entry: item.entry });
   };
   // ("Kept copies (n)": the ones acted on already, listed on request)
+  let reads = 0;
   async function refreshKept() {
+    const n = ++reads;
     let kept = [];
     try { kept = (await drafts()?.kept?.()) ?? []; } catch {}
+    // (closed meanwhile, or a later read under way: this one shows nothing)
+    if (closed || n !== reads) return;
     keptRow?.remove(); keptRow = null;
     if (kept.length) {
       keptRow = doc.createElement("div");
       keptRow.className = "sb-offer sb-kept";
       const b = doc.createElement("button");
       b.textContent = `Kept copies (${kept.length})`;
-      b.onclick = () => {
+      b.onclick = async () => {
+        // (read again as it opens: a copy confirmed or discarded since isn't listed)
+        try { kept = (await drafts()?.kept?.()) ?? []; } catch {}
+        if (closed || !keptRow) return;
         b.remove();
+        if (!kept.length) { keptRow.remove(); keptRow = null; show(); return; }
         for (const k of kept) keptRow.append(row(labelOf(k), k, [["Save as copy…", saveCopy(k)], ["Discard", discard(k, { ask: k.entry.kind === "recovery" ? "This copy may be the only one of that save. Discard it?" : null })]]));
       };
       keptRow.append(b);
@@ -170,9 +200,11 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
     for (const d of ds) offer(d);
     for (const c of recovery) offer(c);
     show();
+    // (after each read: what it confirmed and dropped leaves the kept list)
+    void refreshKept();
   });
   void refreshKept();
-  return () => { off(); box.remove(); };
+  return () => { closed = true; off(); box.remove(); attached = false; };
 }
 
 /**
@@ -181,14 +213,80 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
  * dialog and offers go; o.doc the document; o.onCopy(path) when a copy was made
  * @returns off()
  */
-export function wireEntryWrites({ store, notebook, root, doc = globalThis.document, onCopy = () => {}, confirm = undefined }) {
+export function wireEntryWrites({ store, notebook, root, doc = globalThis.document, onCopy = () => {}, confirm = undefined, timers = globalThis }) {
+  // (only while this store's file is the notebook shown: while the page shows another document, its edits and runs
+  //  don't count here, the dialog is put away and its choices refuse, so nothing of another notebook is ever written
+  //  into this file; when this file is shown again, all of it resumes, the question asked again if one is open)
+  const shown = () => notebook.store === undefined || notebook.store === store;
+  const notShown = () => { putAway(); throw new Error("this notebook isn't the one shown any more; nothing was written"); };
+  const view = {
+    snapshot: () => (shown() ? notebook.snapshot() : notShown()),
+    // (Reload: the disk's document becomes the notebook's synced base too, so a later change from elsewhere merges
+    //  against it, never against what was discarded)
+    applyRemote: (d, keep) => (!shown() ? notShown() : keep === false && notebook.adopt ? notebook.adopt(d) : notebook.applyRemote(d, keep)),
+  };
+  // (Save as copy from the dialog: the edits are in the new file; this one takes the disk's version, so it isn't left
+  //  waiting on a question nobody can answer any more, and the page says where the copy is)
+  //  Only if nothing was typed while the copy was made: then the editor keeps what's there (the edits made since are in
+  //  no file yet), the question stands, and the page says so; nothing is reloaded over them (a security review).
+  const copied = (p) => {
+    const mark = copiedFrom.get(p);
+    copiedFrom.delete(p);
+    const same = shown() && !!mark && JSON.stringify(notebook.snapshot()) === mark.json && store.editGen === mark.gen;
+    if (!same) {
+      onCopy(p, { kept: true });
+      // (the question again: the watcher shows the dialog for the state it's in)
+      if (store.asking) store.setState(store.asking, store.problem, store.lastDisk ?? undefined);
+      return;
+    }
+    const d = store.reload();
+    if (d) view.applyRemote(d, false);
+    onCopy(p);
+  };
+  // (the dialog's watcher: put away while another document is shown, back with the question when this one is)
+  let unwatch = null, closed = false;
+  // (the store as the dialog sees it: each of its choices refuses while another document is shown, before anything
+  //  changes (a Reload would otherwise drop this file's draft while another notebook is on screen))
+  const GUARDED = new Set(["reload", "overwrite", "saveAsCopy", "hold"]);
+  // (each Save as copy remembers the document it copied, by the new file's path: when it lands, this notebook takes
+  //  the disk's version only if it still shows that very document, whatever other copy requests came and went)
+  const copiedFrom = new Map();
+  const saveAsCopy = async (doc, ...rest) => {
+    const mark = { json: JSON.stringify(doc), gen: store.editGen };
+    const p = await store.saveAsCopy(doc, ...rest);
+    copiedFrom.set(p, mark);
+    return p;
+  };
+  const dialogStore = new Proxy(store, { get: (t, k) => {
+    const v = k === "saveAsCopy" ? saveAsCopy : t[k];
+    if (typeof v !== "function") return v;
+    return GUARDED.has(k) ? (...a) => (shown() ? v.apply(t, a) : notShown()) : v.bind(t);
+  } });
+  const watch = () => { if (!unwatch && !closed) unwatch = watchDiskChanged({ store: dialogStore, notebook: view, root, doc, onCopy: copied }); };
+  // (typing not yet saved: "dirty" until the notebook's "change" (its save) or, for an edit undone before the save,
+  //  a little after the last "dirty" with no "change")
+  let typingTimer = null;
+  const typing = (on) => { timers.clearTimeout(typingTimer); typingTimer = on ? timers.setTimeout(() => store.markTyping(false), TYPING_MS) : null; store.markTyping(on); };
+  const putAway = () => { const u = unwatch; unwatch = null; u?.(); };
+  const back = () => {
+    if (unwatch || closed) return;
+    watch();
+    if (store.asking) store.setState(store.asking, store.problem, store.lastDisk ?? undefined);
+  };
+  watch();
   const offs = [
-    // (an edit: the store sends the notebook's next save; without it, a save is answered "saved" with nothing sent)
-    notebook.on("dirty", () => store.markEdited()),
+    // (an edit: the notebook's "change" fires when the document really changed, just before it saves (an undo back to
+    //  what was saved isn't one; a revert's replace is); without it a save is answered "saved" with nothing sent)
+    notebook.on("change", () => { if (shown()) { store.markEdited(); typing(false); } }),
+    notebook.on("dirty", () => { if (shown()) typing(true); }),
     // (a run under way: its outputs will change the document, so a change from elsewhere asks, never reloads over it)
-    notebook.on("running", (on) => (on ? store.runStarted() : store.runEnded())),
-    watchDiskChanged({ store, notebook: { snapshot: () => notebook.snapshot(), applyRemote: (d, keep) => notebook.applyRemote(d, keep) }, root, doc, onCopy }),
+    //  (counted against the run's own document, named by the event: a run of another notebook, or one ending while
+    //  another is shown, never moves this file's count)
+    notebook.on("running", (on, owner) => { if (owner === undefined ? shown() : owner === store) on ? store.runStarted() : store.runEnded(); }),
+    // (the page shows another document, or this one again (a cell activated): the dialog put away, or back)
+    notebook.on("active", () => (shown() ? back() : putAway())),
     offersBar({ store, root, doc, onCopy, ...(confirm ? { confirm } : {}) }),
   ];
-  return () => { for (const f of offs.splice(0)) { try { f(); } catch {} } };
+  function off() { closed = true; putAway(); typing(false); for (const f of offs.splice(0)) { try { f(); } catch {} } }
+  return off;
 }
