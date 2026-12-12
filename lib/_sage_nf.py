@@ -265,6 +265,8 @@ class NumberField_absolute:
             (3, 2*a + 1, a + 2)
         """
         if isinstance(x, NumberFieldElement):
+            if x._K is not self and _cyclo_maps(x._K, self):
+                return _cyclo_image(x, self)
             if x._K is not self:
                 # (a conversion, not a coercion, as Sage: an element of another
                 # field converts when it is rational, through Q's inclusion in
@@ -298,7 +300,9 @@ class NumberField_absolute:
         sa = _sa()
         if S is self or S is sa.ZZ or S is sa.QQ or S is int:
             return True
-        if isinstance(S, NumberField_absolute) or S in (bool, float, complex, _F):
+        if isinstance(S, NumberField_absolute):
+            return _cyclo_maps(S, self)
+        if S in (bool, float, complex, _F):
             return False
         # (no inexact parent, real or complex, and neither QQbar nor AA, maps
         # into a number field, embedded or not)
@@ -317,6 +321,8 @@ class NumberField_absolute:
         if isinstance(x, NumberFieldElement):
             if x._K is self:
                 return x
+            if _cyclo_maps(x._K, self):
+                return _cyclo_image(x, self)
             raise TypeError("no canonical coercion from %s to %s" % (x._K, self))
         sa = _sa()
         par = None
@@ -1129,7 +1135,17 @@ class NumberFieldElement:
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(self._c[0])
+        if getattr(self._K, "_cyclotomic_order", None) is not None:
+            # (equal elements of different cyclotomic fields hash alike: by the mean of the conjugates of
+            # self and of its square, which do not depend on the field; Sage's zeta9^3 and zeta3 are equal
+            # with different hashes, audit B1356)
+            n = self._K._n
+            return hash(("cyclotomic", self._trace_sum() / n, (self * self)._trace_sum() / n))
         return hash(tuple(self._c))
+
+    def _trace_sum(self):
+        m = self._matrix_rows()
+        return sum(m[i][i] for i in range(len(m)))
 
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False):
@@ -1140,6 +1156,12 @@ class NumberFieldElement:
         if isinstance(other, NumberFieldElement):
             if other._K is self._K or other._K == self._K:
                 return other._c == self._c
+            # (elements of cyclotomic fields compare in the one the other maps into, as Sage's
+            # zeta6^2 == zeta3 and zeta9^3 == zeta3; audit B1356)
+            if _cyclo_maps(other._K, self._K):
+                return _cyclo_image(other, self._K)._c == self._c
+            if _cyclo_maps(self._K, other._K):
+                return _cyclo_image(self, other._K)._c == other._c
             # in different fields only rational numbers compare, as the
             # rationals they are (K(1) == 1 == L(1); hashes agree)
             if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
@@ -1164,8 +1186,14 @@ class NumberFieldElement:
     def _coerce(self, other):
         if isinstance(other, NumberFieldElement):
             if other._K is not self._K:
+                if _cyclo_maps(other._K, self._K):
+                    return _cyclo_image(other, self._K)
                 raise TypeError("no coercion between different number fields")
             return other
+        if isinstance(other, (list, tuple)):
+            # (a list is converted, K([1, 2]), never coerced: a*vector(QQ, [1, 2]) was a*(1 + 2*a) = a + 4,
+            # audit B1356)
+            raise TypeError("cannot coerce a list or vector into %r" % (self._K,))
         try:
             return self._K(other)
         except Exception:
@@ -1176,6 +1204,10 @@ class NumberFieldElement:
         try:
             o = self._coerce(other)
         except TypeError:
+            ab = _cyclo_pushout(self, other)
+            if ab is not None:
+                a, b = ab
+                return a + b
             return NotImplemented
         return type(self)(self._K, [a + b for a, b in zip(self._c, o._c)])
 
@@ -1191,6 +1223,10 @@ class NumberFieldElement:
         try:
             o = self._coerce(other)
         except TypeError:
+            ab = _cyclo_pushout(self, other)
+            if ab is not None:
+                a, b = ab
+                return a - b
             return NotImplemented
         return type(self)(self._K, [a - b for a, b in zip(self._c, o._c)])
 
@@ -1203,6 +1239,10 @@ class NumberFieldElement:
         try:
             o = self._coerce(other)
         except TypeError:
+            ab = _cyclo_pushout(self, other)
+            if ab is not None:
+                a, b = ab
+                return a * b
             return NotImplemented
         return type(self)(self._K, _reduce(_polmul(self._c, o._c), self._K._f))
 
@@ -1241,6 +1281,10 @@ class NumberFieldElement:
         try:
             o = self._coerce(other)
         except TypeError:
+            ab = _cyclo_pushout(self, other)
+            if ab is not None:
+                a, b = ab
+                return a / b
             return NotImplemented
         return self * ~o
 
@@ -2070,6 +2114,50 @@ def _interval_repr_sqrt(n):
     return d[:nint] + "." + d[nint:] + "?"
 
 
+def _cyclo_norm(n):
+    # (Q(zeta_n) is Q(zeta_2n) for an odd n)
+    return 2 * n if n % 2 else n
+
+
+def _cyclo_maps(S, K):
+    """Whether Sage's cyclotomic field S maps into the cyclotomic field K: Q(zeta_m) into Q(zeta_n) when
+    zeta_m is in it, m | n for even orders, Q(zeta_3) into Q(zeta_6) and back (audit B1356)."""
+    m, n = getattr(S, "_cyclotomic_order", None), getattr(K, "_cyclotomic_order", None)
+    if m is None or n is None:
+        return False
+    return _cyclo_norm(n) % _cyclo_norm(m) == 0
+
+
+def _cyclo_image(x, K):
+    """x of Q(zeta_m) in Q(zeta_n) (_cyclo_maps): zeta_m is w^(n/m) for m | n, else (an odd n) zeta_2n^(2n/m)
+    with zeta_2n = -w^((n+1)/2), the embeddings being Sage's (zeta_k = e^(2 pi i/k))."""
+    m, n = x._K._cyclotomic_order, K._cyclotomic_order
+    w = K.gen()
+    z = w ** (n // m) if n % m == 0 else (-(w ** ((n + 1) // 2))) ** (2 * n // m)
+    r, p = K(0), K(1)
+    for c in x._c:
+        if c:
+            r = r + p * c
+        p = p * z
+    return r
+
+
+def _cyclo_pushout(a, b):
+    """a and b of cyclotomic fields where b's does not map into a's, both in b's field when a's maps into it
+    (Python does not reflect an operation between two elements of one class), else in Q(zeta_lcm), as
+    Sage's zeta3 + zeta4 in Cyclotomic Field of order 12 (audit B1356); None otherwise."""
+    if not (isinstance(a, NumberFieldElement) and isinstance(b, NumberFieldElement)):
+        return None
+    m, n = getattr(a._K, "_cyclotomic_order", None), getattr(b._K, "_cyclotomic_order", None)
+    if m is None or n is None or _cyclo_maps(b._K, a._K):
+        return None
+    if _cyclo_maps(a._K, b._K):
+        return b._K.coerce(a), b
+    import math
+    P = CyclotomicField(m * n // math.gcd(m, n))
+    return P.coerce(a), P.coerce(b)
+
+
 def CyclotomicField(n, name="zeta", names=None):
     """The cyclotomic field Q(zeta_n).
 
@@ -2079,6 +2167,17 @@ def CyclotomicField(n, name="zeta", names=None):
         Cyclotomic Field of order 5 and degree 4
         sage: z^5, K.degree(), K.discriminant()
         (1, 4, 125)
+
+    Q(zeta_m) maps into Q(zeta_n) when zeta_m lies in it, as in Sage, and
+    elements of different cyclotomic fields compare through that map. Known
+    difference from Sage, under the correctness-over-bug-compatibility rule
+    (#9716): equal elements of different cyclotomic fields hash alike here,
+    so a set holds one of them. Sage's zeta9^3 == zeta3 is True but their
+    hashes differ, so a Sage set holds both:
+
+        sage: A.<z3> = CyclotomicField(3); B.<z6> = CyclotomicField(6); D.<z9> = CyclotomicField(9)
+        sage: B.coerce(z3), z6^2 == z3, z9^3 == z3, len({z9^3, z3})
+        (z6 - 1, True, True, 1)
     """
     if names is not None:
         name = names[0] if isinstance(names, (list, tuple)) else names

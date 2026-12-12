@@ -212,8 +212,23 @@ class Vector(list):
             return None
         return _sa().vector(F, list(self))
 
+    def _nf_lift(self, other, op):
+        """self over other's number field when other is a number field element and self is over ZZ or QQ,
+        as Sage's vector(QQ, [1])/a over QuadraticField(2) (it was over SR, audit B1356); a cyclotomic
+        field's element is Sage's TypeError."""
+        import _sage_nf
+        if not isinstance(other, _sage_nf.NumberFieldElement) or self.base_ring() not in (_sa().ZZ, _sa().QQ):
+            return None
+        K = other.parent()
+        if getattr(K, "_cyclotomic_order", None) is not None:
+            raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, self.parent(), K))
+        return _sa().vector(K, list(self))
+
     def __mul__(self, other):
         L = self._inexact_lift(other)
+        if L is not None:
+            return L * other
+        L = self._nf_lift(other, "*")
         if L is not None:
             return L * other
         if _is_ffvector(other):
@@ -244,6 +259,9 @@ class Vector(list):
         L = self._inexact_lift(other)
         if L is not None:
             return other * L
+        L = self._nf_lift(other, "*")
+        if L is not None:
+            return L * other
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
 
     def __truediv__(self, other):
@@ -254,6 +272,9 @@ class Vector(list):
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
             return L * (_inexact_parent(other)(1) / other)
+        L = self._nf_lift(other, "/")
+        if L is not None:
+            return L * ~other
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
             raise ZeroDivisionError("rational division by zero")
         try:

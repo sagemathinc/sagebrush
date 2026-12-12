@@ -1,0 +1,35 @@
+C5 vQQ/g | ERR TypeError
+C5 vQQ*g | ERR TypeError
+C5 g*vQQ | ERR TypeError
+C5 vZZ/g | ERR TypeError
+C5 vQQ/K(2) | ERR TypeError
+C3 vQQ/g | ERR TypeError
+C3 vQQ*g | ERR TypeError
+C3 g*vQQ | ERR TypeError
+C3 vZZ/g | ERR TypeError
+C3 vQQ/K(2) | ERR TypeError
+C4 vQQ/g | ERR TypeError
+C4 vQQ*g | ERR TypeError
+C4 g*vQQ | ERR TypeError
+C4 vZZ/g | ERR TypeError
+C4 vQQ/K(2) | ERR TypeError
+Q-1 vQQ/g | (-i, -2*i) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 vQQ*g | (i, 2*i) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 g*vQQ | (i, 2*i) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 vZZ/g | (-i, -2*i) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 vQQ/K(2) | (1/2, 1) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q2 vQQ/g | (1/2*a, a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 vQQ*g | (a, 2*a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 g*vQQ | (a, 2*a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 vZZ/g | (1/2*a, a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 vQQ/K(2) | (1/2, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+NF2 noemb vQQ/g | (1/2*b, b) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb vQQ*g | (b, 2*b) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb g*vQQ | (b, 2*b) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb vZZ/g | (1/2*b, b) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb vQQ/K(2) | (1/2, 1) | Number Field in b with defining polynomial x^2 - 2
+NF3 vQQ/g | (1/3*c^2, 2/3*c^2) | Number Field in c with defining polynomial x^3 - 3
+NF3 vQQ*g | (c, 2*c) | Number Field in c with defining polynomial x^3 - 3
+NF3 g*vQQ | (c, 2*c) | Number Field in c with defining polynomial x^3 - 3
+NF3 vZZ/g | (1/3*c^2, 2/3*c^2) | Number Field in c with defining polynomial x^3 - 3
+NF3 vQQ/K(2) | (1/2, 1) | Number Field in c with defining polynomial x^3 - 3
