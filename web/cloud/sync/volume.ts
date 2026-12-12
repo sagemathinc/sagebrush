@@ -48,7 +48,7 @@ export interface R2Body extends R2Obj {
 export interface CloudBucket {
   head(key: string): Promise<R2Obj | null>;
   get(key: string, o?: { range?: { offset: number; length?: number } | { suffix: number } }): Promise<R2Body | null>;
-  put(key: string, value: ReadableStream | ArrayBuffer | ArrayBufferView | string, o?: { sha256?: string; onlyIf?: { etagMatches?: string } }): Promise<R2Obj | null>;
+  put(key: string, value: ReadableStream | ArrayBuffer | ArrayBufferView | string, o?: { sha256?: string; onlyIf?: Headers | { etagMatches?: string } }): Promise<R2Obj | null>;
   list(o: { prefix: string; cursor?: string; limit?: number }): Promise<{ objects: R2Obj[]; truncated: boolean; cursor?: string }>;
 }
 export interface VolumeEnv extends SyncEnv {
@@ -59,7 +59,7 @@ export interface VolumeEnv extends SyncEnv {
 type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; packs: string[]; locator: unknown; declared_bytes: number; on_conflict?: string };
 /** HEAD's JSON (§3); generation 0 has no snapshot yet */
 export type Head = { v: 1; snapshot: string | null; generation: number; device: string; time_ms: number; declared_bytes: number; index: string[]; locator: unknown; sealed_meta: string };
-export type VolErr = { error: { status: 400 | 403 | 404 | 409 | 410; code: string; message: string; head?: { snapshot: string | null; generation: number } } };
+export type VolErr = { error: { status: 400 | 403 | 404 | 409 | 410 | 503; code: string; message: string; head?: { snapshot: string | null; generation: number } } };
 export type VolResult<T> = { ok: T } | VolErr;
 
 const err = (status: VolErr["error"]["status"], code: string, message: string, head?: VolErr["error"]["head"]): VolErr => ({ error: { status, code, message, ...(head ? { head } : {}) } });
@@ -149,7 +149,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (await b.head(keys.head(a.vid))) return err(409, "conflict", "this volume exists");
     await b.put(keys.config(a.vid), config);
     const head: Head = { v: 1, snapshot: null, generation: 0, device: a.device, time_ms: Date.now(), declared_bytes: 0, index: [], locator: null, sealed_meta: a.sealed_meta };
-    await b.put(keys.head(a.vid), JSON.stringify(head));
+    const put = await b.put(keys.head(a.vid), JSON.stringify(head), { onlyIf: new Headers({ "if-none-match": "*" }) });
+    if (!put) return err(409, "conflict", "this volume exists");
     this.set("owner", a.owner);
     this.set("vid", a.vid);
     this.set("key_commitment", a.key_commitment);
@@ -266,7 +267,11 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     const index = new Set(a.index);
     for (const [name] of staged) {
       const to = name === a.snapshot ? keys.snapshot(vid, name) : index.has(name) ? keys.index(vid, name) : keys.data(vid, name);
-      if (!(await copyStaged(b, prefix + name, to, name))) return err(410, "gone", "a staged object expired during the commit; nothing was committed");
+      try {
+        if (!(await copyStaged(b, prefix + name, to, name))) return err(410, "gone", "a staged object expired during the commit; nothing was committed");
+      } catch {
+        return err(503, "unavailable", "an object could not be copied; nothing was committed");
+      }
     }
 
     // (the swap: HEAD as read, or nothing)
@@ -303,6 +308,7 @@ export async function copyStaged(b: CloudBucket, from: string, to: string, sha25
   // stream's known length is the staged object's size, and R2 checks the bytes against the name again)
   const { readable, writable } = new FixedLengthStream(body.size);
   const piping = body.body.pipeTo(writable);
+  piping.catch(() => {}); // a failed put can cancel the stream before we await the pipe
   await b.put(to, readable, { sha256 });
   await piping;
   return true;
