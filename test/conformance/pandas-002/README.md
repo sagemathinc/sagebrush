@@ -30,3 +30,11 @@ python test/conformance/pandas-002/observer-controls.py --python /absolute/pinne
 ```
 
 This measures public runtime mutations that change column-label dtype to object, convert NumPy scalar results to Python integers, and ignore a loc slice lower bound. Each measured result is replayed through the normal built full harness with no per-case KNOWN exemptions. The unmodified real recording passes; all three mutations must fail. The target baseline is checked before and after, and fixture bytes are restored exactly. Reference replays are controls, not target agreement.
+
+Signal controls for the shared lifecycle module (issue #4522; any Linux CPython 3.11+, no pinned packages, private temporary directories):
+
+```sh
+python test/conformance/pandas-002/observer-signal-controls.py
+```
+
+SIGTERM and SIGINT sent to a supervisor waiting in `run_owned` must raise `SignalInterrupt` promptly and stop the owned child, a signal deferred by a fixture write's critical section must be raised when the write ends, and a signal received during `fixture_run`'s automatic cleanup and restoration must be raised (or noted on the exception already propagating) after both are complete, never carried into a later scope.

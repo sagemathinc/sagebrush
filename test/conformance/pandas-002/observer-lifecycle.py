@@ -35,6 +35,19 @@ _pending = None
 _closing = False
 
 
+class SignalInterrupt(BaseException):
+    """SIGTERM/SIGINT. Not an OSError: selectors (and so Popen.communicate)
+    catch InterruptedError and keep waiting, which swallowed the signal."""
+
+
+def deliver_pending():
+    """Raise a signal deferred by a critical section, once that section ends."""
+    global _pending
+    if _pending is not None and not _closing:
+        number, _pending = _pending, None
+        raise SignalInterrupt('observer controls received signal ' + str(number))
+
+
 def require(ok, message):
     if not ok:
         raise ValueError(message)
@@ -129,9 +142,7 @@ def run_owned(command, *, timeout, cwd=None, env=None):
                 stream.write(json.dumps(row) + '\n')
         finally:
             _critical = False
-        if _pending is not None:
-            number, _pending = _pending, None
-            raise InterruptedError('observer controls received signal ' + str(number))
+        deliver_pending()
         output, error = process.communicate(timeout=timeout)
         return subprocess.CompletedProcess(command, process.returncode, output, error)
     except BaseException as failure:
@@ -239,6 +250,7 @@ def write_fixture(name, data):
         append_write({'written': event['id']})
     finally:
         _critical = False
+    deliver_pending()
 
 
 def restore_owned():
@@ -267,6 +279,7 @@ def restore_owned():
             append_write({'restored': event['id']})
         finally:
             _critical = False
+        deliver_pending()
     for name, data in _state['original'].items():
         path = _state['fixture']/name
         if not path.exists() or path.read_bytes() != data:
@@ -278,7 +291,7 @@ def restore_owned():
 @contextmanager
 def fixture_run(fixture, evidence):
     """Lock before snapshots; supervise descendants before conditional restoration."""
-    global _closing, _state
+    global _closing, _pending, _state
     require(Path('/proc/self/stat').is_file(), 'safe observer process cleanup requires Linux /proc')
     fixture, evidence = Path(fixture).resolve(), Path(evidence).resolve()
     lock_fd, joined = acquire_lock(fixture)
@@ -308,12 +321,11 @@ def fixture_run(fixture, evidence):
         previous = {number: signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGINT)}
         def terminate(number, frame):
             global _pending
-            if _closing:
-                return
-            if _critical:
+            if _closing or _critical:
+                # Cleanup and critical sections finish first; the signal is raised after.
                 _pending = number
             else:
-                raise InterruptedError('observer controls received signal '+str(number))
+                raise SignalInterrupt('observer controls received signal '+str(number))
         for number in previous:
             signal.signal(number, terminate)
         try:
@@ -351,3 +363,11 @@ def fixture_run(fixture, evidence):
                 os.environ[key] = value
         os.close(lock_fd)
         _closing = False
+        if previous:
+            # A signal received during cleanup/restoration (or left by a failed
+            # critical section) belongs to this scope; never carry it into the next.
+            number, _pending = _pending, None
+            if number is not None:
+                if sys.exception() is None:
+                    raise SignalInterrupt('observer controls received signal '+str(number))
+                sys.exception().add_note('observer controls received signal '+str(number)+' during cleanup')
