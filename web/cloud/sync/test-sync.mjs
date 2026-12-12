@@ -4874,13 +4874,15 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await acct().crash().catch(() => {});
   await acct().testFailR2({ delete: true, head: false });
   await acct().wakeNow();
-  ok(await until(async () => (await acct().budget()).outbox_rows.every((r) => r.bytes !== null)), "2b-6: after a restart, the backfill HEADs the unknown rows");
+  // (rows listed again and all sized: an empty list, before the backfill has relisted them, isn't done)
+  ok(await until(async () => { const rows = (await acct().budget()).outbox_rows; return rows.length > 0 && rows.every((r) => r.bytes !== null); }), "2b-6: after a restart, the backfill HEADs the unknown rows");
   const b3 = await acct().budget();
   ok(b3.outbox === 1234 && JSON.stringify(b3.outbox_rows) === JSON.stringify([{ key: "s/test/0", bytes: 1234 }]), "2b-6: …a row whose object exists gets its exact size, rows whose object is gone are deleted; the charge only fell: " + JSON.stringify({ outbox: b3.outbox, rows: b3.outbox_rows }));
   // ---- a new row: an abandoned upload, its bytes moved from files to the outbox, kept while R2's delete fails
   const r = await acct().reserve({ account: CR, sha256: sha(Buffer.from("cr abandoned")), ct_sha256: sha(Buffer.from("cr abandoned")), size: 777 });
+  ok(r?.ok?.id !== undefined, "2b-6: (an upload reserved: " + JSON.stringify(r) + ")");
   const f0 = (await acct().budget()).files;
-  await acct().abandon({ id: r.ok.id });
+  if (r?.ok?.id !== undefined) await acct().abandon({ id: r.ok.id });
   const b4 = await acct().budget();
   ok(b4.files === f0 - 777 && b4.outbox === 1234 + 777, "2b-6: an abandoned upload's 777 bytes move from files into the outbox, in one transaction: " + JSON.stringify({ files: [f0, b4.files], outbox: b4.outbox }));
   for (let i = 0; i < 3; i++) {

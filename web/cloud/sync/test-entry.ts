@@ -51,7 +51,8 @@ function slowStub<T extends object>(stub: T, s: Slow, c: Chain): T {
       const v = r[k];
       if (typeof v !== "function" || typeof k === "symbol" || PASS.has(k)) return v;
       return async (...a: unknown[]) => {
-        await inTurn(c, s);
+        const turn = inTurn(c, s);
+        if (turn) await turn;
         return r[k](...a);
       };
     },
@@ -86,15 +87,18 @@ export class SyncAccount extends BaseAccount {
     super(ctx, slowEnv(env));
   }
   async fetch(req: Request): Promise<Response> {
-    await inTurn(this.slowChain, slowOf(this.env));
+    const turn = inTurn(this.slowChain, slowOf(this.env));
+    if (turn) await turn;
     return super.fetch(req);
   }
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
-    await inTurn(this.slowChain, slowOf(this.env));
+    const turn = inTurn(this.slowChain, slowOf(this.env));
+    if (turn) await turn;
     return super.webSocketMessage(ws, raw);
   }
   async alarm(): Promise<void> {
-    await inTurn(this.slowChain, slowOf(this.env));
+    const turn = inTurn(this.slowChain, slowOf(this.env));
+    if (turn) await turn;
     return super.alarm();
   }
 }
@@ -104,15 +108,18 @@ export class SyncDoc extends BaseDoc {
     super(ctx, slowEnv(env));
   }
   async fetch(req: Request): Promise<Response> {
-    await inTurn(this.slowChain, slowOf(this.env));
+    const turn = inTurn(this.slowChain, slowOf(this.env));
+    if (turn) await turn;
     return super.fetch(req);
   }
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
-    await inTurn(this.slowChain, slowOf(this.env));
+    const turn = inTurn(this.slowChain, slowOf(this.env));
+    if (turn) await turn;
     return super.webSocketMessage(ws, raw);
   }
   async alarm(): Promise<void> {
-    await inTurn(this.slowChain, slowOf(this.env));
+    const turn = inTurn(this.slowChain, slowOf(this.env));
+    if (turn) await turn;
     return super.alarm();
   }
 }
