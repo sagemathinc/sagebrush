@@ -794,13 +794,22 @@ export class Emitter {
           const f = c.before.get(x);
           return f !== undefined && (f & 1) !== 0 && !c.bound.has(x);
         };
+        // (the names a comprehension and the inlined ones inside it read from outside it: an inlined child's free
+        // reads are its parent's too, as CPython's inlining merges them)
+        const freeReads = (c: Scope): Set<string> => {
+          const r = new Set<string>();
+          for (const x of c.before.keys()) if (reads(c, x)) r.add(x);
+          for (const k of c.children.values()) if (k.kind === "comp" && k.inlined) for (const x of freeReads(k)) if (!c.bound.has(x)) r.add(x);
+          return r;
+        };
         const merged = (c: Scope): Set<string> => {
           const m = new Set<string>();
           for (const x of c.bound) if (!c.globals.has(x)) m.add(x);
-          for (const k of c.children.values()) {
-            if (k.kind !== "comp" || !k.inlined) continue;
+          const kids = [...c.children.values()].filter((k) => k.kind === "comp" && k.inlined);
+          for (const k of kids) {
             for (const x of merged(k)) {
-              if (reads(c, x)) {
+              // (read by the parent itself, or by another inlined comprehension of it: the reader keeps the value)
+              if (reads(c, x) || kids.some((k2) => k2 !== k && freeReads(k2).has(x))) {
                 if (onChain.has(k)) hidden.add(x);
               } else m.add(x);
             }

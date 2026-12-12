@@ -181,6 +181,15 @@ def f_mirror():
     x = 42
     return [(locals().get('x'), [(x, [x for x in (0,)]) for j in (1,)]) for i in (0,)]
 print("middle comprehension", f_middle(), f_mirror())
+# (an earlier sibling comprehension's read keeps the value a later sibling's binding would isolate; with no reader,
+# the binding isolates it at the parent)
+def f_sibling():
+    x = 42
+    return [([(x, locals().get('x')) for j in (0,)], [x for x in (1,)]) for i in (0,)]
+def f_sibling_noread():
+    x = 42
+    return [([locals().get('x') for j in (0,)], [x for x in (1,)]) for i in (0,)]
+print("sibling comprehensions", f_sibling(), f_sibling_noread())
 def outer():
     x = 2
     def f():
