@@ -13,7 +13,13 @@ const otherStore = () => ({ load: async () => ({ name: "b", mode: "python", cell
 
 async function setup() {
   const project = fakeSession({ projectId: "6a1d2c3b-0000-4000-8000-000000000001", files: { [PATH]: nbText("x = 1") } });
-  const store = new CocalcProjectStore({ files: project.files, session: project.session, path: PATH });
+  // (a write can be held on the wire: `t.hold()` holds the next writes until `t.release()`; each then goes to the fake,
+  //  which compares against the disk as it is then)
+  let held = null;
+  const files = { ...project.files, writeIfUnchanged: async (...a) => { if (held) await held.p; return project.files.writeIfUnchanged(...a); } };
+  const hold = () => { let r; held = { p: new Promise((ok) => (r = ok)), r }; };
+  const release = () => { held?.r(); held = null; };
+  const store = new CocalcProjectStore({ files, session: project.session, path: PATH });
   const root = document.body.appendChild(document.createElement("div"));
   const dialogRoot = document.body.appendChild(document.createElement("div"));
   const k = new WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
@@ -24,8 +30,8 @@ async function setup() {
   const editor = () => nb.cells()[0]?.ta?.value;
   const file = async (p = PATH) => codeOf(new TextDecoder().decode((await project.files.read(p)).bytes));
   const button = (label) => [...dialogRoot.querySelectorAll(".sb-disk-changed button")].find((b) => b.textContent.startsWith(label));
-  const done = () => { off(); store.close(); nb.destroy(); root.remove(); dialogRoot.remove(); };
-  return { project, store, nb, type, editor, file, button, done };
+  const done = () => { release(); off(); store.close(); nb.destroy(); root.remove(); dialogRoot.remove(); };
+  return { project, store, nb, type, editor, file, button, done, hold, release };
 }
 
 window.run = async () => {
@@ -73,6 +79,81 @@ window.run = async () => {
     t.type(t.editor() + " + 1");
     await waitFor(async () => (await t.file()) === "x = 333 + 1" || (await t.file())?.includes("x = 2"), 15000);
     out.reload = { file: await t.file(), editor: t.editor() };
+    t.done();
+  }
+  // (two queued edits: x = 2 written; x = 3, x = 4 and x = 5 typed 700 ms apart; A -> B; once x = 3 lands, the file
+  //  changed outside; back to A: the newest, x = 5, is what's shown and what either choice writes)
+  out.twoQueued = {};
+  for (const choice of ["copy", "overwrite"]) {
+    const t = await setup();
+    t.type("x = 2");
+    await waitFor(async () => (await t.file()) === "x = 2");
+    t.type("x = 3"); await sleep(700);
+    t.type("x = 4"); await sleep(700);
+    t.type("x = 5"); await sleep(700);
+    await t.nb.attach(otherStore());
+    const landed = await waitFor(async () => (await t.file()) === "x = 3", 12000);
+    t.project.touch(PATH, nbText("x = 333"));
+    await t.nb.attach(t.store);
+    const asked = await waitFor(() => !!t.button("Overwrite"), 15000);
+    const res = { landed, asked, editor: t.editor() };
+    if (choice === "copy") {
+      t.button("Save as copy").click();
+      await waitFor(async () => (await t.project.files.list("hw")).some((x) => x.name.includes("my copy")));
+      const name = (await t.project.files.list("hw")).find((x) => x.name.includes("my copy"))?.name;
+      res.copy = name ? await t.file(`hw/${name}`) : null;
+    } else {
+      t.button("Overwrite").click();
+      await waitFor(async () => (await t.file()) !== "x = 333", 8000);
+    }
+    await sleep(6000); // (any save still chained behind has its turn: nothing older comes after)
+    res.file = await t.file();
+    out.twoQueued[choice] = res;
+    t.done();
+  }
+  // (Reload while a write is on the wire: x = 2's write held; the file changed outside to x = 333; the check asks;
+  //  Reload; A -> B -> A before the write answers; " + 1" appended: the file becomes x = 333 + 1)
+  {
+    const t = await setup();
+    t.hold();
+    t.type("x = 2");
+    await waitFor(() => t.store.inflight !== null);
+    t.project.touch(PATH, nbText("x = 333"));
+    await t.store.check();
+    await waitFor(() => !!t.button("Reload"), 12000);
+    t.button("Reload").click();
+    await waitFor(() => t.editor() === "x = 333");
+    await t.nb.attach(otherStore());
+    await t.nb.attach(t.store);
+    const back = t.editor();
+    t.release();
+    t.type(t.editor() + " + 1");
+    await waitFor(async () => (await t.file()) === "x = 333 + 1" || (await t.file())?.includes("x = 2"), 15000);
+    out.reloadInflight = { back, file: await t.file(), editor: t.editor() };
+    t.done();
+  }
+  // (asked about x = 3 with x = 2 unsaved; A -> B; the file deleted, or changed again to x = 4; back to A: the question
+  //  is about the disk as it is now (deleted: no Reload, no Overwrite, the edit kept; changed: Reload shows x = 4))
+  out.staleAsk = {};
+  for (const kind of ["deleted", "changed"]) {
+    const t = await setup();
+    t.project.touch(PATH, nbText("x = 3"));
+    t.type("x = 2");
+    await waitFor(() => !!t.button("Reload"), 12000);
+    await t.nb.attach(otherStore());
+    if (kind === "deleted") t.project.disk.delete(PATH); else t.project.touch(PATH, nbText("x = 4"));
+    await t.nb.attach(t.store);
+    await waitFor(() => !!t.button("Reload"), 5000);
+    const res = { editor: t.editor(), reloadDisabled: t.button("Reload")?.disabled, overwriteDisabled: t.button("Overwrite")?.disabled };
+    if (kind === "changed") {
+      t.button("Reload").click();
+      await waitFor(() => t.editor() === "x = 4", 3000);
+      res.afterReload = t.editor();
+      res.file = await t.file();
+    } else {
+      res.unsaved = t.store.ownUnsaved();
+    }
+    out.staleAsk[kind] = res;
     t.done();
   }
   return out;

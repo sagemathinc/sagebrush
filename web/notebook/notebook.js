@@ -2830,7 +2830,9 @@ export function createNotebook(root, opts = {}) {
       const start = () => {
         if (mine === shown && seen !== mine.remoteSeen) sent = snapshot();
         const base = mine.synced?.rev;
-        try { return Promise.resolve(st.save(base !== undefined ? { ...sent, baseRev: base } : sent, { base: mine.synced?.doc ?? null })); } catch (e) { return Promise.reject(e); }
+        // (`newer`: a later save of this document already waits behind this one (its document told to the store by
+        //  noteQueued), so the store keeps that newer one held: a Codex review, two queued edits)
+        try { return Promise.resolve(st.save(base !== undefined ? { ...sent, baseRev: base } : sent, { base: mine.synced?.doc ?? null, newer: mine.saveSeq !== seq })); } catch (e) { return Promise.reject(e); }
       };
       // (waiting behind an earlier save: the store is told of this newer document now, so it is kept (a draft) and is
       //  what this file shows if attached again before the earlier save is answered (the CoCalc entry's store,

@@ -6,7 +6,11 @@
 //   queued edits: x = 2 saved, x = 3 and x = 4 typed in the write interval, A -> B, the file changed outside to
 //     x = 333, back to A before the write lands: the editor shows x = 4, and Save as copy / Overwrite write x = 4;
 //   a Reload's discarded edits: after Reload, x = 3330 typed and undone to x = 333, A -> B -> A at once, " + 1"
-//     appended: the file becomes x = 333 + 1 (never a discarded version).
+//     appended: the file becomes x = 333 + 1 (never a discarded version);
+//   two queued edits (x = 3, 4, 5): back to A after x = 3 lands and the file changed outside, x = 5 is shown and is
+//     what Save as copy or Overwrite writes;
+//   Reload while x = 2's write is still on the wire, then A -> B -> A: the discarded x = 2 never comes back;
+//   asked, then the file deleted or changed again while B was shown: back on A, the question is about the disk now.
 //   CHROME=google-chrome bun web/cocalc/test-entry-switch-browser.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -66,6 +70,18 @@ try {
     else check(q?.file === "x = 4", "queued edits: Overwrite writes x = 4 to the file", q);
   }
   check(r?.reload?.file === "x = 333 + 1" && r.reload.editor === "x = 333 + 1", "after Reload, typed then undone, A -> B -> A at once, \" + 1\" appended: the file becomes x = 333 + 1 (no discarded version comes back)", r?.reload);
+  for (const choice of ["copy", "overwrite"]) {
+    const q = r?.twoQueued?.[choice];
+    check(q?.landed === true && q?.asked === true, `two queued edits (${choice}): x = 3 lands, and back on A the question is asked`, q);
+    check(q?.editor === "x = 5", `two queued edits (${choice}): back to A, the editor shows the newest edit x = 5`, q);
+    if (choice === "copy") check(q?.copy === "x = 5" && q?.file === "x = 333", "two queued edits: Save as copy writes x = 5 to the copy, and the file keeps x = 333", q);
+    else check(q?.file === "x = 5", "two queued edits: Overwrite writes x = 5 to the file", q);
+  }
+  const ri = r?.reloadInflight;
+  check(ri?.back === "x = 333" && ri?.file === "x = 333 + 1" && ri?.editor === "x = 333 + 1", "Reload while the write is on the wire, then A -> B -> A: the editor keeps x = 333, and the file becomes x = 333 + 1", ri);
+  const sd = r?.staleAsk?.deleted, sc = r?.staleAsk?.changed;
+  check(sd?.reloadDisabled === true && sd?.overwriteDisabled === true && sd?.editor === "x = 2" && sd?.unsaved === true, "asked, then the file deleted while away: back on A, Reload and Overwrite are off and the edit x = 2 is kept", sd);
+  check(sc?.editor === "x = 2" && sc?.afterReload === "x = 4" && sc?.file === "x = 4", "asked, then the file changed again to x = 4 while away: back on A, Reload shows x = 4", sc);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

@@ -98,7 +98,15 @@ export class CocalcProjectStore {
     //  "Unsaved" is the store's own record (a question open, a write pending or on the wire, edits not yet saved, a save
     //  refused), never the transient typing flag; and the document is the newest the store holds: the pending write's,
     //  else the one on the wire, else the last asked for (a Codex review: queued edits, and a Reload's discarded edits)
-    if (this.opened && this.ownUnsaved()) { const d = this.newestOwn(); if (d) return structuredClone(d); }
+    //  While asking, the file is checked again first, so the question is about the disk as it is now (deleted, or
+    //  changed again while another document was shown), never the version seen before: a Codex review, a stale Reload
+    if (this.opened && this.ownUnsaved()) {
+      const d = this.newestOwn();
+      if (d) {
+        if (this.asking) { await this.check().catch(() => {}); if (this.closed) throw gone(); }
+        return structuredClone(d);
+      }
+    }
     if (this.drafts && !this.session?.lapsed) await this.drafts.startSession(this.session?.since ?? 0).catch(() => {});
     try {
       const [v] = await this.files.versions([this.path]);
@@ -131,20 +139,23 @@ export class CocalcProjectStore {
    * policy: "ask"}` when the file changed on disk first (the page then asks: Overwrite / Reload / Cancel, S3).  Nothing
    * is sent unless something was edited since the last save, at most one write per 5 s, one on the wire at a time.
    */
-  save(doc) {
+  save(doc, opts = null) {
     // (a session that can't write refuses every save, whatever the state: paused by a lapse or offline too, never "saved")
     const readOnly = this.state === "readOnly" || this.session?.caps?.write === false;
     // (the edit refused is still unsaved: kept here, so sign-out never drops it unasked (discardUnsaved does, when chosen))
     if (this.state === "refused" || readOnly) this.refusedDoc = doc;
     if (this.state === "refused" || readOnly) return Promise.reject(Object.assign(new Error(readOnly ? "not saved: read-only here" : this.problem ?? "not saved"), { refused: true }));
-    // (the queued document's save is here (or a newer one): it isn't held apart any more)
-    this.queuedDoc = null;
+    // (the queued document's save is here: it isn't held apart any more.  A save started while a newer document still
+    //  waits behind it (`opts.newer`, web/notebook/notebook.js) leaves that one held, and the draft, which already holds
+    //  the newer one, alone: a Codex review, two queued edits)
+    const newer = !!opts?.newer && this.queuedDoc != null;
+    if (!newer) this.queuedDoc = null;
     const text = toIpynb(doc);
     // (nothing edited since the last save: nothing is sent, so merely opening a notebook never rewrites it: annex D2.
     //  After a write of ours, a document other than the one written is sent all the same: the notebook asks for its
     //  saves one after another, so edits made while a write was out are counted before their document is asked for)
     if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || text === this.diskText)) return Promise.resolve("saved");
-    this.keepDraft(doc);
+    if (!newer) this.keepDraft(doc);
     this.pending = { doc, text, gen: this.editGen };
     // (already asking or held: the edit is kept, and the answer is at once the same question; the file gone: kept, and
     //  said at once, never a save left waiting)
@@ -399,6 +410,8 @@ export class CocalcProjectStore {
     this.pending = null; this.savedGen = this.editGen; this.refusedDoc = null;
     // (and never brought back by a later re-attach: a Codex review)
     this.lastDoc = null; this.queuedDoc = null;
+    // (a write still on the wire holds the discarded edit too: never shown again by a re-attach: a Codex review)
+    if (this.inflight) this.inflight.dropped = true;
     // (the changes discarded are no draft to offer or to keep sign-out from clearing: a Codex review)
     this.drafts?.dropDraft().catch(() => {});
     this.resolveWaiters("saved");
@@ -443,7 +456,7 @@ export class CocalcProjectStore {
     this.landedSeq++;
     this.savedGen = Math.max(this.savedGen, gen);
     // (everything asked for is in the project: the draft becomes a recovery copy, kept until confirmed: F3)
-    if (this.drafts && this.savedGen >= this.editGen && this.lastDoc) {
+    if (this.drafts && this.savedGen >= this.editGen && this.lastDoc && this.queuedDoc == null) {
       // (its time is the save's, as the store knows it, so the 24 h a confirming read waits are the copy's own)
       this.drafts.saved(this.lastDoc, this.diskSha, this.placement(), gen, this.env.now()).catch(() => {});
       this.confirmAt = this.env.now() + RECOVERY_KEEP_MS + 1;
@@ -489,7 +502,7 @@ export class CocalcProjectStore {
   newestOwn() {
     if (this.queuedDoc) return this.queuedDoc;
     if (this.pending?.doc) return this.pending.doc;
-    for (const text of [this.pending?.text, this.inflight?.text]) {
+    for (const text of [this.pending?.text, this.inflight?.dropped ? null : this.inflight?.text]) {
       if (text == null) continue;
       try { return fromFile(this.name, text); } catch { /* (not readable back: the next one) */ }
     }
@@ -499,7 +512,7 @@ export class CocalcProjectStore {
   /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */
   //  (the queued and last-asked documents too: a later re-attach never brings back what was chosen to be discarded: a SEC
   //  review)
-  discardUnsaved() { this.refusedDoc = null; this.pending = null; this.queuedDoc = null; this.lastDoc = null; this.savedGen = this.editGen; this.running = 0; }
+  discardUnsaved() { this.refusedDoc = null; this.pending = null; this.queuedDoc = null; this.lastDoc = null; if (this.inflight) this.inflight.dropped = true; this.savedGen = this.editGen; this.running = 0; }
 
   close() {
     if (this.closed) return;
