@@ -219,6 +219,9 @@ export function importModule(name: string): any {
         dictDelete(sysModules, name);
         throw e;
       }
+      // (what sys.modules holds once exec_module has run, as CPython's _load_unlocked: a module may replace its entry)
+      const now = dictGet(sysModules, name);
+      if (now !== undefined && now !== null) mod = now;
       if (dot > 0) bindChild(name, dot, mod);
       return mod;
     }
