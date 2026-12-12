@@ -53,6 +53,95 @@ def _mp_field(base):
     return getattr(base, "_numeric", False) and not _double_field(base)
 
 
+def _directed(base):
+    """A RealField with a directed rounding (rnd='RNDU', 'RNDD', 'RNDZ', 'RNDA')."""
+    return getattr(base, "_numeric", False) and getattr(base, "_rnd", "RNDN") != "RNDN"
+
+
+def _numpy_solve_field(base):
+    """Whether det, inverse and solve_right go to numpy's doubles: a field of
+    at most 53 bits rounding to nearest.  A directed rounding goes to the
+    core and the field's own elimination, rounding as the field does:
+    numpy's quotients rounded to nearest, so RealField(53, rnd='RNDU')'s
+    solution of 3 x = 1 was below 1/3."""
+    return _double_field(base) and not _directed(base)
+
+
+def _mp_solve_field(base):
+    """Whether det, inverse and solve_right try the multiprecision core first."""
+    return _mp_field(base) or _directed(base)
+
+
+def _real_numeric(base):
+    import _sage_real
+    return isinstance(base, _sage_real.RealField_)
+
+
+# (a RealField(p) determinant is the multiprecision core's, correctly
+# rounded; one the core finds numerically singular is Sage's own arithmetic
+# up to this size, O(n^4) (Sage's at every size: 1.4 s at 24 x 24, 8.5 s at
+# 40 x 40 in the CLI), and past it the exact determinant of the entries,
+# rounded once to the field: the 13 x 13 cycle with corner 2^-100 over
+# RealField(64) is 2^-100 there, as in Sage, where the core's 0 was wrong)
+_DET_DF_MAX = 24
+
+
+def _det_exact_real(a, R):
+    """The determinant of the square rows a over RealField(p): that of their
+    exact values (each entry a dyadic rational), rounded once to R.  Sage's
+    division-free arithmetic gives the same where it is accurate; where it
+    is not (a large singular matrix), this is the exact value
+    (sage-tests/test_numeric_lu_solve.deviations.md)."""
+    sa = _sa()
+    return R(sa.matrix(sa.QQ, [[x.exact_rational() for x in r] for r in a]).det())
+
+
+def _det_sage_real(a, R):
+    """The determinant of the square rows a over RealField(p) as Sage's
+    arithmetic gives it, rounding for rounding: the cofactor formula to 3 x 3
+    (down the first column for 3 x 3), else (-1)^n times the constant term of
+    the division-free characteristic polynomial.  A singular integer matrix
+    is exactly 0 (-0 for some n), as in Sage: [[41, 41], [41, 41]] over
+    RealField(64) is 0, where an elimination left 41/2^58."""
+    n = len(a)
+    if n == 0:
+        return R.one()
+    if n == 1:
+        return a[0][0]
+    if n == 2:
+        return a[0][0] * a[1][1] - a[0][1] * a[1][0]
+    if n == 3:
+        return (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
+                - a[1][0] * (a[0][1] * a[2][2] - a[0][2] * a[2][1])
+                + a[2][0] * (a[0][1] * a[1][2] - a[0][2] * a[1][1]))
+    zero = R.zero()
+    F = [zero] * n
+    v = [[zero] * n for _ in range(n)]
+    A = [zero] * n
+    F[0] = -a[0][0]
+    for t in range(1, n):
+        for i in range(t + 1):
+            v[0][i] = a[i][t]
+        A[0] = a[t][t]
+        for p in range(1, t):
+            for i in range(t + 1):
+                s = zero
+                for j in range(t + 1):
+                    s = s + a[i][j] * v[p - 1][j]
+                v[p][i] = s
+            A[p] = v[p][t]
+        s = zero
+        for j in range(t + 1):
+            s = s + a[t][j] * v[t - 1][j]
+        A[t] = s
+        for p in range(t + 1):
+            s = F[p]
+            for k in range(p):
+                s = s - A[k] * F[p - k - 1]
+            F[p] = s - A[p]
+    return -F[n - 1] if n % 2 else F[n - 1]
+
+
 def _mp(M, op, *a):
     # (RealField(p), p > 53: the multiprecision core, _sage_mpmat; None where it doesn't answer)
     import _sage_mpmat
@@ -531,6 +620,41 @@ def _num_kind(R):
     if isinstance(R, _sage_real.ComplexField_):
         return (True, False, R._prec)
     return None
+
+
+def _real_numeric_kind(R):
+    """The precision of a real numerical field (RDF, RR, RealField(p) with
+    any rounding), else None."""
+    import _sage_rdf, _sage_real
+    if R is _sage_rdf.RDF or R is _sa().RR:
+        return 53
+    if isinstance(R, _sage_real.RealField_) and not R._rr_internal:
+        return R._prec
+    return None
+
+
+def _exactly_consistent(aug, base, n):
+    """Whether [A | b] (rows aug, A's n columns) over a real numerical field
+    is a consistent system of its entries' exact values: Sage returns a
+    solution unchecked there; Sagebrush raises only for an inconsistent
+    system (sage-tests/test_realfield_matrix.deviations.md)."""
+    if not getattr(base, "_numeric", False) or not all(hasattr(x, "exact_rational") for r in aug for x in r):
+        return False
+    sa = _sa()
+    q = [[x.exact_rational() for x in r] for r in aug]
+    return sa.matrix(sa.QQ, q).rank() == sa.matrix(sa.QQ, [r[:n] for r in q]).rank()
+
+
+def _real_part_field(C):
+    """The real field under a complex numerical one: RDF under CDF, RR under
+    CC, RealField(p) under ComplexField(p)."""
+    import _sage_rdf
+    sa = _sa()
+    if C is _sage_rdf.CDF:
+        return _sage_rdf.RDF
+    if C is sa.CC:
+        return sa.RR
+    return sa.RealField(_num_kind(C)[2])
 
 
 def _ring_class(R):
@@ -1559,10 +1683,11 @@ def _rhs_entries(b, n, what):
 
 # ------------------------------------------------------------------ elimination
 
-def _echelon(rows, base, ncols, want_rows=True):
+def _echelon(rows, base, ncols, want_rows=True, lim=None):
     """(reduced row echelon form, pivot columns, determinant factor) by
     Gauss-Jordan elimination over the field; the form is None when
-    want_rows is false and the engine computed the rest."""
+    want_rows is false and the engine computed the rest.  lim (a numerical
+    field's) takes pivots only in the first lim columns."""
     nrows = len(rows)
     B = _ech_bin(base, nrows, ncols)
     p = B._ech_bin_route(base, nrows, ncols, want_rows, B._ech_out_cost(base, nrows, ncols) if want_rows else 0) if B else None
@@ -1584,12 +1709,53 @@ def _echelon(rows, base, ncols, want_rows=True):
     det = one
     r = 0
     nrows = len(m)
-    for c in range(ncols):
+    # (a numerical field: Sage's scaled partial pivoting.  The pivot is the
+    # nonzero entry of the column whose |a| over the largest |a| of its row
+    # as given (that scale moves with the row) is largest, the first on
+    # ties; the row is scaled by the pivot's reciprocal from the column on
+    # and x + (-f) y is added to each other row, from the column on, so a
+    # residue left in an earlier column stays, as in Sage.  The first
+    # nonzero entry lost a whole equation, as in [[2^-110, 1], [2^-80,
+    # 2^-80]] x = (1, 0) over RealField(64), solved as (0, 1) for Sage's
+    # (-1, 1); the largest one made [[1, 1], [41, 41]] over RealField(64)
+    # rank 2, where its scaled rows tie and the first is exact)
+    numeric = getattr(base, "_numeric", False)
+    if numeric:
+        scale = [max([abs(x) for x in row], default=None) for row in m]
+    for c in range(ncols if lim is None else lim):
         piv = None
-        for i in range(r, nrows):
-            if m[i][c]:
-                piv = i
+        if numeric:
+            big = None
+            for i in range(r, nrows):
+                x = m[i][c]
+                if x:
+                    a = abs(x) / scale[i]
+                    if big is None or a > big:
+                        piv, big = i, a
+            if piv is None:
+                continue
+            if piv != r:
+                m[r], m[piv] = m[piv], m[r]
+                scale[r], scale[piv] = scale[piv], scale[r]
+                det = -det
+            inv = 1 / m[r][c]
+            det = det * m[r][c]
+            m[r][c:] = [x * inv for x in m[r][c:]]
+            pr = m[r]
+            for i in range(nrows):
+                if i != r and m[i][c]:
+                    mf = -m[i][c]
+                    m[i][c:] = [x + mf * y for x, y in zip(m[i][c:], pr[c:])]
+            pivots.append(c)
+            r += 1
+            if r == nrows:
                 break
+            continue
+        else:
+            for i in range(r, nrows):
+                if m[i][c]:
+                    piv = i
+                    break
         if piv is None:
             continue
         if piv != r:
@@ -2254,9 +2420,12 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 2, 3], [2, 4, 6]]).rank()
             1
         """
-        if _double_field(self._base):
-            import _sage_rdf
+        import _sage_rdf
+        if self._base is _sage_rdf.RDF or self._base is _sage_rdf.CDF:
             return _sage_rdf._rank(self)
+        # (RR, CC and RealField(p) of any precision: the pivots of Sage's
+        # elimination, a residue counted, as Sage's; numpy's tolerance gave
+        # RealField(53, rnd='RNDU')'s [[7, 7], [7, 7]] rank 1 for Sage's 2)
         return _sa().Integer(len(_echelon(self._rows, self._base, self._ncols, want_rows=False)[1]))
 
     def nullity(self):
@@ -2382,13 +2551,21 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 2], [3, 4]]).det()
             5
         """
-        if _double_field(self._base):
+        if _numpy_solve_field(self._base):
             import _sage_rdf
             return _sage_rdf._det(self)
         if not self.is_square():
             raise ValueError("self must be a square matrix")
-        d = _mp(self, "det") if _mp_field(self._base) else None
+        d = _mp(self, "det") if _mp_solve_field(self._base) else None
         if d is not None:
+            if not d and _real_numeric(self._base):
+                # (numerically singular to the core: Sage's own arithmetic,
+                # which calls [[41, 41], [41, 41]] over RealField(64) 0 and
+                # [[2^-110, 1], [2^-80, 2^-80]] -2^-80; past _DET_DF_MAX the
+                # exact determinant, never the core's tolerance 0)
+                if self.nrows() <= _DET_DF_MAX:
+                    return _det_sage_real(self._rows, self._base)
+                return _det_exact_real(self._rows, self._base)
             return d
         if isinstance(self._base, _ff.IntegerModRing_) and not _field(self._base):
             return _ff._elt(self._base, _det_mod(self._rows, self._base._n))
@@ -2428,11 +2605,11 @@ class FFMatrix:
         n = self.nrows()
         if not self.is_square():
             raise ArithmeticError("self must be a square matrix")
-        if _double_field(self._base):
+        if _numpy_solve_field(self._base):
             import _sage_rdf
             return _sage_rdf._inverse(self)
         _admit_size(self._base, n, n, 3)
-        x = _mp(self, "inverse") if _mp_field(self._base) else None
+        x = _mp(self, "inverse") if _mp_solve_field(self._base) else None
         if x is not None:
             return x  # ([self | I] and its echelon form, n x 2n)
         one, zero = self._base.one(), self._base.zero()
@@ -2610,6 +2787,30 @@ class FFMatrix:
             (1, 0, 0)
         """
         from _sage_matrix import Matrix
+        if isinstance(b, (FFMatrix, FFVector)) and b._base is not self._base and _num_kind(self._base) \
+                and _num_kind(b._base):
+            # (two numerical fields: solved over their pushout, as Sage's
+            # coercion has it: RealField(100) against RealField(20) gives a
+            # 20-bit solution, where the right-hand side was taken up to 100
+            # bits and the solution printed 29 digits)
+            P = _num_pushout(self._base, b._base)
+            if _num_kind(P)[0] and not _num_kind(self._base)[0]:
+                # (a real matrix against a complex right-hand side: its real
+                # and imaginary parts solved apart over the real field of the
+                # pushout, as a complex solve of a real matrix does, the
+                # solution over the pushout: RDF's [[1]] and CDF's (1) give
+                # CDF's (1.0), where CDF's own solve is not here)
+                return self._solve_right_complex(b, P)
+            if P is not self._base and P != self._base:
+                return self.change_ring(P).solve_right(b)
+        elif isinstance(b, (FFMatrix, FFVector)) and b._base is not self._base and _real_numeric_kind(self._base) \
+                and _real_numeric_kind(b._base):
+            # (two real fields, one rounding other than to nearest: the
+            # lower precision, the left one on a tie, rounding as it does:
+            # RealField(53, rnd='RNDU') against RealField(24, rnd='RNDU')
+            # gives a 24-bit RNDU solution)
+            if _real_numeric_kind(b._base) < _real_numeric_kind(self._base):
+                return self.change_ring(b._base).solve_right(b)
         if isinstance(b, Matrix):
             # (over ZZ or QQ: its rows checked, then admitted, then converted: as Sage's coercion)
             if b.nrows() != self.nrows():
@@ -2622,10 +2823,14 @@ class FFMatrix:
                 raise ValueError("number of rows of self must equal number of rows of right-hand side")
         else:
             b = _rhs_entries(b, self.nrows(), "rows")
-        if _double_field(self._base) and self.is_square():
+        if isinstance(b, FFMatrix) and not b.ncols() and _double_field(self._base):
+            # (no right-hand sides: the ncols x 0 solution, as Sage's; numpy
+            # called a square one singular)
+            return FFMatrix(self._base, [[] for _ in range(self._ncols)], 0)
+        if _numpy_solve_field(self._base) and self.is_square():
             import _sage_rdf
             return _sage_rdf._solve_right(self, b)
-        x = _mp(self, "solve_right", b) if _mp_field(self._base) and self.is_square() else None
+        x = _mp(self, "solve_right", b) if _mp_solve_field(self._base) and self.is_square() else None
         if x is not None:
             return x
         if isinstance(b, FFMatrix):
@@ -2688,11 +2893,30 @@ class FFMatrix:
         aug = [r + [bi] for r, bi in zip(self._rows, b)]
         m, piv, d = _echelon(aug, self._base, self._ncols + 1)
         if self._ncols in piv:
-            raise ValueError("matrix equation has no solutions")
+            if not _exactly_consistent(aug, self._base, self._ncols):
+                raise ValueError("matrix equation has no solutions")
+            # (a consistent system over a numerical field whose rounding
+            # left a residue against b, as RealField(53, rnd='RNDU')'s
+            # [[3], [1]] x = (3, 1): Sage's unchecked solution, from pivots
+            # in self's columns only)
+            m, piv, d = _echelon(aug, self._base, self._ncols + 1, lim=self._ncols)
         x = [self._base.zero()] * self._ncols
         for i, p in enumerate(piv):
             x[p] = m[i][self._ncols]
         return FFVector(self._base, x)
+
+    def _solve_right_complex(self, b, P):
+        """self x = b for a real self and b over the complex field P: x's
+        real and imaginary parts solved apart over P's real field."""
+        Rr = _real_part_field(P)
+        A = self if self._base is Rr else self.change_ring(Rr)
+        if isinstance(b, FFMatrix):
+            re = A.solve_right(FFMatrix(Rr, [[Rr(x.real()) for x in r] for r in b._rows], b.ncols()))
+            im = A.solve_right(FFMatrix(Rr, [[Rr(x.imag()) for x in r] for r in b._rows], b.ncols()))
+            return FFMatrix(P, [[P(u, v) for u, v in zip(r, s)] for r, s in zip(re._rows, im._rows)], re.ncols())
+        re = A.solve_right(FFVector(Rr, [Rr(x.real()) for x in b]))
+        im = A.solve_right(FFVector(Rr, [Rr(x.imag()) for x in b]))
+        return FFVector(P, [P(u, v) for u, v in zip(re, im)])
 
     def solve_left(self, b):
         """x with x self = b.
@@ -2702,11 +2926,21 @@ class FFMatrix:
             sage: A = matrix(GF(7), [[1, 2], [3, 4]]); A.solve_left(vector(GF(7), [1, 0])) * A
             (1, 0)
         """
+        from _sage_matrix import Matrix
+        if isinstance(b, Matrix) and not isinstance(b, FFMatrix):
+            # (over ZZ or QQ: as solve_right's, its columns checked, then
+            # converted; a 0 x 1 one is RDF's [[1]]'s 0 x 1 solution, where
+            # it was read as a vector of the wrong degree)
+            if b.ncols() != self.ncols():
+                raise ValueError("number of columns of self must equal number of columns of right-hand side")
+            b = FFMatrix(self._base, b._rows, b.ncols())
         if isinstance(b, FFMatrix):
             if b.ncols() != self.ncols():
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")
             return self.transpose().solve_right(b.transpose()).transpose()
-        return self.transpose().solve_right(_rhs_entries(b, self.ncols(), "columns"))
+        e = _rhs_entries(b, self.ncols(), "columns")
+        # (a vector keeps its field, for solve_right's pushout)
+        return self.transpose().solve_right(FFVector(b._base, e) if isinstance(b, FFVector) else e)
 
     def __truediv__(self, o):
         from _sage_matrix import Matrix

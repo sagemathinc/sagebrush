@@ -1416,8 +1416,21 @@ def _pairs(M, w, v):
     return out
 
 
+def _eigenmatrix_checks(M):
+    """Sage's errors for an eigenmatrix: a non-square matrix, then an empty
+    one (its IndexError), then a NaN or an infinity (scipy's ValueError)."""
+    if not M.is_square():
+        raise ArithmeticError("self must be a square matrix")
+    if M.nrows() == 0:
+        raise IndexError("list index out of range")
+    import math
+    if not all(math.isfinite(z.real) and math.isfinite(z.imag) for r in M._rows for z in map(complex, r)):
+        raise ValueError("array must not contain infs or NaNs")
+
+
 def _eigenmatrix_right(M, other=None):
     _no_generalized((other,), {})
+    _eigenmatrix_checks(M)
     np = _np()
     w, v = _eig(np, _array(M))
     n = len(w.tolist())
@@ -1426,6 +1439,69 @@ def _eigenmatrix_right(M, other=None):
     D = _from_array(base, np.diag(w))
     P = _from_array(base, v)
     return D, P
+
+
+def _eigenmatrix_left(M, other=None):
+    """(D, P) with P M = D P: the rows of P left eigenvectors, LAPACK's for M's transpose."""
+    _no_generalized((other,), {})
+    _eigenmatrix_checks(M)
+    np = _np()
+    w, v = _eig(np, _array(M).T)
+    return _from_array(M._base, np.diag(w)), _from_array(M._base, v.T)
+
+
+def _LU(M):
+    """(P, L, U) with M = P L U: LAPACK's dgetrf (scipy.linalg.lu, as Sage's
+    RDF and CDF matrices): partial pivoting, on the first entry of largest
+    |a| (|re| + |im| for a complex one) in the column; L unit lower
+    triangular, scaled by the pivot's reciprocal; U upper trapezoidal."""
+    np = _np()
+    m, n = M.nrows(), M.ncols()
+    a = _array(M)
+    if not np.all(np.isfinite(a)):
+        raise ValueError("array must not contain infs or NaNs")
+    cx = _is_complex_base(M._base)
+    a = a.copy()
+    perm = list(range(m))
+    tiny = 2.2250738585072014e-308  # (dlamch('S'): below it, a pivot's reciprocal overflows, so dgetf2 divides)
+    for c in range(min(m, n)):
+        col = a[c:, c]
+        mag = (np.abs(col.real) + np.abs(col.imag)) if cx else np.abs(col)
+        big, p = -1.0, c
+        for i, x in enumerate(mag.tolist()):
+            if x > big:
+                big, p = x, c + i
+        if p != c:
+            a[[c, p]] = a[[p, c]]
+            perm[c], perm[p] = perm[p], perm[c]
+        piv = a[c, c]
+        if piv == 0 or c + 1 == m:
+            continue
+        if abs(piv) >= tiny:
+            a[c + 1:, c] = a[c + 1:, c] * (1 / piv)
+        else:
+            # (the column and the pivot both scaled by 2^600 first, exactly:
+            # a complex quotient of subnormals was inf and NaN, CDF's
+            # [[1e-310, 0], [1e-310, 1]] had L[1, 0] = +inf + NaN*I; the
+            # pivot is the column's largest, so nothing overflows)
+            s = 2.0 ** 600
+            a[c + 1:, c] = (a[c + 1:, c] * s) / (piv * s)
+        if c + 1 < n:
+            a[c + 1:, c + 1:] = a[c + 1:, c + 1:] - np.outer(a[c + 1:, c], a[c, c + 1:])
+    k = min(m, n)
+    P = np.zeros((m, m), dtype=a.dtype)
+    for i, r in enumerate(perm):
+        P[r, i] = 1
+    L = np.eye(m, dtype=a.dtype)
+    U = np.zeros((m, n), dtype=a.dtype)
+    for i in range(m):
+        for j in range(n):
+            if j < i and j < k:
+                L[i, j] = a[i, j]
+            elif j >= i:
+                U[i, j] = a[i, j]
+    base = M._base
+    return _from_array(base, P), _from_array(base, L), _from_array(base, U)
 
 
 def _SVD(M):
@@ -1489,6 +1565,6 @@ def _diagonal(M):
 NUMERIC = {
     "eigenvalues": _eigenvalues, "eigenvectors_right": _eigenvectors_right, "eigenvectors_left": _eigenvectors_left,
     "right_eigenvectors": _eigenvectors_right, "left_eigenvectors": _eigenvectors_left,
-    "eigenmatrix_right": _eigenmatrix_right, "SVD": _SVD, "singular_values": _singular_values, "QR": _QR,
+    "eigenmatrix_right": _eigenmatrix_right, "eigenmatrix_left": _eigenmatrix_left, "SVD": _SVD, "singular_values": _singular_values, "QR": _QR,
     "norm": _norm, "numpy": _numpy, "is_symmetric": _is_symmetric,
 }
