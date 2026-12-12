@@ -14,6 +14,7 @@ const MESSAGES = {
   host: "The file in the project isn't the version you last saved here (the project was moved or restored).",
   unreadable: "The file on disk can't be read as a notebook (changed in another program?).",
   missing: "This file was deleted or renamed in CoCalc. Save as copy keeps your changes.",
+  unknown: "This file changed on disk. Checking it again in the project: Reload and Overwrite come back once it's read.",
 };
 
 /**
@@ -34,10 +35,11 @@ export function diskChangedDialog({ store, notebook, root, doc = globalThis.docu
   const say = () => {
     const d = store.lastDisk;
     const p = store.problem ?? "";
-    text.textContent = d?.missing ? MESSAGES.missing : /moved or restored/.test(p) ? MESSAGES.host : d && d.doc === null ? MESSAGES.unreadable : /again/.test(p) ? `${MESSAGES.changed} It changed again.` : MESSAGES.changed;
+    text.textContent = d?.unknown ? MESSAGES.unknown : d?.missing ? MESSAGES.missing : /moved or restored/.test(p) ? MESSAGES.host : d && d.doc === null ? MESSAGES.unreadable : /again/.test(p) ? `${MESSAGES.changed} It changed again.` : MESSAGES.changed;
     detail.textContent = store.state === "held" ? "Saving is paused for this file until you choose." : "Your changes since then are kept until you choose.";
     reload.disabled = !d || d.doc === null; // (never "reload" a file that isn't a notebook, or one that's gone)
-    overwrite.disabled = !d || !!d.missing;
+    // (nor overwrite a version not read since this file was shown again: a check out, or one that failed (I2))
+    overwrite.disabled = !d || !!d.missing || !!d.unknown;
   };
   const button = (label, f) => {
     const b = doc.createElement("button");

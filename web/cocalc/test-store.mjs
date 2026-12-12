@@ -1453,5 +1453,51 @@ for (const outside of [true, false]) {
   t.store.close();
 }
 
+// I1 (#13225): one order per store, by stamp: an older document's save never replaces a newer one, nor is written after it
+{
+  const t = await open();
+  const d = (x) => { const v = structuredClone(t.doc); v.cells[0].code = x; return v; };
+  t.store.markEdited();
+  const s4 = t.store.stamp(), s5 = t.store.stamp();
+  const p5 = t.store.save(d("x = 5"), { stamp: s5 });
+  const p4 = t.store.save(d("x = 4"), { stamp: s4 });
+  const out = () => JSON.stringify([t.store.pending, t.store.inflight]);
+  ok(out().includes("x = 5") && !out().includes("x = 4") && t.store.lastDoc?.cells[0].code === "x = 5", "I1: a save of an older stamp after a newer one: the newer stays the one pending or on the wire, and kept (the draft)");
+  await t.c.advance(MIN_GAP + 10); await p5; await p4;
+  ok(t.p.text.includes("x = 5") && t.p.writes.every((w) => !w.includes("x = 4")), "I1: …and only the newer is written: " + JSON.stringify(t.p.writes.map((w) => /x = \d/.exec(w)?.[0])));
+  t.store.close();
+}
+{
+  const t = await open();
+  const d = (x) => { const v = structuredClone(t.doc); v.cells[0].code = x; return v; };
+  t.store.markEdited();
+  const s4 = t.store.stamp(), s5 = t.store.stamp();
+  t.store.noteQueued(d("x = 5"), s5);
+  const p4 = t.store.save(d("x = 4"), { stamp: s4 });
+  const out = () => JSON.stringify([t.store.pending, t.store.inflight]);
+  ok(out().includes("x = 5") && !out().includes("x = 4") && t.store.queuedDoc === null, "I1: a newer document queued, an older one's save comes: the newer is sent in its place");
+  await t.c.advance(MIN_GAP + 10); await p4;
+  ok(t.p.text.includes("x = 5") && t.p.writes.every((w) => !w.includes("x = 4")), "I1: …and the older is never written");
+  t.store.noteQueued(d("x = 3"), s4);
+  ok(t.store.queuedDoc === null && t.store.lastDoc?.cells[0].code === "x = 5", "I1: noting an older document than one kept changes nothing");
+  t.store.close();
+}
+// (the question ends when the file can't be opened again: no Overwrite or Reload of a placeholder (#13225, Codex round 5))
+{
+  const t = await open();
+  const d2 = structuredClone(t.doc); d2.cells[0].code = "x = 2";
+  t.p.edit(nb("x = 3"));
+  t.store.markEdited();
+  const r = await t.store.save(d2);
+  const asked = !!t.store.asking && r?.policy === "ask";
+  t.store.discardUnsaved(); // (nothing of its own to show again: the re-attach reads the file)
+  t.p.fail.versions = [Object.assign(new Error("offline"), { code: "OFFLINE" })];
+  const back = await t.store.load();
+  let overwrote = true;
+  await t.store.overwrite(back).then(() => {}, () => { overwrote = false; });
+  ok(asked && t.store.asking === null && t.store.lastDisk === null && t.last().state === "refused" && t.store.reload() === null && !overwrote && t.p.writes.length === 0, "a re-attach that can't read the file ends the question: no Reload, no Overwrite, nothing written");
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
