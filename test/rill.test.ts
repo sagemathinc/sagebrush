@@ -4372,3 +4372,55 @@ print(json.dumps({"peak": peak, "value": repr(v.data[0])}))
   assert.ok(got.peak < 1000000, `peak ${got.peak}`);
   assert.equal(got.value, "69602.7684993858");
 });
+
+// (the Codex review of #12403) sample.int reserves what it holds: zero or one draw takes no copy of the population,
+// and the hashed path (a population over 1e7, at most half drawn) reserves its set of taken indices with the result
+test("random numbers: sample.int's population pool and the hashed path's taken set are reserved as they are held", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("set.seed(1)")[0])
+real = mem._allowance
+mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
+r = {}
+for code in ("sample.int(100000, 0)", "sample.int(100000, 1)", "sample.int(10000001, 4000)", "sample.int(100000, 2)"):
+    try:
+        v = s.evaluate(parse(code)[0])
+        r[code] = len(v.data)
+    except Exception as e:
+        r[code] = type(e).__name__
+mem._allowance = real
+r["open"] = mem.open_bytes()
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, { "sample.int(100000, 0)": 0, "sample.int(100000, 1)": 1, "sample.int(10000001, 4000)": "SagebrushMemoryError",
+    "sample.int(100000, 2)": "SagebrushMemoryError", open: 0 });
+});
+
+// (the TESTS HOLD on #12403) zero and one draw build no copy of the population at all, on the host's CPython, whose
+// tracemalloc counts every allocation: a 100,000-element pool would hold about 4 MB
+test("random numbers: sample.int's zero and one draw build no population pool", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("set.seed(1)")[0])
+s.evaluate(parse("sample.int(10, 2)")[0])
+r = {}
+for code in ("sample.int(100000, 0)", "sample.int(100000, 1)"):
+    e = parse(code)[0]
+    tracemalloc.start()
+    v = s.evaluate(e)
+    r[code] = [len(v.data), tracemalloc.get_traced_memory()[1] < 400000]
+    tracemalloc.stop()
+print(json.dumps(r))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout.trim().split("\n").pop()!), { "sample.int(100000, 0)": [0, true], "sample.int(100000, 1)": [1, true] });
+});

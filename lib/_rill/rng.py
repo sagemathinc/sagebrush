@@ -191,6 +191,31 @@ class _State:
         from .dist import qnorm
         return qnorm(u / BIG, 0.0, 1.0, True, False)
 
+    def index(self, n):
+        """An index below n (a float; a population may be fractional): R's Rejection (16-bit chunks of uniforms,
+        enough for ceil(log2 n) bits, redrawn while the masked value isn't below n), or for sample.kind =
+        "Rounding" floor(n u), past the integer range from a 25-bit two-uniform u (R 4.5.3).  (A fractional n is
+        used as it is by Rejection and by the hashed path; Rounding's other paths draw against floor(n).)"""
+        if self.code // 10000 == 0:
+            if n > _INT_MAX:
+                u = (math.floor(33554432.0 * self.unif()) + self.unif()) / 33554432.0
+                return int(n * u)
+            return int(n * self.unif())
+        if n <= 0:
+            return 0
+        bits = (int(n) - 1).bit_length() if n == int(n) else math.ceil(math.log2(n))
+        if bits < 0:
+            # (a population below 1: no chunk is drawn, and 0 is below it)
+            return 0
+        mask = (1 << bits) - 1
+        while True:
+            v = 0
+            for _ in range(bits // 16 + 1):
+                v = 65536 * v + int(65536 * self.unif())
+            v &= mask
+            if v < n:
+                return v
+
     def put(self):
         words, pos = self.mt.state()
         self.sess.globals[".Random.seed"] = RVector("integer", [self.code, pos] + [_signed(w) for w in words])
@@ -221,6 +246,22 @@ def set_seed(sess, call, args):
     _put_seed(sess, seed, code)
     sess.visible = False
     return NULL
+
+
+_KINDS = ("Wichmann-Hill", "Marsaglia-Multicarry", "Super-Duper", "Mersenne-Twister", "Knuth-TAOCP",
+          "user-supplied", "Knuth-TAOCP-2002", "L'Ecuyer-CMRG")
+_NORMAL_KINDS = ("Buggy Kinderman-Ramage", "Ahrens-Dieter", "Box-Muller", "user-supplied", "Inversion",
+                 "Kinderman-Ramage")
+_SAMPLE_KINDS = ("Rounding", "Rejection")
+
+
+def rngkind(sess, call, args):
+    """RNGkind(): the session's kinds, without seeding.  Changing a kind is refused."""
+    for name, v in args:
+        if v not in (MISSING, NULL):
+            raise NotSupported("RNGkind(%s =)" % name)
+    code, _ = _kind(sess, call)
+    return RVector("character", [_KINDS[code % 100], _NORMAL_KINDS[(code % 10000) // 100], _SAMPLE_KINDS[code // 10000]])
 
 
 XLEN_MAX = 4503599627370496  # 2^52: R's longest vector
@@ -314,4 +355,218 @@ def rnorm(sess, call, args):
     return _draws(sess, call, args, [("mean", 0.0), ("sd", 1.0)], _norm)
 
 
-ENTRIES = {"set.seed": set_seed, "runif": runif, "rnorm": rnorm}
+_INT_MAX = 2147483647
+
+
+def _sample_error(message, call, via):
+    """R's error from sample.int: through sample(), it names sample.int's call in sample's body, with both
+    frames on the "Calls:" line."""
+    if via is None:
+        return RError(message, call)
+    from .parse import parse
+    err = RError(message, parse("sample.int(%s, size, replace, prob)" % via)[0])
+    err.frames = ("sample", "sample.int")
+    return err
+
+
+def _whole(v):
+    """A numeric argument's first element as a float (NaN for NA), or None when it isn't a number."""
+    cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or not v.data or cls is not None:
+        return None
+    e = v.data[0]
+    return math.nan if e is None else float(e)
+
+
+def _replace_flag(v, call, via):
+    if isinstance(v, RVector) and v.data and v.type in ("logical", "integer", "double"):
+        e = v.data[0]
+        if e is not None and e == e:
+            return bool(e)
+    elif isinstance(v, RVector) and v.data and v.type == "character":
+        e = v.data[0]
+        if e in ("TRUE", "true", "T", "True"):
+            return True
+        if e in ("FALSE", "false", "F", "False"):
+            return False
+    raise _sample_error("invalid 'replace' argument", call, via)
+
+
+def _sample_int(sess, call, n, size, replace, prob, via=None):
+    """sample.int's draws: n (a float), size (an R value or MISSING), replace (an R value or MISSING); prob must
+    be NULL.  The result is integer (double past the integer range), 1-based."""
+    if prob not in (MISSING, NULL):
+        raise NotSupported("sample() and sample.int() with prob =")
+    if n != n:
+        # (sample.int's default useHash is n > 1e7 && !replace && is.null(prob) && ...: NA for an NA population
+        # unless replace or prob makes it FALSE, and R's `if` refuses NA)
+        if replace is MISSING or (isinstance(replace, RVector) and replace.type == "logical" and replace.data == [False]):
+            if prob in (MISSING, NULL):
+                from .parse import parse
+                err = RError("missing value where TRUE/FALSE needed", parse(_USE_HASH_IF)[0])
+                err.frames = ("sample", "sample.int") if via is not None else ("sample.int",)
+                raise err
+        raise _sample_error("invalid first argument", call, via)
+    if math.isinf(n):
+        sess.warn("NAs introduced by coercion to integer range", call if via is None else _sample_error("", call, via).call)
+        raise _sample_error("invalid first argument", call, via)
+    if n < 0 or n > 4.5e15:
+        raise _sample_error("invalid first argument", call, via)
+    # (the population is kept as given: a fractional one is drawn against with its fraction, R 4.5.3)
+    dn, n = n, int(n)
+    rep = False if replace is MISSING else _replace_flag(replace, call, via)
+    if size is MISSING:
+        k = int(dn)
+    else:
+        if isinstance(size, RVector) and size.type == "logical":
+            raise _sample_error("invalid 'size' argument", call, via)
+        k = _whole(size)
+        if k is None:
+            raise NotSupported("sample() and sample.int() with this kind of size")
+        if k != k or k < 0 or math.isinf(k):
+            raise _sample_error("invalid 'size' argument", call, via)
+        k = int(k)
+    if dn == 0 and k > 0:
+        raise _sample_error("invalid first argument", call, via)
+    if not rep and k > dn:
+        raise _sample_error("cannot take a sample larger than the population when 'replace = FALSE'", call, via)
+    hashed = not rep and dn > 10000000 and k <= dn / 2
+    kind = "double" if dn > _INT_MAX else "integer"
+    # (the population's pool only when it is drawn from twice or more; the hashed path's taken set, a set entry
+    # and its integer per draw)
+    temps = [(8 * k, "double")] if hashed else [] if rep or k <= 1 else [(n, "integer")]
+    with mem.reserve(k, kind, *temps):
+        st = _State(sess, call)
+        out = []
+        if rep:
+            # (with replacement a fractional population is truncated first, within the integer range)
+            m = dn if dn > _INT_MAX else n
+            for _ in range(k):
+                out.append(st.index(m) + 1)
+        elif hashed:
+            # (a large population, at most half of it drawn: indices drawn again while already taken)
+            seen = set()
+            while len(out) < k:
+                j = st.index(dn)
+                if j not in seen:
+                    seen.add(j)
+                    out.append(j + 1)
+        elif k <= 1:
+            # (no pool for zero or one draw: the one index is the element itself)
+            if k == 1:
+                out.append(st.index(n) + 1)
+        else:
+            # (each draw from the population left, the last element moved into the drawn one's place)
+            pool = list(range(n))
+            m = n
+            for _ in range(k):
+                j = st.index(m)
+                out.append(pool[j] + 1)
+                m -= 1
+                pool[j] = pool[m]
+        st.put()
+        return RVector(kind, [float(x) for x in out] if kind == "double" else out)
+
+
+_USE_HASH_IF = ("if (useHash) {\n    stopifnot(is.null(prob), !replace)\n    .Internal(sample2(n, size))\n} else "
+                ".Internal(sample(n, size, replace, prob))")
+
+
+def _forced(sess, call, a, n):
+    """Force size, replace and prob in the order R's sample.int does: its default useHash is
+    n > 1e7 && !replace && is.null(prob) && !is.null(size) && size <= n/2, so a population over 1e7 (or NA) forces
+    replace first, then prob unless replace is TRUE, then size; otherwise size, replace and prob, in the call's
+    .Internal (R 4.5.3)."""
+    out = {}
+
+    def force(name):
+        if name in a and name not in out:
+            out[name] = yield a[name]
+        return out.get(name, MISSING)
+
+    na_hash = False
+    if n is None or n != n or n > 10000000:
+        rep = yield from force("replace")
+        # (!replace is FALSE for any nonzero number, TRUE for 0 or a missing replace, NA for NA, R 4.5.3)
+        first = rep.data[0] if isinstance(rep, RVector) and rep.type in ("logical", "integer", "double") \
+            and rep.data else 0
+        missing = first is None or first != first
+        order = ("size", "prob") if not missing and first != 0 else ("prob", "size")
+        for name in order:
+            yield from force(name)
+        size, prob = out.get("size", MISSING), out.get("prob", MISSING)
+        if missing and prob in (MISSING, NULL) and size not in (MISSING, NULL):
+            # (NA && is.null(prob) && !is.null(size) && size <= n/2: NA unless size <= n/2 is FALSE, and if() refuses
+            # NA, before the .Internal reads replace)
+            k = _whole(size)
+            na_hash = k is not None and (k != k or n is None or n != n or k <= n / 2)
+    else:
+        for name in ("size", "replace", "prob"):
+            yield from force(name)
+    return out.get("size", MISSING), out.get("replace", MISSING), out.get("prob", MISSING), na_hash
+
+
+def _use_hash_na(via):
+    from .parse import parse
+    err = RError("missing value where TRUE/FALSE needed", parse(_USE_HASH_IF)[0])
+    err.frames = ("sample", "sample.int") if via is not None else ("sample.int",)
+    return err
+
+
+def _sample_int_steps(sess, call, a):
+    if "useHash" in a:
+        raise NotSupported("sample.int(useHash =)")
+    v = yield a["n"]
+    if v is NULL or (isinstance(v, (RVector, RList)) and len(v.data) != 1):
+        err = RError("length(n) == 1L is not TRUE", call)
+        err.frames = ("sample.int", "stopifnot")
+        raise err
+    if isinstance(v, RList):
+        raise RError("invalid first argument", call)
+    n = _whole(v)
+    if n is None:
+        raise NotSupported("sample.int() of this kind of n")
+    size, replace, prob, na_hash = yield from _forced(sess, call, a, n)
+    if na_hash:
+        raise _use_hash_na(None)
+    # (size defaults to n itself: a logical n is then an invalid size, R 4.5.3)
+    return _sample_int(sess, call, n, v if size is MISSING else size, replace, prob)
+
+
+def sample_int(sess, call, args):
+    from .eval import Callback
+    return Callback(_sample_int_steps(sess, call, dict(args)))
+
+
+def _sample_steps(sess, call, a):
+    x = yield a["x"]
+    n = _whole(x) if isinstance(x, RVector) and x.type in ("integer", "double") and len(x.data) == 1 else None
+    whole = n is not None and math.isfinite(n) and n >= 1
+    if not whole:
+        if x is NULL:
+            n = 0.0
+        elif isinstance(x, (RVector, RList)):
+            n = float(len(x.data))
+        else:
+            raise NotSupported("sample() of this kind of value")
+    size, replace, prob, na_hash = yield from _forced(sess, call, a, n)
+    if na_hash:
+        raise _use_hash_na("x" if whole else "length(x)")
+    if whole:
+        # (a single number of at least 1: a sample of 1:x)
+        return _sample_int(sess, call, n, x if size is MISSING else size, replace, prob, via="x")
+    idx = _sample_int(sess, call, n, size, replace, prob, via="length(x)")
+    from .access import index
+    if isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
+        # (x[i] with one index drops a matrix's dim and dimnames)
+        x = RVector(x.type, x.data, {k: v for k, v in x.attrs.items() if k not in ("dim", "dimnames")} or None)
+    return index(sess, call, [(None, x), (None, idx)])
+
+
+def sample(sess, call, args):
+    from .eval import Callback
+    return Callback(_sample_steps(sess, call, dict(args)))
+
+
+ENTRIES = {"set.seed": set_seed, "runif": runif, "rnorm": rnorm, "sample": sample, "sample.int": sample_int,
+           "RNGkind": rngkind}
