@@ -1341,11 +1341,12 @@ function getattrMiss(o: any, name: string, S: any): any {
           S.val = d;
           return d;
         }
-      } else if ((cls as any).$slotted === true && d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner)) {
+      } else if ((cls as any).$slotted === true && d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && d.readOnly !== true) {
         // A __slots__ member of the class (member_descriptor is a builtin type: its __get__ never changes): the
         // value is the instance's own property under the member's key. Cached only for an object with its
         // class's own layout, as above; a version bump (a class attribute set over the name) drops it, and an
-        // unset slot takes the slow path, for the AttributeError or __getattr__.
+        // unset slot takes the slow path, for the AttributeError or __getattr__. Never a read-only one (types.ts's
+        // cTypeMember): a site that reads and stores it shares this cache, and its store must raise.
         if (Object.getPrototypeOf(o) === instanceProto(cls)) {
           S.mc = cls;
           S.mv = cls.$ver;
@@ -1376,7 +1377,7 @@ function setattrMiss(o: any, name: string, v: any, S: any): void {
     }
     if ((cls as any).$slotted === true && !cls.$customSet && !reservedName(name) && !(cls.$impl !== undefined && cls.$impl.has(name))) {
       const d = lookupType(cls, name);
-      if (d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && Object.getPrototypeOf(o) === instanceProto(cls)) {
+      if (d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && d.readOnly !== true && Object.getPrototypeOf(o) === instanceProto(cls)) {
         S.mc = cls;
         S.mv = cls.$ver;
         S.mk = d.key;

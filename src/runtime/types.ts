@@ -68,6 +68,7 @@ export function allocator(owner: PyType, f: (cls: any, ...args: any[]) => any, k
 
 // A data descriptor computed by JS: type `getset_descriptor`.
 export class GetSet {
+  doc: any = null;
   constructor(public owner: PyType, public name: string, public get: (o: any) => any, public set: ((o: any, v: any) => void) | null = null, public del: ((o: any) => void) | null = null) {}
 }
 export function getset(cls: PyType, name: string, get: (o: any) => any, set: ((o: any, v: any) => void) | null = null, del: ((o: any) => void) | null = null) {
@@ -77,8 +78,12 @@ export function getset(cls: PyType, name: string, get: (o: any) => any, set: ((o
 // wrong receiver reaches a JavaScript property of an opaque object otherwise
 // (design/security.md rule 6).
 function descrReceiver(d: { owner: PyType; name: string }, o: any): void {
-  if (!isinstance(o, d.owner)) raise(T.TypeError, `descriptor '${d.name}' for '${d.owner.$name}' objects doesn't apply to a '${typeName(o)}' object`);
+  if (!isinstance(o, d.owner)) raise(T.TypeError, `descriptor '${d.name}' for '${tpName(d.owner)}' objects doesn't apply to a '${(typeOf(o) as any).$cType === true ? tpName(typeOf(o)) : typeName(o)}' object`);
 }
+// (a type as descriptors' messages and reprs name it, owner or receiver: CPython's tp_name, "typing.TypeVar" for a
+// C type that lib/ writes in Python (cTypeMember), else the type's name; a receiver otherwise as typeName names it,
+// a runtime type's own tp_name included: "datetime.date")
+const tpName = (c: PyType): string => ((c as any).$cType === true ? `${String(unbox(typeModule(c)))}.${c.$qualname ?? c.$name}` : c.$name);
 
 // ------------------------------------------------------------------ object, type
 
@@ -530,7 +535,7 @@ method(getsetType, "__get__", (d: GetSet, o: any = undefined, t: any = null) => 
 method(getsetType, "__set__", (d: GetSet, o: any, v: any) => {
   // (the receiver first, as CPython: nothing about the descriptor is used on a wrong one)
   descrReceiver(d, o);
-  if (d.set === null) raise(T.AttributeError, `attribute '${d.name}' of '${d.owner.$name}' objects is not writable`);
+  if (d.set === null) raise(T.AttributeError, `attribute '${d.name}' of '${tpName(d.owner)}' objects is not writable`);
   d.set(o, v);
   return null;
 });
@@ -543,6 +548,8 @@ method(getsetType, "__set__", (d: GetSet, o: any, v: any) => {
 // a __bases__ assignment between same-slotted bases keeps an instance's values
 export class PyMember {
   key: string;
+  // (a Py_READONLY member, as cTypeMember makes: "readonly attribute" to set or delete)
+  readOnly = false;
   constructor(public owner: PyType, public name: string, offset: number) {
     this.key = `$slot@${offset}`;
   }
@@ -550,6 +557,8 @@ export class PyMember {
 const memberType = builtinType("member_descriptor", [object], () => raise(T.TypeError, "cannot create 'member_descriptor' instances"));
 bindClass(PyMember, memberType);
 (T as any).member_descriptor = memberType;
+// (copied and pickled as itself, as CPython's descr_reduce: getattr(its class, its name); a getset_descriptor isn't)
+method(memberType, "__reduce__", (d: PyMember) => tuple([getattr(hooks.importModule("builtins"), "getattr"), tuple([d.owner, d.name])]));
 // (the attribute-read sites cache a slot member's reads: told what one is by its JS class, which no Python object has)
 setSlotMemberProto(PyMember.prototype);
 const memberOf = (d: PyMember, o: any) => {
@@ -566,15 +575,18 @@ const memberGet = method(memberType, "__get__", (d: PyMember, o: any = undefined
 setDescrMissProbe(memberGet, (d: PyMember, o: any) => isinstance(o, d.owner) && o[d.key] === undefined);
 method(memberType, "__set__", (d: PyMember, o: any, v: any) => {
   descrReceiver(d, o);
+  if (d.readOnly) raise(T.AttributeError, "readonly attribute");
   storeSlot(o, d.key, v);
   return null;
 });
 method(memberType, "__delete__", (d: PyMember, o: any) => {
+  descrReceiver(d, o);
+  if (d.readOnly) raise(T.AttributeError, "readonly attribute");
   memberOf(d, o);
   delete o[d.key];
   return null;
 });
-method(memberType, "__repr__", (d: PyMember) => `<member '${d.name}' of '${d.owner.$name}' objects>`);
+method(memberType, "__repr__", (d: PyMember) => `<member '${d.name}' of '${tpName(d.owner)}' objects>`);
 getset(memberType, "__name__", (d: PyMember) => d.name);
 getset(memberType, "__qualname__", (d: PyMember) => `${d.owner.$qualname ?? d.owner.$name}.${d.name}`);
 getset(memberType, "__objclass__", (d: PyMember) => d.owner);
@@ -584,7 +596,7 @@ memberType.$dict.set("__doc__", null);
 // read-only ones: del (1).real)
 method(getsetType, "__delete__", (d: GetSet, o: any) => {
   descrReceiver(d, o);
-  if (d.del === null) raise(T.AttributeError, `attribute '${d.name}' of '${d.owner.$name}' objects is not writable`);
+  if (d.del === null) raise(T.AttributeError, `attribute '${d.name}' of '${tpName(d.owner)}' objects is not writable`);
   d.del(o);
   return null;
 });
@@ -592,7 +604,36 @@ method(getsetType, "__delete__", (d: GetSet, o: any) => {
 getset(getsetType, "__name__", (d: GetSet) => d.name);
 getset(getsetType, "__qualname__", (d: GetSet) => `${d.owner.$qualname ?? d.owner.$name}.${d.name}`);
 getset(getsetType, "__objclass__", (d: GetSet) => d.owner);
-method(getsetType, "__repr__", (d: GetSet) => `<attribute '${d.name}' of '${d.owner.$name}' objects>`);
+getset(getsetType, "__doc__", (d: GetSet) => d.doc);
+method(getsetType, "__repr__", (d: GetSet) => `<attribute '${d.name}' of '${tpName(d.owner)}' objects>`);
+
+// A type of CPython's C that lib/ writes in Python (lib/_typing.py's TypeVar): its attribute `name` made the C type's
+// descriptor, as CPython's are: cTypeMember's a read-only member_descriptor over the instance's slot `slot` (a
+// Py_READONLY member), cTypeGetset's a setter-less getset_descriptor computed by `get` (with `doc`). Its descriptors
+// then name it by module.qualname, its tp_name. Only for a heap type (a class statement's or type()'s: either takes
+// any descriptor set on it, as CPython's do; a builtin type stays immutable), and a slot of its layout
+const cTypeClass = (cls: any): PyType => (isType(cls) && (cls as any).$heap === true ? (cls as PyType) : raise(T.TypeError, "a heap type expected"));
+const cTypeSet = (c: PyType, name: string, d: PyMember | GetSet): null => {
+  (c as any).$cType = true;
+  c.$dict.set(name, d);
+  bumpVersion(c);
+  return null;
+};
+export function cTypeMember(cls: any, name: any, slot: any): null {
+  const c = cTypeClass(cls);
+  const s = typeof slot === "string" ? lookupType(c, slot) : undefined;
+  if (!(s instanceof PyMember) || !c.$mro.includes(s.owner)) raise(T.TypeError, `no slot '${String(slot)}' of '${c.$name}'`);
+  const m = new PyMember(c, String(name), 0);
+  m.key = s.key;
+  m.readOnly = true;
+  return cTypeSet(c, String(name), m);
+}
+export function cTypeGetset(cls: any, name: any, get: any, doc: any = null): null {
+  const c = cTypeClass(cls);
+  const g = new GetSet(c, String(name), (o) => callObj(get, [o]));
+  g.doc = doc;
+  return cTypeSet(c, String(name), g);
+}
 
 // ------------------------------------------------------------------ descriptors
 

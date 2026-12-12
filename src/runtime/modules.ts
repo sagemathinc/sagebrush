@@ -600,6 +600,9 @@ newBuiltinModule("sys", (m) => {
       Ty.annotateState.fake = was;
     }
   }, "_sagebrush_fake_annotate");
+  // (lib/_typing.py's C types' descriptors: types.ts's cTypeMember)
+  m._sagebrush_c_member = builtin(Ty.cTypeMember, "_sagebrush_c_member");
+  m._sagebrush_c_getset = builtin(Ty.cTypeGetset, "_sagebrush_c_getset");
   m._sagebrush_class_cell = builtin((f: any) => (typeof f === "function" && f.$classCell instanceof Object ? f.$classCell : null), "_sagebrush_class_cell");
   sysRef.m = m;
   m.stdout = stdout;

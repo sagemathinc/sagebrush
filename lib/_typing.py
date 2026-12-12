@@ -57,28 +57,34 @@ def _parse(fname, args, kwargs, pos, kwonly=(), star=False):
     return out, rest
 
 
-# A read-only attribute of these types' instances (CPython's Py_READONLY
-# members and setter-less getsets): `get` computes it
+# The read-only attributes of these types' instances, as CPython's C types
+# have them: _Member(slot) a Py_READONLY member, the instance's slot `slot`;
+# _ReadOnly(get) a setter-less getset, computed by `get`. _c_type makes them
+# their class's member_descriptor and getset_descriptor (inspect's
+# ismemberdescriptor, isgetsetdescriptor), named by its tp_name
+# ("typing.TypeVar"): src/runtime/types.ts's cTypeMember
+class _Member:
+    __slots__ = ("slot",)
+
+    def __init__(self, slot):
+        self.slot = slot
+
+
 class _ReadOnly:
-    __slots__ = ("name", "get", "__doc__")
+    __slots__ = ("get", "doc")
 
     def __init__(self, get, doc=None):
         self.get = get
-        self.__doc__ = doc
+        self.doc = doc
 
-    def __set_name__(self, owner, name):
-        self.name = name
 
-    def __get__(self, obj, owner=None):
-        if obj is None:
-            return self
-        return self.get(obj)
-
-    def __set__(self, obj, value):
-        raise AttributeError("readonly attribute")
-
-    def __delete__(self, obj):
-        raise AttributeError("readonly attribute")
+def _c_type(cls):
+    for name, v in list(cls.__dict__.items()):
+        if type(v) is _Member:
+            _sys._sagebrush_c_member(cls, name, v.slot)
+        elif type(v) is _ReadOnly:
+            _sys._sagebrush_c_getset(cls, name, v.get, v.doc)
+    return cls
 
 
 def _final(cls):
@@ -279,6 +285,7 @@ def _check_variance(covariant, contravariant, infer_variance):
 
 
 @_final
+@_c_type
 class TypeVar:
     __slots__ = ("_name", "_bound", "_evaluate_bound", "_constraints", "_evaluate_constraints", "_default",
                  "_evaluate_default", "_covariant", "_contravariant", "_infer_variance", "__dict__", "__weakref__")
@@ -304,10 +311,10 @@ class TypeVar:
         return _new_typevar(a["name"], bound, None, constraints, None, a["default"],
                             covariant, contravariant, infer_variance, module)
 
-    __name__ = _ReadOnly(lambda self: self._name)
-    __covariant__ = _ReadOnly(lambda self: self._covariant)
-    __contravariant__ = _ReadOnly(lambda self: self._contravariant)
-    __infer_variance__ = _ReadOnly(lambda self: self._infer_variance)
+    __name__ = _Member("_name")
+    __covariant__ = _Member("_covariant")
+    __contravariant__ = _Member("_contravariant")
+    __infer_variance__ = _Member("_infer_variance")
     __bound__ = _ReadOnly(lambda self: _lazy(self, "_bound", "_evaluate_bound", None))
     __constraints__ = _ReadOnly(lambda self: _lazy(self, "_constraints", "_evaluate_constraints", ()))
     __default__ = _ReadOnly(lambda self: _lazy(self, "_default", "_evaluate_default", NoDefault))
@@ -376,8 +383,6 @@ def _new_typevar(name, bound, evaluate_bound, constraints, evaluate_constraints,
 class _ParamSpecAttr:
     __slots__ = ("_origin", "__weakref__")
 
-    __origin__ = _ReadOnly(lambda self: self._origin)
-
     def __eq__(self, other):
         if type(other) is not type(self):
             return NotImplemented
@@ -398,8 +403,10 @@ def _paramspec_attr(cls, origin):
 
 
 @_final
+@_c_type
 class ParamSpecArgs(_ParamSpecAttr):
     __slots__ = ()
+    __origin__ = _Member("_origin")
 
     def __new__(cls, *args, **kwargs):
         a, _ = _parse_origin("paramspecargs", args, kwargs)
@@ -415,8 +422,10 @@ class ParamSpecArgs(_ParamSpecAttr):
 
 
 @_final
+@_c_type
 class ParamSpecKwargs(_ParamSpecAttr):
     __slots__ = ()
+    __origin__ = _Member("_origin")
 
     def __new__(cls, *args, **kwargs):
         a, _ = _parse_origin("paramspeckwargs", args, kwargs)
@@ -443,6 +452,7 @@ def _parse_origin(fname, args, kwargs):
 
 
 @_final
+@_c_type
 class ParamSpec:
     __slots__ = ("_name", "_bound", "_default", "_evaluate_default", "_covariant", "_contravariant",
                  "_infer_variance", "__dict__", "__weakref__")
@@ -458,11 +468,11 @@ class ParamSpec:
         module = _caller()
         return _new_paramspec(a["name"], bound, a["default"], covariant, contravariant, infer_variance, module)
 
-    __name__ = _ReadOnly(lambda self: self._name)
-    __bound__ = _ReadOnly(lambda self: self._bound)
-    __covariant__ = _ReadOnly(lambda self: self._covariant)
-    __contravariant__ = _ReadOnly(lambda self: self._contravariant)
-    __infer_variance__ = _ReadOnly(lambda self: self._infer_variance)
+    __name__ = _Member("_name")
+    __bound__ = _Member("_bound")
+    __covariant__ = _Member("_covariant")
+    __contravariant__ = _Member("_contravariant")
+    __infer_variance__ = _Member("_infer_variance")
     args = _ReadOnly(lambda self: _paramspec_attr(ParamSpecArgs, self), "Represents positional arguments.")
     kwargs = _ReadOnly(lambda self: _paramspec_attr(ParamSpecKwargs, self), "Represents keyword arguments.")
     __default__ = _ReadOnly(lambda self: _lazy(self, "_default", "_evaluate_default", NoDefault), "The default value for this ParamSpec.")
@@ -507,6 +517,7 @@ def _new_paramspec(name, bound, default, covariant, contravariant, infer_varianc
 
 
 @_final
+@_c_type
 class TypeVarTuple:
     __slots__ = ("_name", "_default", "_evaluate_default", "__dict__", "__weakref__")
 
@@ -514,8 +525,8 @@ class TypeVarTuple:
         a, _ = _parse("typevartuple", args, kwargs, ("name",), (("default", NoDefault),))
         return _new_typevartuple(a["name"], a["default"], _caller())
 
-    __name__ = _ReadOnly(lambda self: self._name)
-    __default__ = _ReadOnly(lambda self: _lazy(self, "_default", "_evaluate_default", NoDefault))
+    __name__ = _Member("_name")
+    __default__ = _ReadOnly(lambda self: _lazy(self, "_default", "_evaluate_default", NoDefault), "The default value for this TypeVarTuple.")
     evaluate_default = _ReadOnly(lambda self: _evaluator(self, "_default", "_evaluate_default"))
 
     def __repr__(self):
@@ -584,6 +595,7 @@ def _unionable(x):
 
 
 @_final
+@_c_type
 class TypeAliasType:
     __slots__ = ("_name", "_type_params", "_compute_value", "_value", "_module", "__weakref__")
 
@@ -602,7 +614,7 @@ class TypeAliasType:
             return _ta_module(self)
         return object.__getattribute__(self, name)
 
-    __name__ = _ReadOnly(lambda self: self._name)
+    __name__ = _Member("_name")
     __parameters__ = _ReadOnly(lambda self: () if self._type_params is None else _unpack_typevartuples(self._type_params))
     __type_params__ = _ReadOnly(lambda self: () if self._type_params is None else self._type_params)
     __value__ = _ReadOnly(lambda self: _ta_value(self))
