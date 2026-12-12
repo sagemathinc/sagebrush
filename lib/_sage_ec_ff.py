@@ -7,9 +7,9 @@ Weierstrass form, and the number of points:
 - p < 4096: counted, x by x (a Legendre symbol per x);
 - j = 0 or j = 1728 (on the short model): the complex-multiplication
   candidates (Cornacchia), told apart by points; any p, so secp256k1's;
-- otherwise, p < 2^64: Mestre's baby-step giant-step on the curve and its
-  quadratic twist, in the Hasse interval.  Beyond 2^64 Sage uses PARI's SEA;
-  Sagebrush refuses.
+- otherwise: Mestre's baby-step giant-step on the curve and its quadratic
+  twist, in the Hasse interval (O(p^(1/4)) steps; Sage uses PARI's SEA),
+  its baby-step table admitted against the memory figure.
 
 EllipticCurve() (in _sage_modular) comes here when the base ring is a prime
 field or Zmod(p), or a coefficient is an element of one.
@@ -276,6 +276,14 @@ def _crt_count(M, Mt, p, lo, hi):
     return first, first + L > hi
 
 
+def _table_bytes(p):
+    """About the bytes of a baby-step table of _mestre over GF(p): about
+    sqrt(hi - lo) points of the Hasse interval, about 600 bytes each in pyjs
+    (230 in CPython) and two ints of bits(p) bits."""
+    lo, hi = _hasse(p)
+    return (_m.isqrt(hi - lo) + 1) * (600 + 8 * ((p.bit_length() + 29) // 30))
+
+
 def _mestre(C):
     p = C.p
     A, B = C.short()
@@ -285,6 +293,16 @@ def _mestre(C):
         d += 1
     T = _Curve((0, 0, 0, A * d * d, B * d * d * d), p)
     lo, hi = _hasse(p)
+    # (the baby-step table is admitted before the loop against a quarter of
+    # the memory figure; one no larger than for p < 2^64, about 80 MB, is
+    # always built, as it was before the guard, whatever the figure)
+    need = _table_bytes(p)
+    import _capacity
+    limit = max(_capacity.heap_figure() // 4, _table_bytes(2 ** 64 - 1))
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("Counting the points of an elliptic curve over GF(%d) by baby-step giant-step" % p,
+                                     need, limit, "one table")
     M, Mt = 1, 1
     gs, gt = S.points_from(0), T.points_from(0)
     for _ in range(400):
@@ -340,10 +358,6 @@ def _count(C):
     N = _cm_count(C)
     if N is not None:
         return N
-    if p >= 2 ** 64:
-        raise NotImplementedError("the number of points of an elliptic curve over GF(p) with p >= 2^64 "
-                                  "(Sage counts them with PARI's SEA) is not available in Sagebrush yet, "
-                                  "except for j-invariant 0 or 1728")
     return _mestre(C)
 
 
