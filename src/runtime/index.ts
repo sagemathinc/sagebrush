@@ -657,8 +657,7 @@ export function unboundName(k: string): never {
 // A class body's __module__: its __name__, as LOAD_NAME there, the globals'
 // (not exec's locals) and then the builtins'
 export function classModule(g: any, b: any): any {
-  const v = g.__name__;
-  return v !== undefined ? v : M.builtinName(b, "__name__");
+  return M.nameLoad(g, b, "__name__");
 }
 // The globals a function's code reads (LOAD_GLOBAL): a dict subclass's
 // through its __getitem__, a KeyError meaning the builtins next, as
@@ -1406,8 +1405,8 @@ function pyFrames(sites: any[]): Frame[] {
     let raw = String(cs.getFunctionName() ?? "");
     const marked = raw.endsWith(LIVE_MARK);
     if (marked) raw = raw.slice(0, -LIVE_MARK.length);
-    // (a global name's miss, the module's $N helper (src/emit.ts): part of the line that used the name, not a frame)
-    if (raw === "$N") continue;
+    // (a global name's miss, the module's $N or $M helper (src/emit.ts): part of the line that used the name, not a frame)
+    if (raw === "$N" || raw === "$M") continue;
     const kind = raw.startsWith("$") && raw.endsWith("$$") ? raw.slice(1, -2) : undefined;
     let name = kind !== undefined ? kind : raw.endsWith("$$") ? raw.slice(0, -2) : raw;
     if (kind === "module" || raw === "") name = "<module>";
@@ -1975,6 +1974,7 @@ export const R: any = {
   originalBuiltins,
   builtinsOf: M.builtinsOf,
   builtinName: M.builtinName,
+  nameLoad: M.nameLoad,
   fileOnceOpen: FO.fileOnceOpen,
   fileOnceBegin: FO.fileOnceBegin,
   fileOnceEnd: FO.fileOnceEnd,
