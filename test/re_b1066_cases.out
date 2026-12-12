@@ -1,0 +1,94 @@
+01 ['', '\ud800', '']
+01-sub ('-\ud800-\U0001f600-\udc00-', 4)
+02 ['ab', 'b', '']
+02-ref 'abX'
+02-order ('b', 'b')
+03-ascii 'X'
+04 'X'
+04-class 'X'
+04-scope ['\u017fs', 'ss']
+04-astral True
+05 ''
+05-bytes b''
+06 '\ua7ce'
+06-boundary ['\ua7ce', '\xe9', '']
+06-class ['\xe9', '\U00010400']
+07 b'\xe9'
+07-word b'\xe9'
+07-independent b'X\xe9'
+08 (b'ab', 1)
+08-callable (b'xx', 2)
+08-static (b'aa', 2)
+08-no-match (b'aa', 0)
+09 ['\U0001f600']
+09-prefix ['\U0001f600a']
+09-scalar ['\U0001f600', '']
+09-negative ['b']
+10 ['', '']
+10-comment ['', '']
+10-branch ('PatternError', 'global flags not at the start of the expression at position 2', 'a|(?i)b', 2, 1, 3)
+11 ('PatternError', 'multiple repeat at position 3', 'a* ?', 3, 1, 4)
+11-comment ('PatternError', 'multiple repeat at position 7', 'a*(?#c)?', 7, 1, 8)
+11-braces ('PatternError', 'multiple repeat at position 7', 'a{1,2} +', 7, 1, 8)
+11-lazy ['', '', '', '']
+12 ['', 'a', '']
+12-digit ('a',)
+12-astral {'\U00010400': 'a'}
+12-invalid ('PatternError', "bad character in group name '9' at position 4", '(?P<9>a)', 4, 1, 5)
+12-bytes ('PatternError', "bad character in group name '\\xff' at position 4", b'(?P<\xff>a)', 4, 1, 5)
+12-unclosed ('PatternError', 'missing ), unterminated name at position 4', '(?P=x', 4, 1, 5)
+13 ('PatternError', "redefinition of group name 'x' as group 2; was group 1 at position 13", '(?P<x>a)|(?P<x>b)', 13, 1, 14)
+13-sequence ('PatternError', "redefinition of group name 'x' as group 2; was group 1 at position 11", '(?P<x>)(?P<x>)', 11, 1, 12)
+14 ('PatternError', 'look-behind requires fixed-width pattern', None, None, None, None)
+14-fixed ['\n', '']
+14-empty ('PatternError', 'missing character name at position 3', '\\N{}', 3, 1, 4)
+14-name ['a', 'A']
+14-range ['a', 'b', 'c']
+14-unknown ('PatternError', "undefined character name 'CJK UNIFIED IDEOGRAPH-0001' at position 0", '\\N{CJK UNIFIED IDEOGRAPH-0001}', 0, 1, 1)
+14-sequence ('PatternError', "undefined character name 'KEYCAP DIGIT ONE' at position 0", '\\N{KEYCAP DIGIT ONE}', 0, 1, 1)
+14-algorithmic ['\U00017000']
+15 ('PatternError', 'bad character range \\w-a at position 5', '(?i)[\\w-a]', 5, 1, 6)
+15-descending ('PatternError', 'bad character range z-a at position 5', '(?i)[z-a]', 5, 1, 6)
+15-bytes ('PatternError', 'bad character range a-\\d at position 5', b'(?i)[a-\\d]', 5, 1, 6)
+15-escape ('PatternError', 'bad character range \\x-\\1 at position 9', '(?i)[\\x7a-\\141]', 9, 1, 10)
+15-order ('PatternError', 'bad character range z-a at position 1', '[z-a\\q]', 1, 1, 2)
+15-order-unterminated ('PatternError', 'bad character range z-a at position 1', '[z-a', 1, 1, 2)
+15-order-escape-end ('PatternError', 'bad escape \\q at position 3', '[a-\\q]', 3, 1, 4)
+15-order-later ('PatternError', 'bad escape \\q at position 1', '[\\qz-a]', 1, 1, 2)
+15-order-trailing-backslash ('PatternError', 'bad escape (end of pattern) at position 4', '[z-a\\', 4, 1, 5)
+15-order-trailing-backslash-bytes ('PatternError', 'bad escape (end of pattern) at position 4', b'[z-a\\', 4, 1, 5)
+15-order-trailing-backslash-later ('PatternError', 'bad character range z-a at position 1', '[z-ab\\', 1, 1, 2)
+15-trailing ['A', '-']
+16 ('PatternError', 'missing group name at position 3', '\\g<>', 3, 1, 4)
+16-negative ('PatternError', "bad character in group name '-1' at position 3", '\\g<-1>', 3, 1, 4)
+17 ('PatternError', 'bad escape \\q at position 0', '\\q', 0, 1, 1)
+17-lines ('PatternError', 'bad escape \\q at position 2 (line 2, column 1)', '\U0001f600\n\\q', 2, 2, 1)
+17-bytes ('PatternError', 'bad escape \\q at position 0', b'\\q', 0, 1, 1)
+17-buffer ('PatternError', 'bad escape \\q at position 0', b'\\q', 0, 1, 1)
+17-octal ('PatternError', 'octal escape value \\400 outside of range 0-0o377 at position 0', '\\400', 0, 1, 1)
+17-expand-buffer ('PatternError', 'bad escape \\q at position 0', b'\\q', 0, 1, 1)
+17-expand-bytearray b'<a>'
+17-expand-writable ('ValueError', 'cannot hash writable memoryview object')
+17-expand-writable-plain ('ValueError', 'cannot hash writable memoryview object')
+17-sub-writable ('ValueError', 'cannot hash writable memoryview object')
+17-sub-writable-plain b'<x>'
+18 ('PatternError', 'invalid group reference 1 at position 1', '\\1', 1, 1, 2)
+18-count ('TypeError', "'float' object cannot be interpreted as an integer")
+18-split ('TypeError', "'float' object cannot be interpreted as an integer")
+19 ('OverflowError', 'Python int too large to convert to C int')
+19-negative ('OverflowError', 'Python int too large to convert to C int')
+19-signed -2147483616
+20 ('ValueError', 'cannot process flags argument with a compiled pattern')
+20-float ['', '']
+21 ('TypeError', "unsupported operand type(s) for &: 'FlagIndex' and 'int'")
+21-int-subclass 34
+21-int-subclass-bytes 2
+21-verbose-by-and (True, 32)
+21-verbose-by-and-bytes True
+21-not-verbose-by-and (True, 96)
+21-inline-verbose True
+22 (True, ['', ''])
+23 ('TypeError', "cannot use 'tuple' as a dict key (unhashable type: 'bytearray')")
+24 ('TypeError', "expected string or bytes-like object, got 'memoryview'")
+24-one [b'', b'a', b'']
+24-offset [b'', b'b', b'c', b'']

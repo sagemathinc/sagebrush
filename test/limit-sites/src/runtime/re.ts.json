@@ -4,7 +4,20 @@
   "owner": "pyjs regex",
   "row": "src-9"
  },
- "src/runtime/re.ts :: has :: if (lo >= MAXREPEAT || (hi !== Infinity && hi >= MAXREPEAT)) raise(T.OverflowError, \"the repetition number is too large\"); #0": {
+ "src/runtime/re.ts :: add :: raise(T.NotImplementedError, \"a callable replacement that changes its mutable bytes-like subject is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "pyjs regex"
+ },
+ "src/runtime/re.ts :: closeClass :: if (c === \"+\") raise(T.NotImplementedError, \"possessive repeats (*+, ++, ?+ and {m,n}+) are not supported\"); #0": {
+  "class": "coverage",
+  "owner": "pyjs regex"
+ },
+ "src/runtime/re.ts :: closeClass :: if (hi < lo) perr(\"min repeat greater than max repeat\", i + 1); #0": {
+  "class": "none",
+  "owner": "pyjs regex",
+  "reason": "Rejects an invalid lower and upper repeat bound under Python regular expression syntax."
+ },
+ "src/runtime/re.ts :: closeClass :: if (lo >= MAXREPEAT || (hi !== Infinity && hi >= MAXREPEAT)) raise(T.OverflowError, \"the repetition number is too large\"); #0": {
   "class": "coverage",
   "owner": "pyjs regex",
   "row": "src-9"
@@ -14,10 +27,19 @@
   "owner": "pyjs regex",
   "row": "src-9"
  },
+ "src/runtime/re.ts :: jsError :: if (overflow) raise(T.OverflowError, \"Python int too large to convert to C int\"); #0": {
+  "class": "none",
+  "owner": "pyjs regex",
+  "reason": "Matches the signed C int conversion of CPython flags."
+ },
  "src/runtime/re.ts :: jsError :: raise(T.NotImplementedError, \"this pattern could not be read back after its translation to a JavaScript regular expression (a limit of Sagebrush's re)\"); #0": {
   "class": "coverage",
   "owner": "pyjs regex",
   "row": "src-9"
+ },
+ "src/runtime/re.ts :: ref :: if (asc()) raise(T.NotImplementedError, \"IGNORECASE backreferences in ASCII or bytes patterns are not supported\"); #0": {
+  "class": "coverage",
+  "owner": "pyjs regex"
  },
  "src/runtime/re.ts :: split :: const n = ssize(maxsplit); #0": {
   "class": "none",
