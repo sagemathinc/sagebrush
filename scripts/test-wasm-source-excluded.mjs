@@ -67,15 +67,21 @@ export function excludedBy(path, excluded = SOURCE_EXCLUDED) {
 export function readsOf(file, text, crateDir) {
   const out = [];
   const rel = (base, lit) => posix.normalize(posix.join(base, lit));
-  for (const m of text.matchAll(/include(?:_str|_bytes)?!\s*\(\s*(?:concat!\s*\(\s*env!\s*\(\s*"CARGO_MANIFEST_DIR"\s*\)\s*,\s*)?"([^"]+)"/g)) {
-    out.push(m[0].includes("CARGO_MANIFEST_DIR") ? rel(crateDir, m[1].replace(/^\//, "")) : rel(posix.dirname(file), m[1]));
+  // (a string literal: "...", or raw r"..." / r#"..."#, #13116)
+  const LIT = String.raw`(?:r(#*)"([^"]*)"\1|"([^"]+)")`;
+  const litOf = (m, i) => m[i + 1] ?? m[i + 2];
+  for (const m of text.matchAll(new RegExp(String.raw`include(?:_str|_bytes)?!\s*\(\s*(concat!\s*\(\s*env!\s*\(\s*"CARGO_MANIFEST_DIR"\s*\)\s*,\s*)?` + LIT, "g"))) {
+    const lit = litOf(m, 2);
+    out.push(m[1] ? rel(crateDir, lit.replace(/^\//, "")) : rel(posix.dirname(file), lit));
   }
-  for (const m of text.matchAll(/#\[path\s*=\s*"([^"]+)"\]/g)) out.push(rel(posix.dirname(file), m[1]));
+  for (const m of text.matchAll(new RegExp(String.raw`#\[path\s*=\s*` + LIT + String.raw`\s*\]`, "g"))) out.push(rel(posix.dirname(file), litOf(m, 1)));
   // (a build.rs literal as a whole, and its part after a "cargo:...=" directive's "=")
   if (posix.basename(file) === "build.rs") {
-    for (const m of text.matchAll(/"([^"\\\n]*(?:\.\.|\/)[^"\\\n]*)"/g)) {
-      out.push(rel(crateDir, m[1]));
-      if (m[1].includes("=")) out.push(rel(crateDir, m[1].slice(m[1].lastIndexOf("=") + 1)));
+    for (const m of text.matchAll(/(?:r(#*)"([^"\n]*)"\1|"([^"\\\n]*)")/g)) {
+      const lit = m[2] ?? m[3];
+      if (!/\.\.|\//.test(lit)) continue;
+      out.push(rel(crateDir, lit));
+      if (lit.includes("=")) out.push(rel(crateDir, lit.slice(lit.lastIndexOf("=") + 1)));
     }
   }
   return out;
@@ -122,6 +128,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
   ok(r3.some((p) => excludedBy(p, ex)), "planted: a build.rs naming ../py is caught");
   const r4 = readsOf("engine/arith/src/lib.rs", '#[path = "../../py/src/shared.rs"] mod shared;', "engine/arith");
   ok(r4.some((p) => excludedBy(p, ex)), "planted: #[path] into engine/py is caught");
+  const r6 = readsOf("engine/arith/src/lib.rs", 'const S: &str = include_str!(r"../../py/python/x.py"); const T: &[u8] = include_bytes!(r#"../../py/a.bin"#);', "engine/arith");
+  ok(r6.filter((p) => excludedBy(p, ex)).length === 2, "planted: raw-string include_str!/include_bytes! into engine/py are caught (#13116)");
+  const r7 = readsOf("engine/arith/build.rs", 'fn main() { let p = r"../py/python"; }', "engine/arith");
+  ok(r7.some((p) => excludedBy(p, ex)), "planted: a raw string in a build.rs naming ../py is caught");
+  const r8 = readsOf("engine/arith/src/lib.rs", '#[path = r"../../py/src/shared.rs"] mod shared;', "engine/arith");
+  ok(r8.some((p) => excludedBy(p, ex)), "planted: #[path] with a raw string is caught");
   const r5 = readsOf("engine/arith/src/lib.rs", 'const T: &str = include_str!("tables/a.txt");', "engine/arith");
   ok(!r5.some((p) => excludedBy(p, ex)), "planted: an include inside its own crate is fine");
   ok(builtCrate('execFileSync("cargo", ["build", "--release", "-p", "sagebrush-web", "--target"])') === "sagebrush-web" && builtCrate("no cargo here") === null, "planted: builtCrate reads -p NAME");
