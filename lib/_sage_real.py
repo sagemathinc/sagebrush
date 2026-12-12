@@ -1599,6 +1599,21 @@ class RealNumberMP:
         (+infinity, 0.00000000000000000000000000000, 0.011561019943888409061400983364)
         sage: R(-1.1), R(oo), R(-oo)
         (-1.1000000000000000000000000000, +infinity, -infinity)
+
+    Against a float or another field, at 53 bits or more, the comparison is
+    at the lower precision, as in Sage, and equal values hash equal::
+
+        sage: x = RealField(80)(1) + RealField(80)(2)^-53
+        sage: x == 1.0, len({x, 1.0}), {x: 7}.get(1.0)
+        (True, 1, 7)
+
+    Below 53 bits the comparison is exact, a known difference by ruling
+    (audit B1590): in Sage 10.10 RealField(40)(1/3) == 1/3. is True, but the
+    two hash differently, as several doubles round to one 40-bit number::
+
+        sage: w = RealField(40)(1)/3
+        sage: w == 1/3., len({w, 1/3.})  # sagebrush only
+        (False, 2)
     """
 
     __slots__ = ("_R", "_m", "_e", "_special", "_neg")
@@ -2199,9 +2214,11 @@ class RealNumberMP:
         o = _rr_big_mp(o) or o
         if isinstance(o, RealNumberMP):
             a = self
-            if o._R._prec != a._R._prec:
-                # (two fields compare at the lower precision, as Sage:
-                # RealField(100)(1) + 2^-90 == RealField(80)(1) (audit B1590))
+            if o._R._prec != a._R._prec and min(o._R._prec, a._R._prec) >= 53:
+                # (two fields above 53 bits compare at the lower precision, as
+                # Sage: RealField(100)(1) + 2^-90 == RealField(80)(1), and both
+                # hash as their double (audit B1590); with one at 53 bits or
+                # below, exactly, as with a float above)
                 if a._R._prec > o._R._prec:
                     a = o._R(a)
                 else:
@@ -2222,18 +2239,15 @@ class RealNumberMP:
             return None
         if self._special:
             return _cmp_special(self._special, None)
-        if isinstance(o, float) and self._R._prec != 53:
-            # (with a float, an RDF or an RR element, at the lower precision,
-            # as Sage: RealField(80)(1) + 2^-53 == 1.0, the 80-bit number
-            # rounded to the double; RealField(40)(1/3) == 1/3., the double
-            # rounded to 40 bits (audit B1590))
-            if self._R._prec > 53:
-                d = float(self)
-                return (d > o) - (d < o)
-            r = self._R(float.__float__(o))
-            if r._special:
-                return _cmp_special(self._special, r._special)
-            return _cmp_dyadic(self._m, self._e, r._m, r._e, 1)
+        if isinstance(o, float) and self._R._prec > 53:
+            # (with a float, an RDF or an RR element, at the double's
+            # precision, as Sage: RealField(80)(1) + 2^-53 == 1.0, and its hash
+            # is the double's (audit B1590). Below 53 bits the comparison stays
+            # exact, a known difference by ruling: Sage's RealField(40)(1/3) ==
+            # 1/3. is True, but several doubles round to one 40-bit number and
+            # their hashes differ, so equal values could not hash equal)
+            d = float(self)
+            return (d > o) - (d < o)
         return _cmp_dyadic(self._m, self._e, b.numerator, 0, b.denominator)
 
     def __eq__(self, o):
