@@ -1,0 +1,32 @@
+g(2) | ((2, 1), ())
+g(2,k=1) | ((2, 1), ())
+g(n=2) | ((2, 1), ())
+g(k=3,n=2) | ((2, 3), ())
+h(1) | ((1,), ())
+h(1,2,3) | ((1, 2, 3), ())
+h(1,y=6) | ((1, 6), ())
+h(1,z=7) | ERR KeyError 'y'
+h(x=1) | ERR KeyError 'y'
+late defaults | (2, 1, ((2,), ()))
+custom key x=1 | ((1,), ())
+custom key 1 | ((1,), ())
+k2(1,y=3) | ((1, 3), ())
+k2(y=4,x=1) | ((1, 4), ())
+k2(x=1) | ((1, 3), ())
+4 custom key calls | (1, 2)
+6 late defaults | (2, 1)
+7 through the class | 7
+8 slotted retained caller | (True, 7)
+9 no-arg None | (False, 5)
+12 shared name | ('d', 'd')
+C1 defaults fixed after the first call | (1, 1)
+C2 no-arg with an argument | ERR TypeError
+C2 no-arg through the class | ERR TypeError
+C3 no-arg methods sharing a name | ('f', 'g')
+C4 inherited class call | 7
+C5 extra defaults | (1, 18, 3)
+C7 name routes through the alias | ('f', 'f')
+C7b alias exposed | (True, 'alias')
+C8 shared name across arities | ERR TypeError
+C9 third positional argument | ERR TypeError
+C10 a non-string name | ERR TypeError
