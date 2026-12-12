@@ -62,3 +62,8 @@ case("bad-length", lambda: df().assign(b=[1, 2]))
 case("callable-bad-length", lambda: df().assign(b=lambda d: [1, 2, 3, 4]))
 case("callable-raises", lambda: df().assign(b=lambda d: d["nope"]))
 case("positional", lambda: df().assign({"b": 1}))
+# (complex values: with a str, bool or other value pandas makes an object column, as Sagebrush does; with only
+# numbers and missing values pandas makes complex128, which Sagebrush refuses: test_unsupported.py)
+case("complex-object", lambda: df().assign(b=[1j, "x", True], c=[2j, True, 3], d=[1j, None, pd.NaT]))
+case("complex-object-dtypes", lambda: dtypes(df().assign(b=[1j, "x", True], c=[2j, True, 3], d=[1j, None, pd.NaT])))
+case("complex-object-dtype", lambda: dtypes(df().assign(b=pd.Series([1j, 2, 3], dtype=object))))
