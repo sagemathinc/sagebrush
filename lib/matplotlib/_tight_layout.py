@@ -130,6 +130,18 @@ def _sized(b):
     return b is not None and b[2] - b[0] > 0 and b[3] - b[1] > 0
 
 
+def _tick_boxes(ticks, size, dpi, place, ha, va, rot, mode="default"):
+    """The boxes of tick labels [(position, text)], each placed at place(position): an empty label its point (as
+    matplotlib's Text.get_window_extent, at any angle); a label turned a non-finite angle none (its box is nan)."""
+    out = []
+    for p, t in ticks:
+        x, y = place(p)
+        if t and not math.isfinite(rot):
+            continue
+        out.append(text_box(t, size, dpi, x, y, ha, va, rot, mode) or (x, y, x, y))
+    return out
+
+
 def axes_tight_bbox(ax, dpi):
     """An Axes' tight box for layout (matplotlib's _get_tightbbox_for_layout_only), in pixels, y up, from `ax`: a
     dict of its box, its drawn ticks and their labels, its axis labels and titles, and their sizes in points (see
@@ -141,8 +153,14 @@ def axes_tight_bbox(ax, dpi):
     if ax["axison"]:
         # spines with ticks reach out by the ticks' length (Spine.get_window_extent); a spine without is a line
         sp = {}
-        tx = ax["xtick_len"] * pt if ax["xticks"] and ax["xtick_len"] > 0 and ax["xtick_marks"] else 0.0
-        ty = ax["ytick_len"] * pt if ax["yticks"] and ax["ytick_len"] > 0 and ax["ytick_marks"] else 0.0
+        # (and with minor ticks drawn, by theirs too: matplotlib's spine counts one drawn tick of each kind; ticks
+        # turned off (left=False) reach out by nothing, ticks inward (direction 'in') by nothing, 'inout' by half)
+        reach = lambda a: max([ax[a + k + "_len"] * ax.get(a + k + "_out", 1.0) * pt for k in ("tick", "minor")
+                               if ax.get(a + k + "s") and ax[a + k + "_len"] > 0 and ax.get(a + k + "_marks", True)] or [0.0])
+        # (a tick label's distance from the axes: its pad and the part of its tick outside, matplotlib's
+        # Tick.get_tick_padding)
+        dist = lambda a, k: (ax[a + k + "_len"] * ax.get(a + k + "_out", 1.0) + ax[a + k + "_pad"]) * pt
+        tx, ty = reach("x"), reach("y")
         sp["bottom"] = (x0, y0 - tx, x1, y0)
         # (the y axis on the right (a twin's, yright): its ticks, tick labels and label right of the axes, the label
         # read upwards, its top towards the axes, as matplotlib's label position 'right')
@@ -155,9 +173,14 @@ def axes_tight_bbox(ax, dpi):
         # x: the tick labels under the axes, centered on their ticks; the label under them (and the bottom spine)
         # (an empty label is its point, as matplotlib's Text.get_window_extent: it moves the axis label, and is
         # no extent of its own)
-        size, ya = ax["xtick_size"], y0 - (ax["xtick_len"] + ax["xtick_pad"]) * pt
-        xl = [text_box(t, size, dpi, px, ya, "center", "top", ax["xrot"]) or (px, ya, px, ya)
-              for px, t in ax["xticks"]] if ax["xtick_labels"] else []
+        size, ya = ax["xtick_size"], y0 - dist("x", "tick")
+        xl = _tick_boxes(ax["xticks"], size, dpi, lambda p: (p, ya), "center", "top", ax["xrot"]) if ax["xtick_labels"] else []
+        # (the minor ticks' labels too, at their own distance, size, alignment and angle: matplotlib's layout counts
+        # every drawn tick's label, major and minor)
+        if ax.get("xminors") and ax.get("xminor_labels"):
+            ya = y0 - dist("x", "minor")
+            xl += _tick_boxes(ax["xminors"], ax.get("xminor_size", size), dpi, lambda p: (p, ya), ax.get("xminor_ha") or "center",
+                              "top", ax["xminor_rot"], ax.get("xminor_mode", "default"))
         boxes = [b for b in xl if _sized(b)]
         if ax["xlabel"]:
             below = _union(xl + [sp["bottom"]])[1]
@@ -168,9 +191,14 @@ def axes_tight_bbox(ax, dpi):
         # y: the tick labels left of the axes; the label left of them (and the left spine), turned a quarter (or all
         # right of the axes, yright)
         size = ax["ytick_size"]
-        xa = x1 + (ax["ytick_len"] + ax["ytick_pad"]) * pt if right else x0 - (ax["ytick_len"] + ax["ytick_pad"]) * pt
-        yl = [text_box(t, size, dpi, xa, py, "left" if right else "right", "center_baseline", ax["yrot"]) or (xa, py, xa, py)
-              for py, t in ax["yticks"]] if ax["ytick_labels"] else []
+        xa = x1 + dist("y", "tick") if right else x0 - dist("y", "tick")
+        yl = _tick_boxes(ax["yticks"], size, dpi, lambda p: (xa, p), "left" if right else "right", "center_baseline",
+                         ax["yrot"]) if ax["ytick_labels"] else []
+        if ax.get("yminors") and ax.get("yminor_labels"):
+            xm = x1 + dist("y", "minor") if right else x0 - dist("y", "minor")
+            yl += _tick_boxes(ax["yminors"], ax.get("yminor_size", size), dpi, lambda p: (xm, p),
+                              ax.get("yminor_ha") or ("left" if right else "right"), "center_baseline", ax["yminor_rot"],
+                              ax.get("yminor_mode", "default"))
         ybox = [b for b in yl if _sized(b)]
         if ax["ylabel"] and right:
             edge = _union(yl + [sp["right"]])[2]
@@ -259,8 +287,9 @@ def _pt(px):
     return px / PT
 
 
-def _drawn_ticks(ax, a, box):
-    """The ticks matplotlib draws on axis a (those in the view, its _update_ticks), as (pixel position, label)."""
+def _drawn_ticks(ax, a, box, minor=False):
+    """The ticks matplotlib draws on axis a (those in the view, its _update_ticks), as (pixel position, label): the
+    major ones, or minor=True the minor ones (those not at a major tick, as get_minorticklocs)."""
     from matplotlib._axes_geometry import ticklabels
     lo, hi = ax.get_xlim() if a == "x" else ax.get_ylim()
     log = (ax.get_xscale() if a == "x" else ax.get_yscale()) == "log"
@@ -273,13 +302,14 @@ def _drawn_ticks(ax, a, box):
     vmin, vmax = min(tlo, thi), max(tlo, thi)
     tol = (vmax - vmin) * 1e-10
     out = []
-    for t in ticklabels(ax, a):
+    ticks = zip(*ax._minor_ticks(a)) if minor else ((t._v, t.get_text()) for t in ticklabels(ax, a))
+    for tv, text in ticks:
         try:
-            v = f(t._v)
+            v = f(tv)
         except ValueError:
             continue
         if vmin - tol <= v <= vmax + tol and thi != tlo:
-            out.append((p0 + (v - tlo) / (thi - tlo) * (p1 - p0), t.get_text()))
+            out.append((p0 + (v - tlo) / (thi - tlo) * (p1 - p0), text))
     return out
 
 
@@ -301,23 +331,62 @@ def _layout_input(ax, dpi):
     # and the axis label it places from their (nan) boxes with them)
     xrot, yrot = (float(o.get(a + "tick_rotation") or 0) % 360 for a in ("x", "y"))
     xticks, yticks = [] if twin else _drawn_ticks(ax, "x", box), _drawn_ticks(ax, "y", box)
-    lost = lambda a, rot, ticks: o.get(a + "tick_labels", True) is not False and not math.isfinite(rot) and any(t for _, t in ticks)
-    return dict(
+    # (the minor ticks drawn, their labels shown (labelleft=False, which='minor' hides them) and turned their own way)
+    xmrot, ymrot = (float(o.get("_" + a + "minor_rotation") or 0) % 360 for a in ("x", "y"))
+    xminors, yminors = [] if twin else _drawn_ticks(ax, "x", box, True), _drawn_ticks(ax, "y", box, True)
+    # (the minor labels shown: as labelleft/labelbottom set them, else as rc had them when the Axes was made (a
+    # twin's on the right always), unless set_[xy]ticks(minor=True, visible=False) hid their text)
+    xmt, ymt = (o.get("_%sminor_text" % a) or {} for a in ("x", "y"))
+    shown = lambda a, text: text.get("visible", True) and (
+        o[a + "minor_labels"] if o.get(a + "minor_labels") is not None else (twin and a == "y") or _tick_params(ax, a, "minor", twin)[4])
+    lost = lambda a, rot, ticks, k="tick_labels": o.get(a + k, True) is not False and not math.isfinite(rot) and any(t for _, t in ticks)
+    lost_either = lambda a, rot, ticks, mrot, minors: lost(a, rot, ticks) or (shown(a, xmt if a == "x" else ymt)
+                                                                               and lost(a, mrot, minors, "minor_labels"))
+    out = dict(
         box=box, axison=o.get("axes", True) is not False, yright=twin,
         xticks=xticks, yticks=yticks,
-        xtick_labels=o.get("xtick_labels", True) is not False and math.isfinite(xrot),
-        ytick_labels=o.get("ytick_labels", True) is not False and math.isfinite(yrot),
-        xtick_marks=True, ytick_marks=True,
-        xtick_len=float(rcParams["xtick.major.size"]), ytick_len=float(rcParams["ytick.major.size"]),
-        xtick_pad=float(rcParams["xtick.major.pad"]), ytick_pad=float(rcParams["ytick.major.pad"]),
+        xtick_labels=o.get("xtick_labels", True) is not False,
+        ytick_labels=o.get("ytick_labels", True) is not False,
         xtick_size=xtick, ytick_size=ytick,
         xrot=xrot, yrot=yrot,
-        xlabel="" if twin or lost("x", xrot, xticks) else o.get("xlabel") or "",
-        ylabel="" if lost("y", yrot, yticks) else o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
+        xminors=xminors, yminors=yminors,
+        xminor_labels=shown("x", xmt), yminor_labels=shown("y", ymt),
+        xminor_rot=xmrot, yminor_rot=ymrot,
+        xlabel="" if twin or lost_either("x", xrot, xticks, xmrot, xminors) else o.get("xlabel") or "",
+        ylabel="" if lost_either("y", yrot, yticks, ymrot, yminors) else o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
         xlabelpad=float(rcParams["axes.labelpad"]),
         ylabelpad=_pt(o["ylabel_pad"]) if o.get("ylabel_pad") is not None else float(rcParams["axes.labelpad"]),
         titles=[(title, "center", _pt(o.get("title_size", sizes["title_size"])))] if title else [],
         titlepad=float(o["_title_pad"]) if o.get("_title_pad") is not None else float(rcParams["axes.titlepad"]), spines={})
+    # (each kind's tick length, pad, the part outside (direction) and whether drawn on the labels' side)
+    for a in ("x", "y"):
+        for kind, k in (("major", "tick"), ("minor", "minor")):
+            out[a + k + "_len"], out[a + k + "_pad"], out[a + k + "_out"], out[a + k + "_marks"], _ = _tick_params(ax, a, kind, twin)
+    # (the minor labels' own text properties, set_[xy]ticks(minor=True, fontsize=, ha=, rotation_mode=) or
+    # tick_params(which='minor', labelsize=))
+    # (their size their own: tick_params(which='major', labelsize=) leaves it at the Axes' default)
+    for a, text in (("x", xmt), ("y", ymt)):
+        out[a + "minor_size"] = _pt(text["size"] if text.get("size") is not None else sizes["tick_size"])
+        if text.get("ha") is not None:
+            out[a + "minor_ha"] = text["ha"]
+        if text.get("mode") is not None:
+            out[a + "minor_mode"] = "anchor" if text["mode"] == "anchor" else "default"
+    return out
+
+
+def _tick_params(ax, a, kind, twin):
+    """(length, pad, the part of the length outside the axes, whether drawn on the side of the labels, whether its labels
+    are shown by default) of axis a's ticks of a kind: as tick_params set them, else as rc had them when the Axes was
+    made (Axes._style). A twin's y ticks are on the right, drawn there."""
+    from matplotlib import rcParams
+    side = "right" if twin and a == "y" else "bottom" if a == "x" else "left"
+    st = (ax._style.get("_ticks") or {}).get(a, {}).get(kind) or {
+        "length": float(rcParams["%stick.%s.size" % (a, kind)]), "pad": float(rcParams["%stick.%s.pad" % (a, kind)]),
+        "direction": rcParams["%stick.direction" % a], side: True, "label": True}
+    tp = ax._opts.get("_%s%s_tp" % (a, kind)) or {}
+    out = {"in": 0.0, "inout": 0.5}.get(tp.get("direction", st["direction"]), 1.0)
+    marks = tp.get(side, True if side == "right" else st[side])
+    return tp.get("length", st["length"]), tp.get("pad", st["pad"]), out, marks, st["label"]
 
 
 def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
