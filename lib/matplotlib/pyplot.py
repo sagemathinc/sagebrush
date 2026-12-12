@@ -424,10 +424,7 @@ def _list(v, keep_none=False):
         return [v]
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
-        # (an object array's elements are Matplotlib's to convert one by one, as float(): an array among them, of
-        # one element too, is NumPy's 'setting an array element with a sequence')
-        if getattr(getattr(v, "dtype", None), "kind", None) == "O" and _ndarray_in(v):
-            raise ValueError("setting an array element with a sequence.")
+        _object_elements(v)
         v = tolist()
         if not isinstance(v, list):
             # (a 0-d array: its one value)
@@ -435,9 +432,19 @@ def _list(v, keep_none=False):
     return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else _one_float(t) for t in v]
 
 
-def _ndarray_in(v):
+def _object_elements(v):
+    # (an object array's elements as NumPy's cast to float takes them, float() of each, in order: an array of one
+    # or more dimensions among them, of one element too, is NumPy's 'setting an array element with a sequence', a
+    # Python complex float()'s TypeError; a 0-d array, or a NumPy complex scalar (its real part, with its
+    # ComplexWarning), is converted)
+    if getattr(getattr(v, "dtype", None), "kind", None) != "O":
+        return
     import numpy as np
-    return any(isinstance(t, np.ndarray) for t in v.ravel().tolist())
+    for t in v.ravel().tolist():
+        if isinstance(t, np.ndarray) and t.ndim:
+            raise ValueError("setting an array element with a sequence.")
+        if type(t) is complex:
+            raise TypeError("float() argument must be a string or a real number, not 'complex'")
 
 
 def _one_float(t):
@@ -459,14 +466,17 @@ def _one_float(t):
     return float(t)
 
 
-def _raveled(v):
-    # (an array of more than one dimension, or a list of rows, raveled; a ragged one is NumPy's inhomogeneous-shape
-    # ValueError)
-    if isinstance(v, (list, tuple)) and any(isinstance(t, (list, tuple)) for t in v):
-        import numpy as np
-        return np.ravel(np.asarray(v))
+def _scatter_size(v):
+    """v's size as scatter's np.ma.ravel(v).size: an array's, a number's 1, a flat list's length; None where
+    unknown here (a list of rows or arrays, another object), which no size check refuses"""
     np = _sys.modules.get("numpy")
-    return v.ravel() if np is not None and isinstance(v, np.ndarray) and v.ndim > 1 else v
+    if np is not None and isinstance(v, np.ndarray):
+        return v.size
+    if isinstance(v, (int, float)):
+        return 1
+    if isinstance(v, (list, tuple)) and not any(isinstance(t, (list, tuple)) or hasattr(t, "__len__") or hasattr(t, "ndim") for t in v):
+        return len(v)
+    return None
 
 
 def _finite_or_none(f):
@@ -479,9 +489,7 @@ def _given_values(v):
         return [v]
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
-        # (an object array of arrays: NumPy's refusal, as _list's)
-        if getattr(getattr(v, "dtype", None), "kind", None) == "O" and _ndarray_in(v):
-            raise ValueError("setting an array element with a sequence.")
+        _object_elements(v)
         v = tolist()
         if not isinstance(v, list):
             return [v]
@@ -2273,8 +2281,12 @@ class Axes:
 
     def scatter(self, x, y, s=None, c=None, marker=None, cmap=None, alpha=None, label=None,
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
-        # (x and y raveled, as Matplotlib's np.ma.ravel: a column of values, np.array([[1.], [2.]]), its values)
-        xs, ys = _list(_raveled(x)), _list(_raveled(y))
+        # (Matplotlib's size check, before any value is converted: x and y of different sizes are refused, never
+        # truncated to the shorter)
+        nx, ny = _scatter_size(x), _scatter_size(y)
+        if nx is not None and ny is not None and nx != ny:
+            raise ValueError("x and y must be the same size")
+        xs, ys = _list(x), _list(y)
         n = len(xs)
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None

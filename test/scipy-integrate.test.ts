@@ -443,3 +443,22 @@ test("solve_ivp events: Decimal, list, mixed-shape and complex values, as SciPy'
     "two-element list crossing ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()",
   ]);
 });
+
+// Codex round 2 of PR #12708, SciPy 1.18.1's output: a number's event value compares by its value, as in SciPy's
+// float64 array of the values, so a float subclass's own __le__ or __ge__ is not called and its terminal event
+// stops at 0.2501 (finding 5); a 0-d array is its element, an object one too (finding 6: no event, and one that
+// crosses is np.isnan's refusal in brentq, as SciPy's); a Decimal stays exact, its own comparisons.
+test("solve_ivp events: float subclasses, 0-d object arrays and Decimals, as SciPy's", () => {
+  assert.deepEqual(py("import numpy as np, warnings\nfrom decimal import Decimal\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\ndef run(label, ev):\n    try:\n        r = solve_ivp(lambda t, y: [0.], (0, 1), [1.], first_step=.25, events=ev)\n        out = (int(r.status), float(r.t[-1]), [[float(v) for v in e] for e in r.t_events])\n    except Exception as e:\n        out = \"%s: %s\" % (type(e).__name__, e)\n    print(label, out)\nclass F(float):\n    def __le__(self, x):\n        return float(self) <= x - .001\nclass G(float):\n    def __ge__(self, x):\n        return False\n    def __le__(self, x):\n        return False\ndef up(f):\n    f.terminal = True; f.direction = 1; return f\nrun(\"float subclass __le__\", up(lambda t, y: F(t - .2501)))\nrun(\"float subclass both\", up(lambda t, y: G(t - .2501)))\nrun(\"object 0-d array\", lambda t, y: np.array(1., dtype=object))\nrun(\"object 0-d array crossing\", lambda t, y: np.array(t - .4, dtype=object))\nrun(\"float 0-d array crossing\", lambda t, y: np.array(t - .4))\nrun(\"object 0-d Decimal\", lambda t, y: np.array(Decimal(\"1e-1000\"), dtype=object))\nrun(\"positive Decimal\", up(lambda t, y: Decimal(\"1e-1000\")))\nrun(\"np.float32 crossing\", lambda t, y: np.float32(t - .4))\nrun(\"int subclass\", lambda t, y: 1)\nrun(\"bool\", lambda t, y: True)\n").trimEnd().split("\n"), [
+    "float subclass __le__ (1, 0.2501, [[0.2501]])",
+    "float subclass both (1, 0.2501, [[0.2501]])",
+    "object 0-d array (0, 1.0, [[]])",
+    "object 0-d array crossing TypeError: ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''",
+    "float 0-d array crossing (0, 1.0, [[0.4]])",
+    "object 0-d Decimal (0, 1.0, [[]])",
+    "positive Decimal (0, 1.0, [[]])",
+    "np.float32 crossing (0, 1.0, [[0.4]])",
+    "int subclass (0, 1.0, [[]])",
+    "bool (0, 1.0, [[]])",
+  ]);
+});

@@ -96,24 +96,76 @@ const safe = Number.isSafeInteger;
 const mpzOf = (v: any): any =>
   typeof v === "bigint" || typeof v === "boolean" || (typeof v === "number" && Number.isInteger(v)) ? v : Obj.callObj(Obj.T.int, [v]);
 
-/** from_man_exp's result for an exp the core does not take as it is (a bool, an int subclass's instance, a NumPy
- * integer scalar, a float, any object): r, the core's result for exp 0, its exponent made from exp by the
- * reference's own steps, Python's operators, so exp's type and methods decide it (np.int8(127) + 1 wraps to -128;
- * an __iadd__ of its own answers; an exp no shift touches comes back as it is, True or 1.0): without a precision,
- * exp + 1 for a mantissa with one trailing zero, else exp += 8 for each 8 trailing zeros and exp += the rest; with
- * one, normalize's exp += n for the n bits rounded off first, then the trailing zeros so */
-function manExp(r: any, man: any, exp: any, prec: any): any {
-  if (Number(r[1]) === 0) return r;
-  const total = Number(r[2]), withPrec = prec != null && O.truth(prec);
-  const n = withPrec ? Math.max(0, bitLength(man) - precOf(prec)) : 0;
-  const z = total - n;
-  if (n > 0) exp = O.iadd(exp, n);
-  if (z === 1 && !withPrec) return Obj.tuple([r[0], r[1], O.add(exp, 1), r[3]]);
-  if (z > 0) {
-    if (z >= 8) for (let k = Math.floor(z / 8); k > 0; k--) exp = O.iadd(exp, 8);
-    exp = O.iadd(exp, z >= 8 ? z % 8 : z);
+/** from_man_exp for an exp, or a precision, the core does not take as it is (a bool, an int subclass's instance, a
+ * NumPy integer scalar, a float, any object): the reference's own steps (libmpf.py's from_man_exp and _normalize,
+ * the python backend's) with Python's operators on the values as given, so their types and methods decide the
+ * result as there: np.int8(127) + 1 wraps to -128; an exp's own __iadd__ answers; an exp no shift touches comes back
+ * as it is (True, 1.0); a NumPy precision promotes the rounded mantissa, exponent and bit count it reaches
+ * (from_man_exp(4, np.int8(127), np.int64(2)) is (0, np.int64(1), np.int64(129), 1)). man is plain, int(man) */
+function fromManExpPy(man: any, exp: any, prec: any, rnd: any): any {
+  const T = O.truth, trail = (m: any): number => {
+    const v = Number(Obj.callObj(Obj.T.int, [O.and(m, 255)]));
+    return v === 0 ? 0 : 31 - Math.clz32(v & -v);
+  };
+  let sign = 0;
+  if (T(O.lt(man, 0))) {
+    sign = 1;
+    man = O.neg(man);
   }
-  return Obj.tuple([r[0], r[1], exp, r[3]]);
+  let bc: any = bitLength(man);
+  if (!T(prec)) {
+    if (!T(man)) return Obj.tuple([0, 0, 0, 0]);
+    if (!T(O.and(man, 1))) {
+      if (T(O.and(man, 2))) return Obj.tuple([sign, O.rshift(man, 1), O.add(exp, 1), O.sub(bc, 1)]);
+      let t = trail(man);
+      if (!t) {
+        while (!T(O.and(man, 255))) {
+          man = O.irshift(man, 8);
+          exp = O.iadd(exp, 8);
+          bc = O.isub(bc, 8);
+        }
+        t = trail(man);
+      }
+      man = O.irshift(man, t);
+      exp = O.iadd(exp, t);
+      bc = O.isub(bc, t);
+    }
+    return Obj.tuple([sign, man, exp, bc]);
+  }
+  // (_normalize)
+  if (!T(man)) return Obj.tuple([0, 0, 0, 0]);
+  const n = O.sub(bc, prec);
+  if (T(O.gt(n, 0))) {
+    if (T(O.eq(rnd, "n"))) {
+      const t = O.rshift(man, O.sub(n, 1));
+      // (h_mask[n<300][n], read only where the reference reads it: (1 << (n-1)) - 1, the small table's by index)
+      const hmask = () => (T(O.lt(n, 300)) ? O.sub(O.lshift(1, Number(O.index(n)) - 1), 1) : O.sub(O.lshift(1, O.sub(n, 1)), 1));
+      man = T(O.and(t, 1)) && (T(O.and(t, 2)) || T(O.and(man, hmask()))) ? O.add(O.rshift(t, 1), 1) : O.rshift(t, 1);
+    } else {
+      const k = typeof rnd === "string" && rnd.length === 1 ? "fcdu".indexOf(rnd) : -1;
+      if (k < 0) throw Obj.raiseExc(Obj.T.KeyError(rnd));
+      const down = [[1, 0], [0, 1], [1, 1], [0, 0]][k][sign];
+      man = down ? O.irshift(man, n) : O.neg(O.rshift(O.neg(man), n));
+    }
+    exp = O.iadd(exp, n);
+    bc = prec;
+  }
+  if (!T(O.and(man, 1))) {
+    let t = trail(man);
+    if (!t) {
+      while (!T(O.and(man, 255))) {
+        man = O.irshift(man, 8);
+        exp = O.iadd(exp, 8);
+        bc = O.isub(bc, 8);
+      }
+      t = trail(man);
+    }
+    man = O.irshift(man, t);
+    exp = O.iadd(exp, t);
+    bc = O.isub(bc, t);
+  }
+  if (T(O.eq(man, 1))) bc = 1;
+  return Obj.tuple([sign, man, exp, bc]);
 }
 
 const bitLength = (v: any): number => {
@@ -584,10 +636,11 @@ newBuiltinModule("_sagebrush_mpcore", (m) => {
     m: (name) => function (man, exp, prec = null, rnd = "d") {
       arity(name, arguments);
       const mz = mpzOf(man);
-      if (typeof exp === "bigint" || (typeof exp === "number" && Number.isInteger(exp))) {
+      const plain = (v: any) => typeof v === "bigint" || (typeof v === "number" && Number.isInteger(v));
+      if (plain(exp) && (prec === null || prec === undefined || plain(prec))) {
         return call(name, prec, rnd, (c) => (setI(c, 0, mz, "man"), setI(c, 1, exp, "exp")));
       }
-      return manExp(call(name, prec, rnd, (c) => (setI(c, 0, mz, "man"), setI(c, 1, 0, "exp"))), mz, exp, prec);
+      return fromManExpPy(mz, exp, prec, rnd);
     },
     // mpc_exp, mpc_sqrt, mpc_abs
     c: (name) => function (z, prec, rnd = "d") {

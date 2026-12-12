@@ -902,18 +902,21 @@ def _brentq(f, a, b, xtol, rtol, maxiter=100):
 
 def _event_signs(vals):
     # (each event value's v <= 0 and v >= 0, as SciPy's find_active_events takes them from the array np.asarray makes
-    # of the values: a value that is an array or a sequence by NumPy's own comparisons there (a one-element array by
-    # its element; an array beside a scalar NumPy's inhomogeneous-shape ValueError); an object NumPy knows nothing
-    # of, a Decimal, makes an object array, whose comparisons are the object's own, exact (Decimal("1e-1000") is
-    # positive, not 0 as its float); a complex one is ordered as NumPy orders complex numbers, by its real part,
-    # then its imaginary part, False either way where either part is NaN; else Python's comparisons, a float's)
-    if any(isinstance(v, (np.ndarray, list, tuple)) for v in vals):
+    # of the values. An array of one or more dimensions, or a list or tuple, by NumPy's own comparisons there (a
+    # one-element array by its element; an array beside a scalar NumPy's inhomogeneous-shape ValueError). Else each
+    # value, a 0-d array as its one element: numbers make a numeric array, each compared by its value (a float
+    # subclass's own __le__ not called), a complex one ordered as NumPy orders complex numbers, by its real part,
+    # then its imaginary part, False either way where either part is NaN; an object NumPy knows nothing of, a
+    # Decimal, makes an object array, whose comparisons are the objects' own, exact (Decimal("1e-1000") is
+    # positive, not 0 as its float))
+    if any(isinstance(v, (list, tuple)) or (isinstance(v, np.ndarray) and v.ndim) for v in vals):
         a = np.asarray(vals)
         return a <= 0, a >= 0
-    if any(isinstance(v, complex) for v in vals) and all(isinstance(v, (int, float, complex)) for v in vals):
-        keys = [(v.real, v.imag) if isinstance(v, complex) else (v, 0.0) for v in vals]
-        return [_le0(k) for k in keys], [_ge0(k) for k in keys]
-    return [bool(v <= 0) for v in vals], [bool(v >= 0) for v in vals]
+    vals = [v.item() if isinstance(v, np.ndarray) else v for v in vals]
+    if not all(isinstance(v, (int, float, complex)) for v in vals):
+        return [bool(v <= 0) for v in vals], [bool(v >= 0) for v in vals]
+    keys = [(v.real, v.imag) if isinstance(v, complex) else (float(v), 0.0) for v in vals]
+    return [_le0(k) for k in keys], [_ge0(k) for k in keys]
 
 
 def _le0(k):
@@ -957,7 +960,8 @@ def _event_root_value(v, x):
     # an object NumPy has no isnan for (a Decimal), and a NaN's ValueError; then the C solver's PyFloat_AsDouble,
     # float() of a value with __float__ (a NumPy complex scalar's real part with a ComplexWarning, a one-element
     # array refused as NumPy 2.5's float() refuses it), an integer's __index__, else 'must be real number')
-    if not isinstance(v, (int, float, complex, np.ndarray, np.generic, list, tuple)):
+    if not isinstance(v, (int, float, complex, np.ndarray, np.generic, list, tuple)) or (
+            isinstance(v, np.ndarray) and v.dtype.kind == "O"):
         raise TypeError(_ISNAN_REFUSED)
     if np.isnan(v):
         raise ValueError(f"The function value at x={x} is NaN; solver cannot continue.")
