@@ -1,0 +1,437 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "id": "SP114-rationals-symbols-000",
+      "family": "rationals-symbols",
+      "expression": "sp.Rational(-3, 2)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-rationals-symbols-001",
+      "family": "rationals-symbols",
+      "expression": "sp.Rational(5, 3)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-rationals-symbols-002",
+      "family": "rationals-symbols",
+      "expression": "sp.Rational(-7, 4)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-rationals-symbols-003",
+      "family": "rationals-symbols",
+      "expression": "sp.Rational(9, 5)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-rationals-symbols-004",
+      "family": "rationals-symbols",
+      "expression": "sp.Rational(-11, 6)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-rationals-symbols-005",
+      "family": "rationals-symbols",
+      "expression": "sp.Rational(13, 7)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-rationals-symbols-006",
+      "family": "rationals-symbols",
+      "expression": "u + v",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-rationals-symbols-007",
+      "family": "rationals-symbols",
+      "expression": "u - v",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-rationals-symbols-008",
+      "family": "rationals-symbols",
+      "expression": "(u + v)**2",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-rationals-symbols-009",
+      "family": "rationals-symbols",
+      "expression": "u*v - v*u",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-rationals-symbols-010",
+      "family": "rationals-symbols",
+      "expression": "(u + 1)/(v + 2)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-rationals-symbols-011",
+      "family": "rationals-symbols",
+      "expression": "sp.Rational(2, 3)*u",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-000",
+      "family": "differentiate",
+      "expression": "sp.diff(2*u**3 - 1*u**2 + 2*u - 1, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-001",
+      "family": "differentiate",
+      "expression": "sp.diff(3*u**3 - 2*u**2 + 2*u - 1, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-002",
+      "family": "differentiate",
+      "expression": "sp.diff(4*u**3 - 3*u**2 + 2*u - 1, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-003",
+      "family": "differentiate",
+      "expression": "sp.diff(5*u**3 - 4*u**2 + 2*u - 1, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-004",
+      "family": "differentiate",
+      "expression": "sp.diff(6*u**3 - 5*u**2 + 2*u - 1, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-005",
+      "family": "differentiate",
+      "expression": "sp.diff(7*u**3 - 6*u**2 + 2*u - 1, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-006",
+      "family": "differentiate",
+      "expression": "sp.diff(8*u**3 - 7*u**2 + 2*u - 1, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-007",
+      "family": "differentiate",
+      "expression": "sp.diff(9*u**3 - 8*u**2 + 2*u - 1, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-008",
+      "family": "differentiate",
+      "expression": "sp.diff((u + 1*v)**3, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-009",
+      "family": "differentiate",
+      "expression": "sp.diff((u + 2*v)**3, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-010",
+      "family": "differentiate",
+      "expression": "sp.diff((u + 3*v)**3, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-011",
+      "family": "differentiate",
+      "expression": "sp.diff((u + 4*v)**3, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-012",
+      "family": "differentiate",
+      "expression": "sp.diff((u + 5*v)**3, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-013",
+      "family": "differentiate",
+      "expression": "sp.diff((u + 6*v)**3, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-014",
+      "family": "differentiate",
+      "expression": "sp.diff((u + 7*v)**3, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-015",
+      "family": "differentiate",
+      "expression": "sp.diff((u + 8*v)**3, u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-016",
+      "family": "differentiate",
+      "expression": "sp.diff(sp.sin(1*u), u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-017",
+      "family": "differentiate",
+      "expression": "sp.diff(sp.sin(2*u), u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-018",
+      "family": "differentiate",
+      "expression": "sp.diff(sp.sin(3*u), u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-019",
+      "family": "differentiate",
+      "expression": "sp.diff(sp.sin(4*u), u)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-020",
+      "family": "differentiate",
+      "expression": "sp.diff(sp.exp(1*u), u, 2)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-021",
+      "family": "differentiate",
+      "expression": "sp.diff(sp.exp(2*u), u, 2)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-022",
+      "family": "differentiate",
+      "expression": "sp.diff(sp.exp(3*u), u, 2)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-differentiate-023",
+      "family": "differentiate",
+      "expression": "sp.diff(sp.exp(4*u), u, 2)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-000",
+      "family": "substitute",
+      "expression": "(u**2 + 1*v).subs({u: sp.Rational(0, 2), v: sp.Rational(3, 3)})",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-001",
+      "family": "substitute",
+      "expression": "(u**2 + 2*v).subs({u: sp.Rational(1, 2), v: sp.Rational(2, 3)})",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-002",
+      "family": "substitute",
+      "expression": "(u**2 + 3*v).subs({u: sp.Rational(2, 2), v: sp.Rational(1, 3)})",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-003",
+      "family": "substitute",
+      "expression": "(u**2 + 4*v).subs({u: sp.Rational(3, 2), v: sp.Rational(0, 3)})",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-004",
+      "family": "substitute",
+      "expression": "(u**2 + 5*v).subs({u: sp.Rational(4, 2), v: sp.Rational(-1, 3)})",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-005",
+      "family": "substitute",
+      "expression": "(u**2 + 6*v).subs({u: sp.Rational(5, 2), v: sp.Rational(-2, 3)})",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-006",
+      "family": "substitute",
+      "expression": "(sp.sin(u) + v**2).subs({u: 0*sp.pi/2, v: -2})",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-007",
+      "family": "substitute",
+      "expression": "(sp.sin(u) + v**2).subs({u: 1*sp.pi/2, v: -1})",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-008",
+      "family": "substitute",
+      "expression": "(sp.sin(u) + v**2).subs({u: 2*sp.pi/2, v: 0})",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-009",
+      "family": "substitute",
+      "expression": "(sp.sin(u) + v**2).subs({u: 3*sp.pi/2, v: 1})",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-010",
+      "family": "substitute",
+      "expression": "(sp.sin(u) + v**2).subs({u: 4*sp.pi/2, v: 2})",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-011",
+      "family": "substitute",
+      "expression": "(sp.sin(u) + v**2).subs({u: 5*sp.pi/2, v: 3})",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-012",
+      "family": "substitute",
+      "expression": "(u + 1*v).subs({u: v, v: u}, simultaneous=True)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-013",
+      "family": "substitute",
+      "expression": "(u + 2*v).subs({u: v, v: u}, simultaneous=True)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-014",
+      "family": "substitute",
+      "expression": "(u + 3*v).subs({u: v, v: u}, simultaneous=True)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-015",
+      "family": "substitute",
+      "expression": "(u + 4*v).subs({u: v, v: u}, simultaneous=True)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-016",
+      "family": "substitute",
+      "expression": "(u + 5*v).subs({u: v, v: u}, simultaneous=True)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-substitute-017",
+      "family": "substitute",
+      "expression": "(u + 6*v).subs({u: v, v: u}, simultaneous=True)",
+      "ordering": "ordered"
+    },
+    {
+      "id": "SP114-equilibrium-000",
+      "family": "equilibrium",
+      "expression": "sp.solve((u - 0)*(u + 1), u)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-001",
+      "family": "equilibrium",
+      "expression": "sp.solve((u - 1)*(u + 2), u)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-002",
+      "family": "equilibrium",
+      "expression": "sp.solve((u - 2)*(u + 3), u)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-003",
+      "family": "equilibrium",
+      "expression": "sp.solve((u - 3)*(u + 4), u)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-004",
+      "family": "equilibrium",
+      "expression": "sp.solve((u - 4)*(u + 5), u)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-005",
+      "family": "equilibrium",
+      "expression": "sp.solve((u - 5)*(u + 6), u)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-006",
+      "family": "equilibrium",
+      "expression": "sp.solve(1*u - 1, u)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-007",
+      "family": "equilibrium",
+      "expression": "sp.solve(2*u - 3, u)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-008",
+      "family": "equilibrium",
+      "expression": "sp.solve(3*u - 5, u)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-009",
+      "family": "equilibrium",
+      "expression": "sp.solve(4*u - 7, u)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-010",
+      "family": "equilibrium",
+      "expression": "sp.solve(5*u - 9, u)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-011",
+      "family": "equilibrium",
+      "expression": "sp.solve(6*u - 11, u)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-012",
+      "family": "equilibrium",
+      "expression": "sp.solve([u + v - 0, 2*u - v - 3], (u, v), dict=True)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-013",
+      "family": "equilibrium",
+      "expression": "sp.solve([u + v - 1, 2*u - v - 4], (u, v), dict=True)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-014",
+      "family": "equilibrium",
+      "expression": "sp.solve([u + v - 2, 2*u - v - 5], (u, v), dict=True)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-015",
+      "family": "equilibrium",
+      "expression": "sp.solve([u + v - 3, 2*u - v - 6], (u, v), dict=True)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-016",
+      "family": "equilibrium",
+      "expression": "sp.solve([u + v - 4, 2*u - v - 7], (u, v), dict=True)",
+      "ordering": "solution-set"
+    },
+    {
+      "id": "SP114-equilibrium-017",
+      "family": "equilibrium",
+      "expression": "sp.solve([u + v - 5, 2*u - v - 8], (u, v), dict=True)",
+      "ordering": "solution-set"
+    }
+  ]
+}
