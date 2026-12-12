@@ -1453,7 +1453,7 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   const gp = await granted("&reauth=1", "Password", "session_01FCpw");
   ok(gp.row?.fresh_factor === "password", `FA3 the factor is recorded: password (${gp.row?.fresh_factor})`);
   // a duration that isn't a choice is refused before WorkOS is asked; an ask without a re-authentication is ignored
-  for (const q of ["&reauth=1&fresh=48h", "&reauth=1&fresh=", "&reauth=1&fresh=default2", "&reauth=1&fresh=__proto__", "&reauth=1&fresh=toString"]) {
+  for (const q of ["&reauth=1&fresh=48h", "&reauth=1&fresh=", "&reauth=1&fresh=default", "&reauth=1&fresh=default2", "&reauth=1&fresh=__proto__", "&reauth=1&fresh=toString"]) {
     const b = await login(q);
     ok(b.r.status === 400 && !b.oauth, `FA4 ${q}: refused, no sign-in started (${b.r.status})`);
   }
@@ -1479,6 +1479,10 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   const dv2 = await fetchSite(mf, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "5ea1ed00-0000-4000-8000-00000000fa07" }) });
   const dr = await grantOf(cookieOf(dv2, "__Host-sb_session"));
   ok(dr && dr.fresh_ms === M15 && dr.fresh_until === dr.reauth_ms + M15 && dr.fresh_factor === "other", `FA7 /auth/dev's session: a 15-minute grant (${dr?.fresh_ms})`);
+  // (and never past its own end: a 300-second session's grant ends with it)
+  const dv3 = await fetchSite(mf, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "5ea1ed00-0000-4000-8000-00000000fa08", ttl: 300 }) });
+  const dr3 = await db.prepare("SELECT fresh_until, expires FROM sessions WHERE token_hash = ?1").bind(createHash("sha256").update(tok(cookieOf(dv3, "__Host-sb_session"))).digest("hex")).first();
+  ok(dv3.status === 200 && dr3 && dr3.fresh_until <= dr3.expires * 1000, `FA7 a 300-second /auth/dev session's grant ends with it (${dr3?.fresh_until} <= ${dr3 && dr3.expires * 1000})`);
   // the CHECKs
   const tokRow = createHash("sha256").update(tok(cookieOf(dv2, "__Host-sb_session"))).digest("hex");
   const setCol = (col, v) => db.prepare(`UPDATE sessions SET ${col} = ?2 WHERE token_hash = ?1`).bind(tokRow, v).run().then(() => "ok", () => "refused");

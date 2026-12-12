@@ -10,10 +10,11 @@ export type FreshChoice = keyof typeof FRESH_CHOICES;
 export const FRESH_DEFAULT_MS = FRESH_CHOICES.default;
 export const FRESH_MAX_MS = FRESH_CHOICES["72h"];
 
-/** The duration a `fresh` parameter asks for: none is the default; anything else that isn't a choice is undefined (refused). */
+/** The duration a `fresh` parameter asks for: none is the default; one of 8h, 24h or 72h is that; anything else, the
+ * word "default" included, is undefined (refused). */
 export function freshChoice(v: string | null): FreshChoice | undefined {
   if (v === null) return "default";
-  return Object.hasOwn(FRESH_CHOICES, v) ? (v as FreshChoice) : undefined;
+  return v !== "default" && Object.hasOwn(FRESH_CHOICES, v) ? (v as FreshChoice) : undefined;
 }
 
 /** How the person signed in, from WorkOS's authentication_method (unknown or missing: "other"). */

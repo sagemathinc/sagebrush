@@ -145,8 +145,10 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
     if (r !== null && !(Number.isSafeInteger(r) && r >= 0)) return bare(500);
     const f = s.freshUntil ?? null;
     if (f !== null && !(Number.isSafeInteger(f) && f >= 0)) return bare(500);
-    // (fresh_ms: this session's own window, its grant (sessions.fresh_until) from its re-authentication; none, the default)
-    return json(200, { account: s.account, reauth_ms: r, now_ms: Date.now(), fresh_ms: r !== null && f !== null ? f - r : AUTH_MAX_AGE_MS, fresh_until: f });
+    // (fresh_ms: this session's own window, its grant (sessions.fresh_until) from its re-authentication. A
+    //  re-authentication without a grant (from before fresh auth, or ended by End now) is 0, so the page asks for a
+    //  sign-in rather than signing a write the service refuses; no re-authentication at all, the default)
+    return json(200, { account: s.account, reauth_ms: r, now_ms: Date.now(), fresh_ms: r === null ? AUTH_MAX_AGE_MS : f !== null ? f - r : 0, fresh_until: f });
   }
   const fleet = (await db.prepare("SELECT fleet FROM fleet_accounts WHERE account = ?1").bind(s.account).first<{ fleet: string }>())?.fleet ?? null;
   if (path === FLEET) return fleet ? json(200, { fleet, aud: env.FLEET_AUD }) : refusal("no_fleet");

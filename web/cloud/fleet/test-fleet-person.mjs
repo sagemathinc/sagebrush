@@ -681,6 +681,8 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
     }
     const sess = await as(core.newId(), "/api/fleet/v1/session", { reauth: re, fresh: re + 8 * H });
     ok(sess.json?.fresh_ms === 8 * H && sess.json?.fresh_until === re + 8 * H, "FA: /session serves the session's own grant: fresh_ms 8 hours, its fresh_until", sess.json);
+    const noGrant = await as(core.newId(), "/api/fleet/v1/session", { reauth: now - 60_000, fresh: "null" });
+    ok(noGrant.json?.fresh_ms === 0 && noGrant.json?.fresh_until === null, "FA: a re-authentication without a grant (from before 0022, or End now): fresh_ms 0, so the page asks for a sign-in", noGrant.json);
   }
   const h = await fleetOf().init();
   const before = await snapshot();
