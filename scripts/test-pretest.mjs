@@ -1331,6 +1331,28 @@ try {
     const opReads = before.filter((c) => c === `GET /zones/${Z}/operations/operation-123-abc`).length;
     ok(/no answer within 120 s/.test(out.find((l) => / 5\. /.test(l)) ?? "") && opReads === 1, `a disk read ending at the deadline starts no operation read (${opReads} before cleanup's DELETE)`);
   }
+  {
+    // (#5058: the deadline is exclusive everywhere in the wait. A pending operation read, then a sleep that ends exactly
+    //  at the deadline: no further round, so the only other instance read before cleanup's DELETE is cleanup's own)
+    let t = 0;
+    const f = fake({ op: "never" }), out = [];
+    await preflight({ api: f.api, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs: 2000 });
+    const before = f.calls.slice(0, f.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`));
+    const instReads = before.filter((c) => c === `GET /zones/${Z}/instances/pretest-w-preflight-1`).length;
+    ok(/no answer within 2 s/.test(out.find((l) => / 5\. /.test(l)) ?? "") && instReads === 2, `a sleep ending at the deadline starts no further round (${instReads} instance read(s) before cleanup's DELETE, cleanup's included)`);
+  }
+  {
+    // (#5058: an instance read that returns exactly at the deadline starts no disk read (only the wait reads disks))
+    let t = 0;
+    const f = fake({ op: "never" }), out = [];
+    const slowInst = async (m, path, b) => { if (m === "GET" && /\/instances\/pretest-w-preflight-1$/.test(path)) t = Math.max(t, 120_000); return f.api(m, path, b); };
+    await preflight({ api: slowInst, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs: 120_000 });
+    const diskReads = f.calls.filter((c) => c === `GET /zones/${Z}/disks/pretest-w-preflight-1`).length;
+    ok(/no answer within 120 s/.test(out.find((l) => / 5\. /.test(l)) ?? "") && diskReads === 0, `an instance read ending at the deadline starts no disk read (${diskReads} disk read(s))`);
+  }
+  // (#5058: a named refusal whose operation read returns exactly at the deadline is not in time: FAIL)
+  r = await run({ lag: 20, opNow: true }, 20);
+  ok(!r.okAll && r.five.startsWith("FAIL 5.") && r.five.includes("refused only after"), `a named refusal read exactly at the deadline: FAIL (${r.five})`);
   r = await run({ op: { status: "DONE", error: { errors: [...Array.from({ length: 5 }, (_, i) => ({ code: `OTHER_${"ABCDE"[i]}`, message: "x" })), { code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated` }] } } });
   ok(r.okAll && r.five.startsWith("PASS 5."), `the constraint named in a sixth error is still found (${r.five})`);
   r = await run({ op: { status: "DONE", httpErrorStatusCode: 403 } });
@@ -1832,6 +1854,49 @@ try {
       ok(readFileSync(join(repo2, "calls.txt"), "utf8") === "other\n" && u2.unresolved === "pid 4242 left running" && !u2.jobs.some((j) => j.name === "node-tests"),
         `a first run that left a process unresolved stops the shard: the engine jobs' run never starts (calls ${JSON.stringify(readFileSync(join(repo2, "calls.txt"), "utf8"))})`);
     }
+    // (tests4's pin row, Dec 11: a tree whose own ci-local.py predates CI_LOCAL_CLEAN_IGNORED, with a stale
+    //  dist/test/x.test.js planted in the reused checkout, never runs x: the worker removes ignored output after the
+    //  checkout)
+    {
+      const o3 = join(d9, "origin-oldcl");
+      mkdirSync(join(o3, "scripts"), { recursive: true });
+      copyFileSync(join(o, "scripts", "wasm-fetch.mjs"), join(o3, "scripts", "wasm-fetch.mjs"));
+      writeFileSync(join(o3, "scripts", "ci-local.py"), [
+        "import json, os, sys",
+        "a = sys.argv[1:]",
+        "if '--list-json' in a:",
+        "    print(json.dumps({'jobs': [{'name': 'j1', 'runs': 1, 'timeout_minutes': 2}, {'name': 'j2', 'runs': 1, 'timeout_minutes': 2}], 'skipped': [], 'units': True})); sys.exit(0)",
+        "only = a[a.index('--only') + 1]",
+        "seen = sorted(os.listdir('dist/test')) if os.path.isdir('dist/test') else []",
+        "open('../calls-oldcl.txt', 'a').write(only + ':' + ','.join(seen) + '\\n')",
+        "os.makedirs('dist/test', exist_ok=True); open('dist/test/' + only + '.test.js', 'w').write('built by ' + only)",
+        "rep = a[a.index('--report-json') + 1]",
+        "json.dump({'v': 1, 'failed': False, 'jobs': [{'name': n, 'ok': True, 'seconds': 1} for n in only.split(',')]}, open(rep, 'w'))",
+        "sys.exit(0)", ""].join("\n"));
+      writeFileSync(join(o3, ".gitignore"), "wasm/\ncalls.txt\ndist/\nnode_modules/\n");
+      git(o3, "init", "-q", "-b", "master");
+      git(o3, "add", ".");
+      git(o3, "commit", "-q", "-m", "base");
+      const m3 = git(o3, "rev-parse", "HEAD");
+      const repo3 = join(d9, "repo-oldcl");
+      git(d9, "clone", "-q", o3, repo3);
+      mkdirSync(join(repo3, "dist", "test"), { recursive: true });
+      writeFileSync(join(repo3, "dist", "test", "x.test.js"), "stale, from the image's bake");
+      mkdirSync(join(repo3, "node_modules", "kept"), { recursive: true });
+      writeFileSync(join(repo3, "node_modules", "kept", "index.js"), "installed");
+      const out3 = join(d9, "r-oldcl.json");
+      // (Codex on #11548's final round: the launcher's PATH has only node; git and python3 come from the --env file's
+      //  PATH, as on a worker, where sudo resets the environment and env.json supplies the toolchains)
+      const envTool = join(d9, "env-tool.json");
+      writeFileSync(envTool, JSON.stringify({ PATH: process.env.PATH }));
+      const r3run = spawnSync(process.execPath, [workerPath, "--repo", o3, "--master", m3, "--head", m3, "--tree", git(o3, "rev-parse", "HEAD^{tree}"), "--jobs", "j1,j2", "--out", out3, "--dir", repo3, "--env", envTool],
+        { encoding: "utf8", timeout: 120_000, env: { PATH: "/nonexistent-launcher-path", HOME: process.env.HOME ?? "/tmp" } });
+      ok(r3run.status === 0, `the worker runs with a launcher PATH lacking git and python3, taking them from --env's PATH (exit ${r3run.status}${r3run.stderr ? ": " + r3run.stderr.trim().split("\n").pop().slice(0, 120) : ""})`);
+      const calls3 = readFileSync(join(d9, "calls-oldcl.txt"), "utf8");
+      const r3 = JSON.parse(readFileSync(out3, "utf8"));
+      ok(calls3 === "j1,j2:\n" && r3.jobs.length === 2 && r3.jobs.every((j) => j.ok) && existsSync(join(repo3, "node_modules", "kept", "index.js")),
+        `an old tree's ci-local: the stale dist/test/x.test.js the bake left is gone before its run, node_modules kept (calls ${JSON.stringify(calls3)})`);
+    }
     // (Codex #1: a unit past M's combinations (the PR shrank the matrix) is beyond, not run)
     const { r: s9 } = go({}, "node-tests.0,node-tests.1,node-tests.3+,other");
     ok(JSON.stringify(s9.beyond) === '["node-tests.3+"]' && !s9.jobs.some((j) => j.name === "node-tests.3+"), `a unit past M's own combinations is beyond: nothing of it runs (${JSON.stringify(s9.beyond)})`);
@@ -1852,6 +1917,72 @@ try {
 {
   const src = readFileSync(new URL("../ci/pretest/worker-run.mjs", import.meta.url), "utf8");
   ok(/CI_LOCAL_JOB_MARKERS: "1", CI_LOCAL_CLEAN_IGNORED: "1"/.test(src), "worker-run runs ci-local with CI_LOCAL_CLEAN_IGNORED=1");
+}
+
+// ---- the worker removes git-ignored build output itself after the checkout (the coordinator, Dec 11: #6600's replay
+//      tested a stale dist/test the image's bake left, because that tree's own ci-local.py predates CI_LOCAL_CLEAN_IGNORED)
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  // (the cleaner is ci-local's own text, so it keeps exactly what ci-local keeps (Codex on #11548))
+  const cl = readFileSync(join(root, "scripts", "ci-local.py"), "utf8");
+  const block = cl.slice(cl.indexOf("KEEP_IGNORED = re.compile("), cl.indexOf("# (GitHub-only contexts")).trimEnd() + "\n";
+  ok(W.CLEANER_BLOCK === block, "worker-run's cleaner is scripts/ci-local.py's KEEP_IGNORED .. clean_ignored, byte for byte");
+  const d = mkdtempSync(join(tmpdir(), "pretest-clean-"));
+  try {
+    const g = (cwd, ...args) => spawnSync("git", ["-c", "user.name=a", "-c", "user.email=a@b", ...args], { cwd, encoding: "utf8" });
+    g(d, "init", "-q");
+    writeFileSync(join(d, ".gitignore"), "node_modules\ndist/\n/engine/target/\nwasm/*.wasm\nweb/dist-cocalc/\n*.tmp.js\nbuild/\n");
+    for (const f of ["node_modules/a/x", "web/node_modules/b/y", "dist/test/t.test.js", "dist/node_modules/p/i.js", "engine/target/debug/z", "wasm/m.wasm", "web/dist-cocalc/c", "web/app.tmp.js", "build/cli/k", "src/keep.ts", "outside/target.txt"]) {
+      mkdirSync(join(d, dirname(f)), { recursive: true });
+      writeFileSync(join(d, f), "x");
+    }
+    symlinkSync(join(d, "outside"), join(d, "src", "node_modules"));
+    mkdirSync(join(d, "build", "nested-repo"), { recursive: true });
+    g(join(d, "build", "nested-repo"), "init", "-q");
+    writeFileSync(join(d, "build", "nested-repo", "n.txt"), "nested");
+    g(d, "add", ".gitignore", "src/keep.ts", "outside");
+    g(d, "commit", "-qm", "i");
+    const r = W.cleanIgnored(d);
+    const gone = ["dist/test/t.test.js", "web/dist-cocalc/c", "web/app.tmp.js", "build/cli/k"].every((f) => !existsSync(join(d, f)));
+    const kept = ["node_modules/a/x", "web/node_modules/b/y", "dist/node_modules/p/i.js", "engine/target/debug/z", "wasm/m.wasm", "src/keep.ts", "build/nested-repo/n.txt", "outside/target.txt"].every((f) => existsSync(join(d, f)));
+    ok(r.status === 0 && gone && kept && existsSync(join(d, "src", "node_modules")),
+      `cleanIgnored removes ignored build output (a stale dist/test, web/dist-*, *.tmp.js, build/) and keeps node_modules at any depth (a symlink too, and dist/node_modules), wasm/'s modules, engine/target and a nested repository (${r.status} ${r.stderr})`);
+    // (a path it can't remove: a non-zero exit, which worker-run reports as a checkout failure (infra, retried))
+    mkdirSync(join(d, "dist", "ro"), { recursive: true });
+    writeFileSync(join(d, "dist", "ro", "f"), "x");
+    spawnSync("chmod", ["0555", join(d, "dist", "ro")]);
+    const isRoot = process.getuid?.() === 0;
+    const r2 = W.cleanIgnored(d);
+    spawnSync("chmod", ["0755", join(d, "dist", "ro")]);
+    ok(isRoot || (r2.status !== 0 && /removing git-ignored build output failed/.test(r2.stderr)), `an ignored path that can't be removed fails the clean (${r2.status})`);
+  } finally { spawnSync("chmod", ["-R", "u+w", d]); rmSync(d, { recursive: true, force: true }); }
+  // (Codex on #11548's final round: the cleaner runs with the worker's toolchain env, and one that can't start (no python3
+  //  on PATH) is a checkout stop with a reason, never a throw)
+  const noPy = W.cleanIgnored(tmpdir(), { PATH: "/nonexistent" });
+  const det = W.cleanFailDetail(noPy);
+  ok(noPy.status !== 0 && typeof det === "string" && det.startsWith("removing ignored build output failed: ") && det.length > 40, `a cleaner that can't start gives a stop with a reason (${det})`);
+  ok(W.cleanFailDetail({ status: 1, stderr: undefined }) === "removing ignored build output failed: exit 1" && W.cleanFailDetail(null).endsWith("exit unknown"), "no stderr and no error: the exit code, no throw");
+  const src = readFileSync(workerPath, "utf8");
+  ok(/const ci = cleanIgnored\(a\.dir, ENV\);\n\s+if \(ci\.status !== 0\) return fail\("checkout", cleanFailDetail\(ci\)\)/.test(src), "worker-run cleans right after the checkout with its own ENV (the toolchain PATH), and a failure there is a checkout stop");
+  ok(!/perJob|planRuns|treeCleansPerJob/.test(src), "no per-job splitting of a tree's ci-local runs (Codex on #11548: the engine pass, matrix units, errors)");
+}
+
+// ---- the image's baked cargo-nextest is ci.yml's pinned one (#9191: the step's download failed on workers)
+{
+  const bake = readFileSync(join(root, "ci", "pretest", "image", "bake.sh"), "utf8");
+  const yml = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
+  const step = yml.slice(yml.indexOf("- name: install cargo-nextest"), yml.indexOf("CARGO_NEXTEST=", yml.indexOf("- name: install cargo-nextest")));
+  const bv = /^NEXTEST_VERSION=(\S+)/m.exec(bake)?.[1], bs = /^NEXTEST_SHA256=([0-9a-f]{64})\b/m.exec(bake)?.[1];
+  const yv = /^\s*v=(\S+)$/m.exec(step)?.[1], ys = /Linux\/x86_64\) t=x86_64-unknown-linux-gnu; sum=([0-9a-f]{64})/.exec(step)?.[1];
+  ok(bv && bv === yv, `the image bakes ci.yml's cargo-nextest version (${bv} vs ${yv})`);
+  ok(bs && bs === ys, "the image checks the baked cargo-nextest against ci.yml's Linux/x86_64 sha256");
+  ok(/install -m 0644 "\$NX" "\/opt\/pretest\/tools\/nextest\/\$NX"/.test(bake) && step.includes('[ -f "/opt/pretest/tools/nextest/$f" ]'),
+    "the step reads the tarball from the path the image writes it to");
+  const nx = bake.split("\n").filter((l) => /tools\/nextest/.test(l) && !/^\s*#/.test(l));
+  ok(nx.length >= 3 && nx.every((l) => !l.includes("&&")) && nx.some((l) => /^echo "\$NEXTEST_SHA256  \/opt\/pretest\/tools\/nextest\/\$NX" \| sha256sum -c -$/.test(l)),
+    "the bake installs the tarball one command per line (set -e stops on each) and checks the installed copy's sha256");
+  const cp = step.indexOf('cp "/opt/pretest/tools/nextest/$f"'), chk = step.indexOf("sha256sum -c -");
+  ok(cp > 0 && chk > cp, "the step's sha256 check runs after the copy, so the baked tarball is checked too");
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

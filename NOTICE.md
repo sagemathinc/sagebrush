@@ -251,7 +251,10 @@ sort and argsort of object arrays, `objQuick` and `objHeap`, from `npy_quicksort
 comparison of `OBJECT_compare` in `numpy/_core/src/multiarray/arraytypes.c.src`;
 and the
 size in an array's MemoryError, from `_ArrayMemoryError._size_to_string` in
-`numpy/_core/_exceptions.py`), `src/runtime/numpy_random.ts`,
+`numpy/_core/_exceptions.py`), `src/runtime/numpy_fft.ts` (whether `out=` shares the input's memory,
+`mayShareMemory` and `mayHaveInternalOverlap`, from `solve_may_share_memory`, `solve_may_have_internal_overlap` and
+their bounded Diophantine solver in `numpy/_core/src/common/mem_overlap.c`, by Pauli Virtanen),
+`src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow
 NumPy's code so that their output and random streams match NumPy's
@@ -291,6 +294,42 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### pocketfft (BSD 3-Clause)
+
+`src/runtime/pocketfft.ts` is a port of pocketfft's C++ header (`numpy/fft/pocketfft/pocketfft_hdronly.h`,
+by Martin Reinecke, as vendored in NumPy 2.5.1): its plans, FFTPACK passes, Bluestein transform and twiddle
+computation, operation by operation, with the unpacking of NumPy's loops (`numpy/fft/_pocketfft_umath.cpp`)
+in `src/runtime/numpy_fft.ts`, so that `numpy.fft`'s results match NumPy's bit for bit. The WebAssembly
+kernels' `kernels/pocketfft` ports its passes and Bluestein transform the same way, in Rust.
+
+```
+Copyright (C) 2010-2018 Max-Planck-Society
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+* Neither the name of the copyright holder nor the names of its contributors may
+  be used to endorse or promote products derived from this software without
+  specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### SciPy (BSD 3-Clause)
@@ -335,8 +374,36 @@ differences only): `minimize`'s BFGS, CG and Nelder-Mead and
 Wolfe line searches (`_linesearch.py` and `_dcsrch.py`, itself a Python
 translation of MINPACK-2's dcsrch and dcstep), `ScalarFunction`
 (`_differentiable_functions.py`), the dense differences of `_numdiff.py`,
-`OptimizeResult`'s printing (`scipy/_lib/_util.py`) and `minimize` and
-`minimize_scalar` (`_minimize.py`), so that iterates and counts are SciPy's.
+`OptimizeResult`'s printing (`scipy/_lib/_util.py`), `minimize` and
+`minimize_scalar` (`_minimize.py`) and `Bounds` (`_constraints.py`), so that
+iterates and counts are SciPy's. Its L-BFGS-B is a Python port of SciPy
+1.18.1's `scipy/optimize/src/lbfgsb.c`, SciPy's C translation of L-BFGS-B
+3.0 by Ciyou Zhu, Richard Byrd, Peihuang Lu, Jorge Nocedal and Jose Luis
+Morales (BSD 3-Clause), with its BLAS and LAPACK calls as plain loops; its
+driver, `fmin_l_bfgs_b` and `LbfgsInvHessProduct` follow SciPy's
+`_lbfgsb_py.py`, whose wrapper is under this notice:
+
+```
+Copyright (c) 2004 David M. Cooke <cookedm@physics.mcmaster.ca>
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
 
 `lib/scipy/interpolate.py` is SciPy 1.18's `scipy/interpolate` code,
 docstrings removed and adapted to Sagebrush's NumPy: `interp1d` and `PPoly`
@@ -759,6 +826,11 @@ made: rewritten in plain Python without NumPy, for a vertical z axis and linear 
 `lib/matplotlib/pyplot.py`'s `_hist_many` follows matplotlib 3.11.1's `Axes.hist` for several datasets: one
 set of bins from all of them, the counts stacked as running sums, and the bars side by side in 0.8 of a bin or
 stacked; rewritten in plain Python.
+`lib/matplotlib/pyplot.py`'s `errorbar` (with `_errorbar_bars`, `_eb_errors` and `_errorevery_mask`) follows
+matplotlib 3.11.1's `Axes.errorbar` and `Axes._errorevery_to_mask` (ported): the errors broadcast to (2, N),
+their checks, each bar's ends as the data plus or minus its errors with a limit's side at the data, the caps
+and carets, and the order of the container's members. The changes made: rewritten for Python lists (NumPy's
+object-array arithmetic done item by item), and strings and dates refused (no unit conversion).
 `lib/matplotlib/_names.py` lists the public names of matplotlib 3.11's
 `Axes`, `Figure` and `pyplot` (written by `test/mpl_names_gen.py`), so that
 an AttributeError can say which of them Sagebrush does not have yet.

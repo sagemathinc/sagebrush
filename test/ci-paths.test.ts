@@ -274,6 +274,55 @@ test("a dispatch and a schedule always select the growth gate's inputs (size_inp
   assert.equal(classify(["README.md"]).size_inputs, "false");
 });
 
+// (the repositories the tests below build are git's defaults whatever the user's own ~/.gitconfig or /etc/gitconfig
+// says: core.quotePath=false changed diff's line output, and commit.gpgsign=true or a global hooks path can fail a
+// commit, #5945.  Every inherited GIT_* variable goes too: the command-scoped settings of a `git -c ...` alias or of
+// GIT_CONFIG_COUNT/KEY_n/VALUE_n, a hook's GIT_DIR or GIT_INDEX_FILE, a template directory.  Only the setup's git runs
+// without them; the script under test keeps the caller's configuration, below)
+const fixtureGitEnv = (base: NodeJS.ProcessEnv) => ({
+  ...Object.fromEntries(Object.entries(base).filter(([k]) => !k.startsWith("GIT_"))),
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+});
+const gitEnv = fixtureGitEnv(process.env);
+// (the script under test, run in a fixture repository, keeps the caller's configuration but not the variables that
+// name another repository: a shell alias or hook run in a worktree exports GIT_DIR, and the script then read that one)
+const repoLocal = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_GRAFT_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE"]);
+const scriptEnvOf = (base: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(base).filter(([k]) => !repoLocal.has(k)));
+const scriptEnv = scriptEnvOf(process.env);
+
+test("the fixtures' git ignores the caller's git configuration: file, command-scoped (-c) and GIT_CONFIG_COUNT", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ci-paths-gitenv-"));
+  const global = join(dir, "global.gitconfig");
+  writeFileSync(global, "[core]\n\tquotePath = false\n[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = /nonexistent-gpg\n");
+  const repo = join(dir, "repo");
+  mkdirSync(repo);
+  const hostile = {
+    ...process.env, GIT_CONFIG_GLOBAL: global,
+    GIT_CONFIG_PARAMETERS: "'commit.gpgsign'='true' 'gpg.program'='/nonexistent-gpg'",
+    GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "core.quotePath", GIT_CONFIG_VALUE_0: "false",
+    GIT_CONFIG_KEY_1: "commit.gpgsign", GIT_CONFIG_VALUE_1: "true",
+  };
+  const g = (env: NodeJS.ProcessEnv, ...args: string[]) =>
+    spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8", env });
+  assert.equal(g(fixtureGitEnv(hostile), "init", "-q").status, 0);
+  writeFileSync(join(repo, "caf\u00e9.txt"), "a\n");
+  assert.equal(g(fixtureGitEnv(hostile), "add", "-A").status, 0);
+  // (the hostile environment itself can't commit: the check below is not vacuous.  The probe runs no hooks, from an
+  // empty hooks directory: a caller's pre-commit hook could stage a file of its own before the signer fails)
+  const noHooks = join(dir, "no-hooks");
+  mkdirSync(noHooks);
+  assert.notEqual(g(hostile, "-c", `core.hooksPath=${noHooks}`, "commit", "-q", "-m", "one").status, 0);
+  const r = g(fixtureGitEnv(hostile), "commit", "-q", "-m", "one");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(g(fixtureGitEnv(hostile), "ls-files").stdout.trim(), '"caf\\303\\251.txt"');
+  // (the script's own runs keep that configuration, but not a GIT_DIR or index naming another repository)
+  const kept = scriptEnvOf({ ...hostile, GIT_DIR: join(dir, "elsewhere"), GIT_INDEX_FILE: join(dir, "index"), GIT_PREFIX: "" });
+  assert.deepEqual(["GIT_DIR", "GIT_INDEX_FILE", "GIT_PREFIX"].filter((k) => k in kept), []);
+  assert.deepEqual([kept.GIT_CONFIG_GLOBAL, kept.GIT_CONFIG_PARAMETERS, kept.GIT_CONFIG_KEY_1], [global, hostile.GIT_CONFIG_PARAMETERS, "commit.gpgsign"]);
+});
+
 // CORR-PR133-2 (astra2): with git's rename detection, diff --name-only names
 // only a rename's destination, so a file moved out of a selecting path
 // selected nothing.  A real repository: engine/py/needed.py moved to
@@ -281,7 +330,7 @@ test("a dispatch and a schedule always select the growth gate's inputs (size_inp
 test("a rename is classified by both of its names, from a real git history", () => {
   const repo = mkdtempSync(join(tmpdir(), "ci-paths-git-"));
   const git = (...a: string[]) => {
-    const r = spawnSync("git", a, { cwd: repo, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+    const r = spawnSync("git", a, { cwd: repo, encoding: "utf8", env: { ...gitEnv, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
@@ -294,7 +343,7 @@ test("a rename is classified by both of its names, from a real git history", () 
   git("commit", "-q", "-m", "one");
   const before = git("rev-parse", "HEAD");
   const classifyGit = () => {
-    const r = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: "", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_SHA: git("rev-parse", "HEAD"), GITHUB_EVENT_BEFORE: before } });
+    const r = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8", env: { ...scriptEnv, CI_PATHS_FILES: "", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_SHA: git("rev-parse", "HEAD"), GITHUB_EVENT_BEFORE: before } });
     assert.equal(r.status, 0, r.stderr);
     return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
   };
@@ -593,6 +642,8 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
     "web/build.ts", "web/build-articles.ts", "web/build-package-dir.mjs", "package.json", "pnpm-lock.yaml",
     // (the Miniflare dispatch helper: its consumers run only in web-sync.1 and web-sync.2)
     "web/miniflare-dispatch.mjs",
+    // (the runner's fetch broker, the page's side: its G4 and G10 rows run only in web-sync.2, #5928)
+    "web/stall-fetch.js", "web/notebook/runner-worker.js", "web/runner/index.html",
     // (a document's checkpoints, the client's side: its suite runs only in web-sync.1)
     "web/workspace/checkpoint.ts", "web/workspace/checkpoint-types.ts",
   ]) {
@@ -945,7 +996,7 @@ test("a master push the merge queue already tested (CI_QUEUE_TESTED): every test
     assert.equal(o.queue_tested, "true");
     // (the matrices' contents, read only by jobs now off, and the counts aren't selections; app_build is app.yml's,
     // which a queue-tested push doesn't change; deploy_gate, below)
-    const kept = new Set(["shadow_plan", "wasm_build", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "app_build", "pin_commit", "deploy_gate"]);
+    const kept = new Set(["shadow_plan", "node_tests_shards", "wasm_build", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "app_build", "pin_commit", "deploy_gate"]);
     for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${files.join()}: ${k}=${v}`);
     assert.equal(o.wasm_build, "true");
     // (the DEV deploy's gate: web-sync's seven hosted and LTI shards, and only those)
@@ -987,7 +1038,7 @@ test("master's pin commit (a push to master changing only wasm/pins.json): no te
   const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
   const o = classify(["wasm/pins.json"], "", push);
   assert.equal(o.pin_commit, "true");
-  const kept = new Set(["shadow_plan", "wasm_build", "pin_commit", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested", "deploy_gate"]);
+  const kept = new Set(["shadow_plan", "node_tests_shards", "wasm_build", "pin_commit", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested", "deploy_gate"]);
   for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([o.wasm_build, o.queue_tested], ["true", "false"]);
   // (a master commit too: the DEV deploy's gate runs)
@@ -1005,7 +1056,7 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
   const group = { GITHUB_EVENT_NAME: "merge_group" };
   const o = classify(["wasm/pins.json"], "", group);
   assert.equal(o.pin_group, "true");
-  const kept = new Set(["shadow_plan", "wasm_build", "pin_commit", "pin_group", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested"]);
+  const kept = new Set(["shadow_plan", "node_tests_shards", "wasm_build", "pin_commit", "pin_group", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested"]);
   for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([o.wasm_build, o.pin_commit], ["true", "false"]);
   // (the pins and one other file, a group that deletes or renames them, a pull request or push of the pins: the usual
@@ -1035,7 +1086,7 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
 test("a changed path with a UTF-8 name is classified by its own name, from a real git history", () => {
   const repo = mkdtempSync(join(tmpdir(), "ci-paths-utf8-"));
   const g = (...args: string[]) => {
-    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.quotePath=true", ...args], { encoding: "utf8", env: gitEnv });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
@@ -1049,24 +1100,64 @@ test("a changed path with a UTF-8 name is classified by its own name, from a rea
   g("add", "-A"); g("commit", "-q", "-m", "two");
   const sha = g("rev-parse", "HEAD");
   // (git's own line output quotes it: the form the rules never matched)
-  assert.match(g("diff", "--name-only", before, sha), /^"web\/cocalc\/fixtures\/caf\\303\\251\.ipynb"$/);
+  assert.match(g("-c", "core.quotePath=true", "diff", "--name-only", before, sha), /^"web\/cocalc\/fixtures\/caf\\303\\251\.ipynb"$/);
   const run = (env: Record<string, string>) => {
     const r = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8",
-      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", CI_PR_LABELS: "", CI_PATHS_PINS: "current", GITHUB_SHA: sha, ...env } });
+      env: { ...scriptEnv, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", CI_PR_LABELS: "", CI_PATHS_PINS: "current", GITHUB_SHA: sha, ...env } });
     assert.equal(r.status, 0, r.stderr);
     return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
   };
   const pr = run({ GITHUB_EVENT_NAME: "pull_request", GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true" });
   assert.deepEqual([pr.files, pr.full, pr.pr_light], ["1", "true", "false"]);
-  assert.equal(run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: before }).files, "1");
-  const first = run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: "0000000000000000000000000000000000000000" });
-  assert.equal(first.files, "1");
+  // (a push classifies it too: a fixture alone runs no engine smoke, mode or census job; read as the quoted name, an
+  // unknown path, it ran them all.  Each push branch: a before, the first push (all-zero before), an unreachable before)
+  for (const b of [before, "0000000000000000000000000000000000000000", "1".repeat(40)]) {
+    const push = run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: b });
+    assert.deepEqual([push.files, push.engine_smoke, push.modes, push.census, push.engine_cpython], ["1", "false", "false", "false", "false"], b);
+  }
+});
+
+// (Codex on #10364: with its one change in the tip commit, the unreachable-before row can't tell the branch's diff from
+// master's merge-base from the tip commit alone.  Here an earlier commit on the branch changes an engine source with a
+// UTF-8 name and the tip only a fixture: the fallback must see both, the reachable before and the first push only the tip)
+test("a push with an unreachable before classifies the whole branch since master's merge-base, not just its last commit", () => {
+  const repo = mkdtempSync(join(tmpdir(), "ci-paths-unreachable-"));
+  const g = (...args: string[]) => {
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.quotePath=true", ...args], { encoding: "utf8", env: gitEnv });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  g("init", "-q");
+  writeFileSync(join(repo, "README.md"), "a\n");
+  g("add", "-A"); g("commit", "-q", "-m", "one");
+  g("update-ref", "refs/remotes/origin/master", g("rev-parse", "HEAD"));
+  mkdirSync(join(repo, "engine", "poly", "src"), { recursive: true });
+  writeFileSync(join(repo, "engine", "poly", "src", "na\u00efve.rs"), "\n");
+  g("add", "-A"); g("commit", "-q", "-m", "two");
+  const mid = g("rev-parse", "HEAD");
+  mkdirSync(join(repo, "web", "cocalc", "fixtures"), { recursive: true });
+  writeFileSync(join(repo, "web", "cocalc", "fixtures", "a.ipynb"), "{}\n");
+  g("add", "-A"); g("commit", "-q", "-m", "three");
+  const sha = g("rev-parse", "HEAD");
+  const run = (before: string) => {
+    const r = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8",
+      env: { ...scriptEnv, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", CI_PR_LABELS: "", CI_PATHS_PINS: "current", GITHUB_SHA: sha,
+        GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/x", GITHUB_EVENT_BEFORE: before } });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  const unreachable = run("1".repeat(40));
+  assert.deepEqual([unreachable.files, unreachable.size_inputs], ["2", "true"]);
+  for (const b of [mid, "0".repeat(40)]) {
+    const tip = run(b);
+    assert.deepEqual([tip.files, tip.size_inputs], ["1", "false"], b);
+  }
 });
 
 test("the pin group in a real repository: its diff from master's merge-base decides, not its diff from base_sha", () => {
   const repo = mkdtempSync(join(tmpdir(), "ci-paths-repo-"));
   const g = (...args: string[]) => {
-    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8", env: gitEnv });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
@@ -1090,7 +1181,7 @@ test("the pin group in a real repository: its diff from master's merge-base deci
     writeFileSync(event, JSON.stringify({ merge_group: group }));
     const r = spawnSync(process.execPath, [script], {
       cwd: repo, encoding: "utf8",
-      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+      env: { ...scriptEnv, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
         GITHUB_SHA: pins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-2-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
     });
     assert.equal(r.status, 0, r.stderr);
@@ -1117,7 +1208,7 @@ test("the pin group in a real repository: its diff from master's merge-base deci
     g("checkout", "-q", spaced.spacePins);
     const r = spawnSync(process.execPath, [script], {
       cwd: repo, encoding: "utf8",
-      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+      env: { ...scriptEnv, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
         GITHUB_SHA: spaced.spacePins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-3-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
     });
     g("checkout", "-q", pins);
@@ -1139,7 +1230,7 @@ test("the pin group in a real repository: its diff from master's merge-base deci
     writeFileSync(event, JSON.stringify({ merge_group: { base_sha: below, head_sha: pins, base_ref: "refs/heads/master" } }));
     const r = spawnSync(process.execPath, [script], {
       cwd: repo, encoding: "utf8",
-      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+      env: { ...scriptEnv, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
         GITHUB_SHA: pins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-4-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
     });
     assert.equal(r.status, 0, r.stderr);
@@ -1164,7 +1255,7 @@ test("latex_budget: a pull request changing the LaTeX group's inputs keeps web-a
   assert.equal(classify(["web/latex/split.ts"], "", { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).latex_budget, "false");
 });
 
-test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' and the size gate's inputs, the modules' build, its examples, web-browser groups and engine-cpython", () => {
+test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' and the size gate's inputs, the modules' build, its examples, web-browser groups, web-runner, web-export, web-lookalike and engine-cpython", () => {
   const files = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs", "magma-tests/x.m"];
   const off = classify(files);
   const on = classify(files, "", { CI_PR_LIGHT: "true" });
@@ -1174,8 +1265,9 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (node_tests: every pull request, light or not; William, Dec 2 2026)
   // (since batch merging, Dec 7 2026: no merge_group run follows, so the affected-only examples, web-browser groups and
   // engine-cpython stay, exactly as an ordinary pull request selects them)
-  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "engine_cpython"];
-  const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", ...affected]);
+  // (and web-runner, web-export and web-lookalike, each the only job of its `ci:` suites, #6039)
+  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "web_runner", "web_export", "web_lookalike", "engine_cpython"];
+  const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "node_tests_shards", ...affected]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   for (const k of affected) assert.equal(on[k], off[k], k);
@@ -1189,6 +1281,23 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   assert.equal(classify(["engine/py/test_remote_fd.py"]).engine_clippy, "true");
   assert.notEqual(classify(["src/rename.ts"], "", { CI_PR_LIGHT: "true" }).examples_ids, "[]");
   assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).engine_cpython, "false");
+  // (#6039's case: the Gradescope print test, a web-runner suite, its sources or the build, each alone or together, keep
+  // web-runner under light, as without; a change selecting no web-runner suite still doesn't)
+  const gradescope = ["web/build.ts", "web/notebook/gradescope/test-gradescope-print.mjs", "web/notebook/gradescope/ui.ts"];
+  for (const f of [gradescope, ...gradescope.map((g) => [g])]) {
+    const o = classify(f, "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.full, o.web_runner], ["true", "false", "true"], f.join());
+    assert.equal(classify(f).web_runner, "true", f.join());
+  }
+  for (const f of ["design/x.md", "engine/py/test_remote_fd.py", "examples/x.md"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).web_runner, classify([f]).web_runner, f);
+  assert.equal(classify(["engine/py/test_remote_fd.py"], "", { CI_PR_LIGHT: "true" }).web_runner, "false");
+  // (the same for the workspace's export and lookalike jobs: the lookalike report's suite, or a workspace source, alone)
+  for (const f of ["web/workspace/test-workspace-lookalike.mjs", "web/workspace/agent-tags.ts"]) {
+    const o = classify([f], "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.full, o.web_runner, o.web_export, o.web_lookalike], ["true", "false", "true", "true", "true"], f);
+  }
+  assert.deepEqual(["web_export", "web_lookalike"].map((k) => classify(["web/board/x.ts"], "", { CI_PR_LIGHT: "true" })[k]), ["false", "false"]);
   // (off: unset, "false", "1" or "TRUE" are no switch)
   for (const v of ["false", "1", "TRUE", ""]) assert.deepEqual(classify(files, "", { CI_PR_LIGHT: v }), off, String(v));
   // (a full-ci label, a queue group or a push ignores it)
@@ -1196,7 +1305,8 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (a full-tier path keeps the full tier under light, as the label does: one row per path family, Dec 7 2026, #5838)
   for (const f of ["web/sync/sync-client.ts", "web/journal/journal.ts", "web/notebook/merge3.ts", "web/share/dialog.ts", "web/csp.ts", "web/safe-html.ts",
     "web/cloud/share/worker.ts", "web/cloud/lti/tool.ts", "web/cloud/sync/server.ts", "web/cloud/keys/worker.ts", "web/cloud/fleet/attest-keys.ts", "web/cocalc/drafts.js", "web/cocalc-entry-worker/wrangler.jsonc",
-    "web/workspace/trash.ts", "web/workspace/export/zip.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/latex/save.ts"]) {
+    "web/workspace/trash.ts", "web/workspace/export/zip.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/latex/save.ts",
+    "web/stall-fetch.js", "web/notebook/runner-worker.js", "web/runner/index.html"]) {
     const o = classify([f], "", { CI_PR_LIGHT: "true" });
     assert.deepEqual([o.pr_light, o.full], ["false", "true"], f);
     assert.deepEqual(o, classify([f]), `${f}: as without light`);
@@ -1204,6 +1314,14 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (and beside other files too; a path outside every family stays light)
   assert.equal(classify(["src/compile.ts", "web/cloud/fleet/attest-keys.ts"], "", { CI_PR_LIGHT: "true" }).full, "true");
   assert.equal(classify(["web/cloud/fleetwood.ts"], "", { CI_PR_LIGHT: "true" }).pr_light, "true");
+  // (#5928's pull request: the fetch broker's sources and their two retry tests select web-sync, light or not)
+  for (const env of [{ CI_PR_LIGHT: "true" }, { CI_PR_LIGHT: "false" }]) {
+    const o = classify(["web/notebook/runner-worker.js", "web/stall-fetch.js", "web/test-stall-fetch-retry.mjs", "web/test-runner-chunk-retry.mjs"], "", env);
+    assert.deepEqual([o.full, o.web], ["true", "true"], JSON.stringify(env));
+  }
+  // (the broker's other files stay light: the interpreter's side has suites of its own outside the full tier)
+  for (const f of ["web/broker-fetch.ts", "web/stall-fetch.md", "web/notebook/runner-worker.test.js"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).pr_light, "true", f);
   for (const f of ["web/cocalc-notes.ts", "web/cocalc-entry.ts", "web/cocalc-entry-workers/a.mjs", "web/test-cocalc.mjs"])
     assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).pr_light, "true", f);
   // (the LaTeX group's inputs are full-tier paths for its size caps only: light keeps web-artifacts for them, #1702)
@@ -1211,6 +1329,81 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   assert.equal(classify(files, "", { CI_PR_LIGHT: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).full, "true");
   // (a docs-only change runs no checks either way)
   assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).size_inputs, classify(["design/x.md"]).size_inputs);
+});
+
+test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE): an ordinary pull request runs the gates and node-tests shard 1 of 5; a train's batch/* pull request, a full-ci label and every other event keep their selection", () => {
+  const sw = (v: string) => { const f = join(dir, `pr-ci-fast-${Buffer.from(v).toString("hex")}`); writeFileSync(f, v); return f; };
+  const FAST = { CI_PR_FAST_FILE: sw("true\n"), GITHUB_BASE_REF: "master" };
+  const files = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs", "engine/py/test_remote_fd.py", "web/latex/split.ts", "web/sync/sync-client.ts"];
+  const off = classify(files, "", { GITHUB_BASE_REF: "master" });
+  const on = classify(files, "", FAST);
+  assert.deepEqual([on.pr_fast, off.pr_fast], ["true", "false"]);
+  // (on: the gates only: census, checks' and the size gate's inputs, the modules' build, node-tests' first shard)
+  const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_fast", "node_tests", "node_tests_shards", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "app_build"]);
+  for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
+  assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census, on.node_tests_shards], ["true", off.wasm_build, "true", "true", "[1]"]);
+  assert.equal(off.node_tests_shards, "[1,2,3,4,5]");
+  // (full-tier paths, engine-cpython's, the LaTeX caps' and the examples' selections all wait for the train)
+  assert.equal(off.full, "true");
+  for (const k of ["engine_cpython", "engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
+  // (app_build under fast: off only where light would turn it off; a full-tier path keeps the desktop build, as under
+  // light: Codex's case on #12183, web/workspace/api.ts, whose later full-ci label reruns ci.yml but not app.yml)
+  assert.equal(on.app_build, "true", "files with a full-tier path");
+  for (const f of ["web/workspace/api.ts", "web/sync/sync-client.ts", "web/cloud/keys/worker.ts"]) {
+    assert.deepEqual([classify([f], "", FAST).pr_fast, classify([f], "", FAST).app_build], ["true", "true"], f);
+    assert.equal(classify([f], "", FAST).app_build, classify([f], "", { GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true" }).app_build, f);
+  }
+  for (const f of ["web/index.html", "src/compile.ts", "lib/_sage_matrix.py", "design/x.md"]) assert.equal(classify([f], "", FAST).app_build, "false", f);
+  // (app_build: a fast pull request changing the app itself still builds it; full-ci and a train always do)
+  assert.equal(classify(["app/src-tauri/src/lib.rs"], "", FAST).app_build, "true");
+  assert.equal(classify(files, "full-ci", FAST).app_build, "true");
+  assert.equal(classify(files, "", { ...FAST, GITHUB_HEAD_REF: "batch/train-9" }).app_build, "true");
+  for (const k of ["examples_ids", "web_groups"]) assert.equal(on[k], "[]", k);
+  // (a train's pull request (a batch/* head) is never fast and never light: its run is the full selection; on files an
+  // ordinary pull request runs light and fast, so both skips would bite)
+  const lightFiles = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs"];
+  const lightOff = classify(lightFiles, "", { GITHUB_BASE_REF: "master" });
+  assert.equal(classify(lightFiles, "", { GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true" }).pr_light, "true");
+  assert.equal(classify(lightFiles, "", FAST).pr_fast, "true");
+  for (const env of [FAST, { ...FAST, CI_PR_LIGHT: "true" }, { GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true" }]) {
+    const t = classify(lightFiles, "", { ...env, GITHUB_HEAD_REF: "batch/train-9" });
+    assert.deepEqual([t.pr_fast, t.pr_light], ["false", "false"], JSON.stringify(env));
+    assert.deepEqual(t, lightOff, JSON.stringify(env));
+  }
+  assert.equal(classify(files, "", { ...FAST, GITHUB_HEAD_REF: "batch/train-9" }).full, "true");
+  // (into master only: a pull request into track/r, or with no base named, keeps today's selection, never fast)
+  for (const base of ["track/r", "track/master", "", "Master"]) {
+    const o = classify(files, "", { ...FAST, GITHUB_BASE_REF: base });
+    assert.equal(o.pr_fast, "false", base);
+    assert.deepEqual(o, classify(files, "", { GITHUB_BASE_REF: base }), base);
+  }
+  // (any other head is fast; the full-ci label still runs everything it selected)
+  assert.equal(classify(files, "", { ...FAST, GITHUB_HEAD_REF: "lane/x-batch/y" }).pr_fast, "true");
+  assert.deepEqual(classify(files, "full-ci", FAST), classify(files, "full-ci", { GITHUB_BASE_REF: "master" }));
+  // (off: no file named, a missing file, or a first line other than exactly "true")
+  const offMaster = classify(files, "", { GITHUB_BASE_REF: "master" });
+  for (const env of [{} as Record<string, string>, { CI_PR_FAST_FILE: join(dir, "no-such-switch") }, { CI_PR_FAST_FILE: sw("false\n") }, { CI_PR_FAST_FILE: sw("TRUE\n") }, { CI_PR_FAST_FILE: sw("\ntrue\n") }])
+    assert.deepEqual(classify(files, "", { ...env, GITHUB_BASE_REF: "master" }), offMaster, JSON.stringify(env));
+  for (const v of [" true\n", "true \n", "t rue\n", "\ttrue\n"]) assert.equal(classify(files, "", { CI_PR_FAST_FILE: sw(v), GITHUB_BASE_REF: "master" }).pr_fast, "false", JSON.stringify(v));
+  for (const v of ["true", "true\r\nx", "true\nfalse\n"]) assert.equal(classify(files, "", { CI_PR_FAST_FILE: sw(v), GITHUB_BASE_REF: "master" }).pr_fast, "true", JSON.stringify(v));
+  // (a push, a dispatch and the schedule ignore it)
+  for (const [event, ref] of [["push", "refs/heads/master"], ["workflow_dispatch", "refs/heads/master"], ["schedule", "refs/heads/master"]]) {
+    const o = classify(files, "", { ...FAST, GITHUB_EVENT_NAME: event, GITHUB_REF: ref });
+    assert.deepEqual(o, classify(files, "", { GITHUB_EVENT_NAME: event, GITHUB_REF: ref }), event);
+    assert.equal(o.node_tests_shards, "[1,2,3,4,5]", event);
+  }
+  // (the checked-in switch is well formed, and ci.yml names it)
+  const root = join(__dirname, "..", "..");
+  assert.match(readFileSync(join(root, ".github", "pr-ci-fast"), "utf8").split("\n")[0].replace(/[ \t\r]/g, ""), /^(?:true|false)$/);
+  const yml = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
+  assert.match(yml, /\n          CI_PR_FAST_FILE: \.github\/pr-ci-fast\n/);
+  assert.match(yml, /\n        shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.node_tests_shards\) \}\}\n/);
+  assert.match(yml, /quarantine\.mjs run --shard \$\{\{ matrix\.shard \}\}\/5 -- /);
+  // (the aggregate reports ci-fast under fast, ci otherwise: a fast run never satisfies master's required ci)
+  assert.match(yml, /\n      pr_fast: \$\{\{ steps\.paths\.outputs\.pr_fast \}\}\n/);
+  const ciJob = yml.split("\n  ci:\n")[1].split(/\n  [a-z][a-z0-9-]*:\n/)[0];
+  assert.match(ciJob, /^(    #.*\n)*    name: \$\{\{ needs\.changes\.outputs\.pr_fast == 'true' && 'ci-fast' \|\| 'ci' \}\}\n    if: always\(\)/);
+  assert.match(ciJob, /\n      - changes\n/);
 });
 
 test("app_build: a light pull request builds the desktop app only when it changes app/, the pins or app.yml; everything else always", () => {

@@ -5,7 +5,9 @@
 // buffer, the request goes on to the page unchanged, and the frame writes the page's answer into it.  A plain worker's
 // page writes the buffer itself.
 //
-//   {fileReq: {op, args, length?}, body: Uint8Array | null, buffer}      (the worker's request; a write carries its body)
+//   {fileReq: {op, args, length?}, body: Uint8Array | null, buffer, rid}  (the worker's request; a write carries its body)
+//   {fileTaken: rid}         (after it: a read's bytes are Python's, past the size check and any Stop; the page counts
+//                            the file as read by Python only then, audit B2035)
 //   buffer: Int32 [0] the state (0 waiting, 1 answered, 2 cancelled), [1] the status (0 bytes, 1 JSON, 2 an error's
 //           JSON {code, message}), [2] the answer's length in bytes; the answer from byte 16
 //
@@ -28,6 +30,7 @@ export const RELAY_STATUS = { BYTES: 0, JSON: 1, ERROR: 2 } as const;
 export function relayChannel(post: (m: unknown) => void, intr: Int32Array, sliceMs = 100): MediatedChannel {
   // (each path's size as the page last said it: an open's, a stat's, a write's)
   const sizes = new Map<string, number>();
+  let rid = 0;
   const roomOf = (h: { op: string; args: Record<string, unknown> }) => {
     if (h.op !== "read") return RELAY_JSON;
     const a = h.args as { path?: string; pos?: number; max?: number };
@@ -41,7 +44,8 @@ export function relayChannel(post: (m: unknown) => void, intr: Int32Array, slice
       const buffer = new SharedArrayBuffer(RELAY_HEADER + room);
       const ctl = new Int32Array(buffer, 0, 4);
       const body = opts?.body;
-      post({ fileReq: { op: h.op, args: h.args, ...(body ? { length: body.length } : {}) }, body: body ? body.slice() : null, buffer });
+      const id = ++rid;
+      post({ fileReq: { op: h.op, args: h.args, ...(body ? { length: body.length } : {}) }, body: body ? body.slice() : null, buffer, rid: id });
       const stopped = () => (Atomics.load(intr, 0) & 1) !== 0;
       for (;;) {
         if (stopped()) throw { cancelled: true };
@@ -54,7 +58,10 @@ export function relayChannel(post: (m: unknown) => void, intr: Int32Array, slice
       // (copied out of shared memory first: TextDecoder refuses a shared view)
       const bytes = new Uint8Array(buffer, RELAY_HEADER, n).slice();
       const status = Atomics.load(ctl, 1);
-      if (status === RELAY_STATUS.BYTES) return { bytes };
+      if (status === RELAY_STATUS.BYTES) {
+        post({ fileTaken: id });
+        return { bytes };
+      }
       let v: any;
       try {
         v = JSON.parse(new TextDecoder().decode(bytes));
@@ -71,13 +78,15 @@ export function relayChannel(post: (m: unknown) => void, intr: Int32Array, slice
 
 /**
  * The page's side of one answer, written into a request's buffer (the page for a plain worker, the runner's frame for
- * its own): `status` and `bytes` as above; an answer longer than the buffer's room is written as E2BIG.
+ * its own): `status` and `bytes` as above; an answer longer than the buffer's room is written as E2BIG.  True if the
+ * answer was written as given.
  */
-export function writeAnswer(buffer: SharedArrayBuffer, status: number, bytes: Uint8Array) {
+export function writeAnswer(buffer: SharedArrayBuffer, status: number, bytes: Uint8Array): boolean {
   const ctl = new Int32Array(buffer, 0, 4);
-  if (Atomics.load(ctl, 0) !== RELAY_STATE.WAITING) return;
+  if (Atomics.load(ctl, 0) !== RELAY_STATE.WAITING) return false;
   const room = buffer.byteLength - RELAY_HEADER;
-  if (bytes.length > room) {
+  const fits = bytes.length <= room;
+  if (!fits) {
     status = RELAY_STATUS.ERROR;
     bytes = new TextEncoder().encode(JSON.stringify({ code: "E2BIG", message: "the answer is larger than its request allowed" }));
     if (bytes.length > room) bytes = bytes.subarray(0, 0);
@@ -87,4 +96,5 @@ export function writeAnswer(buffer: SharedArrayBuffer, status: number, bytes: Ui
   Atomics.store(ctl, 2, bytes.length);
   Atomics.store(ctl, 0, RELAY_STATE.ANSWERED);
   Atomics.notify(ctl, 0);
+  return fits;
 }
