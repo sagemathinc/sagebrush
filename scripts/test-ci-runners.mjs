@@ -157,7 +157,10 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       }
     }
     assert.deepEqual(routed2.sort(), sec.jobs, `${wf}: exactly the listed jobs follow SB_CI_RUNNER_APP`);
-    const top = w2.permissions ?? {};
+    // (the workflow keeps an explicit top-level permissions map, read-only: losing the block would hand its jobs the
+    // repository's default token, which may write; read-all/write-all strings aren't a map, #3724)
+    const top = w2.permissions;
+    assert.ok(top !== null && typeof top === "object" && !Array.isArray(top), `${wf}: an explicit top-level permissions map (read-only), got ${JSON.stringify(top)}`);
     for (const [scope, level] of Object.entries(top)) assert.ok(level === "read" && scope !== "id-token", `${wf} top-level ${scope}: ${level}`);
     n += 4;
     continue;
@@ -238,11 +241,12 @@ for (const name of ["core-api-surface", "core-api-stamp"]) assert.equal(ci.jobs[
 // (newest-wins on master, #5763: each shared-group stage needs a newest-* guard (GitHub's runner, contents: read, no
 // secret) and runs only when it says newest; a non-push event is always newest.  newest-publish and newest-stamp say
 // newest when master's head is this commit; newest-pins when it has this commit's wasm source (Dec 9 2026, below))
+assert.deepEqual(ci.permissions, { contents: "read" }, "ci.yml: the workflow's explicit contents: read");
+n++;
 for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surface"]], ["newest-pins", ["wasm-pins"]], ["newest-stamp", ["core-api-stamp"]]]) {
   const g = ci.jobs[guard];
   assert.equal(g["runs-on"], "ubuntu-24.04", `${guard}: GitHub's runner`);
   assert.equal(g.permissions, undefined, `${guard}: no token override (the workflow's contents: read)`);
-  assert.deepEqual(ci.permissions, { contents: "read" });
   assert.ok(!/secrets\./.test(JSON.stringify(g)) && !g.environment, `${guard}: no secret, no environment`);
   assert.match(g.steps.at(-1).run, /if \[ "\$EVENT" != push \]; then echo "newest=true"/);
   assert.match(g.steps.at(-1).run, /if ! \[\[ "\$now" =~ \^\[0-9a-f\]\{40\}\$ \]\]; then echo "newest=true" >> "\$GITHUB_OUTPUT"; echo "::warning::/);

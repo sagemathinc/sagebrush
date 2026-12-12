@@ -100,6 +100,51 @@
       "case": "onehot.string-dtype",
       "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64",
       "reason": "a string output dtype is not in the subset: transform refuses any output dtype that isn't bool, integer, float or complex before its budget, since a wide string dtype would hide bytes in each cell; scikit-learn 1.9.1 raises ValueError there instead, since scipy.sparse doesn't support the dtype"
+    },
+    {
+      "case": "tree.nan-in-X",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with missing values (NaN) in X is not in Sagebrush's sklearn 0.x subset",
+      "reason": "scikit-learn grows the tree with NaN as missing values (each split also tries sending them left, then right); the port covers finite X only so far, so NaN in X at fit is refused (inf is still the ValueError scikit-learn raises, and NaN at predict follows each node's missing_go_to_left as scikit-learn's)"
+    },
+    {
+      "case": "tree.splitter-random",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with splitter='random' is not in Sagebrush's sklearn 0.x subset",
+      "reason": "the random splitter (random thresholds, ExtraTree's) is not ported yet; only splitter='best' is"
+    },
+    {
+      "case": "tree.monotonic_cst",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with monotonic_cst is not in Sagebrush's sklearn 0.x subset",
+      "reason": "monotonicity constraints (bounded node values, constrained splits) are not ported yet"
+    },
+    {
+      "case": "tree.ccp_alpha",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with cost-complexity pruning (ccp_alpha > 0) is not in Sagebrush's sklearn 0.x subset",
+      "reason": "minimal cost-complexity pruning (scikit-learn's _build_pruned_tree_ccp) is not ported yet; ccp_alpha=0, the default, grows the unpruned tree as scikit-learn does"
+    },
+    {
+      "case": "tree.decision_path",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor.decision_path (a sparse matrix) is not in Sagebrush's sklearn 0.x subset",
+      "reason": "decision_path returns a SciPy sparse matrix, which Sagebrush's sklearn 0.x subset doesn't have"
+    },
+    {
+      "case": "tree.cost_complexity_pruning_path",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor.cost_complexity_pruning_path is not in Sagebrush's sklearn 0.x subset",
+      "reason": "as tree.ccp_alpha: the pruning path is not ported yet"
+    },
+    {
+      "case": "tree.absolute_error-signed-weights",
+      "printed": "!! NotImplementedError: criterion='absolute_error' with sample weights of both signs whose total leaves no weighted median: scikit-learn's result there is undefined (it reads past its arrays); not supported by Sagebrush's sklearn",
+      "reason": "where the running total of signed weights leaves no weighted median among a node's values, scikit-learn's search reads sorted_y past them; that is defined only where an earlier, larger node wrote the slot, otherwise it is np.empty's memory or past the array (undefined behaviour). The port marks those positions and refuses only when one is consumed: a node value or root impurity, or a candidate split of nonzero weight (a negative side is skipped by min_weight_leaf, a zero one gives a NaN proxy whatever was read). Fits with a positive root weight do not consume one, barring rounding that puts a side's weight and its running total on opposite sides of 0"
+    },
+    {
+      "case": "tree.check_input-false-nan",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with missing values (NaN) in X is not in Sagebrush's sklearn 0.x subset",
+      "reason": "as tree.nan-in-X, with check_input=False too: scikit-learn skips its input checks there but still grows the tree with NaN as missing values; the port refuses NaN in X at fit either way until missing values are ported"
+    },
+    {
+      "case": "tree.classifier",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeClassifier is not in Sagebrush's sklearn 0.x subset",
+      "reason": "only DecisionTreeRegressor of sklearn.tree is ported so far; the classifier and the ExtraTree classes raise NotImplementedError naming themselves"
     }
   ],
   "tolerances": [
