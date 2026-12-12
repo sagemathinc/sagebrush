@@ -3369,8 +3369,26 @@ class Panel:
             # else estimated at 0.6 of the size a character; the legend's box, and where 'best' finds room, by it)
             t = mk.plain(t) if mk else str(t)
             return meas(t, size)[0] if meas is not None else len(t) * 0.6 * size
-        w = max([(tw(s, 11) + 40) * k for _, s in items] + ([tw(str(title), 11 * kt) + 16] if title else []))
-        h = len(items) * 18 * k + 8 * k + th
+        # (legend(ncols=n): the entries in n columns, filled top to bottom and then left to right, the first
+        # len % n columns one entry longer, as matplotlib's; each column as wide as its widest entry, columnspacing
+        # (2 font sizes) between them)
+        ncols = max(1, min(int(o.get("legend_ncols") or 1), len(items)))
+        per, extra = divmod(len(items), ncols)
+        col_x, col_row, cols_w, at = [], [], [], 0
+        gap = (2 * 10 * 100 / 72 - 5) * k  # (columnspacing, less the space an entry's text leaves after it)
+        for c in range(ncols):
+            n = per + (1 if c < extra else 0)
+            cols_w.append(max((tw(s, 11) + 40) * k for _, s in items[at:at + n]))
+            at += n
+        x, at = 0.0, 0
+        for c in range(ncols):
+            n = per + (1 if c < extra else 0)
+            col_x += [x] * n
+            col_row += list(range(n))
+            x += cols_w[c] + gap
+            at += n
+        w = max([sum(cols_w) + gap * (ncols - 1)] + ([tw(str(title), 11 * kt) + 16] if title else []))
+        h = (per + (1 if extra else 0)) * 18 * k + 8 * k + th
         loc = o.get("legend_loc") or "upper right"
         if isinstance(loc, int):
             loc = LEGEND_LOCS[loc] if 1 <= loc < len(LEGEND_LOCS) else "upper right"
@@ -3410,7 +3428,9 @@ class Panel:
         if title:
             out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s">%s</text>' % (
                 _fmt(lx + w / 2), _fmt(ly + 13 * kt), _fmt(11 * kt), mk.svg(str(title), 11 * kt) if mk else _rich(str(title))))
+        lx0 = lx
         for i, (p, s) in enumerate(items):
+            lx, i = lx0 + col_x[i], col_row[i]  # (its column and its row in it)
             cy = ly + 13 * k + th + i * 18 * k
             c = _esc(to_color(p.options.get("color"), "#1f77b4"))
             if p.options.get("hidden"):
