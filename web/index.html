@@ -4048,10 +4048,33 @@ function menuOf(btn, menu) {
   // phone or in the narrow layout, which give the settings their own row on purpose.
   const narrow = matchMedia("(max-width: 640px)");
   const oneRow = () => { const items = [...bar.children].filter((e) => e.offsetParent && !e.classList.contains("sp")); const t = items[0]?.offsetTop; return items.every((e) => Math.abs(e.offsetTop - t) < 4); };
-  const fitBar = () => {
+  // (beside the Files button in the window's corner (web/workspace/files-toggle.ts), once the toolbar reaches the top
+  // with the files hidden, its first row starts right of the button (#6344), but only where that row has the room:
+  // nothing else in the bar moves, not a row more, not another fitBar step, the search no more than shrunk. Where the
+  // row is full, the bar stays as it is. Undone before fitBar measures, and redone after it)
+  let beside = false, shifted = null;
+  const shape = () => `${bar.offsetHeight}:` + [...bar.children].map((e) => (e.offsetParent ? e.offsetTop : -1)).join(",");
+  const room = () => {
+    if (shifted) { shifted.style.marginLeft = ""; shifted = null; }
+    const ft = document.querySelector(".sb-files-toggle");
+    if (!beside || !ft || ft.hidden || root.classList.contains("phone") || document.body.classList.contains("wsfiles")) return;
+    const first = [...bar.children].find((e) => e.offsetParent && !e.classList.contains("sp"));
+    const need = first ? Math.ceil(ft.getBoundingClientRect().right + 8 - first.getBoundingClientRect().left) : 0;
+    if (need <= 0) return;
+    const before = shape();
+    first.style.marginLeft = `${need}px`;
+    shifted = first;
+    if (shape() !== before) { first.style.marginLeft = ""; shifted = null; }
+  };
+  const fit = () => {
     bar.classList.remove("fit1", "fit2");
     if (narrow.matches || root.classList.contains("phone")) return;
     for (const step of ["fit1", "fit2"]) { if (oneRow()) return; bar.classList.remove("fit1", "fit2"); bar.classList.add(step); }
+  };
+  const fitBar = () => {
+    if (shifted) { shifted.style.marginLeft = ""; shifted = null; }
+    fit();
+    room();
   };
   new ResizeObserver(fitBar).observe(bar.parentElement);
   // (the search's placeholder, as much of it as its width shows: the whole, "Search", or nothing beside the icon)
@@ -4065,9 +4088,16 @@ function menuOf(btn, menu) {
   }).observe(search);
   new MutationObserver(fitBar).observe(bar, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
   fitBar();
-  const stuck = () => bar.classList.toggle("stuck", bar.getBoundingClientRect().top <= 0 && scrollY > 0);
+  const besideNow = (top) => { const ft = document.querySelector(".sb-files-toggle"); return !!ft && top < ft.getBoundingClientRect().bottom; };
+  const stuck = () => {
+    const top = bar.getBoundingClientRect().top;
+    bar.classList.toggle("stuck", top <= 0 && scrollY > 0);
+    if (besideNow(top) !== beside) { beside = !beside; room(); }
+  };
   addEventListener("scroll", stuck, { passive: true });
   stuck();
+  // (the corner button put in place, the files shown or hidden)
+  new MutationObserver(() => { beside = besideNow(bar.getBoundingClientRect().top); room(); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 }
 // The phone layout (html.phone, set in <head>): the search moves up beside the name, and the
 // bottom toolbar steps aside while a field that takes typing has the focus and the visible part of the page
