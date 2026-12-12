@@ -109,7 +109,7 @@ def _names(names):
     return tuple(out)
 
 
-def _fninfo(f, label, line, names, procedure):
+def _fninfo(f, label, line, names, procedure, opts=None):
     """A user function made (a function or procedure's def, or _func's wrapper of a func< >): what its frame shows
     (its label, the line its definition starts on, the source that line is in, its parameters) and how it prints,
     as Magma's Minimal level does (function(x) ... end function)."""
@@ -117,7 +117,40 @@ def _fninfo(f, label, line, names, procedure):
     f._mframe = (label, line, _src[1], params)
     f._mparams = tuple(("~" if r else "") + m for m, _, r in params)
     f._mproc = procedure
+    if opts is not None:
+        # (the parameters it declares, Python names: a call's others are refused before it starts, _kw_check)
+        f._mopts = frozenset(opts.split(",")) if opts else frozenset()
     return f
+
+
+def _kw_refuse(f, kw):
+    """A user program called with parameters it doesn't declare (its signature gathered them, so none was bound to
+    an argument or a captured name): Magma 2.18-5's refusal before the program runs (#7438)."""
+    opts = getattr(f, "_mopts", None) or frozenset()
+    k = next(iter(kw))
+    if not opts:
+        raise MagmaError("No parameters are possible", "procedure call", False)
+    name = k[:-1] if k.endswith("_") and (k[:-1] in _PYKW or k.startswith("_m") or k.startswith("__")) else k
+    raise MagmaError("Parameter '%s' is not defined for this function" % name, "procedure call", False)
+
+
+def _kw_check(f, nargs, kw, pos=None):
+    """A call of a user program with parameters, checked as Magma 2.18-5 checks it before the program starts: its
+    arguments' count first, then each parameter one it declares ("No parameters are possible" when it declares
+    none).  A parameter it doesn't declare is never bound to an argument or a name it captured (#7438)."""
+    params = getattr(f, "_mparams", None)
+    opts = getattr(f, "_mopts", None)
+    if params is None or opts is None or not kw:
+        return
+    if nargs != len(params):
+        raise MagmaError("Number of arguments (%d) does not equal expected number of arguments (%d)" % (nargs, len(params)),
+                         "procedure call", False, pos)
+    for k in kw:
+        if k not in opts:
+            if not opts:
+                raise MagmaError("No parameters are possible", "procedure call", False, pos)
+            name = k[:-1] if k.endswith("_") and (k[:-1] in _PYKW or k.startswith("_m") or k.startswith("__")) else k
+            raise MagmaError("Parameter '%s' is not defined for this function" % name, "procedure call", False, pos)
 
 
 _UNASSIGNED = object()  # (a parameter deleted in the body: <unassigned>, as Magma's frame shows it)
@@ -155,6 +188,10 @@ def _func(f, label, line, names, body_line, body_col, opts):
     n, keys = len(params), frozenset(opts.split(",")) if opts else frozenset()
 
     def call(*args, **kw):
+        if kw and not keys.issuperset(kw):
+            # (a parameter it doesn't declare: refused before the lambda binds it to an argument or a captured
+            # name, its arguments' count first, as Magma's, #7438)
+            _kw_check(call, len(args), kw)
         if len(args) != n or not keys.issuperset(kw):
             return f(*args, **kw)
         try:
@@ -166,7 +203,7 @@ def _func(f, label, line, names, body_line, body_col, opts):
     # adds no frame of the wrapper's to the stack, so recursion goes as deep as before frames)
     call._mfunc = (f, n, keys, params, (body_line, body_col))
     call._mfunc_raw = f
-    return _fninfo(call, label, line, names, False)
+    return _fninfo(call, label, line, names, False, opts)
 
 
 def _call_frame(f, e, args, kw):
@@ -3097,20 +3134,23 @@ def _short_self(make):
 # a call's parameters evaluated before its arguments (Parser.args): _kwc(f, "P", v, ...)(x, ...) evaluates f, then
 # them, in order, then the arguments; the first of a name given twice is kept.  _call and _refcall see f itself
 class _KwBound:
-    __slots__ = ("f", "kw")
+    __slots__ = ("f", "kw", "pos")
 
-    def __init__(self, f, kw):
-        self.f, self.kw = f, kw
+    def __init__(self, f, kw, pos=None):
+        self.f, self.kw, self.pos = f, kw, pos
 
     def __call__(self, *args):
+        _kw_check(self.f, len(args), self.kw, self.pos)
         return self.f(*args, **self.kw)
 
 
-def _kwc(f, *flat):
+def _kwc(f, line, col, *flat):
+    """f bound to a call's parameters (names and values in turn, the first of a name given twice kept, as Magma's),
+    the call's "(" at (line, col)."""
     d = {}
     for i in range(0, len(flat), 2):
         d.setdefault(flat[i], flat[i + 1])
-    return _KwBound(f, d)
+    return _KwBound(f, d, (line, col))
 
 
 def _not_supported(what, pos=None):
@@ -7739,11 +7779,17 @@ class _MPolyRingZQ(_sp.PolynomialRing_):
 _REFCALL = [None]
 
 
-def _refcall(f, refs, *args, **kw):
+def _refcall(*args, **kw):
     """f(*args) called as a procedure statement, the arguments at refs by
-    reference."""
+    reference: _refcall(f, refs, *args, **kw), f and refs taken from args so
+    that no name of this function's meets a parameter of the call's
+    (P(~y : f := 10), #6793)."""
+    f, refs, args = args[0], args[1], args[2:]
+    at = None
     if isinstance(f, _KwBound):
-        f, kw = f.f, {**f.kw, **kw}
+        f, kw, at = f.f, {**f.kw, **kw}, f.pos
+    if kw:
+        _kw_check(f, len(args), kw, at)
     old = _REFCALL[0]
     _REFCALL[0] = (f, tuple(refs))
     try:
@@ -9408,6 +9454,8 @@ def _call(*args, **kw):
     pos, f, args = (args[0], args[1]), args[2], args[3:]
     if isinstance(f, _KwBound):
         f, kw = f.f, {**f.kw, **kw}
+    if kw:
+        _kw_check(f, len(args), kw, pos)
     if isinstance(f, _IsoNotModelled):
         f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):

@@ -615,20 +615,21 @@ test("Append into a fixed universe refuses what doesn't go in, a range's too (CO
 
 test("functions take the values of their free variables when they are defined", () => {
   // a capture is a keyword-only default argument: taken once, when the def runs
-  // (an unbound name is decided when the def runs: lib/_magma.py _capture)
-  assert.match(py("function f(n) return n + a; end function;"), /def _mf\d+\(n, \*, a=_m\._capture\(lambda: a, "a", \(1, 26\)\)\):/);
+  // (an unbound name is decided when the def runs: lib/_magma.py _capture); the captures are one tuple, _mcaps,
+  // unpacked first in the body, so no keyword a call gives binds one (#7438)
+  assert.match(py("function f(n) return n + a; end function;"), /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: a, "a", \(1, 26\)\),\), \*\*_mkw\):\n\s*if _mkw: _m\._kw_refuse\(_mf\d+, _mkw\)\n\s*a, = _mcaps\n/);
   assert.match(py("function f(n) return n + a; end function;"), /return _m\._add\(n, \(a if a is not _mU else _m\._missing\("a", \(1, 26\)\)\), \(1, 24\)\)/);
   assert.match(py("function f(n) return n + a; end function;"), /^\s*_m\._named\((_mf\d+), "f"\)\n[\s\S]*^\s*f = \1$/m);
   // the function's own name is the function itself; parameters and locals are not captured
   const rec = py("function f(n) x := n; return f(x - 1); end function;");
-  assert.match(rec, /def (_mf\d+)\(n\):[\s\S]*\1\(/);
+  assert.match(rec, /def (_mf\d+)\(n, \/, \*\*_mkw\):[\s\S]*\1\(/);
   // forward: each execution binds the name to a new cell (an unresolved
   // forward); f captures it through the name; g's top-level definition
   // fills the cell the name holds; inside a function, the cell of the
   // forward in that scope
   const fw = py("forward g;\nfunction f(n) return g(n); end function;\nfunction g(n) return n; end function;");
   assert.match(fw, /_mfw\d+ = g = _m\._Cell\("g"\)/);
-  assert.match(fw, /def _mf\d+\(n, \*, g=_m\._capture\(lambda: g, "g", \(2, \d+\)\)\):/);
+  assert.match(fw, /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: g, "g", \(2, \d+\)\),\), \*\*_mkw\):/);
   assert.match(fw, /_m\._define_top\(globals\(\), "g", (_mf\d+)\)\n[\s\S]*g = \1/);
   const inner = py("function B()\n  forward w;\n  function v(n) return w(n); end function;\n  function w(n) return n; end function;\n  return v;\nend function;");
   assert.match(inner, /(_mfw\d+) = w = _m\._Cell\("w"\)[\s\S]*\1\.set\(_mf\d+\)/);
@@ -3025,6 +3026,17 @@ test("a tuple holding a maximal order is refused past the printing depth as any 
   assert.match(r.stdout, /<<Maximal Equation Order with defining polynomial x\^3 - 2 over its ground order,\n/);
   assert.match(r.stdout, /\nend\n$/);
   assert.doesNotMatch(r.stdout, /Traceback|RecursionError/);
+});
+
+test("a parameter a user program doesn't declare is refused before it runs, never bound to an argument or a captured name; recursion and call chains with parameters as deep as before (review of #7438)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  // (Magma 2.18-5's output, its echo and carets left out: a direct call's error is said at the statement here)
+  const src = "procedure P2(~n, f) n +:= f; end procedure;\nn := 1; P2(~n : f := 10); print n;\nf := 10; procedure R2(~n) n +:= f; end procedure;\nn := 1; R2(~n : f := 2); print n;\nn := 1; R2(~n : refs := 2); print n;\nr2 := R2; n := 1; r2(~n : f := 2); print n;\nfunction G2(x) return x + f; end function;\nG2(1 : f := 2);\ng2 := G2; g2(1 : f := 2);\nfunction H2(x : q := 1) return x + q; end function;\nH2(1 : f := 2);\nh2 := H2; h2(1 : r := 2);\nfu := func< x : k := 1 | x + k >;\nfu(1 : z := 2);\nforward Later;\nprocedure Caller(~n) Later(~n : f := 2); end procedure;\nprocedure Later(~n) n +:= f; end procedure;\nn := 1; Caller(~n); print n;\nfunction Again(: Done := false) if Done then return 42; end if; return Again; end function;\nprint Again(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := true);\nfunction Depth(n : k := 1) if n eq 0 then return k; end if; return Depth(n - 1 : k := 1); end function;\nprint Depth(900);\nprint \"end\";\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.signal, null, r.stderr);
+  const out = r.stdout.split("\n").filter((l: string) => !/^>>|^ *\^|^$/.test(l)).join("\n") + "\n";
+  assert.equal(out, "Runtime error in procedure call: Number of arguments (1) does not equal expected\nnumber of arguments (2)\n1\nRuntime error in procedure call: No parameters are possible\n1\nRuntime error in procedure call: No parameters are possible\n1\nRuntime error in procedure call: No parameters are possible\n1\nRuntime error in procedure call: No parameters are possible\nRuntime error in procedure call: No parameters are possible\nRuntime error in procedure call: Parameter 'f' is not defined for this function\nRuntime error in procedure call: Parameter 'r' is not defined for this function\nRuntime error in procedure call: Parameter 'z' is not defined for this function\nCaller(\n    n: 1\n)\nRuntime error in procedure call: No parameters are possible\n1\n42\n1\nend\n");
 });
 
 test("every row file under test/magma/ is loaded, and every Magma test name is unique (the shards select by name)", () => {
