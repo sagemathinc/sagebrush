@@ -51,7 +51,7 @@ replaced dict iter plain 1 [('a', 1), ('b', 2)] [('a', 9), ('z', 7)]
 7 after rejected {'x': 2}
 8 pop once (7, 0, ['x'])
 str subclass key in instance dict (1, 2, ['x'])
-colliding pop unequal ('missing', 1, ['x'])
+colliding pop unequal ('missing', 1, True)
 colliding pop equal (7, 0, ['x'])
 same-size replacements (4096, 'new0', 'new4095', True)
 8 deleted non-str key (1, True, ['x', 'y'])

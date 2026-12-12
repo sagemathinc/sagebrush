@@ -276,7 +276,8 @@ class S2(str):
         calls2.append(other)
         return False
 def r2():
-    d = {S2("different"): 7}; return d.pop("x", "missing"), len(d), calls2
+    # (how many times CPython compares depends on the hash seed: whether it compared at all is the row)
+    d = {S2("different"): 7}; return d.pop("x", "missing"), len(d), len(calls2) > 0
 show("colliding pop unequal", r2)
 calls3 = []
 class S3(str):
