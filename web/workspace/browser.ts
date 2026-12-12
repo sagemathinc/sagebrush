@@ -22,6 +22,7 @@ import { fileRowMeta, fileRowTitle, fmtSize, isElsewhere } from "./row-meta";
 import { fileLabel, NEW_ITEMS } from "./filemenu";
 import { agentsIcon, modeSwitch } from "./mode-switch";
 import { inApp as tauriApp } from "../tauri-ipc";
+import { spaceOffered } from "./space-gate";
 import type { ProjectFiles } from "./project-files";
 // (a board copy's pictures not copied as files: kept in this browser, which the copy shows them from)
 import { keepHere } from "../board/images";
@@ -31,10 +32,9 @@ declare const __SB_NO_SYNC__: boolean | undefined;
 // (the LaTeX editor's define: true only in a build with it, web/build.ts; false or absent, its hooks fold away)
 declare const __SB_LATEX__: boolean | undefined;
 const NO_SYNC = typeof __SB_NO_SYNC__ !== "undefined" && __SB_NO_SYNC__;
-// (the 3D view's hooks, Open in 3D: offered only in a build with them and on its listed hosts, matched exactly (web/build.ts
-// SPACE_DEFINE: DEV only for now); their code is a chunk of its own, sagebrush-space3d.js (./space3d.ts), fetched when chosen)
+// (the 3D view's hooks, Open in 3D: offered where ./space-gate.ts says (a build with them, a host of web/build.ts
+// SPACE_HOSTS, never the desktop app); their code is a chunk of its own, sagebrush-space3d.js (./space3d.ts), fetched when chosen)
 declare const __SB_SPACE__: boolean | undefined;
-declare const __SB_SPACE_HOSTS__: string[];
 // (each use tests the define first, so a build without them drops the use whole; openIn3D is at the end of this file)
 
 /** Empty Trash's question.  In the desktop app, whose Trash is a folder on the computer (.Trash in Sagebrush's
@@ -818,7 +818,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (e.kind !== "folder" && writable) items.push(["Duplicate", () => w.duplicate(e.path, undefined, { pictures: { keep: keepHere } }).then((x) => say(`Copied as ${nameOf(x.path)}` + (x.picturesLeft ? `, without ${x.picturesLeft === 1 ? "one of its pictures" : `${x.picturesLeft} of its pictures`}: they couldn't be copied, so the copy shows them as missing` : ""))).catch(fail).then(refresh)]);
     if (e.kind === "file") items.push(["Download", () => download(e)]);
     if (e.kind === "folder" && host.shareFolder) items.push(["Share folder…", () => host.shareFolder!(e)]);
-    if (typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && e.kind === "folder" && __SB_SPACE_HOSTS__.includes(location.hostname)) items.push(["Open in 3D", () => void openIn3D(ws, e.path).catch(fail)]);
+    // (a folder as rooms; a notebook as its own room, its cells laid out by what each defines and reads, Back to its folder)
+    if (typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && (e.kind === "folder" || e.kind === "notebook") && spaceOffered()) items.push(["Open in 3D", () => void openIn3D(ws, e.path, e.kind === "notebook").catch(fail)]);
     items.push(["Copy path name", () => navigator.clipboard?.writeText(e.path).then(() => say(`Copied path '${e.path}'`), () => say(e.path))]);
     if (host.reveal) items.push(["Show in folder", () => reveal(e.path)]);
     // (only a person deletes old versions, §2.5)
@@ -1169,7 +1170,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   }));
   upBtn.onclick = () => pick("/");
   // (Download everything: the Storage panel's export, offered here too, where a person looks for it)
-  moreBtn.onclick = () => popup(moreBtn, [...(writable ? [[trashView ? "All files" : "Trash", () => { trashView = !trashView; refresh(); }] as [string, () => unknown]] : []), ...(ws ? [[sortBy() === "modified" ? "Sort by name" : "Sort by last modified", () => { setSortBy(sortBy() === "modified" ? "name" : "modified"); refresh(); }] as [string, () => unknown]] : []), ...(ws ? [["Storage…", () => storage()] as [string, () => unknown]] : []), ...(typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && __SB_SPACE_HOSTS__.includes(location.hostname) ? [["Open all files in 3D", () => void openIn3D(ws, "/").catch(fail)] as [string, () => unknown], ["3D view examples", () => void window.open("/space/", "_blank", "noopener")] as [string, () => unknown]] : []), ...(host.reveal ? [["Show in folder", () => reveal("/")] as [string, () => unknown]] : []), ...(host.exportUrl ? [["Download everything (.zip)…", () => storage(true)] as [string, () => unknown]] : [])]);
+  moreBtn.onclick = () => popup(moreBtn, [...(writable ? [[trashView ? "All files" : "Trash", () => { trashView = !trashView; refresh(); }] as [string, () => unknown]] : []), ...(ws ? [[sortBy() === "modified" ? "Sort by name" : "Sort by last modified", () => { setSortBy(sortBy() === "modified" ? "name" : "modified"); refresh(); }] as [string, () => unknown]] : []), ...(ws ? [["Storage…", () => storage()] as [string, () => unknown]] : []), ...(typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && spaceOffered() ? [["Open all files in 3D", () => void openIn3D(ws, "/").catch(fail)] as [string, () => unknown], ["3D view examples", () => void window.open("/space/", "_blank", "noopener")] as [string, () => unknown]] : []), ...(host.reveal ? [["Show in folder", () => reveal("/")] as [string, () => unknown]] : []), ...(host.exportUrl ? [["Download everything (.zip)…", () => storage(true)] as [string, () => unknown]] : [])]);
   // (the search drawn once typing pauses: LIMIT-0B0-2)
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
   search.oninput = () => {
@@ -1226,7 +1227,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
 }
 
 // (Open in 3D: its chunk, sagebrush-space3d.js (./space3d.ts), fetched when it is chosen)
-async function openIn3D(w: Workspace, folder: string): Promise<void> {
+async function openIn3D(w: Workspace, path: string, notebook = false): Promise<void> {
   const m: typeof import("./space3d") = await import(new URL("/sagebrush-space3d.js", location.href).href);
-  return m.openIn3D(w, folder);
+  return notebook ? m.openNotebookIn3D(w, path) : m.openIn3D(w, path);
 }
