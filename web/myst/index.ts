@@ -117,6 +117,8 @@ export function inlineText(s: string): string {
     // parentheses)
     .replace(/!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
     .replace(/`+/g, "")
+    // (an inline HTML tag, "<em>", "</span>", "<br/>": dropped, its text kept)
+    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g, "")
     // (emphasis: a run of * or _ opening a word, closed by the same run ending one; a lone * ("C* overview",
     // "*nix"), an _ inside a word (snake_case) stay; its text holds no * or _, so each try ends at the next one)
     .replace(/(^|[\s\p{P}])(\*{1,3}|_{1,3})(?=\S)([^*_]*?\S)\2(?=$|[\s\p{P}])/gu, "$1$3");
@@ -236,7 +238,7 @@ function setext(text: string): string | null {
     if (lines.length && /^ {0,3}(?:=+|-+)[ \t]*$/.test(line)) return inlineText(lines.join(" "));
     // (its first line starts no other block; a later one ends it only by starting a block that may interrupt a
     // paragraph (an indented line, "2. x", an empty item continue it); a table's delimiter row makes it a table)
-    if (!line.trim() || (lines.length ? INTERRUPTS.test(line) || HTML_BLOCK.test(line) : STARTS.test(line))) return null;
+    if (!line.trim() || (lines.length ? INTERRUPTS.test(line) || HTML_BLOCK.test(line) : STARTS.test(line) || htmlStart(line))) return null;
     // (a delimiter row under a line of as many cells makes the two a table's head, not a heading's text)
     if (lines.length && /\|/.test(line) && /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/.test(line) && cells(line) === cells(lines[lines.length - 1])) return null;
     lines.push(line.trim());
@@ -244,12 +246,14 @@ function setext(text: string): string | null {
   }
   return null;
 }
+// whether a line starts a raw HTML block (CommonMark's kinds 1 to 7): an inline tag ("<em>Title</em>") starts text
+const htmlStart = (line: string) => HTML_RAW.test(line) || HTML_COMMENT.test(line) || HTML_OTHER.some(([open]) => open.test(line)) || HTML_BLOCK.test(line) || HTML_ALONE.test(line);
 // a table row's cells: its | outside a code span or an escape, a leading and a trailing one dropped
 function cells(row: string): number {
   return row.trim().replace(/\\\|/g, "").replace(/`[^`]*`/g, "").replace(/^\|/, "").replace(/\|$/, "").split("|").length;
 }
 // what a paragraph's first line can't start with, and what ends one
-const STARTS = /^(?: {4}|\t| {0,3}(?:#{1,6}(?:[ \t]|$)|>|<[A-Za-z/!?]|`{3}|~{3}|:{3}|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|(?:[-*_][ \t]*){3,}$|\([^()\s]+\)=[ \t]*$))/;
+const STARTS = /^(?: {4}|\t| {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3}|~{3}|:{3}|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|(?:[-*_][ \t]*){3,}$|\([^()\s]+\)=[ \t]*$))/;
 const INTERRUPTS = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3}|~{3}|:{3}|[-*+][ \t]+\S|1[.)][ \t]+\S|(?:[*_][ \t]*){3,}$|\([^()\s]+\)=[ \t]*$|<(?:script|pre|style|textarea)(?:\s|>|$)|<!--)/i;
 
 /** The index of a notebook's Markdown cells, in order: labels (a Map: no inherited names), each
@@ -384,7 +388,7 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
           if (!l2.trim()) prevBlank = true;
           else {
             if (indent(l2, w) >= w) { if (/^[ \t]*(?:`{3,}|~{3,}|:{3,})/.test(l2)) inFence = !inFence; }
-            else if (prevBlank || inFence || /^ {0,3}(?:[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|[>#<]|`{3}|~{3}|:{3}|\([^()\s]+\)=)/.test(l2)) break;
+            else if (prevBlank || inFence || /^ {0,3}(?:[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|[>#<]|`{3}|~{3}|:{3}|\([^()\s]+\)=|(?:[-*_][ \t]*){3,}$|=+[ \t]*$)/.test(l2)) break;
             prevBlank = false;
             last2 = nl2 < 0 ? text.length : nl2 + 1;
           }

@@ -200,3 +200,12 @@ test("B1370 final #2-#4: blank lines after a target, a thematic break before a b
   assert.deepEqual(refs(one("(sec)=\nA | B\n--- | --- | ---\n=======\n\n{ref}`sec`\n").html), ["A | B --- | --- | ---"]);
   assert.match(one("(sec)=\nA | B\n--- | ---\n=======\n\n{ref}`sec`\n").html, /<span class="myst-ref-other">sec<\/span>/);
 });
+
+test("B1370 train #5, #6: a setext title may open with inline HTML; an underline outside a list item isn't the item's", () => {
+  assert.deepEqual(refs(one("(sec)=\n<em>Title</em>\n---\n\n{ref}`sec`\n").html), ["Title"]);
+  assert.deepEqual(refs(one("(sec)=\n<span>x</span> y\n===\n\n{ref}`sec`\n").html), ["x y"]);
+  assert.match(one("(sec)=\n<div>\nTitle\n---\n\n{ref}`sec`\n").html, /<span class="myst-ref-other">sec<\/span>/);
+  for (const under of ["---", "***", "==="])
+    assert.match(one(`- (sec)=\n  Some text\n${under}\n\n{ref}\`sec\`\n`).html, /<span class="myst-ref-other">sec<\/span>/, under);
+  assert.deepEqual(refs(one("- (sec)=\n  Some text\n  ---\n\n{ref}`sec`\n").html), ["Some text"]);
+});
