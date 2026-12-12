@@ -1321,6 +1321,8 @@ export function createNotebook(root, opts = {}) {
   // when it is told something, so that one the wave doesn't run keeps it, as one the scheduler doesn't run does)
   // (runK: the kernel this run is on, as the caller saw it: its outputs and the cell's mark follow it, not the page's
   //  kernel when they arrive)
+  // (an area sink whose every write first runs `before` (a deferred clear: execCell's deferClear))
+  const withClear = (sink, before) => Object.fromEntries(Object.entries(sink).map(([name, f]) => [name, typeof f === "function" ? (...a) => { before(); return f(...a); } : f]));
   function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel) {
     let cleared = false;
     const clear = () => {
@@ -1334,7 +1336,12 @@ export function createNotebook(root, opts = {}) {
       freshen(cell);
       cell.el.classList.remove("cancelled", "error", "edited");
     };
-    if (!viaWave) clear();
+    // (a rerun a widget's move caused, of a cell showing output: its old output stays until the new one's first part
+    //  arrives (or INTERACT_SWAP_MS, or the run's end), then is replaced in the same step: dragging a slider never
+    //  flashes the cell empty between frames, as an interact's own area never does)
+    const deferClear = !viaWave && !!runK?.reactive?.widgetDriven?.has(cell.id) && cell.out.childNodes.length > 0;
+    let swapClear = 0;
+    if (!viaWave && !deferClear) clear();
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
     cell.ranText = code;
     // (a blank cell runs nothing and isn't counted, as in Jupyter: its output cleared, no execution count; not in the
@@ -1371,7 +1378,8 @@ export function createNotebook(root, opts = {}) {
     const ended = () => { counted.execs = Math.max(0, (counted.execs || 0) - 1); };
     return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
-        clear();
+        if (deferClear) swapClear = setTimeout(clear, INTERACT_SWAP_MS);
+        else clear();
         cell.el.classList.replace("queued", "running");
         const t0 = (cell.t0 = performance.now());
         cell.timer = setInterval(() => {
@@ -1380,7 +1388,7 @@ export function createNotebook(root, opts = {}) {
       },
       // (while input() waits for a person, the timer stops and says so; the
       // wait isn't the cell's time, shown or remembered for the estimates)
-      ...areaSink(cell.out, (on) => {
+      ...withClear(areaSink(cell.out, (on) => {
         if (on && waitFrom === null) {
           waitFrom = performance.now();
           cell.time.textContent = "waiting for input";
@@ -1388,9 +1396,11 @@ export function createNotebook(root, opts = {}) {
           waited += performance.now() - waitFrom;
           waitFrom = null;
         }
-      }, k),
-      out(text, isErr, kind) { failed ||= isErr; appendText(cell.out, text, isErr, kind); },
+      }, k), () => { clearTimeout(swapClear); clear(); }),
+      out(text, isErr, kind) { clearTimeout(swapClear); clear(); failed ||= isErr; appendText(cell.out, text, isErr, kind); },
       done(ms, info) {
+        clearTimeout(swapClear);
+        clear();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
         ms = Math.max(0, ms - waited);
         settle(cell);
@@ -1444,6 +1454,8 @@ export function createNotebook(root, opts = {}) {
         resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
       },
       stopped(message) {
+        clearTimeout(swapClear);
+        clear();
         // (a running cell whose interpreter was ended, Stop's last resort:
         // how long it ran, and why it stopped, rather than no time at all)
         // (less any wait for a person at input(), as for a finished run)

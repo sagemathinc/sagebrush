@@ -415,16 +415,19 @@ async def run(code, key, mangle, above, scoped):
         if disp:
             as_written(runner.ast, disp)
         set_outputs(above)
+        if "IPython" in code or "IPython" in sys.modules:
+            patch_ipython()
         runner.compile()
         value = await runner.run_async(G)
         record(key, value)
         if value is None:
             return ["", None]
-        # (a widget, as a cell's value, draws itself)
+        # (a widget, as a cell's value, draws itself; anything else is shown with its rich representations)
         if hasattr(type(value), "_ipython_display_"):
             value._ipython_display_()
             return ["", None]
-        return ["value", builtins.repr(value)]
+        import json
+        return ["value", json.dumps(bundle(value))]
     except KeyboardInterrupt as e:
         record(key, None)
         return ["interrupted", unmangled("".join(traceback.format_exception(type(e), e, None)), disp)]
@@ -470,12 +473,65 @@ def display(*objs):
 if not hasattr(builtins, "display"):
     builtins.display = display
 
+REPRS = (("_repr_html_", "text/html"), ("_repr_markdown_", "text/markdown"), ("_repr_latex_", "text/latex"),
+         ("_repr_svg_", "image/svg+xml"), ("_repr_png_", "image/png"), ("_repr_jpeg_", "image/jpeg"),
+         ("_repr_json_", "application/json"))
+
+def bundle(o):
+    # (an object's rich representations, as IPython's display formatter finds them: _repr_mimebundle_, then each
+    #  _repr_*_; images as base64; text/plain its repr. The page draws them as any notebook output: HTML sanitized)
+    import base64
+    b = {}
+    m = getattr(o, "_repr_mimebundle_", None)
+    if callable(m) and not isinstance(o, type):
+        try:
+            r = m()
+            r = r[0] if isinstance(r, tuple) else r
+            if isinstance(r, dict):
+                b.update(r)
+        except Exception:
+            pass
+    for meth, mime in REPRS:
+        f = getattr(o, meth, None)
+        if mime in b or not callable(f) or isinstance(o, type):
+            continue
+        try:
+            v = f()
+        except Exception:
+            continue
+        v = v[0] if isinstance(v, tuple) else v
+        if v is not None:
+            b[mime] = v
+    for mime in ("image/png", "image/jpeg"):
+        if isinstance(b.get(mime), (bytes, bytearray)):
+            b[mime] = base64.b64encode(bytes(b[mime])).decode()
+    b = {k: v for k, v in b.items() if isinstance(k, str) and isinstance(v, (str, dict, list))}
+    if not isinstance(b.get("text/plain"), str):
+        b["text/plain"] = builtins.repr(o)
+    return b
+
 def show(o):
+    # (displayed: a widget draws itself; anything else, its rich representations, where output goes now)
     if hasattr(type(o), "_ipython_display_"):
         o._ipython_display_()
-        return False
-    print(builtins.repr(o))
-    return True
+        return
+    import json
+    __pyjs_host__("display", json.dumps(bundle(o)))
+
+def clear_output(wait=False):
+    __pyjs_host__("clear_output")
+
+def patch_ipython():
+    # (a cell using IPython: its display and clear_output are this page's, as a Jupyter kernel's are; without a kernel
+    #  IPython's own would only print a repr)
+    try:
+        import IPython.core.display_functions as df
+        import IPython.display as d
+    except Exception:
+        return
+    for mod in (df, d):
+        mod.display = display
+        mod.clear_output = clear_output
 
 def handlers():
     # (the functions widgets call when they move: observers, clicks, interactive_output's)
@@ -544,6 +600,7 @@ def moved(iid, values_json):
           if (op === "target") { target = arg ?? null; return null; }
           if (op === "changed_names") { for (const n of JSON.parse(String(arg))) if (typeof n === "string") names.push(n); return null; }
           if (op === "clear_output") { postMessage({ t: "clear", id, target }); return null; }
+          if (op === "display") { let b; try { b = JSON.parse(String(arg)); } catch { return null; } postMessage({ t: "display", id, bundle: b, target }); return null; }
           return null;
         },
       });
@@ -571,7 +628,7 @@ def moved(iid, values_json):
         const [k, text] = res.toJs();
         res.destroy();
         kind = k;
-        if (k === "value") postMessage({ t: "display", id, bundle: { "text/plain": text } });
+        if (k === "value") { let b; try { b = JSON.parse(text); } catch { b = { "text/plain": String(text) }; } postMessage({ t: "display", id, bundle: b, target }); }
         else if (k === "error" || k === "interrupted") postMessage({ t: "out", id, text, err: true });
       } catch (e) {
         postMessage({ t: "out", id, text: String(e?.message ?? e) + "\n", err: true });
