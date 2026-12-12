@@ -116,9 +116,10 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
     if (typeof path !== "string") throw new Error("the answer named no file");
     // (with writes on, this tab's drafts, its session marker written first: web/cocalc/drafts.js)
     const tabs = writes && path ? await entryDrafts({ session, path, channel: entry.channel ?? (() => null), ...(kv ? { kv } : {}) }) : null;
-    const store = path ? createStore({ files, session: writes ? session : readOnlyView(session), path, ...(tabs ? { drafts: tabs.drafts, isLive: tabs.isLive } : {}) }) : null;
+    const store = path ? createStore({ files, session: writes ? session : readOnlyView(session), path, writes, ...(tabs ? { drafts: tabs.drafts, isLive: tabs.isLive } : {}) }) : null;
     const bar = trustBar({ session, store, root, doc, path, onDownload, flushEdits, lockEdits, onSignedOut });
     if (store) {
+      if (writes) store.historyStatus = bar.setHistory;
       // (saving wired before the file opens, so the offers its first read finds are shown: the notebook's edits and
       //  runs (none while it loads), the "changed on disk" dialog, the offers of drafts and recovery copies)
       const unwire = writes && notebook ? wireEntryWrites({ store, notebook, root: dialogRoot, doc, confirm, onCopy: (p, o) => status(o?.kept ? `Saved a copy in the project as ${p}. You kept editing meanwhile, so this notebook still has your newer edits: choose again what to do with them.` : `Saved a copy in the project as ${p}.`) }) : null;
