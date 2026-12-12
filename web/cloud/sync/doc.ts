@@ -938,12 +938,12 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     await this.gate(`init:${a.doc}`);
     // (a call the account object has stopped waiting for can't make the document, CORR-5E2-1; every init carries its
     // expiry, so a delayed one can't make a deleted document again, 2b r4 §2.5)
-    if (!Number.isSafeInteger(a.expires) || Date.now() > a.expires) return { error: { code: "busy", message: "this call expired; send again" } };
+    if (!Number.isSafeInteger(a.expires) || this.expiryNow() > a.expires) return { error: { code: "busy", message: "this call expired; send again" } };
     // (the object's name holds the owner: anything else is a caller's mistake, never a claim)
     return this.floorCommit(() => attempt(() => this.ctx.storage.transactionSync(() => {
       this.floorCheck(a);
       // (again as of this transaction, after the floors' await: a call that lapsed while the fill waited makes nothing, O3-DATA-1)
-      if (Date.now() > a.expires) throw new SyncError("busy", "this call expired; send again");
+      if (this.expiryNow() > a.expires) throw new SyncError("busy", "this call expired; send again");
       if (this.ctx.id.name !== undefined && this.ctx.id.name !== `doc:${a.owner_hash}:${a.doc}`) throw new SyncError("forbidden", "not this document");
       // (the schema is made for a new document only: an existing one keeps its tables, and is migrated, §2.3)
       if (!this.exists()) {
@@ -1048,7 +1048,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     const head = this.head();
     if (b.epoch !== head.epoch) throw new SyncError("epoch", "this document's history was cleared", { epoch: head.epoch, head });
     // (a forward the account object has given up on can't commit: §4.3)
-    if (now > a.pin_expires) throw new SyncError("busy", "this forward expired; send again");
+    if (this.expiryNow(now) > a.pin_expires) throw new SyncError("busy", "this forward expired; send again");
     if (a.admit) {
       // (past the fence rows' cap, every grant's write is refused until the overflowing fences have expired: LIMIT-PR13-1, fail closed)
       if (now > a.admit.expires || now < Number(this.get("grant_fence_all_until") ?? 0) || this.one("SELECT 1 AS x FROM fenced WHERE admission = ?", a.admit.id)) throw new SyncError("forbidden", "this write's grant changed; it was not committed");
@@ -1122,6 +1122,20 @@ export class SyncDoc extends DurableObject<SyncEnv> {
       for (const k of ["chain_head", "last_recv", "recv_floor", ...(a.totals ? ["do_bytes", "total"] : [])]) this.sql.exec("DELETE FROM meta WHERE k = ?", k);
     });
     this.upgraded = false;
+  }
+
+  // ---- the clock a call's or a forward's expiry is decided by: the real one, unless a test froze it
+  // (testFreezeExpiry), so a test whose subject isn't expiry doesn't depend on how fast its box answers
+  private frozenExpiry: number | null = null;
+  private expiryNow(now = Date.now()): number {
+    return this.frozenExpiry ?? now;
+  }
+  /** Tests only (SYNC_TEST_PIN_MS bound): this object's expiry decisions use the time this was called, held, until
+   * it is called with on: false.  Calls and forwards made after the freeze can't expire meanwhile; nothing else
+   * this object times (fences, alarms, sessions) is affected. */
+  async testFreezeExpiry(a: { on: boolean }): Promise<void> {
+    if (!testMode(this.env)) return;
+    this.frozenExpiry = a.on ? Date.now() : null;
   }
 
   // ---- test seams (SYNC_TEST_PIN_MS bound, in web/cloud/sync/test-sync.mjs only): gates that hold one
@@ -1514,7 +1528,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     // clock would carry a forward sent before the overflow past it)
     if (typeof a.sent === "number" && a.sent > now + this.skewMs()) return refuse(new SyncError("forbidden", "this forward's send time is ahead of this document's clock; send again"));
     if (!sameId(s.id, id)) return refuse(new SyncError("conflict", "this checkpoint isn't the one reserved", { kept: this.keptIds(head.epoch) }));
-    if (now > a.pin_expires) return refuse(new SyncError("busy", "this forward expired; send again"));
+    if (this.expiryNow(now) > a.pin_expires) return refuse(new SyncError("busy", "this forward expired; send again"));
     if (a.epoch !== head.epoch) return refuse(new SyncError("epoch", "this document's history was cleared", { epoch: head.epoch, head }));
     // ---- the exact cut (r9 §5.1): cut_patch is the last envelope of the stored batch at_seq
     const b = this.one("SELECT envs, recv, chain FROM batches WHERE seq = ? AND epoch = ?", a.at_seq, head.epoch);
@@ -1777,7 +1791,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
       this.floorCheck(a);
       if (this.role(a.account, true) !== "owner") throw new SyncError("forbidden", "only the owner registers a snapshot");
       const now = Date.now();
-      if (now > a.pin_expires) throw new SyncError("busy", "this forward expired; send again");
+      if (this.expiryNow(now) > a.pin_expires) throw new SyncError("busy", "this forward expired; send again");
       const head = this.head();
       if (a.epoch !== head.epoch) throw new SyncError("epoch", "this document's history was cleared", { epoch: head.epoch, head });
       if (!Number.isSafeInteger(a.at_seq) || a.at_seq < 1 || !/^[0-9a-f]{64}$/.test(a.sha256) || !isNat(a.bytes)) throw new SyncError("invalid", "snapshot: at_seq, sha256 and bytes");
@@ -1969,7 +1983,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
       this.floorCheck(a);
       this.role(a.account, true);
       const now = Date.now();
-      if (now > a.expires) throw new SyncError("busy", "this call expired; send again");
+      if (this.expiryNow(now) > a.expires) throw new SyncError("busy", "this call expired; send again");
       const head = this.head();
       this.sameEpoch(a.epoch, head);
       const row = this.one("SELECT writer, next_cseq, fgen FROM clients WHERE epoch = ? AND client = ?", head.epoch, a.client);
@@ -2023,7 +2037,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     return this.floorCommit(() => attempt(() => this.ctx.storage.transactionSync(() => {
       this.floorCheck(a);
       this.role(a.account, true);
-      if (Date.now() > a.expires) throw new SyncError("busy", "this call expired; send again");
+      if (this.expiryNow() > a.expires) throw new SyncError("busy", "this call expired; send again");
       const head = this.head();
       this.sameEpoch(a.epoch, head);
       const rows = a.clients.map(({ client, target }) => ({ client, target, row: this.one("SELECT writer, next_cseq, fgen FROM clients WHERE epoch = ? AND client = ?", head.epoch, client) }));
@@ -2068,7 +2082,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
       // (the time as of this transaction, after the floors' await: a lease that lapsed while the fill waited can't commit, O3-DATA-1)
       const at = Date.now();
       this.sessionHeld(a.session, this.sessionNow(at));
-      if (at > a.pin_expires) throw new SyncError("busy", "this forward expired; send again");
+      if (this.expiryNow(at) > a.pin_expires) throw new SyncError("busy", "this forward expired; send again");
       const head = this.head();
       const r = a.root;
       if (r.patches.length !== 1 || r.patches[0].parents.length !== 0) throw new SyncError("invalid", "the root is one patch, with no parents");
@@ -2589,7 +2603,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
    * account's, which releases them by its own pins.
    */
   async purge(a: { expires: number }): Promise<Result<{ state: "deleting" | "done" }>> {
-    if (!Number.isSafeInteger(a?.expires) || Date.now() > a.expires) return { error: { code: "busy", message: "this call expired; send again" } };
+    if (!Number.isSafeInteger(a?.expires) || this.expiryNow() > a.expires) return { error: { code: "busy", message: "this call expired; send again" } };
     if (!this.hasStorage()) return { ok: { state: "done" } };
     if (this.hasTable("meta") && !this.get("deleted")) this.ctx.storage.transactionSync(() => this.set("deleted", Date.now()));
     for (const ws of this.ctx.getWebSockets()) this.end(ws, "this document was deleted");
