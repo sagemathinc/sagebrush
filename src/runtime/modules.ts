@@ -1058,9 +1058,18 @@ newBuiltinModule("math", (m) => {
   // overflow) an infinity from a finite input, is a domain error, in the
   // function's own words when it has them (msg, with the input's repr)
   const OVERFLOWS = new Set(["exp", "exp2", "expm1", "sinh", "cosh"]);
+  // (a NaN argument quieted with its sign and payload, glibc's x + x under CPython; here, not in the shared
+  // kernels, whose NumPy callers keep NumPy's NaN rules)
+  const QUIET_NAN = new Set(["acos", "asin", "atan", "acosh", "asinh", "atanh", "log1p"]);
+  // (a float argument's own bits, a signaling NaN unchanged, as CPython's frexp and modf return it)
+  const asGiven = (x: any, v: number) => {
+    const xb = Ty.asDoubleBits(x);
+    return xb === undefined ? O.mkfloat(v) : O.floatFromBits(O.floatBits(xb, O.fv(xb)!));
+  };
   const unary = (name: string, f: (x: number) => number, ok: (x: number) => boolean = () => true, msg: string | null = null) =>
     fn(m, name, (x: any) => {
       const v = F(x);
+      if (v !== v && QUIET_NAN.has(name)) return O.mkfloat(v + v);
       const bad = () => (msg === null ? domain() : raise(T.ValueError, msg.replace("%s", floatRepr(v))));
       if (!ok(v)) bad();
       const r = f(v);
@@ -1161,7 +1170,13 @@ newBuiltinModule("math", (m) => {
     if (!Number.isFinite(r) && Number.isFinite(a) && Number.isFinite(b)) range();
     return O.mkfloat(r);
   });
-  fn(m, "atan2", (y: any, x: any) => O.mkfloat(CR.atan2(F(y), F(x))));
+  fn(m, "atan2", (y: any, x: any) => {
+    const a = F(y), b = F(x);
+    // (a NaN operand, as glibc's y + x under CPython: x's NaN when both are, quieted; chosen here, since the order a
+    // JavaScript engine adds two NaNs in is its own, and not in CR.atan2, which NumPy's arctan2 shares)
+    if (a !== a || b !== b) return O.mkfloat(b !== b ? b + 0 : a + 0);
+    return O.mkfloat(CR.atan2(a, b));
+  });
   // (also as an array of its arguments, for hypot(*xs) of any length:
   // BIG_CALL; the call's own temporary array, converted in place with Stop
   // polled, no second array, HARD-592-1)
@@ -1230,6 +1245,7 @@ newBuiltinModule("math", (m) => {
   // fractional part is a signed zero)
   fn(m, "modf", (x: any) => {
     const v = F(x);
+    if (v !== v) return tuple([asGiven(x, v), asGiven(x, v)]);
     if (v === Infinity || v === -Infinity) return tuple([O.mkfloat(Math.sign(v) * 0), O.mkfloat(v)]);
     const i = Math.trunc(v);
     const f = v - i;
@@ -1257,6 +1273,7 @@ newBuiltinModule("math", (m) => {
   });
   fn(m, "frexp", (x: any) => {
     let v = F(x);
+    if (v !== v) return tuple([asGiven(x, v), 0]);
     if (v === 0 || !Number.isFinite(v)) return tuple([O.mkfloat(v), 0]);
     let e = 0;
     while (Math.abs(v) >= 1) { v /= 2; e++; }

@@ -276,8 +276,6 @@ const LP = [0.0, 6.666666666666735130e-01, 3.999999999940941908e-01, 2.857142874
   1.818357216161805012e-01, 1.531383769920937332e-01, 1.479819860511658591e-01];
 const LN2_HI = 6.93147180369123816490e-01, LN2_LO = 1.90821492927058770002e-10;
 export function glibcLog1p(x: number): number {
-  // (a NaN: glibc's x + x, quieted with its sign and payload, before the sign test below)
-  if (x !== x) return x + x;
   ef[0] = x;
   const hx = eu[1] | 0, ax = hx & 0x7fffffff;
   let k = 1, f = 0, c = 0, hu = 0;

@@ -16,15 +16,25 @@ for name in one:
             r = fn(f(h)); row.append(k + "=" + (b(r) if isinstance(r, float) else repr(r)))
         except Exception as e: row.append(k + "=" + type(e).__name__)
     print(name, " ".join(row))
-two = ["atan2","hypot","pow","fmod","copysign","remainder","dist2"]
-pairs = [("q+","s-"),("s-","q+"),("q+","q-"),("q-","q+"),("q+","1"),("1","q-"),("s+","1"),("1","s-")]
+two = ["atan2","hypot","pow","fmod","copysign","remainder","log"]
+pairs = [("q+","s-"),("s-","q+"),("q+","q-"),("q-","q+"),("q+","1"),("1","q-"),("s+","1"),("1","s-"),("s+","2"),("2","s-"),("q-","2"),("2","q-")]
 for name in two:
     fn = getattr(math, name, None)
     if fn is None: continue
     row = []
     for a, c in pairs:
-        x = 1.0 if a == "1" else f(ins[a]); y = 1.0 if c == "1" else f(ins[c])
+        x = float(a) if a in ("1", "2") else f(ins[a]); y = float(c) if c in ("1", "2") else f(ins[c])
         try:
             r = fn(x, y); row.append(a + "," + c + "=" + b(r))
         except Exception as e: row.append(a + "," + c + "=" + type(e).__name__)
     print(name, " ".join(row))
+for name in ["frexp", "modf"]:
+    row = []
+    for k, h in ins.items():
+        r = getattr(math, name)(f(h))
+        row.append(k + "=" + ",".join(b(v) if isinstance(v, float) else repr(v) for v in r))
+    print(name, " ".join(row))
+# the inventory: every function this file is meant to cover exists and was run
+required = set(one) | set(two) | {"frexp", "modf"}
+missing = sorted(n for n in required if not hasattr(math, n))
+print("inventory", len(required), "missing", missing)
