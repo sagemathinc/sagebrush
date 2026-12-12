@@ -437,6 +437,18 @@ n++;
 //  not), every pull_request and pull_request_target whose head repository isn't this one (another owner's, a
 //  lookalike, a deleted fork's null), and every combination of the four runner variables, each empty, a self-hosted
 //  label or GitHub's: exactly GitHub's label, ubuntu-latest for app.yml's routed jobs, ubuntu-24.04 for every other)
+// (Codex on #13157, round 1: runs-on read as structure, not String(): a mapping (labels:, group:) or a list stringifies
+//  to "[object Object]" or a bare join and hid its expression; and the variable named by index too, vars['CI_RUNNER']
+//  or vars["CI_RUNNER"] (escaped inside JSON, as a matrix's strategy is read), any case and spacing)
+const runsOnText = (r) => (typeof r === "string" ? r : r == null ? "" : JSON.stringify(r));
+const NAMES_CI_RUNNER = /\bvars\s*(?:\.\s*CI_RUNNER\b|\[\s*\\?['"]\s*CI_RUNNER\s*\\?['"]\s*\])/i;
+for (const [text, want] of [
+  ["${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", true], ["${{ vars['CI_RUNNER'] || 'ubuntu-24.04' }}", true],
+  ["${{ vars[\"ci_runner\"] || 'ubuntu-24.04' }}", true], ["${{ vars [ 'CI_RUNNER' ] }}", true],
+  [runsOnText({ labels: "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}" }), true], [runsOnText({ group: "x", labels: ["${{ vars['CI_RUNNER'] }}"] }), true],
+  [JSON.stringify({ matrix: { os: ["${{ vars[\"CI_RUNNER\"] }}"] } }), true],
+  ["${{ vars.CI_RUNNER_X || 'ubuntu-24.04' }}", false], ["${{ vars.SB_CI_RUNNER }}", false], ["${{ vars['SB_CI_RUNNER_PR'] }}", false], ["ubuntu-24.04", false],
+]) assert.equal(NAMES_CI_RUNNER.test(text), want, `NAMES_CI_RUNNER on ${text}`);
 {
   const appWf = parse(join(dir, "app.yml"));
   const routedJobs = [
@@ -458,9 +470,9 @@ n++;
     const wfJobs = parsed.jobs ?? {};
     const triggers = Object.keys(parsed.on ?? parsed.true ?? {}).sort();
     for (const [name, job] of Object.entries(wfJobs)) {
-      const on = String(job["runs-on"] ?? "");
-      if (/\bmatrix\./.test(on)) assert.ok(!/vars\.CI_RUNNER\b/i.test(JSON.stringify(job.strategy ?? {})), `${file} ${name}: a matrix runner that names CI_RUNNER`);
-      if (!/vars\.CI_RUNNER\b/i.test(on) || seen.has(`${file} ${name}`)) continue;
+      const on = runsOnText(job["runs-on"]);
+      if (/\bmatrix\b/.test(on)) assert.ok(!NAMES_CI_RUNNER.test(JSON.stringify(job.strategy ?? {})), `${file} ${name}: a matrix runner that names CI_RUNNER`);
+      if (!NAMES_CI_RUNNER.test(on) || seen.has(`${file} ${name}`)) continue;
       if (PERSON_OR_CLOCK[file]) {
         assert.deepEqual(triggers, PERSON_OR_CLOCK[file], `${file}: started only by a person or the clock, so ${name} needs no fork clause`);
         assert.equal(on, "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${file} ${name}`);
