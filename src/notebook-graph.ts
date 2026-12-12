@@ -150,6 +150,7 @@ export interface AnalysisView {
   readonly outputs?: SetView<string>;
   readonly mayShow?: boolean;
   readonly injects?: SetView<string>;
+  readonly opaque?: boolean;
 }
 const analysisViews = new WeakSet<object>();
 /** A private, read-only copy of an analysis (one already made is itself). */
@@ -165,6 +166,7 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.outputs ? { outputs: new SetView(a.outputs) } : {}),
     ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
     ...(a.injects ? { injects: new SetView(a.injects) } : {}),
+    ...(a.opaque ? { opaque: true } : {}),
   });
   analysisViews.add(v);
   return v;
@@ -196,6 +198,9 @@ export class NotebookGraph {
   // (each is replaced, never written, and only in build(): the views have no mutators, their lists are frozen)
   private parentsOf = new Map<string, SetView<string>>();
   private childrenOf = new Map<string, SetView<string>>();
+  // (an opaque cell's invalidation edges: the cells below it it makes rerun or stale, not ones that depend on it)
+  private invalidatesOf = new Map<string, SetView<string>>();
+  private invalidatedByOf = new Map<string, SetView<string>>();
   private errorsOf = new MapView<string, CellError[]>();
   private definersOf = new MapView<string, string[]>();
   private updaters = new MapView<string, string[]>();
@@ -374,6 +379,20 @@ export class NotebookGraph {
         for (const r of readers.get(name) ?? []) if (!us.includes(r)) for (const u of us) edge(u, r);
       }
     }
+    // Opaque cells (ours): what an opaque cell defines and reads can't be known, so when it runs every cell below it on
+    // the page reruns, or goes stale; nothing below it keeps a result from before it ran.  These are invalidation edges,
+    // kept apart from the dependency edges: they count for what reruns (closure), but a cell below is not waiting on
+    // the opaque one, so they are not its parents for ordering, for its stale ancestors run first, or for being
+    // blocked by a failure above it.  So they close no cycle.  Each opaque cell's go to the cells below it down to the
+    // next opaque one, which goes on below: O(n) edges, and a cell between two gets none of its own.
+    const invalidates = new Map<string, Set<string>>();
+    const opaque = ids.filter((id) => this.nodes.get(id)!.analysis?.opaque);
+    for (let k = 0; k < opaque.length; k++) {
+      const end = k + 1 < opaque.length ? page.get(opaque[k + 1])! : ids.length - 1;
+      const below = new Set<string>();
+      for (let j = page.get(opaque[k])! + 1; j <= end; j++) below.add(ids[j]);
+      invalidates.set(opaque[k], below);
+    }
     for (const scc of this.components((v) => childrenOf.get(v)!)) {
       if (scc.length > 1) for (const id of scc) addError(id, { kind: "cycle", cells: scc });
     }
@@ -415,6 +434,10 @@ export class NotebookGraph {
     // published: read-only views, the lists frozen
     this.parentsOf = new Map(ids.map((id) => [id, new SetView(parentsOf.get(id)!)]));
     this.childrenOf = new Map(ids.map((id) => [id, new SetView(childrenOf.get(id)!)]));
+    this.invalidatesOf = new Map([...invalidates].map(([id, b]) => [id, new SetView(b)]));
+    const by = new Map<string, Set<string>>();
+    for (const [o, below] of invalidates) for (const d of below) { if (!by.has(d)) by.set(d, new Set()); by.get(d)!.add(o); }
+    this.invalidatedByOf = new Map([...by].map(([id, b]) => [id, new SetView(b)]));
     this.errorsOf = new MapView<string, CellError[]>([...errorsOf].map(([id, es]) => [id, Object.freeze(es.map(frozenError)) as CellError[]] as const));
     this.definersOf = listsView(definers);
     this.updaters = listsView(updatersOf);
@@ -512,14 +535,18 @@ export class NotebookGraph {
     return out;
   }
 
-  /** The given cells and their descendants (or ancestors). */
-  closure(ids: Iterable<string>, { children = true, inclusive = true } = {}): Set<string> {
+  /**
+   * The given cells and their descendants (or ancestors).  Descendants follow an opaque cell's invalidation edges too,
+   * unless `invalidation` is false (what a failure blocks: only the cells that depend on it); ancestors never do.
+   */
+  closure(ids: Iterable<string>, { children = true, inclusive = true, invalidation = true } = {}): Set<string> {
     const start = [...ids];
     const seen = new Set(start), out = new Set(inclusive ? start : []);
     const queue = [...start];
     while (queue.length) {
       const id = queue.shift()!;
-      for (const r of children ? this.children(id) : this.parents(id)) {
+      const next = children ? (invalidation ? [...this.children(id), ...this.invalidates(id)] : this.children(id)) : this.parents(id);
+      for (const r of next) {
         if (seen.has(r)) continue;
         seen.add(r);
         out.add(r);
@@ -527,6 +554,16 @@ export class NotebookGraph {
       }
     }
     return out;
+  }
+
+  /** the cells an opaque cell makes rerun or stale directly (read-only; none for another cell) */
+  invalidates(id: string): SetView<string> {
+    return this.invalidatesOf.get(id) ?? NONE;
+  }
+
+  /** the opaque cells that make this cell rerun or stale directly (the reverse of `invalidates`) */
+  invalidatedBy(id: string): SetView<string> {
+    return this.invalidatedByOf.get(id) ?? NONE;
   }
 
   /**

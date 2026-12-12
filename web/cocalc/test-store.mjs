@@ -543,6 +543,12 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = fals
   await store.load(); await c.settle();
   return { p, c, s, store, drafts, offers, states, docs, kv, last: () => states.at(-1) };
 }
+// (a read with nothing to offer still tells the offers' listeners, so the page's kept list drops what it confirmed:
+//  a Codex review of #12264)
+{
+  const t = await openWithDrafts(memKv());
+  ok(t.offers.length >= 1 && t.offers.every((o) => o.drafts.length === 0 && o.recovery.length === 0), "a read with nothing to offer: the listeners are told, with empty offers");
+}
 {
   const kv = memKv();
   const t = await openWithDrafts(kv);

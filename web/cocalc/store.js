@@ -189,7 +189,8 @@ export class CocalcProjectStore {
       const recovery = await this.drafts.observedRead(sha ?? null, at, current);
       const drafts = opening ? await this.drafts.offers(this.isLive) : [];
       if (this.stale(epoch)) return;
-      if (recovery.length || drafts.length) for (const cb of [...this.offerListeners]) cb({ drafts, recovery });
+      // (every read, offers or none: what it confirmed leaves the page's kept list, web/cocalc/entry-writes.js)
+      for (const cb of [...this.offerListeners]) cb({ drafts, recovery });
     } catch {}
   }
 
@@ -462,16 +463,28 @@ export class CocalcProjectStore {
   markEdited() { this.editGen++; if (this.state === "clean") this.setState("dirty"); }
   runStarted() { this.running++; }
   runEnded() { this.running = Math.max(0, this.running - 1); }
+  /** Typing not yet handed to a save (the notebook saves 500 ms after the last change): counted as unsaved, so a
+   *  change from elsewhere seen meanwhile asks instead of merging over it.  On until the page says otherwise. */
+  markTyping(on) { this.typing = !!on; }
   /** Whether anything here isn't in the project's file. */
-  hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
+  hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || !!this.typing || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
   /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */
   discardUnsaved() { this.refusedDoc = null; this.pending = null; this.savedGen = this.editGen; this.running = 0; }
 
   close() {
+    if (this.closed) return;
     this.closed = true; this.epoch++;
     this.env.clearTimeout(this.timer); this.timer = null;
     for (const off of this.offs) off();
     this.offs = [];
+    for (const cb of [...(this.closeListeners ?? [])]) { try { cb(); } catch {} }
+    this.closeListeners = null;
+  }
+  /** `cb()` once, when the store closes (sign-out, the page leaving the file); at once if it already has. */
+  onClose(cb) {
+    if (this.closed) { cb(); return () => {}; }
+    (this.closeListeners ??= new Set()).add(cb);
+    return () => this.closeListeners?.delete(cb);
   }
 
   // ---- the change check
