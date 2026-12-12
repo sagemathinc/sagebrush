@@ -211,8 +211,13 @@ def parse_list(s):
         depth += (c == "(") - (c == ")")
         if c in "[]{}" or (c == "," and depth > 0):
             raise ValueError("parse_list: a list inside a list is not read")
+    items = t.split(",")
+    # (one comma after the last item ends the list, as Python's and Sage's '(1,)', '[1,]' and '1,'; an empty item
+    # anywhere else stays text, B1931)
+    if len(items) > 1 and not items[-1].strip():
+        items.pop()
     out = []
-    for item in t.split(","):
+    for item in items:
         item = item.strip()
         try:
             out.append(parse_number(item))
