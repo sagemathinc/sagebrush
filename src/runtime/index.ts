@@ -69,6 +69,8 @@ export function defn(impl: any, name: string, qualname: string, module: string, 
     f.$kwPos = true; // (bindArgs checks the count and makes *args one tuple: BIG_CALL)
     impl.$public = f;
   }
+  // (the compiled body a wrapper calls: annotationlib's fake-globals run names the hook's frame by it, hookFrame)
+  if (f !== impl) f.$impl = impl;
   // (code.co_flags: CO_GENERATOR, or CO_COROUTINE for async def, whose generators are coroutines)
   if (isGen) impl.prototype.$cls === T.coroutine ? (f.$isCoro = true) : (f.$isGen = true);
   // (and CPython 3.14's static flags, from where the def is: CO_NESTED inside a function, CO_METHOD directly in a
@@ -653,6 +655,16 @@ function layered(front: any, back: any): any {
 // `del name` of a name unbound there (a builtin's too)
 export function unboundName(k: string): never {
   return Obj.raiseNameError(k, `name '${k}' is not defined`);
+}
+// A load of a builtin's name that neither the globals nor the builtins have (a custom __builtins__ without it):
+// unbound; in annotationlib's fake-globals run of a function not compiled as an __annotate__ (a hand-written one), of
+// these globals, and only in that function's own top-level frame, its stringifier_dict's __missing__, as builtinName's
+// for a name the globals miss (any other frame, or where the stack can't tell, an ordinary NameError, as before)
+export function loadMiss(k: string, G: any): any {
+  const fake = Ty.annotateState.fake;
+  if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G && Ty.annotateState.hookFrame(fake.fn))
+    return Obj.callObj(Obj.getattr(fake.dict, "__missing__"), [k]);
+  return unboundName(k);
 }
 // A class body's __module__: its __name__, as LOAD_NAME there, the globals'
 // (not exec's locals) and then the builtins'
@@ -1543,6 +1555,30 @@ function incomplete(fn: string, n: number): never {
 
 // The frame `depth` calls out from the caller (sys._getframe's argument, a C
 // int: a negative one is 0), or null past a complete stack's last
+// (annotationlib's fake-globals run of a hand-written function: whether the innermost Python frame on the stack is the
+// function's own top-level frame, the one annotationlib's _fake_call calls directly (a function it calls, or makes, or
+// eval's and exec's code, or a comprehension, is another frame); false where the stack can't be verified)
+Ty.annotateState.hookFrame = (fn: any): boolean => {
+  if (!engineVerified()) return false;
+  const names = withSites((cs) => {
+    if (!isCallSites(cs)) return null;
+    const out: { raw: string; file: string }[] = [];
+    for (const c of cs) {
+      const info = scripts.get(c.getFileName?.() ?? "") ?? scripts.get(c.getScriptNameOrSourceURL?.() ?? "");
+      let raw = String(c.getFunctionName() ?? "");
+      if (info === undefined || raw === "$N") continue;
+      if (raw.endsWith(LIVE_MARK)) raw = raw.slice(0, -LIVE_MARK.length);
+      out.push({ raw, file: info.filename });
+      if (out.length === 2) break;
+    }
+    return out;
+  }, false);
+  if (names === null || names.length < 2) return false;
+  const impl = fn.$impl ?? fn;
+  let own = String(impl?.name ?? "");
+  if (own.endsWith(LIVE_MARK)) own = own.slice(0, -LIVE_MARK.length);
+  return typeof impl === "function" && names[0].raw === own && names[1].raw.replace(/\$\$$/, "") === "_fake_call" && names[1].file.endsWith("annotationlib.py");
+};
 function frameAt(fn: string, depth: any): PyFrame | null {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   const d = Math.max(0, depth === undefined ? 0 : cIntArg(depth));
@@ -1991,6 +2027,7 @@ export const R: any = {
   classDict,
   classModule,
   unboundName,
+  loadMiss,
   execIn,
   evalIn,
   introCall,

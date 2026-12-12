@@ -762,7 +762,9 @@ export const newCell = (v?: any) => new PyCell(v);
 // _StringifierDict whose __missing__ makes a stringifier of a name not found, whether names found are evaluated, and,
 // a compiled one's (src/emit.ts annotateFn), the dict of its closure cells)
 export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any };
-export const annotateState: { fake: FakeRun | null } = { fake: null };
+// (hookFrame: whether the innermost Python frame on the stack is the function's own top-level frame, the one
+// annotationlib's _fake_call calls: src/runtime/index.ts)
+export const annotateState: { fake: FakeRun | null; hookFrame: (fn: any) => boolean } = { fake: null, hookFrame: () => false };
 // (a cell over a compiled function's variable, a __class__ an enclosing function binds: its contents that variable,
 // read and written through the cell; what sys._sagebrush_class_cell gives a function closing over it)
 export function varCell(get: () => any, set: (v: any) => void): PyCell {

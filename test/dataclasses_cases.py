@@ -507,3 +507,41 @@ def scope5():
     T = int
     return (r == s, len({r, s}), r.evaluate()), (u == v, len({u, v}), u.evaluate())
 print("r5", scope5())
+# ---- a hand-written hook under exec with its own __builtins__: a builtin it lacks is a reference under FORWARDREF and
+# STRING, an ordinary call's NameError otherwise; the run's state put back when the hook raises
+gb = {"__builtins__": {"NotImplementedError": NotImplementedError}}
+exec("def hook(fmt):\n    if fmt > 2:\n        raise NotImplementedError\n    return {'x': len}\n", gb)
+fb = call_annotate_function(gb["hook"], Format.FORWARDREF)
+print("b1", type(fb["x"]).__name__, fb["x"].__forward_arg__, call_annotate_function(gb["hook"], Format.STRING))
+show("b1", lambda: gb["hook"](1))
+def bad_hook(fmt):
+    if fmt > 2:
+        raise NotImplementedError
+    return 1 / 0
+for fmt in (Format.FORWARDREF, Format.STRING):
+    show("b2", lambda: call_annotate_function(bad_hook, fmt))
+def reads_missing():
+    return MissingAfterRun
+show("b2", reads_missing)
+# only the hook's own top-level frame takes the run's lookup for a builtin it lacks: a helper it calls keeps its own,
+# directly, by eval and by exec
+for body in ("    try:\n        return len\n    except NameError:\n        return 42\n",
+             "    try:\n        return eval('len', g)\n    except NameError:\n        return 42\n",
+             "    local = dict()\n    try:\n        exec('out = len', g, local)\n        return local['out']\n    except NameError:\n        return 42\n"):
+    gh = {"__builtins__": {"NameError": NameError, "NotImplementedError": NotImplementedError, "eval": eval, "exec": exec, "dict": dict}}
+    gh["g"] = gh
+    exec("def read():\n" + body + "def hook(fmt):\n    if fmt > 2:\n        raise NotImplementedError\n    return {'x': read()}\n", gh)
+    print("b3", call_annotate_function(gh["hook"], Format.FORWARDREF))
+# a lambda hook, a renamed hook, and a helper sharing the hook's name (called from the hook, so not its top frame)
+def decline():
+    raise NotImplementedError
+gl = {"__builtins__": {"NotImplementedError": NotImplementedError}, "decline": decline}
+exec("hook = lambda fmt: decline() if fmt > 2 else {'x': len}\n", gl)
+print("b4", call_annotate_function(gl["hook"], Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(gl["hook"], Format.STRING))
+gr = {"__builtins__": {"NotImplementedError": NotImplementedError}}
+exec("def hook(fmt):\n    if fmt > 2:\n        raise NotImplementedError\n    return {'x': len}\n", gr)
+gr["hook"].__name__ = "other"
+print("b4", call_annotate_function(gr["hook"], Format.FORWARDREF)['x'].__forward_arg__)
+gs = {"__builtins__": {"NameError": NameError, "NotImplementedError": NotImplementedError}}
+exec("def hook():\n    try:\n        return len\n    except NameError:\n        return 42\nhelper = hook\ndef hook(fmt):\n    if fmt > 2:\n        raise NotImplementedError\n    return {'x': helper()}\n", gs)
+print("b4", call_annotate_function(gs["hook"], Format.FORWARDREF))
