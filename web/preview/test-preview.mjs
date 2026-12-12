@@ -758,7 +758,7 @@ test('on any other preview a release tarball is an ordinary object: listed under
     assert.equal((await new R2(credentials, 'agents', undefined, undefined, { keepsReleases: true }).list()).length, MAX_PREVIOUS_OBJECTS + 1);
   } finally { globalThis.fetch = original; }
   const src = readFileSync(new URL('../../scripts/preview/publish.mjs', import.meta.url), 'utf8');
-  assert.match(src, /new R2\(credentials\(\), name, remoteSignal, undefined, \{ keepsReleases: releases !== undefined \}\)/, 'the publisher gives the room only to the publish that keeps releases (the agents host)');
+  assert.match(src, /new R2\(readCredentials\(\), name, remoteSignal, undefined, \{ keepsReleases: releases !== undefined \}\)/, 'the publisher gives the room only to the publish that keeps releases (the agents host)');
 });
 
 test('the publisher checks the agents host\'s releases, and only that host\'s', async () => {
