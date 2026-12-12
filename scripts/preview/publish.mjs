@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-import { constants, openSync, closeSync, fstatSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
+import { readFileSync, rmSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { NAME } from '../../web/preview/worker.mjs';
@@ -10,24 +9,10 @@ import { prepare } from './prepare.mjs';
 import { R2 } from './r2.mjs';
 import { upload } from './upload.mjs';
 import { agentsReleases } from './releases.mjs';
+import { readCredentials } from './credentials.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-function credentials() {
-  const path = join(homedir(), '.local/share/sagebrush/preview-secrets.json');
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile() || (stat.mode & 0o777) !== 0o600 || stat.uid !== process.getuid() || stat.size > 16384) {
-      throw new Error('Preview secrets must be an owned regular file, mode 600, at most 16 KiB');
-    }
-    const value = JSON.parse(readFileSync(fd, 'utf8'));
-    if (!value || Object.keys(value).sort().join(',') !== 'accessKeyId,accountId,secretAccessKey' ||
-        !/^[a-f0-9]{32}$/.test(value.accountId) || !/^[a-fA-F0-9]{32}$/.test(value.accessKeyId) ||
-        !/^[a-fA-F0-9]{64}$/.test(value.secretAccessKey)) throw new Error('Invalid preview R2 credential file schema');
-    return value;
-  } finally { closeSync(fd); }
-}
 function productionEnvironment() {
   for (const [key, value] of Object.entries(process.env)) {
     if (/(^|_)(PROD|PRODUCTION)(_|$)/i.test(key) ||
@@ -92,7 +77,7 @@ async function main() {
       // A single remote deadline covers listing, every PUT/DELETE, and body consumption.
       const remoteSignal = AbortSignal.timeout(20 * 60 * 1000);
       try {
-        const client = new R2(credentials(), name, remoteSignal, undefined, { keepsReleases: releases !== undefined });
+        const client = new R2(readCredentials(), name, remoteSignal, undefined, { keepsReleases: releases !== undefined });
         const { uploaded, skipped } = await upload(client, name, output, remoteSignal, releases);
         remoteSignal.throwIfAborted();
         console.log(`Preview objects: ${uploaded} uploaded, ${skipped} unchanged`);
@@ -108,7 +93,7 @@ main().catch(error => {
   // Child stderr is build output only; S3 response bodies, fetch errors and JSON
   // parse failures may contain credentials and must never reach the terminal.
   const message = error instanceof Error && /^(Usage:|Refusing |Unknown |Only |Hosted |This branch |Preview |Invalid preview |R2 )/.test(error.message)
-    ? error.message : 'Preview publish failed; inspect build output or the local preview credential file (credentials are never printed)';
+    ? error.message : 'Preview publish failed; inspect build output or the SAGEBRUSH_PREVIEW_R2 project secret (credentials are never printed)';
   console.error(message);
   process.exitCode = 1;
 });

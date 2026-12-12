@@ -15,6 +15,8 @@ import { prepare, MAX_OBJECTS, MAX_BYTES, MAX_FILE_BYTES, MAX_HTML_BYTES, DEFAUL
 import { R2, MAX_PREVIOUS_OBJECTS, MAX_PREVIOUS_RELEASES, ATTEMPTS } from '../../scripts/preview/r2.mjs';
 import { upload, UPLOAD_CONCURRENCY, RELEASE_TARBALL } from '../../scripts/preview/upload.mjs';
 import { readReleases, agentsReleases, RETIRED_RELEASES } from '../../scripts/preview/releases.mjs';
+import { readCredentials, SECRET_PATH } from '../../scripts/preview/credentials.mjs';
+import { chmodSync } from 'node:fs';
 
 function bucket(entries) {
   const calls = [];
@@ -981,5 +983,34 @@ test("the examples gallery is in a preview: built into the output with the site'
     assert.match(JSON.parse(out.files.get('.preview/headers/examples/index.html.json').bytes).csp, /frame-ancestors 'self'/);
     // (twice is refused: one rule for the gallery)
     assert.throws(() => execFileSync('bun', [join(import.meta.dirname, '..', '..', 'scripts', 'preview', 'examples.ts'), dir], { stdio: 'pipe' }));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the publisher's R2 credential: the CoCalc project secret, a private regular file of this user's, exactly three well-formed fields", () => {
+  assert.equal(SECRET_PATH, '/var/run/secrets/cocalc/SAGEBRUSH_PREVIEW_R2');
+  const dir = mkdtempSync(join(tmpdir(), 'preview-cred-'));
+  try {
+    const good = { accountId: 'a'.repeat(32), accessKeyId: 'B'.repeat(32), secretAccessKey: 'c'.repeat(64) };
+    const put = (name, value, mode) => { const p = join(dir, name); writeFileSync(p, typeof value === 'string' ? value : JSON.stringify(value)); chmodSync(p, mode); return p; };
+    // (a project secret's mode, 0400, and the old file's, 0600)
+    assert.deepEqual(readCredentials(put('ro', good, 0o400)), good);
+    assert.deepEqual(readCredentials(put('rw', good, 0o600)), good);
+    // (readable by others, or by the group: refused, and no value in the message)
+    for (const mode of [0o644, 0o440, 0o604]) {
+      assert.throws(() => readCredentials(put(`m${mode.toString(8)}`, good, mode)), (e) => /mode 0400 or 0600/.test(e.message) && !e.message.includes('c'.repeat(64)));
+    }
+    // (a link, even to a good file; missing; a folder)
+    symlinkSync(put('target', good, 0o400), join(dir, 'link'));
+    assert.throws(() => readCredentials(join(dir, 'link')), /can't be opened \(ELOOP\)/);
+    assert.throws(() => readCredentials(join(dir, 'none')), /can't be opened \(ENOENT\)/);
+    mkdirSync(join(dir, 'folder'));
+    assert.throws(() => readCredentials(join(dir, 'folder')), /regular file/);
+    // (too big; not JSON; a field missing, extra, or malformed)
+    assert.throws(() => readCredentials(put('big', 'x'.repeat(16385), 0o400)), /at most 16 KiB/);
+    assert.throws(() => readCredentials(put('text', 'not json', 0o400)), /is not JSON/);
+    for (const [name, value] of [['missing', { accountId: good.accountId, accessKeyId: good.accessKeyId }], ['extra', { ...good, endpoint: 'x' }],
+      ['short', { ...good, secretAccessKey: 'c'.repeat(63) }], ['upper', { ...good, accountId: 'A'.repeat(32) }], ['array', [good]]]) {
+      assert.throws(() => readCredentials(put(name, value, 0o400)), (e) => /exactly accountId, accessKeyId and secretAccessKey/.test(e.message) && !e.message.includes('c'.repeat(63)), name);
+    }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
