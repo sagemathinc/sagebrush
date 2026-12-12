@@ -75,3 +75,15 @@ def hook_exits():
         except BaseException as e: out.append((type(e).__name__, str(e)))
     return out
 show("9 float hook exits", hook_exits)
+class CountIndex:
+    calls = 0
+    def __index__(self):
+        CountIndex.calls += 1
+        return 0
+def index_once():
+    b = bytearray(2)
+    struct.pack_into('>h', b, CountIndex(), 7)
+    try: struct.pack_into('>h', bytearray(1), CountIndex(), 7)
+    except struct.error: pass
+    return (CountIndex.calls, b.hex())
+show("9 offset __index__ called once", index_once)

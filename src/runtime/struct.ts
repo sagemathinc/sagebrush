@@ -299,9 +299,9 @@ function packIntoArgs(fmt: any, b: any, offset: any, args: any[]): any {
   const L = layout(fmt);
   if (!(b instanceof PyByteArray)) raise(T.TypeError, `argument must be read-write bytes-like object, not ${typeName(b)}`);
   if (args.length !== L.nargs) raise(StructError, `pack_into expected ${L.nargs} items for packing (got ${args.length})`);
-  let off = offsetArg(offset, true);
-  // (the message's numbers exact, from the index itself: an offset past 2**53 isn't a double's)
-  const exact = BigInt(O.index(offset));
+  // (the index taken once; the message's numbers exact from it: an offset past 2**53 isn't a double's)
+  const exact = offsetIndex(offset, true);
+  let off = Number(exact);
   if (off < 0) off += b.n;
   if (off < 0 || b.n - off < L.size) raise(StructError, `pack_into requires a buffer of at least ${BigInt(L.size) + (exact < 0n ? exact + BigInt(b.n) : exact)} bytes for packing ${L.size} bytes at offset ${exact < 0n ? exact + BigInt(b.n) : exact} (actual buffer size is ${b.n})`);
   packInto(L, new DataView(b.a.buffer, b.a.byteOffset, b.a.byteLength), off, args, "pack_into");
@@ -374,10 +374,14 @@ function floatArg(v: any): any {
 // it, unpack_from's as its Py_ssize_t converter (an OverflowError); a JS number either way, bounds checked by the
 // caller (an offset past 2**53 is far beyond any buffer)
 function offsetArg(x: any, index: boolean): number {
+  return Number(offsetIndex(x, index));
+}
+// (the offset's index, taken once (its __index__ called once, as CPython's), exact: a bigint past 2**53)
+function offsetIndex(x: any, index: boolean): bigint {
   const k = O.index(x);
   if (typeof k === "bigint" && (k > 9223372036854775807n || k < -9223372036854775808n)) {
     if (index) raise(T.IndexError, `cannot fit '${typeName(x)}' into an index-sized integer`);
     raise(T.OverflowError, "Python int too large to convert to C ssize_t");
   }
-  return Number(k);
+  return BigInt(k);
 }

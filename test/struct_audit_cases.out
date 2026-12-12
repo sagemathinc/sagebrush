@@ -33,3 +33,4 @@ arity pack_into error pack_into expected 1 items for packing (got 2)
 9 binary16 arithmetic NaN fe007e00
 9 large offset message error pack_into requires a buffer of at least 999999999999999900 bytes for packing 0 bytes at offset 999999999999999900 (actual buffer size is 0)
 9 float hook exits [('error', 'required argument is not a float'), ('error', 'required argument is not a float')]
+9 offset __index__ called once (2, '0007')
