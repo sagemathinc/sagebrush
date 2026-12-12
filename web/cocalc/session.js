@@ -103,7 +103,11 @@ export async function openSession(o) {
   // (when the project was last signed out of in this origin, ms; 0: never, or no shared storage)
   const outAt = (projectId, accountId) => {
     const at = (k) => { try { return Number(o.shared?.getItem(k)) || 0; } catch { return 0; } };
-    return Math.max(at(LEGACY_OUT_KEY(projectId)), at(OUT_KEY(projectId, accountId)), accountId == null ? at(ANY_OUT_KEY(projectId)) : 0);
+    // (the project-wide record: this version writes it too, with the same time as the any-account record, so an earlier
+    //  version's tab that missed the broadcast ends as before; read here only when an earlier version wrote it (its time
+    //  isn't the any-account record's), since this version's own sign-out is in the per-account record)
+    const legacy = at(LEGACY_OUT_KEY(projectId)), any = at(ANY_OUT_KEY(projectId));
+    return Math.max(legacy !== any ? legacy : 0, at(OUT_KEY(projectId, accountId)), accountId == null ? any : 0);
   };
   // (the token goes to whatever host the hub names, so only an https host under the hub's own domain is accepted)
   const hubHost = new URL(hub).hostname;
@@ -397,8 +401,11 @@ export async function openSession(o) {
       // (recorded for tabs that miss the broadcast (asleep, discarded, closed and restored), then broadcast to the
       //  project's other tabs, then gone here: every tab of the project is signed out, #6318)
       if (!signedOut) {
-        try { o.shared?.setItem(OUT_KEY(projectId, accountId), String(now())); } catch {}
-        try { o.shared?.setItem(ANY_OUT_KEY(projectId), String(now())); } catch {}
+        const t = String(now());
+        try { o.shared?.setItem(OUT_KEY(projectId, accountId), t); } catch {}
+        try { o.shared?.setItem(ANY_OUT_KEY(projectId), t); } catch {}
+        // (and the record an earlier version reads, so its tabs of the project end too (a coordinator check))
+        try { o.shared?.setItem(LEGACY_OUT_KEY(projectId), t); } catch {}
         try { peers.postMessage({ kind: "signed-out", project: projectId, account: accountId ?? "unknown" }); } catch {}
       }
       endHere(false);

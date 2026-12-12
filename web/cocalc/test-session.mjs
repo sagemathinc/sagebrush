@@ -679,7 +679,8 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   ok(B.session.lapsed && Number(a.shared.get(`sb-cocalc-signed-out-any:${PROJECT}`)) === a.now(), "account A signs out: a tab whose session has no account id is signed out too (the broadcast), and the project-level record is written");
   const c = world({ account: null }); c.shared = a.shared;
   const C = await c.open();
-  a.shared.set(`sb-cocalc-signed-out-any:${PROJECT}`, String(c.now() + 1));
+  // (as this version's sign-out writes them: the any-account and project-wide records with one time)
+  a.shared.set(`sb-cocalc-signed-out-any:${PROJECT}`, String(c.now() + 1)); a.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(c.now() + 1));
   await c.advance(1);
   ok((await C.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", "…and one that missed the broadcast, at its next call (the project-level record)");
   const OTHER = "55555555-5555-4555-8555-555555555555";
@@ -687,6 +688,25 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const D = await d.open();
   await d.advance(1);
   ok((await D.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "read", "…while a named account's tab ignores that project-level record");
+}
+{
+  // (an earlier version's tab of the same account that missed the broadcast: it reads only the project-wide record,
+  //  which this version's sign-out writes too, so it ends at its next call as before; modelled by that record's check)
+  const a = world();
+  const A = await a.open();
+  const before = a.now();
+  await A.session.signOut(); await settle();
+  const legacy = Number(a.shared.get(`sb-cocalc-signed-out:${PROJECT}`));
+  ok(legacy >= before && legacy > 0, "a sign-out writes the project-wide record an earlier version's tab reads (so it ends too)");
+  // (and a later earlier-version sign-out (project-wide record newer than the any-account one) is honored by every tab)
+  const OTHER = "66666666-6666-4666-8666-666666666666";
+  const b = world({ account: OTHER }); b.shared = a.shared;
+  const B = await b.open();
+  await b.advance(1);
+  ok((await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "read", "…while another account's new tab ignores this version's project-wide record (its time is the any-account record's)");
+  a.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(b.now() + 1));
+  await b.advance(1);
+  ok((await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", "…and an earlier version's later sign-out (a project-wide record of its own) ends it");
 }
 // #6318: a sign-out in one tab signs every tab of the project out: broadcast, and recorded for tabs that missed it
 {
@@ -702,7 +722,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const byBroadcast = B.session.lapsed && events.length === 1 && !b.storage.has("sb-cocalc-session");
   const code = await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code);
   ok(byBroadcast && B.session.lapsed && events.length === 1 && events[0].elsewhere === true && lapses.length === 0 && code === "AUTH_LAPSED" && !b.storage.has("sb-cocalc-session") && b.hosts.at(-1).closed, `another tab's sign-out: this one signed out too (signedOut, once), its token gone, its calls refused (${code})`);
-  ok(Number(a.shared.get(`sb-cocalc-signed-out:${PROJECT}:${encodeURIComponent(ACCOUNT)}`)) === a.now() && a.shared.get(`sb-cocalc-signed-out:${PROJECT}`) == null, "…and the sign-out recorded in the origin's shared storage, under this account (not project-wide)");
+  ok(Number(a.shared.get(`sb-cocalc-signed-out:${PROJECT}:${encodeURIComponent(ACCOUNT)}`)) === a.now() && a.shared.get(`sb-cocalc-signed-out:${PROJECT}`) === a.shared.get(`sb-cocalc-signed-out-any:${PROJECT}`), "…and the sign-out recorded in the origin's shared storage, under this account, and in the project-wide record an earlier version reads (the same time as the any-account record)");
   const n = b.requests.length; await b.advance(3_600_000);
   ok(b.requests.length === n, "…and the signed-out tab renews nothing after");
 }
