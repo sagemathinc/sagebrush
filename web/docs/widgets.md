@@ -43,15 +43,13 @@ Setting a widget's value, its bounds, its options or its description from Python
 
 ## Where values differ from Jupyter's {#differences}
 
-The values, defaults, errors and observer events follow ipywidgets 8.1.8; the selection widgets (Dropdown, RadioButtons, ToggleButtons, Select, SelectionSlider) are checked against it program by program. The differences:
+The values, defaults, errors and observer events follow ipywidgets 8.1.8; the selection widgets (Dropdown, RadioButtons, ToggleButtons, Select, SelectionSlider, SelectMultiple, SelectionRangeSlider) are checked against it program by program. The differences:
 
 - **Password** hides what you type on the page, but the text is still a value of the notebook: like every control's value, it is part of the notebook's run record (its TimeTravel history) and goes wherever the history goes, sync included. Don't type a real password into a notebook.
 - **FileUpload** reads the files in your browser and gives them to Python; nothing is uploaded to a server. The files chosen at one time can be at most 10 MB together.
 - **Image, Video and Audio** take bytes (`value=` or `from_file`), in a format browsers show: PNG, JPEG, GIF, WebP, SVG or BMP; MP4, WebM or Ogg; MP3, WAV, Ogg or WebM. `from_url` isn't available: the page loads no media from other sites.
 - **DatetimePicker** gives a time-zone-aware datetime in your browser's time zone, as ipywidgets does; NaiveDatetimePicker gives one without a time zone.
 - **Play**'s ▶ and ↻ on the page don't set its `playing` and `repeat` in Python; its value does follow. Each value is run before the next is taken, so a slow cell plays slowly rather than skipping.
-- **SelectMultiple and SelectionRangeSlider** follow ipywidgets for the common cases; some rarer ways of changing their options can select differently.
-- **`SelectionRangeSlider(options=...)`** with no value starts at the first option, `(first, first)`; ipywidgets 8.1.8 reports an empty value there while its slider shows the first option.
 - **Layout and most of `style`** are accepted and ignored, except a progress bar's `bar_color`: controls are laid out by Sagebrush, one per row, label on the left. HBox and GridBox are drawn as a column too.
 - **`link`, `jslink` and `dlink`** aren't available yet.
 
