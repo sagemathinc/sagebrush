@@ -55,7 +55,7 @@ export interface ProjectPortOptions {
    * answered to Python only after that, or KEEP_MS), and dropped (`drop`) once it is in the project or refused for good;
    * `leave`: not pending here any more, but kept for a later page (the project couldn't be reached now)
    * (web/project/drafts.ts); project paths */
-  keep?: { put(pp: string, p: string, bytes: Uint8Array, base: string | null): Promise<unknown> | void; drop(pp: string): void; leave(pp: string): void; kept(pp: string): boolean };
+  keep?: { put(pp: string, p: string, bytes: Uint8Array, base: string | null): Promise<unknown> | void; rebase(pp: string, p: string, bytes: Uint8Array, base: string | null): void; drop(pp: string): void; leave(pp: string): void; kept(pp: string): boolean };
   /** a write the project refused that a reload brought back (replay): its bytes, to offer the person as a download */
   lost?: (path: string, bytes: Uint8Array) => void;
   /** (tests) the clock */
@@ -98,7 +98,8 @@ export function canonPath(p: unknown): string {
 // The session's errors, as the worker's errnos (web/shims/fs.ts MED_ERRNO), with words for those that aren't a file's
 // (a push refused for good: the project answered, and won't take these bytes; any other failure (offline, moving, not
 // running, archived, full, or no answer) leaves a kept write in this browser for the next page)
-const REFUSED_FOR_GOOD = new Set(["CONFLICT", "EEXIST", "NOT_FOUND", "BAD_PATH", "TOO_LARGE", "AUTH_LAPSED"]);
+// (a lapsed sign-in is not one: it is reconnected as the same account, and an account's own sign-out removes its drafts)
+const REFUSED_FOR_GOOD = new Set(["CONFLICT", "EEXIST", "NOT_FOUND", "BAD_PATH", "TOO_LARGE"]);
 // (how long a write waits for this browser to keep it before it is answered anyway: then said as not kept)
 const KEEP_MS = 2000;
 
@@ -291,6 +292,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     try { pp = proj(canonPath(p)); } catch { return null; }
     return gates.get(pp) ?? null;
   };
+  // (an operation's other path (a rename's destination) waits for its replay too, inside the operation's turn)
+  const gatePath = async (p: string) => { const g = gates.size ? gateOf(p) : null; if (g) await g.catch(() => {}); };
   // One queue: each operation's turn, its value or its refusal answered as the shell's are
   let queue: Promise<unknown> = Promise.resolve();
   function turn<T>(p: string, fn: () => Promise<T>): Promise<{ ok: T } | { err: { code: string; message: string } }> {
@@ -400,8 +403,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     } else {
       const next = pending.get(pp)!;
       next.base = r.sha256;
-      // (the kept draft of the newer write now replaces this version)
-      o.keep?.put(pp, next.p, next.bytes, next.base);
+      // (the kept draft of the newer write now replaces this version: only if it is still this page's record, never
+      // over one another tab kept at that path since)
+      o.keep?.rebase(pp, next.p, next.bytes, next.base);
     }
     pushFailed.delete(pp);
     pushesDone++;
@@ -583,6 +587,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       o.wrote?.(p);
     },
     async mv(a: string, b: string) {
+      await gatePath(b);
       mutating(a);
       mutating(b);
       const mark = pushesDone;

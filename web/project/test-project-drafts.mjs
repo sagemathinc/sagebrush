@@ -122,15 +122,31 @@ function attachWith(fs, store, o = {}) {
   ok(store2.all().length === 0 && JSON.stringify(r2.events.lost) === JSON.stringify([["/course/hw1/f.txt", "mine"]]), "…the draft dropped, its bytes offered to the person");
   ok(r2.events.failed.length === 1, "…and the status line says it wasn't saved");
 
-  // a refusal for good (the account no longer allowed to write: the service refuses): dropped and said
+  // a refusal for good (the path isn't one the project takes): dropped, said, bytes offered
   const fs3 = new FakeFileSync();
   fs3.addFolder("/course/hw1");
-  fs3.create = async () => { throw { code: "AUTH_LAPSED" }; };
+  fs3.create = async () => { throw { code: "BAD_PATH" }; };
   const store3 = memoryDrafts();
   await store3.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/g.txt", p: "/course/hw1/g.txt", bytes: enc("x"), base: null, at: now });
   const r3 = attachWith(fs3, store3);
   await r3.a.replayed;
-  ok(store3.all().length === 0 && r3.events.lost.length === 1 && r3.events.failed.length === 1, "a replay the server refuses (no longer authorized): dropped, said, bytes offered");
+  ok(store3.all().length === 0 && r3.events.lost.length === 1 && r3.events.failed.length === 1, "a replay the project refuses for good: dropped, said, bytes offered");
+
+  // a lapsed sign-in (reconnected as the same account later): the draft kept, nothing offered
+  const fs3b = new FakeFileSync();
+  fs3b.addFolder("/course/hw1");
+  const create3b = fs3b.create.bind(fs3b);
+  let lapsed = true;
+  fs3b.create = async (p, b) => { if (lapsed) throw { code: "AUTH_LAPSED", reason: "SID_DEAD" }; return create3b(p, b); };
+  const store3b = memoryDrafts();
+  await store3b.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/u.txt", p: "/course/hw1/u.txt", bytes: enc("unsaved"), base: null, at: now, id: "u" });
+  const r3b = attachWith(fs3b, store3b);
+  await r3b.a.replayed;
+  ok(store3b.all().length === 1 && r3b.events.lost.length === 0, "a replay met by a lapsed sign-in: the draft kept for the next page, nothing offered");
+  lapsed = false;
+  const r3c = attachWith(fs3b, store3b);
+  await r3c.a.replayed;
+  ok(dec(fs3b.get("/course/hw1/u.txt") ?? enc("")) === "unsaved" && store3b.all().length === 0, "…and saved once the session is back");
 
   // a project that can't be reached now (offline, moving): the draft kept for the next page, nothing offered
   for (const code of ["OFFLINE", "PROJECT_MOVING"]) {
@@ -484,7 +500,7 @@ function attachWith(fs, store, o = {}) {
   fs2.addFolder("/course/hw1");
   let go;
   const gate = new Promise((r) => (go = r));
-  fs2.create = async () => { await gate; throw { code: "AUTH_LAPSED" }; };
+  fs2.create = async () => { await gate; throw { code: "BAD_PATH" }; };
   const s2 = memoryDrafts();
   await s2.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/x.txt", p: "/course/hw1/x.txt", bytes: enc("secret"), base: null, at: Date.now(), id: "x" });
   const t2 = attachWith(fs2, s2);
@@ -494,6 +510,56 @@ function attachWith(fs, store, o = {}) {
   await t2.a.replayed;
   ok(isSigningOut() && t2.events.lost.length === 0, "a replay refused after this page signed out: nothing offered (no bytes of the account left on the page)");
   resetSignOut();
+}
+
+// 11. A page rebasing its newer write after its older push lands never overwrites the draft another tab kept since
+{
+  const fs = new FakeFileSync();
+  fs.addFolder("/course/hw1");
+  const store = memoryDrafts();
+  const locks = fakeLocks();
+  const create = fs.create.bind(fs);
+  let releaseA1, a1Started = false;
+  const a1Held = new Promise((r) => (releaseA1 = r));
+  fs.create = async (p, b) => {
+    const t = dec(b);
+    if (t === "A1") { a1Started = true; await a1Held; return create(p, b); }
+    if (t === "B") throw { code: "OFFLINE" };
+    return create(p, b);
+  };
+  const tA = attachWith(fs, store, { locks }), tB = attachWith(fs, store, { locks });
+  await Promise.all([tA.a.replayed, tB.a.replayed]);
+  await tA.writeText("/course/hw1/f.txt", "A1");
+  const settledA = tA.a.settle();
+  ok(await until(() => a1Started), "(tab A's first push under way)");
+  await tA.writeText("/course/hw1/f.txt", "A2");
+  await tB.writeText("/course/hw1/f.txt", "B");
+  ok(await until(() => dec(store.all()[0]?.bytes ?? enc("")) === "B"), "(tab B's acknowledged write kept)");
+  await tB.a.settle();
+  releaseA1();
+  await settledA;
+  await sleep(30);
+  ok(store.all().length === 1 && dec(store.all()[0].bytes) === "B", `tab A's older push landing doesn't rebase its newer write over tab B's kept draft (${store.all().map((d) => dec(d.bytes))})`);
+}
+
+// 12. A rename onto a path whose kept draft is being replayed waits for that replay
+{
+  const fs = new FakeFileSync();
+  fs.put("/course/hw1/source.txt", "source");
+  const store = memoryDrafts();
+  const locks = fakeLocks();
+  await store.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/target.txt", p: "/course/hw1/target.txt", bytes: enc("draft"), base: null, at: Date.now(), id: "t" });
+  const release = holdDraftLock(["P1", "A1", "/course/hw1/target.txt"], locks);
+  const r = requester();
+  const a = attachProjectFiles(r.w, { files: fs, gen: 1, folder: "/course/hw1", drafts: { store, projectId: "P1", accountId: "A1", locks } });
+  let done = null;
+  const renamed = r.ask(a, { op: "rename", args: { from: "/course/hw1/source.txt", to: "/course/hw1/target.txt" } }).then((m) => (done = m));
+  await sleep(80);
+  ok(done === null && dec(fs.get("/course/hw1/source.txt") ?? enc("")) === "source", "a rename onto a path whose kept draft is being replayed: not done meanwhile");
+  release();
+  await renamed;
+  await a.replayed;
+  ok(dec(fs.get("/course/hw1/target.txt") ?? enc("")) === "draft" && dec(fs.get("/course/hw1/source.txt") ?? enc("")) === "source" && store.all().length === 0, "…the replay saves the draft first, and the rename finds the path taken: both files kept");
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");

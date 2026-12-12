@@ -158,6 +158,28 @@ export function attachProjectFiles(
         if (port.isPending(pp)) o.unkept?.(p);
       });
     },
+    // (this page's pending write rebased on the version its older push just saved: kept only over this page's own
+    // record; if another tab kept one there since, that one stays, and this write is said as not kept here)
+    rebase(pp: string, p: string, bytes: Uint8Array, base: string | null) {
+      const id = newId();
+      mine.set(pp, id);
+      keptNow.set(pp, false);
+      void inOrder(pp, async () => {
+        const prev = keptId.get(pp);
+        const kept = prev !== undefined && (await dr.store.put({ projectId: dr.projectId, accountId: dr.accountId, path: pp, p, bytes, base, at: (dr.now ?? Date.now)(), id }, prev === ANY ? undefined : prev));
+        if (mine.get(pp) !== id) {
+          if (kept) keptId.set(pp, id);
+          return;
+        }
+        if (kept) {
+          keptId.set(pp, id);
+          keptNow.set(pp, true);
+          return;
+        }
+        keptId.delete(pp);
+        if (port.isPending(pp)) o.unkept?.(p);
+      });
+    },
     drop(pp: string) {
       mine.delete(pp);
       keptNow.delete(pp);

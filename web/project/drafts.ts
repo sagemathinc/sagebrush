@@ -33,8 +33,9 @@ export interface Draft {
 export type DraftKey = [projectId: string, accountId: string, path: string];
 
 export interface DraftStore {
-  /** kept (true), or not (false: quota, private mode, blocked): the caller says so */
-  put(d: Draft): Promise<boolean>;
+  /** kept (true), or not (false: quota, private mode, blocked): the caller says so; with `ifId`, written only if the
+   * record at its path is still the one with that id (false otherwise: another tab kept one there since) */
+  put(d: Draft, ifId?: string): Promise<boolean>;
   /** the record at `k`, only if it is still the one with this id (none given: whatever is there) */
   del(k: DraftKey, id?: string): Promise<void>;
   list(projectId: string, accountId: string): Promise<Draft[]>;
@@ -83,11 +84,17 @@ export function browserDrafts(): DraftStore {
     };
   });
   return {
-    async put(d) {
+    async put(d, ifId) {
       if (signingOut) return true;
       try {
-        await tx("readwrite", (s) => s.put(d));
-        return true;
+        let wrote = true;
+        await tx("readwrite", (s) => {
+          if (ifId === undefined) return s.put(d);
+          // (read and written in one transaction: another tab's put at this path can't come between)
+          const g = s.get([d.projectId, d.accountId, d.path]);
+          g.onsuccess = () => { if (draftOf(g.result)?.id === ifId) s.put(d); else wrote = false; };
+        });
+        return wrote;
       } catch {
         return false;
       }
@@ -123,10 +130,12 @@ export function memoryDrafts(o: { durable?: boolean } = {}): DraftStore & { all(
   const self = {
     failPut: o.durable === false,
     all: () => [...m.values()],
-    async put(d: Draft) {
+    async put(d: Draft, ifId?: string) {
       if (signingOut) return true;
       if (self.failPut) return false;
-      m.set(key([d.projectId, d.accountId, d.path]), { ...d, bytes: d.bytes.slice() });
+      const k = key([d.projectId, d.accountId, d.path]);
+      if (ifId !== undefined && m.get(k)?.id !== ifId) return false;
+      m.set(k, { ...d, bytes: d.bytes.slice() });
       return true;
     },
     async del(k: DraftKey, id?: string) {
