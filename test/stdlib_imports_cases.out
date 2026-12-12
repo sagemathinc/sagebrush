@@ -208,3 +208,43 @@ rb True False
 write rb ! UnsupportedOperation write
 r True False
 write r ! UnsupportedOperation not writable
+== digit limit before a later syntax error (#6549)
+plus space ! Exceeds the limit (640 digits) for integer string conversion 1 0 '111' 1 0
+plus ! Exceeds the limit (640 digits) for integer string conversion 1 0 '111' 1 0
+plus next line ! Exceeds the limit (640 digits) for integer string conversion 1 0 '111' 1 0
+name ! Exceeds the limit (640 digits) for integer string conversion 1 0 'x 1' 1 0
+open paren ! Exceeds the limit (640 digits) for integer string conversion 1 0 '(11' 1 0
+call ! Exceeds the limit (640 digits) for integer string conversion 1 0 'f(1' 1 0
+list ! Exceeds the limit (640 digits) for integer string conversion 1 0 '[1,' 1 0
+dict ! Exceeds the limit (640 digits) for integer string conversion 1 0 '{11' 1 0
+dollar ! Exceeds the limit (640 digits) for integer string conversion 1 0 '111' 1 0
+after str ! Exceeds the limit (640 digits) for integer string conversion 1 0 "'a'" 1 0
+fstring ! Exceeds the limit (640 digits) for integer string conversion 1 0 "f'{" 1 0
+neg ! Exceeds the limit (640 digits) for integer string conversion 1 0 '-11' 1 0
+underscores ! Exceeds the limit (640 digits) for integer string conversion 1 0 '1_1' 1 0
+two ! Exceeds the limit (640 digits) for integer string conversion 1 0 '111' 1 0
+not ! Exceeds the limit (640 digits) for integer string conversion 1 0 'not' 1 0
+closed paren ! Exceeds the limit (640 digits) for integer string conversion 2 0 '111' 2 0
+paren line ! Exceeds the limit (640 digits) for integer string conversion 1 0 '(11' 1 0
+assign ! invalid syntax 1 3 'x =' 1 4
+second line ! invalid syntax 2 1 '111' 2 642
+unmatched ! unmatched ']' 1 643 '111' 1 643
+unterminated ! unterminated string literal (detected at line 1) 1 643 '111' 1 643
+never closed ! '(' was never closed 1 1 '(1,' 1 0
+zeros ! invalid syntax
+hex ! invalid syntax
+float ! invalid syntax
+imaginary ! invalid syntax
+zeros ok -> 0
+no limit -> True
+no limit plus ! invalid syntax
+== review round 1 (#6549): an error's line text after a lone \r, \r\n or \n, the last line's without a newline
+cr ! Exceeds the limit (640 digits) for integ 2 641 '1111' 2
+cr plus ! Exceeds the limit (640 digits) for integ 2 643 '11 +' 2
+crlf ! Exceeds the limit (640 digits) for integ 2 641 '1111' 2
+crlf plus ! Exceeds the limit (640 digits) for integ 2 643 '11 +' 2
+cr cr ! invalid syntax 3 641 '1111' 3
+cr name ! invalid syntax 2 641 '1111' 2
+cr paren ! '(' was never closed 3 1 '(' 3
+cr plus line ! invalid syntax 2 1 '+' 2
+cr list ! Exceeds the limit (640 digits) for integ 2 643 '11,\n' 2
