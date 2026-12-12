@@ -386,6 +386,12 @@ def _operand(e, tight=False):
 # first line of its deparse, rill-tests/core/test_2.R)
 DEPARSE_CUTOFF = 60
 BREAK = object()       # a place deparse may break a line
+
+
+class VectorCall(Lang):
+    """A vector shown as the call c(...) that makes it, deparsed as R deparses the vector itself: its line may also
+    break after its last element, before its ")" (R 4.5.3: a warning's `value = c("aaaaaaaaaa", "bbbbbbbbbb" :`)."""
+    __slots__ = ()
 NEWLINE = object()  # (a line break deparse always makes: inside braces)
 INDENT, DEDENT = object(), object()  # (a brace block's lines one level deeper)
 
@@ -487,7 +493,7 @@ def _expand(e, scipen=None, closure_block=False):
         head = deparse_symbol(f)
     else:
         head = fn
-    return [head, "("] + _arg_parts(args) + [")"]
+    return [head, "("] + _arg_parts(args) + ([BREAK] if isinstance(e, VectorCall) else []) + [")"]
 
 
 def _arg_parts(args):
