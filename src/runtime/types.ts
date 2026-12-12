@@ -2910,6 +2910,21 @@ method(S, "__repr__", (s: string) => repr(s));
 method(S, "__format__", (s: string, spec: string) => formatNative(s, spec));
 method(S, "__iter__", (s: string) => O.iter(s));
 
+// A decimal field index is an exact Py_ssize_t, including Unicode decimal digits. A nondecimal field is a
+// string key instead. Keep the accumulator bounded even for a long run of digits (or leading zeros).
+function decimalFieldIndex(field: string): number | bigint | null {
+  if (!field) return null;
+  let value = 0n, seen = 0;
+  for (const ch of field) {
+    const digit = ndValue(ch);
+    if (digit < 0) return null;
+    if ((++seen & 1023) === 0) O.pollInterrupt();
+    value = value * 10n + BigInt(digit);
+    if (value > 0x7fffffffffffffffn) raise(T.ValueError, "Too many decimal digits in format string");
+  }
+  return O.normBig(value);
+}
+
 // str.format: "{0.attr[key]!r:>{width}}"
 export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
   let out = "";
@@ -2925,12 +2940,15 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
     if (first === "") {
       if (auto < 0) raise(T.ValueError, "cannot switch from manual field specification to automatic field numbering");
       first = auto++;
-    } else if (/^\d+$/.test(first)) {
-      if (auto > 0) raise(T.ValueError, "cannot switch from automatic field numbering to manual field specification");
-      auto = -1;
-      first = parseInt(first);
+    } else {
+      const index = decimalFieldIndex(first);
+      if (index !== null) {
+        if (auto > 0) raise(T.ValueError, "cannot switch from automatic field numbering to manual field specification");
+        auto = -1;
+        first = index;
+      }
     }
-    if (typeof first === "number") {
+    if (typeof first !== "string") {
       if (first >= args.length) raise(T.IndexError, `Replacement index ${first} out of range for positional args tuple`);
       v = args[first];
     } else if (kw instanceof Map) {
@@ -2947,7 +2965,7 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
       }
       const b = /^\[([^\]]+)\]/.exec(rest);
       if (!b) raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
-      v = O.getitem(v, /^\d+$/.test(b[1]) ? parseInt(b[1]) : b[1]);
+      v = O.getitem(v, decimalFieldIndex(b[1]) ?? b[1]);
       rest = rest.slice(b[0].length);
     }
     return v;
@@ -3874,6 +3892,11 @@ method(sliceType, "indices", (s: O.PySlice, n: any) => {
   return tuple(O.sliceLongIndices(s, len).map(O.normBig));
 });
 method(sliceType, "__repr__", (s: O.PySlice) => `slice(${repr(s.start)}, ${repr(s.stop)}, ${repr(s.step)})`);
+// (hashable and ordered as CPython 3.12+'s: by (start, stop, step), compared as tuples; the hash is slice_hash's)
+method(sliceType, "__hash__", (s: O.PySlice) => O.hashSliceOf([s.start, s.stop, s.step]));
+for (const [name, cmp] of [["__eq__", O.eq], ["__ne__", O.ne], ["__lt__", O.lt], ["__le__", O.le], ["__gt__", O.gt], ["__ge__", O.ge]] as const) {
+  method(sliceType, name, (s: O.PySlice, o: any) => (o instanceof O.PySlice ? cmp(tuple([s.start, s.stop, s.step]), tuple([o.start, o.stop, o.step])) : NotImplemented));
+}
 
 // ------------------------------------------------------------------ bytes, bytearray
 
