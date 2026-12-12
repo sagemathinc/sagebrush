@@ -40,6 +40,8 @@ class RcParams(dict):
         check = _VALIDATE.get(key)
         if check is not None:
             value = check(key, value)
+        elif type(d[key]) is bool:
+            value = _v_bool(key, value)  # (every key of a boolean default: matplotlib's validate_bool)
         elif type(d[key]) is float and type(value) is not bool:
             if isinstance(value, int):
                 value = float(value)
@@ -204,10 +206,20 @@ def _to_bool(v):
 
 
 def _v_bool(key, v):
-    b = _to_bool(v)
-    if b is None:
-        _bad(key, "Cannot convert %r to bool" % (v,))
-    return b
+    """matplotlib's validate_bool: 't', 'y', 'yes', 'on', 'true', '1' (any case), 1 and True (1.0, numpy.True_)
+    are True; 'f', 'n', 'no', 'off', 'false', '0', 0 and False are False; anything else ValueError with its value
+    as compared (a string lowered), nothing set; an array's own error, with the key, as matplotlib's RcParams"""
+    b = v.lower() if isinstance(v, str) else v
+    try:
+        if b in ("t", "y", "yes", "on", "true", "1", 1, True):
+            return True
+        if b in ("f", "n", "no", "off", "false", "0", 0, False):
+            return False
+    except ValueError as e:  # (an array: NumPy's truth-value error)
+        raise ValueError("Key %s: %s" % (key, e)) from None
+    except TypeError:  # (an uncomparable value)
+        pass
+    _bad(key, "Cannot convert %r to bool" % (b,))
 
 
 def _v_axisbelow(key, v):
@@ -374,7 +386,80 @@ def _v_legend_loc(key, v):
     raise ValueError("Key %s: %s is not a valid legend location." % (key, v))
 
 
+def _v_date_converter(key, v):
+    if v not in ("auto", "concise"):
+        raise ValueError("Key %s: %r is not a valid value for date.converter; supported values are ['auto', 'concise']"
+                         % (key, v))
+    return v
+
+
+# (numpy.datetime64's ISO 8601 strings: a year of any number of digits, signed or not; then -MM, -DD, a T or a space
+# and HH, :MM, :SS, a fraction, and a time zone Z or +-HH[[:]MM], each part optional in turn)
+_DATETIME64 = _re.compile(r"([+-]?[0-9]+)(?:-([0-9][0-9])(?:-([0-9][0-9])(?:[T ]([0-9][0-9])(?::([0-9][0-9])"
+                          r"(?::([0-9][0-9])(?:\.[0-9]{0,18})?)?)?)?)?)?")
+_DATETIME64_TZ = _re.compile(r"(?:Z|[+-]([0-9][0-9])(?::?([0-9][0-9]))?)?[ \t\n\r\f\v]*")
+_ASCII_SPACE = " \t\n\r\f\v"
+
+
+def _datetime64_ok(v):
+    """whether numpy.datetime64(v) parses v, with its warnings: None, a date or a datetime, or a string (bytes as
+    ASCII): empty, NaT, today or now (any case), or, after leading ASCII whitespace, an ISO 8601 date (ASCII digits)
+    and time with a real day and time, seconds with up to 18 fraction digits (the point alone too), then a time-zone
+    offset that is a time and trailing whitespace. Like numpy: NaT (and None, and empty) warn that the generic
+    timedelta unit is deprecated; anything after a time (a time zone, or what fails) warns that time zones have no
+    representation"""
+    import datetime
+    if v is None or (isinstance(v, str) and v.lower() in ("", "nat")):
+        import warnings
+        warnings.warn("The 'generic' unit for NumPy timedelta is deprecated, and will raise an error in the future. "
+                      "This includes implicit conversion of bare integers (e.g. `+ 1`).Please use a specific unit "
+                      "instead.", DeprecationWarning, stacklevel=4)
+        return True
+    if isinstance(v, (datetime.date, datetime.datetime)):
+        return True
+    if isinstance(v, bytes):
+        try:
+            v = v.decode("ascii")
+        except UnicodeDecodeError:
+            return False
+    if not isinstance(v, str):
+        return False
+    if v.lower() in ("today", "now"):
+        return True
+    s = v.lstrip(_ASCII_SPACE)
+    m = _DATETIME64.match(s)
+    if m is None:
+        return False
+    rest = s[m.end():]
+    y = int(m.group(1))
+    mo, d, h, mi, sec = (int(g) if g else None for g in m.groups()[1:])
+    oh = om = None
+    if rest:
+        if h is None:
+            return False
+        import warnings
+        warnings.warn("no explicit representation of timezones available for np.datetime64", UserWarning,
+                      stacklevel=4)
+        t = _DATETIME64_TZ.fullmatch(rest)
+        if t is None:
+            return False
+        oh, om = (int(g) if g else None for g in t.groups())
+    leap = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+    days = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    return ((mo is None or 1 <= mo <= 12) and (d is None or 1 <= d <= days[mo - 1])
+            and (h is None or h <= 23) and (mi is None or mi <= 59) and (sec is None or sec <= 59)
+            and (oh is None or oh <= 23) and (om is None or om <= 59))
+
+
+def _v_date_epoch(key, v):
+    """matplotlib's _validate_date: what numpy.datetime64 parses, kept as given"""
+    if not _datetime64_ok(v):
+        raise ValueError("Key %s: %r should be a string that can be parsed by numpy.datetime64" % (key, v))
+    return v
+
+
 _VALIDATE = {
+    "date.converter": _v_date_converter, "date.epoch": _v_date_epoch,
     "legend.fontsize": _v_fontsize, "legend.loc": _v_legend_loc, "legend.title_fontsize": _v_fontsize_none,
     "axes.facecolor": _v_color, "axes.edgecolor": _v_color, "axes.labelcolor": _v_color,
     "axes.titlecolor": _v_color_or_auto, "text.color": _v_color, "xtick.color": _v_color,
@@ -387,7 +472,7 @@ _VALIDATE = {
 # the keys Sagebrush draws from (the others are kept, and a style that sets
 # them says so)
 # (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
-_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
+_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation", "date.converter", "date.epoch"}) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
     "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
 }
