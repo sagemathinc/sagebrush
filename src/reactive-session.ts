@@ -44,8 +44,9 @@ export interface Interpreter {
  * directory of its own, warmed up. `label` names a cell in what it says when one is stopped. `dir`: its working
  * directory instead (`notebook run`: the notebook's folder, also on sys.path, so the files beside it are there and
  * import), which is the caller's and is never removed. `confine`: the only folders its program may use
- * (src/runtime/modules.ts setConfine). */
-export async function startInterpreter(o: { mode: Mode; label?: (cell: string) => string; dir?: string; confine?: string[] }): Promise<Interpreter> {
+ * (src/runtime/modules.ts setConfine). `pkgset`: its optional package set, read whole and checked by the caller
+ * (src/notebook-run.ts prepareWhole): the worker installs it from these bytes, fetching nothing. */
+export async function startInterpreter(o: { mode: Mode; label?: (cell: string) => string; dir?: string; confine?: string[]; pkgset?: { S: string; index: Uint8Array; chunks: Record<string, Uint8Array> } }): Promise<Interpreter> {
   const own = o.dir === undefined;
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), "sagebrush-run-"));
   const label = o.label ?? ((c: string) => c);
@@ -53,7 +54,7 @@ export async function startInterpreter(o: { mode: Mode; label?: (cell: string) =
   const err: string[] = [];
   let dead: string | null = null, intr: Int32Array | null = null, nextId = 1;
   // (the CLI's own entry, exactly: no caller chooses what the interpreter's worker runs)
-  const worker = new Worker(require.main?.filename ?? process.argv[1], { workerData: { sagebrushBoardRun: { dir, importable: !own, ...(o.confine ? { confine: o.confine } : {}) }, sagebrushLimits: sessionLimits() }, stdout: true, stderr: true });
+  const worker = new Worker(require.main?.filename ?? process.argv[1], { workerData: { sagebrushBoardRun: { dir, importable: !own, ...(o.confine ? { confine: o.confine } : {}), ...(o.pkgset ? { pkgset: o.pkgset } : {}) }, sagebrushLimits: sessionLimits() }, stdout: true, stderr: true });
   worker.stdout?.resume();
   worker.stderr?.on("data", (b) => { if (err.length < 100) err.push(String(b)); });
   await new Promise<void>((resolve) => {

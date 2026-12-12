@@ -101,8 +101,15 @@ export interface Figure {
 // (`importable`: its directory on sys.path too, as `sagebrush notebook` has it, so the files beside a notebook import:
 // `notebook run`'s, never a board's, whose directory is an empty one of its own)
 // (`confine`: the roots its program may use, src/runtime/modules.ts setConfine: `notebook run --confine`'s)
-export function boardRunWorker(data: { dir: string; importable?: boolean; confine?: string[] }) {
+export function boardRunWorker(data: { dir: string; importable?: boolean; confine?: string[]; pkgset?: { S: string; index: Uint8Array; chunks: Record<string, Uint8Array> } }) {
   if (Array.isArray(data.confine)) require("./runtime/modules").setConfine(data.confine);
+  // (the run's optional package set, read whole and checked by the main thread (notebook-run.ts prepareWhole):
+  //  installed from those bytes before the session starts; nothing is fetched or read here)
+  if (data.pkgset) {
+    const { S, index, chunks } = data.pkgset;
+    const { installPackageSet } = require("./compile"), { PkgsetError } = require("./pkgset");
+    installPackageSet(S, index, (ref: { sha256: string }) => chunks[ref.sha256] ?? (() => { throw new PkgsetError(`chunk ${ref.sha256.slice(0, 12)} was not read`); })());
+  }
   const { notebookSession } = require("./notebook-session");
   const port = parentPort!;
   const session = notebookSession((m: any) => port.postMessage(m), {

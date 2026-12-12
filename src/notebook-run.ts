@@ -34,7 +34,7 @@ import { oneLine, textLines } from "./terminal-text";
 import { writeReplacing } from "./fs-write";
 import { confinedPath, setConfine } from "./runtime/modules";
 
-const USAGE = `usage: sagebrush notebook run FILE.ipynb [--json] [--timeout S] [--write] [--confine DIR]... [--until-stdin-ends]
+const USAGE = `usage: sagebrush notebook run FILE.ipynb [--json] [--timeout S] [--write] [--pkgset ID|FILE] [--confine DIR]... [--until-stdin-ends]
   run every code cell of a notebook as the reactive notebook runs it (its
   language, its order by what each cell reads, and its seeds), in the
   notebook's folder, and report each cell's output, or its error; the exit
@@ -47,6 +47,13 @@ const USAGE = `usage: sagebrush notebook run FILE.ipynb [--json] [--timeout S] [
   --write        put this run's outputs into FILE (each cell's outputs, run
                  time and count; the notebook's seed), only if FILE is still
                  as it was read
+  --pkgset ID|FILE  the optional package set its cells import from (a set
+                 id, or a pkgset/<id>.json file); without it, the one the
+                 notebook pins (metadata.sagebrush.pkgset, as the notebook
+                 page pins it), or else SAGEBRUSH_PKGSET's.  A set named by
+                 --pkgset or SAGEBRUSH_PKGSET that can't be had stops the run
+                 (exit 2); a pin that can't be had is said, and the cells run
+                 without optional packages, as on the page
   --confine DIR  the program may use files only inside DIR (give it once
                  per folder; FILE's must be one of them): a path is refused
                  unless it ends inside one, and inside them no link is
@@ -98,7 +105,7 @@ export function modeOf(metadata: any): Mode {
 const joinText = (t: unknown) => (Array.isArray(t) ? t.join("") : typeof t === "string" ? t : "");
 
 /** A notebook's JSON read for running: its code cells (key = the cell's id), its mode and seed; or why it can't be. */
-export function readNotebook(text: string): { nb: any; mode: Mode; seed: string; newSeed: boolean; cells: { key: string; code: string; index: number }[] } | Error {
+export function readNotebook(text: string): { nb: any; mode: Mode; seed: string; newSeed: boolean; pin: string | null; badPin: boolean; cells: { key: string; code: string; index: number }[] } | Error {
   let nb: any;
   try { nb = JSON.parse(text); } catch (e: any) { return new Error(`not JSON: ${e?.message ?? e}`); }
   if (!nb || typeof nb !== "object" || Array.isArray(nb) || !Array.isArray(nb.cells)) return new Error("not a Jupyter notebook (nbformat 4): no cells");
@@ -114,7 +121,11 @@ export function readNotebook(text: string): { nb: any; mode: Mode; seed: string;
   }
   const given = nb.metadata?.sagebrush?.seed;
   const newSeed = !(typeof given === "string" && SEED.test(given));
-  return { nb, mode: modeOf(nb.metadata), seed: newSeed ? randomBytes(32).toString("hex") : given, newSeed, cells };
+  // (the package set it pins, metadata.sagebrush.pkgset, the page's pin (web/index.html notebookPkgset): a set id, or
+  //  none; a pin that isn't one is refused, never guessed, and then optional packages are off, as on the page)
+  const p = nb.metadata?.sagebrush?.pkgset;
+  const pin = typeof p === "string" && SEED.test(p) ? p : null;
+  return { nb, mode: modeOf(nb.metadata), seed: newSeed ? randomBytes(32).toString("hex") : given, newSeed, pin, badPin: p !== undefined && pin === null, cells };
 }
 
 /** The `notebook run` command; returns the exit code.  With --until-stdin-ends it ends the process itself once its
@@ -136,7 +147,7 @@ export async function notebookRun(argv: string[]): Promise<number> {
 
 async function notebookRunInner(argv: string[], life: { held: boolean }): Promise<number> {
   if (argv.includes("-h") || argv.includes("--help")) { process.stdout.write(USAGE); return 0; }
-  let file: string | null = null, json = false, write = false, timeout = 60, untilStdinEnds = false;
+  let file: string | null = null, json = false, write = false, timeout = 60, untilStdinEnds = false, pkgset: string | null = null;
   const confine: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -144,6 +155,7 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
     else if (a === "--write") write = true;
     else if (a === "--until-stdin-ends") untilStdinEnds = true;
     else if (a === "--timeout") timeout = Number(argv[++i]);
+    else if (a === "--pkgset") { const s = argv[++i]; if (s === undefined || s === "") { say("--pkgset takes a set id or a pkgset/<id>.json file"); return 2; } pkgset = s; }
     else if (a === "--confine") { const d = argv[++i]; if (d === undefined || d === "") { say("--confine takes a folder"); return 2; } confine.push(d); }
     else if (a.startsWith("-")) { say(`unknown option ${a}`); process.stderr.write(USAGE); return 2; }
     else if (file === null) file = a;
@@ -184,12 +196,31 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
   if (read instanceof Error) { say(`${file}: ${read.message}`); return 1; }
   const { nb, mode, seed, newSeed, cells } = read;
 
+  // (the optional package set: --pkgset's, or else the notebook's pin, or else SAGEBRUSH_PKGSET's, as a run and the
+  //  kernel take it (src/cli.ts); a pin that isn't a set id turns optional packages off, as the page does.  Fetched
+  //  and checked here, all of it, before anything runs: every chunk this build could need read and checked against
+  //  the index's pins, and the bytes handed to the interpreter's worker, which fetches nothing (so a cache trimmed or
+  //  a server failing meanwhile can't fail its start).  A set the caller named that can't be had stops the run with
+  //  the reason, as the kernel's does; the notebook's own pin that can't be had (offline, say) is said, and the cells
+  //  run without optional packages, as the page runs them)
+  const pinned = pkgset === null && read.pin !== null;
+  if (pkgset === null && read.badPin) say(`${file}: its package set pin (metadata.sagebrush.pkgset) is not a set id: optional packages are off`);
+  else pkgset ??= read.pin ?? (process.env.SAGEBRUSH_PKGSET || null);
+  let set: PreparedSet | null = null;
+  if (pkgset !== null) {
+    try { set = await prepareWhole(pkgset); }
+    catch (e: any) {
+      if (!pinned) { say(`package set: ${e?.message ?? e}`); return 2; }
+      say(`${file}: its package set (metadata.sagebrush.pkgset) can't be had: optional packages are off (${e?.message ?? e})`);
+    }
+  }
+
   // (the library on disk, in a build that doesn't embed it, is read by the importer through the same checks)
   if (roots) { const lib = libOnDisk(); if (lib) roots = [...roots, lib]; }
   // (this process confined too: it runs no Python, but its host hooks (the compile cache, a precompile recording at
   //  exit, pinned zone data, a package folder) are then off here as in the interpreter's worker)
   if (roots) setConfine(roots);
-  const run = await runNotebook(cells, { mode, seed, timeout, dir: dirname(resolve(file)), confine: roots });
+  const run = await runNotebook(cells, { mode, seed, timeout, dir: dirname(resolve(file)), confine: roots, pkgset: set });
 
   // the file, with this run's outputs, if asked: only if it is still as it was read
   let wrote = false;
@@ -242,15 +273,35 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
   return allOk ? 0 : 1;
 }
 
+/** An optional package set read whole: its id, its index, and every chunk this build could need, each checked against
+ * the index's pin (sha256 and size), so the interpreter's worker installs it from these bytes alone. */
+export interface PreparedSet { S: string; index: Uint8Array; chunks: Record<string, Uint8Array> }
+export async function prepareWhole(spec: string): Promise<PreparedSet> {
+  const { prepareSet } = require("./pkgcache"), { admitIndex, PkgsetError } = require("./pkgset"), { coreBuildId, reservedNames } = require("./compile");
+  const { sha256Hex } = require("./runtime/sha256");
+  const build = coreBuildId();
+  const [S, index, read] = await prepareSet(spec, build, reservedNames());
+  const plan = admitIndex(S, index, build, reservedNames());
+  const chunks: Record<string, Uint8Array> = {};
+  for (const p of plan.packages.values()) {
+    for (const ref of [p.src, p.pre[build]].filter(Boolean)) {
+      const b: Uint8Array = read(ref);
+      if (b.length !== ref.size || sha256Hex(b) !== ref.sha256) throw new PkgsetError(`chunk ${ref.sha256.slice(0, 12)}: not the bytes the index pins`);
+      chunks[ref.sha256] = b;
+    }
+  }
+  return { S, index, chunks };
+}
+
 /** A notebook's code cells run as the reactive notebook runs them, in `dir`: each cell's report and outputs (as the
  * notebook keeps them), and the order cells finished in. */
-export async function runNotebook(cells: { key: string; code: string }[], o: { mode: Mode; seed: string; timeout: number; dir: string; confine?: string[] }) {
+export async function runNotebook(cells: { key: string; code: string }[], o: { mode: Mode; seed: string; timeout: number; dir: string; confine?: string[]; pkgset?: PreparedSet | null }) {
   const reports = new Map<string, CellReport>(cells.map(({ key }, i) => [key, { n: i + 1, id: key, status: "not run" as Status, stdout: "", stderr: "", outputs: [] }]));
   const label = (k: string) => { const r = reports.get(k); return r ? `cell ${r.n}` : "a cell"; };
   const outputs = new Map<string, any[]>(), kept = { run: 0 };
   const finished = new Set<string>();
   if (!cells.length) return { reports, outputs, finished, dead: null as string | null, workerErr: [] as string[] };
-  const interp = await startInterpreter({ mode: o.mode, label, dir: o.dir, ...(o.confine ? { confine: o.confine } : {}) });
+  const interp = await startInterpreter({ mode: o.mode, label, dir: o.dir, ...(o.confine ? { confine: o.confine } : {}), ...(o.pkgset ? { pkgset: o.pkgset } : {}) });
   try {
     const r = await runCells(interp, cells, {
       mode: o.mode, seedOf: (k) => hex(`${o.seed}:${k}`), timeoutMs: o.timeout * 1000, label, noun: "cell",

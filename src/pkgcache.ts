@@ -29,7 +29,10 @@ const caps = () => ({ bytes: envCap("SAGEBRUSH_PKG_CACHE_BYTES", CACHE_LIMITS.by
 const HEX64 = /^[0-9a-f]{64}$/;
 
 export function cacheDir(): string {
-  const base = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
+  // (HOME read as the variable it is, as homedir() reads it on POSIX: a run under Deno's --deny-sys, `notebook run`'s
+  //  Delegate runner, may read the environment but not ask the system for the home folder)
+  const home = process.platform !== "win32" && process.env.HOME ? process.env.HOME : homedir();
+  const base = process.env.XDG_CACHE_HOME || join(home, ".cache");
   return join(base, "sagebrush", "pkg");
 }
 

@@ -133,3 +133,21 @@ console.log(`${pass} passed`);
   assert.equal(fromFile("r.ipynb", JSON.stringify(j)).mode, "r");
   console.log("ok   R notebooks: by IRkernel's exact kernelspec only, a Python language staying Python");
 }
+
+{
+  // the page's package set pin (doc.pkgset) is the file's metadata.sagebrush.pkgset, where `sagebrush notebook run`
+  // reads it, and back; the rest of Sagebrush's metadata kept (#8425 review)
+  const S = "a".repeat(64);
+  const j = JSON.parse(toIpynb({ mode: "python", pkgset: S, metadata: { sagebrush: { seed: "b".repeat(64) }, tags: ["t"] }, cells: [{ id: "a", code: "import greet" }] }));
+  assert.deepEqual(j.metadata.sagebrush, { seed: "b".repeat(64), pkgset: S });
+  assert.deepEqual(j.metadata.tags, ["t"]);
+  assert.equal(fromFile("p.ipynb", JSON.stringify(j)).pkgset, S);
+  assert.equal(JSON.parse(toIpynb(fromFile("p.ipynb", JSON.stringify(j)))).metadata.sagebrush.pkgset, S, "a round trip keeps it");
+  // (none: none written, nor read)
+  const n = JSON.parse(toIpynb({ mode: "python", cells: [] }));
+  assert.equal(n.metadata.sagebrush, undefined);
+  assert.equal("pkgset" in fromFile("n.ipynb", JSON.stringify(n)), false);
+  // (a pin that isn't a set id is read as it is: the page refuses it, as notebook run does)
+  assert.equal(fromFile("x.ipynb", JSON.stringify({ ...n, metadata: { ...n.metadata, sagebrush: { pkgset: "latest" } } })).pkgset, "latest");
+  console.log("ok   the package set pin: doc.pkgset as metadata.sagebrush.pkgset, both ways");
+}
