@@ -208,3 +208,27 @@ for rot in (45, 30):
     print(rot, 1.0 <= gap <= 4.0)`]);
   assert.equal(out, "45 True\n30 True\n");
 });
+
+test("a turned, boxed label aligned off-centre: the box drawn where matplotlib draws it, about the turned text, and the arrow starting outside it", () => {
+  // (Matplotlib 3.11.1: the box's centre in points, from its SVG bbox patch: 45 ha=right (74.43, 144.00), 270
+  // ha=left va=baseline (105.80, 114.11), 60 va=bottom (100.80, 113.53), 60 ha=left va=top (121.28, 174.47); the
+  // shaft starts outside the box, 2.58 pt (45 right) and 1.12 pt (270) from it. Aligned at the anchor before the turn,
+  // the box was misplaced and the arrow started 9 pt inside it at 45 and 24 pt away at 270)
+  const out = run(["-c", fig + `import math
+cases = [((.9, .3), "right", "center", 45, (74.43, 144.00)), ((.5, .1), "left", "baseline", 270, (105.80, 114.11)),
+         ((.5, .1), "center", "bottom", 60, (100.80, 113.53)), ((.9, .3), "left", "top", 60, (121.28, 174.47))]
+for xy, ha, va, rot, want in cases:
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("Sales growth", xy, xytext=(.3, .5), xycoords="axes fraction", ha=ha, va=va, rotation=rot, bbox=dict(facecolor="red"), arrowprops=dict(arrowstyle="->"))
+    s = f._svg(background=False)
+    x, y, w, h, a, cx, cy = map(float, re.search(r'<rect x="(-?[0-9.]+)" y="(-?[0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"[^>]*transform="rotate\\((-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+)\\)"', s).groups())
+    sx, sy = map(float, re.search(r'<path d="M(-?[0-9.]+) (-?[0-9.]+)Q', s).groups())
+    t = math.radians(a)
+    dx, dy = sx - cx, sy - cy
+    ux, uy = cx + math.cos(t) * dx + math.sin(t) * dy, cy - math.sin(t) * dx + math.cos(t) * dy
+    gap = math.hypot(max(x - ux, 0, ux - x - w), max(y - uy, 0, uy - y - h)) * .72
+    centre = ((x + w / 2) * .72, (y + h / 2) * .72)
+    print(rot, ha, va, 0.3 <= gap <= 4.0, abs(centre[0] - want[0]) <= 0.5 and abs(centre[1] - want[1]) <= 0.5)`]);
+  assert.equal(out, "45 right center True True\n270 left baseline True True\n60 center bottom True True\n60 left top True True\n");
+});

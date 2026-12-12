@@ -259,13 +259,13 @@ def annotation_svg(t, P, p):
     rot = float(o.get("rotation", 0) or 0)
     if b:
         pad = b["pad"]
-        # (the box drawn about the upright text, turned with it by the transform below)
-        u0, v0, u1, v1 = _measured_extent(t, p, upright=True)
-        rect = (u0 - pad, v0 - pad, u1 + pad, v1 + pad)
+        # (the box drawn about the upright text, turned with it by the transform below, about the turned text's
+        # center: matplotlib turns the text, then aligns the turned box by ha and va)
+        rect, centre = _box_rect(t, p, (x0, y0, x1, y1), pad, rot)
         out.append('<rect x="%s" y="%s" width="%s" height="%s"%s%s%s/>' % (
             _fmt(rect[0]), _fmt(rect[1]), _fmt(rect[2] - rect[0]), _fmt(rect[3] - rect[1]),
             ' rx="%s"' % _fmt(b["rounding"]) if b["style"] == "round" else "", _paint_svg(b, True),
-            ' transform="rotate(%s %s %s)"' % (_fmt(-rot), _fmt(p[0]), _fmt(p[1])) if rot else ""))
+            ' transform="rotate(%s %s %s)"' % (_fmt(-rot), _fmt(centre[0]), _fmt(centre[1])) if rot else ""))
     out.append(t._svg_at(P, p))
     if o.get("clip_axes"):
         from _graphics import _next_id
@@ -276,7 +276,7 @@ def annotation_svg(t, P, p):
     if a:
         # (the arrow clipped by the box as drawn: the upright rectangle turned about the anchor, its four corners,
         # as matplotlib clips it by the bbox patch)
-        arrow = _arrow_svg(a, P, (x0, y0, x1, y1), _box_clip(rect, rot, p), t.string)
+        arrow = _arrow_svg(a, P, (x0, y0, x1, y1), _box_clip(rect, rot, centre) if b else None, t.string)
         if arrow:
             out.insert(0, arrow)
         # (what a tight export measures of it, as matplotlib's Annotation.get_tightbbox: its text's box (the point,
@@ -292,6 +292,19 @@ def annotation_svg(t, P, p):
         ok = all(math.isfinite(v) for v in box) and box[2] > box[0] and box[3] > box[1]
         out = ['<g data-tight="%s">' % (" ".join(_fmt(v) for v in box) if ok else "none")] + out + ["<!--/tight--></g>"]
     return "".join(out)
+
+
+def _box_rect(t, p, turned, pad, rot):
+    """the box of the annotation t (pixels, y down) as drawn before its turn, and the point it turns about: the
+    upright text's size padded, centered on the turned text's center (the turned text and its box share it, whatever
+    ha and va placed it), as matplotlib draws the bbox patch about the text it turned and then aligned"""
+    if not rot % 360:
+        x0, y0, x1, y1 = turned
+        return (x0 - pad, y0 - pad, x1 + pad, y1 + pad), p
+    u0, v0, u1, v1 = _measured_extent(t, p, upright=True)
+    cx, cy = (turned[0] + turned[2]) / 2, (turned[1] + turned[3]) / 2
+    hw, hh = (u1 - u0) / 2 + pad, (v1 - v0) / 2 + pad
+    return (cx - hw, cy - hh, cx + hw, cy + hh), (cx, cy)
 
 
 def _box_clip(rect, rot, p):
@@ -664,9 +677,9 @@ def arrow_box(t, P, p):
     b = t.options.get("box")
     clip = None
     if b:
-        u0, v0, u1, v1 = _measured_extent(t, p, upright=True)
         rot = float(t.options.get("rotation", 0) or 0)
-        clip = _box_clip((u0 - b["pad"], v0 - b["pad"], u1 + b["pad"], v1 + b["pad"]), rot, p)
+        rect, centre = _box_rect(t, p, (x0, y0, x1, y1), b["pad"], rot)
+        clip = _box_clip(rect, rot, centre)
     try:
         return arrow_extents(_arrow_svg(a, P, (x0, y0, x1, y1), clip, t.string))
     except (ValueError, ArithmeticError):
