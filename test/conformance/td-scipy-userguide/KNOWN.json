@@ -241,8 +241,8 @@
       "reason": "scipy.interpolate.Akima1DInterpolator is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "scipy.interpolate.Akima1DInterpolator is not in Sagebrush yet (what is: interp1d, PPoly, CubicHermiteSpline, CubicSpline, PchipInterpolator, pchip_interpolate)",
+          "class": "ImportError",
+          "message": "cannot import name 'Akima1DInterpolator' from 'scipy.interpolate': scipy.interpolate.Akima1DInterpolator is not in Sagebrush yet (to find what is: sagebrush --search Akima1DInterpolator --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "interpolate-akima-outlier",
@@ -253,8 +253,8 @@
       "reason": "scipy.interpolate.make_interp_spline is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "scipy.interpolate.make_interp_spline is not in Sagebrush yet (what is: interp1d, PPoly, CubicHermiteSpline, CubicSpline, PchipInterpolator, pchip_interpolate)",
+          "class": "ImportError",
+          "message": "cannot import name 'make_interp_spline' from 'scipy.interpolate': scipy.interpolate.make_interp_spline is not in Sagebrush yet (to find what is: sagebrush --search make_interp_spline --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "interpolate-bspline-derivative",
@@ -265,8 +265,8 @@
       "reason": "scipy.interpolate.make_interp_spline is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "scipy.interpolate.make_interp_spline is not in Sagebrush yet (what is: interp1d, PPoly, CubicHermiteSpline, CubicSpline, PchipInterpolator, pchip_interpolate)",
+          "class": "ImportError",
+          "message": "cannot import name 'make_interp_spline' from 'scipy.interpolate': scipy.interpolate.make_interp_spline is not in Sagebrush yet (to find what is: sagebrush --search make_interp_spline --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "interpolate-linear-extrapolation",
@@ -277,8 +277,8 @@
       "reason": "scipy.interpolate.RegularGridInterpolator is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "scipy.interpolate.RegularGridInterpolator is not in Sagebrush yet (what is: interp1d, PPoly, CubicHermiteSpline, CubicSpline, PchipInterpolator, pchip_interpolate)",
+          "class": "ImportError",
+          "message": "cannot import name 'RegularGridInterpolator' from 'scipy.interpolate': scipy.interpolate.RegularGridInterpolator is not in Sagebrush yet (to find what is: sagebrush --search RegularGridInterpolator --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "interpolate-singleton-grid-axis",

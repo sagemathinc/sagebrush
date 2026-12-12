@@ -49,6 +49,11 @@ test("assigning __dict__ shares the dict, or refuses one it cannot share; never 
   assert.equal(run("class C: pass\nc = C()\nd = {}\nc.__dict__ = d\ntry:\n    d[1] = 'one'\nexcept TypeError:\n    print('TypeError')"), "TypeError");
 });
 
+test("a variable named __classdict__ inside an inlined comprehension in a class body: the user's binding", () => {
+  assert.equal(run("__classdict__ = {'x': 2}\nclass C:\n    x = 1\n    print([(lambda: __classdict__['x'])() for i in (0,)])"), "[2]");
+  assert.equal(run("__classdict__ = 1\ndef f():\n    __classdict__ = 2\n    class C:\n        print([__classdict__ for i in (0,)])\nf()"), "[2]");
+});
+
 // (with TZ=right/UTC, a leap-second zone: the UTC conversion stays POSIX, where CPython's counts the leap seconds; the
 // aware conversion reads no local zone, so the row is the same on any host)
 test("time is POSIX time, also under a leap-second zone: TZ=right/UTC leaves UTC conversions unshifted", () => {

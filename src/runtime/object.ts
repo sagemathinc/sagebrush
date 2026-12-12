@@ -1035,8 +1035,9 @@ export function typeGetattr(cls: PyType, name: string, dflt?: any): any {
 // iterable is iterated, translate's table indexed, splitlines' keepends
 // tested for truth, an index or a width read through __index__, format's
 // and %'s arguments formatted with their own __repr__, __str__, __format__.
+// (partition and rpartition take their separator as it is: it is in their result, a str subclass's instance too)
 const STR_VALUE_ARGS: Record<string, number[]> = {
-  split: [1], rsplit: [1], partition: [1], rpartition: [1], replace: [1, 2],
+  split: [1], rsplit: [1], replace: [1, 2],
   count: [1], find: [1], rfind: [1], index: [1], rindex: [1], startswith: [1], endswith: [1],
   strip: [1], lstrip: [1], rstrip: [1], removeprefix: [1], removesuffix: [1],
   center: [2], ljust: [2], rjust: [2], encode: [1, 2], __format__: [1],
@@ -1062,7 +1063,7 @@ export function selfChecked(f: any): any {
   // class body's __hash__ = str.__hash__; of the other arguments only the
   // str values STR_VALUE_ARGS names, any other passed as it is; __format__
   // takes the instance itself, an empty spec being str(self), as CPython's)
-  const prim = (cls === T.str || cls === T.int || cls === T.float) && f.__name__ !== "__format__";
+  const prim = (cls === T.str || cls === T.int || cls === T.float) && f.__name__ !== "__format__" && f.$keepArgs !== true;
   const valueArgs = cls === T.str ? STR_VALUE_ARGS[f.__name__] : undefined;
   const valueKeywords = cls === T.str ? STR_VALUE_KEYWORDS[f.__name__] : undefined;
   // (argument i, self being 0, as passed on)
@@ -1882,7 +1883,9 @@ function numAlias(d: PyDict, k: any, h: number): any {
     }
   }
   const l = idx.get(h);
-  if (l !== undefined) for (const pk of l) if (hooks.eq(pk, k)) return pk;
+  // (compared as the key the dict holds, 1.0 as the float it is, not the canonical number standing for it, as
+  // CPython's lookup compares the stored key: a probe whose __eq__ tells a float from an int finds it)
+  if (l !== undefined) for (const pk of l) if (hooks.eq(dictKeyOf(d, pk), k)) return pk;
   return undefined;
 }
 
