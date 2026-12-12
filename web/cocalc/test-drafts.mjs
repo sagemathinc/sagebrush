@@ -365,5 +365,16 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   ok((await early.startSession(m.outBefore + 1)) === true && (await code(early.writeDraft(doc("e"), "s", 1))) === "kept", "a Drafts made before the watermark, its session begun after it: startSession records the start, and its drafts are kept");
 }
 
+// (a malformed outBy entry for account B (it refuses B today) is kept as a sign-out at the next sign-out's time, never
+//  dropped silently, so B's old tab still keeps nothing)
+{
+  const kv = memKv();
+  kv.m.set(SESSION_MARKER, { at: 1, outBy: { b: "garbage" } });
+  await new Drafts({ kv, project: "p1", path: "", tab: "", account: "z", now: () => 500 }).endSession();
+  const bTab = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "b", account: "b", now: () => 600 });
+  bTab.since = 100;
+  ok(kv.m.get(SESSION_MARKER).outBy.b === 500 && (await bTab.writeDraft(doc("b"), "s", 1).then(() => "kept", (e) => e.code)) === "SIGNED_OUT", "a malformed outBy entry is kept as a sign-out at the next sign-out's time: B's old tab still refused");
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);

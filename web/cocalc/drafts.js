@@ -121,8 +121,10 @@ export class Drafts {
     return update(this.kv, SESSION_MARKER, (m) => {
       const now = this.now();
       const base = plain(m) ? m : {};
+      // (an entry whose time is malformed is read as a sign-out now, never dropped silently (a SEC review))
       const entries = Object.entries(plain(base.outBy) ? base.outBy : {})
-        .filter(([a, t]) => a !== this.account && Number.isFinite(t))
+        .filter(([a]) => a !== this.account)
+        .map(([a, t]) => [a, Number.isFinite(t) ? t : now])
         .sort((x, y) => y[1] - x[1]);
       const fresh = entries.filter(([, t]) => now - t <= DRAFT_EXPIRY_MS);
       const kept = fresh.slice(0, OUT_BY_MAX - 1);
