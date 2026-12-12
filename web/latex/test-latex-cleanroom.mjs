@@ -89,6 +89,45 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     check(got && same(got, [want]), "tikz " + id, { source, got, err, want });
   }
 
+  // #5738 and its review (TeX Live probes): pgfmath adds and multiplies TeX dimensions, so an operand of + - * is
+  // taken to the nearest sp: a tiny domain's end 0.0002 is 13sp, and the plot of \x*10000 ends at 56.44pt (56.91pt from
+  // the exact decimal). A plot variable is written in as the domain gives it (\x2 is 0.00012, 0.00022). A divisor, a
+  // function's argument and a value on its own keep their digits. Each [source, first y or null, last [x, y]].
+  const sum = Array(23).fill("\\x").join("+");
+  for (const [what, source, y0, end] of [
+    ["tiny domain", String.raw`\draw plot[domain=0:0.0002,samples=4] (0,{\x*10000});`, 0, [0, 56.44]],
+    ["tiny samples at", String.raw`\draw plot[samples at={0,0.0002}] (0,{\x*10000});`, 0, [0, 56.44]],
+    ["tiny negative domain", String.raw`\draw plot[domain=0:-0.0002,samples=4] (0,{\x*10000});`, 0, [0, -56.44]],
+    ["tiny coordinate", String.raw`\draw (0,0) -- (0,{0.0002*10000});`, 0, [0, 56.44]],
+    ["tiny coordinate in pt", String.raw`\draw (0,0) -- (0,{0.0002pt*10000});`, 0, [0, 1.98]],
+    ["tiny coordinate with an exponent", String.raw`\draw (0,0) -- (0,{2e-4*10000});`, 0, [0, 56.44]],
+    ["a sum of tiny samples", `\\draw plot[domain=0:0.0002,samples=4] (0,{(${sum})*1000});`, 0, [0, 129.81]],
+    ["a sum of tiny samples, two of them", `\\draw plot[domain=0:0.0002,samples=2] (0,{(${sum})*1000});`, 0, [0, 129.81]],
+    ["a tiny sample followed by a digit", String.raw`\draw plot[domain=0.0001:0.0002,samples=2] (0,{\x2*10000});`, 34.73, [0, 60.78]],
+    ["tiny samples at followed by a digit", String.raw`\draw plot[samples at={0.0001,0.0002}] (0,{\x2*10000});`, 34.73, [0, 60.78]],
+    ["a tiny divisor", String.raw`\draw (0,0) -- (0,{1pt/0.0001-9999pt});`, 0, [0, 1]],
+    ["a tiny square root", String.raw`\draw (0,0) -- (0,{sqrt(.00001999)*10000pt});`, 0, [0, 44.71]],
+    ["a tiny node scale", String.raw`\draw (0,0) -- (1,0); \node[scale=.000001] at (0,0) {};`, 0, [28.45, 0]],
+    // (the final review's TeX Live probes: a computed domain end is written in as pgfmath writes it (0.00021), a product
+    //  is truncated to sp, a decimal in cm is read to sp before its factor, and a node may be scaled to 0)
+    ["a sum of tiny samples, a sum ending the domain", `\\draw plot[domain=0:0.0001+0.0001,samples=4] (0,{(${sum})*1000});`, 0, [0, 139.80]],
+    ["a sum of tiny samples, a product ending the domain", `\\draw plot[domain=0:0.0001*2,samples=4] (0,{(${sum})*1000});`, 0, [0, 139.80]],
+    ["a computed tiny node scale", String.raw`\draw (0,0) -- (1,0); \node[scale=.000001+.000001] at (0,0) {};`, 0, [28.45, 0]],
+    ["a chained product of tiny values", String.raw`\draw (0,0) -- (0,{0.01pt*0.01*10000});`, 0, [0, 0.92]],
+    ["a chained product of scaled points", String.raw`\draw (0,0) -- (0,{3sp*0.5*10000});`, 0, [0, 0.15]],
+    ["a difference of cm and pt", String.raw`\draw (0,0) -- (0,{(.0002cm-.00565pt)*10000});`, 0, [0, -0.15]],
+    ["a tiny coordinate in cm", String.raw`\draw (0,0) -- (0,{.0002cm*10000});`, 0, [0, 56.30]],
+  ]) {
+    let got = null, err = null;
+    try { got = paths(source)?.[0]; } catch (e) { err = e.why ?? e.message; }
+    const near = (p, x, y) => p && Math.abs(p.at(-2) - x) <= TOL && Math.abs(p.at(-1) - y) <= TOL;
+    check(got && near(got[0], 0, y0) && near(got.at(-1), ...end), "tikz sp-rounded operand: " + what, { source, got, err, y0, end });
+  }
+  check(evalMath("0.0002*10000").v === 130000 / 65536 && evalMath("-0.0002*1").v === -13 / 65536
+    && evalMath("0.0002").v === 0.0002 && evalMath("16383.999995").v === 16383.999995 && evalMath("16383.999995*1").v === 16383.999995
+    && evalMath("0.5cm").v === 932339 / 65536 && evalMath("0.5cm*1e0").v === 932339 / 65536 && evalMath("0.5e0cm").v === 0.5 * 72.27 / 2.54,
+  "pgfmath operands of + - * to the nearest sp", [evalMath("0.0002*10000").v, evalMath("16383.999995*1").v]);
+
   const nested = "1/-".repeat(TIKZ_LIMITS.EXPR_DEPTH + 1) + "1";
   let why = null;
   try { paths(`\\draw plot[samples at={1,2}] (\\x,{${nested}});`); } catch (e) { why = e.why; }
