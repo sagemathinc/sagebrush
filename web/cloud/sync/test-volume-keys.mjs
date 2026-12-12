@@ -224,6 +224,9 @@ try {
   const g2 = await keys(V0.volume);
   ok(rw.status === 200 && rw.stored === "rewrap" && g2.keys.length === 1 && g2.keys[0].epoch === 1 && g2.keys[0].wrapped === b64(WRAP(5)), `a rewrap under the newer epoch replaces the stored one (${rw.status} ${rw.stored})`);
   ok(g2.keys[0].previous?.epoch === 0 && g2.keys[0].previous.wrapped === b64(vecWrap) && g2.keys[0].previous.signer === lap.id && g1.keys[0].previous === null, "the replaced wrap is kept as the previous one (a rewrap never loses the only copy)");
+  const again1 = await put(lap, V0.volume, V0.keyId, 1, WRAP(5));
+  const g2b = await keys(V0.volume);
+  ok(again1.status === 200 && again1.stored === "same" && JSON.stringify(g2b.keys[0]) === JSON.stringify(g2.keys[0]), `the same rewrap again changes nothing: the previous wrap is still epoch 0's (${again1.stored}, ${g2b.keys[0].previous?.epoch})`);
   const other = await put(lap, V0.volume, V0.keyId, 1, WRAP(11), { commit: COMMIT("another", "key") });
   ok(other.status === 409 && other.reason === "commit_mismatch" && (await keys(V0.volume)).keys[0].wrapped === b64(WRAP(5)), `a rewrap committing to another key is refused, whatever its epoch (${other.status} ${other.reason})`);
   const back = await put(lap, V0.volume, V0.keyId, 0, vecWrap);
@@ -268,8 +271,31 @@ try {
     for (let i = 0; i < 16; i++) ids.push((await put(nd, "vol-many", "k" + i, state.epoch.n, WRAP(9))).status);
     const over = await put(nd, "vol-many", "k16", state.epoch.n, WRAP(9));
     ok(ids.every((x) => x === 201) && over.status === 413 && over.limit === "volume_key_ids", `a volume's 17th key id is refused (${over.status} ${over.limit})`);
+    // a rewrap at a NEWER epoch than the stored one, committing to another key: refused all the same
+    const stored = (await keys(V0.volume)).keys[0];
+    const newer = await put(nd, V0.volume, V0.keyId, state.epoch.n, WRAP(12), { commit: COMMIT("another", "key") });
+    const after = (await keys(V0.volume)).keys[0];
+    ok(state.epoch.n > stored.epoch && newer.status === 409 && newer.reason === "commit_mismatch" && JSON.stringify(after) === JSON.stringify(stored), `a rewrap at a newer epoch (${state.epoch.n} > ${stored.epoch}) committing to another key is refused, nothing changed (${newer.status} ${newer.reason})`);
+    // (its control) at that newer epoch with the key's own commitment, the rewrap goes in
+    ok((await put(nd, V0.volume, V0.keyId, state.epoch.n, WRAP(12))).stored === "rewrap", "(its control) the same newer-epoch rewrap with the key's own commitment is stored");
   }
 
+  // "Delete my synced data" keeps the volume keys (E2E_KEEP), as it keeps the chain they are wrapped under
+  {
+    const before = (await keys(V0.volume)).keys;
+    const gen = (await db.prepare("SELECT generation FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(A)).first())?.generation;
+    const del = await at("/api/sync/v1/delete", { method: "POST", headers: { cookie: s, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: gen }) });
+    const ns = await mf.getDurableObjectNamespace("SYNC_ACCOUNT", "on");
+    const acct = ns.get(ns.idFromName("acct:" + hashOf(A)));
+    let done = false;
+    for (const t = Date.now(); Date.now() - t < 30_000 && !done; await new Promise((r) => setTimeout(r, 100))) {
+      await acct.wakeNow().catch(() => {});
+      done = (await acct.lifecycle())?.state === null;
+    }
+    const s2 = await enabled(A);
+    const kept = await call(s2, A, "GET", "/api/sync/v1/e2e/volume-key/" + V0.volume);
+    ok(del.status === 202 && done && kept.status === 200 && JSON.stringify(kept.keys) === JSON.stringify(before), `deleting the synced data keeps the volume keys, unchanged (${del.status}, ${done}, ${kept.keys?.length})`);
+  }
   // an account without a key chain
   const sn = await enabled(N);
   const none = await call(sn, N, "PUT", "/api/sync/v1/e2e/volume-key/vol-n", { key_id: "k1", epoch: 0, wrapped: b64(WRAP(1)), commit: COMMIT("vol-n", "k1"), signer: lap.id, sig: b64(new Uint8Array(64)) });
