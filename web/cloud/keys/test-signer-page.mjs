@@ -838,7 +838,26 @@ try {
     const st = await Q.status(), k = await kept(Q);
     ok(/^Not reset/.test(st) && k.keys === 1 && k.pins === 1, "P-26/#1: a reset confirmed after the fleet moved on in another tab: Not reset, the key and pin kept", { st, k });
     Object.assign(S, keep);
+  }  // ---- #6804: the pin moves on in another tab after the first click while this account still has no fleet (GET /fleet
+  // stays 404): only the check inside the deleting transaction can see it; the key and pin are kept, the page says so
+  {
+    fresh("ok");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    S.fleet = null;
+    await Q.reload();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Reset this browser's unfinished fleet")`);
+    await Q.click("Reset this browser's unfinished fleet");
+    await setPin(Q, 1, "Q".repeat(42) + "A");
+    await Q.click("Click again to reset");
+    await Q.until(`/^Not reset/.test(document.getElementById("status").textContent) || /^Reset/.test(document.getElementById("status").textContent)`);
+    const st = await Q.status(), k = await kept(Q);
+    ok(/^Not reset/.test(st) && /moved on/.test(st) && k.keys === 1 && k.pins === 1, "P-26b/#6804: a pin moved on after the first click, the account still without a fleet: Not reset (the deleting transaction's own check), the key and pin kept", { st, k });
   }
+
   // ---- only the signer's own hosts create a fleet (the exact audience map): 127.0.0.1 isn't one
   {
     fresh();
