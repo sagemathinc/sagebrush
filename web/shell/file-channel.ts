@@ -54,8 +54,9 @@ export function headerOk(h: Header): boolean {
  * cocalc.ai project's files (web/project/project-port.ts). */
 export type FilePort = Pick<CommandPort, "live" | "turn" | "canon" | "check" | "mutating" | "readCapped" | "commit" | "mkdir" | "rm" | "mv" | "flush" | "list" | "refuse" | "over" | "limits" | "ledger"> & {
   ws(): { stat(p: string, o: { admit: CommandPort["check"] }): Promise<unknown> };
-  // (a port that tracks refused saves: Python has p's content; called by a read's `taken`, once the worker has it)
-  seen?(p: string): void;
+  // (a port that tracks refused saves: a read of p begins; the clear it returns is called by the read's `taken`, once
+  // the worker has p's content)
+  seen?(p: string): () => void;
 };
 
 type Slot = { path: string; fid: string; rev: number; bytes: Uint8Array } | null;
@@ -153,9 +154,10 @@ export function fileHandler(port: FilePort) {
             }),
           );
         case "read": {
-          let content = false;
+          let content = false, clear: (() => void) | undefined;
           const r = answered(
             await port.turn(p, async () => {
+              clear = port.seen?.(p);
               const b = (await bytesOf(p, a.fid)).bytes;
               alive(p);
               const from = Math.min(a.pos, b.length);
@@ -168,7 +170,7 @@ export function fileHandler(port: FilePort) {
           // (content for Python: some bytes, or the whole of an empty file.  Counted as read only once Python has them:
           // the caller calls `taken` when the worker says so, never for an answer refused on the way (too large for its
           // request's room) or given up at a Stop (audit B2035))
-          return content && "bytes" in r && port.seen ? { bytes: r.bytes, taken: () => port.seen!(p) } : r;
+          return content && "bytes" in r && clear ? { bytes: r.bytes, taken: clear } : r;
         }
         case "access":
           return answered(

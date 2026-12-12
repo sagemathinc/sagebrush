@@ -59,7 +59,7 @@ function session(opts = {}) {
     }
     return { rev };
   };
-  return { fs, port, req, readAll, writeAll, wrote, failed };
+  return { fs, port, h, req, readAll, writeAll, wrote, failed };
 }
 
 // ---- the T10 helper-code example: a module and a data file in subfolders, read lazily
@@ -853,6 +853,33 @@ function session(opts = {}) {
     ok(posted.at(-1).status === RELAY_STATUS.BYTES && posted.at(-1).rid === undefined, "(the frame's path: bytes posted back by fileId)");
     await a.close();
   }
+}
+
+// sec2's probe5 (round 4): a push failure recorded AFTER a read began isn't cleared by that read's `taken`.  Python
+// writes "mine" (pending), the project changes to "theirs", the push waits; Python reads "mine" from the pending write;
+// the push's CONFLICT lands; then the worker takes the read's bytes: rm still ECONFLICT, theirs kept
+{
+  const f = "/course/hw1/f.txt";
+  const s = session();
+  s.fs.put(f, "orig");
+  await s.readAll(f);
+  let release, started;
+  const held = new Promise((r) => (release = r)), pushing = new Promise((r) => (started = r));
+  const wiu = s.fs.writeIfUnchanged.bind(s.fs);
+  s.fs.writeIfUnchanged = async (...a) => { started(); await held; return wiu(...a); };
+  const o = await s.req("openw", { path: f, create: false, trunc: false, excl: false });
+  await s.req("write", { path: f, fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("mine"));
+  s.fs.put(f, "theirs");
+  const settled = s.port.settle();
+  await pushing;
+  const r = await s.h.handler({ op: "read", args: { path: f, fid: o.fid, pos: 0, max: 64 } });
+  release();
+  await settled;
+  ok(dec(r.bytes ?? new Uint8Array()) === "mine" && s.failed.some(([p]) => p === f), `(probe5: the read served "mine" from the pending write, then the push failed: ${JSON.stringify(dec(r.bytes ?? new Uint8Array()))})`);
+  r.taken?.();
+  const x = await s.req("remove", { path: f, folder: false, recursive: false });
+  ok(x.error === "ECONFLICT" && dec(s.fs.get(f)) === "theirs" && !s.fs.trashed.includes(f), `probe5: a read begun before the push failed, taken after: not counted, rm ECONFLICT, theirs kept (${x.error ?? JSON.stringify(x)})`);
+  ok((await s.readAll(f)) === "theirs" && (await s.req("remove", { path: f, folder: false, recursive: false })) === true, "…a read begun after the failure (theirs): counted, rm goes ahead");
 }
 
 // The relay's worker side: {fileTaken} posted after a read's bytes are returned, under the request's rid; never for an

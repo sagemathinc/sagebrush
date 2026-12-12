@@ -440,12 +440,18 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     check: () => {},
     mutating,
     ws: () => ({ stat: (p: string) => stat(p) }),
-    // Python was given some of p's content (a read that returned bytes, or the whole of an empty file), and the run
-    // wasn't stopped: it has seen the project's version, so a failed push of p no longer stands in the way of a change.
-    // Not a merge read under a write, a read past the end, a zero-byte read, or a read that failed (audit B2035)
+    // A read of p begins: what to call once Python has its content (a read that returned bytes, or the whole of an
+    // empty file) and the run wasn't stopped.  Python has then seen the project's version, so a failed push of p
+    // recorded before the read began no longer stands in the way of a change; one recorded after (the read was served
+    // from the pending write it failed to push) still does.  Not a merge read under a write, a read past the end, a
+    // zero-byte read, or a read that failed (audit B2035)
     seen(p: string) {
-      if (o.cancelled?.()) return;
-      pushFailed.delete(proj(p));
+      const pp = proj(p), mark = pushesDone;
+      return () => {
+        if (o.cancelled?.()) return;
+        const f = pushFailed.get(pp);
+        if (f && f.at <= mark) pushFailed.delete(pp);
+      };
     },
     async readCapped(p: string): Promise<{ entry: Entry; content: Uint8Array }> {
       const pp = proj(p);
