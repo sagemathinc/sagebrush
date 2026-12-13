@@ -1095,3 +1095,13 @@ print(len(io.TextIOWrapper(io.BytesIO(b"x" * 10240 + b"\xff"), encoding="utf-8")
 b = io.BytesIO("é€".encode("utf-8") * 6000)
 t = io.TextIOWrapper(b, encoding="utf-8")
 print(len(t.read(9000)), b.tell())
+# (the Codex review of #10789 at 66f13773) a chunk that split a CRLF gave more characters than bytes; the next chunk
+# was sized below the characters wanted, so a write after two large reads of CRLF text landed past where C's does
+for data in (b"abc,123\r\n" * 10000, b"x" * 8191 + b"\r\n" + b"ab\r\n" * 8000, b"y" * 10239 + b"\r\n" + b"cd\r\n" * 8000):
+    for nl in ("", None):
+        b = io.BytesIO(data)
+        t = io.TextIOWrapper(b, encoding="utf-8", newline=nl)
+        print(len(t.read(32768)), len(t.read(32768)), b.tell(), end=" ")
+        t.write("!")
+        t.flush()
+        print(b.getvalue().find(b"!"))

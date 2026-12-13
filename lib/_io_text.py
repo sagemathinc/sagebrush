@@ -1519,13 +1519,12 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
 
         # Read a chunk, decode it, and put the result in self._decoded_chars.
         # (Sagebrush: C's size, the chunk size or, when more characters are wanted, their bytes at the last chunk's
-        # ratio: read(10240) of a fresh stream reads 10240 bytes, not two chunks of 8192, so a write after it is at
-        # 10240 and a byte past it isn't decoded)
+        # ratio, never below one byte a character: read(10240) of a fresh stream reads 10240 bytes, not two chunks of
+        # 8192, so a write after it is at 10240 and a byte past it isn't decoded; and a chunk that split a CRLF, giving
+        # more characters than bytes, doesn't make the next one smaller than the characters wanted)
         size = self._CHUNK_SIZE
         if size_hint > 0:
-            if self._b2cratio > 0:
-                size_hint = int(self._b2cratio * size_hint)
-            size = max(size, size_hint)
+            size = max(size, int(max(self._b2cratio, 1.0) * size_hint))
         if self._has_read1:
             input_chunk = self.buffer.read1(size)
         else:
