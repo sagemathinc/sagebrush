@@ -307,6 +307,8 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
     notebook.on("running", (on, owner) => { if (owner === undefined ? shown() : owner === store) on ? store.runStarted() : store.runEnded(); }),
     // (the page shows another document, or this one again (a cell activated): the dialog put away, or back)
     notebook.on("active", () => (shown() ? back() : putAway())),
+    // (another document attached, with no cell active: no "active" event, so this one says it (#12690))
+    notebook.on("attached", () => (shown() ? back() : putAway())),
     offersBar({ store, root, doc, onCopy, ...(confirm ? { confirm } : {}) }),
   ];
   function off() { closed = true; putAway(); typing(false); for (const f of offs.splice(0)) { try { f(); } catch {} } }
