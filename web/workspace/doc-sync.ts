@@ -12,9 +12,11 @@
 // (web/notebook/journal.js).  One flight per notebook: a pull and a send of one notebook never overlap here.
 import { applyPage, acked, markSent, readCursor, readJournal, recordClaim, syncedKey, unsent } from "../notebook/journal-rows.js";
 import { IdbPatchStore, openHistoryDb, tellHistory, tellAcked } from "../notebook/stores.js";
+// @ts-expect-error patchflow 0.16.0 is an ES module whose index.d.ts re-exports "./client-id" without an extension, which nodenext resolution does not follow (the JS export is there)
 import { makeClientId } from "patchflow";
-import { chainStart, hex, fromHex, verifyChainPage, type ChainedBatch, type ChainState } from "../sync-protocol/doc-protocol";
+import { chainStartAt, hex, fromHex, verifyChainPage, type ChainedBatch, type ChainState } from "../sync-protocol/doc-protocol";
 import { toB64, fromB64, LIMITS } from "../sync-protocol/protocol";
+import { openSlice, sealSlice, whereOf, type DocKeys } from "./doc-seal.ts";
 
 /** What the account connection gives document sync: a request and its answer (an `ack`, a `batches`, or an `error`). */
 export interface DocLink {
@@ -30,6 +32,12 @@ export type Stopped = { code: string; detail?: string; at: number };
 /** Transient refusals: nothing removed, sent again later (`readonly` at the next connection, not on a timer: the
  * account can't write until its plan or state changes, and the server says so unasked, without a req). */
 const TRANSIENT = new Set(["rate", "busy", "storage_full", "readonly", "unavailable"]);
+/** An end-to-end DocSync's frames: the only requests it sends (a claim, a sealed batch, a pull) and the only answers it
+ * reads. Anything else, presence above all (a relayed cursor or selection in the clear, which the service sees), is
+ * never sent, and an answer of any other kind is dropped, unread: an allowlist, so a frame added later stays out until
+ * it is sealed and listed here. */
+export const SEALED_SENDS: ReadonlySet<string> = new Set(["doc_claim", "batch", "pull"]);
+export const SEALED_ANSWERS: ReadonlySet<string> = new Set(["ack", "batches", "error"]);
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 /** How long a document request waits for its answer before it is taken as a transient `busy` (sent again later): a
@@ -56,13 +64,20 @@ export class DocSync {
   /** `onPage`: told after a pulled page that stored patches committed: the document, how many, and the newest batch's
    * receive time (ms), for the page's Files entry (its last-modified time).  Called synchronously and not awaited;
    * an exception it throws synchronously is caught. */
-  constructor(private opts: { now?: () => number; retryMs?: number; askMs?: number; onPage?: (p: { doc: string; applied: number; at: number }) => void } = {}) {}
+  /** `keys`: end-to-end encryption of every patch on the wire (doc-seal.ts), only when given: a page gives it once its
+   * account has end-to-end keys (doc-keys.ts), and otherwise patches go as they always have.  A pulled page then opens in full before any of it is applied, and a slice that
+   * doesn't open stops the notebook ("e2e"). */
+  constructor(private opts: { now?: () => number; retryMs?: number; askMs?: number; onPage?: (p: { doc: string; applied: number; at: number }) => void; keys?: DocKeys } = {}) {}
+  /** Whether every patch is sealed on the wire (it was made with keys): an end-to-end sync client connects no other. */
+  get sealed(): boolean { return this.opts.keys !== undefined; }
   // (a request and its answer, or, if none comes in time (a lost answer on a live socket), a transient `busy`: the
   // flight never waits for good, and what it sent is sent again later (its rows stay until an ack))
   private ask(link: DocLink, req: number, m: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (this.sealed && !SEALED_SENDS.has(String(m.t))) return Promise.resolve({ t: "error", code: "invalid", detail: { message: "not a frame an end-to-end client sends" } });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<Record<string, unknown>>((r) => { timer = setTimeout(() => r({ t: "error", code: "busy", detail: { message: "no answer in time" } }), this.opts.askMs ?? DOC_ASK_MS); });
-    return Promise.race([link.ask(req, m), late]).finally(() => clearTimeout(timer));
+    const answer = this.sealed ? link.ask(req, m).then((a) => (SEALED_ANSWERS.has(String(a?.t)) ? a : { t: "error", code: "invalid", detail: { message: "not an answer an end-to-end client reads" } })) : link.ask(req, m);
+    return Promise.race([answer, late]).finally(() => clearTimeout(timer));
   }
 
   private async db(): Promise<IDBDatabase> {
@@ -181,7 +196,16 @@ export class DocSync {
         const env = stored[i]?.env;
         if (!env) return this.stop(id, "invalid", "an unsent patch isn't stored", conn);
         const { time: _t, parents, ...payload } = env;
-        const b = enc.encode(JSON.stringify(payload));
+        const plain = enc.encode(JSON.stringify(payload));
+        // (sealed for its place when keys are given: a refusal (one too large to seal) stops the notebook, its rows kept)
+        let b: Uint8Array = plain;
+        if (this.opts.keys) {
+          try {
+            b = await sealSlice(this.opts.keys, { doc: id, epoch, client: slot.client, cseq: rows[i].cseq, id: rows[i].time, parents: parents ?? [] }, plain);
+          } catch (e) {
+            return this.stop(id, (e as { code?: string })?.code === "limit" ? "limit" : "e2e", (e as Error)?.message ?? String(e), conn);
+          }
+        }
         if (bytes + b.length > LIMITS.batchBytes && envs.length) break;
         if (b.length > LIMITS.batchBytes) return this.stop(id, "limit", "a patch over 1 MiB (blobs are 2c-4's)", conn);
         bytes += b.length;
@@ -245,9 +269,17 @@ export class DocSync {
       const { cursor, start } = await this.read(id);
       if (!start && !startHere) return true;
       if (!this.live(id, conn)) return false;
-      const epoch = cursor?.epoch ?? 1, after = cursor?.after ?? 0;
-      const req = link.reserve();
-      const a = await this.ask(link, req, { t: "pull", owner: link.owner, doc: id, epoch, after, limit: 100 });
+      let epoch = cursor?.epoch ?? 1;
+      const after = cursor?.after ?? 0;
+      let a = await this.ask(link, link.reserve(), { t: "pull", owner: link.owner, doc: id, epoch, after, limit: 100 });
+      // (a device with no cursor yet, on a document whose history was cleared: the server names the epoch it is in,
+      // and that epoch is read from its start, asked once. With a cursor, a clear stops the notebook as before)
+      const now = (a.detail as { epoch?: unknown } | undefined)?.epoch;
+      if (!cursor && a.t === "error" && a.code === "epoch" && Number.isSafeInteger(now) && (now as number) > epoch) {
+        if (!this.live(id, conn)) return false;
+        epoch = now as number;
+        a = await this.ask(link, link.reserve(), { t: "pull", owner: link.owner, doc: id, epoch, after, limit: 100 });
+      }
       if (a.t === "error") {
         // (not on the server yet (its first claim makes it): nothing to pull)
         if (a.code === "unknown_doc") return true;
@@ -259,18 +291,35 @@ export class DocSync {
       if (a.snapshot) return this.stop(id, "snapshot", "a snapshot start is 2c-4's", conn);
       const items = a.items as Record<string, unknown>[];
       if (!items.length) return true;
-      const from: ChainState = cursor ? { seq: cursor.after, recv: cursor.recv, chain: fromHex(cursor.chain) } : chainStart(link.owner, id, epoch);
+      // (with no cursor, the chain from the epoch's seed at the seq its first batch has: a cleared document's epoch
+      // begins at its root's seq, not at 1. The chain is consistency, not authentication: it is unkeyed, over values the
+      // server gives. With an honest server, only the epoch's first batch chains from the seed (its seq inside that
+      // hash), so a page that doesn't start there fails; a server that withholds batches on purpose isn't caught here,
+      // as it wasn't from seq 0 either)
+      const first = items[0].seq;
+      if (!cursor && !(Number.isSafeInteger(first) && (first as number) >= 1)) return this.stop(id, "chain", "a pull's first batch has no seq", conn);
+      const from: ChainState = cursor ? { seq: cursor.after, recv: cursor.recv, chain: fromHex(cursor.chain) } : chainStartAt(link.owner, id, epoch, first as number);
       const page: ChainedBatch[] = items.map((b) => ({ seq: b.seq as number, recv: b.recv as number, epoch, author: String(b.author), writer: String(b.writer), envs: JSON.stringify(b.patches), body: fromB64(b.body, LIMITS.batchBytes), chain: String(b.chain) }));
       const v = verifyChainPage({ epoch }, from, page);
-      if (!v.ok) return this.stop(id, "chain", `${v.why} at seq ${v.at}`, conn);
+      if (v.ok === false) return this.stop(id, "chain", `${v.why} at seq ${v.at}`, conn);
       // (each patch: its envelope and its payload slice, the stored patch again; one that carries its own time or
       // parents is refused, as sync-server §5.2 says)
       const rows: { time: string; env: Record<string, unknown> }[] = [];
       for (let i = 0; i < items.length; i++) {
         let at = 0;
-        for (const e of items[i].patches as { id: string; parents: string[]; size: number }[]) {
-          const payload = JSON.parse(dec.decode(page[i].body.subarray(at, at + e.size)));
+        for (const e of items[i].patches as { id: string; cseq: number; parents: string[]; size: number }[]) {
+          let bytes = page[i].body.subarray(at, at + e.size);
           at += e.size;
+          // (every slice of the page opened before anything of it is applied: one that doesn't stops the notebook)
+          if (this.opts.keys) {
+            if (!Number.isSafeInteger(e.cseq)) return this.stop(id, "e2e", "a sealed patch's envelope has no cseq", conn);
+            try {
+              bytes = await openSlice(this.opts.keys, whereOf(id, epoch, e), bytes);
+            } catch (err) {
+              return this.stop(id, "e2e", (err as Error)?.message ?? String(err), conn);
+            }
+          }
+          const payload = JSON.parse(dec.decode(bytes));
           if (payload && ("time" in payload || "parents" in payload)) return this.stop(id, "invalid", "a payload with its own time or parents", conn);
           rows.push({ time: e.id, env: { ...payload, time: e.id, parents: e.parents } });
         }

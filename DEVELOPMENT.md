@@ -1,6 +1,11 @@
 # Developing Sagebrush: build everything, run every test
 
-From a clean checkout, two commands:
+On a fresh machine, one command: `make test` (README's "Build and test"). It installs the pinned toolchains below
+as you (`scripts/bootstrap.sh`, at `ci/toolchain.env`'s versions), then runs CI's Linux jobs in parallel lanes
+(`scripts/test.mjs`), and CI runs the same command. `make test-full` runs every job, and `ci/test-ledger.md`
+records each test that was deleted or moved out of the fast tier.
+
+With the prerequisites below already installed, from a clean checkout, two commands:
 
 ```sh
 scripts/build-all.sh    # everything: the engine, the CLI, the notebook, the Node addon, the Python wheel, the desktop app
@@ -17,6 +22,15 @@ A TypeScript test (`test/*.test.ts`) needs nothing: CI runs every compiled `dist
 script (`web/**/test-*.mjs`, `scripts/test-*.mjs`) says where CI runs it in a header near its top, one line per
 run, and no workflow lists it:
 
+Magma-mode rows go in a file of their area under `test/magma/` (for example `test/magma/session.ts`, importing
+`test`, `assert`, `WALL` and `CLI` from `./_shared`), never appended to `test/magma.test.ts`: that file loads every
+row file there, in sorted order, into its own run, so two PRs adding rows don't edit the same lines.
+`scripts/test-name-shard.mjs` shards the row files' tests with the file's, and every Magma test name must be unique
+(a test in `test/magma.test.ts` checks both). It packs the shards by `test/magma.weights.json` (and
+`test/matlab.weights.json`), the seconds each test took in CI; a new test it doesn't list yet takes its turn by
+position. When a shard runs much longer than the others, record the times again from a run's two-or-more
+`language-node` job logs: `node scripts/test-name-shard.mjs test/magma.test.ts --weigh LOG... > test/magma.weights.json`.
+
 ```js
 // ci: web-runner order=125 runner=bun chrome
 // ci: web-browser/board-a order=30 env=NO_EDIT=1 -- examples/primes.board.json
@@ -29,7 +43,12 @@ job) fails on a suite without a header; the script's own comment lists every opt
 
 ## Prerequisites (Linux; Ubuntu 24.04 shown)
 
-CI's versions, which some checks need exactly:
+`make bootstrap` installs all of these except the Tauri CLI and WebKitGTK. It installs them as you, at
+`ci/toolchain.env`'s versions, with a `google-chrome` on PATH. On Linux x86-64 that is Google Chrome stable's current
+package from Google's apt repository, as CI's runner image has; it is not pinned, and is checked only against that
+repository's own SHA256 line. Elsewhere (Linux arm64, macOS) it is Chrome for Testing at `CHROME_VERSION`,
+sha256-pinned. It names any missing system package in one `apt-get` line. `. "$(scripts/bootstrap.sh --env)"` puts them first on PATH. By hand, CI's versions, which some
+checks need exactly:
 
 | tool | version | why this one | install |
 |---|---|---|---|
@@ -52,7 +71,7 @@ scripts; nothing is installed into your system Python.
 ```sh
 scripts/build-all.sh             # about 6.5 min here (pnpm's store and cargo's registry already downloaded)
 scripts/build-all.sh --no-app    # without the desktop app (no Tauri CLI or WebKitGTK needed)
-scripts/build-all.sh --no-engine # fetch the four WebAssembly modules by their pins (no Rust needed)
+scripts/build-all.sh --no-engine # fetch the five WebAssembly modules by their pins (no Rust needed)
 ```
 
 It runs these steps, in this order, and prints each one's time:
@@ -68,6 +87,7 @@ It runs these steps, in this order, and prints each one's time:
 | the board package | `bun build.mjs` in `packages/sagebrush-board` | `packages/sagebrush-board/` | 0 s |
 | the Node addon | `engine/node/build.sh` | `engine/node/sagebrush.node` | 21 s |
 | Python 3.14 and maturin | `uv venv` and `uv pip install maturin` | `engine/.venv/` | 0 s |
+| the Python package's documentation indexes | `scripts/sync-python-package.sh` (from the CLI; not in git) | `engine/py/python/sagebrush/_sagelib/docs-index*.json` | 10 s |
 | the Python wheel | `maturin build --release` in `engine/py` | `engine/py/dist/*.whl` | 120 s |
 | the MCP package | `uv build engine/py-mcp` | `engine/py-mcp/dist/` | 1 s |
 | the app's page | `node app/build-frontend.mjs` | `app/dist/` | 0 s |
@@ -75,7 +95,7 @@ It runs these steps, in this order, and prints each one's time:
 
 Notes:
 
-- **The WebAssembly modules and `wasm/pins.json`.** The four modules in `wasm/` aren't in git: `wasm/pins.json`
+- **The WebAssembly modules and `wasm/pins.json`.** The five modules in `wasm/` aren't in git: `wasm/pins.json`
   names each one's sha256 and length, and `node scripts/wasm-fetch.mjs` (or `pnpm wasm`) puts them there from
   `https://get.sagebrush.space/wasm/sha256/`, through a cache in `~/.cache/sagebrush/wasm`, checking every byte
   (design/wasm-artifacts.md). Run it after a clone, and after switching to a branch with other pins.
@@ -84,9 +104,12 @@ Notes:
   (`--remap-path-prefix=...=/home/runner/.cargo`, as the README shows). Without that, a plain
   `node scripts/build-engine.mjs` differs by a few bytes: the same engine, but not its pin.
   `node scripts/wasm-fetch.mjs --force` puts the pinned ones back, and `node scripts/wasm-pins.mjs --check` says
-  which you have. A change to the engine commits its new pins (`node scripts/wasm-pins.mjs --from-local` after the
-  mapped build, or the lines its pull request's CI prints). CI's `engine-wasm` job checks that a fresh build matches
-  the pins (an error on master, a warning on a pull request).
+  which you have. A pull request never changes `wasm/pins.json`, not even one that changes the engine: its CI builds
+  the modules and every job uses that build, and master's CI commits the new pins after the merge
+  (design/wasm-artifacts.md section 13). The pins record the source they are the build of (`"source"`); `node
+  scripts/wasm-pins.mjs --state` says whether they are this commit's (`current`) or still another source's
+  (`pending`). CI's `engine-wasm` job checks that a fresh build matches pins that record its own source (an error on
+  every event); pending pins only report the difference.
   `test-all.sh` runs that job as CI does, without the mapping, so locally it only warns.
 - **The atlas data** (`web/dist/atlas/data`, about 50 MB of JSON) isn't built by default: `bun web/build.ts` says
   it's missing. It's rebuilt from the engine as [web/atlas/README.md](web/atlas/README.md) describes, and needs the
@@ -119,48 +142,55 @@ run is ended, including what earlier steps of the same job left in the backgroun
 processes go. A later `continue-on-error` step that relied on such a background process won't have it here.
 
 `build-all.sh` first isn't needed: each job builds what it needs, as in CI. The jobs, in the order they run, with
-their times here:
+their times here, measured before CI's jobs were regrouped on Nov 22 2026 (`ci.yml` now also has the Linux jobs
+`sprig`, `web-export`, `web-lookalike`, `web-sync-ops`, `web-runner-sync`, `web-artifacts`, `mpmath-suite`,
+`engine-clippy`, `examples` and `examples-census`, which this table doesn't list yet):
 
 | job | what it runs | time |
 |---|---|---|
 | `changes` | the tier a change needs; core imports no server code | 0.0 min |
 | `census` | the limits census and the limits sweep's manifest | 0.3 min |
-| `node-tests` (8 shards) | the Node tests (`dist/test`, `target`) | 24.0 min |
-| `language-node` (6 shards) | the Magma and MATLAB case tests under Node | 23.2 min |
+| `node-tests` (2 shards) | the Node tests (`dist/test`, `target`) | 24.0 min |
+| `language-node` (3 shards since Dec 5 2026) | the Magma and MATLAB case tests under Node | 23.2 min |
 | `checks` | security, bundles, generated files and web assets; the size record; the npm package metrics; Mermaid | 3.9 min |
 | `web-sync` | sharing, sync, the engines and the PWA, in Chrome | 22.2 min |
 | `web-runner` | the runner, the workspace and the board frame, in Chrome | 11.8 min (8 cores; below) |
 | `interrupt-matrix` | Stop and Ctrl-C across hosts and modes (CI's set) | 6.5 min |
-| `web-browser` (5 groups) | the notebook's and the boards' browser suites | 40.6 min |
+| `web-browser` (board, notebook, latex) | the notebook's and the boards' browser suites | 40.6 min |
 | `conformance` (Node, Deno, Bun) | the catalog's examples and coverage | 1.5 min |
 | `modes` (4 groups) | the Sage, Magma and MATLAB, numeric and other modes | 7.3 min |
 | `engine-rust` | `cargo test` over the engine's workspace | 5.6 min |
 | `engine-unsafe-sweep` | the unsafe boundary's compiler sweep | 0.4 min |
 | `engine-wasm` | a fresh WebAssembly engine, built and smoke-tested | 1.3 min |
-| `engine-node` (8 shards) | the Node tests on that fresh engine | 24.8 min |
-| `engine-language` (6 shards) | the Magma and MATLAB tests on it | 24.2 min |
 | `engine-modes` | Sage, calculus, Magma and MATLAB on it | 4.2 min |
 | `engine-cpython` | the CPython extension, audit regressions, MCP and Sage | 4.3 min (warm; below) |
 
-The engine jobs run last: `engine-wasm` builds a fresh engine, and the `engine-*` jobs after it test that engine,
-as in CI. The pinned engine is restored at the end.
+The engine jobs run last: `engine-wasm` builds a fresh engine, and `node-tests`, `language-node` and the `engine-*`
+jobs after it test that engine, as in CI (they were also the engine's full pass, `engine-node` and `engine-language`,
+until those folded into them). The pinned engine is restored at the end.
 
 The times were measured on the 16-core VM, except `web-runner`'s, which was measured alone on an 8-core VM. In the
 full run its step stopped at a failure (since fixed: the first paragraph of this section), so the time there
 didn't cover the whole step.
 
 Each job keeps CI's `timeout-minutes`. The first `engine-cpython` builds the CPython extension with
-`maturin build --release` from cold (CI restores a Rust cache), and that can take it past its 15 min limit.
+`maturin build --release` from cold (CI restores a Rust cache), after the CLI build that writes the package's
+documentation indexes, and that can take it past its 30 min limit.
 Run `scripts/test-all.sh --only engine-cpython` again: with the build warm it takes about 4 minutes here. Running
 `scripts/build-all.sh` first does the same: its wheel build uses the same cargo target and profile, so it leaves
-engine-cpython's warm. `--only engine-node` (or any `engine-*` job without `engine-wasm`) tests the engine already
-in `wasm/`, not a fresh one.
+engine-cpython's warm. `--only node-tests` (or `language-node`, or any `engine-*` job, without `engine-wasm`) tests the
+engine already in `wasm/`, not a fresh one.
 
 **What only CI runs:**
 
 - `size-base` and `size-gate`: the growth gate, which needs the base's size record from GitHub;
 - `ci`: the aggregate of the others;
+- `wasm-modules` and `wasm-publish`: the modules handed to the other jobs as the run's artifact, and publishing them to
+  the release bucket (here every job reads `wasm/` as it is);
+- `export-controls` and `lookalike-controls`, the long tier's jobs: run them with `scripts/test-all.sh --long`;
 - `webkit`: it installs Playwright's WebKit with `sudo apt`. Run it with `scripts/test-all.sh --webkit` where that's fine;
+- `engine-nd-neon` (macOS on Apple silicon: the NEON kernel of `engine/nd`) and `windows-smoke` (Windows): they
+  need those machines;
 - the other workflows:
   - `app.yml`: the desktop app on macOS, Windows and Linux, with its self-test;
   - `pypi.yml`: the wheels on five platforms, and Python 3.10 and 3.11;
@@ -179,3 +209,30 @@ python3 web/serve.py 8765                          # serve web/dist on http://12
 (cd engine && cargo test -p sagebrush-<crate>)     # one engine crate
 scripts/test-all.sh --only checks                  # the bundle, size and generated-file checks
 ```
+
+## Before sending a head: the precheck
+
+```sh
+node scripts/precheck.mjs            # CI's quick gates and the tests the branch touches: a few minutes
+node scripts/precheck.mjs --quick    # only the gates that need no build: about a minute
+node scripts/precheck.mjs --full     # also the long census suites (limits, catalog)
+```
+
+It runs, with ci.yml's own commands, the checks a change most often fails on CI: the limits census, the unsafe
+inventory, test discovery, the generated files and docs index (`sync-python-package.sh --check`), the Core API
+surface, the interrupt census and the rest of the `checks` job's quick gates, and every test file the branch
+touches. It runs them all and reports every failure at once. An author runs it before sending a head, and a
+reviewer runs it first. A track gets it with its pull of master, which brings the workflow lines it checks
+against; before that, a copy of `scripts/precheck.mjs` and `scripts/engine-cache.mjs` runs there and skips the gates
+the track's own CI doesn't have yet. When CI fails on a gate this could have run, add the gate to `STEPS` in
+`scripts/precheck.mjs` with ci.yml's command: `scripts/test-precheck.mjs` holds each such step to a line of a
+workflow.
+
+Its engine is the tree's own: `node scripts/engine-cache.mjs` fetches the pinned modules when the engine's source
+is master's, and otherwise copies the build of that exact source (engine/ and its build scripts, committed or
+not) from a cache shared by every checkout on the machine, building it only the first time.
+`node scripts/engine-cache.mjs --check` fails when `wasm/` is not this tree's engine, so a test never runs a stale
+or borrowed module.
+
+A meter review breaks every charge site in turn, with `scripts/meter-mutants.py`: the standard mutants (charge
+before the work, a dropped count, a dropped poll, a dropped preflight) are in its header.

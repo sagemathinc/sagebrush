@@ -1,0 +1,23 @@
+(1, 7, 3, 6)(4, 5, 9, 8)
+(1, 7, 3, 6)(4, 5, 9, 8)
+(1, 7, 6, 9)(2, 3, 5, 4)
+(1, 7, 6, 9)(2, 3, 5, 4)
+Id(G)
+(1, 6, 3, 7)(4, 8, 9, 5)
+
+>> (x, 2);
+   ^
+Runtime error in elt< ... >: No permutation group context in which to create 
+cycle
+
+
+>> (x, z);
+   ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> (z, x);
+   ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+END

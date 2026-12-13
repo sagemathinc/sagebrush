@@ -1,0 +1,28 @@
+{
+ "recall": 1,
+ "stray": 5,
+ "problems": 1,
+ "strayTokens": [
+  "body\u00d71",
+  "from\u00d71",
+  "lhead\u00d71",
+  "notes\u00d71",
+  "the\u00d71"
+ ],
+ "missingTokens": [],
+ "furniture": [
+  "notes",
+  "from",
+  "the",
+  "body",
+  "draft",
+  "1",
+  "left",
+  "foot",
+  "body",
+  "foot",
+  "right",
+  "foot"
+ ],
+ "note": "what the preview shows on master (Dec 2 2026), exactly; a change that shows more records it here; the header (Notes, from the body; Draft; the page number) and the footers (Left foot; Body foot; Right foot) are page furniture: the preview is one long page and shows none of them, so its body text is Body text. alone"
+}

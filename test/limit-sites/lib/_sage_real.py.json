@@ -1,0 +1,142 @@
+{
+ "lib/_sage_real.py ::  :: _CPOW_SCALE_MAX = 512 #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py ::  :: _TRIG_MAX_MAG = 1 << 16 #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: ComplexNumber :: NotImplementedError: CC('1e-320'): complex numbers beyond the range of doubles are not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "ComplexNumber's documentation of CC's refusal of values past the double range or subnormal as doubles (Sagebrush only, where Sage gives the value): examples, not limits"
+ },
+ "lib/_sage_real.py :: ComplexNumber :: NotImplementedError: CC(1.00000000000000e-320): complex numbers beyond the range of doubles are not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "ComplexNumber's documentation of CC's refusal of values past the double range or subnormal as doubles (Sagebrush only, where Sage gives the value): examples, not limits"
+ },
+ "lib/_sage_real.py :: ComplexNumber :: NotImplementedError: CC(1.00000000000000e-400): complex numbers beyond the range of doubles are not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "ComplexNumber's documentation of CC's refusal of values past the double range or subnormal as doubles (Sagebrush only, where Sage gives the value): examples, not limits"
+ },
+ "lib/_sage_real.py :: ComplexNumber :: NotImplementedError: CC(1.00000000000000e-400): complex numbers beyond the range of doubles are not available in sagebrush yet #1": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "ComplexNumber's documentation of CC's refusal of values past the double range or subnormal as doubles (Sagebrush only, where Sage gives the value): examples, not limits"
+ },
+ "lib/_sage_real.py :: ComplexNumber :: NotImplementedError: CC(1.00000000000000e400): complex numbers beyond the range of doubles are not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "ComplexNumber's documentation of CC's refusal of values past the double range or subnormal as doubles (Sagebrush only, where Sage gives the value): examples, not limits"
+ },
+ "lib/_sage_real.py :: ComplexNumber :: raise NotImplementedError(\"CC(%s): complex numbers beyond the range of doubles are not available in sagebrush yet\" % (part,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "an element of CC from a part written as a subnormal that no double holds exactly (1e-320j): values past the doubles' precision in CC are not implemented yet (CC holds doubles), the same refusal as CC('1e-320'); a feature gap, not a cap"
+ },
+ "lib/_sage_real.py :: ComplexNumberMP._double :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a type refusal or a route choice, not a resource limit: a string exponent is a TypeError, as Sage; a number past the doubles against a 53-bit number is computed in CC's 53-bit field (_cc_wide) instead of refused"
+ },
+ "lib/_sage_real.py :: RealField :: raise NotImplementedError(\"RealField(%d): a precision past the limit of %d bits is not available in sagebrush yet\" % (prec, _EXACT_BITS)) #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the largest double, the value a directed rounding mode gives on overflow (as mpfr_get_d); not a cap"
+ },
+ "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #1": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the largest double, the value a directed rounding mode gives on overflow (as mpfr_get_d); not a cap"
+ },
+ "lib/_sage_real.py :: RealNumberMP.__pow__ :: return _ziv_eval(R, fn, limit=4096, overflow=True, exact=exact) #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: RealNumberMP._trig_W :: if self._m and not self._special and self._mag() > _TRIG_MAX_MAG: #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: RealNumberMP.log :: return _ziv_eval(R, lambda F: F(self).log() / F(base).log(), limit=4096, exact=exact) #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: RealNumberMP.nextabove :: return RealNumberMP(R, -((1 << p) - 1), _EMAX - p) #0": {
+  "class": "none",
+  "owner": "Sage-mode real numbers (MPFR's exponent range)",
+  "reason": "nextabove at the ends of MPFR's exponent range (the largest finite number, -oo's neighbour): Sage's values, not a cap"
+ },
+ "lib/_sage_real.py :: RealNumberMP.nextabove :: return RealNumberMP(R, 0, 0, \"+inf\") if e == _EMAX - p else RealNumberMP(R, 1 << (p - 1), e + 1) #0": {
+  "class": "none",
+  "owner": "Sage-mode real numbers (MPFR's exponent range)",
+  "reason": "nextabove at the ends of MPFR's exponent range (the largest finite number, -oo's neighbour): Sage's values, not a cap"
+ },
+ "lib/_sage_real.py :: _cc_complex :: raise NotImplementedError(\"a %s number beyond the double range with a 53-bit number is not available in sagebrush yet\" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "a RealField(p) or ComplexField(p) number meeting a 53-bit one in CC, with a part past the doubles' normal range: sagebrush's CC holds doubles where Sage's holds MPFR's exponents, so it is refused as not available, never an infinity or lost bits; not a resource cap"
+ },
+ "lib/_sage_real.py :: _cc_from_mp :: NotImplementedError (a part past the doubles, which Sage's CC holds and #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_real.py :: _cc_from_mp :: raise NotImplementedError(\"%s in CC, past the double range, is not available in sagebrush yet (CC holds doubles)\" % (v,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a CC value past the doubles: Sage's CC has MPFR's exponents and sagebrush's holds doubles, so a result whose part is past them (computed in the 53-bit MP field, as Sage's) is refused, never an infinity or a lost bit; an unsupported case, not a resource cap"
+ },
+ "lib/_sage_real.py :: _cc_of :: raise NotImplementedError(\"%s + %s*I in CC, past the double range, is not available in sagebrush yet\" % (re, im)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so a log_gamma whose part leaves them is refused rather than given as an infinity (an unsupported case, not a cap)"
+ },
+ "lib/_sage_real.py :: _complex_result :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode real numbers (MPFR's exponent range)",
+  "reason": "a 53-bit complex result past the double range kept as the MP element, with MPFR's exponents, as Sage's: no refusal, no cap"
+ },
+ "lib/_sage_real.py :: _log_abs_cr :: raise NotImplementedError(\"log|z| correctly rounded to %d bits is not decided in sagebrush yet\" % R._prec) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "fail-closed Ziv check of log|z| for a complex z: a value whose correct rounding is not decided by 64 times the starting working precision is refused, never guessed; not a resource cap"
+ },
+ "lib/_sage_real.py :: _log_gamma_neg :: raise NotImplementedError(\"log_gamma(%s) correctly rounded to %d bits is not decided within %d bits in sagebrush yet\" % (x, p, W)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "fail-closed Ziv check of log_gamma's principal branch at a negative real: a real part whose correct rounding is not decided after _ZIV_CHECK_TRIES doublings of the working precision is refused, never guessed; not a resource cap"
+ },
+ "lib/_sage_real.py :: _real_complex_pow :: if _cpow_scale(a, b) >= _CPOW_SCALE_MAX: #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: _real_complex_pow :: raise NotImplementedError(\"a complex power of an infinite number is not available in sagebrush yet\") #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: _ziv_checked.checked :: or not b._m or not _EMIN + 4 * W < b._e + abs(b._m).bit_length() < _EMAX - 64): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the exponent-range test of the Ziv check: a value near the ends of the range goes to the method's own range logic, unchecked; it refuses nothing"
+ },
+ "lib/_sage_real.py :: _ziv_checked.checked :: raise NotImplementedError(\"%s(%s) correctly rounded to %d bits is not decided within %d bits in sagebrush yet\" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "fail-closed Ziv check: a value whose correct rounding is not decided after _ZIV_CHECK_TRIES doublings of the working precision is refused, never guessed; not a resource cap"
+ }
+}

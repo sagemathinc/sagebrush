@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The notebook window: open and save the files the person picks in the app's own dialogs (by the grants the app makes, never a path; no fs plugin), set its title, and talk to the engine subprocess. A phone adds the dialog and fs plugins (src/nav.rs page_capability). A template: it grants nothing as it stands (no origin); the app adds it at launch for its page's exact origin, http://127.0.0.1:<the port it holds> (src/nav.rs page_capability).",
+  "description": "The app's windows (the first, main, and those it opens, doc-<n>, src/windows.rs): open and save the files the person picks in the app's own dialogs (by the grants the app makes, never a path; no fs plugin), set its title, talk to the engine subprocess, and connect Claude Code: open the app's own picker for it, confirm the choice the app holds, forget it, and ask how it stands (src/connect.rs: never a path from the page). A phone adds the dialog and fs plugins (src/nav.rs page_capability). A template: it grants nothing as it stands (no origin); the app adds it at launch for its page's exact origin, http://127.0.0.1:<the port it holds> (src/nav.rs page_capability). Only the commands the page calls (web/test-app-frontend.mjs checks each one is called): of Tauri's own, listening to the app's events and setting the window's title, nothing else of core:default.",
   "windows": [
-    "main"
+    "main",
+    "doc-*"
   ],
   "permissions": [
     "allow-startup-files",
@@ -23,6 +24,8 @@
     "allow-engine-send",
     "allow-engine-ack",
     "allow-engine-stop",
+    "allow-window-open",
+    "allow-window-claim",
     "allow-disk-list",
     "allow-disk-stat",
     "allow-disk-read",
@@ -31,12 +34,15 @@
     "allow-disk-rename",
     "allow-disk-remove",
     "allow-disk-where",
+    "allow-disk-reveal",
     "allow-settings-write",
+    "allow-settings-read",
     "allow-grants-read",
     "allow-grants-write",
     "allow-app-quit-hold",
     "allow-app-quit-now",
-    "core:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     "core:window:allow-set-title"
   ],
   "local": false,

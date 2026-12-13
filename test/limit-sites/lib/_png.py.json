@@ -1,0 +1,17 @@
+{
+ "lib/_png.py ::  :: MAX_AXIS = 16384 #0": {
+  "class": "1+2",
+  "owner": "raster/image I/O",
+  "row": "inv-31"
+ },
+ "lib/_png.py ::  :: MAX_FILE_BYTES = 256 << 20 #0": {
+  "class": "1+2",
+  "owner": "raster/image I/O",
+  "row": "inv-31"
+ },
+ "lib/_png.py ::  :: MAX_PIXELS = 1 << 24 #0": {
+  "class": "1+2",
+  "owner": "raster/image I/O",
+  "row": "inv-31"
+ }
+}

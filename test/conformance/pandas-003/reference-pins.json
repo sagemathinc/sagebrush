@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "frozen_master": "8c6b15a7e11c6d759fa05a983414da89c9ca3f81",
+  "selected": {
+    "implementation": "CPython",
+    "python": "3.14.10",
+    "pandas": "3.1.0",
+    "numpy": "2.5.1"
+  },
+  "basis": [
+    {
+      "release": "pandas3.1.0",
+      "path": "optional/pandas/README.md",
+      "reason": "own facade explicitly targets this public release; oracle documentation agrees"
+    },
+    {
+      "release": "numpy2.5.1",
+      "path": ".github/requirements-ci.txt",
+      "reason": "exact current CI dependency pin; catalog and pandas oracle agree"
+    },
+    {
+      "release": "CPython3.14.10",
+      "path": ".github/workflows/ci.yml",
+      "reason": "node-tests job explicitly pins this exact release; current author task agrees"
+    }
+  ],
+  "documented_difference": {
+    "path": "optional/pandas/tests/ORACLE.md",
+    "value": "CPython3.14.9",
+    "resolution": "historical optional-package oracle; this corpus follows the explicit node-tests job pin (CPython 3.14.10); no older interpreter or newer package substituted"
+  },
+  "optional_facade_version": "0.1.0 (product facade version, not reference pandas version)",
+  "no_pandas_catalog_entry_found_in_bounded_catalog_filename_inventory": true,
+  "live_versions_verified": true,
+  "source_metadata_sha256": {
+    "optional/pandas/README.md": "704effc2607537276e6e7b91bf95992864f174d53460204c27f7cff49733a49c",
+    "optional/pandas/tests/ORACLE.md": "30a36409e6381c2fb14e3c78a407cb80ec838b59de911b035ab8f0eff11ca779",
+    "optional/pandas/tests/oracle-env.txt": "0f30f38b6e810fca8a3c04a803d447f049411ac938a2fab188c7c9dc95aab22a",
+    "optional/pandas/sagebrush.json": "2699ceb5eb57984e9638f26208d4eb6cec1356821cf513dfebe65fb2735861cf",
+    "catalog/python/numpy.json": "07daefa14e4761cbc35234dce7dc175de292d787e4b0f7edb5c4da2744ef4015",
+    ".github/requirements-ci.txt": "3c4922322616bf1e953fca620147ad9da5a90b544a646419296589f29526ebc2",
+    ".github/workflows/ci.yml": "67fbde46e7b9e21ddcd8c4902a3161a5f989f5a273c6607b152a9a1b8b6c429d",
+    ".github/workflows/optional.yml": "aa836078045f2efbed2abf9b5f0ca83afa4ccad6adfec2578bce5376330d6221"
+  },
+  "required_before_recording": "Completed: explicit live in-process version checks before observations and before-write guards in four optimization modes"
+}

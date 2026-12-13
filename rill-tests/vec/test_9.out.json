@@ -1,0 +1,97 @@
+{
+ "cases": [
+  {
+   "id": "seq-from-sign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf\n[1] -Inf    1\n[1] \"double\"\n[1] Inf\n"
+  },
+  {
+   "id": "seq-to-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-1.8999999999999999\"  \"-0.89999999999999991\" \"0.10000000000000001\" \n[1] \"double\"\n[1] \"0.10000000000000009\" \"0.40000000000000002\" \"0.69999999999999996\"\n[4] \"1\"                  \n[1] 3 4 5\n[1] \"double\"\n"
+  },
+  {
+   "id": "seq-along-null-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n[1] 1 2 3\ninteger(0)\n[1] \"integer\"\n"
+  },
+  {
+   "id": "rev-empty-attrs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n    \n[1,]\n[2,]\nnamed numeric(0)\n[1] 4 3 2 1\n"
+  },
+  {
+   "id": "sort-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b b a\nLevels: b a\n[1] a b b\nLevels: b a\n[1] b    b    a    <NA>\nLevels: b a\n[1] y z\nLevels: y < z\nq p \na b \nLevels: a b\n[1] TRUE\n"
+  },
+  {
+   "id": "sort-complex-shell",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-0\"\n[1] -Inf  Inf\n[1]  Inf -Inf\n [1]  Inf  Inf  Inf  Inf  Inf  Inf  Inf  Inf -Inf  Inf -Inf -Inf -Inf\n"
+  },
+  {
+   "id": "sort-complex-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+1i 2+1i 3+0i\n[1] 3+0i 2+1i 0+1i   NA\na b \n1 2 \n"
+  },
+  {
+   "id": "order-no-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] TRUE\n"
+  },
+  {
+   "id": "which-arr-ind",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  row col\na   1   1\na   1   2\nb   2   2\n     row col\n[1,]   2   1\n[2,]   1   2\n     row col\na \n1 \n     [,1] [,2]\n[1,]    1    1\n[2,]    1    2\n[3,]    2    2\n     row col\n[1,]   1   1\n"
+  },
+  {
+   "id": "match-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1 2\n[1] 1\n[1]  TRUE FALSE  TRUE\n[1] NA  1 NA\n[1] NA\n[1] NA\n[1] TRUE\n[1] NA  1\n"
+  },
+  {
+   "id": "unique-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a b\n[1] b    <NA>\nLevels: a b\n[1] FALSE FALSE  TRUE\n[1] z y\nLevels: y < z\n[1] TRUE\n"
+  },
+  {
+   "id": "sort-complex-named-stable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\" \"c\" \"d\" \"e\" \"f\" \"g\" \"h\" \"i\" \"a\"\n[1] \"a\" \"b\" \"c\" \"d\" \"e\" \"f\" \"g\" \"h\" \"i\"\n"
+  },
+  {
+   "id": "which-arr-ind-empty-rownames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     row col\n"
+  },
+  {
+   "id": "sort-na-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] <NA> a   \nLevels: a\n[1] NA  1  3\n b  a \nNA  2 \n"
+  },
+  {
+   "id": "dup-vector-unchanged",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE FALSE  TRUE  TRUE\n[1] 3 1 2\n[1]  TRUE FALSE FALSE\n"
+  }
+ ],
+ "file": "rill-tests/vec/test_9.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -17,9 +17,11 @@ def _hex(c):
 
 def entries(ax):
     """[(label, swatch, color)] of ax's legend"""
-    if hasattr(ax, "_panel"):  # (Sagebrush: its legend's entries)
+    if hasattr(ax, "_panel"):  # (Sagebrush: its Legend's entries, their artists as the legend copied them)
         out = []
-        for p, s in ax._opts.get("legend_entries", []):
+        leg = ax.get_legend()
+        pairs = [] if leg is None else [(p, t.get_text()) for (p, _), t in zip(leg._entries, leg.get_texts())]
+        for p, s in pairs:
             if p.options.get("hidden"):
                 kind = "none"
             elif p.kind in ("line", "axline"):
@@ -50,7 +52,7 @@ def entries(ax):
 
 
 def show(label, ax, labels_only=False):
-    shown = ax._opts.get("legend") if hasattr(ax, "_panel") else ax.get_legend() is not None
+    shown = ax.get_legend() is not None
     e = entries(ax) if shown else "no legend"
     print(label, [t[0] for t in e] if shown and labels_only else e)
 

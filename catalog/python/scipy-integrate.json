@@ -24,7 +24,7 @@
   {
     "name": "scipy.integrate.odeint",
     "kind": "function",
-    "signature": "(func, y0, t, args=(), rtol=None, atol=None, tfirst=False)",
+    "signature": "(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None, mu=None, rtol=None, atol=None, tcrit=None, h0=0.0, hmax=0.0, hmin=0.0, ixpr=0, mxstep=0, mxhnil=0, mxordn=12, mxords=5, printmessg=0, tfirst=False)",
     "summary": "The solution of dy/dt = func(y, t) at the times t (LSODA).",
     "examples": [
       {
@@ -33,11 +33,14 @@
       }
     ],
     "differs": [
-      "Accepts every argument of SciPy 1.18.0's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against SciPy 1.18.0 by its signature and examples, not reviewed line by line."
+      "A credited Python port of SciPy 1.18.1 LSODA; banded Jacobians (ml/mu) and complex initial states are refused.",
+      "Undefined output rows and floating information slots are NaN; undefined integer slots are zero. The callback receives a state copy.",
+      "Critical times bound callbacks on both increasing and decreasing grids, preserving the existing behavior where SciPy can overshoot a descending boundary. Scalar initial states are normalized to a one-state vector.",
+      "Dense workspace is allocated and checked against the fixed address-space bound only at the first switch to BDF; reported workspace lengths retain the SciPy formulas.",
+      "Correctly rounded sin/cos in a callback and different dense-LU arithmetic kernels can change last bits and adaptive step counts; value and count tolerances are tested explicitly."
     ],
     "status": "partial",
-    "upstream_version": "SciPy 1.18.0"
+    "upstream_version": "SciPy 1.18.1"
   },
   {
     "name": "scipy.integrate.solve_ivp",

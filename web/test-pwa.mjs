@@ -1,4 +1,4 @@
-// ci: web-sync.2 order=40 chrome
+// ci: web-sync.2 order=40 chrome solo
 // The app (PWA) works offline: load sagebrush.space's files (web/dist, by
 // web/serve.py), let the service worker keep them, stop the server, reload,
 // and run Python.  Also checks the manifest and installability.

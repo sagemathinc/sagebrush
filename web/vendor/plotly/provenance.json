@@ -1,0 +1,3887 @@
+{
+  "format": "sagebrush-plotly-vendor-1",
+  "project": "Plotly.js",
+  "version": "3.1.0",
+  "license": "MIT",
+  "source_archive_sha256": "d92b6bb05d9d997b5406943b02991a046808a967d893f79972f2f7e5e6c137b3",
+  "strict": true,
+  "traces": [
+    "scatter",
+    "scattergl",
+    "bar",
+    "histogram",
+    "heatmap",
+    "contour",
+    "surface",
+    "scatter3d",
+    "mesh3d"
+  ],
+  "node": "v24.21.0",
+  "pins": {
+    "package-lock.json": "43b58b2fa839d95f8fcf2a273d0fe757f8cfb6f8854e6a679f8ad618198c67b0",
+    "package.json": "d1871f68200081faa8a8920535685b07f27d65e44ccbb285a9f2f144636609df",
+    "LICENSE": "8c45d9eaf50c2f72dd9c7ab9ef440788ba58a3538484b5c51c1f17d5128752e7",
+    "tasks/custom_bundle.mjs": "c8538c352bb41eaa36efda771790d3f1b01b6f04c2f63dca72c99954b00e5a3e",
+    "tasks/partial_bundle.mjs": "f0fd0fdfa2510d53bff88ab827b5eafff9ab27d4e6bace4b4c2345d8163016cb",
+    "esbuild-config.js": "371fc30be633f89d56fcd4584d4e5da2ef33ce83bf9d5f4f746eae05a55474c3"
+  },
+  "input_hashes": {
+    "build/plotcss.js": "4992c2235582448e30b6d4b19871479292e0c7dd0eb77347716ba0373ed9bc04",
+    "lib/bar.js": "309f5980bfcd3e4e67eba6301b5bced5d0a9e54d52da16a43a76404a6a15d288",
+    "lib/calendars.js": "225c723a79baeabd0b293e8d6cf3d7475d70ba2695945f93b4626c23b99761cb",
+    "lib/contour.js": "3cf002d6162d49520fc22651d5745ee73c40b2443fcfc7b5f35d02b6676d5505",
+    "lib/core.js": "a72892489f582d475e5bf461e6f00e06086143417baec782cd38dd0b9bc8f95d",
+    "lib/heatmap.js": "47945f2237fb7e7e33881d552c10ce632f70ba3c780fceeb32e42da74ffb0ec7",
+    "lib/histogram.js": "ed60676cb0fb3e2118e936f3105dbed3aaac93ed8b40290e112b2797a2273bf8",
+    "lib/index-strict-sagebrush.js": "5e81e4e6b9692dd1f57d0afc3b963756163762039d1996008300ba1344e43740",
+    "lib/mesh3d.js": "52fdad59d545798aeff058b43a0ad6e97cb846bbeb487921361819a22018912b",
+    "lib/scatter3d.js": "4b5118aff4d98baf6d553eeb3e777e9ee3644867c4f37a8d0099fcd6d742c0ce",
+    "lib/surface.js": "f1218c0e0b6aa5c007a3db42cf02c9f5b03bf0d8657c3888abc68dfe558dd578",
+    "node_modules/@plotly/d3/d3.js": "4c931d787d5f8fe705209129ba68411eef1775a12b0f6fda1a6694916e436cc4",
+    "node_modules/@plotly/point-cluster/index.js": "a72adadd97d52b93abad6ee20826bd6d41601c944829823a60a3c93b7c40e6cf",
+    "node_modules/@plotly/point-cluster/quad.js": "1f4c10a001aae6bb5065e5df8eeef4874eb1b305bd2e20043e979cad3bcb5b79",
+    "node_modules/@plotly/regl/dist/regl.unchecked.js": "1bfdf51a8f2bf2c6d0ab9782821229974d5e5cb0ca535beba8f916beaa96882f",
+    "node_modules/abs-svg-path/index.js": "2eb0e19060cb7d3dc7b2044b16cecd11545372f2caca745bdcd784a63912e998",
+    "node_modules/array-bounds/index.js": "788a4f182d7c26494d127cca03dad55bdb90069b7fae753591aff1321afecb0b",
+    "node_modules/array-find-index/index.js": "f0401d794cda27d9da1eedc08818407c0f92b8afe5e363ea4325cc93daf8eefa",
+    "node_modules/array-normalize/index.js": "18f7fa9c8f4dced06c89f40390a625bb6f673955405666893f7ba453b7e7bda8",
+    "node_modules/assert/build/assert.js": "bb31fcb698582cfc7655363c3d9b4f4bc98279f6a3046b1a5c2b4a5321a85dcd",
+    "node_modules/assert/build/internal/assert/assertion_error.js": "f91026a6e2df1d4f19b4a4f2a6d25a2e0c8ec8b91f2d49ec8ab8e293adb62927",
+    "node_modules/assert/build/internal/errors.js": "15999a1bec9d99cd4f877777af9c993b1c6d181dbbd9e4c2dd8faeecd0439b87",
+    "node_modules/assert/build/internal/util/comparisons.js": "ab5b705b9747116a3eedb2cd4f89f06fb2efdd97ed32b3b01eb97d5d8fda9a8f",
+    "node_modules/available-typed-arrays/index.js": "12fb481271bd57b9ebdf151e63e1c47d4260ff5fc6ef5d4ea9609f69aaa9286a",
+    "node_modules/base64-arraybuffer/dist/base64-arraybuffer.umd.js": "9e1f571f59104360726423ede8ee9457f3e6528833767fee6220442ac80dd11f",
+    "node_modules/base64-js/index.js": "e9da5491f454b79f987264e5ce1ceb4d45b1b8893778f403d5e7bd112e0ee4d4",
+    "node_modules/binary-search-bounds/search-bounds.js": "cb3eda6743b9c9d84dc5de319f75e683f6562d167bcaac56f02fb729249d3f06",
+    "node_modules/bit-twiddle/twiddle.js": "742f8442d60feae35fb46f794b1141635c59e066e945f8298d4be568dd020844",
+    "node_modules/bitmap-sdf/index.js": "4c6743e6828271c3d0625ba63c7c5674bbf720e473035c177df0cb34febaeb39",
+    "node_modules/buffer/index.js": "c25853fd31addfce188b01061fe85bfe667d5fb6c7a7bbb1c83d0ddfd8627acc",
+    "node_modules/call-bind-apply-helpers/actualApply.js": "1cbe921bb00b03294815ff0ece4212f276870466961773ce238802bc71474540",
+    "node_modules/call-bind-apply-helpers/functionApply.js": "6170e997fbe03c6f8ff48946ada7d54c7aadc01531509af81f0edfdb7be00e27",
+    "node_modules/call-bind-apply-helpers/functionCall.js": "22d50c812748973250e9aa1994882a880c6e3bfc90d45e41f609cab97beee3fe",
+    "node_modules/call-bind-apply-helpers/index.js": "6a7ff51e964c2f1e24e3f3a90f41895bec230f07c3001eb29f45741ff99d7a83",
+    "node_modules/call-bind-apply-helpers/reflectApply.js": "e3ee45fb4c54bdb5f76ad4ef42780da004412ddb6d668993de4b9014efe246ff",
+    "node_modules/call-bind/callBound.js": "2b2fce7622fdd680256d28bcd59c30913546a825bf69d754d21a1d21ccc2928c",
+    "node_modules/call-bind/index.js": "6b4ea26f8ca351cee55da416500ffca72fdb14eb5909f1512ce8ca68e47d7621",
+    "node_modules/clamp/index.js": "f65ee1588ca8b80057383c94fa4bf2d92df364b335e2284780a7bee49b3a57b8",
+    "node_modules/color-id/index.js": "e13a6311aba9b2f191c95bd3ce45e53aacb71fa8afe7f67bd3b8f9e3bf1d2da5",
+    "node_modules/color-name/index.js": "97dabd7ebb70c33c19ccfa6956377fc722d9769924903f42a3bede30d83a8592",
+    "node_modules/color-normalize/index.js": "e3929d47a5573cb3bd2c66ba7de636f41538095afebd6256e8ec04a4e245be9d",
+    "node_modules/color-normalize/node_modules/color-parse/index.js": "258127917f63f0280f352f85d473d8529fdd8515e32d36b28583145b89908835",
+    "node_modules/color-normalize/node_modules/color-rgba/index.js": "a12e045a36939241adf6a50dfdd9054d0f3e6a6a13b349b11e4286ff5f47e19f",
+    "node_modules/css-font-size-keywords/index.json": "b62364e938fff980d207d7150ec84dd67b5c40f9d85edefaa71aa91c075c25f6",
+    "node_modules/css-font-stretch-keywords/index.json": "91ea40e6b72b04b67d6af22292f05ccddd4422bdf5e81004cd9956f248a2ef3f",
+    "node_modules/css-font-style-keywords/index.json": "ec3a1e074a923cce81f0548c6fd087b2fc35687872fa3cab394341b681a044f6",
+    "node_modules/css-font-weight-keywords/index.json": "98186513b2303cb36e9399fd02d7ef3209d8840d6ba4d5644dfa451771b1fa72",
+    "node_modules/css-font/index.js": "59cddd3c52c4959093dc44659884985a2f50d0a1fe8c8ca1343e49e751d2f437",
+    "node_modules/css-font/lib/util.js": "d2a82f9da42dc1782ff7249aba9c55dd6c4bf84855c4a49059d9e89859328b8f",
+    "node_modules/css-font/parse.js": "b5ad98fd29a2bf9af0af8d662deff8d940ec7e9ad5a59b5c6a104dee3cdf6e67",
+    "node_modules/css-font/stringify.js": "fdaf37dd34642f8fb81adef7abc46b3d848daccd0b43b817fbf9cd976207669a",
+    "node_modules/css-global-keywords/index.json": "04daf286282ffb387c7f187b05b6f5e2859ad12312a91e143c5dde1b3163f407",
+    "node_modules/css-system-font-keywords/index.json": "42d9546a09ccd25919022648ab0ce52cdb41adb56744efd2dd71ed3704546ab7",
+    "node_modules/d/auto-bind.js": "055c2d36c3f2ebca508caa70e945d793dcbb48b92799c4c05f49e5f3d44c35a2",
+    "node_modules/d/index.js": "3f1da533aaefc502b316f0db2321797e958f6f3c08c25bc6ac0e4c54ff0120c2",
+    "node_modules/d3-format/dist/d3-format.js": "07dc5e8e9ac0683005177c3b3d553432ec6433e9d097db3d1a01f8325fe6dd26",
+    "node_modules/d3-time-format/dist/d3-time-format.js": "ab03a15b226e97e8606f9095592891b11abfd31ede27ffe48596f7cfe9c9c421",
+    "node_modules/d3-time/dist/d3-time.js": "449c18afd600be37ebfd93cd7c449378ad6ad64159315032da2dc72ca5b486ea",
+    "node_modules/define-data-property/index.js": "e34746e8c69bbf6ba2182b7362e9c4dc5fb3c19cace48091781ae967370bc065",
+    "node_modules/define-properties/index.js": "a4bdcbb543ae53e4c64ce2a279380393313242eca84a695e289bd871ecc6e331",
+    "node_modules/defined/index.js": "55bea6314d2f738c7747cae28a5eae8dfe905dd9cb85df37cc37e68af08a96cf",
+    "node_modules/detect-kerning/index.js": "c6105456f01ba98d9ac2952aff3fc4071bcad9c707b491ed6c35e5ff0f56f144",
+    "node_modules/draw-svg-path/index.js": "f2c54341d9fe0cc0e5452364cb663bc7b161bd5c3f44ab04f0ae599be071ccc4",
+    "node_modules/dtype/index.js": "7d28b01ecb61966b47fd943a95d3a61be4790825b51219cd1b1b502ff42e2acc",
+    "node_modules/dunder-proto/get.js": "9671388b2fa2cbce2f4b8645cc1dedae2f182113a78c93dd142d987c2517dacf",
+    "node_modules/dup/dup.js": "9fc0de580a9d7d7cb6e372d2df6010af394197bfd92fabaa1693cccf0fa98333",
+    "node_modules/earcut/src/earcut.js": "de601e32e96778444b45bcb9ccf57f423a453df43ebc50bfaf8236bd5284083e",
+    "node_modules/es-define-property/index.js": "92d23d0217808c68692a1881369c207db1a35fc09dd24b98dd5f1a07d6bb3ed0",
+    "node_modules/es-errors/eval.js": "d3161a97f162b483206e9849e41bb17fd54166810c76ebaa1df068133e54caae",
+    "node_modules/es-errors/index.js": "28fee350e89561019cf27ea37a313b4b4995f521fd087198fa235a8f135962de",
+    "node_modules/es-errors/range.js": "e376220f3a0226bd5b09b6d5a1411bbac274db8d2d9f7eb723142b7e676374be",
+    "node_modules/es-errors/ref.js": "31945f1740a0a2143fb8c38943afc6cce5de5ba6fab7af42d17b7874a19a0900",
+    "node_modules/es-errors/syntax.js": "56574ecd3eb54c06efd319080cc8923992791e430c914520b85e92c2f5e373f5",
+    "node_modules/es-errors/type.js": "c71b2f41c15edb3824f50dd24df900495c8caaba5b6e9a80851b82bb2309827b",
+    "node_modules/es-errors/uri.js": "e1e5591bde037a2ffeda822fa03fac22ff7c93c7b269ed9adf1cbea0e21614b0",
+    "node_modules/es-object-atoms/index.js": "44ee7a57ed1c50c4c5fd2a6fcaee8772f4b7d0869326eed0aadcef87bc305212",
+    "node_modules/es5-ext/array/#/clear.js": "3ae2eb5568665b2c97d758958b2c6237d45a0e5868d43fe5b13433929f0052c9",
+    "node_modules/es5-ext/array/from/index.js": "6c93aac20f93eb5a111814bbb00608c00217ef51bc18b22550bdbc903952f0e0",
+    "node_modules/es5-ext/array/from/is-implemented.js": "edcd7eac7b33268097ea071e1374487f4ad3bd3dabea96eed6725d5110448b23",
+    "node_modules/es5-ext/array/from/shim.js": "f1e0c96756fa34a81702e9f3062e44325e30dafd704e3edc269b25d04b5d1a25",
+    "node_modules/es5-ext/function/is-arguments.js": "d88171b6020a30a5a14383985debece2417d44d3614555f01a8298e10d374284",
+    "node_modules/es5-ext/function/is-function.js": "70b50bd3b67ecda863fd7e9530cb5809bf2fd1408dbf37b2ac3e27264071a3d3",
+    "node_modules/es5-ext/function/noop.js": "73f83e4b6b4bbcab065846b67dbc480ae3e538e48580a39c03e6e997cbf85c74",
+    "node_modules/es5-ext/math/sign/index.js": "95cb6f089e3d53121af1bb502047006eb9372be189dff7908675f0ca2744610c",
+    "node_modules/es5-ext/math/sign/is-implemented.js": "fcdc54c3e1c7a68e924ffaaaed73030c83437339d6d26b65a3553fe8dc9a8767",
+    "node_modules/es5-ext/math/sign/shim.js": "446d5183bd1c2f5124d791e010bdd774c9923c46e59586886178ee49408de3b4",
+    "node_modules/es5-ext/number/to-integer.js": "32599bbb11f9b4076d29019456b8512a6d080287a851b1e93e9fde316bd3ce2e",
+    "node_modules/es5-ext/number/to-pos-integer.js": "fcba7408bfc312e45aa2739822ce1d2e1b0b1d6a568c03663a66d042d54149ab",
+    "node_modules/es5-ext/object/_iterate.js": "b0d2e25b7a3b44f9c2575a4fe8172b7cba07316e8580500af9cb6e0331e72525",
+    "node_modules/es5-ext/object/assign/index.js": "574523f15acbb4947d2242c1bbf8b2a5f55c137540a171ccf87187564efb5b08",
+    "node_modules/es5-ext/object/assign/is-implemented.js": "67924111688097e4ff33ea72410441283fa172cae62988c14960a762a3f4afd5",
+    "node_modules/es5-ext/object/assign/shim.js": "9a97c2f569a48aec0e333df985e779eb1b4313b3b9d168471e2279d2115968ac",
+    "node_modules/es5-ext/object/copy.js": "b0c84c7ca29734ee9b3732fb7521762baae8c857ab917c73f0b428d89f9e6b83",
+    "node_modules/es5-ext/object/create.js": "33b407580597215faeb1063023cd36f2619e5612ac3c01ccbab60271076bec62",
+    "node_modules/es5-ext/object/for-each.js": "7c2aa0c4c2c466072c32a9ee19b5e830f5a46bb7de9c331a7e4f20611761358b",
+    "node_modules/es5-ext/object/is-object.js": "b4bd2596ef4d31e46cbf22255372c4ae48917862e1a14c362bafaf4cb903e198",
+    "node_modules/es5-ext/object/is-value.js": "e31230f72f88064837fe27f0c065ea5bcbadd80e4ee1e113f58224b0266af34d",
+    "node_modules/es5-ext/object/keys/index.js": "cc7145495f86c5688b8ee3869d9fb26b47cf35a9237cd22991988b90a4885fa5",
+    "node_modules/es5-ext/object/keys/is-implemented.js": "98c99bee10565c421af334a7cb98008efd091a52b011f70524299706cdc58ee0",
+    "node_modules/es5-ext/object/keys/shim.js": "afbc44cc882fb9b1d0aac6797103e8bd6d136336ddfd8ba789e95a4c434bd08f",
+    "node_modules/es5-ext/object/map.js": "20e1b49a3e9aa9b439ca37ce950f09e3eba978d180da08eb5fdb10fe9f2f3148",
+    "node_modules/es5-ext/object/normalize-options.js": "1870cba64c4a16061e0e65c7814328dbe9b862f874050d59e563dae18c2a5bb1",
+    "node_modules/es5-ext/object/set-prototype-of/index.js": "5123665e047af678c3bf9472e3341acda15075ec31e79d57e0ec3631f56a0f56",
+    "node_modules/es5-ext/object/set-prototype-of/is-implemented.js": "e1e071ff98c64095279c6e2657fd4172bf38cdde5b9098d7ad0cdd0d2f64e862",
+    "node_modules/es5-ext/object/set-prototype-of/shim.js": "b4220e0cbb99aa6f6aa56c7839af6aafca576959cb9bb07798e32a1bdc9cd82c",
+    "node_modules/es5-ext/object/valid-callable.js": "713e0f5447821cdfbfd8897ebe113bc9ce1b87b728a91679b5e1f27a46adcc77",
+    "node_modules/es5-ext/object/valid-object.js": "c524971b12a47279b1971fd3f80aeb23d3c4cf7973a5bc5b0c699c85f2b1a060",
+    "node_modules/es5-ext/object/valid-value.js": "26544c4334f7f730f0df527fae9fa59d0ec49b43ad884be20d04811bb3b71b9a",
+    "node_modules/es5-ext/string/#/contains/index.js": "0715bb4c802d7f724f822fd59ed55180acfcab87e9e7db60b0428e98eef1f041",
+    "node_modules/es5-ext/string/#/contains/is-implemented.js": "bd4ef5c6bcc166c3d56547ff5b7d793f1a413d0b97a7ea386b1bc6a587122a75",
+    "node_modules/es5-ext/string/#/contains/shim.js": "2059566ab804e9f9c21b831dd9438ec3dd064f4b562107e1af54850b12058f5e",
+    "node_modules/es5-ext/string/is-string.js": "3ea64863111a205cf351c5812459467efa314e9b833a7908d67b4f84eec3595f",
+    "node_modules/es5-ext/string/random-uniq.js": "14adc2264912ec7c8823ff741be3d930b7a351bd2c1c979a69373d063fce4865",
+    "node_modules/es6-iterator/array.js": "861f6f98f1ea81b35b11ac67241577e0bf8787cdf9bd5e5323017cd179e41e70",
+    "node_modules/es6-iterator/for-of.js": "a788f6cdb66fd300b9ade7bff02438018019a7d91d9712353322d6c6efc8e475",
+    "node_modules/es6-iterator/get.js": "20f2cdb54bf9bd650c5cb3d973032309749dab0cebe5947aec650d702fd3dcec",
+    "node_modules/es6-iterator/index.js": "29f3a8f8339f1de55e2205cd81dab64b924d732b43ead7131f6cd9d2ab10715a",
+    "node_modules/es6-iterator/is-iterable.js": "e05d5cb2b4b38a4ae859e898d402f11533b87bd3da2280d191b95c76e2616755",
+    "node_modules/es6-iterator/string.js": "8075bc0140556949a71668c6457220a917067789811377b0f63903c1d5d96d2f",
+    "node_modules/es6-iterator/valid-iterable.js": "368c15a6eb1e40a14a65758e38fa1dfe772d439100dbf221afc5df51917cf57a",
+    "node_modules/es6-symbol/index.js": "1b28ec5147eefbb863e2bff0a756236b0cc4cd067141a5aa71b40d929363c9be",
+    "node_modules/es6-symbol/is-implemented.js": "d2afe0dfab4879d7ee91411db1f90f5219b5c6ab4a2243870fe4c0b5a1b316a1",
+    "node_modules/es6-symbol/is-symbol.js": "140452ab8d9fd2d7efefe51212f45ecfb31f1c30a9991384dfc3cf67102aa7c2",
+    "node_modules/es6-symbol/lib/private/generate-name.js": "001e7151f6fecde9b6a357bb29ba7f360bcc92b71aeb73490315e94e72e23a3d",
+    "node_modules/es6-symbol/lib/private/setup/standard-symbols.js": "c3d07ccebb99ac65268c51642442988bfd501625491fec4bc1485d5d3b9f606b",
+    "node_modules/es6-symbol/lib/private/setup/symbol-registry.js": "cae9c8c351bd16fe85e380a49d2bee0083863a070b2ada4a1607932eb95d0f08",
+    "node_modules/es6-symbol/polyfill.js": "391aac54a20f1da35195130dab1d818aa382dd73e64705cccd68e5052adfde58",
+    "node_modules/es6-symbol/validate-symbol.js": "ca976c29577348726fd2babf1f8e73fd8b2db61d01062163a6cb57d808063eae",
+    "node_modules/es6-weak-map/index.js": "22926678afbefed09b831484b3564a0ab831d39b1c31960d4df2a291683a5bfb",
+    "node_modules/es6-weak-map/is-implemented.js": "eee62b9bcc68eaa33327877c4fdb8e5125028a2ed807067a9e0e35c6184e78ac",
+    "node_modules/es6-weak-map/is-native-implemented.js": "c8dc905bd80ee3bf62523e8bf0e67e107d54d2c4c06c0618e48f677edeba2320",
+    "node_modules/es6-weak-map/polyfill.js": "122fac7a215fc0904f3a972a2aeb0f27f4f0ad5ff6a9cefaef1ee3577134037d",
+    "node_modules/events/events.js": "b6d7d26a2395a94dd1b9dc0d06e699bb50b4ec664589fd477ce7cc344e20e172",
+    "node_modules/ext/global-this/implementation.js": "493333013c92f7391e4134e8889e1860933bfc82a2cdefac134854af7946bccd",
+    "node_modules/ext/global-this/index.js": "8f8ef561a0e4c27107b677a1332fcb5a109b942ce7027a127c024fcf7a03e8fe",
+    "node_modules/ext/global-this/is-implemented.js": "b0a8aabe59c87bd7bf13c323b01ab9d2dfbfaa753d806b768277d4603886a3fd",
+    "node_modules/fast-isnumeric/index.js": "2cfb1f0438d874532e91fc44084af6883b53cb992c04d11358cb1e02d04747d5",
+    "node_modules/flatten-vertex-data/index.js": "82d54972b54015b784df733781a20fd83c987f5dc5aabe30d16d2c26f4aa2a25",
+    "node_modules/font-atlas/index.js": "9cd1c8ab317a63ca215db41103c761ede836d178767021030dd6dafcb5d0cd53",
+    "node_modules/font-measure/index.js": "e9416eeb8183f93933c9da95c6d79b4007752df67ed2c168e471b80dda434529",
+    "node_modules/for-each/index.js": "80f78810d49544373d7836b2732ebddc8035c1dc07d662a1bf6a6efa2c9ead90",
+    "node_modules/function-bind/implementation.js": "5c52eb40601e0716dafff9759cf28d8d4af3e2fc2e2c96384f43dbfd0f7370b5",
+    "node_modules/function-bind/index.js": "12fa1b92429db25599f6fe118cbbb877f7f62b83cb9bfe2fc896b2d6a8110647",
+    "node_modules/get-canvas-context/index.js": "8582008e478ca712bbda49d400bb1fb3fbaacdd16a54d4112735f4b85998ffdc",
+    "node_modules/get-intrinsic/index.js": "c3bc7278af37cede0da2db32724fa0b89a07c44205c44c4f5db0e4d8d497d49c",
+    "node_modules/get-proto/Object.getPrototypeOf.js": "66d51243588d269eb28f5bc8236e111a9a36e010e9b5b9b496be2963882a9e28",
+    "node_modules/get-proto/Reflect.getPrototypeOf.js": "bab0332997a67c0eb3d2ab24ee9ae5d106d275a8ef5bde2a711faa1c96899c59",
+    "node_modules/get-proto/index.js": "ee310261ff252b6d90c1a9fc4b9eceb63ddb963e7eec5125631cf169daad38c1",
+    "node_modules/gl-mat4/adjoint.js": "8cf2f1a2d9f5e9e3ed3946937ca0aa72802afbc46f4478b4e8b62fdcc43fe377",
+    "node_modules/gl-mat4/clone.js": "89965aa8a1ba652b056df79960d525272cd5857f33d0e2808c0cc7c5f13a0980",
+    "node_modules/gl-mat4/copy.js": "9d9c5c8dfa716368320b3f176655bbe41e1b6da885424a3aec75a15d95edcaf1",
+    "node_modules/gl-mat4/create.js": "bd612152e021fb960b10efcd6fbbcc7b98cc530bf39dbbbb726481798d1574ff",
+    "node_modules/gl-mat4/determinant.js": "5295ffb12d9451c8c92ef15fffed1e91aaf5191498605513cd91d02ad7569047",
+    "node_modules/gl-mat4/fromQuat.js": "48088f95552fc76dd2d3f0c1f0b021749a89650af01c9dfe21781a295a42dcab",
+    "node_modules/gl-mat4/fromRotation.js": "3895e9b595f9b3c9d06a95a36f2128be6f57e81d7c3ba51554a65075cf95cfb2",
+    "node_modules/gl-mat4/fromRotationTranslation.js": "a0511b1a91f76521b3311c8c59f7831d3480682da628ce5d7035079514acb9db",
+    "node_modules/gl-mat4/fromScaling.js": "b2b82e9f05dc7f8189d0835022802c92eef42af6444961318e5c8e7f29761eef",
+    "node_modules/gl-mat4/fromTranslation.js": "6e60f6a822dab5d67f2a7c7a43a362f14dfa5d0a0995e19ebdfb77a1c186fc4f",
+    "node_modules/gl-mat4/fromXRotation.js": "1afadd5a1a396b07bfac1770e61493fa1482e58e09e694182d812cec56a487cc",
+    "node_modules/gl-mat4/fromYRotation.js": "ebfe28bd061a881fb89305d3a19a7afdfb6f8e9044825ca6b4b960bd831f9a73",
+    "node_modules/gl-mat4/fromZRotation.js": "f2f5514e8293612a4677f6d26c1c716e2cf59665475dd21755fcdb3e6750bf66",
+    "node_modules/gl-mat4/frustum.js": "ee7f1f0e604f571ac1bb35e7ef6a9315d3c7ba24c83487a9ef54f7546742c459",
+    "node_modules/gl-mat4/identity.js": "5e7fbd025d0fbbf443e4d4fddb43e8066481a14a5a9aad3371a9c0b9292f9c9a",
+    "node_modules/gl-mat4/index.js": "1792bcd14d705df31a0ce2602f67e1d731f88e935c1c23a6e79fc8ec19a5326a",
+    "node_modules/gl-mat4/invert.js": "3aa7f3f7daa6a0138e9c3322fd545e7ce67cc9809d0687d1685456670a317e71",
+    "node_modules/gl-mat4/lookAt.js": "e2283a125ea0bee9e25fd7cd533135a52ae2381f6cd2107f8b99567a0300ab5c",
+    "node_modules/gl-mat4/multiply.js": "2eac82ec1cccb711d6c3b67cec5877ef67d703464928b4385883b881a719b6b8",
+    "node_modules/gl-mat4/ortho.js": "20512f2290434c52425e8b8ac0b191094c3db9cbe2ba574cd305c2211b2610e2",
+    "node_modules/gl-mat4/perspective.js": "51231b66395556f526cac5c18e52a27b77b2295eaf67cc9c42ad31bf3ca4605a",
+    "node_modules/gl-mat4/perspectiveFromFieldOfView.js": "98821a2231ea08fb66827da65959c9776ff799e7793a4a43003ac2f5c68a8f91",
+    "node_modules/gl-mat4/rotate.js": "4cbc2f5f475e08e25fd5b3eaf0a4c9a71c4e67389df8b926aa6c846accdd8fb7",
+    "node_modules/gl-mat4/rotateX.js": "b412598aabe46d64ef65960289515635ad1e02b8e6f25627c7f596ac4878be19",
+    "node_modules/gl-mat4/rotateY.js": "9e3c22a798e926cdbae5b9491fda4d36cc7d49e3d183b8b09e2ce3686ad15bf3",
+    "node_modules/gl-mat4/rotateZ.js": "b9e2e9859f7231eefe16bfa1367cbba9e6c05bd68ccf9d6ca8f6604c379ea2b2",
+    "node_modules/gl-mat4/scale.js": "3e60076eeedbaf82429e5fa621d96df05e68eb1f0be499a1ab8a683888e85c2d",
+    "node_modules/gl-mat4/str.js": "e1f85f9f28a0f02d27d90edb22d8372c0189780c81cc357e2ff8f16fc8c002f5",
+    "node_modules/gl-mat4/translate.js": "58e856c2c7c8737e8f52f97056c071a2c55b172ce06d97ff277cfdda77f8e1fd",
+    "node_modules/gl-mat4/transpose.js": "ede6374a87fa43c97734dc6131204cc75c0b72887100a775a262f690793c6a71",
+    "node_modules/gl-text/dist.js": "8b5bb0a2673ff34640f2d24ea2811c26294c6fd1bb0c6e8ff184c3caf5806b5c",
+    "node_modules/gl-util/context.js": "19eadfdb131f5da23748f58a0d89f36b6d0faf36c0f96cd5e06adefdf22eeab0",
+    "node_modules/glslify/browser.js": "9de5320d09d93b42e2e7aad2cbc4338046fc796a80b99ccf866095c88443249d",
+    "node_modules/gopd/gOPD.js": "48a04dcb3fb5cccb6c8541a3a8227b8d9f881ea3ffef3177ac4bb0338556b839",
+    "node_modules/gopd/index.js": "8f8092ee3aaa2932a71e9f264a9b273dc33f7c52f4cdb0815956fccf80230d8c",
+    "node_modules/has-hover/index.js": "11429a87a15842e2b540acecdfb7804514a3f9d2d112101047e4841559a1221f",
+    "node_modules/has-passive-events/index.js": "502211681755522b3d2754a3fc39f5f62db3f025c1723f5834bf253b50a05724",
+    "node_modules/has-property-descriptors/index.js": "d5415d5957de8e923fb1a976cb3f2524f1800ecf5e3b958a4d76183d2a9dee91",
+    "node_modules/has-symbols/index.js": "fd9bef8dd0d913bc8beac3156a0019d1a83a6e091498d1af1cbdbd536776e189",
+    "node_modules/has-symbols/shams.js": "41277ab2db4a31094dc6f4ca2c3cbbe5576da5e5bddac4bda6c1f0d9c0e0c417",
+    "node_modules/has-tostringtag/shams.js": "e5e0b7bbca35fa5911487361da2bc00b880d62114be6f3be87a876a59037020b",
+    "node_modules/hasown/index.js": "8f875520f41a3d711566013882af290c840969316cc72cd6b35f7e81d7dfc6d2",
+    "node_modules/ieee754/index.js": "fe3e2b20c1ebb57c3b390c8f685ad1e04e6f493517fa7e432f4351bb77a1a4d0",
+    "node_modules/inherits/inherits_browser.js": "ad322a7b1dec60f3d2ebda2091816469efb55b567d241cf3cf0fa4c5a4afe500",
+    "node_modules/is-arguments/index.js": "e507645966715ca3041b5a74a34a30d30067953dd60588be23444c2f847fc846",
+    "node_modules/is-browser/client.js": "061827e51a4eee90dc427495688e422b3f2c31243abcff4d0c14b37446a2f9f8",
+    "node_modules/is-callable/index.js": "6364203119a7e9d75d9bc481406d9840c35ee914227278dae7cd4bfc1832f4c8",
+    "node_modules/is-generator-function/index.js": "e81a5a1a18fa99f0159acc7b06bd1896ee1223ee117d2624091f9bcbfbb05b53",
+    "node_modules/is-iexplorer/index.js": "760ca82c049e50e1c541f02a35c2d61a216c3536e49c368bde6cbff05aaaa608",
+    "node_modules/is-mobile/index.js": "426eb9b13bd0529063015bb8f794c497685bdbfe55c3fb2d817691ebcdbaca93",
+    "node_modules/is-nan/implementation.js": "f96f4af366d89d64311fc9b5000e85bd79bae6a7a5949fbdd013f76f6e0dfa18",
+    "node_modules/is-nan/index.js": "61f63efee81501e65a9fb6b5cf98d320cfae2f37476e4472051407d409f40075",
+    "node_modules/is-nan/polyfill.js": "54a4bde860fff81ceae89d34b0b9e2eb1907f040387d42c0ff7b57e19725476e",
+    "node_modules/is-nan/shim.js": "58f4ddb9141465d28fd27a2a759f5c81aabcd4ce06f9a71b790d6f86a50235ea",
+    "node_modules/is-obj/index.js": "1600594a9845819304c081405a35c6e286abeaf1bc460e3125c8204f4535024c",
+    "node_modules/is-plain-obj/index.js": "75b63f5b24021fe261ef53adf6ecb8ad3f344e6134fae55a8a2162f7bab3d012",
+    "node_modules/is-string-blank/index.js": "75ce2bb8856c3785f72571a4a2c043c36b16e3428c6a5aa064c3f5aba95e0f2d",
+    "node_modules/is-svg-path/index.js": "a0eb627ff563d2480c6b9048e9786ca6bf047bcb906f620c861f5009e37ba0fb",
+    "node_modules/is-typed-array/index.js": "ec6c23e334bac142ea997b12a6d4c0667e777840cd7fdd6c24234251b5d3f21c",
+    "node_modules/math-intrinsics/abs.js": "276961e4323370f3632410c6da81dda018b78c0cfb2a83ea72d48c80a3eaaeb1",
+    "node_modules/math-intrinsics/floor.js": "ea904c30b45d6fbbc1780f4db7d78c360bbecf98ecd789f0c817156102714c3f",
+    "node_modules/math-intrinsics/isNaN.js": "1aa84179527aef8df84457dd8d4e828d76d58fd9170e7a9893ee7e0e774534e8",
+    "node_modules/math-intrinsics/max.js": "92326f3eab1e40148bd68fb65a85d2c3f18fc32a03be27353b2054ba27ba7409",
+    "node_modules/math-intrinsics/min.js": "b78c68ab96cb2764df12ff8038f5b05b05376b4c39608a7a25b3b0b168e7c2e2",
+    "node_modules/math-intrinsics/pow.js": "8dd625bd4c7b31b7656ab99babc9fea1617f36c35f5dbd339ebdc2d0f4bd97d2",
+    "node_modules/math-intrinsics/round.js": "1d4794c5869d554732cdc82208f954df348e4035f3cbd09ab758c553a207dc1e",
+    "node_modules/math-intrinsics/sign.js": "aef51335e4671ddd0f55a81e2e4395b1d96afee20102b50e33e2b485f7cd2598",
+    "node_modules/math-log2/index.js": "e731c335c6aebd240787b24198188aa83792a5844ca24d9848790a1c704c8b43",
+    "node_modules/mouse-event-offset/index.js": "96a0be0d0f5eebd4d0155d141506dcd69ab9f125caab2ee6853078a23eebb1b9",
+    "node_modules/native-promise-only/lib/npo.src.js": "26b179da69c87d69da8023030aacac13eb94332b2f5541c2a6d5fae34fee6042",
+    "node_modules/normalize-svg-path/index.js": "059df8ffa1d931e93d20855d64fee71935baaf4b5d56a0b77a62b0f19f7151cd",
+    "node_modules/object-assign/index.js": "e02cb9714ef6e561e971fe400644330212f07ca86120587199470d8b759a4b7c",
+    "node_modules/object-is/implementation.js": "3511c578d1c2ffce03ff1a0b4fbf41f072bf6b5ede1740752b62c318a5288289",
+    "node_modules/object-is/index.js": "b34540fd64a7f529f0e6217481a9579c43d4852a12da94edd75c05a575be4597",
+    "node_modules/object-is/polyfill.js": "ccaacf13be4930444e7d5fff16eb5c40a2b64b93057b886d29a606be02589d11",
+    "node_modules/object-is/shim.js": "c4f6cdcdd4c8dfd235ed618b3f2e387cd227b42f8979b292fd5eb47504a2aeb1",
+    "node_modules/object-keys/implementation.js": "4dd43bf86b886f6adc16aa34b2f0d3a27b92ecf65adcb87224e54cd394d2024c",
+    "node_modules/object-keys/index.js": "4004588aa7a3769d8c34ef9a837e1632237487e53ed57caec51bfcc6668f2c29",
+    "node_modules/object-keys/isArguments.js": "31f36ded2784150b7480f56ca42e7fda6e119d4345d5884a4d5f55e13fe6ac30",
+    "node_modules/object.assign/implementation.js": "4b4409dbd8df61213ef89c0c3f46891269d61345e11f7d998ec1ba2bea0e52bb",
+    "node_modules/object.assign/polyfill.js": "a3eb71f8c21fb517b6f96e1ff01aca5eafd506fbb2959e75b45223eca64c5385",
+    "node_modules/parenthesis/index.js": "db81826d9bab50ddbff44d43f406c5b942a57c62a524fc2bad0d0aac780ebc41",
+    "node_modules/parse-rect/index.js": "bca6d76b6a07a4c121a5164b0d39bbd24a76e57be9c3cc746f39fd1e57d3f7d2",
+    "node_modules/parse-svg-path/index.js": "814ea5bb11ada8509b95200b0b74382654e85157049e5cd3aafbec5bd3a90e14",
+    "node_modules/parse-unit/index.js": "c0bec62ef14a0a63f441f94553119c3a45343897b40dc075347e726211f69294",
+    "node_modules/pick-by-alias/index.js": "596208cd0705d488b02697432b63caa2d4c18858929631eb2b91f632c33e0301",
+    "node_modules/point-in-polygon/nested.js": "c08ac1e6de32216d3438b1676f135b62714246fdd198bd3a56f129e8961193e2",
+    "node_modules/polybooljs/index.js": "2a1c659da88093628f08f13b46f4a94b5dd01091b65ee0dd423188d5317a8259",
+    "node_modules/polybooljs/lib/build-log.js": "5a0527a94ffd62903ee2e6fbf5856a14e3eb73b1c70cbe2047664710c5930ee7",
+    "node_modules/polybooljs/lib/epsilon.js": "3a12353c009285e66e6230adc0fb01e97cc04de9421eadfe18313f895a4b3c89",
+    "node_modules/polybooljs/lib/geojson.js": "b8563e851c915504d08009c080a5902be4c3564c0b8d4ce5e7e349d00043e228",
+    "node_modules/polybooljs/lib/intersecter.js": "75992cf90b736f67a5ff9695f92f2e4dffedc2ae0f3fd42de61f95f462492174",
+    "node_modules/polybooljs/lib/linked-list.js": "553327413251beee72f1c1ec0bc656a945d743f4a56ff4ea7c36dbff17e3b787",
+    "node_modules/polybooljs/lib/segment-chainer.js": "06fbf869b41a17468193045a6e9be7c4a2a65fe108557c164410f57f6335835a",
+    "node_modules/polybooljs/lib/segment-selector.js": "7f15b0b61a81dd68fdf21b30afd2b2f4080b2f85bf47d54a38daaf19b1e4d62e",
+    "node_modules/regl-error2d/index.js": "68926755983366bee6057aee230280a2c3102a6589dd187a933e009508cc3a44",
+    "node_modules/regl-line2d/index.js": "34d944273ea13e7d9292ff5a863104f781fbd9831cf694554e429a83ea4214ba",
+    "node_modules/regl-scatter2d/bundle.js": "eaadf11f4a2e097037f21068d9ee9fc76a6642a2ac4547fdc625949e45fbebcb",
+    "node_modules/regl/dist/regl.unchecked.js": "1bfdf51a8f2bf2c6d0ab9782821229974d5e5cb0ca535beba8f916beaa96882f",
+    "node_modules/set-function-length/index.js": "a523e45ae8c58b13795b66841fcaf104ac3e394ab123197bd46dd09088cabcd5",
+    "node_modules/string-split-by/index.js": "39846ac9b141adc761f4c8264d11b35bdf486c93a004d39eb364823b03aa337d",
+    "node_modules/svg-arc-to-cubic-bezier/cjs/index.js": "e7c5c298f647482f1c44f5152b45cabf7ee2df508c05683e835f5f3a46335c76",
+    "node_modules/svg-path-bounds/index.js": "cdb8e6dbd16364ff7037a65ea3680865f0437df067a2fb465bed014da434260b",
+    "node_modules/svg-path-bounds/node_modules/normalize-svg-path/index.js": "c10f69a96977a7c0b167e3e1f129fc4942977ef45b68a0fcfec9f9e2ad35821d",
+    "node_modules/svg-path-sdf/index.js": "fe06211647b36f511386dbec1a3f279c417d1ea607df6b52e153624973456b1d",
+    "node_modules/tinycolor2/tinycolor.js": "96bd415c3b74b6f3944d303288e2caf981d8a99a2b5896bd9bc73014116a1fb0",
+    "node_modules/to-float32/index.js": "cac0715573f9c8b6f20ddc92498ae723a25287f5119dbb0a94e252360aab7059",
+    "node_modules/to-px/topx.js": "17ed690b59b62a893d39e2ef8681da9f72a688bce17a9acd33afb4240c1ea743",
+    "node_modules/type/function/is.js": "f81c5b7b6808f26fffeca30a57a44a3bd8b4b8874a6d5ec6607ec7865fcb5126",
+    "node_modules/type/lib/resolve-exception.js": "348a48b09f86629d2fa2eae720272a4949004d22b6a053e57036ea2dbaafc29d",
+    "node_modules/type/lib/safe-to-string.js": "2491645089f1b4cefd46f54d3550920487edae2bf855d414721f02664311a2b6",
+    "node_modules/type/lib/to-short-string.js": "0f90fafc5c673021d80565caf4bf0e446e62f41a782ef746537fbc84f752d540",
+    "node_modules/type/object/is.js": "7c911aacf0ffdb4dbb750e94b31264cf3ae2069e3a9df5dc4e4a73a7baaea70c",
+    "node_modules/type/plain-function/ensure.js": "16c9f525e060ead651c20d2200082d7c2667b5b85d6790f24dce4a2d642d7e02",
+    "node_modules/type/plain-function/is.js": "4e612d99a08bae92f5defa1970fbd6bdbda407d2158b7e4edfdd09422652ea46",
+    "node_modules/type/prototype/is.js": "9f52eb105037734786ae7a48705bd74e226deb170b21f3976d06e45c69124084",
+    "node_modules/type/string/coerce.js": "a9149fb9031c95ab73aaa55bf12b6d0174b7ae0cd6681209d8c82a88c688c6f9",
+    "node_modules/type/value/ensure.js": "52aa3f97347bd4e79b29f2357cf24e5302ff5c9bede45e4662c9e34102b4db12",
+    "node_modules/type/value/is.js": "f4b3872a8670bd35a5acc43c5acf5dd4dadddf156c86a3d57fe6d26d8cd49db9",
+    "node_modules/typedarray-pool/pool.js": "54ad1935a8c78645cfa3c8b71cba78f58e1ff8854fcdab7df21c186fe291f5e8",
+    "node_modules/unquote/index.js": "ed1cdc2ebf1819d0e468a88b7b3f0c3d8829307004d620f3617c4abc267bcff4",
+    "node_modules/update-diff/index.js": "c4a3e9833356eac41093a5800327bdd23bae6d17c14feb9a78ffb41dc4b6dbaf",
+    "node_modules/util/support/isBufferBrowser.js": "a19427e215657e8c4a83a9a8376e81d73e52a9383002e6af901282be04546256",
+    "node_modules/util/support/types.js": "3f8d37bb8f7cc9757fe05ac60ada6546f4c4f0023e0adf834de55796b12c5b07",
+    "node_modules/util/util.js": "c4552c9c14122795f3920548f834559ebf64fd00ab5694bc9d0a34dee6290a29",
+    "node_modules/webgl-context/index.js": "9a821342c990975aa97b74ad93381c2bdfecc461f43b0569e854baaf82e6ae31",
+    "node_modules/which-typed-array/index.js": "293e616e4058d3ad7556112dc698863c84b54b9788c8d3dd68cc744df17e7b32",
+    "node_modules/world-calendars/dist/calendars/chinese.js": "999de2935c14310eeda59619770f58d29a92bb06e100077fe150fa35ae54379e",
+    "node_modules/world-calendars/dist/calendars/coptic.js": "d1f5a6c7196fdb18084af5640f55e36037b28eba033299842ff6e7a5ce2ef44c",
+    "node_modules/world-calendars/dist/calendars/discworld.js": "f76a97bba0c11c1b2fe2a9d5fafded62de52c27945bec8b653f98347676a6e0a",
+    "node_modules/world-calendars/dist/calendars/ethiopian.js": "6aaf7a22f7c376e18bf7b9ede19ed50815528ff33da4c6b108cf4c76e4511ef1",
+    "node_modules/world-calendars/dist/calendars/hebrew.js": "7fd070422674b151cc3f09c6c487a87230384fb0f6bda0abf2f9a3fdd3c35207",
+    "node_modules/world-calendars/dist/calendars/islamic.js": "18098e55b567f109e78a5f328453b8b13ed279adef31ab4140289ad6b233d512",
+    "node_modules/world-calendars/dist/calendars/julian.js": "23e69d0deb7fbdb9af7c54177b1e4bb8ca275ff158152678535b05172d4ad3f1",
+    "node_modules/world-calendars/dist/calendars/mayan.js": "57f923ca498056f0fc28353a47de6dece2994f5428c0ba79167ee73a07c40df4",
+    "node_modules/world-calendars/dist/calendars/nanakshahi.js": "35d0e39852374dd83f74977411e5855f023c29826cb2f30c52226eeb66654bd2",
+    "node_modules/world-calendars/dist/calendars/nepali.js": "be5ec91e22e6cdc0fa156582f0643d57649237b17f773292475484a01ed3b4d0",
+    "node_modules/world-calendars/dist/calendars/persian.js": "3aeb6d9f36dec13efd30fef8097d516018da9afc0f787e1e4d634b90f3e270b6",
+    "node_modules/world-calendars/dist/calendars/taiwan.js": "31e6a89321d2f371a02d86fe5c80ffb355f469b5bbaff9bfc51c3dc3209309eb",
+    "node_modules/world-calendars/dist/calendars/thai.js": "2f7885e1ca71254178009ad3f5f1c6e94ca015ca322e976256363a2da4797497",
+    "node_modules/world-calendars/dist/calendars/ummalqura.js": "d047a7524f478fd792c5905f87b4babefaae778405bb837629d6f132be1e32a6",
+    "node_modules/world-calendars/dist/main.js": "756f779de56ea8334eb2690a75651fd3184923f02fe90e03be136f5169b8b01b",
+    "node_modules/world-calendars/dist/plus.js": "04cc7b1c84b8f7d69a68cad5b7fb0cb7104fe869b04dcd83ce8ee76f925b0a7e",
+    "src/components/annotations/arrow_paths.js": "81390f89329ec82f04605b80cc64ed9ccaa10e219b6c1ac112ff44f0c3bfad64",
+    "src/components/annotations/attributes.js": "1397da0b1d276639827196f8c3c0e949fcc77bbfb0ffd39fa19272ccc384b183",
+    "src/components/annotations/calc_autorange.js": "790c1c2293bbfccb86d095a872bed11b20eec74502f78873b8128bbfe64852ac",
+    "src/components/annotations/click.js": "9dc9857daaa795ff3cff58814e3cc008be74b0f7553a5f2fd7166e237ddef7f8",
+    "src/components/annotations/common_defaults.js": "53f4709a118f1f5a4ebe06df661569ed7df842298ae1c81f1d53e352cf427789",
+    "src/components/annotations/convert_coords.js": "f388eaa2925827c66663346805731e9499e71a19282c12ec0b89a4cde3ab47d3",
+    "src/components/annotations/defaults.js": "02ef0c6b8a509c22c5f4838ee21291db0d67838782040d4d71d8d65a6a403477",
+    "src/components/annotations/draw.js": "11e94cd89aed2c2e528b0f963e0d5313d29c8ad19fd6f592532f5a89642bff24",
+    "src/components/annotations/draw_arrow_head.js": "821bb11e0dba76a3bf81a30a5fa806fcfdcc71ccff3e74bd5e0377c58d1ff025",
+    "src/components/annotations/index.js": "02b7c625d2f17e57ae2a2bfbd8bf8349187a3d08569229bf9f3484beeadfbd10",
+    "src/components/annotations3d/attributes.js": "0b922e38989238b5c74c2332ccb31df5a2e6d3e76e9fdf933702c76706d449d1",
+    "src/components/annotations3d/convert.js": "b85f03c75fcd7a501562079f936f0d4e3f16d9ba0fd537f8b8bc6fdd818fce7a",
+    "src/components/annotations3d/defaults.js": "344dadb6e605e2e25ad3d3029bd0c3aa9865f2e812835d7ce80e9a5cdb6c0b2e",
+    "src/components/annotations3d/draw.js": "5941b26d1f0b17a0ad4a6b9006b562b184be4b304117d5e31018ac73d4e66cce",
+    "src/components/annotations3d/index.js": "cef00f461ab5b82c960c8400df27bfea0e5b14b427b8e21f1595704b6b8e406c",
+    "src/components/calendars/calendars.js": "f8c77185c0ef432431b702471821d2f4b49292134c2661ed1543bad920bc2618",
+    "src/components/calendars/index.js": "f44c3a6a8006745a59b28ec4f6cfcf1078061d850be21fcef8278f3b444e5e60",
+    "src/components/color/attributes.js": "b2a8b9f9b547e85b5692678b0341feb8b844037c2792b5cbd5f48ced634d8b03",
+    "src/components/color/index.js": "49f8e5558d137e5187151c6830d6ee27ab65fd650edda445bfa1291b5b4047c4",
+    "src/components/colorbar/attributes.js": "61af22c23410f65666db9d176299e04cd4a31cce49548f575028dd68fd1f14ff",
+    "src/components/colorbar/constants.js": "a59538e5177bd58c359331db87b213ff328c17121e57b6d1c10098ae74b76be0",
+    "src/components/colorbar/defaults.js": "e8ed757940d59986ac6cb2e4f70783129f36d553c0fbb4d58110bf75d0441e5c",
+    "src/components/colorbar/draw.js": "3f3d1b25ac903c0ed947b4c4e83afc7940d18af4f3fdf2064e64768cd760b40b",
+    "src/components/colorbar/has_colorbar.js": "30279105d9240906b3391040eda98168bdb7bb6b2d8f4df820dd63bb153d869f",
+    "src/components/colorbar/index.js": "5721d1bc4ae58b189b49c5f62b0d0628f0fccad1a1aea7f64add5e1c0ffdf9b3",
+    "src/components/colorscale/attributes.js": "26e3a1baec7aa892b29df396e61fdeec39c246e39f1a7a93471ea595daf388ad",
+    "src/components/colorscale/calc.js": "e92bbb0c401c8001b6be9196d29a892ac7a05a496f180934709a35d1c9131047",
+    "src/components/colorscale/cross_trace_defaults.js": "2fcd9e41ff2486e588befa5a6e7143c61f34869c0cf3ccd867d501196bdaaefe",
+    "src/components/colorscale/defaults.js": "ad4508537ac76c51eab55594f2ae84ba4121a0f827ae49ff6569c46c9bd0e28e",
+    "src/components/colorscale/helpers.js": "e31560ee995ca86fabffe58922c99877c67226b61b3f5c2b17e4053aa3bb7470",
+    "src/components/colorscale/index.js": "dbd76868c048d293d8ad6e85a584a3081ff355d200d9ce7740d54775a603d9f1",
+    "src/components/colorscale/layout_attributes.js": "1adcec8c41471edaf814df41aa9c1677ac00f0dd9b4ef90a41e03479ff10429a",
+    "src/components/colorscale/layout_defaults.js": "151e6a23f9480c53e70690c17ec01555dfaa06bba603c79f65f2ffe57737cdfe",
+    "src/components/colorscale/scales.js": "38f7bb17265da9623eaa174d592cffff89478656d99a4d31b6cd534af079009e",
+    "src/components/dragelement/align.js": "8afd9272e2681326cb16cf51a5618e2711b4058a935134b0adc0f8fcabebe3cb",
+    "src/components/dragelement/cursor.js": "813ec0b38f6eb88f5d8f3ba5a60ef5f0721df265872e7039b5e87b11111b9f94",
+    "src/components/dragelement/helpers.js": "17aefdacef350169f6d4713873ae1e40fcb432e53f01c11883c08d4ab215dc8e",
+    "src/components/dragelement/index.js": "aac41d4c38ab9fca4e6f89e8dbaa87d6fae849430d217b70e6a2b04528e047c6",
+    "src/components/dragelement/unhover.js": "e7707e138ee5bbb9f4e019ed9b50f99ebc792291f4d47d4fa57e6f76b3701973",
+    "src/components/drawing/attributes.js": "b1ffab2ea6580698df53c9680f9adf9b0a0849e5409288b5d23fc1a6476c0c41",
+    "src/components/drawing/index.js": "de6fcf0b51c234501422d53af1856174136119c268ec7a4b68a929c0620e476d",
+    "src/components/drawing/symbol_defs.js": "4b6dac05aa9fae6795ba47ac97c580a53739fe15d7f2a1dd153c56a66c359cc6",
+    "src/components/errorbars/attributes.js": "bfe44146b17a5e7f88808250aa9ddba7823a7acad66119b21e3eea70732bcff7",
+    "src/components/errorbars/calc.js": "78e86624ce6d424a173c2f8bf5a0f11448cb5148450a08804c52f1aea2b8230f",
+    "src/components/errorbars/compute_error.js": "9639898e4d82a86c2dccd2fb47f7cb6edb283a045d9b382e92af02c26a7c493c",
+    "src/components/errorbars/defaults.js": "4307c9e80abeff88a6e296662e6230fa590ba25808cb3b0fc0612d9b8d10b930",
+    "src/components/errorbars/index.js": "0cf4b7fde6ecedc65370743228688b19ba0239036947694d345789d29a367002",
+    "src/components/errorbars/plot.js": "7e66098c4088c71e34b860bdb32f9aa808c3d99b7647d3d51bd1a15a7315339d",
+    "src/components/errorbars/style.js": "8de80a97b55116ff0d3ee96fc077fbfa14b4b9619149d70c0b397dbc3c2a6605",
+    "src/components/fx/attributes.js": "f51a66f1f73d94ce9d25e44e99ca7de74a94d3de07a65fcd978455c7aef6d94c",
+    "src/components/fx/calc.js": "71e3321d5290d1daefa6fed0da61a55e56a0e9bb6f98b00132fd276dbb60afb5",
+    "src/components/fx/click.js": "f3cfc940b15fd4147d1fcf3eb7d54d31fa5820cf56fa31bb2f4eaf2a2689c4cb",
+    "src/components/fx/constants.js": "e5586e8a9054bf6fdeb982fa0da84ba2cbcd0f2db038cacde3b49bda846c84cd",
+    "src/components/fx/defaults.js": "d683a84f1b17e70cfb50351e7f797c94aaf62d751695a8d2b8e2f0651a7acd0f",
+    "src/components/fx/helpers.js": "adbb5b759ab7be47370055ad21e774d0871c706c27cddc16f5f1867b03d64e01",
+    "src/components/fx/hover.js": "5083e38cc5e4f953987f9d49e770141140b64ec2ef66d8fca59a13dcba48a99b",
+    "src/components/fx/hoverlabel_defaults.js": "2ef3edb00d72779e4470fa1bcb70b38f28fcfde87b32e15edbd8c0a2e4b2f942",
+    "src/components/fx/hovermode_defaults.js": "60f0aace023d8e84643d111a2e8d222720264148f5a20a2ac9fd0bac9fd5d9a0",
+    "src/components/fx/index.js": "f3584d65f73a1c41da57daba8c252ff1e566c4bafc75b01d0f41fa9ba06e5fff",
+    "src/components/fx/layout_attributes.js": "073ca4700879c0ba8d753635565d687764366120a75fdc58526100cdfb4f43c6",
+    "src/components/fx/layout_defaults.js": "af7ef7a4712cc8196159c55dfc5187512e938b9cc6474c461fc4fbf3871397c7",
+    "src/components/fx/layout_global_defaults.js": "7179c56f379294924549748b46dec71972dba00e4e7ff18050bd3d1d70664348",
+    "src/components/grid/index.js": "e6b42082ec3741182cf6e7cc066896454ab434223319cce69d19ad7e1da06e5d",
+    "src/components/images/attributes.js": "bfff26164b682f8de2fead03a5f0989830c1b8df8efef74c539cfbc5466b8aef",
+    "src/components/images/convert_coords.js": "7c8d2cec64070bb3d8e45a55ff92a9a7789262830c6aa42d3dd4483c6a139b9a",
+    "src/components/images/defaults.js": "1c02f7c08973f0f2cd2ef16c87460698831c92c4e9c3999a235404668d2c6715",
+    "src/components/images/draw.js": "55df50126ad11a597a7051bc70f04d053f07080974092f4edbb88847fbf6a13c",
+    "src/components/images/index.js": "69a486ed9e853f90fb4228a7be4f0a44ea260a97e8f958bb9be7d780a4ecc5aa",
+    "src/components/legend/attributes.js": "a6204616f54af1a13df2b7ec704200b0f73b065a2b151585f0bea3957d3c7ec7",
+    "src/components/legend/constants.js": "fc5ad8457e50856ea141a70abbf98c5181ab3986e7b5d633bf2c5e4f83eaa348",
+    "src/components/legend/defaults.js": "b8bd613e7f5873834ca066fb83f513c351c679da81fd1cc89debd5373bb7cecb",
+    "src/components/legend/draw.js": "e86ab09aade45b90e3f047fd601d06053564759302c40c522c915a6412f24098",
+    "src/components/legend/get_legend_data.js": "23d31d157eb9dadef1bd84ba429f8ffa5bf126b7f93ca8fddaa3664b3e10f4a3",
+    "src/components/legend/handle_click.js": "b1fbbce23d0576b638fb1a2296eb2e69877245394196bf5631a39109eb735dd5",
+    "src/components/legend/helpers.js": "f41f97ecad3a82e9a0480fbbfc92655047f4190f19f53d0cc6674926da86ce23",
+    "src/components/legend/index.js": "ff8d97d5268e612ee6f9389d35a04dff8a6aaf191cebe0cc05dd1d707f95b5ba",
+    "src/components/legend/style.js": "ff4560d712668959abd19189c458209e2d2e8a4d9a4c369e081e8a5f818d44b4",
+    "src/components/modebar/attributes.js": "cd442be2b9205c793100c848a6db199585c5ec20d0bf964a472e1b946ddca0aa",
+    "src/components/modebar/buttons.js": "47ff40d373ed596598b0f5d9be77a23515b2515c196a5b5ad015db4a4c4f84e2",
+    "src/components/modebar/constants.js": "f4797a3971cefa13485272e041fb5cf7e05ebefbfd4a251d3647dff5826d70f9",
+    "src/components/modebar/defaults.js": "182c9b9964a128c1a0e76ea22a4dfcf9fcdfff4d3e5e721de1dea2db2b00a80d",
+    "src/components/modebar/index.js": "0f3469cf06dcbdc24d76f77727a0137167f7f99053ffac91fb3834dc068e15b7",
+    "src/components/modebar/manage.js": "df357f965d1b8e455ab348acde84cb82a8658a497d3e1b9ff1c8d103c8a3d0ff",
+    "src/components/modebar/modebar.js": "4e1b72f0bb5d8f6656f0d9e6e37bfcacdc58eb196fa2d527ecf93d3659693014",
+    "src/components/rangeselector/attributes.js": "9f0b708848740d7758bd7e2bd137d1f09b3b4415df0b7c00312074ecfa3e73f7",
+    "src/components/rangeselector/constants.js": "71a01fd8764eaa4eefe16855ae01514fcd080f0da0ebc9f04ebe5c629836dbad",
+    "src/components/rangeselector/defaults.js": "ccf003cd3c40422f680127c470df07f11a094a340c847d26afcd86c98a2db6ca",
+    "src/components/rangeselector/draw.js": "18f109961b8cdec456c83405711d16fd6283fb56977ccfd08c6c37bbbcecd825",
+    "src/components/rangeselector/get_update_object.js": "bbc8c936d6cd4864f1dbb23d432b673844ac0d7a5a86251ac46483bf65e05e09",
+    "src/components/rangeselector/index.js": "856f3c67e7a2d6277c3f273d5dec67f0f1742d7295b3dd58c0c85407fccde3bb",
+    "src/components/rangeslider/attributes.js": "820ba6b284cf078d14ec006fc5337be549874daccb80c4aa0ca0ca0bf9e3428f",
+    "src/components/rangeslider/calc_autorange.js": "c326c01309333128ac0bc14556f3fcc4a9b8336fc1b08899acf21718c213937e",
+    "src/components/rangeslider/constants.js": "c9a9cffdcb5d83a65b164f500260e522eda08218f954b260f952e05886ba950e",
+    "src/components/rangeslider/defaults.js": "03fb8c08222ee14d04f318ddb28cc5e8833b4038407a6a0aa2c410431dabccbb",
+    "src/components/rangeslider/draw.js": "cab5d5749c2d7175e0596199666562ede0f910af6821cc886d1598eb9a18f16a",
+    "src/components/rangeslider/helpers.js": "aef6cfdb2c1845f6d941d703688e920e38db383e0d266871e2bdbb9211d4cc31",
+    "src/components/rangeslider/index.js": "ee94d1919e00b9534f4a5519e6cebc36f39912814551c07abc7a39b1f28c73d3",
+    "src/components/rangeslider/oppaxis_attributes.js": "84bb9f036c3bacd380cab08d00f3de07f4e03ea408c5b33f514af4083caf4912",
+    "src/components/selections/attributes.js": "3298d0af3427f34d3fba7c52893f7d93d9547a0d59c3d99bcbb1864847b57322",
+    "src/components/selections/constants.js": "67f74b2079bd503b4817a607d2a50d86faf94bbacbb629294e8398342dbbed0b",
+    "src/components/selections/defaults.js": "89810385d4d3000554a3f93504b73b9230534db9b5aa36ee9afcc39602f4ffe0",
+    "src/components/selections/draw.js": "6faee40170aac5dd70bd2ea01eb375c8f1f36be5d5aac25396ce27376dbd7276",
+    "src/components/selections/draw_newselection/attributes.js": "033954ecdde23a87344e903a940ed492c81c3d3be85e645fe59e0f39563e591b",
+    "src/components/selections/draw_newselection/defaults.js": "548c4a5ca614c0ede5ff3d4900ef289bc7ac9c33afe569568d18d2fec656a3d2",
+    "src/components/selections/draw_newselection/newselections.js": "c879ca93324a0e665846169e5dbbed88ccd1527bf3e9668cd28357e0a03fcfcd",
+    "src/components/selections/helpers.js": "5be567374bdcca5d431abb4ea73bd58b05290493d0d65ef10429d82e587959b1",
+    "src/components/selections/index.js": "3081e26b2d291173447bcdc45c9dde2bbf5524af7e28fac3d19b17c3ab07e6dd",
+    "src/components/selections/select.js": "a4ecb2a8b0fa333f681e7aa1b93afbe60ac739c7d5c6755a653dafadeccab8df",
+    "src/components/shapes/attributes.js": "25017beb2d37a9e84ea9b9dc4f6692dd7b0cafc88095ecb8682bd16446b23c3c",
+    "src/components/shapes/calc_autorange.js": "5e2578df1d7182629b97ebaee7060679e16389b428fdea9bcd1b366f5d95f1d9",
+    "src/components/shapes/constants.js": "9e683ec3ebfd787b47a525d5fa1c189bfce57193ad9a87b874fb9ab50cb68942",
+    "src/components/shapes/defaults.js": "8ced90ec64461e6f146ad311069db456c4fe715f93562f604c5f49ac1eb59dbd",
+    "src/components/shapes/display_labels.js": "431f4fff857a2ff8c0157185815a36b3ccbc71e066a6fedafdf73260888cfda6",
+    "src/components/shapes/display_outlines.js": "df5535d3168e5ffc202a26db1a6baf5d3f1ae715c7edfa5ba34df1bb40a0de3e",
+    "src/components/shapes/draw.js": "89f71d9c7b2c75b067866147b9b35d5ab6c283988857cdc5a169e3e01d2af935",
+    "src/components/shapes/draw_newshape/attributes.js": "299f487350f8a0938646f8d4f16bd23a8be849b5e5d56da62e3549be7e50b81c",
+    "src/components/shapes/draw_newshape/constants.js": "a1df7ec6589e497753f80de607365c38747dc53ace8d5c3a032e417ac324f3b8",
+    "src/components/shapes/draw_newshape/defaults.js": "11f202d06fd4ad4b186a1ce635fd3347a56f2575541c84c7d8cdf3670edb6021",
+    "src/components/shapes/draw_newshape/helpers.js": "3629f75605da0db2075d6c6856b35a14e141e12d823c7387b32dbf0a85bea4a5",
+    "src/components/shapes/draw_newshape/newshapes.js": "2277539e3d2673f816b5a3efac7fbe8c1424f143900abc15b03f0cd8cc3f0286",
+    "src/components/shapes/handle_outline.js": "49a522a8c5669454e13295352ddd624f0699adf8ebcc7761415b4c34e9f6862d",
+    "src/components/shapes/helpers.js": "1395c480e0febc085d5c1b7ac90bd1dda2e39804a98d2ab99070b8c4774f7c70",
+    "src/components/shapes/index.js": "fb53a70117f68d1f6c5a9c8652aaafc8e9153c85fe7b07792b48c8eedbf49f61",
+    "src/components/shapes/label_texttemplate.js": "c624610cd74d2b44748b479320f72a25dfda198ba397dbcc5a0f3deb30e20485",
+    "src/components/sliders/attributes.js": "8315b81c10c5323aec0a12f5aad7338bf53347ec610e63a3536d254b04160aa3",
+    "src/components/sliders/constants.js": "82c1d047653f5deb8358c8aef8bbc7a8ecb35b3a57c3105c6375322ed7f2749d",
+    "src/components/sliders/defaults.js": "f5709f8e8706486a76ba69ba07d9c044f6c03f22a62e66d070a07fbe0d9bb77c",
+    "src/components/sliders/draw.js": "333e6b7c72a44ef40ff0e85e17447b0f8e11503c1025b3e443eceb7e9142182d",
+    "src/components/sliders/index.js": "26efc3f2e093c4f65ccc4d161a2bb9d9c10e19baa32f60a6532ec9d519fd41c0",
+    "src/components/titles/index.js": "d0b467378278efb7020bb5518ce966bf40317ae2347252d48e3ae86f47269f3f",
+    "src/components/updatemenus/attributes.js": "7bfc53d95b79f43b5fcd1a5783c9f0edc1f322c92421e11a5d74aaca198de3ed",
+    "src/components/updatemenus/constants.js": "62b1915247eebe792c76f01bdedc5406ffb33db0246c814736a854ca7ed2aa55",
+    "src/components/updatemenus/defaults.js": "afb21c32c66d594f1796fbca068c2b7aa0ff805a9fc4ec36fda884f69bcbf598",
+    "src/components/updatemenus/draw.js": "182c508a05df9f1cb88edf208b927a984d7a9af6e821be582dfd989c53f1f963",
+    "src/components/updatemenus/index.js": "26efc3f2e093c4f65ccc4d161a2bb9d9c10e19baa32f60a6532ec9d519fd41c0",
+    "src/components/updatemenus/scrollbox.js": "24d2fb8590c84fb6644f246ec2f2e512dbc3ab3e7f92fa471a97be9bd2ec78a0",
+    "src/constants/alignment.js": "507eaa2e950d2c06a751881ba446fae31c68885b6140ea8412d81a54c7fb415c",
+    "src/constants/axis_placeable_objects.js": "4cfaa63296e7b930cf56ee533387e17c755c01ac23f7903a7e81909dd8dba83a",
+    "src/constants/docs.js": "c58c5d0827ff35f63f6acced6bec5019279b0279644834607812e9229dc9366d",
+    "src/constants/filter_ops.js": "0f5a6edc46f870bffdd6daded68e2b5366f20ace7ee569f18cdec898d6a72744",
+    "src/constants/gl3d_dashes.js": "094cfa011645cff8b6dd2de46f65f30e945e16d3b53e9c866a47290c9dd8c6dd",
+    "src/constants/gl3d_markers.js": "4c06e7a0a5e7690ef88284fdf8612dc8e49c4370905a0f6acb2dc75366299f8f",
+    "src/constants/interactions.js": "c7b1804d9104aebd633562eecefd589f63953bd6f4c0a271278a110cb54aa7b1",
+    "src/constants/numerical.js": "3562652aade531d98d962bea78f98995b518da83de7e9be5a94ba710dade2502",
+    "src/constants/pixelated_image.js": "57ddb08539e5f6ef05a126da4426cb835f1e3a50c6ed4370d9c543ba7b5160ec",
+    "src/constants/xmlns_namespaces.js": "90f941af6ea2876ab5603ca3360cbef46053a0ebefa35292b0971308c5aa2d8c",
+    "src/core.js": "69ea8caf431296f90b89168286507e9317a0373d58091bdecf4a87dcfdbfb842",
+    "src/fonts/ploticon.js": "0d7e9864d7fd4d85bd458230be65e5ab39222391bdb2881ed46900a23cc0fd64",
+    "src/generated/regl-codegen/3e771157d23b4793771f65d83e6387262ed73d488209157f19a7fa027bddd71b": "d7f4d6cfc7505cde5ae35b1473a5bda731e05fa060e6dcc9f7994b0648fbcce7",
+    "src/generated/regl-codegen/49e82bba439f1d9d441c17ba252d05640bc63fefdf22d1219993633af7730210": "c53ed4644007322b8613f14af097532c7bc96d22ca23e864acbbf0d2aa2d276f",
+    "src/generated/regl-codegen/6a5d6bd29c15cf7614221b94c3f384df47c2c46fbe4456e8c57b5cd14c84d923": "fe6d78c8f0f9ce97fb1bfbb2a1468b5efe7649461dfb39263beee7b6f5b6163a",
+    "src/generated/regl-codegen/8902aff2b23b600f8103bcc84a8af2999d28795208aedadc2db06f921f9c7034": "bb39fa28bd328acb322979d2ca42e378d6928172ecee3cb847ae1e529df2f320",
+    "src/generated/regl-codegen/8fad2284703471df7c0e0d0a7b96d983e8c53f6d707dd55d5921c1eab71f6623": "d34d7058b3341ce0af7d990a564ab02aef5bbae4141c25cb82ad8c26df2c71f3",
+    "src/generated/regl-codegen/bfc540da96a87fcc039073cb37b45e6b81ef5ee6ef3529d726ceed8336354019": "149abc8bbb2f8ac550735276e04fe4d2c6e08ec69f880de16d867b0427092a6c",
+    "src/generated/regl-codegen/cbf700f001fff25b649fba9c37fa0dc6631c1cdee318ad49473d28ec10dcee81": "91edb61a8c3a8daf456c5788bdca3677a768d9b7d0a78b2367a6fab6d68856fd",
+    "src/generated/regl-codegen/db1b82c68771e7f5012fad1fbdae7ff23b526e58d2995bf6dd2cf30024e0f41d": "a4361fa13ea37d78bd7e596c10b02e5b6c3f24b5daf76338ec55e037eeb52163",
+    "src/generated/regl-codegen/dbd1cc9126a137a605df67dc0706e55116f04e33b4545a80042031752de5aef5": "2acac231de0fc31581a83c409d6fc9b031c3cdc8cb9cd0d8fcff587b469294d5",
+    "src/generated/regl-codegen/fe5b6844077cde1bdd7273f4495969fad93500c26a69b62e74ec2664c447bcc7": "a9d24d58adb62e3940d63b16d3ba40b2b10600c35a854ca129fe6f6ba04969c4",
+    "src/lib/anchor_utils.js": "5adf0f6d1c50fb11cc583a6b51501f2384f97a36be44c7b7e59df7fa35622d08",
+    "src/lib/angles.js": "72e054e1811cfb8e6b117c8b159c63e798b89d734cc0553bd49914fba7974ea9",
+    "src/lib/array.js": "1516b6cc3f1c4c398f840da56c3b75756908d15acab5d082ee26061af4dbf466",
+    "src/lib/clean_number.js": "d0380c5efcc1297a3ba4db06d39816787eec7dca4da25ea81720fb179848d40c",
+    "src/lib/clear_gl_canvases.js": "512bb91e273a699b2702b055f43b6c3fe4ff2ae78e8f2171a079ca9ba548cb5d",
+    "src/lib/clear_responsive.js": "5e08f8ddbd3eb99d0be039a503ca4c8260cc10903f4d7b4f59d07e5dbf233267",
+    "src/lib/coerce.js": "b15d45aa79df25b09eb8c8a04d92ca93da921907202f3b6a0cfd25d541823c01",
+    "src/lib/dates.js": "9defba6818dafe3ab434b102d2ab544cd98defbb0d2b56c1bc3a2295595f1a96",
+    "src/lib/dom.js": "a008fad64322a9dc9e839ae7fa5ae3e32064eae27ec2d5b7b148ca7b42c7763c",
+    "src/lib/events.js": "8f1ec26d5002b6d1392c6cc070f0e13aa692e6ff1da0eb99dfa0f052c1a1da28",
+    "src/lib/extend.js": "adf7419aa3ddd512907b0ee2df6a1db885e69590c42d1d4fa5807ba1dcabbf32",
+    "src/lib/filter_unique.js": "750d12a53eb3dce63f99fb7877d719a9bd52265b4849d18ff6013292b96d5860",
+    "src/lib/filter_visible.js": "3a17c5ed21f0fb97e1132f7e904701a589751983aeb5302a12e0435b15aac351",
+    "src/lib/geometry2d.js": "f979b1d76f58c596b0352c5a4c6e3c90ff045d577847d7d5de269fe1880e613a",
+    "src/lib/gl_format_color.js": "9f0824bd2dc3756db557a5cc6d6bad4fe62f607ccc02e220092f03223136b837",
+    "src/lib/identity.js": "a37eb81c4e68b199bc92c1788cf9f0cc44ea2aa698cfd03ae3556014b31cafe6",
+    "src/lib/increment.js": "a429ebf8ee8648d24b51bb55c2568d3d8d67ed95b728bf09b8f2ad8df417aab8",
+    "src/lib/index.js": "2edb6d71baa14f83a2e2ce0173d1db6b71ee3688cdbb78353fdcd33cc6b27dab",
+    "src/lib/is_plain_object.js": "4215f16fde615c2ee9c3bb6b45a9ad492651aafd57e2e589786dd7e40924e096",
+    "src/lib/keyed_container.js": "ac60f455f700d21c15db1d53caef70795a2e109ac35f01d5eeb09cb636be7b2a",
+    "src/lib/localize.js": "5323609b37734dfac3d41feb0dc4c52589e7f27e0a7c41475c9112fe26c84f0e",
+    "src/lib/loggers.js": "c43c575eb49d8ef15214ef71765642e5a5f8cac874a22c0decca884872717b0b",
+    "src/lib/make_trace_groups.js": "6ead56e976ce214c2fc8e85804128afacf0df33468c7d4d0350bd1743389abdb",
+    "src/lib/matrix.js": "876796df8bd3f774b4b71feeb891f134ed13abc80b40cf9546a1e79d4f0ec7eb",
+    "src/lib/mod.js": "19257a718547acc36cddfb91f6dd628285c7dab955552efb982011a17d768e6a",
+    "src/lib/nested_property.js": "c973bac6c1f30b302fde1a5b035efc0f659e042c0f94130bc33cceb6b903c0ef",
+    "src/lib/noop.js": "7573ac97b5df4e4701aaa1ec7f8526daf53afc7ed6850c2975340bcb4b163784",
+    "src/lib/notifier.js": "724cf879412b2e3fbd6dd3cde4573af53a05c5183af925f276b82be5f6f8ea66",
+    "src/lib/override_cursor.js": "d8c8f85fa1bf581ee3b12ecd9fb2b3f4835ae05be04894eee9a7c348239ad053",
+    "src/lib/polygon.js": "d5b1ab352eec521e7ace0781af6c3bd06cb0c0b1b2774254f40911f0a00d1479",
+    "src/lib/prepare_regl.js": "5cef75e4549f1a48e97dba08adc2f110402b7e4c253285563cdf917e88c7f6d4",
+    "src/lib/preserve_drawing_buffer.js": "7a0e1e9b17a3e833deef87f4eb0aced8753a7c28452701b6f1dd9a73b9bae156",
+    "src/lib/push_unique.js": "7ecb149ac90ef929295370815f8bcc058cc2ceaca186294909d80a6c3e26ab7a",
+    "src/lib/queue.js": "ab66c5244a23634c952200d78515dfcd2732d8484482b478cb8e37fd30640114",
+    "src/lib/regex.js": "d796e51d71b8ea59d3e3caedddcd95433aa403b140aa1352152ae002e8ce66f9",
+    "src/lib/relative_attr.js": "759747550142c31274ed5b8b68a20b151c766ecfbe7fa261cdc1893f471adabf",
+    "src/lib/relink_private.js": "8b92a8ec0efce77103e39c26dd99b98103e2c41d748b2a5c6323aea5c6a1699b",
+    "src/lib/search.js": "da9e5f0dab7270e9db108bb7072f40c57a7ea3e118851c13eefd84ab5aed1d85",
+    "src/lib/setcursor.js": "538c759f4e601518c578d89cc0cbd8fc4fc0efdf01bfd19624d4f4803d16eeb1",
+    "src/lib/show_no_webgl_msg.js": "7438a44c4a15ec9be8f3f61f1e2e2208974fb3555a4d6f3bd15ac851459f7e09",
+    "src/lib/sort_object_keys.js": "31d1fb9af4e19f8bd727072cce2959fda840593a330370728ba29f0d334b465e",
+    "src/lib/stats.js": "1050e8b60685e1441dbe9fa773f096e4f630d708cc6ee03af70bf4280ccc5c57",
+    "src/lib/str2rgbarray.js": "83474abbc930e9e02d0935f86decfe1166606f508b0688b90cbc009db5537b3f",
+    "src/lib/supports_pixelated_image.js": "70282a400533e0ee850348bab250f49e017636745fd33682a005b4d9b81044e8",
+    "src/lib/svg_text_utils.js": "2fb0c684d9ac3e40cb8cbb05368ca4ec34554630f0061810dda9e9459b6f1c76",
+    "src/lib/throttle.js": "c65ee4fdbf81a9dd5c37ff498a1ba1a2b1de92f1d1d712920a62743ec4e8d9ca",
+    "src/lib/to_log_range.js": "74fd00dc4b92fed7f39de67ae9ec27087a337e143f32265dbebe0f97ef9f41ad",
+    "src/locale-en-us.js": "0c5aefead7b0b5ff67453208c26fddc1eb341911e640995cc193d2ef8070c986",
+    "src/locale-en.js": "4f87abed7129f1fc72e6f6c458413b3dba3883dd788615b998c0a92819ac969d",
+    "src/plot_api/container_array_match.js": "9385844691a921f8be2a848a64967cbd9aa72f9f7df68d945d3505c7ad587409",
+    "src/plot_api/edit_types.js": "5be4ad832ccfd29d884559b6e9af741676bad0f1424127975b2f2cb715ce25c8",
+    "src/plot_api/helpers.js": "35c9a6faa48a81424e8f8044ffbaca34aa30da97f9b630cde7fe5f66db4f434e",
+    "src/plot_api/index.js": "0ed04afd0f477f022313f27b7537fe042dedac8283dbb13f377e02ad1880ad39",
+    "src/plot_api/manage_arrays.js": "1419a973c784597c46a8bdf513cd8c3bdf3cfed8bdc4dae11ca133509cd87048",
+    "src/plot_api/plot_api.js": "871c341a8ae2c828f9a4193bc60f99a6e0cb4fbdd2d506e003116c9f036d68f0",
+    "src/plot_api/plot_config.js": "30372bea28809ca201e3540776ffb8b8c42c9005224c309ab8e800de4c483f6b",
+    "src/plot_api/plot_schema.js": "246509d61d1a8b5d790f766e2384c240455ee24f6245272626f5acc2c3a3bb53",
+    "src/plot_api/plot_template.js": "947e28378d5ccb2cdfcdb65b6cd796a0b632f214eb31afedf25c580a4acc14be",
+    "src/plot_api/subroutines.js": "893307453886f3685f92dac7f14f1517ac3032ceb0c3cb8b11b02ff98c49adde",
+    "src/plot_api/template_api.js": "973be5e8c9d57caae58cd6745f130d45daee1c4d1f037dbc947912e690f92eb5",
+    "src/plot_api/to_image.js": "52e4b6f678f3e90eea95833a8c74b2e8843edce0d8343996342e34ac987cf233",
+    "src/plot_api/validate.js": "2ff8d5e8cb57fdaccc99dc7f25643c1c4a7876c39f121fd4717d9f9ac1219b00",
+    "src/plots/animation_attributes.js": "eb6a4d17ffcd2804dbce3330fe27020a606594a25ee29403d7f537d828ac9b71",
+    "src/plots/array_container_defaults.js": "6416db0a7e9972798fa02833bf108f7b5f01c5b4d4e36878813b738614043e82",
+    "src/plots/attributes.js": "5faee20e082964e31e3295309e58aa9af2f52e23dadde8536809e363eb382d63",
+    "src/plots/cartesian/align_period.js": "f83ee5d0887c4f36b862fb775a8c7c1de891d490a266e83e765c37f970cd3ed9",
+    "src/plots/cartesian/attributes.js": "3f26244ebce2eca1871e33f6c25998a38ab1828ae3d1b30cee6dc1331ddc941e",
+    "src/plots/cartesian/autorange.js": "ed6e8b407074332100daa3febe1fd91bb364b5caa6dcfb3fd22c62eb6fca7a00",
+    "src/plots/cartesian/autorange_options_defaults.js": "30621040db0a9dd5e19ab2498cbf0f7fa123fbdf6397420aed37572868594a86",
+    "src/plots/cartesian/axes.js": "a349ab3c07fd34311bb626905582913a87119b6a0e42fbd55ecfc94df51e94a5",
+    "src/plots/cartesian/axis_autotype.js": "b55a0551f6b40a8ca9c4933cae01ab80dbfe8bfa9ea9301cfcb8670a2869a7e6",
+    "src/plots/cartesian/axis_defaults.js": "ba8da0a1320d3b374ebd748490145f0d78a2b2fda1538dee9710341b06ff5a4f",
+    "src/plots/cartesian/axis_format_attributes.js": "fac538c2fb651a7f7d6f27be84d0f2d111b4686b5c36aa13f9e8832258db9160",
+    "src/plots/cartesian/axis_ids.js": "dc09dfa58401a2fb71963a7d71efb2cc0c3da3a454a796a1ba9c76b01f3697b7",
+    "src/plots/cartesian/category_order_defaults.js": "c13e697a6516524ddbb4b2c8ad19d1fb709b5dc3f44e14dc145577e61016582a",
+    "src/plots/cartesian/clean_ticks.js": "91c67256f743910d5f73e4c1c0f81bb1ad9211bc71529c7caebfc96a8dbfcce5",
+    "src/plots/cartesian/constants.js": "07d15e2b42588cbf6658ff5ac1dfa246910e51e1f4af7ed08b70d10aa7a351b8",
+    "src/plots/cartesian/constraints.js": "c3cbc184d659b2fcd2ccc5990a1bb6b32bce6126c3b3938dee4bddfbf26b8455",
+    "src/plots/cartesian/dragbox.js": "c97c304a0d66c036281c7dc7de30bdfd191fb023be4aca86112a00ddf7c6778e",
+    "src/plots/cartesian/graph_interact.js": "5fef92f1890c9afef43efb59556c2cf8ed7fed53c8986f2183adeb3ad4aabe71",
+    "src/plots/cartesian/include_components.js": "0db503cb82a7758b456737b67f9628a9423454ce9822ab64b1e323ecc3317ef8",
+    "src/plots/cartesian/index.js": "610a887bd4ad2e3e6b9dc533d9408aae490d00fa09ab662565f1eeec1d368b21",
+    "src/plots/cartesian/layout_attributes.js": "ce1d861bc5cc0633a861d55e53769fc4335a9132ab82da4c8e2cbbbf9b489c51",
+    "src/plots/cartesian/layout_defaults.js": "a4131fc0fb582fe50840a60a0331b3d3f14a3a1287527cb5a3721fd0a1a2aa2c",
+    "src/plots/cartesian/line_grid_defaults.js": "c7c7f0e4243b90dce79f9fea55eb9be24017c5b5511e25b5b5850a000be3fd58",
+    "src/plots/cartesian/position_defaults.js": "b14be39aedaf3ebde94aac35887decc9b05b6a2279b43d31497fff4f5cdd1a20",
+    "src/plots/cartesian/prefix_suffix_defaults.js": "a7be1b33a52dd2fbd1be833a9ce193dbccf709a375d21c06b21c31689d9bce7c",
+    "src/plots/cartesian/range_defaults.js": "3bcf3228e39f3176a70b9dde7073d5dd51d70906102a04a0e0041c737e0eaf4f",
+    "src/plots/cartesian/scale_zoom.js": "a44aa301588b23604fbeb60c51e1df4a59a6c04edebe043318ed9518ef7d9a95",
+    "src/plots/cartesian/set_convert.js": "95ada65c5d85976118e22bf28fa0c68abe5a165599fe909ce840575185980343",
+    "src/plots/cartesian/show_dflt.js": "b7c34685904524bbb8474f14795a498cf7cb3b1dadfe5076ecd537ae578a0b6c",
+    "src/plots/cartesian/tick_label_defaults.js": "96d9cdb066a01420fa0b644878844049c7b47b650e841d982b12dbdbaae50dd4",
+    "src/plots/cartesian/tick_mark_defaults.js": "745efd34aaf1c64b16ae8b8044d425a3f5e2ab3dacba9983bebc184e23a0060f",
+    "src/plots/cartesian/tick_value_defaults.js": "74b5effcd32e45e69f729228d4168404b2d54b340550535135b596115f81fd75",
+    "src/plots/cartesian/transition_axes.js": "4993be81cd594f273bd1ed2583e832a8c2ee61da0aaa6e629b6a64f10957bdd1",
+    "src/plots/cartesian/type_defaults.js": "f44f1a2d4a0512ff9377d9a9f8c090108811bd18fa8cda234c4cd2dfb3ef6611",
+    "src/plots/command.js": "12b9663b8fc7f7c9e84414f60a82fa179ec6b4e2c254e7e8f6c39471c28fe3bc",
+    "src/plots/domain.js": "fdf498a5977c5d3a7c692325f2f47b9d830d8f7526a891cf3f9d74295cdb80c5",
+    "src/plots/font_attributes.js": "2b4678f0ce181ded21dd77606aa762bd89f4f3ce4b6032b52431734630e9bcde",
+    "src/plots/frame_attributes.js": "93a56f2e8352c1da0dc237763c9b45608f466d8cb1cf39c9fc6435134676952d",
+    "src/plots/get_data.js": "bd95ffd4170b2c0abe20d1ddbf8b3f6fbd7131716fd57006a632ecb0c7916b2e",
+    "src/plots/gl3d/index.js": "b913c4f2fbf1255e94ee2dbe9d080f65de2d6130ce525d08117f05c08582db72",
+    "src/plots/gl3d/layout/attributes.js": "e2a5d28adb65bede920251a6ccb192b15986567729c8e5a0c72c8e791b67678a",
+    "src/plots/gl3d/layout/axis_attributes.js": "e00cb08b1c6e0013fc2ef34cb1abb88a64ef8423ff71b42ef765ada3cfca8d6f",
+    "src/plots/gl3d/layout/axis_defaults.js": "e02f2d87dae5f8723c33c1bc74f5263084efaab75c2259febde4755a0bf330ea",
+    "src/plots/gl3d/layout/convert.js": "d9e3bffd72c2d46851d0a9561393fcb4c1b9256ae410fbddb9a54b6a8bce2bdf",
+    "src/plots/gl3d/layout/defaults.js": "c7eddd62e2fc92ad77863e194ece9a4d4c1bbfc0098e85a97256aa7e6bcc5dc9",
+    "src/plots/gl3d/layout/layout_attributes.js": "9b1bb9833911040d7d21cbaeeaa3c8449acfe52e4922658c7301bdcad5cea9d1",
+    "src/plots/gl3d/layout/spikes.js": "6cb125faf73f90e33ccbd6a26507ad142adb15b1d87eb9ff75f7500e9f373c02",
+    "src/plots/gl3d/layout/tick_marks.js": "0c6c833429345e6505c144e501bd8da573e078b5a36af816aa6c5ac2cbe0c79d",
+    "src/plots/gl3d/project.js": "015b0206dcf66add9ca05791203dfd1f4b3aacf6edc1254eaba0a495612dbcb9",
+    "src/plots/gl3d/scene.js": "d39e544fbb26df706b8165cfe014c95ea1232671b4a945b0418e0bf813d701ba",
+    "src/plots/gl3d/zip3.js": "e48278944cf861a1d1ca4b32ba7d47d73f72a9c0bc612e03342dbff8bb632815",
+    "src/plots/layout_attributes.js": "4079c13ad6bf030b42a3d568855ea37a91a8cd34df129af416680e62529b7a3f",
+    "src/plots/pad_attributes.js": "8e6b123fb88e06c92ab42afe5b68339e7c1632e0fd2fecfe2bfccabe6488198b",
+    "src/plots/plots.js": "6794d04d99e115f2b7dc6e1453dff28ef0be6c143f2255a1066f533709afc468",
+    "src/plots/subplot_defaults.js": "c4aaaa859ff24c0a9edf19dad649b6f462b44c049589f64a6e0a491f5db6e6ae",
+    "src/plots/template_attributes.js": "f5d36c89929b78d8d4f751ac07278fc74596d1599fad0bfd41157e7f9259086a",
+    "src/registry.js": "a1afd2cf2dada501394b3caf29003286f401e853d3499e1e1e9cb04280039bff",
+    "src/snapshot/cloneplot.js": "32a20a232ecbcdd30490841d4b9254c3dc055b3462b051133b81ad5a00462505",
+    "src/snapshot/download.js": "b9e697a894a8bf76e8739d8f5c50a787b184498ee5e2cf28efdf0e53ef604db5",
+    "src/snapshot/filesaver.js": "dd001e14b6b28e5eb4ec83884b94b83868e6210962839a753c9349c70034fb7d",
+    "src/snapshot/helpers.js": "80de86ce8472b7da592cf714e8b1e6486b01e78c297e9f457bcf18e0c5aad82c",
+    "src/snapshot/index.js": "5247940549d73b1152c5e630f305325faacdb47f7a973558099da7011a230a0c",
+    "src/snapshot/svgtoimg.js": "dde26f478696ed24e73a6434ffa8b4cefe67e6bc2abf4ea5ae01a53ced1ad32b",
+    "src/snapshot/toimage.js": "dfdfd5714babe94e44a7f789268979ea4f7ebf4d1451206ab99d20c14432ca57",
+    "src/snapshot/tosvg.js": "a934c38b7056870849a095fcc6d9cd7173c1c27a1ced9e66f402eba6119c4b94",
+    "src/traces/bar/arrays_to_calcdata.js": "c25972554976ce07e41893681182af25c7600a93a2bcd790ae358ba7cee6bde9",
+    "src/traces/bar/attributes.js": "3cb8a27fd9ede03f5d8eef6e199317585f7b73a2dd7d36f49f5a1f6f22fdd30b",
+    "src/traces/bar/calc.js": "337a92acd16e6034f0a1895102520f12cea41c39ef522fff8673a5db61f2bdbe",
+    "src/traces/bar/constants.js": "7311fd134f2d3940bc69966548313afce80fa87687d9cb1f1d574cccc80eb28d",
+    "src/traces/bar/cross_trace_calc.js": "069a93dc0431eb3dcdaeda89f51524845b70f30722d119e2166d81bedecdc01a",
+    "src/traces/bar/defaults.js": "c3c54fe62a817440e50b0358efb8f13d7ee5f58d6439dc082b1f7f397d8a9214",
+    "src/traces/bar/event_data.js": "ec5e9b59472ba2b8ebe4cfaf6b200cbe6c9a629db06eb83b3b853ff61a1655c1",
+    "src/traces/bar/helpers.js": "6fd8d58492a053c3991af7f8ad9381586bc44f7e9f843551eaff7867c762d020",
+    "src/traces/bar/hover.js": "e4ab7da56269ba2e1edae899086a767748fbf638a7f62ae849bfe290cc294780",
+    "src/traces/bar/index.js": "c5e2d1d2e4992116952c977343f53f7da443c5d6bd61a840930ecd2e98021053",
+    "src/traces/bar/layout_attributes.js": "0f1b7b90c72f576efa7b0cb67b78f14d9facba2e83d3c42f556181876aed00c1",
+    "src/traces/bar/layout_defaults.js": "63a5039732d8f441bea1a9b81b641d901826caa64226dcfd0e61e929dd3f1196",
+    "src/traces/bar/plot.js": "916f5d6fc9ea0d3b02daa94610bf2dc03a933fe8335fabc4d0f0f3e28425dfb5",
+    "src/traces/bar/select.js": "41c4087f4c5cdedddd63b348cae4224a79f678aa4a8eda15430ba7c9013a2ddf",
+    "src/traces/bar/sieve.js": "f169d2f6f27ccb18c7a6787b2631b2f41e8af1074c3fa79d3c3558aa05e9a87c",
+    "src/traces/bar/style.js": "5efe428fffe63eb56f221313a81de180ce1ffae5177f772d38ae4d1275799b64",
+    "src/traces/bar/style_defaults.js": "806c7c08658a89e9c4f0d964b3d84dc00dba1b9c876839cb6e7088d0d4f6959e",
+    "src/traces/bar/uniform_text.js": "8a6968019f0b78f2e82f3ca70e19706b142fc62b875409d4c123b41a09393ba4",
+    "src/traces/contour/attributes.js": "2e53dd9c0a3eda3e43969090f1b49c3e29127aa8a6ba68d76569679dada190a0",
+    "src/traces/contour/calc.js": "ac3c2efdb71efb18341f5d677119760429634a6e007409e9791360d540dd61d1",
+    "src/traces/contour/close_boundaries.js": "c50ef5315856ba137c1a04be6e81c5ccc612286e8a2dfb271986767debe9d57f",
+    "src/traces/contour/colorbar.js": "7fa8c26a46313cc536c0ff3b813fcc6576bac97942e200c2c9b01a254f6cc0dc",
+    "src/traces/contour/constants.js": "cd3ec00822f59e7ac1be24d01931fb80ff7dacb1b261c339b69179a6b2a152cc",
+    "src/traces/contour/constraint_defaults.js": "2da1239401fce6bd19ab14e8089949e508380f0205fe7ffd0a513eab8aea606b",
+    "src/traces/contour/constraint_mapping.js": "35dab5b633a1c52206faf897f087afc873db93cc7e01701fe737567873a85e2b",
+    "src/traces/contour/contours_defaults.js": "d1ebfd6efc729f626bf6dd3c5c0cae7ee6a70466ec380da2fb1d45c392fe5d0a",
+    "src/traces/contour/convert_to_constraints.js": "2bbe32a2587d923474f2e505e1ef6ee5aafa7508498817dd428f28a2fdfccc80",
+    "src/traces/contour/defaults.js": "86e1c78037f46c1eee7eccd5107dec6c45dbe06443f58fb0efb76a726ad6f365",
+    "src/traces/contour/empty_pathinfo.js": "62d28af9bbd586c3417746d5835ab1b755066eb49a034b5eb7817570520e069a",
+    "src/traces/contour/end_plus.js": "5f8df29e04222a4fced4c5ed05c9059c3d8c5a401f227475dd720a6940e3834a",
+    "src/traces/contour/find_all_paths.js": "f63074de20c0b2d2c6982b5f6cb590b36b326e17b756a1449251be2385794329",
+    "src/traces/contour/hover.js": "dc3eee6ca3f462be09321ef8f4d32259bab0f7d75cc70f699cc2c053e5c7d524",
+    "src/traces/contour/index.js": "9aa005974f6974cd37c9d414315ba8d9eb598a4e30c12096013035a3cb6b9461",
+    "src/traces/contour/label_defaults.js": "e865021fdbd990e1467d36884dc8621320b2447433b6a9c636b7313435a48d57",
+    "src/traces/contour/make_color_map.js": "e4c0071c9e5ce67961480ea77560776d17644d41adb7642fc84da8f72463bac0",
+    "src/traces/contour/make_crossings.js": "65899eff20707c7488130de32566d10e63c48dacd49d500ef511f8545f9acac5",
+    "src/traces/contour/plot.js": "bfc326d5713f80bc8cba4b51b9b1441972c33903325cf1ca75c8902c6da87fdd",
+    "src/traces/contour/set_contours.js": "d8ff44926602fcd507976706f3dc2be5ef2ffb7625ced8c0ef44c4660e5ff744",
+    "src/traces/contour/style.js": "eac63351d28666f3c011f2ad3251dd0410e13f20f50334486aa35070b4034ba0",
+    "src/traces/contour/style_defaults.js": "411d9470d87501a5ab5461da2e8b940defec6cf4b8756fda52fc7c38ed900aec",
+    "src/traces/heatmap/attributes.js": "8bb26c9ea5c11615715d703f80dcc9d8049ce66a827488c831a586f3edd25e2a",
+    "src/traces/heatmap/calc.js": "67b9b8f63154937ed95f2df992781d3900e12dfe69e3467751cd301295a3e376",
+    "src/traces/heatmap/clean_2d_array.js": "a72356bc2bd51d9bf83f7929a40c8819c3daab765bcbcd90409d44b99b79be69",
+    "src/traces/heatmap/colorbar.js": "335f664794b1c060a6b8b28ec57413e44c3f4031305c0264626fa10bb2ef23d0",
+    "src/traces/heatmap/convert_column_xyz.js": "b756f49729cb1868e1e50615a56d3cbf1ae585200d87e57cc291bd30ce3f74a6",
+    "src/traces/heatmap/defaults.js": "2597b55612315876827fa95bed581125c7989572caaac0904f013927ba931cf0",
+    "src/traces/heatmap/find_empties.js": "82e8fb96053bb695772499b51f3e6aea570bfc5c6da9d65c7038bf79d1b099db",
+    "src/traces/heatmap/hover.js": "1c655d4a80f036666c15f32ba39d2c745d976304cad2fc777fcdfea2df65c7a7",
+    "src/traces/heatmap/index.js": "4dacbc47f7d8c6e8a44bb8c25b7b52ec84c9e54b6dc60ffad2a2e818268672cb",
+    "src/traces/heatmap/interp2d.js": "c3d8437c3febc59c9fcda778d524eb240623e965e092172a8922f1ee5b51f109",
+    "src/traces/heatmap/label_defaults.js": "8550871eabdf92b17173ec0d1927d9d4eada55f1f3dac4832f741fb93dd1b8e1",
+    "src/traces/heatmap/make_bound_array.js": "a1493a35ab248badf545cc12b118e6fa3bf2b1117d9464d239d0402d5e086c6e",
+    "src/traces/heatmap/plot.js": "51248b8e701e1704381bdf66f5c105a473c9a7e7359fbebe19c6aff1383c6030",
+    "src/traces/heatmap/style.js": "86995adfd0991be9e7614698b111ba0d6ebb44237e4d5479a5e90ea937cb11b6",
+    "src/traces/heatmap/style_defaults.js": "ab4da0df2a9767be41b45ca14a3ac725c45f05dab5e37326acc05d4de00e39af",
+    "src/traces/heatmap/xyz_defaults.js": "5ef71cffdbf05501465d56148a23e6724c470b9494f00dabea0783aa22686b7a",
+    "src/traces/histogram/attributes.js": "966731a78c301350e59c76d61a3723e0ae8fa65852bf3bccb7b6b2f5d9a01d7a",
+    "src/traces/histogram/average.js": "1ad10e6d3dbd82c4d1060e7e36c638855d494722fdff2df66401dff79c08d969",
+    "src/traces/histogram/bin_attributes.js": "81a4031ad2b8c3c10215ce9d723b17af1c785d77f844477c40b5047c34fd6a32",
+    "src/traces/histogram/bin_functions.js": "b4fe2fdfac16da33957359962746e965d509b5c793dc07afb87e83303c9a1012",
+    "src/traces/histogram/bin_label_vals.js": "38e3b6260993733296f739a9c0b6bd09d48b77d6dc9367756ec8e45caef63d57",
+    "src/traces/histogram/calc.js": "5b1d8b16e41864e0c795b962af48a843bc5dae631e6c235396e8bdc10d4c12ce",
+    "src/traces/histogram/constants.js": "cbfb6f8666768d585677be5ad67b13d24274a3d4411b76cec030792fbf696683",
+    "src/traces/histogram/cross_trace_defaults.js": "4932a0d40161d4bd55160c03b24c78a208b03c38c168c78f996ce0e88be282a0",
+    "src/traces/histogram/defaults.js": "e5453d982b15ef257cf248887e80ff59e5bd417487ebf9759d2241f5df8a856b",
+    "src/traces/histogram/event_data.js": "163bc5bd8170e3edaf3c7220665bc9a7303998861bb2af1de01faf69518dfc91",
+    "src/traces/histogram/hover.js": "98a471c180e78b7deed1ab4c644a35cd7f32515f0cd0e1a4b0822db99f1bc8e0",
+    "src/traces/histogram/index.js": "a3c525df43ef3815db7ed9e7a959d4a1f2ef6c570bd371238f453624da9aa926",
+    "src/traces/histogram/norm_functions.js": "53550bc980d720894a6fb8070ba09c2ba12f4cba7456220c40411b9f86ca4e76",
+    "src/traces/histogram2d/calc.js": "0fc18f2503af36d43a63034d168b422bc482d9727e15a263037ad12328b8d825",
+    "src/traces/mesh3d/attributes.js": "982ea03b7dee3df2dd5cda0540a6e2603788b312b5b05b0b50c071abf570b01a",
+    "src/traces/mesh3d/calc.js": "6a49070fad23d3bbdc6b0fffcd80efb2c8c08856bd802843ec862f137ab90d3a",
+    "src/traces/mesh3d/convert.js": "4434c7a5b6e38735ae1ab056914e22235b0c326a44d8ff8dafe078377e6c54a0",
+    "src/traces/mesh3d/defaults.js": "b8a4bbf75d3c5ff432d1b13f36fd71506a168f6f4476ee1b747022bb5c2ae154",
+    "src/traces/mesh3d/index.js": "068989f62fdf2f3b2a0419eaf3e6bcb14885688434a1daf9a258ca8ed205cdf2",
+    "src/traces/pie/fill_one.js": "2260db3510823e7ad9477fea10a56cfc9a12f55039b2bf34589966eba1067bb6",
+    "src/traces/pie/helpers.js": "17fafa26df444dca0f7b01ddd4262e4acb5db556aff1b43f86ddbfd43e8670ea",
+    "src/traces/pie/style_one.js": "e99ab0c06ae51e9cb6ecd96a2085431a2fcb4234df6ea576a9d1bac6de311643",
+    "src/traces/scatter/arrays_to_calcdata.js": "ec6dbb6ea33e8fa5eba064e7117fe0f83f313d527eaf00a972c2d04c9b75caf2",
+    "src/traces/scatter/attributes.js": "15a1bad976e0842d5007633469ed2811f2d035693e47eef0ad3671f0a5529b7d",
+    "src/traces/scatter/calc.js": "88cf365aca18342e7e8b285ae8fbdce58faca44c6b782e05c6606b8b771ac935",
+    "src/traces/scatter/calc_selection.js": "bed17b13dfa26f9833dd2bf493d81ed3bb9d7f748ba02d7f7ed009adc070ee73",
+    "src/traces/scatter/colorscale_calc.js": "fa2fd54edd9cd2b4cb580f84f8e3b7abfbc0071cce295c3cb44d1838f69529c4",
+    "src/traces/scatter/constants.js": "8123e3373dae657a191fc97db6650c0d6c8fdf0b36964b9c701170f36316af71",
+    "src/traces/scatter/cross_trace_calc.js": "c1c246b2ae49a02e0b8ff6784126c465762ced25171d43752d2222ad66535572",
+    "src/traces/scatter/cross_trace_defaults.js": "f5b87b58fabd624cbfbf5ca79090638b9b410e41247ff71e9de567de817a0bfa",
+    "src/traces/scatter/defaults.js": "63c8af8dec612ce1452b2b0daa85cf7b0a3f716cfff85cddfc2c9a044377730d",
+    "src/traces/scatter/fillcolor_attribute.js": "207dbeaaf340767a01507e05f8c127fd5cdbced5d8673f278562e314424b6b76",
+    "src/traces/scatter/fillcolor_defaults.js": "94b97240085b81ef03bff2a5b1fb8551533c580748e7e3f3cf1814edab99e2db",
+    "src/traces/scatter/format_labels.js": "0a30c4299c7add94a183bd1b59b441308ec3e96376c9aa44fc857b0a9446b543",
+    "src/traces/scatter/get_trace_color.js": "b86838c47998b1d6eaf59bf853f4d82de37d0db9c28d1bf56a1c04e45aa07a4a",
+    "src/traces/scatter/grouping_defaults.js": "3700e826b0efeec22309de99a67c64fcb01ad9a21c73a7199c31e17b39d6cce9",
+    "src/traces/scatter/hover.js": "de5595e1f688eb7176e231a6af55f3ab75521c29703d1ae951d730fec1dba1e8",
+    "src/traces/scatter/index.js": "725de5b0d977cc99b3d774a057321b8d41c8ca11cd9c590c9427535dc13dcc1b",
+    "src/traces/scatter/layout_attributes.js": "ac0d1a48ab09583c41e58eb511469b3246e068d79b33a306c86d115745355298",
+    "src/traces/scatter/layout_defaults.js": "5d5b40c7558ef860cc824f974d374eceb5d7989c3af1e42c846c7688260cef3b",
+    "src/traces/scatter/line_defaults.js": "cb3726a675330a9445bcac4a20c19553c1e1a76459f5eeba404d298e6a2db9e8",
+    "src/traces/scatter/line_points.js": "6d97b139f42d48e589f7b99ccc0dd37165521a52903cf3fdb00e97842499756e",
+    "src/traces/scatter/line_shape_defaults.js": "d7c865cb14c47063d89804c019ac647b1c95878f584069a80d21b3b4d21739b6",
+    "src/traces/scatter/link_traces.js": "a2095c661a31895485b705a59a5759b3277b17957b2e838da065215c0e5f594f",
+    "src/traces/scatter/make_bubble_size_func.js": "6c766c24684ea46f38d16495e9d92fa28761ed874777b83d68e4e849c9a6ede0",
+    "src/traces/scatter/marker_colorbar.js": "14d3bfdeeebf103bc16ef17bbef98502c113bf214bc35c87a3188800cd768a78",
+    "src/traces/scatter/marker_defaults.js": "82ccf5133fceeb879fdebef4ab27e5fa919b81c5564234a0c787095c1c41a6ee",
+    "src/traces/scatter/period_defaults.js": "f3c6e94a272de46b40aad0695d84d9b8384f195370f16afdac203f24a1d5055e",
+    "src/traces/scatter/plot.js": "51555e096c0df5c81d8a37b9a08164f1545c827bdf94066c4678c0be1ea9b54c",
+    "src/traces/scatter/select.js": "e18f30627eca4f13156fb83935b9cf2f2d13b3f412cdb372b38cd3d936605f25",
+    "src/traces/scatter/stack_defaults.js": "9620ced96ad7636275a8e58fef444effa86dfcdf311157f8214e14d322941401",
+    "src/traces/scatter/style.js": "d2f0354cde63470d944aa19d3b00353104c1471c4f3cf0f4192d4ccf74f08f3f",
+    "src/traces/scatter/subtypes.js": "c639cd91fe5bdfb19259bb858527908674ba244a6f94e30427a861a2c7f30828",
+    "src/traces/scatter/text_defaults.js": "dd277ea5f5c778571f71cfa7db8fcfd94a90c4508894af41cecc31eb601ca7f8",
+    "src/traces/scatter/xy_defaults.js": "38b17877efc01093e32b5ede97e978950dd878070d9d13c529138250c367da8e",
+    "src/traces/scatter3d/attributes.js": "e0d535cbe5ab8c4e8305b235e6c42dbb447d3338ef8dcc3142390062f873a18e",
+    "src/traces/scatter3d/calc.js": "928d24621c8033d2ee357786cd184eb7b77ded19b563338358ee5fecc4943711",
+    "src/traces/scatter3d/calc_errors.js": "018c8f5fe9bb1c92c1ab6dc64750dd27f408d4edcee7abea6eee544e0f691024",
+    "src/traces/scatter3d/convert.js": "c3ff7b3328d843cd28dddd2474bbac66b5c5016505a49a47b8a36103158aca2c",
+    "src/traces/scatter3d/defaults.js": "869c5e48c84d8fa0609d6a0ac1974f723d8002730841f3037f2656df517163ef",
+    "src/traces/scatter3d/index.js": "c0f0791019b84c593148b65a60563927813b41f20fa413f22e146c6887bd1540",
+    "src/traces/scattergl/attributes.js": "7f366ff000b551756827e02a7064c22540288f4995d0c0b406aa4f5c117aa31b",
+    "src/traces/scattergl/base_index.js": "05a83498aa0947ecaaa7b9271392faf36ac76dd35875be17d673b3bc43202fd6",
+    "src/traces/scattergl/calc.js": "0f5bf6a8ae9f0c962b134372603ba9de4d2c0756732ebe36d4df0d4d527de465",
+    "src/traces/scattergl/constants.js": "2c4fd27c3b1f980d5cc550845eb94ff0665307ee9d780a59a2aa81969604df47",
+    "src/traces/scattergl/convert.js": "5b55b4c9590de289110cc124a3c5931a22be3a6302a77b7a89ec6dc15963a4b7",
+    "src/traces/scattergl/defaults.js": "e7d18bbff689286b546df064999fbacfb3902b6065528c9cda4a21cb63d5fecd",
+    "src/traces/scattergl/edit_style.js": "dfc6e6de9d481f8e9ec917d0d6a66bc3d010ca0a10104f6f69cb1a34f01e3551",
+    "src/traces/scattergl/format_labels.js": "94a1f32179937a2fe6a2faafc3b0a858681528cb022c48f303097081d53cd7de",
+    "src/traces/scattergl/helpers.js": "976465136fe43905c3f20969779078520d8db3a5d0daa64e5bab55f6c70fd982",
+    "src/traces/scattergl/hover.js": "b589cd97a96f59f40c27021ef7d2eab5e4cbf4b3360eb2f56931636a7c9920df",
+    "src/traces/scattergl/plot.js": "66bdd34a12d1d0ef367516920667cd24d3ec69ba70219f5206a90c1c94da3698",
+    "src/traces/scattergl/plot_strict.js": "571c203267f9a5f0ee63fa1ad70d57e66a3c47dea35e7d87abeb1d74f745c3d3",
+    "src/traces/scattergl/regl_precompiled.js": "3a256fa123b7d8aff09ae11f492871a6e43e923be7cc70ea4525571327bf4929",
+    "src/traces/scattergl/scene_update.js": "73070940834f8d9ce362fdc44b9fd737ed968559ecf6da8d116906b4eef50580",
+    "src/traces/scattergl/select.js": "24d2c25191803f6708131473e3e33c9e97d27c84cc4389bc73fc3211f557bb14",
+    "src/traces/scattergl/strict.js": "30dd7923a605209f1bdb188fe5b47024c82bfb924d008381322b27939b0f9b7e",
+    "src/traces/surface/attributes.js": "47bbb43660d66e55c3448e353e5a73d0c5e4bd6be3dfaf7993d7d906efc57879",
+    "src/traces/surface/calc.js": "25deca26e4e3dfad56af21593a6e46c7defa693a0441cb2d49e3a8136d2580da",
+    "src/traces/surface/convert.js": "163db5e7687b29378da216137c035b09aa3ae8ac9ef939bb7ec2382b2012a8f1",
+    "src/traces/surface/defaults.js": "7d481dacfbf70add73a2f6a5b93e854cf4fdbae9775cb3a808f528703a160492",
+    "src/traces/surface/index.js": "0d73ad11e257bad0987bd043ec0a6a60ab9913382b683d61ff4a8a4192490dcb",
+    "src/version.js": "6b238b21b46c976534dac75681571e3823206e41180249a94b204f99bba04983",
+    "stackgl_modules/index.js": "1aecd09c1f948219ca96feefe7889a408a48a919ba8a68e7c721076c3d4bebb7",
+    "stylePlugin:node_modules/maplibre-gl/dist/maplibre-gl.css": "576b085fdd9487a65a19215328c1e086c07ce5bf6da09b666b3806d3d008dae9",
+    "temp_stylePlugin:node_modules/maplibre-gl/dist/maplibre-gl.css": "576b085fdd9487a65a19215328c1e086c07ce5bf6da09b666b3806d3d008dae9"
+  },
+  "dependencies": [
+    {
+      "name": "@plotly/d3",
+      "version": "3.8.2",
+      "license": "BSD-3-Clause",
+      "declaration": {
+        "file": "node_modules/@plotly/d3/package.json",
+        "sha256": "acfbb4976f12da59a309213b912864bc918cbd19d95b87345010d418452f976a",
+        "field": "license",
+        "value": "BSD-3-Clause"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "96447816b834fe31f0acb391fa5537e446a3cbcf804051aa2865ab81fffe8410"
+        }
+      ],
+      "archive_integrity": "sha512-wvsNmh1GYjyJfyEBPKJLTMzgf2c2bEbSIL50lmqVUi+o1NHaLPi1Lb4v7VxXXJn043BhNyrxUrWI85Q+zmjOVA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "e4796bd1fdc09e06a3683957a177d59b38aec4143df81b2d25472438f5763482"
+        }
+      ]
+    },
+    {
+      "name": "@plotly/point-cluster",
+      "version": "3.1.9",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/@plotly/point-cluster/package.json",
+        "sha256": "2e24f2f6fecd998185e314124a63bf8f93ae20c3cb9d6e0d506a7156fd07d4d3",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "3c35eaa3b158aef805cf81a497e0f01cc951216656c4d318f17165489c15acfe"
+        }
+      ],
+      "archive_integrity": "sha512-MwaI6g9scKf68Orpr1pHZ597pYx9uP8UEFXLPbsCmuw3a84obwz6pnMXGc90VhgDNeNiLEdlmuK7CPo+5PIxXw==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license.md",
+          "sha256": "2907ee84b30a5ca0f0fb134e24f60daf292a598bf5819e418eb2eb2b32262ed8"
+        }
+      ]
+    },
+    {
+      "name": "@plotly/regl",
+      "version": "2.1.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/regl/package.json",
+        "sha256": "329500e11f821fba9d6935f5e9fabbd7eddeb2911387a82a886dec8f18726802",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "07e5f50334bce8a46c338292bfc3d6f0ca86176d62bb55b4991653d3facc42e1"
+        }
+      ],
+      "archive_integrity": "sha512-Mdk+vUACbQvjd0m/1JJjOOafmkp/EpmHjISsopEz5Av44CBq7rPC05HHNbYGKVyNUF2zmEoBS/TT0pd0SPFFyw==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "42d997d1f47c9222dec2844468fc2a4fd144c6950d698eade460e94537ddcdd3"
+        }
+      ]
+    },
+    {
+      "name": "abs-svg-path",
+      "version": "0.1.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/abs-svg-path/package.json",
+        "sha256": "0ed4975760de3d0fcb39e9d16984935050b280028fe53fc1de84776fc7078a58",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "Readme.md",
+          "sha256": "75c0db54ec8962e48efff51c08a7ffd93543dca959be0aa93907ca855859ee5a"
+        }
+      ],
+      "archive_integrity": "sha1-32Acjo0roQ1KdtYl4japo5wnI78=",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "b4f907d9592d05e21eeb61ddc973dcd0195b84886c0beab9ed07a2bfcaf8452e"
+        }
+      ]
+    },
+    {
+      "name": "array-bounds",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/array-bounds/package.json",
+        "sha256": "305ecb2129d796af3e97bee415ec6cc26a31a17f23dde23dd36d78e60b889ac2",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "8d727fe23bf14763b957ec15da9f5c06640547a12ca650024b591534e071fa37"
+        }
+      ],
+      "archive_integrity": "sha512-8wdW3ZGk6UjMPJx/glyEt0sLzzwAE1bhToPsO1W2pbpR2gULyxe3BjSiuJFheP50T/GgODVPz2fuMUmIywt8cQ==",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "5eea7067a915c6198d031572cbf580e7e4b84c0bb075ca24da49332567649a63"
+        }
+      ]
+    },
+    {
+      "name": "array-find-index",
+      "version": "1.0.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/array-find-index/package.json",
+        "sha256": "881204a5a2364fbad562ddfe80b74f7af27ad4ebb67d0b4d060e7fdb5ca6c317",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "b04b9b8a714758cab86d844eba105e2538bea07089f2313b984ca7e83679b267"
+        }
+      ],
+      "archive_integrity": "sha1-3wEKoSh+Fku9pvlyOwqWoexBh6E=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license",
+          "sha256": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c"
+        }
+      ]
+    },
+    {
+      "name": "array-normalize",
+      "version": "1.1.4",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/array-normalize/package.json",
+        "sha256": "91f8c61fa81250de61cb38ea0520d8e5b813cd3df24172e612b8a3f7145d81a5",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "cb155a3a4859faefcf99f23367b650d800c71f8af9f2c12b791ab5ae4944d803"
+        }
+      ],
+      "archive_integrity": "sha512-fCp0wKFLjvSPmCn4F5Tiw4M3lpMZoHlCjfcs7nNzuj3vqQQ1/a8cgB9DXcpDSn18c+coLnaW7rqfcYCvKbyJXg==",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "f53fa3618991625924ddafecabbc5f45c75f324cb8b0dcce9cf0574d07f94624"
+        }
+      ]
+    },
+    {
+      "name": "assert",
+      "version": "2.1.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/assert/package.json",
+        "sha256": "16486d0cbd4c207ee07484a9392fdada949e5401ccdd12437f7ca9ea4e87e26f",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "796ef8e15675c587b3eed8db270c0c840fa78c1ec4001ed13d1eff3b4288883b"
+        }
+      ],
+      "archive_integrity": "sha512-eLHpSK/Y4nhMJ07gDaAzoX/XAKS8PSaojml3M0DM4JpV1LAi5JOJ/p6H/XWrl8L+DzVEvVCW1z3vWAaB9oTsQw==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "6239c6144c31e58cf925c34483606969c555574d64ffa96518ab5d7f45c75d43"
+        }
+      ]
+    },
+    {
+      "name": "available-typed-arrays",
+      "version": "1.0.6",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/available-typed-arrays/package.json",
+        "sha256": "d24ff1c467e877d099ae6343126d53eca669eeb082e9f88bcb1fdfb1bfd74fe2",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "20ab0e62b43784d6d0041cd09f0aa508d79e0555de0ea168756610a472fc377a"
+        }
+      ],
+      "archive_integrity": "sha512-j1QzY8iPNPG4o4xmO3ptzpRxTciqD3MgEHtifP/YnJpIo58Xu+ne4BejlbkuaLfXn/nz6HFiw29bLpj2PNMdGg==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "6d0917530cf3b3dca12c1ab7798e4d38ad0a6798ecc1bd27849a3048ba91d265"
+        }
+      ]
+    },
+    {
+      "name": "base64-arraybuffer",
+      "version": "1.0.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/base64-arraybuffer/package.json",
+        "sha256": "b8186cb74136ee5068e9d5a0491e9b1a6a31d45f4ed8d3d69784c46694f60f4c",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "62eb255c966e25935f419615c665a20fbbda535fa11ed0823d1c4d57746e8ba2"
+        }
+      ],
+      "archive_integrity": "sha512-I3yl4r9QB5ZRY3XuJVEPfc2XhZO6YweFPI+UovAzn+8/hb3oJ6lnysaFcjVpkCPfVWFUDvoZ8kmVDP7WyRtYtQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "f3eca6ff762533fa5a77caf954a143e48afa204668cf97dce758c45a9e006be3"
+        }
+      ]
+    },
+    {
+      "name": "base64-js",
+      "version": "1.3.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/base64-js/package.json",
+        "sha256": "39afaf9f3210f265c7273dd46288ebd3bd508a7613cdaffe43bb11484458f599",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "23f87766e47b687b8e38be080d90b183821adff980ab2fda73218a2ce48ceffd"
+        }
+      ],
+      "archive_integrity": "sha512-mLQ4i2QO1ytvGWFWmcngKO//JXAQueZvwEKtjgQFM4jIK0kU+ytMfplL8j+n5mspOfjHwoAg+9yhb7BwAHm36g==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "5b37224c080cdcc97c871ada971c224e9926370fe74f11b539aa1cf9f3b1aca1"
+        }
+      ]
+    },
+    {
+      "name": "binary-search-bounds",
+      "version": "2.0.5",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/binary-search-bounds/package.json",
+        "sha256": "8ef06e9d247c16d962c83a579dad0965adacfbedbefdc947c3a997b5adf27026",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "94deae79c4bf4e2e30cbc289e6109403df1f91bd6c99e001422265674523ea80"
+        }
+      ],
+      "archive_integrity": "sha512-H0ea4Fd3lS1+sTEB2TgcLoK21lLhwEJzlQv3IN47pJS976Gx4zoWe0ak3q+uYh60ppQxg9F16Ri4tS1sfD4+jA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "f2b10f2958d2724d6df0f16b1ea25d32cd7e6333ce88ac3c5cdff37c2c4222b8"
+        }
+      ]
+    },
+    {
+      "name": "bit-twiddle",
+      "version": "1.0.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/bit-twiddle/package.json",
+        "sha256": "276189ccf5e4ad36fd59b4394ca412f920b03b5c72bcb216d16d7f6124ef6115",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "36194ff0f4edc4fc49e167a24d0b8363d3c37d94a9e731a0c99463e9f36b55fb"
+        }
+      ],
+      "archive_integrity": "sha1-DGwfq+KyPRcXPZpht7cJPrnhdp4=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "e67aed7df22dc8031e4fcf5338fe91cb33e3817e5c58a99a2a2802eea9069791"
+        }
+      ]
+    },
+    {
+      "name": "bitmap-sdf",
+      "version": "1.0.3",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/bitmap-sdf/package.json",
+        "sha256": "35de91c8bc1da178a2206c2d85f17307a91c915a71578f80154cc83873f95470",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "9e01290978fea7b6e19baed3d004bddd0964574ca05a72e653d72f253054e376"
+        }
+      ],
+      "archive_integrity": "sha512-ojYySSvWTx21cbgntR942zgEgqj38wHctN64vr4vYRFf3GKVmI23YlA94meWGkFslidwLwGCsMy2laJ3g/94Sg==",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "readme.md",
+          "sha256": "c29a614e0ab9bc14880f129f387d1ddd0ab054070c1af4a0ed1361002d09bfb3"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "6b67573a2815b11f09dce643feebfc337ee4a6d6c7b0a8a628fb56cc848e3ea1"
+        }
+      ]
+    },
+    {
+      "name": "buffer",
+      "version": "6.0.3",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/buffer/package.json",
+        "sha256": "5b105ac0abbf5985cbe62ad28a34032d85c7ef623e0eb01f39441b0feb419004",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "115dd8925d8f387b2970bd492188a008695f179ed93319a993ce384fa470d3bf"
+        }
+      ],
+      "archive_integrity": "sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "06bafa45fdad2579ba0e43b0c9b2c6290287c99c4203c300254a462b38a307f6"
+        }
+      ]
+    },
+    {
+      "name": "call-bind",
+      "version": "1.0.7",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/call-bind/package.json",
+        "sha256": "e8fc7600526cc041bfcd3a562e6cfdb53952a7f7fb4fcc899949e4c51c586155",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "4f7f28d688ec5facce77c190fd90827f923432c1b2d0d2599df04884f68414ee"
+        }
+      ],
+      "archive_integrity": "sha512-GHTSNSYICQ7scH7sZ+M2rFopRoLh8t2bLSW6BbgrtLsahOIB5iyAVJf9GjWK3cYTDaMj4XdBpM1cA6pIS0Kv2w==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "39c5ec504cf6bd5cd782a7c695828e09189df79f5d94840e4f08feb97b9fd416"
+        }
+      ]
+    },
+    {
+      "name": "call-bind-apply-helpers",
+      "version": "1.0.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/call-bind-apply-helpers/package.json",
+        "sha256": "59639b628c6846f674857c6a613fd47e2e4d2a24036cdf0f7a62ac634f4c8a5f",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "9505a31673f63c1d4fe2fa70fbfcbf6b6ad71a323911e2e94ad9bf6649c9e002"
+        }
+      ],
+      "archive_integrity": "sha512-Sp1ablJ0ivDkSzjcaJdxEunN5/XvksFJ2sMBFfq6x0ryhQV/2b/KwFe21cMpmHtPOSij8K99/wSfoEuTObmuMQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
+        }
+      ]
+    },
+    {
+      "name": "clamp",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/clamp/package.json",
+        "sha256": "ef809325023b5f412b961d5237368cadf045aa00cfca9741cf80df33ce082e2b",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "a49170b3ab5b8af08635f9544f3bec35aa42f60d71938809091e4fd18b84ffa9"
+        }
+      ],
+      "archive_integrity": "sha1-ZqDmQBGBbjcZaCj9yMjBRzEshjQ=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "c6db45c144aeabf87a299c54e57f0a9b68ba043012d728d560209169c91ef4bc"
+        }
+      ]
+    },
+    {
+      "name": "color-id",
+      "version": "1.1.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/color-id/package.json",
+        "sha256": "d4823da09732fc4cc85b0b4ee08fb9659c6ba3d94a232362b862ffe3cb747ad2",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "5f2899fab60c24109c0e58d51011802acb505a0a49bd66d3776085ea4d98413c"
+        }
+      ],
+      "archive_integrity": "sha512-2iRtAn6dC/6/G7bBIo0uupVrIne1NsQJvJxZOBCzQOfk7jRq97feaDZ3RdzuHakRXXnHGNwglto3pqtRx1sX0g==",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "81550da206ca47f2b5077c0547526c8a800e051a4194aed544d2fc627efb3468"
+        }
+      ]
+    },
+    {
+      "name": "color-name",
+      "version": "1.1.4",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/color-name/package.json",
+        "sha256": "4a557ea373907e4643badb89ff21b3f4b969d20631086d78eab2e03d05c2efa4",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "796aef7006b975d2a8a5bad00219c9884e67a51ef96d36b3a0df622e60924c1c"
+        }
+      ],
+      "archive_integrity": "sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "c064f7a3e353bc1bc977f3c897941c75ef763f44f41677e0a15370ca0853d6e2"
+        }
+      ]
+    },
+    {
+      "name": "color-normalize",
+      "version": "1.5.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/color-normalize/package.json",
+        "sha256": "9f50a84fb15238f9991fe4274455e2205e87f4097e8910cf9748a18ebe8a4f2c",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "3806730899e83a81dff818bafb9384ec15b4bc6478dde1b55ccf6ebde2e4e031"
+        }
+      ],
+      "archive_integrity": "sha512-rUT/HDXMr6RFffrR53oX3HGWkDOP9goSAQGBkUaAYKjOE2JxozccdGyufageWDlInRAjm/jYPrf/Y38oa+7obw==",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "readme.md",
+          "sha256": "8c4b02a8ee9d4a8bd89784d3b4d42e14d18c80b7b17154196af09bb88c2b5ede"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "40909753c39aef9c5a73fa21c61a5e95ac03bba4f9c479a12205d453393b57d6"
+        }
+      ]
+    },
+    {
+      "name": "color-parse",
+      "version": "1.4.3",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/color-normalize/node_modules/color-parse/package.json",
+        "sha256": "f69071a2716ca6a9d39fbec8947697c1edd243ae44de70313c2c87dc76836557",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "199469ef49cbb414140be35212d04165b2a8d31379ea30b7d351cd09e3e4ad88"
+        }
+      ],
+      "archive_integrity": "sha512-BADfVl/FHkQkyo8sRBwMYBqemqsgnu7JZAwUgvBvuwwuNUZAhSvLTbsEErS5bQXzOjDR0dWzJ4vXN2Q+QoPx0A==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "af45ae40c7d031f40e77e09fd33b12700e96ea861c4a73f0dff3294d47e60a81"
+        }
+      ]
+    },
+    {
+      "name": "color-rgba",
+      "version": "2.4.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/color-normalize/node_modules/color-rgba/package.json",
+        "sha256": "497a70457bfcf74d5b04ac8dee77432284d7a853072ed30f48e1cac196fd1097",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "895ad3639e69419340e47ed8cd3da96dcd2faa47f76381d00ed6f517ad71277a"
+        }
+      ],
+      "archive_integrity": "sha512-Nti4qbzr/z2LbUWySr7H9dk3Rl7gZt7ihHAxlgT4Ho90EXWkjtkL1avTleu9yeGuqrt/chxTB6GKK8nZZ6V0+Q==",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "readme.md",
+          "sha256": "8c4b02a8ee9d4a8bd89784d3b4d42e14d18c80b7b17154196af09bb88c2b5ede"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "4c43e657451b5bbb7cf00f1824fd711928f0aa97f512091f58b2f7d4ab682b49"
+        }
+      ]
+    },
+    {
+      "name": "css-font",
+      "version": "1.2.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/css-font/package.json",
+        "sha256": "5af78516d6eec87b996df12fd91556148aa1bc86e9103bb1c9cee41f09f93f44",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "f6bb2ddddecbd17c4544b1a50230e9b939d9e88b9b6ae8da2fdd4a3cd9ee8a19"
+        }
+      ],
+      "archive_integrity": "sha512-V4U4Wps4dPDACJ4WpgofJ2RT5Yqwe1lEH6wlOOaIxMi0gTjdIijsc5FmxQlZ7ZZyKQkkutqqvULOp07l9c7ssA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license.md",
+          "sha256": "53e2988fd2e3e852161a07f5dbf2a31482f02eec07e35921c3afe9eaaa4c6124"
+        }
+      ]
+    },
+    {
+      "name": "css-font-size-keywords",
+      "version": "1.0.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/css-font-size-keywords/package.json",
+        "sha256": "5f4779e1748cff7c543b80119ae4304f5a830a349adf36ff2740187a53c90910",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "6e0cadb0ba7a600f7a16174a3c981b3c9966ee450145abc4dc14809b2e6c7512"
+        }
+      ],
+      "archive_integrity": "sha1-hUh1rOmspqjS7g00WkSq6btttss=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "03ac0b988d87f21fccdec911d13eaaea03c80a79ce650e2b2d1e5e9ed2238ec7"
+        }
+      ]
+    },
+    {
+      "name": "css-font-stretch-keywords",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/css-font-stretch-keywords/package.json",
+        "sha256": "1afbc926efd3c56e59dab8b2c8487d87791aa53921decb47aa465f5115ff88ea",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "6a7bff3b86d0d7b68377c3d46d192ee0aea54046a94d0a5896a7b385ee9d7420"
+        }
+      ],
+      "archive_integrity": "sha1-UM7puboDH7XJUtRyMTnx4Qe1SxA=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "03ac0b988d87f21fccdec911d13eaaea03c80a79ce650e2b2d1e5e9ed2238ec7"
+        }
+      ]
+    },
+    {
+      "name": "css-font-style-keywords",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/css-font-style-keywords/package.json",
+        "sha256": "c3a63d61529feacf408bf2a003e09b6fb3b54d77593d139728813a0e09ca7096",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "32289d904005fa6c575195965e48e4e43ac94183eacd2828621b35c40a3c4998"
+        }
+      ],
+      "archive_integrity": "sha1-XDUygT9jtKHelU0TzqhqtDM0CeQ=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "03ac0b988d87f21fccdec911d13eaaea03c80a79ce650e2b2d1e5e9ed2238ec7"
+        }
+      ]
+    },
+    {
+      "name": "css-font-weight-keywords",
+      "version": "1.0.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/css-font-weight-keywords/package.json",
+        "sha256": "a26c5fb63d171ee8759ba3bfc68c54d44c6540169cf98bfd8711092b25a4b6f0",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "9f559eb876c8e3cfa733344a4f01a66833d12cd263ceee65a367d742917c93ca"
+        }
+      ],
+      "archive_integrity": "sha1-m8BGcayFvHJLV07106yWsNYE/Zc=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "03ac0b988d87f21fccdec911d13eaaea03c80a79ce650e2b2d1e5e9ed2238ec7"
+        }
+      ]
+    },
+    {
+      "name": "css-global-keywords",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/css-global-keywords/package.json",
+        "sha256": "2cb96a0102632609e40fdef3b5523c364424cc54ee93678832286085ea229532",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "40dffcef988b8ac0900ab8eed4e44706693336888d973cab57d13c994493fb44"
+        }
+      ],
+      "archive_integrity": "sha1-cqmupyeW0Bmx0qMlLeTlqqN+Smk=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "03ac0b988d87f21fccdec911d13eaaea03c80a79ce650e2b2d1e5e9ed2238ec7"
+        }
+      ]
+    },
+    {
+      "name": "css-system-font-keywords",
+      "version": "1.0.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/css-system-font-keywords/package.json",
+        "sha256": "e2131ae4c46ed3a8fb203a8c6b399e687df2f1383b4d7adde83c7a6c4b1f01b0",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "9811bf973aab8e8255977842db824f9538b83f35104fe34ce6ebce5bc2c4c6f5"
+        }
+      ],
+      "archive_integrity": "sha1-hcbwhquk6zLFcaMIav/ENLhII+0=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "03ac0b988d87f21fccdec911d13eaaea03c80a79ce650e2b2d1e5e9ed2238ec7"
+        }
+      ]
+    },
+    {
+      "name": "d",
+      "version": "1.0.1",
+      "license": "ISC",
+      "declaration": {
+        "file": "node_modules/d/package.json",
+        "sha256": "59d52f5867274ae9da9f406c3f564211f3f7d1d9b4e1590de010b4741dd5861f",
+        "field": "license",
+        "value": "ISC"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "e814743e74cef76d35cea76c1a2a0614509bd68552d29acb34db17e95c63c52d"
+        }
+      ],
+      "archive_integrity": "sha512-m62ShEObQ39CfralilEQRjH6oAMtNCV1xJyEx5LpRYUVN+EviphDgUc/F3hnYbADmkiNs67Y+3ylmlG7Lnu+FA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "5538a07b539d268d224f34e9c242a17bccf1a1acb653f41c3c0ed135b8f51de3"
+        }
+      ]
+    },
+    {
+      "name": "d3-format",
+      "version": "1.4.5",
+      "license": "BSD-3-Clause",
+      "declaration": {
+        "file": "node_modules/d3-format/package.json",
+        "sha256": "392847381ef90692494e8da9ada11b2496c56af61932e2c3091c3cb3659bcc35",
+        "field": "license",
+        "value": "BSD-3-Clause"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "f1cebc97f5c9cc2734c365ad71fc6c33edad29c5dd410dd051dd6b03782fe395"
+        }
+      ],
+      "archive_integrity": "sha512-J0piedu6Z8iB6TbIGfZgDzfXxUFN3qQRMofy2oPdXzQibYGqPB/9iMcxr/TGalU+2RsyDO+U4f33id8tbnSRMQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "7eea8533ea92bd8c32a901e89ecb0305890905bb12711449565ddff96891146d"
+        }
+      ]
+    },
+    {
+      "name": "d3-time",
+      "version": "1.1.0",
+      "license": "BSD-3-Clause",
+      "declaration": {
+        "file": "node_modules/d3-time/package.json",
+        "sha256": "029f1b852a1eac0682102ecc160b270130c1c56f5490d9a0f692dd25ce0a73d3",
+        "field": "license",
+        "value": "BSD-3-Clause"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "43f18c761b20f905c54dd8b8cb01251c4a6a1824bf3fbb000c43195930990a3e"
+        }
+      ],
+      "archive_integrity": "sha512-Xh0isrZ5rPYYdqhAVk8VLnMEidhz5aP7htAADH6MfzgmmicPkTo8LhkLxci61/lCB7n7UmE3bN0leRt+qvkLxA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "e1211892da0b0e0585b7aebe8f98c1274fba15bafe47fa1f4ee8a7a502c06304"
+        }
+      ]
+    },
+    {
+      "name": "d3-time-format",
+      "version": "2.2.3",
+      "license": "BSD-3-Clause",
+      "declaration": {
+        "file": "node_modules/d3-time-format/package.json",
+        "sha256": "d252a00b9e0f57352be62e25824b156192e194fd8de80cb7175db71b567bdc8a",
+        "field": "license",
+        "value": "BSD-3-Clause"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "2a15af679d15ac8baed9ba8e8bfea756592b097fb70fe75fd8809b41cd7bb64d"
+        }
+      ],
+      "archive_integrity": "sha512-RAHNnD8+XvC4Zc4d2A56Uw0yJoM7bsvOlJR33bclxq399Rak/b9bhvu/InjxdWhPtkgU53JJcleJTGkNRnN6IA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "7a3cb0e5055874e67db9aa2d5fe26de23204fa994ffbad198901ffe9c812a717"
+        }
+      ]
+    },
+    {
+      "name": "define-data-property",
+      "version": "1.1.4",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/define-data-property/package.json",
+        "sha256": "bde7f1465b344a24da2b10d2ee99f87edf8e0ecd177c28370b60ad9595de730e",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "72ddfa32f732f61479cfb34852cb0f57162bc3037a97bf812c4e42679b3ff0b9"
+        }
+      ],
+      "archive_integrity": "sha512-rBMvIzlpA8v6E+SJZoo++HAYqsLrkg7MSfIinMPFhmkorw7X+dOXVJQs+QT69zGkzMyfDnIMN2Wid1+NbL3T+A==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "b41d08bc3624d8c436fc80237d73ebb361985a67f4504bbcd703e5ca2b27254c"
+        }
+      ]
+    },
+    {
+      "name": "define-properties",
+      "version": "1.2.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/define-properties/package.json",
+        "sha256": "e6d2aecbb87d04fe580f8d4f63782cc4ec83ab1ec292fcd4ae8af67298ae4782",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "c815695443811b1d5265a37e9415a62f120c2cfe12609afe5ceb5982a9a3ea13"
+        }
+      ],
+      "archive_integrity": "sha512-xvqAVKGfT1+UAvPwKTVw/njhdQ8ZhXK4lI0bCIuCMrp2up9nPnaDftrLtmpTazqd1o+UY4zgzU+avtMbDP+ldA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "00d402c2bbe7c67369bd01ce2c16b8ed46ccc949a1ee2d6bb8f9606afa8c7434"
+        }
+      ]
+    },
+    {
+      "name": "defined",
+      "version": "1.0.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/defined/package.json",
+        "sha256": "ae21f99924c1311ff53b857b5cb124f1860b4459d51406298ce30c1aba1be9b8",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.markdown",
+          "sha256": "a477f2f4e634885888279866061c92b917fab2e0bf5a53cb780f056a52f9e190"
+        }
+      ],
+      "archive_integrity": "sha1-yY2bzvdWdBiOEQlpFRGZ45sfppM=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "435a6722c786b0a56fbe7387028f1d9d3f3a2d0fb615bb8fee118727c3f59b7b"
+        }
+      ]
+    },
+    {
+      "name": "detect-kerning",
+      "version": "2.1.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/detect-kerning/package.json",
+        "sha256": "38ad05358f70fee96624818954a7f3c57a01ef314f36fa7f00c3aab054bd2b1c",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "53530cc1d1681a3e326c15cfc0ac5cb4fd0ffce0853bc33a63a0c1e58344f1a1"
+        }
+      ],
+      "archive_integrity": "sha512-I3JIbrnKPAntNLl1I6TpSQQdQ4AutYzv/sKMFKbepawV/hlH0GmYKhUoOEMd4xqaUHT+Bm0f4127lh5qs1m1tw==",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "readme.md",
+          "sha256": "56c59f71a2128db5fcde00948e4ae6aecbcb4405cd4e0f05c6e3a240bca267aa"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "edd28644899e361317bd048f103739138ee7ef33da1cc6530449498085bfbcef"
+        }
+      ]
+    },
+    {
+      "name": "draw-svg-path",
+      "version": "1.0.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/draw-svg-path/package.json",
+        "sha256": "3568856a087a501f5b38360dfc347231dc375af0d8dc0b1748cd7e762a1c8a65",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "fa4e6ce3d6a95dc4d42f8cafe8464d6779b13c5b6546ed8136323d53693407e5"
+        }
+      ],
+      "archive_integrity": "sha1-bxFtli3TFLmepTTW9Y3WbNvWk3k=",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "readme.md",
+          "sha256": "2eb06a0915204c748bd3c88ccc823101b015fb8dd5430e6981aa1e0b982f5a77"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "a9ac36cbbac3d4f022ff65c72d1acc6947001a796418c928b0d59854e4ebebb0"
+        }
+      ]
+    },
+    {
+      "name": "dtype",
+      "version": "2.0.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/dtype/package.json",
+        "sha256": "b44157c56b97571c19e26a97cbcb196e3a84608a0d7a277d1cb47d018ba052e7",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "99fe2a2074d47c42270e728f18463129853eb8a9f8c2c75ed3885f24cbc47263"
+        }
+      ],
+      "archive_integrity": "sha1-zQUjI84GFETs0uj1dI9popvihDQ=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE-MIT",
+          "sha256": "0e5d86671d8756fb5f87079c155f05c970be4d0f54d44bf93f1f234d27dd0b5f"
+        }
+      ]
+    },
+    {
+      "name": "dunder-proto",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/dunder-proto/package.json",
+        "sha256": "24df71008e4225c858f389dd2728b76cf66b752256d42a38ed7930aacae7fe2b",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "a04f8e67cb76f7d636860dd5d9fc6edd07ec3d41c6672897045573977c8e762a"
+        }
+      ],
+      "archive_integrity": "sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "2b770a704c15de238c3f622b01b0044ddd60b49ee30608ea6991ebf19db7a7a1"
+        }
+      ]
+    },
+    {
+      "name": "dup",
+      "version": "1.0.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/dup/package.json",
+        "sha256": "7e8ef837da0293627bae4a4edd6bffcac5a51ee9dddd42f763d1b1540bf3e2f8",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "812c0b290f205a071b8701cee9059d8e06ccd7839eb44df8cb2e467daa1fd67d"
+        }
+      ],
+      "archive_integrity": "sha1-UfxaxoX4GWRp3wuQXpNLIK9bQCk=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "e67aed7df22dc8031e4fcf5338fe91cb33e3817e5c58a99a2a2802eea9069791"
+        }
+      ]
+    },
+    {
+      "name": "earcut",
+      "version": "2.2.4",
+      "license": "ISC",
+      "declaration": {
+        "file": "node_modules/earcut/package.json",
+        "sha256": "7329172340c46ec4bc9babe4950806fa4379b6db3ecf812ff2193f49849a2e4b",
+        "field": "license",
+        "value": "ISC"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "6dcc791fe56b3698da3913a7f3fee72dad2fb9c1659bb0363b440977f15c97bf"
+        }
+      ],
+      "archive_integrity": "sha512-/pjZsA1b4RPHbeWZQn66SWS8nZZWLQQ23oE3Eam7aroEFGEvwKAsJfZ9ytiEMycfzXWpca4FA9QIOehf7PocBQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "cd661c432ea8243974e6fde6fc433ebee3e96525ca8b66321b9d9971674ede60"
+        }
+      ]
+    },
+    {
+      "name": "es-define-property",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/es-define-property/package.json",
+        "sha256": "3a2cb30dae30a96705dcd9aa2d5fb190cf8200f27badccfa5a81a4374e5708b4",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "5ce564bb53fafd87b543f144e04955d128199205cf07bff442f3b875ca90d422"
+        }
+      ],
+      "archive_integrity": "sha512-e3nRfgfUZ4rNGL232gUgX06QNyyez04KdjFrF+LTRoOXmrOgFKDg4BCdsjW8EnT69eqdYGmRpJwiPVYNrCaW3g==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
+        }
+      ]
+    },
+    {
+      "name": "es-errors",
+      "version": "1.3.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/es-errors/package.json",
+        "sha256": "1a0a0bcccc76b915cb64073317312840cf6363e9144b96f406d0059774dd5278",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "176ec91db928c929508abf9917ebc35dd66e5ea1a989ac3e7ab290496d32c0d6"
+        }
+      ],
+      "archive_integrity": "sha512-Zf5H2Kxt2xjTvbJvP2ZWLEICxA6j+hAmMzIlypy4xcBg1vKVnx89Wy0GbS+kf5cwCVFFzdCFh2XSCFNULS6csw==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
+        }
+      ]
+    },
+    {
+      "name": "es-object-atoms",
+      "version": "1.1.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/es-object-atoms/package.json",
+        "sha256": "9975f032714dd642d08c9b50129096f5daf878dbede1ca3544cdcdbf45b48eb0",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "7ed12f453b83efdb7ace289312b40ff3eaf810d548347636b8274f56b4af9244"
+        }
+      ],
+      "archive_integrity": "sha512-FGgH2h8zKNim9ljj7dankFPcICIK9Cp5bm+c2gQSYePhpaG5+esrLODihIorn+Pe6FGJzWhXQotPv73jTaldXA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
+        }
+      ]
+    },
+    {
+      "name": "es5-ext",
+      "version": "0.10.63",
+      "license": "ISC",
+      "declaration": {
+        "file": "node_modules/es5-ext/package.json",
+        "sha256": "42b9914534e80c87b1c9d6201db9a92eed9da6a2105bf3d509f56862af68fc61",
+        "field": "license",
+        "value": "ISC"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "1c3b11d341e5e3ad3b5d56874c61a7672b8f9c6343df5cf01046de269b78780a"
+        }
+      ],
+      "archive_integrity": "sha512-hUCZd2Byj/mNKjfP9jXrdVZ62B8KuA/VoK7X8nUh5qT+AxDmcbvZz041oDVZdbIN1qW6XY9VDNwzkvKnZvK2TQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "5dc6fe91750695c7a47f9bc200f7bd52f3e81c6854d431f43c34c7e7f8ae8b52"
+        }
+      ]
+    },
+    {
+      "name": "es6-iterator",
+      "version": "2.0.3",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/es6-iterator/package.json",
+        "sha256": "a404b8d7a7589cc2abd21817e7375fdacc625aee13a831862e5b011a846379fb",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "80cf19a2a7bdb2e4f0d4df59ca343386817e7a9a72b1a7b5364a2d5699f08cee"
+        }
+      ],
+      "archive_integrity": "sha1-p96IkUGgWpSwhUQDstCg+/qY87c=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "29c6c58225baf0c91719e5600f7e1302cad616c0fd81c45b02b5e78882b9e2a9"
+        }
+      ]
+    },
+    {
+      "name": "es6-symbol",
+      "version": "3.1.3",
+      "license": "ISC",
+      "declaration": {
+        "file": "node_modules/es6-symbol/package.json",
+        "sha256": "9fc6aa9b1b64eb79739c55722b86ac98f5d53e146b2e5fd740d35e5a3e1f803d",
+        "field": "license",
+        "value": "ISC"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "cf8de562a98cc77098f5f498deee12f6aee373a8fd7e8969a13a1cd659f54b52"
+        }
+      ],
+      "archive_integrity": "sha512-NJ6Yn3FuDinBaBRWl/q5X/s4koRHBrgKAu+yGI6JCBeiu3qrcbJhwT2GeR/EXVfylRk8dpQVJoLEFhK+Mu31NA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "5538a07b539d268d224f34e9c242a17bccf1a1acb653f41c3c0ed135b8f51de3"
+        }
+      ]
+    },
+    {
+      "name": "es6-weak-map",
+      "version": "2.0.3",
+      "license": "ISC",
+      "declaration": {
+        "file": "node_modules/es6-weak-map/package.json",
+        "sha256": "539577405a2e0a4da6ac5afee47975a23c6bd5680a8db31227afe2245b5d6f0e",
+        "field": "license",
+        "value": "ISC"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "eb6f8b257fc8f2f593cedde88a104081bb4c6651ffa67d16ad586549df4f5b5d"
+        }
+      ],
+      "archive_integrity": "sha512-p5um32HOTO1kP+w7PRnB+5lQ43Z6muuMuIMffvDN8ZB4GcnjLBV6zGStpbASIMk4DCAvEaamhe2zhyCb/QXXsA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "af2d033286be76e6b748da6ca99298524e03a5e2f90eff3b2e9ab653d38d198e"
+        }
+      ]
+    },
+    {
+      "name": "events",
+      "version": "3.3.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/events/package.json",
+        "sha256": "878ad3687fef7efe3757c1872a3af998c95197129a7445d632486a9591ee542e",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "Readme.md",
+          "sha256": "abcf6084be683da8cb82f5066b3a6897514eff7b5606608e8bd7423fee640fc9"
+        }
+      ],
+      "archive_integrity": "sha512-mQw+2fkQbALzQ7V0MY0IqdnXNOeTtP4r0lN9z7AAawCXgqea7bDii20AYrIBrFd/Hx0M2Ocz6S111CaFkUcb0Q==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "631987b7616a325a5b97566c232418481ddf7dbb5ecadefb991e791876cc2599"
+        }
+      ]
+    },
+    {
+      "name": "ext",
+      "version": "1.4.0",
+      "license": "ISC",
+      "declaration": {
+        "file": "node_modules/ext/package.json",
+        "sha256": "b3bafe3b6063eb08d163186eefbfc64a60312e5a0e0fee3b04a2c7707dca91c3",
+        "field": "license",
+        "value": "ISC"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "dfd93f089dceaf182feef9cde9bdf37577c67d9786ef9ff8b3233a178af598c5"
+        }
+      ],
+      "archive_integrity": "sha512-Key5NIsUxdqKg3vIsdw9dSuXpPCQ297y6wBjL30edxwPgt2E44WcWBZey/ZvUc6sERLTxKdyCu4gZFmUbk1Q7A==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "1f19869a4185d5d9940ac3bf19a51aa943abb0d3031ffb1375355b089446d338"
+        }
+      ]
+    },
+    {
+      "name": "fast-isnumeric",
+      "version": "1.1.4",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/fast-isnumeric/package.json",
+        "sha256": "ba5df841e7c66ecaa82911e120d95945e15abc6303886b4781389cfd1783bbce",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "d9574a0d635b1658b1245f35499fe0f325b8ad60ca43d2ab7ac08bf421598463"
+        }
+      ],
+      "archive_integrity": "sha512-1mM8qOr2LYz8zGaUdmiqRDiuue00Dxjgcb1NQR7TnhLVh6sQyngP9xvLo7Sl7LZpP/sk5eb+bcyWXw530NTBZw==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "71f353d5dca49bf6335eaa74ce0f92914f4b820e73a55d4277ac69a5b144a445"
+        }
+      ]
+    },
+    {
+      "name": "flatten-vertex-data",
+      "version": "1.0.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/flatten-vertex-data/package.json",
+        "sha256": "66400b318267de5e04b311661af51d9663dab02d8267e39c034a013b3f414e44",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "cead3700be2bf0d8710cb322e5d931b4e8cfbb5f707c1ecf879b541fa217ec96"
+        }
+      ],
+      "archive_integrity": "sha512-BvCBFK2NZqerFTdMDgqfHBwxYWnxeCkwONsw6PvBMcUXqo8U/KDWwmXhqx1x2kLIg7DqIsJfOaJFOmlua3Lxuw==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "fb415b6d1ed5f9dd12004f39df586bffd98cb56b2dc26ffe1016adc4c6c46f9b"
+        }
+      ]
+    },
+    {
+      "name": "font-atlas",
+      "version": "2.1.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/font-atlas/package.json",
+        "sha256": "8c6163e19f20a9a474e45a8f3d2219ea0675609416f5256dede14902c3d34c50",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "590b175f214d61a89f3609c506fc39f1f25c6d49a91b4fe0a53b6515c93daa87"
+        }
+      ],
+      "archive_integrity": "sha512-kP3AmvX+HJpW4w3d+PiPR2X6E1yvsBXt2yhuCw+yReO9F1WYhvZwx3c95DGZGwg9xYzDGrgJYa885xmVA+28Cg==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "a9ecf3da3825b3e7232f29c970a2869bb1752c900bd75ba7cbabeb69b8f032b4"
+        }
+      ]
+    },
+    {
+      "name": "font-measure",
+      "version": "1.2.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/font-measure/package.json",
+        "sha256": "e6c6b1e84cae025b9ebda563f12b9e4e3173b5d9fabe69eb4e9ea938e0a0f702",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "8d9cbfa80765f99ee64d1dc739472272e730b6f83e75302db3d68fdd1a29ed46"
+        }
+      ],
+      "archive_integrity": "sha512-mRLEpdrWzKe9hbfaF3Qpr06TAjquuBVP5cHy4b3hyeNdjc9i0PO6HniGsX5vjL5OWv7+Bd++NiooNpT/s8BvIA==",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "readme.md",
+          "sha256": "71014239d99c762aeabd183784f0662299213aaca2fc8624ecfaf1979c6556b8"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "938a1aedd61461580a487a4c526be0db224a8ab49e79dd7329036b9ab41243c1"
+        }
+      ]
+    },
+    {
+      "name": "for-each",
+      "version": "0.3.3",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/for-each/package.json",
+        "sha256": "902d3b1ed37b30fe616334594db1f6c1ba31dcc02a0b299a2929eacfca098663",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "e956e6945b8c1685864f73695aab90ce841372409d0bb202efd2ea0c1a2b41b0"
+        }
+      ],
+      "archive_integrity": "sha512-jqYfLp7mo9vIyQf8ykW2v7A+2N4QjeCeI5+Dz9XraiO1ign81wjiH7Fb9vSOWvQfNtmSa4H2RoQTrrXivdUZmw==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "d07913d776eef217a95d7ee3ee83577fc3c365b9c870f5a3411f785b81090614"
+        }
+      ]
+    },
+    {
+      "name": "function-bind",
+      "version": "1.1.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/function-bind/package.json",
+        "sha256": "edb1c4faf4148e6e3d74ed8dbac1a1dc359a647ff4207aad4851396dc7a3559a",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "305fc05a184a5afa3766893be87d24e4c0f2e8561b66463a51aee4b196b1dc48"
+        }
+      ],
+      "archive_integrity": "sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "773e131a7684726005a7e4688a80b4620033bc08499bc1404dd1a1eb3bca725e"
+        }
+      ]
+    },
+    {
+      "name": "get-canvas-context",
+      "version": "1.0.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/get-canvas-context/package.json",
+        "sha256": "839b50faca242ad7211fe4dc30097a21c60c7c6b2dbe795339662983ef7b0273",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "26627a49a5ea45c0fd069c8f6af36965f6f66944cdfb1c77d103e8984d0e7cd8"
+        }
+      ],
+      "archive_integrity": "sha1-1ue1C8TkyGNXzTnyJkeoS3NgHpM=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "fb153e8eaf70c10aa169bc3d7401946a9d51163cafaca23458cea8e67de972f4"
+        }
+      ]
+    },
+    {
+      "name": "get-intrinsic",
+      "version": "1.3.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/get-intrinsic/package.json",
+        "sha256": "45b14763baacc59b0fd7b39e3ad983d5d2aaf7f5ed682f2fce9edb469826c999",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "15f5365e3e1d4182780423363296e53408ff4254dc958a6e52a05a7dcee324b4"
+        }
+      ],
+      "archive_integrity": "sha512-9fSjSaos/fRIVIp+xSJlE6lfwhES7LNtKaCBIamHsjr2na1BiABJPo0mOjjz8GJDURarmCPGqaiVg5mfjb98CQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "39c5ec504cf6bd5cd782a7c695828e09189df79f5d94840e4f08feb97b9fd416"
+        }
+      ]
+    },
+    {
+      "name": "get-proto",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/get-proto/package.json",
+        "sha256": "73839e012ac7134a632c9d9fc6bdb700ac9ab5553cce39eb789ba2b65663e734",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "5a3c611a2e47ccbe9b01df7ee9f6bce0a2035fd35acbff028e5ceef77a1331ee"
+        }
+      ],
+      "archive_integrity": "sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "be46ce1e3b0479af9ce82d22b465a6d7d2ff084fca0aaf3d54172da2b5eb5781"
+        }
+      ]
+    },
+    {
+      "name": "gl-mat4",
+      "version": "1.2.0",
+      "license": "Zlib",
+      "declaration": {
+        "file": "node_modules/gl-mat4/package.json",
+        "sha256": "b60fd7aac20ff7facaa227341fc68841f31a58abd2d1aa13d3ff299a078d6dad",
+        "field": "license",
+        "value": "Zlib"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "b61eea594520ed9bc8b1cbf057991d3eaff207ba4050d08db9c4a558c5a4e35b"
+        }
+      ],
+      "archive_integrity": "sha512-sT5C0pwB1/e9G9AvAoLsoaJtbMGjfd/jfxo8jMCKqYYEnjZuFvqV5rehqar0538EmssjdDeiEWnKyBSTw7quoA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "28b772abdf0b639145dca52fb975cb322bac45ee098da1aa316d41e1d3c4493a"
+        }
+      ]
+    },
+    {
+      "name": "gl-text",
+      "version": "1.4.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/gl-text/package.json",
+        "sha256": "625a0e87d9a979a3181ee5a2be044cd618851572baad5438917df13e47ac799b",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "dd536a67b19411aad50febbdb3314bf65c7c7bbfec323a7553457890c32642e4"
+        }
+      ],
+      "archive_integrity": "sha512-o47+XBqLCj1efmuNyCHt7/UEJmB9l66ql7pnobD6p+sgmBUdzfMZXIF0zD2+KRfpd99DJN+QXdvTFAGCKCVSmQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license.md",
+          "sha256": "350454cc29b984110ff0936b4459fc8ea8f26b9b5cb7ca15664cca643577db9e"
+        }
+      ]
+    },
+    {
+      "name": "gl-util",
+      "version": "3.1.3",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/gl-util/package.json",
+        "sha256": "0dd00becc0a8fe130e086bbacf71eddad39fd7ca34e3be2d37388497e5fcc996",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "2aa13902204af630ad6b4211299858895888ea9791893ff3559ed719ffeba37c"
+        }
+      ],
+      "archive_integrity": "sha512-dvRTggw5MSkJnCbh74jZzSoTOGnVYK+Bt+Ckqm39CVcl6+zSsxqWk4lr5NKhkqXHL6qvZAU9h17ZF8mIskY9mA==",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "readme.md",
+          "sha256": "7e015988f17be7d62148e0d7635a28331f7455f186097030371e84eebed8e6c3"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "5e74f9996fba0ef217c1c86a877e94c11a448504e7770eaa8cf0abf396ce5509"
+        }
+      ]
+    },
+    {
+      "name": "glslify",
+      "version": "7.1.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/glslify/package.json",
+        "sha256": "ff15d4c07e04cbb51d5a63d454fbb93646547ddde933c4e7e5d8b4f19c1d8f4d",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "704ddf25971e23f20e526dd8e0382559e2a3b06e05530adbf8493bed9f5f5cc5"
+        }
+      ],
+      "archive_integrity": "sha512-bud98CJ6kGZcP9Yxcsi7Iz647wuDz3oN+IZsjCRi5X1PI7t/xPKeL0mOwXJjo+CRZMqvq0CkSJiywCcY7kVYog==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "10f1945ac47db03b7532264ae7addaccf22058af1dcb302c9e9dfed479e760c0"
+        }
+      ]
+    },
+    {
+      "name": "gopd",
+      "version": "1.2.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/gopd/package.json",
+        "sha256": "33ace32dc861f6da9d1fd9d0a44c66e8c6ff3b13358d070683c1c2978ff5f19f",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "a5adda11eb1b5c4a225289ccc2e1f01bdc27e1635b85039ad327ec37082ad3d4"
+        }
+      ],
+      "archive_integrity": "sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "d90bf0a089da4cf43d644ed240a0b3825dcdb705e64e38371d56995a4cc9e4c5"
+        }
+      ]
+    },
+    {
+      "name": "has-hover",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/has-hover/package.json",
+        "sha256": "e7e0d98c850f8071928112fb9e48b4eb54f6bf3eeaa70d74085b37d9d9cef17a",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "309f95941cb3e86728854e87bc0329684bc775974560eda57979ed26c55eba09"
+        }
+      ],
+      "archive_integrity": "sha1-PZdDeusZnGK4rAisvcU9O8UsF/c=",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "ed40414def2557f4f032b784db935a71ba7b50bba157f2a29c84f0e1221d9322"
+        }
+      ]
+    },
+    {
+      "name": "has-passive-events",
+      "version": "1.0.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/has-passive-events/package.json",
+        "sha256": "7a3f7f38488a791d28745b88c19b13f1d0a84fa29b13754affa0502d781efb8d",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "1b0c1a52b5fd688f37ac9820be59032796b22aa0a0183dd4e198c5d81c22b12f"
+        }
+      ],
+      "archive_integrity": "sha512-2vSj6IeIsgvsRMyeQ0JaCX5Q3lX4zMn5HpoVc7MEhQ6pv8Iq9rsXjsp+E5ZwaT7T0xhMT0KmU8gtt1EFVdbJiw==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license.md",
+          "sha256": "e9dd54ddece97061ebc2153110fcfeac1b0579e8556c0b07b195f004b00ff7fc"
+        }
+      ]
+    },
+    {
+      "name": "has-property-descriptors",
+      "version": "1.0.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/has-property-descriptors/package.json",
+        "sha256": "59a91e2cf32e4303d248708999a9ec3afd8e3649a87ba7abcf2177dc1984e3d5",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "948751362d23b03b9a2fcefc39f6b6f379f7a2b79b25deaf21cbe0512131cff0"
+        }
+      ],
+      "archive_integrity": "sha512-55JNKuIW+vq4Ke1BjOTjM2YctQIvCT7GFzHwmfZPGo5wnrgkid0YQtnAleFSqumZm4az3n2BS+erby5ipJdgrg==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "0f0ca96f50793990031ebc488a38f7292ff70bce8ab6a8e5eeda674abc32ccdf"
+        }
+      ]
+    },
+    {
+      "name": "has-symbols",
+      "version": "1.1.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/has-symbols/package.json",
+        "sha256": "5190268c0e3308d7446d1f7c036238f329f786938453e6017cb90980b3612e7a",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "a062b27ee12e84e310041d05d10d69ac2d7076cba1fc698bae8a4e40a15897ec"
+        }
+      ],
+      "archive_integrity": "sha512-1cDNdwJ2Jaohmb3sg4OmKaMBwuC48sYni5HUw2DvsC8LjGTLK9h+eb1X6RyuOHe4hT0ULCW68iomhjUoKUqlPQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "206c1adcf206dc0031b11232f5b054ec5f1662407ab1ca415247921cab2068ab"
+        }
+      ]
+    },
+    {
+      "name": "has-tostringtag",
+      "version": "1.0.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/has-tostringtag/package.json",
+        "sha256": "30ab773c52021a6b800ea48f251abeeb1f6e378300f819204dfbb38d6e43f3ad",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "bcf8eec2c348d4509573a3b85c98705b5bdf1b59e903a9f621fb5a33be0532cb"
+        }
+      ],
+      "archive_integrity": "sha512-NqADB8VjPFLM2V0VvHUewwwsw0ZWBaIdgo+ieHtK3hasLz4qeCRjYcqfB6AQrBggRKppKF8L52/VqdVsO47Dlw==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "e2560e002e13281578c75c850061d9255c33d16d732939e8c2db64c2506642fa"
+        }
+      ]
+    },
+    {
+      "name": "hasown",
+      "version": "2.0.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/hasown/package.json",
+        "sha256": "e96d24e4dcec86a4f769f41174b1cc79f70b4ab77b83aac4dfe646242bf76abb",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "a922ab2a0abcdcbd99c1484c7bd83d69a04b5e11ab53064d2c9aa557df1c52b4"
+        }
+      ],
+      "archive_integrity": "sha512-0hJU9SCPvmMzIBdZFqNPXWa6dqh7WdH0cII9y+CyS8rG3nL48Bclra9HmKhVVUHyPWNH5Y7xDwAB7bfgSjkUMQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "bf9b0d665be2a689851eea667ca9f42066ea1d903b38349c51e6a44b2577680a"
+        }
+      ]
+    },
+    {
+      "name": "ieee754",
+      "version": "1.2.1",
+      "license": "BSD-3-Clause",
+      "declaration": {
+        "file": "node_modules/ieee754/package.json",
+        "sha256": "a8004b9c8dffe2e1b01a058ecf968a5d50beabcabc43cc98c655184ba6afc050",
+        "field": "license",
+        "value": "BSD-3-Clause"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "27827383727dcc6bb9f6f591e4b9204e35b6389bfba60df7a400371dac23b3ed"
+        }
+      ],
+      "archive_integrity": "sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "18d45466ba3253deae04667e267a91ea8de8548f18c1125264d1c9db28194cc1"
+        }
+      ]
+    },
+    {
+      "name": "inherits",
+      "version": "2.0.4",
+      "license": "ISC",
+      "declaration": {
+        "file": "node_modules/inherits/package.json",
+        "sha256": "be645800bc94fd8de29c8ae91690549b316cc437100108aeea7b2f347693cc80",
+        "field": "license",
+        "value": "ISC"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "b33c8be1ca837d9e4c9b0e04a550feacbc101556164d3cdbb875aed6ccbb8a29"
+        }
+      ],
+      "archive_integrity": "sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "5ffe28e7ade7d8f10d85d5337a73fd793dac5c462fb9a28fbf8c5046c7fbca3b"
+        }
+      ]
+    },
+    {
+      "name": "is-arguments",
+      "version": "1.1.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/is-arguments/package.json",
+        "sha256": "1fc2e6d7cc871cb057b942abb49a551420b8567f22de962586b767a5f636064f",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "2972409372d8c5051181f4b39a01a1dc1e6457bffa0814c836516a18af537f99"
+        }
+      ],
+      "archive_integrity": "sha512-8Q7EARjzEnKpt/PCD7e1cgUS0a6X8u5tdSiMqXhojOdoV9TsMsiO+9VLC5vAmO8N7/GmXn7yjR8qnA6bVAEzfA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "dc0fe5a22d9336f345ee984f9bf56f11f22877a3aa5fd16a1db9a8ca0e23a5d1"
+        }
+      ]
+    },
+    {
+      "name": "is-browser",
+      "version": "2.1.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/is-browser/package.json",
+        "sha256": "a218f36556dbb7ba507fcbab74043e45e1ecf158814ca25752a7c130743a36c4",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "73922d09b285424d68c5492005d93c116a0f4d98d05ea209bc385de07e7a7607"
+        }
+      ],
+      "archive_integrity": "sha512-F5rTJxDQ2sW81fcfOR1GnCXT6sVJC104fCyfj+mjpwNEwaPYSn5fte5jiHmBg3DHsIoL/l8Kvw5VN5SsTRcRFQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "5519d0442a0d5e5e17fd32cd8ffd6d19581964509eb94c5b6ef56c363f5fbd17"
+        }
+      ]
+    },
+    {
+      "name": "is-callable",
+      "version": "1.2.7",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/is-callable/package.json",
+        "sha256": "0d0981565f03ca488d263c94d038717ec4face8b129b8ff18e792dabae2af755",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "af48342c566c4c7e8e8074d0808ce8d829942b3c143a9fe0d730f05fa4439015"
+        }
+      ],
+      "archive_integrity": "sha512-1BC0BVFhS/p0qtw6enp8e+8OD0UrK0oFLztSjNzhcKA3WDuJxxAPXzPuPtKkjEY9UUoEWlX/8fgKeu2S8i9JTA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522"
+        }
+      ]
+    },
+    {
+      "name": "is-generator-function",
+      "version": "1.0.10",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/is-generator-function/package.json",
+        "sha256": "2a6b151314b8c587f38179a43b37943a27a071bfb591ec49e89b2b25e9ab8523",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "68cd52b7ebce89edd92cb8bb3d34e4ae3fd494a8c6237e965f6c0b482ddbb17f"
+        }
+      ],
+      "archive_integrity": "sha512-jsEjy9l3yiXEQ+PsXdmBwEPcOxaXWLspKdplFUVI9vq1iZgIekeC0L167qeu86czQaxed3q/Uzuw0swL0irL8A==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "dc0fe5a22d9336f345ee984f9bf56f11f22877a3aa5fd16a1db9a8ca0e23a5d1"
+        }
+      ]
+    },
+    {
+      "name": "is-iexplorer",
+      "version": "1.0.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/is-iexplorer/package.json",
+        "sha256": "05ac03f2db7fe8d528894b5ab1056eae89a0f5c72e09d7c0b736ad192087829b",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "3b6fa3c50bb10dca4b0ae59dab6b1add2a29368f2d2ffd4b88353b2366f546af"
+        }
+      ],
+      "archive_integrity": "sha1-HXK8ZtP+Iur2Fw3ajPEJQySM/HY=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license",
+          "sha256": "fdc43423b75a24876001d4e904946b178ab7f5546ebd50030e1d3ee3d6582eb4"
+        }
+      ]
+    },
+    {
+      "name": "is-mobile",
+      "version": "4.0.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/is-mobile/package.json",
+        "sha256": "4cefff5b8524223e32490a3c01913e618ce500598ee75a3b3ae3f8d16b246910",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "1f1f35b6a103d7b010f51a6d7d61e3e47dbc71db2c69cbb7c0ffd40c641b04e2"
+        }
+      ],
+      "archive_integrity": "sha512-mlcHZA84t1qLSuWkt2v0I2l61PYdyQDt4aG1mLIXF5FDMm4+haBCxCPYSr/uwqQNRk1MiTizn0ypEuRAOLRAew==",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "README.md",
+          "sha256": "5bf237e7187e4466fa0319f6483428af24c960b7ac7618b66934ac316ab451c3"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "2a6b13d3e45c8af0945dae3f945447cc32f4d3685831cd4f43255d9bcc39e5b0"
+        }
+      ]
+    },
+    {
+      "name": "is-nan",
+      "version": "1.3.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/is-nan/package.json",
+        "sha256": "9800358c959aa505160af1ff6b56092e9398b5ad94457802cdab536fdd7ea0eb",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "0db0c1d2b3f9009218624c241b21b86999ac39fb85bbceccdde363175438985d"
+        }
+      ],
+      "archive_integrity": "sha512-E+zBKpQ2t6MEo1VsonYmluk9NxGrbzpeeLC2xIViuO2EjU2xsXsBPwTr3Ykv9l08UYEVEdWeRZNouaZqF6RN0w==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "dc0fe5a22d9336f345ee984f9bf56f11f22877a3aa5fd16a1db9a8ca0e23a5d1"
+        }
+      ]
+    },
+    {
+      "name": "is-obj",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/is-obj/package.json",
+        "sha256": "b636b6dc26f5927fb922a3b6b60e5cb2f4bfcb97507ee7644486408899cd98ad",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "0116e9c85f6c6f27495690466eed20f261dfd68ebda64bc0cb5f9de4dfa569e4"
+        }
+      ],
+      "archive_integrity": "sha1-PkcprB9f3gJc19g6iW2rn09n2w8=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license",
+          "sha256": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c"
+        }
+      ]
+    },
+    {
+      "name": "is-plain-obj",
+      "version": "1.1.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/is-plain-obj/package.json",
+        "sha256": "3f2d9ecc4ad7921576d65361b4fce21c5cfee72a4fc18e38b6c2050738df67d1",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "c2fea68adf8493d73a98bd28db75a53027921b4fc4338e9481f6067b43459f2a"
+        }
+      ],
+      "archive_integrity": "sha1-caUMhCnfync8kqOQpKA7OfzVHT4=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license",
+          "sha256": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c"
+        }
+      ]
+    },
+    {
+      "name": "is-string-blank",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/is-string-blank/package.json",
+        "sha256": "e25daa353c3c5fd8524063876d72f2b07e87b76fc9fae0f4b57ed6b0b96a7be4",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "0ca8da3d43a2b0f542a0a0c7f8d049d4e4fad52de7acb9d5ad17b61117c1c34d"
+        }
+      ],
+      "archive_integrity": "sha512-9H+ZBCVs3L9OYqv8nuUAzpcT9OTgMD1yAWrG7ihlnibdkbtB850heAmYWxHuXc4CHy4lKeK69tN+ny1K7gBIrw==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "4852317221de04bdbb8784b24498bac592fcc796dcb5f81dece1c6290d75cf52"
+        }
+      ]
+    },
+    {
+      "name": "is-svg-path",
+      "version": "1.0.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/is-svg-path/package.json",
+        "sha256": "34c132bd56877dbebfbfbc93f42b60d90d2b26b284dd5cf8a51aec57c23d0a94",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "9e0d7d7db68d6d469f2e2832452d1ba97489a8b47b0417595e2f998f992ca559"
+        }
+      ],
+      "archive_integrity": "sha1-d6tZDBKz0gNI5cehPQBAyHeE3aA=",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "15ce095f61b506b4d1fc7e5e685620e1325f7d90a2cf5dfbab6b6ffbffbf4a8d"
+        }
+      ]
+    },
+    {
+      "name": "is-typed-array",
+      "version": "1.1.10",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/is-typed-array/package.json",
+        "sha256": "5d3c5b454184840bc42b45f5143ae15ad3f5c219834c05a28625cad29350a80f",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "fa1ea87b3cff0ebc480cdf47ae728f6c4edd319b7561e9d8cd0fe8762807edd8"
+        }
+      ],
+      "archive_integrity": "sha512-PJqgEHiWZvMpaFZ3uTc8kHPM4+4ADTlDniuQL7cU/UDA0Ql7F70yGfHph3cLNe+c9toaigv+DFzTJKhc2CtO6A==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522"
+        }
+      ]
+    },
+    {
+      "name": "maplibre-gl",
+      "version": "4.7.1",
+      "license": "BSD-3-Clause",
+      "declaration": {
+        "file": "node_modules/maplibre-gl/package.json",
+        "sha256": "cfcc0150ccd44be31fd0747c7d62f823496275bf7e453332b3e448b7a35c8ae4",
+        "field": "license",
+        "value": "BSD-3-Clause"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "98d2c38e64f07ba28bbb7542be3b3c35ba9338825d95277689457b3bf3107adf"
+        }
+      ],
+      "archive_integrity": "sha512-lgL7XpIwsgICiL82ITplfS7IGwrB1OJIw/pCvprDp2dhmSSEBgmPzYRvwYYYvJGJD7fxUv1Tvpih4nZ6VrLuaA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE.txt",
+          "sha256": "ee5fc05a0677eaf69601d2c7db0d9ecd6cc27c3abc1d0733bc9ed34707cf8ef2"
+        }
+      ]
+    },
+    {
+      "name": "math-intrinsics",
+      "version": "1.1.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/math-intrinsics/package.json",
+        "sha256": "39d74aa5a354153130706286dd60a2d8409ce0c8f66546eff2edcac0afff17e1",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "9ac2e749aed9f8259749e0fa1f8caebf3112340ac8d27ba88071744bde8f9b7e"
+        }
+      ],
+      "archive_integrity": "sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "2b770a704c15de238c3f622b01b0044ddd60b49ee30608ea6991ebf19db7a7a1"
+        }
+      ]
+    },
+    {
+      "name": "math-log2",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/math-log2/package.json",
+        "sha256": "cc5aa9a36e40da40f32787e0f15c37d2ca8272b478956be8b9cf8a434517eaf1",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "874980e09dccf52ae427c98c18318feb0824ac109378d9bfbdee663fd1a282af"
+        }
+      ],
+      "archive_integrity": "sha1-+4lBvl9evol55xjmJzsXjlhpRWU=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license",
+          "sha256": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c"
+        }
+      ]
+    },
+    {
+      "name": "mouse-event-offset",
+      "version": "3.0.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/mouse-event-offset/package.json",
+        "sha256": "43997ac4ddd9c2278ee447d70eb767cf3b0d915b61b4957fdb824c786f2972bf",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "b4ea63a1312bc9243dc83cff6637072b8755364580fc1e1b365d5101a8213c67"
+        }
+      ],
+      "archive_integrity": "sha1-39hqbiSMa6jK1TuQXVA3ogY+mYQ=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "91515553fda3d86e82454bab0eb876a2cb9a31c0dcb8be640870fed624e53697"
+        }
+      ]
+    },
+    {
+      "name": "native-promise-only",
+      "version": "0.8.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/native-promise-only/package.json",
+        "sha256": "537e48cfdf551f989fd92f299ad4edd1c4557f8f04c2a1d08c59e582bcd28fb9",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "d6772b9845bc1ab0c3e568f6c64d091f8eaa022b492c805fdb750afd59b13fbf"
+        }
+      ],
+      "archive_integrity": "sha1-IKMYwwy0X3H+et+/eyHJnBRy7xE=",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "README.md",
+          "sha256": "9bb0e52c0c21ea627e2b52942855783cb41203b9008ca99069b1f9e0bdb675cf"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "df878621f6b6c8bfacd1362a9826bba28b7d46378ac294830b0413b6b441ba33"
+        }
+      ]
+    },
+    {
+      "name": "normalize-svg-path",
+      "version": "0.1.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/normalize-svg-path/package.json",
+        "sha256": "3a4aace60f6985d2971c6e604e3c801b7f107c7815014ea2edb2aea6b50fd198",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "Readme.md",
+          "sha256": "4c058c494b755b6a067eefc756ed66766127c25c66c62421d5d19edf66f163e6"
+        }
+      ],
+      "archive_integrity": "sha1-RWNg5g7Odfvve11+FgSA5//Rb+U=",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "1fd0ff742a9c1f69ce1e577ae89ad5a3bac5f6656f64d752de0c7e1ba683df28"
+        }
+      ]
+    },
+    {
+      "name": "normalize-svg-path",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/svg-path-bounds/node_modules/normalize-svg-path/package.json",
+        "sha256": "33e45f82378e5ea289c6599d6b06541e8d7f6d7c5eb2a8cd29e86641d39bf8d5",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "3aae4338133b1ac01ed6dc5caa95f88e595d4e15008f1dad23bcb415b55f44f4"
+        }
+      ],
+      "archive_integrity": "sha1-b3Ka1rcLtMpO/y/ksQdInv4dVv4=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license.md",
+          "sha256": "f3257cb8f6c6b69f90b1d4cebc1ef5dd84bf3bc831a0ba72b43dfa0f1a0f5100"
+        }
+      ]
+    },
+    {
+      "name": "object-assign",
+      "version": "4.1.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/object-assign/package.json",
+        "sha256": "5990bbffa235fc675debd925d50f6c3f48a2b4526d8c9f7555cadec9029d0d7f",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "3261c0b6a6fb04216942dcf3d71e57fe0be681c1a816b1a5941dac9f81cf862d"
+        }
+      ],
+      "archive_integrity": "sha1-IQmtx5ZYh8/AXLvUQsrIv7s2CGM=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license",
+          "sha256": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c"
+        }
+      ]
+    },
+    {
+      "name": "object-is",
+      "version": "1.1.5",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/object-is/package.json",
+        "sha256": "f5578ce8a2e91f3506ebd8ab4968ddd9da3d610f551e033c0ebee0c17c979a90",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "4a4c92e3150a7e150816010ef248f4abf5506200f356045355f8aaf64083a497"
+        }
+      ],
+      "archive_integrity": "sha512-3cyDsyHgtmi7I7DfSSI2LDp6SK2lwvtbg0p0R1e0RvTqF5ceGx+K2dfSjm1bKDMVCFEDAQvy+o8c6a7VujOddw==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "dc0fe5a22d9336f345ee984f9bf56f11f22877a3aa5fd16a1db9a8ca0e23a5d1"
+        }
+      ]
+    },
+    {
+      "name": "object-keys",
+      "version": "1.1.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/object-keys/package.json",
+        "sha256": "60128330481888bf0e83a713699bee6668c5948821ef06106d8c9613b6081b45",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "fc894570536f2623e395fd319e3df738837323649ea2e2d430f8e6b96431e6a1"
+        }
+      ],
+      "archive_integrity": "sha512-NuAESUOUMrlIXOfHKzD6bpPu3tYt3xvjNdRIQ+FeT0lNb4K8WR70CaDxhuNguS2XG+GjkyMwOzsN5ZktImfhLA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "5640e5cbe2e9f57f6ccfdd8dbfbeadb875495bdbcb69d2666ce3177ccd0942e4"
+        }
+      ]
+    },
+    {
+      "name": "object.assign",
+      "version": "4.1.4",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/object.assign/package.json",
+        "sha256": "342b3b97aa5915b2ec2dc207067f1a0884c25d355f378ad624613a4b5fb4f9bf",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "18977f6da00513b256df867bc89163c5d1ca9d067356d204e065792e2ed8c06f"
+        }
+      ],
+      "archive_integrity": "sha512-1mxKf0e58bvyjSCtKYY4sRe9itRk3PJpquJOjeIkz885CczcI4IvJJDLPS72oowuSh+pBxUFROpX+TU++hxhZQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "a596744eec6b05682ed972bf93937668bbc8da2caed93fbf6510389de019b5c0"
+        }
+      ]
+    },
+    {
+      "name": "parenthesis",
+      "version": "3.1.7",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/parenthesis/package.json",
+        "sha256": "8ddc17fea8cda0efa9aaf19b3d247ffb7b994c4d340a3b0339c3937a64ee9469",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "34dd48ac78c124abd1f3782c47ab83753549de7641cbfb68e7b070f841e63616"
+        }
+      ],
+      "archive_integrity": "sha512-iMtu+HCbLXVrpf6Ys/4YKhcFxbux3xK4ZVB9r+a2kMSqeeQWQoDNYlXIsOjwlT2ldYXZ3k5PVeBnYn7fbAo/Bg==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "b018a059bf9d10e61fd85bffd9971b14d9de3b05ed2a64a6f84450c16f11a483"
+        }
+      ]
+    },
+    {
+      "name": "parse-rect",
+      "version": "1.2.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/parse-rect/package.json",
+        "sha256": "c6ad9292adb936064bb395b238f20fb806478bb9b147a87dee0d28c61deda6e3",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "9ee9af8e9f95a2e130200d07911bb1b312066689be29e95a9a7dfcdd1f0617d2"
+        }
+      ],
+      "archive_integrity": "sha512-4QZ6KYbnE6RTwg9E0HpLchUM9EZt6DnDxajFZZDSV4p/12ZJEvPO702DZpGvRYEPo00yKDys7jASi+/w7aO8LA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license",
+          "sha256": "e9dd54ddece97061ebc2153110fcfeac1b0579e8556c0b07b195f004b00ff7fc"
+        }
+      ]
+    },
+    {
+      "name": "parse-svg-path",
+      "version": "0.1.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/parse-svg-path/package.json",
+        "sha256": "b81ab6d3778b2aabfb84580f04250d72b366af4d7a2bb8041b72c2964b78e890",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "Readme.md",
+          "sha256": "1fa47c77b88c63ce36066240be2e7b1bb8b3304634d33c601e13df3996e7eef6"
+        }
+      ],
+      "archive_integrity": "sha1-en7A0esG+lMlx9PgCbhZoJtdSes=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "License",
+          "sha256": "2d5ffdfe09268750ba687a149db8392038772e7f156db3a98b615a7de0cab76e"
+        }
+      ]
+    },
+    {
+      "name": "parse-unit",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/parse-unit/package.json",
+        "sha256": "4c36a3dea3d339261380881839e2501961e6e07a56f5db6f3bee8a96fe07420c",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "0d09f92c606f8d15f5cc1a456f6f1f6da41ef85ee5d1beebf3fccbb87c2821ba"
+        }
+      ],
+      "archive_integrity": "sha1-fhu21b7zh0wo45JSaiVBFwKR7s8=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "91515553fda3d86e82454bab0eb876a2cb9a31c0dcb8be640870fed624e53697"
+        }
+      ]
+    },
+    {
+      "name": "pick-by-alias",
+      "version": "1.2.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/pick-by-alias/package.json",
+        "sha256": "0b0a4fa8c5d8c2387fa82f6f9a487e607f4a68ae884c262454e1df31b2c72028",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "d144e1d8bf473606029810010198fb724dc0a58d8930fbab7ca4669d685a5f00"
+        }
+      ],
+      "archive_integrity": "sha1-X3yysfIabh6ISgyHhVqko3NhEHs=",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "readme.md",
+          "sha256": "8c4b02a8ee9d4a8bd89784d3b4d42e14d18c80b7b17154196af09bb88c2b5ede"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "dbdfdfa32d6934d6be398b983f71a7e56735641feb8c94809f6e9650d8440cd6"
+        }
+      ]
+    },
+    {
+      "name": "point-in-polygon",
+      "version": "1.1.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/point-in-polygon/package.json",
+        "sha256": "3d4bda3cfe24186ca8922fdf96d5d321b91a16f652a54983876100f3e70b0a73",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.markdown",
+          "sha256": "b086669df538341cf6fe560e9428e4fd2569f8c7a7f7aed08e84d2569f158963"
+        }
+      ],
+      "archive_integrity": "sha512-3ojrFwjnnw8Q9242TzgXuTD+eKiutbzyslcq1ydfu82Db2y+Ogbmyrkpv0Hgj31qwT3lbS9+QAAO/pIQM35XRw==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "a38ee3303e4f0cdffb18ca280b58b856dbc1bf916b0bb6018efc057ed2dcabbd"
+        }
+      ]
+    },
+    {
+      "name": "polybooljs",
+      "version": "1.2.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/polybooljs/package.json",
+        "sha256": "80958d0a4516f40c4833075616bcd292eea7f11b7b20ec52b491e9ca653d8a7c",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "71c3b4c12be1af200b3ce2ba1be665538849545509fcca8d76d836bde740c1f8"
+        }
+      ],
+      "archive_integrity": "sha512-ziHW/02J0XuNuUtmidBc6GXE8YohYydp3DWPWXYsd7O721TjcmN+k6ezjdwkDqep+gnWnFY+yqZHvzElra2oCg==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "6a3969e97bc3b992c17bfdcd6fcabd9b5688650cc0078235d512c014e86b716e"
+        }
+      ]
+    },
+    {
+      "name": "regl-error2d",
+      "version": "2.0.12",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/regl-error2d/package.json",
+        "sha256": "c4cdc09118ca403ae1ff2f5b208acc24dcb2352f6d6306e6b701353bbe20565e",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "fefadc9a268c6217d6c1133be8fb7a55c199cbab4c61594592b2ded4f74b3dfb"
+        }
+      ],
+      "archive_integrity": "sha512-r7BUprZoPO9AbyqM5qlJesrSRkl+hZnVKWKsVp7YhOl/3RIpi4UDGASGJY0puQ96u5fBYw/OlqV24IGcgJ0McA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license",
+          "sha256": "2907ee84b30a5ca0f0fb134e24f60daf292a598bf5819e418eb2eb2b32262ed8"
+        }
+      ]
+    },
+    {
+      "name": "regl-line2d",
+      "version": "3.1.3",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/regl-line2d/package.json",
+        "sha256": "c561d3b122dedccfd5202c3006b7fa9b53cb4f028e668a07babaf3463ae73baf",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "cff89ddd6393344e3145b2d06dea82b97c23b336fadb1dd01e60cad39b8104f4"
+        }
+      ],
+      "archive_integrity": "sha512-fkgzW+tTn4QUQLpFKsUIE0sgWdCmXAM3ctXcCgoGBZTSX5FE2A0M7aynz7nrZT5baaftLrk9te54B+MEq4QcSA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license",
+          "sha256": "2907ee84b30a5ca0f0fb134e24f60daf292a598bf5819e418eb2eb2b32262ed8"
+        },
+        {
+          "file": "license.md",
+          "sha256": "2907ee84b30a5ca0f0fb134e24f60daf292a598bf5819e418eb2eb2b32262ed8"
+        }
+      ]
+    },
+    {
+      "name": "regl-scatter2d",
+      "version": "3.3.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/regl-scatter2d/package.json",
+        "sha256": "d6b2352e851e8764a08cadb6d65875d0947fe0aa9db11f147b6792b4094e8ac6",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "e75b93a197890538002b77304dadeff1d30c26054200fefabbcd53f4f67f81a4"
+        }
+      ],
+      "archive_integrity": "sha512-seOmMIVwaCwemSYz/y4WE0dbSO9svNFSqtTh5RE57I7PjGo3tcUYKtH0MTSoshcAsreoqN8HoCtnn8wfHXXfKQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license",
+          "sha256": "2907ee84b30a5ca0f0fb134e24f60daf292a598bf5819e418eb2eb2b32262ed8"
+        }
+      ]
+    },
+    {
+      "name": "set-function-length",
+      "version": "1.2.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/set-function-length/package.json",
+        "sha256": "2c81bab7f7a60d625164bd840d863548e3f9d4d1aa976b9d2966e5e1e36132a7",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "54212493dcec62fec941c5a8231d65f57770db3a3f68897ce838d7e8243f4d37"
+        }
+      ],
+      "archive_integrity": "sha512-pgRc4hJ4/sNjWCSS9AmnS40x3bNMDTknHgL5UaMBTMyJnU90EgWh1Rz+MC9eFu4BuN/UwZjKQuY/1v3rM7HMfg==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "bf9b0d665be2a689851eea667ca9f42066ea1d903b38349c51e6a44b2577680a"
+        }
+      ]
+    },
+    {
+      "name": "string-split-by",
+      "version": "1.0.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/string-split-by/package.json",
+        "sha256": "6b4e7626d2526a56240497de670dc3f236eecc0e991d3621ccaac5606f66a95b",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "cfb9fa8129e7e5b1b545fc5d6360c1be6e42ec01c61e29ae25c12e72344421d1"
+        }
+      ],
+      "archive_integrity": "sha512-KaJKY+hfpzNyet/emP81PJA9hTVSfxNLS9SFTWxdCnnW1/zOOwiV248+EfoX7IQFcBaOp4G5YE6xTJMF+pLg6A==",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "readme.md",
+          "sha256": "56c59f71a2128db5fcde00948e4ae6aecbcb4405cd4e0f05c6e3a240bca267aa"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "9e3b0be47910c5705ab05d2fff3f312d0e678234a91e66b5be9ec22605db26b0"
+        }
+      ]
+    },
+    {
+      "name": "svg-arc-to-cubic-bezier",
+      "version": "3.2.0",
+      "license": "ISC",
+      "declaration": {
+        "file": "node_modules/svg-arc-to-cubic-bezier/package.json",
+        "sha256": "d3b7c450433dba62eea02cd46610268b1a38b9eb19e0887a17f6afeb434798d7",
+        "field": "license",
+        "value": "ISC"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "ca366ebcfe5f06d23f91ef35ed67d3b87dea25542ae565bcaf286f327ba2a945"
+        }
+      ],
+      "archive_integrity": "sha512-djbJ/vZKZO+gPoSDThGNpKDO+o+bAeA4XQKovvkNCqnIS2t+S4qnLAGQhyyrulhCFRl1WWzAp0wUDV8PpTVU3g==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "e494c8a762141fd7b97104bd7350710dcd2ee0462c75e211bc527cd717158b0b"
+        }
+      ]
+    },
+    {
+      "name": "svg-path-bounds",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/svg-path-bounds/package.json",
+        "sha256": "24a102afc072f855bd7e12b944ca12ef0d5a9939b4d201ad24ad2276ba51d8de",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "89899a30c2e2ceecd44c9553a09102be106756cae8ee1a7fe700f363aea74f5b"
+        }
+      ],
+      "archive_integrity": "sha1-v0WLeDcmv1NDG0Yz8nkvYHSNn3Q=",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "readme.md",
+          "sha256": "2d86d4177e0ff35deba831fed6286aa9f219e5516c445a3435172fb02e835fca"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "5142fdf14e2c7959677e98056eb366b372584e0056af79e3a5a267244e820bce"
+        }
+      ]
+    },
+    {
+      "name": "svg-path-sdf",
+      "version": "1.1.3",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/svg-path-sdf/package.json",
+        "sha256": "e90f5e6e720f2656108543ec099146bc9f2f633c808a64c554db0895260473c7",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "8c61358d740013ed2da14e27f7fd40ec9ddb1cdec4502660b2e7ba8d6f1508a3"
+        }
+      ],
+      "archive_integrity": "sha512-vJJjVq/R5lSr2KLfVXVAStktfcfa1pNFjFOgyJnzZFXlO/fDZ5DmM8FpnSKKzLPfEYTVeXuVBTHF296TpxuJVg==",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "readme.md",
+          "sha256": "c29a614e0ab9bc14880f129f387d1ddd0ab054070c1af4a0ed1361002d09bfb3"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "b9cb0b871d1e74a1e420836dc8081ebac176dff6b7565edc4451860cfd7b892b"
+        }
+      ]
+    },
+    {
+      "name": "tinycolor2",
+      "version": "1.4.2",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/tinycolor2/package.json",
+        "sha256": "7a6baa8f9023cf2ab110aa4c16430d4f8aba0a80789b6c65635de85ac36b33d0",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "6fb17257041f86e0d30072e3e2bf4e8b72ccc50509bfe95d70446b3b55b2e347"
+        }
+      ],
+      "archive_integrity": "sha512-vJhccZPs965sV/L2sU4oRQVAos0pQXwsvTLkWYdqJ+a8Q5kPFzJTuOFwy7UniPli44NKQGAglksjvOcpo95aZA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "c6cb470a9ba0a50d57611aeec1f31da609c5aefdbee8eac7f289bcb0e30625fa"
+        }
+      ]
+    },
+    {
+      "name": "to-float32",
+      "version": "1.1.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/to-float32/package.json",
+        "sha256": "3ac1ccc5f5a4a3906fe03d91417fd69264f72da30c2227afa5bfe299e60b3709",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "33b8c034324ff4bf3614bff1b0292d7d39710012dce84d62ea01cb903c3ad78b"
+        }
+      ],
+      "archive_integrity": "sha512-keDnAusn/vc+R3iEiSDw8TOF7gPiTLdK1ArvWtYbJQiVfmRg6i/CAvbKq3uIS0vWroAC7ZecN3DjQKw3aSklUg==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "license",
+          "sha256": "e9dd54ddece97061ebc2153110fcfeac1b0579e8556c0b07b195f004b00ff7fc"
+        }
+      ]
+    },
+    {
+      "name": "to-px",
+      "version": "1.0.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/to-px/package.json",
+        "sha256": "0a265615dd692aedefafeabe1114b85cf07570ee69eeaf21be55459416df7139",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "009ae8b7763b2cc8ac1ec2e5ece37612a96a0de84285573b3defb4bec177270c"
+        }
+      ],
+      "archive_integrity": "sha1-W7rtXl1PdkRbzJA8KTojB90yRkY=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "632d884bc3370b825072b2ba58896b727fbea1f8a81c6278babbc65d7dca4954"
+        }
+      ]
+    },
+    {
+      "name": "type",
+      "version": "1.2.0",
+      "license": "ISC",
+      "declaration": {
+        "file": "node_modules/type/package.json",
+        "sha256": "3a1e3aadec02d4e3d6f3ddd3d7c6834eb1143adaca4b6c884761c354477e67bf",
+        "field": "license",
+        "value": "ISC"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "0a09711f69fe767e64cea5fb9baf71ef9a375315b4a79146dd3473686376e89a"
+        }
+      ],
+      "archive_integrity": "sha512-+5nt5AAniqsCnu2cEQQdpzCAh33kVx8n0VoFidKpB1dVVLAN/F+bgVOqOJqOnEnrhp222clB5p3vUlD+1QAnfg==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "207ba39dfc1dab9d2d11d14c46a0765cd8d638c1cd10a541c1ca85d743f9d197"
+        }
+      ]
+    },
+    {
+      "name": "typedarray-pool",
+      "version": "1.2.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/typedarray-pool/package.json",
+        "sha256": "2443cca527c987e7d418c47874feb61924b8b075a7cd4e980b3f40688c70c5eb",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "7adaaa5f3460bc4fcb57dd4a3fbc66ead0279e902bfe9774d9bf3593f066950c"
+        }
+      ],
+      "archive_integrity": "sha512-YTSQbzX43yvtpfRtIDAYygoYtgT+Rpjuxy9iOpczrjpXLgGoyG7aS5USJXV2d3nn8uHTeb9rXDvzS27zUg5KYQ==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "e67aed7df22dc8031e4fcf5338fe91cb33e3817e5c58a99a2a2802eea9069791"
+        }
+      ]
+    },
+    {
+      "name": "unquote",
+      "version": "1.1.1",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/unquote/package.json",
+        "sha256": "65dbc02f53f3b4c4522e4e12a91adf0d1b4cd2526b7abd74208f342d909fe0f0",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "c0c6e7606f6afc7d8ef00bfd6addc7abb24c6df9f764e1883bdabe73c531fc38"
+        }
+      ],
+      "archive_integrity": "sha1-j97XMk7G6IoP+LkF58CYzcCG1UQ=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "10ce70def59838624a4da56a04784d0b743051f455311f7d6f585296ce2d5c3b"
+        }
+      ]
+    },
+    {
+      "name": "update-diff",
+      "version": "1.1.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/update-diff/package.json",
+        "sha256": "024ef008aeed11971a5e0bc68b397c3e153bd425672d5bee9a48273116a354a4",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "readme.md",
+          "sha256": "7a74afc2c6fcf4ce02e4ac572f11c1d69a90819aaa03aaee12c84d707a28bf80"
+        }
+      ],
+      "archive_integrity": "sha1-9RAYLYHugZ+4LDprIrYrve2ngI8=",
+      "fallback": true,
+      "notice_texts": [
+        {
+          "file": "readme.md",
+          "sha256": "05e5bbab4911486d71eebef22bf76b26d5226cbb3d8106b43c8a8feb12e18110"
+        },
+        {
+          "file": "STANDARD MIT TEXT (fallback)",
+          "sha256": "d611e6c6d80ffc77fcdcce5e7f0bd385828a849a0c48de218b2b5f1a78d65734"
+        }
+      ]
+    },
+    {
+      "name": "util",
+      "version": "0.12.5",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/util/package.json",
+        "sha256": "4957e41a94a2177b25ddd4fa46e60062e2324f0fc665d4318b90a7e4c2401f74",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "af436d7a3b9b17f8a0a96734ea24d14a8ea6e7b0a5096a0ab46f0be369292e55"
+        }
+      ],
+      "archive_integrity": "sha512-kZf/K6hEIrWHI6XqOFUiiMa+79wE/D8Q+NCNAWclkyg3b4d2k7s0QGepNjiABc+aR3N1PAyHL7p6UcLY6LmrnA==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "6239c6144c31e58cf925c34483606969c555574d64ffa96518ab5d7f45c75d43"
+        }
+      ]
+    },
+    {
+      "name": "webgl-context",
+      "version": "2.2.0",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/webgl-context/package.json",
+        "sha256": "f03741c2e474d468b31df8b129e9ee76f5e9c6cd9f717ecc8ec9673c53f3d104",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "a2454db94f9c7dcb68a7a51a53d76877d430ccb1f275b073ba9373323dcc5cf7"
+        }
+      ],
+      "archive_integrity": "sha1-jzfXJXz23xzQpJ5qextyG5TMhqA=",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "91515553fda3d86e82454bab0eb876a2cb9a31c0dcb8be640870fed624e53697"
+        }
+      ]
+    },
+    {
+      "name": "which-typed-array",
+      "version": "1.1.14",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/which-typed-array/package.json",
+        "sha256": "c12d38e205175cdaabf431d349631c6cce60d305cd20c53e5ced73ae01910031",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "3e93081b07e30eb46ffafa5b70608989b443646be83606b064f7e090162b3759"
+        }
+      ],
+      "archive_integrity": "sha512-VnXFiIW8yNn9kIHN88xvZ4yOWchftKDsRJ8fEPacX/wl1lOvBrhsJ/OeJCXq7B0AaijRuqgzSKalJoPk+D8MPg==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522"
+        }
+      ]
+    },
+    {
+      "name": "world-calendars",
+      "version": "1.0.4",
+      "license": "MIT",
+      "declaration": {
+        "file": "node_modules/world-calendars/package.json",
+        "sha256": "29997b2c1d6e35dd346a5570e8218aa8fcf08eb0aff4d5b3b437b13e37abd7b3",
+        "field": "license",
+        "value": "MIT"
+      },
+      "readmes": [
+        {
+          "file": "README.md",
+          "sha256": "88b6dd04ba3ca445db73670c18088ade95b700c1a6d77970eb1daaaca79dff60"
+        }
+      ],
+      "archive_integrity": "sha512-VGRnLJS+xJmGDPodgJRnGIDwGu0s+Cr9V2HB3EzlDZ5n0qb8h5SJtGUEkjrphZYAglEiXZ6kiXdmk0H/h/uu/w==",
+      "fallback": false,
+      "notice_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "61b072bb9553d8840cc44a3fe259b890566c3cf85b0907a043f2d73ffc802c36"
+        }
+      ]
+    }
+  ],
+  "bundle_sha256": "4416b2fbbb060b85823646b87ec37b8ce4c8539e09276119bb1fa940f27e4072",
+  "bundle_bytes": 2401511
+}

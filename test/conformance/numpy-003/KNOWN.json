@@ -1,0 +1,496 @@
+{
+  "cases": {
+    "NP251-C3-astype-003": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "TypeError",
+          "message": "generic.astype() got an unexpected keyword argument 'casting'",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-astype-003",
+        "warnings": []
+      },
+      "reason": "Required scalar method argument is not supported: generic.astype() got an unexpected keyword argument 'casting'",
+      "work_item": "numpy/scalar-methods/scalar-astype-safe-keyword"
+    },
+    "NP251-C3-astype-004": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "TypeError",
+          "message": "generic.astype() got an unexpected keyword argument 'casting'",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-astype-004",
+        "warnings": []
+      },
+      "reason": "Required scalar method argument is not supported: generic.astype() got an unexpected keyword argument 'casting'",
+      "work_item": "numpy/scalar-methods/scalar-astype-unsafe-conversion-refuses"
+    },
+    "NP251-C3-astype-005": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "TypeError",
+          "message": "generic.astype() got an unexpected keyword argument 'copy'",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-astype-005",
+        "warnings": []
+      },
+      "reason": "Required scalar method argument is not supported: generic.astype() got an unexpected keyword argument 'copy'",
+      "work_item": "numpy/scalar-methods/scalar-astype-copy-keyword-negative-zero"
+    },
+    "NP251-C3-boxing-005": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "behavior-gap",
+      "observed": {
+        "id": "NP251-C3-boxing-005",
+        "value": {
+          "dtype": "int64",
+          "kind": "numpy-scalar",
+          "ndim": 0,
+          "shape": [],
+          "type": {
+            "module": "numpy",
+            "name": "int64"
+          },
+          "value": {
+            "kind": "int",
+            "value": "17"
+          }
+        },
+        "warnings": []
+      },
+      "reason": "Original scalar/0-d container boxing differs, despite identical encoded numeric value. Retain the returned NumPy scalar versus 0-d ndarray distinction.",
+      "work_item": "numpy/scalar-methods/zero-d-ellipsis-indexing-retains-array"
+    },
+    "NP251-C3-item-005": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "TypeError",
+          "message": "generic.item() takes 1 positional argument but 2 were given",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-item-005",
+        "warnings": []
+      },
+      "reason": "Required scalar method argument is not supported: generic.item() takes 1 positional argument but 2 were given",
+      "work_item": "numpy/scalar-methods/scalar-item-flat-index-argument"
+    },
+    "NP251-C3-max-001": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'int64' object has no attribute 'max': numpy.int64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-max-001",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'max': numpy.int64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/integer-scalar-max"
+    },
+    "NP251-C3-max-002": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'float64' object has no attribute 'max': numpy.float64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-max-002",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'max': numpy.float64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-max-signed-zero"
+    },
+    "NP251-C3-max-003": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'int64' object has no attribute 'max': numpy.int64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-max-003",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'max': numpy.int64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-max-initial"
+    },
+    "NP251-C3-max-004": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'int64' object has no attribute 'max': numpy.int64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-max-004",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'max': numpy.int64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-max-where-and-initial"
+    },
+    "NP251-C3-max-005": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'float64' object has no attribute 'max': numpy.float64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-max-005",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'max': numpy.float64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-max-keepdims"
+    },
+    "NP251-C3-mean-001": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'int64' object has no attribute 'mean': numpy.int64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-mean-001",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'mean': numpy.int64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/integer-scalar-mean"
+    },
+    "NP251-C3-mean-002": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'float32' object has no attribute 'mean': numpy.float32.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-mean-002",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float32' object has no attribute 'mean': numpy.float32.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/float32-scalar-mean"
+    },
+    "NP251-C3-mean-003": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'int64' object has no attribute 'mean': numpy.int64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-mean-003",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'mean': numpy.int64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-mean-dtype"
+    },
+    "NP251-C3-mean-004": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'float64' object has no attribute 'mean': numpy.float64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-mean-004",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'mean': numpy.float64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-mean-signed-zero"
+    },
+    "NP251-C3-mean-005": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'float64' object has no attribute 'mean': numpy.float64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-mean-005",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'mean': numpy.float64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-mean-keepdims"
+    },
+    "NP251-C3-promotion-003": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "behavior-gap",
+      "observed": {
+        "id": "NP251-C3-promotion-003",
+        "value": {
+          "dtype": "float64",
+          "kind": "ndarray",
+          "ndim": 0,
+          "shape": [],
+          "type": {
+            "module": "numpy",
+            "name": "ndarray"
+          },
+          "value": {
+            "bits": "401e000000000000",
+            "kind": "float64"
+          }
+        },
+        "warnings": []
+      },
+      "reason": "Original scalar/0-d container boxing differs, despite identical encoded numeric value. Retain the returned NumPy scalar versus 0-d ndarray distinction.",
+      "work_item": "numpy/scalar-methods/zero-d-plus-NumPy-float64-boxing"
+    },
+    "NP251-C3-promotion-004": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "behavior-gap",
+      "observed": {
+        "id": "NP251-C3-promotion-004",
+        "value": {
+          "dtype": "float64",
+          "kind": "ndarray",
+          "ndim": 0,
+          "shape": [],
+          "type": {
+            "module": "numpy",
+            "name": "ndarray"
+          },
+          "value": {
+            "bits": "401e000000000000",
+            "kind": "float64"
+          }
+        },
+        "warnings": []
+      },
+      "reason": "Original scalar/0-d container boxing differs, despite identical encoded numeric value. Retain the returned NumPy scalar versus 0-d ndarray distinction.",
+      "work_item": "numpy/scalar-methods/NumPy-int64-plus-zero-d-boxing"
+    },
+    "NP251-C3-round-001": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'float64' object has no attribute 'round': numpy.float64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-round-001",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'round': numpy.float64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/float64-scalar-round-decimals"
+    },
+    "NP251-C3-round-002": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'float64' object has no attribute 'round': numpy.float64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-round-002",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'round': numpy.float64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-round-negative-zero"
+    },
+    "NP251-C3-round-003": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'int64' object has no attribute 'round': numpy.int64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-round-003",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'round': numpy.int64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/integer-scalar-round-negative-decimals"
+    },
+    "NP251-C3-round-004": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'float32' object has no attribute 'round': numpy.float32.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-round-004",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float32' object has no attribute 'round': numpy.float32.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/float32-scalar-round"
+    },
+    "NP251-C3-round-006": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'float64' object has no attribute 'round': numpy.float64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-round-006",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'round': numpy.float64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-round-out-return-boxing"
+    },
+    "NP251-C3-sum-001": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-sum-001",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/reduction-scalar-chained-sum"
+    },
+    "NP251-C3-sum-002": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-sum-002",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/integer-scalar-sum"
+    },
+    "NP251-C3-sum-003": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-sum-003",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-sum-dtype"
+    },
+    "NP251-C3-sum-004": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-sum-004",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-sum-keepdims"
+    },
+    "NP251-C3-sum-005": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-sum-005",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-sum-initial"
+    },
+    "NP251-C3-sum-006": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-sum-006",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-sum-where"
+    },
+    "NP251-C3-sum-007": {
+      "area": "numpy",
+      "issue": 4153,
+      "kind": "capability-gap",
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'float64' object has no attribute 'sum': numpy.float64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+          "phase": "expression"
+        },
+        "id": "NP251-C3-sum-007",
+        "warnings": []
+      },
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'sum': numpy.float64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
+      "work_item": "numpy/scalar-methods/scalar-sum-signed-zero"
+    }
+  },
+  "format": 1
+}

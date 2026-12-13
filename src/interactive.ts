@@ -4,6 +4,7 @@ import { R } from "./compile";
 import { parse, PySyntaxError } from "./parse";
 import { matlabCompletions } from "./matlab-complete";
 import { magmaCompletions } from "./magma-complete";
+import { rillCompletions } from "./rill";
 
 // IPython's help syntax (obj?): src/help-syntax.ts
 import { helpSyntax, ipythonSyntax } from "./help-syntax";
@@ -20,7 +21,7 @@ export function needsMore(src: string, opts: { sage?: boolean } = {}): boolean {
   // A cell magic (%%time) takes the lines after it: they end with a blank line.
   if (/^\s*%%/.test(lines.find((l) => l.trim() !== "") ?? "")) return last.trim() !== "";
   try {
-    parse(ipythonSyntax(src) + "\n", "<stdin>", "exec", opts);
+    parse(ipythonSyntax(src, !!opts.sage) + "\n", "<stdin>", "exec", opts);
     return false;
   } catch (e: any) {
     return e instanceof PySyntaxError && /was never closed|unexpected EOF|unterminated triple-quoted|expected an indented block|incomplete input/.test(e.msg);
@@ -42,7 +43,8 @@ export function complete(main: any, line: string, moduleNames: () => string[]): 
   let names: string[] = [];
   try {
     if (dot < 0) {
-      names = [...Object.keys(main).filter((k) => k[0] !== "$"), ...Object.keys(R.builtins), "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield"];
+      // (and Sage mode's names not loaded yet, which using one loads: R.lazyUnloaded)
+      names = [...Object.keys(main).filter((k) => k[0] !== "$"), ...R.lazyUnloaded(main), ...Object.keys(R.builtins), "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield"];
     } else {
       const objExpr = word.slice(0, dot);
       if (!/^[A-Za-z_][\w.]*$/.test(objExpr)) return [[], line];
@@ -57,11 +59,14 @@ export function complete(main: any, line: string, moduleNames: () => string[]): 
 }
 
 /** Tab completion in the session's language (the notebook, the Jupyter kernel and the CLI prompt all ask here):
- * MATLAB's names in MATLAB (src/matlab-complete.ts), Magma's in Magma, Python's (complete) in Python and Sage.
+ * MATLAB's names in MATLAB (src/matlab-complete.ts), Magma's in Magma, R's in R (src/rill.ts), Python's (complete) in
+ * Python and Sage.
  * [matches, the text they replace]. */
 export function completeIn(mode: string, main: any, line: string, moduleNames: () => string[]): [string[], string] {
   if (mode === "matlab") return matlabCompletions(main, line);
   // (Magma's names: src/magma-complete.ts, @sagebrush-magma's, joins here; until then nothing, as before)
   if (mode === "magma") return magmaCompletions(main, line);
+  // (R's names, lib/_rill: the session's and Rill's, never Python's)
+  if (mode === "r") return rillCompletions(line);
   return complete(main, line, moduleNames);
 }

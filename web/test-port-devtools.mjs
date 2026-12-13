@@ -68,6 +68,78 @@ try {
     check(children.length === 2 && children.every(c => c.signalCode === "SIGKILL") && /after 2 attempts.*within 0\.1 s/.test(r.message ?? ""),
       "both failures are bounded, diagnosed and killed without a third launch", r);
   }
+  // A profile per attempt (profile as a function), a caller's own kill, and both attempts' reasons in the error: two
+  // stand-ins that never say a port, each naming its profile on stderr (the notebook scorer's start, the Dec 3 flake)
+  {
+    const made = [], children = [], killed = [];
+    const r = await failure(startChrome((attempt) => { const p = join(dir, `fresh-${attempt}`); mkdirSync(p); made.push(p); return p; }, (profile, attempt) => {
+      const child = spawn(process.execPath, ["-e", `process.stderr.write(${JSON.stringify(`[fake ${attempt}] hung in ${profile}\n`)}); setInterval(() => {}, 1000)`], { stdio: ["ignore", "ignore", "pipe"] });
+      children.push(child);
+      return child;
+    }, 1000, { kill: (c) => { killed.push(c.pid); c.kill("SIGKILL"); } }));
+    const m = r.message ?? "";
+    check(made.length === 2 && made[0] !== made[1], "each attempt is given a profile of its own", made);
+    check(killed.length === 2 && killed[0] === children[0].pid && killed[1] === children[1].pid && children.every(c => c.signalCode === "SIGKILL"),
+      "each failed attempt is killed by the caller's kill, by its own recorded PID", { killed, pids: children.map(c => c.pid) });
+    check(m.includes(`its stderr ends: [fake 2] hung in ${made[1]}`) && m.includes("(attempt 1: devtoolsPort") &&
+      m.includes(`its stderr ends: [fake 1] hung in ${made[0]}`) && m.includes(`pid ${children[0].pid} still running at the deadline, killed`),
+      "the error carries both attempts' stderr tails and state", r);
+  }
+  // A failed attempt whose launcher has already exited is still given to the caller's kill (a launcher's helpers can
+  // outlive it in its process group), and that kill, a promise, is done before the next attempt starts
+  {
+    const made = [], children = [], events = [];
+    const r = await failure(startChrome((attempt) => { const p = join(dir, `exited-${attempt}`); mkdirSync(p); made.push(p); return p; }, (profile, attempt) => {
+      events.push(`launch ${attempt}`);
+      const child = spawn(process.execPath, ["-e", `process.stderr.write("[fake ${attempt}] no usable sandbox\\n"); process.exit(7)`], { stdio: ["ignore", "ignore", "pipe"] });
+      children.push(child);
+      return child;
+    }, 5000, { kill: async (c) => { events.push(`kill ${children.indexOf(c) + 1} (exit ${c.exitCode})`); await new Promise((r) => setTimeout(r, 100)); events.push("killed"); } }));
+    check(events.join(", ") === "launch 1, kill 1 (exit 7), killed, launch 2, kill 2 (exit 7), killed",
+      "an exited launcher is still killed, by the caller's kill, awaited before the retry", events);
+    check(/^Chrome startup failed after 2 attempts: Chrome exited \(7\) before saying its DevTools port \(.*exited-2: the profile is empty\); its stderr ends: \[fake 2\]/.test(r.message ?? "") &&
+      /\(attempt 1: Chrome exited \(7\) before saying its DevTools port \(.*exited-1: the profile is empty\); its stderr ends: \[fake 1\] no usable sandbox\)$/.test(r.message ?? ""),
+      "an early exit's reason lists its profile, both attempts", r);
+  }
+  // The final failure is told to `failed` before the last attempt's kill: a kill that is slow (here, held until
+  // released) never delays or loses why (#3662 HOLD: zombie helpers held each cleanup wait to its whole allowance and
+  // the scorer's watchdog came first).  Each attempt's wait is asked of `ms` when it starts.
+  {
+    const children = [], events = [], asked = [];
+    let release = () => {};
+    const held = new Promise((r) => { release = r; });
+    const p = startChrome((attempt) => { const q = join(dir, `report-${attempt}`); mkdirSync(q); return q; }, (profile, attempt) => {
+      const child = spawn(process.execPath, ["-e", `process.stderr.write("[fake ${attempt}] hung\\n"); setInterval(() => {}, 1000)`], { stdio: ["ignore", "ignore", "pipe"] });
+      children.push(child);
+      return child;
+    }, (attempt) => { asked.push(attempt); return 1000; }, {
+      kill: async (c) => {
+        const n = children.indexOf(c) + 1;
+        events.push(`kill ${n}`);
+        // (the last attempt's kill waits for `failed`, 3 s at most: told only after its kill, that is a failure)
+        if (n === 2) await Promise.race([held, new Promise((r) => setTimeout(r, 3000))]);
+        c.kill("SIGKILL");
+        events.push(`killed ${n}`);
+      },
+      failed: (m) => { events.push(`failed: ${m}`); release(); },
+    });
+    const r = await failure(p);
+    const said = events.find((e) => e.startsWith("failed: ")) ?? "";
+    check(events.map((e) => e.startsWith("failed: ") ? "failed" : e).join(", ") === "kill 1, killed 1, failed, kill 2, killed 2",
+      "the final failure is told before the last attempt's kill", events);
+    check(said === `failed: ${r.message}` && /\[fake 2\] hung/.test(said) && /\(attempt 1: devtoolsPort.*\[fake 1\] hung/.test(said),
+      "what is told is the final error, both attempts' reasons and stderr tails", { said, r });
+    check(asked.join(",") === "1,2", "each attempt's wait is asked when it starts", asked);
+  }
+  // A second attempt that can't be set up (its profile can't be made) keeps the first attempt's exit code and stderr
+  {
+    const r = await failure(startChrome((attempt) => {
+      if (attempt === 2) throw Object.assign(new Error("ENOENT: no such file or directory, mkdtemp '/nowhere/sbnb-XXXXXX'"), { code: "ENOENT" });
+      const p = join(dir, "setup-1"); mkdirSync(p); return p;
+    }, () => spawn(process.execPath, ["-e", `process.stderr.write("[fake 1] no usable sandbox\\n"); process.exit(7)`], { stdio: ["ignore", "ignore", "pipe"] }), 5000));
+    check(/^Chrome startup failed after 2 attempts: attempt 2 could not be set up: ENOENT: no such file or directory, mkdtemp .* \(attempt 1: Chrome exited \(7\) before saying its DevTools port .*its stderr ends: \[fake 1\] no usable sandbox\)$/.test(r.message ?? ""),
+      "a retry's setup error keeps the first attempt's reason", r);
+  }
   {
     const profile = join(dir, "first-ready-profile");
     let child;

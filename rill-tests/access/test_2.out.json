@@ -1,0 +1,79 @@
+{
+ "cases": [
+  {
+   "id": "c-recursive-not-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\nx \n1 \na \n1 \n[1] 1\nNULL\n"
+  },
+  {
+   "id": "c-use-names-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 1 2\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "c-use-names-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n1 \na \n1 \na \n1 \n[1] 1\nNULL\n"
+  },
+  {
+   "id": "c-control-partial-name-is-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         recursiv \n       1        1 \n"
+  },
+  {
+   "id": "c-control-repeated",
+   "status": 1,
+   "stderr": "Error in c(a = 1, recursive = TRUE, recursive = FALSE) : \n  repeated formal argument 'recursive'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-names-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a.NA\"\na.NA \n   1 \n a.p a.NA \n   1    2 \n     <NA> \n   1    2 \n  a1 a.NA \n   1    2 \n"
+  },
+  {
+   "id": "c-names-null-tag",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n  \n1 \nNULL\nNULL\n"
+  },
+  {
+   "id": "c-names-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\ninteger(0)\n[1] \"b\"\n[1] \"\"\nnumeric(0)\nNULL\n"
+  },
+  {
+   "id": "c-names-tags",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a1 a2 \n 1  2 \na.x  a2 \n  1   2 \na.x \n  1 \na1 a2  b \n 1  2  3 \n"
+  },
+  {
+   "id": "c-names-null-tag-later",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\nNULL\n[1] \"\"\n"
+  },
+  {
+   "id": "c-use-names-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n[1] \"a\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "c-names-empty-single",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"a\" \"b\"\n[1] \"a1\"  \"a.b\"\n"
+  }
+ ],
+ "file": "rill-tests/access/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

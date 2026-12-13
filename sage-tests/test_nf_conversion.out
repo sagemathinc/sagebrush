@@ -1,0 +1,61 @@
+3 True 3 3 3
+0 True 0 0 0
+-3 True -3 -3 -3
+1/2 True 1/2 1/2 1/2
+-7/3 True -7/3 -7/3 -7/3
+680564733841876926926749214863536422913/17 True 680564733841876926926749214863536422913/17 680564733841876926926749214863536422913/17 680564733841876926926749214863536422913/17
+a + 3 1/2
+3 -7/3 5/2
+-2
+2*a + 3
+False True True True
+K.coerce(L(3)) TypeError
+a + L(3) TypeError
+K(b) TypeError
+QQ(b) TypeError
+K(F.gen()) TypeError
+t + L(3) TypeError
+t * L(3) TypeError
+L(3) + t TypeError
+L(3) / a TypeError
+a / L(3) TypeError
+t - L(3) TypeError
+L(3) - t TypeError
+t / L(3) TypeError
+L(3) / t TypeError
+t // L(3) no error
+1/3*t 1/2*t^2 + 1/2
+t % L(3) TypeError
+t.quo_rem(L(3)) TypeError
+t.gcd(L(3)) TypeError
+t.xgcd(L(3)) TypeError
+t.lcm(L(3)) TypeError
+t.divides(L(3)) TypeError
+pow(t, 2, L(3)) TypeError
+divmod(t, L(3)) TypeError
+0 False False 1 (1, 0, 1/3) 0
+3 2*t + 3
+K.coerce(Fraction(int(3), int(2))) TypeError
+False 3/2 3/2
+t + 3 3*t 3/2*a
+[False, False, False, False, False, False, False, False, False, True]
+[False, False, False, False, False, False, True]
+5 2/3
+3 2/3 a
+u + L(3) TypeError
+u * L(3) TypeError
+u / L(3) TypeError
+L(3) + u TypeError
+3 + u 1/3*u 3
+u + S(3) TypeError
+u + S.gen() TypeError
+Qp(5)[[u]] + L(3) TypeError
+QQ[[u]] + K['x'].gen() TypeError
+u / S(0) ZeroDivisionError
+u / P(0) ZeroDivisionError
+uK / P.gen() TypeError
+uK / P(3) TypeError
+u + zv TypeError
+S(3) / zv TypeError
+zv / K['t'].gen() TypeError
+Qp(5)[[u]] / L(3) TypeError

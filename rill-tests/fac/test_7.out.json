@@ -1,0 +1,121 @@
+{
+ "cases": [
+  {
+   "id": "cut-breaks-missing",
+   "status": 1,
+   "stderr": "Error in cut.default(1:3) : argument \"breaks\" is missing, with no default\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-breaks-missing-variable",
+   "status": 1,
+   "stderr": "Error in cut.default(x) : argument \"breaks\" is missing, with no default\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-breaks-missing-named-x",
+   "status": 1,
+   "stderr": "Error in cut.default(x = c(1.5, 2), labels = FALSE) : \n  argument \"breaks\" is missing, with no default\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-breaks-missing-matrix",
+   "status": 1,
+   "stderr": "Error in cut.default(matrix(1:4, 2)) : \n  argument \"breaks\" is missing, with no default\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-breaks-missing-names",
+   "status": 1,
+   "stderr": "Error in cut.default(c(a = 1, b = 2), right = TRUE) : \n  argument \"breaks\" is missing, with no default\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-breaks-missing-labels-unforced",
+   "status": 1,
+   "stderr": "Error in cut.default(1:3, labels = print(\"L\")) : \n  argument \"breaks\" is missing, with no default\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-breaks-missing-x-forced",
+   "status": 1,
+   "stderr": "Error in cut.default(print(1), right = print(TRUE)) : \n  argument \"breaks\" is missing, with no default\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "cut-x-missing",
+   "status": 1,
+   "stderr": "Error in cut.default() : argument \"x\" is missing, with no default\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-x-missing-breaks-given",
+   "status": 1,
+   "stderr": "Error in cut.default(breaks = 2) : \n  argument \"x\" is missing, with no default\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-na-not-numeric",
+   "status": 1,
+   "stderr": "Error in cut.default(NA) : 'x' must be numeric\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-logical-not-numeric",
+   "status": 1,
+   "stderr": "Error in cut.default(TRUE, 2) : 'x' must be numeric\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-character-not-numeric",
+   "status": 1,
+   "stderr": "Error in cut.default(\"a\") : 'x' must be numeric\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-factor-not-numeric",
+   "status": 1,
+   "stderr": "Error in cut.default(factor(1:3), 2) : 'x' must be numeric\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-list-not-numeric",
+   "status": 1,
+   "stderr": "Error in cut.default(list(1), 2) : 'x' must be numeric\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-null-not-numeric",
+   "status": 1,
+   "stderr": "Error in cut.default(NULL, 2) : 'x' must be numeric\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-complex-not-numeric",
+   "status": 1,
+   "stderr": "Error in cut.default(1 + (0+2i), 2) : 'x' must be numeric\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-data-frame-not-numeric",
+   "status": 1,
+   "stderr": "Error in cut.default(data.frame(a = 1), 2) : 'x' must be numeric\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-breaks-not-unique-call",
+   "status": 1,
+   "stderr": "Error in cut.default(1:3, c(1, 1)) : 'breaks' are not unique\nCalls: cut -> cut.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cut-still-works",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] (0,5]  (0,5]  (5,10]\nLevels: (0,5] (5,10]\n"
+  }
+ ],
+ "file": "rill-tests/fac/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

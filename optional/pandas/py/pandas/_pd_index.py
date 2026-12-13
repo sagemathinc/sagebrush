@@ -9,6 +9,7 @@ r7).
   read_csv budget charges it when built, r7 §E 1a.)
 """
 
+from ._pd_errors import unsupported_name, NotInSagebrushYet, context, hint
 from ._pd_column import Column, column_from
 from ._pd_dtypes import is_missing, infer
 from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
@@ -36,6 +37,9 @@ class Index(object):
             col = data.copy()
         else:
             col = column_from([] if data is None else data, dtype)
+        from ._pd_category import CatColumn, refuse
+        if isinstance(col, CatColumn):
+            raise refuse("an Index of category dtype (CategoricalIndex)")
         self._pd_col = col
         self._pd_name = name
         self._pd_map = None
@@ -79,8 +83,47 @@ class Index(object):
     def tolist(self):
         return self._pd_column().tolist()
 
+    def _pd_as_series(self):
+        from ._pd_series import Series
+        return Series._pd_new(self._pd_column(), default_index(len(self)), self.name)
+
+    def to_numpy(self, dtype=None, copy=False, na_value=None, **kwargs):
+        """The labels as a numpy array, as Series.to_numpy gives a column's
+        (a str Index gives a '<U' array: Sagebrush's numpy has no object
+        dtype yet)."""
+        if kwargs:
+            raise NotImplementedError("pandas.Index.to_numpy(**kwargs) is not in Sagebrush's pandas 0.x subset")
+        s = self._pd_as_series()
+        return s.to_numpy(dtype=dtype, copy=copy) if na_value is None else s.to_numpy(dtype=dtype, copy=copy, na_value=na_value)
+
+    def __array__(self, dtype=None, copy=None):
+        from ._pd_series import _export
+        from ._pd_dtypes import STR
+        if dtype is not None:
+            raise NotImplementedError("pandas.numpy.asarray(Index, dtype=) is not in Sagebrush's pandas 0.x subset")
+        col = self._pd_column()
+        if col.dtype is STR:
+            # (Sagebrush's numpy can't take a string array from __array__ yet; to_numpy() gives one)
+            raise NotImplementedError("pandas.numpy.asarray(Index) of str labels (Index.to_numpy() gives its '<U' array) is not in Sagebrush's pandas 0.x subset")
+        return _export(col, "numpy.asarray(Index)")
+
+    def astype(self, dtype, copy=True):
+        """The labels converted to dtype, as Series.astype converts a column."""
+        from ._pd_column import astype_column
+        return Index(astype_column(self._pd_column(), dtype), name=self.name)
+
     def to_list(self):
         return self.tolist()
+
+    def isna(self):
+        """A bool numpy array: which labels are missing."""
+        return self._pd_column().isna().copy()
+
+    def notna(self):
+        return ~self.isna()
+
+    isnull = isna
+    notnull = notna
 
     def __iter__(self):
         return iter(self.tolist())
@@ -187,8 +230,16 @@ class Index(object):
     def __getattr__(self, name):
         from ._pd_names import INDEX
         if not name.startswith("_") and name in INDEX:
-            raise NotImplementedError("pandas.%s.%s is not in Sagebrush's pandas 0.x subset" % (type(self).__name__, name))
-        raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name))
+            raise unsupported_name("%s.%s" % (type(self).__name__, name))
+        # (a private name, or a user's subclass, told by identity, reading nothing of the user's (no metaclass's
+        # __hash__ or __eq__ either): the plain AttributeError, with the class's own name, name and obj, as pandas')
+        t = type(self)
+        if name.startswith("_") or not (t is Index or t is DatetimeIndex or t is RangeIndex):
+            raise context(AttributeError("'%s' object has no attribute '%s'" % (t.__name__, name)), name, self)
+        # (missing()'s error, made here: a hasattr() probe pays no call for it)
+        e = context(NotInSagebrushYet("'%s' object has no attribute '%s'" % (_OWN_CLASSES[t], name)), name, self)
+        e._pd_missing_hint = _OWN_HINTS[t]
+        raise e
 
     __str__ = __repr__
 
@@ -352,6 +403,11 @@ class RangeIndex(Index):
 
     def tolist(self):
         return list(range(self._pd_start, self._pd_stop, self._pd_step))
+
+
+# (the classes defined here, by identity, and their names: a miss on one of them says it is not in Sagebrush yet)
+_OWN_CLASSES = {Index: "Index", DatetimeIndex: "DatetimeIndex", RangeIndex: "RangeIndex"}
+_OWN_HINTS = {t: hint("pandas." + n) for t, n in _OWN_CLASSES.items()}
 
 
 def default_index(n):

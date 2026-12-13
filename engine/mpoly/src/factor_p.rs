@@ -93,10 +93,16 @@ impl Ctx<'_> {
         r.divexact(&rdense::from_words(&self.pk, a), &rdense::from_words(&self.pk, b)).map(|q| rdense::to_words(&self.pk, &q))
     }
 
-    /// The gcd of the coefficients in v (a polynomial in the others).
+    /// The gcd of the coefficients in v (a polynomial in the others), of
+    /// the powers that occur, gathered in one pass over the terms (as
+    /// factor.rs's content_in: Codex EN11d C7).
     fn content_in(&self, f: &SP, v: usize) -> SP {
-        let d = self.deg(f, v);
-        let mut cs: Vec<SP> = (0..=d).map(|k| hensel::coeff(&self.pk, f, v, k)).filter(|c| !c.is_empty()).collect();
+        let m = self.pk.mask() << self.pk.shift(v);
+        let mut by: std::collections::BTreeMap<u64, SP> = std::collections::BTreeMap::new();
+        for &(w, c) in f {
+            by.entry(self.pk.exp(w, v)).or_default().push((w & !m, c));
+        }
+        let mut cs: Vec<SP> = by.into_values().collect();
         cs.sort_by_key(|c| c.len());
         let mut g: SP = vec![];
         for c in cs {
@@ -154,6 +160,9 @@ pub fn factor_p(f: &ZPoly, p: u64) -> Result<(u64, Vec<(ZPoly, u32)>), String> {
     let md = Modulus::new(p);
     let cx = Ctx { pk, md: &md, rng: std::cell::Cell::new(0x9E3779B97F4A7C15 ^ p), budget: std::cell::Cell::new(40) };
     let fp = crate::gcd::reduce(&f.repack(bits), p);
+    // the images dense in one variable: u64 slots, a few copies each
+    let words: Vec<u64> = fp.iter().map(|t| t.0).collect();
+    let _dense = crate::reserve_dense("polynomial factorization", crate::dense_slots(&pk, &words), 8 * 8)?;
     let unit = fp[0].1;
     let mut fp = cx.monic(&fp);
     let mut out: Vec<(SP, u32)> = vec![];

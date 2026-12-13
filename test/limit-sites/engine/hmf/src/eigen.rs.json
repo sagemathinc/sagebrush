@@ -1,0 +1,6 @@
+{
+ "engine/hmf/src/eigen.rs :: orbit_eigenspace_core :: if f.krylov.is_some() && krylov_used(&c) + n * n > budget { #0": {
+  "class": "2",
+  "owner": "HMF engine"
+ }
+}
