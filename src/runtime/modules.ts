@@ -2477,7 +2477,8 @@ newBuiltinModule("_fs", (m) => {
     }
     return null;
   });
-  fn(m, "isdir", (path: string) => quiet(() => fs.existsSync(at(path)) && fs.statSync(at(path)).isDirectory()));
+  // open(..., "w") checks for a directory. An existsSync probe here would make the writer a reactive reader.
+  fn(m, "isdir", (path: string) => quiet(() => fs.statSync(at(path)).isDirectory()));
   // (CPython's path_converter, for os.path (lib/posixpath.py): a path argument
   // of stat ("stat", allowFd), lstat ("lstat"), or posix._path_normpath and
   // _path_splitroot_ex (not strict). In its order: a str or bytes, a

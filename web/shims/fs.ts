@@ -13,7 +13,7 @@
 const hooks: {
   write: (fd: number, s: string) => void;
   changed: (path: string, data: Uint8Array | null) => void;
-  read: (path: string, origin?: string) => void;
+  read: (path: string, origin?: string, missing?: boolean) => void;
   /** a change refused (outside what this document may change, or the permissions changed meanwhile: `why`): the page
    * shows its prompt for that path */
   refused: (path: string, what: string, why: Refusal) => void;
@@ -669,8 +669,9 @@ export const existsSync = (p: string) => {
   }
   // (asking whether a path is there depends on it, as reading it does: the reactive notebook reruns the cell when a
   // file appears there, goes or changes (os.path.exists; "drop a clip.mp4 here" then shows it))
-  hooks.read(r, files.get(r)?.origin);
-  return files.has(r) || dirs.has(r);
+  const f = files.get(r);
+  hooks.read(r, f?.origin, !f);
+  return !!f || dirs.has(r);
 };
 export function readFileSync(p: string, enc?: any): any {
   const r = resolve(p);
@@ -683,7 +684,7 @@ export function readFileSync(p: string, enc?: any): any {
   }
   const f = files.get(r);
   // (read before it is known to be there: a cell whose open() failed reruns when the file appears)
-  hooks.read(r, f?.origin);
+  hooks.read(r, f?.origin, !f);
   if (!f) dirs.has(r) ? fail("EISDIR", -21, "read", p) : fail("ENOENT", -2, "open", p);
   const data = contents(r, f!);
   const encoding = typeof enc === "string" ? enc : enc?.encoding;

@@ -96,7 +96,7 @@ import { brokerFetcher, BROKER_WAIT_MS } from "./broker-fetch";
 // The files each run reads and writes (the reactive notebook's file edges):
 // sent with its `done` as {files: {reads, writes}}.  (The runtime's own
 // library, under /$pyjs, is not a file of the notebook.)
-let reads = new Set<string>(), writes = new Set<string>(), sources = new Set<string>();
+let reads = new Set<string>(), missing = new Set<string>(), writes = new Set<string>(), sources = new Set<string>();
 const mine = (p: string) => !p.startsWith("/$pyjs");
 // The init gate: awaiting-init -> validating -> ready | failed.  The session's
 // runtime waits for the init message's limits, and runs nothing before it is
@@ -155,6 +155,7 @@ const session = notebookSession((m) => postMessage(m), {
       running = true;
       askRun = Number.isInteger(m.id) ? m.id : null;
       reads = new Set();
+      missing = new Set();
       writes = new Set();
       sources = new Set();
       replayEnv.begin(m.clock);
@@ -163,7 +164,13 @@ const session = notebookSession((m) => postMessage(m), {
       running = false;
       askRun = null;
       adopt();
-      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size ? { files: { reads: [...reads], writes: [...writes], ...(sources.size ? { sources: [...sources] } : {}) } } : {}) };
+      // The graph needs every path, even a failed lookup. Only files actually found can be shared.
+      const files = {
+        reads: [...reads], writes: [...writes],
+        ...(missing.size ? { found: [...reads].filter((p) => !missing.has(p)) } : {}),
+        ...(sources.size ? { sources: [...sources] } : {}),
+      };
+      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size ? { files } : {}) };
     },
   },
 });
@@ -227,8 +234,12 @@ let policySet = false, running = false, delivered = 0;
 let held: Policy | null = null, pending: Policy | null = null;
 function adopt() { if (pending) { held = pending; pending = null; } }
 setWritable((p) => (policySet ? decide(held, epochWord ? Atomics.load(epochWord, 0) : delivered, p) : true));
-__hooks.read = (path, origin) => {
-  if (mine(path)) reads.add(path);
+__hooks.read = (path, origin, missed) => {
+  if (mine(path)) {
+    if (missed && !reads.has(path)) missing.add(path);
+    if (!missed) missing.delete(path);
+    reads.add(path);
+  }
   // (the versions of the page's files whose own bytes the run read: the replay bundle carries only these, web/notebook/bundle-blobs.mjs)
   if (origin !== undefined) sources.add(origin);
 };

@@ -186,12 +186,83 @@ try {
   await set(["import os\nprint('there' if os.path.exists('clip.bin') else 'not yet')", "try:\n    print(len(open('later.txt').read()))\nexcept FileNotFoundError:\n    print('none')"]);
   await run([0, 1]);
   ok((await out(0)) === "not yet" && (await out(1)) === "none", `before the files: ${JSON.stringify([await out(0), await out(1)])}`);
+  const readInfo = () => ev(`(async () => {
+    const nb = sagebrush.notebook, reads = nb.fileReads(), keys = await nb.outputKeys();
+    return nb.cells().slice(0, 2).map(({ id }) => [reads.get(id) ?? [], keys[id].reads, keys[id].key === null]);
+  })()`);
+  const missing = await readInfo();
+  ok(missing.every(([paths, count, uncached]) => !paths.length && !count && uncached), `missing paths are dependencies only, not shared or cached (${JSON.stringify(missing)})`);
   await ev("sagebrush.kernel.post({ fsPut: '/clip.bin', data: new Uint8Array([1, 2, 3]) }); true");
   r = await ev("sagebrush.notebook.filesChanged(['/clip.bin']).then((r) => r.ran.length)");
   ok(r === 1 && (await out(0)) === "there" && (await out(1)) === "none", `a file put where a cell asked os.path.exists reruns that cell, only (${JSON.stringify([r, await out(0)])})`);
   await ev("sagebrush.kernel.post({ fsPut: '/later.txt', data: new TextEncoder().encode('abcd') }); true");
   r = await ev("sagebrush.notebook.filesChanged(['/later.txt']).then((r) => r.ran.length)");
   ok(r === 1 && (await out(1)) === "4", `a file put where a cell's open() failed reruns it (${JSON.stringify([r, await out(1)])})`);
+
+  const found = await readInfo();
+  ok(found[0][0].includes("/clip.bin") && found[1][0].includes("/later.txt") && found.every(([, n]) => n === 1), `the files found appear in reads (${JSON.stringify(found)})`);
+
+  // The same workspace verbs the file browser uses. No manual reruns or worker messages.
+  await fileNew();
+  await widen();
+  await ev(`(() => {
+    const k = sagebrush.kernel, post = k.post.bind(k);
+    window.__puts = [];
+    window.__restorePost = () => { k.post = post; };
+    k.post = (m) => { if (m.fsPut) __puts.push(m.fsPut); post(m); };
+  })()`);
+  await ev("sagebrush.files.add([new File(['xyz'], 'clip.bin'), new File(['abc'], 'd.txt')])");
+  await set(["import os\nprint(os.path.exists('clip.bin'))", "print(len(open('d.txt').read()))", "try:\n    print(open('moved.bin').read())\nexcept FileNotFoundError:\n    print('away')"]);
+  await run([0, 1, 2]);
+  ok((await out(0)) === "True" && (await out(1)) === "3" && (await out(2)) === "away", "the live interpreter sees the uploads");
+  const shows = async (i, value) => {
+    const expr = `sagebrush.notebook.cells()[${i}].out.textContent.trim()`;
+    await until(`${expr}.includes(${JSON.stringify(value)})`, 5000).catch(() => {});
+    const got = (await out(i)).split("\n").at(-1);
+    ok(value === "FileNotFoundError" ? got.startsWith("FileNotFoundError:") && got.includes("d.txt") : got === value, `workspace change: cell ${i} expected ${value}, got ${got}`);
+  };
+  await ev("sagebrush.workspace.remove('/d.txt').then(e => window.__trash = e.path)");
+  await shows(1, "FileNotFoundError");
+  await ev("sagebrush.workspace.restore(__trash).then(() => true)");
+  await shows(1, "3");
+  await ev("sagebrush.workspace.rename('/clip.bin', '/moved.bin').then(() => true)");
+  await shows(0, "False");
+  await shows(2, "xyz");
+  await ev("sagebrush.workspace.rename('/moved.bin', '/clip.bin').then(() => true)");
+  await shows(0, "True");
+  await shows(2, "away");
+  await ev("sagebrush.workspace.remove('/clip.bin').then(e => window.__trash = e.path)");
+  await shows(0, "False");
+  await ev("sagebrush.workspace.restore(__trash).then(() => true)");
+  await shows(0, "True");
+  await ev("sagebrush.workspace.write('/d.txt', 'longer').then(() => true)");
+  await shows(1, "6");
+  await ev("sagebrush.files.add([new File(['x'], 'd.txt')])");
+  await shows(1, "1");
+  const puts = await ev("window.__puts");
+  ok(puts.filter(p => p === "/d.txt").length === 5 && puts.filter(p => p === "/clip.bin").length === 5 && puts.length === 12, `one post per change, neither upload echoes nor Trash paths (${JSON.stringify(puts)})`);
+
+  // A separate workspace connection delivers the change through the other tabs' channel.
+  await ev(`(async () => {
+    const w = await window.__sbTestWs.constructor.open();
+    try { await w.write("/d.txt", "from peer"); } finally { w.close(); }
+  })()`);
+  await shows(1, "9");
+  await set([null, null, "print(os.path.exists('folder/d.txt'), os.path.exists('other/d.txt'))"]);
+  await run(2);
+  await ev("sagebrush.workspace.create('/folder/d.txt', {content: 'x'}).then(() => true)");
+  await shows(2, "True False");
+  await ev("sagebrush.workspace.rename('/folder', '/other').then(() => true)");
+  await shows(2, "False True");
+  await ev("sagebrush.workspace.remove('/other').then(e => window.__trash = e.path)");
+  await shows(2, "False False");
+  await ev("sagebrush.workspace.restore(__trash).then(() => true)");
+  await shows(2, "False True");
+  await set([null, null, "with open('own.txt', 'w') as f:\n    f.write('own')"]);
+  await run(2);
+  await until("!sagebrush.files.queue().draining");
+  await ev("window.__restorePost()");
+  ok(await ev("sagebrush.workspace.stat('/own.txt').then(e => e?.size === 3 && !__puts.includes('/own.txt'))"), "a Python write is not posted back to its interpreter");
 
   // the controls: the auto-run time (kept in the notebook), Run stale, manual cells
   await fileNew();
