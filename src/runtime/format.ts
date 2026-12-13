@@ -262,6 +262,34 @@ function formatGeneral(x: number, p: number, upper: boolean, alt: boolean, noneT
   return s;
 }
 
+// float("%.<p>g" % x), 1 <= p <= 20, without the bigint digits (a 3D scene's coordinates, lib/sage_plot3d.py):
+// toPrecision's p digits are the nearest ones, but at a tie it goes away from zero where Python goes to even, so a
+// value that may be a tie (its p+1 digits ending in 5: an exact tie shows exactly so) takes formatGeneral's exact
+// path; Number() parses correctly rounded, as float() does
+export function roundSignificant(x: number, p: number): number {
+  // (a NaN as float("nan") gives it, whatever its sign and payload)
+  if (x !== x) return NaN;
+  if (x === Infinity || x === -Infinity || x === 0) return x;
+  const a = Math.abs(x);
+  const s = a.toPrecision(p + 1);
+  const e = s.indexOf("e");
+  const r = s.charCodeAt((e < 0 ? s.length : e) - 1) === 53 ? Number(formatGeneral(a, p, false, false, false)) : Number(a.toPrecision(p));
+  return x < 0 ? -r : r;
+}
+
+// "%.1f" % x, a trailing ".0" dropped and "-0" made "0" (an SVG coordinate, lib/sage_plot3d.py's _f1): toFixed's
+// digits, but its ties go away from zero where Python's go to even, and the only ties of one decimal a double can be
+// are the odd multiples of 1/4 (4|x| odd, exact), which, and |x| >= 1e21 (toFixed's exponent form), take formatFixed
+export function formatFixed1Short(x: number): string {
+  if (x !== x) return "nan";
+  if (x === Infinity) return "inf";
+  if (x === -Infinity) return "-inf";
+  const a = Math.abs(x);
+  let s = a < 1e21 && (a * 4) % 2 !== 1 ? a.toFixed(1) : formatFixed(a, 1);
+  if (s.endsWith(".0")) s = s.slice(0, -2);
+  return x < 0 && s !== "0" ? "-" + s : s;
+}
+
 // ------------------------------------------------------------------ repr / str
 
 // The repr of one character of a str, in quotes q.
@@ -684,7 +712,7 @@ function formatInt(v: bigint, s: Spec, original: any): string {
   }
   const sign = signOf(neg, s) + (s.alt ? prefix : "");
   const gn = s.type === "" || s.type === "d" || s.type === "n" ? 3 : 4;
-  digits = s.grouping && s.zero && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length) : group(digits, s.grouping, gn);
+  digits = s.grouping && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length) : group(digits, s.grouping, gn);
   return pad(digits, sign, s, ">");
 }
 
@@ -748,7 +776,7 @@ function formatFloat(x: number, s: Spec): string {
     const [ip] = body.split(/(?=[.eE%])/, 2);
     const signLen = signOf(neg, s).length;
     const rest = body.slice(ip.length);
-    body = (s.zero && s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length) : group(ip, s.grouping, 3)) + rest;
+    body = (s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length) : group(ip, s.grouping, 3)) + rest;
   }
   return pad(body, signOf(neg, s), s, ">");
 }
@@ -831,14 +859,20 @@ export function fcat(...parts: (string | StrLayout)[]): string {
   return SP.joinChecked(parts.map(unbox), "");
 }
 
-export function fmt(v: any, conv: string | null, spec: string): string | StrLayout {
-  if (conv === "r") v = repr(v);
-  else if (conv === "s") v = str(v);
-  else if (conv === "a") v = repr(v).replace(/[^\x00-\x7f]/gu, (c) => {
+// Conversion precedes evaluation of a nested format specification.
+export function formatConvert(v: any, conv: string | null): any {
+  if (conv === "r") return repr(v);
+  if (conv === "s") return str(v);
+  if (conv === "a") return repr(v).replace(/[^\x00-\x7f]/gu, (c) => {
     const n = c.codePointAt(0)!;
     return n <= 0xff ? "\\x" + n.toString(16).padStart(2, "0") : n <= 0xffff ? "\\u" + n.toString(16).padStart(4, "0") : "\\U" + n.toString(16).padStart(8, "0");
   });
-  else if (spec === "" && typeof v === "string") return v;
+  return v;
+}
+
+export function fmt(v: any, conv: string | null, spec: string): string | StrLayout {
+  v = formatConvert(v, conv);
+  if (spec === "" && typeof v === "string") return v;
   return format(v, spec);
 }
 
@@ -940,7 +974,9 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
         i++;
       }
       if (depth > 0) raise(T.ValueError, "incomplete format key");
-      cur = getitemMapping(dict, fmtStr.slice(ks, i - 1));
+      // (a bytes format's key is bytes, as CPython's: b'%(x)s' looks up b'x')
+      const key = fmtStr.slice(ks, i - 1);
+      cur = getitemMapping(dict, bytesMode ? new PyBytes(Uint8Array.from(key, (c) => c.charCodeAt(0))) : key);
       arglen = -1;
       argidx = -2;
     }
@@ -1087,8 +1123,10 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
   return SP.checkSeams(out, seams);
 }
 
-function getitemMapping(m: any, k: string): any {
-  if (m instanceof PyDict) {
+// (a dict's own lookup only for a plain dict: a subclass's __getitem__, and dict's with its __missing__, as
+// CPython's PyObject_GetItem)
+function getitemMapping(m: any, k: any): any {
+  if (m instanceof PyDict && typeOf(m) === T.dict) {
     const v = dictGet(m, k);
     if (v === undefined) throw markRaised(T.KeyError(k));
     return v;

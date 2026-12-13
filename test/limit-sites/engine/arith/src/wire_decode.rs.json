@@ -1,0 +1,45 @@
+{
+ "engine/arith/src/wire_decode.rs :: check_mqr :: None => ws.insert(workspace(q.max_limbs)?), #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's and the gcd check's plumbing (bounds for the caller's reservation and work admission, the workspace, word masks); refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode.rs :: check_mqr :: let mut m = Meter::accounting(upper.unwrap_or(u64::MAX)); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's cost figures (lower bounds, the upper bound, the reservation) and its accounting meter; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode.rs :: check_qv :: None => ws.insert(workspace(q.num.max_limbs.max(q.den.max_limbs))?), #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's and the gcd check's plumbing (bounds for the caller's reservation and work admission, the workspace, word masks); refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode.rs :: check_qv :: let mut m = Meter::accounting(upper.unwrap_or(u64::MAX)); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's cost figures (lower bounds, the upper bound, the reservation) and its accounting meter; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode.rs :: ck :: v.ok_or(fail(Code::Cap, 0, \"the decode cannot fit in memory (its size overflows u64)\")) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's admission: a reservation whose size overflows u64 cannot fit in memory (there is no size cap otherwise; engine cost policy r2)"
+ },
+ "engine/arith/src/wire_decode.rs :: need_mqr :: s.work(row_floor(ld), coprime::row_fixed_work(ld, row.max_limbs)); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's cost figures (lower bounds, the upper bound, the reservation) and its accounting meter; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode.rs :: need_mqr :: s.workspace(q.max_limbs); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's cost figures (lower bounds, the upper bound, the reservation) and its accounting meter; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode.rs :: need_qv :: s.workspace(q.num.max_limbs.max(q.den.max_limbs)); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "the decoder's cost figures (lower bounds, the upper bound, the reservation) and its accounting meter; refuses nothing itself"
+ }
+}

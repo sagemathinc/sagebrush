@@ -228,3 +228,10 @@ test("the TypeScript path's estimate where the alternating vector's sum rounds p
   const out = execFileSync(process.execPath, [cli, "-c", code], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_NO_WASM: "1" } });
   assert.equal(out.trim(), "0 4 True\n1018 4 True\n1019 4 True");
 });
+
+test("det: a pivot below the smallest normal number divides, as LAPACK's dgetf2 (engine-bypass audit, Dec 8)", () => {
+  // (its reciprocal overflows: the multipliers were 0 * Inf = NaN below a triangular A's 1e-309 pivot)
+  const r = run("A = eye(4); A(1, 1) = 1e-309; A(1, 2:4) = [2 3 4];\nfprintf('%.17g\\n', det(A), det([1e-309 1; 0 1]), det(magic(3)));", true);
+  assert.equal(r.err, "");
+  assert.equal(r.out, "1.0000000000000019e-309\n1.0000000000000019e-309\n-360\n");
+});

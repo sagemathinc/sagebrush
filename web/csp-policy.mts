@@ -6,13 +6,25 @@
 // plugins, no <base>, no forms.  (Images and fetches may
 // come from elsewhere: Markdown's images, ?doc= boards.  The Python worker,
 // which compiles to JavaScript, has its own response and so its own policy:
-// none.)  Static pages get it from _headers (web/csp.ts writes them), the
-// atlas's pages, which its Worker renders, from web/atlas/server.ts.
+// none.)  Static pages get it from _headers (web/csp.ts writes them); the
+// atlas's pages (not served now) from web/atlas/server.ts.
 // Framing (security audit G-1): a page may be framed by this site's own pages
 // only, and the agents page (frameAncestors 'none') by none at all, so no
 // other site can show it in a frame and steer its clicks (its Allow, and
 // "Remember this agent").  The pages made to be embedded have policies of
 // their own: framePolicy below, and the cloud's LTI pages.
+/**
+ * The secure WebSocket origins a page may open a machine's channel to (Dec 12 GPU path): a machine's ways in are
+ * host-signed wss URLs, verified against the host's certificate before use, and the channel is Noise to the host key
+ * pinned in this browser's own verified chain. Only the pages that open a machine get them: the notebook page (its
+ * kernel and Files) and the fleet pages (/agents/*, the terminal). RunPod's HTTPS proxy, and Cloudflare quick tunnels
+ * (the demo and Plan B way in). Every other page's connect-src is pagePolicy's, without any wss: source.
+ */
+export const MACHINE_WAYS = Object.freeze(["wss://*.proxy.runpod.net", "wss://*.trycloudflare.com"]);
+export function machinePagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
+  return pagePolicy(scriptHashes, frameAncestors).replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${MACHINE_WAYS.join(" ")}`);
+}
+
 export function pagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
   return [
     "default-src 'self'",
@@ -32,6 +44,16 @@ export function pagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'"
     "manifest-src 'self'",
     `frame-ancestors ${frameAncestors}`,
   ].join("; ");
+}
+
+// The desktop app's pages (app/src-tauri/tauri.conf.json "csp": Tauri sends it with each of the app's pages, adding
+// the page's inline scripts' hashes, app/src-tauri/src/lib.rs serve_page): the site's page policy, and Tauri's IPC,
+// which a page of the app reaches by a request to ipc://localhost (macOS, Linux) or http://ipc.localhost (Windows):
+// connect-src ipc: and that origin (http: already admits it; named, so it holds were http: ever narrowed).
+// web/test-app-frontend.mjs checks the conf holds exactly this.
+export function appPolicy(): string {
+  // (the notebook page's policy, as "/" has it: the machines' ways in too, since the app's notebook opens them alike)
+  return machinePagePolicy().replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ipc: http://ipc.localhost`);
 }
 
 // A space in 3D (/space/, web/space): the page's policy, narrowed. It reads and shows this site's files (the viewer,
@@ -91,6 +113,27 @@ export function shellWorkerPolicy(): string {
 // in WebKit, which refuses a blob: one there, a data:) inherits this policy.  It may run compiled Python (eval) and WebAssembly;
 // it has no network at all (the page fetches what it needs and hands it over),
 // no frames, no forms.
+// The fallback runtimes' page (web/fallback/index.html; prototype, Dec 11 2026): standard CPython (Pyodide) and GNU R
+// (webR) in a frame sandboxed with allow-scripts only (an opaque origin, by this policy's sandbox too). Its scripts only from the two pinned version
+// directories (and blob: URLs of bytes it has checked against pinned hashes), its own inline script by hash; it
+// connects only to those directories, and nothing else of the site is reachable from it.
+export const FALLBACK_SOURCES = Object.freeze(["https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/"]);
+export function fallbackPolicy(scriptHashes: string[] = []): string {
+  return [
+    "default-src 'none'",
+    ["script-src 'unsafe-eval' 'wasm-unsafe-eval' blob:", ...FALLBACK_SOURCES, ...scriptHashes].join(" "),
+    ["worker-src blob:", ...FALLBACK_SOURCES].join(" "),
+    ["connect-src", ...FALLBACK_SOURCES].join(" "),
+    "img-src blob: data:",
+    "base-uri 'none'",
+    "form-action 'none'",
+    // (the opaque origin by the policy itself, not only by the frame's attribute: opened by itself, or framed without
+    //  the attribute, it still never runs at the site's origin)
+    "sandbox allow-scripts",
+    "frame-ancestors 'self'",
+  ].join("; ");
+}
+
 export function runnerPolicy(scriptHashes: string[] = []): string {
   return [
     "default-src 'none'",

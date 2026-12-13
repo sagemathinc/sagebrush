@@ -1,0 +1,97 @@
+{
+ "cases": [
+  {
+   "id": "promised-callback-recursion",
+   "status": 1,
+   "stderr": "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "promised-callback-recursion-low-limit",
+   "status": 1,
+   "stderr": "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lapply-function-before-input",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 9\n\n"
+  },
+  {
+   "id": "vapply-function-before-input",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "sapply-delayed-simplify",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "mapply-delayed-simplify",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "reduce-accumulated-vectors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"list\"\n[[1]]\n[1] 1 2\n\n[[2]]\n[1] 4 6\n\n"
+  },
+  {
+   "id": "reduce-accumulated-scalars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1  3  6 10\n[1] 10  9  7  4\n"
+  },
+  {
+   "id": "vapply-disable-template-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\nNULL\n\n"
+  },
+  {
+   "id": "apply-list-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"list\"\n[1] 2 3\n[1] 2 3\n"
+  },
+  {
+   "id": "apply-list-array-transpose",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"list\"\n[1] 3 2\n[1] 3 2\n"
+  },
+  {
+   "id": "filter-numeric-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4\n[1] 3 4\n[1] 3 4\n"
+  },
+  {
+   "id": "sapply-list-result-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a.t\" \"b.t\"\n[1] \"t\" \"t\"\n"
+  },
+  {
+   "id": "first-class-ifelse",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[1] 3\n"
+  },
+  {
+   "id": "tryCatch-reordered-handler",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"boom\"\n[1] \"boom\"\n"
+  }
+ ],
+ "file": "rill-tests/closures/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

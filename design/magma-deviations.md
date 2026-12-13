@@ -1,6 +1,6 @@
 # Magma mode: known deviations from Magma
 
-Magma mode follows Magma 2.18-5 as a black box, including behaviour that is odd but consistent. This list records the places where Sagebrush deliberately does not follow Magma, because Magma's answer there is inconsistent with itself, and Sagebrush refuses in words instead. Each entry has its evidence (Magma 2.18-5 runs), the review that decided it, and a backlog issue in case we ever decide to emulate Magma.
+Magma mode follows Magma 2.18-5 as a black box, including behaviour that is odd but consistent. This list records the places where Sagebrush deliberately does not follow Magma, because Magma's answer there is inconsistent with itself, and Sagebrush refuses in words instead. Each entry has its evidence (Magma 2.18-5 runs), the review that decided it, and a backlog issue in case we ever decide to emulate Magma. It also records known gaps that a review decided to keep for now.
 
 ## Valuation of an integer and a rational polynomial together
 
@@ -18,3 +18,25 @@ Magma 2.18-5's results for such a pair are not valuations. With `Z<t> := Polynom
 `[Valuation(x^2, g) : g in [t, t^2, t+1, 2*t, t^2+1, t^3]]` gives `[ 2, 1, 2, 2, 0, 0 ]`. Only some entries agree with the valuation.
 
 Decided in review (Nov 30 2026): the finding asking to match Magma's values was declined, and the decline was upheld; tracked in the backlog.
+
+## The printed name of a structure inside a function
+
+An unnamed structure, such as `PolynomialRing(Rationals())`, prints with the name of the oldest global variable that holds it: after `P := PolynomialRing(Rationals());`, `P.1` prints as `P.1`. Magma resolves that name in the scope where the print runs. Inside a function, Magma does not use the global's name.
+
+| Input | Magma 2.18-5 | Sagebrush |
+|---|---|---|
+| `P := PolynomialRing(Rationals()); function F(g) print g; return 0; end function; z := F(P.1);` | `$.1` | `$.1` |
+| `P := PolynomialRing(Rationals()); function G(g) Q := Parent(g); print g; return 0; end function; z := G(P.1);` | `Q.1` | `$.1` |
+
+Sagebrush skips global names while a function of the Magma program is running, so it prints `$.1` there. It finds the running function as a best effort, from the Python frames. Where it cannot see the function, it falls back to the global's name (`P.1`, as at the top level), and the session continues. It never raises. The known contexts where it falls back are:
+
+1. the notebook console;
+2. Bun, where frames are not read;
+3. a function defined in a script and called from the `-i` prompt;
+4. `func< ... >`, which is a lambda, called where the frame walk finds no enclosing function frame it recognizes: `Show(P.1)` prints `P.1` at the top level, but `$.1` when called from inside a named function or an anonymous `function ... end function` expression.
+
+A function's own local variable holding the structure (Magma's `Q.1` above) is not used either.
+
+The proper fix is a function-depth counter emitted by the translator, so the printer knows the scope in every context. The function's own variables could then name the structure.
+
+Decided in review (Dec 1 2026): the frame walk stays as a documented best effort, with a test that pins the clean fallback; tracked in the backlog.

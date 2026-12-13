@@ -79,6 +79,10 @@ const ROUTES = [
   ["POST", new RegExp(`^/bindings/(${ID})/restart$`), "g.restart", ["b"]],
   ["POST", new RegExp(`^/bindings/(${ID})/takeover$`), "g.takeover", ["b"]],
   ["POST", new RegExp(`^/bindings/(${ID})/complete$`), "g.complete", ["b"]],
+  // (a shared session, design/shared-kernel-session.md §5-6: the session's driver changes and runs, and the person's
+  //  handing over to an agent)
+  ["GET", new RegExp(`^/bindings/(${ID})/watch$`), "g.watch", ["b"]],
+  ["POST", new RegExp(`^/bindings/(${ID})/handover$`), "g.handover", ["b"]],
 ];
 
 /** The tunnel's own refusal before anything was sent: remote-client.js makes it a NotSentError (D5). */
@@ -118,12 +122,12 @@ export function route(method, url) {
     if (!hit || m !== method) continue;
     const ref = {};
     names.forEach((k, i) => (ref[k] = hit[i + 1]));
-    if (rpc === "g.events") {
+    if (rpc === "g.events" || rpc === "g.watch") {
       const q = /^\?after=(0|[1-9]\d{0,15})$/.exec(u.search);
-      if (!q || Number(q[1]) > Number.MAX_SAFE_INTEGER) throw new TunnelNotSent("an events request takes only after=N");
+      if (!q || Number(q[1]) > Number.MAX_SAFE_INTEGER) throw new TunnelNotSent(`${rpc === "g.watch" ? "a watch" : "an events"} request takes only after=N`);
       ref.after = Number(q[1]);
     } else if (u.search) throw new TunnelNotSent("this request takes no query");
-    return { rpc, ref, events: rpc === "g.events" };
+    return { rpc, ref, events: rpc === "g.events" || rpc === "g.watch" };
   }
   throw new TunnelNotSent(`not one of this computer's gateway requests: ${method} ${path.slice(0, 80)}`);
 }

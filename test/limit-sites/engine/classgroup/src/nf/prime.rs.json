@@ -1,0 +1,7 @@
+{
+ "engine/classgroup/src/nf/prime.rs :: degree_24_at_a_common_index_divisor :: let (o, _) = maximal_order(&f).unwrap(); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "a test: unwrap and assertions on two fixed degree-24 fields, refuses nothing"
+ }
+}

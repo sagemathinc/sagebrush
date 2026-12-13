@@ -73,7 +73,11 @@ declare const __SB_SKLTREE_HASH__: string;
 import "../build/cli/lib-meta.gen.js";
 import { onChunkInstalled, onOfflineMissing, prefetchMode } from "./lib-lazy";
 import { fetchMoving } from "./stall-fetch.js";
-import { __hooks, load as loadFiles, mount, put as putFile, scratch, setWritable, startIn } from "./shims/fs";
+import { __hooks, load as loadFiles, mount, mediate, put as putFile, scratch, setWritable, startIn } from "./shims/fs";
+import { relayChannel } from "./file-relay";
+import { consumeCtrlC } from "../src/runtime/interrupt";
+import { listingEpoch } from "../src/runtime/listing-epoch";
+import { raise, T } from "../src/runtime/object";
 import { decide, policyOf } from "./notebook/confine.js";
 import { startDirOf } from "./start-dir";
 import { ndWarm, ndWarmAsked } from "../src/runtime/nd";
@@ -87,6 +91,7 @@ import { LIMITS_MAX_BYTES, utf8Bytes, type LimitsText } from "../src/limits";
 import { modeOfFlags } from "../src/modes";
 import { useSet, prefetchFor, onPkgUse, SetUnfetched } from "./pkgset-browser";
 import { runCommand, termMessageOf } from "./term-run";
+import { brokerFetcher, BROKER_WAIT_MS } from "./broker-fetch";
 
 // The files each run reads and writes (the reactive notebook's file edges):
 // sent with its `done` as {files: {reads, writes}}.  (The runtime's own
@@ -97,6 +102,8 @@ const mine = (p: string) => !p.startsWith("/$pyjs");
 // runtime waits for the init message's limits, and runs nothing before it is
 // given them (src/notebook-session.ts); runs that come earlier wait; failed
 // is final, and every run is then answered with its message.
+// (this worker's files are a cocalc.ai project's, on the page's file channel: {projectFiles}, at most once)
+let projectMode = false;
 let gate: "awaiting-init" | "validating" | "ready" | "failed" = "awaiting-init";
 let failure = "";
 let giveLimits: (l: LimitsText) => void = () => {}, refuseLimits: (e: Error) => void = () => {};
@@ -121,7 +128,7 @@ function stdin(req: { id: number; target: number | null; prompt: string }) {
   // (a Stop wins over an answer, even one landing during the same wait: src/stdin-wait.ts)
   return waitForLine(buffer, R.INTR);
 }
-// Live data (src/live-data.ts): lib/_sbdata_live.py's one closed operation,
+// Live data (src/live-data.ts): lib/_sbdata_live.py's closed operations,
 // asked of the page as input() asks for a line: {id, target, liveData: {op,
 // params, key}, buffer}, the run waiting on its own buffer (a Stop wins; past
 // LIVE_DEADLINE_MS it is a timeout).  The key correlates the answer, nothing
@@ -134,7 +141,7 @@ function liveData(req: LiveRequest): LiveAnswer | null {
   const buffer = new SharedArrayBuffer(8 + LIVE_MAX_BYTES);
   const key = `${LIVE_TAG}.${++liveCount}`;
   postMessage({ id: req.id, target: req.target, liveData: { op: req.op, params: req.params, key }, buffer });
-  return waitForAnswer(buffer, R.INTR, LIVE_DEADLINE_MS);
+  return waitForAnswer(buffer, R.INTR, LIVE_DEADLINE_MS, undefined, undefined, req.op);
 }
 // (the streams flush by the real clock, not the one a run's replay records: web/replay-env.ts)
 setStreamClock(replayEnv.now);
@@ -236,29 +243,15 @@ const BROKERED = !!(globalThis as any).__SB_BROKERED__;
 let brokerSet: () => void = () => {};
 const brokered = new Promise<void>((r) => (brokerSet = r));
 let ctrl: Int32Array | null = null, chunk: Uint8Array | null = null;
+let viaBroker: ((url: string) => Uint8Array) | null = null;
 function fetchSync(url: string): Uint8Array {
-  if (!ctrl || !chunk) throw new Error("no broker");
-  const parts: Uint8Array[] = [];
-  let off = 0, total = 0;
-  do {
-    Atomics.store(ctrl, 0, 0);
-    postMessage({ brokerFetch: url, offset: off });
-    Atomics.wait(ctrl, 0, 0);
-    if (ctrl[1] !== 1) throw new Error("could not fetch " + url);
-    const n = ctrl[2];
-    total = ctrl[3];
-    parts.push(chunk.slice(0, n));
-    off += n;
-    if (n === 0 && off < total) throw new Error("could not fetch " + url);
-  } while (off < total);
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const p of parts) out.set(p, (at += p.length) - p.length);
-  return out;
+  if (!viaBroker) throw new Error("no broker");
+  return viaBroker(url);
 }
 function setBroker(b: { ctrl: SharedArrayBuffer; data: SharedArrayBuffer }) {
   ctrl = new Int32Array(b.ctrl);
   chunk = new Uint8Array(b.data);
+  viaBroker = brokerFetcher(ctrl, chunk, (m) => postMessage(m), (globalThis as any).__sbBrokerWaitMs ?? BROKER_WAIT_MS);
   (globalThis as any).__SAGEBRUSH_FETCH_SYNC__ = fetchSync;
   brokerSet();
 }
@@ -406,6 +399,20 @@ self.onmessage = async (ev: MessageEvent) => {
     if (sys.path[0] !== d) sys.path.unshift(d);
     return;
   }
+  if (m.projectFiles === true) {
+    // (a notebook inside a cocalc.ai project, the Jan 4 plan's S10: every path but the scratch trees is the project's,
+    // each operation asked of the page as input() asks for a line, on a buffer of its own (web/file-relay.ts); nothing
+    // of the project is kept here.  Once, before any run; with no shared memory, refused: the files stay the worker's
+    // own)
+    if (projectMode || typeof SharedArrayBuffer !== "function" || !(R.INTR.buffer instanceof SharedArrayBuffer)) return;
+    mediate(relayChannel((x) => postMessage(x), R.INTR), () => {
+      consumeCtrlC(R.INTR);
+      return raise(T.KeyboardInterrupt);
+    });
+    projectMode = true;
+    listingEpoch.n++;
+    return;
+  }
   if (m.files) return loadFiles(m.files);
   if (m.fsPut !== undefined) return putFile(m.fsPut, m.data, typeof m.tok === "string" ? m.tok : undefined);
   if (m.mount) return mount(m.mount);
@@ -428,6 +435,8 @@ self.onmessage = async (ev: MessageEvent) => {
     } else p.catch(() => {});
   }
   if (m.code !== undefined) {
+    // (inside a project, its folders can change between runs, elsewhere: the import search lists them again)
+    if (projectMode) listingEpoch.n++;
     if (pkgsetUnfetched !== null) loadSet(pkgsetUnfetched);
     await pkgsetReady;
     await prefetchFor(m.code, fetchBytes);

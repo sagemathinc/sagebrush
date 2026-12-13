@@ -20,6 +20,15 @@ test("determinants and solutions over RealField(p) have the field's precision, n
   assert.equal(cli(src), "100 True True\n200 True True\n");
 });
 
+test("a solve whose answer's exponent is past 2^53 returns it exactly", () => {
+  // (the matrix core's exponents are i64s; read as doubles, 2^-(2^54 - 3) came back as 2^-(2^54 - 4):
+  // the answer doubled.  mpmath 1.4.1's lu_solve gives [0, 2^-(2^54 - 3)])
+  const src = "R = RealField(64); e = 2^53 - 1; f = -(2^53 - 2)\n" +
+    "A = matrix(R, [[1, R(2)^e], [R(2)^e, R(2)^e]]); b = vector(R, [R(2)^f, R(2)^f])\n" +
+    "x = A.solve_right(b); print(x[0] == 0, x[1] == R(2)^(-(2^54 - 3)), x[1] == R(2)^(-(2^54 - 4)))\n";
+  assert.equal(cli(src), "True True False\n");
+});
+
 test("numpy-only methods over RealField(p) and ComplexField(p), p > 53, are refused, not computed in doubles", () => {
   const src = "R = RealField(200); A = matrix(R, 4, 4, [R(i + j + 1).sqrt() for i in range(4) for j in range(4)])\n" +
     "C = ComplexField(100); B = matrix(C, 2, 2, [1, C(0, 1), 2, 3])\n" +

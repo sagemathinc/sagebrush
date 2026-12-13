@@ -1,0 +1,259 @@
+{
+ "cases": [
+  {
+   "id": "mat2-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    4\n[2,]    2    5\n[3,]    3    6\n     [,1] [,2] [,3]\n[1,]    1    2    3\n[2,]    4    5    6\n"
+  },
+  {
+   "id": "mat2-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 2 3\n\n"
+  },
+  {
+   "id": "mat2-3",
+   "status": 0,
+   "stderr": "Warning message:\nIn matrix(1:5, 2) :\n  data length [5] is not a sub-multiple or multiple of the number of rows [2]\n",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    1\n"
+  },
+  {
+   "id": "mat2-4",
+   "status": 0,
+   "stderr": "Warning message:\nIn matrix(1:6, 4) :\n  data length [6] is not a sub-multiple or multiple of the number of rows [4]\n",
+   "stdout": "     [,1] [,2]\n[1,]    1    5\n[2,]    2    6\n[3,]    3    1\n[4,]    4    2\n"
+  },
+  {
+   "id": "mat2-5",
+   "status": 0,
+   "stderr": "Warning message:\nIn matrix(1:6, 3, 3) :\n  data length differs from size of matrix: [6 != 3 x 3]\n",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    4    1\n[2,]    2    5    2\n[3,]    3    6    3\n"
+  },
+  {
+   "id": "mat2-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  1.5 3.25\n[2,]  2.0 4.00\n"
+  },
+  {
+   "id": "mat2-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]  [,2]\n[1,] -1.5 3e+00\n[2,]   NA 1e-10\n"
+  },
+  {
+   "id": "mat2-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1] [,2]\n[1,] 1e+10    2\n[2,] 1e+00    3\n"
+  },
+  {
+   "id": "mat2-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1] [,2]\n[1,]  TRUE TRUE\n[2,] FALSE   NA\n"
+  },
+  {
+   "id": "mat2-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] \n[1,] \"a\"  \"ccc\"\n[2,] \"bb\" NA   \n"
+  },
+  {
+   "id": "mat2-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6] [,7] [,8] [,9] [,10] [,11] [,12] [,13] [,14]\n[1,]    1    3    5    7    9   11   13   15   17    19    21    23    25    27\n[2,]    2    4    6    8   10   12   14   16   18    20    22    24    26    28\n     [,15] [,16] [,17] [,18] [,19] [,20]\n[1,]    29    31    33    35    37    39\n[2,]    30    32    34    36    38    40\n"
+  },
+  {
+   "id": "mat2-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x y\nr1 1 3\nr2 2 4\n$dim\n[1] 2 2\n\n$dimnames\n$dimnames[[1]]\n[1] \"r1\" \"r2\"\n\n$dimnames[[2]]\n[1] \"x\" \"y\"\n\n\n"
+  },
+  {
+   "id": "mat2-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x y\n[1,] 1 3\n[2,] 2 4\n  [,1] [,2]\na    1    3\nb    2    4\n"
+  },
+  {
+   "id": "mat2-14",
+   "status": 0,
+   "stderr": "Warning message:\nIn matrix(1:3, 3, 0) : non-empty data for zero-extent matrix\n",
+   "stdout": "     [,1] [,2] [,3]\n    \n[1,]\n[2,]\n[3,]\n"
+  },
+  {
+   "id": "mat2-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    7\n     [,1]\n[1,]    1\n[2,]    2\n[3,]    3\n"
+  },
+  {
+   "id": "mat2-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\nx 1 2\ny 3 4\nz 5 6\n     [,1] [,2] [,3]\n[1,]    1    2    3\n"
+  },
+  {
+   "id": "mat2-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   22   49\n[2,]   28   64\n"
+  },
+  {
+   "id": "mat2-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]   14\n     [,1] [,2] [,3]\n[1,]    1    2    3\n[2,]    2    4    6\n[3,]    3    6    9\n     [,1]\n[1,]   22\n[2,]   28\n"
+  },
+  {
+   "id": "mat2-19",
+   "status": 1,
+   "stderr": "Error in matrix(1:6, 2) %*% matrix(1:6, 2) : non-conformable arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat2-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    5   11   17\n[2,]   11   25   39\n[3,]   17   39   61\n     [,1] [,2]\n[1,]   35   44\n[2,]   44   56\n     [,1] [,2]\n[1,]    5   11\n[2,]   11   25\n[3,]   17   39\n"
+  },
+  {
+   "id": "mat2-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA   NA\n[2,]    1    3\n"
+  },
+  {
+   "id": "mat2-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]   13\n"
+  },
+  {
+   "id": "mat2-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a b\n[1,] 1 3\n[2,] 2 4\n     [,1] [,2] [,3]\n[1,]    1    2    3\n[2,]    4    5    6\n"
+  },
+  {
+   "id": "mat2-24",
+   "status": 0,
+   "stderr": "Warning message:\nIn cbind(1:3, 1:2) :\n  number of rows of result is not a multiple of vector length (arg 2)\n",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n[3,]    3    1\n"
+  },
+  {
+   "id": "mat2-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[3,]    9   10\n"
+  },
+  {
+   "id": "mat2-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x     y  \n[1,] \"1.5\" \"a\"\n[2,] \"2\"   \"b\"\n"
+  },
+  {
+   "id": "mat2-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x y\n[1,] 1 3\n[2,] 2 4\n  [,1] [,2]\nx    1    2\ny    3    4\n"
+  },
+  {
+   "id": "mat2-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1] [,2] [,3]\na    1    3    5\nb    2    4    6\n"
+  },
+  {
+   "id": "mat2-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  NaN\n     [,1]\n[1,]   NA\n     [,1]\n[1,]  NaN\n     [,1] [,2]\n[1,]   NA   NA\n[2,]  NaN  NaN\n"
+  },
+  {
+   "id": "mat2-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    2    3\n     [,1] [,2]\n[1,]    1    2\n[2,]    2    4\n[3,]    3    6\n     [,1] [,2]\n[1,]   22   28\n     [,1] [,2]\n[1,]    1    2\n[2,]    2    4\n[3,]    3    6\n"
+  },
+  {
+   "id": "mat2-31",
+   "status": 1,
+   "stderr": "Error: non-conformable arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat2-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n    \n[1,]\n[2,]\n     [,1] [,2]\n     a b\n     [,1]\n[1,]    1\n[2,]    2\n"
+  },
+  {
+   "id": "mat2-33",
+   "status": 0,
+   "stderr": "Warning message:\nIn cbind(1, matrix(numeric(0), 0, 2)) :\n  number of rows of result is not a multiple of vector length (arg 1)\nWarning message:\nIn rbind(1:2, matrix(numeric(0), 2, 0)) :\n  number of columns of result is not a multiple of vector length (arg 1)\n",
+   "stdout": "     [,1] [,2] [,3]\n    \n[1,]\n[2,]\n[3,]\n"
+  },
+  {
+   "id": "mat2-34",
+   "status": 0,
+   "stderr": "Warning message:\nIn cbind(1:4, matrix(1:2, 2)) :\n  number of rows of result is not a multiple of vector length (arg 1)\n",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n"
+  },
+  {
+   "id": "mat2-35",
+   "status": 1,
+   "stderr": "Error in matrix(1:2, nrow = 0) : data is too long\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat2-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n    \n[1,]\n[2,]\n     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n     [,1] [,2]\n    \n[1,]\n[2,]\n"
+  },
+  {
+   "id": "mat2-37",
+   "status": 0,
+   "stderr": "Warning message:\nIn matrix(1:3, 0, 5) : non-empty data for zero-extent matrix\n",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5]\n"
+  },
+  {
+   "id": "mat2-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<0 x 0 matrix>\n<0 x 0 matrix>\n<0 x 0 matrix>\n<0 x 0 matrix>\n"
+  },
+  {
+   "id": "mat2-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    0    0    0\n[2,]    0    0    0\n"
+  },
+  {
+   "id": "mat2-40",
+   "status": 1,
+   "stderr": "Error in matrix(1, -2147483647.5, 2) : invalid 'nrow' value (< 0)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat2-41",
+   "status": 1,
+   "stderr": "Error in matrix(1, NaN, 2) : invalid 'nrow' value (too large or NA)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat2-42",
+   "status": 1,
+   "stderr": "Error in matrix(1, nrow = -Inf, ncol = 0) : \n  invalid 'nrow' value (too large or NA)\nIn addition: Warning message:\nIn matrix(1, nrow = -Inf, ncol = 0) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/mat/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

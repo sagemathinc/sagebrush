@@ -1,0 +1,7 @@
+{
+ "engine/sym/src/special.rs ::  :: const EXACT_MAX: i64 = 600; #0": {
+  "class": "2+3",
+  "owner": "symbolic engine",
+  "row": "inv-44"
+ }
+}

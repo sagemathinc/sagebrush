@@ -1,0 +1,6 @@
+// A long chain whose operands are strings holding ":=" (#1882): the translator decides its form from the parse,
+// so it is one flat chain, as any long chain is, and runs as Magma runs it.
+x := "a:=b" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c";
+print #x, x[1..6];
+y := "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "x := y" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c" cat "c";
+print #y, y[30..38];

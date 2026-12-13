@@ -708,6 +708,13 @@ $\sage{1/0}$ then $\sage{2+2}$.
     }
   }
 } finally {
+  // (a \\cite inside a macro: the .bbl made again for the keys the render cites, as LaTeX's second run (latex-cli.ts,
+  //  citesWanted); without it the key is "?")
+  writeFileSync(join(dir, "cites.tex"), "\\documentclass{article}\n\\newcommand{\\sourcecite}[1]{\\cite{#1}}\n\\begin{document}\nSee \\sourcecite{tr}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n");
+  writeFileSync(join(dir, "refs.bib"), "@techreport{tr, author={Bob Writer}, title={A Report}, institution={MIT}, number={42}, year={1999}}\n@book{other, author={Ann Other}, title={B}, publisher={P}, year={2000}}\n");
+  const rcite = await run(dir, "render", "cites.tex", "-o", "cites.html");
+  const hc = existsSync(join(dir, "cites.html")) ? readFileSync(join(dir, "cites.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+  check("render-cite-in-macro", rcite.code === 0 && /See \[1\]\./.test(hc) && /Bob Writer/.test(hc) && !/Ann Other/.test(hc), { code: rcite.code, err: rcite.err.slice(0, 300), h: hc.slice(0, 300) });
   rmSync(dir, { recursive: true, force: true });
 }
 const bad = results.filter(([, ok]) => !ok);

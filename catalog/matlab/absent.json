@@ -169,6 +169,19 @@
     ]
   },
   {
+    "name": "evalc",
+    "kind": "function",
+    "signature": "results = evalc(expression)",
+    "summary": "Runs MATLAB code given as text and returns what it would print.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "sprintf, num2str or mat2str for the text a value prints as; call disp or fprintf directly for output.",
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
     "name": "extractAfter",
     "kind": "function",
     "signature": "newStr = extractAfter(str, pat)",
@@ -590,19 +603,6 @@
     "alternative": "No byte reinterpretation in Sagebrush.",
     "tags": [
       "data types"
-    ]
-  },
-  {
-    "name": "validateattributes",
-    "kind": "function",
-    "signature": "validateattributes(A, classes, attributes)",
-    "summary": "Checks that an array has a given class and attributes, erroring otherwise.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "isa, size, isreal and the is* functions, with error and a message.",
-    "tags": [
-      "language-dynamic"
     ]
   },
   {

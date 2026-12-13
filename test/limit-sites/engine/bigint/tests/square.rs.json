@@ -1,0 +1,27 @@
+{
+ "engine/bigint/tests/square.rs :: squares_equal_the_general_product :: for w in [w.clone(), vec![u64::MAX; n]] { #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "a test's inputs (values up to u64::MAX / u128::MAX and NTT-threshold sizes); matched text that refuses nothing"
+ },
+ "engine/bigint/tests/square.rs :: squares_of_small_values :: for v in [0i64, 1, -1, 2, -3, i64::MAX, i64::MIN, 1 << 32, -(1 << 40)] { #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "a test's inputs (values up to u64::MAX / u128::MAX and NTT-threshold sizes); matched text that refuses nothing"
+ },
+ "engine/bigint/tests/square.rs :: squares_of_small_values :: let u = BigUint::from(u128::MAX); #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "a test's inputs (values up to u64::MAX / u128::MAX and NTT-threshold sizes); matched text that refuses nothing"
+ },
+ "engine/bigint/tests/square.rs :: squares_of_small_values :: let x = BigInt::from(u128::MAX >> 1); #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "a test's inputs (values up to u64::MAX / u128::MAX and NTT-threshold sizes); matched text that refuses nothing"
+ },
+ "engine/bigint/tests/square.rs :: squares_take_the_ntt_where_products_do :: for (n, top) in [(4095usize, 1u64), (4096, 1), (4096, u64::MAX), (4097, 1)] { #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "a test's inputs (values up to u64::MAX / u128::MAX and NTT-threshold sizes); matched text that refuses nothing"
+ }
+}

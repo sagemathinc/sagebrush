@@ -62,18 +62,21 @@ import { initParser, R, libDir, packageModuleNames, optionalModuleNames } from "
 import { typeName } from "./runtime/object";
 import { needsMore, completeIn, ipythonSyntax } from "./interactive";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory } from "./magic-syntax";
-import { magmaToPython, MagmaSyntaxError } from "./magma";
+import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
+import { magmaSessionRan } from "./magma-session";
 import { installMagmaCompile } from "./magma-builtin";
-import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete } from "./matlab";
+import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete, pyName } from "./matlab";
 import { mangleLocals, localPrefix } from "./dataflow";
 import { restoreDefNames, RENAME_HELPER, takeInitLines } from "./rename";
 import { unbox } from "./runtime/object";
 import { bundleMetadata } from "./runtime/index";
 import { checkParams, type LiveAnswer, type LiveOp, type LiveParams } from "./live-data";
 import { consumeCtrlC, INTR_GRADING } from "./runtime/interrupt";
+import { listingEpoch } from "./runtime/listing-epoch";
 import { DISPLAY_ENVELOPE, displayCost } from "./output-cost";
 import { startLimits, type LimitsText } from "./limits";
 import { modeOfFlags } from "./modes";
+import { rillCellSource, rillIsIncomplete, rillQuit } from "./rill";
 
 // __pyjs_compile_magma__: Magma for one Python driver, the LaTeX editor's Run (src/magma-builtin.ts)
 installMagmaCompile(R);
@@ -362,6 +365,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   let scopedNames: [string, string][] = [];
   let renameHelper = false;
 
+  // (Magma: the names the session's cells have bound, for the next cell's translation, #3496)
+  const magmaSession = new MagmaSession();
   const ready = (async () => {
     await initParser();
     const sys = R.importModule("sys");
@@ -397,6 +402,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     sage: ["import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", "main"],
     magma: ["import _magma\n", "host"],
     matlab: ["import _matlab\n", "host"],
+    r: ["import _rill\n", "host"],
   };
   const modeOf = (m: any) => modeOfFlags(m) ?? "python";
   /** The language's environment: "ready", "interrupted" (a Stop during the
@@ -547,7 +553,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       if (ask === "warm") return post({ id, warmed: mode, ms: performance.now() - t, mode, modeReady: true });
       if (ask === "check") {
         // Magma's console runs each line as it is entered; MATLAB's waits for the end of an open block
-        return post({ id, more: m.magma ? false : m.matlab ? matlabIsIncomplete(m.check) : needsMore(m.check, { sage: !!m.sage }), mode, modeReady: true });
+        return post({ id, more: m.magma ? false : m.matlab ? matlabIsIncomplete(m.check) : m.r ? rillIsIncomplete(m.check) : needsMore(m.check, { sage: !!m.sage }), mode, modeReady: true });
       }
       const [matches, prefix] = completeIn(mode, main, m.complete, () => [...new Set(moduleNames())]);
       return post({ id, matches, prefix, mode, modeReady: true });
@@ -579,6 +585,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
     if (m.code === undefined && m.interact === undefined) Atomics.and(R.INTR, 0, ~1); // (anything else: as before)
     current = id;
+    // (a new run: the import search lists its folders again, as the page may have changed them meanwhile)
+    listingEpoch.n++;
     target = null;
     used.item = 0;
     used.cut = false;
@@ -608,9 +616,14 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
     if (Array.isArray(m.forget) && m.forget.length) {
       // (names of any script: α, and page-order scoping's xʹ2)
-      const names = m.forget.filter((n: unknown) => typeof n === "string" && /^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]*$/u.test(n));
+      // (and, for a MATLAB cell's names, a variable named like a Python keyword, lambda, as its translation spells it,
+      // _k_lambda (audit B1299); a Python cell's type is not MATLAB's _k_type)
+      const names = m.forget.filter((n: unknown) => typeof n === "string" && /^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]*$/u.test(n))
+        .flatMap((n: string) => (m.matlab && pyName(n) !== n ? [n, pyName(n)] : [n]));
       // (comprehensions: no name is left bound, even when there is nothing to delete)
-      run(`import __main__ as _m\n[_m.__dict__.pop(_k, None) for _k in ${JSON.stringify(names)}]\ndel _m\n`, host, "exec", "<forget>");
+      // (and from a Magma session's own names, lib/_magma.py _session, so that a name the library binds too is the
+      // library's again in the next cell)
+      run(`import __main__ as _m\n[_m.__dict__.pop(_k, None) for _k in ${JSON.stringify(names)}]\n_s = _m.__dict__.get("_magma_session")\nif isinstance(_s, dict): [_s.pop(_k, None) for _k in ${JSON.stringify(names)}]\ndel _m, _s\n`, host, "exec", "<forget>");
     }
     if (m.interact === undefined && (m.code !== undefined || m.evaluate !== undefined)) ipythonDisplay = !(m.sage || m.magma || m.matlab);
     if (m.interact !== undefined) {
@@ -634,14 +647,28 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // Magma: translated to Python (src/magma.ts); Magma prints its own values
         let py: string | null = null;
         try {
-          py = magmaToPython(m.code, m.repl ? "<stdin>" : "<cell>");
+          py = magmaToPython(m.code, m.repl ? "<stdin>" : "<cell>", { session: magmaSession });
         } catch (e) {
           if (!(e instanceof MagmaSyntaxError)) throw e;
           const line = m.code.split("\n")[e.line - 1] ?? "";
           R.stderr.write(`\n>> ${line}\n${" ".repeat(e.col + 2)}^\nUser error: bad syntax: ${e.message} (line ${e.line})\n`);
         }
-        if (py !== null) ok = run(py, main, "exec", "<cell>");
-        else ok = false;
+        if (py !== null) {
+          try {
+            ok = run(py, main, "exec", "<cell>");
+          } finally {
+            magmaSessionRan(magmaSession, main);
+          }
+        } else ok = false;
+      } else if (m.r && m.repl && rillQuit(m.code) !== null) {
+        // (R's q() at the Console: the session ends, below)
+        exitSeen = true;
+      } else if (m.r) {
+        // R: run on lib/_rill in the session's one R session: variables stay for the next cells; R prints its own
+        // values, and an error is R's message on stderr; a figure a cell draws is shown once, at the end of the cell
+        R.callObj(R.getattr(R.importModule("_rill"), "host_shows_figures"), []);
+        ok = run(rillCellSource(m.code), main, "exec", "<cell>");
+        if (ok && R.callObj(R.getattr(R.importModule("_rill"), "cell_failed"), []) === true) ok = false;
       } else if (m.matlab && m.repl && matlabQuit(m.code) !== null) {
         // (MATLAB's exit or quit at the Console: the session ends, below)
         exitSeen = true;
@@ -702,7 +729,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
-        ok = run(ipythonSyntax(code) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
+        ok = run(ipythonSyntax(code, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
         if (mangle) shown = ranShown(mangle);
       }
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");

@@ -1,0 +1,3219 @@
+[
+  {
+    "id": "NP251-division-001",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3fe0000000000000"
+          },
+          {
+            "float64": "3ff8000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-002",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3f80000000000000"
+          },
+          {
+            "float64": "3f98000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-003",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3f7fc07f01fc07f0"
+          },
+          {
+            "float64": "3f97d05f417d05f4"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-004",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "bff0000000000000"
+          },
+          {
+            "float64": "c008000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-005",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3fe0000000000000"
+          },
+          {
+            "float64": "3ff8000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-006",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3f70000000000000"
+          },
+          {
+            "float64": "3f88000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-007",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3f6fe01fe01fe020"
+          },
+          {
+            "float64": "3f87e817e817e818"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-008",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "bff0000000000000"
+          },
+          {
+            "float64": "c008000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-009",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3fe0000000000000"
+          },
+          {
+            "float64": "3ff8000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-010",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3f00000000000000"
+          },
+          {
+            "float64": "3f18000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-011",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3effffc0007fff00"
+          },
+          {
+            "float64": "3f17ffd0005fff40"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-012",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "bff0000000000000"
+          },
+          {
+            "float64": "c008000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-013",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3fe0000000000000"
+          },
+          {
+            "float64": "3ff8000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-014",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3ef0000000000000"
+          },
+          {
+            "float64": "3f08000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-015",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3eefffe0001fffe0"
+          },
+          {
+            "float64": "3f07ffe80017ffe8"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-016",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "bff0000000000000"
+          },
+          {
+            "float64": "c008000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-017",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3fe0000000000000"
+          },
+          {
+            "float64": "3ff8000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-018",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3e00000000000000"
+          },
+          {
+            "float64": "3e18000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-019",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3dffffffffc00000"
+          },
+          {
+            "float64": "3e17ffffffd00000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-020",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "bff0000000000000"
+          },
+          {
+            "float64": "c008000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-021",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3fe0000000000000"
+          },
+          {
+            "float64": "3ff8000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-022",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3df0000000000000"
+          },
+          {
+            "float64": "3e08000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-023",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3defffffffe00000"
+          },
+          {
+            "float64": "3e07ffffffe80000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-024",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "bff0000000000000"
+          },
+          {
+            "float64": "c008000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-025",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3fe0000000000000"
+          },
+          {
+            "float64": "3ff8000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-026",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3c00000000000000"
+          },
+          {
+            "float64": "3c18000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-027",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3c00000000000000"
+          },
+          {
+            "float64": "3c18000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-028",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "bff0000000000000"
+          },
+          {
+            "float64": "c008000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-029",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3fe0000000000000"
+          },
+          {
+            "float64": "3ff8000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-030",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3bf0000000000000"
+          },
+          {
+            "float64": "3c08000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-031",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3bf0000000000000"
+          },
+          {
+            "float64": "3c08000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-division-032",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "bff0000000000000"
+          },
+          {
+            "float64": "c008000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-001",
+    "value": {
+      "array": "float32",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "4000000000000000"
+          },
+          {
+            "float64": "4008000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-002",
+    "value": {
+      "array": "float32",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "4170000000000000"
+          },
+          {
+            "float64": "4170000020000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-003",
+    "value": {
+      "array": "float32",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3ff19999a0000000"
+          },
+          {
+            "float64": "4000ccccc0000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-004",
+    "value": {
+      "array": "complex64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "complex": [
+              {
+                "float64": "4000000000000000"
+              },
+              {
+                "float64": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "complex": [
+              {
+                "float64": "4008000000000000"
+              },
+              {
+                "float64": "4000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-005",
+    "error": {
+      "class": "OverflowError",
+      "message": "int too large to convert to float",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-006",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "4000000000000000"
+          },
+          {
+            "float64": "4008000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-007",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "4170000020000000"
+          },
+          {
+            "float64": "4170000030000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-008",
+    "value": {
+      "array": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3ff199999999999a"
+          },
+          {
+            "float64": "4000cccccccccccd"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-009",
+    "value": {
+      "array": "complex128",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "complex": [
+              {
+                "float64": "4000000000000000"
+              },
+              {
+                "float64": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "complex": [
+              {
+                "float64": "4008000000000000"
+              },
+              {
+                "float64": "4000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-010",
+    "error": {
+      "class": "OverflowError",
+      "message": "int too large to convert to float",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-011",
+    "value": {
+      "array": "complex64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "complex": [
+              {
+                "float64": "4000000000000000"
+              },
+              {
+                "float64": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "complex": [
+              {
+                "float64": "4008000000000000"
+              },
+              {
+                "float64": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-012",
+    "value": {
+      "array": "complex64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "complex": [
+              {
+                "float64": "4170000000000000"
+              },
+              {
+                "float64": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "complex": [
+              {
+                "float64": "4170000020000000"
+              },
+              {
+                "float64": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-013",
+    "value": {
+      "array": "complex64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "complex": [
+              {
+                "float64": "3ff19999a0000000"
+              },
+              {
+                "float64": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "complex": [
+              {
+                "float64": "4000ccccc0000000"
+              },
+              {
+                "float64": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-014",
+    "value": {
+      "array": "complex64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "complex": [
+              {
+                "float64": "4000000000000000"
+              },
+              {
+                "float64": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "complex": [
+              {
+                "float64": "4008000000000000"
+              },
+              {
+                "float64": "4000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-015",
+    "error": {
+      "class": "OverflowError",
+      "message": "int too large to convert to float",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-016",
+    "value": {
+      "array": "complex128",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "complex": [
+              {
+                "float64": "4000000000000000"
+              },
+              {
+                "float64": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "complex": [
+              {
+                "float64": "4008000000000000"
+              },
+              {
+                "float64": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-017",
+    "value": {
+      "array": "complex128",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "complex": [
+              {
+                "float64": "4170000020000000"
+              },
+              {
+                "float64": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "complex": [
+              {
+                "float64": "4170000030000000"
+              },
+              {
+                "float64": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-018",
+    "value": {
+      "array": "complex128",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "complex": [
+              {
+                "float64": "3ff199999999999a"
+              },
+              {
+                "float64": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "complex": [
+              {
+                "float64": "4000cccccccccccd"
+              },
+              {
+                "float64": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-019",
+    "value": {
+      "array": "complex128",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "complex": [
+              {
+                "float64": "4000000000000000"
+              },
+              {
+                "float64": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "complex": [
+              {
+                "float64": "4008000000000000"
+              },
+              {
+                "float64": "4000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-weak-scalar-020",
+    "error": {
+      "class": "OverflowError",
+      "message": "int too large to convert to float",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-001",
+    "value": {
+      "scalar": "bool",
+      "value": {
+        "bool": true
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-002",
+    "error": {
+      "class": "TypeError",
+      "message": "numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, or the logical_xor function instead.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-003",
+    "value": {
+      "scalar": "bool",
+      "value": {
+        "bool": true
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-004",
+    "value": {
+      "scalar": "bool",
+      "value": {
+        "bool": true
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-005",
+    "error": {
+      "class": "TypeError",
+      "message": "numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, or the logical_xor function instead.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-006",
+    "value": {
+      "scalar": "bool",
+      "value": {
+        "bool": false
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-007",
+    "value": {
+      "scalar": "int8",
+      "value": {
+        "int": "-128"
+      }
+    },
+    "warnings": [
+      {
+        "class": "RuntimeWarning",
+        "message": "overflow encountered in scalar add"
+      }
+    ]
+  },
+  {
+    "id": "NP251-reflected-008",
+    "value": {
+      "scalar": "int8",
+      "value": {
+        "int": "-126"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-009",
+    "value": {
+      "scalar": "int8",
+      "value": {
+        "int": "127"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-010",
+    "error": {
+      "class": "OverflowError",
+      "message": "Python integer 128 out of bounds for int8",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-011",
+    "error": {
+      "class": "OverflowError",
+      "message": "Python integer 128 out of bounds for int8",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-012",
+    "error": {
+      "class": "OverflowError",
+      "message": "Python integer 128 out of bounds for int8",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-013",
+    "value": {
+      "scalar": "float32",
+      "value": {
+        "float64": "4170000000000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-014",
+    "value": {
+      "scalar": "float32",
+      "value": {
+        "float64": "416fffffe0000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-015",
+    "value": {
+      "scalar": "float32",
+      "value": {
+        "float64": "4170000000000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-016",
+    "value": {
+      "scalar": "float32",
+      "value": {
+        "float64": "3ff19999a0000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-017",
+    "value": {
+      "scalar": "float32",
+      "value": {
+        "float64": "bfecccccc0000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-reflected-018",
+    "value": {
+      "scalar": "float32",
+      "value": {
+        "float64": "3fb99999a0000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-001",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": true
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-002",
+    "value": {
+      "array": "bool",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": true
+          },
+          {
+            "bool": true
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-003",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": true
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-004",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": true
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-005",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": false
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-006",
+    "value": {
+      "array": "bool",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": true
+          },
+          {
+            "bool": true
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-007",
+    "error": {
+      "class": "TypeError",
+      "message": "int() argument must be a string, a bytes-like object or a real number, not 'complex'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-008",
+    "value": {
+      "array": "uint8",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "12"
+          },
+          {
+            "int": "3"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-009",
+    "value": {
+      "array": "uint8",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "1"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-010",
+    "value": {
+      "array": "uint8",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "255"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-011",
+    "error": {
+      "class": "TypeError",
+      "message": "int() argument must be a string, a bytes-like object or a real number, not 'NoneType'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-012",
+    "value": {
+      "array": "uint8",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "1"
+          },
+          {
+            "int": "2"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-013",
+    "error": {
+      "class": "TypeError",
+      "message": "int() argument must be a string, a bytes-like object or a real number, not 'complex'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-014",
+    "value": {
+      "array": "int8",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "12"
+          },
+          {
+            "int": "3"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-015",
+    "error": {
+      "class": "OverflowError",
+      "message": "Python integer 257 out of bounds for int8",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-016",
+    "value": {
+      "array": "int8",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "-1"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-017",
+    "error": {
+      "class": "TypeError",
+      "message": "int() argument must be a string, a bytes-like object or a real number, not 'NoneType'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-018",
+    "value": {
+      "array": "int8",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "1"
+          },
+          {
+            "int": "2"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-019",
+    "error": {
+      "class": "TypeError",
+      "message": "float() argument must be a string or a real number, not 'complex'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-020",
+    "value": {
+      "array": "float32",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "4028000000000000"
+          },
+          {
+            "float64": "4008000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-021",
+    "value": {
+      "array": "float32",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "4070100000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-022",
+    "value": {
+      "array": "float32",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "bff0000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-023",
+    "value": {
+      "array": "float32",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "nan"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-constructor-024",
+    "value": {
+      "array": "float32",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3ff0000000000000"
+          },
+          {
+            "float64": "4004000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-divmod-001",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "array": "int8",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "-3"
+              }
+            ]
+          }
+        },
+        {
+          "array": "int8",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "2"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-divmod-002",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "array": "int8",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "-3"
+              }
+            ]
+          }
+        },
+        {
+          "array": "int8",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "-2"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-divmod-003",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "array": "int8",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "2"
+              }
+            ]
+          }
+        },
+        {
+          "array": "int8",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "-1"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-divmod-004",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "array": "int8",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "2"
+              }
+            ]
+          }
+        },
+        {
+          "array": "int8",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "1"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-divmod-005",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "array": "uint8",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "2"
+              }
+            ]
+          }
+        },
+        {
+          "array": "uint8",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "1"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-divmod-006",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "array": "int64",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "-3"
+              }
+            ]
+          }
+        },
+        {
+          "array": "int64",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "2"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-divmod-007",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "array": "int64",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "-3"
+              }
+            ]
+          }
+        },
+        {
+          "array": "int64",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "-2"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-divmod-008",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "array": "int64",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "2"
+              }
+            ]
+          }
+        },
+        {
+          "array": "int64",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "-1"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-divmod-009",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "array": "int64",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "2"
+              }
+            ]
+          }
+        },
+        {
+          "array": "int64",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "1"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-divmod-010",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "array": "uint64",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "2"
+              }
+            ]
+          }
+        },
+        {
+          "array": "uint64",
+          "shape": [
+            1
+          ],
+          "values": {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "1"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-negative-power-001",
+    "error": {
+      "class": "ValueError",
+      "message": "Integers to negative integer powers are not allowed.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-negative-power-002",
+    "error": {
+      "class": "ValueError",
+      "message": "Integers to negative integer powers are not allowed.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-negative-power-003",
+    "error": {
+      "class": "ValueError",
+      "message": "Integers to negative integer powers are not allowed.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-negative-power-004",
+    "error": {
+      "class": "ValueError",
+      "message": "Integers to negative integer powers are not allowed.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-negative-power-005",
+    "error": {
+      "class": "OverflowError",
+      "message": "Python integer -1 out of bounds for uint64",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-negative-power-006",
+    "error": {
+      "class": "OverflowError",
+      "message": "Python integer -1 out of bounds for uint64",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-negative-power-007",
+    "value": {
+      "array": "float32",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3ff0000000000000"
+          },
+          {
+            "float64": "3fe0000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-negative-power-008",
+    "value": {
+      "array": "float32",
+      "shape": [
+        2
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "3ff0000000000000"
+          },
+          {
+            "float64": "3fe0000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-signed-unsigned-001",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": false
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-signed-unsigned-002",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": false
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-signed-unsigned-003",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": true
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-signed-unsigned-004",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": true
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-signed-unsigned-005",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": false
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-signed-unsigned-006",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": false
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-signed-unsigned-007",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": false
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-signed-unsigned-008",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": false
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-signed-unsigned-009",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": true
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-signed-unsigned-010",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": false
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-signed-unsigned-011",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": false
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-signed-unsigned-012",
+    "value": {
+      "array": "bool",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "bool": true
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-seterr-001",
+    "value": {
+      "array": "float64",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "7ff0000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-seterr-002",
+    "value": {
+      "array": "float64",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "nan"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-seterr-003",
+    "value": {
+      "array": "float64",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "7ff0000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-seterr-004",
+    "value": {
+      "array": "float64",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "0000000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-seterr-005",
+    "value": {
+      "array": "float64",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "7ff0000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": [
+      {
+        "class": "RuntimeWarning",
+        "message": "divide by zero encountered in divide"
+      }
+    ]
+  },
+  {
+    "id": "NP251-seterr-006",
+    "value": {
+      "array": "float64",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "nan"
+          }
+        ]
+      }
+    },
+    "warnings": [
+      {
+        "class": "RuntimeWarning",
+        "message": "invalid value encountered in divide"
+      }
+    ]
+  },
+  {
+    "id": "NP251-seterr-007",
+    "value": {
+      "array": "float64",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "7ff0000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": [
+      {
+        "class": "RuntimeWarning",
+        "message": "overflow encountered in multiply"
+      }
+    ]
+  },
+  {
+    "id": "NP251-seterr-008",
+    "value": {
+      "array": "float64",
+      "shape": [
+        1
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "0000000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": [
+      {
+        "class": "RuntimeWarning",
+        "message": "underflow encountered in multiply"
+      }
+    ]
+  },
+  {
+    "id": "NP251-seterr-009",
+    "error": {
+      "class": "FloatingPointError",
+      "message": "divide by zero encountered in divide",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-seterr-010",
+    "error": {
+      "class": "FloatingPointError",
+      "message": "invalid value encountered in divide",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-seterr-011",
+    "error": {
+      "class": "FloatingPointError",
+      "message": "overflow encountered in multiply",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-seterr-012",
+    "error": {
+      "class": "FloatingPointError",
+      "message": "underflow encountered in multiply",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-astype-001",
+    "value": {
+      "array": "int8",
+      "shape": [
+        5
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          },
+          {
+            "int": "0"
+          },
+          {
+            "int": "0"
+          },
+          {
+            "int": "0"
+          }
+        ]
+      }
+    },
+    "warnings": [
+      {
+        "class": "RuntimeWarning",
+        "message": "invalid value encountered in cast"
+      }
+    ]
+  },
+  {
+    "id": "NP251-astype-002",
+    "error": {
+      "class": "TypeError",
+      "message": "Cannot cast array data from dtype('float64') to dtype('int8') according to the rule 'safe'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-astype-003",
+    "error": {
+      "class": "TypeError",
+      "message": "Cannot cast array data from dtype('float64') to dtype('int8') according to the rule 'same_kind'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-astype-004",
+    "value": {
+      "array": "uint8",
+      "shape": [
+        5
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          },
+          {
+            "int": "0"
+          },
+          {
+            "int": "0"
+          },
+          {
+            "int": "0"
+          }
+        ]
+      }
+    },
+    "warnings": [
+      {
+        "class": "RuntimeWarning",
+        "message": "invalid value encountered in cast"
+      }
+    ]
+  },
+  {
+    "id": "NP251-astype-005",
+    "error": {
+      "class": "TypeError",
+      "message": "Cannot cast array data from dtype('float64') to dtype('uint8') according to the rule 'safe'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-astype-006",
+    "error": {
+      "class": "TypeError",
+      "message": "Cannot cast array data from dtype('float64') to dtype('uint8') according to the rule 'same_kind'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-astype-007",
+    "value": {
+      "array": "int32",
+      "shape": [
+        5
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          },
+          {
+            "int": "-2147483648"
+          },
+          {
+            "int": "-2147483648"
+          },
+          {
+            "int": "-2147483648"
+          }
+        ]
+      }
+    },
+    "warnings": [
+      {
+        "class": "RuntimeWarning",
+        "message": "invalid value encountered in cast"
+      }
+    ]
+  },
+  {
+    "id": "NP251-astype-008",
+    "error": {
+      "class": "TypeError",
+      "message": "Cannot cast array data from dtype('float64') to dtype('int32') according to the rule 'safe'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-astype-009",
+    "error": {
+      "class": "TypeError",
+      "message": "Cannot cast array data from dtype('float64') to dtype('int32') according to the rule 'same_kind'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-astype-010",
+    "value": {
+      "array": "int64",
+      "shape": [
+        5
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          },
+          {
+            "int": "-9223372036854775808"
+          },
+          {
+            "int": "-9223372036854775808"
+          },
+          {
+            "int": "-9223372036854775808"
+          }
+        ]
+      }
+    },
+    "warnings": [
+      {
+        "class": "RuntimeWarning",
+        "message": "invalid value encountered in cast"
+      }
+    ]
+  },
+  {
+    "id": "NP251-astype-011",
+    "error": {
+      "class": "TypeError",
+      "message": "Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'safe'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-astype-012",
+    "error": {
+      "class": "TypeError",
+      "message": "Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-astype-013",
+    "value": {
+      "array": "uint64",
+      "shape": [
+        5
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          },
+          {
+            "int": "9223372036854775808"
+          },
+          {
+            "int": "0"
+          },
+          {
+            "int": "9223372036854775808"
+          }
+        ]
+      }
+    },
+    "warnings": [
+      {
+        "class": "RuntimeWarning",
+        "message": "invalid value encountered in cast"
+      }
+    ]
+  },
+  {
+    "id": "NP251-astype-014",
+    "error": {
+      "class": "TypeError",
+      "message": "Cannot cast array data from dtype('float64') to dtype('uint64') according to the rule 'safe'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-astype-015",
+    "error": {
+      "class": "TypeError",
+      "message": "Cannot cast array data from dtype('float64') to dtype('uint64') according to the rule 'same_kind'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-wrap-cast-001",
+    "value": {
+      "array": "int8",
+      "shape": [
+        9
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "-1"
+          },
+          {
+            "int": "127"
+          },
+          {
+            "int": "-1"
+          },
+          {
+            "int": "0"
+          },
+          {
+            "int": "127"
+          },
+          {
+            "int": "-128"
+          },
+          {
+            "int": "-1"
+          },
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-wrap-cast-002",
+    "value": {
+      "array": "uint8",
+      "shape": [
+        9
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "255"
+          },
+          {
+            "int": "127"
+          },
+          {
+            "int": "255"
+          },
+          {
+            "int": "0"
+          },
+          {
+            "int": "127"
+          },
+          {
+            "int": "128"
+          },
+          {
+            "int": "255"
+          },
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-wrap-cast-003",
+    "value": {
+      "array": "int32",
+      "shape": [
+        9
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "-257"
+          },
+          {
+            "int": "-129"
+          },
+          {
+            "int": "-1"
+          },
+          {
+            "int": "0"
+          },
+          {
+            "int": "127"
+          },
+          {
+            "int": "128"
+          },
+          {
+            "int": "255"
+          },
+          {
+            "int": "256"
+          },
+          {
+            "int": "257"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-wrap-cast-004",
+    "value": {
+      "array": "uint32",
+      "shape": [
+        9
+      ],
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "4294967039"
+          },
+          {
+            "int": "4294967167"
+          },
+          {
+            "int": "4294967295"
+          },
+          {
+            "int": "0"
+          },
+          {
+            "int": "127"
+          },
+          {
+            "int": "128"
+          },
+          {
+            "int": "255"
+          },
+          {
+            "int": "256"
+          },
+          {
+            "int": "257"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-promotion-001",
+    "value": {
+      "dtype": "int16"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-promotion-002",
+    "value": {
+      "bool": false
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-promotion-003",
+    "value": {
+      "dtype": "float64"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-promotion-004",
+    "value": {
+      "bool": false
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-promotion-005",
+    "value": {
+      "dtype": "float64"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-promotion-006",
+    "value": {
+      "bool": false
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-promotion-007",
+    "value": {
+      "dtype": "complex128"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-promotion-008",
+    "value": {
+      "bool": false
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-promotion-009",
+    "value": {
+      "dtype": "int8"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-promotion-010",
+    "value": {
+      "bool": true
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-promotion-011",
+    "value": {
+      "dtype": "float32"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-promotion-012",
+    "value": {
+      "bool": true
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-result-type-001",
+    "error": {
+      "class": "TypeError",
+      "message": "data type 'not-a-dtype' not understood",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-result-type-002",
+    "error": {
+      "class": "TypeError",
+      "message": "data type 'int7' not understood",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-result-type-003",
+    "error": {
+      "class": "TypeError",
+      "message": "data type '' not understood",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-result-type-004",
+    "error": {
+      "class": "DTypePromotionError",
+      "message": "The DType <class 'numpy.dtypes.Int8DType'> could not be promoted by <class 'numpy.dtypes.VoidDType'>. This means that no common DType exists for the given inputs. For example they cannot be stored in a single array unless the dtype is `object`. The full list of DTypes is: (<class 'numpy.dtypes.Int8DType'>, <class 'numpy.dtypes.VoidDType'>)",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-result-type-005",
+    "error": {
+      "class": "DTypePromotionError",
+      "message": "The DType <class 'numpy.dtypes.Int8DType'> could not be promoted by <class 'numpy.dtypes.VoidDType'>. This means that no common DType exists for the given inputs. For example they cannot be stored in a single array unless the dtype is `object`. The full list of DTypes is: (<class 'numpy.dtypes.Int8DType'>, <class 'numpy.dtypes.VoidDType'>)",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "NP251-result-type-006",
+    "value": {
+      "dtype": "float64"
+    },
+    "warnings": []
+  }
+]

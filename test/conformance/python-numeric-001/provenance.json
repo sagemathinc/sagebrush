@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "case_count": 250,
+  "reference": "CPython 3.14.10",
+  "base_sha": "177d860e9153b515379ae1d466eeb804f10254e6",
+  "recording": "record.py cases.json --oracle, executed by the asserted CPython interpreter",
+  "recorded_at_utc": "2026-11-30T16:14:50.702585+00:00",
+  "cases_sha256": "896bcaf2dc4eaa2c793d0d329eee3824554c0d67980dabb3c5fc4f02b616af26",
+  "oracle_sha256": "73b6c93e988ea474baf084378b3c06fabcc4fbbfae176cb9a623d35a18e50340",
+  "recorder_sha256": "8f41f7d70ffdef5d8432542d4d1da333a54f7d1e61509ad5324888ba5f2e044d"
+}
