@@ -953,8 +953,80 @@ def fromfunction(function, shape, *, dtype=float, **kwargs):
     return function(*grids, **kwargs)
 
 
-def fromiter(iterable, dtype, count=-1):
-    return array(list(iterable), dtype=dtype)
+def _fromiter_item_error(d, v):
+    """NumPy's error for an item of fromiter that is a sequence, where dtype d
+    takes scalars only"""
+    if d.kind in "iu":
+        if isinstance(v, ndarray):
+            return ValueError("setting an array element with a sequence.")
+        return TypeError(f"int() argument must be a string, a bytes-like object or a real number, not '{type(v).__name__}'")
+    if d.kind == "c":
+        if isinstance(v, ndarray):
+            return TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        return TypeError(f"must be real number, not {type(v).__name__}")
+    if d.kind == "U":
+        return ValueError("setting an array element with a sequence")
+    return ValueError("setting an array element with a sequence.")
+
+
+def _fromiter_seq(v):
+    return isinstance(v, (list, tuple)) or (isinstance(v, ndarray) and v.ndim > 0)
+
+
+_FROMITER_NO_ARG = object()
+
+
+def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=-1, *, like=None):
+    """A new 1-D array of dtype from the items of an iterable, as NumPy's:
+    count -1 takes every item; count n >= 0 takes exactly the first n
+    (pulling no more from the iterator), a ValueError if it has fewer; any
+    other negative count an empty array, nothing pulled. Each item is one
+    element (a sequence item is an error but for the object and bool types)."""
+    # (iter and dtype are required: the defaults only give NumPy's words for a missing one)
+    for pos, (name, v) in enumerate((("iter", iter), ("dtype", dtype))):
+        if v is _FROMITER_NO_ARG:
+            raise TypeError(f"fromiter() missing required argument '{name}' (pos {pos + 1})")
+    # (NumPy's order: the dtype, then count, then the iterator, then an unsized string type)
+    d = _np_dtype(dtype)
+    count = _operator.index(count)
+    if not -(1 << 63) <= count < (1 << 63):
+        raise OverflowError("Python int too large to convert to C ssize_t")
+    it = _builtins.iter(iter)
+    if d.kind == "U" and d.itemsize == 0:
+        raise ValueError("Must specify length when using variable-size data-type.")
+    if count == -1:
+        items = list(it)
+    elif count < 0:
+        items = []
+    else:
+        items = list(_itertools.islice(it, count))
+        if len(items) < count:
+            raise ValueError(f"iterator too short: Expected {count} but iterator had only {len(items)} items.")
+    n = len(items)
+    if d.kind == "O":
+        # (each item stored as it is: lists or tuples of equal lengths too, never a dimension)
+        out = empty(n, dtype=d)
+        for i, v in enumerate(items):
+            out[i] = v
+        return out
+    if d.kind == "b":
+        # (a sequence item is its truth, as NumPy's bool)
+        items = [_builtins.bool(v) if _fromiter_seq(v) else v for v in items]
+    try:
+        out = array(items, dtype=d)
+    except (TypeError, ValueError) as e:
+        err = e
+    else:
+        if out.shape == (n,):
+            return out
+        err = None
+    # (a sequence item: NumPy's error for the first one, not a dimension of the result)
+    for v in items:
+        if _fromiter_seq(v):
+            raise _fromiter_item_error(d, v)
+    if err is not None:
+        raise err
+    return out
 
 
 # ------------------------------------------------------------------ ufuncs

@@ -183,6 +183,13 @@
    "new": "(x1, x2, *args=, out=, **kw=)",
    "reason": "NumPy's ufunc call parses its output positionally and by keyword differently (NumPy 2.5.1): a positional output must be an array or None (np.nextafter(1.0, 2.0, (o,)) is a TypeError, 'return arrays must be of ArrayType', leaving o untouched), a keyword out= may be a tuple of one, both together are refused, and a fourth positional argument is refused; one parameter can't tell a positional tuple from a keyword one. Every call the recorded signature took is still taken with its meaning, except the positional tuple NumPy refuses (Codex review of daedaa16).",
    "pr": 9980
+  },
+  {
+   "name": "numpy.fromiter",
+   "old": "(iterable, dtype, count=)",
+   "new": "(iter=, dtype=, count=, *, like=)",
+   "reason": "NumPy's own fromiter signature (NumPy 2.5.1): the iterable is named iter (np.fromiter(iter=range(3), dtype=int) is NumPy's keyword call; iterable= is refused by NumPy), and like is keyword-only. iter and dtype are still required: their defaults are a sentinel only, so a missing one raises NumPy's TypeError, 'fromiter() missing required argument 'dtype' (pos 2)'. Every positional call keeps its meaning, and count is now honoured (#14614).",
+   "pr": 0
   }
  ]
 }
