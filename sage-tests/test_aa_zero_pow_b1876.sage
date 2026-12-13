@@ -1,0 +1,20 @@
+# 0 to a zero inexact power is 1.0, in CDF and through an algebraic base, as Sage 10.10 (Codex review of #9255)
+def show(l, f):
+    try:
+        r = f(); print(l, r, parent(r))
+    except Exception as e:
+        print(l, type(e).__name__)
+show("QQbar(0)^RDF(0)", lambda: QQbar(0)**RDF(0))
+show("QQbar(0)^float(0)", lambda: QQbar(0)**float(0))
+show("QQbar(0)^RR(0)", lambda: QQbar(0)**RR(0))
+show("QQbar(0)^RDF(2)", lambda: QQbar(0)**RDF(2))
+show("QQbar(0)^RDF(0.5)", lambda: QQbar(0)**RDF(0.5))
+show("QQbar(0)^RDF(-1)", lambda: QQbar(0)**RDF(-1))
+show("QQbar(2)^RDF(0)", lambda: QQbar(2)**RDF(0))
+show("AA(0)^RDF(0)", lambda: AA(0)**RDF(0))
+show("AA(0)^float(0)", lambda: AA(0)**float(0))
+show("CDF(0)^RDF(0)", lambda: CDF(0)**RDF(0))
+show("CDF(0)^CDF(0)", lambda: CDF(0)**CDF(0))
+show("CDF(0)^0", lambda: CDF(0)**0)
+show("CDF(0)^2", lambda: CDF(0)**2)
+show("CDF(0)^-1", lambda: CDF(0)**-1)
