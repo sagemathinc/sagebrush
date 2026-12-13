@@ -805,7 +805,7 @@ test("sympy: solve keeps a real symbol it finds by name, reads each Float before
   const out = py(`
 from sympy import Symbol, solve, expand, Integer, Float
 from sympy.abc import x
-r = Symbol("r", real=True)
+r = Symbol("rr", real=True)  # (not a letter: sympy.abc made each letter plain, and a name made both ways is taken as plain)
 def t(f):
     try:
         print(f())

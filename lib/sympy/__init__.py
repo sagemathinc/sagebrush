@@ -222,6 +222,8 @@ def _float53_from(r):
     if abs(r) > Fraction(1.7976931348623157e308):
         raise NotImplementedError("a Float result of %s, past a float's range, is not part of Sagebrush's sympy, "
                                   "which covers %s" % (_sci15(r), _COVERED))
+    # (rounded to 53 bits first, as SymPy's Float holds it, so arithmetic that rounds again keeps it: a*1 == a)
+    r = _round53(r)
     x = float(r)
     return Float(x) if Fraction(x) == r else _Float53(r)
 
@@ -1385,13 +1387,17 @@ def _assumptions(args, what):
 
 
 _REAL_NAMES = set()  # (the names of the symbols made with real=True)
+_PLAIN_NAMES = set()  # (and those made without it)
 
 
 def _symbol(name):
     """The Symbol of a name found in an expression (free_symbols, the symbol
-    solve infers), real when a real symbol of that name was made: the engine
-    keys symbols by name, so this is the assumption the name carries."""
-    return Symbol(name, real=True) if name in _REAL_NAMES else Symbol(name)
+    solve infers), real when a real symbol of that name was made and no plain
+    one: the engine keys symbols by name, so this is the assumption the name
+    carries.  A name made both ways is taken as plain, so solve refuses
+    complex roots rather than dropping them for an expression in the plain
+    symbol (#8522 final review)."""
+    return Symbol(name, real=True) if name in _REAL_NAMES and name not in _PLAIN_NAMES else Symbol(name)
 
 
 class Symbol(Expr):
@@ -1402,8 +1408,7 @@ class Symbol(Expr):
 
     def __init__(self, name, **assumptions):
         self._real = _assumptions(assumptions, "Symbol")
-        if self._real:
-            _REAL_NAMES.add(name)
+        (_REAL_NAMES if self._real else _PLAIN_NAMES).add(name)
         # (the engine's symbol itself: _E.var would also bind the name in the user's globals, as Sage's var does,
         # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3))
         _E._check_var_names((name,))
@@ -2081,7 +2086,7 @@ def solve(f, *symbols, **flags):
     else:
         x = symbols[0]
     name = str(x._e)
-    real = x._real if isinstance(x, Symbol) else name in _REAL_NAMES
+    real = x._real if isinstance(x, Symbol) else name in _REAL_NAMES and name not in _PLAIN_NAMES
     if not any(str(v) == name for v in vs):
         # (no solution for a symbol f doesn't contain, as SymPy's: solve(5, x) and solve(x - 1, y) are [])
         return []
@@ -2139,6 +2144,8 @@ def solve(f, *symbols, **flags):
         tiny, huge = Fraction(2.2250738585072014e-308), Fraction(1.7976931348623157e308)
         roots = [Float(0.0) if r == 0 else Float(float(r)) if tiny <= abs(r) <= huge else _float53_from(r)
                  for r in roots]
+        # (roots that round to the same Float are one root, as SymPy's: 1e16 and 1e16 + 1 are both 1e16)
+        roots = [r for i, r in enumerate(roots) if not any(r == q for q in roots[:i])]
     else:
         roots = [Integer(int(r)) if r.denominator == 1 else _wrap(_sr(r)) for r in roots]
     # (dict=True: a list of {symbol: root}, as SymPy's)
