@@ -668,10 +668,6 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/space/src/main.ts :: embed :: if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
   "web/space/src/main.ts :: last :: if (box) box.querySelector<HTMLElement>(\".output\").innerHTML = `<pre class=\"out err\">${esc(\"couldn't start Sagebrush's engine: \" + (e?.message ?? e))}</pre>`; #0": {
    "kind": "host",
    "owner": "host"
@@ -861,6 +857,10 @@
    "owner": "host"
   },
   "web/agents/pilot/views/memory.ts :: show :: const show = () => { const xs = pick(); $(\"#cu-prev\", box).innerHTML = `<p class=\"muted\">${xs.length} note${xs.length === 1 ? \"\" : \"s\"}, ${kb(xs.reduce((x, n) => x + n.size, 0))}. They're deleted for good, for every agent that reads them: export them first if you may need them.</p><div class=\"cu-list\">${xs.slice(0, 50).map((n) => `<div class=\"small\"><b>${esc(n.name)}</b> <span class=\"muted\">used ${ta(n.accessed)}</span></div>`).join(\"\")}${xs.length > 50 ? `<div class=\"muted small\">and ${xs.length - 50} more</div>` : \"\"}</div>`; ($(\"#cu-go\", box) as HTMLButtonElement).disabled = !xs.length; $(\"#cu-go\", box).textContent = `Delete ${xs.length} note${xs.length === 1 ? \"\" : \"s\"}`; }; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: embed :: if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; } #0": {
    "kind": "host",
    "owner": "host"
   }
