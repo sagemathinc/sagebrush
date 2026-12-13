@@ -61,6 +61,11 @@ fl2 = w.FloatsInput(allowed_tags=[1.0, 2.0], description='fl2')
 co2 = w.ColorsInput(allowed_tags=['red', 'green'], description='co2')
 w.VBox([cb2, fl2, co2, w.Select(options=['a', 'b'], rows=1), w.SelectMultiple(options=['a'], rows=25)])`,
   `print(repr(cb2.value), fl2.value, co2.value)`,
+  `inner = w.IntSlider(2, description='inner')
+@w.interact(k=(1, 3))
+def g(k=1):
+    print('k', k, 'inner', inner.value)
+    display(inner)`,
 ];
 try {
   await send("Page.navigate", { url: MODE === "cpython" ? base + "?fallback-runtimes" : base });
@@ -115,6 +120,27 @@ try {
   names.forEach((nm, i) => ok(got[i] === expect[i], `${nm} set from the page: ${got[i]}`));
   const fixed = await ev(`(() => ({ bi: ${ctl(4)}.querySelector('input').value, ints: [...${ctl(16)}.querySelectorAll('.tag')].map((t) => t.firstChild.textContent).join(','), up: ${ctl(17)}.querySelector('button.upload').textContent }))()`);
   ok(fixed.bi === "10" && fixed.ints === "1" && fixed.up === "up (1)", "a value Python corrected is redrawn on the page: " + JSON.stringify(fixed));
+  // ---- a Password's value is never kept (William, Dec 12 2026): not in the journal, nor in the text agents read
+  await act(fire(`${ctl(7)}.querySelector('input')`, "s3cr3t-pw"));
+  const pwSeen = await ev(`new Promise((res) => { let o = ""; sagebrush.kernel.execute('print(pw.value)', { mode: 'python', repl: true }, { start() {}, out(t) { o += t; }, display() {}, interact() {}, clear() {}, done: () => res(o), stopped: () => res(o), skipped: () => res(o) }); })`);
+  ok(pwSeen.trim() === "s3cr3t-pw", "Python has the password typed: " + JSON.stringify(pwSeen));
+  const kept = await ev(`(() => { const rs = sagebrush.history.records('run').filter((r) => r.kind === 'interact'); return { n: rs.length, leak: JSON.stringify(rs).includes('s3cr3t'), pw: rs.filter((r) => Object.entries(r.unkept ?? {}).some(([k, v]) => v === 'password' && r.values[k] === '')).length, up: rs.filter((r) => Object.entries(r.unkept ?? {}).some(([k, v]) => v === 'upload' && r.values[k].length === 1 && r.values[k][0].content === '' && r.values[k][0].name === 'a.txt')).length, b64: JSON.stringify(rs).includes('YWJj') }; })()`);
+  ok(kept.n > 1 && !kept.leak && !kept.b64 && kept.pw === 1 && kept.up >= 1, "the journal keeps the run, a password as \"\" and an upload without its bytes (YWJj, 'abc'), named in unkept: " + JSON.stringify(kept));
+  const read = await ev("sagebrush.notebook.outputText(sagebrush.notebook.cells()[0].out)");
+  ok(!read.includes("s3cr3t") && read.includes("a password, not shown") && !read.includes("YWJj"), "the text agents read doesn't have it: " + JSON.stringify(read.slice(0, 160)));
+  await sleep(500);
+  const warned = await ev("sagebrush.history.replayPlan(sagebrush.history.head()).warnings.filter((w) => /password|uploaded/.test(w))");
+  ok(warned.length === 2, "a replay says a password and an upload's bytes aren't kept: " + JSON.stringify(warned));
+  // (nor in the output hash the journal keeps: two passwords set from Python hash the same)
+  const quiet = (code) => `new Promise((res) => sagebrush.kernel.execute(${JSON.stringify(code)}, { mode: 'python', repl: true }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done: res, stopped: res, skipped: res }))`;
+  await ev(quiet("pw.value = 'first-pw-1'"));
+  await ev(quiet("pw.value = 'other-pw-22'"));
+  await sleep(500);
+  const hs = await ev("sagebrush.history.records('run').filter((r) => r.kind === 'code').slice(-2).map((r) => r.out)");
+  ok(hs.length === 2 && hs[0] === hs[1], "a password set from Python isn't in the output hash: " + JSON.stringify(hs));
+  // (a control named __proto__ is a value like any other)
+  const proto = await ev("(() => { const it = [...sagebrush.notebook.interacts.values()][0]; return Object.getPrototypeOf(it.values) === null && Object.getPrototypeOf(it.setters) === null && Object.getPrototypeOf(it.ctls) === null; })()");
+  ok(proto, "an interact's values, setters and controls have no prototype");
   // ---- review round 1: Combobox's ensure_option, allowed float and color tags, list-box rows as given
   await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[3]); return true; })()");
   const c3 = (i) => `sagebrush.notebook.cells()[3].out.querySelectorAll('.interact .controls .ctl')[${i}]`;
@@ -130,6 +156,116 @@ try {
   const got3 = (await ev(outs))[4].trim();
   ok(refused === "" && got3 === "'green' [1.0] ['red']", "Combobox with ensure_option refuses text not an option (the box shows its value again); an allowed float typed 1 and an allowed color typed are taken: " + JSON.stringify([refused, got3]));
   ok(JSON.stringify(sizes) === "[1,25]", "Select(rows=1) and SelectMultiple(rows=25) show those rows: " + JSON.stringify(sizes));
+  // ---- a widget an @interact's function shows, drawn into its rerun's buffer, is kept and works
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[5]); return true; })()");
+  const idle5 = "(() => { const c = sagebrush.notebook.cells()[5].el.classList; return !c.contains('running') && !c.contains('queued'); })()";
+  const outer = "sagebrush.notebook.cells()[5].out.querySelector('.interact')";
+  await ev(`(async () => { const nb = sagebrush.notebook; await nb.setInteract(${outer}.dataset.key, { k: 3 }); return true; })()`);
+  await until(idle5);
+  const nested = await ev(`(() => { const el = ${outer}.querySelector('.iout .interact'); return el ? { kept: sagebrush.notebook.interacts.has(el.dataset.key), text: ${outer}.querySelector('.iout').textContent } : null; })()`);
+  ok(nested?.kept && /k 3 inner 2/.test(nested.text), "a widget shown by an @interact's rerun (drawn in its buffer) is kept: " + JSON.stringify(nested));
+  // ---- another notebook loaded: this one's controls, and the values typed into them, are forgotten
+  const had = await ev("sagebrush.notebook.interacts.size");
+  // (a password control as a kernel draws it, and where it can be drawn off the page: a detached box (as a rerun's
+  // buffer is), one that was drawn on the page and then taken off it, and an old cell's sink after the load)
+  const spec = (id) => JSON.stringify({ id, name: "f", controls: [{ name: "p", kind: "text", value: "kept-pw-" + id, password: true }] });
+  const offPage = await ev(`(() => { const nb = sagebrush.notebook; const n = nb.interacts.size; nb.output.interact(document.createElement("div"), ${spec(9001)}); return nb.interacts.size - n; })()`);
+  ok(offPage === 0, "an interact drawn off the page isn't kept: " + offPage);
+  await ev(`(() => { const nb = sagebrush.notebook; const box = nb.cells()[0].out; nb.output.interact(box, ${spec(9002)}); box.lastElementChild.remove(); globalThis.__oldSink = nb.output.sink(nb.cells()[0].out); globalThis.__oldPw = ${ctl(7)}.querySelector('input'); return 1; })()`);
+  const taken = await ev("[...sagebrush.notebook.interacts.keys()].some((k) => k.endsWith(':9002'))");
+  await ev(`(sagebrush.notebook.load({ mode: "python", cells: [{ id: "other", code: "1", outputs: [] }] }), 1)`);
+  const left = await ev("sagebrush.notebook.interacts.size");
+  ok(had > 0 && taken && left === 0, "loading another notebook forgets the controls of the one it replaces, those taken off the page too: " + JSON.stringify([had, taken, left]));
+  await ev(`(globalThis.__oldSink.interact(${spec(9003)}), 1)`);
+  const late = await ev("[...sagebrush.notebook.interacts.values()].map((it) => JSON.stringify(it.values)).join()");
+  ok(!late.includes("kept-pw"), "a run of the replaced notebook that draws an interact after the load doesn't make it kept: " + JSON.stringify(late));
+  // (a change to a control of the replaced notebook, as a queued change or an upload read finishing late would make,
+  // sends nothing)
+  const runsBefore = await ev("sagebrush.history.records('run').filter((r) => r.kind === 'interact').length");
+  await ev(`(() => { ${fire("globalThis.__oldPw", "late-pw-value")}; return 1; })()`);
+  await sleep(1000);
+  const runsAfter = await ev("sagebrush.history.records('run').filter((r) => r.kind === 'interact').length");
+  ok(runsAfter === runsBefore, "a forgotten control's change runs nothing: " + JSON.stringify([runsBefore, runsAfter]));
+  // ---- review round 2
+  const doc = (cells) => `{ mode: "python", autorun: "never", cells: ${JSON.stringify(cells)} }`;
+  const idleAll = "sagebrush.notebook.cells().every((c) => !c.el.classList.contains('running') && !c.el.classList.contains('queued'))";
+  // (a cell deleted, its password typed, then another notebook loaded: Z restores nothing into it)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "d0", code: "import ipywidgets as w\np2 = w.Password(description='p2')\np2", outputs: [] }, { id: "d1", code: "1", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  await ev(`(() => { ${fire("sagebrush.notebook.cells()[0].out.querySelector('.interact input')", "zz-secret")}; return 1; })()`);
+  await until(idleAll);
+  await ev("(sagebrush.notebook.cells()[0].el.querySelector('[data-a=\"del\"]').click(), 1)");
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "q0", code: "2", outputs: [] }])}), 1)`);
+  await ev("(sagebrush.notebook.cells()[0].el.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true })), 1)");
+  const undone = await ev("({ cells: sagebrush.notebook.cells().length, typed: [...document.querySelectorAll('input')].some((i) => i.value === 'zz-secret') })");
+  ok(undone.cells === 1 && !undone.typed, "Z in the next notebook doesn't restore a cell deleted from the one before: " + JSON.stringify(undone));
+  // (an @interact showing a Password: its rerun replaces it, and the one it replaced is forgotten with its value)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "n0", code: "import ipywidgets as w\n@w.interact(k=(1, 3))\ndef h(k=1):\n    display(w.Password(description='np'))", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  const outerN = "sagebrush.notebook.cells()[0].out.querySelector('.interact')";
+  await ev(`(async () => { await sagebrush.notebook.setInteract(${outerN}.dataset.key, { k: 2 }); return true; })()`);
+  await until(idleAll);
+  await ev(`(() => { ${fire(`${outerN}.querySelector('.iout .interact input')`, "nested-pw")}; return 1; })()`);
+  await until(idleAll);
+  const typedIn = await ev("[...sagebrush.notebook.interacts.values()].some((it) => JSON.stringify(it.values).includes('nested-pw'))");
+  await ev(`(async () => { await sagebrush.notebook.setInteract(${outerN}.dataset.key, { k: 3 }); return true; })()`);
+  await until(idleAll);
+  const superseded = await ev("[...sagebrush.notebook.interacts.values()].some((it) => JSON.stringify(it.values).includes('nested-pw'))");
+  ok(typedIn && !superseded, "a rerun's output replacing a Password it showed forgets it, and what was typed: " + JSON.stringify([typedIn, superseded]));
+  // (a control named __proto__: its password blanked and marked, so a replay says so)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "p0", code: "import ipywidgets as w\ndef f(__proto__=''):\n    print(len(__proto__))\nw.interact(f, __proto__=w.Password(description='pp'))", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  await ev(`(() => { ${fire("sagebrush.notebook.cells()[0].out.querySelector('.interact input')", "proto-pw")}; return 1; })()`);
+  await until(idleAll);
+  await sleep(500);
+  const protoRec = await ev("(() => { const r = sagebrush.history.records('run').filter((r) => r.kind === 'interact').at(-1); return { own: !!r?.unkept && Object.hasOwn(r.unkept, '__proto__'), blank: r && Object.hasOwn(r.values, '__proto__') && r.values['__proto__'] === '', leak: JSON.stringify(r).includes('proto-pw'), out: sagebrush.notebook.cells()[0].out.textContent.includes('8') }; })()");
+  ok(protoRec.own && protoRec.blank && !protoRec.leak && protoRec.out, "a Password named __proto__ reaches Python, is journaled blank and marked: " + JSON.stringify(protoRec));
+  // (a run that ends while its notebook isn't shown: its widgets, moved into the cell when the notebook is shown again,
+  // are kept and work; a password typed into one before the notebook was left isn't shown or sent again)
+  const slow = [{ id: "s0", code: "import ipywidgets as w, time\npq = w.Password(description='pq')\nsq = w.IntSlider(1, description='sq')\ndisplay(w.VBox([pq, sq]))\ntime.sleep(3)\nsw = w.IntSlider(4, description='sw')\ndisplay(sw)\nsw.value = 6", outputs: [] }];
+  await ev(`(sagebrush.notebook.load(${doc(slow)}), 1)`);
+  await ev("(sagebrush.notebook.run(sagebrush.notebook.cells()[0]), 1)");
+  await until("!!sagebrush.notebook.cells()[0].out.querySelector('.interact input[type=password]')", 60000);
+  await ev(`(() => { ${fire("sagebrush.notebook.cells()[0].out.querySelector('.interact input[type=password]')", "left-pw")}; return 1; })()`);
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "o0", code: "3", outputs: [] }])}), 1)`);
+  await ev(`(sagebrush.notebook.load(${doc(slow)}), 1)`);
+  await until("sagebrush.notebook.cells()[0].out.querySelectorAll('.interact').length === 2", 60000);
+  await until(idleAll);
+  const back = await ev("(() => { const els = [...sagebrush.notebook.cells()[0].out.querySelectorAll('.interact')]; return { kept: els.every((el) => sagebrush.notebook.interacts.get(el.dataset.key)?.el === el), sw: els[1].querySelector('input[type=range]')?.value, pw: els[0].querySelector('input[type=password]').value, vals: JSON.stringify(sagebrush.notebook.interacts.get(els[0].dataset.key).values) }; })()");
+  ok(back.kept && back.sw === "6" && back.pw === "" && !back.vals.includes("left-pw"), "widgets drawn while their notebook wasn't shown are kept when it is shown again, Python's update made meanwhile shown, a password typed before leaving gone: " + JSON.stringify(back));
+  // (a cell deleted while it runs, then restored with Z: the widget it drew meanwhile works, both ways)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "z0", code: "import ipywidgets as w, time\ntime.sleep(2)\nsz = w.IntSlider(1, description='sz')\nimport builtins\nbuiltins.SZ = sz\nsz", outputs: [] }, { id: "z1", code: "4", outputs: [] }])}), 1)`);
+  await ev("(sagebrush.notebook.run(sagebrush.notebook.cells()[0]), 1)");
+  await until("sagebrush.notebook.cells()[0].el.classList.contains('running')");
+  await ev("(sagebrush.notebook.cells()[0].el.querySelector('[data-a=del]').click(), 1)");
+  await until("sagebrush.kernel.pending.size === 0", 60000);
+  await ev("(sagebrush.notebook.cells()[0].el.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true })), 1)");
+  const restored = await ev("(() => { const el = sagebrush.notebook.cells()[0].out.querySelector('.interact'); return !!el && sagebrush.notebook.interacts.get(el.dataset.key)?.el === el; })()");
+  await ev(quiet("SZ.value = 7"));
+  const shownZ = await ev("sagebrush.notebook.cells()[0].out.querySelector('.interact input[type=range]')?.value");
+  await ev(`(() => { ${fire("sagebrush.notebook.cells()[0].out.querySelector('.interact input[type=range]')", "9", "input")}; return 1; })()`);
+  await until(idleAll);
+  const pyZ = await ev(`new Promise((res) => { let o = ""; sagebrush.kernel.execute('print(SZ.value)', { mode: 'python', repl: true }, { start() {}, out(t) { o += t; }, display() {}, interact() {}, clear() {}, done: () => res(o.trim()), stopped: () => res(o.trim()), skipped: () => res(o.trim()) }); })`);
+  ok(restored && shownZ === "7" && pyZ === "9", "a widget drawn by a cell deleted while it ran works once Z restores it (Python's update shown, the page's change sent): " + JSON.stringify([restored, shownZ, pyZ]));
+  // (a change queued behind a rerun, its interact then forgotten: the change's promise settles)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "h0", code: "import ipywidgets as w, time\n@w.interact(k=(1, 5))\ndef hq(k=1):\n    time.sleep(1)\n    print(k)", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  const settled = await ev(`(async () => { const nb = sagebrush.notebook; const key = nb.cells()[0].out.querySelector('.interact').dataset.key; nb.setInteract(key, { k: 2 }); await new Promise((r) => setTimeout(r, 200)); const p = nb.setInteract(key, { k: 3 }); nb.load(${doc([{ id: "h1", code: "5", outputs: [] }])}); return await Promise.race([p.then(() => "settled"), new Promise((r) => setTimeout(() => r("hung"), 15000))]); })()`);
+  ok(settled === "settled", "a change queued behind a rerun settles when its interact is forgotten: " + settled);
+  // (destroy: the cells, and what was typed into their controls, are gone)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "x0", code: "import ipywidgets as w\npx = w.Password(description='px')\npx", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  await ev(`(() => { const i = sagebrush.notebook.cells()[0].out.querySelector('.interact input'); i.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); ${fire("i", "destroy-pw")}; return 1; })()`);
+  await until(idleAll);
+  const activeBefore = await ev("!!sagebrush.notebook.active");
+  await ev("(sagebrush.notebook.destroy(), 1)");
+  const gone = await ev("({ cells: sagebrush.notebook.cells().length, interacts: sagebrush.notebook.interacts.size, active: !!sagebrush.notebook.active })");
+  ok(activeBefore && gone.cells === 0 && gone.interacts === 0 && gone.active === false, "destroy() leaves no cells, no interacts and no active cell: " + JSON.stringify([activeBefore, gone]));
 } finally {
   chrome.kill();
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}

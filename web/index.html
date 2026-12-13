@@ -2308,7 +2308,7 @@ async function replayResumed({ plan, version }) {
   const t = `${(report.ms / 1000).toFixed(1)} s`;
   statusEl.textContent = report.diverged.length
     ? `Recreated version ${version}, with differences: ${report.diverged.slice(0, 3).map((d) => (d.n ? `run ${d.n}: ` : "") + d.reason).join("; ")}${report.diverged.length > 3 ? "; …" : ""}`
-    : `Recreated the session of version ${version}: ${report.runs} run${report.runs === 1 ? "" : "s"} replayed in ${t}, identical to the original`;
+    : `Recreated the session of version ${version}: ${report.runs} run${report.runs === 1 ? "" : "s"} replayed in ${t}, identical to the original${plan.warnings?.length ? `, but ${plan.warnings.join("; ")}` : ""}`;
   announce(statusEl.textContent);
   window.sagebrush.replayReport = report;
 }

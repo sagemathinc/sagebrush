@@ -60,7 +60,7 @@
    "owner": "phase-2",
    "role": "agent-text"
   },
-  "web/notebook/notebook.js :: outputText :: parts.push(`[interact ${it?.name ?? \"\"} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\\n` + outputText(el.querySelector(\".iout\"))); #0": {
+  "web/notebook/notebook.js :: outputText :: parts.push(`[interact ${it?.name ?? \"\"} id=${el.dataset.key} values=${JSON.stringify(shown)}]\\n` + outputText(el.querySelector(\".iout\"))); #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
