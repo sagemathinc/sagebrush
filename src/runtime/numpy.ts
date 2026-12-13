@@ -939,6 +939,14 @@ function nestedTooDeep(): never {
   return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${MAX_DIMS}.`) as never;
 }
 
+// Whether x is Sage mode's rational, an instance of lib/sage_all.py's Rational (a fractions.Fraction subclass) or of
+// a subclass of it: a number Sage's numpy converts as a float64 (array creation) and whose own reflected operators
+// and coercion an ndarray operator defers to, never one of NumPy's object loops of a Fraction.
+function sageRational(x: any): boolean {
+  if (x === null || typeof x !== "object") return false;
+  return Obj.typeOf(x).$mro.some((t: any) => t.$name === "Rational" && t.$dict.get("__module__") === "sage_all");
+}
+
 // Shape and dtype of nested Python data. (shapeOnly: a dtype was given, so
 // an element is converted once, by fill, through that dtype's protocol
 // alone, as NumPy's: no other numeric protocol called here first, astra
@@ -983,7 +991,9 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
     // (an object that is no Python or NumPy number, one with __float__ or __index__ (a Decimal, a Fraction) too, is
     // an object array's element for a caller that takes one, as NumPy's discovery makes it, its __float__ never
     // called; else read as a float)
-    if ((kinds as { objOK?: boolean }).objOK) throw OBJS;
+    // (Sage mode's QQ element, sage_all.Rational, a Fraction subclass, excepted: Sage's numpy reads it as a float64,
+    // np.array([1/2, 1/3]) array([0.5, 0.33333333]), so its __float__ is called as before)
+    if ((kinds as { objOK?: boolean }).objOK && !sageRational(x)) throw OBJS;
     const f = Ty.floatCallSafe(x);
     if (f === undefined) throw OBJS;
     kinds.dt = kinds.dt ? promote(kinds.dt, D.float64) : D.float64;
@@ -6474,7 +6484,9 @@ newBuiltinModule("_numpy", (m) => {
   // (a decimal.Decimal or fractions.Fraction operand, one of a subclass too: no number NumPy discovers, so NumPy's
   // operator takes it as a 0-d object array and runs the object loop, stdNumberLoop)
   const stdNumber = (o: any): boolean => {
-    if (o === null || typeof o !== "object" || o instanceof NDArray || o instanceof Obj.FloatBox) return false;
+    // (Sage mode's Rational, a Fraction subclass, excepted: its reflected operator and Sage's coercion give
+    // np.arange(3) + 1/2 array([0.5, 1.5, 2.5]) and np.arange(3) < 1/2 [True, False, False], as Sage's numpy)
+    if (o === null || typeof o !== "object" || o instanceof NDArray || o instanceof Obj.FloatBox || sageRational(o)) return false;
     return Obj.typeOf(o).$mro.some((t: any) => t.$tpName === "decimal.Decimal" || (t.$name === "Fraction" && t.$dict.get("__module__") === "fractions"));
   };
   for (const [py, op] of BINOPS) {
