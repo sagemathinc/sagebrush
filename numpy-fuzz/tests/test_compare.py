@@ -93,6 +93,25 @@ class Numeric(unittest.TestCase):
             measure({0: info("power")}, x if steps < 3 else y, y, maxima)
             self.assertEqual(maxima["power"]["complex64"]["max_ulps"], steps if steps < 3 else 0)
 
+    def test_unrounded_scalar(self):
+        # A float32 scalar holding exp(0.7) never rounded to float32 is within 2 ulps
+        # once packed to float32, so the tolerance used to pass it.
+        n, s = "0x1.01c2a60000000p+1", "0x1.01c2a61268987p+1"
+        x, y = obs({"t": "numpy.float32", "v": n}), obs({"t": "numpy.float32", "v": s})
+        self.assertEqual(compare(x, y, "exp")["class"], "silent wrong")
+        self.assertIsNone(c.ulps(n, s, "float32", "s0.result.v"))
+        x, y = [obs({"t": "numpy.complex64", "v": [v, n]}) for v in (n, s)]
+        self.assertEqual(compare(x, y, "exp")["class"], "silent wrong")
+        # A rounded float32 one ulp away is still within the tolerance.
+        self.assertEqual(c.ulps(n, "0x1.01c2a80000000p+1", "float32", "s0.result.v"), 1)
+
+    def test_scalar_nan_sign(self):
+        for t in ("float", "numpy.float64"):
+            x, y = obs({"t": t, "v": "nan"}), obs({"t": t, "v": "-nan"})
+            self.assertEqual(compare(x, y)["class"], "silent wrong")
+            self.assertEqual(compare(y, y)["class"], "match")
+        self.assertEqual(math.copysign(1., c.decode("-nan", "float64", "s0.result.v")), -1.)
+
     def test_last_writer(self):
         x, y = [obs(None) for _ in range(2)]
         x["final"]["vars"]["a"] = array(hex64(1.))
@@ -252,3 +271,7 @@ class Algorithms(unittest.TestCase):
         self.assertEqual(len(calls), 5)
         self.assertNotEqual(predicate({"class": "crash", "op": "sin"}),
                             predicate({"class": "crash", "op": "cos"}))
+
+
+if __name__ == "__main__":
+    unittest.main()

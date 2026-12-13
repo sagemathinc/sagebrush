@@ -107,8 +107,8 @@ def tolerance_op(info, path):
 
 def decode(value, dtype, path):
     fmt = "<" + FORMATS[dtype]
-    if value == "nan":
-        return math.nan
+    if value in ("nan", "-nan"):
+        return math.copysign(math.nan, -1.0 if value == "-nan" else 1.0)
     if re.search(r"\.bits\[\d+\](?:\[\d+\])?$", path):
         return struct.unpack(fmt, bytes.fromhex(value))[0]
     return float.fromhex(value)
@@ -123,6 +123,11 @@ def ulps(a, b, dtype, path):
         if not (math.isfinite(x) and math.isfinite(y)) or not x or not y or (x < 0) != (y < 0):
             return None
         fmt = "<" + FORMATS[dtype]
+        # A value the storage precision cannot hold (a float32 scalar carrying an
+        # unrounded double) is a different value, not a nearby one: packing would
+        # round it and hide the difference.
+        if any(struct.unpack(fmt, struct.pack(fmt, v))[0] != v for v in (x, y)):
+            return None
         return abs(int.from_bytes(struct.pack(fmt, x), "little")
                    - int.from_bytes(struct.pack(fmt, y), "little"))
     except (ValueError, TypeError, OverflowError, struct.error):

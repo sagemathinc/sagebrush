@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -209,4 +209,39 @@ test("numpy-fuzz: the observer's own fixtures under Sagebrush", () => {
     assert.equal(o.stmts["3"].exc.type, "ValueError");
     assert.deepEqual(o.stmts["4"], { status: "skipped", skipped_by: 3 });
   });
+});
+
+test("numpy-fuzz: the observer keeps the sign of a scalar NaN under Sagebrush", () => {
+  withTmp((dir) => {
+    const fixture = join(dir, "nan.py");
+    writeFileSync(fixture, [
+      "import json, math, sys",
+      `sys.path.insert(0, ${JSON.stringify(FUZZ)})`,
+      "import numpy as np",
+      "import observe",
+      "neg = math.copysign(math.nan, -1.0)",
+      "vals = [neg, math.nan, np.float64(neg), np.float32(neg), np.float64(math.nan),",
+      "        np.complex128(complex(neg, math.nan))]",
+      "print('ENC ' + json.dumps([observe.enc(v) for v in vals]))",
+    ].join("\n") + "\n");
+    const line = sagebrush([fixture]).split("\n").find((l) => l.startsWith("ENC "));
+    assert.ok(line);
+    assert.deepEqual(JSON.parse(line!.slice(4)).map((e: any) => [e.t, e.v]), [
+      ["float", "-nan"], ["float", "nan"], ["numpy.float64", "-nan"], ["numpy.float32", "-nan"],
+      ["numpy.float64", "nan"], ["numpy.complex128", ["-nan", "nan"]],
+    ]);
+  });
+});
+
+// The fuzzer's own Python suites (comparator, pipeline, nightly driver): stdlib
+// Python with stubs for the engine, the oracle and the VM tools, so no NumPy here.
+test("numpy-fuzz: the Python unit suites pass", () => {
+  for (const args of [
+    ["-I", "-m", "unittest", "discover", "-s", join(FUZZ, "tests"), "-p", "test_*.py"],
+    ["-I", join(FUZZ, "tests", "driver-stubs", "test_driver.py")],
+  ]) {
+    const r = spawnSync("python3", args, { encoding: "utf8", env: ENV, timeout: 300000 });
+    assert.equal(r.status, 0, `python3 ${args.join(" ")}\n${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /\nRan [1-9]\d* tests? in /, "ran no tests");
+  }
 });

@@ -122,3 +122,7 @@ class Pipeline(unittest.TestCase):
                                (good, "", 1), (good[:-14], "", 0)]:
             states, _ = parse(out, err, code, False, path)
             self.assertEqual(states["a"]["status"], "crash")
+
+
+if __name__ == "__main__":
+    unittest.main()

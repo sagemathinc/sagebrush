@@ -21,6 +21,7 @@ sys.modules. It never calls np.shares_memory, a.view(dtype) or
 __array_interface__ (section 6.1 table).
 """
 import json
+import math
 import re
 import sys
 import warnings
@@ -41,7 +42,8 @@ _ADDR = re.compile(r"0x[0-9a-fA-F]+")
 def _hexf(x):
     x = float(x)
     if x != x:
-        return "nan"
+        # Keep the sign bit: float.hex gives "nan" for both signs.
+        return "-nan" if math.copysign(1.0, x) < 0 else "nan"
     return x.hex()
 
 
