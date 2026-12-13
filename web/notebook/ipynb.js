@@ -81,12 +81,13 @@ export function fromFile(name, text, mode = "python") {
   const marker = lang === "matlab" ? /^%%(.*)$/ : lang === "magma" ? /^(?:#|\/\/) ?%%(.*)$/ : /^# ?%%(.*)$/;
   const comment = lang === "matlab" ? /^% ?/ : lang === "magma" ? /^(?:#|\/\/) ?/ : /^# ?/;
   let lines = text.split("\n");
-  // a "#!" first line is notebook metadata (jupytext's "executable"), not a cell, and may precede the jupytext
-  // header; toScript writes it back.  (A coding line is the cell's, as before: never metadata, never written by
+  // a "#!" first line is notebook metadata (jupytext's "executable"), not a cell; toScript writes it back.  (A coding line is the cell's, as before: never metadata, never written by
   // toScript, which writes UTF-8 whatever a line declared)
   const jupytext = {};
   if (lang !== "matlab" && lang !== "magma" && /^#!/.test(lines[0])) jupytext.executable = lines.shift().slice(2);
-  if (lang !== "matlab" && lang !== "magma" && /^# ---\s*$/.test(lines[0])) {
+  // (after a "#!" line the header is the first cell's text, as before #6136: its YAML (formats, kernelspec) isn't read into
+  //  the notebook's metadata, so dropping it would lose them; Codex on #10612)
+  if (lang !== "matlab" && lang !== "magma" && !("executable" in jupytext) && /^# ---\s*$/.test(lines[0])) {
     const end = lines.findIndex((l, i) => i > 0 && /^# ---\s*$/.test(l));
     // (jupytext's: its YAML names "jupyter:"; any other "# ---" block (a licence banner) is the script's own)
     if (end > 0 && lines.slice(1, end).every((l) => /^#/.test(l)) && lines.slice(1, end).some((l) => /^# ?jupyter:\s*$/.test(l))) lines = lines.slice(end + 1);

@@ -4,7 +4,7 @@
 // notebook (paths.ts openableAs).  R: a .R or .r script opens in R ("# %%" cells, as jupytext writes R), and an R
 // notebook downloads as .R, never as Python's .py.
 //   bun web/notebook/test-script-files.mjs
-import { fromFile, toScript, scriptFile } from "./ipynb.js";
+import { fromFile, toScript, scriptFile, toIpynb } from "./ipynb.js";
 import { openableAs } from "../workspace/paths.ts";
 
 let checks = 0;
@@ -56,10 +56,18 @@ for (const [name, text, x] of [
   ["sh.sage", "#!/usr/bin/env sage\n" + body, "/usr/bin/env sage"],
   ["w.R", ("#!/usr/bin/env Rscript\n" + ir + body).replace(/\n/g, "\r\n"), "/usr/bin/env Rscript"],
 ]) {
-  const d = fromFile(name, text, "python");
-  check(kinds(d) === three && J(d.metadata) === J({ jupytext: { executable: x } }), `${name}: the "#!" line is metadata, not a cell: ${kinds(d)} ${J(d.metadata)}`);
-  check(toScript(d).startsWith("#!" + x + "\n# %%\nx <- 2L\n") && kinds(fromFile(name, toScript(d), "python")) === three, `${name}: downloaded again, its "#!" line first: ${J(toScript(d))}`);
+  // (a header after it is the first cell's text, kept whole, as before: Codex on #10612)
+  const d = fromFile(name, text, "python"), head = text.includes("# jupyter:") ? [["code", ir.trim()]] : [];
+  const want = J([...head, ...JSON.parse(three)]);
+  check(kinds(d) === want && J(d.metadata) === J({ jupytext: { executable: x } }), `${name}: the "#!" line is metadata, not a cell: ${kinds(d)} ${J(d.metadata)}`);
+  check(toScript(d).startsWith("#!" + x + "\n# %%\n" + (head.length ? ir.trim() + "\n\n# %%\n" : "") + "x <- 2L\n") && kinds(fromFile(name, toScript(d), "python")) === want, `${name}: downloaded again, its "#!" line first: ${J(toScript(d))}`);
 }
+// (Codex's narrow check on #10612: an Rscript "#!" line and a jupytext header with formats and a kernelspec of its own:
+// the header's settings are kept, in the script downloaded and in the notebook (as its first cell's text), not dropped)
+const custom = "# ---\n# jupyter:\n#   jupytext:\n#     formats: ipynb,R:percent\n#   kernelspec:\n#     display_name: R custom\n#     language: R\n#     name: ir-custom\n# ---\n\n";
+const rc = fromFile("rc.R", "#!/usr/bin/env Rscript\n" + custom + body, "python");
+check(rc.cells[0].code === custom.trim() && toScript(rc).includes("formats: ipynb,R:percent") && toScript(rc).includes("name: ir-custom")
+  && toIpynb(rc).includes("ir-custom") && toIpynb(rc).includes("ipynb,R:percent"), `formats and kernelspec after a "#!" line kept: ${J(rc.cells[0].code)}`);
 // (a file without one has no metadata, as before; in MATLAB, "%" comments, no "#!" line is written; nor an executable
 // of two lines)
 check(fromFile("p.R", body, "python").metadata === undefined, "no \"#!\" line: no metadata");
