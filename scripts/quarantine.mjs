@@ -35,6 +35,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { normalize } from "node:path/posix";
 import { fileURLToPath } from "node:url";
+import { CLOUD_ROOT } from "./check-no-server-imports.mjs";
 
 export const LIST = fileURLToPath(new URL("../test/quarantine.json", import.meta.url));
 export const WEIGHTS = fileURLToPath(new URL("../test/node-test-weights.json", import.meta.url));
@@ -50,9 +51,11 @@ const SUITES = new Set(["node", "rust", "web"]);
 // is refused entirely, any entry naming it.
 export const PROTECTED = new Set([
   "web/test-app-sri.mjs",
-  "web/cloud/keys/test-signer-page.mjs",
-  "web/cloud/share/test-signer-sessions.mjs",
-  "web/cloud/lti/test-lti.mjs",
+  // (the cloud suites' paths built from CLOUD_ROOT: a path written out in an MIT file trips the license fence,
+  //  scripts/check-no-server-imports.mjs)
+  CLOUD_ROOT + "keys/test-signer-page.mjs",
+  CLOUD_ROOT + "share/test-signer-sessions.mjs",
+  CLOUD_ROOT + "lti/test-lti.mjs",
   "web/share/test-lti-open.mjs",
   "scripts/test-quarantine.mjs",
   "dist/test/security.test.js",

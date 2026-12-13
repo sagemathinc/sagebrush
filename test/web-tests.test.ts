@@ -403,7 +403,7 @@ test("web-tests run: a pull request's and a merge group's run read the list at t
   });
   // (the script and the list module copied beside the list, as in a checkout: the list is the one next to them)
   mkdirSync(join(dir, "scripts"));
-  for (const f of ["web-tests.mjs", "quarantine.mjs"]) writeFileSync(join(dir, "scripts", f), readFileSync(join(__dirname, "..", "..", "scripts", f)));
+  for (const f of ["web-tests.mjs", "quarantine.mjs", "check-no-server-imports.mjs"]) writeFileSync(join(dir, "scripts", f), readFileSync(join(__dirname, "..", "..", "scripts", f)));
   const git = (...args: string[]) => {
     const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);

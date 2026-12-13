@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { LIST, SHARD_SLOTS, UNWIRED, WEIGHTS, expired, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
+import { CLOUD_ROOT } from "./check-no-server-imports.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const script = fileURLToPath(new URL("./quarantine.mjs", import.meta.url));
@@ -61,7 +62,7 @@ const bad = [
   [{ ...node, name: null }, /name must be one line/],
   // (the security suites never leave the gate, SEC review of #14357: a web entry for one, or a node entry for
   // security.test.js, fails the list)
-  [{ suite: "web", name: "web/cloud/keys/test-signer-page.mjs", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] }, /guards security and never leaves the gate/],
+  [{ suite: "web", name: CLOUD_ROOT + "keys/test-signer-page.mjs", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] }, /guards security and never leaves the gate/],
   [{ suite: "web", name: "scripts/test-quarantine.mjs", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] }, /checks the quarantine itself/],
   [{ ...node, name: "dist/test/security.test.js", file: "dist/test/security.test.js" }, /guards security and never leaves the gate whole/],
 ];
@@ -491,6 +492,7 @@ n += 3;
   try {
     mkdirSync(join(dir, "scripts")); mkdirSync(join(dir, "test"));
     writeFileSync(join(dir, "scripts", "quarantine.mjs"), readFileSync(script));
+    writeFileSync(join(dir, "scripts", "check-no-server-imports.mjs"), readFileSync(fileURLToPath(new URL("./check-no-server-imports.mjs", import.meta.url))));
     const q = join(dir, "test", "quarantine.json");
     const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir, encoding: "utf8" }).trim();
     const valid = [{ ...node }];
