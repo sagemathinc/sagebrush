@@ -84,6 +84,64 @@ test("B1307 #5: unnumbered chapters number on through the book", async () => {
   assert.deepEqual(["eq-b", "lem-b"].map((l) => idx.labels.get(l)?.display), ["(2)", "Lemma 2"]);
 });
 
+test("#5505: a plain Markdown chapter's equations and boxes count for the unnumbered chapters after it", async () => {
+  const body = (k: string) => `# ${k}\n` + `\`\`\`{math}\n:label: eq-${k}\nx\n\`\`\`\n` + lemma(`lem-${k}`);
+  const toc = "format: jb-book\nroot: a\nchapters:\n- file: b\n";
+  const book = await bookOf({ "_toc.yml": toc, "a.md": body("a"), "b.md": MYST_FM + body("b") }, "b.ipynb");
+  // (a plain chapter: still no labels in the book, and not a notebook to open)
+  assert.deepEqual(["eq-a", "lem-a", "eq-b", "lem-b"].map((l) => book.labels.get(l)?.display), [undefined, undefined, "(2)", "Lemma 2"]);
+  assert.equal(book.chapters[0].myst, false);
+  const own = book.chapters[book.own];
+  const idx = buildIndex([{ id: "x", text: body("b") }], own.number, own.counts);
+  assert.deepEqual(["eq-b", "lem-b"].map((l) => idx.labels.get(l)?.display), ["(2)", "Lemma 2"]);
+});
+
+test("#5505 review: a plain chapter's front matter, a bad escape, and raw HTML blocks count nothing", async () => {
+  const eqlem = (k: string) => `\`\`\`{math}\n:label: ${k}\nx\n\`\`\`\n` + lemma(`lem-${k}`);
+  const toc = "format: jb-book\nroot: a\nchapters:\n- file: b\n";
+  const b = MYST_FM + "# b\n" + eqlem("eq-b");
+  const shown = async (a: string) => {
+    const book = await bookOf({ "_toc.yml": toc, "a.md": a, "b.md": b }, "b.ipynb");
+    return ["eq-b", "lem-eq-b"].map((l) => book.labels.get(l)?.display);
+  };
+  // (front matter as myst-parser reads it: trailing blanks, a byte-order mark, longer dashes, a "..." closer)
+  const inFm = (eq: string) => "x: |\n" + eqlem(eq).replace(/^(?=.)/gm, "  ");
+  for (const [open, close] of [["--- ", "---"], ["\uFEFF---", "---"], ["----", "----"], ["---", "..."]]) {
+    assert.deepEqual(await shown(`${open}\n${inFm("eq-a")}${close}\n# a\n`), ["(1)", "Lemma 1"], JSON.stringify(open + close));
+  }
+  // (an escape past U+10FFFF: no throw that stops the book)
+  assert.deepEqual(await shown(`--- \n${inFm('"\\U00110000"')}---\n# a\n`), ["(1)", "Lemma 1"]);
+  assert.equal(buildIndex([{ id: "x", text: eqlem('"\\U00110000"') }], 0).labels.has('"\\U00110000"'), true);
+  // (CommonMark's HTML blocks 3 to 5: their text isn't Markdown)
+  for (const [o, c] of [["<?example", "?>"], ["<![CDATA[", "]]>"], ["<!DOCTYPE x", ">"]]) {
+    assert.deepEqual(await shown(`# a\n${o}\n${eqlem("eq-a")}${c}\n`), ["(1)", "Lemma 1"], o);
+  }
+  // (still counted after a block that closes on its own line)
+  assert.deepEqual(await shown(`# a\n<?x ?>\n\n${eqlem("eq-a")}`), ["(2)", "Lemma 2"]);
+});
+
+test("#5505 review 2: a later \"---\", a lower-case declaration and \"<?>\" hide nothing", async () => {
+  const eqlem = (k: string) => `\`\`\`{math}\n:label: ${k}\nx\n\`\`\`\n\n` + lemma(`lem-${k}`);
+  const toc = "format: jb-book\nroot: a\nchapters:\n- file: b\n";
+  const b = MYST_FM + "# b\n" + eqlem("eq-b");
+  const shown = async (a: string) => {
+    const book = await bookOf({ "_toc.yml": toc, "a.md": a, "b.md": b }, "b.ipynb");
+    return ["eq-b", "lem-eq-b"].map((l) => book.labels.get(l)?.display);
+  };
+  // (horizontal rules after a code sample: not front matter, so the sample stays a sample)
+  const sample = "# A\n\n````markdown\nsample\n" + eqlem("eq-a") + "````\n\n---\n\nA short break.\n\n---\n";
+  assert.deepEqual(await shown(sample), ["(1)", "Lemma 1"]);
+  // (a {math} with a "---" options block, then a lemma: both count)
+  const opts = "# A\n\n```{math}\n---\nlabel: eq-a\n---\nx\n```\n\n" + lemma("lem-a");
+  assert.deepEqual(await shown(opts), ["(2)", "Lemma 2"]);
+  // (markdown-it's declaration block wants an upper-case letter; "<?>" closes on its own line)
+  for (const o of ["<!doctype x", "<?>"]) {
+    const body = `# A\n\n${o}\n\n${eqlem("eq-a")}\n>\n`;
+    assert.deepEqual(await shown(MYST_FM + body), ["(2)", "Lemma 2"], "MyST " + o);
+    assert.deepEqual(await shown(body), ["(2)", "Lemma 2"], "plain " + o);
+  }
+});
+
 test("B1307 #6: a quoted YAML label names its equation", () => {
   for (const q of ["'eq-a'", '"eq-a"']) {
     const { html } = one(`\`\`\`{math}\n---\nlabel: ${q}\n---\nx\n\`\`\`\n\nSee {eq}\`eq-a\`.\n`);
