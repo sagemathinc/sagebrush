@@ -2296,8 +2296,10 @@ function simdComplex64(src: number[], dst: number): boolean {
 
 // COPY_IF_OVERLAP can avoid a copy for interleaved slices and a safe
 // forward traversal. The SIMD kernel still rejects overlapping byte spans
-// unless both pointers and steps agree.
-function complexOverlap(a: NDArray, b: NDArray): "same" | "copy" | "span" | null {
+// unless both pointers and steps agree. "shift" is a safe forward traversal
+// that shares elements: the trivial loop runs it in place, but the masked
+// iterator (where=) copies the output, as for "copy".
+function complexOverlap(a: NDArray, b: NDArray): "same" | "copy" | "span" | "shift" | null {
   if (a.data.buffer !== b.data.buffer || !a.size || !b.size) return null;
   const start = (x: NDArray) => x.data.byteOffset + x.offset * x.dt.itemsize;
   if (start(a) === start(b) && a.dt === b.dt && a.ndim === b.ndim &&
@@ -2316,20 +2318,21 @@ function complexOverlap(a: NDArray, b: NDArray): "same" | "copy" | "span" | null
   if (al > bh || bl > ah) return null;
   if (a.ndim === 1 && b.ndim === 1 && a.dt === b.dt && a.size === b.size) {
     const x = a.strides[0], y = b.strides[0];
-    if (x >= y && y > 0 && al >= bl) return "span";
     if (x && y) {
       // Test the intersection of the two finite progressions, without
       // allocating indices. Stop at the first shared element.
       const step = Math.abs(x) * a.dt.itemsize, other = Math.abs(y) * b.dt.itemsize;
-      for (let p = al; p <= Math.min(ah, bh); p += step)
-        if (p >= bl && (p - bl) % other === 0) return "copy";
-      return "span";
+      let shared = false;
+      for (let p = al; p <= Math.min(ah, bh) && !shared; p += step)
+        shared = p >= bl && (p - bl) % other === 0;
+      if (x >= y && y > 0 && al >= bl) return shared ? "shift" : "span";
+      return shared ? "copy" : "span";
     }
   }
   return "copy";
 }
 
-function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean {
+function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean | Uint8Array {
   if (call.scalar) return false;
   if (call.sources?.every(a => a instanceof NDArray)) inputs = call.sources;
   const out = call.target instanceof NDArray ? call.target : null;
@@ -2348,8 +2351,15 @@ function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean {
   if (shape.includes(0)) return false;
   const cast = ops.map(a => a.dt !== D.complex64 || a.unaligned);
   const overlap = out ? inputs.map(a => complexOverlap(a, out)) : [];
-  const copy = overlap.includes("copy");
-  if (!copy && overlap.includes("span")) return false;
+  // A where= mask always takes the iterator, whose COPY_IF_OVERLAP copies
+  // an output sharing an element with an input, even a safe forward shift.
+  const copy = overlap.includes("copy") || (mask !== null && overlap.includes("shift"));
+  // Without shared elements no copy is made, and the masked loop calls the
+  // kernel once per run of selected elements; each call checks only its own
+  // elements' byte extents (see maskedRuns).
+  const runs = !copy && mask !== null && overlap.includes("span");
+  if (!copy && (overlap.includes("shift") || (overlap.includes("span") && !runs))) return false;
+  if (runs && shape.length !== 1) return false;
   // try_trivial_single_output_loop preserves actual 1-D strides, even
   // for length one. A scalar input has stride zero, a fresh output one.
   // Aliased outputs go through the iterator, which zeroes singleton strides.
@@ -2428,7 +2438,37 @@ function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean {
       for (let i = 0; i < steps.length; i++) if (buffered[i]) steps[i] = 1;
     }
   }
-  return simdComplex64(steps.slice(0, inputs.length), steps[inputs.length]);
+  const fused = simdComplex64(steps.slice(0, inputs.length), steps[inputs.length]);
+  return fused && runs ? maskedRuns(inputs, overlap, out!, mask!, shape[0]) : fused;
+}
+
+// generic_masked_strided_loop: one kernel call per run of selected lanes.
+// A run is fused when no "span" input's elements in it reach into the
+// output's elements in it (byte extents, first to last element).
+function maskedRuns(inputs: NDArray[], overlap: (string | null)[], out: NDArray, mask: NDArray, n: number): Uint8Array {
+  const ms = bstrides(mask, [n])[0], md = mask.data, mo = mask.offset;
+  const at = (x: NDArray, k: number) => x.data.byteOffset + (x.offset + k * x.strides[0]) * x.dt.itemsize;
+  const extent = (x: NDArray, k: number, e: number) => {
+    const p = at(x, k), q = at(x, e);
+    return [Math.min(p, q), Math.max(p, q) + x.dt.itemsize - 1];
+  };
+  const lanes = new Uint8Array(n);
+  for (let k = 0; k < n;) {
+    if (!md[mo + k * ms]) {
+      k++;
+      continue;
+    }
+    let e = k;
+    while (e + 1 < n && md[mo + (e + 1) * ms]) e++;
+    const [ol, oh] = extent(out, k, e);
+    if (inputs.every((x, i) => {
+      if (overlap[i] !== "span") return true;
+      const [xl, xh] = extent(x, k, e);
+      return xh < ol || oh < xl;
+    })) lanes.fill(1, k, e + 1);
+    k = e + 1;
+  }
+  return lanes;
 }
 
 // NumPy's cmul: the product as written, no fused multiply-add
@@ -2770,15 +2810,17 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
     if (rt === D.complex64 && !shape.length && !out) computed64.add(res);
     // Scalar operators use step-rounded arithmetic. Explicit multiply
     // resolves a ufunc loop even when both operands are scalars.
-    const step = ct === D.complex64 && (op === "multiply"
-      ? (!call.ufunc && scalar64(x) && scalar64(y)) || !fusedComplex64([a, b], call)
-      : shape.length === 0);
+    const fused = ct === D.complex64 && op === "multiply" && !(!call.ufunc && scalar64(x) && scalar64(y))
+      ? fusedComplex64([a, b], call) : false;
+    const step = ct === D.complex64 && (op === "multiply" ? fused !== true : shape.length === 0);
     const fc = (ct === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
+    // (a masked run's own loop: fused lanes where fusedComplex64 gave them)
+    const lanes = fused instanceof Uint8Array ? fused : null;
     const ac = a.dt.cplx, bc = b.dt.cplx;
     const [dims, left, right] = rt === D.complex64 && !out ? complexLayout(res, [sa, sb], call) : [shape, sa, sb];
     loop2(dims, left, a.offset, right, b.offset, (p, q, k) => {
-      const r = fc(ac ? ad[2 * p] : ad[p], ac ? ad[2 * p + 1] : 0, bc ? bd[2 * q] : bd[q], bc ? bd[2 * q + 1] : 0);
+      const r = (lanes && lanes[k] ? spec.c32! : fc)(ac ? ad[2 * p] : ad[p], ac ? ad[2 * p + 1] : 0, bc ? bd[2 * q] : bd[q], bc ? bd[2 * q + 1] : 0);
       if (rt.cplx) {
         od[2 * k] = r[0];
         od[2 * k + 1] = r[1];
@@ -3121,12 +3163,14 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   const od = out.data, ad = a.data;
   if (a.dt.cplx) {
     if (rt === D.complex64 && !a.ndim) computed64.add(out);
-    const step = a.dt === D.complex64 && op === "square" && !fusedComplex64([a], call);
+    const fused = a.dt === D.complex64 && op === "square" ? fusedComplex64([a], call) : false;
+    const step = a.dt === D.complex64 && op === "square" && fused !== true;
     const fc = (a.dt === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
+    const lanes = fused instanceof Uint8Array ? fused : null;
     const [dims, src] = rt === D.complex64 ? complexLayout(out, [a.strides], call) : [a.shape, a.strides];
     loop1(dims, src, a.offset, (p, k) => {
-      const r = fc(ad[2 * p], ad[2 * p + 1]);
+      const r = (lanes && lanes[k] ? spec.c32! : fc)(ad[2 * p], ad[2 * p + 1]);
       if (rt.cplx) {
         od[2 * k] = r[0];
         od[2 * k + 1] = r[1];
@@ -4154,6 +4198,12 @@ function mulIn(rt: DType, what: string): (p: number, x: number) => number {
 function prodOrder(a: NDArray, ax: number[], rt: DType, mask: NDArray | null = null): { off: number; rshape: number[]; rst: number[]; order: number[] } {
   if (rt === D.float32 || rt.name === "float16" || rt === D.complex64) {
     const rshape = ax.map((i) => a.shape[i]), rst = ax.map((i) => a.strides[i]);
+    // (a complex64 F-contiguous array reduced whole, as a K-order product
+    // lays it out: NumPy's iterator coalesces it to one axis, memory order)
+    if (rt === D.complex64 && mask === null && ax.length === a.ndim && !a.isC() && fContig(a)) {
+      const order = [...ax].reverse();
+      return { off: a.offset, rshape: order.map((i) => a.shape[i]), rst: order.map((i) => a.strides[i]), order };
+    }
     if (rshape.filter((n) => n > 1).length > 1 && !(ax.length === a.ndim && a.isC())) {
       raise(T.NotImplementedError, `${rt.name} prod over several axes or a non-contiguous view is not supported yet`);
     }

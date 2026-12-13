@@ -1460,6 +1460,11 @@ class ufunc:
             if self.nin == 1:
                 return _np.u_square(args[0], False, target, where, order, sources)
             return _np.binary(self._op, args[0], args[1], False, target, where, order, sources)
+        if order != "K" or sources is not None:
+            # Every complex64 result is laid out in the requested order.
+            if self.nin == 1:
+                return getattr(_np, "u_" + self._op)(args[0], False, None, True, order, sources)
+            return _np.binary(self._op, args[0], args[1], False, None, True, order, sources)
         if self.nin == 1:
             return getattr(_np, "u_" + self._op)(args[0])
         return _np.binary(self._op, args[0], args[1])

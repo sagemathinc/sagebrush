@@ -252,3 +252,59 @@ try:
     print("sentinel", np.add(1, 2, dtype=np._NoValue))
 except Exception as e:
     print("sentinel", type(e).__name__)
+
+
+def round2_rows():
+    D = np.complex64
+    s = D(4097+4097j)
+
+    def f(n):
+        return np.full(n, s, D)
+
+    # A masked call into an overlapping, shifted out= goes through the
+    # iterator, which copies the output: the fused loop, as unmasked
+    # calls don't take (shift-left above).
+    a = np.array([1, 1.2+1.5j, 0, 2j], D)
+    np.square(a[1:], out=a[:-1], where=a[1:] != 0)
+    print("masked-shift-square", repr(float(a[0].real)), a.tobytes().hex())
+    a = np.array([1, 1.2+1.5j, 0, 2j], D)
+    np.multiply(a[1:], a[1:], out=a[:-1], where=a[1:] != 0)
+    print("masked-shift-multiply", repr(float(a[0].real)), a.tobytes().hex())
+    # Interleaved slices share no element, so nothing is copied, and the
+    # masked loop calls the kernel once per run of selected lanes.
+    for mask in ([1, 0, 1, 0, 1, 0], [1, 1, 0, 1, 1, 0], [0, 1, 1, 1, 0, 0], [1, 1, 1, 1, 1, 1]):
+        w = np.array(mask, bool)
+        a = f(12)
+        np.square(a[0::2], out=a[1::2], where=w)
+        b = f(12)
+        np.multiply(b[0::2], b[0::2], out=b[1::2], where=w)
+        print("masked-interleaved", mask, a.real.tolist(), b.real.tolist())
+
+    # The requested order lays out every complex64 ufunc's result.
+    a = (np.arange(6).reshape(2, 3) + s).astype(D).T
+    for name, g in [("add", lambda o: np.add(a, 2, order=o)), ("subtract", lambda o: np.subtract(a, 1j, order=o)),
+                    ("divide", lambda o: np.divide(a, 2, order=o)), ("negative", lambda o: np.negative(a, order=o)),
+                    ("multiply", lambda o: np.multiply(a, 2, order=o)),
+                    ("square", lambda o: np.square(a, order=o))]:
+        for o in ("C", "F", "K"):
+            b = g(o)
+            b.ravel()[0] = 99
+            print("order", name, o, b.strides, b.flags.c_contiguous, b.flags.f_contiguous, repr(b[0, 0]),
+                  b.ravel(order="K").tobytes().hex())
+    # The K-order product of a transposed array can still be reduced.
+    a = np.arange(6, dtype=D).reshape(2, 3).T
+    print("prod-transposed-product", repr(np.prod(a*2)))
+
+    # Views of a computed 0-D result keep its scalar origin.
+    for name, g in [("view", lambda x: x.view()), ("reshape", lambda x: x.reshape(())), ("T", lambda x: x.T),
+                    ("squeeze", np.squeeze)]:
+        x = g(np.array(s) + 0)
+        print("computed-" + name, (x*x).tobytes()[:8].hex(), (x**2).tobytes()[:8].hex(),
+              np.asarray(np.square(x)).tobytes()[:8].hex())
+
+
+try:
+    round2_rows()
+except Exception as e:
+    print(type(e).__name__, str(e))
+    sys.exit(1)
