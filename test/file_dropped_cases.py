@@ -131,6 +131,15 @@ with open(p, "rb+") as t:
         pass
 open(p, "rb").close()
 show("binary truncate(-1) refused after a dropped writer, then read", lambda: open(p, "rb").read())
+# a truncate() before the first CRLF of a dropped CRLF writer's file (and after a lone "\r"): cut there
+for text in ("first\r\nsecond", "a\rb\r\nc"):
+    p = P("crpre%d" % len(text))
+    print(text, end="", file=open(p, "w"))
+    first = open(p).readline().strip()
+    with open(p, "r+") as t:
+        t.seek(len(first) if "\r\n" in text[:len(first) + 2] else 3)
+        print(t.truncate())
+    show("truncate() before the first CRLF after a dropped writer, then read", lambda: open(p, "rb").read())
 # (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
 # "rel.txt" above was opened by a relative name)
 os.chdir(d)

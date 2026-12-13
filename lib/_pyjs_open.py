@@ -108,7 +108,7 @@ class _Mixin:
         self._ino = _ident(name) if ("r" not in mode or "+" in mode) else None
         self._trunc = 0
         self._disk = None
-        self._crlf = False
+        self._crlf = None
 
     def flush(self):
         if self._dirty:
@@ -244,11 +244,12 @@ class TextFile(_Mixin, io.StringIO):
         self._closed_check()
         # (CPython's truncate cuts the file itself to size, or to the position: an older unclosed writer's data, written
         # when it was dropped, is cut to it. Recorded once the truncate is done, so a refused size cuts nothing; and
-        # with no size, only when the position is the file's bytes: a text read with "\r\n" translated holds fewer
+        # with no size, only when the position is the file's bytes: past a "\r\n" read as "\n" the text holds fewer
         # characters than the file has bytes, so its position would cut too much)
         n = size
-        if n is None and not self._crlf:
-            n = len(self.getvalue()[:super().tell()].encode(self.encoding, self.errors))
+        pos = super().tell()
+        if n is None and (self._crlf is None or pos <= self._crlf):
+            n = len(self.getvalue()[:pos].encode(self.encoding, self.errors))
         r = super().truncate(size)
         if _unwritten and self._ino is not None and n is not None:
             _cut(self._ino, n)
@@ -378,12 +379,14 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
         f._trunc = len(_truncs.get(f._ino, ()))
         return f
     text = data.decode(encoding or "utf-8", errors or "strict")
+    # (where the first "\r\n" read as "\n" is: past it, the buffer's positions are not the file's bytes, _show's cuts.
+    # Before it the text is as long as the file, a lone "\r" being read as one "\n")
+    crlf = text.find("\r\n") if newline is None else -1
     if newline is None:
         text = text.replace("\r\n", "\n").replace("\r", "\n")
     f = TextFile(file, mode, text, append, encoding, errors)
     f._disk = data
-    # (newlines translated from "\r\n" or "\r": the buffer's positions are not the file's bytes, _show's cuts)
-    f._crlf = newline is None and b"\r" in data
+    f._crlf = crlf if crlf >= 0 else None
     f._trunc = len(_truncs.get(f._ino, ()))
     if newline == "" or newline == "\r" or newline == "\r\n":
         # (a line ends at newline, or for "" at any of "\r\n", "\r" and "\n")

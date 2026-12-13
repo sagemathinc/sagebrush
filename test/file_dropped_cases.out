@@ -24,3 +24,7 @@ dropped binary writer, then truncate(4) and truncate(2), then read b'ab'
 truncate(None) at the end after a dropped writer, then read b'a\r\nb\r\nend'
 truncate(-1) at the end after a dropped writer, then read b'abc'
 binary truncate(-1) refused after a dropped writer, then read b'abc'
+5
+truncate() before the first CRLF after a dropped writer, then read b'first'
+3
+truncate() before the first CRLF after a dropped writer, then read b'a\rb'
