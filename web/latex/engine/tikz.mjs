@@ -40,27 +40,6 @@ export const TIKZ_LIMITS = {
 };
 
 const PT_PER_CM = 72.27 / 2.54;
-// (TeX's 1cm, 1864679sp: TikZ's x and y vectors and a grid's step, which unitless coordinates are multiples of)
-const TEX_CM = 1864679 / 65536;
-// (a unitless n times a vector's component v as TeX multiplies a dimension by a decimal: v in sp times n's integer part,
-//  plus v times n's fraction read to 1/65536, truncated: 0.1 of 1cm is 186479sp, 2.5 of it 4661697sp, as TeX Live gives)
-// (a length over an integer, written so (1cm/2, 0.6cm/3, 1cm/2.0), as TeX takes it: the length read to sp as TeX reads
-//  it, then \divide'd, truncated: 1cm/2 is 932339sp; else null. For a grid's step and a coordinate written so, so that a
-//  step and a corner of the same text agree, as TeX Live draws them; a quotient inside an expression stays master's)
-function texDivide(text) {
-  const m = /^\s*\{?\s*([-+]?)\s*(\d*)(?:\.(\d*))?\s*(pt|cm|mm|in|bp|pc)\s*\/\s*(\d+)(?:\.0*)?\s*\}?\s*$/.exec(String(text));
-  if (!m || !(m[2] || m[3]) || Number(m[5]) === 0) return null;
-  const sp = texDimen(m[2], m[3], m[4]);
-  // (a sign before it: \divide truncates toward zero, as Math.trunc)
-  return sp === null ? null : (m[1] === "-" ? -1 : 1) * Math.trunc(sp / Number(m[5])) / 65536;
-}
-function texMul(n, v) {
-  const vs = Math.round(Math.abs(v) * 65536), a = Math.abs(n);
-  if (!(vs < 2 ** 30 && a * vs < 2 ** 30) || Math.abs(Math.abs(v) * 65536 - vs) > 1e-6) return n * v;
-  let ip = Math.floor(a), f = Math.round((a - ip) * 65536);
-  if (f === 65536) { ip++; f = 0; }
-  return Math.sign(n) * Math.sign(v) * (ip * vs + Math.trunc((vs * f) / 65536)) / 65536;
-}
 const UNITS = { pt: 1, cm: PT_PER_CM, mm: PT_PER_CM / 10, in: 72.27, bp: 72.27 / 72, pc: 12, sp: 1 / 65536, ex: 4.3, em: 10 };
 const WIDTHS = { "ultra thin": 0.1, "very thin": 0.2, thin: 0.4, semithick: 0.6, thick: 0.8, "very thick": 1.2, "ultra thick": 1.6 };
 // (xcolor's base colours, as its own definitions: names a document uses without \definecolor)
@@ -153,7 +132,8 @@ const FUNCS2 = { min: Math.min, max: Math.max, atan2: (y, x) => (Math.atan2(y, x
 
 // (a decimal with a unit, read as TeX reads a dimension, in sp: its fraction to the nearest 2^-16 (from up to 17 digits),
 //  then num/den for the unit, the integer part's remainder carried into the fraction, truncated; 1cm is 1864679sp, 2cm
-//  3729359sp, 20cm 37293596sp and .0002cm 369sp, as TeX Live gives; null past TeX's largest dimension)
+//  3729359sp, 20cm 37293596sp and .0002cm 369sp, as TeX Live gives; null past TeX's largest dimension. Only pt is read
+//  so for now: a length in another unit is master's, see evalMath)
 const TEX_UNIT = { pt: [1, 1], cm: [7227, 254], mm: [7227, 2540], in: [7227, 100], bp: [7227, 7200], pc: [12, 1] };
 function texDimen(intPart, fracPart, unit) {
   let ip = Number(intPart || "0"), a = 0;
@@ -229,6 +209,10 @@ function masterEvalMath(text) {
 export function evalMath(text) {
   const s = String(text).trim();
   if (s.length > TIKZ_LIMITS.EXPR_LEN) fail("an expression over " + TIKZ_LIMITS.EXPR_LEN + " characters");
+  // (an expression with a length in a unit other than pt or sp is master's: TeX's reading of 1cm (1864679sp, not
+  //  28.45276pt) moves every grid and coordinate written so against master's, and TikZ's grids are drawn with master's
+  //  arithmetic; that reading, with the grids, is left to a filed issue)
+  if (/(?:\d|\.)\s*(?:cm|mm|in|bp|pc|em|ex)(?![A-Za-z])/.test(s)) return masterEvalMath(s);
   let i = 0, depth = 0, units = false, carry = null, isDim = false;
   const ws = () => { while (i < s.length && /\s/.test(s[i])) i++; };
   // (pgfmath adds and multiplies TeX dimensions, so each operand of + - * is taken to the nearest sp, 2^-16 pt: 0.0002*10000
@@ -278,7 +262,7 @@ export function evalMath(text) {
         const u = /^(pt|cm|mm|in|bp|pc|sp|em|ex)(?![A-Za-z])/.exec(s.slice(i));
         if (u) {
           i += u[0].length; units = true; isDim = true;
-          const t = m[0] === m[1] && Object.hasOwn(TEX_UNIT, u[1]) ? texDimen(digits[1], digits[2], u[1]) : null;
+          const t = m[0] === m[1] && u[1] === "pt" ? texDimen(digits[1], digits[2], u[1]) : null;
           v = t !== null ? t / 65536 : v * UNITS[u[1]];
         }
         return v;
@@ -413,8 +397,8 @@ class Picture {
 
   // ---- state: a scope's transform and style
   base() {
-    return { m: ID.slice(), x: [TEX_CM, 0], y: [0, TEX_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
-      op: 1, dop: null, fop: null, arrows: { start: null, end: null }, defaultTip: "to", rounded: 0, cap: null, join: null, step: [TEX_CM, TEX_CM], doDraw: false, doFill: false,
+    return { m: ID.slice(), x: [PT_PER_CM, 0], y: [0, PT_PER_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
+      op: 1, dop: null, fop: null, arrows: { start: null, end: null }, defaultTip: "to", rounded: 0, cap: null, join: null, step: [PT_PER_CM, PT_PER_CM], doDraw: false, doFill: false,
       // (a node's: its separations in pt, shape, placement, text's font and colour; ndist: node distance, [vertical, horizontal])
       isx: INNER_SEP, isy: INNER_SEP, osep: null, minw: 0, minh: 0, shape: "rectangle", anchor: null, placeShift: null, placeOf: null,
       pos: null, fsize: 1, family: null, text: null, align: null, name: null, ndist: [PT_PER_CM, PT_PER_CM], nscale: 1, labels: [],
@@ -520,7 +504,9 @@ class Picture {
       // (a length, or a vector: x={(1cm,0.3cm)})
       case "x": st.x = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [dim(PT_PER_CM), 0]; return;
       case "y": st.y = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [0, dim(PT_PER_CM)]; return;
-      case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const r = evalMath(val), d = texDivide(val), v = d !== null ? Math.abs(d) : Math.abs(r.units ? r.v : texMul(r.v, TEX_CM)); st.step = [v, v]; } return; }
+      // (a grid's step is master's, read by master's evaluator, so that a grid is drawn as on master: #5738 is pgfmath's
+      //  numbers; TeX's lengths in a grid are left to a filed issue)
+      case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const v = Math.abs(((r) => r.units ? r.v : r.v * PT_PER_CM)(masterEvalMath(val))); st.step = [v, v]; } return; }
       case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultTip = TIPS[t]; return; }
       case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = a; return; }
       default:
@@ -555,11 +541,9 @@ class Picture {
     }
     const parts = splitOptions(t);
     if (parts.length !== 2) fail("a coordinate the preview can't read: (" + t + ")");
-    // (a component written as a length over an integer, as TeX divides it: see texDivide)
-    const comp = (t) => { const d = texDivide(t); return d !== null ? { v: d, units: true } : evalMath(unbrace(t)); };
-    const xs = comp(parts[0]), ys = comp(parts[1]);
-    const x = xs.units ? [xs.v, 0] : [texMul(xs.v, st.x[0]), texMul(xs.v, st.x[1])];
-    const y = ys.units ? [0, ys.v] : [texMul(ys.v, st.y[0]), texMul(ys.v, st.y[1])];
+    const xs = evalMath(unbrace(parts[0])), ys = evalMath(unbrace(parts[1]));
+    const x = xs.units ? [xs.v, 0] : [xs.v * st.x[0], xs.v * st.x[1]];
+    const y = ys.units ? [0, ys.v] : [ys.v * st.y[0], ys.v * st.y[1]];
     return checkPt([x[0] + y[0], x[1] + y[1]]);
   }
   // the calc library's two forms: (A)!t!(B) and (A)+(B) / (A)-(B)
@@ -939,18 +923,13 @@ class Picture {
         const [sx, sy] = gst.step;
         if (!(sx > 0) || !(sy > 0)) fail("a grid with a step of 0");
         const x0 = Math.min(cur[0], q[0][0]), x1 = Math.max(cur[0], q[0][0]), y0 = Math.min(cur[1], q[0][1]), y1 = Math.max(cur[1], q[0][1]);
-        // (in whole sp, as TeX: the lines at the step's multiples from the near corner, exactly, to the far one and up to 0.01pt
-        //  (655sp) past it: with a 5mm step (932339sp), (1,1) grid (3,3) has no line at 1cm (1864679sp, 1sp past 2 steps),
-        //  and with a 0.3 step (559410sp) its last line is at 3 (63sp past the corner), as TeX Live draws them (528 grids))
-        const S = (v) => Math.round(v * 65536), sxs = S(sx), sys = S(sy), far = 655;
-        const kx0 = Math.ceil(S(x0) / sxs), kx1 = Math.floor((S(x1) + far) / sxs), ky0 = Math.ceil(S(y0) / sys), ky1 = Math.floor((S(y1) + far) / sys);
-        const nx = kx1 - kx0 + 1, ny = ky1 - ky0 + 1;
+        const nx = Math.floor(x1 / sx + 1e-9) - Math.ceil(x0 / sx - 1e-9) + 1, ny = Math.floor(y1 / sy + 1e-9) - Math.ceil(y0 / sy - 1e-9) + 1;
         if (nx + ny > TIKZ_LIMITS.GRID_LINES) fail("a grid of more than " + TIKZ_LIMITS.GRID_LINES + " lines");
         move([x0, y0]); move([x1, y1]);
         // (as TikZ: its first line at the first multiple of the step from the near corner, drawn even past the far one;
         //  then each multiple up to the far corner)
-        let k = kx0; do { const x = (k * sxs) / 65536; move([x, y0]); line([x, y1]); } while (++k <= kx1);
-        k = ky0; do { const y = (k * sys) / 65536; move([x0, y]); line([x1, y]); } while (++k <= ky1);
+        let x = Math.ceil(x0 / sx - 1e-9) * sx; do { move([x, y0]); line([x, y1]); x += sx; } while (x <= x1 + 1e-9);
+        let y = Math.ceil(y0 / sy - 1e-9) * sy; do { move([x0, y]); line([x1, y]); y += sy; } while (y <= y1 + 1e-9);
         cur = q[0]; settle(q[0], q[2]); i = q[1]; continue;
       }
       if (isWord(toks, i, "node") || isWord(toks, i, "coordinate")) {
