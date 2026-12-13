@@ -171,10 +171,12 @@ export function evalMath(text) {
   //  dimension (texDimen: .0002cm is 369sp), as TeX Live's results show.)
   const toSp = (x, round) => Math.round(Math.abs(x) * 65536) < 2 ** 30 ? Math.sign(x) * round(Math.abs(x) * 65536) / 65536 : x;
   const sp = (x) => toSp(x, Math.round), spTrunc = (x) => toSp(x, Math.trunc);
-  // (a ratio of two dimensions to the nearest sp: 2cm/1cm is 2, 20cm/1cm 20pt+1sp, 20cm/5mm 40pt+3sp, as TeX Live's)
-  const spRatio = (a, b) => { const q = Math.abs(a / b) * 65536; return q < 2 ** 30 ? Math.sign(a / b) * Math.round(q) / 65536 : a / b; };
+  // (a ratio of two dimensions to whole sp, up from 0.545sp, as TeX Live's division takes it (380 probes of ceil and floor:
+  //  19cm/1cm, 0.52sp over, is 19; 20cm/1cm, 0.56sp over, 20pt+1sp; 2cm/1cm 2; 20cm/5mm 40pt+3sp); a
+  //  dimension over an integer is truncated to sp, as TeX divides one: 1cm/2 is 932339sp, a grid step of TeX's)
+  const spRatio = (a, b) => { const q = Math.abs(a / b) * 65536, f = Math.floor(q); return q < 2 ** 30 ? Math.sign(a / b) * (f + (q - f >= 0.545 ? 1 : 0)) / 65536 : a / b; };
   // (isDim: whether the value just read is a dimension, a number with a unit or a sum or product of one; a ratio of two
-  //  dimensions is taken to the nearest sp (spRatio), matching TeX Live's ceil and floor of it on 74 of 75 probes; a
+  //  dimensions is taken to whole sp (spRatio), matching TeX Live's ceil and floor of it on all 380 probes; a
   //  quotient of plain numbers keeps its digits (1/(1/3) is 3 in TeX Live, its own division))
   const expr = () => { let v = term(), vd = isDim; for (;;) { ws(); const c = s[i]; if (c === "+" || c === "-") { i++; const r = term(); vd = vd || isDim; v = c === "+" ? sp(v) + sp(r) : sp(v) - sp(r); } else { isDim = vd; return v; } } };
   const term = () => {
@@ -182,7 +184,7 @@ export function evalMath(text) {
     for (;;) {
       ws(); const c = s[i];
       if (c === "*") { i++; const r = unary(); vd = vd || isDim; v = spTrunc(sp(v) * sp(r)); }
-      else if (c === "/") { i++; const r = unary(); if (r === 0) fail("division by 0"); v = vd && isDim ? spRatio(v, r) : v / r; vd = vd && !isDim; }
+      else if (c === "/") { i++; const r = unary(); if (r === 0) fail("division by 0"); v = vd && isDim ? spRatio(v, r) : vd && Number.isInteger(r) ? spTrunc(v / r) : v / r; vd = vd && !isDim; }
       else { isDim = vd; return v; }
     }
   };

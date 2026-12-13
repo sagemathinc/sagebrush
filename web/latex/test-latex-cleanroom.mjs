@@ -124,6 +124,7 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     ["a ceiling of a nested quotient", String.raw`\draw (0,0) -- ({ceil(1/(1/3))*10pt},0);`, 0, [30, 0]],
     ["a floor of a nested quotient", String.raw`\draw (0,0) -- ({floor(1/(1/10))*10pt},0);`, 0, [100, 0]],
     ["a ceiling of a long ratio of lengths", String.raw`\draw (0,0) -- ({ceil(20cm/1cm)*1pt},0);`, 0, [21, 0]],
+    ["a ceiling of a ratio of lengths just over 19", String.raw`\draw (0,0) -- ({ceil(19cm/1cm)*1pt},0);`, 0, [19, 0]],
   ]) {
     let got = null, err = null;
     try { got = paths(source)?.[0]; } catch (e) { err = e.why ?? e.message; }
@@ -141,6 +142,11 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     ["shifted corners in units", String.raw`\draw[step=1cm] (3,3) grid (5,5);`, 6],
     ["a 0.3 step: a line just past the far corner", String.raw`\draw[step=0.3] (1,1) grid (3,3);`, 14],
     ["a unitless step, negative corners", String.raw`\draw[step=0.5] (-1,-1) grid (1,1);`, 10],
+    // (a computed step, a length over an integer, is TeX's \divide of it, to whole sp: Codex's narrow check)
+    ["a step of 1cm/2", String.raw`\draw[step=1cm/2] (-1,-1) grid (1,1);`, 10],
+    ["a step of 1cm/3", String.raw`\draw[step=1cm/3] (-1,-1) grid (1,1);`, 14],
+    ["a step of 2cm/3", String.raw`\draw[step=2cm/3] (0,0) grid (2,2);`, 8],
+    ["a step of 1cm/7", String.raw`\draw[step=1cm/7] (0,0) grid (1.5,1.5);`, 22],
   ]) {
     let got = null, err = null;
     try { got = paths(source)?.[0]?.filter((c) => c[0] === "L").length; } catch (e) { err = e.why ?? e.message; }
