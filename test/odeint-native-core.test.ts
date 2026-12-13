@@ -35,9 +35,9 @@ calls=[0]
 def call(*a):
     port.append(1)
     return original_call(*a)
-def admit(n,dense):
+def admit(n,dense,reserved=0):
     events.append((n,dense,calls[0] > 0))
-    return original_admit(n,dense)
+    return original_admit(n,dense,reserved)
 def rhs(y,t):
     calls[0]+=1
     return [-1000*y[0]]
