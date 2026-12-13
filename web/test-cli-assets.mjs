@@ -39,10 +39,15 @@ const APP_ONLY = ["sagebrush-selftest.js", "sagebrush-desktop.js"];
 // (and the Files panel's PDF preview, the chunk PDF.js is in: the CLI doesn't carry it yet (its size), so a PDF's
 // preview there says it can't be shown)
 const SITE_ONLY = ["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm", "sagebrush-latex.js", "sagebrush-remote-terminal.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-space3d.js", "sagebrush-e2e.js"];
-const verdict = (name, status) => (APP_ONLY.includes(name) || SITE_ONLY.includes(name) ? status === 404 : status === 200);
+// (and the math frame's KaTeX, #4884: the page names output-shell-math.js and .css (web/build.ts __SB_OUTPUT_MATH__), but
+// the CLI keeps a remote kernel's math as its text (its bundle's size gate, #4862), so it doesn't carry them: each must
+// be 404 here, and found in the page, so one the CLI starts serving, or a new one, can't go unnoticed)
+const NOT_IN_CLI = ["output-shell-math.js", "output-shell-math.css"];
+const absent = (name) => APP_ONLY.includes(name) || SITE_ONLY.includes(name) || NOT_IN_CLI.includes(name);
+const verdict = (name, status) => (absent(name) ? status === 404 : status === 200);
 // (the verdict's own control: an app-only file served, or a page file
 // missing, must fail)
-for (const [n, s, want] of [["sagebrush-selftest.js", 404, true], ["sagebrush-selftest.js", 200, false], ["sagebrush-history.js", 200, true], ["sagebrush-history.js", 404, false], ["sagebrush-latex.js", 404, true], ["sagebrush-latex.js", 200, false], ["sagebrush-agent.js", 404, true], ["sagebrush-agent.js", 200, false]]) {
+for (const [n, s, want] of [["sagebrush-selftest.js", 404, true], ["sagebrush-selftest.js", 200, false], ["sagebrush-history.js", 200, true], ["sagebrush-history.js", 404, false], ["sagebrush-latex.js", 404, true], ["sagebrush-latex.js", 200, false], ["sagebrush-agent.js", 404, true], ["sagebrush-agent.js", 200, false], ["output-shell-math.css", 404, true], ["output-shell-math.css", 200, false]]) {
   if (verdict(n, s) !== want) { fail++; console.log(`FAIL the verdict's control: ${n} ${s}`); }
 }
 try {
@@ -66,17 +71,17 @@ try {
   if (!sri) fail++;
   console.log((sri ? "ok   " : "FAIL ") + "the page's script: its integrity is sha384 of the bytes served");
   const page = html + (appJs ? appJs.toString() : "");
-  // every sagebrush-*.js the page names, KaTeX's stylesheet, the notices
-  const names = [...new Set(page.match(/sagebrush-[a-z0-9]+\.js\b/g) ?? [])].filter((n) => !["sagebrush-worker.js", "sagebrush-notebook.js"].includes(n));
+  // every sagebrush-*.js and output-shell-*.js or .css the page names, KaTeX's stylesheet, the notices
+  const names = [...new Set(page.match(/(?:sagebrush-[a-z0-9]+\.js|output-shell-[a-z0-9-]+\.(?:js|css))\b/g) ?? [])].filter((n) => !["sagebrush-worker.js", "sagebrush-notebook.js"].includes(n));
   // (and the files the page names only through its code, lazily: the export's chunk and its worker, whose hyphenated
   // name the pattern above can't catch (grader's N-1 on E1); each must be served; and the terminal on your computer's
   // chunk, T-3, site-only below: named here so its 404 is checked)
   for (const f of ["sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-remote-terminal.js"]) if (!names.includes(f)) names.push(f);
   // (each app-only file must be one the page names: otherwise its 404 proves nothing)
-  for (const n of APP_ONLY) {
+  for (const n of [...APP_ONLY, ...NOT_IN_CLI]) {
     const named = names.includes(n);
     if (!named) fail++;
-    console.log((named ? "ok   " : "FAIL ") + `the page names the app-only ${n}`);
+    console.log((named ? "ok   " : "FAIL ") + `the page names the ${APP_ONLY.includes(n) ? "app-only" : "CLI-absent"} ${n}`);
   }
   // (and the files it fetches: the documentation search index)
   for (const f of [...names, "katex/katex.min.css", "THIRD-PARTY-NOTICES.txt", ...new Set(page.match(/fetch\("([\w.-]+\.json)"\)/g)?.map((m) => /"(.+)"/.exec(m)[1]) ?? [])]) {
@@ -84,7 +89,7 @@ try {
       const r = await get(p);
       const ok = verdict(f, r.status);
       if (!ok) fail++;
-      console.log((ok ? "ok   " : "FAIL ") + p + " " + r.status + (APP_ONLY.includes(f) ? " (app-only: must be 404)" : ""));
+      console.log((ok ? "ok   " : "FAIL ") + p + " " + r.status + (absent(f) ? " (not the CLI's: must be 404)" : ""));
     }
   }
   // a directory named like a notebook gets an answer (not a pending request)

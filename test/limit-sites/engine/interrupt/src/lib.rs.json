@@ -38,7 +38,7 @@
  },
  "engine/interrupt/src/lib.rs :: memory_share :: (v != u64::MAX).then_some(v) #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "engine/interrupt/src/lib.rs :: next_period :: period.min(MAX_PERIOD) #0": {
   "class": "none",
@@ -52,11 +52,11 @@
  },
  "engine/interrupt/src/lib.rs :: poll_host_now :: static MEMORY_SHARE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX); #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "engine/interrupt/src/lib.rs :: set_memory_share :: MEMORY_SHARE.store(share.unwrap_or(u64::MAX), Relaxed); #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "engine/interrupt/src/lib.rs :: the_period_follows_the_clock :: assert_eq!(next_period(FIXED_PERIOD, TICK_US), MAX_PERIOD); #0": {
   "class": "none",
