@@ -7,6 +7,7 @@
 // - a Sage notebook: exactly its mode's groups' files (one mode), each once;
 // - Save-Data and the tests' off switch: nothing fetched (a 3G connection, a hidden tab and a plain notebook are
 //   web/test-preload.mjs's rows on the same functions);
+// - a Magma and a MATLAB notebook importing pandas: no package chunk, nor the set's index (the page's kernelspec mode);
 // - a Run while sci.pre is still being fetched (the proxy serves it slowly): it is downloaded once;
 // - a Run while the first of the files (sci.src) is in flight: that one finishes, the next is never asked;
 // - a plain notebook whose only import lines are in a markdown cell: nothing fetched;
@@ -69,6 +70,7 @@ const DOCS = {
   "sage.ipynb": NB("sage", ["factor(12)"]),
   "pandas.ipynb": NB("python", ["import pandas as pd\nprint(pd.DataFrame({'a': [1, 2]}).shape)"]),
   "pandas-magma.ipynb": NB("magma", ["import pandas"]),
+  "pandas-matlab.ipynb": NB("matlab", ["import pandas"]),
 };
 
 // web/dist behind a recording proxy; /t/<name> serves the notebooks above; `slow`: a path served at 256 KB/s. serve.py
@@ -276,8 +278,7 @@ try {
 
   // 10. an import line in a Magma or a MATLAB notebook (the grader's H6, on a003dea1): not Python, so no package chunk is
   // fetched at idle, nor the set's index
-  // (MATLAB goes through the same mode gate in index.html's `later`; its import scan is intentGroups's "a MATLAB notebook" row)
-  for (const [name, mode] of [["pandas-magma.ipynb", "magma"]]) await kase(name, async (t, s) => {
+  for (const [name, mode] of [["pandas-magma.ipynb", "magma"], ["pandas-matlab.ipynb", "matlab"]]) await kase(name, async (t, s) => {
     for (let i = 0; i < 200 && (await t.ev("sagebrush.preload.outcome")) === null; i++) await sleep(100);
     await sleep(12000);
     const pkg = s.asked.filter((p) => p.startsWith("/pkg/") || p.startsWith("/pkgset/"));
