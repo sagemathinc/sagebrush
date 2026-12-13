@@ -94,7 +94,8 @@ const copy = await ev("readCopy()");
 await ev('click("add","note","save")');
 await until("!space3d.unsaved");
 const edited = await ev("readCopy()");
-ok([copy, edited].every(s => s.textures.ground === "code1" && s.textures["face:n"] === "code1") && await until(face, 3000),
+// (the face texture is drawn again after the save's reload; under a loaded machine that took over 3 s once)
+ok([copy, edited].every(s => s.textures.ground === "code1" && s.textures["face:n"] === "code1") && await until(face, 10000),
   "copy and next save keep both displayed bindings", [copy.textures, edited.textures]);
 
 await ev(`part("pick").value = "n1"; part("pick").dispatchEvent(new Event("change"));
