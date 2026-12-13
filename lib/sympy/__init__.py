@@ -2106,13 +2106,18 @@ def _real_roots(cs):
     return changes([p[-1] * (-1) ** (len(p) - 1) for p in seq]) - changes([p[-1] for p in seq])
 
 
-def solve(f, *symbols, **flags):
+def solve(*args, **kwds):
     """The solutions of f == 0 for one symbol, as SymPy's solve: for a
     polynomial in that symbol with numeric coefficients whose roots are
     rational, the distinct roots in increasing order (solve(x**2 - 4, x) is
     [-2, 2]); a float coefficient gives Float roots, as SymPy's.  Other
     roots (SymPy's sqrt, I and CRootOf) are not part of it, except that a
     symbol made with real=True has no complex roots."""
+    # (f taken from *args: the signature stays solve(*args, **flags), the Core
+    # API's from before solve was covered, so no existing call rebinds)
+    if not args:
+        raise TypeError("solve() missing 1 required positional argument: 'f'")
+    f, symbols, flags = args[0], args[1:], kwds
     as_dict = flags.pop("dict", False)
     if flags:
         raise _not_covered("solve with %s" % ", ".join("%s=%r" % (k, flags[k]) for k in sorted(flags)))
