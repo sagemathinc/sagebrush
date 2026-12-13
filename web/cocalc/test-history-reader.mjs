@@ -30,6 +30,7 @@ const version = { ...envelope, at: 1000, author: { name: "Editor", account_id: "
 const input = (ev, extra = {}) => ({ ...envelope, meta: { journal: true, input: true, rec: { v: 1, t0: 1000, untrusted: 0, ev, ...extra } } });
 const intact = { state: "intact" }, unchecked = { state: "not checked" };
 const altered = (reason, at = date(1)) => ({ state: "altered", at, reason });
+const top = ({ byStatus, ...rest }) => rest;
 const statuses = (exp) => exp.versions.map((v) => v.status);
 const verified = "verified", pending = "pending (not yet sealed)", unverified = "not verified";
 
@@ -188,17 +189,21 @@ const cannotShow = [
   const paste = { time: 120000, cellId: "b", chars: 200 }, drop = { time: 181000, cellId: "c", chars: 201 };
   const large = [{ ...paste, kind: "insertFromPaste" }, { ...drop, kind: "insertFromDrop" },
     { time: 181000, kind: "outside", cells: 2, chars: 250 }];
-  check(summary, {
+  const facts = {
     counts: { typed: 219, pasted: 401, completion: 50, agent: 107, byAgent: { one: 102, two: 5 }, outside: 250, deleted: 309 },
     largestPastes: [drop, paste], largeInsertions: large, activeSeconds: 119, untrusted: 2,
+  };
+  check(summary, { ...facts, byStatus: { [verified]: facts },
     integrity: intact, cannotShow, source: "recorded by the student's browser", params,
   }, "X-5 counts, gaps 59/60/61, H-39 inclusive 200");
-  check(summarize(exp, { largeInsertionChars: 50 }), { ...summary, params: { ...params, largeInsertionChars: 50 },
+  check(top(summarize(exp, { largeInsertionChars: 50 })), { ...top(summary), params: { ...params, largeInsertionChars: 50 },
     largeInsertions: [{ time: 60000, cellId: "a", kind: "insertText", chars: 199 }, ...large.slice(0, 2),
       { time: 181000, kind: "completion", cellId: "d", chars: 50 },
       { time: 181000, kind: "agent:one", cellId: "a", chars: 90 }, large[2]] }, "X-5 lower threshold, same counts");
-  check(summarize(exp, { topPastes: 1, activeGapSeconds: 59 }), { ...summary, largestPastes: [drop], activeSeconds: 59,
+  const custom = summarize(exp, { topPastes: 1, activeGapSeconds: 59 });
+  check(top(custom), { ...top(summary), largestPastes: [drop], activeSeconds: 59,
     params: { ...params, topPastes: 1, activeGapSeconds: 59 } }, "custom gap and top count");
+  check(custom.byStatus[verified].activeSeconds, 59, "byStatus follows the params");
   check(exp, snapshot, "X-5 unchanged data");
   check(f.files, before, "X-5 unchanged bytes");
   const words = /suspicious|cheat|flag|verdict/i;
@@ -218,17 +223,64 @@ const cannotShow = [
   check([s.activeSeconds, s.untrusted], [80, 3], "interleaved records");
 }
 
+// (a Codex review at c44fa55e: the shapes the recorder and the input journal actually write)
+{
+  // (1) an open file as the recorder writes it: no seq or prev; and one emptied after a seal: from/to null, no envelopes
+  const paste = input([[0, "insertFromPaste", "a", 3]]);
+  const f = await fixture([{ data: { envs: [version, input([[0, "insertFromPaste", "a", 1]])] } }, { open: true, data: { seq: undefined, prev: undefined, envs: [version, paste] } }]);
+  const exp = await f.read();
+  check([exp.integrity, exp.notices, statuses(exp), exp.journal.map((r) => r.status)], [intact, [], [pending, verified], [pending, verified]], "open file without chain fields: read, pending");
+  const s = summarize(exp);
+  // (a SEC review condition: the planted or unsealed input is apart from what verified, never in the verified totals)
+  check([s.counts.pasted, s.byStatus[pending].counts.pasted, s.byStatus[verified].counts.pasted], [4, 3, 1], "pending input apart from verified");
+  const g = await fixture([{}, { open: true, data: { seq: undefined, prev: undefined, from: null, to: null, envs: [] } }]);
+  const emptied = await g.read();
+  check([emptied.integrity, emptied.notices, statuses(emptied)], [intact, [], [verified]], "emptied open file: no error");
+}
+{
+  // (3) a version whose author has no display name (or no account id): kept, not an invalid segment
+  const nameless = { ...version, author: { account_id: "a", name: null } }, anonymous = { ...version, author: { account_id: null, name: null } };
+  const f = await fixture([{ data: { envs: [nameless, anonymous, input([[0, "insertFromPaste", "a", 3]])] } }]);
+  const exp = await f.read();
+  check([exp.integrity, exp.versions.length, exp.journal.length, summarize(exp).counts.pasted], [intact, 2, 1, 3], "null author name or id: kept");
+}
+{
+  // (4) every input type is an event: word deletion, cut, line breaks, undo
+  const f = await fixture([{ data: { envs: [input([[0, "insertText", "a", 3]]), input([[0, "deleteWordBackward", "a", 3], [0, "deleteByCut", "a", 2]], { t0: 41000 }),
+    input([[0, "insertLineBreak", "a", 1], [0, "historyUndo", "a", 0], [0, "insertFromYank", "a", 4]], { t0: 81000 })] } }]);
+  const s = summarize(await f.read());
+  check([s.counts.typed, s.counts.deleted, s.counts.pasted, s.activeSeconds], [4, 5, 4, 80], "word deletion, cut, line break, undo, yank");
+}
+{
+  // (5) equal host times after compaction, in either log order: the same verdict
+  for (const order of ["forward", "reversed"]) {
+    const f = await fixture([{ trash: true, ms: 1000 }, { base: [0], ms: 2000, trash: true }, { base: [0, 1], ms: 3000 }]);
+    f.log.records[1].created_at = f.log.records[0].created_at;
+    if (order === "reversed") f.log.records.reverse();
+    const exp = await f.read();
+    check([exp.integrity, statuses(exp)], [intact, [verified]], "equal host times, " + order);
+  }
+}
+{
+  // (6) a host log that can't be read: skipped and said, the history read as not checked
+  const f = await fixture();
+  f.read();
+  f.files.set("host-log.json", encode("{"));
+  const exp = await readExport(f.files);
+  check([exp.integrity, statuses(exp), exp.notices], [unchecked, Array(3).fill("not checked"), ["host-log.json: invalid JSON"]], "unreadable host log: not checked, history read");
+}
 {
   const name = "<b>plain text</b>", at = date(1), history = { project_id, path };
   const pointer = { at, by: { name }, history };
   const ok = { ok: true, at, name, projectId: project_id, path, k };
   const bad = { ok: false, notice: "history pointer not readable" };
   check(await checkLastSaved(pointer), ok, "X-6 unchanged text");
-  check(await checkLastSaved({ ...pointer, history: { ...history, path: "work/My%20notes.ipynb" } }), ok, "X-6 decoded path hash");
+  // (the path is literal, as the store writes it: "My%20notes.ipynb" is that file, its own folder key, never "My notes")
+  for (const literal of ["work/My%20notes.ipynb", "100%.ipynb", "%2e%2e/n.ipynb", "a%2F.%2Fn.ipynb", "bad%.ipynb"])
+    check(await checkLastSaved({ ...pointer, history: { ...history, path: literal } }), { ...ok, path: literal, k: await sha(encode(literal)) }, "X-6 literal path " + literal);
   check(await checkLastSaved({ ...pointer, by: { name: "😀".repeat(201) } }), { ...ok, name: "😀".repeat(200) }, "X-6 name cap");
   for (const path of ["../n.ipynb", "dir/../n.ipynb", "./n.ipynb", "a//n.ipynb", "n.ipynb/", "/abs.ipynb",
-    "C:/n.ipynb", "dir\\n.ipynb", "a\0.ipynb", "a\x1f.ipynb", "a\x7f.ipynb", "%2e%2e/n.ipynb", "a%2F.%2Fn.ipynb",
-    "%2Fabs.ipynb", "a%5cn.ipynb", "%00.ipynb", "bad%.ipynb", "n.txt", null, ["n.ipynb"]])
+    "C:/n.ipynb", "dir\\n.ipynb", "a\0.ipynb", "a\x1f.ipynb", "a\x7f.ipynb", "n.txt", null, ["n.ipynb"]])
     check(await checkLastSaved({ ...pointer, history: { ...history, path } }), bad, "X-6 path " + JSON.stringify(path));
   for (const item of [null, {}, { ...pointer, history: { path, project_id: "no" } }, { ...pointer, by: { name: 3 } },
     ...["2025-02-29T00:00:00Z", "2024-01-01T24:00:00Z", "2026-01-01T00:00:00.001Z", "2026-01-01T00:00:00+00:00", 0]
@@ -240,7 +292,10 @@ for (const [field, name] of [["manifest", "manifest.json"], ["log", "host-log.js
   const f = await fixture();
   f[field].v = 2;
   const exp = await f.read();
-  check([exp.integrity, exp.segments, exp.notices], [unchecked, [], [name + ": unsupported version (expected 1)"]], "refuse " + name);
+  // (a manifest it can't read refuses the export; a host log it can't read is skipped, said, and the history read as
+  //  "not checked", as with none)
+  if (field === "manifest") check([exp.integrity, exp.segments, exp.notices], [unchecked, [], [name + ": unsupported version (expected 1)"]], "refuse " + name);
+  else check([exp.integrity, exp.segments.length, statuses(exp), exp.notices], [unchecked, 3, Array(3).fill("not checked"), [name + ": unsupported version (expected 1)"]], "skip " + name);
 }
 {
   const oversized = input([[0, "insertText", "a".repeat(65000), 1]]);

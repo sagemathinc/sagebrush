@@ -34,7 +34,9 @@ export async function checkLastSaved(meta) {
     const name = by.name;
     if (!string(projectId) || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(projectId) ||
         !utc(at) || at.length !== 20 || !string(name) || !string(encoded)) return bad;
-    const path = decodeURIComponent(encoded);
+    // (the path as the store writes it: literal, never percent-decoded, so "My%20notes.ipynb" names that file, not
+    //  "My notes.ipynb"; it's checked as it is, and the caller encodes it if it ever goes into a URL)
+    const path = encoded;
     if (!notebookPath(path)) return bad;
     const display = [];
     for (const c of name) {
@@ -111,8 +113,11 @@ async function unpack(bytes, budget) {
   catch { throw new Error("invalid UTF-8"); }
 }
 
-const typed = new Set(["insertText", "insertCompositionText", "insertReplacementText"]);
-const pasted = new Set(["insertFromPaste", "insertFromDrop"]);
+// Every InputEvent type is recorded as the browser gave it. Pastes and drops are counted apart; any other insert*
+// is typed, and any delete* is deleted. history* and format* count only as activity.
+const pasted = new Set(["insertFromPaste", "insertFromPasteAsQuotation", "insertFromDrop", "insertFromYank"]);
+const isInputType = (k) => /^(insert|delete|history|format)[A-Za-z]*$/.test(k);
+const typed = { has: (k) => k.startsWith("insert") && !pasted.has(k) };
 const focus = new Set(["focus", "blur", "visible", "hidden"]);
 
 function decodeRecord(rec) {
@@ -133,8 +138,7 @@ function decodeRecord(rec) {
       if (entry.length !== 5 || !count(cellId) || !count(chars) || entry[4] !== "outside Sagebrush (author unknown)")
         throw new Error("invalid outside entry");
       Object.assign(event, { cells: cellId, chars });
-    } else if (kind === "run" || kind === "cursor" || typed.has(kind) || pasted.has(kind) ||
-               kind === "completion" || kind.startsWith("agent:") || kind.startsWith("deleteContent")) {
+    } else if (kind === "run" || kind === "cursor" || isInputType(kind) || kind === "completion" || kind.startsWith("agent:")) {
       if (entry.length !== 4 || !string(cellId) || (kind === "run" ? !arrayOf(chars, Number.isSafeInteger) : !count(chars)))
         throw new Error("invalid cell entry");
       event.cellId = cellId;
@@ -149,8 +153,10 @@ function decodeRecord(rec) {
 
 function readSegment(text, info, budget, notices) {
   const s = parse(text, "sagebrush-history-segment");
-  if (s.writer !== info.writer || !string(s.path) || !count(s.seq) || !(s.prev === null || hash(s.prev)) ||
-      !count(s.from) || !count(s.to) || !Array.isArray(s.envs) ||
+  // (an open file has no chain fields, and an emptied one has from/to null: only sealed files carry seq and prev)
+  const time = (t) => count(t) || (info.open && t === null);
+  if (s.writer !== info.writer || !string(s.path) || !Array.isArray(s.envs) || !time(s.from) || !time(s.to) ||
+      (info.open ? s.seq !== undefined && !count(s.seq) : !count(s.seq) || !(s.prev === null || hash(s.prev))) ||
       (info.base ? !arrayOf(s.replaces, hash) : s.replaces !== undefined)) throw new Error("invalid segment");
   if (s.envs.length > budget.envelopes) throw new Error("notebook envelope limit exceeded");
   const inputs = [], envs = [];
@@ -161,7 +167,8 @@ function readSegment(text, info, budget, notices) {
         (env.meta?.journal !== undefined && typeof env.meta.journal !== "boolean"))
       throw new Error("invalid envelope");
     if (!env.meta?.journal) {
-      if (!count(env.at) || !string(env.author?.account_id) || !string(env.author.name)) throw new Error("invalid version");
+      const nameOrNull = (x) => x === null || string(x);
+      if (!count(env.at) || !object(env.author) || !nameOrNull(env.author.account_id) || !nameOrNull(env.author.name)) throw new Error("invalid version");
     } else if (env.meta.input === true) {
       const rec = env.meta.rec;
       if (rec !== undefined && encoder.encode(JSON.stringify(rec)).length > 64_000) {
@@ -201,10 +208,14 @@ function verify(manifest, host, records, files, problems) {
 
   // UTC dates may carry different numbers of fractional digits.
   const key = ({ created_at: s }) => s.slice(0, 19) + s.slice(20, -1).replace(/0+$/, "");
-  const sequence = (r) => files.get(r.name)?.segment?.seq ?? fileInfo(r.name)?.seq ?? 0;
+  // (equal host times: by the name's own time, a sealed file before a base, then its sequence; never by the log's
+  //  array order, nor by a sequence a missing base doesn't have)
+  const tie = (r) => { const i = fileInfo(r.name); return i ? [i.ms, i.base ? 1 : 0, i.seq ?? files.get(r.name)?.segment?.seq ?? 0] : [Infinity, 2, 0]; };
   const ordered = [...records.values()].sort((a, b) => {
     const x = key(a), y = key(b);
-    return x < y ? -1 : x > y ? 1 : sequence(a) - sequence(b);
+    if (x !== y) return x < y ? -1 : 1;
+    const p = tie(a), q = tie(b);
+    return p[0] - q[0] || p[1] - q[1] || p[2] - q[2];
   });
   for (const r of ordered) {
     const info = fileInfo(r.name);
@@ -290,8 +301,9 @@ export async function readExport(files) {
       if (!string(host.folder)) throw new Error("invalid folder");
       records = indexFiles(host.records, true);
     } catch (e) {
+      // (skipped and said, as a missing log: the history is still read, "not checked")
       notices.push("host-log.json: " + e.message);
-      return result;
+      host = undefined; records = new Map();
     }
   }
 
@@ -367,30 +379,42 @@ const cannotShow = Object.freeze([
   "The record cannot show who sat at the keyboard.",
 ]);
 
-/** Compute facts from all decoded input records, without changing their order. */
+/** Compute facts from decoded input records, without changing their order. The totals cover every record; `byStatus`
+ * gives the same facts for each status apart ("verified", "not checked", "pending (not yet sealed)", "not verified"), so
+ * a caller never shows "intact" beside totals that include pending or not-verified input (a SEC review condition). */
 export function summarize(exp, params = {}) {
   const used = { ...DEFAULT_PARAMS, ...params };
+  const byStatus = {};
+  for (const status of new Set(exp.journal.map((rec) => rec.status)))
+    byStatus[status] = facts(exp.journal.filter((rec) => rec.status === status), used);
+  return {
+    ...facts(exp.journal, used), byStatus,
+    integrity: exp.integrity, cannotShow, source: "recorded by the student's browser", params: used,
+  };
+}
+
+function facts(journal, used) {
   const counts = { typed: 0, pasted: 0, completion: 0, agent: 0, outside: 0, deleted: 0 };
   const byAgent = new Map(), pastes = [], largeInsertions = [];
-  const events = exp.journal.flatMap((rec) => rec.events).sort((a, b) => a.time - b.time);
+  const events = journal.flatMap((rec) => rec.events).sort((a, b) => a.time - b.time);
   let activeMs = 0, previous;
   for (const event of events) {
-    const { time, kind, cellId, chars } = event;
+    const { time, kind, chars } = event;
     const gap = previous === undefined ? 0 : time - previous;
     if (gap <= used.activeGapSeconds * 1000) activeMs += gap;
     previous = time;
-    if (typed.has(kind)) counts.typed += chars;
-    else if (pasted.has(kind)) {
+    if (pasted.has(kind)) {
       counts.pasted += chars;
-      pastes.push({ time, cellId, chars });
-    } else if (kind === "completion") counts.completion += chars;
+      pastes.push({ time, cellId: event.cellId, chars });
+    } else if (typed.has(kind)) counts.typed += chars;
+    else if (kind === "completion") counts.completion += chars;
     else if (kind.startsWith("agent:")) {
       const name = kind.slice(6);
       counts.agent += chars;
       byAgent.set(name, (byAgent.get(name) ?? 0) + chars);
     } else if (kind === "outside") counts.outside += chars;
     else {
-      if (kind.startsWith("deleteContent")) counts.deleted += chars;
+      if (kind.startsWith("delete")) counts.deleted += chars;
       continue;
     }
     if (chars >= used.largeInsertionChars) largeInsertions.push({ ...event });
@@ -399,7 +423,6 @@ export function summarize(exp, params = {}) {
     counts: { ...counts, byAgent: Object.fromEntries(byAgent) },
     largestPastes: pastes.sort((a, b) => b.chars - a.chars).slice(0, used.topPastes),
     largeInsertions, activeSeconds: activeMs / 1000,
-    untrusted: exp.journal.reduce((n, rec) => n + rec.untrusted, 0),
-    integrity: exp.integrity, cannotShow, source: "recorded by the student's browser", params: used,
+    untrusted: journal.reduce((n, rec) => n + rec.untrusted, 0),
   };
 }
