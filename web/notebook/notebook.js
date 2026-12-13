@@ -1514,7 +1514,8 @@ export function createNotebook(root, opts = {}) {
   // ---------------------------------------------------------- running cells
   // (the whole cell's height, not its output's: an empty output and an empty time line take no room at all)
   function holdHeight(cell) {
-    const h = cell.el.offsetHeight;
+    // (its exact height, fractions of a pixel too: offsetHeight rounds, and the page below moved by the remainder)
+    const h = cell.el.getBoundingClientRect().height;
     if (h > 0) cell.el.style.minHeight = `${h}px`;
   }
   function settle(cell) {
