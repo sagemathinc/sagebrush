@@ -130,16 +130,13 @@ fn zmat_units_and_stop_checks() {
     .into_iter()
     .map(|(n, (u, c))| (n, u, c))
     .collect();
-    // pinned: the per-family units, and the Stop checks (equal to the code
-    // before metering, no check added or moved, except a product's: mul
-    // checks once a row on its i128 path too, as on its multi-limb one,
-    // so mul 10 makes 10, and smith hard 8 makes 8 more, for its solve's
-    // check a x of 8 rows)
+    // Pin units and Stop checks together. Small single-column solves
+    // (also in Smith) poll at each prime and in the CRT setup.
     let pins: &[(&str, [u64; FAMILIES], u64)] = &[
         ("det bareiss 5", [60, 0, 60, 0, 0, 25, 0, 0, 0, 0], 4),
         ("det crt 10", [776, 0, 0, 0, 0, 272, 510, 0, 0, 0], 1),
         ("det with solve 44", [279280, 0, 47348, 0, 47964, 10318, 22581, 0, 0, 0], 78),
-        ("solve 10", [1738, 0, 288, 0, 374, 226, 428, 0, 0, 0], 14),
+        ("solve 10", [1434, 0, 0, 0, 8, 426, 742, 0, 0, 0], 4),
         ("rank full 10", [285, 0, 0, 0, 0, 136, 236, 0, 0, 0], 0),
         // (with the CRT's setup charged: one prime for the three below,
         // [1, 0, 0, 0, 0, 3, 4, ..], two for inverse and charpoly, [4, 0, 0,
@@ -151,15 +148,11 @@ fn zmat_units_and_stop_checks() {
         ("inverse 10", [4154, 0, 0, 0, 12, 1130, 1766, 0, 0, 0], 3),
         ("charpoly 10", [3634, 0, 0, 0, 0, 646, 922, 0, 0, 0], 3),
         ("mul 10", [1000, 0, 0, 0, 0, 0, 0, 0, 0, 0], 10),
-        ("smith bench 12 (word e = 6)", [7243, 0, 1208, 0, 2106, 1199, 3531, 0, 0, 0], 39),
+        ("smith bench 12 (word e = 6)", [8643, 0, 76, 0, 156, 2311, 5415, 0, 0, 0], 29),
         ("smith content 6 x 44", [338442, 0, 49400, 0, 50798, 17776, 35823, 0, 0, 0], 80),
-        ("smith hard 8 (big e)", [2797, 0, 3353, 0, 240, 497, 971, 33, 0, 0], 24),
+        ("smith hard 8 (big e)", [3345, 0, 3207, 0, 216, 896, 1729, 33, 0, 0], 20),
         ("smith_mod 12 mod 360", [0, 0, 0, 0, 0, 0, 1361, 0, 0, 0], 6),
     ];
-    // (the Stop checks before metering, at the same inputs: 4, 1, 76, 14,
-    // 0, 0, 0, 0, 1, 1, 0, 39, 78, 16, 6, the same as pinned but for the
-    // products' rows above, and for the lifting solves' polls master added,
-    // two more in each of the two 44-column rows)
     if print {
         for (n, u, c) in &rows {
             println!("        (\"{n}\", {u:?}, {c}),");
