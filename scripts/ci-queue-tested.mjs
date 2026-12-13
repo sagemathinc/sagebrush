@@ -19,7 +19,8 @@
 //       tree as its own;
 //   (B) a push to master of exactly one merge commit (its first parent the push's before) whose second parent is S and
 //       whose tree is S's tree.
-// In both, S must have the dispatch runs and the checks above (promotionTested below).  Names are never trusted
+// In both, S must be on the branch next (compare S...heads/next: ahead or identical) and have the dispatch runs and
+// the checks above (promotionTested below).  Names are never trusted
 // alone: the commits and trees are compared by sha, check runs count only from the GitHub Actions app (15368) and only
 // inside the two runs' own check suites.  Anything unreadable, missing or different: a full run.
 //   queueTested({ env, fetch, sleep, tries, event, promotionOnly }) -> { tested, reason }
@@ -147,6 +148,12 @@ export async function promotionTested({ env = process.env, fetch = globalThis.fe
     const s = await commit(S);
     if (s.tree !== tested.tree) return no(`the tree of ${sha.slice(0, 12)} isn't the tree of ${S.slice(0, 12)}`);
     // (the full runs dispatched on next at S, ci.yml's and app.yml's: of each, the newest completed run must be a success)
+    // (S is on the branch next, as promote-next.py requires: next's head is S or a descendant of it.  The compare names
+    // refs/heads/next explicitly, so a tag named next can't stand in for the branch.  The run objects below carry
+    // head_branch, which for a dispatch on a tag is the tag's name, and no ref, so they alone can't tell a run on a tag
+    // named next from one on the branch; this check is what pins S to the branch)
+    const onNext = await get(`compare/${S}...heads/${NEXT}?per_page=1`);
+    if (onNext?.base_commit?.sha !== S || !["ahead", "identical"].includes(onNext?.status)) return no(`${S.slice(0, 12)} isn't on ${NEXT} (compare: ${onNext?.status})`);
     const suites = new Map();
     for (const path of [WORKFLOW, APP_WORKFLOW]) {
       const file = path.split("/").pop();

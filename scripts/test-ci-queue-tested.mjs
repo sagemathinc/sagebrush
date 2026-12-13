@@ -98,6 +98,8 @@ n++;
     runs: { "ci.yml": [dispatch(500, WORKFLOW, CI_SUITE)], "app.yml": [dispatch(501, ".github/workflows/app.yml", APP_SUITE)] },
     rules: [{ type: "pull_request", parameters: {} }, { type: "required_status_checks", parameters: { required_status_checks: [{ context: "ci" }, { context: "app-ci", integration_id: 15368 }] } }],
     checks: [checkRun("ci", CI_SUITE), checkRun("app-ci", APP_SUITE)],
+    // (compare S...heads/next: next's head is a descendant of S)
+    compare: { status: "ahead", base_commit: { sha: S } },
     status: {},
   });
   // (a fake API: the routes the lookup reads, each answering from the world `w`; a route not here is a 404)
@@ -113,6 +115,8 @@ n++;
         return send({ total_count: w.total?.[m[1]] ?? runs.length, workflow_runs: runs });
       }
       if (p === "rules/branches/master") return send(w.rules);
+      // (only the branch's full name: a bare "next" could resolve to a tag of that name)
+      if (p === `compare/${S}...heads/next`) return send(w.compare);
       if ((m = /^commits\/([0-9a-f]{40})\/check-runs$/.exec(p))) {
         const runs = w.checks.filter((c) => c.name === u.searchParams.get("check_name"));
         return send({ total_count: w.checkTotal ?? runs.length, check_runs: runs });
@@ -139,7 +143,7 @@ n++;
     const r = await queueTested({ env: PR_ENV, event: prEvent(), fetch: f });
     assert.match(r.reason, /promoted cccccccccccc: next's dispatch runs 500 and 501 passed/);
     // (it reads the merge ref and S by sha, the dispatch runs on next at S, master's rules and each required check at S)
-    assert.deepEqual(f.paths, [`git/commits/${M}`, `git/commits/${S}`, "actions/workflows/ci.yml/runs", "actions/workflows/app.yml/runs", "rules/branches/master", `commits/${S}/check-runs`, `commits/${S}/check-runs`]);
+    assert.deepEqual(f.paths, [`git/commits/${M}`, `git/commits/${S}`, `compare/${S}...heads/next`, "actions/workflows/ci.yml/runs", "actions/workflows/app.yml/runs", "rules/branches/master", `commits/${S}/check-runs`, `commits/${S}/check-runs`]);
     n += 2;
   }
   // (a merge queue's run alone never answers --promotion: app.yml's merge queue runs build no desktop app)
@@ -183,6 +187,15 @@ n++;
     ["the check runs unreadable", (w) => { w.status.commits = 500; }],
     ["more check runs than a page", (w) => { w.checkTotal = 101; }],
     ["the runs unreadable", (w) => { w.status.actions = 502; }],
+    ["S not on next: diverged", (w) => { w.compare.status = "diverged"; }],
+    ["S not on next: next behind it", (w) => { w.compare.status = "behind"; }],
+    ["the compare without a status", (w) => { delete w.compare.status; }],
+    ["the compare of another base", (w) => { w.compare.base_commit = { sha: BASE }; }],
+    ["the compare unreadable", (w) => { w.status.compare = 404; }],
+    ["the compare failing", (w) => { w.status.compare = 500; }],
+    // (a dispatch on a tag named next: its run reads head_branch "next" like the branch's, and the API gives no ref to
+    // tell them apart, so the compare against refs/heads/next is what refuses an S that only the tag holds)
+    ["dispatch runs on a tag named next, S not on the branch", (w) => { w.compare = { status: "diverged", base_commit: { sha: S } }; }],
     ["S's tree isn't the tested commit's", (w) => { w.commits[S].tree = { sha: "3".repeat(40) }; }],
     ["S unreadable", (w) => { delete w.commits[S]; }],
     ["the tested commit unreadable", (w) => { w.status.git = 500; }],
@@ -204,7 +217,9 @@ n++;
     assert.equal(await promo(PR_ENV, prEvent(), w), true, "a failed older dispatch run, then a green one");
     const v = base(); v.checks.push(checkRun("ci", CI_SUITE, { app: { id: 2 }, conclusion: "failure" }));
     assert.equal(await promo(PR_ENV, prEvent(), v), true, "another app's failed check of the same name is ignored, never counted");
-    n += 2;
+    const i = base(); i.compare.status = "identical";
+    assert.equal(await promo(PR_ENV, prEvent(), i), true, "S is next's head");
+    n += 3;
   }
   // (A only: the pull request itself)
   const prBroken = [
