@@ -16,6 +16,19 @@ export const FALLBACK_MODES = Object.freeze({
   cpython: Object.freeze({ runtime: "pyodide", base: "python", label: "Python (CPython)" }),
   gnur: Object.freeze({ runtime: "webr", base: "r", label: "R (GNU R)" }),
 });
+export const FALLBACK_TITLES = Object.freeze({
+  cpython: "Python (CPython): standard Python, run by Pyodide in this browser (a temporary option; it loads when chosen)",
+  gnur: "R (GNU R): standard R, run by webR in this browser (a temporary option; it loads when chosen)",
+});
+
+// One preference for the notebook and board menus. A saved language works with the preference off too.
+export function fallbackMenus() {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.has("fallback-runtimes")) localStorage.setItem("sagebrush-fallback-runtimes", q.get("fallback-runtimes") === "0" ? "0" : "1");
+    return localStorage.getItem("sagebrush-fallback-runtimes") === "1";
+  } catch { return false; }
+}
 export const isFallbackMode = (m) => Object.prototype.hasOwnProperty.call(FALLBACK_MODES, m);
 
 /** The runtime's page in a hidden sandboxed frame: (runtime, opened) -> {port, close}; `opened()` once the page is

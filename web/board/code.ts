@@ -6,8 +6,7 @@
 // notebook does (the reactive scheduler, page-order scoping, the budget,
 // stale marks, per-cell seeds, interacts, widgets, plots, math, 3D).  Each
 // cell's output element is shown inside its code item on the board.  The
-// board's language (BoardDoc.mode: Python, Sage, Magma or MATLAB) is the
-// notebook's.
+// language of those items (their own or BoardDoc.mode) is the notebook's.
 
 import type { BoardMode } from "./doc";
 
@@ -27,6 +26,8 @@ export interface EngineParts {
   module(): Promise<any>;
   worker(mod: any): any;
   analyzer(): Worker;
+  /** Only the site supplies the notebook's fallback runtimes. */
+  makeFallback?: () => any;
   assets(): { assetBase?: string; assetUrl?: (name: string) => string | undefined; loadAsset?: (name: string) => Promise<string> };
   /** whether its worker is meant to be the runner (before one is made: capability.ts's gate reads it then) */
   confined?: boolean;
@@ -49,7 +50,8 @@ export function siteEngine(base: URL, runner = true): EngineParts {
 import { PREVIEW_MS, makePreview, previewLabel, type Preview } from "./preview";
 import { CACHE_MS, DOC_CAP, ENTRY_MAX, cachedLabel, sizeOf, type CachedOutputs, type OutputCache } from "./outcache";
 import { within } from "./idb-open";
-import { gateWorker } from "./capability";
+import { isFallbackMode, routeFallback, restartFallbacks } from "../notebook/fallback-kernel.js";
+import { gateWorker, NOT_APPROVED } from "./capability";
 
 /** The seed of a board without one of its own (BoardDoc.seed). */
 export const BOARD_SEED = "0".repeat(64);
@@ -140,10 +142,26 @@ export class BoardCode {
     if (this.closed) throw new Error("closed");
     this.mod = mod;
     const gate = this.opts.gate;
-    const kernel = (this.kernel = new mod.WorkerKernel({ createWorker: () => {
+    const kernel = new mod.WorkerKernel({ createWorker: () => {
       const w = (this.worker = this.parts.worker(mod));
       return gate ? gateWorker(w, () => this.confined(), () => gate.mayRun(this.token)) : w;
-    } }));
+    } });
+    this.kernel = kernel;
+    // The router bypasses gateWorker. Check the digest again on every dispatch, including
+    // reactive runs and Run after approval was forgotten, even with a confined inner worker.
+    const make = this.parts.makeFallback;
+    if (make) this.kernel = routeFallback(kernel, () => {
+      const fb = make(), execute = fb.execute.bind(fb);
+      fb.execute = (code: string, opts: any, sink: any) => {
+        if (this.closed || (gate && !gate.mayRun(this.token))) {
+          sink.out(NOT_APPROVED, true);
+          sink.done(0, { error: true });
+          return;
+        }
+        execute(code, opts, sink);
+      };
+      return fb;
+    });
     this.stopRunnerInfo = this.opts.observeRunner?.(kernel, mod);
     kernel.start();
     // (the analyzer of the reactive notebook: a worker of its own, as on the notebook page)
@@ -187,10 +205,10 @@ export class BoardCode {
     root.setAttribute("aria-hidden", "true");
     root.style.cssText = "position:absolute;left:-100000px;top:0;width:640px;";
     document.body.append(root);
-    this.nb = mod.createNotebook(root, { kernel, reactive: true, analyzer, ...this.parts.assets() });
+    this.nb = mod.createNotebook(root, { kernel: this.kernel, reactive: true, analyzer, ...this.parts.assets() });
     this.nb.load({ mode: "python", cells: [], autorun: "always" });
     if (this.pictures) this.nb.usePictures?.(this.pictures);
-    this.highlight = (src) => (this.mode === "matlab" ? mod.highlightMatlab(src) : this.mode === "magma" ? mod.highlightMagma(src) : mod.highlight(src, this.mode === "sage"));
+    this.highlight = (src) => (this.mode === "gnur" ? mod.highlightR(src) : this.mode === "matlab" ? mod.highlightMatlab(src) : this.mode === "magma" ? mod.highlightMagma(src) : mod.highlight(src, this.mode === "sage"));
     // (a cell's state is its element's class: queued, running, stale, error, cancelled)
     this.observer = new MutationObserver(() => this.changed());
     this.observer.observe(root, { attributes: true, attributeFilter: ["class"], subtree: true });
@@ -202,7 +220,7 @@ export class BoardCode {
     const ok = await started(kernel, startMs(), this.waits);
     if (this.closed) throw new Error("closed");
     if (!ok) {
-      kernel.restart("\nThe interpreter did not start, and was started again.\n");
+      this.kernel.restart("\nThe interpreter did not start, and was started again.\n");
       const again = await started(kernel, startMs(), this.waits);
       if (this.closed) throw new Error("closed");
       if (!again) throw new Error(`the interpreter did not start in ${(2 * startMs()) / 1000} s`);
@@ -265,8 +283,8 @@ export class BoardCode {
     return this.queued(() => this.syncNow(items, mode, seed ?? BOARD_SEED, digest));
   }
   // (capability.ts, D1: decided where the code is given, on the same items: unconfined and not approved, nothing given)
-  private gated(digest: string | null): boolean {
-    if (!this.opts.gate || this.confined() || this.opts.gate.mayRun(digest)) return false;
+  private gated(digest: string | null, mode: BoardMode): boolean {
+    if (!this.opts.gate || (!isFallbackMode(mode) && this.confined()) || this.opts.gate.mayRun(digest)) return false;
     this.onHeld?.();
     return true;
   }
@@ -285,8 +303,9 @@ export class BoardCode {
   /** the board's seed (BoardDoc.seed) */
   seed = BOARD_SEED;
   private async syncNow(items: { id: string; code: string; preview?: Preview }[], mode: BoardMode, seed: string, digest: string | null): Promise<string[]> {
-    if (!(await this.ready)) return [];
-    if (this.gated(digest)) return [];
+    if (!(await this.ready) || this.closed) return [];
+    if (isFallbackMode(mode) && !this.parts.makeFallback) throw new Error("This language can't run here.");
+    if (this.gated(digest, mode)) return [];
     const nb = this.nb;
     const now = nb.cells().filter((c: any) => c.type === "code");
     const before = new Map<string, string>(now.map((c: any) => [c.id, c.ta.value]));
@@ -303,7 +322,7 @@ export class BoardCode {
       if (this.closed) return [];
     }
     // (again after that wait: nothing is awaited from here to where the code is given)
-    if (this.gated(digest)) return [];
+    if (this.gated(digest, mode)) return [];
     this.token = digest;
     this.mode = mode;
     this.seed = seed;
@@ -610,6 +629,7 @@ export class BoardCode {
   }
   private async evaluateNow(code: string, answer: unknown, ms: number, by?: number): Promise<Evaluated> {
     if (!(await this.ready) || !this.kernel) return { ok: false, error: "the interpreter is not running" };
+    if (isFallbackMode(this.mode)) return { ok: false, error: "Checks need a Python or Sage board." };
     return this.kernel.evaluate(code, answer, this.mode, ms, by);
   }
   private async refreshNow(ms: number): Promise<boolean> {
@@ -666,6 +686,7 @@ export class BoardCode {
     for (const o of this.outputs.splice(0)) o.disconnect();
     this.nb?.destroy();
     this.nb = null;
+    restartFallbacks(this.kernel);
     this.kernel?.close();
     this.stopRunnerInfo?.();
     this.stopRunnerInfo = undefined;

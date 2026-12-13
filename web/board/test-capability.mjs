@@ -36,6 +36,10 @@ ok(SEED === BOARD_SEED, "the digest's default seed is code.ts's BOARD_SEED");
   // (each executable thing changes it)
   const runs = [
     ["a cell's code", [{ id: "a", code: "1+2", mode: "python" }], d0, "python", SEED],
+    ...["cpython", "gnur"].flatMap((mode) => [
+      [`the board to ${mode}`, cells0, d0, mode, SEED],
+      [`a cell to ${mode}`, [{ ...cells0[0], mode }], d0, "python", SEED],
+    ]),
     ["a cell's language", [{ id: "a", code: "1+1", mode: "sage" }], d0, "python", SEED],
     ["a cell's id", [{ id: "b", code: "1+1", mode: "python" }], d0, "python", SEED],
     ["the board's language", cells0, d0, "sage", SEED],

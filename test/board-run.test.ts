@@ -17,6 +17,15 @@ const board = (nodes: any[], more: any = {}) => JSON.stringify({ format: "sagebr
 const json = (args: string[], input?: string) => { const r = run([...args, "--json"], input); return { status: r.status, stderr: r.stderr, report: JSON.parse(r.stdout) }; };
 const item = (rep: any, id: string) => rep.items.find((i: any) => i.id === id);
 
+test("board run: website runtimes are refused before starting Python", () => {
+  for (const mode of ["cpython", "gnur"]) {
+    const r = run(["-"], board([{ id: "a", code: "print(42)" }], { mode }));
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, new RegExp(mode + " code runs only on the website"));
+  }
+});
+
 test("board run: an example board, every item as the board shows it", () => {
   const r = run([boardExample("live.board.json")]);
   assert.equal(r.status, 0, r.stdout + r.stderr);

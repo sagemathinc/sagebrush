@@ -841,7 +841,7 @@ import "./active.ts";
 import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
-import { FallbackKernel, FALLBACK_MODES, isFallbackMode, routeFallback, restartFallbacks } from "./notebook/fallback-kernel.js";
+import { FallbackKernel, FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeFallback, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
@@ -936,13 +936,12 @@ const MODE_TITLE = {
   magma: "Magma mode: Magma's language, 2^3 is 8 and statements end with ;",
   matlab: "MATLAB mode: MATLAB's language, 2^3 is 8 and [1 2; 3 4] is a matrix",
   r: "R mode: R's language, x <- c(1, 2, 3) and x * 2; a subset so far, and what isn't implemented yet says so",
-  cpython: "Python (CPython): standard Python, run by Pyodide in this browser (a temporary option; it loads when chosen)",
-  gnur: "R (GNU R): standard R, run by webR in this browser (a temporary option; it loads when chosen)",
+  ...FALLBACK_TITLES,
 };
 // (the fallback runtimes, prototype (Dec 11 2026): standard CPython (Pyodide) and GNU R (webR), offered in the language
 //  menu with ?fallback-runtimes, once in this browser (kept), or when a notebook already uses one. Only ever chosen
 //  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
-const FALLBACK_ON = (() => { try { const q = new URLSearchParams(location.search); if (q.has("fallback-runtimes")) localStorage.setItem("sagebrush-fallback-runtimes", q.get("fallback-runtimes") === "0" ? "0" : "1"); return localStorage.getItem("sagebrush-fallback-runtimes") === "1"; } catch { return false; } })();
+const FALLBACK_ON = fallbackMenus();
 // (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
 const makeFallback = () => new FallbackKernel({ src: "/fallback/" });
 const offerFallbacks = () => {
