@@ -26,7 +26,9 @@ test("casing a string whose worst-case output would not fit but whose result doe
 // directly, by caseStats (#13227): a 96 MiB cap that told the two ways apart sat 18 MiB above the host's need on Node
 // 24.21 and 1 MiB less on 26.14, so the cap below only guards against a crash)
 test("a large string the host maps unchanged is lowercased, uppercased and capitalized by the host at once, never character by character (#13227)", () => {
-  for (const n of [3, 100, 70_000]) {
+  // (21,500,000 too: a fallback to the character loop for large strings only (the Codex review) must fail here, not only
+  //  under a heap cap)
+  for (const n of [3, 100, 70_000, 21_500_000]) {
     const s = "\u4e00".repeat(n);
     for (const [mode, units] of [["lower", 0], ["upper", 0], ["capitalize", 1]] as const) {
       const before = caseStats.charLoopUnits;
