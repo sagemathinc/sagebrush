@@ -1453,5 +1453,122 @@ for (const outside of [true, false]) {
   t.store.close();
 }
 
+// I1 (#13225): one order per store, by stamp: an older document's save never replaces a newer one, nor is written after it
+{
+  const t = await open();
+  const d = (x) => { const v = structuredClone(t.doc); v.cells[0].code = x; return v; };
+  t.store.markEdited();
+  const s4 = t.store.stamp(), s5 = t.store.stamp();
+  const p5 = t.store.save(d("x = 5"), { stamp: s5 });
+  const p4 = t.store.save(d("x = 4"), { stamp: s4 });
+  const out = () => JSON.stringify([t.store.pending, t.store.inflight]);
+  ok(out().includes("x = 5") && !out().includes("x = 4") && t.store.lastDoc?.cells[0].code === "x = 5", "I1: a save of an older stamp after a newer one: the newer stays the one pending or on the wire, and kept (the draft)");
+  await t.c.advance(MIN_GAP + 10); await p5; await p4;
+  ok(t.p.text.includes("x = 5") && t.p.writes.every((w) => !w.includes("x = 4")), "I1: …and only the newer is written: " + JSON.stringify(t.p.writes.map((w) => /x = \d/.exec(w)?.[0])));
+  t.store.close();
+}
+{
+  const t = await open();
+  const d = (x) => { const v = structuredClone(t.doc); v.cells[0].code = x; return v; };
+  t.store.markEdited();
+  const s4 = t.store.stamp(), s5 = t.store.stamp();
+  t.store.noteQueued(d("x = 5"), s5);
+  const p4 = t.store.save(d("x = 4"), { stamp: s4 });
+  const out = () => JSON.stringify([t.store.pending, t.store.inflight]);
+  ok(out().includes("x = 5") && !out().includes("x = 4") && t.store.queuedDoc === null, "I1: a newer document queued, an older one's save comes: the newer is sent in its place");
+  await t.c.advance(MIN_GAP + 10); await p4;
+  ok(t.p.text.includes("x = 5") && t.p.writes.every((w) => !w.includes("x = 4")), "I1: …and the older is never written");
+  t.store.noteQueued(d("x = 3"), s4);
+  ok(t.store.queuedDoc === null && t.store.lastDoc?.cells[0].code === "x = 5", "I1: noting an older document than one kept changes nothing");
+  t.store.close();
+}
+// (the question ends when the file can't be opened again: no Overwrite or Reload of a placeholder (#13225, Codex round 5))
+{
+  const t = await open();
+  const d2 = structuredClone(t.doc); d2.cells[0].code = "x = 2";
+  t.p.edit(nb("x = 3"));
+  t.store.markEdited();
+  const r = await t.store.save(d2);
+  const asked = !!t.store.asking && r?.policy === "ask";
+  t.store.discardUnsaved(); // (nothing of its own to show again: the re-attach reads the file)
+  t.p.fail.versions = [Object.assign(new Error("offline"), { code: "OFFLINE" })];
+  const back = await t.store.load();
+  let overwrote = true;
+  await t.store.overwrite(back).then(() => {}, () => { overwrote = false; });
+  ok(asked && t.store.asking === null && t.store.lastDisk === null && t.last().state === "refused" && t.store.reload() === null && !overwrote && t.p.writes.length === 0, "a re-attach that can't read the file ends the question: no Reload, no Overwrite, nothing written");
+  t.store.close();
+}
+
+// R6-1 (#13225, Codex round 6; the harness's seeds 10 and 6): a re-open that can't read the file shows the placeholder.
+// Whatever follows, the placeholder is never written: Overwrite, save and Save as copy of it are refused.
+//  - gone (seed 10): when the file comes back changed, the question may be asked (Reload then shows the file);
+//  - unreadable (seed 6): nothing is asked while it's refused.
+for (const how of ["gone", "unreadable"]) {
+  const t = await open();
+  if (how === "gone") t.p.missing = true; else t.p.fail.versions = [Object.assign(new Error("offline"), { code: "OFFLINE" })];
+  const ph = await t.store.load();
+  const shownPh = /Can't open/.test(ph.cells[0].code) && ["missing", "refused"].includes(t.last().state);
+  t.p.missing = false; t.p.edit(nb("x = 3"));
+  t.store.markEdited();
+  await t.c.advance(CHECK_VISIBLE_MS + 1);
+  const asked = !!t.store.asking;
+  const why = async (p) => p.then(() => "done", (e) => (e?.refused ? "refused" : String(e?.code ?? e?.message)));
+  const ow = await why(t.store.overwrite(ph)), sv = await why(t.store.save(ph)), cp = await why(t.store.saveAsCopy(ph));
+  ok(shownPh && (how === "gone" || !asked) && ow === "refused" && sv === "refused" && cp === "refused" && t.p.writes.length === 0 && t.p.text === nb("x = 3"), `R6-1 (${how}): the placeholder is never written: Overwrite, save and Save as copy of it refused` + (how === "unreadable" ? ", and nothing asked while refused" : "") + ": " + JSON.stringify({ shownPh, asked, ow, sv, cp, writes: t.p.writes.length }));
+  t.store.close();
+}
+// R6-3 (#13225, Codex round 6; the harness's seed 285): a question raised by a read begun before the file was shown
+// again (here a save's conflict re-read) isn't about a version known now: Reload and Overwrite stay off until a read
+// made since succeeds
+{
+  const t = await open();
+  const d2 = structuredClone(t.doc); d2.cells[0].code = "x = 2";
+  let let_ = null;
+  const read0 = t.p.files.read;
+  t.p.files.read = async (...a) => { if (let_) { await let_.p; } return read0(...a); };
+  t.p.edit(nb("x = 3"));
+  t.store.markEdited();
+  let r; let_ = { p: new Promise((ok) => (r = ok)) };
+  const sp = t.store.save(d2);
+  await t.c.settle();
+  const back = await t.store.load(); // (shown again while the conflict's re-read is out)
+  const held = let_; let_ = null; r();
+  await sp; await t.c.settle();
+  const unknownAfter = !!t.store.asking && t.store.lastDisk?.unknown === true && t.store.reload() === null;
+  let ow = "done"; await t.store.overwrite(back).catch((e) => { ow = e?.code; });
+  await t.c.advance(10);
+  const knownAgain = t.store.lastDisk?.unknown !== true && t.store.lastDisk?.text === nb("x = 3");
+  ok(!!held && unknownAfter && ow === "CHECKING" && knownAgain && t.p.writes.length === 0, "R6-3: a question from a re-read begun before the return: no Reload or Overwrite until a read made since succeeds, then the version read now: " + JSON.stringify({ unknownAfter, ow, knownAgain }));
+  t.store.close();
+}
+// (the same for the change check's own read: a poll's read begun before the return, answering after it)
+{
+  const t = await open();
+  let let_ = null, r;
+  const read0 = t.p.files.read;
+  t.p.files.read = async (...a) => { if (let_) { await let_.p; } return read0(...a); };
+  t.store.markEdited(); // (an edit not yet saved: a change seen now asks)
+  t.p.edit(nb("x = 3"));
+  let_ = { p: new Promise((ok) => (r = ok)) };
+  const poll = t.store.check();
+  await t.c.settle();
+  await t.store.load();
+  let_ = null; r();
+  await poll; await t.c.settle();
+  const unknownAfter = !!t.store.asking && t.store.lastDisk?.unknown === true;
+  await t.c.advance(10);
+  ok(unknownAfter && t.store.lastDisk?.unknown !== true && t.store.lastDisk?.text === nb("x = 3"), "R6-3: a question from a poll's read begun before the return: unknown until read again, then the version read now");
+  t.store.close();
+}
+
+// (one load at a time: a second load while one is out shares it (one read), and each gets its own copy)
+{
+  const t = await open();
+  const reads = t.p.count("read");
+  const [a, b] = await Promise.all([t.store.load(), t.store.load()]);
+  ok(t.p.count("read") === reads + 1 && a !== b && a.cells[0].code === b.cells[0].code, "a load while one is out shares it: one read, a copy each");
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
