@@ -63,10 +63,15 @@ show("arity pack_into", lambda: struct.pack_into('>d', bytearray(8), 0, n, n))
 # GeneratorExit from a float hook replaced too)
 inf = float('inf')
 # (an arithmetic NaN's sign is the host's: negative on x86, positive on ARM64; each half is compared with its double)
-def half_sign_ok(x):
-    h, d = struct.pack('>e', x), struct.pack('>d', x)
-    return (h[0] & 0x7e) == 0x7e and (h[0] & 0x80) == (d[0] & 0x80) and bool(h[0] & 0x80) == (math.copysign(1.0, x) < 0)
-show("9 binary16 arithmetic NaN", lambda: (half_sign_ok(inf - inf), half_sign_ok(-(inf - inf))))
+# (an arithmetic NaN's sign is the host's: negative on x86, positive on ARM64. A NaN and its negation must pack to the
+# two complete quiet-NaN encodings, 7e00 and fe00, one each, in either byte order, with each half's sign the sign of
+# the same value packed as a double)
+def half_pair_ok(x):
+    pair = {struct.pack('>e', x), struct.pack('>e', -x)}
+    little = {struct.pack('<e', x), struct.pack('<e', -x)}
+    signs = all((struct.pack('>e', y)[0] & 0x80) == (struct.pack('>d', y)[0] & 0x80) for y in (x, -x))
+    return pair == {b'\x7e\x00', b'\xfe\x00'} and little == {b'\x00\x7e', b'\x00\xfe'} and signs
+show("9 binary16 arithmetic NaN", lambda: half_pair_ok(inf - inf))
 show("9 large offset message", lambda: struct.pack_into('', bytearray(), 10**18 - 100))
 class HookExit:
     def __float__(self): raise SystemExit('sentinel')
@@ -98,6 +103,6 @@ def nan_sign_repeated():
     bad = 0
     for i in range(3000):
         x = inf - inf
-        if not half_sign_ok(x) or not half_sign_ok(-x): bad += 1
+        if not half_pair_ok(x): bad += 1
     return bad
 show("7 arithmetic NaN sign over repeated packs", nan_sign_repeated)
