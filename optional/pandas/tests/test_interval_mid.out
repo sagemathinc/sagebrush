@@ -1,0 +1,32 @@
+== int-big
+!! OverflowError: int too large to convert to float
+== int-big-negative
+!! OverflowError: int too large to convert to float
+== int-big-opposite
+(0.0, 200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000)
+== int-past-float
+!! OverflowError: int too large to convert to float
+== int-past-float-length
+True
+== int-float-mixed
+(inf, 6.999999999999999e+307)
+== float-big
+(inf, 0.0)
+== float-big-negative
+(-inf, 0.0)
+== float-infinite
+(nan, inf)
+== int-small
+(1.5, 1)
+== int-past-2**53
+(9007199254740992.0, 0)
+== int64-wraps
+(np.float64(-4.611686018427388e+18), np.int64(0))
+== int64-max
+(np.float64(-1.0), np.int64(0))
+== int32-max
+(np.float64(-1.0), np.int32(0))
+== int8
+(np.float64(-28.0), np.int8(0))
+== float32-big
+(np.float32(inf), np.float32(0.0))
