@@ -1163,8 +1163,7 @@ fn assumes(w_proven: bool, certified: bool) -> Value {
 }
 
 /// Keep GRH in the engine data. See lib/_erh.py for the proof policy.
-/// assumes, and the probable primes the maximal order's maximality assumes
-/// prime (BPSW, above 2^64; the systematic review's NFD-F4).
+/// Also record any maximal-order factors left unproven by work or memory limits.
 fn assumes_with(w_proven: bool, certified: bool, primes: &[sagebrush_bigint::BigInt]) -> Value {
     let mut a: Vec<String> = vec!["GRH".into()];
     if !w_proven {

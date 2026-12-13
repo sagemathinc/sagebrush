@@ -3,7 +3,8 @@ prime ideals, class groups, unit groups, regulators and integral bases,
 computed by the Rust engine (sagebrush.nf: engine/classgroup, clean-room,
 MIT/Apache). Class groups, regulators and unit groups use the fast
 analytic certificate by default (see lib/_erh.py). With proof=True,
-unconditional=True selects the independent certificate without RH.
+unconditional=True selects the independent class group certificate.
+Both require proofs of the primes used to compute the order.
 
 Vocabulary: h is the class number, cyc the cyclic invariants (largest first),
 w the roots-of-unity count, and regulator a decimal string from the engine.
@@ -747,7 +748,7 @@ class NumberField_absolute:
         return d
 
     def _proven_bnf(self, what):
-        """The class group and regulator proven without GRH by the engine's
+        """The class group and regulator from the engine's independent
         certificate (sagebrush.nf.bnf_certify), cached with its refusal or
         failure: NotImplementedError, saying why, when there is none.
 
@@ -816,7 +817,9 @@ class NumberField_absolute:
         proof=None follows proof.number_field(). With proof=True, require
         a certified result with no assumptions beyond ERH. Otherwise raise
         NotImplementedError. proof=False also accepts a stopping estimate
-        or probable primes used to compute the order.
+        or factors left unproven for lack of work or memory. The order
+        computation uses Miller's test under GRH for large primes. By
+        default poly.work places no bound on the work for these proofs.
 
         With proof=True and unconditional=True the independent certificate
         (engine/classgroup/src/nf/proof.rs, sagebrush.nf.bnf_certify) shows

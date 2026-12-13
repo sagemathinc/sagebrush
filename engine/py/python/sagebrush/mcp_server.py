@@ -581,8 +581,8 @@ def _union(*lists):
 
 
 def _factor_data(n):
-    """factor(n) as {n, unit, factors: [[p, e]]}, with the primes not
-    proven prime (BPSW above 3.3e24) in assumes."""
+    """factor(n) as {n, unit, factors: [[p, e]]}. The assumes list records
+    primes left unproven by work or memory limits."""
     from sagebrush.sage import Integer, factor, is_prime
 
     n = Integer(int(n))
