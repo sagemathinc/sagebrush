@@ -60,16 +60,43 @@ const safeElsewhere = (e) => e?.handled?.how === "copy";
 export const keepableAccount = (a) => typeof a === "string" && a.length > 0 && a !== UNKNOWN_ACCOUNT;
 /** The session marker's key: outside PREFIX, so no scan of the entries ever counts or deletes it. */
 export const SESSION_MARKER = "sb-cocalc-session";
-// (a marker that lets `account`'s drafts be kept: there, opened (`at`), with no sign-out of the origin or of that account)
-const liveFor = (account) => (m) => m !== undefined && m !== null && m.at !== undefined && m.out === undefined && m.outBy?.[account] === undefined;
-// (the marker's sign-outs without `account`'s)
-const outByWithout = (m, account) => { const o = { ...(m?.outBy ?? {}) }; delete o[account]; return o; };
+// (a plain object: made by an object literal or with no prototype; not null, an array, a Map, a string or a number)
+const plain = (v) => typeof v === "object" && v !== null && [Object.prototype, null].includes(Object.getPrototypeOf(v));
+// (a time a record may hold: a finite number of at least 0)
+const validTime = (t) => Number.isFinite(t) && t >= 0;
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+// (a marker that lets `account`'s drafts be kept: a plain object, opened at a finite time, with no sign-out of the origin
+//  or of that account, and `outBy` absent or a plain object; anything else (a string, an array, {at: null}, an `outBy`
+//  of the wrong shape) refuses, so a malformed marker fails closed (a SEC review))
+//  (`outBefore`: the latest sign-out no longer kept by name (aged out or past OUT_BY_MAX); a session that began at or
+//  before it keeps nothing, whatever its account, so pruning `outBy` never lets an old tab keep drafts again)
+//  (an `outBy` that names the account refuses whatever its value, `undefined` included; an `outBefore` that isn't a
+//  valid time refuses too (Codex reviews))
+const liveFor = (account, since) => (m) =>
+  plain(m) && Number.isFinite(m.at) && m.out === undefined
+  && (m.outBy === undefined || (plain(m.outBy) && !has(m.outBy, account)))
+  && (m.outBefore === undefined || (validTime(m.outBefore) && m.outBefore < since));
+/** How many accounts' sign-outs the marker keeps by name; older ones fold into the origin-wide record (`out`). */
+export const OUT_BY_MAX = 64;
+// (the marker as read by a sign-out or a session opening at `now`: its named sign-outs, a malformed time read as now; and
+//  its watermark, raised to now when it can't be trusted: a marker that isn't a plain object, an `outBy` that isn't one,
+//  or an `outBefore` that isn't a valid time; so neither ever reopens what a malformed marker refuses (Codex reviews))
+const readMarker = (m, now) => {
+  const base = plain(m) ? m : {};
+  const outByOk = base.outBy === undefined || plain(base.outBy);
+  const entries = outByOk ? Object.keys(base.outBy ?? {}).map((a) => [a, validTime(base.outBy[a]) ? base.outBy[a] : now]) : [];
+  let outBefore = base.outBefore === undefined ? -Infinity : validTime(base.outBefore) ? base.outBefore : now;
+  if (!outByOk || (m !== undefined && m !== null && !plain(m))) outBefore = Math.max(outBefore, now);
+  return { base, entries, outBefore };
+};
 const signedOutFault = () => Object.assign(new Error("signed out of Sagebrush on this computer: not kept"), { code: "SIGNED_OUT" });
 
 export class Drafts {
   /** @param o.kv storage; o.project, o.path, o.tab ids; o.account the session's account id; o.now clock (ms) */
   constructor({ kv, project, path, tab, account = UNKNOWN_ACCOUNT, now = () => Date.now() }) {
     this.kv = kv; this.project = project; this.path = path; this.tab = tab; this.account = String(account || UNKNOWN_ACCOUNT); this.now = now;
+    // (when this page's session began: given by startSession; until then, when this object was made)
+    this.since = now();
     this.key = draftKey(project, path, tab, this.account);
     this.recoveryKey = this.key + RECOVERY;
     this.queue = Promise.resolve();
@@ -90,23 +117,51 @@ export class Drafts {
   async startSession(since) {
     const at = this.now();
     // (only this account's own sign-out record is lifted: another account's stays, so its drafts stay stopped)
-    const opened = (m) => ({ at, outBy: outByWithout(m, this.account) });
+    if (since !== undefined) this.since = since;
+    // (the `outBefore` watermark stays: only a session begun after it keeps drafts)
+    //  (other accounts' records kept as read, a malformed time as now, never dropped by an opening)
+    const opened = (m) => {
+      const { entries, outBefore } = readMarker(m, at);
+      const o = { at, outBy: Object.fromEntries(entries.filter(([a]) => a !== this.account)) };
+      if (outBefore > -Infinity) o.outBefore = outBefore;
+      return o;
+    };
     if (since === undefined) { await update(this.kv, SESSION_MARKER, opened); return true; }
     const r = await update(this.kv, SESSION_MARKER, (m) => {
-      const out = Math.max(m?.out ?? -Infinity, m?.outBy?.[this.account] ?? -Infinity);
-      return out >= since ? undefined : opened(m);
+      const { base, entries, outBefore } = readMarker(m, at);
+      const own = entries.find(([a]) => a === this.account)?.[1] ?? -Infinity;
+      const origin = base.out === undefined ? -Infinity : validTime(base.out) ? base.out : at;
+      return Math.max(origin, own, outBefore) >= since ? undefined : opened(m);
     });
     return r !== undefined;
   }
   /** Sign-out's first step: from now on no tab of this origin keeps a draft or recovery copy for this account (other
    *  accounts' drafts are kept as before). */
+  //  (`outBy` stays bounded: records older than DRAFT_EXPIRY_MS, and past OUT_BY_MAX accounts the oldest, leave it for
+  //  the `outBefore` watermark (the latest of them), so pruning never lets a signed-out account's old tab keep drafts:
+  //  a session begun at or before it keeps nothing, whatever its account (a SEC review))
   endSession() {
-    return update(this.kv, SESSION_MARKER, (m) => ({ ...(m ?? {}), outBy: { ...(m?.outBy ?? {}), [this.account]: this.now() } }));
+    return update(this.kv, SESSION_MARKER, (m) => {
+      const now = this.now();
+      // (an entry whose time is malformed (not a finite number of at least 0: null, NaN, Infinity, a string, an object,
+      //  a negative number) is read as a sign-out now, never dropped silently (SEC and Codex reviews))
+      const { base, entries: all, outBefore: before } = readMarker(m, now);
+      const entries = all.filter(([a]) => a !== this.account).sort((x, y) => y[1] - x[1]);
+      const fresh = entries.filter(([, t]) => now - t <= DRAFT_EXPIRY_MS);
+      const kept = fresh.slice(0, OUT_BY_MAX - 1);
+      const dropped = entries.filter((e) => !kept.includes(e));
+      const next = { ...base, outBy: { ...Object.fromEntries(kept), [this.account]: now } };
+      // (an `outBy` that isn't a plain object can't be read by name: readMarker raised the watermark to now, so no old
+      //  tab keeps drafts because it was dropped (a tests review, #13162))
+      const outBefore = Math.max(before, ...dropped.map(([, t]) => t));
+      if (outBefore > -Infinity) next.outBefore = outBefore; else delete next.outBefore;
+      return next;
+    });
   }
 
   // (a write of an entry, only while the marker is there, checked in the write's own transaction)
   async guardedPut(key, value) {
-    const ok = liveFor(this.account);
+    const ok = liveFor(this.account, this.since);
     const done = this.kv.putIf ? await this.kv.putIf(SESSION_MARKER, key, value, ok)
       : ok(await this.kv.get(SESSION_MARKER)) && (await this.kv.put(key, value), true);
     if (!done) throw signedOutFault();

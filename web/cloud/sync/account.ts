@@ -875,6 +875,20 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     this.notifyTimer = null;
   }
 
+  /** A cloud volume of this account's moved its HEAD (web/cloud/sync/volume.ts, DEV): its open sockets are told, so a
+   * tab on the volume pulls.  Called only by the volume's own object; nothing a client sends reaches it. */
+  async volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> {
+    if (!this.exists() || this.state() === "deleting") return;
+    const msg = JSON.stringify({ t: "volume_head", vid: a.vid, generation: a.generation, snapshot: a.snapshot, device: a.device });
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState !== 1) continue;
+      if (!(ws.deserializeAttachment() as Attachment | null)?.device) continue;
+      try {
+        if (live(ws)) wireText(ws, msg);
+      } catch {}
+    }
+  }
+
   /** A client's binding (§5.2 hello, §5.4's headers): the account's hash and its generation, each if given,
    * must be this object's; else `forbidden`, reason "account", or `conflict`, reason "generation". */
   /**
