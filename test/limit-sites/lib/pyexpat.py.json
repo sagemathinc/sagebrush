@@ -4,7 +4,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py ::  :: (\"XML_ERROR_AMPLIFICATION_LIMIT_BREACH\", \"limit on input amplification factor (from DTD and entities) breached\"), #0": {
@@ -12,7 +12,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py ::  :: (\"XML_NS\", 0), (\"XML_BLAP_MAX_AMP\", 100), (\"XML_BLAP_ACT_THRES\", 8388608), (\"XML_GE\", 0), #0": {
@@ -20,37 +20,37 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py ::  :: _MAX_CHUNK_SIZE = 1 << 20 # (pyexpat feeds expat at most this much a call) #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): CPython's pyexpat feeds expat at most 1 MiB a call, and its threshold setters' argument conversion error; a chunking and an argument check, refuses nothing"
  },
  "lib/pyexpat.py ::  :: _UNSUPPORTED_HANDLERS = frozenset((\"ExternalEntityRefHandler\", \"ElementDeclHandler\")) #0": {
   "class": "coverage",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): external entities, external DTDs, parameter entity parsing and element content models are not supported (the parser reads no file); NotImplementedError before any effect"
  },
  "lib/pyexpat.py :: xmlparser.ExternalEntityParserCreate :: raise NotImplementedError(\"external entity parsers are not supported in Sagebrush: the parser reads no \" #0": {
   "class": "coverage",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): external entities, external DTDs, parameter entity parsing and element content models are not supported (the parser reads no file); NotImplementedError before any effect"
  },
  "lib/pyexpat.py :: xmlparser.Parse :: a += _MAX_CHUNK_SIZE #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): CPython's pyexpat feeds expat at most 1 MiB a call (r2: each chunk copied from the caller's object as it is fed, never the remaining tail); a chunking, refuses nothing"
  },
  "lib/pyexpat.py :: xmlparser.Parse :: if not self._feed(raw, a, a + _MAX_CHUNK_SIZE, False): #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): CPython's pyexpat feeds expat at most 1 MiB a call (r2: each chunk copied from the caller's object as it is fed, never the remaining tail); a chunking, refuses nothing"
  },
  "lib/pyexpat.py :: xmlparser.Parse :: while n - a > _MAX_CHUNK_SIZE: #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): CPython's pyexpat feeds expat at most 1 MiB a call (r2: each chunk copied from the caller's object as it is fed, never the remaining tail); a chunking, refuses nothing"
  },
  "lib/pyexpat.py :: xmlparser.SetAllocTrackerActivationThreshold :: def SetAllocTrackerActivationThreshold(self, threshold, /): #0": {
@@ -58,7 +58,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser.SetAllocTrackerActivationThreshold :: self._set_threshold(\"_at_act\", threshold) #0": {
@@ -66,7 +66,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser.SetAllocTrackerMaximumAmplification :: \"\"\"Sets the maximum amplification factor between direct input and bytes of dynamic memory allocated.\"\"\" #0": {
@@ -74,7 +74,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser.SetAllocTrackerMaximumAmplification :: def SetAllocTrackerMaximumAmplification(self, max_factor, /): #0": {
@@ -82,7 +82,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser.SetAllocTrackerMaximumAmplification :: self._set_factor(\"_at_max\", max_factor) #0": {
@@ -90,7 +90,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser.SetBillionLaughsAttackProtectionActivationThreshold :: def SetBillionLaughsAttackProtectionActivationThreshold(self, threshold, /): #0": {
@@ -98,7 +98,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser.SetBillionLaughsAttackProtectionActivationThreshold :: self._set_threshold(\"_amp_act\", threshold) #0": {
@@ -106,7 +106,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser.SetBillionLaughsAttackProtectionMaximumAmplification :: \"\"\"Sets the maximum tolerated amplification factor for protection against billion laughs attacks.\"\"\" #0": {
@@ -114,7 +114,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser.SetBillionLaughsAttackProtectionMaximumAmplification :: def SetBillionLaughsAttackProtectionMaximumAmplification(self, max_factor, /): #0": {
@@ -122,7 +122,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser.SetBillionLaughsAttackProtectionMaximumAmplification :: self._set_factor(\"_amp_max\", max_factor) #0": {
@@ -130,17 +130,17 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser.SetParamEntityParsing :: raise NotImplementedError(\"parameter entity parsing is not supported in Sagebrush: the parser reads no \" #0": {
   "class": "coverage",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): external entities, external DTDs, parameter entity parsing and element content models are not supported (the parser reads no file); NotImplementedError before any effect"
  },
  "lib/pyexpat.py :: xmlparser.UseForeignDTD :: raise NotImplementedError(\"UseForeignDTD is not supported in Sagebrush: the parser reads no external DTD\") #0": {
   "class": "coverage",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): external entities, external DTDs, parameter entity parsing and element content models are not supported (the parser reads no file); NotImplementedError before any effect"
  },
  "lib/pyexpat.py :: xmlparser.__init__ :: self._amp_max = 100.0 #0": {
@@ -148,7 +148,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser.__init__ :: self._at_max = 100.0 #0": {
@@ -156,17 +156,17 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser.__setattr__ :: if name in _UNSUPPORTED_HANDLERS and value is not None: #0": {
   "class": "coverage",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): external entities, external DTDs, parameter entity parsing and element content models are not supported (the parser reads no file); NotImplementedError before any effect"
  },
  "lib/pyexpat.py :: xmlparser.__setattr__ :: raise NotImplementedError(f\"pyexpat.xmlparser.{name} is not supported in Sagebrush: the parser \" #0": {
   "class": "coverage",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): external entities, external DTDs, parameter entity parsing and element content models are not supported (the parser reads no file); NotImplementedError before any effect"
  },
  "lib/pyexpat.py :: xmlparser._account :: \"\"\"accountingDiffTolerated: the bytes a token adds; error 43 once the output is at the activation threshold #0": {
@@ -174,7 +174,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser._account :: and its amplification over the direct input exceeds the maximum\"\"\" #0": {
@@ -182,7 +182,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser._account :: if factor > self._amp_max: #0": {
@@ -190,7 +190,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser._charge :: activation threshold, more than the maximum amplification over the direct input is expat's out of memory\"\"\" #0": {
@@ -198,7 +198,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser._charge :: if self._acc[0] == 0 or total / self._acc[0] > self._at_max: #0": {
@@ -206,7 +206,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser._set_factor :: raise ExpatError(\"'max_factor' must be at least 1.0\") #0": {
@@ -214,12 +214,12 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  },
  "lib/pyexpat.py :: xmlparser._set_threshold :: raise OverflowError(\"Python int too large for C unsigned long long\") #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): CPython's pyexpat feeds expat at most 1 MiB a call, and its threshold setters' argument conversion error; a chunking and an argument check, refuses nothing"
  },
  "lib/pyexpat.py :: xmlparser._store_attribute_value :: a0[0] > 0 and before >= self._amp_act and before / a0[0] <= self._amp_max) #0": {
@@ -227,7 +227,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "pyexpat (P3c-1): expat 2.9.0's own billion-laughs and allocation-tracker protections, CPython 3.14.10's defaults and setters (pinned, not a Sagebrush cap): parser protection, refuses only the document"
  }
 }
