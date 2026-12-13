@@ -57,6 +57,17 @@ def reads_regressed(ref, base, head):
     return bad
 
 
+def held_early(ref, x, positions, ref_files, files, ref_rc=None, rc=None):
+    # (the held-writer class, ruled on December 13: Sagebrush shows a still-held writer's data at a read where CPython's
+    # buffer holds it back, so a later read differs too. Such differences are accepted only when every one comes after a
+    # read the reference marked HELD and the end state is CPython's: the same files once every handle is closed (the
+    # program closes them, and the interpreter flushes the rest at exit) and the same exit status. The data then was
+    # shown earlier, never different nor lost; any other difference counts, and so does a run that printed fewer values
+    # or more (a crash, a timeout) than the reference)
+    return bool(positions) and len(x) == len(ref) and files == ref_files and (ref_rc is None or rc is None or ref_rc == rc) and \
+        all(any(m == "HELD" for m, _ in ref[:i]) for i in positions)
+
+
 def reads_fixed(ref, base, head):
     return [i for i in counted(ref) if _at(base, i) != ref[i][1] and _at(head, i) == ref[i][1]]
 

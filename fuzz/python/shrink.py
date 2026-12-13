@@ -10,7 +10,7 @@ strings and numbers abstracted, so the same bug found from two seeds gets one is
 import argparse, hashlib, json, os, re, shlex, shutil, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from run import program, run_one  # noqa: E402
-from compare import reads, bad_reads, files_regressed, reads_regressed  # noqa: E402
+from compare import reads, bad_reads, files_regressed, reads_regressed, held_early  # noqa: E402
 
 
 def split(prog):
@@ -36,11 +36,13 @@ def differs(res):
     # (the class of difference: "files", "reads" or "files+reads"; None when there is none. HELD reads never count)
     c, b = res[0], res[1]
     if len(res) == 2:
-        bad_f, bad_r = b[0] != c[0], bool(bad_reads(c[1], b[1]))
+        bad = bad_reads(c[1], b[1])
+        bad_f, bad_r = b[0] != c[0], bool(bad) and not held_early(c[1], b[1], bad, c[0], b[0])
     else:
         h = res[2]
         bad_f = bool(files_regressed(c[0], b[0], h[0]))
-        bad_r = bool(reads_regressed(c[1], b[1], h[1]))
+        bad = reads_regressed(c[1], b[1], h[1])
+        bad_r = bool(bad) and not held_early(c[1], h[1], bad, c[0], h[0])
     return "+".join(n for n, x in (("files", bad_f), ("reads", bad_r)) if x) or None
 
 

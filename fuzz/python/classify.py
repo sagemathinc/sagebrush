@@ -6,16 +6,17 @@
 The comparison is compare.py's, shared with shrink.py and pin.py: reads the reference marked HELD (a writer of the file
 still open there) never count, the accepted held-writer divergence; every other value is compared by position, so a
 run cut short by a crash or timeout differs at each read it lost. A gate regression is a file left, a counted read, or
-the exit status, where the reference and the base agree and the head differs. --accept FILE lists seeds already ruled
+the exit status, where the reference and the base agree and the head differs; read differences of the held-writer
+class whose end state is CPython's (compare.held_early) are listed as held_early, not counted. --accept FILE lists seeds already ruled
 on, one per line."""
 import argparse, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from compare import reads, agrees, files_regressed, reads_regressed, reads_fixed, rc_regressed, record  # noqa: E402
+from compare import reads, agrees, bad_reads, files_regressed, reads_regressed, reads_fixed, rc_regressed, record, held_early  # noqa: E402
 
 
 def classify(rows, ref="ref", base="master", head=None, accept=()):
     t = dict(programs=0, ref_equal=0, free_reads=0, held_reads=0, files_regress=[], reads_regress=[], rc_regress=[],
-             files_fixed=0, reads_fixed=0, differ=[])
+             files_fixed=0, reads_fixed=0, differ=[], held_early=[])
     for r in rows:
         s = r["s"]
         t["programs"] += 1
@@ -27,6 +28,8 @@ def classify(rows, ref="ref", base="master", head=None, accept=()):
         if head is None:
             if agrees(cf, co, bf, bo, crc, brc):
                 t["ref_equal"] += 1
+            elif held_early(rc, rb, bad_reads(rc, rb), cf, bf, crc, brc):
+                t["held_early"].append(s)
             else:
                 t["differ"].append(s)
             continue
@@ -39,7 +42,10 @@ def classify(rows, ref="ref", base="master", head=None, accept=()):
             continue
         if files_regressed(cf, bf, hf):
             t["files_regress"].append(s)
-        if reads_regressed(rc, rb, rh):
+        bad = reads_regressed(rc, rb, rh)
+        if bad and held_early(rc, rh, bad, cf, hf, crc, hrc):
+            t["held_early"].append(s)
+        elif bad:
             t["reads_regress"].append(s)
         if rc_regressed(crc, brc, hrc):
             t["rc_regress"].append(s)

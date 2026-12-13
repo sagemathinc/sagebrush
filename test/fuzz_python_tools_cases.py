@@ -127,4 +127,16 @@ with tempfile.TemporaryDirectory() as d:
         for s in range(30):
             fh.write(json.dumps(row(s, ["FREE", "'a'"], ["-", "'a'"], ["-", "'a'"])) + "\n")
     assert cls() == 0
+# the held-writer class (held_early): a read after a HELD read that differs is accepted only with CPython's end state
+HR = ["HELD", "''", "'x'"]
+assert gate(row(12, HR, ["-", "''", "'x'"], ["-", "'B'", "'B'"])) == ([], [], [])
+assert classify([row(12, HR, ["-", "''", "'x'"], ["-", "'B'", "'B'"])], head="head")["held_early"] == [12]
+assert gate(row(13, HR, ["-", "''", "'x'"], ["-", "'B'", "'B'"], hf={"p": "zz"})) == ([13], [13], [])
+assert gate(row(14, HR, ["-", "''", "'x'"], ["-", "'B'", "'B'"], rcs=(0, 0, 1))) == ([], [14], [14])
+assert gate(row(15, ["'x'", "HELD", "''"], ["'x'", "-", "''"], ["'y'", "-", "''"])) == ([], [15], [])
+assert gate(row(18, HR, ["-", "''", "'x'"], ["-", "'B'"])) == ([], [18], [])
+t = classify([row(16, HR, ["-", "'B'", "'B'"]), row(17, HR, ["-", "'B'", "'B'"], mf={"p": "zz"})])
+assert (t["held_early"], t["differ"]) == ([16], [17])
+assert differs(res((F, HR), (F, ["-", "''", "'x'"]), (F, ["-", "'B'", "'B'"]))) is None
+assert differs(res((F, HR), ({"p": "zz"}, ["-", "'B'", "'B'"]))) == "files+reads"
 print("ok")
