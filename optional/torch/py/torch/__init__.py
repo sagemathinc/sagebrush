@@ -656,6 +656,11 @@ class Tensor:
             raise TypeError("unsupported format string passed to Tensor.__format__")
         return repr(self)
 
+    def nonzero(self, *args, as_tuple=False):
+        if args:
+            raise TypeError("nonzero() takes from 1 to 0 positional arguments but %d were given" % len(args))
+        return nonzero(self, as_tuple=as_tuple)
+
 
 def _torch_dim(d, n):
     m = _torch_max(n, 1)
@@ -837,6 +842,81 @@ def is_tensor(obj):
 
 def numel(t):
     return t.numel()
+
+
+def _torch_typename(x):
+    # (as PyTorch's argument errors name a type: a builtin by its name, another by module and name)
+    t = type(x)
+    return t.__name__ if t.__module__ == "builtins" else t.__module__ + "." + t.__qualname__
+
+
+def nonzero(input, *, as_tuple=False):
+    """The indices of input's nonzero elements (NaN is nonzero), as int64: one row per element, or with as_tuple one
+    tensor per dimension (a 0-d input as a 1-d one, as PyTorch)."""
+    if not isinstance(input, Tensor):
+        raise TypeError("nonzero(): argument 'input' (position 1) must be Tensor, not %s" % _torch_typename(input))
+    if not isinstance(as_tuple, _torch_bool):
+        raise TypeError("nonzero(): argument 'as_tuple' must be bool, not %s" % _torch_typename(as_tuple))
+    if input.dtype in (uint16, uint32, uint64):
+        raise NotImplementedError("\"nonzero_count_cpu\" not implemented for '%s'" % _torch_TYPENAME[input.dtype.name])
+    a = input._torch_a
+    idx = np.nonzero(np.atleast_1d(a))
+    if as_tuple:
+        return tuple(_torch_wrap(i.astype(np.int64)) for i in idx)
+    # (one row per nonzero element, of a.ndim columns: a 0-d input's are (1, 0) or (0, 0); column-major, as
+    # PyTorch lays out the result: the transpose of the (ndim, n) coordinates)
+    return _torch_wrap(np.array(idx[:a.ndim], dtype=np.int64).reshape(a.ndim, len(idx[0])).T)
+
+
+_torch_WHERE_SIGS = ((("condition", "self", "other"), "(Tensor condition, Number self, Tensor other)"),
+                     (("condition", "input", "other"), "(Tensor condition, Tensor input, Number other)"),
+                     (("condition", "self", "other"), "(Tensor condition, Number self, Number other)"))
+
+
+def _torch_where_error(args, kwargs):
+    # (PyTorch's message for no matching overload: the arguments' types, its keywords last first (after a ", " each
+    # when there's no positional one); and under each three-argument overload that the count fits, the keywords it
+    # doesn't have or has already taken by position)
+    def name(x):
+        return "Tensor" if isinstance(x, Tensor) else _torch_typename(x)
+    pos = [name(x) for x in args]
+    kw = ["%s=%s" % (k, name(x)) for k, x in reversed(list(kwargs.items()))]
+    got = ", ".join(pos + kw) if pos else "".join(k + ", " for k in kw)
+    lines = ["where() received an invalid combination of arguments - got (%s), but expected one of:" % got,
+             " * (Tensor condition)",
+             " * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)"]
+    for sig, text in _torch_WHERE_SIGS:
+        lines.append(" * " + text)
+        bad = [k for k in reversed(list(kwargs)) if k not in sig or sig.index(k) < len(args)]
+        if len(args) + len(kwargs) == 3 and bad:
+            lines.append("      didn't match because some of the keywords were incorrect: " + ", ".join(bad))
+    return TypeError("\n".join(lines) + "\n")
+
+
+def where(*args, **kwargs):
+    """torch.where(condition): nonzero(condition, as_tuple=True); torch.where(condition, input, other): input where
+    condition is True, else other."""
+    if not args and "condition" not in kwargs and kwargs:
+        raise TypeError('where() missing 1 required positional arguments: "condition"')
+    if len(args) + len(kwargs) == 1 and (args or "condition" in kwargs):
+        condition = args[0] if args else kwargs["condition"]
+        if not isinstance(condition, Tensor):
+            raise TypeError("where(): argument 'condition' (position 1) must be Tensor, not %s"
+                            % _torch_typename(condition))
+        return nonzero(condition, as_tuple=True)
+    if len(args) > 3:
+        raise TypeError("where() takes 3 positional arguments but %d were given" % len(args))
+    # (the three-argument form, its second argument also by the name self, with or without out)
+    names = ("condition", "input", "other")[:len(args)]
+    given = {"input" if k == "self" else k for k in kwargs}
+    if (len(args) + len(given - {"out"}) == 3 and len(given) == len(kwargs) and not set(names) & given
+            and set(names) | given <= {"condition", "input", "other", "out"}):
+        if "out" in kwargs:
+            _torch_refuse("torch.where's out=")
+        kw = {"input" if k == "self" else k: v for k, v in kwargs.items()}
+        full = dict(zip(("condition", "input", "other"), args), **kw)
+        return _torch_where3(full["condition"], full["input"], full["other"])
+    raise _torch_where_error(args, kwargs)
 
 
 def _torch_fill(size, fill, dtype, device, requires_grad, fn):
@@ -1094,7 +1174,7 @@ def clamp(x, min=None, max=None):
 Tensor.clamp = clamp
 
 
-def where(condition, x, y):
+def _torch_where3(condition, x, y):
     if condition.dtype is not bool:
         raise RuntimeError("where expected condition to be a boolean tensor, but got a tensor with dtype "
                            + _torch_TYPENAME[condition.dtype.name])
