@@ -1228,7 +1228,11 @@ class HTML(Label):
         return _Shown({"kind": "html", "value": str(self.value)}, label=self.description or None)
 
 
-HTMLMath = HTML
+class HTMLMath(HTML):
+    """HTML whose $...$, $$...$$, \\(...\\) and \\[...\\] are typeset as math (KaTeX), as Jupyter's HTMLMath does with MathJax."""
+
+    def _control(self):
+        return _Shown({"kind": "html", "value": str(self.value), "math": True}, label=self.description or None)
 
 
 class _Style:

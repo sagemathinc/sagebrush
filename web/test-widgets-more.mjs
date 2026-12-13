@@ -54,7 +54,7 @@ ints = w.IntsInput(value=[1], max=50, description='ints')
 up = w.FileUpload(description='up')
 pl = w.Play(max=3, interval=20, description='pl')
 w.VBox([log, fr, ss, sr, bi, sm, cb, pw, ta, tb, rb, se, dp, tp, dtp, tg, ints, up, pl])`,
-  `import base64\nw.VBox([w.Image(value=base64.b64decode('${PNG}'), format='png', width=20), w.Valid(False, readout='nope'), w.Valid(True)])`,
+  `import base64\nw.VBox([w.Image(value=base64.b64decode('${PNG}'), format='png', width=20), w.Valid(False, readout='nope'), w.Valid(True), w.HTMLMath(value=r'area $\\pi r^2$ <b>bold</b>'), w.HTML(value='cost $5 and $6')])`,
   `for x in (log.value, fr.value, ss.value, sr.value, bi.value, sm.value, cb.value, ta.value, tb.value, rb.value, se.value, dp, tp, (dtp.value.hour, dtp.value.tzinfo is not None) if dtp.value else None, tg.value, ints.value, up.value[0]['content'].tobytes() if up.value else None, up.value[0]['name'] if up.value else None, pl.value):\n    print(repr(x.value if isinstance(x, w._Widget) else x))`,
   `cb2 = w.Combobox(options=['red', 'green'], ensure_option=True, description='cb2')
 fl2 = w.FloatsInput(allowed_tags=[1.0, 2.0], description='fl2')
@@ -85,6 +85,9 @@ try {
   for (const [k, v] of Object.entries(want)) ok(drawn[k] === v, `${k} drawn: ${JSON.stringify(drawn[k])}`);
   const shown = await ev(`(() => { const o = sagebrush.notebook.cells()[1].out; const img = o.querySelector('.interact img.media'); const v = [...o.querySelectorAll('.interact .valid')].map((x) => x.textContent); return { img: img ? img.src.startsWith('data:image/png;base64,') && img.style.width === '20px' : false, v }; })()`);
   ok(shown.img && JSON.stringify(shown.v) === JSON.stringify(["✗ nope", "✓"]), "an Image as a data: picture, Valid as its mark: " + JSON.stringify(shown));
+  await until("!!sagebrush.notebook.cells()[1].out.querySelector('.interact .html .katex')", 30000);
+  const mathy = await ev("(() => { const hs = [...sagebrush.notebook.cells()[1].out.querySelectorAll('.interact .html')]; return { math: hs[0].querySelectorAll('.katex').length, tex: hs[0].querySelector('.math')?.dataset.tex, bold: !!hs[0].querySelector('b'), plain: hs[1].querySelectorAll('.math').length, text: hs[1].textContent }; })()");
+  ok(mathy.math === 1 && mathy.tex === "\\pi r^2" && mathy.bold && mathy.plain === 0 && mathy.text === "cost $5 and $6", "HTMLMath typesets its math (KaTeX) and keeps its HTML; HTML leaves dollars as text: " + JSON.stringify(mathy));
   // (the page's own events, as a person's: each sets the widget in Python)
   const idle = "(() => { const c = sagebrush.notebook.cells()[0].el.classList; return !c.contains('running') && !c.contains('queued'); })()";
   const act = async (js) => { await ev(`(async () => { ${js}; return true; })()`); await sleep(150); await until(idle); };

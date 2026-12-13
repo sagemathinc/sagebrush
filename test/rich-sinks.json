@@ -390,7 +390,7 @@
     "web/board/code.ts :: text"
    ]
   },
-  "web/notebook/notebook.js :: set :: else d.innerHTML = safeHtml(String(c.value ?? \"\"), { remote: false, pixels: null }); #0": {
+  "web/notebook/notebook.js :: set :: d.innerHTML = safeHtml(String(c.value ?? \"\"), { remote: false, pixels: null }); #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": [

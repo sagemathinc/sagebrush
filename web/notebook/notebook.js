@@ -1069,6 +1069,35 @@ export function createNotebook(root, opts = {}) {
       if (c && typeof c === "object" && typeof c.name === "string") { delete it.values[c.name]; delete it.setters[c.name]; }
     }
   }
+  // HTMLMath's math: in the text of already sanitized HTML, $$...$$, \[...\] (display) and $...$, \(...\) (inline)
+  // become the elements web/math.ts typesets (.math[data-tex], their source as text); never markup made from the text.
+  const MATH_IN_TEXT = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g;
+  function markMath(root) {
+    let found = false;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement?.closest("code, pre, script, style")) texts.push(n);
+    for (const t of texts) {
+      const s = t.nodeValue;
+      MATH_IN_TEXT.lastIndex = 0;
+      if (!MATH_IN_TEXT.test(s)) continue;
+      MATH_IN_TEXT.lastIndex = 0;
+      const frag = document.createDocumentFragment();
+      let at = 0;
+      for (const m of s.matchAll(MATH_IN_TEXT)) {
+        if (m.index > at) frag.append(s.slice(at, m.index));
+        const display = m[1] !== undefined || m[2] !== undefined;
+        const tex = (m[1] ?? m[2] ?? m[3] ?? m[4]).trim();
+        frag.append(h(display ? "div" : "span", display ? "math display" : "math", { textContent: m[0] }));
+        frag.lastChild.dataset.tex = tex;
+        at = m.index + m[0].length;
+        found = true;
+      }
+      if (at < s.length) frag.append(s.slice(at));
+      t.replaceWith(frag);
+    }
+    return found;
+  }
   function control(form, c, it) {
     const id = `sbnb-ctl${++controlCount}`;
     const set = (v) => { it.values[c.name] = v; changed(it); };
@@ -1087,7 +1116,11 @@ export function createNotebook(root, opts = {}) {
         // (a local kernel's HTML, sanitized, as its other HTML output is; a remote kernel's as text, never markup)
         const d = v.appendChild(h("div", "html"));
         if (it.remote) d.textContent = String(c.value ?? "");
-        else d.innerHTML = safeHtml(String(c.value ?? ""), { remote: false, pixels: null });
+        else {
+          d.innerHTML = safeHtml(String(c.value ?? ""), { remote: false, pixels: null });
+          // (HTMLMath: the math in its text typeset, as a cell's Markdown math is)
+          if (c.math === true && markMath(d)) typesetMath(d);
+        }
         return;
       }
       if (c.kind === "valid") {
