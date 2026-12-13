@@ -518,6 +518,23 @@ for (fr in u) for (to in u) if (fr != to) for (v in c(1e308, 0.1, 1/3, 123456.78
   x <- difftime(as.Date(1), as.Date(0), units = to); y <- difftime(as.Date(1), as.Date(0), units = fr)
   y[[1]] <- v; x[1] <- y; cat(fr, to, sprintf("%.17g", as.numeric(x)), "\n")
 }
+#-- seq-date-years-count-from-year-difference
+print(seq(as.Date("2020-02-29"), as.Date("2014-03-01"), by = "-3 years"))
+print(seq(as.Date("2020-02-29"), as.Date("2014-02-28"), by = "-3 years"))
+print(seq(as.Date("2020-02-29"), as.Date("2019-03-01"), by = "-1 year"))
+print(seq(as.Date("2020-02-29"), as.Date("2019-03-01"), by = "-12 months"))
+print(seq(as.Date("2020-03-15"), as.Date("2019-03-20"), by = "-1 year"))
+print(seq(as.Date("2020-02-29"), as.Date("2026-03-01"), by = "3 years"))
+#-- seq-date-years-largest-step
+print(as.numeric(seq(as.Date("2020-01-31"), by = "2147481627 years", length.out = 2)))
+print(as.numeric(seq(as.Date("2020-01-31"), by = "-2147481628 years", length.out = 2)))
+print(as.numeric(seq(as.Date("2020-01-31"), by = "1000000000 years", length.out = 2)))
+#-- seq-date-calendar-fractional-to
+print(as.numeric(seq(as.Date("2020-02-29"), as.Date(17956.25), by = "-1 year")))
+print(as.numeric(seq(as.Date("2020-02-29"), as.Date(17956.99), by = "-1 year")))
+print(as.numeric(seq(as.Date(-100), as.Date(-830.5), by = "-1 year")))
+print(as.numeric(seq(as.Date("2019-03-01"), as.Date(18321.5), by = "1 year")))
+print(as.numeric(seq(as.Date("2020-03-31"), as.Date(18321.5), by = "-1 month")))
 #-- seq-date-by-quarter
 print(seq(as.Date("2020-01-15"), as.Date("2021-01-15"), by = "quarter"))
 print(seq(as.Date("2020-01-15"), by = "2 quarters", length.out = 4))

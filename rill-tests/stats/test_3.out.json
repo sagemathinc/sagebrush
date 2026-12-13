@@ -221,6 +221,18 @@
    "status": 0,
    "stderr": "Warning message:\nIn cor(m) : the standard deviation is zero\n",
    "stdout": "     [,1] [,2]\n[1,]    1  NaN\n[2,]  NaN    1\n     [,1] [,2]\n[1,]  Inf  Inf\n[2,]  Inf  Inf\n     [,1] [,2]\n[1,]    1  NaN\n[2,]  NaN    1\n     [,1] [,2]\n[1,]  NaN  NaN\n[2,]  NaN  0.5\n     [,1] [,2] [,3]\n[1,]    1    0    0\n[2,]    0    1   -1\n[3,]    0   -1    1\n        [,1]    [,2]    [,3]\n[1,]     Inf  1e+200 -5e+199\n[2,]  1e+200   2e+00  -1e+00\n[3,] -5e+199  -1e+00   5e-01\n     [,1]       [,2]       [,3]\n[1,]    1        NaN        NaN\n[2,]  NaN  1.0000000 -0.8660254\n[3,]  NaN -0.8660254  1.0000000\n     [,1] [,2] [,3]\n[1,]  NaN  NaN  NaN\n[2,]  NaN  1.0 -1.5\n[3,]  NaN -1.5  3.0\n     [,1] [,2]\n[1,]    1  NaN\n[2,]  NaN    1\n     [,1] [,2]\n[1,]    1   NA\n[2,]   NA    1\n"
+  },
+  {
+   "id": "cor-cov-non-numeric-matrix-or-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be numeric \n[1] 99\nis.numeric(x) || is.logical(x) is not TRUE \n[1] 99\nis.numeric(x) || is.logical(x) is not TRUE \n'x' must be numeric \n'x' must be numeric \nis.numeric(x) || is.logical(x) is not TRUE \n'x' must be numeric \nis.numeric(x) || is.logical(x) is not TRUE \n"
+  },
+  {
+   "id": "cor-cov-matrix-or-frame-missing-observations",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 8\n[1] 7\n[1] 8\n[1] 7\n[1] 8\n[1] \"'x' is empty\"\n[1] \"'x' is empty\"\n[1] \"'x' is empty\"\n[1] \"'x' is empty\"\n[1] \"no complete element pairs\"\n[1] \"missing observations in cov/cor\"\n[1] \"missing observations in cov/cor\"\n[1] \"no complete element pairs\"\n[1] \"no complete element pairs\"\n[1] \"'x' is empty\"\n[1] \"no complete element pairs\"\n[1] \"no complete element pairs\"\n[1] \"'x' is empty\"\n[1] \"missing observations in cov/cor\"\n[1] \"no complete element pairs\"\n[1] \"missing observations in cov/cor\"\n[1] \"'x' must be numeric\"\n[1] \"'x' must be numeric\"\n"
   }
  ],
  "file": "rill-tests/stats/test_3.R",

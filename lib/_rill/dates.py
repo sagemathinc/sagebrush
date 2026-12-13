@@ -939,13 +939,21 @@ def _calendar_seq(a, b, months, n, unit="month"):
     if n == 0:
         return _date(dbl([]))
     if n is None:
-        stop = b.data[0]
+        # (a fractional to is its day, floored, as R 4.5.3 reads it: from 2020-02-29 to as.Date(17956.25) by "-1 year"
+        # keeps 2019-03-01 (17956), and to as.Date(-830.5) keeps -831)
+        stop = float(math.floor(b.data[0]))
         if months == 0 or (stop - a.data[0]) * months < 0:
             raise NotSupported("seq.Date() with a zero or wrong-sign calendar step")
         end, end_y = _parts(stop)
         # (a date per month from from's month to to's, then those past to dropped: month overflow never adds one,
         # R 4.5.3: from 2024-03-31 to 2024-03-01 by -1 month is 2024-03-31 alone)
-        n = max(0, (12 * end_y + end.month - 1 - start) // months + 1)
+        if unit == "year":
+            # (by years R counts from the years alone, then drops the dates past to: R 4.5.3, from 2020-02-29 to
+            # 2014-03-01 by "-3 years" is 2020-02-29, 2017-03-01 and 2014-03-01, though by "-36 months" stops at
+            # 2017; from 2020-02-29 to 2019-03-01 by "-1 year" has two dates, by "-12 months" one)
+            n = max(0, (end_y - y) // (months // 12) + 1)
+        else:
+            n = max(0, (12 * end_y + end.month - 1 - start) // months + 1)
         check(n)
         with mem.reserve(n, "double"):
             return _date(dbl([float(d) for d in (at(i) for i in range(n)) if (d - stop) * months <= 0]))
