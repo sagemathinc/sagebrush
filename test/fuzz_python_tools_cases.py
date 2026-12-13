@@ -145,10 +145,22 @@ assert gate(row(64, HR, HM, ["-", "'WRONG'", "-", "'WRONG'", "-", "'BB'"]), path
 assert gate(row(65, ["HELD", "''", "''", "FREE", "'BB'"], ["-", "''", "''", "-", "'BB'"], ["-", "''", "'BB'", "-", "'BB'"]), paths=["p", "p"]) == ([], [65], [])
 # the HELD read must be of the same path
 assert gate(row(66, HR, HM, HH), paths=["q", "p", "p"]) == ([], [66], [])
-# a value shown only as a prefix of the final contents is accepted; one that is not, is not
+# a value CPython never shows for p later is not accepted, even a prefix of the final contents
 HR2, HM2 = ["HELD", "''", "FREE", "''"], ["-", "''", "-", "''"]
-assert gate(row(67, HR2, HM2, ["-", "'B'", "-", "'B'"], cont={"p": "BB"}), paths=["p", "p"]) == ([], [], [])
-assert gate(row(68, HR2, HM2, ["-", "'C'", "-", "'C'"], cont={"p": "BB"}), paths=["p", "p"]) == ([], [68], [])
+assert gate(row(67, HR2, HM2, ["-", "'B'", "-", "'B'"], cont={"p": "BB"}), paths=["p", "p"]) == ([], [67], [])
+# seed 262: a regression from 'W' to '' after a HELD read counts ('' is a prefix of everything, and CPython's later 'W'
+# is not '')
+HR3, HM3 = ["HELD", "''", "FREE", "'W'", "FREE", "''"], ["-", "''", "-", "'W'", "-", "''"]
+assert gate(row(262, HR3, HM3, ["-", "''", "-", "''", "-", "''"], cont={"p": "W"}), paths=["p", "p", "p"]) == ([], [262], [])
+# only a value CPython shows LATER: repeating an earlier one (stale data) counts
+assert gate(row(264, ["FREE", "'A'", "HELD", "''", "FREE", "'B'"], ["-", "'A'", "-", "''", "-", "'B'"], ["-", "'A'", "-", "''", "-", "'A'"]), paths=["p", "p", "p"]) == ([], [264], [])
+# an empty value is never accepted, even one CPython shows later
+HR4, HM4 = ["HELD", "''", "FREE", "'W'", "FREE", "''"], ["-", "''", "-", "'W'", "-", "''"]
+assert gate(row(263, HR4, HM4, ["-", "''", "-", "''", "-", "''"]), paths=["p", "p", "p"]) == ([], [263], [])
+# appends seed 5: a tell() result after a HELD read is never excused, nor a seek() or truncate() result
+HT, MT = ["HELD", "''", "5", "FREE", "'BB'"], ["-", "''", "5", "-", "'BB'"]
+assert gate(row(5, HT, MT, ["-", "'BB'", "4", "-", "'BB'"]), paths=["p", "p"]) == ([], [5], [])
+assert classify([row(5, HT, MT, ["-", "'BB'", "4", "-", "'BB'"])], head="head", paths_of=lambda s: ["p", "p"])["held_early"] == []
 # the end state: other files, another exit status, fewer values: counted
 assert gate(row(13, HR, HM, HH, hf={"p": "zz"}), paths=PP) == ([13], [13], [])
 assert gate(row(14, HR, HM, HH, rcs=(0, 0, 1)), paths=PP) == ([], [14], [14])

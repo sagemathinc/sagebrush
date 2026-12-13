@@ -6,8 +6,6 @@ that file was still open there, the accepted held-writer divergence (design/pyth
 Values are compared by position, a missing one (a crash or timeout ended the output early) differing from any value, so
 a run that loses later reads differs at each of them whatever the HELD reads before."""
 
-import ast
-
 MISSING = None
 
 
@@ -73,25 +71,14 @@ def marked_paths(ref, paths):
     return where
 
 
-def text_prefix(value, content):
-    # (value, a repr of the text R(p) read, is a prefix of the file's final bytes read as R(p) reads them: UTF-8 with
-    # newlines translated)
-    try:
-        v = ast.literal_eval(value)
-    except (ValueError, SyntaxError):
-        return False
-    if not isinstance(v, str) or content is None:
-        return False
-    return content.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n").startswith(v)
-
-
 def held_early(ref, x, positions, ref_files, files, ref_rc=None, rc=None, paths=None, contents=None):
     # (the held-writer class, ruled on December 13: Sagebrush shows a still-held writer's data at a read where CPython's
     # buffer still holds it back. Accepted only as the same bytes shown EARLIER: each differing value is a read R(p)
-    # marked FREE, of a path p a read marked HELD came before, and it is a value CPython shows for p later or a prefix of
-    # p's final contents (contents: the reference's, {name: bytes}); and the end state is CPython's: the same files once
-    # every handle is closed, the same exit status, as many values. Anything else counts. paths: the program's R(p)
-    # paths in order; without them nothing is accepted)
+    # marked FREE (never another line: tell(), seek(), truncate() results and handle reads always count), of a path p a
+    # read marked HELD came before, and it is nonempty and exactly a value CPython itself shows for p at a later R(p);
+    # and the end state is CPython's: the same files once every handle is closed, the same exit status, as many values.
+    # Anything else counts. paths: the program's R(p) paths in order; without them nothing is accepted. contents is
+    # kept for callers and not used: a prefix of the final file would accept '')
     if not positions or len(x) != len(ref) or files != ref_files or not (ref_rc is None or rc is None or ref_rc == rc):
         return False
     where = marked_paths(ref, paths)
@@ -103,8 +90,7 @@ def held_early(ref, x, positions, ref_files, files, ref_rc=None, rc=None, paths=
         p, v = where[i], x[i][1]
         if not any(ref[j][0] == "HELD" and where.get(j) == p for j in range(i)):
             return False
-        later = any(where.get(j) == p and ref[j][1] == v for j in range(i + 1, len(ref)))
-        if not (later or text_prefix(v, (contents or {}).get(p))):
+        if v in ("''", "b''", 'missing') or not any(where.get(j) == p and ref[j][1] == v for j in range(i + 1, len(ref))):
             return False
     return True
 
