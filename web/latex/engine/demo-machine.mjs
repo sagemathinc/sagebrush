@@ -500,7 +500,20 @@ export class Machine extends CoreMachine {
       const dr = this.counterReg("secnumdepth"), depth = dr >= 0 ? this.regGet(dr) : 3, cr = this.counterReg(name);
       const numbered = !star && Number.isFinite(level) && level <= depth && cr >= 0;
       if (numbered) this.stepCounterRef(name);
-      this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin }, own ? (Number.isFinite(level) ? { lvl: level } : {}) : { num: numbered ? String(this.regGet(cr)) : "" }));
+      // (a counter of its own printed as LaTeX prints it, \the<counter>: \thesection.\arabic{exercise} is 1.1)
+      let num = "";
+      if (!own && numbered) {
+        // (\the<c> read through: other \the's in it, \arabic, \alph, \Alph, \roman, \Roman of counters; anything else:
+        //  its arabic value)
+        const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
+        const rom = (n) => { let o = ""; for (const [v, d] of [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]) while (n >= v) { o += d; n -= v; } return o; };
+        const F = { arabic: String, roman: rom, Roman: (n) => rom(n).toUpperCase(), alph: (n) => (n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : ""), Alph: (n) => (n >= 1 && n <= 26 ? String.fromCharCode(64 + n) : "") };
+        let t = "\\the" + name + " ";
+        for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
+        t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => F[f](val(c.trim()))).trim();
+        num = /[\\{}]/.test(t) ? String(val(name)) : t;
+      }
+      this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin }, own ? (Number.isFinite(level) ? { lvl: level } : {}) : { num }));
       const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
       this.pushList([B].concat(style, [B], arg, [E, E, this.csTok("sb@eot")]));
     });

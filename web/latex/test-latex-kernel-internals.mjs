@@ -171,6 +171,12 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   check(text(doc("", "Pay 5\\kern0pt plus2pt dollars.")) === "Pay 5 plus2pt dollars.", "\\kern0pt plus2pt: plus2pt kept", text(doc("", "Pay 5\\kern0pt plus2pt dollars.")));
   check(text(doc("", "A.\\hskip 3 cats.")) === "A. 3 cats." || text(doc("", "A.\\hskip 3 cats.")) === "A.3 cats.", "\\hskip 3 cats.: no unit, the 3 not read as an amount", text(doc("", "A.\\hskip 3 cats.")));
 }
+// ---- Codex #13718 final round: a counter of its own printed by \the<counter>, reset within sections
+{
+  const pre = "\\makeatletter\\newcounter{exercise}[section]\\renewcommand{\\theexercise}{\\thesection.\\arabic{exercise}}\\newcommand{\\exercisemark}[1]{}\\newcommand{\\exercise}{\\@startsection{exercise}{2}{0pt}{1ex}{1ex}{\\bfseries}}\\makeatother";
+  const t = text(doc(pre, "\\section{Sums}\\exercise{Add}\\label{a}\n\\section{Products}\\exercise{Multiply}\\label{b}\nSee Exercises \\ref{a} and \\ref{b}."));
+  check(/1\.1 ?Add/.test(t) && /2\.1 ?Multiply/.test(t) && /See Exercises 1\.1 and 2\.1\./.test(t), "\\theexercise = \\thesection.\\arabic{exercise}: 1.1 Add, 2.1 Multiply, refs 1.1 and 2.1", t);
+}
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the kernel's internals in a preamble, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
