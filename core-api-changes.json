@@ -176,6 +176,14 @@
    "upstream": "matplotlib 3.11.1",
    "reason": "Matplotlib 3.11.1's own errorbar signature (inspect.signature: fmt then keyword-only ecolor, elinewidth, capsize, barsabove, lolims, uplims, xlolims, xuplims, errorevery, capthick, elinestyle; color and label among **kwargs). The recorded order put color and label where matplotlib has barsabove and lolims, so a positional call such as errorbar(x, y, 1, None, '', None, None, 0, False, False, True) drew the wrong one-sided bar (backlog #12944, item 4, a silent wrong plot). The parameters after fmt are still taken positionally in matplotlib's order, with matplotlib's deprecation warning naming ecolor, as matplotlib 3.11.1 takes them; color and label are keywords, as in matplotlib. Every keyword call keeps its meaning.",
    "pr": 13378
+  },
+  {
+   "name": "sympy.Rational",
+   "kind": true,
+   "old": "(function)",
+   "new": "(class)",
+   "reason": "SymPy 1.14.0's Rational is a class: isinstance(x, Rational) and Rational(2, 3).p work there, and raised TypeError and AttributeError here (backlog #5172). The factory became its class with the same calls, Rational(p, q=None), and the same results: an integral value is still an Integer, and the TypeError, nan and zero-denominator refusals are unchanged.",
+   "pr": 11091
   }
  ]
 }
