@@ -4257,7 +4257,8 @@ def block_matrix(*args, **kwds):
         # identity and a zero is the rest of its row's width (one per row),
         # which the rows made only of known widths decide.  The scalars of a
         # row of scalars alone are square blocks of one size, together as wide
-        # as the other rows; an empty row is 0 high.
+        # as the other rows, and a zero among them leaves the size unknown (as
+        # Sage, refused); an empty row is 0 high.
         row_widths = [[b.ncols() if is_m(b) else heights[i] if heights[i] is not None and b != 0 else None
                        for b in r] for i, r in enumerate(grid)]
         known = {sum(w) for w in row_widths if None not in w}
@@ -4268,6 +4269,9 @@ def block_matrix(*args, **kwds):
             if not w:
                 heights[i] = 0
             elif heights[i] is None:
+                if any(b == 0 for b in grid[i]):
+                    # (a zero says nothing of its row's height: [[A, A], [0]] is refused, as Sage refuses it)
+                    raise ValueError("insufficient information to determine submatrix heights")
                 if total % len(w):
                     raise ValueError("incompatible submatrix widths")
                 heights[i] = total // len(w)

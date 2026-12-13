@@ -372,3 +372,17 @@ test("block_matrix of ragged block rows: scalars alone are square blocks of one 
     "",
   ].join("\n"));
 });
+
+test("block_matrix of ragged block rows: a zero in a row of scalars alone leaves its height unknown (PR #10429 review 3)", () => {
+  // (values and refusals as Sage 10.10's: a row of scalars alone is as high as
+  // its nonzero scalars' square blocks; with a zero in it Sage refuses, where
+  // a block of zero rows had been invented)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); D = matrix(ZZ, [[4, 5, 6, 7]])\n" +
+    "def f(g):\n try:\n  m = block_matrix(g, subdivide=False); print(m.dimensions(), m.list())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "f([[A, A], [0]]); f([[0], [A, A]]); f([[D], [5, 0]]); f([[D], [0, 1/2]]); f([[A, A], [1, 0, 2]]); f([[B], [0, 0, 0]]); f([[D], [5, 6]])\n";
+  assert.equal(cli("--sage", "-c", src), [
+    ...Array(6).fill("ValueError insufficient information to determine submatrix heights"),
+    "(3, 4) [4, 5, 6, 7, 5, 0, 6, 0, 0, 5, 0, 6]",
+    "",
+  ].join("\n"));
+});
