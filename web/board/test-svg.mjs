@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { cleanDoc, pageCount } from "./doc.ts";
-import { boardSvg } from "./svg.ts";
+import { boardSvg, cutNotes } from "./svg.ts";
 import { texSvg } from "../../src/board-math.ts";
 // (the example boards are the corpus's, examples/board/<slug>/: file name -> path)
 import { boardFiles } from "../examples/boards.ts";
@@ -156,6 +156,23 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   const fenced = (n, last) => "```\n" + "x\n".repeat(n) + last + "\n```";
   const low = boardSvg({ nodes: [{ id: "zeros", shape: "circle", w: 130, h: 130, text: fenced(5, "00000000000") }, { id: "spaced", shape: "circle", w: 130, h: 130, text: fenced(5, "     x     ") }] });
   check(!low.overflow.length, "an ASCII code line low in a circle, drawn whole (11 digits, a spaced x): not said to be cut: " + low.overflow.join(", "));
+  // (a circle's content taller than its box less its padding, its last line wrapped into the bottom padding and drawn
+  //  whole there: counted where its glyphs are, not as the content's height plus padding; 12 or 13 digits wrap to 11
+  //  and the rest, not said to be cut, in render or check; 23 digits' third line below the circle, still said)
+  const wrap = { nodes: [12, 13, 23].map((k) => ({ id: "z" + k, shape: "circle", w: 130, h: 130, text: fenced(5, "0".repeat(k)) })) };
+  const wr = boardSvg(wrap), wc = cutNotes(cleanDoc(wrap), 0).map((n) => n.id);
+  check(JSON.stringify(wr.overflow) === '["z23"]' && JSON.stringify(wc) === '["z23"]' && wr.svg.includes(">00<"), "a circle's code wrapped into its bottom padding, drawn whole: not said to be cut (render and check); one past it, said: " + JSON.stringify({ render: wr.overflow, check: wc }));
+  // (but in the bottom padding only an ASCII code line's glyphs inside the outline, to the pixel, aren't cut: a text
+  //  line of squares, widths not known here, in a 138 x 138 circle, and 16 underscores, down to the descender's depth,
+  //  in a 300 x 128.7 stadium, both clipped there: said to be cut, in render and check)
+  const low2 = { nodes: [{ id: "squares", shape: "circle", w: 138, h: 138, text: "x  \n".repeat(5) + "■■■■■■■" }, { id: "under", shape: "stadium", w: 300, h: 128.7, text: fenced(6, "_".repeat(16)) }] };
+  const lr = boardSvg(low2), lc = cutNotes(cleanDoc(low2), 0).map((n) => n.id);
+  check(JSON.stringify(lr.overflow) === '["squares","under"]' && JSON.stringify(lc) === '["squares","under"]', "a text line or underscores clipped in a round note's bottom padding: said to be cut (render and check): " + JSON.stringify({ render: lr.overflow, check: lc }));
+  // (and only content too tall for its box is held to that: an "x" that fits a 200 x 37.8 stadium isn't said to be cut;
+  //  too tall, every line counts, a text line of squares above a low ASCII code line said to be cut)
+  const low3 = { nodes: [{ id: "fits", shape: "stadium", w: 200, h: 37.8, text: "x" }, { id: "above", shape: "circle", w: 130, h: 130, text: "■■■■■■■\n\n" + fenced(4, "0") }] };
+  const l3r = boardSvg(low3), l3c = cutNotes(cleanDoc(low3), 0).map((n) => n.id);
+  check(JSON.stringify(l3r.overflow) === '["above"]' && JSON.stringify(l3c) === '["above"]', "a round note that fits isn't said to be cut; a too-tall one's clipped text above a low code line is: " + JSON.stringify({ render: l3r.overflow, check: l3c }));
   const other = boardSvg({ nodes: [
     { id: "t300", shape: "circle", w: 300, h: 300, text: fenced(8, "日本語の表示例文を確認するために書") }, { id: "d250", shape: "circle", w: 250, h: 250, detail: fenced(8, "日本語の表示例文を確認するために書") },
     { id: "flags", shape: "circle", w: 200, h: 200, detail: fenced(8, "🇺🇸".repeat(12)) }, { id: "arabic", shape: "circle", w: 146, h: 146, text: fenced(6, "شُ".repeat(6)) },
