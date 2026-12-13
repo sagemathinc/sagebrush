@@ -402,6 +402,145 @@ array([0, 0, 0, 2, 2, 2, 2, 2, 2])
 !! ValueError: Input array must be 1 dimensional
 == bad-set
 !! ValueError: Input array must be 1 dimensional
+== mixed-bool-list
+([0, 0, 1, 1], ['(-0.001, 1.5]', '(1.5, 3.0]'], True, 'int8')
+== mixed-bool-float-list
+[('float64', '0x1.ff7ced916872bp-1', '0x1.c000000000000p+0', 'right'), ('float64', '0x1.c000000000000p+0', '0x1.8000000000000p+1', 'right')]
+== mixed-list-nan-false
+array([ 0.,  0.,  1.,  1., nan])
+== mixed-list-retbins
+(['0x0.0p+0', '0x1.8000000000000p+0', '0x1.8000000000000p+1'], 'float64')
+== mixed-np-scalars
+([0, 0, 1, 1], ['(-0.001, 1.5]', '(1.5, 3.0]'], True, 'int8')
+== object-series
+
+0    (-0.001, 1.5]
+1    (-0.001, 1.5]
+2       (1.5, 3.0]
+3       (1.5, 3.0]
+Name: s, dtype: category
+Categories (2, interval[float64, right]): [(-0.001, 1.5] < (1.5, 3.0]]
+== object-series-retbins
+Index([0.0, 1.5, 3.0], dtype='object')
+== object-ints-retbins
+Index([1.0, 2.0, 3.0], dtype='object')
+== object-bools
+(0       (0.5, 1.0]
+1    (-0.001, 0.5]
+2       (0.5, 1.0]
+3    (-0.001, 0.5]
+dtype: category
+Categories (2, interval[float64, right]): [(-0.001, 0.5] < (0.5, 1.0]], Index([0.0, 0.5, 1.0], dtype='object'))
+== object-array
+([(-0.001, 1.75], (-0.001, 1.75], (1.75, 3.0], (1.75, 3.0]]
+Categories (2, interval[float64, right]): [(-0.001, 1.75] < (1.75, 3.0]], Index([0.0, 1.75, 3.0], dtype='object'))
+== object-index
+([(-0.001, 1.5], (-0.001, 1.5], (1.5, 3.0], (1.5, 3.0]]
+Categories (2, interval[float64, right]): [(-0.001, 1.5] < (1.5, 3.0]], Index([0.0, 1.5, 3.0], dtype='object'))
+== object-dup-drop
+(0    (-0.001, 0.75]
+1    (-0.001, 0.75]
+2    (-0.001, 0.75]
+3       (0.75, 3.0]
+dtype: category
+Categories (2, interval[float64, right]): [(-0.001, 0.75] < (0.75, 3.0]], Index([0.0, 0.75, 3.0], dtype='object'))
+== object-dup-raise
+!! ValueError: Bin edges must be unique: Index([0.0, 0.0, 0.0, 0.75, 3.0], dtype='float64').
+You can drop duplicate edges by setting the 'duplicates' kwarg
+== labels-empty-categorical
+[NaN, NaN, NaN]
+Categories (2, str): ['a', 'b']
+== labels-empty-categorical-nan
+([-1, -1], ['a', 'b'], False, 'int8')
+== labels-categorical-nan
+([1, -1, 0], ['a', 'b'], False, 'int8')
+== huge-floats
+([0, 0, 0], ['(inf, inf]'], True, 'int8')
+== huge-floats-drop
+([(inf, inf], (inf, inf], (inf, inf]]
+Categories (1, interval[float64, right]): [(inf, inf]], array([1.e+306, 2.e+306, 3.e+306]))
+== huge-floats-negative
+[('float64', '-inf', '-inf', 'right')]
+== huge-floats-series
+
+0    (inf, inf]
+1           NaN
+2    (inf, inf]
+dtype: category
+Categories (1, interval[float64, right]): [(inf, inf]]
+== huge-floats-mixed
+[('float64', '0x1.ff7ced916872bp-1', '0x1.0000000000000p+1', 'right'), ('float64', '0x1.0000000000000p+1', 'inf', 'right'), ('float64', 'inf', 'inf', 'right')]
+== huge-floats-three
+([0, 0, 0, 0], ['(inf, inf]'], True, 'int8')
+== huge-floats-labels
+([0, 0, 1], ['a', 'b'], True, 'int8')
+== huge-floats-false
+array([0, 0, 1])
+== huge-floats-one-bin
+([0, 0], ['(inf, inf]'], True, 'int8')
+== tiny-floats
+([-1, -1, -1], [], True, 'int8')
+== tiny-floats-series
+
+0    NaN
+1    NaN
+2    NaN
+dtype: category
+Categories (0, interval[float64, right]): []
+== tiny-floats-negative
+([-1, -1, -1], [], True, 'int8')
+== tiny-floats-one-bin
+!! ValueError: Categorical categories cannot be null
+== tiny-floats-mixed
+!! ValueError: missing values must be missing in the same location both left and right sides
+== tiny-floats-1e-300
+[('float64', '-0x1.0624dd2f1a9fcp-10', '0x1.56e1fc2f8f358p-996', 'right'), ('float64', '0x1.56e1fc2f8f358p-996', '0x1.01297d23ab682p-995', 'right')]
+== bad-quantile-empty
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== bad-quantile-empty-array
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== bad-quantile-empty-strs
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== bad-quantile-empty-duplicates
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== bad-quantile-0d
+!! ValueError: `q` should be a positive integer or list-like of quantiles.
+== bad-quantile-0d-int
+!! ValueError: `q` should be a positive integer or list-like of quantiles.
+== bad-quantile-2d
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== bad-quantile-2d-column
+!! ValueError: Index data must be 1-dimensional
+== bad-quantile-nested
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== bad-quantile-strs
+!! TypeError: '<=' not supported between instances of 'int' and 'numpy.str_'
+== bad-quantile-str-mixed
+!! TypeError: '<=' not supported between instances of 'int' and 'numpy.str_'
+== bad-quantile-complex
+!! TypeError: float() argument must be a string or a real number, not 'complex'
+== bad-quantile-complex-imag
+!! TypeError: float() argument must be a string or a real number, not 'complex'
+== bad-quantile-complex-range
+!! ValueError: percentiles should all be in the interval [0, 1]
+== bad-quantile-none
+!! TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+== bad-quantile-set
+!! TypeError: '>=' not supported between instances of 'set' and 'int'
+== bad-quantile-frozenset
+!! TypeError: '>=' not supported between instances of 'frozenset' and 'int'
+== bad-quantile-descending
+!! ValueError: left side of interval must be <= right side; offending intervals (position: interval): 0: (2.999, 1.5), 1: (1.5, 0.0)
+== quantile-bools
+([0, 0, 0], ['(-0.001, 2.0]'], True, 'int8')
+== quantile-range
+([0, 0, 0], ['(-0.001, 2.0]'], True, 'int8')
+== quantile-object-array
+([0, 0, 0], ['(-0.001, 2.0]'], True, 'int8')
+== quantile-big-int
+!! ValueError: percentiles should all be in the interval [0, 1]
+== quantile-np-int
+([0, 0, 1], ['(-0.001, 1.0]', '(1.0, 2.0]'], True, 'int8')
 == pickle-str-series
 ['x']
 == pickle-str-series-dtype
@@ -430,3 +569,72 @@ True
 !! ValueError: 'na_value' must be np.nan or pd.NA, got 0
 == str-dtype-no-args
 (['x'], True)
+== object-numpy-bools
+!! TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, or the logical_xor function instead.
+== object-numpy-bool-ints
+([0, 0, 1], ['(-0.001, 1.0]', '(1.0, 2.0]'], True, 'int8')
+== object-numpy-int64
+([0, 0, 1], ['(-0.001, 1.0]', '(1.0, 2.0]'], True, 'int8')
+== object-numpy-float64
+([(-0.001, 1.5], (-0.001, 1.5], (1.5, 2.0]]
+Categories (2, interval[float64, right]): [(-0.001, 1.5] < (1.5, 2.0]], Index([0.0, 1.5, 2.0], dtype='object'))
+== object-empty-array
+(array([], dtype=int64), array([nan]))
+== object-empty-series
+(Series([], dtype: category
+Categories (0, interval[float64, right]): []), array([nan]))
+== object-index-dup-raise
+!! ValueError: Bin edges must be unique: Index([0.0, 0.0, 0.0, 0.75, 3.0], dtype='object').
+You can drop duplicate edges by setting the 'duplicates' kwarg
+== quantile-complex-array-range
+!! ValueError: percentiles should all be in the interval [0, 1]
+== quantile-complex-array-low
+!! ValueError: percentiles should all be in the interval [0, 1]
+== quantile-complex-array-nan-imag
+!! ValueError: percentiles should all be in the interval [0, 1]
+== quantile-complex-array-nan-imag-inside
+([0, 0, -1], ['(-0.001, 1.0]'], True, 'int8')
+== quantile-complex-array-nan-real
+!! ValueError: percentiles should all be in the interval [0, 1]
+== quantile-complex-array-top
+([0, 0, 0], ['(-0.001, 2.0]'], True, 'int8')
+== quantile-numpy-complex-list
+([0, 0, 1], ['(-0.001, 1.0]', '(1.0, 2.0]'], True, 'int8')
+== quantile-numpy-complex-tuple
+([0, 0, 1], ['(-0.001, 1.0]', '(1.0, 2.0]'], True, 'int8')
+== bad-quantile-python-complex-list
+!! TypeError: float() argument must be a string or a real number, not 'complex'
+== bad-quantile-nested-complex
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== bad-quantile-2d-complex-range
+!! ValueError: percentiles should all be in the interval [0, 1]
+== bad-quantile-2d-complex
+!! ValueError: Index data must be 1-dimensional
+== bad-quantile-2d-empty
+!! ValueError: The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.
+== bad-quantile-index-str
+!! TypeError: '<=' not supported between instances of 'int' and 'str'
+== bad-quantile-series-str
+!! TypeError: '<=' not supported between instances of 'int' and 'str'
+== bad-quantile-series-strs
+!! TypeError: '<=' not supported between instances of 'int' and 'str'
+== bad-quantile-empty-str-array
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== bad-quantile-empty-str-array-duplicates
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== quantile-complex64-list
+(array([0, 0, 1]), array([0., 1., 2.]))
+== quantile-complex64-tuple
+(array([0, 0, 1]), array([0., 1., 2.]))
+== quantile-complex64-top
+array([0, 0, 0])
+== bad-quantile-complex64-python-complex
+!! TypeError: float() argument must be a string or a real number, not 'complex'
+== bad-quantile-object-complex
+!! TypeError: '<=' not supported between instances of 'int' and 'complex'
+== bad-quantile-object-complex-inside
+!! TypeError: '<=' not supported between instances of 'int' and 'complex'
+== bad-quantile-object-2d-complex
+!! TypeError: '>=' not supported between instances of 'complex' and 'int'
+== quantile-object-floats
+array([0, 0, 1])
