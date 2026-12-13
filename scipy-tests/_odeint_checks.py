@@ -136,6 +136,16 @@ def wrapper_checks():
     for t,kw in (([2.,1.,0.],{'h0':-0.001}),([0.,0.,1.,1.,2.],{}),([2.],{})):
         sol,info=odeint(lambda y,t:[-y[0]],[1.],t,full_output=True,**kw)
         print('time controls',[[float(v).hex() for v in row] for row in sol],info['message'])
+    # A tcrit between outputs (#4324): SciPy clips the first output's steps
+    # at tcrit=1.5 although 1.5 is not an output, then continues with itask=1.
+    calls=[]
+    def ramp(y,t):
+        calls.append(t)
+        return [1.]
+    sol,info=odeint(ramp,[0.],[0.,1.2,1.6],tcrit=[1.5],full_output=True)
+    print('tcrit between outputs',[[float(v).hex() for v in row] for row in sol],
+          [float(v).hex() for v in info['tcur']],info['nst'].tolist(),info['nfe'].tolist(),
+          info['nje'].tolist(),float(max(calls)).hex(),len(calls),info['message'])
     # A grid whose every time is t0 returns y0 rows before any callback runs
     # (LSODA's istate=1, tout == t return), also past its five-repeat count
     # and with Dfun, tcrit, tfirst or h0. 1/t raises if func or Dfun is ever
