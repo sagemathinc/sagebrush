@@ -193,14 +193,19 @@ counts, so it cannot tell a dropped file from one still held. It keeps CPython's
 
 - `os.rename`/`os.replace` of the file or of a directory above it moves the writer with it.
 - `os.remove` or a replacement unbinds it; its writes then go nowhere, as a descriptor's do to an unlinked file.
-- Its close writes only its own unflushed bytes, those CPython 3.14's 128 KiB buffer still holds, at their own
-  position, over the file as it is then. Another writer's data or truncation in between stays.
+- `os.rename`, `os.replace` and `os.unlink` act on the directory entry, so a symlink named there is the link, not
+  its target.
+- Its close writes only its own unflushed bytes, at their own position, over the file as it is then. Another writer's
+  data or truncation in between stays. "Unflushed" follows CPython 3.14's 128 KiB buffer, counted in encoded bytes: a
+  write at least that size goes through, a write that doesn't fit writes what was held, and a seek or truncate writes
+  everything.
 
 Sagebrush keeps that, with one exception, the divergence. Every unclosed file with unwritten data is written before
 its file is opened again by `open()` or an `open(F, M).write(S)` statement, under any spelling. `sub/../p`, `./p` and a
 path through a symlink name one file, as the OS resolves them. For a dropped file this is CPython's result. A file still
 held is written early too, where CPython's buffer would hold it back, so it shows before its close. It still owes its
-close the bytes CPython's buffer would hold, so a reopen for writing in between loses nothing. A dropped file is never
+close what CPython had not yet written when the other handle opened it (what its buffer held then, and everything it
+writes after), so a reopen for writing in between loses nothing. A dropped file is never
 closed, so it is not written again over a newer write.
 
 Before `os.remove`, `os.unlink`, `os.rename` or `os.replace` touch a path, its writers and those under it are written

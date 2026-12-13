@@ -2612,6 +2612,17 @@ const STRERROR: Record<string, string> = {
 // (the file a path names, for lib/_pyjs_open.py's writers (_fs.key) and os.rename's move: the longest existing prefix
 // resolved as the OS does, symlinks and "..", the rest appended; only compared, never shown. Where it cannot be
 // resolved (the web build's fs, a path outside the sandbox), the path itself)
+// (entry: the directory entry itself, as os.rename, replace and unlink act on it: its directory resolved, its last
+// component not, so a symlink named there is the link, not the file it points to)
+function entryKey(path: string): string {
+  const P = require("path");
+  const t = typeof path === "string" ? path.replace(/\/+$/, "") : path;
+  if (typeof t !== "string" || t === "" || t !== path) return fileKey(path);
+  const base = P.basename(t);
+  if (base === "." || base === "..") return fileKey(path);
+  const dir = fileKey(P.dirname(t));
+  return (dir.endsWith("/") ? dir : dir + "/") + base;
+}
 function fileKey(path: string): string {
   const fs = require("fs");
   // (the native realpath, as the OS resolves: fs.realpathSync collapses ".." as text first)
@@ -2714,7 +2725,7 @@ newBuiltinModule("os", (m) => {
   wrap("remove", (p: any) => {
     const s = pathStr(p);
     flushPendingPath(s);
-    const k = fileKey(s);
+    const k = entryKey(s);
     fs.unlinkSync(at(s));
     movedPath(k, null);
     return null;
@@ -2722,7 +2733,7 @@ newBuiltinModule("os", (m) => {
   wrap("unlink", (p: any) => {
     const s = pathStr(p);
     flushPendingPath(s);
-    const k = fileKey(s);
+    const k = entryKey(s);
     fs.unlinkSync(at(s));
     movedPath(k, null);
     return null;
@@ -2734,7 +2745,7 @@ newBuiltinModule("os", (m) => {
     flushPendingPath(sa);
     flushPendingPath(sb);
     // (both resolved before the move, while their directories are where the paths say)
-    const ka = fileKey(sa), kb = fileKey(sb);
+    const ka = entryKey(sa), kb = entryKey(sb);
     fs.renameSync(at(sa), at(sb));
     movedPath(ka, kb);
     return null;
@@ -2745,7 +2756,7 @@ newBuiltinModule("os", (m) => {
     flushPendingPath(sa);
     flushPendingPath(sb);
     // (both resolved before the move, while their directories are where the paths say)
-    const ka = fileKey(sa), kb = fileKey(sb);
+    const ka = entryKey(sa), kb = entryKey(sb);
     fs.renameSync(at(sa), at(sb));
     movedPath(ka, kb);
     return null;

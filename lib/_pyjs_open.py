@@ -67,6 +67,7 @@ _live = [0]
 # (CPython 3.14's write buffer, io.DEFAULT_BUFFER_SIZE, 128 KiB: open() takes the larger of it and the file system's
 # block size, which is smaller on common file systems)
 _BUFFER = 131072
+_NONE = 1 << 62
 
 
 def _moved(src, dst):
@@ -145,11 +146,13 @@ class _Mixin:
         # (an appender written early: the bytes of its buffer written, and the size of the file just after)
         self._sent = 0
         self._mark = 0
-        # (written early, and owed its own flush() or close(): _owed_data; what CPython's 8 KiB buffer would have
-        # written by now, of all written, _write)
+        # (written early, and owed its own flush() or close(): _owed_data. CPython's buffer, _write: the bytes it holds
+        # (_vpend) and the lowest position among them (_vlow, _NONE when it holds none); _olow, the lowest position
+        # CPython has yet to write since the last early write: what it held then, and every position written since)
         self._owed = False
-        self._vtotal = 0
-        self._vflushed = 0
+        self._vpend = 0
+        self._vlow = _NONE
+        self._olow = _NONE
 
     def _data(self):
         data = self.getvalue()
@@ -179,18 +182,26 @@ class _Mixin:
             if held and k is not None:
                 _by_path.setdefault(k, {})[id(self)] = self
 
-    def _vbytes(self):
-        # (the bytes CPython's buffer would have written already, _vflushed, as a count of the data's bytes)
-        v = self._vflushed
+    def _obytes(self):
+        # (_olow as an offset in the data's bytes)
+        v = self._olow
+        if v == _NONE:
+            return _NONE
         if v and self.encoding is not None:
             v = len(self.getvalue()[:v].encode(self.encoding, self.errors))
         return v
 
+    def _vsync(self):
+        # (CPython's seek and truncate write what its buffer holds)
+        self._vpend = 0
+        self._vlow = _NONE
+
     def _owed_data(self, data):
-        # (what an owed writer writes at its flush or close: only what CPython's buffer still holds, from its
-        # position (_vbytes), over the file as it is now, the bytes before and beyond kept: another writer's truncation
-        # or data in between stays; None when nothing is held)
-        v = self._vbytes()
+        # (what an owed writer writes at its flush or close, or another early write: from the lowest position CPython
+        # has yet to write since the last early write (_olow), over the file as it is now, the bytes before and beyond
+        # kept: another writer's truncation or data in between stays where CPython's had written before it; None when
+        # there is none)
+        v = self._obytes()
         if v >= len(data):
             return None
         try:
@@ -222,6 +233,7 @@ class _Mixin:
                 if out is not None:
                     _fs.write(self._path, out, False)
                 self._owed = True
+            self._olow = self._vlow
         _unwritten.pop(id(self), None)
         _forget(self)
 
@@ -232,7 +244,7 @@ class _Mixin:
                 data = self._data()
                 if self._append and self._sent:
                     # (truncated since its early write: what CPython's buffer still holds; else what is not written)
-                    data = data[self._sent:] if _size(self._path) >= self._mark else data[self._vbytes():]
+                    data = data[self._sent:] if _size(self._path) >= self._mark else data[min(self._obytes(), len(data)):]
                     if data:
                         _fs.write(self._path, data, True)
                 elif self._owed:
@@ -244,24 +256,34 @@ class _Mixin:
             if self._append:
                 self._reset()
                 self._sent = 0
-                self._vtotal = 0
             self._owed = False
-            self._vflushed = self._vtotal
+            self._vsync()
+            self._olow = _NONE
             self._dirty = False
         _unwritten.pop(id(self), None)
         _forget(self)
 
     def _write(self, s):
         self._follow()
-        # (CPython 3.14's buffer, _BUFFER: a write of at least its size goes through with what it held; one that does
-        # not fit writes what it held and is held itself; _vflushed counts what it would have written, for an owed
-        # writer's close. Measured against CPython 3.14.10: test/file_dropped_cases.py)
+        # (CPython 3.14's buffer, _BUFFER, counted in encoded bytes: a write of at least its size goes through with what
+        # it held; one that does not fit writes what it held and is held itself. Measured against CPython 3.14.10:
+        # test/file_dropped_cases.py, test/file_dropped_end_cases.py)
+        pos = super().tell()
         n = len(s)
+        if self.encoding is not None and not s.isascii():
+            try:
+                n = len(s.encode(self.encoding, self.errors))
+            except Exception:
+                pass
         if n >= _BUFFER:
-            self._vflushed = self._vtotal + n
-        elif self._vtotal - self._vflushed + n > _BUFFER:
-            self._vflushed = self._vtotal
-        self._vtotal += n
+            self._vsync()
+        elif self._vpend + n > _BUFFER:
+            self._vpend = n
+            self._vlow = pos
+        else:
+            self._vpend += n
+            self._vlow = min(self._vlow, pos)
+        self._olow = min(self._olow, pos)
         if self._path is None:
             return super().write(s)
         self._dirty = True
@@ -380,6 +402,7 @@ class TextFile(_Mixin, io.StringIO):
 
     def seek(self, pos, whence=0):
         self._closed_check()
+        self._vsync()
         return super().seek(pos, whence)
 
     def tell(self):
@@ -388,6 +411,7 @@ class TextFile(_Mixin, io.StringIO):
 
     def truncate(self, size=None):
         self._closed_check()
+        self._vsync()
         return super().truncate(size)
 
     def flush(self):
@@ -447,6 +471,7 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def seek(self, pos, whence=0):
         self._closed_check("seek of closed file")
+        self._vsync()
         return super().seek(pos, whence)
 
     def tell(self):
@@ -455,6 +480,7 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")
+        self._vsync()
         return super().truncate(size)
 
     def flush(self):

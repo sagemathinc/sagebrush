@@ -71,9 +71,29 @@ def mv_flushed():
     f = open("a", "w"); f.write("1"); f.flush(); os.replace("a", "b"); f.write("2"); f.close()
 def seq():
     h = open("p", "w"); h.write("A" * 9000); open("p").close(); h.write("B"); open("p", "w").close(); h.close()
+def early_then_big():
+    h = open("p", "wb"); h.write(b"A"); open("p", "rb").close(); h.write(b"X" * (1 << 20)); h.close()
+def seek_rewrite():
+    h = open("p", "wb"); h.write(b"abc"); h.flush(); h.seek(0); h.write(b"X"); open("p", "rb").close(); h.write(b"Y"); h.close()
+def utf8_big():
+    h = open("p", "w"); h.write("\u00e9" * (5 << 20)); open("p").close()
+    with open("p", "w") as g: g.write("new")
+    h.close()
+def through_after_early():
+    h = open("p", "wb"); h.write(b"X" * (9 << 20)); open("p", "rb").close()
+    with open("p", "wb") as g: g.write(b"new")
+    h.write(b"Y" * (9 << 20)); h.close()
+def seek_flushes():
+    h = open("p", "wb"); h.write(b"abc"); h.seek(3); open("p", "rb").close()
+    with open("p", "wb") as g: g.write(b"new")
+    h.close()
+def seek_flushes_text():
+    h = open("p", "w"); h.write("abc"); h.seek(3); open("p").close()
+    with open("p", "w") as g: g.write("new")
+    h.close()
 def r3_big():
     h = open("p", "w"); h.write("x" * (9 << 20)); open("p").close()
     with open("p", "w") as g: g.write("new")
     h.close()
-for f in (json_rt, a6, a6_exit, c6, app, app_big, overwrite, row1, row10, two_spellings, dotdot_then_plain, dir_renamed_remade, dir_renamed_alone, r1, r1b, rm, rm2, held_read, drop_loop, mv_flushed, seq, r3_big):
+for f in (json_rt, a6, a6_exit, c6, app, app_big, overwrite, row1, row10, two_spellings, dotdot_then_plain, dir_renamed_remade, dir_renamed_alone, r1, r1b, rm, rm2, held_read, drop_loop, mv_flushed, seq, r3_big, early_then_big, seek_rewrite, utf8_big, through_after_early, seek_flushes, seek_flushes_text):
     case(f.__name__, f)

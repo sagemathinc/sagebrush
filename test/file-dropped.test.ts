@@ -161,3 +161,36 @@ test("a held writer's close writes only what CPython's buffer still holds, at it
   const b = fs.readFileSync(path.join(d, "p"));
   assert.deepEqual([b.length, b.subarray(0, 100000).every((x: number) => x === 0), b.subarray(100000).toString()], [140000, true, "B".repeat(40000)]);
 });
+
+// (Codex check at f38fac39: os.replace and os.unlink act on the directory entry, so a symlink named there is the link,
+// not the file it points to; the links are made here, os.symlink being absent. CPython 3.14.10: data 'KEEP', link a
+// file 'NEW'; then 'AB')
+test("os.replace onto a symlink and os.unlink of one act on the link, not its target", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-sym-"));
+  fs.writeFileSync(path.join(d, "data"), "KEEP");
+  fs.symlinkSync("data", path.join(d, "link"));
+  fs.writeFileSync(path.join(d, "d2"), "");
+  fs.symlinkSync("d2", path.join(d, "l2"));
+  const q = (n: string) => JSON.stringify(path.join(d, n));
+  const src = [
+    `import os`,
+    `h = open(${q("tmp")}, "w"); h.write("NEW"); os.replace(${q("tmp")}, ${q("link")}); h.close()`,
+    `h = open(${q("d2")}, "w"); h.write("A"); os.unlink(${q("l2")}); h.write("B"); h.close()`,
+  ].join("\n");
+  execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" });
+  const read = (n: string) => fs.readFileSync(path.join(d, n), "utf8");
+  assert.deepEqual([read("data"), fs.lstatSync(path.join(d, "link")).isSymbolicLink(), read("link"), read("d2")], ["KEEP", false, "NEW", "AB"]);
+});
+
+// (CPython's buffer counts encoded bytes: 70000 "é" are 140000 bytes, above its 128 KiB, so the write went through and
+// a later writer's data stays. CPython 3.14.10 on a file system with blocks of at most 128 KiB: "new"; not an oracle
+// row, as CPython's buffer grows with larger blocks)
+test("the buffer model counts a text write's encoded bytes", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-utf8-"));
+  const p = JSON.stringify(path.join(d, "p"));
+  const src = `h = open(${p}, "w"); h.write("\\u00e9" * 70000); open(${p}).close()\nwith open(${p}, "w") as g: g.write("new")\nh.close()`;
+  execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" });
+  assert.equal(fs.readFileSync(path.join(d, "p"), "utf8"), "new");
+});

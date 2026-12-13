@@ -12,6 +12,7 @@ drop_loop/p1 2 25fc0e7096fc6537
 drop_loop/p2 2 31489056e0916d59
 drop_loop/p3 2 98010bd9270f9b10
 drop_loop/p4 2 0e17daca5f3e175f
+early_then_big/p 1048577 0fa1887b7753f73c
 held_read/p 2 769a4e6d0003189c
 json_rt/p 8 f9d86028c6e0d64e
 mv_flushed/b 2 6b51d431df5d7f14
@@ -21,6 +22,11 @@ r1b/p 8 e5dfe7cb5012fd12
 r3_big/p 3 11507a0e2f5e69d5
 row1/p 4 4b72f9394137bdf6
 row10/p 4 63c1dd951ffedf6f
+seek_flushes/p 3 11507a0e2f5e69d5
+seek_flushes_text/p 3 11507a0e2f5e69d5
+seek_rewrite/p 3 eec850ce870bd1d0
 seq/p 9001 b5f071f8fb7f3c6d
+through_after_early/p 18874368 6662c4d204486325
 two_spellings/b.bin 11 da83f63e1a473003
 two_spellings/s.json 1 d4735e3a265e16ee
+utf8_big/p 3 11507a0e2f5e69d5
