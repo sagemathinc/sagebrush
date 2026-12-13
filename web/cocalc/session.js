@@ -95,11 +95,13 @@ export function makeVerifier(c = globalThis.crypto) {
 /**
  * Lands the page and opens its session. o: { hub (cocalc.ai's origin), location, history, storage (sessionStorage),
  * fetch, channel (name -> a BroadcastChannel), connect ({host, token: () => string, projectId}) -> the service's
- * methods and close(), openWindow (url -> a window or null), now (ms), setTimer/clearTimer, crypto, shared (this
+ * methods and close(), openWindow (url -> a window or null), now (ms), elapsed (a monotonic clock in ms, for the calls'
+ * deadlines: the wall clock can be stepped; default performance.now), setTimer/clearTimer, crypto, shared (this
  * origin's storage shared by its tabs, localStorage: where a sign-out is recorded for tabs that missed it; optional) }.
  */
 export async function openSession(o) {
   const now = o.now ?? (() => Date.now());
+  const elapsed = o.elapsed ?? (() => globalThis.performance?.now?.() ?? Date.now());
   const setTimer = o.setTimer ?? ((f, ms) => setTimeout(f, ms));
   const clearTimer = o.clearTimer ?? ((t) => clearTimeout(t));
   const hub = o.hub ?? "https://cocalc.ai";
@@ -239,9 +241,12 @@ export async function openSession(o) {
   //  lands after a sign-out or a re-auth is dropped)
   let renewing = null;
   const refresh = () => (renewing ??= (async () => {
+    const g = gen; // (the generation it was queued under, taken before the await below)
     await null; // (so the finally below runs after `renewing` is assigned, even when the first check throws)
-    const g = gen;
     try {
+      // (a sign-out or re-auth between this renew's queueing and its request: nothing sent (after a sign-out it would go
+      //  without a bearer), superseded)
+      if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
       if (now() < pausedUntil) throw fault("OFFLINE", "the kill switch is on", { reason: "SAGEBRUSH_OFF", retryMs: pausedUntil - now() });
       let r;
       try { r = await post("/api/sagebrush/renew", {}, cur.token); } catch (e) {
@@ -289,6 +294,9 @@ export async function openSession(o) {
   const call = (name, args) => {
     // (past the deadline nothing more is sent: a retry after it could still act, an unlink after the caller saw OFFLINE)
     let over = false;
+    // (by a monotonic clock too, not the wall clock, which can be stepped: the old renew's own timeout firing at the
+    //  deadline, before the call's, mustn't let a renew or retry out after it)
+    const deadline = elapsed() + CALL_TIMEOUT_MS, past = () => over || elapsed() >= deadline;
     return bounded((async () => {
     const g = gen;
     try {
@@ -296,17 +304,18 @@ export async function openSession(o) {
       try { return await attempt(name, args); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
-        if (over) throw fault("OFFLINE", "past the call's deadline"); // (nor after the deadline)
+        if (past()) throw fault("OFFLINE", "past the call's deadline"); // (nor after the deadline)
         // (a renew begun before a re-auth and joined here is superseded: renew again, for the current session, once;
-        //  not when the session has lapsed meanwhile, and not past the deadline)
+        //  not when the session has lapsed or been signed out meanwhile, here or in another tab (refused as attempt()
+        //  refuses), and not past the deadline)
         try { await refresh(); } catch (r) {
           if (!r.superseded || !live(g)) throw r;
-          if (lapsed) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
-          if (over) throw fault("OFFLINE", "past the call's deadline");
+          if (signedOut || lapsed || outElsewhere()) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
+          if (past()) throw fault("OFFLINE", "past the call's deadline");
           await refresh();
         }
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
-        if (over) throw fault("OFFLINE", "past the call's deadline");
+        if (past()) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
         try { return await attempt(name, args); } catch (e2) {
           if (!RETRIED.has(e2.reason)) throw e2;
