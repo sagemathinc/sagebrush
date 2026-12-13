@@ -1,0 +1,8 @@
+json round trip {'a': 1, 'b': [2, 3]}
+del then read 'x'
+rebound then read ('first', 'second')
+function local then read 'from a function'
+binary b'\x00\x01'
+append twice 'AB'
+relative and absolute spelling 'rel'
+loop files ['000', '111', '222']

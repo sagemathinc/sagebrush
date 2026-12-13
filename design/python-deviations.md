@@ -182,3 +182,21 @@ or written.
 | `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
+
+## A file not yet closed is written before its path is opened again
+
+CPython's reference counting closes a file object as soon as its last reference goes, so
+`json.dump(x, open(p, "w"))` followed by `json.load(open(p))` reads back what was written. Sagebrush has no reference
+counts, so it cannot tell a dropped file from one still held. Instead, every unclosed file with unwritten data is
+written before its path is opened again (and, as before, after each notebook cell and at the end of a program). For a
+dropped file this is CPython's result. A file still held and never flushed is written too, where CPython's buffer
+(8 KiB) would hold a small write back until `flush()` or `close()`.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `json.dump({"a": 1}, open(p, "w")); json.load(open(p))` | `{'a': 1}` | the same |
+| `f = open(p, "w"); f.write("x"); del f; open(p).read()` | `'x'` | the same |
+| `h = open(p, "w"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
+
+Ruling: pending (#13676: a dropped file read back empty was a silent wrong result on ordinary input). Pinned by
+`test/file-dropped.test.ts` and the divergence test in `test/file-once.test.ts`.

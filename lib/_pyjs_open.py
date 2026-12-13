@@ -1,8 +1,9 @@
 """open() for the pyjs runtime: whole-file reads, writes on flush/close.
 
 Without reference counting a file object is not closed when the last
-reference goes, so files with unwritten data are remembered and _flush_all()
-writes them: after each notebook cell and when a program ends.
+reference goes, so files with unwritten data are remembered and written
+before their path is opened again (_flush_path), and by _flush_all() after
+each notebook cell and when a program ends.
 (`open(f, "w").write(s)` with plain operands makes no file object: the
 compiler writes and closes it at the statement, src/runtime/file-once.ts)"""
 
@@ -14,6 +15,31 @@ _unwritten = {}
 
 def _flush_all():
     for f in list(_unwritten.values()):
+        try:
+            f.flush()
+        except Exception:
+            _unwritten.pop(id(f), None)
+
+
+def _norm(p):
+    import os
+    return os.path.normpath(os.path.join(os.getcwd(), p))
+
+
+def _flush_path(file):
+    # (a file dropped without close() is closed at once by CPython's reference counting, so the next open() of its
+    # path reads what it wrote: json.dump(x, open(p, "w")) then json.load(open(p)). Without reference counts, the
+    # unwritten files of that path are written before it is opened again. A file still held and unflushed is written
+    # too, where CPython's buffer would hold it back: the documented divergence, design/python-deviations.md)
+    if not _unwritten or not isinstance(file, str):
+        return
+    key = None
+    for f in list(_unwritten.values()):
+        if f.name != file:
+            if key is None:
+                key = _norm(file)
+            if not isinstance(f.name, str) or _norm(f.name) != key:
+                continue
         try:
             f.flush()
         except Exception:
@@ -252,10 +278,10 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     # locale.getencoding() is CPython's)
     if encoding == "locale":
         encoding = "UTF-8"
-    # (an unclosed file of the same path is not written first: a held file's
-    # data is CPython's buffer, not yet on disk; open(f, "w").write(s) with
-    # plain operands writes and closes at once instead, src/emit.ts's
+    # (an unclosed file of the same path is written first, as a dropped one is closed by CPython's reference
+    # counting: _flush_path; open(f, "w").write(s) with plain operands writes and closes at once, src/emit.ts's
     # fileOnceCall)
+    _flush_path(file)
     if "x" in mode and _fs.exists(file):
         raise FileExistsError(17, "File exists", file)
     if "r" in mode:
