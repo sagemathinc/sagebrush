@@ -356,3 +356,45 @@ def round2_zlib():
 
 
 round2_zlib()
+
+
+# ---- Compress.copy(), __copy__ and __deepcopy__ (#6375): an independent compressor in the same state (its header,
+# pending data, check, size and last flush); after the stream's end, ValueError
+def round3_copy():
+    import copy
+    Compress = type(zlib.compressobj())
+    c = zlib.compressobj(0); h = c.compress(b'abc'); d = c.copy()
+    print("c1", type(d) is Compress, d is c, (h + c.flush()).hex(), (h + d.compress(b'def') + d.flush()).hex())
+    c = zlib.compressobj(); h = c.compress(b'abc'); d = c.copy()
+    print("c2", zlib.decompress(h + c.flush()), zlib.decompress(h + d.compress(b'def') + d.flush()))
+    for w in (15, -15, 31):
+        c = zlib.compressobj(0, 8, w); d = c.copy()
+        print("c3 %d" % w, c.flush().hex(), d.compress(b'xy').hex(), d.flush().hex())
+    c = zlib.compressobj(6, 8, 31); h = c.compress(data) + c.flush(zlib.Z_SYNC_FLUSH); d = copy.copy(c); e = copy.deepcopy(c)
+    print("c4", type(d) is Compress, type(e) is Compress, d.flush(zlib.Z_SYNC_FLUSH), e.flush(zlib.Z_FULL_FLUSH).hex())
+    print("c4", gzip.decompress(h + c.compress(b'1') + c.flush()) == data + b'1', gzip.decompress(h + d.compress(b'2') + d.flush())
+          == data + b'2', gzip.decompress(h + e.compress(b'3') + e.flush())[-14:])
+    c = zlib.compressobj(0, 8, -15); h = c.compress(b'q' * 70000); d = c.copy().copy()
+    print("c5", len(h), c.flush() == d.flush())
+    c = zlib.compressobj(); c.compress(b'x'); show("c6a", lambda: c.copy(1)); show("c6b", lambda: c.__copy__(1))
+    show("c6c", lambda: c.__deepcopy__()); show("c6d", lambda: c.copy(x=1)); show("c6e", lambda: type(c.__deepcopy__({})))
+    c.flush(zlib.Z_FULL_FLUSH); show("c7a", lambda: type(c.copy()))
+    c.flush(); show("c7b", lambda: c.copy()); show("c7c", lambda: copy.copy(c)); show("c7d", lambda: copy.deepcopy(c))
+    print("c8", Compress.copy.__doc__, Compress.__name__, Compress.__module__)
+    # (each copy has its own pending data: the original finished first, the copy then goes on)
+    for tag, f in (("c9a", lambda c: c.copy()), ("c9b", copy.copy), ("c9c", copy.deepcopy)):
+        c = zlib.compressobj(0, 8, 31); h = c.compress(b'prefix'); d = f(c); t = c.flush()
+        print(tag, (h + t).hex(), gzip.decompress(h + d.compress(b'-copy') + d.flush()))
+    c = zlib.compressobj()
+    show("c10a", lambda: c.__deepcopy__(1, 2)); show("c10b", lambda: c.__deepcopy__(1, x=2)); show("c10c", lambda: c.__deepcopy__(memo={}))
+    show("c10d", lambda: c.copy(self=c)); show("c10e", lambda: c.__copy__(self=c))
+    import inspect
+    print("c11", inspect.signature(c.copy), inspect.signature(c.__copy__), inspect.signature(c.__deepcopy__))
+    # (a direct __deepcopy__ call leaves no memo entry for the compressor: a later copy.deepcopy with that memo copies the
+    # state then, and records it)
+    c = zlib.compressobj(0); h = c.compress(b'prefix'); memo = {}; early = c.__deepcopy__(memo); more = c.compress(b'-later')
+    late = copy.deepcopy(c, memo)
+    print("c12", early is late, zlib.decompress(h + more + late.flush()), zlib.decompress(h + early.flush()), copy.deepcopy(c, memo) is late)
+
+
+round3_copy()
