@@ -2,6 +2,7 @@
   "test_argminmax_out_diff.py",
   "test_arith.py",
   "test_array_protocol.py",
+  "test_average_returned.py",
   "test_axis_arg_weights.py",
   "test_axis_error.py",
   "test_axis_list_prod_where.py",
