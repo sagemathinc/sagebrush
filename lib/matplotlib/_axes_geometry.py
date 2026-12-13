@@ -375,14 +375,15 @@ class TickText:
     """A tick label, as matplotlib's Text: get_text(), get_position(),
     get_rotation()."""
 
-    def __init__(self, v, text, rotation, axis):
-        self._v, self._text, self._rot, self._axis = float(v), str(text), float(rotation), axis
+    def __init__(self, v, text, rotation, axis, far=False):
+        # (far: the label on the far side, labeltop or labelright alone: at 1 across the axis, as matplotlib's label2)
+        self._v, self._text, self._rot, self._axis, self._far = float(v), str(text), float(rotation), axis, far
 
     def get_text(self):
         return self._text
 
     def get_position(self):
-        return (self._v, 0) if self._axis == "x" else (0, self._v)
+        return (self._v, 1 if self._far else 0) if self._axis == "x" else (1 if self._far else 0, self._v)
 
     def get_rotation(self):
         return self._rot
@@ -472,7 +473,9 @@ def ticklabels(ax, a):
         from _graphics import _strfmt_labels
         texts = _strfmt_labels(strfmt, pos)
     rot = float(ax._opts.get(a + "tick_rotation") or 0)
-    return [TickText(v, t, rot, a) for v, t in zip(pos, texts)]
+    # (labeltop alone: the labels matplotlib lists are those above, at y=1)
+    far = a == "x" and ax._opts.get("xtick_labels") is False and bool(ax._opts.get("_xtick_labels_other"))
+    return [TickText(v, t, rot, a, far) for v, t in zip(pos, texts)]
 
 
 def ticks_now(ax, a):
@@ -497,6 +500,10 @@ class FigureCanvas:
             for p in ax._prims:
                 if p.kind == "table" and p.table.get_visible():
                     p.table._update_positions()  # (its cells laid out, as matplotlib's draw lays them out)
+            # (a 3-D collection's colors projected again, as matplotlib's draw projects them)
+            for art in getattr(ax, "_art3d", ()):
+                if hasattr(art, "_project"):
+                    art._project()
         # (each line's processed data made again, as matplotlib's draw does)
         recache = getattr(self.figure, "_recache_lines", None)
         if recache is not None:
