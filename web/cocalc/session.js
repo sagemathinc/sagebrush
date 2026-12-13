@@ -153,13 +153,17 @@ export async function openSession(o) {
   })(), CALL_TIMEOUT_MS, path);
 
   // (what one exchange or renew gives; the token itself only in `cur` and sessionStorage)
-  let cur = null; // {token, exp_ms, sid, project, account, host, path}
-  const adopt = (r, first) => {
+  let cur = null; // {token, exp_ms, sid, project, account, host, path, caps}
+  // (exchanged: the answer is an exchange's (the first, or a re-auth's), a new session whose caps are its own)
+  const adopt = (r, first, exchanged = first) => {
     if (!r || typeof r.token !== "string" || !Number.isFinite(r.exp)) throw fault("OFFLINE", "malformed answer");
     if (r.host !== undefined && !hostOk(r.host)) throw fault("OFFLINE", "a host outside the hub's domain", { reason: "HOST_REFUSED" });
     // (exp is ms since the epoch; a renew answers only token, exp and host, so the rest carries over)
     const next = { token: r.token, exp_ms: r.exp, sid: r.sid ?? cur?.sid, project: r.project ?? cur?.project,
       account: r.account ?? cur?.account, host: r.host ?? cur?.host, path: first ? r.path ?? frag?.path ?? "" : cur?.path,
+      // (the exchange's capabilities, {write}: kept, so a renew (which doesn't answer them) and a reload keep them too;
+      //  an exchange naming none starts afresh, never inheriting the previous session's)
+      caps: r.caps && typeof r.caps === "object" ? { write: r.caps.write } : exchanged ? undefined : cur?.caps,
       // (when this session began: a sign-out recorded after it ends it, in whichever tab)
       since: first ? now() : cur?.since ?? 0 };
     const hostMoved = cur && next.host?.id !== cur.host?.id;
@@ -345,7 +349,7 @@ export async function openSession(o) {
       const id = r?.account?.account_id;
       if (r?.project?.id !== projectId || typeof id !== "string" || id !== accountId)
         return endAttempt(a, fault("AUTH_LAPSED", "another project or account"));
-      const moved = adopt(r, false);
+      const moved = adopt(r, false, true);
       gen++; // (a renew begun before this answer is dropped when it lands)
       lapsed = false; lapseReason = null; retry = 0;
       connectNow(); schedule(); // (connected before anyone hears of the move)
@@ -391,7 +395,9 @@ export async function openSession(o) {
     projectId,
     project: { id: projectId, title: cur.project.title },
     account: cur.account,
-    caps: { write: cur.caps?.write ?? true },
+    // (as the last exchange answered: a re-auth may change them; a session whose exchange named none is writable, as
+    //  in the fake)
+    get caps() { return { write: cur?.caps?.write !== false }; },
     placementRevision: () => cur?.host?.id ?? null,
     on(event, cb) {
       if (!listeners[event]) throw fault("BAD_PATH", `no event ${event}`);
