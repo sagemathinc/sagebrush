@@ -295,20 +295,31 @@ impl Repo {
         if n.kind != "file" {
             return Err(Unsupported);
         }
-        if n.size > FILE_LIMIT as u64 {
+        self.bytes(n.size, &n.content, fetch, &mut cache).await
+    }
+
+    // A file's bytes from its chunk list, each chunk checked, the total exactly its size.
+    async fn bytes(
+        &self,
+        size: u64,
+        content: &Option<Vec<String>>,
+        fetch: &mut impl Fetch,
+        cache: &mut Cache,
+    ) -> Result<Vec<u8>> {
+        if size > FILE_LIMIT as u64 {
             return Err(TooLarge);
         }
         let mut out = Vec::new();
-        for id in n.content.iter().flatten() {
+        for id in content.iter().flatten() {
             let part = cache
                 .get(&self.key, &self.index, fetch, Kind::Data, id)
                 .await?;
-            if out.len() + part.len() > n.size as usize {
+            if out.len() + part.len() > size as usize {
                 return Err(CorruptBlob);
             }
             out.extend(part);
         }
-        if out.len() != n.size as usize {
+        if out.len() != size as usize {
             return Err(CorruptBlob);
         }
         Ok(out)
@@ -353,7 +364,7 @@ impl Repo {
                         if n.kind == "dir" {
                             dirs[i] = n.subtree;
                         } else {
-                            leaves[i] = Some((n.view(&name)?, n.content));
+                            leaves[i] = Some((n.view(&name)?, n.content, n.size, n.kind == "file"));
                         }
                     }
                 }
@@ -363,6 +374,21 @@ impl Repo {
                 if leaves[0] == leaves[1] {
                     continue;
                 }
+                // The same file under other chunk boundaries (another writer's chunker: the CLI's content-defined
+                // chunks against this core's fixed 1 MiB ones) is no change: with equal metadata and size, compare
+                // the bytes (sagebrush#13606).  Any error reading either is the diff's error, never "unchanged"; a file
+                // over the read limit isn't compared and stays "changed", as before.
+                if let [Some((v0, c0, s0, true)), Some((v1, c1, s1, true))] = &leaves
+                    && v0 == v1
+                    && s0 == s1
+                    && c0 != c1
+                    && *s0 <= FILE_LIMIT as u64
+                {
+                    let a = self.bytes(*s0, c0, fetch, &mut cache).await?;
+                    if a == self.bytes(*s1, c1, fetch, &mut cache).await? {
+                        continue;
+                    }
+                }
                 let kind = if leaves[0].is_none() {
                     "added"
                 } else if leaves[1].is_none() {
@@ -371,7 +397,7 @@ impl Repo {
                     "changed"
                 };
                 let mut row = json!({"path":path,"kind":kind});
-                if let Some((node, _)) = leaves[1].take() {
+                if let Some((node, ..)) = leaves[1].take() {
                     row["node"] = node;
                 }
                 result.push(row);
@@ -504,7 +530,10 @@ impl Repo {
             // A directory this batch emptied may become a file; any other directory may not.  Emptied counts
             // nested directories too: what's left in it is only directories this batch emptied (sagebrush#13615).
             fn hollow(dirs: &[Branch], i: usize) -> bool {
-                dirs[i].tree.values().all(|n| n.kind == "dir" && n.child.is_some_and(|j| hollow(dirs, j)))
+                dirs[i]
+                    .tree
+                    .values()
+                    .all(|n| n.kind == "dir" && n.child.is_some_and(|j| hollow(dirs, j)))
             }
             let emptied = dirs[at]
                 .tree
