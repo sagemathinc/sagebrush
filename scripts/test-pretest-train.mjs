@@ -197,6 +197,30 @@ try {
     "a Train-Jobs run is partial, its jobs named, in the line, the JSON and the title; a whole-plan run isn't");
 
   {
+    // (#4470: shadow mode reaches the completed check run through measureTrain, not only trainConclusion)
+    const shadowText = /^Pretest shadow: a measurement only, posted as neutral\./m;
+    const gating = /^Pretest: success only when/m;
+    const notShadow = !shadowText.test(last[1].output.summary) && !shadowText.test(last2.output.summary) && gating.test(last[1].output.summary) && gating.test(last2.output.summary);
+    // (lanes: train 1 runs the whole plan on 2 shards, train 2's Train-Jobs one; train 4 has no Train-Base, so no check opens)
+    for (const [id, head, outcome, lanes] of [["1", t1, "red", 2], ["2", t2, "green", 1], ["4", t4, "infra", null]]) {
+      posts.length = 0;
+      const l = await T.measureTrain({ ...a, shadow: true }, vm, { id, head }, opts);
+      const done = posts.filter((p) => p[1].status === "completed");
+      const body = done.at(-1)?.[1];
+      ok(l.outcome === outcome && done.length === 1 && body.conclusion === "neutral" && shadowText.test(body.output.summary) && !gating.test(body.output.summary) && JSON.parse(body.output.text).outcome === outcome,
+        `in shadow mode ${outcome === "infra" ? "an" : "a"} ${outcome} train's completed check run is neutral, with the informational shadow summary`);
+      // (shadow mode still shows progress: the check opens in progress, each lane updates it, and the same check completes)
+      const progress = lanes === null
+        ? posts.length === 1 && posts[0][0] === null && posts[0][1].head_sha === head
+        : posts.length === lanes + 2 && posts[0][0] === null && posts[0][1].status === "in_progress" && posts[0][1].head_sha === head
+          && posts.slice(1, -1).every((p) => p[0] === 901 && p[1].status === undefined) && posts.at(-1)[0] === 901;
+      ok(progress, lanes === null ? `in shadow mode a train with no Train-Base posts one completed check run on its head`
+        : `in shadow mode a ${outcome} train's check run opens in progress, updates per lane (${lanes}), and completes on the same check run`);
+    }
+    ok(notShadow, "out of shadow mode the same trains' summaries are the gating text, never the shadow one");
+  }
+
+  {
     // (ids of every form the branch name allows reach the VMs with a run id of the VMs' own form)
     const forms = ["TrainA", "train.a", "train_a", "x".repeat(30), "Z9-p12"];
     for (const id of forms) {
@@ -274,7 +298,7 @@ try {
       list: async () => [pr(1), pr(2)], get: async (n) => pr(n), measure: async (n) => (order.push(`pr${n}`), true),
       trains: async () => [{ id: "7", head: sha("7") }], guard: async () => true, measureTrain: async (t) => (order.push(`train${t.id}`), null), log: () => {},
     });
-    ok(JSON.stringify(order) === '["train7","pr2","train7","pr1"]', "a pass looks at the trains first and again before each PR after the first");
+    ok(JSON.stringify(order) === '["train7","pr1","train7","pr2"]', "a pass looks at the trains first and again before each PR after the first (PRs oldest-updated first)");
     const slept = [];
     let looks = 0;
     await S.gapWithTrains(a2, { trains: async () => (looks++, []), guard: async () => true, measureTrain: async () => null }, { sleep: async (ms) => slept.push(ms), gap: S.PASS_GAP_MS, log: () => {} });
@@ -332,7 +356,7 @@ try {
       list: async () => [pr(1), pr(2)], get: async (n) => pr(n), measure: async (n) => (done2.push(n), true),
       trains: async () => { throw new Error("ls-remote failed"); }, guard: async () => true, measureTrain: async () => null, log: () => {},
     });
-    ok(JSON.stringify(done2) === "[2,1]", "a failure listing the trains is logged, and every PR of the pass is still measured");
+    ok(JSON.stringify(done2) === "[1,2]", "a failure listing the trains is logged, and every PR of the pass is still measured");
     ok(JSON.stringify(plain) === "[5]", "with no trains wired, the gap is one sleep");
   }
 } finally {
