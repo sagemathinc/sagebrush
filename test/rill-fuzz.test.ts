@@ -48,29 +48,37 @@ test("Rill fuzz replays 50 fixed seeds byte for byte and each runs in a fresh CL
   }
 });
 
-test("Rill fuzz draws every operation and uses only surely bound variables across seeds 0 through 1999", () => {
+test("Rill fuzz draws every operation and guards computed bindings across seeds 0 through 1999", () => {
   const missing = python("-c", `
-from gen import generate, operations, REGISTRY, render, EPILOGUE, ATOMS, walk
+from gen import generate, operations, REGISTRY, units, ATOMS, walk
 from shrink import valid
 drawn = set()
-files = 0
+files = reused = 0
 for seed in range(2000):
     body = generate(seed)
     ops = operations(body)
     assert valid(body)
     io = any(REGISTRY[n]["area"] == "File I/O" for n in ops)
-    assert 5 <= len(body) + io <= 25
-    assert render(body).rstrip().endswith(EPILOGUE + "))") == io
-    sure = set()
-    for stmt in body:
-        for node in walk(stmt["expr"]):
-            if "var" in node:
-                assert node["var"] in sure, (seed, stmt)
-        if "bind" in stmt and stmt["expr"]["op"] in ATOMS:
-            sure.add(stmt["bind"])
+    steps = list(units(body))
+    assert 5 <= len(body) == len(steps) <= 25
+    computed = set()
+    attached = False
+    for stmt, (op, line) in zip(body, steps):
+        assert op == stmt["expr"]["op"]
+        if REGISTRY[op]["area"] == "dplyr" and not attached:
+            assert line.startswith("{ suppressPackageStartupMessages(library(dplyr)); "), (seed, line)
+            attached = True
+        uses = computed.intersection(n.get("var") for n in walk(stmt["expr"]))
+        if uses:
+            reused += 1
+            guard = " && ".join(f'exists("{v}")' for v in sorted(uses))
+            assert f"if ({guard}) " in line and " else invisible(NULL)" in line, (seed, line)
+        if "bind" in stmt and op not in ATOMS:
+            computed.add(stmt["bind"])
     files += io
     drawn.update(ops)
 assert 400 < files < 600, files
+assert reused / 2000 >= 3, reused
 print(", ".join(sorted(set(REGISTRY) - drawn)))
 `).trim();
   assert.equal(missing, "", `never drawn: ${missing}`);
@@ -105,7 +113,7 @@ from run import check_maps
 from pathlib import Path
 def side(code=0, err="", **fields):
     return dict(dict(status=code, stdout="", stderr=err, normalized=normalize(err),
-                     files={}, listing=None, timeout=False), **fields)
+                     files={}, timeout=False), **fields)
 ok = side()
 err = side(1, "Error in f(1) : bad\nExecution halted\n")
 assert classify(err, side(1, "Error in g() : \n  bad\n")) == "Match"
@@ -176,7 +184,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from gen import literal
 from run import evaluate
-from triage import statements
+from triage import compare, statements
 args = SimpleNamespace(engines={"test":sys.argv[1:]}, commits={}, provenance_check=False, oracle=None)
 body = [{"expr":literal(line)} for line in [
     "v0 <- 41L", 'stop("top level failure")', "sqrt(-1)", "v0+1L", 'cat("tail")', "print(2L)"]]
@@ -202,7 +210,14 @@ def check(side):
     assert cells[4]["stdout"] == "[1] 42\n"
     assert cells[5]["stdout"] == "tail" and cells[6]["stdout"] == "[1] 2\n"
     assert all(not cells[i]["stderr"] for i in [1,4,5,6])
-check(row["engines"]["test"])
+actual = row["engines"]["test"]
+check(actual)
+# Change only the class on the two corpus-backed conditions.
+specific = dict(actual, stdout=actual["stdout"].replace("simpleError", "customError")
+                                             .replace("simpleWarning", "customWarning"))
+cls, first, view = compare(specific, actual, ["assign","stop","sqrt","+","cat","print"])
+assert cls == "Error text" and first == 2
+assert [s["action"] for s in view[1:3]] == ["backlog", "backlog"]
 if os.getenv("RILL_FUZZ_RSCRIPT"):
     args.oracle = [os.environ["RILL_FUZZ_RSCRIPT"], "--vanilla", "-"]
     row = evaluate(args, body, 0)
@@ -220,7 +235,7 @@ def side(values, messages):
     def frame(items):
         return "".join(f"\n#{i} BEGIN\n{s}\n#{i} END\n" for i,s in enumerate(items,1))
     return dict(stdout=frame(values), stderr=frame(messages), normalized=frame(messages),
-                files={}, listing=None, status=0, timeout=False, provenance={})
+                files={}, status=0, timeout=False, provenance={})
 ops = ["integer","&&","rpois","stop","sort"]
 ref = side(["", "TRUE", "1", "\n#4 ERROR simpleError\n", "2"], ["","","","bad\n",""])
 out = side(["", "\n#2 ERROR simpleError\n", "\n#3 ERROR simpleError\n", "\n#4 ERROR simpleError\n", "3"],
@@ -234,6 +249,20 @@ assert compare(ref, ref, ops)[:2] == ("Match", None)
 assert compare(None, out, ops)[2][1]["cls"] == "Refusal"
 assert compare(None, out, ops + ["sort"])[0] == "Crash"
 error, value = side(["\n#1 ERROR simpleError\n"], ["bad"]), side(["1"], [""])
+def condition(kind, cls, message="bad", printed=""):
+    return side([f"\n#1 {kind} {cls}\n" + printed], [message])
+for kind in ("ERROR", "WARNING"):
+    custom = condition(kind, "custom")
+    simple = "simple" + kind.title()
+    for other in [condition(kind, simple), condition(kind, "custom", "other"), condition(kind, simple, "other")]:
+        result, index, cells = compare(custom, other, ["stop"])
+        assert (result, index, cells[0]["action"]) == ("Error text", 1, "backlog")
+warn = condition("WARNING", "custom", printed="1")
+assert compare(warn, condition("WARNING", "simpleWarning", printed="2"), ["sqrt"])[0] == "Silent wrong"
+assert compare(warn, value, ["sqrt"])[0] == "Silent wrong"
+missing = side(["\n#1 ERROR simpleError\n"], ['could not find function "left_join"\n'])
+assert compare(value, missing, ["left_join"])[0] == "Refusal"
+assert compare(value, missing, ["other"])[0] == "Error vs value"
 for a,b,expected in [(error,value,"backlog"),(value,error,"bug")]:
     kind, _, details = compare(a,b,["stop"])
     assert kind == "Error vs value"
@@ -254,4 +283,95 @@ with tempfile.TemporaryDirectory() as temp:
     detail = json.loads((dest / "statements.jsonl").read_text())
     assert detail["first_difference"] == 2 and detail["statements"] == view
 `);
+});
+
+test("Rill fuzz compares post-exit manifests and detects dropped, changed and extra files", () => {
+  python("-c", String.raw`
+import hashlib, json, os, sys
+from pathlib import Path
+from run import CELLS, execute
+from triage import action, compare
+from gen import literal, render
+# Extend the recorded cat-file-effect case with a hidden binary file.
+data = json.loads(Path("../rill-tests/core/test_2.out.json").read_text())
+printed = next(c["stdout"] for c in data["cases"] if c["id"] == "cat-file-effect")
+# Leave both writes buffered and open until the child exits.
+def child(files):
+    code = f"""
+import sys
+from pathlib import Path
+Path("dir").mkdir()
+print("\\n#1 BEGIN\\n" + {printed!r} + "\\n#1 END")
+print("\\n#1 BEGIN\\n\\n#1 END", file=sys.stderr)
+"""
+    for i, (name, data) in enumerate(files):
+        code += f"f{i} = open({name!r}, 'wb'); f{i}.write({data!r})\n"
+    out = execute([sys.executable, "-"], code)
+    assert out["status"] == 0, out
+    return out
+files = [("out.txt", b"2"), ("dir/.hidden", b"x\x00y")]
+ref = child(files)
+manifest = {name:dict(size=len(data), sha256=hashlib.sha256(data).hexdigest()) for name,data in files}
+assert list(ref["files"]) == ["dir/.hidden", "out.txt"]
+assert ref["files"] == manifest
+assert compare(ref, child(reversed(files)), ["cat.file"])[0] == "Match"
+program = '{ x <- 1; cat(x <- 2, file="out.txt"); dir.create("dir"); writeBin(as.raw(c(120,0,121)), "dir/.hidden"); x }'
+if os.getenv("RILL_FUZZ_RSCRIPT"):
+    ref = execute([os.environ["RILL_FUZZ_RSCRIPT"], "--vanilla", "-"], render([{"expr":literal(program)}]), True)
+    assert ref["files"] == manifest
+# Exercise the real Rill cell path too. Simulate an adapter that persists
+# only the first write. Even a refusal must not mask the missing file.
+script = "statements = " + json.dumps([program]) + "\n" + CELLS
+script += '\nwith open("out.txt", "wb") as f:\n    f.write(b"2")\n'
+dropped = execute(sys.argv[1:], script)
+assert dropped["files"] == {"out.txt":manifest["out.txt"]}, dropped
+assert compare(ref, dropped, ["cat.file"])[0] == "Data loss"
+extra = [("extra", b"")]
+for mutant, expected in [(files[:1], "Data loss"), (files[:1]+extra, "Data loss"),
+                         ([("out.txt", b"3"), files[1]], "Data loss"), (files+extra, "file-extra")]:
+    cls, first, view = compare(ref, child(mutant), ["cat.file"])
+    assert (cls, first, action(cls, ref)) == (expected, None, "bug")
+    assert view[0]["cls"] == "Match"
+`, process.execPath, CLI);
+});
+
+test("Rill fuzz skips failed bindings, reuses live values and loads dplyr before guarded verbs", () => {
+  python("-c", String.raw`
+import json, os, sys
+from pathlib import Path
+from types import SimpleNamespace
+from gen import Generator, literal
+from run import evaluate
+from triage import statements
+def recorded(area, name):
+    data = json.loads((Path("../rill-tests") / area / "test_1.out.json").read_text())
+    return next(case for case in data["cases"] if case["id"] == name)
+g = Generator(0)
+skip = g.draw("filter")
+skip["args"][0] = {"var":"x", "type":"frame", "guard":True}
+live = g.draw("filter")
+live["args"] = [{"var":"y", "type":"frame", "guard":True}, literal("x > 1")]
+body = [{"bind":"x", "expr":literal('stop("top level failure")')},
+        {"bind":"y", "expr":literal('data.frame(x=c(3,1,2,NA),y=c("b","a","c","d"))')},
+        {"expr":literal('exists("x")')}, {"expr":literal('exists("y")')},
+        {"bind":"z", "expr":skip}, {"expr":literal('exists("z")')},
+        {"expr":live}, {"expr":g.draw("left_join")}]
+oracle = [os.environ["RILL_FUZZ_RSCRIPT"], "--vanilla", "-"] if os.getenv("RILL_FUZZ_RSCRIPT") else None
+args = SimpleNamespace(engines={"test":sys.argv[1:]}, commits={}, provenance_check=False, oracle=oracle)
+row = evaluate(args, body, 0)
+assert row["source"].count("suppressPackageStartupMessages(library(dplyr))") == 1
+assert 'if (exists("x")) z <- filter(x,' in row["source"]
+flags = recorded("env", "env-ls-rm-exists")["stdout"].splitlines(keepends=True)
+for side in [row["engines"]["test"]] + ([row["reference"]] if oracle else []):
+    cells = statements(side)
+    assert cells[1]["status"] == 1
+    assert [cells[i]["stdout"] for i in [3,4,5,6]] == [flags[1],flags[2],"",flags[1]], cells
+    assert cells[7]["stdout"] == recorded("dplyr", "filter-data-frame")["stdout"], cells
+    assert not any(cells[i]["stderr"] for i in range(2,8))
+last = row["statements"]["test"][-1]
+if statements(row["engines"]["test"])[8]["stderr"].strip() == 'could not find function "left_join"':
+    assert last["cls"] == "Refusal" and last["op"] == "left_join"
+if oracle:
+    assert statements(row["reference"])[8]["status"] == 0
+`, process.execPath, CLI, "--rill");
 });

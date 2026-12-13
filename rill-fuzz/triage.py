@@ -7,9 +7,10 @@ from collections import Counter
 from itertools import zip_longest
 from pathlib import Path
 
-from gen import MARKER, REGISTRY
+from gen import REGISTRY
 
-BUGS = ("Crash", "Data loss", "Silent wrong", "Error vs value")
+FILE_BUGS = ("Data loss", "file-extra")
+BUGS = ("Crash", *FILE_BUGS, "Silent wrong", "Error vs value")
 REFUSAL = re.compile(r"^(?:Error: )?Sagebrush's R doesn't support (.+) yet$|"
                      r'could not find function "([^"]+)" \(R has it: not implemented in Sagebrush yet\)$|'
                      r"object '([^']+)' not found \(R has it: not implemented in Sagebrush yet\)$", re.M)
@@ -29,6 +30,13 @@ def crashed(out):
             or INTERNAL.search(out["stderr"] + "\n" + out["stdout"]))
 
 
+def file_difference(ref, out):
+    if any(out.get(name) != data for name, data in ref.items()):
+        return "Data loss"
+    if out.keys() - ref.keys():
+        return "file-extra"
+
+
 def classify(ref, out):
     if ref and crashed(ref):
         return "Oracle failure"
@@ -38,11 +46,11 @@ def classify(ref, out):
         return "Unchecked"
     if out["status"] and REFUSAL.search(out["stderr"]):
         return "Refusal"
-    if ref["files"] != out["files"] or (ref["listing"] != out["listing"] and ref["status"] == out["status"]):
-        return "Data loss"
+    if difference := file_difference(ref["files"], out["files"]):
+        return difference
     if bool(ref["status"]) != bool(out["status"]):
         return "Error vs value"
-    if not ref["status"] and ref["stdout"] != out["stdout"]:
+    if not ref["status"] and ref.get("value", ref["stdout"]) != out.get("value", out["stdout"]):
         return "Silent wrong"
     if (ref["normalized"] != out["normalized"] or ref["status"] != out["status"]
             or ref["stdout"] != out["stdout"]):
@@ -69,9 +77,11 @@ def statements(side):
     result = {}
     for i in values.keys() & diagnostics.keys():
         stdout, stderr = values[i], diagnostics[i]
-        _, sep, listing = stdout.partition("\n" + MARKER + "\n")
+        # Preserve condition kind and any accompanying printed value. The
+        # prompt cannot supply specific classes, so keep those in raw stdout.
+        value = re.sub(rf"(\n#{i} (?:WARNING|ERROR)) [^\n]*\n", r"\1\n", stdout)
         result[i] = dict(stdout=stdout, stderr=stderr, normalized=stderr,
-                         status=int(f"\n#{i} ERROR " in stdout), timeout=False, files={}, listing=listing if sep else None)
+                         status=int(f"\n#{i} ERROR " in stdout), timeout=False, files={}, value=value)
     return result
 
 
@@ -90,7 +100,8 @@ def compare(ref, out, ops):
     view = []
     for i, op in enumerate(ops, 1):
         a, b = left.get(i), right.get(i)
-        if b and b["status"] and REFUSAL.search(b["stderr"]):
+        if b and b["status"] and (REFUSAL.search(b["stderr"]) or
+                                  (op == "left_join" and b["stderr"].strip() == 'could not find function "left_join"')):
             cls = "Refusal"
         elif not b or (ref and not a):
             cls = "Incomplete"
@@ -103,8 +114,8 @@ def compare(ref, out, ops):
         cls = "Oracle failure"
     elif crashed(out) or out["status"] or right.keys() != expected:
         cls = "Crash"
-    elif ref and ref["files"] != out["files"]:
-        cls = "Data loss"
+    elif ref and (difference := file_difference(ref["files"], out["files"])):
+        cls = difference
     elif ref and first:
         cls = primary(view)["cls"]
     else:
@@ -121,7 +132,7 @@ def decision(row, name):
 
 
 def first_difference(ref, out, cls):
-    fields = ["files", "listing"] if cls == "Data loss" else ["stdout", "normalized", "status", "timeout"]
+    fields = ["files"] if cls in FILE_BUGS else ["stdout", "normalized", "status", "timeout"]
     for field in fields:
         def lines(side):
             value = side[field]
@@ -142,7 +153,7 @@ def signature(cls, ops, ref, out):
 def group_signature(row, name):
     cls = row["diff"][name]
     ref, out = row["reference"], row["engines"][name]
-    if "statements" in row and cls not in ("Crash", "Data loss"):
+    if "statements" in row and cls not in ("Crash", *FILE_BUGS):
         stmt = primary(row["statements"][name])
         if stmt:
             i = stmt["index"]
@@ -172,7 +183,7 @@ def draft(row, engine, cls, sig, seeds):
              "", "## Program", "", "```r", row["source"].rstrip(), "```"]
     for name, side in [("R 4.5.3", ref), ("Rill " + engine, out)]:
         lines.extend(["", "## " + name, "", "```json", json.dumps(
-            {k: side[k] for k in ("stdout", "stderr", "status", "timeout", "listing", "files")},
+            {k: side[k] for k in ("stdout", "stderr", "status", "timeout", "files")},
             indent=2, ensure_ascii=False), "```"])
     lines.extend(["", "## Commits and provenance", "", "```json",
                   json.dumps({"commits": row["commits"], "provenance": ref["provenance"],

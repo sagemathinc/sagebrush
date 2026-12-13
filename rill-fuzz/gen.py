@@ -24,17 +24,6 @@ PRELUDE = r'''.rf_stmt <- function(i, expr) {
   invisible(NULL)
 }'''
 
-MARKER = "--- rill files ---"
-# readBin returns raw bytes. Print both an ordinary and a position-weighted
-# checksum. The harness independently hashes *all* files, even on early exit.
-EPILOGUE = r'''{
-cat("\n--- rill files ---\n")
-for (f in sort(list.files(recursive=TRUE, all.files=TRUE))) {
-  b <- as.double(as.integer(readBin(f, "raw", n=file.size(f))))
-  cat(f, file.size(f), sum(b), sum(b * seq_along(b)), "\n")
-}
-}'''
-
 ATOMS = {
     "integer": ["0L", "1L", "-2L", "NA_integer_", ".Machine$integer.max", "-.Machine$integer.max"],
     "double": ["0", "1.25", "-2.5", "NA_real_", "NaN", "Inf", "-Inf", "-0", "1e-12"],
@@ -273,6 +262,22 @@ add("list.files", recursive=BOOL, **{"all.files": BOOL})
 add("sink", PATH, "$atomic", fmt="{ sink(@0@?); print(@1); sink() }", append=BOOL)
 
 
+# Expose known result types even when an operation can signal an error.
+for kind, names in {
+    "logical": "== != < <= > >= & | && || missing file.exists file.remove file.rename file.copy dir.create",
+    "integer": "order match nchar as.integer dim nrow ncol tabulate sample.int rbinom rpois",
+    "double": "sqrt exp log mean var sd cor runif rnorm",
+    "character": "paste paste0 sprintf format formatC sub gsub levels names format.Date weekdays months readLines list.files",
+    "factor": "cut interaction",
+    "date": "seq.Date Date+",
+    "frame": "df$x<- order[] merge do.call(rbind) head.df read.csv",
+    "list": "strsplit rev(strsplit) lapply Map Filter split",
+    "matrix": "t %*% rbind cbind outer scale",
+}.items():
+    for name in names.split():
+        REGISTRY[name]["result"] = kind
+
+
 def literal(value, kind=None):
     if not kind:
         if value in BOOL or value == "NA":
@@ -304,10 +309,10 @@ class Generator:
             return literal(spec)
         kind = spec[1:]
         kinds = GROUP.get(kind, [kind])
-        matches = [v for v, t in self.live.items() if t in kinds and v not in self.may_be_unbound]
-        if matches and self.rng.random() < .7:
+        matches = [v for v, t in self.live.items() if t in kinds]
+        if matches and self.rng.random() < .95:
             name = self.rng.choice(matches)
-            return {"var": name, "type": self.live[name]}
+            return {"var": name, "type": self.live[name], "guard": name in self.may_be_unbound}
         kind = self.rng.choice(kinds)
         constructor = {"date": "as.Date", "frame": "data.frame"}.get(kind, kind)
         return self.draw(constructor)
@@ -326,9 +331,7 @@ class Generator:
     def program(self):
         rng = self.rng
         files = rng.randrange(4) == 0
-        # Reserve a statement for the file listing. Draw a file operation
-        # early, before a domain error or an explicit stop can hide it.
-        size = rng.randint(5, 25) - int(files)
+        size = rng.randint(5, 25)
         first_file = rng.randint(1, min(3, size - 1)) if files else None
         body = []
         for i in range(size):
@@ -338,7 +341,7 @@ class Generator:
                 name = self.choose(i == first_file or (files and rng.random() < .25))
             expr = self.draw(name)
             stmt = {"expr": expr}
-            if expr["type"] and (not i or rng.random() < .6):
+            if expr["type"] and (not i or rng.random() < .85):
                 var = f"v{i}"
                 stmt["bind"] = var
                 self.live[var] = expr["type"]
@@ -392,12 +395,14 @@ def units(body):
             line = stmt["bind"] + " <- " + line
         if "seed" in stmt:
             line = "{ set.seed(%d); %s }" % (stmt["seed"], line)
+        needed = sorted({n["var"] for n in walk(expr) if n.get("guard")})
+        if needed:
+            guard = " && ".join(f'exists("{name}")' for name in needed)
+            line = f"if ({guard}) {line} else invisible(NULL)"
         if not attached and any(REGISTRY[n["op"]]["area"] == "dplyr" for n in walk(expr) if "op" in n):
-            line = "{ library(dplyr, warn.conflicts=FALSE); " + line + " }"
+            line = "{ suppressPackageStartupMessages(library(dplyr)); " + line + " }"
             attached = True
         yield expr.get("op", expr["type"]), line
-    if any(REGISTRY[name]["area"] == "File I/O" for name in operations(body)):
-        yield "list.files", EPILOGUE
 
 
 def render(body):

@@ -29,8 +29,12 @@ Each numbered call to `.rf_stmt` evaluates one quoted statement in the
 global environment. The wrapper prints visible values, catches errors and
 muffles warnings. Both streams bracket each statement with `#i BEGIN` and
 `#i END` lines, starting at 1. Stdout records `#i ERROR class` and
-`#i WARNING class`. Stderr carries the condition messages. Only bindings
-from atomic literal constructors are eligible for reuse.
+`#i WARNING class`. Stderr carries the condition messages. Typed results can feed
+later statements. Each engine tests `exists` for every required non-literal
+binding before evaluating the statement, including its assignment. If a
+producer failed or was skipped, the consumer returns `invisible(NULL)`.
+The first dplyr statement attaches the package with
+`suppressPackageStartupMessages(library(dplyr))` outside any such guard.
 
 Rill currently refuses the R wrapper's calling handlers and visibility
 probe. The runner removes the CLI mode flag and sends `cells.py` to the
@@ -38,9 +42,10 @@ same Sagebrush CLI in Python mode. It runs the same unwrapped statements
 through Rill's prompt evaluator in a single fresh session per program.
 This preserves global variables, autoprint and errors outside tryCatch.
 The prompt exposes messages only, so the adapter reports ordinary
-`simpleError` and `simpleWarning` classes. More specific R classes remain
-visible as differences. To test both wrappers, set `RILL_FUZZ_RSCRIPT`
-to the absolute R 4.5.3 launcher before the Node test.
+`simpleError` and `simpleWarning` classes. Triage keeps differences in
+class or message for the same condition kind in the `Error text` backlog.
+A warning cannot hide a difference in a printed value. To test both wrappers,
+set `RILL_FUZZ_RSCRIPT` to the absolute R 4.5.3 launcher before the Node test.
 
 ## Pinned comparison
 
@@ -69,14 +74,15 @@ It checks R's version and, with the pin flag, verifies the mappings for
 libc, libm and LC_CTYPE before the batch and in each reference process.
 Supply the package and library versions through the staged bundle.
 Each JSONL row includes the oracle side file, commits, raw streams,
-normalized diagnostics, exit status, wall seconds, epilogue and file
+normalized diagnostics, exit status, wall seconds and file
 manifest. Startup runs from launch through Rill session initialization or
 the R provenance prelude. A child timestamp separates it from execution
 through process exit. Missing timing markers give null timings. The batch
-provenance records the seed range. The file epilogue
-uses byte sums and position-weighted sums via `readBin` because Rill lacks
-`tools::md5sum`. The runner also compares SHA-256 and size independently
-on early exits. Current Rill builds refuse many file operations.
+provenance records the seed range. After either child exits, the runner
+records regular files in sorted relative path order with size and SHA-256.
+This includes hidden files and writes flushed on exit. A missing or changed
+reference file is `Data loss`. If all reference files match, unexpected
+files are a `file-extra` bug. Both classes use the manifest for grouping.
 
 The shrinker tries statement chunks, bindings, same-type expressions,
 shorter vectors and smaller literals, then optional arguments. It starts
@@ -88,11 +94,13 @@ The runner records each engine's `first_difference` (null without a
 comparison or difference) and `statements`. Triage exports these by seed
 and engine in `statements.jsonl`. Each refusal counts against the enclosing
 registry operation, including anonymous diagnostics and nested failures.
-The file epilogue counts as one `list.files` statement. Coverage includes
-ordinary R errors and excludes refusals and incomplete statements from
-the numerator. A later bug takes priority over an earlier refusal or
-message mismatch for shrinking. Errors only in R and differences in messages
-go to the backlog. Timeouts or internal failures only in Rill, file loss,
+Only generated calls count toward `list.files`. A bare missing-function
+diagnostic for `left_join` counts as a refusal of that operation.
+Coverage includes ordinary R errors and guards taking the skip branch.
+It excludes refusals and incomplete statements from the numerator.
+A later bug takes priority over an earlier refusal or message mismatch
+for shrinking. Errors only in R and differences in messages
+go to the backlog. Timeouts or internal failures only in Rill, file differences,
 different successful values and errors only in Rill produce offline drafts.
 The report counts cases where master matches and track differs. A PR gate
 requires that count to be zero. Pass an optional JSON list of known SHA-1

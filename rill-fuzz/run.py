@@ -13,7 +13,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from gen import MARKER, operations, render, units
+from gen import operations, render, units
 from triage import compare, normalize
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rill-tests"))
@@ -50,8 +50,9 @@ def execute(cmd, source, reference=False, pinned=None):
             os.killpg(p.pid, signal.SIGKILL)
             stdout, stderr = p.communicate()
         seconds = time.monotonic() - start
+        # Snapshot both engines only after exit, including buffered writes.
         files = {}
-        for path in sorted(cwd.rglob("*")):
+        for path in sorted(cwd.rglob("*"), key=str):
             if path.is_file() and not path.is_symlink():
                 with path.open("rb") as data:
                     files[str(path.relative_to(cwd))] = {
@@ -63,9 +64,8 @@ def execute(cmd, source, reference=False, pinned=None):
         if ready:
             startup = float(ready[1]) - wall
             stderr = stderr[ready.end():]
-        _, sep, listing = stdout.partition("\n" + MARKER + "\n")
         result = dict(stdout=stdout, stderr=stderr, normalized=normalize(stderr), files=files,
-                      listing=listing if sep else None, status=p.returncode, timeout=timeout, seconds=seconds,
+                      status=p.returncode, timeout=timeout, seconds=seconds,
                       startup=startup, execution=seconds-startup if startup is not None else None)
         if reference:
             prov = json.loads(side.read_text()) if side.exists() else None
