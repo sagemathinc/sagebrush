@@ -54,6 +54,34 @@ export function leasedPush({ git, branch, commit, lease, stillHead, tries = 3 })
   }
 }
 
+// The base the bot branches' pull requests target (the `next` landing model, Dec 13 2026): LAND_BASE, which ci.yml
+// sets from the repository variable (`vars.LAND_BASE || 'master'`).  Unset or "master": master, exactly as before, the
+// pull request queued through the merge queue.  "next": the pull request goes to next, where the queue's merger lands
+// it (next has no merge queue and no required checks, so it is opened but never queued), and master gets it only in a
+// fast-forward to a green next snapshot.  The cut-over is setting the variable to next; the rollback is unsetting it.
+// Any other value fails the job (a typo never opens a pull request into some other branch).
+export function landBase(env = process.env) {
+  const b = env.LAND_BASE ?? "";
+  if (b === "" || b === "master") return "master";
+  if (b === "next") return "next";
+  throw new Error(`LAND_BASE is neither master nor next (${JSON.stringify(b)})`);
+}
+
+// The open pull requests from the bot branch `head` into `base` (gh's JSON list).  On next, when none is open there but
+// exactly one from the branch is still open into master (opened before the cut-over), that one is retargeted to next
+// (PATCH base) and returned, so the branch never has two pull requests.  On master: the one list read, as before.
+export function openBotPulls({ gh, repo, head, base }) {
+  const owner = repo.split("/")[0];
+  const list = (b) => gh(["api", `repos/${repo}/pulls?state=open&base=${b}&head=${owner}:${head}&per_page=10`]);
+  const open = list(base);
+  if (base === "master" || !Array.isArray(open) || open.length > 0) return open;
+  const old = list("master");
+  if (!Array.isArray(old) || old.length !== 1) return open;
+  const moved = gh(["api", "-X", "PATCH", `repos/${repo}/pulls/${old[0].number}`, "-f", `base=${base}`]);
+  if (!moved || moved.base?.ref !== base) throw new Error(`${head}: pull request #${old[0].number} into master couldn't be retargeted to ${base}`);
+  return [moved];
+}
+
 // (git in `root`: its trimmed output, as wasm-pin-commit.mjs's runner)
 const gitIn = (root) => (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 

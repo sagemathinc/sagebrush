@@ -38,7 +38,7 @@
 // master pins again.  wasm-publish published these modules first (the job needs it), so the pin never names
 // unpublished bytes.
 import { execFileSync } from "node:child_process";
-import { leasedPush, masterHead, remoteHead, sameSourceAsHead } from "./master-newest.mjs";
+import { landBase, leasedPush, masterHead, openBotPulls, remoteHead, sameSourceAsHead } from "./master-newest.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readArtifact } from "./wasm-artifact.mjs";
@@ -63,6 +63,9 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
   const repo = env.GITHUB_REPOSITORY ?? "";
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error(`wasm-pin-commit: GITHUB_REPOSITORY isn't owner/name (${repo})`);
   if (git(["status", "--porcelain", "--untracked-files=no"])) throw new Error("wasm-pin-commit: the checkout has uncommitted changes");
+  // (the pull request's base: master, or next once LAND_BASE says so (scripts/master-newest.mjs landBase), where the
+  // queue's merger lands it: opened, never queued)
+  const base = landBase(env);
   // (master's head still this commit's wasm source? An older run whose source the head no longer has touches nothing:
   // the newer run's job pins.  The same source is the same build, so a head that differs only outside SOURCE_PATHS
   // (any other merge, or a pin commit: wasm/pins.json isn't in SOURCE_PATHS) keeps this run newest (scripts/master-newest.mjs,
@@ -109,6 +112,7 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
   // (a refusal because GitHub still reads the branch's old head is tried again, ENQUEUE_TRIES times in all, ENQUEUE_WAIT_MS
   // apart; any other refusal, or the last, fails the job: on Dec 6 one such refusal right after the force-update failed it)
   const enqueue = (pr, oid) => {
+    if (base !== "master") return;
     for (let k = 1; ; k++) {
       try {
         gh(["api", "graphql", "-f", "query=mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $oid}) { clientMutationId } }", "-f", `id=${pr.node_id}`, "-f", `oid=${oid}`]);
@@ -132,12 +136,12 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
     return { inQueue: n.mergeQueueEntry != null, state: n.mergeQueueEntry?.state ?? null, autoMerge: n.autoMergeRequest != null };
   };
   const queuedOrPending = (pr) => {
+    if (base !== "master") return true;
     const q = queueState(pr);
     return q.inQueue || q.autoMerge;
   };
   // the open pin pull request, if any: at most one
-  const owner = repo.split("/")[0];
-  const open = gh(["api", `repos/${repo}/pulls?state=open&base=master&head=${owner}:${PIN_BRANCH}&per_page=10`]);
+  const open = openBotPulls({ gh, repo, head: PIN_BRANCH, base });
   if (!Array.isArray(open)) throw new Error("wasm-pin-commit: the pin pull request list can't be read");
   if (open.length > 1) throw new Error(`wasm-pin-commit: ${open.length} open pull requests from ${PIN_BRANCH} (at most one: look)`);
   let pr = open[0] ?? null;
@@ -166,7 +170,7 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
     if (pinsOnly && baseSame && git(["rev-parse", `${head}:wasm/pins.json`]) === pinsBlob) {
       // (these pins already: queued, or waiting for their checks with auto-merge on; else queued now, as that head,
       // so a run whose queueing failed is completed by the next one)
-      if (queuedOrPending(pr)) return { action: "current", lines: [`pull request #${pr.number} already has this build's pins (${head.slice(0, 12)}), queued: nothing to do`] };
+      if (queuedOrPending(pr)) return { action: "current", lines: [`pull request #${pr.number} already has this build's pins (${head.slice(0, 12)}), ${base === "master" ? "queued" : `open into ${base} for the queue's merger`}: nothing to do`] };
       enqueue(pr, head);
       return { action: "queued", lines: [`pull request #${pr.number} had this build's pins (${head.slice(0, 12)}) but wasn't queued: queued now`] };
     }
@@ -195,11 +199,11 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
   if (remote !== pin) throw new Error(`wasm-pin-commit: ${PIN_BRANCH} reads ${remote || "nothing"} after the push, not the pin commit ${pin}`);
   const body = `${title}\n\nThe wasm-pins job's pin: exactly wasm/pins.json, recording source ${source} and this run's published build (design/wasm-artifacts.md section 13). The merge queue's run builds the modules again and checks them against these pins.`;
   pr = pr === null
-    ? gh(["api", "-X", "POST", `repos/${repo}/pulls`, "-f", `head=${PIN_BRANCH}`, "-f", "base=master", "-f", `title=${title}`, "-f", `body=${body}`])
+    ? gh(["api", "-X", "POST", `repos/${repo}/pulls`, "-f", `head=${PIN_BRANCH}`, "-f", `base=${base}`, "-f", `title=${title}`, "-f", `body=${body}`])
     : gh(["api", "-X", "PATCH", `repos/${repo}/pulls/${pr.number}`, "-f", `title=${title}`, "-f", `body=${body}`]);
   if (!pr || typeof pr.node_id !== "string" || typeof pr.number !== "number") throw new Error("wasm-pin-commit: the pin pull request can't be opened");
   enqueue(pr, pin);
-  lines.push(`pull request #${pr.number}: ${PIN_BRANCH} at ${pin}, queued when its checks pass`);
+  lines.push(`pull request #${pr.number}: ${PIN_BRANCH} at ${pin}, ${base === "master" ? "queued when its checks pass" : `into ${base}, landed by the queue's merger`}`);
   return { action: "queued", lines };
 }
 

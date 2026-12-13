@@ -89,16 +89,20 @@ try {
       return {};
     }
     if (args[0] === "api" && args[1] === "-X" && args[2] === "POST") {
-      const pr = { number: 7, node_id: "PR_7", head: { sha: gitIn(remote)("rev-parse", "refs/heads/pins/auto") }, title: v("title") };
+      const pr = { number: 7, node_id: "PR_7", head: { sha: gitIn(remote)("rev-parse", "refs/heads/pins/auto") }, title: v("title"), base: { ref: v("base") } };
       hub.prs.push(pr);
       return pr;
     }
     if (args[0] === "api" && args[1] === "-X" && args[2] === "PATCH") {
       const pr = hub.prs[0];
-      Object.assign(pr, { title: v("title"), head: { sha: gitIn(remote)("rev-parse", "refs/heads/pins/auto") } });
+      // (a retarget sends only base=, an update only title= and body=)
+      if (v("base")) Object.assign(pr, { base: { ref: v("base") } });
+      else Object.assign(pr, { title: v("title"), head: { sha: gitIn(remote)("rev-parse", "refs/heads/pins/auto") } });
       return pr;
     }
-    if (args[0] === "api" && /^repos\/o\/r\/pulls\?state=open&base=master&head=o:pins\/auto/.test(args[1])) return hub.prs;
+    // (the open ones into the asked base; a pull request opened without one is master's)
+    const listed = /^repos\/o\/r\/pulls\?state=open&base=(master|next)&head=o:pins\/auto/.exec(args[0] === "api" ? args[1] : "");
+    if (listed) return hub.prs.filter((p) => (p.base?.ref || "master") === listed[1]);
     // (the pull request itself: its commit count, as GitHub gives it, the head's commits not on master)
     if (args[0] === "api" && /^repos\/o\/r\/pulls\/\d+$/.test(args[1])) {
       const R = gitIn(remote), head = hub.prs[0].head.sha;
@@ -506,6 +510,37 @@ try {
   const c2 = pinCommit(artifact(runP), { root: repo, env: runP, gh, master: () => landed });
   ok(c2.action === "current" && hub.calls.length === 0 && git("rev-parse", "HEAD") === landed, "a pin commit's own run: nothing to commit");
 
+  // LAND_BASE (the next cut-over, scripts/master-newest.mjs landBase): the pin's pull request into next, which the
+  // queue's merger lands, so it is opened but never queued; one still open into master is retargeted to next first;
+  // unset or master is every row above; any other value is refused before anything is written
+  {
+    const runN = { ...engineChange("fn f() { 71; }\n", "71"), LAND_BASE: "next" };
+    hub.calls = [];
+    refused(() => pinCommit(artifact(runN), { root: repo, env: { ...runN, LAND_BASE: "main" }, gh, master: () => runN.GITHUB_SHA }), /neither master nor next/, "LAND_BASE neither master nor next: refused");
+    ok(hub.calls.length === 0 && git("rev-parse", "HEAD") === runN.GITHUB_SHA, "...before any commit or GitHub call");
+    ok(hub.prs.length === 1 && (hub.prs[0].base?.ref || "master") === "master", "(the open pin pull request is into master)");
+    const n1 = pinCommit(artifact(runN), { root: repo, env: runN, gh, master: () => runN.GITHUB_SHA });
+    const pinN = git("rev-parse", "HEAD");
+    ok(n1.action === "queued" && hub.prs.length === 1 && hub.prs[0].base.ref === "next" && hub.calls.some((a) => a[2] === "PATCH" && a.includes("base=next")), "LAND_BASE=next: the open pin pull request into master is retargeted to next, not a second one opened");
+    ok(gitIn(remote)("rev-parse", "refs/heads/pins/auto") === pinN && gitIn(remote)("rev-parse", "master") === runN.GITHUB_SHA && !mutations().includes("enablePullRequestAutoMerge") && n1.lines.some((l) => /into next, landed by the queue's merger/.test(l)), "...the pin pushed to pins/auto (never master), and never queued (the merger lands it on next)");
+    git("reset", "-q", "--hard", runN.GITHUB_SHA);
+    hub.calls = [];
+    const rerunN = { ...runN, GITHUB_RUN_ID: "72" };
+    const n2 = pinCommit(artifact(rerunN), { root: repo, env: rerunN, gh, master: () => runN.GITHUB_SHA });
+    ok(n2.action === "current" && mutations().length === 0 && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === pinN && n2.lines.some((l) => /open into next for the queue's merger/.test(l)), "...a re-run with the same pins: nothing pushed, nothing queued");
+    hub.prs = [];
+    hub.calls = [];
+    const runO = { ...engineChange("fn f() { 73; }\n", "73"), LAND_BASE: "next" };
+    const n3 = pinCommit(artifact(runO), { root: repo, env: runO, gh, master: () => runO.GITHUB_SHA });
+    const posted = hub.calls.filter((a) => a[2] === "POST");
+    ok(n3.action === "queued" && posted.length === 1 && posted[0].includes("base=next") && !posted[0].includes("base=master") && hub.prs[0].base.ref === "next" && !mutations().includes("enablePullRequestAutoMerge"), "LAND_BASE=next, no pin pull request open: one opened into next, never queued");
+    hub.prs = [];
+    hub.calls = [];
+    const runM = { ...engineChange("fn f() { 74; }\n", "74"), LAND_BASE: "master" };
+    const n4 = pinCommit(artifact(runM), { root: repo, env: runM, gh, master: () => runM.GITHUB_SHA });
+    ok(n4.action === "queued" && hub.calls.some((a) => a[2] === "POST" && a.includes("base=master")) && hub.prs[0].queued === git("rev-parse", "HEAD"), "LAND_BASE=master: into master and queued, as unset");
+  }
+
   // master is never pushed: neither this script nor the wasm-pins job has a push to master (C2)
   const here = dirname(fileURLToPath(import.meta.url));
   const script = readFileSync(join(here, "wasm-pin-commit.mjs"), "utf8");
@@ -513,6 +548,7 @@ try {
   // (and a pins-only queue group, which runs no engine-wasm, still checks the fresh build against the pins: the
   // wasm-modules job runs check-fresh-wasm.mjs after its build, SEC C1)
   const modulesJob = readFileSync(join(here, "..", ".github", "workflows", "ci.yml"), "utf8").split(/\n  wasm-modules:\n/)[1].split(/\n  [a-z][\w-]*:\n/)[0];
+  ok(/LAND_BASE: \$\{\{ vars\.LAND_BASE \|\| 'master' \}\}/.test(job), "the wasm-pins job passes LAND_BASE from the repository variable, master when unset");
   ok(/node scripts\/build-engine\.mjs[\s\S]*node scripts\/check-fresh-wasm\.mjs[\s\S]*wasm-artifact\.mjs policy/.test(modulesJob), "the wasm-modules job checks its fresh build against the pins (check-fresh-wasm.mjs)");
   ok(!/refs\/heads\/master/.test(script.replace(/GITHUB_REF !== "refs\/heads\/master"|GITHUB_REF refs\/heads\/master/g, "")) && !/HEAD:refs\/heads\/master|push origin (HEAD:)?master/.test(job), "no push to master in wasm-pin-commit.mjs or the wasm-pins job");
 } finally {
