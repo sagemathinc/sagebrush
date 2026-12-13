@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
 const lib = join(fileURLToPath(new URL(".", import.meta.url)), "..", "lib");
-const driver = String.raw`
+const setup = String.raw`
 import builtins, json, sys
 sys.tracebacklimit = 0
 sys.path.insert(0, sys.argv[1])
@@ -45,6 +45,8 @@ def show(x, of=None):
     x._ipython_display_()
     return (of or x)._views[-1][0]
 R = {}
+`;
+const checks = String.raw`
 b = w.Button(description="Go"); rec = []; b.on_click(lambda x: rec.append(b.description)); i = show(b)
 page.click(i, "_w0"); b.description = "Next"; page.click(i, "_w0"); R["button"] = rec
 s = w.IntSlider(1); w.interactive_output(lambda x: w.Label("inside")._ipython_display_(), {"x": s}); i2 = show(s)
@@ -156,25 +158,34 @@ d33 = w.Dropdown(options=["a", "b"]); e33 = w.Dropdown(options=["c", "d"], index
 d33.observe(lambda c: setattr(e33, "options", ["e", "f"]), names="index")
 w.interact(lambda y, x: seen33.append((x, y)), y=e33, x=d33); i33 = d33._views[-1][0]
 page.move(i33, "x", 1); R["dependent_first"] = seen33[-1]
-# (ipywidgets 8.1.8's own traces of 800 generated selection programs (test/ipywidgets_selection_oracle.py): options as
+`;
+const replay = String.raw`
+# (ipywidgets 8.1.8's own traces of generated selection programs (test/ipywidgets_selection_oracle.py): options as
 # lists (some holding None), (label, value) tuples or lists (an "All" of None; values that compare equal, 1, 1.0 and
 # True), dicts; the same object changed and given again or a new one; value, index and label set, valid, None or
 # invalid; a choice on the page; each trace the state after each line (value, index, label, the options' labels, every
 # index/label/value/options observer event, and what the page shows: its index and labels), or the error's name)
+import re
 oracle = json.load(open(sys.argv[2]))
+assert (oracle["reference"], oracle["traitlets"], oracle["python"], oracle["hash_seed"]) == ("ipywidgets 8.1.8", "5.16.1", "3.14.10", 0)
+seed = sys.argv[3]
+cases = oracle["cases"] if seed == str(oracle["hash_seed"]) else []
 mism, ran = [], 0
-for case in oracle["cases"]:
+for case in cases + oracle["constructors"][seed]:
     ran += 1
     env = {"w": w, "ev": []}
-    def oshow(x, env=env):
-        x._ipython_display_()
-        env["iid"] = x._views[-1][0]
+    def oshow(x, mode="display", env=env):
+        if mode == "interact":
+            w.interact(lambda v: None, v=x)
+        else:
+            x._ipython_display_()
+        env["iid"], env["name"], _ = x._views[-1]
     def olabels(env=env):
-        sp = page.specs[env["iid"]]["_w0"]
+        sp = page.specs[env["iid"]][env["name"]]
         return tuple(sp.get("options") or sp.get("labels") or ())
     def ochoose(k, env=env):
         if all(i < len(olabels()) for i in (k if isinstance(k, tuple) else (k,))):
-            page.move(env["iid"], "_w0", list(k) if isinstance(k, tuple) else k)
+            page.move(env["iid"], env["name"], list(k) if isinstance(k, tuple) else k)
     env.update(show=oshow, choose=ochoose)
     trace = []
     for line in case["code"]:
@@ -185,21 +196,30 @@ for case in oracle["cases"]:
                 trace.append("ok")
                 continue
             if "iid" in env:
-                index = page.vals[env["iid"]]["_w0"]
+                index = page.vals[env["iid"]][env["name"]]
                 view = (tuple(index) if isinstance(index, list) else index, olabels())
+                if "check" in case:
+                    view += (page.specs[env["iid"]][env["name"]]["label"],)
             else:
                 view = (x.index, tuple(x._options_labels))
             trace.append(repr((x.value, x.index, x.label, tuple(x._options_labels), list(env["ev"]), view)))
         except Exception as e:
-            trace.append("!" + type(e).__name__)
+            message = re.sub(r"object at 0x[0-9a-f]+>", "object at 0x...>", str(e)) if "check" in case else ""
+            trace.append("!" + type(e).__name__ + (": " + message if "check" in case else ""))
     if trace != case["trace"]:
-        mism.append(case["code"])
+        mism.append([case.get("check"), case["code"], case["trace"], trace])
 R["oracle"] = [ran, len(mism), mism[:2]]
 print(json.dumps(R))
 `;
-let r;
+// -I ignores PYTHONHASHSEED. Keep the current directory and user site off the import path and
+// pass only the seed and executable search path. Only the simultaneous constructors need reruns.
+const fixture = join(lib, "..", "test", "fixtures", "ipywidgets-selection-oracle.json");
+const run = (seed) => JSON.parse(execFileSync("python3", ["-B", "-P", "-s", "-c", setup + (seed === 0 ? checks : "") + replay, lib, fixture, String(seed)],
+  { encoding: "utf8", timeout: 60000, env: { PATH: process.env.PATH, PYTHONHASHSEED: String(seed) } }).trim().split("\n").pop());
+let r, seeded;
 try {
-  r = JSON.parse(execFileSync("python3", ["-I", "-c", driver, lib, join(lib, "..", "test", "fixtures", "ipywidgets-selection-oracle.json")], { encoding: "utf8", timeout: 60000 }).trim().split("\n").pop());
+  r = run(0);
+  seeded = [1, 6, 42].map(seed => [seed, run(seed).oracle]);
 } catch (e) {
   console.log("FAIL: the widgets didn't run under python3: " + String(e?.stderr ?? e).slice(0, 800));
   process.exit(1);
@@ -253,11 +273,11 @@ check(J(r.multiple_equals) === J([[[1, 0], ["blue", "red"], ["B", "A"]], [[1, 1]
   "SelectMultiple keeps even a falsey equals, finds the actual options and accepts lists for typed tuples", r.multiple_equals);
 check(J(r.range_default) === J([[[0, 0], [], []], [[0, 0], ["a", "a"], ["a", "a"]], [[0, 0], ["a", "a"], ["a", "a"]]]),
   "a range's default index propagates only when explicitly given to the constructor, unchanged on replacing options", r.range_default);
-check(r.oracle[0] === 800 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, None and equal values, value, index, label, a choice on the page; every observer; the page's view)`, r.oracle);
+check(r.oracle[0] === 834 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, None and equal values, value, index, label, a choice on the page; every observer; the page's view)`, r.oracle);
 check(J(r.dependent_dropdown) === J([["b", "e"], 0, 0, ["e", "f"]]), "a dependent dropdown with interact (an observer replacing the other's options): the function gets the new first option, and the page shows it (ipywidgets 8.1.8)", r.dependent_dropdown);
 check(J(r.combobox_options) === J([["blue"], ["blue"]]), "a Combobox's options set from Python are its suggestions and its ensure_option list on the page", r.combobox_options);
 check(J(r.dict_updated) === J([[2, 3], []]), "the same dict, updated and given again as options, is no change: the selection kept, no observer called (ipywidgets 8.1.8)", r.dict_updated);
 check(J(r.dependent_first) === J(["b", "e"]), "a dependent dropdown given to interact before the one that changes it still gets its new value", r.dependent_first);
-check(r.oracle[0] >= 390 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, None and equal values, value, index, label, a choice on the page; every observer; the page's view)`, r.oracle);
+check(seeded.every(([, [ran, mism]]) => ran === 12 && mism === 0), "simultaneous selection traits at PYTHONHASHSEED=1, 6 and 42", seeded);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);

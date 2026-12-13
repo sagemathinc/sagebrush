@@ -1,7 +1,10 @@
 {
 "reference": "ipywidgets 8.1.8",
+"traitlets": "5.16.1",
+"python": "3.14.10",
+"hash_seed": 0,
 "seed": 20261212,
-"format": 2,
+"format": 3,
 "cases": [
 {
 "code": [
@@ -15576,6 +15579,808 @@
 "!TraitError",
 "((7, 7), (0, 0), ('K7', 'K7'), ('K7', 'A', 'B', 'C'), [('label', ('C', 'A'), ('K7', 'K7')), ('value', (2, 0), (7, 7)), ('index', (2, 0), (0, 0)), ('options', (['A', 0], ['B', 1], ['C', 2]), (['K7', 7], ['A', 0], ['B', 1], ['C', 2]))], ((0, 0), ('K7', 'A', 'B', 'C')))"
 ]
+},
+{
+"check": "observer-display-options",
+"code": [
+"x = w.SelectMultiple(options=['a', 'b'], index=(1,))",
+"def changed(c):\n    if not c['new'] or c['new'] == ('a', 'a'):\n        x.options = ['c', 'd']\nx.observe(changed, names='value')",
+"show(x, 'display')",
+"choose(())",
+"choose((0,))"
+],
+"trace": [
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b')))",
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b')))",
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b'), ''))",
+"((), (), (), ('c', 'd'), [], ((), ('c', 'd'), ''))",
+"(('c',), (0,), ('c',), ('c', 'd'), [], ((0,), ('c', 'd'), ''))"
+]
+},
+{
+"check": "observer-display-description",
+"code": [
+"x = w.SelectMultiple(options=['a', 'b'], index=(1,))",
+"def changed(c):\n    if not c['new'] or c['new'] == ('a', 'a'):\n        x.description = 'New'\nx.observe(changed, names='value')",
+"show(x, 'display')",
+"choose(())",
+"choose((0,))"
+],
+"trace": [
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b')))",
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b')))",
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b'), ''))",
+"((), (), (), ('a', 'b'), [], ((), ('a', 'b'), 'New'))",
+"(('a',), (0,), ('a',), ('a', 'b'), [], ((0,), ('a', 'b'), 'New'))"
+]
+},
+{
+"check": "observer-interact-options",
+"code": [
+"x = w.SelectMultiple(options=['a', 'b'], index=(1,))",
+"def changed(c):\n    if not c['new'] or c['new'] == ('a', 'a'):\n        x.options = ['c', 'd']\nx.observe(changed, names='value')",
+"show(x, 'interact')",
+"choose(())",
+"choose((0,))"
+],
+"trace": [
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b')))",
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b')))",
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b'), 'v'))",
+"((), (), (), ('c', 'd'), [], ((), ('c', 'd'), 'v'))",
+"(('c',), (0,), ('c',), ('c', 'd'), [], ((0,), ('c', 'd'), 'v'))"
+]
+},
+{
+"check": "observer-interact-description",
+"code": [
+"x = w.SelectMultiple(options=['a', 'b'], index=(1,))",
+"def changed(c):\n    if not c['new'] or c['new'] == ('a', 'a'):\n        x.description = 'New'\nx.observe(changed, names='value')",
+"show(x, 'interact')",
+"choose(())",
+"choose((0,))"
+],
+"trace": [
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b')))",
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b')))",
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b'), 'v'))",
+"((), (), (), ('a', 'b'), [], ((), ('a', 'b'), 'New'))",
+"(('a',), (0,), ('a',), ('a', 'b'), [], ((0,), ('a', 'b'), 'New'))"
+]
+},
+{
+"check": "bool-index",
+"code": [
+"x = w.SelectMultiple(options=['a', 'b'], index=(False, True))",
+"show(x)",
+"x.index = (True, True)"
+],
+"trace": [
+"(('a', 'b'), (False, True), ('a', 'b'), ('a', 'b'), [], ((False, True), ('a', 'b')))",
+"(('a', 'b'), (False, True), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b'), ''))",
+"(('b', 'b'), (True, True), ('b', 'b'), ('a', 'b'), [], ((1, 1), ('a', 'b'), ''))"
+]
+},
+{
+"check": "options-none",
+"code": [
+"x = w.SelectMultiple(options=['a', 'b'], index=(1,))",
+"x.observe(lambda c: ev.append((c['name'], c['old'], c['new'])))",
+"show(x)",
+"x.options = None",
+"ev.append(x.options)",
+"choose((0,))",
+"x.options = ['e']"
+],
+"trace": [
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b')))",
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b')))",
+"(('b',), (1,), ('b',), ('a', 'b'), [], ((1,), ('a', 'b'), ''))",
+"((), (), (), ('a', 'b'), [('label', ('b',), ()), ('value', ('b',), ()), ('index', (1,), ()), ('options', ('a', 'b'), None)], ((), ('a', 'b'), ''))",
+"((), (), (), ('a', 'b'), [('label', ('b',), ()), ('value', ('b',), ()), ('index', (1,), ()), ('options', ('a', 'b'), None), None], ((), ('a', 'b'), ''))",
+"(('a',), (0,), ('a',), ('a', 'b'), [('label', ('b',), ()), ('value', ('b',), ()), ('index', (1,), ()), ('options', ('a', 'b'), None), None, ('label', (), ('a',)), ('value', (), ('a',)), ('index', (), (0,))], ((0,), ('a', 'b'), ''))",
+"((), (), (), ('e',), [('label', ('b',), ()), ('value', ('b',), ()), ('index', (1,), ()), ('options', ('a', 'b'), None), None, ('label', (), ('a',)), ('value', (), ('a',)), ('index', (), (0,)), ('_options_labels', ('a', 'b'), ('e',)), ('label', ('a',), ()), ('value', ('a',), ()), ('index', (0,), ()), ('options', None, ('e',))], ((), ('e',), ''))"
+]
+},
+{
+"check": "wildcard",
+"code": [
+"x = w.SelectMultiple(options=['a', 'b'])",
+"x.observe(lambda c: ev.append((c['name'], c['old'], c['new'])))",
+"x.options = ['c', 'd']",
+"x.options = [('c', 1), ('d', 2)]"
+],
+"trace": [
+"((), (), (), ('a', 'b'), [], ((), ('a', 'b')))",
+"((), (), (), ('a', 'b'), [], ((), ('a', 'b')))",
+"((), (), (), ('c', 'd'), [('_options_labels', ('a', 'b'), ('c', 'd')), ('options', ('a', 'b'), ('c', 'd'))], ((), ('c', 'd')))",
+"((), (), (), ('c', 'd'), [('_options_labels', ('a', 'b'), ('c', 'd')), ('options', ('a', 'b'), ('c', 'd')), ('options', ('c', 'd'), (('c', 1), ('d', 2)))], ((), ('c', 'd')))"
+]
+},
+{
+"check": "tuple-missing",
+"code": [
+"x = w.SelectMultiple(options=['a', 'b'], value=[(1, 2)])",
+"x = w.SelectMultiple(options=['a', 'b'])",
+"x.value = [()]",
+"x.value = [(1,)]",
+"x.value = [(1, 2)]",
+"x.options = [('pair', (1, 2))]",
+"x.value = [(1, 2), (1, 2)]"
+],
+"trace": [
+"!TypeError: not all arguments converted during string formatting",
+"((), (), (), ('a', 'b'), [], ((), ('a', 'b')))",
+"!TypeError: not enough arguments for format string",
+"!TraitError: Invalid selection: value not found",
+"!TypeError: not all arguments converted during string formatting",
+"((), (), (), ('pair',), [], ((), ('pair',)))",
+"(((1, 2), (1, 2)), (0, 0), ('pair', 'pair'), ('pair',), [], ((0, 0), ('pair',)))"
+]
+},
+{
+"check": "bytes",
+"code": [
+"x = w.SelectMultiple(options=['a', 'b'], label=[b'\\xff'])",
+"x = w.SelectMultiple(options=['a', 'b'])",
+"x.label = [b'\\xfe']",
+"x.label = [b'a', b'b']"
+],
+"trace": [
+"!TraitError: The 'label' trait of a SelectMultiple instance contains  which expected <ipywidgets.widgets.trait_types.TypedTuple object at 0x...>, not the str \"Could not decode b'\\\\xff' for unicode trait 'None' of a SelectMultiple instance.\".",
+"((), (), (), ('a', 'b'), [], ((), ('a', 'b')))",
+"!TraitError: The 'label' trait of a SelectMultiple instance contains  which expected <ipywidgets.widgets.trait_types.TypedTuple object at 0x...>, not the str \"Could not decode b'\\\\xfe' for unicode trait 'None' of a SelectMultiple instance.\".",
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b')))"
+]
+},
+{
+"check": "validation",
+"code": [
+"x = w.SelectMultiple(options=['a', 'b'], index=('a', 'a'), value=None)",
+"x = w.SelectMultiple(options=['a', 'b'], value=None, index=('a', 'a'))",
+"x = w.SelectMultiple(options=['a', 'b'], index=(2, 3), label=None)",
+"x = w.SelectMultiple(options=['a', 'b'], label=None, value=None)"
+],
+"trace": [
+"!TraitError: The 'index' trait of a SelectMultiple instance contains an Int of a TypedTuple which expected an int, not the str 'a'.",
+"!TraitError: The 'value' trait of a SelectMultiple instance expected a tuple, not the NoneType None.",
+"!TraitError: The 'label' trait of a SelectMultiple instance expected a tuple, not the NoneType None.",
+"!TraitError: The 'label' trait of a SelectMultiple instance expected a tuple, not the NoneType None."
+]
+},
+{
+"check": "observer-display-options",
+"code": [
+"x = w.SelectionRangeSlider(options=['a', 'b'], index=(0, 1))",
+"def changed(c):\n    if not c['new'] or c['new'] == ('a', 'a'):\n        x.options = ['c', 'd']\nx.observe(changed, names='value')",
+"show(x, 'display')",
+"choose((0, 0))",
+"choose((1, 1))"
+],
+"trace": [
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b')))",
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b')))",
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b'), ''))",
+"(('a', 'a'), (0, 0), ('a', 'a'), ('c', 'd'), [], ((0, 0), ('c', 'd'), ''))",
+"(('d', 'd'), (1, 1), ('d', 'd'), ('c', 'd'), [], ((1, 1), ('c', 'd'), ''))"
+]
+},
+{
+"check": "observer-display-description",
+"code": [
+"x = w.SelectionRangeSlider(options=['a', 'b'], index=(0, 1))",
+"def changed(c):\n    if not c['new'] or c['new'] == ('a', 'a'):\n        x.description = 'New'\nx.observe(changed, names='value')",
+"show(x, 'display')",
+"choose((0, 0))",
+"choose((1, 1))"
+],
+"trace": [
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b')))",
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b')))",
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b'), ''))",
+"(('a', 'a'), (0, 0), ('a', 'a'), ('a', 'b'), [], ((0, 0), ('a', 'b'), 'New'))",
+"(('b', 'b'), (1, 1), ('b', 'b'), ('a', 'b'), [], ((1, 1), ('a', 'b'), 'New'))"
+]
+},
+{
+"check": "observer-interact-options",
+"code": [
+"x = w.SelectionRangeSlider(options=['a', 'b'], index=(0, 1))",
+"def changed(c):\n    if not c['new'] or c['new'] == ('a', 'a'):\n        x.options = ['c', 'd']\nx.observe(changed, names='value')",
+"show(x, 'interact')",
+"choose((0, 0))",
+"choose((1, 1))"
+],
+"trace": [
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b')))",
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b')))",
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b'), 'v'))",
+"(('a', 'a'), (0, 0), ('a', 'a'), ('c', 'd'), [], ((0, 0), ('c', 'd'), 'v'))",
+"(('d', 'd'), (1, 1), ('d', 'd'), ('c', 'd'), [], ((1, 1), ('c', 'd'), 'v'))"
+]
+},
+{
+"check": "observer-interact-description",
+"code": [
+"x = w.SelectionRangeSlider(options=['a', 'b'], index=(0, 1))",
+"def changed(c):\n    if not c['new'] or c['new'] == ('a', 'a'):\n        x.description = 'New'\nx.observe(changed, names='value')",
+"show(x, 'interact')",
+"choose((0, 0))",
+"choose((1, 1))"
+],
+"trace": [
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b')))",
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b')))",
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b'), 'v'))",
+"(('a', 'a'), (0, 0), ('a', 'a'), ('a', 'b'), [], ((0, 0), ('a', 'b'), 'New'))",
+"(('b', 'b'), (1, 1), ('b', 'b'), ('a', 'b'), [], ((1, 1), ('a', 'b'), 'New'))"
+]
+},
+{
+"check": "bool-index",
+"code": [
+"x = w.SelectionRangeSlider(options=['a', 'b'], index=(False, True))",
+"show(x)",
+"x.index = (True, True)"
+],
+"trace": [
+"(('a', 'b'), (False, True), ('a', 'b'), ('a', 'b'), [], ((False, True), ('a', 'b')))",
+"(('a', 'b'), (False, True), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b'), ''))",
+"(('b', 'b'), (True, True), ('b', 'b'), ('a', 'b'), [], ((1, 1), ('a', 'b'), ''))"
+]
+},
+{
+"check": "options-none",
+"code": [
+"x = w.SelectionRangeSlider(options=['a', 'b'], index=(0, 1))",
+"x.observe(lambda c: ev.append((c['name'], c['old'], c['new'])))",
+"show(x)",
+"x.options = None",
+"ev.append(x.options)",
+"choose((1, 1))",
+"x.options = ['e']"
+],
+"trace": [
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b')))",
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b')))",
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b'), ''))",
+"(('a', 'a'), (0, 0), ('a', 'a'), ('a', 'b'), [('label', ('a', 'b'), ('a', 'a')), ('value', ('a', 'b'), ('a', 'a')), ('index', (0, 1), (0, 0)), ('options', ('a', 'b'), None)], ((0, 0), ('a', 'b'), ''))",
+"(('a', 'a'), (0, 0), ('a', 'a'), ('a', 'b'), [('label', ('a', 'b'), ('a', 'a')), ('value', ('a', 'b'), ('a', 'a')), ('index', (0, 1), (0, 0)), ('options', ('a', 'b'), None), None], ((0, 0), ('a', 'b'), ''))",
+"(('b', 'b'), (1, 1), ('b', 'b'), ('a', 'b'), [('label', ('a', 'b'), ('a', 'a')), ('value', ('a', 'b'), ('a', 'a')), ('index', (0, 1), (0, 0)), ('options', ('a', 'b'), None), None, ('label', ('a', 'a'), ('b', 'b')), ('value', ('a', 'a'), ('b', 'b')), ('index', (0, 0), (1, 1))], ((1, 1), ('a', 'b'), ''))",
+"(('e', 'e'), (0, 0), ('e', 'e'), ('e',), [('label', ('a', 'b'), ('a', 'a')), ('value', ('a', 'b'), ('a', 'a')), ('index', (0, 1), (0, 0)), ('options', ('a', 'b'), None), None, ('label', ('a', 'a'), ('b', 'b')), ('value', ('a', 'a'), ('b', 'b')), ('index', (0, 0), (1, 1)), ('_options_labels', ('a', 'b'), ('e',)), ('label', ('b', 'b'), ('e', 'e')), ('value', ('b', 'b'), ('e', 'e')), ('index', (1, 1), (0, 0)), ('options', None, ('e',))], ((0, 0), ('e',), ''))"
+]
+},
+{
+"check": "options-none-after-empty",
+"code": [
+"x = w.SelectionRangeSlider(options=['a', 'b'], index=(0, 1))",
+"x.options = []",
+"x.options = None",
+"x.options = ['a', 'b']"
+],
+"trace": [
+"(('a', 'b'), (0, 1), ('a', 'b'), ('a', 'b'), [], ((0, 1), ('a', 'b')))",
+"!TraitError: Option list must be nonempty",
+"!TraitError: Invalid selection: index out of bounds: (0, 0)",
+"(('a', 'a'), (0, 0), ('a', 'a'), ('a', 'b'), [], ((0, 0), ('a', 'b')))"
+]
+},
+{
+"check": "wildcard",
+"code": [
+"x = w.SelectionRangeSlider(options=['a', 'b'])",
+"x.observe(lambda c: ev.append((c['name'], c['old'], c['new'])))",
+"x.options = ['c', 'd']",
+"x.options = [('c', 1), ('d', 2)]"
+],
+"trace": [
+"((), (0, 0), (), ('a', 'b'), [], ((0, 0), ('a', 'b')))",
+"((), (0, 0), (), ('a', 'b'), [], ((0, 0), ('a', 'b')))",
+"((), (0, 0), (), ('c', 'd'), [('_options_labels', ('a', 'b'), ('c', 'd')), ('options', ('a', 'b'), ('c', 'd'))], ((0, 0), ('c', 'd')))",
+"((), (0, 0), (), ('c', 'd'), [('_options_labels', ('a', 'b'), ('c', 'd')), ('options', ('a', 'b'), ('c', 'd')), ('options', ('c', 'd'), (('c', 1), ('d', 2)))], ((0, 0), ('c', 'd')))"
+]
+},
+{
+"check": "tuple-missing",
+"code": [
+"x = w.SelectionRangeSlider(options=['a', 'b'], value=[(1, 2)])",
+"x = w.SelectionRangeSlider(options=['a', 'b'])",
+"x.value = [()]",
+"x.value = [(1,)]",
+"x.value = [(1, 2)]",
+"x.options = [('pair', (1, 2))]",
+"x.value = [(1, 2), (1, 2)]"
+],
+"trace": [
+"!TypeError: not all arguments converted during string formatting",
+"((), (0, 0), (), ('a', 'b'), [], ((0, 0), ('a', 'b')))",
+"!TypeError: not enough arguments for format string",
+"!TraitError: Invalid selection: value not found",
+"!TypeError: not all arguments converted during string formatting",
+"((), (0, 0), (), ('pair',), [], ((0, 0), ('pair',)))",
+"(((1, 2), (1, 2)), (0, 0), (), ('pair',), [], ((0, 0), ('pair',)))"
+]
+},
+{
+"check": "bytes",
+"code": [
+"x = w.SelectionRangeSlider(options=['a', 'b'], label=[b'\\xff'])",
+"x = w.SelectionRangeSlider(options=['a', 'b'])",
+"x.label = [b'\\xfe']",
+"x.label = [b'a', b'b']"
+],
+"trace": [
+"!TraitError: Invalid selection: label not found",
+"((), (0, 0), (), ('a', 'b'), [], ((0, 0), ('a', 'b')))",
+"!TraitError: Invalid selection: label not found",
+"!TraitError: Invalid selection: label not found"
+]
+},
+{
+"check": "validation",
+"code": [
+"x = w.SelectionRangeSlider(options=['a', 'b'], index=('a', 'a'), value=None)",
+"x = w.SelectionRangeSlider(options=['a', 'b'], value=None, index=('a', 'a'))",
+"x = w.SelectionRangeSlider(options=['a', 'b'], index=(2, 3), label=None)",
+"x = w.SelectionRangeSlider(options=['a', 'b'], label=None, value=None)"
+],
+"trace": [
+"!TraitError: The 'value' trait of a SelectionRangeSlider instance expected a tuple, not the NoneType None.",
+"!TraitError: The 'value' trait of a SelectionRangeSlider instance expected a tuple, not the NoneType None.",
+"!TraitError: The 'label' trait of a SelectionRangeSlider instance expected a tuple, not the NoneType None.",
+"!TraitError: The 'label' trait of a SelectionRangeSlider instance expected a tuple, not the NoneType None."
+]
+},
+{
+"check": "equals-none",
+"code": [
+"x = w.Dropdown(options=['a'], equals=None)"
+],
+"trace": [
+"!TypeError: 'NoneType' object is not callable"
+]
+}
+],
+"constructors": {
+"0": [
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(options=[('A', 1), ('B', 1.0)], value=(1.0,), label=('B',))"
+],
+"trace": [
+"((1,), (1,), ('B',), ('A', 'B'), [], ((1,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(label=('B',), value=(1.0,), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1,), (0,), ('A',), ('A', 'B'), [], ((0,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(options=[('A', 1), ('B', 1.0)], index=(0,), value=(1.0,), label=('B',))"
+],
+"trace": [
+"((1,), (1,), ('B',), ('A', 'B'), [], ((1,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(index=(0,), value=(1.0,), label=('B',), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1,), (0,), ('A',), ('A', 'B'), [], ((0,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(label=('B',), options=[('A', 1), ('B', 1.0)], value=(1.0,), index=(0,), description='Equal')"
+],
+"trace": [
+"((1,), (1,), ('B',), ('A', 'B'), [], ((1,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(options=[('A', 1), ('B', 1.0)], index=(8, 9), value=('x',), label=('z',))"
+],
+"trace": [
+"!TraitError: Invalid selection: index out of bounds"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(options=[('A', 1), ('B', 1.0)], value=(1, 1.0), label=('A', 'B'))"
+],
+"trace": [
+"((1, 1), (0, 1), ('A', 'B'), ('A', 'B'), [], ((0, 1), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(label=('A', 'B'), value=(1, 1.0), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1, 1), (0, 0), ('A', 'A'), ('A', 'B'), [], ((0, 0), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(options=[('A', 1), ('B', 1.0)], index=(1, 1), value=(1, 1.0), label=('A', 'B'))"
+],
+"trace": [
+"((1, 1), (0, 1), ('A', 'B'), ('A', 'B'), [], ((0, 1), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(index=(1, 1), value=(1, 1.0), label=('A', 'B'), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1, 1), (0, 0), ('A', 'A'), ('A', 'B'), [], ((0, 0), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(label=('A', 'B'), options=[('A', 1), ('B', 1.0)], value=(1, 1.0), index=(1, 1), description='Equal')"
+],
+"trace": [
+"((1, 1), (0, 1), ('A', 'B'), ('A', 'B'), [], ((0, 1), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(options=[('A', 1), ('B', 1.0)], index=(8, 9), value=('x',), label=('z',))"
+],
+"trace": [
+"!TraitError: Invalid selection: index out of bounds: (8, 9)"
+]
+}
+],
+"1": [
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(options=[('A', 1), ('B', 1.0)], value=(1.0,), label=('B',))"
+],
+"trace": [
+"((1,), (1,), ('B',), ('A', 'B'), [], ((1,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(label=('B',), value=(1.0,), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1,), (1,), ('B',), ('A', 'B'), [], ((1,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(options=[('A', 1), ('B', 1.0)], index=(0,), value=(1.0,), label=('B',))"
+],
+"trace": [
+"((1,), (1,), ('B',), ('A', 'B'), [], ((1,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(index=(0,), value=(1.0,), label=('B',), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1,), (1,), ('B',), ('A', 'B'), [], ((1,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(label=('B',), options=[('A', 1), ('B', 1.0)], value=(1.0,), index=(0,), description='Equal')"
+],
+"trace": [
+"((1,), (0,), ('A',), ('A', 'B'), [], ((0,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(options=[('A', 1), ('B', 1.0)], index=(8, 9), value=('x',), label=('z',))"
+],
+"trace": [
+"!TraitError: Invalid selection: value not found"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(options=[('A', 1), ('B', 1.0)], value=(1, 1.0), label=('A', 'B'))"
+],
+"trace": [
+"((1, 1), (0, 1), ('A', 'B'), ('A', 'B'), [], ((0, 1), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(label=('A', 'B'), value=(1, 1.0), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1, 1), (0, 1), ('A', 'B'), ('A', 'B'), [], ((0, 1), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(options=[('A', 1), ('B', 1.0)], index=(1, 1), value=(1, 1.0), label=('A', 'B'))"
+],
+"trace": [
+"((1, 1), (0, 1), ('A', 'B'), ('A', 'B'), [], ((0, 1), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(index=(1, 1), value=(1, 1.0), label=('A', 'B'), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1, 1), (0, 1), ('A', 'B'), ('A', 'B'), [], ((0, 1), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(label=('A', 'B'), options=[('A', 1), ('B', 1.0)], value=(1, 1.0), index=(1, 1), description='Equal')"
+],
+"trace": [
+"((1, 1), (1, 1), ('B', 'B'), ('A', 'B'), [], ((1, 1), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(options=[('A', 1), ('B', 1.0)], index=(8, 9), value=('x',), label=('z',))"
+],
+"trace": [
+"!TraitError: Invalid selection: value not found"
+]
+}
+],
+"6": [
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(options=[('A', 1), ('B', 1.0)], value=(1.0,), label=('B',))"
+],
+"trace": [
+"((1,), (0,), ('A',), ('A', 'B'), [], ((0,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(label=('B',), value=(1.0,), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1,), (0,), ('A',), ('A', 'B'), [], ((0,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(options=[('A', 1), ('B', 1.0)], index=(0,), value=(1.0,), label=('B',))"
+],
+"trace": [
+"((1,), (0,), ('A',), ('A', 'B'), [], ((0,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(index=(0,), value=(1.0,), label=('B',), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1,), (0,), ('A',), ('A', 'B'), [], ((0,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(label=('B',), options=[('A', 1), ('B', 1.0)], value=(1.0,), index=(0,), description='Equal')"
+],
+"trace": [
+"((1,), (0,), ('A',), ('A', 'B'), [], ((0,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(options=[('A', 1), ('B', 1.0)], index=(8, 9), value=('x',), label=('z',))"
+],
+"trace": [
+"!TraitError: Invalid selection: index out of bounds"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(options=[('A', 1), ('B', 1.0)], value=(1, 1.0), label=('A', 'B'))"
+],
+"trace": [
+"((1, 1), (0, 0), ('A', 'A'), ('A', 'B'), [], ((0, 0), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(label=('A', 'B'), value=(1, 1.0), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1, 1), (0, 0), ('A', 'A'), ('A', 'B'), [], ((0, 0), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(options=[('A', 1), ('B', 1.0)], index=(1, 1), value=(1, 1.0), label=('A', 'B'))"
+],
+"trace": [
+"((1, 1), (0, 0), ('A', 'A'), ('A', 'B'), [], ((0, 0), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(index=(1, 1), value=(1, 1.0), label=('A', 'B'), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1, 1), (0, 0), ('A', 'A'), ('A', 'B'), [], ((0, 0), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(label=('A', 'B'), options=[('A', 1), ('B', 1.0)], value=(1, 1.0), index=(1, 1), description='Equal')"
+],
+"trace": [
+"((1, 1), (0, 0), ('A', 'A'), ('A', 'B'), [], ((0, 0), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(options=[('A', 1), ('B', 1.0)], index=(8, 9), value=('x',), label=('z',))"
+],
+"trace": [
+"!TraitError: Invalid selection: index out of bounds: (8, 9)"
+]
+}
+],
+"42": [
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(options=[('A', 1), ('B', 1.0)], value=(1.0,), label=('B',))"
+],
+"trace": [
+"((1,), (0,), ('A',), ('A', 'B'), [], ((0,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(label=('B',), value=(1.0,), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1,), (0,), ('A',), ('A', 'B'), [], ((0,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(options=[('A', 1), ('B', 1.0)], index=(0,), value=(1.0,), label=('B',))"
+],
+"trace": [
+"((1,), (0,), ('A',), ('A', 'B'), [], ((0,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(index=(0,), value=(1.0,), label=('B',), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1,), (0,), ('A',), ('A', 'B'), [], ((0,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(label=('B',), options=[('A', 1), ('B', 1.0)], value=(1.0,), index=(0,), description='Equal')"
+],
+"trace": [
+"((1,), (1,), ('B',), ('A', 'B'), [], ((1,), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectMultiple(options=[('A', 1), ('B', 1.0)], index=(8, 9), value=('x',), label=('z',))"
+],
+"trace": [
+"!TraitError: Invalid selection: index out of bounds"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(options=[('A', 1), ('B', 1.0)], value=(1, 1.0), label=('A', 'B'))"
+],
+"trace": [
+"((1, 1), (0, 0), ('A', 'A'), ('A', 'B'), [], ((0, 0), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(label=('A', 'B'), value=(1, 1.0), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1, 1), (0, 0), ('A', 'A'), ('A', 'B'), [], ((0, 0), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(options=[('A', 1), ('B', 1.0)], index=(1, 1), value=(1, 1.0), label=('A', 'B'))"
+],
+"trace": [
+"((1, 1), (0, 0), ('A', 'A'), ('A', 'B'), [], ((0, 0), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(index=(1, 1), value=(1, 1.0), label=('A', 'B'), options=[('A', 1), ('B', 1.0)])"
+],
+"trace": [
+"((1, 1), (0, 0), ('A', 'A'), ('A', 'B'), [], ((0, 0), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(label=('A', 'B'), options=[('A', 1), ('B', 1.0)], value=(1, 1.0), index=(1, 1), description='Equal')"
+],
+"trace": [
+"((1, 1), (0, 1), ('A', 'B'), ('A', 'B'), [], ((0, 1), ('A', 'B')))"
+]
+},
+{
+"check": "constructor",
+"code": [
+"x = w.SelectionRangeSlider(options=[('A', 1), ('B', 1.0)], index=(8, 9), value=('x',), label=('z',))"
+],
+"trace": [
+"!TraitError: Invalid selection: index out of bounds: (8, 9)"
+]
 }
 ]
+}
 }
