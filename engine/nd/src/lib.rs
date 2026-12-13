@@ -19,5 +19,6 @@ pub mod lu;
 pub mod micro;
 mod scale;
 pub mod solve;
+pub mod trinv;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
