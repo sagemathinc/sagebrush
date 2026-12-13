@@ -2245,6 +2245,12 @@ def _integer_exactly(n):
     TypeError in Sage's is_prime and factor)."""
     if isinstance(n, int):
         return int(n)
+    if hasattr(n, "parent") and not isinstance(n, (_Expr, _Fraction)):
+        # (an element of another ring, a constant polynomial, a p-adic, a
+        # residue class or a real or complex field's element (RR(12), a unit),
+        # is never its integer representative: Sage asks the element's own
+        # ring, which this path does not model)
+        raise TypeError("unable to convert %r to an integer" % (n,))
     import decimal
     if isinstance(n, decimal.Decimal) or (isinstance(n, float) and not n.is_integer()):
         raise TypeError("unable to convert %r to an integer" % (n,))
@@ -2255,11 +2261,6 @@ def _integer_exactly(n):
         if n.denominator != 1:
             raise TypeError("unable to convert %r to an integer" % (n,))
         return int(n.numerator)
-    if hasattr(n, "parent") and not isinstance(n, _Expr):
-        # (an element of another ring, a constant polynomial, a p-adic or a
-        # residue class, is never its integer representative: Sage asks the
-        # element's own ring, which this path does not model)
-        raise TypeError("unable to convert %r to an integer" % (n,))
     return int(ZZ(n))
 
 
