@@ -45,8 +45,8 @@ Setting a widget's value, its bounds, its options or its description from Python
 
 The values, defaults, errors and observer events follow ipywidgets 8.1.8; the selection widgets (Dropdown, RadioButtons, ToggleButtons, Select, SelectionSlider, SelectMultiple, SelectionRangeSlider) are checked against it program by program. The differences:
 
-- **Password** hides what you type on the page, but the text is still a value of the notebook: like every control's value, it is part of the notebook's run record (its TimeTravel history) and goes wherever the history goes, sync included. Don't type a real password into a notebook.
-- **FileUpload** reads the files in your browser and gives them to Python; nothing is uploaded to a server. The files chosen at one time can be at most 10 MB together.
+- **Password** hides what you type on the page, and the notebook never keeps it: Python gets it, but the notebook's run record (its TimeTravel history) has it as empty, so a replay of the history runs with an empty password, and says so. The text an agent reads from the notebook doesn't show it either. What your own code prints or saves is another matter: a password printed is in the output.
+- **FileUpload** reads the files in your browser and gives them to Python; nothing is uploaded to a server. The files chosen at one time can be at most 10 MB together. The run record keeps their names and sizes, not their bytes, so a replay runs with the files empty, and says so.
 - **Image, Video and Audio** take bytes (`value=` or `from_file`), in a format browsers show: PNG, JPEG, GIF, WebP, SVG or BMP; MP4, WebM or Ogg; MP3, WAV, Ogg or WebM. `from_url` isn't available: the page loads no media from other sites.
 - **DatetimePicker** gives a time-zone-aware datetime in your browser's time zone, as ipywidgets does; NaiveDatetimePicker gives one without a time zone.
 - **Play**'s ▶ and ↻ on the page don't set its `playing` and `repeat` in Python; its value does follow. Each value is run before the next is taken, so a slow cell plays slowly rather than skipping.
