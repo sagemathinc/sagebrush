@@ -12,6 +12,15 @@ import _fs
 _unwritten = {}
 
 
+def _size(p):
+    # (a file's size, 0 when there is none yet)
+    import os
+    try:
+        return os.stat(p).st_size
+    except (OSError, TypeError, ValueError):
+        return 0
+
+
 def _flush_all():
     for f in list(_unwritten.values()):
         try:
@@ -26,6 +35,9 @@ class _Mixin:
         self.mode = mode
         self._append = append
         self._dirty = False
+        # (an appender's buffer holds only what it has not written: _base is the file's size where it starts, so its
+        # position is the file's, as CPython's, #13864)
+        self._base = _size(name) if append else 0
 
     def flush(self):
         if self._dirty:
@@ -35,13 +47,24 @@ class _Mixin:
             _fs.write(self.name, data, self._append)
             if self._append:
                 self._reset()
+                self._base = _size(self.name)
             self._dirty = False
         _unwritten.pop(id(self), None)
 
     def _write(self, s):
         self._dirty = True
         _unwritten[id(self)] = self
+        if self._append:
+            # (an append-mode file writes at the end whatever its position, as O_APPEND does, #14217)
+            super().seek(0, 2)
         return super().write(s)
+
+    def _apos(self, pos):
+        # (an appender's position as the file's: its size where the buffer starts, then the buffer's bytes before pos)
+        v = self.getvalue()[:pos]
+        if isinstance(v, str):
+            v = v.encode(self.encoding, self.errors)
+        return self._base + len(v)
 
     def close(self):
         if not self.closed:
@@ -154,7 +177,8 @@ class TextFile(_Mixin, io.StringIO):
 
     def tell(self):
         self._closed_check()
-        return super().tell()
+        pos = super().tell()
+        return self._apos(pos) if self._append else pos
 
     def truncate(self, size=None):
         self._closed_check()
@@ -221,7 +245,8 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def tell(self):
         self._closed_check(_PLAIN)
-        return super().tell()
+        pos = super().tell()
+        return self._apos(pos) if self._append else pos
 
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")

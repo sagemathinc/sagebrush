@@ -1,0 +1,7 @@
+text append: seek(0) then write b'abcZ'
+binary append: seek(0) then write b'abcZ'
+a+: seek(0) then write b'abcZ'
+text append: tell() from the file's size (2, 5, 6, b'xyabcd')
+binary append: tell() from the file's size (2, 5, 6, b'xyabcd')
+append: tell() after another open of the file 3
+append: writes after seeks all land at the end '12abcd'
