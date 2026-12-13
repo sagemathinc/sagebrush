@@ -223,6 +223,31 @@ const raised = (f) => {
   shim.closeSync(fw);
 }
 
+// ---------------------------------------------------------------- chmod and utime: the page's write check first (#5440)
+{
+  fileAt("/w/meta.txt", enc.encode("m"));
+  const st0 = shim.statSync("/w/meta.txt");
+  page.refuse.add("access");
+  page.log.length = 0;
+  const e = raised(() => shim.utimesMs("/w/meta.txt", 42000, 42000));
+  ok(e?.code === "EACCES" && e?.name === "PermissionDenied" && page.log.join() === "stat /w/meta.txt,access /w/meta.txt", "a utime on a page's path the page refuses: EACCES, asked of the page");
+  const e2 = raised(() => shim.chmodSync("/w/meta.txt", 0o600));
+  ok(e2?.code === "EACCES" && e2?.name === "PermissionDenied", "a chmod on a page's path the page refuses: EACCES");
+  const st1 = shim.statSync("/w/meta.txt");
+  ok(st1.mtimeMs === st0.mtimeMs && st1.atimeMs === st0.atimeMs && st1.mode === st0.mode, "refused, neither the times nor the mode change");
+  const e3 = raised(() => shim.utimesMs("/w/missing.txt", 1, 1));
+  ok(e3?.code === "ENOENT", "a missing path: ENOENT before the write check");
+  page.refuse.delete("access");
+  page.log.length = 0;
+  shim.utimesMs("/w/meta.txt", 42000, 43000);
+  shim.chmodSync("/w/meta.txt", 0o600);
+  const st2 = shim.statSync("/w/meta.txt");
+  ok(st2.atimeMs === 42000 && st2.mtimeMs === 43000 && (st2.mode & 0o7777) === 0o600 && page.log.filter((x) => x.startsWith("access")).length === 2, "allowed: each asked of the page, then seen by stat");
+  page.refuse.add("access");
+  ok(raised(() => shim.chmodSync("/tmp/a", 0o600)) === null && (shim.statSync("/tmp/a").mode & 0o7777) === 0o600, "scratch: chmod-ed locally, the page not asked");
+  page.refuse.delete("access");
+}
+
 // ---------------------------------------------------------------- renames, persistence, mounts, Stop
 {
   fileAt("/w/m.txt", enc.encode("m"));
