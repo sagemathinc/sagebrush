@@ -105,6 +105,8 @@ export const CLOUD_WORD_AS_DATA = [
   { path: "web/workspace/test-doc-sync.mjs", text: 'CLOUD ? "cloud" : "reference"' },
   // (an HTTP route's prefix, which the browser's client fetches over the network; no module of web/cloud/ is loaded)
   { path: "web/workspace/cloud-client.ts", text: 'const PREFIX = "/api/cloud/v1/";' },
+  // (the page's ?cloud= query parameter's name, read from the address bar; no module of web/cloud/ is loaded)
+  { path: "web/workspace/cloud-mount.ts", text: 'URLSearchParams(search).get("cloud")' },
 ];
 const SEGMENT = /(^|["'`\/])cloud($|["'`\/])/m;
 const CONFIG = /(^|\/)(package\.json|tsconfig[^/]*\.json|jsconfig[^/]*\.json|pnpm-workspace\.yaml)$/;
