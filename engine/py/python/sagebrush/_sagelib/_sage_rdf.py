@@ -1026,13 +1026,17 @@ class ComplexDoubleElement:
             return NotImplemented
         z = self._z
         if z == 0:
-            # (as Sage: 0^0 is 1.0, also through an algebraic base, QQbar(0)^RDF(0); 0 to a negative
-            # integer power is NaN, its inverse; any other power of 0 is 0.0 (Codex review of #9255))
+            # (as Sage: 0^0 is 1.0, also through an algebraic base, QQbar(0)^RDF(0); any power of 0
+            # other than a negative integer one is 0.0 (Codex review of #9255))
             if w == 0:
                 return ComplexDoubleElement(1.0, 0.0)
             if isinstance(e, int) and not isinstance(e, bool) and e < 0:
-                nan = float("nan")
-                return ComplexDoubleElement(nan, nan)
+                # (Sage's integer powers: 0^-1 is NaN, its inverse; 0^-2 and below are +infinity
+                # (Codex's final round on #9255); a rational or real exponent gives 0.0 below)
+                if e == -1:
+                    nan = float("nan")
+                    return ComplexDoubleElement(nan, nan)
+                return ComplexDoubleElement(float("inf"), 0.0)
             return ComplexDoubleElement(0.0, 0.0)
         # as Sage (GSL's gsl_complex_pow, with its log |z|)
         lr = _logabs(z.real, z.imag)
