@@ -189,11 +189,15 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
       //  splits: PRIVATE | KEY (two words), a key: value, an Authorization header, key = value, an open quoted value)
       const split = "x ".repeat(2027) + "xx PRIVATE KEY synthetic material";
       ok(!W.redactLines(split).includes("synthetic") && /PRIVATE( KEY \[redacted\]| \[\d+ more characters not logged\])$/.test(W.redactLines(split)), `PRIVATE KEY split across pieces stays masked (...${W.redactLines(split).slice(-50)})`);
-      for (const [a, b] of [["PRIVATE", "KEY LEAK1"], ["password:", "LEAK1 x"], ["Authorization:", "Bearer LEAK1"], ["token", "= LEAK1"], ["token =", "LEAK1"], ['"password": "a', 'LEAK1"']]) {
+      for (const [a, b] of [["PRIVATE", "KEY LEAK1"], ["password:", "LEAK1 x"], ["Authorization:", "Bearer LEAK1"], ["token", "= LEAK1"], ["token =", "LEAK1"], ['"password": "a', 'LEAK1"'], ["password", ": LEAK1"], ["Authorization", ": Bearer LEAK1"]]) {
         const l = "y ".repeat((W.LOG_PIECE - a.length - 1) / 2 | 0) + a + " " + b + " " + "z ".repeat(1000);
         const o = W.redactLines(l);
         ok(l.indexOf(" " + b) <= W.LOG_PIECE && l.indexOf(" " + b) > W.LOG_PIECE - 3 && !o.includes("LEAK1") && / more characters not logged\]$/.test(o), `"${a}" | "${b}" across a cut: the rest isn't logged (...${o.slice(-60)})`);
       }
+      // (Codex's narrow check on #10209: password : LEAK1, a spaced colon, wherever the cut falls)
+      const leaks = [];
+      for (let k = 1850; k < 1950; k++) for (const sp of [" : ", " :", "  :  "]) if (W.redactLines("x ".repeat(k) + "password" + sp + "LEAK1 tail").includes("LEAK1")) leaks.push(k);
+      ok(leaks.length === 0 && !W.redactLines("p".repeat(31) + " " + "x ".repeat(1899) + "password : LEAK1").includes("LEAK1"), `a spaced colon across a cut stays redacted (${leaks.slice(0, 5)})`);
     } finally { rmSync(pl, { recursive: true, force: true }); }
   }
   // (the controller redacts again, and keeps a worker's detail out of the posted line and the log: runs.jsonl only)

@@ -116,7 +116,7 @@ const clip = (s, max) => { const b = Buffer.from(s, "utf8"); return b.length > m
 // (every line of a text redacted, empty ones dropped: a failed step's message as the worker logs it (#5655).  A line past
 //  redactLine's 4 KB isn't cut short there (its ending is often what says what went wrong: Codex on #10209) but redacted
 //  in pieces of at most LOG_PIECE cut at whitespace, so no URL, key=value or opaque run is split.  A piece is redacted
-//  once alone and once with the next word after it: if they differ, a rule reaches across the cut (a key: value's or an
+//  once alone and once with the next words after it (up to PROBE characters): if they differ, a rule reaches across the cut (a key: value's or an
 //  Authorization header's value runs to the line's end, PRIVATE KEY is two words), so the rest of the line isn't logged,
 //  only its length; likewise a piece with no whitespace to cut at.  (Not any keyword: KeyError: ... is no key, and its
 //  message is what the log is for: Codex's final round on #10209)
@@ -131,7 +131,10 @@ function redactLogLine(line) {
     const alone = redactLine(piece);
     out.push(alone);
     at += piece.length;
-    const next = s.slice(at).trimStart().split(/\s/, 1)[0].slice(0, PROBE);
+    // (the next words, up to PROBE characters cut at whitespace, not only the next one: password | : LEAK1, a spaced
+    //  colon, reaches two words across the cut: Codex's narrow check on #10209)
+    const rest = s.slice(at).trimStart(), cut = rest.length > PROBE ? rest.slice(0, PROBE + 1).search(/\s\S*$/) : -1;
+    const next = rest.length <= PROBE ? rest : rest.slice(0, cut > 0 ? cut : PROBE);
     if (ws <= 0 || redactLine(`${piece} ${next}`) !== [alone, redactLine(next)].filter(Boolean).join(" ")) return [...out, `[${s.slice(at).trim().length} more characters not logged]`].filter(Boolean).join(" ");
   }
   out.push(redactLine(s.slice(at)));
