@@ -90,6 +90,47 @@ test("the contract lint flags reflection, private access and monkeypatching, and
   assert.ok(lintPackage(pkg({ "py/fixture.py": "" }, { private_prefix: used }), api).findings.some((f: any) => f.construct === "private_prefix"));
 });
 
+test("the contract lint flags a call that no recorded signature accepts (#6259)", async () => {
+  const { lintPackage, loadApi } = await esm("scripts/optional-packages.mjs");
+  const api = loadApi(repo);
+  const pkg = (src: string, declarations: any[] = []) => ({ dir: "fixture", id: "@sagebrush/fixture@0.1.0", manifest: { python: { root: "py", modules: ["fixture"] }, private_prefix: "_fx_" }, files: { "py/fixture.py": src }, declarations });
+  const messages = (src: string, declarations: any[] = []) => lintPackage(pkg(src, declarations), api).findings.map((f: any) => f.message);
+  const lint = (call: string) => lintPackage(pkg(`from sage_plot3d import jupyter_bundle\njupyter_bundle(${call})\n`), api);
+  // an unknown keyword (no **kwargs) fails at run time: TypeError
+  const kee = lint("'{}', '<svg/>', 'figure', False, kee='size=small'");
+  assert.deepEqual(kee.findings.map((f: any) => [f.construct, f.line, f.target, f.message]), [["call", 2, "sage_plot3d.jupyter_bundle", "sage_plot3d.jupyter_bundle has no parameter kee"]]);
+  // too many positional arguments (no *args)
+  assert.deepEqual(lint("'{}', '<svg/>', 'figure', False, 'k', 6").findings.map((f: any) => f.message), ["sage_plot3d.jupyter_bundle takes at most 5 positional arguments, not 6"]);
+  // the right name, positionally or by keyword, and ** unpacking, pass
+  const key = lint("'{}', '<svg/>', 'figure', False, key='size=small'");
+  assert.deepEqual(key.findings, []);
+  assert.ok(key.level >= 118);
+  assert.deepEqual(lint("'{}', '<svg/>', 'figure', False, 'k'").findings, []);
+  assert.deepEqual(lint("'{}', '<svg/>', **{'kee': 1}").findings, []);
+  // a keyword naming a parameter a positional argument filled: TypeError, multiple values
+  assert.deepEqual(lint("'{}', '<svg/>', 'figure', False, 'a', key='b'").findings.map((f: any) => f.message), ["sage_plot3d.jupyter_bundle gets two values for key: a positional argument and the keyword"]);
+  // a function with **kwargs takes any keyword: dataclasses.replace(obj, /, **changes)
+  const dc = "from dataclasses import dataclass, replace\n@dataclass\nclass Item:\n    obj: int\n";
+  assert.deepEqual(messages(dc + "print(replace(Item(1), obj=2))\n"), []);
+  // (obj is positional-only: a keyword obj goes to **changes)
+  assert.deepEqual(messages(dc + "print(replace(Item(1), 2))\n"), ["dataclasses.replace takes at most 1 positional argument, not 2"]);
+  // a leading self or cls may be the caller's (the surface doesn't say when Python supplies it): valid calls pass
+  assert.deepEqual(messages("from dataclasses import dataclass\nclass Item:\n    value: int\nprint(dataclass(Item)(7))\n"), []);
+  assert.deepEqual(messages("from enum import Enum, global_str\nclass Marker(Enum):\n    ITEM = 1\nprint(global_str(Marker.ITEM))\n"), []);
+  assert.deepEqual(messages("from abc import ABCMeta\nclass Parent(metaclass=ABCMeta):\n    pass\nclass Child:\n    pass\nprint(ABCMeta.register(Parent, Child))\n"), []);
+  assert.deepEqual(messages("from fractions import Fraction\nFraction.from_float(0.5)\nFraction.limit_denominator(Fraction(1, 3), 10)\nfrom random import random\nrandom()\n"), []);
+  // a name rebound in the file (a parameter, an assignment) may be a local callable there: its calls aren't checked
+  const shadow = "from statistics import mean\ndef invoke(mean):\n    return mean(value=4)\nprint(invoke(lambda value: value))\n";
+  assert.deepEqual(messages(shadow), []);
+  assert.deepEqual(messages("from statistics import mean\nmean = lambda value: value\nprint(mean(value=4))\n"), []);
+  assert.deepEqual(messages("from statistics import mean\nprint(mean(value=4))\n"), ["statistics.mean has no parameter value"]);
+  // a reviewed declaration of construct "call" waives exactly its line and target
+  const decl = (line: number, target = "statistics.mean") => [{ file: "py/fixture.py", line, construct: "call", target, reason: "reviewed" }];
+  assert.deepEqual(messages("from statistics import mean\nprint(mean(value=4))\n", decl(2)), []);
+  assert.equal(messages("from statistics import mean\nprint(mean(value=4))\n", decl(1)).length, 1);
+  assert.equal(messages("from statistics import mean\nprint(mean(value=4))\n", decl(2, "statistics.median")).length, 1);
+});
+
 test("a package uses the packages it requires, at their exact ids, never their private names; a reference finding waives only by its declared line", async () => {
   const { lintPackage, loadApi } = await esm("scripts/optional-packages.mjs");
   const api = loadApi(repo);

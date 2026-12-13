@@ -2,6 +2,6 @@
  "engine/bigint/tests/rational.rs :: products_and_sums_equal_num_rational :: let shared: Vec<BigInt> = [6u64, 360, 1 << 40, 97 * 89 * 83, u64::MAX].iter().map(|&v| BigInt::from(v)).collect(); #0": {
   "class": "none",
   "owner": "big integers (engine/bigint)",
-  "reason": "a test's inputs (values up to u64::MAX / u128::MAX and NTT-threshold sizes); matched text that refuses nothing"
+  "reason": "a test's fixed shared denominators (up to u64::MAX); matched text that refuses nothing"
  }
 }
