@@ -93,7 +93,12 @@ export function yamlText(v: string): string {
       if (q === '"' && c === '"') break;
       if (q === '"' && c === "\\") {
         const e = v[i + 1], n = e === "x" ? 2 : e === "u" ? 4 : e === "U" ? 8 : 0;
-        if (n) { const h = v.slice(i + 2, i + 2 + n); if (/^[0-9a-fA-F]+$/.test(h) && h.length === n) { out += String.fromCodePoint(parseInt(h, 16)); i += 1 + n; continue; } }
+        if (n) { const h = v.slice(i + 2, i + 2 + n); if (/^[0-9a-fA-F]+$/.test(h) && h.length === n) {
+          // (past U+10FFFF: not a character, YAML's error, so the value as written: never a throw that stops the index)
+          const cp = parseInt(h, 16);
+          if (cp > 0x10ffff) return v;
+          out += String.fromCodePoint(cp); i += 1 + n; continue;
+        } }
         if (e !== undefined && Object.hasOwn(ESCAPES, e)) { out += ESCAPES[e]; i++; continue; }
       }
       out += c;
@@ -201,6 +206,9 @@ const texOf = (d: Directive) => {
 // a CommonMark HTML block's start (its kinds 1, 2 and 6; 7, an element alone on its line, only after a blank line or
 // at the start), and its end: kind 1 and 2 at their closers, the others at a blank line
 const HTML_RAW = /^ {0,3}<(?:script|pre|style|textarea)(?:\s|>|$)/i, HTML_COMMENT = /^ {0,3}<!--/;
+// (CommonMark's HTML blocks 3 to 5, as myst-parser (markdown-it) has them: a processing instruction, a declaration (an
+// upper-case letter after "<!"), CDATA; each may close on its own first line, "<?>" too)
+const HTML_SPECIAL = /^ {0,3}<(\?|!\[CDATA\[|![A-Z])/, SPECIAL_END: Record<string, RegExp> = { "?": /\?>/, "![CDATA[": /\]\]>/ };
 const HTML_BLOCK = /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i;
 const HTML_ALONE = /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$/;
 
@@ -211,6 +219,18 @@ const INVISIBLE = /(?:[ \t]*\n| {0,3}\([^()\s]+\)=[ \t]*(?:\n|$)| {0,3}\+\+\+[^\
 const invisible = (s: string, at = 0) => {
   for (let m; ; at += m[0].length) { INVISIBLE.lastIndex = at; if (!(m = INVISIBLE.exec(s)) || !m[0]) return at; }
 };
+// (the run of indent after a list marker, in columns from column `from`, a tab to the next multiple of 4)
+const cols = (s: string, from = 0) => {
+  let c = from;
+  for (let i = 0; i < s.length; i++) c = s[i] === "\t" ? c + 4 - (c % 4) : c + 1;
+  return c - from;
+};
+// (an item's next line as the renderer (Marked) reads it: each leading tab 4 columns wherever it falls, read up to `w`
+// characters (so a deep nest stays linear); `rest`: the line without its first `w` columns, if it has them)
+function lead(l: string, w: number) {
+  const head = /^[ \t]*/.exec(l.slice(0, w))![0], sp = head.replace(/\t/g, "    ");
+  return { ind: sp.length, rest: sp.length >= w ? sp.slice(w) + l.slice(head.length) : l };
+}
 
 /** The index of a notebook's Markdown cells, in order: labels (a Map: no inherited names), each
  * directive's number and anchor, each (label)= target's anchor.  `start`: each kind's count before this notebook
@@ -235,7 +255,7 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
     // (what the last target looked past to: every target in that run names the same, so a long run is read once)
     let seen: { from: number; end: number; h: RegExpExecArray | null; obj: Directive | null; last: boolean } | null = null;
-    let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true;
+    let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true, prev = "";
     while (pos < text.length) {
       const nl = text.indexOf("\n", pos), line = text.slice(pos, nl < 0 ? text.length : nl);
       const next = nl < 0 ? text.length : nl + 1;
@@ -249,18 +269,25 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
         if (html.source === "^$" ? !line.trim() : html.test(line)) html = null;
         pos = next;
         blank = !line.trim();
+        prev = "";
         continue;
       }
-      if (HTML_RAW.test(line) || HTML_COMMENT.test(line) || HTML_BLOCK.test(line) || (blank && HTML_ALONE.test(line))) {
+      const sp = HTML_SPECIAL.exec(line);
+      if (HTML_RAW.test(line) || HTML_COMMENT.test(line) || sp || HTML_BLOCK.test(line) || (blank && HTML_ALONE.test(line))) {
         // (a raw tag's block ends at its own closing tag, as the renderer (Marked) has it: </pre> inside a script doesn't)
         const tag = HTML_RAW.test(line) ? /<(\w+)/.exec(line)![1].toLowerCase() : "";
-        const end = tag ? new RegExp(`</${tag}>`, "i") : HTML_COMMENT.test(line) ? /-->/ : /^$/;
+        const end = tag ? new RegExp(`</${tag}>`, "i") : HTML_COMMENT.test(line) ? /-->/ : sp ? SPECIAL_END[sp[1]] ?? />/ : /^$/;
         // (one that closes on its own first line ends there)
-        if (end.source === "^$" || !end.test(line.replace(/^ {0,3}<(?:!--|\w+)/, ""))) html = end;
+        if (end.source === "^$" || !end.test(sp ? line.replace(/^ {0,3}</, "") : line.replace(/^ {0,3}<(?:!--|\w+)/, ""))) html = end;
         pos = next;
         blank = false;
+        prev = "";
         continue;
       }
+      // (the line before: a paragraph's, which only a bullet or a "1." item interrupts)
+      // (a block's lines (a fence, a directive, a quote, a list, raw HTML) leave it "": none is)
+      const para = /\S/.test(prev) && !/^ {0,3}(?:#{1,6}(?:[ \t]|$)|\([^()\s]+\)=[ \t]*$|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/.test(prev);
+      prev = line;
       blank = !line.trim();
       const d = matchDirective(text.slice(pos));
       if (d) {
@@ -296,10 +323,11 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
           if (d.name !== "math") scan(d.body, cell, depth + 1);
         }
         pos += d.raw.length || next - pos;
+        prev = "";
         continue;
       }
       const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-      if (f) { fence = [f[1][0], f[1].length]; pos = next; continue; }
+      if (f) { fence = [f[1][0], f[1].length]; pos = next; prev = ""; continue; }
       // (a blockquote: its lines without their "> ", every level at once (nested quotes are read in the same order, and
       // a cell of thousands of ">" never recurses per level), scanned as the renderer draws them)
       if (/^ {0,3}>/.test(line)) {
@@ -314,6 +342,36 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
         const strip = quote < MAX_QUOTES ? /^ {0,3}>[ \t]?/ : /^(?: {0,3}>[ \t]?)+/;
         scan(text.slice(pos, end).split("\n").map((l) => l.replace(strip, "")).join("\n"), cell, depth, quote + 1);
         pos = end;
+        prev = "";
+        continue;
+      }
+      // (a list item: its text without its marker and its content's indent, scanned as the renderer draws it, so a
+      // target or a heading indented under "1.  " is read; its lines run to the first one indented less after a blank
+      // line, in a fence, or one that starts another block (a target too: it names what follows it, read as before);
+      // indents as the renderer reads them (a tab after the marker to the next multiple of 4, on the next lines 4
+      // columns: lead); an item that starts with a blank line and is followed by another is empty; past MAX_QUOTES
+      // levels, read as before: the bound keeps it linear)
+      const li = quote < MAX_QUOTES && !/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line) ? /^( {0,3})([-*+]|(\d{1,9})[.)])(?:([ \t]+)(.*)|$)/.exec(line) : null;
+      if (li && !(para && (!li[5]?.trim() || (li[3] !== undefined && li[3] !== "1")))) {
+        const m = li[1].length + li[2].length, gap = cols(li[4] ?? "", m), first = li[5]?.trim() ? li[5] : "";
+        const w = m + (gap >= 1 && gap <= 4 && first ? gap : 1);
+        const body = [first ? " ".repeat(gap > 4 ? gap - 1 : 0) + first : ""];
+        let end = next, lastBlank = !first, open = first ? /^ {0,3}(`{3,}|~{3,})/.exec(body[0])?.[1] : undefined;
+        const nl1 = text.indexOf("\n", next), empty = !first && !text.slice(next, nl1 < 0 ? text.length : nl1).trim();
+        while (!empty && end < text.length) {
+          const nl2 = text.indexOf("\n", end), l2 = text.slice(end, nl2 < 0 ? text.length : nl2);
+          const { ind, rest: b } = lead(l2, w);
+          if (l2.trim() && ind < w && (lastBlank || open || /^ {0,3}(?:#{1,6}(?:[ \t]|$)|`{3,}|~{3,}|:{3,}|>|<|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$|\([^()\s]+\)=[ \t]*$)/.test(l2))) break;
+          body.push(b);
+          if (open) { if (new RegExp(`^ {0,3}\\${open[0]}{${open.length},}[ \\t]*$`).test(b)) open = undefined; }
+          else open = /^ {0,3}(`{3,}|~{3,})/.exec(b)?.[1];
+          lastBlank = !l2.trim();
+          end = nl2 < 0 ? text.length : nl2 + 1;
+        }
+        scan(body.join("\n"), cell, depth, quote + 1);
+        pos = end;
+        blank = lastBlank;
+        prev = "";
         continue;
       }
       const t = /^ {0,3}\(([^()\s]+)\)=[ \t]*$/.exec(line);
@@ -328,7 +386,8 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
           let rest = text.slice(end);
           const last = !rest.trim() && depth === 0 && quote === 0 && !!following;
           if (last) rest = following;
-          const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest);
+          // (an ATX heading, or a Setext one: a line of text (not a rule) underlined with = or -)
+          const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest) ?? /^ {0,3}(?![-*+>#<]|\d{1,9}[.)]|`{3}|~{3}|:{3}| {0,3}(?:_[ \t]*){3,}\n)(\S[^\n]*)\n {0,3}(?:=+|-+)[ \t]*(?:\n|$)/.exec(rest);
           seen = { from: next, end, h, obj: !h && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/.test(rest) ? matchDirective(rest) : null, last };
         }
         const { h, obj, last } = seen;
