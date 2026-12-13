@@ -55,6 +55,9 @@ export function headerOk(h: Header): boolean {
 export type FilePort = Pick<CommandPort, "live" | "turn" | "canon" | "check" | "mutating" | "readCapped" | "commit" | "mkdir" | "rm" | "mv" | "flush" | "list" | "refuse" | "over" | "limits" | "ledger"> & {
   // (fresh: not from a cache that may lag the file, as a project's listing does; a workspace's stat always is)
   ws(): { stat(p: string, o: { admit: CommandPort["check"]; fresh?: boolean }): Promise<unknown> };
+  // (a port that tracks refused saves: a read of p begins; the clear it returns is called by the read's `taken`, once
+  // the worker has p's content)
+  seen?(p: string): () => void;
 };
 
 type Slot = { fid: string; rev: number; bytes: Uint8Array };
@@ -73,6 +76,7 @@ export function fileHandler(port: FilePort) {
   const heldBytes = () => [...slots.values()].reduce((n, s) => n + s.bytes.length, 0);
   let inflight = 0;
   const ws = () => port.ws();
+  // (fresh: looked up now, not from a cached listing: what a change is decided on, as the ports' own checks are)
   const stat = async (p: string, fresh = false): Promise<Entry | undefined> => (p === "/" ? { kind: "folder", fid: "/", rev: 0, size: 0, updated: 0 } : ((await ws().stat(p, { admit: port.check, fresh })) as any));
   // (the slots other than keep dropped, the oldest first, until they and `extra` more bytes are within the bounds)
   const trim = (keep: string, extra: number) => {
@@ -194,16 +198,25 @@ export function fileHandler(port: FilePort) {
               return { fid: e.fid, rev: e.rev ?? 0, size: e.size ?? 0 };
             }),
           );
-        case "read":
-          return answered(
+        case "read": {
+          let content = false, clear: (() => void) | undefined;
+          const r = answered(
             await port.turn(p, async () => {
+              clear = port.seen?.(p);
               const b = (await bytesOf(p, a.fid)).bytes;
               alive(p);
               const from = Math.min(a.pos, b.length);
-              return b.subarray(from, Math.min(b.length, from + a.max));
+              const out = b.subarray(from, Math.min(b.length, from + a.max));
+              content = out.length > 0 || (b.length === 0 && a.max > 0);
+              return out;
             }),
             true,
           );
+          // (content for Python: some bytes, or the whole of an empty file.  Counted as read only once Python has them:
+          // the caller calls `taken` when the worker says so, never for an answer refused on the way (too large for its
+          // request's room) or given up at a Stop (audit B2035))
+          return content && "bytes" in r && clear ? { bytes: r.bytes, taken: clear } : r;
+        }
         case "access":
           return answered(
             await port.turn(p, async () => {
@@ -220,7 +233,7 @@ export function fileHandler(port: FilePort) {
             await port.turn(p, async () => {
               port.mutating(p);
               await port.flush(p);
-              const e = await stat(p);
+              const e = await stat(p, true);
               if (e && e.kind === "folder") throw port.refuse("EISDIR", p);
               if (e && e.kind !== "file") throw port.refuse("EACCES", p, "a notebook or board: edit it in its editor");
               if (e && a.create && a.excl) throw port.refuse("EEXIST", p);
@@ -242,7 +255,7 @@ export function fileHandler(port: FilePort) {
               if (a.folder !== null) {
                 port.mutating(q);
                 await port.flush(q);
-                const e = await stat(q);
+                const e = await stat(q, true);
                 if (!e) throw port.refuse("ENOENT", q);
                 if (a.folder && e.kind !== "folder") throw port.refuse("ENOTDIR", q);
                 if (!a.folder && e.kind === "folder") throw port.refuse("EISDIR", q);
