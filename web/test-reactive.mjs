@@ -180,6 +180,18 @@ try {
   await ev("sagebrush.kernel.post({ fsPut: '/data.txt', data: new TextEncoder().encode('abcdefg') }); true");
   r = await ev("sagebrush.notebook.filesChanged(['/data.txt']).then((r) => r.ran.length)");
   ok(r === 1 && (await out(2)) === "7", `a file changed outside (an upload) reruns its readers (${await out(2)})`);
+  // (a cell that only asks whether a file is there, or failed to open it, depends on it too: the file put there
+  // later reruns it, "drop a clip.mp4 here")
+  await fileNew();
+  await set(["import os\nprint('there' if os.path.exists('clip.bin') else 'not yet')", "try:\n    print(len(open('later.txt').read()))\nexcept FileNotFoundError:\n    print('none')"]);
+  await run([0, 1]);
+  ok((await out(0)) === "not yet" && (await out(1)) === "none", `before the files: ${JSON.stringify([await out(0), await out(1)])}`);
+  await ev("sagebrush.kernel.post({ fsPut: '/clip.bin', data: new Uint8Array([1, 2, 3]) }); true");
+  r = await ev("sagebrush.notebook.filesChanged(['/clip.bin']).then((r) => r.ran.length)");
+  ok(r === 1 && (await out(0)) === "there" && (await out(1)) === "none", `a file put where a cell asked os.path.exists reruns that cell, only (${JSON.stringify([r, await out(0)])})`);
+  await ev("sagebrush.kernel.post({ fsPut: '/later.txt', data: new TextEncoder().encode('abcd') }); true");
+  r = await ev("sagebrush.notebook.filesChanged(['/later.txt']).then((r) => r.ran.length)");
+  ok(r === 1 && (await out(1)) === "4", `a file put where a cell's open() failed reruns it (${JSON.stringify([r, await out(1)])})`);
 
   // the controls: the auto-run time (kept in the notebook), Run stale, manual cells
   await fileNew();
