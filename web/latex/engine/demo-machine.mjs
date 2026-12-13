@@ -197,6 +197,9 @@ export class Machine extends CoreMachine {
     }
   }
   readArgShortRaw() { return this.nextLong() ? this.readArgRaw() : this.shortArg(); }
+  // (a number being read, \ifnum's or \number's: \z@ there is 0 alone, its unit marker only where a dimension is
+  //  read, the renderer's)
+  scanInt() { this.inNum = (this.inNum ?? 0) + 1; try { return super.scanInt(); } finally { this.inNum--; } }
   readArgString() { return this.nextLong() ? super.readArgString() : this.toks2str(this.shortArg()).trim(); }
   csArg() {                 // \x or {\x}: the braces read short for a short argument (\newcommand{\x then a blank line)
     if (this.nextLong()) return super.csArg();
@@ -490,21 +493,38 @@ export class Machine extends CoreMachine {
       const after = this.toks2str(this.readGroupExpanded()).replace(/\s+/g, "");
       const LEVELS = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
       const own = LEVELS.includes(name), nm = own ? name : LEVELS[level] ?? "paragraph";
-      const lead = /^[+]*(\d*\.?\d*)/.exec(after)[1];
+      const lead = /^[+]*(\d*[.,]?\d*)/.exec(after)[1];
       const runin = after.startsWith("-") || (after.startsWith("\\") ? false : !/[1-9]/.test(lead));
       const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
       const o = this.readOptRaw(), arg = this.readArgShortRaw();
       const dr = this.counterReg("secnumdepth"), depth = dr >= 0 ? this.regGet(dr) : 3, cr = this.counterReg(name);
       const numbered = !star && Number.isFinite(level) && level <= depth && cr >= 0;
       if (numbered) this.stepCounterRef(name);
-      this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin }, own ? {} : { num: numbered ? String(this.regGet(cr)) : "" }));
+      this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin }, own ? (Number.isFinite(level) ? { lvl: level } : {}) : { num: numbered ? String(this.regGet(cr)) : "" }));
       const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
       this.pushList([B].concat(style, [B], arg, [E, E, this.csTok("sb@eot")]));
     });
-    // \@plus and \@minus, the kernel's words for glue (0pt \@plus 1pt), and \z@, its zero
+    // \@plus and \@minus, the kernel's words for glue (0pt \@plus 1pt), and \z@, its zero register: 0 and a marker,
+    // \sb@zpt, that ends a number there (\ifnum\z@>1 is 0 > 1, \number\z@ 0) and that the renderer reads as pt after
+    // a number (\kern\z@, \z@\@plus 1pt) and shows as nothing
     P.xprim("@plus", function () { this.pushList(this.str2toks("plus")); });
     P.xprim("@minus", function () { this.pushList(this.str2toks("minus")); });
-    P.xprim("z@", function () { this.pushList(this.str2toks("0pt")); });
+    P.xprim("z@", function () { this.pushList(this.inNum ? [mkChar(CAT.OTHER, 48)] : [mkChar(CAT.OTHER, 48), this.csTok("sb@zpt")]); });
+    // (hyperref's \hyperlink{name}, \hypertarget{name}, the kernel's \MakeLinkTarget*[prefix]{name}, needspace's and
+    //  NFSS's \Needspace{len} and \fontencoding{enc}: their name or argument read as LaTeX reads it, before expansion
+    //  (\hyperlink\key{Go}: \key is the name), the name then passed on in braces (\sb@hyperlink {abc}), the others gone)
+    for (const nm of ["hyperlink", "hypertarget"]) P.prim(nm, function () {
+      const a = this.readArgRaw(); this.pushList([this.csTok("sb@" + nm), mkChar(CAT.BGROUP, 123)].concat(a, [mkChar(CAT.EGROUP, 125)]));
+    });
+    P.prim("MakeLinkTarget", function () {
+      const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+      this.readOptRaw(); const a = this.readArgRaw();
+      if (star) this.pushList([this.csTok("sb@hypertarget"), mkChar(CAT.BGROUP, 123)].concat(a, [mkChar(CAT.EGROUP, 125), mkChar(CAT.BGROUP, 123), mkChar(CAT.EGROUP, 125)]));
+    });
+    for (const nm of ["Needspace", "needspace", "fontencoding"]) P.prim(nm, function () {
+      const s = this.skipSpacesRaw(); if (s !== mkChar(CAT.OTHER, 42) && s !== null) this.back(s);
+      this.readArgRaw();
+    });
     // \g@addto@macro\cs{tokens} (or {\cs}{tokens}): the tokens added to the end of a macro without parameters, globally
     // (the kernel's); an undefined one starts empty; anything else (a primitive, a macro with parameters) left as it
     // was. Bounded as \AtBeginDocument's hook is.

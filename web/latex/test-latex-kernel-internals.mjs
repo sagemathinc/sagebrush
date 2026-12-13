@@ -145,6 +145,32 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
     check(got === want, "\\@for: " + (body.length > 90 ? body.slice(0, 40) + "... (a 1 MB body)" : body) + " gives " + want, got.slice(0, 200));
   }
 }
+// ---- the retried Codex review of 5a0e5483 (a to d, and its overlaps) and the test review's rows at 89c74019
+{
+  const f = (pre, body) => text(doc("\\usepackage{hyperref}\\makeatletter" + pre + "\\makeatother", "\\makeatletter " + body + "\\makeatother"));
+  // (\z@ a zero register: a number where TeX wants one, a dimension where it wants one, never text)
+  check(f("", "\\ifnum\\z@>1 Wrong\\else Right\\fi. Count \\number\\z@.") === "Right. Count 0.", "\\ifnum\\z@>1 ... \\number\\z@: Right. Count 0.", f("", "\\ifnum\\z@>1 Wrong\\else Right\\fi. Count \\number\\z@."));
+  check(f("", "A\\kern\\z@ Word. B\\hskip-\\z@ More.") === "AWord. BMore.", "\\kern\\z@ Word: the word kept", f("", "A\\kern\\z@ Word. B\\hskip-\\z@ More."));
+  // (\hyperlink's name read before expansion: \key is the name)
+  const k = page("\\def\\key{abc}", "\\hyperlink\\key{Go}\\hypertarget{abc}{Here}");
+  check(text(k) === "GoHere" && JSON.stringify(hrefs(k)) === '["ht-abc"]' && JSON.stringify(ids(k)) === '["ht-abc"]', "\\hyperlink\\key{Go}: Go links to abc", { t: text(k), ids: ids(k), hrefs: hrefs(k) });
+  check(f("\\def\\enc{OT1}", "\\fontencoding\\enc\\selectfont Words.") === "Words.", "\\fontencoding\\enc: nothing printed", f("\\def\\enc{OT1}", "\\fontencoding\\enc\\selectfont Words."));
+  // (\@startsection's level numbers it: {paragraph}{2} at secnumdepth 3 is 0.0.0.1)
+  check(/^0\.0\.0\.1 ?Title/.test(f("", "\\@startsection{paragraph}{2}{0pt}{1ex}{1ex}{}{Title} Body.")), "\\@startsection{paragraph}{2}: numbered 0.0.0.1", f("", "\\@startsection{paragraph}{2}{0pt}{1ex}{1ex}{}{Title} Body."));
+  check(f("", "\\@for\\x:=1,{2},3\\do{\\ifnum\\x>1 Y\\else N\\fi}") === "NYY", "\\@for\\x:=1,{2},3: NYY", f("", "\\@for\\x:=1,{2},3\\do{\\ifnum\\x>1 Y\\else N\\fi}"));
+  const c7 = f("\\newcounter{foo}\\setcounter{foo}{6}\\def\\foomark#1{}", "\\@startsection{foo}{1}{0pt}{1ex}{1ex}{}{Title}\\label{x}See \\ref{x}. \\section{Next}");
+  check(/^7 ?Title ?See 7\. ?1 ?Next$/.test(c7), "a counter of its own set to 6: 7 Title, See 7., 1 Next", c7);
+  // (a counter of its own past secnumdepth: not stepped, so the first numbered one is 1)
+  const c8 = f("\\newcounter{foo}\\def\\foomark#1{}\\def\\fh{\\@startsection{foo}{4}{0pt}{1ex}{1ex}{}}", "\\fh{A}\\fh{B}\\setcounter{secnumdepth}{4}\\fh{C} Body.");
+  check(/1 ?C/.test(c8) && !/[23] ?C/.test(c8), "\\@startsection past secnumdepth: its counter not stepped (C is 1)", c8);
+  const fm = doc("\\makeatletter\\def\\fmt#1{(#1)}\\makeatother", "\\makeatletter\\@startsection{paragraph}{4}{0pt}{1ex}{-1em}{\\fmt}{Alpha Beta}\\makeatother Body.");
+  check(/\(Alpha Beta\)/.test(text(fm)), "a style taking an argument: (Alpha Beta)", text(fm));
+  const cm = doc("", "\\makeatletter\\@startsection{paragraph}{4}{0pt}{1ex}{0,5em}{}{Title}\\makeatother Body.");
+  check(/<h5[^>]*>Title<\/h5>/.test(cm), "afterskip 0,5em (a comma for the point): a heading of its own", cm);
+  // (a kern takes no stretch even with a unit; an amount without a unit is not read)
+  check(text(doc("", "Pay 5\\kern0pt plus2pt dollars.")) === "Pay 5 plus2pt dollars.", "\\kern0pt plus2pt: plus2pt kept", text(doc("", "Pay 5\\kern0pt plus2pt dollars.")));
+  check(text(doc("", "A.\\hskip 3 cats.")) === "A. 3 cats." || text(doc("", "A.\\hskip 3 cats.")) === "A.3 cats.", "\\hskip 3 cats.: no unit, the 3 not read as an amount", text(doc("", "A.\\hskip 3 cats.")));
+}
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the kernel's internals in a preamble, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
