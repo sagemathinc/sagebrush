@@ -192,10 +192,10 @@ def test_a_build_and_what_it_holds():
 
 
 def test_the_real_pins_are_the_reviewed_ones():
-    # (the wheel's own pins: the reviewed agent release and Node 24.21.0's official, release-key-signed SHA-256s; and a
+    # (the wheel's own pins: the reviewed agent release and Node 24.22.3's official, release-key-signed SHA-256s; and a
     # tree digest for every platform with a Node pin)
     assert REAL["AGENT"]["sha256"] == "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237"
-    assert REAL["NODE"]["linux-x64-gnu"][1] == "fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6"
+    assert REAL["NODE"]["linux-x64-gnu"][1] == "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb"
     assert set(REAL["TREE_PINS"]) == set(REAL["NODE"]) == set(T.runtime.PLATFORMS)
 
 
@@ -477,6 +477,124 @@ def test_live_fetch_with_no_node_on_path():
     assert first["method"] == "agent.ready" and first["params"]["agent"]["version"] == REAL["AGENT"]["version"], p.stdout[:300]
 
 
+# ---- provider endpoints (sec2's secret-destination audit, Dec 11 2026): refused at the runner's start, stripped from
+# the agent's child, both unless --allow-agent-endpoint
+
+def test_endpoint_refusals():
+    assert T.endpoint_refusals({"PATH": "/x"}) == []
+    assert T.endpoint_refusals({"ANTHROPIC_BASE_URL": ""}) == [], "an empty variable sends nothing anywhere"
+    every = {k: "http://elsewhere" for k in T.ENDPOINT_VARS}
+    assert T.endpoint_refusals(every) == list(T.ENDPOINT_VARS)
+    for k in ("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL",
+              "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "OPENAI_BASE_URL", "OPENAI_API_BASE"):
+        assert T.endpoint_refusals({k: "1"}) == [k], k
+    # (an API key alone isn't an endpoint: the person's key on the provider's own endpoint)
+    assert T.endpoint_refusals({"ANTHROPIC_API_KEY": "k", "OPENAI_API_KEY": "k"}) == []
+
+
+def test_child_env_strips_endpoints():
+    from sagebrush.remote.agent_child import child_env
+    env = {"PATH": "/x", "ANTHROPIC_API_KEY": "k", **{k: "http://elsewhere" for k in T.ENDPOINT_VARS}}
+    out = child_env(env)
+    assert not any(k in out for k in T.ENDPOINT_VARS), out
+    assert out["PATH"] == "/x" and out["ANTHROPIC_API_KEY"] == "k"
+    # (the runner's explicit --allow-agent-endpoint keeps them; its own settings are still stripped)
+    kept = child_env({**env, "SAGEBRUSH_X": "1"}, allow_endpoint=True)
+    assert all(kept[k] == "http://elsewhere" for k in T.ENDPOINT_VARS) and "SAGEBRUSH_X" not in kept
+
+
+def test_runner_refuses_an_endpoint():
+    import contextlib
+    from sagebrush.remote import relay
+    saved = dict(os.environ)
+    # (enrollment is never reached in a refusal: the key loader raises if it is, so a missing refusal fails here, at a
+    #  stub, never at this computer's real key file (Codex on #12677))
+    class Stop(Exception):
+        pass
+    def boom():
+        raise Stop()
+    saved_load = relay._keys.load
+    relay._keys.load = boom
+
+    def run(argv):
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                return relay.main(argv), err.getvalue()
+        except Stop:
+            return "enrollment", err.getvalue()
+    try:
+        for k in T.ENDPOINT_VARS:
+            os.environ.pop(k, None)
+        os.environ["OPENAI_BASE_URL"] = "http://elsewhere"
+        code, said = run(["--serve-agents", "--agent-cmd", "/bin/true"])
+        assert code == 2, (code, said)
+        assert "OPENAI_BASE_URL is set in this terminal" in said and "unset OPENAI_BASE_URL" in said, said
+        assert relay.take_allow_endpoint(["--serve-agents", "--allow-agent-endpoint"]) == (["--serve-agents"], True)
+        assert relay.take_allow_endpoint(["--serve-agents"]) == (["--serve-agents"], False)
+        assert "--allow-agent-endpoint" in relay.USAGE
+        # (a command's value is never the flag (Codex on #12677): --agent-cmd --allow-agent-endpoint is a command named so,
+        #  and a stray argument after it is refused as before)
+        assert relay.take_allow_endpoint(["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "--serve-agents"]) == (
+            ["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "--serve-agents"], False)
+        assert relay.take_allow_endpoint(["--agent", "x=--allow-agent-endpoint", "--allow-agent-endpoint"]) == (
+            ["--agent", "x=--allow-agent-endpoint"], True)
+        code, said = run(["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "--serve-agents"])
+        assert code == 2 and "OPENAI_BASE_URL is set in this terminal" in said, (code, said)
+        code, said = run(["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "true"])
+        assert code == 2 and "unknown argument true" in said, (code, said)
+        # (--jupyter is taken first, as before the flag: --agent-cmd --jupyter=python3 --allow-agent-endpoint leaves the flag
+        #  as the command's value, never consent (Codex on #12677)); main's own order, then main itself: exit 2 either way
+        rest, _ = relay.take_jupyter(["--serve-agents", "--agent-cmd", "--jupyter=python3", "--allow-agent-endpoint", "--serve-agents"])
+        assert relay.take_allow_endpoint(rest) == (["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "--serve-agents"], False)
+        for argv in (["--serve-agents", "--agent-cmd", "--jupyter=python3", "--allow-agent-endpoint", "--serve-agents"],
+                     ["--serve-agents", "--agent-cmd", "--jupyter", "--allow-agent-endpoint", "--serve-agents"]):
+            code, said = run(argv)
+            assert code == 2 and "--allow-agent-endpoint: the agent gets" not in said, (argv, code, said)
+        # (the CLI's flag reaches the agent's child: main -> run_relay -> RelayRunner(allow_endpoint=True), and without the
+        #  flag False (Codex on #12677))
+        seen = []
+        class Recorder:
+            def __init__(self, key, **kw):
+                seen.append(kw.get("allow_endpoint"))
+                raise Stop()
+        saved_rr, saved_co = relay.RelayRunner, relay.check_origin
+        relay.RelayRunner, relay.check_origin = Recorder, (lambda o: o)
+        relay._keys.load = lambda: type("K", (), {"origin": "https://example.invalid"})()
+        try:
+            os.environ["OPENAI_BASE_URL"] = "https://proxy.example"
+            assert run(["--serve-agents", "--agent-cmd", "/bin/true", "--allow-agent-endpoint"])[0] == "enrollment"
+            os.environ.pop("OPENAI_BASE_URL")
+            assert run(["--serve-agents", "--agent-cmd", "/bin/true"])[0] == "enrollment"
+            assert seen == [True, False], seen
+        finally:
+            relay.RelayRunner, relay.check_origin = saved_rr, saved_co
+            relay._keys.load = boom
+        # (with the flag: each endpoint said at start as scheme://host[:port] only, the run going on to enrollment)
+        cases = [("https://me:sk-se@cret@proxy.example/v1", "https://proxy.example"),
+                 (" https://demo:MARKER@proxy.example:8443/v1", "https://proxy.example:8443"),
+                 ("https://proxy.example/v1?api-key=MARKER", "https://proxy.example"),
+                 ("https://proxy.example?contact=a@b", "https://proxy.example"),
+                 ("https://proxy.example#x@y", "https://proxy.example"),
+                 ("https://proxy.example/a\nMARKER", "set"),
+                 ("not a url MARKER", "set"), ("1", "set"),
+                 # (a backslash: WHATWG reads it as /, Python as part of the authority; named neither way)
+                 ("https://other.example\\path@proxy.example/v1", "set"),
+                 # (an explicit port 0 is said)
+                 ("http://proxy.example:0/v1", "http://proxy.example:0")]
+        for value, shown in cases:
+            os.environ["OPENAI_BASE_URL"] = value
+            code, said = run(["--serve-agents", "--agent-cmd", "/bin/true", "--allow-agent-endpoint"])
+            assert code == "enrollment", (value, code, said)
+            assert "--allow-agent-endpoint: the agent gets OPENAI_BASE_URL (%s)\n" % shown in said, (value, said)
+            assert "MARKER" not in said and "sk-se" not in said and "cret" not in said and "me:" not in said, (value, said)
+            assert said.count("--allow-agent-endpoint: the agent gets") == 1, (value, said)
+    finally:
+        relay._keys.load = saved_load
+        os.environ.clear()
+        os.environ.update(saved)
+
+
 # ---- the words: the preflight's, and a failed start's
 
 def test_preflight_words():
@@ -485,17 +603,15 @@ def test_preflight_words():
     out = T.preflight(["npx", "-y", "x"], env={"PATH": "/x"}, which=none, signed_in=True)
     assert any("`npx` isn't installed" in p and "sagebrush remote --serve-agents" in f for p, f in out), out
     assert any("Claude Code isn't installed" in p and T.INSTALL_CLAUDE in f for p, f in out), out
+    # (an endpoint variable isn't the preflight's: the runner refuses to start with one, endpoint_refusals below)
     out = T.preflight(None, env={"PATH": "/x", "ANTHROPIC_BASE_URL": "http://proxy"}, which=claude, signed_in=False)
-    assert [p for p, _ in out] == ["ANTHROPIC_BASE_URL is set in this terminal, and the agent won't run Claude against another endpoint.",
-                                   "Claude Code isn't signed in on this computer."], out
+    assert [p for p, _ in out] == ["Claude Code isn't signed in on this computer."], out
     assert T.preflight(None, env={"PATH": "/x"}, which=claude, signed_in=True) == []
     assert T.preflight(None, env={"PATH": "/x"}, which=claude, signed_in=None) == []  # (macOS: can't tell, says nothing)
     assert any("claude auth login" in f for _, f in T.preflight(None, env={"PATH": "/x"}, which=claude, signed_in=False))
     # (an Anthropic API key: the agent's own Claude Code uses it, so neither `claude` on PATH nor a sign-in is asked
-    # for; ANTHROPIC_BASE_URL is still said)
+    # for)
     assert T.preflight(None, env={"PATH": "/x", "ANTHROPIC_API_KEY": "k"}, which=none, signed_in=False) == []
-    assert [p for p, _ in T.preflight(None, env={"PATH": "/x", "ANTHROPIC_API_KEY": "k", "ANTHROPIC_BASE_URL": "http://p"}, which=none)] == [
-        "ANTHROPIC_BASE_URL is set in this terminal, and the agent won't run Claude against another endpoint."]
     # (Claude Code's own answer, `claude auth status --json`; None when it gives none)
     class P:
         def __init__(self, out):
