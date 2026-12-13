@@ -673,7 +673,7 @@ class Renderer {
         case "err":
           // (an \input or \include not read: its name and why, never silent; in the preamble too, listed for the page's note)
           if (n.code === "input") {
-            if (this.problems.length < 500) this.problems.push({ kind: "input", name: String(n.name), ...this.where(), why: String(n.text || "") });
+            if (this.problems.length - (this.nMathCmd || 0) < 500) this.problems.push({ kind: "input", name: String(n.name), ...this.where(), why: String(n.text || "") });
             if (this.inPreamble) { if (this.inputMisses.length < 50) this.inputMisses.push({ name: String(n.name), why: String(n.text || "") }); }
             else flow.html('<span class="unk errchip" title="\\input or \\include: the file is not in the preview">[input: ' + esc(n.name) + ": " + esc(n.text || "not found") + "]</span>", ctx.st);
             break;

@@ -147,6 +147,10 @@ try {
   writeFileSync(join(dir, "flood.tex"), "\\documentclass{article}\n\\begin{document}\n" + "$\\mbox{x}$\n".repeat(500) + "$\\frac{1}{$\n\\end{document}\n");
   const cf = await run(dir, "check", "flood.tex", "--json"), cfp = cf.json?.problems ?? [];
   check("check-math-undefined-command-flood-keeps-error", cf.code === 1 && cfp.filter((x) => x.kind === "mathcommand").length === 500 && cfp.some((x) => x.kind === "math" && x.line === 503), { code: cf.code, n: cfp.length, last: cfp.slice(-2) });
+  // (and an input file that isn't there, after 500 such warnings: still the missing file's error, exit 1, as pdfLaTeX)
+  writeFileSync(join(dir, "flood-input.tex"), "\\documentclass{article}\n\\begin{document}\n" + "$\\mbox{x}$\n".repeat(500) + "\\input{discussion}\n\\end{document}\n");
+  const ci = await run(dir, "check", "flood-input.tex", "--json"), cip = ci.json?.problems ?? [];
+  check("check-math-undefined-command-flood-keeps-missing-input", ci.code === 1 && cip.filter((x) => x.kind === "mathcommand").length === 500 && cip.some((x) => x.kind === "input" && x.name === "discussion" && x.line === 503), { code: ci.code, n: cip.length, last: cip.slice(-2) });
   // (a frame the editor's preview shows as a placeholder, over 128 KiB of markup: a warning at its line, exit 0; a
   //  frame with an image over 128 KiB, inlined as a data: URL, none: the preview shows it, sim run 8)
   const BIGSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">` + `<circle cx="5" cy="5" r="4"/>`.repeat(6000) + "</svg>";
