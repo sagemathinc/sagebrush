@@ -846,12 +846,16 @@ class Points(Primitive):
         if o.get("later") is not None and float(o.get("size", 3.5) or 0) > 0:
             # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
             raise o["later"][0](*o["later"][1:])
+        r = o.get("size", 3.5)
+        if o.get("finite_size") and o.get("sizes") is None and not math.isfinite(r):
+            # (scatter's: as matplotlib's drawing refuses a marker size that isn't finite)
+            raise ValueError("a marker size must be finite, not %r" % (r,))
         # (a step line's markers at its data points, not its steps' corners)
         mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
         face, edge = _marker_colors(o, to_color(o.get("color"), "#1f77b4"))
         return _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker", "o"), o.get("size", 3.5),
                         o.get("colors") or face, o.get("alpha"),
-                        o.get("sizes"), edge or to_color(o.get("edgecolor")),
+                        o.get("sizes"), edge or _edge_css(o.get("edgecolor")),
                         o.get("marker_edge_width", o.get("linewidth")), _line_stroke(o, edge))
 
     def describe(self):
@@ -859,12 +863,18 @@ class Points(Primitive):
         return "%d point%s%s" % (n, "" if n == 1 else "s", _label(self))
 
 
+def _edge_css(edge):
+    """a markers' edge color as drawn: one, or a list of one per point"""
+    return [to_color(e) for e in edge] if isinstance(edge, list) else to_color(edge)
+
+
 def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None, line_stroke=None):
-    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given)
+    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given; edge one color, or a list of one per point)
     ew = 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
-    plain = not many and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
+    edges = isinstance(edge, list)
+    plain = not many and not edges and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
     # (circles: their centers' text in one loop, _mapped_text, where it applies)
     sx, sy = _mapped_text(P, xs, ys) if plain and marker not in (",", "s", "square") else (None, None)
     pts = None if sx is not None else P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]
@@ -903,7 +913,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
                 if p is not None:
                     out.append('<rect x="' + f(p[0] - r) + '" y="' + f(p[1] - r) + tail)
         else:
-            tail = '" r="%s" fill="%s"%s/>' % (f(max(1.0, r * 0.45)) if marker == "." else f(r), c, st)
+            # (a '.' at least a unit across, but none at size 0, as matplotlib's)
+            tail = '" r="%s" fill="%s"%s/>' % (f(max(1.0, r * 0.45) if r > 0 else 0.0) if marker == "." else f(r), c, st)
             if sx is not None:
                 for a, b in zip(sx, sy):
                     if a is not None:
@@ -920,7 +931,7 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
-            out.append(_marker(marker, p[0], p[1], rr, c, edge, ew, line_stroke))
+            out.append(_marker(marker, p[0], p[1], rr, c, edge[i % len(edge)] if edges else edge, ew, line_stroke))
     if not out:
         return ""
     return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))
@@ -1057,7 +1068,7 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
     X, Y, R = _fmt(x), _fmt(y), _fmt(r)
     if m in ("o", ".", None, True, "circle"):
         if m == ".":
-            R = _fmt(max(1.0, r * 0.45))
+            R = _fmt(max(1.0, r * 0.45) if r > 0 else 0.0)
         return '<circle cx="%s" cy="%s" r="%s" fill="%s"%s/>' % (X, Y, R, c, st)
     if m in ("s", "square"):
         return '<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
