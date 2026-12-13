@@ -105,11 +105,13 @@ export function initSelectionTools(o: { agentOf: (zone: Element) => string | und
   document.addEventListener("mouseup", (ev) => { if (!(ev.target as Element).closest?.(".selbar")) setTimeout(place, 0); });
   document.addEventListener("keyup", (ev) => { if (ev.shiftKey || ev.key.startsWith("Arrow")) place(); });
   document.addEventListener("selectionchange", () => { if (!bar.hidden && !zoneOf(document.getSelection())) bar.hidden = true; });
-  // (a scroll that moves the selection hides the bar: the page's, or an element holding the selection; another pane
-  //  scrolling, such as a chat log growing behind the viewer, leaves it where it is)
+  // (a scroll that moves the selection hides the bar: the page's, or an element holding the selection, around its zone
+  //  or inside it (a wide code block scrolled sideways); another pane scrolling, such as a chat log growing behind the
+  //  viewer, leaves it where it is)
   document.addEventListener("scroll", (ev) => {
-    const t = ev.target;
-    if (t === document || t === document.documentElement || !zone || (t instanceof Node && t.contains(zone))) bar.hidden = true;
+    const t = ev.target, sel = document.getSelection();
+    const within = sel?.rangeCount ? sel.getRangeAt(0).commonAncestorContainer : null;
+    if (t === document || t === document.documentElement || !zone || (t instanceof Node && (t.contains(zone) || (!!within && t.contains(within))))) bar.hidden = true;
   }, true);
   bar.addEventListener("mousedown", (ev) => ev.preventDefault()); // (the selection stays while a button is pressed)
   bar.addEventListener("click", (ev) => {

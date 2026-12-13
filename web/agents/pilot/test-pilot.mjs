@@ -74,6 +74,14 @@ try {
   check(await ev("(() => { const log = document.querySelector('.pc-stream'); log.dispatchEvent(new Event('scroll')); return !document.querySelector('.selbar').hidden; })()"), "another pane scrolling (the chat log behind the viewer) leaves the bar shown");
   check(await ev("(() => { const v = document.querySelector('dialog.artv[open] .artv-body'); v.dispatchEvent(new Event('scroll')); const hidden = document.querySelector('.selbar').hidden; document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return hidden; })()"), "a scroll of the viewer holding the selection hides the bar");
   check(await until("!document.querySelector('.selbar').hidden"), "and the next mouseup shows it again");
+  // (a scroller inside the viewer holding the selection, as a wide code block scrolled sideways: hides it too)
+  const sel0 = "(() => { const b = document.querySelector('.artv-body'), r = document.createRange(); r.setStartBefore(b.querySelector('h2')); r.setEndAfter(b.querySelector('table')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; })()";
+  await ev("(() => { const td = document.querySelector('.artv-body table td'), r = document.createRange(); r.selectNodeContents(td); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return true; })()");
+  await until("!document.querySelector('.selbar').hidden");
+  check(await ev("(() => { document.querySelector('.artv-body table').dispatchEvent(new Event('scroll')); return document.querySelector('.selbar').hidden; })()"), "a scroll of an element inside the viewer that holds the selection hides the bar");
+  await ev(sel0);
+  await ev("document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })), true");
+  await until("!document.querySelector('.selbar').hidden");
   await ev("document.querySelector('.selbar [data-sel=quote]').click(), true");
   check(await until("!document.querySelector('dialog.artv[open]') && /^> ## Steps/.test(document.querySelector('.pc-box .mb')?.innerText ?? '')"), "Quote puts the selection into the composer as a quote");
 
