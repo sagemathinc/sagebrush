@@ -25,6 +25,20 @@ if (start < 40 || !helper.includes("class Rename")) { console.log("FAIL: PY_HELP
   if (bad.length) process.exit(1);
 }
 
+// (the pins, read from the page: Pyodide's package list (pyodide-lock.json) is pinned beside its loader and core,
+//  fetched through the hash check with them, handed to the worker with the entry, and given to loadPyodide as
+//  lockFileContents (never a list Pyodide fetches itself), its packages from the pinned directory)
+{
+  const bad = [];
+  if (!/lock: \["pyodide-lock\.json", "sha384-[A-Za-z0-9+/]{64}"\]/.test(page)) bad.push("no sha384 pin for pyodide-lock.json");
+  if (!/checked\(PIN\.pyodide\.base \+ PIN\.pyodide\.lock\[0\], PIN\.pyodide\.lock\[1\]\)/.test(page)) bad.push("the lock isn't fetched through checked()");
+  if (!/\.then\(\(\[entry, lock\]\) => w\.postMessage\(\{ op: "init",[^}]*\bentry, lock \}, \[entry, lock\]\)/.test(page)) bad.push("the checked lock isn't handed to the worker");
+  if (!/start\(msg\.t0, msg\.entry, msg\.lock\)/.test(page)) bad.push("the worker doesn't start with the lock");
+  if (!/loadPyodide\(\{ indexURL: PIN\.base, packageBaseUrl: PIN\.base, lockFileContents: new TextDecoder\(\)\.decode\(lock\),/.test(page) || /lockFileURL/.test(page)) bad.push("loadPyodide isn't given the checked list as lockFileContents");
+  console.log((bad.length ? "FAIL " : "ok   ") + "Pyodide's package list is pinned, checked and handed to loadPyodide as its contents" + (bad.length ? ": " + bad.join("; ") : ""));
+  if (bad.length) process.exitCode = 1;
+}
+
 const driver = String.raw`
 import ast, json, sys, types
 code = types.ModuleType("pyodide.code")

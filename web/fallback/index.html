@@ -13,8 +13,10 @@ directories below (and from blob: URLs this page makes of bytes it has checked),
 hosts.
 
 Each runtime is fetched only when chosen, at an exact version. What is pinned: the entry module (pyodide.mjs,
-webr.mjs), checked against the SHA-384 here and imported from those checked bytes. Everything else trusts the CDN:
-the runtime fetches its other files itself (its wasm, standard library, lock file, packages and R library; the
+webr.mjs), checked against the SHA-384 here and imported from those checked bytes; and Pyodide's package list
+(pyodide-lock.json), checked here and given to Pyodide as those bytes, whose sha256 of every package Pyodide checks
+each package download against. Everything else trusts the CDN: the runtime fetches its other files itself (its wasm,
+standard library and R library; the
 checks below of pyodide.asm.mjs, webr-worker.js and R.js only catch a changed file early, since the runtime fetches
 them again), so a compromised CDN could run its own code in this frame, which has no more power than a cell's own
 code. Pinning everything means self-hosting: these files under /vendor/<runtime>/<version>/ on our own origin, each
