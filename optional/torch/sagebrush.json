@@ -22,7 +22,7 @@
   "private_prefix": "_torch_",
   "distribution": "torch",
   "files": {
-    "py/torch/__init__.py": "30361c6ba20cecbc134071c48f89706b1fa3b08d842071bc1f2e7c1f378bc30a",
+    "py/torch/__init__.py": "a47cc50a75cb7e3a527a9196727f23f62517dbc3b6009addd0f7a70f9e9012a2",
     "py/torch/_torch_license.py": "04147462ab31dbe625571afea18cd1cd2fd77e6d461029444854becf550f04d6",
     "py/torch/_torch_ops.py": "5f331f40576d235148877b364526ea0675910c12b71318bca7ec0dc1818a4963",
     "py/torch/_torch_str.py": "13c48ef0d777f3764934a3984431af28ed221b50852c43853eb99e109029a45c",

@@ -326,6 +326,9 @@ export class Drafts {
     for (const key of await this.scopedKeys()) await update(this.kv, key, (e) => (e === undefined || e === null ? undefined : (n++, null)));
     return n;
   }
+  /** How many entries this origin holds now (a refused discard says the drafts were discarded only if none is left:
+   *  another tab may have kept one while the scan ran, #11116's review). */
+  async remaining() { return (await this.kv.keys(PREFIX)).length; }
 }
 
 // (an entry still the one an offer showed: a draft's time and editGen, a recovery copy's savedAt and savedSha (a save
