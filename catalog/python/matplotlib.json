@@ -534,7 +534,7 @@
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.2: the signature shown and the examples are what is tested.",
       "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
-      "The Legend has get_texts, get_title, set_title, get_visible, set_visible, remove and legend_handles; Matplotlib's other Legend methods are not in Sagebrush yet."
+      "The Legend has get_texts, get_title, set_title, get_visible, set_visible, remove, legend_handles, axes, figure, get_figure, parent and isaxes; Matplotlib's other Legend methods are not in Sagebrush yet."
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.2"

@@ -12,6 +12,9 @@ import { dirname, join } from "node:path";
 // two trees' records (scripts/records.mjs: the frozen base census and its
 // deltas ledger are retired, Dec 1 2026), and the controls the plan names, each
 // against a small fixture.
+// The checks over this whole tree are in arraybuffer-sites-tree.test.ts, apart
+// from these fixtures: its census holds about 1 GB, and V8 kept that much heap
+// for the fixtures after it (#6693).
 const ROOT = join(__dirname, "..", "..");
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const S = require(join(ROOT, "scripts/arraybuffer-sites.mjs"));
@@ -44,16 +47,6 @@ const one = (c: any, text: string) => {
   assert.equal(rs.length, 1, `one record for ${text}: ${rs.map((r: any) => r.key).join(" | ")}`);
   return rs[0];
 };
-
-test("the gate passes on this tree: every record classified, nothing stale", () => {
-  const g = G.gate(ROOT);
-  assert.deepEqual(g.problems.slice(0, 20), []);
-  // r5 5b: the inventory's counts, per class
-  const by: Record<string, number> = {};
-  for (const v of g.classes.values()) by[v.class] = (by[v.class] ?? 0) + 1;
-  for (const k of ["allocates", "view", "no-new-store", "delegating", "unproved-generated"]) assert.ok(by[k] > 0, k);
-  assert.equal(g.classes.size, g.cur.records.length);
-});
 
 // (train-16, r9, r10) the tracked tree only: each kind of reference into build/, built and not
 const GEN = "scripts/build-cli.mjs";
@@ -442,13 +435,6 @@ test("section 3.1: a same-file producer change stales a sink; every non-constant
   assert.equal(ra.decl, rb.decl, "and so is its enclosing declaration");
   assert.notEqual(ra.producer, rb.producer, "the table's change stales its producer fingerprint");
   assert.equal(ra.fingerprint, "local-incomplete");
-  // over this tree: every non-constant sink says so, and is unproved-generated
-  const table = G.readTable(ROOT);
-  const cur = S.census(ROOT);
-  for (const r of cur.records.filter((x: any) => x.kind === "code-sink" && x.origin !== "constant")) {
-    assert.equal(r.fingerprint, "local-incomplete", r.key);
-    assert.equal(table.sites[r.key]?.class, "unproved-generated", r.key);
-  }
 });
 
 // section 1 (since Dec 1 2026): two trees' generated records compared, as CI does for a pull request and its base
@@ -487,14 +473,6 @@ test("section 1: an edited declaration whose name a twin shares still signs off 
   const two = (l: string) => `export function left(): any {\n  function helper(): any { return ${l}; }\n  return helper();\n}\nexport function right(): any {\n  function helper(): any { return new Uint8Array(4); }\n  return helper();\n}\n`;
   const base = recordOf(two("1")), head = recordOf(two("new Uint8Array(8)"));
   assert.ok(G.compareRecords(base, head)["arraybuffer:allocates"].some((x: string) => x.startsWith("src/runtime/probe.ts :: helper")), JSON.stringify(G.compareRecords(base, head)));
-});
-
-// the record of this tree: every record by its kind, and the derived entries the gate computes
-test("record(): this tree's records and derived entries, as the gate computes them", () => {
-  const r = G.record(ROOT);
-  const g = G.gate(ROOT);
-  assert.equal(Object.keys(r.records).length, g.cur.records.length);
-  assert.deepEqual(r.derived, g.derived);
 });
 
 test("section 4: pyparse's closure stays in pyparse/src; a dynamic edge leaves the group for its own record", () => {
