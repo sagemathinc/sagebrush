@@ -70,6 +70,16 @@
    "reason": "raw vectors, refused before any argument runs; deferred by A1.2's scope (A1.6)",
    "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
+  "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-effect": {
+   "class": "not-implemented",
+   "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
+   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+  },
+  "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-error": {
+   "class": "not-implemented",
+   "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
+   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+  },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
    "reason": "lists: options()'s value printed (A1.6)",
@@ -829,6 +839,11 @@
    "class": "not-implemented",
    "reason": "arithmetic on a table and a longer vector: R's dims/length error (A3: table methods; refused until checked)",
    "sha256": "733b05718a6af17b29418583f4bea0360a3dd6c52f2a6b2d540dd1a3f5e007b3"
+  },
+  "rill-tests/table/test_3.R#table-class-without-dim-arith": {
+   "class": "not-implemented",
+   "reason": "class<- is not implemented; pins R's arithmetic on a class-\"table\" vector without dim (plain arithmetic, class kept) for when it is (B)",
+   "sha256": "ffbf729fc17a9698b231593f26e11f6d4a8cbd7612334b267394cfbb30adcc5e"
   },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",

@@ -706,6 +706,99 @@ print(json.dumps(out))
   }
 });
 
+// (#8347's review) A factor's `[`(drop = TRUE) reserves its whole peak (new codes, the used codes' set, sorted list and
+// remap, the new levels) before any new work: over 50,000 levels, at 64 KiB it refuses having held a few KB, at
+// 32 MiB it is admitted, and every measured peak stays within its reservation, with nothing left open after. A small
+// factor is admitted at 64 KiB, and a subscript error inside the reservation leaves nothing open.
+// R's `[.factor` matches drop = before evaluating anything, so a repeated drop = is R's matching error with
+// neither value forced; a vector's `[` evaluates both.  x's class is known only after x runs, so Rill refuses
+// a repeated drop = that is not a constant before any argument runs, and keeps the matching error for constants.
+test("a repeated drop = of `[` is refused before any argument runs unless every value is a constant", () => {
+  for (const src of [
+    'f <- factor("a"); f[drop = {cat("ran\\n"); FALSE}, drop = FALSE]',
+    'f <- factor(c("a", "b")); tryCatch(f[drop = stop("drop"), drop = FALSE], error = function(e) cat("caught\\n"))',
+    'x <- 1:3; x[drop = FALSE, drop = {cat("ran\\n"); FALSE}]']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support drop = given more than once, not as constants/, src);
+  }
+  const r = rill('f <- factor("a"); tryCatch(f[drop = 1, drop = FALSE], error = function(e) conditionMessage(e))', ROOT);
+  assert.equal(r.stdout, '[1] "formal argument \\"drop\\" matched by multiple actual arguments"\n');
+});
+
+test("§8.5: a factor's [(drop = TRUE) admits its whole peak before building (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _memguard
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for code in ["f <- factor(seq_len(50000L))", "ii <- seq_len(50000L)", "g <- factor(rep(c('a', 'b'), 25000L))",
+             "h <- factor(rep(c('a', 'b'), 75000L), levels = c('a', 'b', 'unused'))", "tiny <- factor(c('a', 'b'), levels = c('a', 'b', 'c'))"]:
+    s.evaluate(parse(code)[0])
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+CODES = ["f[drop = TRUE]", "f[, drop = TRUE]", "f[ii, drop = TRUE]", "f[-1, drop = TRUE]", "f[ii > 10, drop = TRUE]", "g[drop = TRUE]",
+         "h[, drop = TRUE]"]
+out = {"measured": {}, "small": {}, "adequate": {}, "tiny": None, "error": None}
+for code in CODES:
+    reserved[0] = 0
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    out["measured"][code] = [tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes()]
+    tracemalloc.stop()
+for key, cap in (("small", 64 << 10), ("adequate", 32 << 20)):
+    mem._allowance = lambda: (cap, None)
+    for code in CODES[:3]:
+        tracemalloc.start()
+        try:
+            r = s.evaluate(parse(code)[0])
+            res = len(r.data)
+        except _memguard.SagebrushMemoryError:
+            res = "refused"
+        out[key][code] = [res, tracemalloc.get_traced_memory()[1], mem.open_bytes()]
+        tracemalloc.stop()
+mem._allowance = lambda: (64 << 10, None)
+r = s.evaluate(parse("tiny[2, drop = TRUE]")[0])
+out["tiny"] = [r.data, r.attrs["levels"].data, mem.open_bytes()]
+mem._allowance = lambda: (32 << 20, None)
+try:
+    s.evaluate(parse("f[c(-1, 2), drop = TRUE]")[0])
+    out["error"] = ["no error", mem.open_bytes()]
+except Exception as e:
+    out["error"] = [type(e).__name__, mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [code, [peak, reserved, open]] of Object.entries<any>(got.measured)) {
+    assert.ok(peak > 300000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+  for (const [code, [res, peak, open]] of Object.entries<any>(got.small)) {
+    assert.equal(res, "refused", `${code} at 64 KiB`);
+    assert.ok(peak < 64 << 10, `${code}: refused having held ${peak} bytes`);
+    assert.equal(open, 0, `${code}: the refusal gives back its reservation`);
+  }
+  for (const [code, [res, , open]] of Object.entries<any>(got.adequate)) {
+    assert.equal(res, 50000, `${code} at 32 MiB`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+  // (a small factor is admitted at 64 KiB; an error inside the reservation gives it back)
+  assert.deepEqual(got.tiny, [[1], ["b"], 0]);
+  assert.deepEqual(got.error, ["RError", 0]);
+});
+
 // (#3615, from #3572's review) pretty() admits before it builds, and finds x's range in one pass without a copy:
 // at no allowance, the builtin and the graphics' pretty_vector refuse 40,001 values having held a few KB (building
 // first held 1.6 MB); with x already made, length(pretty(x)) over 250,000 values holds a few KB (a copying scan
@@ -1227,12 +1320,12 @@ cases = {
   # words, then 10 values of 24 characters and a space each), and each tag
   "str(z)": 136 + 2 * (64 + 10 * 25),
   "str(d)": 3 * 136 + 2 * (64 + 2 * 1 + 2 * (3 + 4 + 1) + 2 * (64 + 10 * 25)),
-  # (a top-level string too long for the budget is left out unescaped: the line is bounded by the budget and the
-  # first value, here 1 character, escaped)
-  "str(lo)": 136 + 2 * (64 + 64 + (2 + 10 * 1) + 4),
+  # (a top-level string too long for the budget is left out unescaped: the line is bounded by the budget, here
+  # 80 - 5 - len("chr [1:2] ") = 65, and the first value, here 1 character, escaped)
+  "str(lo)": 136 + 2 * (64 + 65 + (2 + 10 * 1) + 4),
   # (a string of 200 combining marks has no width, so the budget admits it: its escaped length is counted, not
-  # its width)
-  "str(cm)": 136 + 2 * (64 + 64 + 4 + (2 + 10 * 1) + (2 + 10 * 200)),
+  # its width, and the 15 characters of "| __truncated__" a string that long might get)
+  "str(cm)": 136 + 2 * (64 + 65 + 4 + (2 + 10 * 1) + (2 + 10 * 200 + 15)),
   # (table of one factor: each element's level string and index, and the counts, bounded by one per element and
   # NA's; two factors reserve their counts once their levels are known, a peak in two steps this pin doesn't
   # describe.  print of a one-way table: base._print_need of its counts under the levels as names (50 counts at
@@ -4522,4 +4615,107 @@ bound = "trees" in s.globals
 print(json.dumps([cold, warm, s.evaluate(parse("y")[0]).data, refused, bound]))
 `);
   assert.deepEqual(got, [[], ["_rill.data", "_rill.data.swiss"], [80.2], Array(8).fill("refused"), true]);
+});
+
+// cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, which Rill doesn't
+// compute yet: refused, never R's "supply both" error, which is a vector's alone (stats/test_3). A numeric matrix
+// with no NA is computed (_matrix); one with NA is refused, after R's errors for missing observations.
+test("cor() and cov() of a data frame alone are refused, not R's error for a vector, after R's errors for missing observations", () => {
+  const got = py(`
+import json
+from _rill.eval import Session, NotSupported, RError
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+out = []
+# (a data frame with no rows is R's matrix of NAs, whatever its columns' types: refused too)
+for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))",
+            "cor(data.frame(x = character(0)))", "cov(data.frame(x = factor(character(0))))",
+            "cor(data.frame(x = numeric(0), y = character(0)))",
+            # (R's errors for missing observations come first and stay catchable; some complete rows are refused)
+            "cor(matrix(c(NA, 2, 3, 4), 2), use = 'all.obs')", "cov(matrix(c(NA, NA, 1, 2), 2), use = 'complete.obs')",
+            "cor(data.frame(x = character(0)), use = 'all.obs')", "cor(matrix(c(NA, 2, 3, 4), 2), use = 'complete.obs')"):
+    try:
+        s.evaluate(parse(src)[0])
+        out.append("ran")
+    except NotSupported:
+        out.append("refused")
+    except RError as e:
+        out.append(str(e.message) if hasattr(e, "message") else "error")
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, ["refused", "refused", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
+    "refused", "refused", "refused", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
+});
+
+// (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row or a
+// 70,000-column input, all NA or all complete, allocates nothing per row or per column; measured with tracemalloc
+// around cor's and cov's check alone)
+test("cor() and cov() of a large matrix or data frame check for missing observations without copying rows or columns", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _rill.stats as S
+from _rill.eval import Session, NotSupported, RError
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+N = 70000
+# (a complete numeric matrix is computed by _matrix, under its own reservation: only the error cases are matrices here)
+for e in parse("m <- matrix(NA_real_, %d, 1); d <- data.frame(a = rep(NA_real_, %d)); d2 <- data.frame(a = rep(1, %d), b = rep(2L, %d))" % ((N,) * 4)):
+    s.evaluate(e)
+# (and the wide shapes: one row of N columns, as a matrix and as a data frame, all NA or all complete; and no rows)
+from _rill.values import RList, RVector
+def wide(v):
+    attrs = {"names": RVector("character", ["V%d" % k for k in range(N)]), "class": RVector("character", ["data.frame"]),
+             "row.names": RVector("integer", [1])}
+    return RList([RVector("double", [v]) for _ in range(N)], attrs)
+for e in parse("w <- matrix(NA_real_, 1, %d); z <- matrix(numeric(0), 0, %d)" % (N, N)):
+    s.evaluate(e)
+s.globals["wd"], s.globals["wd2"] = wide(None), wide(1.0)
+mem.SMALL_BYTES = 0
+# (measured around the outermost of _matrix and _two, whichever cor and cov call: a matrix goes to _matrix, a data
+# frame to _two)
+peak, depth = [0], [0]
+def measuring(real):
+    def measured(*a):
+        depth[0] += 1
+        if depth[0] == 1:
+            tracemalloc.start()
+        try:
+            return real(*a)
+        finally:
+            depth[0] -= 1
+            if depth[0] == 0:
+                peak[0] = tracemalloc.get_traced_memory()[1]
+                tracemalloc.stop()
+    return measured
+S._two, S._matrix = measuring(S._two), measuring(S._matrix)
+out = []
+for code in ('cor(m, use = "all.obs")', 'cov(m, use = "complete.obs")', 'cor(d, use = "all.obs")', 'cov(d, use = "complete.obs")',
+             'cov(d2, use = "all.obs")', 'cor(d2, use = "complete.obs")',
+             'cor(w, use = "all.obs")', 'cov(w, use = "complete.obs")', 'cor(wd, use = "all.obs")', 'cov(wd, use = "complete.obs")',
+             'cor(wd2, use = "all.obs")', 'cov(wd2, use = "complete.obs")',
+             'cor(z, use = "all.obs")', 'cov(z, use = "complete.obs")'):
+    tree = parse(code)[0]
+    peak[0] = 0
+    try:
+        s.evaluate(tree)
+        got = "ran"
+    except NotSupported:
+        got = "refused"
+    except RError as e:
+        got = e.message
+    out.append([code, got, peak[0]])
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.map((g: any) => g[1]), ["missing observations in cov/cor", "no complete element pairs",
+    "missing observations in cov/cor", "no complete element pairs", "refused", "refused",
+    "missing observations in cov/cor", "no complete element pairs", "missing observations in cov/cor", "no complete element pairs",
+    "refused", "refused", "'x' is empty", "no complete element pairs"]);
+  for (const [code, , peak] of got) {
+    assert.ok(peak > 0 && peak < 64 * 1024, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
+  }
 });
