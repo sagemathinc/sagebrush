@@ -221,7 +221,14 @@ class Index(object):
         return Index(self._pd_column().copy(), name=self._pd_name if name is None else name)
 
     def equals(self, other):
-        return isinstance(other, Index) and self.tolist() == other.tolist()
+        # (as pandas': the dtype is not compared, and missing labels in the same place are equal, None and a float NaN
+        # each other's but not NaT's; an IntervalIndex equals only an IntervalIndex)
+        from ._pd_interval import IntervalIndex
+        if not isinstance(other, Index) or isinstance(other, IntervalIndex) and not isinstance(self, IntervalIndex):
+            return False
+        a, b = self.tolist(), other.tolist()
+        return len(a) == len(b) and all(
+            x is y or (is_missing(x) and is_missing(y) and (x is NaT) == (y is NaT)) or x == y for x, y in zip(a, b))
 
     def __repr__(self):
         from ._pd_repr import index_repr

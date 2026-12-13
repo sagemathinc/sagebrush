@@ -2168,6 +2168,14 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
     nr, nc = values.shape
     hidden = np.isnan(values)
     if mask is not None:
+        if _is_frame(mask):
+            # (a frame mask goes by its labels: they must be the data's, an array's its positions 0, 1, ...; seaborn
+            # raises this when the index differs, and a mask of other labels is refused here rather than applied by
+            # position)
+            import pandas as pd
+            ri, ci = (data.index, data.columns) if _is_frame(data) else (pd.RangeIndex(nr), pd.RangeIndex(nc))
+            if not (mask.index.equals(ri) and mask.columns.equals(ci)):
+                raise ValueError("Mask must have the same index and columns as data.")
         m = np.asarray(mask.to_numpy() if _is_frame(mask) else mask, dtype=bool)
         if m.shape != values.shape:
             raise ValueError("Mask must have the same shape as data.")
