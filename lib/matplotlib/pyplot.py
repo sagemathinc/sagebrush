@@ -1463,14 +1463,6 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
             i = j
         else:
             i += 1
-    if interpolate and regions:
-        # (a complex curve or x: matplotlib's np.interp of a region's end refuses it, the curves' difference first)
-        dd = np.result_type(f1n.dtype, f2n.dtype)
-        cd = dd if dd.kind == "c" else tn.dtype if tn.dtype.kind == "c" else None
-        if cd is not None:
-            raise TypeError("Cannot cast array data from dtype('%s') to dtype('float64') according to the rule "
-                            "'safe'" % cd)
-
     def root(x0, xp, fp, masked):
         # (np.interp over xp sorted, as matplotlib's _get_diff_root: a masked value (not finite) sorted last, as a
         # masked array's argsort puts it)
@@ -1486,6 +1478,13 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
                 return tl[im1], f1l[im1]
             if badl[im1]:
                 return tl[idx], f1l[idx]
+        # (a complex curve or x reaching np.interp: matplotlib's TypeError, the curves' difference's type named
+        # first; a region's end next to a value not finite never gets there)
+        dd = np.result_type(f1n.dtype, f2n.dtype)
+        cd = dd if dd.kind == "c" else tn.dtype if tn.dtype.kind == "c" else None
+        if cd is not None:
+            raise TypeError("Cannot cast array data from dtype('%s') to dtype('float64') according to the rule "
+                            "'safe'" % cd)
         # (the difference in the curves' own type, as NumPy subtracts them: an unsigned one wraps around, a boolean
         # one is refused)
         dt = np.result_type(f1n.dtype, f2n.dtype)
