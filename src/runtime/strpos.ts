@@ -226,10 +226,10 @@ export function cpLen(s: string): number {
 // asked about once, such as one a stream writes, whose index (and the string
 // itself, as its key) the cache above would keep alive after it is gone.
 export function cpCount(s: string): number {
-  const first = s.search(SURROGATE);
-  if (first < 0) return s.length;
+  // (no regular expression on s: a match keeps its subject alive in the RegExp legacy statics (RegExp.input,
+  // lastMatch) until the next match anywhere, which held a large write's payload alive into the next write)
   let n = 0;
-  for (let i = first, len = s.length; i < len; i++) {
+  for (let i = 0, len = s.length; i < len; i++) {
     if (isHigh(s.charCodeAt(i)) && i + 1 < len && isLow(s.charCodeAt(i + 1))) {
       n++;
       i++;
