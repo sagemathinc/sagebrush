@@ -51,3 +51,15 @@ print(t.subs(t**2, x), (t**3).subs(t**-2, 4), (t**x).subs(t**2, 4), (t**2 + t).s
 print(sp.sqrt(t**x).subs(x, 2), sp.sqrt((r - t)**2).subs(r, 0), sp.sqrt(t**3).subs(t, a**2).subs(a**3, 1))
 print(sp.sqrt(4*t**r), sp.sqrt((t**r + 1)**2), sp.diff(sp.sqrt((t - 1)**2) + t, t))
 print(sp.diff(sp.sqrt((t - 1)**2), t).subs(t, 3), sp.sqrt((t - 1)**2).subs(t, 3))
+
+# The second review (#13899): subs between a plain symbol and a positive or
+# real one of its name substitutes (the two are SymPy's different symbols, so
+# the pair is not one that changes nothing), and the result has the new one's
+# assumptions.
+u = sp.Symbol('t')
+f = sp.sympify('t**2 - 4').subs(u, t)
+print(sp.solve(f, t), sp.solve(f), sp.solve((u**2 - 4).subs(u, t), t), sp.solve((t**2 - 4).subs(t, u), u))
+print(sp.sqrt(t**2).subs(t, u), sp.sqrt(t**2).subs(t, u).is_positive, sp.sqrt(t**2).subs(t, u).is_real)
+print(sp.sqrt(u**2).subs(u, t), sp.sqrt(u**2).subs(u, t).is_positive, u.subs(u, t).is_positive, t.subs(t, u).is_positive)
+print(sp.sqrt(v**2).subs(v, r), sp.sqrt(r**2).subs(r, v), sp.sqrt(r**2).subs(r, sp.Symbol('r', positive=True)))
+print(sp.solve((v**2 - 4).subs(v, r), r), t.subs(t, u) == u, u.subs(u, t) == t)
