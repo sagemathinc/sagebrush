@@ -892,6 +892,15 @@ class NumberField_absolute:
             sage: NumberField(x^2 - 1000000007, 'a').regulator(proof=True)  # rel tol 1e-12
             14693.6218553639
         """
+        if self.unit_rank() == 0:
+            # (no fundamental units: the regulator is 1 exactly, in every
+            # proof mode, without the class group, whose relation search a
+            # low nf.relation_rounds stops; only the maximal order's own
+            # assumptions still apply to a proof)
+            order = self._nfdata().get("assumes", [])
+            if _proof_required(proof) and order:
+                raise NotImplementedError("regulator with proof=True needs more than ERH.\nThe maximal order assumes %s" % "; ".join(order))
+            return _sa().RR(1)
         return _sa().RR(self._bnf_checked(proof, "regulator", unconditional)["regulator"])
 
     def unit_rank(self):

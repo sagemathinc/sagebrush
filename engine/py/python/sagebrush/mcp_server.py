@@ -665,9 +665,12 @@ def _number_field_data(coeffs, proof=True):
         "integral basis: %s" % (K.integral_basis(),),
         "class group: %s (%s)" % (G, on(bnf)),
         "class number: %s" % G.order(),
-        "unit group: %s" % K.unit_group(proof=proof),
+        "unit group: %s (%s)" % (K.unit_group(proof=proof), on(w_assumes)),
         "regulator: %s (%s)" % (reg, on(reg_assumes)),
-    ] + (["not certified: %s" % why] if why else []))
+        # (the whole result's status, from the same assumptions as the
+        # structured status: never more than the data, Codex review of #14319)
+        "status: %s" % _status(assumes),
+    ] + (["not certified: %s" % "; ".join(unproven(assumes))] if unproven(assumes) else []))
     return {"result": res, "text": text, "status": _status(assumes), "assumes": assumes}
 
 

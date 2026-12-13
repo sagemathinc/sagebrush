@@ -12774,7 +12774,10 @@ def UnitGroup(K):
 def Regulator(K):
     # the regulator as a decimal string; printed to the digits it has, less
     # two kept back for its rounding
-    s = str(_field(K)._bnf_checked(True, "regulator")["regulator"])
+    F = _field(K)
+    # (rank zero: 1 exactly, without the class group, as Sage mode's
+    # regulator; the order's assumptions still refuse a proof)
+    s = (F.regulator(proof=True) and "1") if F.unit_rank() == 0 else str(F._bnf_checked(True, "regulator")["regulator"])
     digits = len(_re.sub(r"[^0-9]", "", s).lstrip("0"))
     return MReal.of(_Fraction(s), max(digits - 2, 10))
 

@@ -225,6 +225,19 @@ print(y is not None, max(sizes), peak < 64 * 1024)
     assert rc == 0 and out == "True 35 True\n", (rc, out, err[-500:])
 
 
+def test_rank_zero_regulator_needs_no_class_group():
+    # (Codex review of #14319) with no fundamental units the regulator is 1
+    # exactly, in every proof mode: it must not wait for the class group,
+    # which a low relation-round limit stops ("no convergence"); Sage 10.10
+    # gives 1.00000000000000
+    code = ("import sagebrush\nsagebrush.set_limits({'nf.relation_rounds': 1})\n"
+            "from sagebrush.sage import QuadraticField\nK = QuadraticField(-(10**12 + 1))\n"
+            "for p in (True, None, False):\n    print(K.regulator(proof=p))\n"
+            "print(K.regulator(proof=True, unconditional=True))")
+    rc, out, err = run(code)
+    assert rc == 0 and out == "1.00000000000000\n" * 4, (rc, out, err[-500:])
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):
