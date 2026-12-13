@@ -141,3 +141,15 @@ y = torch.tensor([[1, 2, 3], [4, 5, 6]])
 s(lambda: y[[[0, 1], [1, 2]]])
 s(lambda: y[[0, slice(None)]])
 s(lambda: y[True, 0, 1])
+
+# (a tuple inside the key indexes as a list does: written in place, and an out-of-bounds one is IndexError after
+# PyTorch's writes up to it)
+x = torch.tensor([[1, 2, 3], [4, 5, 6]])
+try:
+    x[:, (0, 8)] = 9
+except Exception as e:
+    print(type(e).__name__)
+print(x.tolist())
+x = torch.tensor([[1, 2, 3], [4, 5, 6]])
+x[[0, (1, 2)]] = 9
+print(x.tolist())

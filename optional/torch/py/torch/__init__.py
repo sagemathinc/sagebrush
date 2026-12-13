@@ -675,6 +675,9 @@ def _torch_index(a, key, value=None, assign=False):
     key = key if isinstance(key, tuple) else (key,)
     items, ints = [], []
     for k in key:
+        # (a tuple inside the key is a sequence of indices, as a list is: x[[0, (1, 2)]] and x[:, (0, 8)])
+        if isinstance(k, tuple):
+            k = list(k)
         if isinstance(k, Tensor):
             d = k.dtype
             if d not in (int64, int32, uint8, bool):

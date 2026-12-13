@@ -84,3 +84,6 @@ IndexError index 8 is out of bounds for dimension 0 with size 3
 tensor([2, 6])
 tensor([1, 2, 3])
 tensor([2])
+IndexError
+[[9, 2, 3], [4, 5, 6]]
+[[1, 9, 9], [4, 5, 6]]
