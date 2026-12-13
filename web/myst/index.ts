@@ -93,7 +93,12 @@ export function yamlText(v: string): string {
       if (q === '"' && c === '"') break;
       if (q === '"' && c === "\\") {
         const e = v[i + 1], n = e === "x" ? 2 : e === "u" ? 4 : e === "U" ? 8 : 0;
-        if (n) { const h = v.slice(i + 2, i + 2 + n); if (/^[0-9a-fA-F]+$/.test(h) && h.length === n) { out += String.fromCodePoint(parseInt(h, 16)); i += 1 + n; continue; } }
+        if (n) { const h = v.slice(i + 2, i + 2 + n); if (/^[0-9a-fA-F]+$/.test(h) && h.length === n) {
+          // (past U+10FFFF: not a character, YAML's error, so the value as written: never a throw that stops the index)
+          const cp = parseInt(h, 16);
+          if (cp > 0x10ffff) return v;
+          out += String.fromCodePoint(cp); i += 1 + n; continue;
+        } }
         if (e !== undefined && Object.hasOwn(ESCAPES, e)) { out += ESCAPES[e]; i++; continue; }
       }
       out += c;
@@ -226,17 +231,18 @@ const texOf = (d: Directive) => {
 // at the start), and its end: kind 1 and 2 at their closers, the others at a blank line
 const HTML_RAW = /^ {0,3}<(?:script|pre|style|textarea)(?:\s|>|$)/i, HTML_COMMENT = /^ {0,3}<!--/;
 // (kinds 3, 4 and 5: a processing instruction, a declaration, a CDATA section, each to its own closer)
-const HTML_OTHER: [RegExp, RegExp][] = [[/^ {0,3}<\?/, /\?>/], [/^ {0,3}<![A-Za-z]/, />/], [/^ {0,3}<!\[CDATA\[/, /\]\]>/]];
+const HTML_OTHER: [RegExp, RegExp][] = [[/^ {0,3}<\?/, /\?>/], [/^ {0,3}<![A-Z]/, />/], [/^ {0,3}<!\[CDATA\[/, /\]\]>/]];
 const HTML_BLOCK = /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i;
 const HTML_ALONE = /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$/;
 
-// a line's indentation in columns (tabs to stops of 4), counted to `cap` at most: no copy of the line
+// a line's indentation in columns as the renderer (Marked) counts it, each leading tab 4 wherever it falls, counted to
+// `cap` at most: no copy of the line
 function indent(line: string, cap: number): number {
   let col = 0;
   for (let i = 0; i < line.length && col < cap; i++) {
     const c = line.charCodeAt(i);
     if (c === 32) col++;
-    else if (c === 9) col += 4 - (col % 4);
+    else if (c === 9) col += 4;
     else break;
   }
   return col;
@@ -326,7 +332,7 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
       const other = afterPara ? undefined : HTML_OTHER.find(([open]) => open.test(line));
       if (other) {
         // (its closer may be on its first line, past the opener)
-        if (!other[1].test(line.replace(other[0], ""))) html = other[1];
+        if (!other[1].test(line.replace(/^ {0,3}</, ""))) html = other[1];
         pos = next;
         blank = false;
         continue;
@@ -426,7 +432,7 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
             if (!k) return xl.slice(w);
             if (!l.trim()) return "";
             if (indent(l, w) < w) return l.trim();
-            return l.slice(0, w).includes("\t") ? tabs(l).slice(w) : l.slice(w);
+            return l.slice(0, w).includes("\t") ? l.replace(/^[ \t]+/, (m) => m.replace(/\t/g, "    ")).slice(w) : l.slice(w);
           }).join("\n");
           scan(inner, cell, depth, quote + 1);
         }
