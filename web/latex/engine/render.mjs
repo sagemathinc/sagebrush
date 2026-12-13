@@ -1207,6 +1207,7 @@ class Renderer {
       let ci = 0, at = 0;   // (the next column, and the next slot to draw)
       for (const cell of r.cells) {
         let span = 1, al = (cols[ci] || {}).al || "l", content = cell, mc = null;
+        const mcLead = [], mcTrail = [];
         // \multicolumn{n}{spec}{text}, then what follows it in the cell (its text a group: the span's \bfseries not the
         // rest's); n a TeX number (texCount); a blank line before it skipped, as TeX skips it there; its spec's rules
         // (its @ material dropped first) and width in place of the columns'
@@ -1214,7 +1215,15 @@ class Renderer {
         if (first >= 0 && this.csName(cell[first]) === "multicolumn") {
           const [a1, q1] = this.arg(cell, first); const [a2, q2] = this.arg(cell, q1); const [a3, q3] = this.arg(cell, q2);
           span = Math.max(1, Math.min(50, texCount(this.str(a1)) || 1));
-          const sp = expandStars(this.str(a2)).replace(/[@><!]\{[^{}]*\}/g, "");
+          // (its own @ material kept: before its column's letter, drawn before the text; after it, after the text, with no
+          //  padding on that side (an r@{\%} span's 100 is 100%); its > < ! material dropped)
+          const raw = expandStars(this.str(a2)); let sp = "", seen = false;
+          for (let p = 0; p < raw.length; p++) {
+            const ch = raw[p], q = "@><!".includes(ch) && raw[p + 1] === "{" ? braceEnd(raw, p + 1) : -1;
+            if (q > 0) { if (ch === "@") (seen ? mcTrail : mcLead).push(raw.slice(p + 2, q)); p = q; continue; }
+            if ("lcrpmbX".includes(ch)) seen = true;
+            sp += ch;
+          }
           al = /c/.test(sp) ? "c" : /r/.test(sp) ? "r" : "l";
           content = [{ t: "g", kids: a3 }].concat(cell.slice(q3 + 1));
           const pm = /[pmb]\{([^{}]*)\}/.exec(sp);
@@ -1232,10 +1241,10 @@ class Renderer {
         //  widens the column that needs it, as TeX widens an overfull one)
         const style = (tw && nX && span === 1 && !mc ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : w ? "width:" + w + ";min-width:" + w + ";" : "width:0;white-space:nowrap;") : w ? "width:" + w + ";" : "")
           + (bl ? "border-left:" + rule(bl) + ";" : mc && ci === 0 && borderL === 1 ? "border-left:none;" : "") + (br ? "border-right:" + rule(br) + ";" : "")
-          + (!mc && col.padL ? "padding-left:0;" : "") + (!mc && (span === 1 ? col.padR : last.padR) ? "padding-right:0;" : "");
+          + (mc ? (mcLead.length ? "padding-left:0;" : "") + (mcTrail.length ? "padding-right:0;" : "") : (col.padL ? "padding-left:0;" : "") + ((span === 1 ? col.padR : last.padR) ? "padding-right:0;" : ""));
         // (a span takes every slot it covers: its columns and the material between them)
         const cs = Math.max(1, s1 - s0 + 1);
-        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + this.inline(content, cctx) + "</td>";
+        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map(atText).join("") + this.inline(content, cctx) + mcTrail.map(atText).join("") + "</td>";
         // (the @ material after the cell's last column, its template's: blank under a \multicolumn, whose own spec
         //  replaces it (an r@{\%} column's \multicolumn{1}{r}{250} is 250, not 250%); there even when the row stops here)
         if (lastCol >= ci && lastCol < cols.length) h += sepsAfter(lastCol, !!mc);

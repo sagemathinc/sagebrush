@@ -39,6 +39,16 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
     check(/<td colspan="2" class="al-c">A<\/td><td class="al-r">B<\/td>/.test(c), "\\multicolumn{" + n + "}: two columns, B in the third", c);
   }
 }
+// ---- P1: a \multicolumn's own @ material kept (Codex, #13122 round 4): r@{$\%$} spanning two columns is 100%
+{
+  const t = table(doc("\\begin{tabular}{lr@{.}l@{$\\%$}}Yes&62&5\\\\No&37&5\\\\Total&\\multicolumn{2}{r@{$\\%$}}{100}\\end{tabular}"));
+  const tot = (/Total[\s\S]*$/.exec(t) ?? [""])[0];
+  check(/<td colspan="3" class="al-r" style="padding-right:0;">100<span class="katex/.test(tot) && /%/.test(tot.replace(/<[^>]*>/g, "")), "\\multicolumn{2}{r@{$\\%$}}{100}: Total 100%", tot);
+  const lead = table(doc("\\begin{tabular}{c}\\multicolumn{1}{@{[}c@{]}}{x}\\end{tabular}"));
+  check(/<td class="al-c" style="padding-left:0;padding-right:0;">\[x\]<\/td>/.test(lead), "\\multicolumn{1}{@{[}c@{]}}{x}: [x], no padding", lead);
+  const nest = table(doc("\\begin{tabular}{c}\\multicolumn{1}{c@{\\textbf{!}}}{x}\\end{tabular}"));
+  check(/x<span class="b">!<\/span><\/td>/.test(nest), "\\multicolumn{1}{c@{\\textbf{!}}}: nested braces in its @ material", nest);
+}
 // ---- P2/P3: a blank line before \multicolumn; *{n}{p{..}}; ||; a span's own rules; p{+60pt}
 {
   check(/<td colspan="2" class="al-c">A<\/td>/.test(table(doc("\\begin{tabular}{cc}\n\n\\multicolumn{2}{c}{A}\\end{tabular}"))), "a blank line before \\multicolumn: still the span", null);
@@ -73,7 +83,7 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   check(/<td class="tsep" style="padding:0;"><span class="b">to<\/span><\/td>/.test(table(doc("\\begin{tabular}{l@{\\textbf{to}}l}A&B\\end{tabular}"))) && /<td class="tsep" style="padding:0;">to<\/td>/.test(table(doc("\\begin{tabular}{l@{{to}}l}A&B\\end{tabular}"))) && /<td class="tsep" style="padding:0;"><span class="katex"/.test(table(doc("\\begin{tabular}{r@{$+$}l}A&B\\end{tabular}"))), "@{\\textbf{to}}, @{{to}}, @{$+$}: shown", null);
   check(/>X<\/td><td class="tsep" style="padding:0;">Y<\/td>/.test(table(doc("\\begin{tabular}{l@{X}|@{Y}l}A&B\\end{tabular}"))) && /tsep" style="padding:0;border-right:1px solid currentColor;">X/.test(table(doc("\\begin{tabular}{l@{X}|@{Y}l}A&B\\end{tabular}"))), "l@{X}|@{Y}l: X, a rule, Y", null);
   const sr = table(doc("\\begin{tabular}{|c|c|}\\multicolumn{2}{c}{A}\\\\B&C\\end{tabular}")), sr2 = table(doc("\\begin{tabular}{cc}\\multicolumn{2}{@{}|c|@{}}{A}\\\\B&C\\end{tabular}"));
-  check(/colspan="2" class="al-c" style="border-left:none;">A/.test(sr) && /colspan="2" class="al-c" style="border-left:1px solid currentColor;border-right:1px solid currentColor;">A/.test(sr2), "a span's own rules: none for {c}, both for {@{}|c|@{}}", [sr.slice(0, 160), sr2.slice(0, 160)]);
+  check(/colspan="2" class="al-c" style="border-left:none;">A/.test(sr) && /colspan="2" class="al-c" style="border-left:1px solid currentColor;border-right:1px solid currentColor;padding-left:0;padding-right:0;">A/.test(sr2), "a span's own rules: none for {c}, both for {@{}|c|@{}} (and no padding: its @{})", [sr.slice(0, 160), sr2.slice(0, 160)]);
   check(/tsep" style="padding:0;">\.<\/td>/.test(table(doc("\\begin{tabular}{r@ {.}l}12&34\\end{tabular}"))) && rules(table(doc("\\begin{tabular}{*{2} {r|}}A&B\\end{tabular}"))) === 2 && /style="width:60\.00pt;">A<\/td><td class="al-r">B/.test(table(doc("\\begin{tabular}{p {+60pt}r}A&B\\end{tabular}"))), "spaces between the preamble's entries: read as LaTeX reads them", null);
 }
 
