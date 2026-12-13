@@ -54,7 +54,7 @@ ints = w.IntsInput(value=[1], max=50, description='ints')
 up = w.FileUpload(description='up')
 pl = w.Play(max=3, interval=20, description='pl')
 w.VBox([log, fr, ss, sr, bi, sm, cb, pw, ta, tb, rb, se, dp, tp, dtp, tg, ints, up, pl])`,
-  `import base64\nw.VBox([w.Image(value=base64.b64decode('${PNG}'), format='png', width=20), w.Valid(False, readout='nope'), w.Valid(True), w.HTMLMath(value=r'area $\\pi r^2$ <b>bold</b>'), w.HTML(value='cost $5 and $6')])`,
+  `import base64\nw.VBox([w.Image(value=base64.b64decode('${PNG}'), format='png', width=20), w.Valid(False, readout='nope'), w.Valid(True), w.HTMLMath(value=r'area $\\pi r^2$ <b>bold</b>'), w.HTML(value='cost $5 and $6'), w.HTMLMath(value='a $" onmouseover="alert(1)$ b <code>$x$</code> $\\\\href{javascript:alert(1)}{x}$ $\\\\htmlClass{evil}{y}$'), w.HTMLMath(value=r'Pay \\$5 and compute $x^2$, then $p \\$ q$.'), w.HTMLMath(value='$a +\\nb$ and $c$ | $d<br>e$ and $f$')])`,
   `for x in (log.value, fr.value, ss.value, sr.value, bi.value, sm.value, cb.value, ta.value, tb.value, rb.value, se.value, dp, tp, (dtp.value.hour, dtp.value.tzinfo is not None) if dtp.value else None, tg.value, ints.value, up.value[0]['content'].tobytes() if up.value else None, up.value[0]['name'] if up.value else None, pl.value):\n    print(repr(x.value if isinstance(x, w._Widget) else x))`,
   `cb2 = w.Combobox(options=['red', 'green'], ensure_option=True, description='cb2')
 fl2 = w.FloatsInput(allowed_tags=[1.0, 2.0], description='fl2')
@@ -88,6 +88,13 @@ try {
   await until("!!sagebrush.notebook.cells()[1].out.querySelector('.interact .html .katex')", 30000);
   const mathy = await ev("(() => { const hs = [...sagebrush.notebook.cells()[1].out.querySelectorAll('.interact .html')]; return { math: hs[0].querySelectorAll('.katex').length, tex: hs[0].querySelector('.math')?.dataset.tex, bold: !!hs[0].querySelector('b'), plain: hs[1].querySelectorAll('.math').length, text: hs[1].textContent }; })()");
   ok(mathy.math === 1 && mathy.tex === "\\pi r^2" && mathy.bold && mathy.plain === 0 && mathy.text === "cost $5 and $6", "HTMLMath typesets its math (KaTeX) and keeps its HTML; HTML leaves dollars as text: " + JSON.stringify(mathy));
+  // (hostile HTMLMath, the security review's row: no on* attribute anywhere, the quote-breaking "math" kept as its
+  // tex text, math in <code> left as text, KaTeX's trust off: no link from \\href and no class from \\htmlClass)
+  const hostile = await ev("(() => { const h = [...sagebrush.notebook.cells()[1].out.querySelectorAll('.interact .html')][2]; return { on: [...h.querySelectorAll('*')].some((e) => [...e.attributes].some((a) => /^on/i.test(a.name))), tex: h.querySelector('.math')?.dataset.tex, codeMath: h.querySelectorAll('code .math').length, code: h.querySelector('code')?.textContent, links: h.querySelectorAll('a').length, evil: h.querySelectorAll('.evil').length }; })()");
+  ok(!hostile.on && hostile.tex === '" onmouseover="alert(1)' && hostile.codeMath === 0 && hostile.code === "$x$" && hostile.links === 0 && hostile.evil === 0, "hostile HTMLMath: no on* attribute, the first math's tex exactly as written, no math in <code>, no link and no .evil: " + JSON.stringify(hostile));
+  // (MathJax's delimiters: \\$ is a dollar, also inside math; math may span lines; a pair split by <br> stays text)
+  const delims = await ev("(() => { const hs = [...sagebrush.notebook.cells()[1].out.querySelectorAll('.interact .html')]; const tex = (h) => [...h.querySelectorAll('.math')].map((m) => m.dataset.tex); return { escaped: tex(hs[3]), escapedText: hs[3].textContent.startsWith('Pay $5 and compute'), lines: tex(hs[4]) }; })()");
+  ok(JSON.stringify(delims.escaped) === JSON.stringify(["x^2", "p \\$ q"]) && delims.escapedText && JSON.stringify(delims.lines) === JSON.stringify(["a +\nb", "c", "f"]), "HTMLMath: an escaped dollar isn't a delimiter, math spans lines, a pair split by <br> stays text: " + JSON.stringify(delims));
   // (the page's own events, as a person's: each sets the widget in Python)
   const idle = "(() => { const c = sagebrush.notebook.cells()[0].el.classList; return !c.contains('running') && !c.contains('queued'); })()";
   const act = async (js) => { await ev(`(async () => { ${js}; return true; })()`); await sleep(150); await until(idle); };

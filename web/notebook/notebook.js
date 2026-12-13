@@ -1069,34 +1069,50 @@ export function createNotebook(root, opts = {}) {
       if (c && typeof c === "object" && typeof c.name === "string") { delete it.values[c.name]; delete it.setters[c.name]; }
     }
   }
-  // HTMLMath's math: in the text of already sanitized HTML, $$...$$, \[...\] (display) and $...$, \(...\) (inline)
-  // become the elements web/math.ts typesets (.math[data-tex], their source as text); never markup made from the text.
-  const MATH_IN_TEXT = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g;
+  // HTMLMath's math: in the text of already sanitized HTML, $$...$$, \[...\] (display) and $...$, \(...\) (inline), as
+  // MathJax finds them: a \$ is a dollar, never a delimiter (shown as $ outside math); math may span lines. The text
+  // is read across its text nodes so that pairs match as they do in the source; a pair split by an element (a <br>,
+  // a <b>) is left as text. Math in <code> or <pre> stays text. It becomes the elements web/math.ts typesets
+  // (.math[data-tex], their source as text); never markup made from the text.
+  const MATH_IN_TEXT = /(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$((?:\\\$|[^$])+?)(?<!\\)\$/g;
   function markMath(root) {
-    let found = false;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const texts = [];
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement?.closest("code, pre, script, style")) texts.push(n);
-    for (const t of texts) {
-      const s = t.nodeValue;
-      MATH_IN_TEXT.lastIndex = 0;
-      if (!MATH_IN_TEXT.test(s)) continue;
-      MATH_IN_TEXT.lastIndex = 0;
-      const frag = document.createDocumentFragment();
-      let at = 0;
-      for (const m of s.matchAll(MATH_IN_TEXT)) {
-        if (m.index > at) frag.append(s.slice(at, m.index));
-        const display = m[1] !== undefined || m[2] !== undefined;
-        const tex = (m[1] ?? m[2] ?? m[3] ?? m[4]).trim();
-        frag.append(h(display ? "div" : "span", display ? "math display" : "math", { textContent: m[0] }));
-        frag.lastChild.dataset.tex = tex;
-        at = m.index + m[0].length;
-        found = true;
-      }
-      if (at < s.length) frag.append(s.slice(at));
-      t.replaceWith(frag);
+    let all = "";
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const code = !!n.parentElement?.closest("code, pre, script, style");
+      // (code's text stands apart: nothing pairs across it)
+      texts.push({ node: n, from: all.length, code });
+      all += code ? "\u0000".repeat(n.nodeValue.length) : n.nodeValue;
     }
-    return found;
+    const at = (i) => texts.findLast((t) => t.from <= i);
+    const cuts = new Map(); // text node -> [[from, to, tex, display]]
+    for (const m of all.matchAll(MATH_IN_TEXT)) {
+      if (m[0].includes("\u0000")) continue;
+      const a = at(m.index), b = at(m.index + m[0].length - 1);
+      if (a !== b || a.code) continue;
+      const display = m[1] !== undefined || m[2] !== undefined;
+      const tex = (m[1] ?? m[2] ?? m[3] ?? m[4]).trim();
+      if (!cuts.has(a)) cuts.set(a, []);
+      cuts.get(a).push([m.index - a.from, m.index - a.from + m[0].length, tex, display]);
+    }
+    for (const t of texts) {
+      if (t.code) continue;
+      const s = t.node.nodeValue, list = cuts.get(t) ?? [];
+      if (!list.length && !s.includes("\\$")) continue;
+      const frag = document.createDocumentFragment();
+      let pos = 0;
+      for (const [from, to, tex, display] of list) {
+        if (from > pos) frag.append(s.slice(pos, from).replaceAll("\\$", "$"));
+        const el = h(display ? "div" : "span", display ? "math display" : "math", { textContent: s.slice(from, to) });
+        el.dataset.tex = tex;
+        frag.append(el);
+        pos = to;
+      }
+      if (pos < s.length) frag.append(s.slice(pos).replaceAll("\\$", "$"));
+      t.node.replaceWith(frag);
+    }
+    return cuts.size > 0;
   }
   function control(form, c, it) {
     const id = `sbnb-ctl${++controlCount}`;
