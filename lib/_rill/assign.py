@@ -326,5 +326,12 @@ def names_assign(sess, call, args):
             # (an array of no elements keeps list(NULL) as its dimnames, R 4.5.3: names(a) is still NULL)
             attrs["dimnames"] = RList([RVector("character", names) if n else NULL])
         else:
+            if frame and "groups" in attrs:
+                # (a grouped data frame's grouping variables are renamed with their columns: see renamed_groups)
+                from .dplyr.groups import renamed_groups
+                old = list(attrs["names"].data) if "names" in attrs else []
+                g = renamed_groups(x, old, names)
+                if g is not None:
+                    attrs["groups"] = g
             attrs["names"] = RVector("character", names)
         return rebuild(attrs)
