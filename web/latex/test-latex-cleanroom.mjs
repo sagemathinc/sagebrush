@@ -125,6 +125,9 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     ["a floor of a nested quotient", String.raw`\draw (0,0) -- ({floor(1/(1/10))*10pt},0);`, 0, [100, 0]],
     ["a ceiling of a long ratio of lengths", String.raw`\draw (0,0) -- ({ceil(20cm/1cm)*1pt},0);`, 0, [21, 0]],
     ["a ceiling of a ratio of lengths just over 19", String.raw`\draw (0,0) -- ({ceil(19cm/1cm)*1pt},0);`, 0, [19, 0]],
+    // (a quotient is master's, of its operands as master reads them: Codex's round-5 check)
+    ["a ceiling of a length over half of it", String.raw`\draw (0,0) -- ({ceil(1mm/(1mm/2))*10pt},0);`, 0, [20, 0]],
+    ["a ceiling of a length over a third of half of it", String.raw`\draw (0,0) -- ({ceil(10pt/(5pt/3))*10pt},0);`, 0, [60, 0]],
   ]) {
     let got = null, err = null;
     try { got = paths(source)?.[0]; } catch (e) { err = e.why ?? e.message; }
@@ -147,6 +150,7 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     ["a step of 1cm/3", String.raw`\draw[step=1cm/3] (-1,-1) grid (1,1);`, 14],
     ["a step of 2cm/3", String.raw`\draw[step=2cm/3] (0,0) grid (2,2);`, 8],
     ["a step of 1cm/7", String.raw`\draw[step=1cm/7] (0,0) grid (1.5,1.5);`, 22],
+    ["a step of 1cm/2.5, pgfmath's quotient", String.raw`\draw[step=1cm/2.5] (2cm,2cm) grid (4cm,4cm);`, 12],
   ]) {
     let got = null, err = null;
     try { got = paths(source)?.[0]?.filter((c) => c[0] === "L").length; } catch (e) { err = e.why ?? e.message; }

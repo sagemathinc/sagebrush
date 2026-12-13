@@ -44,6 +44,13 @@ const PT_PER_CM = 72.27 / 2.54;
 const TEX_CM = 1864679 / 65536;
 // (a unitless n times a vector's component v as TeX multiplies a dimension by a decimal: v in sp times n's integer part,
 //  plus v times n's fraction read to 1/65536, truncated: 0.1 of 1cm is 186479sp, 2.5 of it 4661697sp, as TeX Live gives)
+// (a grid's step given as a length over an integer, as TeX divides it: whole sp, truncated: step=1cm/2 is 932339sp, not
+//  932339.99, so that (-1,-1) grid (1,1) has its borders, as TeX Live draws them; the step only, not a length in an
+//  expression, and not another quotient (1cm/2.5 is pgfmath's division, as before))
+function gridStep(v) {
+  const q = v * 65536;
+  return q < 2 ** 30 ? Math.floor(q + 1e-6) / 65536 : v;
+}
 function texMul(n, v) {
   const vs = Math.round(Math.abs(v) * 65536), a = Math.abs(n);
   if (!(vs < 2 ** 30 && a * vs < 2 ** 30) || Math.abs(Math.abs(v) * 65536 - vs) > 1e-6) return n * v;
@@ -158,6 +165,63 @@ function texDimen(intPart, fracPart, unit) {
   return sp < 2 ** 30 ? sp : null;
 }
 
+// (master's evaluator, unchanged: a quotient is taken of its operands as it reads them, exact unit factors and no sp,
+//  so that a pgfmath "/" gives what it gave before #5738's sp arithmetic: 2cm/1cm is 2, ceil(1mm/(1mm/2)) is 2)
+function masterEvalMath(text) {
+  const s = String(text).trim();
+  if (s.length > TIKZ_LIMITS.EXPR_LEN) fail("an expression over " + TIKZ_LIMITS.EXPR_LEN + " characters");
+  let i = 0, depth = 0, units = false, carry = null;
+  const ws = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+  const expr = () => { let v = term(); for (;;) { ws(); const c = s[i]; if (c === "+" || c === "-") { i++; const r = term(); v = c === "+" ? v + r : v - r; } else return v; } };
+  const term = () => { let v = unary(); for (;;) { ws(); const c = s[i]; if (c === "*") { i++; v *= unary(); } else if (c === "/") { i++; const r = unary(); if (r === 0) fail("division by 0"); v /= r; } else return v; } };
+  // (^ binds tighter than a sign, as pgfmath's: -2^2 is -4; its exponent may have a sign: 2^-1)
+  const unary = () => { if (carry !== null) return power(); ws(); if (s[i] === "-") { i++; return -unary(); } if (s[i] === "+") { i++; return unary(); } return power(); };
+  // (^ binds left to right in pgfmath: 2^3^2 is 64 (TeX Live 2025); an exponent may have a sign: 2^-1)
+  const power = () => { let b = atom(); ws(); while (s[i] === "^") { i++; ws(); let sg = 1; while (s[i] === "-" || s[i] === "+") { if (s[i] === "-") sg = -sg; i++; ws(); } b = b ** (sg * atom()); ws(); } return b; };
+  const atom = () => {
+    if (carry !== null) { const c = carry; carry = null; return c; }
+    ws();
+    if (++depth > TIKZ_LIMITS.EXPR_DEPTH) fail("an expression nested over " + TIKZ_LIMITS.EXPR_DEPTH + " deep");
+    try {
+      if (s[i] === "(") { i++; const v = expr(); ws(); if (s[i] !== ")") fail("a ( without its ) in " + JSON.stringify(s)); i++; return v; }
+      let m = /^(\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/i.exec(s.slice(i));
+      if (m) {
+        i += m[0].length; let v = parseFloat(m[0]);
+        ws();
+        const u = /^(pt|cm|mm|in|bp|pc|sp|em|ex)(?![A-Za-z])/.exec(s.slice(i));
+        if (u) { i += u[0].length; v *= UNITS[u[1]]; units = true; }
+        return v;
+      }
+      m = /^[A-Za-z]+/.exec(s.slice(i));
+      if (m) {
+        const name = m[0]; i += name.length;
+        if (name === "pi") return Math.PI;
+        if (name === "e") return Math.E;
+        ws();
+        if (s[i] !== "(") fail("a name pgfmath doesn't know here: " + name);
+        i++;
+        const a = expr(); ws();
+        if (s[i] === ",") {
+          i++; const b = expr(); ws(); if (s[i] !== ")") fail("a function's ) missing in " + JSON.stringify(s)); i++;
+          if (!Object.hasOwn(FUNCS2, name)) fail("a function the preview doesn't evaluate: " + name);
+          return FUNCS2[name](a, b);
+        }
+        if (s[i] !== ")") fail("a function's ) missing in " + JSON.stringify(s)); i++;
+        if (!Object.hasOwn(FUNCS, name)) fail("a function the preview doesn't evaluate: " + name);
+        return FUNCS[name](a);
+      }
+      fail("an expression the preview can't read: " + JSON.stringify(s));
+    } finally { depth--; }
+  };
+  // (a ) with no ( open, as pgfmath reads one: what is parsed so far becomes one operand and the parse goes on: (2)^2) is 4,
+  //  1+2)*3 is 9 (TeX Live 2025's pgfmath))
+  let v = expr(); ws();
+  while (s[i] === ")") { i++; carry = v; v = expr(); ws(); }
+  if (i < s.length) fail("an expression the preview can't read: " + JSON.stringify(s));
+  if (!Number.isFinite(v)) fail("a value too large in " + JSON.stringify(s));
+  return { v, units };
+}
+
 /** The value of a pgfmath expression (macros already replaced); `units`: whether it gave a unit (a dimension, in pt). */
 export function evalMath(text) {
   const s = String(text).trim();
@@ -171,20 +235,25 @@ export function evalMath(text) {
   //  dimension (texDimen: .0002cm is 369sp), as TeX Live's results show.)
   const toSp = (x, round) => Math.round(Math.abs(x) * 65536) < 2 ** 30 ? Math.sign(x) * round(Math.abs(x) * 65536) / 65536 : x;
   const sp = (x) => toSp(x, Math.round), spTrunc = (x) => toSp(x, Math.trunc);
-  // (a ratio of two dimensions to whole sp, up from 0.545sp, as TeX Live's division takes it (380 probes of ceil and floor:
-  //  19cm/1cm, 0.52sp over, is 19; 20cm/1cm, 0.56sp over, 20pt+1sp; 2cm/1cm 2; 20cm/5mm 40pt+3sp); a
-  //  dimension over an integer is truncated to sp, as TeX divides one: 1cm/2 is 932339sp, a grid step of TeX's)
-  const spRatio = (a, b) => { const q = Math.abs(a / b) * 65536, f = Math.floor(q); return q < 2 ** 30 ? Math.sign(a / b) * (f + (q - f >= 0.545 ? 1 : 0)) / 65536 : a / b; };
-  // (isDim: whether the value just read is a dimension, a number with a unit or a sum or product of one; a ratio of two
-  //  dimensions is taken to whole sp (spRatio), matching TeX Live's ceil and floor of it on all 380 probes; a
-  //  quotient of plain numbers keeps its digits (1/(1/3) is 3 in TeX Live, its own division))
+  // (isDim: whether the value just read is a dimension, a number with a unit or a sum or product of one)
   const expr = () => { let v = term(), vd = isDim; for (;;) { ws(); const c = s[i]; if (c === "+" || c === "-") { i++; const r = term(); vd = vd || isDim; v = c === "+" ? sp(v) + sp(r) : sp(v) - sp(r); } else { isDim = vd; return v; } } };
+  // (a quotient is master's, of its operands' text as master reads it: see masterEvalMath; a carried value has no text)
   const term = () => {
+    ws();
+    const from = i, carried = carry !== null;
     let v = unary(), vd = isDim;
     for (;;) {
       ws(); const c = s[i];
       if (c === "*") { i++; const r = unary(); vd = vd || isDim; v = spTrunc(sp(v) * sp(r)); }
-      else if (c === "/") { i++; const r = unary(); if (r === 0) fail("division by 0"); v = vd && isDim ? spRatio(v, r) : vd && Number.isInteger(r) ? spTrunc(v / r) : v / r; vd = vd && !isDim; }
+      else if (c === "/") {
+        const at = i++;
+        const r = unary();
+        if (r === 0) fail("division by 0");
+        let a = NaN, b = NaN;
+        if (!carried) try { a = masterEvalMath(s.slice(from, at)).v; b = masterEvalMath(s.slice(at + 1, i)).v; } catch {}
+        v = Number.isFinite(a) && Number.isFinite(b) && b !== 0 ? a / b : v / r;
+        vd = vd && !isDim;
+      }
       else { isDim = vd; return v; }
     }
   };
@@ -448,7 +517,7 @@ class Picture {
       // (a length, or a vector: x={(1cm,0.3cm)})
       case "x": st.x = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [dim(PT_PER_CM), 0]; return;
       case "y": st.y = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [0, dim(PT_PER_CM)]; return;
-      case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const r = evalMath(val), v = Math.abs(r.units ? r.v : texMul(r.v, TEX_CM)); st.step = [v, v]; } return; }
+      case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const r = evalMath(val), v0 = Math.abs(r.units ? r.v : texMul(r.v, TEX_CM)), v = /\/\s*\d+\s*$/.test(val) ? gridStep(v0) : v0; st.step = [v, v]; } return; }
       case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultTip = TIPS[t]; return; }
       case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = a; return; }
       default:
