@@ -137,6 +137,20 @@ try {
   ok(typed.runOnly === true && typed.readOnly && typed.cls && !typed.inserted && typed.code === "print(6 * 7)" && typed.model === "print(6 * 7)" && !typed.refusedBefore && !refusedAfterTyping, `the notebook opens run-only: typing changes nothing and no save is refused (${JSON.stringify({ ...typed, refusedAfterTyping })})`);
   ok(!typed.renamed && typed.titleKept && typed.modeOff && typed.addOff && typed.cells === 1 && typed.langKept && !refusedAfterTyping, `…nor do the page's controls: the title, the language, + Text cell (${JSON.stringify(typed)})`);
 
+  // (#8579: the page calls setRunOnly again with the same value each time the writer changes: a notebook already
+  // run-only is locked and guarded again, every field (a new text cell's too) read-only, nothing typed taken or refused)
+  const again = await ev(`(() => {
+    const nb = sagebrush.notebook;
+    for (const c of nb.cells()) c.ta.readOnly = false;
+    nb.setRunOnly(true);
+    const ta = nb.cells()[0].ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    const inserted = document.execCommand("insertText", false, " # again");
+    return { allLocked: nb.cells().every((c) => c.ta.readOnly), inserted, code: ta.value, model: nb.snapshot().cells[0].code };
+  })()`);
+  await sleep(500);
+  const refusedAgain = await ev("sagebrush.notebook.store?.refusedDoc != null");
+  ok(again.allLocked && !again.inserted && again.code === "print(6 * 7)" && again.model === "print(6 * 7)" && !refusedAgain, `…and set run-only again (the same value): every field locked again, nothing typed taken or refused (${JSON.stringify({ ...again, refusedAgain })})`);
+
   at = "signing out with an edit that can't be saved";
   // (a real click on a trust bar button, found by its text and scrolled into view, so the browser may ask before the
   // page is left)

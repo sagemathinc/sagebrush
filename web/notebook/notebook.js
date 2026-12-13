@@ -3665,9 +3665,15 @@ export function createNotebook(root, opts = {}) {
     showKeys() { keysDlg.showModal(); },
     setReadOnly(ro) { opts.readOnly = !!ro; root.classList.toggle("readonly", !!ro); for (const c of cells()) c.ta.readOnly = locked(); guard(); },
     /** Lock the edits (cells' text, adding, moving, deleting, retyping cells) while every run goes on as ever (#6276). */
-    // (unchanged, it touches nothing: the page calls it right after setReadOnly each time the writer changes, and a
-    //  field's read-only state set since (a field that can't take its kept input yet) must not be reset by it)
-    setRunOnly(on) { if (!!opts.runOnly === !!on) return; opts.runOnly = !!on; root.classList.toggle("runonly", !!on); for (const c of cells()) c.ta.readOnly = locked(); guard(); },
+    // (changed, every field follows it; unchanged (the page calls it right after setReadOnly each time the writer
+    //  changes), a field is only ever locked again, never unlocked: one held read-only since (a field that can't take
+    //  its kept input yet) stays so, and a notebook already run-only still has every field locked and its guard checked)
+    setRunOnly(on) {
+      const changed = !!opts.runOnly !== !!on;
+      opts.runOnly = !!on; root.classList.toggle("runonly", !!on);
+      for (const c of cells()) c.ta.readOnly = changed ? locked() : (c.ta.readOnly || locked());
+      guard();
+    },
     get runOnly() { return !!opts.runOnly; },
     // outputs, for other places (a console's picture panel) and agents
     output: { text: appendText, display: appendDisplay, interact: renderInteract, forget: forgetInteracts, sink: areaSink },
