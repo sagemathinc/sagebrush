@@ -4397,6 +4397,12 @@ class Axes:
         # (as matplotlib's Axis.set_inverted: limits that were set are
         # swapped; an autoscaled axis stays autoscaled, the other way round)
         lo, hi = self._opts.get(a + "min"), self._opts.get(a + "max")
+        if (lo is None or hi is None) and not self._opts.get("_" + a + "off") \
+                and any(g is not self and g._opts.get("_" + a + "off") for g in self._group(a)):
+            # (matplotlib's set_inverted reads the view first: a shared view another Axes holds with its autoscaling
+            # alone off is autoscaled now by this one, with the data it has since, then turned)
+            self._xlim() if a == "x" else self._ylim()
+            lo, hi = self._opts.get(a + "min"), self._opts.get(a + "max")
         if lo is not None and hi is not None:
             self._opts[a + "min"], self._opts[a + "max"] = hi, lo
         else:

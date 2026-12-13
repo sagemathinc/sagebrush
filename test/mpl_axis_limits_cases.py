@@ -281,3 +281,22 @@ print("lazy set_xlim auto", lazy(pts2, lambda f, a, b: (b.set_xlim(1, 8, auto=Tr
                                  lambda a, b, c: (a.get_xlim, b.get_xlim)))
 print("lazy other cleared", lazy(pts2, lambda f, a, b: (b.clear(), b.plot([1, 20], [1, 20])),
                                  lambda a, b, c: (b.get_xlim, a.get_xlim)))
+
+
+def drawn_inverted(off, axis="x"):
+    # (Codex on #7085's master merge: the Axes still autoscaling a shared view another holds (axis('tight') or
+    # autoscale off) inverts it after its own data came: Matplotlib's set_inverted reads the view first, so it is
+    # autoscaled with that data and then turned, for both)
+    f, (a, b) = plt.subplots(2, sharex=axis == "x", sharey=axis == "y")
+    a.plot([1, 5], [1, 5])
+    a.axis("tight") if off == "tight" else a.autoscale(False)
+    b.plot([1, 10], [1, 10])
+    b.invert_xaxis() if axis == "x" else b.invert_yaxis()
+    f.canvas.draw()
+    lim = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+    return tuple(tuple(round(float(v), 6) for v in lim(ax)) for ax in (a, b))
+
+
+print("lazy tight other inverted drawn", drawn_inverted("tight"))
+print("lazy tight other inverted drawn y", drawn_inverted("tight", "y"))
+print("lazy off other inverted drawn", drawn_inverted("off"))
