@@ -21,6 +21,7 @@
   "test_budget_order.py",
   "test_category.py",
   "test_compare.py",
+  "test_complex_object.py",
   "test_concat.py",
   "test_construct.py",
   "test_corr.py",
