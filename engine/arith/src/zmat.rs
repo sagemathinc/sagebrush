@@ -7,6 +7,8 @@
 //!   with rational reconstruction (Wang; von zur Gathen and Gerhard,
 //!   section 5.10) at geometrically spaced checkpoints; each lifted answer is
 //!   verified exactly (A X = d B) before it is returned.
+//! - [`det`] and [`rref`] first try checked fraction-free elimination for
+//!   small dimensions and entries. Otherwise:
 //! - [`det`]: a large divisor d of det A from the denominator of a solve
 //!   with a random right-hand side, then det A / d from a few primes up to
 //!   the Hadamard bound (Abbott, Bronstein and Mulders, "Fast deterministic
@@ -814,6 +816,11 @@ pub fn det_with_solve(a: &ZMat) -> (BigInt, Option<(ZMat, BigInt)>) {
     if n <= 6 || (n <= 12 && a.max_bits() > 200) {
         return (det_bareiss(a), None);
     }
+    if small::fits(a) {
+        if let Some(d) = small::det(a) {
+            return (d, None);
+        }
+    }
     let h = hadamard_log2(a);
     if h == f64::NEG_INFINITY {
         return (BigInt::zero(), None);
@@ -859,6 +866,11 @@ fn minor_bound_log2(a: &ZMat, r: usize) -> f64 {
 pub fn rref(a: &ZMat) -> (ZMat, BigInt, Vec<usize>) {
     if a.d.iter().all(|x| x.is_zero()) {
         return (ZMat::zero(0, a.cols), BigInt::one(), vec![]);
+    }
+    if small::fits(a) {
+        if let Some(form) = small::rref(a) {
+            return form;
+        }
     }
     let cols = a.cols;
     let p = Primes::new().next().expect("a prime");
@@ -1918,6 +1930,41 @@ mod tests {
         // 61 bits is just too much for a signed residue at the first prime.
         let rhs = zm(1, 1, vec![(1 << 61) - 1]);
         assert_eq!(solve(&ZMat::identity(1), &rhs), Some((rhs, BigInt::one())));
+    }
+
+    #[test]
+    fn small_bareiss_boundaries() {
+        let mut s = 83;
+        for n in [1, 6, 7, 9, 10, 11, 12, 13] {
+            let a = rand_zmat(n, n, 100, &mut s);
+            assert_eq!(small::fits(&a), n <= 12);
+            assert_eq!(det(&a), det_bareiss(&a));
+            for cols in [4, 15, 16, 17] {
+                let h = (n / 2).max(1);
+                let c = rand_zmat(n, h, 5, &mut s).mul(&rand_zmat(h, cols, 80, &mut s));
+                assert_eq!(small::fits(&c), n <= 12 && cols <= 16);
+                assert_eq!(rref(&c), rref_multimodular(&c), "{n} by {cols}");
+            }
+        }
+        // The selected route can overflow well before the determinant.
+        let a = ZMat::identity(12).scale(&BigInt::from(4095));
+        assert!(small::fits(&a));
+        assert!(!small::fits(&ZMat::identity(12).scale(&BigInt::from(4096))));
+        assert!(small::det(&a).is_none());
+        assert_eq!(det(&a), det_bareiss(&a));
+        assert_eq!(rref(&a), rref_multimodular(&a));
+    }
+
+    #[test]
+    fn small_bareiss_swap_and_skipped_columns() {
+        let mut a = ZMat::identity(7);
+        a.d.swap(0, 7);
+        a.d.swap(1, 8);
+        assert_eq!(det(&a), BigInt::from(-1));
+        // Zero first row and column, dependent last row, non-unit gcd.
+        let b = zm(4, 5, vec![0, 0, 0, 0, 0, 0, 0, 0, -6, 3, 0, 4, 2, 0, 1, 0, 4, 2, -6, 4]);
+        let want = zm(2, 5, vec![0, 4, 2, 0, 1, 0, 0, 0, 4, -2]);
+        assert_eq!(rref(&b), (want, BigInt::from(4), vec![1, 3]));
     }
 
     #[test]

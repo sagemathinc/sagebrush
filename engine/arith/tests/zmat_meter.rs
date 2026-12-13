@@ -3,8 +3,8 @@
 //! counting a callee's work again) fails here; a leaf check (rank proven by
 //! a prime adds nothing of its own to the reduction and the elimination it
 //! calls); a metered region charging exactly the tallied difference; and
-//! the Stop checks, whose count on each input must equal the count before
-//! metering (pinned below from that code).  One test: the hooks are global.
+//! the Stop checks, whose counts are pinned per algorithm
+//! below.  One test: the hooks are global.
 
 use sagebrush_arith::cost::{metered, tallied, Family, Meter, Units, FAMILIES};
 use sagebrush_arith::nmod::{Modulus, Primes};
@@ -112,7 +112,7 @@ fn zmat_units_and_stop_checks() {
     // (name, units, checks)
     let rows: Vec<(&str, [u64; FAMILIES], u64)> = vec![
         ("det bareiss 5", measure(|| zmat::det(&small))),
-        ("det crt 10", measure(|| zmat::det(&a10))),
+        ("det checked then crt 10", measure(|| zmat::det(&a10))),
         ("det with solve 44", measure(|| zmat::det(&a44))),
         ("solve 10", measure(|| zmat::solve(&a10, &b1))),
         ("rank full 10", measure(|| zmat::rank(&a10))),
@@ -134,17 +134,15 @@ fn zmat_units_and_stop_checks() {
     // (also in Smith) poll at each prime and in the CRT setup.
     let pins: &[(&str, [u64; FAMILIES], u64)] = &[
         ("det bareiss 5", [60, 0, 60, 0, 0, 25, 0, 0, 0, 0], 4),
-        ("det crt 10", [776, 0, 0, 0, 0, 272, 510, 0, 0, 0], 1),
+        ("det checked then crt 10", [1318, 0, 348, 0, 0, 372, 510, 0, 0, 0], 7),
         ("det with solve 44", [279280, 0, 47348, 0, 47964, 10318, 22581, 0, 0, 0], 78),
         ("solve 10", [1434, 0, 0, 0, 8, 426, 742, 0, 0, 0], 4),
         ("rank full 10", [285, 0, 0, 0, 0, 136, 236, 0, 0, 0], 0),
-        // (with the CRT's setup charged: one prime for the three below,
-        // [1, 0, 0, 0, 0, 3, 4, ..], two for inverse and charpoly, [4, 0, 0,
-        // 0, 0, 8, 20, ..]; MultiCrt::setup_units; and a Stop poll a prime,
-        // in the checks)
-        ("rank deficient 12", [2640, 0, 73, 0, 144, 829, 1609, 0, 0, 0], 1),
-        ("rref wide 6x14", [1258, 0, 85, 0, 168, 213, 813, 0, 0, 0], 1),
-        ("kernel 12", [1738, 0, 73, 0, 144, 539, 965, 0, 0, 0], 1),
+        // These three use checked Bareiss for the form. The determinant
+        // above charges both the overflowing attempt and the CRT retry.
+        ("rank deficient 12", [2308, 0, 670, 0, 336, 806, 644, 0, 0, 0], 12),
+        ("rref wide 6x14", [1022, 0, 441, 0, 432, 258, 0, 0, 0, 0], 12),
+        ("kernel 12", [1406, 0, 670, 0, 336, 516, 0, 0, 0, 0], 12),
         ("inverse 10", [4154, 0, 0, 0, 12, 1130, 1766, 0, 0, 0], 3),
         ("charpoly 10", [3634, 0, 0, 0, 0, 646, 922, 0, 0, 0], 3),
         ("mul 10", [1000, 0, 0, 0, 0, 0, 0, 0, 0, 0], 10),
@@ -170,6 +168,22 @@ fn zmat_units_and_stop_checks() {
     for (n, u, _) in &rows {
         assert!(u.iter().sum::<u64>() > 0, "{n}: no units");
         assert_eq!(u[Family::Other as usize], 0, "{n}: units in Other");
+    }
+
+    // Work before a Stop is charged even when the checked route would
+    // have retried. Each of the new kernels must be interruptible.
+    for op in ["det", "solve", "rref"] {
+        hooks::reset();
+        hooks::arm_after(1);
+        let mut meter = Meter::accounting(u64::MAX);
+        let result = sagebrush_interrupt::catch(|| metered(&mut meter, || match op {
+            "det" => drop(zmat::det(&a10)),
+            "solve" => drop(zmat::solve(&a10, &b1)),
+            _ => drop(zmat::rref(&wide)),
+        }));
+        hooks::reset();
+        sagebrush_interrupt::clear();
+        assert!(result.is_err() && meter.used() > 0, "{op} must publish work and stop");
     }
 
     // the leaf rule: rank proven by its first prime counts exactly the
