@@ -169,11 +169,12 @@ function timeTravel(id) {
   const saving = t.store.save(docOf("v2"));
   t.store.detachHistory(); await settle();
   ok(!h.listeners.size && !!t.store.inflight && !r.closed, "switch during save: stop listening but wait for the notebook");
-  save.release(); await saving; await settle(); await r.queue.done;
+  items.push({ ...items[0], time: "after-switch", wall: 125 });
+  save.release(); await saving; await settle(); await r.queue.done; await settle();
   const segments = [...t.w.project.disk].filter(([p]) => p.includes("/seg-"));
   const bytes = segments[0]?.[1].bytes;
   const ids = bytes && JSON.parse(gunzipSync(bytes).toString()).envs.map((e) => e.time);
-  ok(r.closed && segments.length === 1 && ids.join() === "v1,v2", "switch during save: seal both versions after the write lands", ids);
+  ok(r.closed && segments.length === 1 && ids.join() === "v1,v2", "switch during save: seal only pre-switch versions after the write lands", ids);
   t.store.close();
 }
 {

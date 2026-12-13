@@ -373,6 +373,18 @@ for (const poll of [false, true]) {
     "last_saved: 64 bytes below the UTF-8 limit, omit the stamp and reopen");
   t.store.close();
 }
+{
+  const t = await open(undefined, { writes: true });
+  const stamp = (text) => t.store.stamp(text, t.store.path);
+  const source = (n) => JSON.stringify({ metadata: { padding: "α" + "x".repeat(n) } });
+  const room = MAX_NOTEBOOK_BYTES - Buffer.byteLength(stamp(source(0)));
+  const exact = stamp(source(room));
+  ok(Buffer.byteLength(exact) === MAX_NOTEBOOK_BYTES && exact.includes('"last_saved"'),
+    "last_saved: keep the stamp at exactly the byte limit");
+  const over = source(room + 1);
+  ok(stamp(over) === over, "last_saved: skip the stamp one byte beyond the limit");
+  t.store.close();
+}
 // The stamp is part of a real save only. A clock change alone never makes another write.
 {
   const t = await open(undefined, { writes: true });
