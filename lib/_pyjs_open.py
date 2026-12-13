@@ -173,6 +173,12 @@ class TextFile(_Mixin, io.StringIO):
 
     def seek(self, pos, whence=0):
         self._closed_check()
+        # (a text file seeks only to a position tell() gave, or by 0 from the current position or the end, as CPython's
+        # TextIOWrapper)
+        if whence == 1 and pos != 0:
+            raise io.UnsupportedOperation("can't do nonzero cur-relative seeks")
+        if whence == 2 and pos != 0:
+            raise io.UnsupportedOperation("can't do nonzero end-relative seeks")
         return super().seek(pos, whence)
 
     def tell(self):
@@ -245,10 +251,14 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def _sync(self):
         # (a binary appender's writes since a seek, truncate or flush, written now as CPython's buffer is before those:
-        # its buffer becomes what it appended, in order, and its position the end, as O_APPEND leaves it)
+        # its buffer becomes what it appended, in order, and its position the end, as O_APPEND leaves it. A write that
+        # began past what the appender held began in the file before it, which the buffer does not hold: that much
+        # leads the buffer (_lead, never written), so the end is as far on)
         if self._pend is not None and self._over:
+            end = super().tell()
             data = b"".join(self._pend)
-            io.BytesIO.__init__(self, data)
+            self._lead = max(self._lead, end - len(data))
+            io.BytesIO.__init__(self, bytes(self._lead) + data)
             super().seek(0, 2)
             self._pend = [data]
             self._over = False
@@ -262,8 +272,16 @@ class BinaryFile(_Mixin, io.BytesIO):
         self._sync()
         r = super().truncate(size)
         if self._pend is not None:
-            # (what a truncated appender writes is its buffer)
-            self._pend = [self.getvalue()]
+            # (what a truncated appender writes is its buffer; a size past its end extends it with zero bytes, as
+            # CPython's truncate extends the file)
+            n = len(self.getvalue())
+            if r > n:
+                p = super().tell()
+                super().seek(n)
+                super().write(bytes(r - n))
+                super().seek(p)
+            self._lead = min(self._lead, r)
+            self._pend = [self.getvalue()[self._lead:]]
         return r
 
     def flush(self):
@@ -281,6 +299,7 @@ class BinaryFile(_Mixin, io.BytesIO):
         io.BytesIO.__init__(self, b"")
         self._pend = []
         self._over = False
+        self._lead = 0
 
 
 def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None):

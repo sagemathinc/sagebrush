@@ -128,3 +128,30 @@ for m in ("ab", "ab+"):
             rows.append((op, v, got(p)))
         return rows
     show("append %s: write, seek(0), write, then truncate, seek or reread" % m, after_overlay)
+for m in ("ab", "ab+"):
+    def extending_truncate(m=m):
+        p = seeded("et" + m, b"")
+        h = open(p, m); h.seek(2); t = h.truncate(); h.write(b"\r\r"); h.close()
+        return t, got(p)
+    show("append %s: seek(2) and truncate() on an empty file extend it, then a write" % m, extending_truncate)
+    def rewritten_then_end(m=m):
+        p = seeded("rw" + m, b"")
+        h = open(p, m)
+        with open(p, "wb") as g:
+            g.write(b"xy")
+        h.seek(2); h.write(b"CCCCC"); e = h.seek(0, 2); h.close()
+        return e, got(p)
+    show("append %s: another writer leaves 2 bytes, seek(2), a write, seek(0, 2)" % m, rewritten_then_end)
+def text_relative_seeks():
+    p = seeded("trs", b"abc")
+    rows = []
+    for m in ("a+", "r+"):
+        h = open(p, m)
+        for args in ((-1, 2), (1, 1), (2, 1), (-3, 2)):
+            try:
+                rows.append((m, args, h.seek(*args)))
+            except Exception as e:
+                rows.append((m, args, type(e).__name__, str(e)))
+        h.close()
+    return rows, got(p)
+show("text files: nonzero relative seeks are refused", text_relative_seeks)
