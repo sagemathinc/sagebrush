@@ -119,10 +119,13 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
     "el.innerHTML = `<div class=\"gutter\" draggable=\"true\" title=\"Drag to move the cell\">", // (a constant)
     "cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value", // (the person's own Markdown cell)
     "code.innerHTML = html;", // (a rendered Markdown cell's own fence text, highlighted again: escaped)
+    "else d.innerHTML = safeHtml(String(c.value ?? \"\"), { remote: false, pixels: null });", // (an HTML widget: a local kernel's, sanitized; a remote one's set as text on the line above)
   ];
   const html = src.split("\n").map((l) => l.trim()).filter((l) => code(l) && /innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(l));
   const extra = html.filter((l) => !MARKUP.some((m) => l.startsWith(m))), gone = MARKUP.filter((m) => !html.some((l) => l.startsWith(m)));
   ok(!extra.length && !gone.length, `S-2 notebook.js: its ${html.length} markup sinks are the ${MARKUP.length} listed (constants, the person's own text, a local kernel's output); a kernel's completions are text`, { extra, gone });
+  // (the HTML widget's sink: a remote kernel's value set as text on the line before it, never as markup)
+  ok(/if \(it\.remote\) d\.textContent = String\(c\.value \?\? ""\);\s*else d\.innerHTML = safeHtml\(/.test(src) && /renderInteract\(box, spec, !!k\?\.remote\)/.test(src) && /renderInteract\(box\(\), spec, !!ik\?\.remote\)/.test(src), "S-2 notebook.js: an HTML widget of a remote kernel is drawn as text (its interact knows its kernel is remote, from either sink that draws it)");
 }
 
 // S-3: output-frames.js, imported by notebook.js only, its frames sandboxed "allow-scripts" exactly

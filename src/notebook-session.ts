@@ -77,6 +77,11 @@ import { startLimits, type LimitsText } from "./limits";
 import { modeOfFlags } from "./modes";
 import { rillCellSource, rillIsIncomplete, rillQuit } from "./rill";
 
+// (a widget's redraw, lib/ipywidgets' update: at most this large (a control's description, not output), and each
+//  widget's sent at most this often while a run goes on, its latest at the run's end)
+const UPDATE_MAX_BYTES = 256 * 1024;
+const UPDATE_EVERY_MS = 30;
+
 // __pyjs_compile_magma__: Magma for one Python driver, the LaTeX editor's Run (src/magma-builtin.ts)
 installMagmaCompile(R);
 
@@ -198,6 +203,9 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
   };
   const used = { item: 0, run: 0, cut: false, displays: 0 };
+  // (widgets' redraws: when each was last sent, and the latest held back since: the update host op)
+  const updatesAt = new Map<string, number>();
+  const updatesHeld = new Map<string, unknown>();
   const room = () => (opts.limit ? Math.min(opts.limit.item - used.item, opts.limit.run - used.run) : Infinity);
   const cut = (why?: "displays") => {
     if (!used.cut && current !== null) post({ id: current, cut: why ?? (opts.limit!.item - used.item <= opts.limit!.run - used.run ? "item" : "run") });
@@ -302,6 +310,33 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         used.displays++;
       }
       post({ id: current, target, interact: JSON.parse(spec) });
+      return true;
+    },
+    // a widget changed from Python (lib/ipywidgets): its controls redrawn where they are shown. A redraw isn't output
+    // (no part of the run's output limit, nor of its replay); each widget's is sent at most every UPDATE_EVERY_MS, the
+    // latest one held until then or the run's end, so a loop setting a progress bar a million times animates it and
+    // ends on its last value without flooding the page
+    update(spec: string) {
+      if (current === null) return false;
+      if (spec.length > UPDATE_MAX_BYTES) return true;
+      let u: any;
+      try {
+        u = JSON.parse(spec);
+      } catch {
+        return true;
+      }
+      if (!u || typeof u !== "object" || u.controls == null || typeof u.controls !== "object") return true;
+      const now = performance.now();
+      for (const [name, control] of Object.entries(u.controls)) {
+        const key = `${u.id}\u0000${name}`;
+        const one = { id: u.id, controls: { [name]: control } };
+        if (now - (updatesAt.get(key) ?? -Infinity) >= UPDATE_EVERY_MS) {
+          updatesAt.set(key, now);
+          updatesHeld.delete(key);
+          flush();
+          post({ id: current, update: one });
+        } else updatesHeld.set(key, one);
+      }
       return true;
     },
     target(t: number | null) {
@@ -725,6 +760,10 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");
     }
     flush();
+    // (the widgets' latest redraws held back: sent before the run's end)
+    for (const one of updatesHeld.values()) post({ id, update: one });
+    updatesHeld.clear();
+    updatesAt.clear();
     target = null;
     const more = opts.runs?.end() ?? {};
     // (the Console's session ends: any exit at a Python or Sage prompt, as CPython's; Magma's quit; and MATLAB's exit,
