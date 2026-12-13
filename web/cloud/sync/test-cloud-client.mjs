@@ -67,7 +67,7 @@ try {
   ok((await a.renew(vid, push_id)).lease_ms > 0, "its lease renewed");
   const e400 = await refused(a.putObject(vid, push_id, sha(Buffer.from("other")), new Uint8Array(pack)));
   ok(e400 instanceof CloudError && e400.status === 400, "an object whose bytes aren't its name: CloudError 400: " + e400?.status);
-  const c = await a.commit(vid, { push_id, base_generation: 0, snapshot: sha(snap), index: [sha(idx)], locator: null, declared_bytes: 100, on_conflict: "reject" });
+  const c = await a.commit(vid, { push_id, base_generation: 0, snapshot: sha(snap), index: [sha(idx)], packs: [sha(pack)], locator: null, declared_bytes: 100, on_conflict: "reject" });
   ok(c.generation === 1, "the commit: generation 1: " + JSON.stringify(c));
   const head = await a.head(vid);
   ok(head.generation === 1 && head.snapshot === sha(snap) && head.index[0] === sha(idx), "HEAD names the snapshot: " + JSON.stringify(head));
@@ -83,7 +83,7 @@ try {
   const p2 = (await a.push(vid, 1)).push_id;
   const s2 = Buffer.from("a second snapshot");
   await a.putObject(vid, p2, sha(s2), new Uint8Array(s2));
-  const e409 = await refused(a.commit(vid, { push_id: p2, base_generation: 0, snapshot: sha(s2), index: [], declared_bytes: 1, on_conflict: "reject" }));
+  const e409 = await refused(a.commit(vid, { push_id: p2, base_generation: 0, snapshot: sha(s2), index: [], packs: [], declared_bytes: 1, on_conflict: "reject" }));
   ok(e409 instanceof CloudError && e409.status === 409 && e409.head?.generation === 1 && e409.head?.snapshot === sha(snap),
     "a stale base: CloudError 409 with HEAD: " + e409?.status + " " + JSON.stringify(e409?.head));
 

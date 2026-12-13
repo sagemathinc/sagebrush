@@ -14,6 +14,8 @@ export type Commit = {
   base_generation: number;
   snapshot: string;
   index: string[];
+  /** the packs this push adds (64-hex ids, each staged or already stored); distinct from the snapshot and index ids */
+  packs: string[];
   locator?: unknown;
   declared_bytes: number;
   on_conflict?: string;
@@ -133,7 +135,7 @@ export class CloudClient {
   }
 
   /** The commit: the new HEAD's generation, or a CloudError 409 whose head is the volume's current one (pull, merge, push
-   *  again), or 410 when a staged or referenced object is missing (stage it again). */
+   *  again), or 410 when a staged or named object is missing (stage the same objects again and commit). */
   async commit(vid: string, c: Commit): Promise<{ generation: number }> {
     return (await this.parse(await this.call("POST", `volumes/${CloudClient.vid(vid)}/commit`, { json: c }))) as { generation: number };
   }
