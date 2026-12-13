@@ -1912,22 +1912,25 @@ test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive 
   const cli = join(__dirname, "..", "src", "cli.js");
   const run = (src: string) => spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"],
     { input: src, encoding: "utf8", timeout: WALL(300000) });
-  // (five lists kept alive at once: at 1100 points each fits the collection allowance alone, and the five together
-  // exhaust the heap unless the heap free now is checked for each)
+  // (five lists kept alive at once.  Each list of n points is charged n (4096 + 24 n) bytes, against the collection
+  // allowance (about 30 to 50 MB in a 96 MiB heap, by what the host has in use) and then the heap free now.
+  // CyclicGroup(400): 5.5 MB a list, under a sixth of either however the host stands: all five counted.
+  // CyclicGroup(2500): 160 MB, three times the largest allowance: all five refused, before anything is made.
+  // CyclicGroup(1100): 34 MB, at the allowance itself, and five together would exhaust the heap but for the heap
+  // check: whether each is counted or refused depends on the host, so only "counted or refused in words, never a
+  // fatal heap error, and done" is asserted)
   const lists = ["A", "B", "C", "D", "E"].map((v) => `${v} := ConjugacyClasses(G); #${v};`).join(" ");
-  for (const n of [400, 1100, 1800]) {
+  for (const [n, expected] of [[400, 5], [2500, 0], [1100, null]] as [number, number | null][]) {
     const r = run(`G := CyclicGroup(${n}); ${lists} print "done";\n`);
-    assert.equal(r.status, 0, `CyclicGroup(${n}): ` + r.stdout + r.stderr);
     assert.equal(r.signal, null, `CyclicGroup(${n}): ` + r.stderr);
+    assert.equal(r.status, 0, `CyclicGroup(${n}): ` + r.stdout + r.stderr);
     assert.match(r.stdout, /\ndone\n$/, `CyclicGroup(${n}): ` + r.stdout + r.stderr);
     const flat = r.stdout.replace(/\s+/g, " ");
     // (each list: its count, or the guard's refusal in words)
     const counts = (r.stdout.match(new RegExp(`^${n}$`, "gm")) ?? []).length;
     const refused = (flat.match(new RegExp(`conjugacy classes of a cyclic group of order ${n} needs about`, "g")) ?? []).length;
     assert.equal(counts + refused, 5, `CyclicGroup(${n}): ` + r.stdout);
-    if (n === 400) assert.equal(counts, 5, r.stdout);
-    if (n === 1100) assert.ok(counts >= 1 && refused >= 1, r.stdout);
-    if (n === 1800) assert.equal(counts, 0, r.stdout);
+    if (expected !== null) assert.equal(counts, expected, `CyclicGroup(${n}): ` + r.stdout);
   }
 });
 
