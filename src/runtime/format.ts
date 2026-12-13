@@ -720,7 +720,7 @@ function formatInt(v: bigint, s: Spec, original: any): string {
   }
   const sign = signOf(neg, s) + (s.alt ? prefix : "");
   const gn = s.type === "" || s.type === "d" || s.type === "n" ? 3 : 4;
-  digits = s.grouping && s.zero && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length) : group(digits, s.grouping, gn);
+  digits = s.grouping && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length) : group(digits, s.grouping, gn);
   return pad(digits, sign, s, ">");
 }
 
@@ -784,7 +784,7 @@ function formatFloat(x: number, s: Spec): string {
     const [ip] = body.split(/(?=[.eE%])/, 2);
     const signLen = signOf(neg, s).length;
     const rest = body.slice(ip.length);
-    body = (s.zero && s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length) : group(ip, s.grouping, 3)) + rest;
+    body = (s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length) : group(ip, s.grouping, 3)) + rest;
   }
   return pad(body, signOf(neg, s), s, ">");
 }
@@ -988,7 +988,9 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
         i++;
       }
       if (depth > 0) raise(T.ValueError, "incomplete format key");
-      cur = getitemMapping(dict, fmtStr.slice(ks, i - 1));
+      // (a bytes format's key is bytes, as CPython's: b'%(x)s' looks up b'x')
+      const key = fmtStr.slice(ks, i - 1);
+      cur = getitemMapping(dict, bytesMode ? new PyBytes(Uint8Array.from(key, (c) => c.charCodeAt(0))) : key);
       arglen = -1;
       argidx = -2;
     }
@@ -1135,8 +1137,10 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
   return SP.checkSeams(out, seams);
 }
 
-function getitemMapping(m: any, k: string): any {
-  if (m instanceof PyDict) {
+// (a dict's own lookup only for a plain dict: a subclass's __getitem__, and dict's with its __missing__, as
+// CPython's PyObject_GetItem)
+function getitemMapping(m: any, k: any): any {
+  if (m instanceof PyDict && typeOf(m) === T.dict) {
     const v = dictGet(m, k);
     if (v === undefined) throw markRaised(T.KeyError(k));
     return v;
