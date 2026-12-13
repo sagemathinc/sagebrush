@@ -56,7 +56,9 @@ try{
  // destination, and a fetch)
  const probe=b.events.length;
  await b.eval('(()=>{const f=document.createElement("iframe");f.src="http://127.0.0.1:9/frame";document.body.append(f);return fetch("http://127.0.0.1:9/x").catch(()=>0).then(()=>true);})()');
- await sleep(500);
+ // (waits on the events themselves, not a time: both requests are announced before they fail offline)
+ const want=["http://127.0.0.1:9/frame","http://127.0.0.1:9/x"],until=Date.now()+30000;
+ while(Date.now()<until&&!want.every(u=>httpRequests(probe).some(r=>r.url===u)))await sleep(50);
  const seen=httpRequests(probe).map(r=>r.url);
  check(seen.includes("http://127.0.0.1:9/frame")&&seen.includes("http://127.0.0.1:9/x"),"the request check sees an HTTP frame navigation and a fetch the exported page makes",seen);
  const entry=readFileSync(join(web,"dist/sagebrush-plotly.js"));
