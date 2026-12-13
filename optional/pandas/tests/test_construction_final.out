@@ -1,0 +1,33 @@
+column ('0.0', 'float', False) [nan]
+column ('0.0', 'float', True) ((1, 2), [0, 1], [[9], [nan]])
+column ('-0.0', 'float', False) [nan]
+column ('-0.0', 'float', True) ((1, 2), [0, 1], [[9], [nan]])
+column ('1.0', 'float', False) [nan]
+column ('1.0', 'float', True) ((1, 2), [0, 1], [[nan], [9]])
+column ('1.5', 'float', False) KeyError 1.5
+column ('1.5', 'float', True) ((1, 3), [0.0, 1.0, 1.5], [[nan], [nan], [9]])
+column ('1', 'int64', False) [nan]
+column ('1', 'int64', True) ((1, 2), [0, 1], [[nan], [9]])
+column ('1.0', 'float32', False) [nan]
+column ('1.0', 'float32', True) ((1, 2), [0, 1], [[nan], [9]])
+column ('1.0', 'float64', False) [nan]
+column ('1.0', 'float64', True) ((1, 2), [0, 1], [[nan], [9]])
+large-range-float 7
+date ('NaT', False) ('DatetimeIndex', 'datetime64[us]', ['2000-01-01 00:00:00', 'NaT'], [1, 9])
+date ('NaT', True) ('DatetimeIndex', 'datetime64[us]', ['NaT'], [9])
+date (' NaT ', False) ('Index', 'object', ['2000-01-01 00:00:00', ' NaT '], [1, 9])
+date (' NaT ', True) ('Index', 'str', [' NaT '], [9])
+date ('\tNaT', False) ('Index', 'object', ['2000-01-01 00:00:00', '\tNaT'], [1, 9])
+date ('\tNaT', True) ('Index', 'str', ['\tNaT'], [9])
+date ('NaT\n', False) ('Index', 'object', ['2000-01-01 00:00:00', 'NaT\n'], [1, 9])
+date ('NaT\n', True) ('Index', 'str', ['NaT\n'], [9])
+date ('', False) ('DatetimeIndex', 'datetime64[us]', ['2000-01-01 00:00:00', 'NaT'], [1, 9])
+date ('', True) ('DatetimeIndex', 'datetime64[us]', ['NaT'], [9])
+date ('  ', False) ('Index', 'object', ['2000-01-01 00:00:00', '  '], [1, 9])
+date ('  ', True) ('Index', 'str', ['  '], [9])
+date (' 2000-01-02 ', False) ('DatetimeIndex', 'datetime64[us]', ['2000-01-01 00:00:00', '2000-01-02 00:00:00'], [1, 9])
+date (' 2000-01-02 ', True) ('DatetimeIndex', 'datetime64[us]', ['2000-01-02 00:00:00'], [9])
+date ('nat', False) ('DatetimeIndex', 'datetime64[us]', ['2000-01-01 00:00:00', 'NaT'], [1, 9])
+date ('nat', True) ('DatetimeIndex', 'datetime64[us]', ['NaT'], [9])
+date ('NAT', False) ('DatetimeIndex', 'datetime64[us]', ['2000-01-01 00:00:00', 'NaT'], [1, 9])
+date ('NAT', True) ('DatetimeIndex', 'datetime64[us]', ['NaT'], [9])
