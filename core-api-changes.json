@@ -159,7 +159,7 @@
    "new": "(self, x, y, z, zerr=, yerr=, xerr=, fmt=, barsabove=, errorevery=, ecolor=, elinewidth=, capsize=, capthick=, xlolims=, xuplims=, ylolims=, yuplims=, zlolims=, zuplims=, axlim_clip=, *, data=, **kwargs=)",
    "upstream": "matplotlib 3.11.1",
    "reason": "Matplotlib 3.11.1's own Axes3D.errorbar signature (inspect.signature): x, y, z, then zerr, yerr, xerr, fmt, barsabove, errorevery, ecolor, elinewidth, capsize, capthick, the x, y and z lolims/uplims, axlim_clip, keyword-only data. The 3-D Axes inherited the 2-D signature, so the recorded one read a fourth positional argument as xerr where matplotlib's is zerr. The 3-D Axes still raises NotImplementedError when errorbar is called (3-D lines aren't drawn yet), as it did before; only the signature a call binds to changes, to matplotlib's (#13379).",
-   "pr": 0
+   "pr": 13515
   },
   {
    "name": "mpl_toolkits.mplot3d.axes3d.Axes.errorbar",
@@ -175,7 +175,7 @@
    "new": "(self, x, y, z, zerr=, yerr=, xerr=, fmt=, barsabove=, errorevery=, ecolor=, elinewidth=, capsize=, capthick=, xlolims=, xuplims=, ylolims=, yuplims=, zlolims=, zuplims=, axlim_clip=, *, data=, **kwargs=)",
    "upstream": "matplotlib 3.11.1",
    "reason": "Matplotlib 3.11.1's own Axes3D.errorbar signature (inspect.signature): x, y, z, then zerr, yerr, xerr, fmt, barsabove, errorevery, ecolor, elinewidth, capsize, capthick, the x, y and z lolims/uplims, axlim_clip, keyword-only data. The 3-D Axes inherited the 2-D signature, so the recorded one read a fourth positional argument as xerr where matplotlib's is zerr. The 3-D Axes still raises NotImplementedError when errorbar is called (3-D lines aren't drawn yet), as it did before; only the signature a call binds to changes, to matplotlib's (#13379).",
-   "pr": 0
+   "pr": 13515
   }
  ]
 }
