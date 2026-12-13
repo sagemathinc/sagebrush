@@ -6,7 +6,7 @@ import * as SU from "./str-unicode";
 import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
-  builtinType, markRaised, objectType, typeOf, typeName, lookupType, isType, raise, pyfn, builtin, sig, tuple,
+  builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
   isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
@@ -142,7 +142,8 @@ function typeMake(name: any, bases: any, ns: any, names: string[], values: any[]
   if (typeof name !== "string") raise(T.TypeError, `type.__new__() argument 1 must be str, not ${typeName(name)}`);
   if (!isinstance(bases, T.tuple)) raise(T.TypeError, `type.__new__() argument 2 must be tuple, not ${typeName(bases)}`);
   if (!(ns instanceof PyDict)) raise(T.TypeError, `type.__new__() argument 3 must be dict, not ${typeName(ns)}`);
-  const winner = classMetaclass(O.toArray(bases), [], []).meta;
+  // (the bases tuple by its items, a subclass's __iter__ unused, as CPython's type_new)
+  const winner = classMetaclass(Array.isArray(bases) ? bases.slice() : O.toArray(bases), [], []).meta;
   const obj = winner !== type && lookupType(winner, "__new__") !== typeNew
     ? callKw(getattr(winner, "__new__"), [winner, name, bases, ns], names, values)
     : typeNewImpl(type, name, bases, ns, new Map(names.map((n, i) => [n, values[i]])));
@@ -495,7 +496,8 @@ function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, 
   if (!(ns instanceof PyDict)) raise(T.TypeError, `type.__new__() argument 3 must be dict, not ${typeName(ns)}`);
   const m = new Map<string, any>();
   for (const [k, v] of (ns as PyDict).$m) m.set(dictKeyOf(ns, k), v);
-  const b = O.toArray(bases);
+  // (the bases tuple by its items, a subclass's __iter__ unused, as CPython's type_new)
+  const b: any[] = Array.isArray(bases) ? bases.slice() : O.toArray(bases);
   let winner: PyType = mcls;
   for (const x of b) {
     const mb = typeOf(x);
@@ -503,7 +505,8 @@ function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, 
     if (mb.$mro.includes(winner)) winner = mb;
     else raise(T.TypeError, "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases");
   }
-  return buildClass(name, b, m, m.get("__module__") ?? hooks.callerModule(), m.get("__qualname__") ?? name, kw, winner);
+  // (its __bases__ the tuple it was given, a subclass too, as CPython's type_new keeps it; () gives (object,))
+  return buildClass(name, b, m, m.get("__module__") ?? hooks.callerModule(), m.get("__qualname__") ?? name, kw, winner, b.length && isinstance(bases, T.tuple) ? bases : undefined);
 }
 const typeInit = method(type, "__init__", (_c: any, ..._args: any[]) => null);
 typeInit.$kw = () => null;
@@ -1179,7 +1182,7 @@ function nsDict(ns: Map<string, any>, module: string, qualname: string): PyDict 
   return classDictHooks.view!(ns);
 }
 
-function buildClass(name: string, bases: any[], ns: Map<string, any>, module: string, qualname: string, kw: Map<string, any>, meta: PyType): PyType {
+function buildClass(name: string, bases: any[], ns: Map<string, any>, module: string, qualname: string, kw: Map<string, any>, meta: PyType, basesTuple?: any): PyType {
   for (const b of bases) if (!isType(b)) raise(T.TypeError, `bases must be types, not ${typeName(b)}`);
   if (!ns.has("__module__")) ns.set("__module__", module);
   if (!ns.has("__qualname__")) ns.set("__qualname__", qualname);
@@ -1254,6 +1257,9 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
     slotNames.sort(cmpCodePoints);
   }
   const cls = objectType(name, bases.length ? bases : [object], ns, module);
+  // (its __bases__ the tuple type() was given, kept before any __set_name__ or __init_subclass__ hook reads or sets it,
+  // as CPython's type_new)
+  if (basesTuple !== undefined) (cls as any).$basesTuple = basesTuple;
   (cls as any).$heap = true;
   (cls as any).$bestBase = best;
   if (slotNames !== null) {
@@ -3173,7 +3179,7 @@ method(list, "append", (a: any[], x: any) => {
   return null;
 });
 method(list, "extend", (a: any[], x: any) => {
-  O.iadd(a, x);
+  O.listExtend(a, x);
   return null;
 });
 method(list, "insert", (a: any[], i: any, x: any) => {
@@ -3263,7 +3269,7 @@ seqOps(tupleType, true);
 method(list, "__setitem__", (a: any[], k: any, v: any) => (O.arrSet(a, k, v), null));
 method(list, "__delitem__", (a: any[], k: any) => (O.arrDel(a, k), null));
 method(list, "__iadd__", (a: any[], b: any) => {
-  for (const v of O.toArray(b)) a.push(v);
+  O.listExtend(a, b);
   return a;
 });
 // (in place, as CPython's list_inplace_repeat: the count through __index__,
@@ -3320,9 +3326,10 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
   method(vt, "__contains__", (v: DictView, x: any) => {
     if (kind === 0) return dictGet(v.d, x) !== undefined;
     if (kind === 1) return O.contains(O.toArray(new O.DictValueIter(v.d)), x);
-    const kv = O.unpack(x, 2);
-    const w = dictGet(v.d, kv[0]);
-    return w !== undefined && O.eqBool(w, kv[1]);
+    // (only a pair, a tuple of two, is an item, as CPython's dictitems_contains: anything else is not in the view)
+    if (!isinstance(x, T.tuple) || x.length !== 2) return false;
+    const w = dictGet(v.d, x[0]);
+    return w !== undefined && O.eqBool(w, x[1]);
   });
   if (kind !== 1) {
     // (CPython's PySet_New of a binary operator's other operand: a set or frozenset (a subclass too) by its table, its
@@ -3389,13 +3396,26 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
     // value, then the first's pairs not matched; a matched pair is never hashed whole, so its unhashable value is no
     // error)
     const itemsXor = (a: DictView, b: DictView): any => {
-      const temp = cloneDict(a.d, true);
+      // (the first's dict copied as CPython's PyDict_Copy copies it: by its table when its type keeps dict's
+      // __iter__, else through keys() and [])
+      // (an empty one copied as a new empty dict, as PyDict_Copy's first case, nothing of the subclass called)
+      const temp = a.d.$m.size === 0 ? new PyDict() : typeOf(a.d) === T.dict || isOwnSlot(lookupType(typeOf(a.d), "__iter__"), lookupType(T.dict, "__iter__")) ? cloneDict(a.d, true) : (() => {
+        const t = new PyDict();
+        O.dictUpdate(t, a.d, true);
+        return t;
+      })();
       const result = O.newSet();
-      O.forEach(O.toArray(O.dictIter(b.d, 2)), (pair: any) => {
-        const val1 = dictGet(temp, pair[0]);
-        if (val1 !== undefined && O.eqBool(val1, pair[1])) dictDelete(temp, pair[0]);
-        else O.setAdd(result, pair);
-      });
+      // (the second's entries with their stored hashes, as _PyDict_Next gives them: never hashed again)
+      let polled = 0;
+      for (const [mk, val2] of [...b.d.$m]) {
+        // (Stop, every 1024 entries: a large view's XOR is long)
+        if ((++polled & 1023) === 0) O.pollInterrupt();
+        const stored = mk !== null && typeof mk === "object";
+        const key = stored ? mk.k : dictKeyOf(b.d, mk), h = stored ? mk.h : undefined;
+        const val1 = dictGet(temp, key, h);
+        if (val1 !== undefined && O.eqBool(val1, val2)) dictDelete(temp, key, h);
+        else O.setAdd(result, tuple([key, val2]));
+      }
       O.forEach(O.toArray(O.dictIter(temp, 2)), (pair: any) => O.setAdd(result, pair));
       return result;
     };
@@ -5493,11 +5513,12 @@ const typingParams = (args: any[]): any[] => {
     }
   };
   const path = new Set<any>([args]);
-  const stack: [any[], number][] = [[args, 0]];
+  // (each entry: the items walked, the next index, and the list or tuple they came from, for the cycle check)
+  const stack: [any[], number, any][] = [[args, 0, args]];
   while (stack.length) {
     const top = stack[stack.length - 1];
     if (top[1] >= top[0].length) {
-      path.delete(top[0]);
+      path.delete(top[2]);
       stack.pop();
       continue;
     }
@@ -5506,7 +5527,9 @@ const typingParams = (args: any[]): any[] => {
     if (Array.isArray(t) && (isinstance(t, T.list) || isinstance(t, T.tuple))) {
       if (path.has(t)) raise(T.RecursionError, "maximum recursion depth exceeded in __parameter__ calculation");
       path.add(t);
-      stack.push([t, 0]);
+      // (a list as CPython's PySequence_Tuple takes it, through its iterator (a subclass's own __iter__ too); a
+      // tuple by its items)
+      stack.push([isinstance(t, T.list) ? O.toArray(t) : t, 0, t]);
       continue;
     }
     if (typingAttr(t, "__typing_subst__") !== undefined) {
