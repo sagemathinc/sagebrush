@@ -83,6 +83,17 @@ w = open(p, "w"); w.write("old"); w = None
 t = open(p, "r+"); t.truncate(0)
 show("dropped writer, then a truncate() by another handle, then read", lambda: open(p).read())
 t.close()
+# an append open makes its file at once: a read of the path finds it, empty while the appender holds its data (#14113)
+p = P("appended.txt")
+ap = open(p, "a"); ap.write("held")
+show("append open, then read", lambda: open(p).read())
+ap.close()
+show("append open closed, then read", lambda: open(p).read())
+# a dropped binary writer, then a binary handle truncates the file: the truncated file is what a read sees
+p = P("cutb.bin")
+a = open(p, "wb"); a.write(b"old"); a = None
+t = open(p, "rb+"); t.truncate(0); t.close()
+show("dropped binary writer, then a binary truncate(), then read", lambda: open(p, "rb").read())
 # (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
 # "rel.txt" above was opened by a relative name)
 os.chdir(d)

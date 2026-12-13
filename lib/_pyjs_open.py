@@ -350,7 +350,9 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
             _fs.write(file, b"", False)
             _cut(_ident(file))
         elif "a" in mode:
-            _fs.may_append(file)
+            # (an append open makes its file at once, as CPython's: a missing directory or a read-only file raises
+            # here, and a later open of the path finds it; nothing is written, #14113)
+            _fs.write(file, b"", True)
     append = "a" in mode
     if binary:
         f = BinaryFile(file, mode, data, append)

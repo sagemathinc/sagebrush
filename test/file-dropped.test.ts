@@ -61,3 +61,19 @@ test("a writer whose text its encoding can't hold is not shown; its close raises
   ].join("\n");
   assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), "''\nUnicodeEncodeError");
 });
+
+// (TESTS check at afcb0bc3: a writer shows only while its file holds what it left there, and only while the file is
+// still at its name. These two give master's result, not CPython's (a dropped writer is written when it is dropped
+// there): the checks keep a read from writing over an appender's data, or from making a renamed file's old name again)
+test("a read never writes over newer data, nor makes a renamed file's name again", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const run = (src: string): [string, string[]] => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-checks-"));
+    const out = execFileSync(process.execPath, [CLI, "-c", `import os; os.chdir(${JSON.stringify(d)})\n${src}`], { encoding: "utf8" }).trim();
+    return [out, fs.readdirSync(d).sort()];
+  };
+  // (still-holds: CPython 'oldZ'; master 'Z'; without the check 'old', the appended Z written over)
+  assert.deepEqual(run(`a = open("p", "w"); a.write("old"); a = None\ng = open("p", "a"); g.write("Z"); g.close()\nprint(repr(open("p").read()))`), ["'Z'", ["p"]]);
+  // (still-at-name: CPython "'AAA' False"; master "'' False"; without the check the read makes p again)
+  assert.deepEqual(run(`a = open("p", "w"); a.write("AAA"); a = None\nos.rename("p", "q")\nprint(repr(open("q").read()), os.path.exists("p"))`), ["'' False", ["p", "q"]]);
+});

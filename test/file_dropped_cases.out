@@ -15,3 +15,6 @@ two dropped json writers, then load 2
 dropped writer, then an emptying open, then read ''
 dropped writer, then an empty write statement, then read ''
 dropped writer, then a truncate() by another handle, then read ''
+append open, then read ''
+append open closed, then read 'held'
+dropped binary writer, then a binary truncate(), then read b''

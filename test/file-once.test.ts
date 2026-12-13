@@ -678,12 +678,12 @@ open = writer_open
 r = open(P("bw"), "w").write(install())
 open = REAL
 print(7, r)
-# today's open() in append mode does not refuse a missing directory until its flush (CPython: FileNotFoundError at open)
+# open() in append mode refuses a missing directory at once (CPython: FileNotFoundError at open, the same, #14113)
 try:
     g = (lambda: open("/nonexistent-dir/x", "a"))()
     print(6, "opened")
 except FileNotFoundError:
     print(6, "refused")
 `);
-  assert.deepEqual(out.split("\n"), ["1 'A'", "2 'BA'", "3 1 'x'", "4 'x'", "8 'x'", "5 'x' 'x'", "7 installed by S", "6 opened"]);
+  assert.deepEqual(out.split("\n"), ["1 'A'", "2 'BA'", "3 1 'x'", "4 'x'", "8 'x'", "5 'x' 'x'", "7 installed by S", "6 refused"]);
 });
