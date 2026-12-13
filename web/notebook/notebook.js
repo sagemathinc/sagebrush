@@ -708,7 +708,7 @@ export function createNotebook(root, opts = {}) {
       out: (text, isErr, kind) => appendText(box, text, isErr, kind),
       display: (b, md, result) => appendDisplay(box, b, md, result, !!k?.remote),
       interact: (spec) => renderInteract(box, spec, !!k?.remote),
-      clear: () => box.replaceChildren(),
+      clear: () => { forgetInteracts(box); box.replaceChildren(); },
       input: (prompt, reply) => askInput(box, prompt, reply, waiting),
     };
   }
@@ -957,9 +957,12 @@ export function createNotebook(root, opts = {}) {
   }
   bindKernel(kernel);
   // (an interact's output gone: its rerun, if one shows on the cell, no longer does)
+  // (only its own entry: one of another notebook's run with the same key, drawn off the page, never takes the place of
+  // the page's, nor is the page's forgotten with it)
   const forgetInteracts = (box) => box.querySelectorAll(".interact").forEach((el) => {
     const it = interacts.get(el.dataset.key);
-    if (it?.cell?.interactRun === it) {
+    if (!it || (el.sbIt && it !== el.sbIt)) return;
+    if (it.cell?.interactRun === it) {
       releaseInteract(it.cell);
       settle(it.cell);
     }
@@ -987,9 +990,18 @@ export function createNotebook(root, opts = {}) {
     box.appendChild(el);
     el.dataset.key = it.gen + ":" + it.iid;
     it.el = el;
+    el.sbIt = it;
     // (kept only where it is part of this notebook's page, or of the buffered output of an interact that is: one a
     // run of a notebook since replaced (load) or of a page since destroyed draws isn't kept, nor what is typed into it)
     if (interactLive(box)) interacts.set(el.dataset.key, it);
+  }
+  // Output moved onto the page (a run that ended while its notebook wasn't shown, execCell's done and showParked):
+  // the interacts it drew off the page kept now, so that they work; never in place of one the page shows.
+  function adoptInteracts(box) {
+    for (const el of box.querySelectorAll(".interact")) {
+      const it = el.sbIt, key = el.dataset.key;
+      if (it && key && !interacts.get(key)?.el?.isConnected) interacts.set(key, it);
+    }
   }
   // Whether output in `box` is the page's: in the document, or in the rerun buffer of an interact kept (whose own
   // place is checked the same way when it was drawn, and is forgotten with its notebook).
@@ -1334,6 +1346,9 @@ export function createNotebook(root, opts = {}) {
     }
   }
   function changed(it) {
+    // (one forgotten (its notebook replaced, the page destroyed, its output replaced) sends nothing more: a change
+    // queued while it ran, an upload read after)
+    if (interacts.get(it.el?.dataset.key) !== it) return;
     if (!kernel || it.gen !== generation()) {
       it.out.replaceChildren();
       appendText(it.out, "The interpreter restarted: run this cell again.\n", true);
@@ -1396,6 +1411,7 @@ export function createNotebook(root, opts = {}) {
         }
         swap = setTimeout(() => {
           if (!it.buffer || it.superseded) return;
+          forgetInteracts(it.out);
           it.out.replaceChildren(...it.buffer.childNodes);
           it.buffer = null;
           it.streaming = true;
@@ -1404,7 +1420,7 @@ export function createNotebook(root, opts = {}) {
       out: (text, isErr) => appendText(box(), text, isErr),
       display: (b, md) => appendDisplay(box(), b, md, false, !!ik?.remote),
       interact: (spec) => renderInteract(box(), spec, !!ik?.remote),
-      clear: () => box().replaceChildren(),
+      clear: () => { forgetInteracts(box()); box().replaceChildren(); },
       input: (prompt, reply) => askInput(box(), prompt, reply),
       done(ms, info) {
         if (it.superseded) {
@@ -1413,7 +1429,7 @@ export function createNotebook(root, opts = {}) {
           end(null);
           return finish();
         }
-        if (it.buffer) it.out.replaceChildren(...it.buffer.childNodes);
+        if (it.buffer) { forgetInteracts(it.out); it.out.replaceChildren(...it.buffer.childNodes); }
         it.buffer = null;
         end(ms);
         // (a Stop: the changes made while it ran are dropped with it)
@@ -1705,6 +1721,7 @@ export function createNotebook(root, opts = {}) {
           if (!live) return resolve({ ok: false, ms, stopped: true });
           forgetInteracts(live.out);
           live.out.replaceChildren(...cell.out.childNodes);
+          adoptInteracts(live.out);
           setHostOutputs(live, !!k?.remote); // (the outputs moved here are the run's: its kernel's mark with them)
           settle(live);
           freshen(live);
@@ -3316,6 +3333,7 @@ export function createNotebook(root, opts = {}) {
     forgetInteracts(cellsEl);
     // (and those drawn off the page, in a rerun's buffer not yet shown)
     for (const [k, it] of interacts) if (!it.el?.isConnected) interacts.delete(k);
+    trash.length = 0; // (a cell deleted from the notebook replaced isn't Z's to restore into this one)
     cellsEl.textContent = "";
     execCount = 0; // (without a kernel; an interpreter keeps its own count)
     // (a stored cell without an id shown with one, the same on every device and load (nbformat.js cellIdFor), never one
@@ -3347,6 +3365,7 @@ export function createNotebook(root, opts = {}) {
       if (!c) continue;
       forgetInteracts(c.out);
       c.out.replaceChildren(...r.nodes);
+      adoptInteracts(c.out);
       setHostOutputs(c, r.host); // (marked as the kernel that ran it was, whatever the copy loaded says)
       settle(c);
       c.el.classList.remove("cancelled", "error");
@@ -3959,6 +3978,8 @@ export function createNotebook(root, opts = {}) {
       for (const el of [completer, menu, dropline, keysDlg]) el.remove();
       forgetInteracts(root);
       interacts.clear();
+      trash.length = 0;
+      cellsEl.textContent = ""; // (its cells, and what was typed into their controls, not kept by cells() either)
       destroyed = true; // (a run still going draws no interact that is kept: interactLive)
       root.replaceChildren();
       root.classList.remove("sbnb", "readonly");

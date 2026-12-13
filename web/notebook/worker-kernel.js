@@ -602,7 +602,7 @@ export class WorkerKernel {
     // history"), an uploaded file without its bytes (up to 10 MB, again with each run of its group): named in
     // `unkept`, so a replay says it can differ)
     const kept = JSON.parse(JSON.stringify(values ?? {}));
-    const unkept = {};
+    const unkept = Object.create(null); // (a control may be named __proto__)
     for (const [n, kind] of Object.entries(opts.unkept && typeof opts.unkept === "object" ? opts.unkept : {})) {
       if (!(n in kept)) continue;
       if (kind === "password" && kept[n] !== "") { kept[n] = ""; unkept[n] = kind; }
