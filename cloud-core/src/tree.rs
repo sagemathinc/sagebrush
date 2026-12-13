@@ -469,9 +469,7 @@ impl Repo {
             let tree = &mut dirs[at].tree;
             if let Some(old) = tree.get(name) {
                 if old.kind == "dir" {
-                    if c.bytes.is_none() {
-                        continue;
-                    }
+                    // (a directory is deleted file by file: deleting its path is refused, never a silent no-op)
                     return Err(Unsupported);
                 }
                 if old.kind == "file" {
