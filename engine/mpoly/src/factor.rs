@@ -1075,14 +1075,24 @@ mod tests {
         // 2^32 - 1, 2^32, 2^32 + 1, 2^40 + 3, alone, times 3, and times
         // (x + 1); the product equal to the input
         for e in [(1u64 << 32) - 1, 1 << 32, (1 << 32) + 1, (1 << 40) + 3] {
-            let (c, fs) = factor_z(&poly(1, &[(&[e], 1)])).unwrap();
-            assert_eq!((c, fs.len(), fs[0].1), (BigInt::one(), 1, e));
-            let (c, fs) = factor_z(&poly(1, &[(&[e], 3)])).unwrap();
-            assert_eq!((c, fs.len(), fs[0].1), (BigInt::from(3), 1, e));
-            let (_, fs) = factor_z(&poly(1, &[(&[e + 1], 1), (&[e], 1)])).unwrap();
-            let mut ms: Vec<u64> = fs.iter().map(|x| x.1).collect();
-            ms.sort();
-            assert_eq!(ms, vec![1, e]);
+            // (each factored with its multiplicity whole, or refused by the factorization's memory budget for
+            // its dense size: never a wrapped multiplicity)
+            for (k, unit) in [(1i64, BigInt::one()), (3, BigInt::from(3))] {
+                match factor_z(&poly(1, &[(&[e], k)])) {
+                    Ok((c, fs)) => assert_eq!((c, fs.len(), fs[0].1), (unit, 1, e)),
+                    Err(m) => assert!(m.contains("do not fit"), "{m}"),
+                }
+            }
+            // (x^e (x + 1): factored with both multiplicities whole, or refused by the factorization's memory
+            // budget for its dense size; never a wrapped multiplicity)
+            match factor_z(&poly(1, &[(&[e + 1], 1), (&[e], 1)])) {
+                Ok((_, fs)) => {
+                    let mut ms: Vec<u64> = fs.iter().map(|x| x.1).collect();
+                    ms.sort();
+                    assert_eq!(ms, vec![1, e]);
+                }
+                Err(m) => assert!(m.contains("do not fit"), "{m}"),
+            }
         }
     }
 

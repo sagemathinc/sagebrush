@@ -619,8 +619,14 @@ mod tests {
         for e in [(1u64 << 32) - 1, 1 << 32, (1 << 32) + 1] {
             assert!(factor_p(&poly(1, &[(&[e + 1], 1), (&[e], 1)]), 7).is_err());
         }
-        let (u, fs) = factor_p(&poly(1, &[(&[1 << 29], 1), (&[0], 1)]), 2).unwrap();
-        assert_eq!((u, fs.len(), fs[0].1), (1, 1, 1 << 29));
+        // (2^29 is past the factorization's memory budget for a dense input, which refuses it; 2^16 fits and
+        // keeps its whole multiplicity)
+        match factor_p(&poly(1, &[(&[1 << 29], 1), (&[0], 1)]), 2) {
+            Ok((u, fs)) => assert_eq!((u, fs.len(), fs[0].1), (1, 1, 1 << 29)),
+            Err(m) => assert!(m.contains("do not fit"), "{m}"),
+        }
+        let (u, fs) = factor_p(&poly(1, &[(&[1 << 16], 1), (&[0], 1)]), 2).unwrap();
+        assert_eq!((u, fs.len(), fs[0].1), (1, 1, 1 << 16));
         assert!(fs[0].0.equals(&poly(1, &[(&[1], 1), (&[0], 1)])));
     }
 

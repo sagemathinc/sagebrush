@@ -59,6 +59,16 @@
   "owner": "multivariate engine",
   "row": "inv-36"
  },
+ "engine/mpoly/src/f4.rs :: packing_grid :: let max = 64 / (n as u32 + lex as u32); #0": {
+  "class": "none",
+  "owner": "multivariate engine",
+  "reason": "a test's expected packing bound for its grid of inputs (#[cfg(test)]); refuses nothing"
+ },
+ "engine/mpoly/src/f4.rs :: packing_grid :: let refuse = crate::bits_for(d) + 2 > max || lex && crate::bits_for(n as u64 * d) + 1 > max; #0": {
+  "class": "none",
+  "owner": "multivariate engine",
+  "reason": "a test's expected packing bound for its grid of inputs (#[cfg(test)]); refuses nothing"
+ },
  "engine/mpoly/src/f4.rs :: verify_q :: if let Some(b) = crate::certify::certify_spairs(&gz, &pairs, pk, o).map_err(|_| \"exponents too large to pack\".to_string())? { #0": {
   "class": "2+3",
   "owner": "multivariate engine",
