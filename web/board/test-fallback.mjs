@@ -35,10 +35,15 @@ async function open(query, missing = false) {
       frame.className = "stub";
       document.body.append(frame);
       const { port1, port2 } = new MessageChannel();
-      port2.onmessage = ({ data: { op, id, code } }) => {
+      port2.onmessage = ({ data: { op, id, code, seed } }) => {
         if (op === "close") { calls.push("close"); return; }
         if (op === "run") {
-          calls.push([runtime, code]);
+          calls.push([runtime, code, seed]);
+          if (window.holdNext) {
+            window.holdNext = false;
+            window.finish = () => port2.postMessage({ t: "done", id, ms: 1 });
+            return;
+          }
           port2.postMessage({ t: "out", id, text: runtime + " " + code });
         }
         port2.postMessage({ t: "done", id, ms: 1 });
@@ -97,6 +102,80 @@ try {
   await ev("page.mounted.destroy()");
   await until("!frames()", 5000).catch(() => {});
   check(count > 0 && await ev(`!frames() && calls.filter(x => x === "close").length === ${count}`), "close stops each runtime and removes every fallback frame");
+
+  const reactive = await open("&fallback-runtimes");
+  await reactive.ev('window.holdNext = true; B.load({ mode: "cpython", nodes: [{ id: "a", code: "x = 6" }, { id: "b", code: "print(x * 7)" }] })');
+  await reactive.ev('B.outputs().then(() => click("runpaused"))');
+  await reactive.until('!!window.finish');
+  await reactive.ev('click("forgetrun"); finish(); B.outputs()');
+  check(await reactive.ev('calls.length === 1 && calls[0][1] === "x = 6"'), "Forget during a run prevents the dependent dispatch");
+  await reactive.close();
+
+  const switched = await open("&fallback-runtimes");
+  await switched.ev('B.load({ nodes: [{ id: "r", code: "print(2^3)" }] })');
+  await switched.until('B.outputs().then(o => o[0]?.output.trim() === "1")');
+  await switched.ev('window.counter = document.querySelector(".board-code-engine .gutter .n"); click("menubtn"); buttons()[1].click()');
+  await switched.until('B.snapshot().doc.mode === "gnur" && !document.querySelector("[data-sbb=runpaused]").hidden');
+  await switched.until('!!document.querySelector(".board-code-run")');
+  await switched.ev('document.querySelector(".board-code-run").click(); B.outputs()');
+  check(await switched.ev('counter.textContent === "[1]" && !calls.length && !frames()'), "item Run while awaiting GNU R approval does not rerun Python");
+  await switched.ev('click("runpaused")');
+  await switched.until('B.outputs().then(o => o[0]?.output.trim() === "webr print(2^3)")');
+  check(await switched.ev('calls.length === 1 && calls[0][0] === "webr"'), "approval runs the item once in GNU R");
+  await switched.ev('B.edit(d => { d.nodes = []; })');
+  await switched.ev('B.run()');
+  await switched.until("!frames()", 5000).catch(() => {});
+  check(await switched.ev('!frames() && calls.length === 2 && calls[1] === "close"'), "deleting the last item closes GNU R and Run cannot send deleted code");
+  await switched.close();
+
+  const question = await open("&fallback-runtimes");
+  await question.ev('B.load({ nodes: [{ id: "t", code: "import time\\nprint(time.time())" }, { id: "q", kind: "ask", text: "One plus one?", input: "number", check: "answer==2" }] })');
+  await question.ev('B.outputs()');
+  await question.ev('click("menubtn"); buttons()[0].click()');
+  await question.until('B.snapshot().doc.mode === "cpython" && !document.querySelector("[data-sbb=runpaused]").hidden');
+  await question.ev('click("runpaused")');
+  await question.until('B.outputs().then(o => o[0]?.output.includes("pyodide import time"))');
+  await question.until('!!document.querySelector(".board-ask-check")');
+  const before = await question.ev("B.outputs()");
+  await question.ev(`window.original = document.querySelector("iframe.stub");
+    const field = document.querySelector(".board-ask-number");
+    field.value = "2";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    document.querySelector(".board-ask-check").click()`);
+  await question.until('document.querySelector(".board-ask")?.textContent.includes("Checks need a Python or Sage board.")');
+  assert.deepEqual(await question.ev("B.outputs()"), before);
+  check(await question.ev('calls.length === 1 && openedFrames === 1 && original.isConnected'), "refusing Check preserves the CPython frame and does not repeat the timestamp");
+  await question.close();
+
+  for (const [mode, code] of [["cpython", "import random\nprint(random.random())"], ["gnur", "print(runif(1))"]]) {
+    const seeded = await open("&fallback-runtimes");
+    await seeded.ev(`B.load({ mode: "${mode}", seed: "a".repeat(64), nodes: [{ id: "r", code: ${JSON.stringify(code)} }] })`);
+    await seeded.ev('B.outputs().then(() => click("runpaused"))');
+    await seeded.until('B.outputs().then(() => calls.length === 1)');
+    await seeded.ev('B.run()');
+    // SHA-256 of "a".repeat(64) + ":r"
+    const seed = "584fe441519d711b578afc2fc0056deb493978bf07cc48ecc90999282f5743ae";
+    assert.deepEqual(await seeded.ev("calls.map(x => x[2])"), [seed, seed], mode + " sends the same per-item seed on both runs");
+    await seeded.close();
+  }
+
+  const mixed = await open("&fallback-runtimes");
+  await mixed.ev(`window.builtins = ["python", "sage", "magma", "matlab"].map(mode => ({ id: mode, mode, code: "1" }));
+    window.engines = () => document.querySelectorAll(".board-code-engine").length;
+    window.six = { mode: "gnur", nodes: [{ id: "r", code: "print(2)" }, { id: "c", mode: "cpython", code: "print(3)" }, ...builtins] };
+    B.load(six)`);
+  await mixed.ev('B.outputs().then(() => click("runpaused"))');
+  await mixed.until('B.outputs().then(() => frames() === 2)');
+  const fresh = await mixed.ev("B.outputs()");
+  assert.deepEqual(fresh.filter(x => x.output.includes("at most 4 languages")).map(x => x.id), ["magma", "matlab"]);
+  await mixed.ev('B.load({ nodes: builtins })');
+  await mixed.until('B.outputs().then(() => engines() === 4 && !frames())');
+  await mixed.ev('calls.length = 0; B.load(six)');
+  assert.deepEqual(await mixed.ev("B.outputs()"), fresh, "existing interpreters do not change which languages run");
+  check(await mixed.ev('engines() === 4 && frames() === 2 && calls.length === 2'), "current board order selects four languages regardless of existing interpreters");
+  await mixed.ev('B.personEditForTests(d => { d.nodes.splice(2); })');
+  check(await mixed.ev('B.outputs().then(() => engines() === 2 && frames() === 2)'), "only the two remaining interpreters survive");
+  await mixed.close();
 
   const saved = await br.tab();
   await saved.go(base + "board/?new=gnur");

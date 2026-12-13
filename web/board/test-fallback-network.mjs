@@ -28,6 +28,13 @@ try {
     assert.equal(lines.at(-1), sum);
     await until(`[...document.querySelectorAll(".board-code-out")].some(e => e.textContent.includes(${JSON.stringify(lines[0])}) && e.textContent.trim().endsWith("${sum}"))`);
     console.log("ok   " + mode + " " + lines[0].match(/\d+\.\d+\.\d+/)[0] + " | " + sum);
+    // Item r, SHA-256 of the board seed and ":r". The reference values
+    // use random.seed with the full hash and set.seed(740815392) in GNU R.
+    const rng = mode === "cpython" ? "import random\nprint(random.random())" : "print(runif(1))";
+    const expected = mode === "cpython" ? "0.25180626215935453" : "[1] 0.5300693";
+    await ev(`B.personEditForTests(d => { d.seed = "a".repeat(64); d.nodes = [{ id: "r", code: ${JSON.stringify(rng)} }]; })`);
+    for (const run of ["B.outputs()", "B.run()"]) assert.equal((await ev(run))[0].output.trim(), expected);
+    console.log("ok   " + mode + " draws " + expected + " twice");
     await close();
   }
   assert.deepEqual(br.errors, []);

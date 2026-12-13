@@ -112,6 +112,8 @@ export class BoardCode {
   /** @param engine the engine's parts, or where its files are (siteEngine(base, opts.runner)) */
   /** (capability.ts) the code given last, by its digest: what an unconfined worker may run only while it is approved */
   private token: string | null = null;
+  /** The board shown at dispatch, after any pending approval decision. */
+  fallbackDigest?: () => Promise<string | null>;
   private worker: any = null;
   private mod: any = null;
   /** The board's code, by its digest, as decided before any item of this language is given (BoardCodes: a Check's own
@@ -152,8 +154,9 @@ export class BoardCode {
     const make = this.parts.makeFallback;
     if (make) this.kernel = routeFallback(kernel, () => {
       const fb = make(), execute = fb.execute.bind(fb);
-      fb.execute = (code: string, opts: any, sink: any) => {
-        if (this.closed || (gate && !gate.mayRun(this.token))) {
+      fb.execute = async (code: string, opts: any, sink: any) => {
+        const current = this.fallbackDigest ? await this.fallbackDigest().catch(() => null) : this.token;
+        if (this.closed || current !== this.token || (gate && !gate.mayRun(this.token))) {
           sink.out(NOT_APPROVED, true);
           sink.done(0, { error: true });
           return;
@@ -597,7 +600,7 @@ export class BoardCode {
   /** Run these code items, then what depends on them (resolves to the reactive notebook's report). */
   run(ids: string[]): Promise<any> {
     return this.queued(async () => {
-      if (!(await this.ready)) return null;
+      if (!(await this.ready) || this.closed) return null;
       this.release(ids);
       this.started = true;
       const report = await this.nb.runCells(ids).finally(() => this.changed());
@@ -607,7 +610,7 @@ export class BoardCode {
   }
   runAll(): Promise<any> {
     return this.queued(async () => {
-      if (!(await this.ready)) return null;
+      if (!(await this.ready) || this.closed) return null;
       this.release(null);
       this.started = true;
       const report = await this.nb.runAll().finally(() => this.changed());
@@ -665,7 +668,7 @@ export class BoardCode {
   /** Resolves when what was asked for has run (syncs, and what they started). */
   async idle(): Promise<void> {
     await this.last;
-    if (await this.ready) await this.nb.runCells([]);
+    if (await this.ready && !this.closed) await this.nb.runCells([]);
   }
   interrupt() {
     this.nb?.interrupt();

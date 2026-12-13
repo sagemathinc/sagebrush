@@ -137,7 +137,7 @@ export class FallbackKernel {
     //  _, __ and ___, page-order scoping's names)
     const key = String(opts.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
     const scoped = opts.scoped && typeof opts.scoped === "object" ? Object.fromEntries(Object.entries(opts.scoped).map(([k, v]) => [String(k), String(v)])) : null;
-    f.port.postMessage({ op: "run", id, code, key, mangle: !!opts.mangle && !!key, above: Array.isArray(opts.above) ? opts.above.map(String) : null, scoped });
+    f.port.postMessage({ op: "run", id, code, key, seed: opts.seed, mangle: !!opts.mangle && !!key, above: Array.isArray(opts.above) ? opts.above.map(String) : null, scoped });
   }
   /** The language was chosen: its runtime starts loading now, before a cell runs. */
   warm(mode) {

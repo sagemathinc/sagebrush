@@ -565,8 +565,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       shownDigest = digest;
       lastIds = cells.map((x) => x.id);
       const any = order.length > 0 || !empty;
-      if (stoppedHere) return holdCode("stopped", any);
-      if (!confinedNow() && !mayRun(digest)) return holdCode("unconfined", any);
+      if (stoppedHere || (!confinedNow() && !mayRun(digest))) {
+        // No sync will replace the previous cells. Retire them even if the
+        // new board has no code left (and so offers no Run button).
+        if (code) { code.close(); board.setCode(board.code); }
+        return holdCode(stoppedHere ? "stopped" : "unconfined", any);
+      }
       if (paused) { paused = false; $("runpaused").hidden = true; }
     } else if (paused) { $("runpaused").hidden = !order.length; return; }
     // (a board of questions only, their checks its only code: given too, so its digest is the engines')
@@ -797,7 +801,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     const mine: CheckSig = { page, id, sig: checkSig(doc!, page, id, false), done: false };
     checkSigs.set(key, mine);
     redraw().catch(fail);
-    const done = await c.exclusive(mode, async (ops) => {
+    // A refused Check never touches the interpreter or needs a refresh.
+    const refused = isFallbackMode(mode) && { outcome: "error" as const, message: "The check failed: Checks need a Python or Sage board.", hints: [] };
+    const done = refused || await c.exclusive(mode, async (ops) => {
       const reset = async (within: number) => {
         if (!dirty.has(mode)) return true;
         const ok = within > 0 && (await ops.refresh(Math.min(REFRESH_MS, within)));
@@ -1082,7 +1088,17 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   let code: BoardCodes | null = null;
   function engine(): BoardCodes | null {
     if (code || !host.code) return code;
-    const c = (code = new BoardCodes((mode) => host.code!(doc!, mode), () => fallbacksHere));
+    const c = (code = new BoardCodes((mode) => {
+      const e = host.code!(doc!, mode);
+      // A dependent can become ready while a different board's digest is
+      // being computed. An approval for the old cells cannot authorize it.
+      if (host.codeGate && isFallbackMode(mode)) e.fallbackDigest = async () => {
+        const decision = gating;
+        await decision;
+        return decision === gating && !paused && !destroyed ? shownDigest : null;
+      };
+      return e;
+    }, () => fallbacksHere, () => !!doc && asksOf(doc).some(({ ask }) => !!ask.check)));
     c.onChange = () => { board.codeStates(); relayout(); drawer?.changed(); stoppedNow(["interrupted"]); };
     c.onRan = (ids) => { keepPreviews(c, ids).catch((e) => console.warn("board: previews:", e)); };
     // (a language's sync held at the gate: its interpreter turned out unconfined, the code not approved)
@@ -1115,7 +1131,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       }
       say(note);
     };
-    const codeHost: CodeHost = { highlight: (s, id) => c.highlight(s, cell(id)) ?? escapeHtml(s), output: (id, copy) => c.output(cell(id), copy), state: (id) => c.state(cell(id)), run: (id) => { c.run([cell(id)]); } };
+    const codeHost: CodeHost = { highlight: (s, id) => c.highlight(s, cell(id)) ?? escapeHtml(s), output: (id, copy) => c.output(cell(id), copy), state: (id) => c.state(cell(id)), run: runItem };
     // (an interpreter ready later, made as its language's items came: their
     // code shown again, highlighted now, UI-C5A-1)
     c.onReady = () => { if (code === c && board.code === codeHost) { board.setCode(codeHost); relayout(); } };
@@ -1572,7 +1588,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     input.onblur = () => finish(true);
   };
   editor.onSettled = () => { if (relayoutHeld) { relayoutHeld = false; relayout(); } };
-  editor.onRun = (id) => { if (paused) return resumeCode(); code?.run([cell(id)]); };
+  async function runItem(id: string) {
+    const decision = gating;
+    await decision;
+    if (decision === gating && !paused && !destroyed) await code?.run([cell(id)]);
+  }
+  editor.onRun = (id) => { if (paused && !usesFallback) return resumeCode(); runItem(id); };
   editor.highlight = (id) => { const c = code; return c && c.highlight("", cell(id)) !== null ? (src: string) => c.highlight(src, cell(id))! : null; };
   // (Tab's completions, from the interpreter of the code's language, as the notebook's; and the host's function search)
   editor.complete = (mode, before) => code?.complete(mode as BoardMode, before) ?? Promise.resolve(null);
@@ -2851,9 +2872,11 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       ...(/^(127\.0\.0\.1|localhost)$/.test(globalThis.location?.hostname ?? "") ? { personEditForTests: (f: (d: BoardDoc) => void) => editor.commit(f) } : {}),
       /** Run code items (all when none are given), then what depends on them; resolves to outputs(). */
       run: async (ids?: string[]) => {
-        await gating;
-        const c = engine();
-        if (c) { await c.idle(); await (ids ? c.run(ids) : c.runAll()); }
+        const decision = gating;
+        await decision;
+        const c = code;
+        if (c) await c.idle();
+        if (c && decision === gating && !paused && !destroyed) await (ids ? c.run(ids) : c.runAll());
         return outputs();
       },
       /** Code items in reading order: their state ("" when up to date, or queued, running, stale, error, cancelled) and output as text, after what was asked for has run. */
