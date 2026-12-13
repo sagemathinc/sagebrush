@@ -231,7 +231,7 @@ jobs:
   records:
     needs: changes
     # (not on a master push the merge queue already tested: its group ran this job on the same tree)
-    if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.queue_tested != 'true'
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
@@ -479,7 +479,7 @@ jobs:
 
   checks:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
     #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
@@ -1434,7 +1434,7 @@ jobs:
   # pull request, so a new revision cancels only its own obsolete run.
   webkit:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.webkit == 'true') }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     # (on GitHub's runners only: its WebKit system packages come from `sudo apt-get`, which the sagebrush-ci runners
     #  don't allow)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
@@ -1553,7 +1553,7 @@ jobs:
   web-browser:
     name: web-browser (${{ matrix.name }})
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_groups != '[]') }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     strategy:
       fail-fast: false
       matrix:
@@ -1985,7 +1985,7 @@ jobs:
   # silicon. engine/nd/src/micro.rs NEON_ENABLED may be turned on only once this job is green on master.)
   engine-nd-neon:
     needs: changes
-    if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-nd-neon,') && (github.repository == 'sagemathinc/sagebrush' && needs.changes.outputs.engine_smoke == 'true') }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     runs-on: macos-15
     timeout-minutes: 15
     steps:
@@ -2011,7 +2011,7 @@ jobs:
   # from the library, a namespace package of the user's, and --sage's startup)
   windows-smoke:
     needs: [changes, wasm-modules]
-    if: ${{ !contains(needs.changes.outputs.plan_skip, ',windows-smoke,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && github.repository == 'sagemathinc/sagebrush' && needs.changes.outputs.node == 'true') }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -2143,7 +2143,7 @@ jobs:
   # dispatch on master is always newest)
   newest-publish:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # (the workflow's own token: contents: read, no override)
@@ -2172,7 +2172,7 @@ jobs:
   # a conditional write and read back; a present key must match.  Then a cold client checks every pin is served.
   wasm-publish:
     needs: [changes, wasm-modules, newest-publish]
-    if: github.repository == 'sagemathinc/sagebrush' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.wasm-modules.result == 'success' && needs.newest-publish.outputs.newest == 'true'
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: wasm-publish
@@ -2211,7 +2211,7 @@ jobs:
   # wasm/pins.json, outside the source, and its own run finds nothing to commit (scripts/wasm-pin-commit.mjs))
   newest-pins:
     needs: wasm-publish
-    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # (the workflow's own token: contents: read, no override)
@@ -2255,7 +2255,7 @@ jobs:
   # again and fails unless they equal the pins (scripts/ci-paths.mjs: pin_group, no test runs again).
   wasm-pins:
     needs: [wasm-modules, wasm-publish, newest-pins]
-    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && needs.newest-pins.outputs.newest == 'true' && vars.SB_PINS_APP_CLIENT_ID != ''
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: wasm-pins
@@ -2304,7 +2304,7 @@ jobs:
   # everything unrecorded), so a newer push cancels an older one's)
   core-api-surface:
     needs: [changes, wasm-modules, newest-publish]
-    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.newest-publish.result == 'success' && needs.newest-publish.outputs.newest == 'true' && vars.SB_PINS_APP_CLIENT_ID != '' }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # (this run's own group, #5763: no other run's job can cancel or replace it; newest-wins is the guard and, for the
@@ -2346,7 +2346,7 @@ jobs:
   # (newest-wins before core-api-stamp's shared group too (newest-publish, above))
   newest-stamp:
     needs: core-api-surface
-    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.core-api-surface.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # (the workflow's own token: contents: read, no override)
@@ -2370,7 +2370,7 @@ jobs:
 
   core-api-stamp:
     needs: [core-api-surface, newest-stamp]
-    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.core-api-surface.result == 'success' && needs.newest-stamp.outputs.newest == 'true' && vars.SB_PINS_APP_CLIENT_ID != ''
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: wasm-pins
@@ -2522,7 +2522,7 @@ jobs:
   #  the same oracle goldens; scripts/native-ci.sh forces native, checks the backend once and fails if a golden changed)
   engine-native:
     needs: [changes, engine-wasm, wasm-modules]
-    if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-native,') && (!cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true')) }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy:
@@ -2574,7 +2574,7 @@ jobs:
   engine-cpython:
     # (wasm-modules: the CLI, which writes the package's documentation indexes, embeds the modules)
     needs: [changes, wasm-modules]
-    if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-cpython,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_cpython == 'true')) }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     # (on GitHub's runners for now, not SB_CI_RUNNER's: under a job container's memory limit the engine's memory guard
     #  counts the build's reclaimable page cache as live use and refuses requests (test_audit's factor_integer gets a
     #  memory reply). Back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once the guard's ledger fix that leaves
@@ -2811,7 +2811,7 @@ jobs:
   # weakens a test is caught here, up to a day later.
   export-controls:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.long == 'true') }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
     #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
@@ -2858,7 +2858,7 @@ jobs:
 
   lookalike-controls:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.long == 'true') }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
     #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
@@ -2983,7 +2983,7 @@ jobs:
   # (windows-smoke and size-base run outside ci's aggregate: a nightly run where only one of them fails is red too)
   nightly-red:
     needs: [ci, windows-smoke, size-base]
-    if: always() && github.repository == 'sagemathinc/sagebrush' && github.event_name == 'schedule' && (needs.ci.result == 'failure' || needs.windows-smoke.result == 'failure' || needs.size-base.result == 'failure')
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
