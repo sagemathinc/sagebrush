@@ -618,3 +618,7 @@ ValueError: cannot fit 'Big' into an offset-sized integer ValueError: cannot fit
 5 131067 131072 168928 0 [('readinto', 131072), ('readinto', 131072), ('readinto', 131072), ('readinto', 93216), ('readinto', 131072)]
 131071 [] 1 [] 131072 [('write', 131072), ('write', 131072)]
 8192 1 8192 1 9000 16384
+10240 10240
+10240
+10240
+9000 22500

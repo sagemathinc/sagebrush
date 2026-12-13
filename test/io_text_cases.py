@@ -1082,3 +1082,16 @@ print(bw.write(b"y" * 131071), list(w.log), bw.write(b"y"), list(w.log), bw.writ
 b = io.BytesIO(b"x" * 20000)
 tw = io.TextIOWrapper(b, encoding="utf-8")
 print(tw._CHUNK_SIZE, len(tw.read(1)), b.tell(), tw.tell(), len(tw.read(9000)), b.tell())
+# (the Codex review of #10789 at 17de6d83) a large read of a fresh stream reads the bytes it needs, as C's: a write
+# after it lands where the reading stopped, and a bad byte past it isn't decoded
+b = io.BytesIO(b"x" * 20000)
+t = io.TextIOWrapper(b, encoding="utf-8")
+t.read(10240)
+print(t.tell(), b.tell())
+t.write("!")
+t.flush()
+print(b.getvalue().find(b"!"))
+print(len(io.TextIOWrapper(io.BytesIO(b"x" * 10240 + b"\xff"), encoding="utf-8").read(10240)))
+b = io.BytesIO("é€".encode("utf-8") * 6000)
+t = io.TextIOWrapper(b, encoding="utf-8")
+print(len(t.read(9000)), b.tell())
