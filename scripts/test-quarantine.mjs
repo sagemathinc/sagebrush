@@ -430,4 +430,21 @@ n += 3;
   for (const [f, place] of Object.entries(UNWIRED)) if (place.endsWith(".sh") || place.endsWith(".yml")) assert.ok(seen.has(f), `UNWIRED: ${f} is no longer run by ${place}`);
   n += 2;
 }
+// ---- web: a listed suite is skipped in the gate's runs, pull requests', merge groups' and pushes' (master's and next's
+// pushes must not go red on a flake either), and runs everywhere else and with SB_QUARANTINE=off
+{
+  const { quarantined } = await import("./web-tests.mjs");
+  const web = { suite: "web", name: "web/test-a.mjs", issue: 3602, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] };
+  const runs = [{ file: "web/test-a.mjs" }, { file: "web/test-b.mjs" }];
+  for (const ev of ["pull_request", "merge_group", "push"]) {
+    const { keep, skipped } = quarantined(runs, [web], { GITHUB_EVENT_NAME: ev });
+    assert.deepEqual([keep.map((r) => r.file), skipped.map((s) => s.run.file)], [["web/test-b.mjs"], ["web/test-a.mjs"]], `web: skipped in a ${ev} run`);
+    n++;
+  }
+  for (const env of [{ GITHUB_EVENT_NAME: "schedule" }, { GITHUB_EVENT_NAME: "workflow_dispatch" }, {}, { GITHUB_EVENT_NAME: "push", SB_QUARANTINE: "off" }]) {
+    const { keep, skipped } = quarantined(runs, [web], env);
+    assert.deepEqual([keep.length, skipped.length], [2, 0], `web: runs in ${JSON.stringify(env)}`);
+    n++;
+  }
+}
 console.log(`quarantine: ${n} checks pass`);
