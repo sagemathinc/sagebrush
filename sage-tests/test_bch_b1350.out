@@ -1,0 +1,93 @@
+explicit root GF(4) | x + b
+explicit root GF(4) offset 2 | x + b + 1
+explicit root GF(8) | x + b
+explicit root GF(8) offset 2 | x + b^2
+explicit root GF(9) | x + 2*b
+explicit root GF(9) offset 2 | x + 2*b + 2
+explicit root GF(16) | x + b
+explicit root GF(16) offset 2 | x + b^2
+explicit root GF(25) | x + 4*b
+explicit root GF(25) offset 2 | x + 4*b + 2
+explicit root GF(27) | x + 2*b
+explicit root GF(27) offset 2 | x + 2*b^2
+explicit root GF(49) | x + 6*b
+explicit root GF(49) offset 2 | x + 6*b + 3
+explicit root GF(81) | x + 2*b
+explicit root GF(81) offset 2 | x + 2*b^2
+explicit root GF(121) | x + 10*b
+explicit root GF(121) offset 2 | x + 7*b + 2
+explicit root GF(169) | x + 12*b
+explicit root GF(169) offset 2 | x + 12*b + 2
+explicit root GF(289) | x + 16*b
+explicit root GF(289) offset 2 | x + 16*b + 3
+root in an extension | x^2 + 2*x + 2
+H (2, 3, 2) | [(1, 1, 0), (0, 1, 1)]
+radius (2, 3, 2) | 0
+H (2, 7, 3) | [(1, 0, 1, 1, 1, 0, 0), (0, 1, 0, 1, 1, 1, 0), (0, 0, 1, 0, 1, 1, 1)]
+radius (2, 7, 3) | 1
+H (2, 15, 5) | [(1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0), (0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0), (0, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0), (0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0), (0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0), (0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0), (0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0), (0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1)]
+radius (2, 15, 5) | 2
+H (3, 8, 3) | [(1, 1, 1, 2, 1, 0, 0, 0), (0, 1, 1, 1, 2, 1, 0, 0), (0, 0, 1, 1, 1, 2, 1, 0), (0, 0, 0, 1, 1, 1, 2, 1)]
+radius (3, 8, 3) | 1
+H (4, 5, 2) | [(1, z2 + 1, z2 + 1, 1, 0), (0, 1, z2 + 1, z2 + 1, 1)]
+radius (4, 5, 2) | 0
+syndrome [0, 0, 1] | (0, 1)
+syndrome [1, 0, 0] | (1, 0)
+syndrome [0, 1, 0] | (1, 1)
+syndrome [1, 1, 1] | (0, 0)
+decode 001 | ERR DecodingError
+decode 111 | (1, 1, 1)
+B7 decode one error | (0, 0, 0, 0, 0, 0, 0)
+B7 UnderlyingGRS radius | 1
+input space | The Cartesian product of (Vector space of dimension 2 over Finite Field of size 5, Vector space of dimension 2 over Finite Field of size 2)
+input zero | True
+input erasure | True
+input wrong field | False
+R2 full space decodes its own word | (1, 0, 0, 0, 0, 0, 0)
+R2 full space syndrome decoder | ERR TypeError
+R2 full space parity check dims | (0, 0)
+R5 beyond radius GF(4) | (1, 1, 1, 1, 1)
+R5 offset 2 not in base field | ERR ValueError
+R6 zero word length 63 | (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+R6 radius 0 huge field | (1, 1)
+R7 grs_decoder Syndrome radius | 1
+R7 grs_decoder Syndrome decodes | (0, 0, 0)
+R7 grs_decoder unknown | ERR ValueError
+R8 class through codes.decoders | 1
+R8 grs_code | [7, 5, 3] Reed-Solomon Code over GF(8)
+R8 grs_decoder | Key equation decoder for [7, 5, 3] Reed-Solomon Code over GF(8)
+R8 decoder_type | ['always-succeed', 'hard-decision']
+R8 bch_to_grs | [7, 5, 3] Reed-Solomon Code over GF(8)
+R8 grs of BCH(GF(2),7,3,{}) points, multipliers | ((1, z3, z3^2, z3 + 1, z3^2 + z3, z3^2 + z3 + 1, z3^2 + 1), (1, 1, 1, 1, 1, 1, 1))
+R8 grs of BCH(GF(2),7,3,{'offset': 2}) points, multipliers | ((1, z3, z3^2, z3 + 1, z3^2 + z3, z3^2 + z3 + 1, z3^2 + 1), (1, z3^2 + 1, z3^2 + z3 + 1, z3^2 + z3, z3 + 1, z3^2, z3))
+R8 grs of BCH(GF(2),7,3,{'jump_size': 3}) points, multipliers | ((1, z3 + 1, z3^2 + 1, z3^2, z3^2 + z3 + 1, z3, z3^2 + z3), (1, z3^2, z3^2 + z3, z3^2 + 1, z3, z3 + 1, z3^2 + z3 + 1))
+R8 grs of BCH(GF(2),7,3,{'jump_size': -1}) points, multipliers | ((1, z3^2 + 1, z3^2 + z3 + 1, z3^2 + z3, z3 + 1, z3^2, z3), (1, z3^2 + z3 + 1, z3 + 1, z3, z3^2 + 1, z3^2 + z3, z3^2))
+R8 grs of BCH(GF(2),7,3,{'offset': 0}) points, multipliers | ((1, z3, z3^2, z3 + 1, z3^2 + z3, z3^2 + z3 + 1, z3^2 + 1), (1, z3, z3^2, z3 + 1, z3^2 + z3, z3^2 + z3 + 1, z3^2 + 1))
+R8 grs of BCH(GF(3),8,3) | ([8, 6, 3] Generalized Reed-Solomon Code over GF(9), (2, 2, 2, 2, 2, 2, 2, 2))
+R9 wrong length | ERR ValueError
+R9 length 1 decoder | ERR ValueError
+R9 decodes one error | (0, 0, 0, 0, 0, 0, 0)
+R9 decode_to_message | (1, 0, 0, 0)
+R10 ZZ vector pair in input space | True
+R10 GF(2) received word for a GF(4) code | True
+R11 element of the input space | ((0, 0), (0, 1))
+R11 cartesian factors | (Vector space of dimension 2 over Finite Field of size 5, Vector space of dimension 2 over Finite Field of size 2)
+R11 equals the channel's output space | True
+R3 GF(257^2) supplied root | x + 17*a + 78
+R4 default root equals the generator supplied | True
+R4 primitive_root | a
+F3 GF(4) erasure vector with GF(2) entries in | True
+F3 decode it | (0, 0, 0)
+F3 GF(4) erasure vector with a in | False
+F3 QQ received word in | False
+F3 GF(3) erasure vector in | False
+F3 lists in | False
+F3 wrong length in | False
+F3 three entries in | False
+F3 construct wrong length | ERR TypeError
+F3 construct scalar zeros | ((0, 0), (0, 0))
+F3 construct scalar ones | ERR TypeError
+F3 element parent | True
+F3 element entry parents | [Vector space of dimension 2 over Finite Field of size 5, Vector space of dimension 2 over Finite Field of size 2]
+F3 element entry | (0, 1)
+F3 element equals the tuple | True

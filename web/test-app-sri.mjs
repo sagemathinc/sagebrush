@@ -95,6 +95,7 @@ async function visit(withSW) {
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
+  // (a state waited for, polled until it holds or the bound passes)
   const until = async (expr, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (await ev(expr)) return true; await sleep(100); } return false; };
   const ready = () => until("document.querySelector('#status')?.textContent.startsWith('ready')", 60000);
   const name = withSW ? "service worker, its caches emptied:" : "no service worker:";
@@ -116,8 +117,14 @@ async function visit(withSW) {
     ok(await ready(), `${name} the right bytes: the notebook is ready`);
     if (withSW) {
       ok(await until("navigator.serviceWorker.controller !== null", 60000), `${name} (the service worker controls the page)`);
-      // (it has kept nothing: whatever it is asked for comes from the network)
-      ok(await ev("caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))).then(() => caches.keys()).then((ks) => ks.length === 0)"), `${name} (its caches emptied)`);
+      // (it has kept nothing: whatever it is asked for comes from the network.  The worker still writes its caches
+      // after it controls the page (its activate's package cache; a chunk the page fetched, kept in the background), so
+      // one delete-then-look could meet a write landing in between (CI run 48936952584): its activate settled first,
+      // then emptied until a look finds none, bounded; never a fixed delay.  A chunk kept after that changes none of
+      // the rows below: only a copy of the app's script would, and the row "hasn't kept those bytes" looks for one.)
+      const settled = await until("navigator.serviceWorker.getRegistration().then((r) => r?.active?.state === 'activated' && !r.installing && !r.waiting)", 60000);
+      const emptied = await until("caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))).then(() => caches.keys()).then((ks) => ks.length === 0)", 30000);
+      ok(settled && emptied, `${name} (its caches emptied, its activate settled first): ` + JSON.stringify({ settled, emptied, left: emptied ? [] : await ev("caches.keys()") }));
     } else {
       ok((await ev("navigator.serviceWorker.controller === null")), `${name} (no service worker controls the page)`);
     }
