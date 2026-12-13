@@ -6,7 +6,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "src/runtime/mpcore.ts ::  :: const MAX_PAGES = 16384; #0": {
@@ -16,7 +16,7 @@
     "route": "wasm-heap-page-bound"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "src/runtime/mpcore.ts ::  :: mp_set_max_limbs(n: number): void; #0": {
@@ -26,7 +26,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "src/runtime/mpcore.ts :: admit :: if (n > MAX_LIMBS) limit(n); #0": {
@@ -36,7 +36,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "src/runtime/mpcore.ts :: core :: c.mp_begin(MAX_PAGES); #0": {
@@ -46,7 +46,7 @@
     "route": "wasm-heap-page-bound"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "src/runtime/mpcore.ts :: core :: c.mp_set_max_limbs(MAX_LIMBS); #0": {
@@ -56,7 +56,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "src/runtime/mpcore.ts :: fail :: return limit(r[0]); #0": {
@@ -66,7 +66,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "src/runtime/mpcore.ts :: heap :: const heap = (bytes: number): never => memoryGuard(\"The multiprecision core's working memory\", bytes, MAX_PAGES * 65536, \"the multiprecision core\"); #0": {
@@ -76,7 +76,7 @@
     "route": "wasm-heap-page-bound"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "src/runtime/mpcore.ts :: limit :: function limit(limbs: number): never { #0": {
@@ -86,7 +86,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "src/runtime/mpcore.ts :: limit :: return memoryGuard(`A number of ${limbs * 64} bits`, BigInt(Math.ceil(limbs)) * 8n, MAX_LIMBS * 8, \"one multiprecision number\", true); #0": {
@@ -96,7 +96,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "src/runtime/mpcore.ts :: precOf :: return safe(Number(x)) ? Number(x) : limit(EXACT / 64); #0": {
@@ -106,7 +106,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  }
 }
