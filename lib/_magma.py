@@ -10271,8 +10271,10 @@ def DefiningPolynomial(F, sub=None):
     polynomial in the ring it was given in (a quadratic field's in the
     session's ring over the integers), as Magma 2.18-5's."""
     if isinstance(F, _MNumberField) and sub is None:
-        R = F._fring if F._fring is not None else PolynomialRing(_ZZ)
-        return R(list(F._f))
+        # (the ring: the session's one ring over the integers for a quadratic field (_fring "ZZ", named as it prints
+        # now), else the ring the polynomial was given in; the polynomial as the field holds it, _uf)
+        R = _zz_poly_ring_named() if isinstance(F._fring, str) else (F._fring if F._fring is not None else PolynomialRing(_ZZ))
+        return R(list(F._uf))
     if not isinstance(F, _MFinField) or (sub is not None and not isinstance(sub, _MFinField)):
         raise _fferr("DefiningPolynomial of this argument is not supported yet", "DefiningPolynomial")
     P = _sff.GF(F.p)
