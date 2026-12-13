@@ -65,13 +65,15 @@ import fvmod
 print("12 then imported:", fvmod.VALUE)
 
 # --- held files: visible at close, as CPython's buffer
-# (13, a held appender then an append statement: Sagebrush writes the held file first, as it does a dropped one; the
-# divergence test in test/file-once.test.ts)
+p = P("a"); open(p, "w").close()
+g = open(p, "a"); g.write("A"); open(p, "a").write("B"); g.close()
+print("13 held appender, temporary append, close:", repr(open(p).read()))
 p = P("r"); h = open(p, "w"); h.write("x"); h.close()
 print("14b after close:", repr(open(p).read()))
 # (a held writer read back before its close: Sagebrush writes it at the open, as it does a dropped file's; the
 # divergence test in test/file-once.test.ts)
-# (15, a held writer then a write statement to its path: the divergence test in test/file-once.test.ts, as 13)
+p = P("o2"); f = open(p, "w"); f.write("AAAA"); open(p, "w").write("B"); f.close()
+print("15 held 'AAAA', temporary 'B', close:", repr(open(p).read()))
 with open(P("wb"), "w") as f:
     f.write("with")
 print("16 with block:", sz(P("wb")))

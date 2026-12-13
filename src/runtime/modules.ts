@@ -2463,8 +2463,6 @@ newBuiltinModule("_fs", (m) => {
     }
   };
   fn(m, "exists", (path: string) => quiet(() => fs.existsSync(at(path))));
-  // (open()'s identity of the file a path names, for lib/_pyjs_open.py's writers: fileKey)
-  fn(m, "key", (path: string) => fileKey(path));
   // (open()'s "a": whether an existing file may be written, before its first flush writes it; one not there yet is
   // made at that flush, its error raised there)
   fn(m, "may_append", (path: string) => {
@@ -2607,57 +2605,6 @@ const STRERROR: Record<string, string> = {
 // (posix, os's C module in CPython (shutil imports it, reading only posix._fcopyfile through hasattr): the same
 // function objects os has, for exactly these names, those CPython 3.14's posix has; no other name, and no native
 // namespace or binding; P3b-2, astra's design review)
-// (writes a path's unclosed files before os.remove/unlink/rename/replace touch it, as CPython's reference counting has
-// already closed a dropped one: index.ts sets it to _pyjs_open._flush_path)
-// (the file a path names, for lib/_pyjs_open.py's writers (_fs.key) and os.rename's move: the longest existing prefix
-// resolved as the OS does, symlinks and "..", the rest appended; only compared, never shown. Where it cannot be
-// resolved (the web build's fs, a path outside the sandbox), the path itself)
-// (entry: the directory entry itself, as os.rename, replace and unlink act on it: its directory resolved, its last
-// component not, so a symlink named there is the link, not the file it points to)
-function entryKey(path: string): string {
-  const P = require("path");
-  const t = typeof path === "string" ? path.replace(/\/+$/, "") : path;
-  if (typeof t !== "string" || t === "" || t !== path) return fileKey(path);
-  const base = P.basename(t);
-  if (base === "." || base === "..") return fileKey(path);
-  const dir = fileKey(P.dirname(t));
-  return (dir.endsWith("/") ? dir : dir + "/") + base;
-}
-function fileKey(path: string): string {
-  const fs = require("fs");
-  // (the native realpath, as the OS resolves: fs.realpathSync collapses ".." as text first)
-  const real = fs.realpathSync?.native;
-  if (typeof real !== "function") return path;
-  const P = require("path");
-  let s: string;
-  try {
-    s = at(path);
-  } catch {
-    return path;
-  }
-  const tail: string[] = [];
-  for (;;) {
-    try {
-      const r: string = real(s);
-      return tail.length ? (r.endsWith("/") ? r : r + "/") + tail.reverse().join("/") : r;
-    } catch {
-      const up = P.dirname(s);
-      if (up === s) return path;
-      tail.push(P.basename(s));
-      s = up;
-    }
-  }
-}
-// (after os.rename/replace moved a file or a directory, or os.remove/unlink removed a file (dst null): the writers
-// opened at or under it before follow it, or write nowhere, as a descriptor does; index.ts sets it to _pyjs_open._moved)
-let movedPath: (src: string, dst: string | null) => void = () => {};
-export function setMovedPath(fn: (src: string, dst: string | null) => void): void {
-  movedPath = fn;
-}
-let flushPendingPath: (p: string) => void = () => {};
-export function setFlushPendingPath(fn: (p: string) => void): void {
-  flushPendingPath = fn;
-}
 const POSIX_NAMES = ["stat", "lstat", "open", "close", "read", "write", "lseek", "fstat", "chmod", "utime", "access", "listdir", "mkdir", "rmdir", "unlink", "remove", "rename", "replace", "getcwd", "chdir", "fspath", "scandir", "DirEntry", "get_terminal_size", "terminal_size", "stat_result", "uname", "getpid", "system", "cpu_count", "urandom", "F_OK", "R_OK", "W_OK", "X_OK", "O_RDONLY", "O_WRONLY", "O_RDWR", "O_CREAT", "O_EXCL", "O_TRUNC", "O_APPEND", "O_NONBLOCK", "O_DIRECTORY", "O_NOFOLLOW", "O_CLOEXEC"];
 newBuiltinModule("posix", (m) => {
   const os = importModule("os");
@@ -2722,45 +2669,11 @@ newBuiltinModule("os", (m) => {
     return null;
   });
   m.makedirs.$sig = { args: ["name", "mode", "exist_ok"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
-  wrap("remove", (p: any) => {
-    const s = pathStr(p);
-    flushPendingPath(s);
-    const k = entryKey(s);
-    fs.unlinkSync(at(s));
-    movedPath(k, null);
-    return null;
-  });
-  wrap("unlink", (p: any) => {
-    const s = pathStr(p);
-    flushPendingPath(s);
-    const k = entryKey(s);
-    fs.unlinkSync(at(s));
-    movedPath(k, null);
-    return null;
-  });
+  wrap("remove", (p: any) => (fs.unlinkSync(at(pathStr(p))), null));
+  wrap("unlink", (p: any) => (fs.unlinkSync(at(pathStr(p))), null));
   wrap("rmdir", (p: any) => (fs.rmdirSync(at(pathStr(p))), null));
-  wrap("rename", (a: any, b: any) => {
-    // (each path-like resolved once, as CPython's path_converter does)
-    const sa = pathStr(a), sb = pathStr(b);
-    flushPendingPath(sa);
-    flushPendingPath(sb);
-    // (both resolved before the move, while their directories are where the paths say)
-    const ka = entryKey(sa), kb = entryKey(sb);
-    fs.renameSync(at(sa), at(sb));
-    movedPath(ka, kb);
-    return null;
-  });
-  wrap("replace", (a: any, b: any) => {
-    // (each path-like resolved once, as CPython's path_converter does)
-    const sa = pathStr(a), sb = pathStr(b);
-    flushPendingPath(sa);
-    flushPendingPath(sb);
-    // (both resolved before the move, while their directories are where the paths say)
-    const ka = entryKey(sa), kb = entryKey(sb);
-    fs.renameSync(at(sa), at(sb));
-    movedPath(ka, kb);
-    return null;
-  });
+  wrap("rename", (a: any, b: any) => (fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
+  wrap("replace", (a: any, b: any) => (fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
   // (os.stat_result: CPython's ten fields as the tuple, and the nanosecond times as attributes beyond it)
   // (os.stat_result as CPython's on Linux: ten fields as the tuple, its times whole seconds; the attributes st_atime,
   // st_mtime and st_ctime floats, and the nanosecond times, st_blksize, st_blocks and st_rdev beyond it: 19 fields)

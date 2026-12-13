@@ -38,11 +38,6 @@ let canonicalOpen: any = null;
 export function setCanonicalOpen(f: any): void {
   canonicalOpen = f;
 }
-// (writes the unclosed files of a path before the site opens it, index.ts's, set once at start-up)
-let flushPending: (f: string) => void = () => {};
-export function setFlushPending(fn: (f: string) => void): void {
-  flushPending = fn;
-}
 // What the site's open must be, taken once at the module's start: the
 // builtin open, or before start-up NEVER, which no Python value is (not
 // null: None is null)
@@ -196,9 +191,6 @@ export interface FileOnce {
 // The open, at the position CPython calls open(F, M): create or truncate
 // ("w", "wb"), or create and append ("a", "ab"), mode 0o666 less the umask
 export function fileOnceBegin(f: string, m: string, ops: FileOps = fsOps()): FileOnce {
-  // (an unclosed file of the same path written first, as open() does: a dropped one is closed by CPython's
-  // reference counting before this open)
-  flushPending(f);
   const fd = openWith(ops, hostPath(f), m[0] === "a", f);
   return { ops, fd, binary: m.length === 2, closed: false };
 }

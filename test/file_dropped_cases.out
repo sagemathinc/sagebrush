@@ -3,32 +3,10 @@ del then read 'x'
 rebound then read ('first', 'second')
 function local then read 'from a function'
 binary b'\x00\x01'
-append twice 'AB'
 relative and absolute spelling 'rel'
 loop files ['000', '111', '222']
-dropped writer then a write statement 's'
 dropped writer then os.remove (False, [])
 reopened after os.remove 'FileNotFoundError'
-dropped writers then os.rename (False, 'moved')
-relative writer, then chdir ('in sub', False)
 Path.read_text after a dropped writer '{"p": 1}'
 open(Path) after a dropped Path writer {'p': 2}
-absolute open after the working directory is removed 'other'
-os.remove resolves a path-like once (False, True)
-open while the directory is away 'FileNotFoundError'
-the dropped write kept, read after the directory is back 'kept'
-held writer closed after a truncating reopen 'A'
-held writer closed after a failed statement write 'A'
-held appender closed after a truncating reopen 'A'
-held appender read early, then closed 'ABC'
-dropped writer through '..', then a with block 'new'
-held writer in a renamed directory ('item', 'KEEP')
-write after the directory is renamed ('item+more', 'KEEP')
-write after the directory is renamed, none made again ('ab', False)
-a flushed writer follows its renamed file ('ab', False)
-a dropped writer read back under its file's new name 'ab'
-held writer, its file replaced 'NEW DATA'
-held writer, its file removed, then written and closed 'FileNotFoundError'
-large held writer, truncated by a later writer 'new'
-dropped writer in a renamed directory, read under the new name 'dropped'
-held writer, its file renamed, then rewritten under the new name 'ABBB'
+dropped writer, then a write statement, then read 'newer'
