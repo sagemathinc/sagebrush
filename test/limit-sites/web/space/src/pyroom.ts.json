@@ -4,7 +4,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the 3D view's rooms for files of code (@sagebrush-space)",
+  "owner": "the 3D view's rooms for files of code",
   "reason": "the 3D view's room for a Sage file: the preparser's time grows as its ranges (..) times the file's length, so a file over ELLIPSIS_BUDGET (5e7, about 1 s at worst) isn't preparsed or entered; interim, until ranges are rewritten in one pass"
  },
  "web/space/src/pyroom.ts :: parsePython :: if (sage && (text.split(\"..\").length - 1) * utf8Bytes(text) > ELLIPSIS_BUDGET) throw new Error(\"it's too long to enter here\"); #0": {
@@ -12,7 +12,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the 3D view's rooms for files of code (@sagebrush-space)",
+  "owner": "the 3D view's rooms for files of code",
   "reason": "the 3D view's room for a Sage file: the preparser's time grows as its ranges (..) times the file's length, so a file over ELLIPSIS_BUDGET (5e7, about 1 s at worst) isn't preparsed or entered; interim, until ranges are rewritten in one pass"
  }
 }
