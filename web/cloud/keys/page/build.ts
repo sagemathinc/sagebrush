@@ -25,8 +25,14 @@ export async function generate(): Promise<string> {
   if (Bun.version !== pinnedBun()) throw new Error(`build the signer page with Bun ${pinnedBun()} (CI's), not ${Bun.version}`);
   // (from the repository's root, whatever the caller's directory: the bundle names each module by its path from there)
   process.chdir(join(here, "..", "..", "..", ".."));
-  const r = await Bun.build({ entrypoints: [join(here, "fleet.ts")], target: "browser", format: "esm", minify: false, sourcemap: "none" });
+  const r = await Bun.build({ entrypoints: [join(here, "fleet.ts")], target: "browser", format: "esm", minify: false, sourcemap: "none", metafile: true });
   if (!r.success) throw new Error(r.logs.map(String).join("\n"));
+  // (script runs on the signer origin, so every file in the bundle is this repository's own, under web/: no package,
+  //  nothing from node_modules (the security review's condition for the page))
+  const inputs = Object.keys((r as unknown as { metafile?: { inputs?: Record<string, unknown> } }).metafile?.inputs ?? {});
+  if (!inputs.length) throw new Error("the bundle's inputs couldn't be listed");
+  const outside = inputs.filter((p) => !p.startsWith("web/") || p.includes("node_modules") || p.includes(".."));
+  if (outside.length) throw new Error(`the signer page bundles files outside web/: ${outside.join(", ")}`);
   const js = await r.outputs[0].text();
   const html = readFileSync(join(here, "index.html"), "utf8"), css = readFileSync(join(here, "fleet.css"), "utf8");
   return [
