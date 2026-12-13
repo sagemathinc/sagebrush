@@ -112,7 +112,11 @@ def interact(f=None, **controls):
                         w._push()
                     elif w._page_get() != old:
                         w._push(exclude=(iid, n))
-                kw[n] = w.value
+            # (each argument read after the whole event is applied: a widget listed before the one whose observer
+            # changes it (a dependent dropdown given first) gets its new value too)
+            for n, w in given.items():
+                if n in kw:
+                    kw[n] = w.value
         finally:
             busy[0] = False
             first[0] = False
@@ -169,7 +173,7 @@ class interactive:
 
 
 # (the attributes whose change, from Python, redraws a widget's control where it is shown)
-_LIVE = {"description", "min", "max", "step", "disabled", "bar_style", "style", "base", "rows", "allowed_tags",
+_LIVE = {"description", "min", "max", "step", "disabled", "bar_style", "style", "base", "rows", "allowed_tags", "options",
          "allow_duplicates", "ensure_option", "accept", "multiple", "interval", "show_repeat", "format", "width", "height",
          "orientation", "readout", "placeholder", "icon", "button_style", "tooltip", "layout"}
 
