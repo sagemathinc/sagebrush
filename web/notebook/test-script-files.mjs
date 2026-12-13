@@ -45,6 +45,24 @@ check(toScript(lic) === "# %%\n" + banner, "...and downloaded again: " + J(toScr
 const empties = { mode: "r", cells: [{ id: "a", code: "x <- 2L" }, { id: "b", code: "" }, { id: "c", type: "markdown", code: "" }, { id: "d", type: "raw", code: "" }, { id: "e", code: "print(x)" }] };
 check(kinds(fromFile("e.R", toScript(empties), "python")) === J([["code", "x <- 2L"], ["code", ""], ["markdown", ""], ["raw", ""], ["code", "print(x)"]]), "empty cells kept, downloaded and opened again: " + kinds(fromFile("e.R", toScript(empties), "python")));
 check(kinds(fromFile("f.R", "# %%\n\n# %%\nx\n", "python")) === J([["code", ""], ["code", "x"]]), "an empty first cell is kept");
+// (a Markdown or raw line "%%" or "%% ..." (or " %%") is not a marker: downloaded and opened again, the same cells, in
+// every mode; jupytext 1.18.1 loses such a line)
+const pct = [{ id: "a", type: "markdown", code: "%%\n# Results\n \\%% kept\n %%\n%%time\n%%[x]" }, { id: "b", type: "raw", code: "%% raw" }, { id: "c", code: "print(3L)" }];
+for (const mode of ["python", "sage", "matlab", "magma", "r"]) {
+  const back = fromFile("p" + scriptFile(mode).ext, toScript({ mode, cells: pct }), "python");
+  check(back.mode === mode && kinds(back) === J([["markdown", "%%\n# Results\n \\%% kept\n %%\n%%time\n%%[x]"], ["raw", "%% raw"], ["code", "print(3L)"]]), `a ${mode} Markdown line "%%": its cells kept: ${kinds(back)}`);
+}
+// (...written as jupytext 1.18.1 writes and reads what it keeps: "%%time" and "\\%%time" as they are, "%%" with one more space)
+check(toScript({ mode: "python", cells: [{ id: "a", type: "markdown", code: "\\%%time\n%%time\n%%\n %%" }] }) === "# %% [markdown]\n# \\%%time\n# %%time\n#  %%\n#   %%\n", "Markdown \"%%\" lines written: " + J(toScript({ mode: "python", cells: [{ id: "a", type: "markdown", code: "\\%%time\n%%time\n%%\n %%" }] })));
+check(kinds(fromFile("t.py", "# %% [raw]\n# \\%%time\n", "python")) === J([["raw", "\\%%time"]]), "a raw \"\\%%time\" line, as jupytext reads it: " + kinds(fromFile("t.py", "# %% [raw]\n# \\%%time\n", "python")));
+check(kinds(fromFile("t.py", "# %% [markdown]\n# a\n# %%time\n# b\n", "python")) === J([["markdown", "a\n%%time\nb"]]), "\"# %%time\" in a Markdown cell is its text (jupytext): " + kinds(fromFile("t.py", "# %% [markdown]\n# a\n# %%time\n# b\n", "python")));
+// (...and what master read stays as it was: an indented "%%[demo]" keeps its indent; "%%[x]" is written as it is (jupytext
+// reads it back); a "# %%Setup" marker after a blank line still starts a cell)
+const indent = "# %% [markdown]\n# Example\n#\n#     %%[demo]\n";
+check(kinds(fromFile("i.py", indent, "python")) === J([["markdown", "Example\n\n    %%[demo]"]]), "an indented Markdown \"%%[demo]\" keeps its four spaces: " + kinds(fromFile("i.py", indent, "python")));
+check(toScript({ mode: "python", cells: [{ id: "a", type: "raw", code: "%%[x]" }] }) === "# %% [raw]\n# %%[x]\n", "a raw \"%%[x]\" written as it is: " + J(toScript({ mode: "python", cells: [{ id: "a", type: "raw", code: "%%[x]" }] })));
+const titled = "# %%Setup [markdown]\n# Notes\n\n# %%Run\nprint(3)\n";
+check(kinds(fromFile("t.py", titled, "python")) === J([["markdown", "Notes"], ["code", "print(3)"]]), "titled markers \"# %%Setup\", \"# %%Run\" still start cells: " + kinds(fromFile("t.py", titled, "python")));
 check(J(scriptFile("r")) === J({ ext: ".R", type: "text/plain" }), `an R notebook downloads as .R, text/plain: ${J(scriptFile("r"))}`);
 check(J(scriptFile("python")) === J({ ext: ".py", type: "text/x-python" }) && J(scriptFile("sage")) === J({ ext: ".sage", type: "text/x-python" }) && J(scriptFile("matlab")) === J({ ext: ".m", type: "text/plain" }), "the other modes' files as before");
 
