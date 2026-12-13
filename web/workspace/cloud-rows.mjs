@@ -1,4 +1,4 @@
-// ci: none (the cloud drive's fault rows, run by test-cloud-two-tabs.mjs; not shipped)
+// ci: none (the cloud drive's fault rows, run by web/cloud/sync/test-cloud-two-tabs.mjs; not shipped)
 // gpu3's rows (plans/cloud-drive-interfaces.md §3, §8; browser-sync-core-interface.md), each driven through VolumeSync
 // (web/workspace/cloud-volume.ts) over a real Workspace folder (cloud-volume-ws.ts's workspaceFiles, "/Cloud") in real
 // pages on two devices, against the real /api/cloud/v1 in Miniflare:

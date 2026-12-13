@@ -1,4 +1,4 @@
-// ci: none (the cloud drive's two-device fault controls, used by test-cloud-two-tabs.mjs; not shipped)
+// ci: none (the cloud drive's two-device fault controls, used by web/cloud/sync/test-cloud-two-tabs.mjs; not shipped)
 // A device is one headless Chromium with its own profile (web/agents/a14-cases.mjs's browser(): its own IndexedDB,
 // OPFS and cookies), so two devices drive one volume at once. On top of a14's tabs (B.tab(): P.send, P.ev, P.until,
 // P.navigate) this adds only the fault controls the cloud drive's rows need, each waiting on its own CDP event:

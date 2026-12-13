@@ -13,17 +13,17 @@
 // from one base, both editing one file, offline then reconnect, a stale HEAD, a corrupt or missing pack, an unreadable
 // HEAD, and the volume gone. They are skipped only while one of those modules is missing.
 //
-//   CHROME=chromium node web/workspace/test-cloud-two-tabs.mjs
+//   CHROME=chromium node web/cloud/sync/test-cloud-two-tabs.mjs
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startCloud } from "../cloud/sync/test-harness.mjs";
-import { device, deviceOrigin, open } from "./cloud-devices.mjs";
-import { PAGE as ROWS_PAGE, pageEntry, runRows } from "./cloud-rows.mjs";
+import { startCloud } from "./test-harness.mjs";
+import { device, deviceOrigin, open } from "../../workspace/cloud-devices.mjs";
+import { PAGE as ROWS_PAGE, pageEntry, runRows } from "../../workspace/cloud-rows.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = join(dirname(fileURLToPath(import.meta.url)), "../../workspace");
 
 const A = "c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1c103";
 let failures = 0, count = 0;
