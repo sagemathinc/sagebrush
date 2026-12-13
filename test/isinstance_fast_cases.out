@@ -107,6 +107,58 @@ WithLiarMeta in C -> True
 WithLiarMeta in type -> True
 super(B, b) in A -> False
 super(B, b) in super -> True
+== class-like objects: a tuple __bases__, not a type (the abstract protocol)
+Target() in Spec() -> False
+1 in Spec() -> False
+issubclass Target Spec() -> False
+leaf obj in base -> True
+leaf obj in mid -> True
+leaf obj in leaf -> True
+mid obj in leaf -> False
+leaf obj in (A, base) -> True
+A obj in ClassLike(A) -> False
+ClassLike(A) obj in A -> False
+b in ClassLike(A) -> False
+int obj in base -> False
+NoClassAttr() in base -> False
+BadClassAttr() in base -> raises ValueError bad __class__
+1 in ListBases() -> raises TypeError isinstance() arg 2 must be a type, a tuple of types, or a union
+1 in NoBases() -> raises TypeError isinstance() arg 2 must be a type, a tuple of types, or a union
+1 in BadBases() -> raises ValueError bad __bases__
+issubclass leaf base -> True
+issubclass leaf leaf -> True
+issubclass base leaf -> False
+issubclass leaf (C, base) -> True
+issubclass ClassLike(B) A -> True
+issubclass ClassLike(B) (C, A) -> True
+issubclass ClassLike(C) A -> False
+issubclass ClassLike() object -> False
+issubclass ClassLike(B) C | A -> True
+issubclass ClassLike(B) Abc -> raises TypeError issubclass() arg 1 must be a class
+issubclass ClassLike(1, base) base -> True
+issubclass ClassLike(ListBases()) Spec() -> False
+issubclass ClassLike(BadBases()) Spec() -> raises ValueError bad __bases__
+issubclass 1 Spec() -> raises TypeError issubclass() arg 1 must be a class
+issubclass ListBases() A -> raises TypeError issubclass() arg 1 must be a class
+issubclass NoBases() A -> raises TypeError issubclass() arg 1 must be a class
+issubclass BadBases() A -> raises ValueError bad __bases__
+issubclass A ListBases() -> raises TypeError issubclass() arg 2 must be a class, a tuple of classes, or a union
+issubclass A BadBases() -> raises ValueError bad __bases__
+issubclass 1 AnyClass -> True
+issubclass ClassLike() AnyClass -> True
+A.__subclasscheck__(ClassLike(B)) -> True
+type.__subclasscheck__(A, ClassLike(C)) -> False
+A.__subclasscheck__(1) -> raises TypeError issubclass() arg 1 must be a class
+A.__instancecheck__(ClassLike(B) obj) -> False
+issubclass 42 NoneCheck -> raises TypeError 'NoneType' object is not callable
+issubclass 42 StaticCheck -> True
+issubclass 3 StaticCheck -> False
+issubclass WithListBasesMeta base -> raises TypeError issubclass() arg 1 must be a class
+42 in StaticHooks() -> True
+issubclass 42 StaticHooks() -> True
+issubclass deep goal -> True
+deep obj in goal -> True
+issubclass deep ClassLike() -> False
 == invalidation: __class__ assignment, a __class__ added after first use
 e in A -> False
 e in A after e.__class__ = B -> True

@@ -234,3 +234,25 @@ def promote(): D.__set__ = lambda self, obj, value: None
     { method: "own", bare: "own", before: "own", after: "descriptor", descriptorMisses: 10 },
   );
 });
+
+// A __bases__ cycle: CPython recurses forever through two bases (a
+// RecursionError) and loops forever through one (a hang), so neither is in the
+// recording; here both end in RecursionError, never a hang.
+test("a __bases__ cycle, through one base or two, is a RecursionError, not a hang", () => {
+  const r = run(
+    `
+L = type("L", (), {})
+def outcome(bases):
+    x = L()
+    x.__bases__ = bases(x)
+    try:
+        return repr(issubclass(x, object))
+    except RecursionError:
+        return "RecursionError"
+one = outcome(lambda x: (x,))
+two = outcome(lambda x: (x, object))
+`,
+    `return { one: m.one, two: m.two };`,
+  );
+  assert.deepEqual(r, { one: "RecursionError", two: "RecursionError" });
+});
