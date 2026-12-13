@@ -108,6 +108,25 @@ for times,h0,critical,expected in [([0.,1.],1.,[.5,1.],.02),([1.,0.],-1.,[.5,0.]
 `), "(2, 1) float64 True True True Integration successful.\n(2, 1) float64 True True True Integration successful.\n");
 });
 
+// #4324: a tcrit that is not an output time still clips the first output's
+// steps (tcur just below 1.5), then the solve continues past it to t[-1].
+// The bits are SciPy 1.18.1's (also checked live in scipy-tests/_odeint_checks.py).
+test("odeint: a critical time between outputs clips the first stop, then the solve continues", () => {
+  assert.equal(py(`
+from scipy.integrate import odeint
+calls=[]
+def ramp(y,t):
+    calls.append(t)
+    return [1.]
+sol,info=odeint(ramp,[0.],[0.,1.2,1.6],tcrit=[1.5],full_output=True)
+print([[float(v).hex() for v in row] for row in sol])
+print([float(v).hex() for v in info['tcur']],info['nst'].tolist(),info['nfe'].tolist(),info['nje'].tolist())
+print(max(calls[:info['nfe'][0]])<=1.5,float(max(calls)).hex(),len(calls),info['message'])
+`), "[['0x0.0p+0'], ['0x1.3333333333333p+0'], ['0x1.999999999999ap+0']]\n" +
+    "['0x1.7fffffffffffep+0', '0x1.07f0f688d34a2p+1'] [4, 5] [5, 6] [0, 0]\n" +
+    "True 0x1.07f0f688d34a2p+1 6 Integration successful.\n");
+});
+
 test("scipy.integrate: unimplemented options raise NotImplementedError", () => {
   const out = py(`
 import numpy as np

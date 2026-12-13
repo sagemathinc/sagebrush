@@ -736,18 +736,27 @@ def _finish(st, t, istate):
     return t, istate
 
 
-def _admit_workspace(n, dense):
+def _admit_workspace(n, dense, reserved=0):
     # The fixed workspace limit is independent of available host memory.
-    # The Adams lists hold 13*n history slots and three n-vectors. Dense
-    # factorization adds n*n+2 slots and n pivots, only upon a BDF switch.
-    slots = 16*n + 13
+    # The Adams lists hold 13*n history slots, three n-vectors and the work
+    # vector y. Dense factorization adds n*n+2 slots and n pivots, only upon
+    # a BDF switch. reserved is the bytes of odeint's outputs, admitted
+    # together with the workspace (design/odeint-runtime-core.md, open item 2).
+    slots = 17*n + 13
     if dense:
         slots += n*n + n + 2
-    need = 8*slots
+    need = 8*slots + reserved
     if need > _WORKSPACE_LIMIT:
         from _memguard import memory_guard
-        raise memory_guard("LSODA dense workspace" if dense else "LSODA Adams workspace",
+        what = "LSODA dense workspace" if dense else "LSODA Adams workspace"
+        raise memory_guard(what + " and odeint's outputs" if reserved else what,
                            need,_WORKSPACE_LIMIT,"solver workspace",fixed=True)
+
+
+def _output_bytes(n, m, full_output):
+    # out is an m x n float64 array; the infodict has four float64 and five
+    # int32 arrays of m-1 entries each.
+    return 8*m*n + (52*max(m - 1, 0) if full_output else 0)
 
 
 # Ported from ODEPACK LSODA (public domain) / SciPy 1.18.1 (BSD-3):
@@ -950,7 +959,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             st.maxord = st.mxords if st.meth == 2 else st.mxordn
             if st.meth == 2 and not (st.insufr or st.insufi):
                 if len(wm) == 0:
-                    _admit_workspace(n,True)
+                    _admit_workspace(n,True,st.reserved)
                     wm.extend([0.0]*(n*n + 2))
                     ipiv.extend([0]*n)
                 wm[0] = math.sqrt(_EPS)
@@ -1011,6 +1020,7 @@ class _State:
         self.hmin = self.hmxi = 0.0
         self.el = [0.0] * 13
         self.snapshot = (0.0, 0.0, 0.0, 0, 0, 0, 0, 0)
+        self.reserved = 0
 
 
 # SciPy 1.18.1 converts an ndarray that func or Dfun returns to float64 by
@@ -1113,9 +1123,11 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
     y = [float(v) for v in y0]
     n, m = len(y), len(tt)
     lrw, liw = _lrw_liw(n, mxordn, mxords)
-    _admit_workspace(n,False)
+    reserved = _output_bytes(n, m, full_output)
+    _admit_workspace(n,False,reserved)
     jac = None if Dfun is None else _jac_thunk(Dfun, args, n, tfirst, col_deriv)
     st = _State(n, rt, at, itol, 2 if Dfun is None else 1, jac, lrw, liw)
+    st.reserved = reserved
     yh, ewt, savf, acor, wm, ipiv = ([0.0]*(13*n), [0.0]*n, [0.0]*n,
                                    [0.0]*n, [], [])
     f = _rhs_thunk(func, args, n, tfirst)
