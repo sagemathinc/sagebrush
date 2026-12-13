@@ -443,7 +443,8 @@ def ticklabels(ax, a):
     bins = (p.options.get("tick_bins") or {}).get(a)
     seq = None
     if pos is None and bins and not log:
-        pos = mpl_ticks(min(lo, hi), max(lo, hi), bins)
+        pos = mpl_ticks(min(lo, hi), max(lo, hi), bins,
+                        round_numbers=p.options.get("autolimit_mode") == "round_numbers")
         # (labels set without ticks: by position among the locator's, as matplotlib's FixedFormatter)
         seq = ax._opts.get(a + "ticklabels_pos")
         if seq is not None:
@@ -551,7 +552,40 @@ def autoscale(ax, enable, axis, tight=None):
     # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
     # of them only autoscaling made and nothing has read, before reading them)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
-    views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
+    def view(a):
+        try:
+            return ax._xlim() if a == "x" else ax._ylim()
+        except ValueError:
+            # (a view that can't be resolved, its limits rounded out past the doubles: autoscaling again starts it
+            # over, in its direction, as matplotlib's autoscale asks for a view without resolving the one before)
+            return (1.0, 0.0) if ax._opts.get(a + "invert") else (0.0, 1.0)
+    # (reading them resolves no view that matplotlib's autoscale leaves unresolved: an axis not resolved since it was
+    # last asked to autoscale stays so, rounded or not with the tight flag set below when it is first read, as
+    # matplotlib's lazy autoscale_view)
+    # (nor any of the other Axes it shares an axis with, directly or through others, whose other axis resolving a
+    # shared view resolves too: Axes._round_pin)
+    linked, todo = [], [ax]
+    while todo:
+        g = todo.pop()
+        if any(g is h for h in linked):
+            continue
+        linked.append(g)
+        todo.extend(list(g._group("x")) + list(g._group("y")))
+    keys = {a: ("_" + a + "view", "_" + a + "view_round", "_" + a + "resolved") for a in ("x", "y")}
+    unread = [(g, a, {k: g._opts[k] for k in keys[a] if k in g._opts}) for g in linked for a in ("x", "y")
+              if not any(h._opts.get("_" + a + "round_pin") is not None for h in g._group(a))]
+    views = {a: view(a) for a in ("x", "y")}
+    for g, a, saved in unread:
+        g._unpin(a)
+        for k in keys[a]:
+            if k in saved:
+                g._opts[k] = saved[k]
+            else:
+                g._opts.pop(k, None)
+    # (tight=True or False: whether the views autoscaled are tight, unrounded in rcParams["axes.autolimit_mode"]
+    # "round_numbers", as matplotlib's _tight; None leaves it)
+    if tight is not None and enable is not False:
+        ax._opts["_tight"] = bool(tight)
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
@@ -577,6 +611,7 @@ def autoscale(ax, enable, axis, tight=None):
             for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto", "_" + a + "off",
                       "_" + a + "auto_kept"):
                 ax._opts.pop(k, None)
+            ax._unpin(a)
             ax._opts[a + "invert"] = bool(hi < lo)
             if not ax._has_data(a):
                 # (no data: a view set before kept, as matplotlib's mutated viewLim; the initial 0 to 1, or a view
@@ -588,6 +623,9 @@ def autoscale(ax, enable, axis, tight=None):
                     lo, hi = _mpl_autoscale(None, None, ax._opts.get("margins", 0.05) if m is None else m, (), True)
                     ax._opts[a + "invert"] = False
                     ax._opts["_" + a + "view_auto"] = True
+                    # (rounded out to the locator's ticks in rcParams["axes.autolimit_mode"] "round_numbers" when
+                    # first read, as matplotlib's lazy view_limits, with the rcParam it has then: Axes._panel)
+                    ax._opts["_" + a + "view_round"] = (min(lo, hi), max(lo, hi))
                 ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
