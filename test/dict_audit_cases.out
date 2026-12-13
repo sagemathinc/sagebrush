@@ -76,3 +76,4 @@ plain missing delete [(None, False), (None, False)]
 str-subclass name through builtin hooks (True, 7, True, 'GenericAlias')
 unhashable str-subclass name to user hooks ((True, True), [('set', True), ('del', True)])
 metaclass hooks forwarding a str-subclass name (2, False, [])
+StrEnum name through a builtin setter (['Field'], {})

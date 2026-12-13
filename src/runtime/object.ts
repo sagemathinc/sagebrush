@@ -1139,7 +1139,7 @@ export function setattr(o: any, key: any, v: any): void {
     if (meta !== T.type) {
       const sa = lookupType(meta, "__setattr__");
       if (sa !== undefined && sa !== typeSetattr) {
-        callSpecial(sa, o, meta, [hookKey(sa, key, name), v]);
+        callSpecial(sa, o, meta, [key, v]);
         return;
       }
     }
@@ -1149,7 +1149,7 @@ export function setattr(o: any, key: any, v: any): void {
   if (t.$customSet) {
     const sa = lookupType(t, "__setattr__");
     if (sa !== undefined && sa !== objectSetattr) {
-      callSpecial(sa, o, t, [hookKey(sa, key, name), v]);
+      callSpecial(sa, o, t, [key, v]);
       return;
     }
   }
@@ -1218,8 +1218,10 @@ function attrKeyCheck(key: any): void {
   if (key instanceof StrLayout && primitiveKey(key) === undefined && (keyHash(null, key) !== hooks.hash(key.$v) || !hooks.eq(key, key.$v)))
     raise(T.TypeError, `attribute name of type '${typeName(key)}' does not match its str value`);
 }
-// (the name a hook receives: the original object for a hook written in Python, as CPython passes it; its spelling for
-// a builtin one (super's, GenericAlias's), which looks names up by it)
+// (the name a lookup hook receives: the original object for a hook written in Python, as CPython passes it; its
+// spelling for a builtin one (super's, GenericAlias's), which looks names up by it and finds what the original finds.
+// A __setattr__ or __delattr__ hook always receives the original: a builtin one may store it, as dict.__setitem__
+// does for a class that uses it as its __setattr__)
 function hookKey(f: any, key: any, name: string): any {
   if (key === name) return name;
   if (typeof f !== "function") return key;
@@ -1259,7 +1261,7 @@ export function delattr(o: any, key: any): void {
     if (meta !== T.type) {
       const dl = lookupType(meta, "__delattr__");
       if (dl !== undefined && dl !== typeDelattr) {
-        callSpecial(dl, o, meta, [hookKey(dl, key, name)]);
+        callSpecial(dl, o, meta, [key]);
         return;
       }
     }
@@ -1268,7 +1270,7 @@ export function delattr(o: any, key: any): void {
   const t = typeOf(o);
   const dl = lookupType(t, "__delattr__");
   if (dl !== undefined && dl.$genericDelattr !== true) {
-    callSpecial(dl, o, t, [hookKey(dl, key, name)]);
+    callSpecial(dl, o, t, [key]);
     return;
   }
   genericDelattr(o, name, t, key);

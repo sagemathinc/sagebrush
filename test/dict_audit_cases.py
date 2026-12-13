@@ -527,3 +527,16 @@ def meta_forward():
     delattr(C, k)
     return a, hasattr(C, "x"), [type(n).__name__ for n in vars(C) if n == "x"]
 show("metaclass hooks forwarding a str-subclass name", meta_forward)
+def strenum_through_builtin_setter():
+    from enum import StrEnum
+    class Field(StrEnum):
+        COLOR = "color"
+    class Options(dict):
+        __setattr__ = dict.__setitem__
+        __delattr__ = dict.__delitem__
+    o = Options()
+    setattr(o, Field.COLOR, "red")
+    kept = [type(k).__name__ for k in o]
+    delattr(o, Field.COLOR)
+    return kept, dict(o)
+show("StrEnum name through a builtin setter", strenum_through_builtin_setter)
