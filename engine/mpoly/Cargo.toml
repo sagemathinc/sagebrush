@@ -16,6 +16,7 @@ num-traits = "0.2"
 num-integer = "0.1"
 
 [dev-dependencies]
+sagebrush-ledger = { path = "../ledger", features = ["test-hooks"] }
 sagebrush-interrupt = { path = "../interrupt", features = ["test-hooks"] }
 
 [lints]

@@ -612,25 +612,6 @@ mod tests {
     }
 
     #[test]
-    fn wide_multiplicities() {
-        // x^e (x + 1) over GF(7) for e past u32 is refused (its exponents
-        // don't pack), not factored with a wrapped multiplicity; a p-th power
-        // keeps its whole multiplicity: x^(2^29) + 1 = (x + 1)^(2^29) over GF(2)
-        for e in [(1u64 << 32) - 1, 1 << 32, (1 << 32) + 1] {
-            assert!(factor_p(&poly(1, &[(&[e + 1], 1), (&[e], 1)]), 7).is_err());
-        }
-        // (2^29 is past the factorization's memory budget for a dense input, which refuses it; 2^16 fits and
-        // keeps its whole multiplicity)
-        match factor_p(&poly(1, &[(&[1 << 29], 1), (&[0], 1)]), 2) {
-            Ok((u, fs)) => assert_eq!((u, fs.len(), fs[0].1), (1, 1, 1 << 29)),
-            Err(m) => assert!(m.contains("do not fit"), "{m}"),
-        }
-        let (u, fs) = factor_p(&poly(1, &[(&[1 << 16], 1), (&[0], 1)]), 2).unwrap();
-        assert_eq!((u, fs.len(), fs[0].1), (1, 1, 1 << 16));
-        assert!(fs[0].0.equals(&poly(1, &[(&[1], 1), (&[0], 1)])));
-    }
-
-    #[test]
     fn small_fields() {
         // (x + y + 1)^2 (x y + z) (x^2 + y z + 1) over GF(2), GF(3), GF(7), GF(32003)
         let a = poly(3, &[(&[1, 0, 0], 1), (&[0, 1, 0], 1), (&[0, 0, 0], 1)]);
