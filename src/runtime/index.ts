@@ -29,6 +29,7 @@ import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
+import { decodeSource, sourceCoding } from "./source-coding";
 O.complexHooks.pow = Cx.complexPow;
 
 O.arrayHooks.cls = Arr.PyArray;
@@ -68,6 +69,7 @@ export function defn(impl: any, name: string, qualname: string, module: string, 
     f.$kw = (pos: any[], names: string[], values: any[]) => impl(...bindArgs(f.__name__, sig, pos, names, values, f));
     f.$kwPos = true; // (bindArgs checks the count and makes *args one tuple: BIG_CALL)
     impl.$public = f;
+    f.$impl = impl; // (the compiled code, whose frames are its calls': fakeOwnMiss)
   }
   // (code.co_flags: CO_GENERATOR, or CO_COROUTINE for async def, whose generators are coroutines)
   if (isGen) impl.prototype.$cls === T.coroutine ? (f.$isCoro = true) : (f.$isGen = true);
@@ -145,54 +147,136 @@ function funcStr(f: any): string {
   } catch {
     qual = null;
   }
-  if (typeof qual !== "string") return typeName(f) + " object";
-  return typeof mod === "string" && mod !== "builtins" ? `${mod}.${qual}()` : `${qual}()`;
+  // (no __qualname__, as a callable instance: its str())
+  if (qual === null) return F.str(f);
+  return typeof mod === "string" && mod !== "builtins" ? `${mod}.${F.str(qual)}()` : `${F.str(qual)}()`;
 }
 
-// Merge a call's keyword pieces: names/values for k=v, and mappings for **m,
-// as CPython's DICT_MERGE: a name given twice, also by a mapping that is not
-// a dict, is a TypeError, keys must be strings, and a KeyError from the
-// mapping's __getitem__ reads as a name given twice (format_kwargs_error).
-export function kwMerge(names: string[], values: any[], mapping: any, f?: any): void {
-  const who = () => (f === undefined ? "" : funcStr(f) + " ");
-  const twice = (key: string) => raise(T.TypeError, `${who()}got multiple values for keyword argument '${key}'`);
-  if (mapping instanceof Obj.PyDict) {
-    for (const [k, v] of mapping.$m) {
-      const key = Obj.dictKeyOf(mapping, k);
-      if (typeof key !== "string") raise(T.TypeError, "keywords must be strings");
-      if (names.includes(key)) twice(key);
+// A call's keywords as CPython builds its keywords dict: `names`/`values` in the order written, with the keys so far
+// as a dict's ($seen, by the keys' own __hash__ and __eq__, so 1 and 1.0 are the same key and an unhashable key
+// raises as a dict key); a key that isn't a str is kept, and refused by kwDone, once every keyword is merged.
+function kwSeen(names: any[]): Obj.PyDict {
+  let d: Obj.PyDict | undefined = (names as any).$seen;
+  if (d === undefined) {
+    d = new Obj.PyDict();
+    for (const k of names) Obj.dictSet(d, k, null);
+    Object.defineProperty(names, "$seen", { value: d });
+  }
+  return d;
+}
+
+// (a key the dict has already: DICT_MERGE's KeyError, as format_kwargs_error reports it)
+function kwTwice(f: any, key: any): void {
+  raise(T.TypeError, `${f === undefined ? "" : funcStr(f) + " "}got multiple values for keyword argument '${F.str(key)}'`);
+}
+
+const NO_KEYS = {};
+const KEYS_DONE = {};
+
+// keys()'s result as list() would take it: an exact list or tuple by its items, anything else (a list subclass
+// with its own __iter__ too) through its iterator
+function kwKeys(out: any): any[] {
+  const t = Obj.typeOf(out);
+  if (t === T.list || t === T.tuple) return O.toArray(out);
+  const it = O.iter(out);
+  const keys: any[] = [];
+  for (;;) {
+    const k = O.next(it, KEYS_DONE);
+    if (k === KEYS_DONE) return keys;
+    keys.push(k);
+  }
+}
+
+// Merge a ** mapping into a call's keywords, as CPython's DICT_MERGE (dict_merge, override 2): a dict whose type
+// keeps dict's __iter__ by its items; any other mapping by its keys() (an attribute, so an instance's own keys
+// too), every key taken before the first is looked at, then each key refused when given already, before its
+// value is fetched. Any KeyError of one argument in the merge reads as a name given twice (format_kwargs_error).
+export function kwMerge(names: any[], values: any[], mapping: any, f?: any): void {
+  const seen = kwSeen(names);
+  try {
+    if (mapping instanceof Obj.PyDict && Obj.isOwnSlot(Obj.lookupType(Obj.typeOf(mapping), "__iter__"), Obj.lookupType(T.dict, "__iter__"))) {
+      for (const [mk, v] of [...mapping.$m]) {
+        const key = Obj.dictKeyOf(mapping, mk);
+        // (the hash the dict holds for it, never computed again, as CPython's DICT_MERGE copies a dict's entries)
+        const h = mk !== null && typeof mk === "object" && typeof mk.h === "number" ? mk.h : undefined;
+        if (Obj.dictGet(seen, key, h) !== undefined) kwTwice(f, key);
+        Obj.dictSet(seen, key, null, h);
+        names.push(key);
+        values.push(v);
+      }
+      return;
+    }
+    const keysFn = Obj.getattr(mapping, "keys", NO_KEYS);
+    if (keysFn === NO_KEYS) raise(T.TypeError, `${f === undefined ? "" : funcStr(f) + " "}argument after ** must be a mapping, not ${typeName(mapping)}`);
+    const out = Obj.callObj(keysFn, []);
+    if (Ty.lookupDunder(out, "__iter__") === undefined && Ty.lookupDunder(out, "__getitem__") === undefined) {
+      raise(T.TypeError, `${typeName(mapping)}.keys() returned a non-iterable (type ${typeName(out)})`);
+    }
+    for (const key of kwKeys(out)) {
+      if (Obj.dictGet(seen, key) !== undefined) kwTwice(f, key);
+      const v = O.getitem(mapping, key);
+      Obj.dictSet(seen, key, null);
       names.push(key);
       values.push(v);
     }
-    return;
+  } catch (e: any) {
+    const x = Obj.toPyExc(e);
+    if (!Obj.isinstance(x, T.KeyError)) throw e;
+    const args = Obj.getattr(x, "args", null);
+    if (!(Array.isArray(args) && args.length === 1)) throw e;
+    kwTwice(f, args[0]);
   }
-  const keys = Ty.lookupDunder(mapping, "keys");
-  if (keys === undefined) raise(T.TypeError, `${who()}argument after ** must be a mapping, not ${typeName(mapping)}`);
-  O.forEach(keys(mapping), (k) => {
-    // (a name given twice is refused before its value is fetched, as
-    // CPython's dict_merge; a key that is not a string, after)
-    if (typeof k === "string" && names.includes(k)) twice(k);
-    let v: any;
-    try {
-      v = O.getitem(mapping, k);
-    } catch (e: any) {
-      const x = Obj.toPyExc(e);
-      if (!Obj.isinstance(x, T.KeyError)) throw e;
-      const args = Obj.getattr(x, "args", null);
-      const a = Array.isArray(args) && args.length === 1 ? args[0] : undefined;
-      if (a === undefined) throw e;
-      if (typeof a !== "string") raise(T.TypeError, "keywords must be strings");
-      twice(a);
-    }
-    if (typeof k !== "string") raise(T.TypeError, "keywords must be strings");
-    if (names.includes(k)) twice(k);
-    names.push(k);
-    values.push(v);
-  });
+}
+
+// A group of keywords written one after another (k=v, ...), their values evaluated before it is added, as CPython's
+// BUILD_MAP before its DICT_MERGE: a name a mapping gave already refused.
+export function kwAdds(names: any[], values: any[], keys: string[], vs: any[], f?: any): void {
+  const seen = kwSeen(names);
+  for (let i = 0; i < keys.length; i++) {
+    if (Obj.dictGet(seen, keys[i]) !== undefined) kwTwice(f, keys[i]);
+    Obj.dictSet(seen, keys[i], null);
+    names.push(keys[i]);
+    values.push(vs[i]);
+  }
+}
+
+// (every keyword merged: the callee's check, so a callee that isn't callable is reported as such by the call: a key
+// that isn't a str refused; a str subclass's key passed as its str)
+export function kwDone(names: any[], f?: any): void {
+  if (f !== undefined && typeof f !== "function" && Obj.lookupType(Obj.typeOf(f), "__call__") === undefined) return;
+  for (let i = 0; i < names.length; i++) {
+    const k = names[i];
+    if (typeof k === "string") continue;
+    // (a str subclass's key as its str only when its type keeps str's __hash__ and __eq__: then it is the same key as
+    // that str; one with its own is a key of its own, which the call can't pass by name, so refused as before)
+    const kt = k instanceof Obj.PrimBox && typeof k.$v === "string" && Obj.isinstance(k, T.str) ? Obj.typeOf(k) : null;
+    if (kt !== null && !strKeyOwn(kt)) names[i] = k.$v;
+    else raise(T.TypeError, "keywords must be strings");
+  }
+}
+
+// (whether a str subclass defines __hash__ or __eq__ of its own, in a class of its MRO before str)
+function strKeyOwn(t: any): boolean {
+  for (const c of t.$mro) {
+    if (c === T.str) return false;
+    if (c.$hidden) continue; // (a str subclass's layout proxy, not in its __mro__, carries str's own)
+    if (c.$dict.has("__hash__") || c.$dict.has("__eq__")) return true;
+  }
+  return false;
+}
+
+// A lone *iterable argument, made the call's positional arguments when the call is made (after its keywords), as
+// CPython's CALL_FUNCTION_EX
+export function starArgs(x: any, f: any): any[] {
+  if (Ty.lookupDunder(x, "__iter__") === undefined && Ty.lookupDunder(x, "__getitem__") === undefined && !Array.isArray(x) && typeof x !== "string") {
+    raise(T.TypeError, `${funcStr(f)} argument after * must be an iterable, not ${typeName(x)}`);
+  }
+  return O.toArray(x);
 }
 
 export function callEx(f: any, pos: any[], names: string[], values: any[], maps: any[]): any {
   for (const m of maps) kwMerge(names, values, m, f);
+  kwDone(names, f);
   return Obj.callKw(f, pos, names, values);
 }
 
@@ -205,12 +289,16 @@ export function dictOf(...kv: any[]): Obj.PyDict {
 // `yield from x`: a JS iterable delegating to x.  Generators delegate
 // natively; anything else gets an adaptor that forwards send() and throw()
 // and turns StopIteration(value) into the result of the `yield from`.
+// (a list or tuple too through its own iterator, as CPython's: send() of a value is that iterator's missing send's
+// AttributeError, throw() CLEANUP_THROW's; the result a StopIteration's stored value, whatever its args became)
 export function yieldFrom(x: any): any {
-  if (Array.isArray(x) && (x as any).$cls === undefined) return x;
   const it = O.iter(x);
   if (it instanceof O.GenIter) return O.delegateTo(it.g);
-  const target = it instanceof O.ProtoIter ? it.o : it;
-  const stop = (e: any) => ({ done: true, value: e.args?.length ? e.args[0] : null });
+  const target = it instanceof O.ProtoIter ? it.o : it instanceof O.SlotIter ? it.it : it;
+  const plain = it instanceof O.ListIter && Array.isArray(x) && ((x as any).$cls === undefined);
+  if (plain) return new ListDelegate(it);
+  // (the StopIteration's stored value, as CPython reads its value field: never a subclass's value property)
+  const stop = (e: any) => ({ done: true, value: e.$value ?? null });
   const step = (f: () => any) => {
     try {
       return { done: false, value: f() };
@@ -625,12 +713,17 @@ const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T
 Ty.getset(codeType, "co_filename", (c) => c.filename);
 Ty.getset(codeType, "co_name", (c) => c.name);
 
+function bytesSource(b: Uint8Array, utf8: () => string): string {
+  const codec = sourceCoding(b);
+  return codec === null ? utf8() : decodeSource(b, codec);
+}
 function sourceOf(src: any, fn: string): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
   if (src instanceof CodeObject) return [src.src, src.filename];
-  if (src instanceof Obj.PyBytes) return [Ty.decode(src), "<string>"];
+  // (bytes: in the codec a coding declaration names, PEP 263, else UTF-8)
+  if (src instanceof Obj.PyBytes) return [bytesSource(src.a.subarray(0, src.n), () => Ty.decode(src)), "<string>"];
   const buf = O.bufferOf(src);
-  if (buf !== undefined) return [Ty.decode(new Obj.PyBytes(buf.slice())), "<string>"];
+  if (buf !== undefined) return [bytesSource(buf, () => Ty.decode(new Obj.PyBytes(buf.slice()))), "<string>"];
   if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or code object`);
   return [src, "<string>"];
 }
@@ -655,10 +748,11 @@ export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals
   return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage });
 }
 function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
-  const [text] = sourceOf(src, "compile");
   // ("cell", Sage code only: a notebook cell's rule, its final expression shown through the display hook (compile.ts
   //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
+  // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
+  const [text] = sourceOf(src, "compile");
   M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", String(filename), { sage });
   return new CodeObject(text, String(filename), mode, sage);
 }
@@ -1073,6 +1167,8 @@ B.builtins.locals = Obj.builtin(() => raise(T.RuntimeError, "locals() called ind
 const originalBuiltins: any = Object.create(null);
 for (const n of ["globals", "locals", "vars", "dir", "eval", "exec", "tuple", "list", "set", "frozenset", "sum", "any", "all", "sorted", "min", "max", "range"]) originalBuiltins[n] = B.builtins[n];
 Object.freeze(originalBuiltins);
+// (the builtin an introspection call runs in place, as its errors name it: eval's, exec's)
+export const introFn = (name: string): any => originalBuiltins[name];
 
 // ------------------------------------------------------------------ classes
 
@@ -1229,7 +1325,14 @@ export interface ScriptInfo {
   // (a module's own code, execModule's: where its functions were defined, as against an exec run in its namespace)
   module?: boolean;
 }
-export const scripts = new Map<string, ScriptInfo>();
+// (a script registered while a fake-globals run is running, exec/eval code with its globals: one of the run's,
+// fakeScript)
+export const scripts = new (class extends Map<string, ScriptInfo> {
+  set(name: string, info: ScriptInfo): this {
+    if (Ty.annotateState.fake !== null && info.globals !== undefined) fakeScript(name, info.globals.deref());
+    return super.set(name, info);
+  }
+})();
 
 interface Frame {
   file: string;
@@ -1471,6 +1574,66 @@ function capture(fn: string): Capture {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   return withSites((s) => (isCallSites(s) ? readFrames(s) : null), true) ?? raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
 }
+// Is a global name's miss here in code annotationlib's fake-globals run gives the fake globals (CPython runs the
+// function's code with them, and every function and exec/eval code made where they are the globals; a function it
+// calls has its own)? Each run calls its function inside a marker (Ty.fakeRunCall): the Python frame just inside one
+// is that run's function. The innermost Python frame here is the run's when it is exec/eval code of these globals
+// (which may be the ones the function's globals() gave), a run's function itself, a function whose text is inside a
+// running function's text (a nested def, lambda, comprehension or generator expression, of this run or of a run it
+// is nested in), or a function of exec/eval code run with these globals during the run (Ty.FakeRun scripts). A helper,
+// a sibling lambda of any script or line, or the function called again is not. Null where the stack can't be read (an
+// engine whose frames can't be verified, no marker, an async frame first). (Not told apart: a nested function made by
+// an ordinary call of the running function, before or during the run, which CPython gives the real globals)
+function fakeOwnMiss(fake: Ty.FakeRun): boolean | null {
+  if (!engineVerified()) return null;
+  return withSites((sites) => {
+    if (!isCallSites(sites)) return null;
+    let first: any, last: any, run: Ty.FakeRun | null = fake;
+    const fns: { cs: any; f: any }[] = [];
+    for (const cs of sites) {
+      if (cs.getFunctionName() === Ty.FAKE_RUN_NAME) {
+        if (last === undefined || run === null) return null;
+        fns.push({ cs: last, f: run.fn.$impl ?? run.fn });
+        run = run.outer;
+        last = undefined;
+        continue;
+      }
+      if (cs.isAsync()) {
+        if (fns.length === 0) return null;
+        break;
+      }
+      const [fr] = pyFrames([cs]);
+      if (fr === undefined) continue;
+      if (first === undefined) first = { cs, fr };
+      last = cs;
+    }
+    // (the innermost run's function must be the frame its marker holds: not a call wrapper's callee)
+    if (first === undefined || fns.length === 0 || String(fns[0].cs.getFunctionName() ?? "") !== fns[0].f.name) return null;
+    if (first.fr.kind === "module") return true;
+    const own = fns.filter(({ cs, f }) => String(cs.getFunctionName() ?? "") === f.name);
+    if (own.some(({ cs }) => cs === first.cs)) return true;
+    const file = siteFile(first.cs);
+    for (let r: Ty.FakeRun | null = fake; r !== null; r = r.outer) if (r.scripts !== null && r.scripts.has(file)) return true;
+    return own.some(({ cs, f }) => within(cs, f, first.cs));
+  }, false);
+}
+// (whether the function at the call site `inner` has its text strictly inside the text of `f`, at the site `own`: V8's
+// positions are 1-based, in UTF-16 units, and its lines end as ECMAScript's do)
+function within(own: any, f: any, inner: any): boolean {
+  const line = own.getEnclosingLineNumber?.(), col = own.getEnclosingColumnNumber?.();
+  const l = inner.getEnclosingLineNumber?.(), c = inner.getEnclosingColumnNumber?.();
+  if (typeof line !== "number" || typeof col !== "number" || typeof l !== "number" || typeof c !== "number" || siteFile(inner) !== siteFile(own)) return false;
+  const text = Function.prototype.toString.call(f).split(/\r\n|[\n\r\u2028\u2029]/);
+  const endLine = line + text.length - 1, endCol = (text.length === 1 ? col : 1) + text[text.length - 1].length - 1;
+  return (l > line || (l === line && c > col)) && (l < endLine || (l === endLine && c <= endCol));
+}
+// (exec/eval code about to run as `jsName` in the namespace `ns`: a script of each fake-globals run of those globals)
+function fakeScript(jsName: string, ns: any): void {
+  if (ns === undefined) return;
+  for (let r: Ty.FakeRun | null = Ty.annotateState.fake; r !== null; r = r.outer) if (r.G !== null && !r.compiled && Ty.globalsOf(ns) === r.G) (r.scripts ??= new Set()).add(jsName);
+}
+const siteFile = (cs: any) => String(cs.getFileName() ?? "") || String(cs.getScriptNameOrSourceURL() ?? "");
+Ty.annotateState.own = fakeOwnMiss;
 function frameIn(fn: string, c: Capture, d: number): PyFrame | null {
   if (d < c.frames.length) return frameOf(c, d);
   if (c.complete) return null;
@@ -1913,6 +2076,10 @@ export const R: any = {
   evalIn,
   introCall,
   callEx,
+  kwAdds,
+  starArgs,
+  kwDone,
+  introFn,
   dictOf,
   yieldFrom,
   yfr,
@@ -2199,3 +2366,27 @@ Obj.hooks.callerModule = () => {
   for (const mod of M.sysModules.$m.values()) if (mod !== null && typeof mod === "object" && mod.__file__ === info.filename) return mod.__name__;
   return "__main__";
 };
+
+// `yield from` a plain list or tuple: its own iterator, which never raises, stepped directly by a small adaptor of
+// one shape. A value sent in is that iterator's missing send (AttributeError); an exception thrown in is raised at
+// the yield from, a StopIteration ending the delegation with its stored value (CLEANUP_THROW); a close just ends it
+class ListDelegate {
+  constructor(public it: any) {}
+  [Symbol.iterator]() {
+    return this;
+  }
+  next(v: any) {
+    if (v !== undefined && v !== null) Obj.raise(T.AttributeError, `'${Obj.typeName(this.it)}' object has no attribute 'send'`);
+    const r = this.it.$next();
+    return r === Obj.DONE ? { done: true, value: null } : { done: false, value: r };
+  }
+  throw(e: any) {
+    // (generator.throw's invalid arguments the TypeError they raise, the list iterator having no throw)
+    if (e?.$rawThrow?.invalid) throw Obj.markRaised(T.TypeError(e.$rawThrow.invalid));
+    if (e !== null && typeof e === "object" && Obj.isinstance(e, T.StopIteration)) return { done: true, value: e.$value ?? null };
+    throw e;
+  }
+  return(v: any) {
+    return { done: true, value: v };
+  }
+}
