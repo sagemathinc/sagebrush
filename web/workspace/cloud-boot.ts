@@ -1,11 +1,14 @@
 // The DEV drive on the notebook page, loaded only for ?cloud=.
 import type { Workspace } from "./api.ts";
 import { mockCore } from "./cloud-core-mock.ts";
+import type { Core } from "./cloud-core.ts";
 import { cloudParam, mountCloud, PASSPHRASE_COPY, type MountHost } from "./cloud-mount.ts";
 import type { SyncState } from "./cloud-volume.ts";
 import { workspaceFiles } from "./cloud-volume-ws.ts";
 
-export const CORE = mockCore;
+export const CORE: Core = mockCore;
+/** the stand-in core stores files unencrypted: the dialog says so while it is the one in use */
+const UNENCRYPTED = (CORE as unknown) === mockCore;
 
 const askPassphrase: MountHost["askPassphrase"] = ({ creating, again }) =>
   new Promise((resolve) => {
@@ -20,7 +23,8 @@ const askPassphrase: MountHost["askPassphrase"] = ({ creating, again }) =>
     copy.textContent = PASSPHRASE_COPY;
     const warning = document.createElement("p");
     warning.textContent = "DEV preview: files in /Cloud sync without encryption. Use test files and a test passphrase only.";
-    form.append(title, copy, warning);
+    form.append(title, copy);
+    if (UNENCRYPTED) form.append(warning);
     if (again) {
       const problem = document.createElement("p");
       problem.textContent = again;
