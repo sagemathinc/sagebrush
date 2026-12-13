@@ -1,5 +1,5 @@
 //! Stop during FGLM over GF(p) (the interrupt crate's test hooks): the lex
-//! basis of (x^1000000) over GF(32003) goes through FGLM, whose setup (the
+//! bases of (x^1000000) and (x^2, y^500000) go through FGLM, whose setup (the
 //! staircase of a million monomials, the border, the normal forms and the
 //! multiplication maps) and walk check Stop once per monomial or row.  A
 //! Stop armed in any of them stops there, the setup's longest stretch of
@@ -35,9 +35,21 @@ fn stop_in(phase: &'static str, k: u64, backstop: u64, fs: &[Vec<u8>]) -> (bool,
     hooks::arm_after(backstop);
     let r = lex(fs);
     let (at, total, cpu) = (hooks::stopped_in(), hooks::total(), hooks::max_poll_gap_cpu_ns() as f64 / 1e6);
-    hooks::reset();
     sagebrush_interrupt::clear();
     (r.is_err(), at, total, cpu)
+}
+
+fn stop_after_setup(fs: &[Vec<u8>]) -> u64 {
+    // A Stop at the walk's first check: the whole setup ran, polling the
+    // host within 250 ms of CPU time throughout (a loaded host stretches the
+    // wall time of the same work, not the CPU time: this bound is the work's)
+    let (stopped, at, setup_checks, cpu) = stop_in("fglm.walk", 1, 20_000_000, fs);
+    assert!(stopped && at == "fglm.walk", "stopped {} in {:?}", stopped, at);
+    eprintln!("setup ran in full: {} checks; longest CPU time between host polls {:.2} ms", setup_checks, cpu);
+    if hooks::thread_cpu_ns().is_some() {
+        assert!(cpu > 0.0 && cpu <= 250.0, "{:.2} ms of CPU time between two host polls in FGLM's setup", cpu);
+    }
+    setup_checks
 }
 
 #[test]
@@ -47,16 +59,8 @@ fn fglm_stops_in_its_setup_and_walk_and_recovers() {
     let big = vec![gfp(1, "1000000:1", 32003)];
     let small = vec![gfp(2, "2,0:1;0,1:-1", 32003), gfp(2, "0,2:1;0,0:-2", 32003)];
     let small_basis = lex(&small).unwrap().unwrap();
-    // 1. a Stop at the walk's first check: the whole setup ran, polling the
-    // host within 250 ms of CPU time throughout (a loaded host stretches the
-    // wall time of the same work, not the CPU time: this bound is the work's)
-    let (stopped, at, setup_checks, cpu) = stop_in("fglm.walk", 1, 20_000_000, &big);
-    assert!(stopped && at == "fglm.walk", "stopped {} in {:?}", stopped, at);
-    eprintln!("setup ran in full: {} checks; longest CPU time between host polls {:.2} ms", setup_checks, cpu);
-    if hooks::thread_cpu_ns().is_some() {
-        assert!(cpu > 0.0 && cpu <= 250.0, "{:.2} ms of CPU time between two host polls in FGLM's setup", cpu);
-    }
-    // 2. a Stop in each loop of the setup (the staircase of a million
+    let setup_checks = stop_after_setup(&big);
+    // A Stop in each loop of the setup (the staircase of a million
     // monomials, the border, the normal forms, the multiplication map), at
     // its k-th check, stops there: each loop checks as it goes, however fast
     // the host (one that didn't would run to its end, and the backstop just
@@ -65,7 +69,7 @@ fn fglm_stops_in_its_setup_and_walk_and_recovers() {
         let (stopped, at, _, _) = stop_in(phase, k, setup_checks + 16, &big);
         assert!(stopped && at == phase, "{}: stopped {} in {:?}", phase, stopped, at);
     }
-    // 3. the walk's product (a million coordinates: a check every 4096) and
+    // The walk's product (a million coordinates: a check every 4096) and
     // its elimination (a check every 1024 echelon rows and at each row it
     // reduces by) check in their own phases: a Stop armed in each, at its
     // 100th and first check, stops there, within the walk's first steps
@@ -75,7 +79,20 @@ fn fglm_stops_in_its_setup_and_walk_and_recovers() {
         let (stopped, at, _, _) = stop_in(phase, k, setup_checks + 1000, &big);
         assert!(stopped && at == phase, "{}: stopped {} in {:?}", phase, stopped, at);
     }
-    // 4. the next call works, with the basis it had before
+    // The univariate staircase has only one border monomial. Here all
+    // 500002 border monomials need pivots. Check each stage even on a
+    // machine fast enough to build the entire matrix within 250 ms.
+    let wide = [gfp(2, "2,0:1", 32003), gfp(2, "0,500000:1", 32003)];
+    stop_after_setup(&wide);
+    let counts = hooks::counts();
+    hooks::reset();
+    for phase in ["fglm.preprocess", "fglm.columns", "fglm.pivots", "fglm.index", "fglm.rows"] {
+        assert!(counts.iter().any(|&(name, n)| name == phase && n >= 500_002), "missing checks in {phase}: {counts:?}");
+    }
+    // Sage 10.10 gives [x^2, y^500000]. Finish the walk on a smaller
+    // instance of the same family after Stop (the walk stores dense vectors).
+    let short = [gfp(2, "2,0:1", 32003), gfp(2, "0,16:1", 32003)];
+    assert_eq!(lex(&short).unwrap().unwrap(), ["2,0:1", "0,16:1"]);
     assert_eq!(lex(&small).unwrap().unwrap(), small_basis);
     assert_eq!(small_basis.len(), 2);
 }

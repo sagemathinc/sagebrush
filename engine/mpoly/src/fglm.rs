@@ -114,10 +114,19 @@ pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Resul
     }
     let sym = F4 { pk, o: o1, md, guard, g: g.to_vec(), lead: lead.clone(), active: vec![true; g.len()], sugar: vec![0; g.len()], pairs: vec![], prob: false };
     let mut pivots = HashMap::new();
-    let cols = sym.preprocess(&mut pivots, &mut border.iter().copied())?;
-    let col: HashMap<u64, u32> = cols.iter().enumerate().map(|(i, &(_, w))| (w, i as u32)).collect();
+    // A thin staircase can have nearly as many border monomials as
+    // standard ones. Check while seeding the queue as well as draining it.
+    sagebrush_interrupt::phase("fglm.preprocess");
+    let cols = sym.preprocess(&mut pivots, &mut border.iter().copied().inspect(|_| sagebrush_interrupt::check()))?;
+    sagebrush_interrupt::phase("fglm.columns");
+    let col: HashMap<u64, u32> = cols.iter().enumerate().map(|(i, &(_, w))| {
+        sagebrush_interrupt::check();
+        (w, i as u32)
+    }).collect();
     let nc = cols.len();
+    sagebrush_interrupt::phase("fglm.pivots");
     let store: Vec<Row> = pivots.values().map(|&(m, i)| {
+        sagebrush_interrupt::check();
         let mut r = Row::default();
         for &(w, c) in &g[i] {
             r.cols.push(col[&(w + m)]);
@@ -125,11 +134,18 @@ pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Resul
         }
         r
     }).collect();
+    sagebrush_interrupt::phase("fglm.index");
     let mut at: Vec<Option<&Row>> = vec![None; nc];
     for r in &store {
+        sagebrush_interrupt::check();
         at[r.cols[0] as usize] = Some(r);
     }
-    let rows: Vec<Row> = border.iter().map(|w| Row { cols: vec![col[w]], vals: vec![1] }).collect();
+    sagebrush_interrupt::phase("fglm.rows");
+    let rows: Vec<Row> = border.iter().map(|w| {
+        sagebrush_interrupt::check();
+        Row { cols: vec![col[w]], vals: vec![1] }
+    }).collect();
+    sagebrush_interrupt::phase("fglm.reduce");
     let red = spelim::reduce_auto(&Pivots { p: p as u32, rows: at }, &rows, nc, crate::threads());
     // NF(c): the unit row reduced (its leading entry cancelled), on the
     // staircase
