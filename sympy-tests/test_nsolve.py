@@ -53,3 +53,7 @@ try:
 except ValueError as e:
     m = str(e)
     print("ValueError", m.split(" (")[0], "|", m.split("\n")[-1])
+# a non-ASCII name with an escaped separator, as with an ASCII one (#14215)
+for nm in [r"α\:3", r"x\:3", "β", "x_é"]:
+    y = symbols(nm)
+    print(nm, nsolve(y - 2, 0), nsolve(y**2 - 2, y, 1))
