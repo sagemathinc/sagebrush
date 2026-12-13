@@ -645,13 +645,45 @@ class NumberField_absolute:
     def units(self, proof=None, *, unconditional=False):
         """The tuple of fundamental units, with the unit_group proof policy.
 
-        The engine currently exposes the rank and torsion order only.
-        In rank zero the tuple is empty.
+        In rank zero the tuple is empty. In real quadratic fields choose
+        the generator greater than one at the positive square root. As in
+        Sage, the generator is determined only up to sign and inversion.
         """
         U = self.unit_group(proof=proof, unconditional=unconditional)
-        if U.rank():
-            raise NotImplementedError("explicit fundamental units are not available yet")
-        return ()
+        if not U.rank():
+            return ()
+        if self._n != 2:
+            raise NotImplementedError("explicit fundamental units of higher degree are not available yet")
+        # log(epsilon) = R. Allow two bits per nat and room for the
+        # convergents and temporary integers before expanding the unit.
+        import _capacity, _memguard
+        from math import isqrt
+        D = self.discriminant()
+        R = self.regulator(proof=proof, unconditional=unconditional)
+        need = 16 * ((2 * int(R) + D.bit_length() + 9) // 8)
+        allowance = _capacity.heap_figure() // 4
+        if need > allowance:
+            raise _memguard.memory_guard("A real quadratic fundamental unit", need, allowance, "one unit")
+
+        # Convergents p/q of omega = (t + sqrt(D))/2, O_K = Z[omega].
+        # |Norm(p - q omega)| is the next complete denominator divided
+        # by two. The first unit gives the fundamental solution of
+        # X^2 - D q^2 = +/-4, X = 2p - tq.
+        t, root = D % 2, isqrt(D)
+        m, den = t, 2
+        p0, p, q0, q = 0, 1, 1, 0
+        while True:
+            a = (root + m) // den
+            p0, p = p, a * p + p0
+            q0, q = q, a * q + q0
+            m = a * den - m
+            den = (D - m * m) // den
+            if den == 2:
+                break
+        # In the integral monic model, sqrt(D) = (2y + f[1]) / index.
+        index = self._nfdata()["index"]
+        sqrt_D = (2 * self._d * self.gen() + self._f[1]) / index
+        return ((2 * p - t * q + q * sqrt_D) / 2,)
 
     def _bnfdata(self):
         if self._bnf is None:

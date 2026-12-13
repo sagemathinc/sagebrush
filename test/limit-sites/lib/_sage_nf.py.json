@@ -14,9 +14,24 @@
   "owner": "number fields",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
  },
+ "lib/_sage_nf.py :: NumberField_absolute._bnf_checked :: raise NotImplementedError(\"%s with proof=True: more than ERH\\nthe maximal order assumes %s\" % (what, \"; \".join(order))) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A proof requires a certified result and a proven maximal order. ERH does not cover heuristic assumptions."
+ },
+ "lib/_sage_nf.py :: NumberField_absolute._bnf_checked :: raise NotImplementedError(\"this class group assumes more than ERH: %s (call with proof=False to accept it)\" % reason) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A proof requires a certified result and a proven maximal order. ERH does not cover heuristic assumptions."
+ },
  "lib/_sage_nf.py :: NumberField_absolute.class_group :: By default it has no limit on M or that index bound; the opt-in #0": {
   "class": "3",
   "owner": "number fields"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.class_group :: NotImplementedError. proof=False also accepts a stopping estimate #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Documentation of the class group proof options."
  },
  "lib/_sage_nf.py :: NumberField_absolute.class_group :: session limits nf.certify_norm_max and nf.certify_index_max make it #0": {
   "class": "3",
@@ -31,6 +46,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "K.has_coerce_map_from(S) for S other than the field, ZZ, QQ and number fields (Sage answers for orders and more): not available yet, rather than a guessed False"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.units :: raise NotImplementedError(\"explicit fundamental units of higher degree are not available yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The engine gives compact units only. Explicit generators for positive rank above degree two are unavailable."
  },
  "lib/_sage_nf.py :: Order.__repr__ :: name = \"Maximal Order\" #0": {
   "class": "none",
