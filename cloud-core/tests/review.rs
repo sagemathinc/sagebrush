@@ -579,3 +579,46 @@ fn interop_export_rustic_repository_compression_off() {
     export_dir(root, &out.join("rustic-off"));
     fs::write(out.join("rustic-off.heads"), serde_json::to_vec(&vec![a,b]).unwrap()).unwrap();
 }
+
+// sagebrush#13615: a file replaces a directory that this batch's deletes emptied, nested ones included (d/e/a deleted,
+// then d written: d holds only e, itself emptied), in either order; rustic restores d as that file.
+#[test]
+fn emptied_nested_directory_becomes_a_file() {
+    for order in [false, true] {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let password = "nested-emptied".to_string();
+        let (key, config) = Key::create().unwrap();
+        let file = key.wrap(password.as_bytes(), Kdf { n: 1 << 17, r: 8, p: 1 }).unwrap();
+        fs::write(root.join("config"), &config).unwrap();
+        fs::create_dir(root.join("keys")).unwrap();
+        fs::write(root.join("keys").join(hash(&file)), &file).unwrap();
+        let mut core = Repo::new(Key::open(&config, &file, password.as_bytes()).unwrap());
+        let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+        let first = run(core.edit(None, vec![change("d/e/a", Some(b"a".to_vec())), change("keep", Some(b"k".to_vec()))], "", 1, &mut fetch));
+        save(root, &first);
+        run(core.load_index(first.index.clone(), &mut fetch));
+        let mut batch = vec![change("d", Some(b"now a file".to_vec())), change("d/e/a", None)];
+        if order {
+            batch.reverse();
+        }
+        let second = run(core.edit(Some(&first.snapshot), batch, "", 2, &mut fetch));
+        save(root, &second);
+        let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+            .unwrap()
+            .open(&Credentials::password(password))
+            .unwrap();
+        repo.check(CheckOptions::default().read_data(true)).unwrap().is_ok().unwrap();
+        let indexed = repo.to_indexed().unwrap();
+        let node = indexed.node_from_snapshot_path(&second.snapshot, |_| true).unwrap();
+        let ls = indexed.ls(&node, &LsOptions::default()).unwrap();
+        let restore = tempdir().unwrap();
+        let dest = LocalDestination::new(restore.path().to_str().unwrap(), true, false).unwrap();
+        let opts = RestoreOptions::default();
+        let plan = indexed.prepare_restore(&opts, ls.clone(), &dest, false).unwrap();
+        indexed.restore(plan, &opts, ls, &dest).unwrap();
+        let got = files(&restore.path().join("volume"));
+        assert_eq!(got.keys().collect::<Vec<_>>(), vec!["d", "keep"], "order {order}");
+        assert_eq!(got["d"], b"now a file", "order {order}");
+    }
+}

@@ -501,12 +501,16 @@ impl Repo {
                 });
                 at = next;
             }
-            // A directory this batch emptied may become a file; any other directory may not.
+            // A directory this batch emptied may become a file; any other directory may not.  Emptied counts
+            // nested directories too: what's left in it is only directories this batch emptied (sagebrush#13615).
+            fn hollow(dirs: &[Branch], i: usize) -> bool {
+                dirs[i].tree.values().all(|n| n.kind == "dir" && n.child.is_some_and(|j| hollow(dirs, j)))
+            }
             let emptied = dirs[at]
                 .tree
                 .get(name)
                 .and_then(|n| n.child)
-                .is_some_and(|i| dirs[i].tree.is_empty());
+                .is_some_and(|i| hollow(&dirs, i));
             let tree = &mut dirs[at].tree;
             if let Some(old) = tree.get(name) {
                 if old.kind == "dir" && !(emptied && c.bytes.is_some()) {

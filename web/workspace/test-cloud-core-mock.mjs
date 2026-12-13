@@ -423,7 +423,7 @@ if (process.argv.includes("--both")) {
 }
 
 // The TESTS review of #13552, folded in, on each core: special mode bits, nested deletes and adds in either order,
-// an emptied ancestor replaced by a file (sagebrush#13615), and the index-file cap at its edge.
+// an emptied nested ancestor replaced by a file (sagebrush#13615, fixed), and the index-file cap at its edge.
 for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   const name = core === wasmCore ? "wasmCore" : "mockCore";
   const PW = "public-review-fixture-password";
@@ -449,8 +449,7 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   let replaced = null;
   try { replaced = await save(await repo.edit(a, [ch("d", Uint8Array.of(9)), ch("d/e/a", null)], fetch, opts)); } catch (e) { replaced = e?.kind ?? String(e); }
   const replacedOk = typeof replaced === "object" && replaced !== null && same(await repo.read(replaced, "d", fetch), Uint8Array.of(9));
-  if (name === "wasmCore" && !replacedOk && replaced === "Unsupported") console.log("XFAIL review wasmCore: an emptied nested ancestor replaced by a file (sagebrush#13615)");
-  else ok(replacedOk, `review ${name}: a file replaces d once deleting d/e/a empties it (sagebrush#13615; got ${typeof replaced === "string" ? replaced : "a snapshot"})`);
+  ok(replacedOk, `review ${name}: a file replaces d once deleting d/e/a empties it (sagebrush#13615; got ${typeof replaced === "string" ? replaced : "a snapshot"})`);
   // (the index-file cap: 1000 distinct loaded index files, then one edit more is TooLarge; 999 plus one fits, an edit
   //  adding nothing writes no index file at the cap, and a refused edit leaves the committed data readable)
   const ids = [];
