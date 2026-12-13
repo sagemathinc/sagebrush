@@ -199,7 +199,7 @@ SimpleQueue type index returns float ! 'IndexReturns' object cannot be interpret
   kept 1
 SimpleQueue type index raises TypeError ! 'IndexRaises' object cannot be interpreted as an integer or float | context None False
   kept 1
-SimpleQueue default filters [('DeprecationWarning', True, 233)]
+SimpleQueue default filters [('DeprecationWarning', True, 230)]
 SimpleQueue warning as error ! DeprecationWarning __index__ returned non-int (type bool).  The ability to return an instance of a strict subclass of int is deprecated, and may be removed in a future version of Python.
   kept 1
 SimpleQueue nameless int subclass -> 1
