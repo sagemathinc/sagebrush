@@ -36,3 +36,17 @@ r2 s-sqrt(2) QQbar parent [Algebraic Field]
 r2 (s-sqrt(2))^2 QQbar [(1.414213562373095?, 2)]
 r2 s-sqrt(2)*sqrt(3) QQbar [(2.449489742783178?, 1)]
 r2 s^2-sqrt(2) QQbar [(-1.189207115002722?, 1), (1.189207115002722?, 1)]
+r3 str RR [(1.73205080756888, 1)]
+r3 str CC [(1.73205080756888, 1)]
+r3 str QQbar [(1.414213562373095?, 1)]
+r3 str RR mult False [-1.41421356237310, 1.41421356237310]
+r3 sqrt2 s^3 QQbar [(0, 3)]
+r3 sqrt2 s^3 QQbar nomult [0]
+r3 s^3-sqrt2 QQbar count 3
+r3 s^3-sqrt2 QQbar values [(-0.56123102, -0.97208065, 1), (-0.56123102, 0.97208065, 1), (1.1224620, 0.00000000, 1)]
+r3 cos(pi/7)*s QQbar [(0, 1)]
+r3 s-cos(pi/7) QQbar value [(0.900968867902419, 1)]
+r3 s-pi QQbar TypeError
+r3 s-pi-sqrt2 QQbar TypeError
+r3 s-0.5 QQbar TypeError
+r3 pi*s^3 QQbar TypeError
