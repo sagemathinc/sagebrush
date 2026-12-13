@@ -271,6 +271,28 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
     ok(/Can't open/.test(second) && second !== first && opened.length === 3 && opened[2]?.cells?.[0]?.code === "# Lab 1", "a second, different placeholder left unchanged: read again on the next reconnect", { first, second, n: opened.length });
     e.store.close?.();
   }
+  {
+    // (a cell typed while the reconnect's read is out: checked again after the read, before anything is shown, so the
+    //  file isn't shown over it and the page says why (a TESTS review))
+    const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+    f.fail("AUTH_LAPSED", { times: 1 });
+    let held = null;
+    const files = { ...f.files, read: async (...a) => { if (held) await held.p; return f.files.read(...a); } };
+    const doc = fakeDoc(true), root = doc.createElement("div");
+    const opened = [], statuses = [];
+    const nb = { doc: null, snapshot() { return structuredClone(this.doc); } };
+    const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+    const e = await finishCocalcEntry(entry, { doc, root, notebook: nb, status: (t) => statuses.push(t),
+      open: async (store) => { const d = await store.load(); opened.push(d); nb.doc = structuredClone(d); } });
+    let release; held = { p: new Promise((r) => (release = r)) };
+    f.emit("reconnected");
+    await new Promise((r) => setTimeout(r, 10));
+    nb.doc.cells.push({ id: "n", type: "code", code: "# typed while the read was out" });
+    release();
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+    ok(opened.length === 1 && nb.doc.cells.some((c) => c.code === "# typed while the read was out") && statuses.some((t) => /changes made here/.test(t)) && e.store.loadGuard == null, "a cell typed while the reconnect's read is out: the file isn't shown over it, and the page says why", { n: opened.length, statuses });
+    e.store.close?.();
+  }
   const twice = await run((d) => { d.cells[0].code += " USER-NOTE"; }, { lapses: 2 });
   ok(twice.opened.length === 2 && /Can't open/.test(twice.opened[1]?.cells?.[0]?.code ?? "") && twice.statuses.some((t) => /changes made here/.test(t)), "a second refused read, then an edit to that placeholder: not read over either", twice.opened.length);
 }

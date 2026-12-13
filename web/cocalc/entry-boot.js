@@ -138,13 +138,18 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
       notePlaceholder();
       // (a file that couldn't be read because the sign-in had lapsed is read again once it is back; never once signed out,
       //  and never over edits made to the placeholder meanwhile)
+      const edited = () => shownPlaceholder !== null && snap() !== shownPlaceholder;
+      const keptEdits = () => status("Reconnected, but this notebook wasn't read again from CoCalc: it has changes made here that would be replaced. Download it to keep them, then open the notebook from CoCalc again.");
       session.on("reconnected", () => {
         if (store.state !== "refused" || store.closed) return;
-        if (shownPlaceholder !== null && snap() !== shownPlaceholder) {
-          status("Reconnected, but this notebook wasn't read again from CoCalc: it has changes made here that would be replaced. Download it to keep them, then open the notebook from CoCalc again.");
-          return;
-        }
-        Promise.resolve(open(store, path)).then(notePlaceholder, notePlaceholder);
+        if (edited()) return keptEdits();
+        // (and checked again after the read, just before the page would show it: a cell typed while the file was being
+        //  read is kept too, the file's version not shown over it (a TESTS review))
+        store.loadGuard = () => { if (edited()) throw Object.assign(new Error("edited while the file was read"), { code: "PLACEHOLDER_EDITED" }); };
+        Promise.resolve(open(store, path)).then(notePlaceholder, (e) => {
+          store.loadGuard = null;
+          if (e?.code === "PLACEHOLDER_EDITED") keptEdits(); else notePlaceholder();
+        });
       });
     } else status("Open a notebook from CoCalc to see it here.");
     return { files, session, store, bar };

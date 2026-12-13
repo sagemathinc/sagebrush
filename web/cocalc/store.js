@@ -99,11 +99,20 @@ export class CocalcProjectStore {
     //  switching test)
     // (each showing of this file is a visit: a check's read begun on an earlier one never stands for this one, I2)
     this.visit = (this.visit ?? 0) + 1;
-    if (this.loading) return this.loading.then((d) => structuredClone(d));
+    if (this.loading) return this.loading.then((d) => this.shown(d));
     const p = this.loadOnce();
     this.loading = p;
     p.then(() => { if (this.loading === p) this.loading = null; }, () => { if (this.loading === p) this.loading = null; });
-    return p.then((d) => structuredClone(d));
+    return p.then((d) => this.shown(d));
+  }
+  // (a copy of what was read, for the page to show; a one-shot `loadGuard` (set by the CoCalc entry before a reconnect's
+  //  read, web/cocalc/entry-boot.js) runs first, after the read and before anything is shown, and refuses it by throwing:
+  //  the page's own document then stays as it is, #13713)
+  shown(d) {
+    const guard = this.loadGuard;
+    this.loadGuard = null;
+    guard?.();
+    return structuredClone(d);
   }
   async loadOnce() {
     const base = this.name.replace(/\.ipynb$/i, "");
