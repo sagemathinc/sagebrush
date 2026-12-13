@@ -106,9 +106,24 @@ function reachesWorkspace(toks: Tok[]): boolean {
   // (a pattern that selects workspace names, who x* or clear('x*') or save f -regexp ^x: it reaches names it does not
   // spell, a generated xʹ2 among them, Codex train review on #12160)
   const pattern = (a: string) => a.includes("*") || /^-regexp$/i.test(a);
+  // (a call inside the cell's functions to a function the cell defines, exist(a) with a local function exist, calls
+  // that function: the cell's code, which reaches no workspace (the Codex review of #10359))
+  const firstFn = toks.findIndex((t) => t.t === "kw" && t.v === "function");
+  const ownFns = new Set<string>();
+  for (let i = 0; i < toks.length; i++) {
+    if (!(toks[i].t === "kw" && toks[i].v === "function")) continue;
+    let j = i + 1, name: string | undefined;
+    for (; j < toks.length && toks[j].t !== "nl" && toks[j].t !== "eof"; j++) {
+      if (toks[j].t === "op" && toks[j].v === "=") name = undefined;
+      else if (toks[j].t === "op" && toks[j].v === "(") break;
+      else if (toks[j].t === "id" && name === undefined) name = toks[j].v;
+    }
+    if (name !== undefined) ownFns.add(name);
+  }
   return toks.some((t, k) => {
     if (field(k) || vars.has(t.v)) return false;
     if (t.t === "id" && DYNAMIC.has(t.v) && anonParam(k)) return false;
+    if (t.t === "id" && firstFn >= 0 && k > firstFn && ownFns.has(t.v)) return false;
     if (t.t === "id" && (t.v === "who" || t.v === "whos")) return true;
     if (t.t === "cmd" && (t.v === "who" || t.v === "whos") && !t.args?.length) return true;
     if (t.t === "cmd" && SELECTS.has(t.v) && t.args?.some(pattern)) return true;
@@ -131,8 +146,8 @@ export function matlabNamesInWorkspace(source: string, name: string): boolean {
     const toks = lex(source);
     const named = word(name);
     if (toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return true;
-    const dynamic = toks.some((t) => (t.t === "id" || t.t === "cmd") && DYNAMIC.has(t.v));
-    return dynamic && toks.some((t) => (t.t === "str" || t.t === "dqstr") && named.test(t.v));
+    // (a variable the cell assigns, exist = 7, is no lookup: callsLookup, the Codex review of #10359)
+    return callsLookup(toks) && toks.some((t) => (t.t === "str" || t.t === "dqstr") && named.test(t.v));
   } catch {
     return false;
   }
@@ -186,23 +201,18 @@ function bracketDepth(toks: Tok[], k: number): number {
 
 const word = (name: string) => new RegExp(`(?<![A-Za-z0-9_\u02b9])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_\u02b9])`);
 
-/**
- * The occurrences of global `name` in a MATLAB cell's tokens, outside the
- * cell's functions; null if the cell is refused (see above).  `lookups` false
- * skips the refusals for workspace lookups by name; `localFns` collects the
- * names of the cell's local (not nested) functions.
- */
-function occurrences(toks: Tok[], name: string, opts: { lookups?: boolean; localFns?: string[] } = {}): Occ[] | null {
-  const named = word(name);
-  if (opts.lookups !== false && toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
-  const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
+const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
+
+/** Whether a cell calls a function that looks names up in the workspace (DYNAMIC), other than through a variable of
+ * that name the cell assigns first (`exist = 7`). */
+function callsLookup(toks: Tok[]): boolean {
   // (a statement `exist = 7` of the cell's own code, outside brackets and blocks, which always runs: `==` is its own
   // token, and `exist =` is never command syntax.  It is a variable once the statement ends: `exist = exist('x',
   // 'var')` calls exist.  Not a field, s.exist = 7, nor a store in a function, whose workspace is its own; audit B1303)
   const assigned = new Set<string>();
   let pending: string[] = [];
   let dynamic = false, inFns = false;
-  for (let k = 0, d = 0, blk = 0; k < toks.length && !dynamic && opts.lookups !== false; k++) {
+  for (let k = 0, d = 0, blk = 0; k < toks.length && !dynamic; k++) {
     const t = toks[k], prev = toks[k - 1];
     if (t.t === "op" && "([{".includes(t.v)) d++;
     else if (t.t === "op" && ")]}".includes(t.v)) d--;
@@ -222,6 +232,19 @@ function occurrences(toks: Tok[], name: string, opts: { lookups?: boolean; local
       else dynamic = true;
     }
   }
+  return dynamic;
+}
+
+/**
+ * The occurrences of global `name` in a MATLAB cell's tokens, outside the
+ * cell's functions; null if the cell is refused (see above).  `lookups` false
+ * skips the refusals for workspace lookups by name; `localFns` collects the
+ * names of the cell's local (not nested) functions.
+ */
+function occurrences(toks: Tok[], name: string, opts: { lookups?: boolean; localFns?: string[] } = {}): Occ[] | null {
+  const named = word(name);
+  if (opts.lookups !== false && toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
+  const dynamic = opts.lookups !== false && callsLookup(toks);
   if (opts.lookups !== false && reachesWorkspace(toks)) return null;
   const own = anonScopes(toks, new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
   // (one inside [ ] or { }, where a space ends an element and so its body ({@(x) (x+1) x}): refused, as before, rather
