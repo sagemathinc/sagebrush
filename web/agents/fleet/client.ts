@@ -83,8 +83,13 @@ export const ROUTES = {
  * /ops get caps of their own, well above what their shapes need.
  */
 export const CAPS = { candidates: 524_288, fleet: 4096, chain: 1_048_576, hosts: 1_048_576, grants: 2_000_066, state: 262_144, ops: 65_536, fixtures: 8_388_608, posted: 4096, session: 4096 } as const;
-/** At most this many hosts in a fleet, grants in a page and ops in a list (reads r4): more is refused, never cut. */
-export const HOSTS_MAX = 64, GRANTS_MAX = 16, OPS_MAX = 64;
+/**
+ * At most this many host rows in a fleet's /hosts list, grants in a page and ops in a list (reads r4): more is refused,
+ * never cut. The list is every row the service keeps, revoked and expired ones too, so its cap is the service's row cap
+ * (writers.ts HOST_ROWS_MAX, 256; its 64 is on live hosts only): a fleet at 64 live hosts with an expired one is listed
+ * whole (#5732). 256 rows of the largest valid size fit under CAPS.hosts (test-fleet-person.mjs P-7b).
+ */
+export const HOST_ROWS_MAX = 256, GRANTS_MAX = 16, OPS_MAX = 64;
 
 /** At most this many chain pages are read (256 entries each): a chain longer than this is refused, never looped on. */
 export const CHAIN_PAGES_MAX = 64;
@@ -149,10 +154,10 @@ const refusal = (status: number, bytes: Uint8Array) => {
 const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown) => typeof v === "string" && v.length > 0;
 const strOrNull = (v: unknown) => v === null || str(v);
-/** A hosts list in its agreed shape, or null; more than HOSTS_MAX hosts is refused (limit). */
+/** A hosts list in its agreed shape, or null; more than HOST_ROWS_MAX rows is refused (limit). */
 function hostsOf(v: unknown): HostRow[] | null {
   if (!isRec(v) || !Array.isArray(v.hosts)) return null;
-  if (v.hosts.length > HOSTS_MAX) throw new ServiceError("limit", 200);
+  if (v.hosts.length > HOST_ROWS_MAX) throw new ServiceError("limit", 200);
   const rows = v.hosts;
   const gen = (v: unknown) => v === null || (typeof v === "number" && Number.isSafeInteger(v) && v > 0);
   const ms = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
