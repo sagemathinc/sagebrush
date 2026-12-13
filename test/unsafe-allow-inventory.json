@@ -496,6 +496,12 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; it is generic only over Accum (a crate-private trait implemented for i64, i128 and Acc) and a tail Fn(u64) -> u64 called outside the unchecked block, and its unchecked indexing is into numeric accumulator slices."
   },
   {
+   "file": "engine/mpoly/src/rdense.rs",
+   "item": "mod tests > impl GlobalAlloc for Counting",
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue, in the crate's cfg(test) module only: a System-forwarding counting allocator (the guarded GCD's live-heap peak against what its ledger holds). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Token-identical (same hash) to the audited allocators in engine/arith/tests/nmod_fast_alloc.rs and engine/bigint/tests/ntt_local_peak.rs."
+  },
+  {
    "file": "engine/mpoly/tests/frames_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
