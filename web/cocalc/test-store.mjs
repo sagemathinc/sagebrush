@@ -357,6 +357,18 @@ const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type
   ok(t.p.count("write") === 2 && JSON.parse(t.p.text).metadata.sagebrush?.last_saved?.at === "2026-11-30T15:01:07Z", "last_saved: the next edit gets a new stamp");
   t.store.close();
 }
+// Save as copy writes the notebook, stamped with the copy's own path (a store method named like another one would not)
+{
+  const t = await open(undefined, { writes: true });
+  t.s.projectId = "p"; t.s.account = { account_id: "a", name: "A" };
+  const made = [];
+  t.p.files.create = async (path, bytes) => { made.push({ path, text: new TextDecoder().decode(bytes) }); };
+  const path = await t.store.saveAsCopy(docOf("copied"));
+  const copy = JSON.parse(made[0]?.text ?? "null");
+  ok(made.length === 1 && made[0].path === path && copy?.cells?.[0]?.source?.join?.("") === "copied" &&
+    copy.metadata.sagebrush?.last_saved?.history?.path === path, "last_saved: Save as copy writes the notebook, stamped with the copy's path", made[0]?.text?.slice(0, 40));
+  t.store.close();
+}
 {
   const t = await open(undefined, { writes: false }), doc = docOf("edited");
   t.s.projectId = "p"; t.s.account = { account_id: "a", name: "A" };

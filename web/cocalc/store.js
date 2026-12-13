@@ -285,7 +285,7 @@ export class CocalcProjectStore {
   matchesDisk(text) {
     return text === this.diskText || (this.stamped?.text === this.diskText && this.stamped.source === text);
   }
-  stamp(source, path) {
+  stampHistory(source, path) {
     if (!this.writes || this.session.caps?.write === false) return source;
     const file = JSON.parse(source);
     (file.metadata.sagebrush ??= {}).last_saved = {
@@ -314,7 +314,7 @@ export class CocalcProjectStore {
     if (this.matchesDisk(text)) { this.landed(gen, "saved"); return; }
     // A requeued write has its final text already. Only a fresh snapshot gets a stamp.
     if (doc && this.writes) {
-      this.stamped = { source: text, text: this.stamp(text, this.path) };
+      this.stamped = { source: text, text: this.stampHistory(text, this.path) };
       this.write(this.stamped.text, gen);
     } else this.write(text, gen);
   }
@@ -510,7 +510,7 @@ export class CocalcProjectStore {
     const text = toIpynb(doc);
     for (let i = 1; i <= 20; i++) {
       const path = `${dir}${base} (my copy ${stamp}${i > 1 ? ` ${i}` : ""}).ipynb`;
-      const bytes = new TextEncoder().encode(this.stamp(text, path));
+      const bytes = new TextEncoder().encode(this.stampHistory(text, path));
       try { await this.files.create(path, bytes); return path; } catch (e) { if (e?.code !== "EEXIST") throw e; }
     }
     throw Object.assign(new Error("no free name for the copy"), { code: "EEXIST" });
