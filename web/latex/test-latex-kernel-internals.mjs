@@ -43,6 +43,16 @@ const leaks = (h) => /\\|@startsection|@plus|@minus|z@/.test(text(h));
   const b = doc("", "\\makeatletter\\vskip 2pt\\@plus 1pt\\@minus 1pt\\makeatother\\par Words.");
   check(text(b) === "Words.", "\\vskip 2pt\\@plus 1pt\\@minus 1pt in the body: nothing printed", text(b));
 }
+// ---- the glue after \vskip ends where the dimension does (#13720): \z@ eats the space after it, so the word after it
+//      is right after 0pt and is text; \z@\@plus 1pt glue
+{
+  const a = doc("", "\\makeatletter A.\\vskip\\z@ B.\\makeatother");
+  check(/B\.$/.test(text(a)) && text(a).startsWith("A."), "A.\\vskip\\z@ B.: B. kept", text(a));
+  const b = doc("", "\\makeatletter A.\\vskip\\z@\\@plus 1pt C.\\makeatother");
+  check(/^A\.\s*C\.$/.test(text(b)), "\\vskip\\z@\\@plus 1pt C.: glue, then C.", text(b));
+  const c = doc("", "A.\\vskip 0ptD. \\hskip 1em plus 2fil minus 1ptE.");
+  check(/^A\.\s*D\. E\.$/.test(text(c)), "\\vskip 0ptD.: D. kept; \\hskip 1em plus 2fil minus 1ptE.: E. kept", text(c));
+}
 // ---- \g@addto@macro: the tokens added at the end of a macro (and of an undefined one, which starts empty)
 {
   const h = doc("\\makeatletter\\newcommand{\\greet}{Hello}\\g@addto@macro\\greet{ world}\\g@addto@macro\\fresh{New}\\makeatother", "\\greet. \\fresh.");

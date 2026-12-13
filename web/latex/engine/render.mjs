@@ -1741,23 +1741,21 @@ Renderer.prototype.unknownLength = function (a, css) {
 };
 Renderer.prototype.dimen = function (nodes, i) {   // a TeX <dimen> written as characters: "1.5em plus 1pt minus .5pt"
   const reg = this.registerAmount(nodes, i); if (reg >= 0) return ["", reg];
-  let j = i + 1;
-  const read = () => {     // the next word of [-+0-9.a-zA-Z] after spaces -> [word, index of its last node]
-    let q = j; while (q < nodes.length && this.isSp(nodes[q])) q++;
-    let w = "", last = -1;
-    while (q < nodes.length && nodes[q].t === "x" && !isCs(nodes[q].v) && catOf(nodes[q].v) !== CAT.SPACE && /[-+0-9.a-zA-Z]/.test(String.fromCodePoint(codeOf(nodes[q].v))) && w.length < 40) { w += String.fromCodePoint(codeOf(nodes[q].v)); last = q; q++; }
-    return [w, last];
-  };
-  const UNIT = /^(pt|mm|cm|in|em|ex|bp|pc|sp|px|fil)/;
-  let [w, last] = read(); if (!w) return ["", i];
-  let dim = w; j = last + 1;
-  if (/^[-+0-9.]+$/.test(w)) { const [u, l2] = read(); if (UNIT.test(u)) { dim += u; last = l2; j = l2 + 1; } }
-  for (let g = 0; g < 2; g++) {
-    const [kw, l3] = read(); if (!/^(plus|minus)$/i.test(kw)) break;
-    last = l3; j = l3 + 1;
-    const [v, l4] = read(); if (!v) break; last = l4; j = l4 + 1;
-    if (/^[-+0-9.]+$/.test(v)) { const [u, l5] = read(); if (UNIT.test(u)) { last = l5; j = l5 + 1; } }
+  // (the characters after it, spaces included, up to the next control sequence or group: the dimension read from
+  //  their start as TeX reads it (a number, a unit, then "plus" and "minus" parts), and no further, so a word right
+  //  after it is text: \vskip\z@ B, whose \z@ is 0pt with the space after the control word gone, is 0pt then B
+  //  (#13720), and \z@\@plus 1pt (0ptplus 1pt) is glue)
+  let s = ""; const at = [];
+  for (let q = i + 1; q < nodes.length && s.length < 160; q++) {
+    const n = nodes[q]; if (n.t !== "x" || isCs(n.v)) break;
+    const ch = catOf(n.v) === CAT.SPACE ? " " : String.fromCodePoint(codeOf(n.v));
+    if (!/[-+0-9.a-zA-Z ]/.test(ch)) break;
+    s += ch; at.push(q);
   }
+  const NUM = "[-+ ]*(?:\\d+\\.?\\d*|\\.\\d+)", UNIT = "(?:true *)?(?:pt|mm|cm|in|em|ex|bp|pc|sp|px|dd|cc|mu|fil+)";
+  const m = new RegExp("^ *(" + NUM + ") *(" + UNIT + ")?(?: *(?:plus|minus) *" + NUM + " *(?:" + UNIT + ")?){0,2}", "i").exec(s);
+  if (!m) return ["", i];
+  const dim = (m[1] + (m[2] ?? "")).replace(/ /g, ""), last = at[m[0].trimEnd().length - 1];
   return [dim, last];
 };
 Renderer.prototype.charCode = function (s) {
