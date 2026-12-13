@@ -285,7 +285,7 @@ test("the class-group and polynomial keys reach the engine only when finite, and
   // finite values are sent; an explicit bnf_certify argument wins
   const lim = file("nfpoly.json", '{"poly.work": 1048576, "nf.relation_rounds": 7, "nf.certify_norm_max": 1000000, "nf.certify_index_max": 1000}');
   r = run(["--limits", lim, "-c", probe]);
-  assert.equal(r.stdout, "{'rounds': 7} {'rounds': 7} {'work': 1048576} {'norm_max': 5, 'index_max': 1000} {}\n", r.stderr);
+  assert.equal(r.stdout, "{'prime_work': 1048576, 'rounds': 7} {'rounds': 7} {'work': 1048576} {'norm_max': 5, 'prime_work': 1048576, 'index_max': 1000} {'prime_work': 1048576}\n", r.stderr);
   // end to end: the certificate's opt-in norm limit refuses as the former
   // default did, and without it the certificate runs (its time: VM1, 13.6 s)
   const cert = file("cert.json", '{"nf.certify_norm_max": 1000000}');
@@ -301,6 +301,24 @@ test("the class-group and polynomial keys reach the engine only when finite, and
   assert.equal(run(["--limits", pw, "--sage", "-c", f("(x^4 + x + 1) * (x^3 - 2) * (x^2 + 3)")]).stdout, "3\n");
   assert.equal(run(["--sage", "-c", f("x^400 + x^3 + 2")]).stdout, "1\n");
   assert.equal(run(["--limits", pw, "--sage", "-c", f("x^400 + x^3 + 2")]).stdout, "ValueError True\n");
+});
+
+test("Miller bound uses the engine and respects poly.work", () => {
+  const lim = file("bound.json", '{"poly.work": 1048576}');
+  const code = [
+    "from _erh import miller_bound",
+    "print(miller_bound(5735810255125460509068411), miller_bound(5735810255125460509068412))",
+    "try: miller_bound(2**2048)",
+    "except ValueError as e: print('resource limit exceeded (work' in str(e))",
+  ].join("\n");
+  const r = run(["--limits", lim, "--sage", "-c", code]);
+  assert.equal(r.stdout, "6499 6500\nTrue\n", r.stderr);
+});
+
+test("Magma Proof requests must not fall back to the probable-prime result", () => {
+  const lim = file("miller.json", '{"poly.work": 1048576}');
+  const r = run(["--limits", lim, "--magma", "-c", "IsPrime(2^127 - 1 : Proof := false); IsPrime(2^127 - 1 : Proof := true);"]);
+  assert.match(r.stdout, /^true\n[\s\S]*is_prime: resource limit exceeded \(work/);
 });
 
 test("a descent's discrete-log table stays at most 35 entries with every limit unlimited (plan-c0 r2)", () => {

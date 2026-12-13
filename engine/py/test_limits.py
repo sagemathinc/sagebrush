@@ -168,7 +168,35 @@ def test_nf_poly_keys_reach_the_engine_only_when_finite():
     assert rc == 0 and out == "{} {} {'norm_max': 5} {}\n", (rc, out, err[-500:])
     setup = 'sagebrush.set_limits({"poly.work": 1048576, "nf.relation_rounds": 7, "nf.certify_index_max": 1000})'
     rc, out, err = run(probe % setup)
-    assert rc == 0 and out == "{'rounds': 7} {'work': 1048576} {'norm_max': 5, 'index_max': 1000} {}\n", (rc, out, err[-500:])
+    assert rc == 0 and out == "{'prime_work': 1048576, 'rounds': 7} {'work': 1048576} {'norm_max': 5, 'prime_work': 1048576, 'index_max': 1000} {'prime_work': 1048576}\n", (rc, out, err[-500:])
+
+
+def test_miller_work():
+    rc, out, err = run("""
+import sagebrush
+sagebrush.set_limits({"poly.work": 1048576})
+from sagebrush.sage import ZZ, is_prime
+from sagebrush import nf
+p = ZZ(2**127 - 1)
+assert p.is_prime() and p.is_prime(proof=False) and p.is_pseudoprime()
+assert not is_prime(3317044064679887385961981, proof=True)
+try:
+    p.is_prime(proof=True)
+except ValueError as e:
+    assert str(e).startswith("is_prime: resource limit exceeded (work")
+else:
+    raise AssertionError("probable prime accepted as proven")
+assert nf.nf_data([-p, 0, 1])["assumes"] == ["%s is prime (Baillie-PSW)" % p]
+from _erh import miller_bound
+assert miller_bound(p) == 15498
+try:
+    miller_bound(2**2048)
+except ValueError as e:
+    assert "resource limit exceeded (work" in str(e)
+else:
+    raise AssertionError("bound ignored poly.work")
+""")
+    assert rc == 0, (out, err[-500:])
 
 
 def test_descent_table_memory():
