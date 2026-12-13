@@ -16,6 +16,7 @@
 // notebook's applyRemote, through subscribe(), which keeps carets and a running cell's output); otherwise the state
 // becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
+import { accountOf, HistoryRecorder } from "./history-recorder.js";
 import { RECOVERY_KEEP_MS } from "./drafts.js";
 
 /** Sagebrush's own limit on a notebook it opens from a project (the service reads any size). */
@@ -45,8 +46,8 @@ export class CocalcProjectStore {
    * @param o.files the file-sync client; o.session the session (events, caps); o.path the notebook's project path;
    * o.env {setTimeout, clearTimeout, hidden(): bool, onVisibility(cb) -> off}, injectable for tests
    */
-  constructor({ files, session, path, env = browserEnv(), drafts = null, isLive = async () => false }) {
-    this.files = files; this.session = session; this.path = path; this.env = env;
+  constructor({ files, session, path, env = browserEnv(), writes = false, drafts = null, isLive = async () => false }) {
+    this.files = files; this.session = session; this.path = path; this.env = env; this.writes = writes;
     // (this tab's drafts and recovery copies, web/cocalc/drafts.js; null: none kept, as in tests of the save path alone)
     this.drafts = drafts; this.isLive = isLive; this.offerListeners = new Set();
     this.name = path.split("/").pop();
@@ -87,6 +88,34 @@ export class CocalcProjectStore {
     // (writes of ours landed so far: a read during which one landed is older than what we know, even if the text is
     //  the same again)
     this.landedSeq = 0;
+  }
+
+  // The page opens TimeTravel asynchronously. A switch or sign-out can win that race.
+  attachHistory(ready) {
+    if (!this.writes || this.closed) return;
+    this.detachHistory();
+    this.historyReady = ready;
+    ready.then((history) => {
+      if (!history || this.historyReady !== ready || this.session.caps?.write === false ||
+          ["readOnly", "refused", "missing"].includes(this.state)) return;
+      this.recorder = new HistoryRecorder({
+        files: this.files, session: this.session, path: this.path, history, store: this, env: this.env,
+        onNotice: (notice) => this.historyStatus?.(true, notice),
+      });
+      this.historyStatus?.(true);
+    }).catch(() => {});
+  }
+  detachHistory() {
+    this.historyReady = null;
+    // (sealed on the way out, in the background: a switch never waits for it, and an unsealed remainder is written again
+    //  by the next writer of this notebook)
+    this.recorder?.retire();
+    this.recorder = null;
+    this.historyStatus?.(false);
+  }
+  async sealHistory() {
+    await this.historyReady?.catch(() => {});
+    await this.recorder?.seal();
   }
 
   // ---- the notebook's store interface (as TextFileStore's, web/index.html)
@@ -178,7 +207,7 @@ export class CocalcProjectStore {
     // (nothing edited since the last save: nothing is sent, so merely opening a notebook never rewrites it: annex D2.
     //  After a write of ours, a document other than the one written is sent all the same: the notebook asks for its
     //  saves one after another, so edits made while a write was out are counted before their document is asked for)
-    if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || text === this.diskText)) return Promise.resolve("saved");
+    if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) return Promise.resolve("saved");
     this.keepDraft(doc);
     this.pending = { doc, text, gen: this.editGen };
     // (already asking or held: the edit is kept, and the answer is at once the same question; the file gone: kept, and
@@ -251,6 +280,24 @@ export class CocalcProjectStore {
     if (this.unsynced()) throw this.lastError ?? Object.assign(new Error("not saved yet"), { code: "UNSYNCED" });
   }
 
+  // Compare the snapshot the editor supplied, before adding a clock value. Keep the stamped
+  // bytes for echo checks and retries, including a write that landed but lost its reply.
+  matchesDisk(text) {
+    return text === this.diskText || (this.stamped?.text === this.diskText && this.stamped.source === text);
+  }
+  stamp(source, path) {
+    if (!this.writes || this.session.caps?.write === false) return source;
+    const file = JSON.parse(source);
+    (file.metadata.sagebrush ??= {}).last_saved = {
+      at: new Date(this.env.now()).toISOString().replace(/\.\d{3}Z$/, "Z"),
+      // (the name only: this travels inside every copy of the .ipynb a student downloads or hands in; the account id
+      //  stays in the project's history envelopes)
+      by: { name: accountOf(this.session).name },
+      history: { project_id: this.session.projectId, path },
+    };
+    return JSON.stringify(file, null, 1);
+  }
+
   // (sends the pending document when it may: one write on the wire, at most one per MIN_WRITE_GAP_MS)
   pump(now = false) {
     if (!this.pending || this.inflight || this.closed || this.paused) return;
@@ -262,11 +309,14 @@ export class CocalcProjectStore {
       if (!this.writeTimer) this.writeTimer = this.env.setTimeout(() => { this.writeTimer = null; this.pump(); }, wait);
       return;
     }
-    const { doc, text: queued, gen } = this.pending;
+    const { doc, text, gen } = this.pending;
     this.pending = null;
-    const text = queued ?? toIpynb(doc);
-    if (text === this.diskText) { this.landed(gen, "saved"); return; } // (nothing to send: this text is the file)
-    this.write(text, gen);
+    if (this.matchesDisk(text)) { this.landed(gen, "saved"); return; }
+    // A requeued write has its final text already. Only a fresh snapshot gets a stamp.
+    if (doc && this.writes) {
+      this.stamped = { source: text, text: this.stamp(text, this.path) };
+      this.write(this.stamped.text, gen);
+    } else this.write(text, gen);
   }
 
   async write(text, gen) {
@@ -457,9 +507,10 @@ export class CocalcProjectStore {
     const base = this.name.replace(/\.ipynb$/i, "");
     const p2 = (n) => String(n).padStart(2, "0");
     const stamp = `${date.getFullYear()}-${p2(date.getMonth() + 1)}-${p2(date.getDate())} ${p2(date.getHours())}${p2(date.getMinutes())}`;
-    const bytes = new TextEncoder().encode(toIpynb(doc));
+    const text = toIpynb(doc);
     for (let i = 1; i <= 20; i++) {
       const path = `${dir}${base} (my copy ${stamp}${i > 1 ? ` ${i}` : ""}).ipynb`;
+      const bytes = new TextEncoder().encode(this.stamp(text, path));
       try { await this.files.create(path, bytes); return path; } catch (e) { if (e?.code !== "EEXIST") throw e; }
     }
     throw Object.assign(new Error("no free name for the copy"), { code: "EEXIST" });
@@ -605,6 +656,7 @@ export class CocalcProjectStore {
   close() {
     if (this.closed) return;
     this.closed = true; this.epoch++;
+    if (this.historyReady) this.detachHistory();
     this.env.clearTimeout(this.timer); this.timer = null;
     for (const off of this.offs) off();
     this.offs = [];

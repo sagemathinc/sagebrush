@@ -113,7 +113,11 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   el.setAttribute?.("role", "region");
   el.setAttribute?.("aria-label", "Sagebrush in CoCalc");
   const text = doc.createElement("span");
-  text.textContent = trustText(String(session.project?.title ?? ""), String(session.account?.name ?? ""), { historyInProject });
+  const setHistory = (inProject, notice) => {
+    text.textContent = trustText(String(session.project?.title ?? ""), String(session.account?.name ?? ""), { historyInProject: inProject })
+      + (notice ? " " + notice : "");
+  };
+  setHistory(historyInProject);
   const open = doc.createElement("a");
   open.textContent = "Open in CoCalc";
   open.href = session.cocalcUrl(path);
@@ -196,6 +200,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   async function signedOutElsewhere() {
     if (gone || signedOut) return;
     lock(true);
+    if (store?.historyReady) store.detachHistory();
     const unsaved = (await editsPending()) || !!store?.unsynced?.();
     if (gone || signedOut) return;
     signOut.hidden = true; reconnect.hidden = true; lapse.hidden = true;
@@ -227,6 +232,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
       //  an autosave already queued, so the one scan after it finds every draft there is; nothing after the session
       //  goes touches this computer's storage, so a done sign-out is never reported as not done)
+      if (store?.historyReady) await store.sealHistory();
       await d.endSession();
       ended = true;
       await d.discardAll();
@@ -310,6 +316,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       if (await step(editsPending())) { pendingEdits = true; throw fault("UNSYNCED", "not everything is saved to CoCalc yet"); }
       if (store) {
         await step(store.push());
+        if (store.historyReady) await step(store.sealHistory());
         stage = "clear";
         await step(store.clearOrigin());
       } else {
@@ -372,7 +379,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   };
 
   return {
-    el,
+    el, setHistory,
     /** The page's current document: its project path (Open in CoCalc goes to that file), or "" for a document not
      *  from the project (Open in CoCalc goes to the project). */
     setPath(p) { open.href = session.cocalcUrl(typeof p === "string" ? p : ""); },
