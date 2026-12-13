@@ -57,16 +57,36 @@ test("a complex letter in an integer alphabet is Sage's, in the CLI", () => {
     ...row(cc, "1.0"),
     ...row(cc, "1.0000000000000000000000000000"),
     ...row("TypeError an integer is required", "(1+1j)"),
-    ...row("ValueError 1.00000000000000 + 1.00000000000000*I not in alphabet", "1.00000000000000 + 1.00000000000000*I"),
+    ...row(cc, "1.00000000000000 + 1.00000000000000*I"),
     ...row("True", "(1+0j)"),
     ...row("True", "(1+0j)"),
     ...row("True", "(1+0j)"),
-    ...row("ValueError (1+1j) not in alphabet", "(1+1j)"),
+    ...row("True", "(1+1j)"),
     ...TAKEN,
     ...TAKEN,
     TAIL,
   ];
   assert.deepEqual(r.stdout.trim().split("\n"), want);
+});
+
+// (the Codex review of #9907 at 7b9f1bec) a complex letter of a word of bytes is taken as its int(), whatever its
+// imaginary part, and ranked by it (Sage 10.10: np.complex64(1+1j) and np.complex128(1.5) are 1; Offset(1), whose
+// int() is 3, makes [3, 2], not a Lyndon word); a NumPy complex letter past the first 40 is not converted (no
+// ComplexWarning, so warnings as errors still gives the word)
+test("a complex letter of a word of bytes is its int(), and a late one is not converted", () => {
+  const src =
+    "import numpy as np, warnings\n" +
+    "class Offset(complex):\n" +
+    "    __int__ = lambda self: 3\n" +
+    "with warnings.catch_warnings():\n" +
+    "    warnings.simplefilter('ignore')\n" +
+    "    print(Word([np.complex64(1+1j), 2], alphabet=3).is_lyndon(), Word([np.complex128(1.5), 2], alphabet=3).is_lyndon())\n" +
+    "    print(Word([Offset(1), 2], alphabet=3).is_lyndon())\n" +
+    "warnings.simplefilter('error')\n" +
+    "print(len(Word([1]*40 + [np.complex128(1)], alphabet=256)))\n";
+  const r = spawnSync(process.execPath, [CLI, "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "True True\nFalse\n41\n");
 });
 
 test("a complex letter in an integer alphabet is Sage's, under CPython", () => {

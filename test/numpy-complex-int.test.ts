@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 // the runner's NumPy.
 test("int() of a NumPy complex scalar is its real part's, with NumPy's ComplexWarning", () => {
   const src = `import numpy as np, warnings
-for x in [np.complex64(1.5+2j), np.complex128(-2.7), np.complex128(3), np.complex64(-0.5j), np.complex128(2**60)]:
+for x in [np.complex64(1.5+2j), np.complex128(-2.7), np.complex128(3), np.complex64(-0.5j), np.complex128(2**60), np.complex64(1.99999999), np.complex64(16777217)]:
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         r = int(x)
