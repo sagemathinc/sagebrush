@@ -837,3 +837,36 @@ t(lambda: (type(expand(x)).__name__, solve(x - 2, expand(x)))); t(lambda: (Integ
     "",
   ].join("\n"));
 });
+
+test("sympy: solve refuses a name made both plain and real when the answer depends on it; Float roots are distinct and exact to 53 bits (#8522 final review)", () => {
+  const out = py(`
+from sympy import Symbol, solve
+x = Symbol("x")
+u = Symbol("u")
+f = (u - 1)*(u**2 + 1)
+ur = Symbol("u", real=True)
+v = Symbol("v", real=True)
+def t(g):
+    try:
+        print(g())
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(",")[0])
+t(lambda: solve(f)); t(lambda: solve(f, next(iter(f.free_symbols)))); t(lambda: solve(f, u)); t(lambda: solve(u**2 - 4))
+t(lambda: solve(v**4 - 1)); t(lambda: solve(v**2 + 1, next(iter((v + 1).free_symbols))))
+t(lambda: solve(0.5*(x - 10**16)*(x - (10**16 + 1)), x)); t(lambda: solve(0.5*(x - 1)*(x - 2), x))
+a = solve(10**200*x - 1e-200, x)[0]
+print(a, a*1 == a, 1*a == a, a + 0 == a, a*2 == 2*a, a == 1e-400 * 1)
+`);
+  assert.equal(out, [
+    "NotImplementedError sympy.solve of (u - 1)*(u**2 + 1)",
+    "NotImplementedError sympy.solve of (u - 1)*(u**2 + 1)",
+    "NotImplementedError sympy.solve of (u - 1)*(u**2 + 1)",
+    "[-2, 2]",
+    "[-1, 1]",
+    "[]",
+    "[1.00000000000000e+16]",
+    "[1.00000000000000, 2.00000000000000]",
+    "1.00000000000000e-400 True True True True False",
+    "",
+  ].join("\n"));
+});
