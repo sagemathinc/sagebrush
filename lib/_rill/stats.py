@@ -317,7 +317,7 @@ def _quantiles(sess, x, probs, na_rm, t, call, what="quantile"):
         raise RError("missing values and NaN's not allowed if 'na.rm' is FALSE", call)
     if not x:
         return [None if p is None else (None if p == p else p) for p in probs]
-    xs = sorted(x)
+    xs = _sorted_numbers(x)
     return [_quantile1(xs, p, t) for p in probs]
 
 
@@ -365,12 +365,29 @@ def quantile(sess, call, args):
 
 # ---------------------------------------------------------------- median
 
+# (this many numbers sort on the runtime's stable argsort, kernels.py: the same order as sorted())
+KERNEL_MIN = 256
+
+
+def _kernels_on():
+    from .kernels import ON
+    return ON
+
+
+def _sorted_numbers(vals):
+    if len(vals) < KERNEL_MIN or not _kernels_on():
+        return sorted(vals)
+    from .kernels import stable_sorted
+    out = stable_sorted(vals)
+    return sorted(vals) if out is None else out
+
+
 def _median_values(vals, typ):
     """The median of non-missing values (floats or the type's own elements) as (type, element)."""
     n = len(vals)
     if n == 0:
         return typ, None
-    xs = sorted(vals)
+    xs = _sorted_numbers(vals)
     half = (n + 1) // 2
     if n % 2:
         return typ, xs[half - 1]

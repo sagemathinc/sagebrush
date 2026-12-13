@@ -1,19 +1,21 @@
 //! A metered region's progress moves during the Hermite routes' own work
-//! (published at their Stop checks): a watcher thread sees a value above
-//! the setup's charge and below the final one.  (A file of its own:
-//! hermite_meter's Stop-check counts are global.  Native only: it needs a
-//! second thread.)
+//! (published at their Stop checks): a value above the setup's charge and
+//! below the final one is published mid-run.  The published values are
+//! recorded on the computing thread itself
+//! (sagebrush_arith::cost::with_publishes_recorded), so the test gives the
+//! same answer on any machine, however loaded: no watcher thread races the
+//! publishing.  (A file of its own: hermite_meter's Stop-check counts are
+//! global.  Native only, as before: its matrices are sized for native
+//! timing.)
 
 #![cfg(not(target_arch = "wasm32"))]
 
 use num_traits::Signed;
-use sagebrush_arith::cost::{metered_with, Family, Meter, Progress, Units};
+use sagebrush_arith::cost::{metered_with, with_publishes_recorded, Family, Meter, Progress, Units};
 use sagebrush_arith::zmat::{copy_units, limbs};
 use sagebrush_bigint::BigInt;
 use sagebrush_classgroup::linalg;
 use sagebrush_classgroup::nf::zlin;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Arc, Mutex};
 
 fn rng(s: &mut u64) -> u64 {
     *s ^= *s << 13;
@@ -27,37 +29,20 @@ fn rand(rows: usize, cols: usize, range: i64, seed: u64) -> Vec<Vec<i64>> {
     (0..rows).map(|_| (0..cols).map(|_| (rng(&mut s) % (2 * range as u64 + 1)) as i64 - range).collect()).collect()
 }
 
-/// Whether a watcher saw, during `f`, a published value for which `mid`
-/// holds (given it and the final charge), trying up to 200 times (a loaded
-/// machine may delay the watcher).
+/// Whether `f`, run in a metered region with a progress cell, published a
+/// value for which `mid` holds (given it and the final charge).  The final
+/// publish equals the charge.
 fn seen_by(mid: impl Fn(&Units, u64) -> bool, mut f: impl FnMut()) -> bool {
-    for _ in 0..200 {
-        let progress = Progress::new();
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let done = Arc::new(AtomicBool::new(false));
-        let watcher = {
-            let (p, seen, done) = (progress.clone(), seen.clone(), done.clone());
-            std::thread::spawn(move || {
-                while !done.load(Relaxed) {
-                    seen.lock().unwrap().push(p.units());
-                    std::thread::yield_now();
-                }
-            })
-        };
-        let mut meter = Meter::accounting(u64::MAX);
-        metered_with(&mut meter, Some(progress.clone()), &mut f);
-        done.store(true, Relaxed);
-        watcher.join().unwrap();
-        let total = meter.used();
-        assert_eq!(progress.units().total(), Some(total), "the final publish equals the charge");
-        if seen.lock().unwrap().iter().any(|u| mid(u, total)) {
-            return true;
-        }
-    }
-    false
+    let progress = Progress::new();
+    let mut meter = Meter::accounting(u64::MAX);
+    let ((), published) = with_publishes_recorded(|| metered_with(&mut meter, Some(progress.clone()), &mut f));
+    let total = meter.used();
+    assert_eq!(progress.units().total(), Some(total), "the final publish equals the charge");
+    assert_eq!(published.last().and_then(|u| u.total()), Some(total), "the last value recorded is the final one");
+    published.iter().any(|u| mid(u, total))
 }
 
-/// Whether a watcher saw progress strictly inside (floor, total).
+/// Whether a value strictly inside (floor, total) was published.
 fn seen_mid(floor: u64, f: impl FnMut()) -> bool {
     seen_by(
         |u, total| {
