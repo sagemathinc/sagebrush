@@ -229,7 +229,10 @@ jobs:
     needs: changes
     # (not on a master push the merge queue already tested: its group ran this job on the same tree)
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.queue_tested != 'true'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (a train's pull request (batch/*, this repository's) runs it on the PR pool, sagebrush-spot-pr, so trains don't
+    #  queue behind GitHub's hosted-runner limit; everything else as before.  scripts/ci-runner-jobs.json trains_only;
+    #  needs runner image k, whose hook admits it for trains only: the coordinator, Dec 13 2026)
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -2523,7 +2526,10 @@ jobs:
   engine-native:
     needs: [changes, engine-wasm, wasm-modules]
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-native,') && (!cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true')) }}
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (a train's pull request (batch/*, this repository's) runs it on the PR pool, sagebrush-spot-pr, so trains don't
+    #  queue behind GitHub's hosted-runner limit; everything else as before.  scripts/ci-runner-jobs.json trains_only;
+    #  needs runner image k, whose hook admits it for trains only: the coordinator, Dec 13 2026)
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false

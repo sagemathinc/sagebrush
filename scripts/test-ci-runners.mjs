@@ -37,7 +37,12 @@ assert.deepEqual(spec.not_for, { "wasm-modules": ["push refs/heads/master"] });
 assert.deepEqual(Object.keys(spec.workflows ?? {}), [".github/workflows/app.yml"], "policy v2: app.yml is the one further workflow");
 assert.match(spec._pull_request, /^pull_request: this repository's own pull requests only \(head and base repository this one, head not a fork; the hook checks the payload\), under SB_CI_RUNNER_PR/);
 assert.deepEqual(spec.jobs, [...new Set(spec.jobs)].sort(), "the jobs, sorted, once each");
-n += 5;
+// (trains_only, the coordinator, Dec 13 2026: jobs a train's pull request runs on the PR pool and nothing else moves;
+//  exactly these two, apart from the routed list: webkit, web-browser, engine-cpython and checks stay GitHub's)
+assert.deepEqual(spec.trains_only, ["engine-native", "records"], "trains_only: engine-native and records");
+assert.ok(spec.trains_only.every((j) => !spec.jobs.includes(j)), "trains_only: none also on the routed list");
+assert.match(spec._trains_only, /^trains_only: ci\.yml jobs that take the PR pool \(sagebrush-spot-pr\) for a train's pull request only/);
+n += 8;
 
 const T = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master'))";
 const TW = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && github.event_name == 'merge_group'";
@@ -49,6 +54,8 @@ const P = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR 
 // (a train's pull request, this repository's from a batch/* branch: the PR pool's own label, whatever SB_CI_RUNNER_PR
 //  holds, the coordinator, Dec 12 2026)
 const TR = "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr'";
+// (a trains_only job: the PR pool's label for a train's pull request, else where it ran before)
+const TRAIN_ONLY = `\${{ ${TR} || vars.CI_RUNNER || 'ubuntu-24.04' }}`;
 const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${TR} || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, "wasm-modules": `\${{ ${MW} || ${TW} && vars.SB_CI_RUNNER || ${TR} || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}` };
 
 // ---- an evaluator of exactly these expressions (GitHub's && and || yield an operand, as JavaScript's do)
@@ -195,6 +202,23 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     const on = String(job["runs-on"]);
     if (!on.includes("SB_CI_RUNNER")) {
       assert.ok(!spec.jobs.includes(name), `${file} ${name}: named in ci-runner-jobs.json, so it follows SB_CI_RUNNER`);
+      // (a job that names the train clause is a trains_only job, and a trains_only job names exactly its rule)
+      assert.equal(on.includes("startsWith(github.head_ref, 'batch/')"), spec.trains_only.includes(name), `${file} ${name}: the train clause only on a trains_only job`);
+      if (spec.trains_only.includes(name)) {
+        assert.equal(on, TRAIN_ONLY, `${file} ${name}: its runs-on is the trains_only rule, exactly`);
+        const json = JSON.stringify(job);
+        assert.ok(!json.includes("secrets.") && job.environment === undefined, `${file} ${name}: holds a secret or an environment`);
+        for (const [scope, level] of Object.entries(job.permissions ?? {})) assert.ok(level === "read" && scope !== "id-token", `${file} ${name}: ${scope}: ${level}`);
+        // (a train's pull request: the PR pool whatever the variables say; anything else, a fork's batch/ branch
+        //  included: CI_RUNNER, else GitHub's, and never either pool variable)
+        for (const [label, [ev0, kind]] of Object.entries(EVENTS)) for (const repository of ["sagemathinc/sagebrush", "someone/sagebrush"]) {
+          const train = repository === "sagemathinc/sagebrush" && kind === "train";
+          for (const vars of [{}, { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "sagebrush-spot-pr" }, { SB_CI_RUNNER_PR: "ubuntu-24.04" }, { CI_RUNNER: "other" }, { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "sagebrush-spot-pr", CI_RUNNER: "other" }]) {
+            assert.equal(runner(on, { ...ev0, repository, vars }), train ? "sagebrush-spot-pr" : vars.CI_RUNNER || "ubuntu-24.04", `${name}, ${label} (${repository}), ${JSON.stringify(vars)}`);
+          }
+          n++;
+        }
+      }
       continue;
     }
     routed.push(name);
@@ -243,11 +267,12 @@ assert.equal(ci.jobs.webkit["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
 // (engine-cpython, for now: under a job container's memory limit the engine's memory guard counts reclaimable page
 // cache as live use; back on the list once the guard's ledger fix merges)
 assert.equal(ci.jobs["engine-cpython"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
-// (records reads the pull request's comments for its acceptance, and runs on every pull request: GitHub's runners)
-assert.equal(ci.jobs.records["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
+// (records reads the pull request's comments for its acceptance, and runs on every pull request: GitHub's runners, but
+// a train's on the PR pool (trains_only, Dec 13 2026: its read is the workflow's token, pull-requests: read))
+assert.equal(ci.jobs.records["runs-on"], TRAIN_ONLY);
 // (engine-native, the native addon's CI (scripts/native-ci.sh: two addon builds and the corpora on the native engine):
-// GitHub's runners until it has passed a canary on the one-job spot VMs and is on the runner list)
-assert.equal(ci.jobs["engine-native"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
+// GitHub's runners, but a train's on the PR pool (trains_only, Dec 13 2026, after a canary train on image k))
+assert.equal(ci.jobs["engine-native"]["runs-on"], TRAIN_ONLY);
 // (the jobs that failed the Q7 canary on the r18.9 image, run 46456216150, or were skipped there: GitHub's runners until
 // they pass on the one-job spot VMs; the partial return of the pool, @sagebrush's approval, Dec 1 2026. Batch 1, the
 // plain node jobs, moved once the one-job VMs gave node GitHub's default heap (@sagebrush, Dec 1 2026); web-browser stays
@@ -399,6 +424,7 @@ n++;
   const appWf = parse(join(dir, "app.yml"));
   const routedJobs = [
     ...spec.jobs.map((name) => [`ci.yml ${name}`, String(ci.jobs[name]["runs-on"])]),
+    ...spec.trains_only.map((name) => [`ci.yml ${name} (trains_only)`, String(ci.jobs[name]["runs-on"])]),
     ...spec.workflows[".github/workflows/app.yml"].jobs.map((name) => [`app.yml ${name}`, String(appWf.jobs[name]["runs-on"])]),
   ];
   assert.ok(routedJobs.length > spec.jobs.length && routedJobs.every(([, on]) => on.includes("startsWith(github.head_ref, 'batch/')")), "every routed job has the train clause");
