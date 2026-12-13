@@ -7,7 +7,7 @@ import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
-  isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
+  isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, adoptInstanceDict, dictDeleteEntry, strBucket, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
@@ -98,22 +98,19 @@ method(object, "__format__", (self: any, spec: string) => {
   if (formatSpecText(spec, "__format__") !== "") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`);
   return S(self);
 });
-// (the name of type.__getattribute__ and object.__getattribute__ checked
-// first: an exact str; a str subclass refused, not looked up by a payload
-// its own __hash__ or __eq__ might disagree with; anything else CPython's
-// TypeError, before any lookup)
+// Explicit type.__getattribute__ still requires an exact str.
 function exactAttrName(name: any): string {
   if (typeof name === "string") return name;
   if (typeof unbox(name) === "string") raise(T.NotImplementedError, `attribute names of str subclasses ('${typeName(name)}') are not supported yet`);
   return raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
 }
-method(object, "__getattribute__", (self: any, name: any) => genericGetattr(self, exactAttrName(name), typeOf(self), undefined, false));
+method(object, "__getattribute__", (self: any, name: any) => genericGetattr(self, attrName(name), typeOf(self), undefined, false, name));
 // (its arguments as a slot wrapper's: slotArgs)
 {
   const od: any = noKeywords(pyfn(function __delattr__(self: any, name: string) {
     slotArgs("__delattr__", "object", arguments, 1);
     notForType(self, "__delattr__");
-    genericDelattr(self, name, typeOf(self));
+    genericDelattr(self, attrName(name), typeOf(self), name);
     return null;
   }, "__delattr__"));
   od.$builtinMethod = true;
@@ -5838,10 +5835,8 @@ T.GenericAlias = genericAliasType;
   method(object, "__getstate__", (self: any) => {
     let state: any = null;
     if (hasInstanceDict(self)) {
-      const d = new PyDict();
-      // (the attribute dict: never a layout's own storage, as a bytes
-      // subclass's buffer, which a pickle would restore as attributes)
-      for (const k of attrNames(self)) dictSet(d, k, self[k]);
+      // The live attribute dict keeps the original key objects and excludes layout fields.
+      const d = instanceDict(self);
       if (d.$m.size) state = d;
     }
     // (__slots__' values as CPython's object_getstate_default: those set,
