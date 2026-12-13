@@ -1,0 +1,6 @@
+
+>> Regulator(K);
+   ^
+Runtime error in 'Regulator': regulator with proof=True: the maximal order assumes more than ERH: 618970019642690137449562111 is prime (Baillie-PSW)
+
+true
