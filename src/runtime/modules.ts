@@ -1061,11 +1061,12 @@ newBuiltinModule("math", (m) => {
   // (a NaN argument quieted with its sign and payload, glibc's x + x under CPython; here, not in the shared
   // kernels, whose NumPy callers keep NumPy's NaN rules)
   const QUIET_NAN = new Set(["acos", "asin", "atan", "acosh", "asinh", "atanh", "log1p"]);
-  // (a float argument's own bits, a signaling NaN unchanged, as CPython's frexp and modf return it; any other
-  // argument's value is v, its one conversion: __float__ is never called again)
-  const asGiven = (x: any, v: number) => {
-    const xb = Ty.ownDoubleBits(x);
-    return xb === undefined ? O.mkfloat(v) : O.floatFromBits(O.floatBits(xb, O.fv(xb)!));
+  // (x converted once, as CPython's PyFloat_AsDouble, keeping the bits it gives: a float's own, a __float__ result's
+  // as returned, a signaling NaN unchanged; nan() makes a new float of those bits at each call, as frexp and modf
+  // return x's NaN, each result its own object)
+  const once = (x: any) => {
+    const xb = Ty.asDoubleBits(x) ?? raise(T.TypeError, `must be real number, not ${typeName(x)}`);
+    return { v: O.fv(xb)! as number, nan: () => O.floatFromBits(O.floatBits(xb, O.fv(xb)!)) };
   };
   const unary = (name: string, f: (x: number) => number, ok: (x: number) => boolean = () => true, msg: string | null = null) =>
     fn(m, name, (x: any) => {
@@ -1245,8 +1246,8 @@ newBuiltinModule("math", (m) => {
   // (CPython's math_modf_impl: the parts keep x's sign, an infinity's
   // fractional part is a signed zero)
   fn(m, "modf", (x: any) => {
-    const v = F(x);
-    if (v !== v) return tuple([asGiven(x, v), asGiven(x, v)]);
+    const { v, nan } = once(x);
+    if (v !== v) return tuple([nan(), nan()]);
     if (v === Infinity || v === -Infinity) return tuple([O.mkfloat(Math.sign(v) * 0), O.mkfloat(v)]);
     const i = Math.trunc(v);
     const f = v - i;
@@ -1273,8 +1274,8 @@ newBuiltinModule("math", (m) => {
     return O.mkfloat(x);
   });
   fn(m, "frexp", (x: any) => {
-    let v = F(x);
-    if (v !== v) return tuple([asGiven(x, v), 0]);
+    let { v, nan } = once(x);
+    if (v !== v) return tuple([nan(), 0]);
     if (v === 0 || !Number.isFinite(v)) return tuple([O.mkfloat(v), 0]);
     let e = 0;
     while (Math.abs(v) >= 1) { v /= 2; e++; }

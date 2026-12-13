@@ -45,6 +45,16 @@ for name in ["frexp", "modf"]:
     s = getattr(math, name)(Sub(f(ins["q-"])))
     print(name, "once calls=%d" % o.calls, "nan=" + ",".join(str(v != v) for v in r if isinstance(v, float)),
           "sub=" + ",".join(b(v) if isinstance(v, float) else repr(v) for v in s))
+# a __float__ result's NaN bits as returned (a signaling NaN not quieted), and each NaN result its own object
+class SNaN:
+    def __float__(self): return f(ins["s-"])
+for name in ["frexp", "modf"]:
+    r = getattr(math, name)(SNaN())
+    print(name, "__float__ snan=" + ",".join(b(v) if isinstance(v, float) else repr(v) for v in r))
+class QNaN:
+    def __float__(self): return math.nan
+u, w = math.modf(QNaN()); c = math.frexp(QNaN())[0]
+print("nan identity", u is w, u in [w], c is math.nan, c in [u])
 # the inventory: every function this file is meant to cover exists and was run
 required = set(one) | set(two) | {"frexp", "modf"}
 missing = sorted(n for n in required if not hasattr(math, n))
