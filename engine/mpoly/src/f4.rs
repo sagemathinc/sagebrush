@@ -671,7 +671,11 @@ pub(crate) fn bits_range(fs: &[QPoly], o: Order) -> (u32, u32) {
     let d = fs.iter().map(|f| f.num.degrees().into_iter().max().unwrap_or(0)).max().unwrap_or(0);
     let extra = matches!(o, Order::Lex | Order::InvLex) as u32;
     let max = 64 / (n + extra);
-    ((crate::bits_for(d) + 2).max(8.min(max)), max)
+    // Only the guard is required. Leave an extra bit for growth when
+    // possible, but still try the widest packing if just the guard fits.
+    let required = crate::bits_for(d) + 1;
+    let preferred = (required + 1).max(8);
+    (required.max(preferred.min(max)), max)
 }
 
 /// The reduced Groebner basis over GF(p) of QPolys with p > 0 (or over Q
@@ -684,7 +688,7 @@ pub fn groebner_p(fs: &[QPoly], o: Order, p: u64) -> Result<Vec<QPoly>, String> 
 /// The reduced basis of constants (no variables): [1] if one is nonzero,
 /// else [].
 fn constants_basis(fs: &[QPoly], p: u64) -> Result<Vec<QPoly>, String> {
-    if fs.iter().all(|f| f.num.is_zero()) {
+    if fs.iter().all(|f| f.num.is_zero() || (p != 0 && crate::gcd::reduce(&f.num, p).is_empty())) {
         return Ok(vec![]);
     }
     Ok(vec![QPoly { num: ZPoly::from_terms(0, vec![(vec![], BigInt::one())])?, den: BigInt::one(), p }])
@@ -1310,13 +1314,12 @@ mod tests {
                     let text = format!("{}:1;{}:1", vec![d.to_string(); n].join(","), vec!["0"; n].join(","));
                     let f = QPoly { num: q(n, &text).num, den: BigInt::one(), p };
                     for o in ["lex", "invlex", "deglex", "degrevlex"] {
-                        // (refused exactly when no packing the engine tries fits:
-                        // its words hold 64 / (n + 1) bits a field for lex
-                        // orders, 64 / n for degree orders; a start of two bits
-                        // past d's, and in lex orders h's n d below the guard)
+                        // Each exponent (including h's n d in lex orders)
+                        // must fit below its field's guard bit.
                         let lex = o == "lex" || o == "invlex";
                         let max = 64 / (n as u32 + lex as u32);
-                        let refuse = crate::bits_for(d) + 2 > max || lex && crate::bits_for(n as u64 * d) + 1 > max;
+                        let largest = if lex { n as u64 * d } else { d };
+                        let refuse = largest >= 1 << (max - 1);
                         match call_basis(&f, o) {
                             Ok(g) => {
                                 assert!(!refuse, "GF({}) n {} d {} {}: not refused", p, n, d, o);
@@ -1334,6 +1337,28 @@ mod tests {
         }
         assert_eq!(matched + refused, 1408);
         eprintln!("packing grid: {} matched, {} refused", matched, refused);
+    }
+
+    #[test]
+    fn constants_mod_p() {
+        // Sage 10.10: [0] (here []) for multiples of 7, [1] with a unit.
+        for o in [Order::Lex, Order::InvLex, Order::DegLex, Order::DegRevLex] {
+            for f in [":7", ":-14", ":7/2", ":8462480737302404222943232"] {
+                assert!(groebner_p(&[q(0, f)], o, 7).unwrap().is_empty(), "{o:?} {f}");
+            }
+            assert!(groebner_p(&[q(0, ":7"), q(0, ":-14")], o, 7).unwrap().is_empty());
+            let g = groebner_p(&[q(0, ":7"), q(0, ":8")], o, 7).unwrap();
+            assert_eq!(g.len(), 1);
+            assert_eq!((g[0].p, g[0].to_text()), (7, ":1".to_string()));
+        }
+    }
+
+    #[test]
+    fn lex_one_guard_bit() {
+        // Sage 10.10: [a^d + 1]. Seven variables plus h leave eight
+        // bits each, enough for d through 127 and the guard.
+        principal(7, "64,0,0,0,0,0,0:1;0,0,0,0,0,0,0:1", 101);
+        principal(7, "127,0,0,0,0,0,0:1;0,0,0,0,0,0,0:1", 101);
     }
 
     #[test]
