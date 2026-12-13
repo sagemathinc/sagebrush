@@ -2147,10 +2147,14 @@ def _subs_pairs(e, args, kinds):
     if unordered:
         # (SymPy's order for a dict: more nodes first, so (X*Y).subs({X: 2, X*Y: 5}) is 5, then its sort key; a
         # later value for an equal key replacing an earlier)
+        # (a positive t and a plain t are different keys, though the engine's are the same: (t + 1).subs({t: 2,
+        # Symbol('t'): 3}) is 3 (the second review of #13899))
+        def dkey(p):
+            return _key(p[0]), tuple(sorted((m, p[3].get(m) == "positive") for m in p[0]._names()))
         last = {}
         for i, p in enumerate(seq):
-            last[_key(p[0])] = i
-        seq = [p for i, p in enumerate(seq) if last[_key(p[0])] == i]
+            last[dkey(p)] = i
+        seq = [p for i, p in enumerate(seq) if last[dkey(p)] == i]
 
         seq.sort(key=lambda p: -_nodes(p[0]))
         # (ties by SymPy's sort key where it is here; a group of one size with an expression it isn't for (a sum,
