@@ -12,3 +12,11 @@ factor Decimal 12 | TypeError
 factor big proof | 3 * 2305843009213693951 * 618970019642690137449562111
 factor big proof value | True
 factor rational proof value | True
+is_prime constant polynomial | ok
+is_prime Zp(5)(2) | ok
+is_prime Zp(5)(10) | ok
+factor Qp(5)(10) proof | ok
+factor QQ(14)/2 | 7
+factor QQ(-12) proof | -1 * 2^2 * 3
+is_prime GF(7)(3) | ok
+is_prime Zmod(10)(3) | ok
