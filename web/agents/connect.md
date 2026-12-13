@@ -97,6 +97,10 @@ claude mcp add --scope user sagebrush -- uvx sagebrush-mcp@latest
 
 `--scope user` makes it Claude Code's in every folder; without it, it is only in the folder you ran the command in. With `@latest`, uv checks for a newer sagebrush-mcp each time the agent starts it, and runs the newest. Added before 0.10.2? Run once: `claude mcp remove sagebrush`, then `claude mcp add --scope user sagebrush -- uvx sagebrush-mcp@latest`. If it runs a `sagebrush-mcp` you installed with pip, `pip install -U sagebrush` upgrades it.
 
+To pair with a page on dev.sagebrush.space, the testing site, start it with `SAGEBRUSH_MCP_DEV_ORIGIN=https://dev.sagebrush.space` in its environment: it then also accepts that site, and its pairing link opens there. Without it, the link opens sagebrush.space.
+
+The Python tool runs in the server's own Python, and `uvx sagebrush-mcp@latest` installs no numpy there. For numpy, use `uvx --with numpy sagebrush-mcp@latest` in the commands above.
+
 Other agents take a configuration like:
 
 ```

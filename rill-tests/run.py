@@ -38,6 +38,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PROV = os.path.join(HERE, "PROVENANCE.json")
 HOST = os.environ.get("RILL_ORACLE_HOST")
+# (phase D's case files attach dplyr, tidyr and tibble: recorded only with an oracle that has them)
+PACKAGE_AREA = "rill-tests/dplyr/"
+PACKAGE_NEEDS = ("dplyr", "tidyr", "tibble", "pillar", "tidyverse")
 # (a local oracle: an Rscript on this machine, run without ssh)
 LOCAL = os.environ.get("RILL_ORACLE_RSCRIPT")
 RSCRIPT = LOCAL or "~/sbm-r/env/bin/Rscript"
@@ -187,6 +190,14 @@ def record_results(prov, paths, cases, results, everything):
         f = rel(p)
         write_json(out_path(p), {"format": "rill-out", "v": 1, "file": f, "cases": by_file[f]})
         prov["files"][f] = {"r_sha256": sha256(p), "out_sha256": sha256(out_path(p)), "cases": len(by_file[f])}
+        if f.startswith(PACKAGE_AREA):
+            # (a case file that attaches packages: their versions, the C library and the locale it was recorded
+            # with, oracle.py's extra record)
+            more = results[0].get("extra") or {}
+            need = [k for k in PACKAGE_NEEDS if not more.get("packages", {}).get(k)]
+            if need:
+                raise SystemExit("%s needs %s installed in the oracle" % (f, ", ".join(need)))
+            prov["files"][f].update({"packages": more["packages"], "glibc": more["glibc"], "locale": more["locale"]})
     prov["oracle"] = {"host": "local" if LOCAL else HOST, "rscript": "Rscript (local)" if LOCAL else RSCRIPT, "env": {"LC_ALL": "C.UTF-8", "TZ": "UTC"},
                       "record": record, "oracle_py_sha256": sha256(os.path.join(HERE, "oracle.py")),
                       "run_py_sha256": sha256(os.path.abspath(__file__))}
