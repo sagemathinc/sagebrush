@@ -355,3 +355,55 @@ class B4X(bytes):
 t(lambda: (memoryview(BX(b"base")).tobytes(), bytes(memoryview(BX(b"base"))), memoryview(BAX(b"base")).tobytes()))
 t(lambda: memoryview(B2X(b"base")).tobytes())
 t(lambda: memoryview(B4X(b"base")))
+
+
+# an object array among an object operation's data, a row of one or a 0-d one, makes NumPy's discovered
+# dtype object: its elements stay as they are, never str of them as a string among plain data makes them
+def tl(r):
+    return (r.dtype.str, r.tolist())
+
+
+oa = np.array([[1, "x"], [2, "y"]], dtype=object)
+orow = oa[0]
+ob = np.array([1, "a", b"b", None], dtype=object)
+oc = np.array([1, "x"], dtype=object)
+o1 = np.array(1, dtype=object)
+ox = np.array("x", dtype=object)
+for f in (
+    lambda: np.concatenate((oa, [orow])),
+    lambda: oa == [orow],
+    lambda: oa != [orow],
+    lambda: [orow] == oa,
+    lambda: np.equal(oa, [orow]),
+    lambda: np.concatenate((oa, [oa[1], oa[0]])),
+    lambda: np.concatenate((oa, [orow]), axis=None),
+    lambda: np.concatenate((oa, [[1, "x"]])),
+    lambda: oa == [[1, "x"]],
+    lambda: np.concatenate((oa, [orow.astype(str)])),
+    lambda: oa == [np.array(["1", "x"])],
+    lambda: np.stack((orow, [orow[0], "z"])),
+    lambda: np.where([True, False], oc, [orow]),
+    lambda: np.where([False, True], oc, [oc[0], "q"]),
+    lambda: np.full((2, 2), [orow], dtype=object),
+    lambda: np.full((2,), [1, "x"], dtype=object),
+    lambda: ob == [ob[0], "a", b"b", None],
+    lambda: ob == [ob],
+    lambda: ob == list(ob),
+    lambda: np.concatenate((ob, [1, "a", b"b", None])),
+    lambda: ob[:2] == [1, "1"],
+    lambda: ob[:2] == [np.int64(1), "a"],
+    lambda: np.concatenate((ob[:2], [1, "a"])),
+    lambda: oc == [o1, "x"],
+    lambda: oc == [o1, ox],
+    lambda: oc == [np.array(1), "x"],
+    lambda: np.concatenate((oc, [o1, "y"])),
+    lambda: oc == [[o1], [ox]],
+    lambda: np.concatenate((oc[None], [[o1, "y"]])),
+    lambda: oc == [[1, "x"], [o1, "x"]],
+    lambda: oc == [[1, "x"], orow],
+    lambda: oc == [[1, "x"], np.array(["1", "x"])],
+    lambda: oc == [(1, "x")],
+    lambda: oc == ([1, "x"], [b"1", None]),
+    lambda: oc < [[2, "y"]],
+):
+    t(lambda: tl(f()))

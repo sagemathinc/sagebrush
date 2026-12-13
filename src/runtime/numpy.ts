@@ -6308,7 +6308,7 @@ function elemObj(a: any, p: number): any {
 // the deepest one where every item at each depth is a list or tuple (or an
 // array) of the same length; what lies below is an element as it is (a
 // ragged list stays a list). A string is an element, never a sequence.
-function objFromPy(x: any, discovered = false): ObjArray {
+function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArray {
   const shape: number[] = [];
   let level: any[] = [x];
   // (Stop is polled every 4096 items the walk reads or writes, in every loop: one wide list counts too, and
@@ -6389,6 +6389,8 @@ function objFromPy(x: any, discovered = false): ObjArray {
     let at = 0;
     for (const v of level) {
       if (anyArray(v)) {
+        // (an object array the walk goes into: for a caller that discovers the data's dtype, as NumPy's)
+        if (seen !== undefined && v instanceof ObjArray) seen.obj = true;
         // (a one-dimensional array's elements are taken as values, never as views; a larger one's parts are views)
         const st = v.strides[0];
         for (let i = 0; i < v.shape[0]; i++) {
@@ -6512,12 +6514,15 @@ function objAstype(a: ObjArray, dtype: any): ObjArray | StrArray | NDArray {
 // asarray of it first, cast to object: a string array of the same elements
 // (each its text with trailing NULs dropped, so np.str_('\0') and '\0' meet
 // '' as '', a number its str: [1, np.str_('\0')] is ['1', '']), or the
-// object array when other objects are among them
+// object array when other objects are among them. An object array anywhere
+// in the data, a row or a 0-d one, makes NumPy's discovered dtype object, so
+// its elements stay as they are: [a[0]] of an object array a keeps its ints
 const objOperand = (v: any): ObjArray => {
   if (v instanceof ObjArray) return v;
   if (v instanceof NDArray || v instanceof StrArray) return toObj(v);
-  const o = objFromPy(v, true);
-  if (!o.data.some(strLike)) return o;
+  const seen = { obj: false };
+  const o = objFromPy(v, true, seen);
+  if (seen.obj || !o.data.some(strLike) || o.data.some((e) => e instanceof ObjArray)) return o;
   const r: any = fromPy(o.data, null, undefined, true);
   return r instanceof StrArray ? toObj(strReshape(r, o.shape)) : o;
 };
