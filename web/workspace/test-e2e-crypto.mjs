@@ -685,7 +685,7 @@ try {
     ok(J(io) === J([[0, true, true, true, true], [32, true, true, true, true], [1000, true, true, true, true]]), "I-1: @hpke/core (tests only) and our HPKE agree both ways: theirs seals and ours opens, ours seals and theirs opens, for 0, 32 and 1000 bytes; each side's exported secret (32, 64 and 48 bytes) is the other's; theirs refuses ours under another info", io);
   }
 
-  // ---- B-1: the document payloads in the browser (their bytes are checked under bun, test-e2e-doc-payload.mjs;
+  // ---- DP-1: the document payloads in the browser (their bytes are checked under bun, test-e2e-doc-payload.mjs;
   //      this is the browser smoke: a patch and a presence message seal and open in the page, so a Node-only
   //      dependency in either path, a Buffer say, fails here)
   {
@@ -698,7 +698,7 @@ try {
       out.presence = await msg(async () => { if (hx(await e2e.openPresence(k, pres, await e2e.sealPresence(k, pres, pay))) !== hx(pay)) throw new Error("presence round trip differs"); });
       return out;
     })()`);
-    ok(r.patch === "ok" && r.presence === "ok", "B-1: in the browser, a document patch and a presence message each seal and open back to their bytes", r);
+    ok(r.patch === "ok" && r.presence === "ok", "DP-1: in the browser, a document patch and a presence message each seal and open back to their bytes", r);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
