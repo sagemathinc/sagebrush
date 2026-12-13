@@ -22,6 +22,7 @@ import { fileRowMeta, fileRowTitle, fmtSize, isElsewhere } from "./row-meta";
 import { fileLabel, NEW_ITEMS } from "./filemenu";
 import { agentsIcon, modeSwitch } from "./mode-switch";
 import { inApp as tauriApp } from "../tauri-ipc";
+import { serialRefresh } from "./serial-refresh";
 import type { ProjectFiles } from "./project-files";
 // (a board copy's pictures not copied as files: kept in this browser, which the copy shows them from)
 import { keepHere } from "../board/images";
@@ -476,16 +477,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (P0 #1: the documents whose content is in this browser, read at each refresh, so another device's that hasn't
   // arrived reads "on another device", and stops as soon as it is here)
   let here: { notebook: Set<string>; board: Set<string> } = { notebook: new Set(), board: new Set() };
-  // (one refresh at a time: one asked for while another runs is made once more after it, so an older list, answered
-  // late, never draws over a newer one, and each caller's promise ends after a list read since its call. `refreshing`
-  // is cleared in the same step as the last `again` is read, never a microtask later: one asked for in between
-  // would get a promise no read follows)
-  let refreshing: Promise<void> | null = null, again = false;
-  function refresh(): Promise<void> {
-    if (refreshing) { again = true; return refreshing; }
-    refreshing = (async () => { try { do { again = false; await refreshOnce(); } while (again); } finally { refreshing = null; } })();
-    return refreshing;
-  }
+  // (one refresh at a time: serial-refresh.ts. An older list, answered late, never draws over a newer one, and each
+  // caller's promise ends after a list read since its call)
+  const refresh = serialRefresh(() => refreshOnce());
   async function refreshOnce() {
     // (a project's tree: the folders open here only, each read as it opens (toggle); what's drawn is the project's
     //  record of each folder's latest listing (project-files.ts tree), whichever reply came last)
