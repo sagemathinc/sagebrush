@@ -702,7 +702,14 @@ try {
   await A.type("w9");
   const t9 = Date.now(), took9 = await A.until(writes(A), 5000), ms9 = Date.now() - t9;
   await sleep(300);
-  check(took9 && ms9 < 3000 && keptAll(await code(A), doc, "w9"), `9b. B reloading (still loading: ${loadingB}), A used: A writes (in ${ms9} ms), its keys kept`, { b: await st(B).catch(() => null), a: await code(A) });
+  // (on a failure, the characters A has more (+) or fewer (-) than B's saved text and "w9": the codes themselves are
+  //  thousands of characters, cut short in the output, so this says which race it was: A's keys lost, or A writing
+  //  before B's last saved edits reached it (#13505))
+  const a9 = await code(A), kept9 = keptAll(a9, doc, "w9");
+  const count9 = (s) => { const m = {}; for (const c of String(s ?? "")) m[c] = (m[c] ?? 0) + 1; return m; };
+  const diff9 = {};
+  if (!kept9) { const ca = count9(a9), cw = count9(doc + "w9"); for (const k of new Set([...Object.keys(ca), ...Object.keys(cw)])) if ((ca[k] ?? 0) !== (cw[k] ?? 0)) diff9[k] = (ca[k] ?? 0) - (cw[k] ?? 0); }
+  check(took9 && ms9 < 3000 && kept9, `9b. B reloading (still loading: ${loadingB}), A used: A writes (in ${ms9} ms), its keys kept`, { diff: diff9, aLen: String(a9 ?? "").length, docLen: doc.length, aTail: String(a9 ?? "").slice(-16), docTail: doc.slice(-16), b: await st(B).catch(() => null) });
   await B.until(follows, 15000);
 
   // ---- 9c. a writer on its FIRST load (the lock was free when it opened), held there; a tab opened meanwhile, and used:
