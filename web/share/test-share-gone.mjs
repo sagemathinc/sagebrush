@@ -206,6 +206,10 @@ try {
   ok((await shareOf(fid)) === undefined && (await mine()).length === fbefore, "…the folder's record let go, no new share made");
   const f3 = await folderUploadText();
   ok(/\/s\/[a-z2-7]{12}$/.test(f3.url ?? "") && idOf(f3.url) !== fs1, "the next Upload makes new links: " + f3.url);
+  // (a stale deletion in the real workspace: clearing the record expecting the old share leaves the newer one bound;
+  //  the compare-and-set's deletion branch, which test-folder.mjs's fake store doesn't reach)
+  const staleClear = await ev(`window.sagebrush.shareTest.workspace().then((w) => w.setFolderShare(${J(fid)}, { share_id: ${J(fs1)}, share_attempt: null }, undefined))`);
+  ok(staleClear === false && J(await shareOf(fid)) === J({ share_id: idOf(f3.url), share_attempt: null }), "clearing the folder's share expecting the old one is refused, and the newer share stays bound (" + J(await shareOf(fid)) + ")");
 
   // (4b, the folder's race: a newer share bound before the answer comes is kept: folder.ts's compare-and-set,
   //  web/share-client/test-folder.mjs)
