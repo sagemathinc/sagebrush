@@ -872,6 +872,11 @@ pub fn rref(a: &ZMat) -> (ZMat, BigInt, Vec<usize>) {
             return form;
         }
     }
+    // A wide matrix has at least one free column. Below the Dixon
+    // threshold neither shortcut can apply, whatever the first prime.
+    if a.cols > a.rows && a.rows < DIXON_FREE_RATIO {
+        return rref_multimodular(a);
+    }
     let cols = a.cols;
     let p = Primes::new().next().expect("a prime");
     let m = Modulus::new(p);
@@ -1047,7 +1052,9 @@ pub fn rref_multimodular(a: &ZMat) -> (ZMat, BigInt, Vec<usize>) {
         }
         // (only below the share of the bound where a stop may be tried; each
         // prime costs one test, a reconstruction only at doubling checkpoints)
-        if bits < EARLY_STOP_SHARE * target {
+        // On small forms requiring only a few primes, reconstructing a
+        // trial rational costs more than finishing the modular passes.
+        if bits < EARLY_STOP_SHARE * target && !(small::shape(a) && target <= 6.0 * 61.0) {
             let mut stable = false;
             if let Some((n, d)) = &sentinel.last {
                 acc.n(Family::ModArith, reduce_units(n) + reduce_units(d) + 1);
