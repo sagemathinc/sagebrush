@@ -778,7 +778,11 @@ def _fortran(order):
 def _as_fortran(a, dims):
     """The C array a, every element alike, as the F array of its shape: the
     same buffer seen through reversed dims and transposed, so no copy, and
-    owning its data, as NumPy's new F array does."""
+    owning its data, as NumPy's new F array does. An array with no elements
+    is the fresh one itself: its strides are all 0 in either order, as
+    NumPy's np.empty((2, 0, 3), order='F')."""
+    if 0 in dims:
+        return a
     return _np._own(a.reshape(dims[::-1]).T, True)
 
 
