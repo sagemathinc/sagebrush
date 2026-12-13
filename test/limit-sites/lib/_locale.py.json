@@ -1,42 +1,42 @@
 {
  "lib/_locale.py ::  :: CHAR_MAX = 127 #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "refuses nothing: CHAR_MAX is the C locale's 'no value' constant (127) in lib/_locale.py and CPython's unchanged locale.py; _locale's docstring text; calendar.weekday's MINYEAR..MAXYEAR test (CPython's unchanged calendar.py) only maps an out-of-range year into the 400-year cycle"
  },
  "lib/_locale.py ::  :: answers 'C'; any other name is locale.Error(\"unsupported locale setting\"), #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "refuses nothing: CHAR_MAX is the C locale's 'no value' constant (127) in lib/_locale.py and CPython's unchanged locale.py; _locale's docstring text; calendar.weekday's MINYEAR..MAXYEAR test (CPython's unchanged calendar.py) only maps an out-of-range year into the 400-year cycle"
  },
  "lib/_locale.py :: _c_int :: raise OverflowError(\"Python int too large to convert to C int\") #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython's own argument contract, not a Sagebrush cap: _locale.setlocale's category is a C int in CPython, and outside it CPython raises this same OverflowError (astra's CAL-A3); no size, memory or work bound"
  },
  "lib/_locale.py :: localeconv :: \"n_cs_precedes\": CHAR_MAX, \"n_sep_by_space\": CHAR_MAX, #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "refuses nothing: CHAR_MAX is the C locale's 'no value' constant (127) in lib/_locale.py and CPython's unchanged locale.py; _locale's docstring text; calendar.weekday's MINYEAR..MAXYEAR test (CPython's unchanged calendar.py) only maps an out-of-range year into the 400-year cycle"
  },
  "lib/_locale.py :: localeconv :: \"negative_sign\": \"\", \"int_frac_digits\": CHAR_MAX, \"frac_digits\": CHAR_MAX, #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "refuses nothing: CHAR_MAX is the C locale's 'no value' constant (127) in lib/_locale.py and CPython's unchanged locale.py; _locale's docstring text; calendar.weekday's MINYEAR..MAXYEAR test (CPython's unchanged calendar.py) only maps an out-of-range year into the 400-year cycle"
  },
  "lib/_locale.py :: localeconv :: \"p_cs_precedes\": CHAR_MAX, \"p_sep_by_space\": CHAR_MAX, #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "refuses nothing: CHAR_MAX is the C locale's 'no value' constant (127) in lib/_locale.py and CPython's unchanged locale.py; _locale's docstring text; calendar.weekday's MINYEAR..MAXYEAR test (CPython's unchanged calendar.py) only maps an out-of-range year into the 400-year cycle"
  },
  "lib/_locale.py :: localeconv :: \"p_sign_posn\": CHAR_MAX, \"n_sign_posn\": CHAR_MAX, #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "refuses nothing: CHAR_MAX is the C locale's 'no value' constant (127) in lib/_locale.py and CPython's unchanged locale.py; _locale's docstring text; calendar.weekday's MINYEAR..MAXYEAR test (CPython's unchanged calendar.py) only maps an out-of-range year into the 400-year cycle"
  },
  "lib/_locale.py :: setlocale :: raise Error(\"unsupported locale setting\") #0": {
   "class": "coverage",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "Sagebrush has one locale, the C locale: _locale.setlocale refuses any other name with CPython's own locale.Error('unsupported locale setting'), as CPython does for a locale the host lacks; a missing feature, not a size cap"
  }
 }
