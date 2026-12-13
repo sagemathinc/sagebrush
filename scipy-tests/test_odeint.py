@@ -108,3 +108,37 @@ for _lab, _v in (("complex 0-d", np.array(2 + 3j)), ("object 0-d", np.array(2.0,
             print(_lab, np.round(odeint(lambda y, t: _v, [1.0], [0.0, 0.25])[-1], 6).tolist())
     except TypeError as e:
         print(_lab, "TypeError", e)
+# so does it an array that func or Dfun returns, before any shape check (#5037): a complex, object or string one is
+# refused, never cast with a ComplexWarning; an int or bool one is cast
+_stiff = lambda y, t: [-1000 * y[0]]
+for _lab, _kw in (("Dfun complex", {"Dfun": lambda y, t: np.array([[-1000 + 1j]])}),
+                  ("Dfun complex zero imaginary", {"Dfun": lambda y, t: np.array([[-1000 + 0j]])}),
+                  ("Dfun complex64", {"Dfun": lambda y, t: np.array([[-1000]], dtype=np.complex64)}),
+                  ("Dfun complex col_deriv", {"Dfun": lambda y, t: np.array([[-1000 + 1j]]), "col_deriv": 1}),
+                  ("Dfun complex tfirst", {"Dfun": lambda t, y: np.array([[-1000 + 1j]]), "tfirst": True}),
+                  ("Dfun complex 0-d", {"Dfun": lambda y, t: np.array(-1000 + 1j)}),
+                  ("Dfun complex 3-d", {"Dfun": lambda y, t: np.array([[[-1000 + 1j]]])}),
+                  ("Dfun complex wrong shape", {"Dfun": lambda y, t: np.array([[-1000 + 1j, 0j]])}),
+                  ("Dfun object", {"Dfun": lambda y, t: np.array([[-1000.0]], dtype=object)}),
+                  ("Dfun str", {"Dfun": lambda y, t: np.array([["-1000"]])}),
+                  ("Dfun int", {"Dfun": lambda y, t: np.array([[-1000]])}),
+                  ("Dfun float32", {"Dfun": lambda y, t: np.array([[-1000]], dtype=np.float32)})):
+    _fn = (lambda t, y: _stiff(y, t)) if _kw.get("tfirst") else _stiff
+    try:
+        with warnings.catch_warnings(record=True) as _ws:
+            warnings.simplefilter("always")
+            _r = odeint(_fn, [1.0], [0.0, 1.0], **_kw)
+        print(_lab, [float(v).hex() for v in _r[-1]], [w.category.__name__ for w in _ws])
+    except TypeError as e:
+        print(_lab, "TypeError", e)
+for _lab, _g in (("func complex", lambda y, t: np.array([-y[0] + 0j])), ("func complex64", lambda y, t: np.array([-y[0]], dtype=np.complex64)),
+                 ("func complex 2-d", lambda y, t: np.array([[-y[0] + 0j]])), ("func complex size 2", lambda y, t: np.array([1j, 1j])),
+                 ("func object", lambda y, t: np.array([-y[0]], dtype=object)), ("func str", lambda y, t: np.array(["1"])),
+                 ("func empty str", lambda y, t: np.array([], dtype=str)), ("func bool", lambda y, t: np.array([True]))):
+    try:
+        with warnings.catch_warnings(record=True) as _ws:
+            warnings.simplefilter("always")
+            _r = odeint(_g, [1.0], [0.0, 0.25])
+        print(_lab, np.round(_r[-1], 6).tolist(), [w.category.__name__ for w in _ws])
+    except TypeError as e:
+        print(_lab, "TypeError", e)
