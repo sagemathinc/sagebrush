@@ -140,11 +140,12 @@ export function evalMath(text) {
   //  is 13sp*10000, 1.98364, as TeX Live draws it (#5738). A divisor, a function's argument and a value on its own keep
   //  their digits (1pt/0.0001 is 10000pt, sqrt(.00001999) is 0.00447 in TeX Live), as does a value of 2^30 sp or more.
   //  A product is truncated to whole sp (0.01pt*0.01 is 6sp, 3sp*0.5 is 1sp), and a decimal in a unit is read to the nearest
-  //  sp before the unit's factor, then truncated (.0002cm is 13sp*28.45276, 369sp), as TeX Live's results show.)
+  //  sp before the unit's factor, then truncated (.0002cm is 13sp*28.45276, 369sp), as TeX Live's results show.  A quotient
+  //  is a TeX dimension too, to the nearest sp: 2cm/1cm is 2 (the two truncated, 2.0000005 unrounded), as ceil(2cm/1cm) shows.)
   const toSp = (x, round) => Math.round(Math.abs(x) * 65536) < 2 ** 30 ? Math.sign(x) * round(Math.abs(x) * 65536) / 65536 : x;
   const sp = (x) => toSp(x, Math.round), spTrunc = (x) => toSp(x, Math.trunc);
   const expr = () => { let v = term(); for (;;) { ws(); const c = s[i]; if (c === "+" || c === "-") { i++; const r = term(); v = c === "+" ? sp(v) + sp(r) : sp(v) - sp(r); } else return v; } };
-  const term = () => { let v = unary(); for (;;) { ws(); const c = s[i]; if (c === "*") { i++; v = spTrunc(sp(v) * sp(unary())); } else if (c === "/") { i++; const r = unary(); if (r === 0) fail("division by 0"); v /= r; } else return v; } };
+  const term = () => { let v = unary(); for (;;) { ws(); const c = s[i]; if (c === "*") { i++; v = spTrunc(sp(v) * sp(unary())); } else if (c === "/") { i++; const r = unary(); if (r === 0) fail("division by 0"); v = sp(v / r); } else return v; } };
   // (^ binds tighter than a sign, as pgfmath's: -2^2 is -4; its exponent may have a sign: 2^-1)
   const unary = () => { if (carry !== null) return power(); ws(); if (s[i] === "-") { i++; return -unary(); } if (s[i] === "+") { i++; return unary(); } return power(); };
   // (^ binds left to right in pgfmath: 2^3^2 is 64 (TeX Live 2025); an exponent may have a sign: 2^-1)
@@ -820,13 +821,15 @@ class Picture {
         const [sx, sy] = gst.step;
         if (!(sx > 0) || !(sy > 0)) fail("a grid with a step of 0");
         const x0 = Math.min(cur[0], q[0][0]), x1 = Math.max(cur[0], q[0][0]), y0 = Math.min(cur[1], q[0][1]), y1 = Math.max(cur[1], q[0][1]);
-        const nx = Math.floor(x1 / sx + 1e-9) - Math.ceil(x0 / sx - 1e-9) + 1, ny = Math.floor(y1 / sy + 1e-9) - Math.ceil(y0 / sy - 1e-9) + 1;
+        // (to within 2sp, as TeX's corners and steps are whole sp: 2cm, read to sp, is a multiple of the 1cm step)
+        const e = 2 / 65536, tx = e / sx, ty = e / sy;
+        const nx = Math.floor(x1 / sx + tx) - Math.ceil(x0 / sx - tx) + 1, ny = Math.floor(y1 / sy + ty) - Math.ceil(y0 / sy - ty) + 1;
         if (nx + ny > TIKZ_LIMITS.GRID_LINES) fail("a grid of more than " + TIKZ_LIMITS.GRID_LINES + " lines");
         move([x0, y0]); move([x1, y1]);
         // (as TikZ: its first line at the first multiple of the step from the near corner, drawn even past the far one;
         //  then each multiple up to the far corner)
-        let x = Math.ceil(x0 / sx - 1e-9) * sx; do { move([x, y0]); line([x, y1]); x += sx; } while (x <= x1 + 1e-9);
-        let y = Math.ceil(y0 / sy - 1e-9) * sy; do { move([x0, y]); line([x1, y]); y += sy; } while (y <= y1 + 1e-9);
+        let x = Math.ceil(x0 / sx - tx) * sx; do { move([x, y0]); line([x, y1]); x += sx; } while (x <= x1 + e);
+        let y = Math.ceil(y0 / sy - ty) * sy; do { move([x0, y]); line([x1, y]); y += sy; } while (y <= y1 + e);
         cur = q[0]; settle(q[0], q[2]); i = q[1]; continue;
       }
       if (isWord(toks, i, "node") || isWord(toks, i, "coordinate")) {

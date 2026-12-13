@@ -117,11 +117,24 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     ["a chained product of scaled points", String.raw`\draw (0,0) -- (0,{3sp*0.5*10000});`, 0, [0, 0.15]],
     ["a difference of cm and pt", String.raw`\draw (0,0) -- (0,{(.0002cm-.00565pt)*10000});`, 0, [0, -0.15]],
     ["a tiny coordinate in cm", String.raw`\draw (0,0) -- (0,{.0002cm*10000});`, 0, [0, 56.30]],
+    // (Codex's narrow check: a quotient of lengths is a TeX dimension, to the nearest sp: 2cm/1cm is 2)
+    ["a ceiling of a ratio of lengths", String.raw`\draw (0,0) -- ({ceil(2cm/1cm)*1cm},0);`, 0, [56.91, 0]],
+    ["a ceiling of a ratio of cm and mm", String.raw`\draw (0,0) -- ({ceil(3cm/5mm)*5mm},0);`, 0, [85.36, 0]],
   ]) {
     let got = null, err = null;
     try { got = paths(source)?.[0]; } catch (e) { err = e.why ?? e.message; }
     const near = (p, x, y) => p && Math.abs(p.at(-2) - x) <= TOL && Math.abs(p.at(-1) - y) <= TOL;
     check(got && near(got[0], 0, y0) && near(got.at(-1), ...end), "tikz sp-rounded operand: " + what, { source, got, err, y0, end });
+  }
+  // (Codex's narrow check: a grid's corners and step in cm and in units agree to the sp, as TeX's: every border drawn)
+  for (const [what, source, lines] of [
+    ["corner in cm, default step", String.raw`\draw (0,0) grid (2cm,2cm);`, 6],
+    ["step in cm, corners in units", String.raw`\draw[step=1cm] (1,1) grid (3,3);`, 6],
+    ["step and corners in cm", String.raw`\draw[step=5mm] (0,0) grid (1cm,2cm);`, 8],
+  ]) {
+    let got = null, err = null;
+    try { got = paths(source)?.[0]?.filter((c) => c[0] === "M").length; } catch (e) { err = e.why ?? e.message; }
+    check(got === lines, "tikz grid borders: " + what, { source, got, err, lines });
   }
   check(evalMath("0.0002*10000").v === 130000 / 65536 && evalMath("-0.0002*1").v === -13 / 65536
     && evalMath("0.0002").v === 0.0002 && evalMath("16383.999995").v === 16383.999995 && evalMath("16383.999995*1").v === 16383.999995
