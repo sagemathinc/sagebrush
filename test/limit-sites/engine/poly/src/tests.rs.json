@@ -1,15 +1,15 @@
 {
  "engine/poly/src/tests.rs :: a_huge_exponent_is_refused_by_its_reservation :: for k in [u64::MAX, u64::MAX / 2, u64::MAX / 4, 1 << 61] { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/tests.rs :: a_huge_exponent_is_refused_by_its_reservation :: let b = Budget::new(Limits::DEFAULT); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/tests.rs :: a_huge_exponent_is_refused_by_its_reservation :: let b = Budget::unlimited(); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/tests.rs :: calibrated_work :: assert!(Limits::CALIBRATED.work - b.work_left() < Limits::CALIBRATED.work / 100); #0": {
   "class": "none",
@@ -236,7 +236,7 @@
  },
  "engine/poly/src/tests.rs :: power_takes_a_u64_exponent :: assert_eq!(power(&Budget::unlimited(), 13, 40).unwrap().v, BigInt::from(13).pow(40)); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/tests.rs :: rand_powers :: let b = Budget::unlimited(); #0": {
   "class": "none",
@@ -250,6 +250,6 @@
  },
  "engine/poly/src/tests.rs :: the_global_ledger_net_holds :: let b = Budget::default(); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  }
 }
