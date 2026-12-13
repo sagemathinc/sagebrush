@@ -983,6 +983,7 @@ export function createNotebook(root, opts = {}) {
     cell.interactRun = null;
   }
   function renderInteract(box, spec, remote = false, k = kernel) {
+    if (!spec || typeof spec !== "object") return;
     // (its dictionaries without a prototype: a control may be named __proto__ or constructor)
     const it = { iid: spec.id, gen: genOf(k), name: spec.name, values: Object.create(null), setters: Object.create(null), ctls: Object.create(null), remote: !!remote, busy: false, dirty: false, buffer: null, waiters: [] };
     const el = h("div", "interact");
@@ -991,7 +992,7 @@ export function createNotebook(root, opts = {}) {
     const form = el.appendChild(h("div", "controls"));
     // (each control in its own wrapper (display: contents, the grid's cells its own), so that Python's change to the
     //  widget redraws just it: updateInteract)
-    for (const c of spec.controls) { const w = form.appendChild(h("div", "ctl")); control(w, c, it); it.ctls[c.name] = w; }
+    for (const c of Array.isArray(spec.controls) ? spec.controls : []) { const w = form.appendChild(h("div", "ctl")); drawControl(w, c, it); it.ctls[c?.name] = w; }
     it.out = el.appendChild(h("div", "iout"));
     it.out.setAttribute("aria-live", "polite");
     box.appendChild(el);
@@ -1052,9 +1053,20 @@ export function createNotebook(root, opts = {}) {
       // (the control where it is, shown or not yet (a rerun's output held in its buffer until it is swapped in))
       if (!old?.parentNode || !spec || typeof spec !== "object") continue;
       const w = h("div", "ctl");
-      control(w, { ...spec, name }, it);
+      drawControl(w, { ...spec, name }, it);
       old.replaceWith(w);
       it.ctls[name] = w;
+    }
+  }
+  // (a control its description can't draw (a kernel's mistake, or a crafted notebook's): said in its place, the others
+  // drawn; never an exception out of the kernel's message, nor half a control)
+  function drawControl(w, c, it) {
+    try {
+      if (!c || typeof c !== "object") throw new TypeError("not a control");
+      control(w, c, it);
+    } catch {
+      w.replaceChildren(h("div", "note", { textContent: "(a control that couldn't be drawn)" }));
+      if (c && typeof c === "object" && typeof c.name === "string") { delete it.values[c.name]; delete it.setters[c.name]; }
     }
   }
   function control(form, c, it) {
