@@ -1682,9 +1682,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // (\\the\\textwidth: \\the said, and the text after the register stays, as LaTeX prints A345.0pt10pt B)
   const th = run("\\noindent A\\the\\textwidth 10pt B"), tht = th.chunks.join("").replace(/<[^>]+>/g, "");
   check("length-registers-the", names(th).includes("command:the") && /10pt B/.test(tht), [tht, names(th)]);
-  // (\jot and the other standard registers: \Needspace{4\jot} says \Needspace alone)
+  // (\jot and the other standard registers: \Needspace{4\jot} says nothing, needspace's page-break hint taken silently,
+  //  its argument with it)
   const ns = run("\\Needspace{4\\jot}X");
-  check("length-registers-jot", JSON.stringify(names(ns)) === JSON.stringify(["command:Needspace"]), names(ns));
+  check("length-registers-jot", JSON.stringify(names(ns)) === "[]", names(ns));
 }
 
 // ---- control return and control tab (the census: a backslash ending a line, \^^M, was a grey "\r" chip and a problem
