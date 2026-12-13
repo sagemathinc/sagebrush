@@ -73,11 +73,45 @@ def child(directory, scenario):
     runpy.run_path(str(directory / 'record.py'), run_name='__main__')
 
 
+def assertion_lines(path):
+    """Line numbers of assert statements; raises SyntaxError for any source CPython would reject.
+
+    ast.parse alone skips the compiler's checks ('return' outside function,
+    'break' outside loop, ...), so the bytes are compiled too. Bytes, not text,
+    so a PEP 263 encoding declaration applies as it does when Python runs the file.
+    """
+    source = path.read_bytes()
+    compile(source, path.name, 'exec', dont_inherit=True)
+    tree = ast.parse(source, filename=path.name)
+    return [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)]
+
+
 class RecorderGuards(unittest.TestCase):
     def test_no_optimized_operational_assertions(self):
         for name in ['record.py', 'observe.py']:
-            tree = ast.parse((ROOT / name).read_text(), filename=name)
-            self.assertEqual([node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)], [], name)
+            self.assertEqual(assertion_lines(ROOT / name), [], name)
+
+    def test_assertion_gate_controls(self):
+        rejected = {
+            'return': b'if True:\n    return 42\n', 'yield': b'yield 1\n', 'await': b'await x\n',
+            'nonlocal': b'nonlocal x\n', 'break': b'break\n', 'continue': b'continue\n',
+            'async-for': b'async for x in y:\n    pass\n', 'class-return': b'class C:\n    return 1\n',
+            'duplicate-argument': b'def f(a, a):\n    pass\n',
+            'late-global': b'def f():\n    x = 1\n    global x\n',
+            'late-future': b'x = 1\nfrom __future__ import annotations\n',
+            'parser': b'if True\n    pass\n',
+        }
+        with tempfile.TemporaryDirectory(prefix='assertion-gate-') as private:
+            path = Path(private) / 'record.py'
+            for name, source in rejected.items():
+                with self.subTest(name=name):
+                    path.write_bytes(source)
+                    with self.assertRaises(SyntaxError):
+                        assertion_lines(path)
+            path.write_bytes(b'def f():\n    return 42\n\nassert f() == 42\n')
+            self.assertEqual(assertion_lines(path), [4])
+            path.write_bytes('# -*- coding: latin-1 -*-\nname = "\u00e9"\n'.encode('latin-1'))
+            self.assertEqual(assertion_lines(path), [])
 
     def test_profiles_and_capture_preservation(self):
         invalid = {

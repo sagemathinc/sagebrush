@@ -1,0 +1,12 @@
+{
+ "engine/arith/examples/partitions_bench.rs :: main :: for e in 4..=max { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the benchmark example's largest exponent, a command-line argument: nothing is refused"
+ },
+ "engine/arith/examples/partitions_bench.rs :: main :: let max: u32 = args.get(1).map(|s| s.parse().unwrap()).unwrap_or(10); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the benchmark example's largest exponent, a command-line argument: nothing is refused"
+ }
+}
