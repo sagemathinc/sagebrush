@@ -4,17 +4,21 @@
 // pages on two devices, against the real /api/cloud/v1 in Miniflare:
 //   1. a tab killed mid-push (its uploads staged, the commit not sent; VolumeSync's beforeCommit gate): HEAD unchanged,
 //      nothing lost locally, and that device's next sync completes;
-//   2. two devices syncing from one base at once: both succeed, HEAD moves by exactly two (the loser re-read HEAD and
-//      recommitted), and both end with both edits;
-//   3. both edit the same file: one sync reports the conflict; both devices keep both versions (a conflict copy);
+//   2. two devices staged on one base, then committing at once (both held at beforeCommit until both are there): both
+//      succeed, HEAD moves by exactly two, one of them committed twice (its 409 retried), and both end with both edits;
+//   3. both edit the same file, held the same way: one sync reports the conflict; both devices keep both versions;
 //   4. offline with edits, then reconnect: the sync fails while offline (state error, HEAD unchanged), then pushes, and
 //      the other device pulls them;
-//   5. a stale HEAD: a device that missed several generations pulls the right final tree;
-//   6. a corrupt or a missing object on read: an error, nothing applied, no partial state left behind;
+//   5. a stale HEAD: a device that has every file misses exactly three generations (an edit, an addition, a removal and
+//      a second edit) and pulls the right final tree: the removed file gone from it, the edited one at its last version;
+//   6. a corrupt, then a missing, pack of two on read (the second generation's), with a remote removal in the same pull:
+//      the sync fails (state error); every local file is kept (the removal not applied), the device's base doesn't
+//      advance, and every file written is correct (gpu3's contract on #13531: a file whose own bytes were verified may
+//      stay written; nothing else changes). Whole again, the next sync applies the rest;
 //   7a. HEAD there but unreadable (a 5xx or a throw): nothing applied or deleted, state error, no new volume;
-//   7. the volume a mount names is gone (404/410): no automatic recreation; sync fails as "volume-missing", every local
-//      file kept, no HEAD made, nothing deleted (a missing or unreadable HEAD is never an empty tree; sec2's condition 4,
-//      §1b; host's ruling, Dec 12).
+//   7. the volume a mount names is gone, as 404 and as 410: no automatic recreation; sync fails as "volume-missing", every
+//      local file kept, no HEAD made, nothing deleted (a missing or unreadable HEAD is never an empty tree; sec2's
+//      condition 4, §1b; host's ruling, Dec 12).
 // Every wait is on an event or a condition (P.until), never a sleep. Syncs are called explicitly (never start(): its
 // watch would sync at times the rows don't choose).
 import { crash, device, offline, open } from "./cloud-devices.mjs";
@@ -34,14 +38,17 @@ export function pageEntry({ workspace, client, volume, ws, core }) {
 }
 
 // The page, per tab. Paths in and out carry a leading "/" (the person's view of the folder); Files' are relative.
+// beforeCommit counts every commit attempt (window.commits) and, when a gate is armed, holds there until release().
 export const PAGE = (src) => `<!doctype html><title>cloud rows</title><script type="module">
 import * as m from "${src}";
 const core = m.coreModule.wasmCore ?? m.coreModule.mockCore ?? m.coreModule.core ?? m.coreModule.default;
 const enc = new TextEncoder(), dec = new TextDecoder();
 const rel = (p) => p.replace(/^\\/+/, "");
 window.states = [];
+window.commits = 0;
 window.makeVolume = () => m.VolumeSync.create(new m.CloudClient(location.origin), core, ${JSON.stringify(PASS)});
 window.boot = async (vid, device) => {
+  window.vid = vid; window.device = device;
   window.ws = await m.Workspace.open({ name: "cloud-" + device });
   if (!(await ws.stat("/Cloud"))) await ws.mkdir("/Cloud");
   window.files = m.workspaceFiles(ws, "/Cloud");
@@ -50,7 +57,7 @@ window.boot = async (vid, device) => {
   let gate = null;
   window.gate = () => { window.atGate = false; let release; gate = new Promise((r) => (release = r)); window.release = () => { gate = null; release(); }; };
   window.sync = new m.VolumeSync(files, { vid, client, repo, device,
-    hooks: { beforeCommit: async (staged) => { if (!gate) return; window.staged = staged; window.atGate = true; await gate; } } });
+    hooks: { beforeCommit: async (staged) => { window.commits++; if (!gate) return; window.staged = staged; window.atGate = true; await gate; } } });
   sync.onState((s) => states.push(s));
   return true;
 };
@@ -60,28 +67,44 @@ window.get = async (p) => { try { return dec.decode(await files.read(rel(p))); }
 window.ls = async () => [...(await files.list()).keys()].map((p) => "/" + p).sort();
 window.go = () => sync.sync().then((s) => ({ ok: s.state === "idle", ...s }), (e) => ({ ok: false, state: "threw", message: String(e?.message ?? e) }));
 window.seen = (state) => states.filter((s) => s.state === state).length;
+// (the device's stored base: VolumeSync keeps it per volume and device, by default in localStorage)
+window.baseGeneration = () => { try { return JSON.parse(localStorage.getItem("sagebrush-cloud-volume:" + vid + ":" + device))?.generation ?? null; } catch { return null; } };
 window.ready = true;
 </script>`;
 
 /**
  * Runs the rows. `h` is startCloud's handle (cloud on), `cookies` two sessions of one account (two devices),
- * `serve(cookie)` a deviceOrigin for that session with the page, `ok` the test's assertion.
+ * `serve(cookie)` a deviceOrigin for that session with the page, `ok` the test's assertion. Every browser and origin
+ * it starts is closed whatever happens, those started before a failed start included.
  */
 export async function runRows({ h, cookies, serve, ok }) {
   const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
-  const origins = [await serve(cookies[0]), await serve(cookies[1])];
-  const devices = [await device(), await device()];
-  const tab = async (i) => { const P = await devices[i].tab(); await open(P, origins[i].origin + "/"); return P; };
+  const origins = [], devices = [];
   const J = JSON.stringify;
   const vols = async () => J([...new Set((await bucket.list({ prefix: "v/", delimiter: "/" })).delimitedPrefixes)].sort());
   try {
+    for (const c of cookies) origins.push(await serve(c));
+    for (let i = 0; i < 2; i++) devices.push(await device());
+    const tab = async (i) => { const P = await devices[i].tab(); await open(P, origins[i].origin + "/"); return P; };
     let a = await tab(0);
     const b = await tab(1);
     const vid = await a.ev(`makeVolume()`);
     ok(/^[a-z2-7]{26}$/.test(vid ?? ""), "a volume made with VolumeSync.create", vid);
     const head = async () => { const o = await bucket.get(`v/${vid}/HEAD`); return o ? JSON.parse(await o.text()) : null; };
+    const packs = async () => new Set((await bucket.list({ prefix: `v/${vid}/data/` })).objects.map((o) => o.key));
     await a.ev(`boot(${J(vid)}, "dev-a")`);
     await b.ev(`boot(${J(vid)}, "dev-b")`);
+    // (both devices held at beforeCommit, each after its own uploads, until both are there; then let go together)
+    const together = async () => {
+      await a.ev(`(gate(), window.pending = go(), true)`);
+      await b.ev(`(gate(), window.pending = go(), true)`);
+      await a.until(`window.atGate === true`);
+      await b.until(`window.atGate === true`);
+      const base = (await head()).generation;
+      await a.ev(`(release(), true)`);
+      await b.ev(`(release(), true)`);
+      return { base, ra: await a.ev(`pending`), rb: await b.ev(`pending`) };
+    };
 
     // ---- 1. a tab killed mid-push: after its uploads, before its commit
     {
@@ -101,30 +124,33 @@ export async function runRows({ h, cookies, serve, ok }) {
       ok(p.ok && (await b.ev(`get("/one.txt")`)) === "one from a", "row 1: …and the other device pulls it", p);
     }
 
-    // ---- 2. two devices sync from one base at once: both succeed, one recommitted after the other
+    // ---- 2. two devices staged on one base, committing at once: one wins, the other's 409 is retried
     {
       const g0 = (await head()).generation;
       await a.ev(`put("/x.txt", "x from a")`);
       await b.ev(`put("/y.txt", "y from b")`);
-      const [ra, rb] = await Promise.all([a.ev(`go()`), b.ev(`go()`)]);
+      const ca = await a.ev(`commits`), cb = await b.ev(`commits`);
+      const { base, ra, rb } = await together();
+      const da = (await a.ev(`commits`)) - ca, db = (await b.ev(`commits`)) - cb;
       const g1 = (await head()).generation;
-      ok(ra.ok && rb.ok && g1 === g0 + 2, "row 2: two devices sync from one base at once: both succeed, HEAD moves by exactly two (one commit each; the loser re-read HEAD)", { ra, rb, g0, g1 });
+      ok(base === g0 && ra.ok && rb.ok && g1 === g0 + 2, "row 2: both devices staged on one base, committing at once: both succeed, HEAD moves by exactly two", { g0, base, g1, ra, rb });
+      ok(J([da, db].sort()) === J([1, 2]), "row 2: …one committed once, the other twice (its 409 retried after merging)", { da, db });
       await a.ev(`go()`);
       await b.ev(`go()`);
       const fa = await a.ev(`ls()`), fb = await b.ev(`ls()`);
       ok(J(fa) === J(fb) && fa.includes("/x.txt") && fa.includes("/y.txt"), "row 2: …and both devices end with both edits", { fa, fb });
     }
 
-    // ---- 3. both edit the same file: both versions kept, as a conflict copy
+    // ---- 3. both edit the same file, staged on one base: both versions kept, as a conflict copy
     {
       await a.ev(`put("/shared.txt", "base")`);
       await a.ev(`go()`);
       await b.ev(`go()`);
       await a.ev(`put("/shared.txt", "edit from a")`);
       await b.ev(`put("/shared.txt", "edit from b")`);
-      const [ra, rb] = await Promise.all([a.ev(`go()`), b.ev(`go()`)]);
+      const { ra, rb } = await together();
       const conflicts = [...(ra.conflicts ?? []), ...(rb.conflicts ?? [])];
-      ok(ra.ok && rb.ok && conflicts.length === 1, "row 3: both edit one file: one of the syncs reports one conflict", { ra, rb });
+      ok(ra.ok && rb.ok && conflicts.length === 1, "row 3: both edit one file, staged on one base: one of the syncs reports one conflict", { ra, rb });
       await a.ev(`go()`);
       await b.ev(`go()`);
       const all = async (P) => { const out = {}; for (const f of await P.ev(`ls()`)) if (f.startsWith("/shared")) out[f] = await P.ev(`get(${J(f)})`); return out; };
@@ -149,39 +175,55 @@ export async function runRows({ h, cookies, serve, ok }) {
       ok((await b.ev(`get("/offline.txt")`)) === "written offline", "row 4: …and the other device pulls it");
     }
 
-    // ---- 5. a stale HEAD: device b misses several generations, then pulls the right final tree
+    // ---- 5. a stale HEAD: device b, holding every file, misses exactly three generations
     {
-      await a.ev(`put("/s1.txt", "1")`); await a.ev(`go()`);
-      await a.ev(`put("/s2.txt", "2")`); await a.ev(`go()`);
+      await a.ev(`put("/s1.txt", "1")`); await a.ev(`put("/s2.txt", "2")`); await a.ev(`go()`);
+      const seed = await b.ev(`go()`);
+      ok(seed.ok && (await b.ev(`get("/s1.txt")`)) === "1" && (await b.ev(`get("/s2.txt")`)) === "2", "row 5: (device b holds s1 and s2 first)", seed);
+      const gb = seed.generation;
+      await a.ev(`put("/s2.txt", "2a")`); await a.ev(`go()`);
+      await a.ev(`put("/s3.txt", "3")`); await a.ev(`go()`);
       await a.ev(`del("/s1.txt")`); await a.ev(`put("/s2.txt", "2b")`); await a.ev(`go()`);
+      const g3 = (await head()).generation;
       const p = await b.ev(`go()`);
       const fa = await a.ev(`ls()`), fb = await b.ev(`ls()`);
-      ok(p.ok && p.generation === (await head()).generation && J(fa) === J(fb) && !fb.includes("/s1.txt") && (await b.ev(`get("/s2.txt")`)) === "2b",
-        "row 5: a device three generations behind pulls the final tree (a removed file gone, an edited one at its last version)", { p, fa, fb });
+      ok(g3 === gb + 3 && p.ok && p.generation === g3, "row 5: device b three generations behind syncs to HEAD", { gb, g3, p });
+      ok(J(fa) === J(fb) && !fb.includes("/s1.txt") && (await b.ev(`get("/s2.txt")`)) === "2b" && (await b.ev(`get("/s3.txt")`)) === "3",
+        "row 5: …its tree is the final one: a file it held, removed remotely, is gone; an edited one at its last version; an added one there", { fa, fb });
     }
 
-    // ---- 6. a corrupt, then a missing, object on read: an error, nothing applied, no partial state
+    // ---- 6. a corrupt, then a missing, pack of two on read, with a remote removal in the same pull
     for (const fault of ["corrupt", "missing"]) {
-      const before = await b.ev(`ls()`);
-      const packsBefore = new Set((await bucket.list({ prefix: `v/${vid}/data/` })).objects.map((o) => o.key));
-      await a.ev(`put("/f-${fault}.txt", "content that will be ${fault}")`);
-      await a.ev(`put("/g-${fault}.txt", "a second file in the same push")`);
+      // (both devices hold f (original) and h; then two generations: f edited (its own pack), then g added (its own
+      // pack) and h removed. Only the second generation's packs are damaged)
+      await a.ev(`put("/f-${fault}.txt", "original")`); await a.ev(`put("/h-${fault}.txt", "to be removed")`); await a.ev(`go()`);
+      await b.ev(`go()`);
+      const before = await b.ev(`ls()`), baseBefore = await b.ev(`baseGeneration()`);
+      await a.ev(`put("/f-${fault}.txt", "edited")`);
+      const p1 = await packs(); await a.ev(`go()`);
+      const p2 = await packs();
+      await a.ev(`put("/g-${fault}.txt", "second file")`); await a.ev(`del("/h-${fault}.txt")`);
       const r = await a.ev(`go()`);
-      const fresh = (await bucket.list({ prefix: `v/${vid}/data/` })).objects.map((o) => o.key).filter((k) => !packsBefore.has(k));
+      const second = [...(await packs())].filter((k) => !p2.has(k));
+      ok(r.ok && [...p2].some((k) => !p1.has(k)) && second.length > 0, `row 6 (${fault}): (two generations, each with its own pack)`, { r, second: second.length });
       const saved = new Map();
-      for (const k of fresh) saved.set(k, new Uint8Array(await (await bucket.get(k)).arrayBuffer()));
-      for (const k of fresh) {
+      for (const k of second) saved.set(k, new Uint8Array(await (await bucket.get(k)).arrayBuffer()));
+      for (const k of second) {
         if (fault === "missing") await bucket.delete(k);
         else { const x = saved.get(k).slice(); x[x.length >> 1] ^= 0xff; await bucket.put(k, x); }
       }
       const errs = await b.ev(`seen("error")`);
       const p = await b.ev(`go()`);
       const after = await b.ev(`ls()`);
-      ok(r.ok && fresh.length > 0 && !p.ok && J(after) === J(before), `row 6: a ${fault} pack on read: the sync fails, nothing applied, no file half there`, { r, fresh: fresh.length, p, before, after });
-      ok((await b.ev(`seen("error")`)) > errs, `row 6: …and the error is shown (state "error")`);
+      const f = await b.ev(`get("/f-${fault}.txt")`), g = await b.ev(`get("/g-${fault}.txt")`);
+      ok(!p.ok && p.state === "error" && (await b.ev(`seen("error")`)) > errs, `row 6 (${fault}): the second generation's pack ${fault}: the sync fails (state error)`, p);
+      ok(before.every((x) => after.includes(x)) && (await b.ev(`get("/h-${fault}.txt")`)) === "to be removed", `row 6 (${fault}): …every local file kept: the remote removal not applied`, { before, after });
+      ok((await b.ev(`baseGeneration()`)) === baseBefore, `row 6 (${fault}): …the device's base doesn't advance`, { baseBefore, now: await b.ev(`baseGeneration()`) });
+      ok((f === "original" || f === "edited") && (g === null || g === "second file"), `row 6 (${fault}): …every file written is correct (f original or its verified edit; g absent or whole)`, { f, g });
       for (const [k, x] of saved) await bucket.put(k, x);
-      const p2 = await b.ev(`go()`);
-      ok(p2.ok && (await b.ev(`get("/f-${fault}.txt")`)) === `content that will be ${fault}`, `row 6: …once the object is whole again, the sync applies it`, p2);
+      const p3 = await b.ev(`go()`);
+      ok(p3.ok && (await b.ev(`get("/f-${fault}.txt")`)) === "edited" && (await b.ev(`get("/g-${fault}.txt")`)) === "second file" && (await b.ev(`get("/h-${fault}.txt")`)) === null,
+        `row 6 (${fault}): …once the pack is whole again, the sync applies the rest, the removal included`, p3);
     }
 
     // ---- 7a. HEAD there but unreadable: nothing applied or deleted, an error, no new volume
@@ -201,24 +243,30 @@ export async function runRows({ h, cookies, serve, ok }) {
       ok(p2.ok, "row 7a: …once HEAD is readable again, the sync goes on", p2);
     }
 
-    // ---- 7. the volume the device's mount names is gone (404/410): last, it takes the volume away
+    // ---- 7. the volume the device's mount names is gone (404, then the same answer as 410): last, it takes the volume
     {
-      const before = await b.ev(`ls()`);
       const keys = async () => (await bucket.list({ prefix: `v/${vid}/` })).objects.map((o) => o.key).sort();
       const objectsBefore = await keys(), volsBefore = await vols();
       await bucket.delete(`v/${vid}/HEAD`);
       await bucket.delete(`v/${vid}/config`);
-      const missing = await b.ev(`seen("volume-missing")`);
-      const p = await b.ev(`go()`);
-      ok(!p.ok && p.state === "volume-missing" && J(await b.ev(`ls()`)) === J(before), "row 7: the volume gone (no HEAD, no config): the sync fails as volume-missing, every local file kept", { p, before });
-      await b.ev(`put("/after-gone.txt", "edited after the volume went")`);
-      const r = await b.ev(`go()`);
-      const objectsAfter = await keys();
-      const deleted = objectsBefore.filter((k) => !k.endsWith("/HEAD") && !k.endsWith("/config") && !objectsAfter.includes(k));
-      ok(!r.ok && r.state === "volume-missing" && (await b.ev(`seen("volume-missing")`)) >= missing + 2, "row 7: …a later sync with a new edit fails the same way", r);
-      ok((await head()) === null && deleted.length === 0 && (await vols()) === volsBefore,
-        "row 7: …no HEAD made (never an empty tree), nothing of the volume deleted, no new volume made", { deleted });
-      ok(J(await b.ev(`ls()`)) === J([...before, "/after-gone.txt"].sort()), "row 7: …and the device still has every file, the new edit included");
+      for (const status of [404, 410]) {
+        // (the route answers a volume with no HEAD 404; for 410, device b's origin answers that same reply as 410)
+        origins[1].rewrite(status === 410 ? (path, s) => (s === 404 && path.startsWith(`/api/cloud/v1/volumes/${vid}`) ? 410 : s) : null);
+        const before = await b.ev(`ls()`);
+        const missing = await b.ev(`seen("volume-missing")`);
+        const p = await b.ev(`go()`);
+        ok(!p.ok && p.state === "volume-missing" && p.status === status && J(await b.ev(`ls()`)) === J(before),
+          `row 7 (${status}): the volume gone: the sync fails as volume-missing (${status}), every local file kept`, { p, before });
+        await b.ev(`put("/after-gone-${status}.txt", "edited after the volume went")`);
+        const r = await b.ev(`go()`);
+        const objectsAfter = await keys();
+        const deleted = objectsBefore.filter((k) => !k.endsWith("/HEAD") && !k.endsWith("/config") && !objectsAfter.includes(k));
+        ok(!r.ok && r.state === "volume-missing" && r.status === status && (await b.ev(`seen("volume-missing")`)) >= missing + 2, `row 7 (${status}): …a later sync with a new edit fails the same way`, r);
+        ok((await head()) === null && deleted.length === 0 && (await vols()) === volsBefore,
+          `row 7 (${status}): …no HEAD made (never an empty tree), nothing of the volume deleted, no new volume made`, { deleted });
+        ok(J(await b.ev(`ls()`)) === J([...before, `/after-gone-${status}.txt`].sort()), `row 7 (${status}): …and the device still has every file, the new edit included`);
+      }
+      origins[1].rewrite(null);
     }
   } finally {
     for (const d of devices) await d.close().catch(() => {});

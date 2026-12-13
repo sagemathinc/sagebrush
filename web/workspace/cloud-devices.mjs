@@ -56,9 +56,11 @@ export async function open(P, url, ready = "window.ready === true", ms = WAIT_MS
  * other request, WebSocket upgrades included, to the sync Worker at `target` (startCloud's url) AS THIS DEVICE: with the
  * device's session cookie (a `name=value` from signIn) and the Worker's own Origin, which it checks. A browser can't
  * hold a `__Host-` cookie on plain http, and two devices must not share one, so each device gets its own origin; its
- * tabs share its session, as on a real device. Resolves to { origin, close() }.
+ * tabs share its session, as on a real device. Resolves to { origin, rewrite(fn), close() }.
  */
 export async function deviceOrigin({ target, cookie, pages = {} }) {
+  // (a fault hook: rewrite(fn) answers an upstream (path, status) with fn's status instead, e.g. a volume's 404 as 410)
+  let rewrite = null;
   const { createServer, request } = await import("node:http");
   const { connect } = await import("node:net");
   const t = new URL(target);
@@ -73,7 +75,7 @@ export async function deviceOrigin({ target, cookie, pages = {} }) {
     const up = request({ host: t.hostname, port: t.port, method: req.method, path: req.url, headers: headersFor(req) }, (r) => {
       const h = { ...r.headers };
       delete h["set-cookie"]; // (the device's session is the proxy's, never the page's)
-      res.writeHead(r.statusCode ?? 502, h);
+      res.writeHead((rewrite && rewrite(req.url, r.statusCode)) || (r.statusCode ?? 502), h);
       r.pipe(res);
     });
     up.on("error", (e) => { if (!res.headersSent) res.writeHead(502); res.end(String(e)); });
@@ -95,6 +97,7 @@ export async function deviceOrigin({ target, cookie, pages = {} }) {
   const origin = `http://127.0.0.1:${server.address().port}`;
   return {
     origin,
+    rewrite: (fn) => { rewrite = fn; },
     close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(() => r()); }),
   };
 }

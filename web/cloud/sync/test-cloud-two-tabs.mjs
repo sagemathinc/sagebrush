@@ -11,13 +11,13 @@
 // Then the fault rows (cloud-rows.mjs), through VolumeSync (cloud-volume.ts) over a real Workspace folder, with the
 // core's stand-in (cloud-core-mock.ts; CLOUD_CORE= names another core module): a tab killed mid-push, two devices
 // from one base, both editing one file, offline then reconnect, a stale HEAD, a corrupt or missing pack, an unreadable
-// HEAD, and the volume gone. They are skipped only while one of those modules is missing.
+// HEAD, and the volume gone. A missing module, or a CLOUD_CORE naming nothing, fails the run.
 //
 //   CHROME=chromium node web/cloud/sync/test-cloud-two-tabs.mjs
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startCloud } from "./test-harness.mjs";
 import { device, deviceOrigin, open } from "../../workspace/cloud-devices.mjs";
@@ -106,10 +106,11 @@ try {
   ok(head2.body.generation === 2 && head2.body.snapshot === winner.snapshot, "HEAD is the winner's snapshot", head2);
 
   // ---- the six fault rows, on VolumeSync (cloud-rows.mjs), once its modules exist
-  const mods = { workspace: join(here, "api.ts"), client: join(here, "cloud-client.ts"), volume: join(here, "cloud-volume.ts"), ws: join(here, "cloud-volume-ws.ts"), core: process.env.CLOUD_CORE ?? join(here, "cloud-core-mock.ts") };
+  const mods = { workspace: join(here, "api.ts"), client: join(here, "cloud-client.ts"), volume: join(here, "cloud-volume.ts"), ws: join(here, "cloud-volume-ws.ts"), core: process.env.CLOUD_CORE ? resolve(process.cwd(), process.env.CLOUD_CORE) : join(here, "cloud-core-mock.ts") };
   const missing = Object.entries(mods).filter(([, p]) => !existsSync(p)).map(([k]) => k);
-  if (missing.length > 0) console.log(`skip the six fault rows: not yet written: ${missing.join(", ")}`);
-  else {
+  // (every module is on the base: one missing, or a CLOUD_CORE that names nothing, fails the run, never skips the rows)
+  ok(missing.length === 0, "the rows' modules are all there: " + (missing.join(", ") || "yes"));
+  if (missing.length === 0) {
     const dir = mkdtempSync(join(tmpdir(), "sb-cloud-rows-"));
     writeFileSync(join(dir, "entry.ts"), pageEntry(mods));
     const js = execFileSync("bun", ["build", join(dir, "entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
