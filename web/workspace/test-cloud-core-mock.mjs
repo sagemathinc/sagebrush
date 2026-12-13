@@ -111,6 +111,7 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
   const duplicate = await repo.edit(h3, [{ path: "copy", bytes: big, mtime_ms: 1 }], fetch, { device: "", time_ms: 40 });
   ok(duplicate.packs.length === (wasm ? 1 : 0) && duplicate.declared_bytes === 6 + big.length * 2,
     "copy of a loaded file reuses all chunks and counts both files");
+  await repo.loadIndex(s3.index, fetch); // (that push is never uploaded: back to HEAD's index list)
 
   if (wasm) {
     const changedTag = m.get(`snapshots/${s1.snapshot}`).slice();
@@ -160,6 +161,67 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
   ok((await kindOf(repo.edit(h2, [{ path: "d", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "a file over a directory is refused");
   ok((await kindOf(repo.edit(h2, [{ path: "d", bytes: null, mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "deleting a directory's path is refused (delete its files)");
   ok((await kindOf(repo.edit(h2, [{ path: "a.txt/x", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "a file under a file is refused");
+}
+
+// (Codex rounds on #13525 at 4f2e8e4 and #13552 at ccbdaf4) The same rows on each core.
+for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [mockCore]) {
+  const name = core === wasmCore ? "wasmCore" : "mockCore";
+  const config = await core.createConfig();
+  // KDF parameters that aren't valid scrypt costs are WeakKey on both; a valid one over the memory budget is TooLarge
+  for (const k of [{ N: MIN_KDF.N + 1, r: 8, p: 1 }, { N: MIN_KDF.N + 0.5, r: 8, p: 1 }, { N: NaN, r: 8, p: 1 }, { N: MIN_KDF.N, r: 8.5, p: 1 }, { N: MIN_KDF.N, r: 8, p: 1.5 }, { N: 4294967297, r: 8, p: 1 }])
+    ok((await kindOf(core.createKey("pw", k))) === "WeakKey", `${name}: createKey refuses N=${k.N} r=${k.r} p=${k.p} (WeakKey)`);
+  ok((await kindOf(core.createKey("pw", { N: 2 ** 20, r: 8, p: 1 }))) === "TooLarge", `${name}: a valid KDF over the memory budget is TooLarge`);
+  const keyFile = await core.createKey("pw");
+  const open = () => core.open(config, keyFile, "pw");
+  const o = { device: "d", time_ms: 1 };
+  const bk = bucket();
+  const r = await open();
+  await r.loadIndex([], bk.fetch);
+  const commit = async (st) => { bk.put(st); return r.snapshot(st.snapshot, bk.fetch); };
+  // times: a fraction is refused before staging; negative times round trip
+  ok((await kindOf(r.edit(null, [{ path: "n", bytes: enc.encode("hello"), mtime_ms: 1770000000000.25 }], bk.fetch, o))) === "Unsupported", `${name}: a fractional mtime_ms is Unsupported`);
+  ok((await kindOf(r.edit(null, [{ path: "n", bytes: enc.encode("hello"), mtime_ms: 1 }], bk.fetch, { device: "d", time_ms: 1.5 }))) === "Unsupported", `${name}: a fractional time_ms is Unsupported`);
+  // two pushes in a row on one repo, no loadIndex between them
+  const p1 = await r.edit(null, [{ path: "a", bytes: enc.encode("one"), mtime_ms: -1000 }], bk.fetch, { device: "d", time_ms: -5 });
+  const z1 = await commit(p1);
+  ok(z1.time_ms === -5 && (await r.list(z1, "", bk.fetch))[0].mtime_ms === -1000, `${name}: negative times round trip`);
+  const p2 = await r.edit(z1, [{ path: "b", bytes: enc.encode("two"), mtime_ms: 1 }, { path: "a-copy", bytes: enc.encode("one"), mtime_ms: 1 }], bk.fetch, o);
+  const z2 = await commit(p2);
+  ok(p1.index.every((id) => p2.index.includes(id)), `${name}: the second push's index list keeps the first push's index`);
+  const reader = await open();
+  await reader.loadIndex(p2.index, bk.fetch);
+  ok(dec.decode(await reader.read(z2, "a", bk.fetch)) === "one" && dec.decode(await reader.read(z2, "b", bk.fetch)) === "two", `${name}: a fresh reader of HEAD's index reads both pushes' files`);
+  // modes: setuid, setgid and sticky round trip and count in diff; file-type bits are refused
+  const z3 = await commit(await r.edit(z2, [{ path: "s", bytes: enc.encode("x"), mtime_ms: 1, mode: 0o1755 }], bk.fetch, o));
+  ok((await r.list(z3, "", bk.fetch)).find((n) => n.name === "s").mode === 0o1755, `${name}: a sticky mode (01755) round trips`);
+  const z4 = await commit(await r.edit(z3, [{ path: "s", bytes: enc.encode("x"), mtime_ms: 1, mode: 0o755 }], bk.fetch, o));
+  ok(JSON.stringify((await r.diff(z3, z4, bk.fetch)).map((d) => [d.path, d.kind])) === JSON.stringify([["s", "changed"]]), `${name}: dropping the sticky bit is a change in diff`);
+  ok((await kindOf(r.edit(z4, [{ path: "s", bytes: enc.encode("x"), mtime_ms: 1, mode: 0o100644 }], bk.fetch, o))) === "Unsupported", `${name}: a mode with file-type bits is Unsupported`);
+  // last change per path wins before anything is checked, and deletes apply before writes
+  const z5 = await commit(await r.edit(z4, [{ path: "d/a", bytes: enc.encode("1"), mtime_ms: 1 }], bk.fetch, o));
+  const flip = await kindOf(r.edit(z5, [{ path: "d", bytes: enc.encode("f"), mtime_ms: 1 }, { path: "d/a", bytes: null, mtime_ms: 1 }, { path: "d", bytes: enc.encode("g"), mtime_ms: 1 }], bk.fetch, o));
+  ok(flip === null, `${name}: write d, delete d/a, write d: the directory becomes a file (got ${flip})`);
+  const order = await kindOf(r.edit(z5, [{ path: "d", bytes: enc.encode("f"), mtime_ms: 1 }, { path: "d/a", bytes: null, mtime_ms: 1 }], bk.fetch, o));
+  ok(order === null, `${name}: write d before deleting d/a (distinct paths, either order) is accepted (got ${order})`);
+  const over = await kindOf(r.edit(z5, [{ path: "f", bytes: new Uint8Array(MAX_FILE_BYTES + 1), mtime_ms: 1 }, { path: "f", bytes: enc.encode("1"), mtime_ms: 1 }], bk.fetch, o));
+  ok(over === null, `${name}: an oversized write superseded by a small one is accepted (got ${over})`);
+  // the index-file limit, reached by pushes on one repo (each adds one index file)
+  const rl = await open();
+  await rl.loadIndex([], bk.fetch);
+  let i = 0, limit = null;
+  for (; i <= MAX_INDEX_FILES && !limit; i++) limit = await kindOf(rl.edit(null, [{ path: `f${i}`, bytes: enc.encode(`v${i}`), mtime_ms: 1 }], bk.fetch, o));
+  ok(limit === "TooLarge" && i === MAX_INDEX_FILES + 1, `${name}: push ${MAX_INDEX_FILES + 1} on one repo, one index file past the limit, is TooLarge (stopped at ${i}: ${limit})`);
+}
+
+// A failed load of the Wasm module isn't kept: the next call loads it again.
+if (process.argv.includes("--both")) {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("offline"); };
+  const { wasmCore: again } = await import("./cloud-core-wasm.ts?retry");
+  const first = await kindOf(again.createConfig());
+  globalThis.fetch = realFetch;
+  const second = await kindOf(again.createConfig());
+  ok(first !== null && second === null, `wasmCore: createConfig works after a failed module load (first ${first}, then ${second})`);
 }
 
 // (#13530) Each check below fails on one mutant of the stand-in that every check above let through. Stand-in only:

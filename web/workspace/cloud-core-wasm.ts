@@ -15,6 +15,8 @@ interface Exports {
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 let modulePromise: Promise<WebAssembly.Module> | undefined;
+// (a failed load isn't kept: the next call fetches the module again)
+const compileOnce = () => (modulePromise ??= load().catch((e) => { modulePromise = undefined; throw e; }));
 
 async function load() {
   const res = await fetch(new URL("../../wasm/sagebrush-cloud-core.wasm", import.meta.url));
@@ -23,8 +25,8 @@ async function load() {
 }
 
 async function instance() {
-  const module = await (modulePromise ??= load());
-  const wasm = new WebAssembly.Instance(module, {
+  const compiled = await compileOnce();
+  const wasm = new WebAssembly.Instance(compiled, {
     env: {
       random_fill(ptr: number, len: number) {
         try {
@@ -96,7 +98,9 @@ function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
     },
     async edit(base, changes, fetch, opts) {
       const args: Bytes[] = [];
-      const rows = changes.map(({ bytes, ...c }) => {
+      // (the last change per path wins: superseded ones are never sent, so they can't refuse the batch)
+      const last = new Map(changes.map((c, i) => [c.path, i]));
+      const rows = changes.filter((c, i) => last.get(c.path) === i).map(({ bytes, ...c }) => {
         if (bytes !== null) {
           if (bytes.length > MAX_FILE_BYTES) throw new CoreError("TooLarge", c.path);
           args.push(bytes);
@@ -126,7 +130,10 @@ export const wasmCore: Core = {
   },
   // The pinned fork uses scrypt 0.12 (log N = 17) by default.
   async createKey(passphrase, kdf = MIN_KDF) {
-    if (kdf.N < MIN_KDF.N || kdf.r < MIN_KDF.r || kdf.p < MIN_KDF.p) throw new CoreError("WeakKey", "below MIN_KDF");
+    // (the stand-in's rule: integers, N a power of two up to 2^31, r and p below 2^32, and at least MIN_KDF)
+    const valid = [kdf.N, kdf.r, kdf.p].every((x) => Number.isSafeInteger(x) && x > 0 && x <= 0xffffffff)
+      && kdf.N >= 2 && kdf.N <= 2 ** 31 && Number.isInteger(Math.log2(kdf.N));
+    if (!valid || kdf.N < MIN_KDF.N || kdf.r < MIN_KDF.r || kdf.p < MIN_KDF.p) throw new CoreError("WeakKey", "invalid or below MIN_KDF");
     if (!creating) throw new CoreError("Unsupported", "create a config first");
     const call = await creating;
     const { bytes } = await call({ op: "key", kdf }, undefined, [enc.encode(passphrase)]);

@@ -100,7 +100,8 @@ impl Key {
     }
 
     pub fn wrap(&self, password: &[u8], params: Kdf) -> Result<Vec<u8>> {
-        if params.n < 1 << 17 || params.r < 8 || params.p < 1 {
+        // (an invalid N is refused like a weak one, as in the interface's stand-in)
+        if params.n < 1 << 17 || !params.n.is_power_of_two() || params.r < 8 || params.p < 1 {
             return Err(WeakKey);
         }
         let salt = random::<64>()?;
@@ -222,7 +223,7 @@ mod tests {
                     p: 1
                 }
             ),
-            Err(BadKey)
+            Err(WeakKey)
         ));
         assert!(matches!(
             key.wrap(

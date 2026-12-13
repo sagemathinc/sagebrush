@@ -11,6 +11,9 @@ use std::{
 pub const MIB: usize = 1 << 20;
 pub const TREE_LIMIT: usize = 64 * MIB;
 const PACK_TARGET: usize = 16 * MIB;
+// The commit validator's limits (cloud-core.ts MAX_STAGED_PACKS, MAX_INDEX_FILES).
+pub const MAX_STAGED_PACKS: usize = 1000;
+pub const MAX_INDEX_FILES: usize = 1000;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -341,20 +344,38 @@ impl Writer {
         Ok(())
     }
 
+    /// The staged push. Refused with TooLarge past the commit validator's limits, before anything is uploaded. On
+    /// success the new index file counts as loaded: a next edit names it and dedups against its blobs (until the
+    /// next load_index replaces the set), so two pushes in a row never drop the first one's index.
     pub fn finish(
         mut self,
         key: &Key,
-        index: &Index,
+        index: &mut Index,
         snapshot: &[u8],
         size: u64,
     ) -> Result<Staged> {
         self.flush(key)?;
+        let added = usize::from(!self.index.packs.is_empty());
+        if self.staged.packs.len() > MAX_STAGED_PACKS || index.ids.len() + added > MAX_INDEX_FILES {
+            return Err(TooLarge);
+        }
         let s = &mut self.staged;
         s.index = index.ids.clone();
-        let id = s.add("index", key.seal(&serde_json::to_vec(&self.index)?)?);
-        s.index.push(id);
+        // (no new blobs, no index file: HEAD keeps the old list)
+        if added == 1 {
+            let id = s.add("index", key.seal(&serde_json::to_vec(&self.index)?)?);
+            s.index.push(id);
+        }
         s.snapshot = s.add("snapshot", key.seal(snapshot)?);
         s.declared_bytes = size;
+        for pack in std::mem::take(&mut self.index.packs) {
+            for b in pack.blobs {
+                index
+                    .entries
+                    .insert((b.kind, b.id.clone()), (pack.id.clone(), b));
+            }
+        }
+        index.ids = self.staged.index.clone();
         Ok(self.staged)
     }
 }

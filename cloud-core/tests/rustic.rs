@@ -279,3 +279,180 @@ fn compressed_rustic_volume() {
         .is_ok()
         .unwrap();
 }
+
+// Codex review of #13552 at ccbdaf4, findings 1 and 2: a directory keeps its node (mode,
+// mtime) whatever the order of a delete and an add inside it, and setuid, setgid and
+// sticky survive both directions (restic stores Go's FileMode bits for them).
+#[cfg(unix)]
+#[test]
+fn rustic_modes_and_directories() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o7777;
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let password = hex::encode(getrandom::u64().unwrap().to_le_bytes());
+    let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .init(
+            &Credentials::password(&password),
+            &KeyOptions::default(),
+            &ConfigOptions::default(),
+        )
+        .unwrap()
+        .to_indexed_ids()
+        .unwrap();
+    let source = tempdir().unwrap();
+    let path = source.path();
+    fs::create_dir(path.join("private")).unwrap();
+    fs::write(path.join("private/item"), b"x").unwrap();
+    fs::write(path.join("s"), b"sticky").unwrap();
+    fs::set_permissions(path.join("s"), fs::Permissions::from_mode(0o1755)).unwrap();
+    fs::set_permissions(path.join("private"), fs::Permissions::from_mode(0o700)).unwrap();
+    let backup = || {
+        repo.backup(
+            &BackupOptions::default().as_path(std::path::PathBuf::from("/volume")),
+            &PathList::from_iter([path]),
+            SnapshotFile::default(),
+        )
+        .unwrap()
+        .id
+        .to_hex()
+        .as_str()
+        .to_owned()
+    };
+    let one = backup();
+    fs::set_permissions(path.join("s"), fs::Permissions::from_mode(0o755)).unwrap();
+    let two = backup();
+    let key_file = fs::read_dir(root.join("keys"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let key = Key::open(
+        &fs::read(root.join("config")).unwrap(),
+        &fs::read(key_file).unwrap(),
+        password.as_bytes(),
+    )
+    .unwrap();
+    let mut core = Repo::new(key);
+    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let ids = fs::read_dir(root.join("index"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect::<Vec<_>>();
+    run(core.load_index(ids.clone(), &mut fetch));
+    let list = |core: &Repo, id: &str, fetch: &mut _| {
+        run(core.list(id, "", fetch))
+            .into_iter()
+            .map(|n| (n["name"].as_str().unwrap().to_owned(), n))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let base = list(&core, &one, &mut fetch);
+    assert_eq!(base["private"]["mode"], json!(0o700));
+    assert_eq!(base["s"]["mode"], json!(0o1755));
+    assert_eq!(list(&core, &two, &mut fetch)["s"]["mode"], json!(0o755));
+    let diff = run(core.diff(Some(&one), &two, &mut fetch));
+    assert_eq!(
+        (&diff[0]["path"], &diff[0]["kind"]),
+        (&json!("s"), &json!("changed"))
+    );
+    // Delete then add, and add then delete, in the 0700 directory: the same tree.
+    let mut add = change("private/new", Some(b"new".to_vec()));
+    add.mode = Some(0o4755);
+    let orders = [
+        vec![change("private/item", None), add],
+        vec![
+            Change {
+                mode: Some(0o4755),
+                ..change("private/new", Some(b"new".to_vec()))
+            },
+            change("private/item", None),
+        ],
+    ];
+    let mut snaps = Vec::new();
+    for changes in orders {
+        let staged = run(core.edit(Some(&one), changes, "", 1, &mut fetch));
+        save(root, &staged);
+        run(core.load_index(staged.index, &mut fetch));
+        let after = list(&core, &staged.snapshot, &mut fetch);
+        assert_eq!(after["private"]["mode"], json!(0o700));
+        assert_eq!(after["private"]["mtime_ms"], base["private"]["mtime_ms"]);
+        snaps.push(staged.snapshot);
+        run(core.load_index(ids.clone(), &mut fetch)); // (each order from the same base)
+    }
+    let indexed = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .open(&Credentials::password(&password))
+        .unwrap()
+        .to_indexed()
+        .unwrap();
+    let trees: Vec<_> = snaps
+        .iter()
+        .map(|id| indexed.get_snapshot_from_str(id, |_| true).unwrap().tree)
+        .collect();
+    assert_eq!(
+        trees[0], trees[1],
+        "the result doesn't depend on the order of the changes"
+    );
+    let node = indexed
+        .node_from_snapshot_path(&snaps[0], |_| true)
+        .unwrap();
+    let ls = indexed.ls(&node, &LsOptions::default()).unwrap();
+    let restore = tempdir().unwrap();
+    let dest = LocalDestination::new(restore.path().to_str().unwrap(), true, false).unwrap();
+    let opts = RestoreOptions::default();
+    let plan = indexed
+        .prepare_restore(&opts, ls.clone(), &dest, false)
+        .unwrap();
+    indexed.restore(plan, &opts, ls, &dest).unwrap();
+    let out = restore.path().join("volume");
+    assert_eq!(mode(&out.join("private")), 0o700);
+    assert_eq!(mode(&out.join("s")), 0o1755);
+    assert_eq!(mode(&out.join("private/new")), 0o4755);
+    assert!(!out.join("private/item").exists());
+}
+
+// Codex review of #13552 at ccbdaf4, finding 5: the last change per path wins before
+// any change is checked, and deletes apply before writes.
+#[test]
+fn coalesced_changes() {
+    let (key, config) = Key::create().unwrap();
+    let file = key
+        .wrap(
+            b"pw",
+            Kdf {
+                n: 1 << 17,
+                r: 8,
+                p: 1,
+            },
+        )
+        .unwrap();
+    let mut core = Repo::new(Key::open(&config, &file, b"pw").unwrap());
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let base = run(core.edit(
+        None,
+        vec![change("d/a", Some(b"1".to_vec()))],
+        "",
+        1,
+        &mut fetch,
+    ));
+    save(root, &base);
+    let flip = vec![
+        change("d", Some(b"f".to_vec())),
+        change("d/a", None),
+        change("d", Some(b"g".to_vec())),
+    ];
+    let staged = run(core.edit(Some(&base.snapshot), flip, "", 2, &mut fetch));
+    save(root, &staged);
+    assert_eq!(run(core.read(&staged.snapshot, "d", &mut fetch)), b"g");
+    let over = vec![
+        change("f", Some(vec![0; 64 * 1024 * 1024 + 1])),
+        change("f", Some(b"1".to_vec())),
+    ];
+    let staged = run(core.edit(Some(&base.snapshot), over, "", 3, &mut fetch));
+    save(root, &staged);
+    assert_eq!(run(core.read(&staged.snapshot, "f", &mut fetch)), b"1");
+}

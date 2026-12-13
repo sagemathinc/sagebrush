@@ -22,6 +22,22 @@ fn millis(s: &str) -> Result<i64> {
         .map_err(|_| CorruptBlob)?
         .as_millisecond())
 }
+// Modes as restic stores them: Go's os.FileMode, whose setuid, setgid and sticky
+// bits differ from Unix's (rustic_core backend/ignore/mapper, MIT OR Apache-2.0).
+const GO_DIR: u32 = 1 << 31;
+const SPECIAL: [(u32, u32); 3] = [(0o4000, 1 << 23), (0o2000, 1 << 22), (0o1000, 1 << 20)];
+fn to_go(unix: u32) -> u32 {
+    SPECIAL
+        .iter()
+        .filter(|(u, _)| unix & u != 0)
+        .fold(unix & 0o777, |m, (_, g)| m | g)
+}
+fn from_go(go: u32) -> u32 {
+    SPECIAL
+        .iter()
+        .filter(|(_, g)| go & g != 0)
+        .fold(go & 0o777, |m, (u, _)| m | u)
+}
 fn segment(s: &str) -> bool {
     !matches!(s, "" | "." | "..") && !s.contains(['/', '\0'])
 }
@@ -139,13 +155,13 @@ impl Node {
         Self {
             name: escape(name),
             kind: "dir".into(),
-            mode: Some((1 << 31) | 0o755),
+            mode: Some(GO_DIR | 0o755),
             ..Self::default()
         }
     }
     fn view(&self, name: &str) -> Result<Value> {
         let mut node = json!({"name":name,"type":self.kind,"size":self.size,
-            "mode":self.mode.unwrap_or(0) & 0o7777,
+            "mode":from_go(self.mode.unwrap_or(0)),
             "mtime_ms":self.mtime.as_deref().map(millis).transpose()?.unwrap_or(0)});
         if self.kind == "symlink" {
             if self.extra.contains_key("linktarget_raw") {
@@ -382,7 +398,7 @@ impl Repo {
     }
 
     pub async fn edit(
-        &self,
+        &mut self,
         base: Option<&str>,
         changes: Vec<Change>,
         device: &str,
@@ -409,6 +425,22 @@ impl Repo {
                 None,
             )
         };
+        // One final change per path (the last wins), then every delete before every
+        // write, so the result never depends on the order of distinct paths.
+        let mut last: BTreeMap<String, usize> = BTreeMap::new();
+        for (i, c) in changes.iter().enumerate() {
+            check(&c.path)?;
+            if c.mode.is_some_and(|m| m > 0o7777) {
+                return Err(Unsupported);
+            }
+            last.insert(c.path.clone(), i);
+        }
+        let mut changes: Vec<(usize, Change)> = changes
+            .into_iter()
+            .enumerate()
+            .filter(|(i, c)| last[&c.path] == *i)
+            .collect();
+        changes.sort_by_key(|(i, c)| (c.bytes.is_some(), *i));
         // Parents precede children. Only traverse each changed directory once,
         // then emit in reverse order. Untouched siblings keep their subtree ids.
         root.get_mut("volume").unwrap().child = Some(1);
@@ -417,6 +449,7 @@ impl Repo {
             name: String,
             tree: Tree,
             dirty: bool,
+            removed: bool,
         }
         let mut dirs = vec![
             Branch {
@@ -424,16 +457,17 @@ impl Repo {
                 name: String::new(),
                 tree: root,
                 dirty: false,
+                removed: false,
             },
             Branch {
                 parent: 0,
                 name: "volume".into(),
                 tree: volume,
                 dirty: base.is_none(),
+                removed: false,
             },
         ];
-        'changes: for c in changes {
-            check(&c.path)?;
+        'changes: for (_, c) in changes {
             let mut parts = c.path.split('/');
             let name = parts.next_back().unwrap();
             let mut at = 1;
@@ -463,12 +497,19 @@ impl Repo {
                     name: part.into(),
                     tree,
                     dirty: false,
+                    removed: false,
                 });
                 at = next;
             }
+            // A directory this batch emptied may become a file; any other directory may not.
+            let emptied = dirs[at]
+                .tree
+                .get(name)
+                .and_then(|n| n.child)
+                .is_some_and(|i| dirs[i].tree.is_empty());
             let tree = &mut dirs[at].tree;
             if let Some(old) = tree.get(name) {
-                if old.kind == "dir" {
+                if old.kind == "dir" && !(emptied && c.bytes.is_some()) {
                     // (a directory is deleted file by file: deleting its path is refused, never a silent no-op)
                     return Err(Unsupported);
                 }
@@ -487,7 +528,7 @@ impl Repo {
                         name: escape(name),
                         kind: "file".into(),
                         size: bytes.len() as u64,
-                        mode: Some(c.mode.unwrap_or(0o644)),
+                        mode: Some(to_go(c.mode.unwrap_or(0o644))),
                         mtime: Some(time(c.mtime_ms)?),
                         pending: Some(bytes),
                         ..Node::default()
@@ -495,13 +536,22 @@ impl Repo {
                 );
                 dirs[at].dirty = true;
             } else if tree.remove(name).is_some() {
-                while at > 1 && dirs[at].tree.is_empty() {
-                    let parent = dirs[at].parent;
-                    let name = dirs[at].name.clone();
-                    dirs[parent].tree.remove(&name);
-                    at = parent;
-                }
+                dirs[at].removed = true;
                 dirs[at].dirty = true;
+            }
+        }
+        // Only now drop the directories the deletes emptied (children come after
+        // their parents), so a later add in the batch keeps the directory's node,
+        // its mode and its mtime, whatever the order of the changes.
+        for i in (2..dirs.len()).rev() {
+            let (parent, name) = (dirs[i].parent, dirs[i].name.clone());
+            if dirs[i].removed
+                && dirs[i].tree.is_empty()
+                && dirs[parent].tree.get(&name).and_then(|n| n.child) == Some(i)
+            {
+                dirs[parent].tree.remove(&name);
+                dirs[parent].removed = true;
+                dirs[parent].dirty = true;
             }
         }
         let mut writer = Writer::default();
@@ -523,6 +573,7 @@ impl Repo {
                 name,
                 tree,
                 dirty,
+                ..
             } = dirs.pop().unwrap();
             if !dirty {
                 if dirs.is_empty() {
@@ -557,7 +608,7 @@ impl Repo {
         }
         writer.finish(
             &self.key,
-            &self.index,
+            &mut self.index,
             &serde_json::to_vec(&snapshot)?,
             size,
         )

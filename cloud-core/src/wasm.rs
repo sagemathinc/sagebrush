@@ -142,7 +142,10 @@ impl State {
                         Ok(change)
                     })
                     .collect::<Result<_>>()?;
-                let staged = repo()?
+                let staged = self
+                    .repo
+                    .as_mut()
+                    .ok_or(BadKey)?
                     .edit(base.as_deref(), changes, &device, time_ms, &mut fetch)
                     .await?;
                 let meta = serde_json::to_value(&staged)?;
