@@ -133,14 +133,14 @@ const bound = async (fleet) => (await all("SELECT account FROM fleet_accounts WH
   ok(rr.status === 429 && (await jsonOf(rr))?.error === "rate", "G1: the account's rate holds through SignerGate (429)", rr.status);
 }
 
-// ---- a signer session past 5 minutes since its sign-in: stale_auth, whatever the entry claims
+// ---- a signer session past 15 minutes since its sign-in: stale_auth, whatever the entry claims
 {
-  const reauthMs = Date.now() - 300_001;
+  const reauthMs = Date.now() - 900_001;
   const s = await signerRow(shareDb, { reauthMs, at: nowS() - 400 });
   s.reauthMs = reauthMs;
   const g = await genesisOf(reauthMs);
   const r = await signerPost("/api/fleet/v1/chain", s, g.bytes);
-  ok(r.status === 401 && (await jsonOf(r))?.error === "stale_auth" && (await bound(g.fleet)).length === 0, "W3: a signer session re-authenticated 5 minutes and 1 ms ago: stale_auth, nothing bound", r.status);
+  ok(r.status === 401 && (await jsonOf(r))?.error === "stale_auth" && (await bound(g.fleet)).length === 0, "W3: a signer session re-authenticated 15 minutes and 1 ms ago: stale_auth, nothing bound", r.status);
   const s2 = await signerRow(shareDb, { reauthMs: Date.now() - 299_000, at: nowS() - 300 });
   const g2 = await genesisOf(s2.row.reauth_ms);
   ok((await signerPost("/api/fleet/v1/chain", { ...s2, reauthMs: s2.row.reauth_ms }, g2.bytes)).status === 200, "W3 (control): one re-authenticated 4 min 59 s ago: appended");

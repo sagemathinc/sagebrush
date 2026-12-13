@@ -84,3 +84,28 @@ for mode in ("rb", "r"):
   const got = execFileSync(process.execPath, [bundle, "-c", src], { encoding: "utf8" }).trim().split("\n");
   assert.deepEqual(got, ["True False decoder.py True True", "True True False", "True decoder.py", "True", "FileNotFoundError 2", "True True", "rb True False", "r True False"]);
 });
+
+// (a timed wait on an empty queue sleeps its whole timeout: here, the only thread, it can't be ended any other way.
+// Checked against a fake clock and a recording time.sleep, never against elapsed time (the flake rule): the requested
+// sleeps add up to the timeout, so a wait cut short, or a timeout in the wrong unit, is caught deterministically)
+test("a queue's timed wait on an empty queue sleeps its timeout out (fake clock, no real time)", () => {
+  const src = String.raw`
+import time, queue, threading
+clock = [0.0]
+slept = []
+def sleep(s):
+    slept.append(s)
+    clock[0] += s
+time.sleep = sleep
+queue.time = lambda: clock[0]
+threading._time = lambda: clock[0]
+for label, f in (("SimpleQueue", lambda: queue.SimpleQueue().get(timeout=0.075)), ("Queue", lambda: queue.Queue().get(timeout=0.05))):
+    slept.clear()
+    try:
+        f()
+        print(label, "returned")
+    except queue.Empty:
+        print(label, "Empty", round(sum(slept), 9))
+`;
+  assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }), "SimpleQueue Empty 0.075\nQueue Empty 0.05\n");
+});
