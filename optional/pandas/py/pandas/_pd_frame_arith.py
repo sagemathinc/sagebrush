@@ -31,7 +31,7 @@ are matched by label.
 
 import numpy as np
 
-from ._pd_column import Column
+from ._pd_column import Column, column_from
 from ._pd_dtypes import is_missing
 from ._pd_index import Index
 
@@ -161,14 +161,23 @@ def _series_row(f, s, owner):
 
 
 def _column_values(f, values):
-    from ._pd_series import Series
-    from . import _pd_arith as A
     n = len(f)
     if len(values) != n:
         raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (n, len(values)))
     if isinstance(values, Column):
+        from ._pd_series import Series
         return Series._pd_new(values, f._pd_index.copy(), None)
-    return Series._pd_new(A.operand_column(values), f._pd_index.copy(), None)
+    return _operand_series(values, f._pd_index.copy())
+
+
+def _operand_series(values, index=None):
+    # (a list or array operand as a Series, as Series(values, index=) makes it (a uint64 operand kept uint64, as arithmetic takes it) but without its refusal of complex
+    # values pandas makes complex128: the operand's values only meet the frame's, and a comparison gives bools)
+    from ._pd_series import Series
+    from ._pd_index import default_index
+    from . import _pd_arith as A
+    col = A.operand_column(values)
+    return Series._pd_new(col, default_index(len(col)) if index is None else index)
 
 
 def _unique_columns(f, owner):
@@ -241,8 +250,7 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
             return _apply(f, op, reflected, fill_value, [_column_values(f, values)] * k)
         if len(values) != k:
             raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (k, len(values)))
-        row = Series._pd_new(A.operand_column(values), Index(range(k)), None)
-        return _apply(f, op, reflected, fill_value, _series_row(f, row, owner))
+        return _apply(f, op, reflected, fill_value, _series_row(f, _operand_series(values), owner))
     return _apply(f, op, reflected, fill_value, [other] * k)
 
 
@@ -455,7 +463,7 @@ def compare(f, other, op, axis="columns", level=None, method=False):
             return _frame([R.compare(c, s._pd_col, op) for c in f._pd_cols], f._pd_columns.copy(), f._pd_index.copy())
         if len(values) != k:
             raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (k, len(values)))
-        rights = _row_compare_columns(f, Series(values))
+        rights = _row_compare_columns(f, _operand_series(values))
         return _frame([R.compare(c, r, op) for c, r in zip(f._pd_cols, rights)], f._pd_columns.copy(),
                       f._pd_index.copy())
     return _frame([R.compare(c, other, op) for c in f._pd_cols], f._pd_columns.copy(), f._pd_index.copy())
