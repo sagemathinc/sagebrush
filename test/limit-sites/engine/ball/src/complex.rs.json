@@ -1,0 +1,37 @@
+{
+ "engine/ball/src/complex.rs :: atan :: let prec = crate::funcs::cap(prec); #0": {
+  "class": "none",
+  "owner": "ball arithmetic",
+  "reason": "Uses the existing ball precision policy (inv-45) before adding guard bits. Lower precision still encloses the result and this call refuses no input."
+ },
+ "engine/ball/src/complex.rs :: exp :: let prec = crate::funcs::cap(prec); #0": {
+  "class": "none",
+  "owner": "ball arithmetic",
+  "reason": "Uses the existing ball precision policy (inv-45) before adding guard bits. Lower precision still encloses the result and this call refuses no input."
+ },
+ "engine/ball/src/complex.rs :: on_slit_plane :: let prec = crate::funcs::cap(prec); #0": {
+  "class": "none",
+  "owner": "ball arithmetic",
+  "reason": "Uses the existing ball precision policy (inv-45) before adding guard bits. Lower precision still encloses the result and this call refuses no input."
+ },
+ "engine/ball/src/complex.rs :: pow :: let prec = crate::funcs::cap(prec); #0": {
+  "class": "none",
+  "owner": "ball arithmetic",
+  "reason": "Uses the existing ball precision policy (inv-45) before adding guard bits. Lower precision still encloses the result and this call refuses no input."
+ },
+ "engine/ball/src/complex.rs :: pow_i64 :: let prec = crate::funcs::cap(prec); #0": {
+  "class": "none",
+  "owner": "ball arithmetic",
+  "reason": "Uses the existing ball precision policy (inv-45) before adding guard bits. Lower precision still encloses the result and this call refuses no input."
+ },
+ "engine/ball/src/complex.rs :: sin_cos :: let prec = crate::funcs::cap(prec); #0": {
+  "class": "none",
+  "owner": "ball arithmetic",
+  "reason": "Uses the existing ball precision policy (inv-45) before adding guard bits. Lower precision still encloses the result and this call refuses no input."
+ },
+ "engine/ball/src/complex.rs :: tan :: let prec = crate::funcs::cap(prec); #0": {
+  "class": "none",
+  "owner": "ball arithmetic",
+  "reason": "Uses the existing ball precision policy (inv-45) before adding guard bits. Lower precision still encloses the result and this call refuses no input."
+ }
+}
