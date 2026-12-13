@@ -103,6 +103,9 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   t.nb.emit("change");
   try { await t.store.save(docOf("x = 2")); } catch (err) { refused = !!err.refused; }
   ok(refused && !t.w.project.calls?.writeIfUnchanged && /x = 1/.test(await t.disk()), "writes off: a save is refused (read-only), nothing written");
+  const ph = { cells: [{ id: "cocalc-refused", type: "markdown", code: "**Can't open lab1.ipynb: missing.**" }] };
+  const message = await t.store.save(ph).catch((e) => e.message);
+  ok(message === "not saved: read-only here" && t.store.refusedDoc === ph, "writes off: an earlier marker gets the unchanged read-only refusal");
   t.store.close();
 }
 
@@ -640,6 +643,19 @@ const offerRows = (root) => all(root).filter((x) => x.className === "sb-offer");
   ok(b.copies.join() === "second" && (await kv.get(w.recoveryKey)).handled?.how === "copy", "…and Save as copy copies the replacement, marked saved as a copy");
   b.off();
 }
+// A second scan found real work, but the row's refresh reads a placeholder left meanwhile.
+{
+  const kv = memKv(), b = barWith(kv);
+  const w = await offerWith(kv, (w) => w.writeDraft(docOf("first"), "s", 1));
+  b.emit({ drafts: await b.drafts.offers() }); await settle();
+  const before = offerRows(b.root).length;
+  await w.writeDraft(docOf("second"), "s", 2);
+  const drafts = await b.drafts.offers();
+  await w.writeDraft({ cells: [{ id: "cocalc-refused", type: "markdown", code: "**Can't open lab1.ipynb: missing.**" }] }, "s", 3);
+  b.emit({ drafts }); await settle();
+  ok(before === 1 && drafts.length === 1 && !offerRows(b.root).length && !buttons(b.root).length, "a refresh that finds a placeholder removes the row and its Save as copy");
+  b.off();
+}
 // 7: a kept copy confirmed and dropped by a later read: the next read's offers leave it off the list; a Discard on a
 //    list opened before it says it's gone, and its row goes
 {
@@ -806,10 +822,63 @@ for (const where of ["inflight", "pending"]) {
   const first = await t.store.save(t.nb.doc).catch((e) => e.code);
   t.nb.doc = docOf("x = 3"); t.nb.emit("change");
   const refused = await t.store.save(t.nb.doc).catch((e) => e.refused);
+  await t.store.drafts.queue;
+  const reader = new Drafts({ kv: t.kv, project: PROJECT, path: PATH, tab: "next", account: "a1" });
+  const offered = (await reader.offers())[0]?.entry.doc.cells[0].code;
+  ok(offered === "x = 3", "after ARCHIVED a later page is offered the newest refused edit", offered);
   const back = await reattach(t);
   ok(first === "ARCHIVED" && refused === true && t.store.pending?.text.includes("x = 2") && back === "x = 3" && t.store.state === "refused", "reattach after ARCHIVED: the newer refused edit x = 3 is shown", { first, refused, back, state: t.store.state });
   t.store.noteQueued(docOf("x = 4"));
   ok(await reattach(t) === "x = 4", "a still newer queued edit supersedes the refused edit");
+  t.store.close();
+}
+
+// saved() retries the snapshot from the previous visit with a fresh stamp, sometimes behind another save.
+for (const queued of [false, true]) {
+  const t = await openEntry();
+  const autosave = async (code) => {
+    t.nb.doc = docOf(code); t.nb.emit("change");
+    return t.store.save(t.nb.doc, { stamp: t.store.stamp() }).catch((e) => e.code ?? e.refused);
+  };
+  t.w.project.fail("ARCHIVED", { verbs: ["writeIfUnchanged"] });
+  const first = await autosave("x = 2"), second = await autosave("x = 3"), retry = t.nb.doc;
+  const back = await reattach(t);
+  await autosave("x = 4");
+  const stamp = t.store.stamp();
+  if (queued) t.store.noteQueued(retry, stamp);
+  await t.store.save(retry, { stamp }).catch(() => {});
+  const again = await reattach(t);
+  ok(first === "ARCHIVED" && second === true && back === "x = 3" && again === "x = 4", `retry of the earlier visit's refused save (queued: ${queued}): second return shows x = 4`, { first, second, back, again });
+  t.store.close();
+}
+
+// The session announces the lapse before the archived write rejects. Reauth should retry against the original base.
+for (const changed of [false, true]) {
+  const t = await openEntry();
+  t.w.project.fail("ARCHIVED", { verbs: ["writeIfUnchanged"] });
+  t.nb.emit("change");
+  const first = await t.store.save(docOf("x = 2")).catch((e) => e.code);
+  const outcome = (p) => Promise.race([p.then(() => "ok", (e) => e.code ?? e.message), tick(500).then(() => "pending")]);
+  const lapsed = t.e.session.lapsed, paused = await outcome(t.store.push());
+  ok(first === "ARCHIVED" && lapsed && paused === "ARCHIVED", "push while lapsed reports ARCHIVED", { first, lapsed, paused });
+  if (changed) t.w.project.touch(PATH, nbText("outside"));
+  t.w.open = () => ({ closed: false });
+  const auth = t.e.session.reauth();
+  const ch = new t.w.BroadcastChannel(`sb-cocalc:${PROJECT}`);
+  ch.postMessage({ kind: "reauth-code", code: "again", project: PROJECT });
+  await auth; ch.close();
+  const back = await reattach(t);
+  const pushed = await outcome(t.store.push());
+  if (changed) {
+    ok(pushed === "CONFLICT" && t.store.asking && back === "x = 2" && (await t.disk()).includes("outside"), "reauth after ARCHIVED preserves an outside edit and asks", { pushed, back });
+  } else {
+    const state = t.store.state;
+    t.nb.emit("change");
+    const save = t.store.save(docOf("x = 4"));
+    const [saved, flushed] = await Promise.all([outcome(save), outcome(t.store.push())]);
+    ok(back === "x = 2" && pushed === "ok" && state === "clean" && saved === "ok" && flushed === "ok" && !t.store.unsynced() && (await t.disk()).includes("x = 4"),
+      "reauth after ARCHIVED: clean on return, x = 4 saves and push resolves", { pushed, state, saved, flushed });
+  }
   t.store.close();
 }
 
