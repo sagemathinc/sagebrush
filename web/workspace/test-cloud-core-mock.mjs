@@ -3,7 +3,7 @@
 // bucket, diffs, dedup, and the errors the sync adapter and the fault rows rely on.
 //   bun web/workspace/test-cloud-core-mock.mjs
 import { mockCore, sha256 } from "./cloud-core-mock.ts";
-import { CoreError, MIN_KDF, MAX_FILE_BYTES } from "./cloud-core.ts";
+import { CoreError, MIN_KDF, MAX_FILE_BYTES, MAX_STAGED_PACKS, MAX_INDEX_FILES } from "./cloud-core.ts";
 
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
@@ -151,6 +151,81 @@ for (const bad of ["a/./b", "a//b", "a/", ".", ""]) {
   const nid = await sha256(notSnap);
   bk.m.set(`snapshots/${nid}`, notSnap);
   ok((await kindOf(r.snapshot(nid, bk.fetch))) === "CorruptBlob", "a well-hashed object that isn't a snapshot is CorruptBlob");
+}
+
+// (Codex review of #13525: one check per finding, numbered as in the review at 0dcfac9)
+{
+  const config = await mockCore.createConfig();
+  const keyFile = await mockCore.createKey("pw");
+  const r = await mockCore.open(config, keyFile, "pw");
+  const bk = bucket();
+  const o = { device: "d", time_ms: 1 };
+  const step = async (base, changes) => { const st = await r.edit(base, changes, bk.fetch, o); bk.put(st); await r.loadIndex(st.index, bk.fetch); return [st, await r.snapshot(st.snapshot, bk.fetch)]; };
+  const putHashed = async (prefix, bytes) => { const id = await sha256(bytes); bk.m.set(`${prefix}/${id}`, bytes); return id; };
+  // 1. names that are Object.prototype properties are ordinary files
+  const names = ["__proto__", "constructor", "toString", "hasOwnProperty"];
+  const [st1, z1] = await step(null, names.map((n) => ({ path: n, bytes: enc.encode("x"), mtime_ms: 1 })));
+  ok(st1.declared_bytes === names.length, "codex 1: __proto__, constructor and friends are all stored (declared_bytes)");
+  ok((await Promise.all(names.map((n) => r.read(z1, n, bk.fetch).then((b) => dec.decode(b))))).every((t) => t === "x"), "codex 1: each reads back");
+  ok((await r.diff(null, z1, bk.fetch)).map((d) => d.kind).join() === "added,added,added,added", "codex 1: each is added in the diff");
+  const [, z1b] = await step(z1, names.map((n) => ({ path: n, bytes: null, mtime_ms: 2 })));
+  ok((await r.diff(z1, z1b, bk.fetch)).every((d) => d.kind === "removed") && (await r.diff(z1, z1b, bk.fetch)).length === 4, "codex 1: each is removed when deleted");
+  const [, z1c] = await step(null, [{ path: "constructor/a", bytes: enc.encode("y"), mtime_ms: 1 }]);
+  ok(dec.decode(await r.read(z1c, "constructor/a", bk.fetch)) === "y", "codex 1: constructor/a is an ordinary path");
+  // 2. an index mapping one blob to another blob's pack is caught on read
+  const [st2, z2] = await step(null, [{ path: "a", bytes: enc.encode("alpha"), mtime_ms: 1 }, { path: "b", bytes: enc.encode("bravo"), mtime_ms: 1 }]);
+  const blobA = await sha256(enc.encode("alpha")), blobB = await sha256(enc.encode("bravo"));
+  const packOf = Object.fromEntries(JSON.parse(dec.decode(st2.objects.find((x) => x.role === "index").bytes)).blobs ? Object.entries(JSON.parse(dec.decode(st2.objects.find((x) => x.role === "index").bytes)).blobs) : []);
+  const lying = await putHashed("index", enc.encode(JSON.stringify({ blobs: { [blobA]: packOf[blobB], [blobB]: packOf[blobB] } })));
+  const r2 = await mockCore.open(config, keyFile, "pw");
+  await r2.loadIndex([lying], bk.fetch);
+  ok((await kindOf(r2.read(await r2.snapshot(z2.id, bk.fetch), "a", bk.fetch))) === "CorruptBlob", "codex 2: an index pointing a blob at another blob's pack is CorruptBlob, not the other file's bytes");
+  // 3. a file whose bytes equal a loaded index file never collides with it
+  const idxBytes = st2.objects.find((x) => x.role === "index").bytes;
+  const [st3] = await step(z2, [{ path: "copy-of-index", bytes: idxBytes, mtime_ms: 1 }]);
+  ok(new Set([st3.snapshot, ...st3.index, ...st3.packs]).size === 1 + st3.index.length + st3.packs.length, "codex 3: snapshot, index files and packs stay distinct when a file holds an index's bytes");
+  // 4. the read limit
+  const bigSnap = await putHashed("snapshots", enc.encode(JSON.stringify({ v: 1, time_ms: 1, tree: { huge: { size: MAX_FILE_BYTES + 1, mtime_ms: 1, mode: 420, blobs: [] } } })));
+  const r4 = await mockCore.open(config, keyFile, "pw");
+  ok((await kindOf(r4.read(await r4.snapshot(bigSnap, bk.fetch), "huge", bk.fetch))) === "TooLarge", "codex 4: reading a node over MAX_FILE_BYTES is TooLarge before any fetch");
+  // 5. malformed objects are CorruptBlob or BadKey, never a raw exception
+  for (const [label, body] of [["not JSON", "{"], ["null", "null"], ["tree: null", JSON.stringify({ v: 1, time_ms: 1, tree: null })],
+    ["version only, no tree", JSON.stringify({ v: 1, time_ms: 1 })], ["tree, wrong version", JSON.stringify({ v: 2, time_ms: 1, tree: {} })],
+    ["a bad entry", JSON.stringify({ v: 1, time_ms: 1, tree: { f: { size: "1", mtime_ms: 1, mode: 420, blobs: [] } } })]]) {
+    const id = await putHashed("snapshots", enc.encode(body));
+    const rr = await mockCore.open(config, keyFile, "pw");
+    ok((await kindOf(rr.snapshot(id, bk.fetch))) === "CorruptBlob", `codex 5: a snapshot that is ${label} is CorruptBlob`);
+  }
+  const badIdx = await putHashed("index", enc.encode("{"));
+  ok((await kindOf((await mockCore.open(config, keyFile, "pw")).loadIndex([badIdx], bk.fetch))) === "CorruptBlob", "codex 5: an index that isn't JSON is CorruptBlob");
+  const five = enc.encode("abcde"), fiveId = await sha256(five);
+  const tagged = new Uint8Array(6); tagged[0] = 0x44; tagged.set(five, 1);
+  const packId = await sha256(tagged); bk.m.set(`data/${packId.slice(0, 2)}/${packId}`, tagged);
+  const idx5 = await putHashed("index", enc.encode(JSON.stringify({ blobs: { [fiveId]: packId } })));
+  const short = await putHashed("snapshots", enc.encode(JSON.stringify({ v: 1, time_ms: 1, tree: { f: { size: 4, mtime_ms: 1, mode: 420, blobs: [fiveId] } } })));
+  const r5 = await mockCore.open(config, keyFile, "pw"); await r5.loadIndex([idx5], bk.fetch);
+  ok((await kindOf(r5.read(await r5.snapshot(short, bk.fetch), "f", bk.fetch))) === "CorruptBlob", "codex 5: a 4-byte node backed by 5 bytes is CorruptBlob");
+  ok((await kindOf(mockCore.open(config, enc.encode("null"), "pw"))) === "BadKey", "codex 5: a JSON null key file is BadKey");
+  // 6. KDF parameters: invalid ones are refused when writing; open accepts existing lower costs (documented contract)
+  for (const k of [{ N: NaN, r: 8, p: 1 }, { N: MIN_KDF.N + 1, r: 8, p: 1 }, { N: MIN_KDF.N, r: 8.5, p: 1 }, { N: Infinity, r: 8, p: 1 }]) {
+    ok((await kindOf(mockCore.createKey("pw", k))) === "WeakKey", `codex 6: createKey refuses N=${k.N} r=${k.r} p=${k.p}`);
+  }
+  const lower = JSON.parse(dec.decode(keyFile)); lower.N = 2 ** 15;
+  ok((await kindOf(mockCore.open(config, enc.encode(JSON.stringify(lower)), "pw"))) === null, "codex 6: open accepts an existing key file with a lower (valid) cost; the floor is for keys the core writes");
+  // 8. deleting a directory's path is refused, never a silent no-op
+  const [, z8] = await step(null, [{ path: "d/a", bytes: enc.encode("1"), mtime_ms: 1 }, { path: "d/b", bytes: enc.encode("2"), mtime_ms: 1 }]);
+  ok((await kindOf(r.edit(z8, [{ path: "d", bytes: null, mtime_ms: 2 }], bk.fetch, o))) === "Unsupported", "codex 8: deleting a directory's path is Unsupported");
+  // 9. the commit validator's limits are refused before upload
+  const many = Array.from({ length: MAX_STAGED_PACKS + 1 }, (_, i) => ({ path: `f${i}`, bytes: enc.encode(`v${i}`), mtime_ms: 1 }));
+  ok((await kindOf((await mockCore.open(config, keyFile, "pw")).edit(null, many, bk.fetch, o))) === "TooLarge", "codex 9: more packs than the validator allows is TooLarge");
+  const r9 = await mockCore.open(config, keyFile, "pw");
+  const ids = [];
+  for (let i = 0; i < MAX_INDEX_FILES; i++) ids.push(await putHashed("index", enc.encode(JSON.stringify({ blobs: {}, n: i }))));
+  await r9.loadIndex(ids, bk.fetch);
+  ok((await kindOf(r9.edit(null, [{ path: "new", bytes: enc.encode("chunk"), mtime_ms: 1 }], bk.fetch, o))) === "TooLarge", "codex 9: one more index file than the validator allows is TooLarge");
+  // backlog: a write then a delete of one path in a batch stages nothing for it
+  const stB = await (await mockCore.open(config, keyFile, "pw")).edit(null, [{ path: "x", bytes: enc.encode("gone"), mtime_ms: 1 }, { path: "x", bytes: null, mtime_ms: 2 }], bk.fetch, o);
+  ok(stB.packs.length === 0 && stB.declared_bytes === 0 && stB.objects.length === 1, "codex backlog: a write then a delete of one path stages no data");
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");
