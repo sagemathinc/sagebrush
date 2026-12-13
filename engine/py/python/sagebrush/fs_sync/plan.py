@@ -294,7 +294,15 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
         case_dirs = clashed - case_clash
     # (a file on one side where the other has a folder: that path is a clash root, listed, and nothing at or under it
     # is acted on, since every action there would go through a parent that is a file on one side)
-    clash_roots = {p for p in local if p in remote_dirs} | {p for p in remote if p in local_dirs}
+    # (on a case-insensitive filesystem a folder's name in any case is that folder: a local file FOO where the workspace
+    # has foo/ (or Foo/ and foo/) is the same clash; it was a delete-here of FOO, train HOLD finding 2)
+    if case_insensitive:
+        remote_dir_keys, local_dir_keys = {d.casefold() for d in remote_dirs}, {d.casefold() for d in local_dirs}
+        clash_roots = ({p for p in local if p.casefold() in remote_dir_keys}
+                       | {p for p in remote if p.casefold() in local_dir_keys})
+    else:
+        clash_roots = {p for p in local if p in remote_dirs} | {p for p in remote if p in local_dirs}
+    clash_keys = {p.casefold() for p in clash_roots} if case_insensitive else clash_roots
 
     # (a clashing folder by its name in any case: a third spelling here is the same folder on this filesystem)
     case_dir_keys = {d.casefold() for d in case_dirs}
@@ -303,7 +311,7 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
         q = p
         while "/" in q:
             q = q.rsplit("/", 1)[0]
-            if q in clash_roots or q.casefold() in case_dir_keys:
+            if (q.casefold() if case_insensitive else q) in clash_keys or q.casefold() in case_dir_keys:
                 return True
         return False
 

@@ -374,6 +374,29 @@ def test_conflict_copy_folder_case_codex():
     assert [s.copy for s in pl.steps if s.kind == P.CONFLICT] == ["X (conflict, lap) (2)"], pl.steps
 
 
+def test_file_under_case_clashing_folders_train():
+    # Train HOLD (finding 2): an unchanged local file FOO whose base row was a file, where the workspace now has
+    # folders Foo and foo. On a case-insensitive filesystem FOO is the same name as both folders: a file here where
+    # the workspace has a folder, so it is a clash, listed, and the file stays (it was a delete-here)
+    rem = {"Foo/a": Remote("file", F1, A), "foo/b": Remote("file", F2, B_)}
+    for mode in (P.BOTH, P.DOWN, P.UP):
+        pl = P.plan({"FOO": Local(C)}, rem, {"FOO": Base(C, F1)}, mode, "lap", case_insensitive=True)
+        assert [(s.kind, s.path) for s in pl.steps] == [
+            (P.TYPE_CLASH, "FOO"), (P.CASE_CLASH, "Foo"), (P.CASE_CLASH, "foo")], (mode, pl.steps)
+        assert not pl.of(P.DELETE_HERE), (mode, pl.steps)
+    # one workspace folder in another case than the local file: the same clash, without a case clash
+    pl = P.plan({"FOO": Local(C)}, {"foo/b": Remote("file", F2, B_)}, {"FOO": Base(C, F1)}, P.BOTH, "lap",
+                case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.TYPE_CLASH, "FOO")], pl.steps
+    # the other way: a workspace file FOO where this computer has a folder foo, nothing under it acted on
+    pl = P.plan({"foo/x": Local(A)}, {"FOO": Remote("file", F1, C)}, {"foo/x": Base(A, F2)}, P.BOTH, "lap",
+                case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.TYPE_CLASH, "FOO")], pl.steps
+    # a case-sensitive filesystem: FOO and foo/ are different names, so the deleted workspace file is deleted here
+    pl = P.plan({"FOO": Local(C)}, {"foo/b": Remote("file", F2, B_)}, {"FOO": Base(C, F1)}, P.BOTH, "lap")
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.DELETE_HERE, "FOO"), (P.DOWNLOAD, "foo/b")], pl.steps
+
+
 def test_delete_guard():
     def guard(n_here, n_there, base_files):
         loc, rem, base = {}, {}, {}
