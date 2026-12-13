@@ -1,7 +1,7 @@
 {
  "lib/_sage_ec_rr.py :: EllipticCurve_real_field.base_extend :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (R,)) #0": {
   "class": "coverage",
-  "owner": "curves over QQ (@sagebrush-sage2)",
+  "owner": "curves over QQ",
   "reason": "base_extend of a curve over RR to a ring other than RR: not available yet (Sage has them)"
  }
 }
