@@ -9098,6 +9098,142 @@
      }
     }
    }
+  },
+  {
+   "name": "an exercise inserted above takes the next one's id, not its unknown fields (they follow the first cell)",
+   "metadata": {
+    "gradescope": {
+     "v": 1,
+     "paper": "letter",
+     "exercises": [
+      {
+       "id": "a",
+       "title": "A",
+       "cell": "a",
+       "pages": 1,
+       "points": 5
+      }
+     ]
+    }
+   },
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "a",
+      "title": "New",
+      "cell": "n",
+      "pages": 1
+     },
+     {
+      "id": "b",
+      "title": "A",
+      "cell": "a",
+      "pages": 1
+     }
+    ]
+   },
+   "out": {
+    "result": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "a",
+        "title": "New",
+        "cell": "n",
+        "pages": 1
+       },
+       {
+        "points": 5,
+        "id": "b",
+        "title": "A",
+        "cell": "a",
+        "pages": 1
+       }
+      ]
+     }
+    },
+    "given": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "a",
+        "title": "A",
+        "cell": "a",
+        "pages": 1,
+        "points": 5
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "an exercise whose first cell changed keeps its unknown fields by its id",
+   "metadata": {
+    "gradescope": {
+     "v": 1,
+     "paper": "letter",
+     "exercises": [
+      {
+       "id": "a",
+       "title": "A",
+       "cell": "a",
+       "pages": 1,
+       "points": 5
+      }
+     ]
+    }
+   },
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "a",
+      "title": "A",
+      "cell": "a2",
+      "pages": 1
+     }
+    ]
+   },
+   "out": {
+    "result": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "points": 5,
+        "id": "a",
+        "title": "A",
+        "cell": "a2",
+        "pages": 1
+       }
+      ]
+     }
+    },
+    "given": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "a",
+        "title": "A",
+        "cell": "a",
+        "pages": 1,
+        "points": 5
+       }
+      ]
+     }
+    }
+   }
   }
  ]
 }
