@@ -184,6 +184,13 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   check(/1\.1\.1 ?One/.test(a) && /2\.1\.1 ?Two/.test(a) && /Refs 1\.1\.1, 2\.1\.1\./.test(a), "\\thesubsection.\\arabic{exercise}: 1.1.1 and 2.1.1", a);
   const b = ex("book", 2, "section", "\\chapter{C}\\section{S}\\exercise{One}\\label{a}\\chapter{D}\\section{T}\\exercise{Two}\\label{b} Refs \\ref{a}, \\ref{b}.");
   check(/1\.1\.1 ?One/.test(b) && /2\.1\.1 ?Two/.test(b) && /Refs 1\.1\.1, 2\.1\.1\./.test(b), "a book: \\thesection is chapter.section, 1.1.1 then 2.1.1", b);
+  const ch = text(new Engine({}).update("\\documentclass{book}\n\\makeatletter\\newcounter{ex}[chapter]\\renewcommand{\\theex}{\\thechapter-\\arabic{ex}}\\newcommand{\\exmark}[1]{}\\newcommand{\\exh}{\\@startsection{ex}{1}{0pt}{1ex}{1ex}{}}\\makeatother\n\\begin{document}\n\\chapter{C}\\exh{One}\\chapter{D}\\exh{Two}\n\\end{document}\n", {}).chunks.join(""));
+  check(/1-1 ?One/.test(ch) && /2-1 ?Two/.test(ch), "\\thechapter-\\arabic{ex}: 1-1 then 2-1", ch);
+  // (a \thesection of the document's own: its definition, as pdfLaTeX prints it)
+  const r = ex("article", 2, "section", "\\renewcommand{\\thesection}{\\Roman{section}}\\section{S}\\exercise{One}\\label{a}\\section{T}\\exercise{Two}\\label{b} Refs \\ref{a}, \\ref{b}.");
+  check(/I\.1 ?One/.test(r) && /II\.1 ?Two/.test(r) && /Refs I\.1, II\.1\./.test(r), "\\thesection as \\Roman{section}: I.1 and II.1", r);
+  const sp = ex("article", 2, "section", "\\section{S}\\exercise{One}\\label{a}\\setcounter{section}{0}\\renewcommand{\\thesection}{S\\arabic{section}}\\section{T}\\exercise{Two}\\label{b} Refs \\ref{a}, \\ref{b}.");
+  check(/Refs 1\.1, S1\.1\./.test(sp), "\\thesection redefined as S\\arabic{section} midway: 1.1 then S1.1", sp);
   const c = ex("article", 2, "section", "\\section{S}\\appendix\\section{A}\\exercise{One}\\label{a} Ref \\ref{a}.");
   check(/A\.1 ?One/.test(c) && /Ref A\.1\./.test(c), "after \\appendix: A.1", c);
 }

@@ -511,7 +511,7 @@ export class Machine extends CoreMachine {
         let t = "\\the" + name + " ";
         // (a heading's own counter, \thesection and the like: a mark the renderer fills with its number, chapter and
         //  appendix letter included)
-        for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { if (/^(chapter|(sub)*section|(sub)?paragraph)$/.test(c)) return "\u0001" + c + "\u0002"; const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
+        for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); if (/^(chapter|(sub)*section|(sub)?paragraph)$/.test(c) && d && d.type === "macro" && this.toks2str(d.body).replace(/\s/g, "") === "\\arabic{" + c + "}") return "\u0001" + c + "\u0002"; return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
         t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => F[f](val(c.trim()))).trim();
         num = /[\\{}]/.test(t) ? String(val(name)) : t;
       }
