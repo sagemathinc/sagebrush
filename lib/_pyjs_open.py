@@ -26,10 +26,13 @@ class _Mixin:
         self.mode = mode
         self._append = append
         self._dirty = False
+        # (a binary appender's writes, in order, as O_APPEND puts them in the file, #14217; None for a text file or
+        # another mode, which writes its buffer)
+        self._pend = None
 
     def flush(self):
         if self._dirty:
-            data = self.getvalue()
+            data = self.getvalue() if self._pend is None else b"".join(self._pend)
             if isinstance(data, str):
                 data = data.encode(self.encoding, self.errors)
             _fs.write(self.name, data, self._append)
@@ -41,9 +44,17 @@ class _Mixin:
     def _write(self, s):
         self._dirty = True
         _unwritten[id(self)] = self
+        if self._pend is not None:
+            # (a binary appender's write goes to the end of the file whatever its position, as O_APPEND does, #14217;
+            # its buffer still shows it where it was written, as CPython's buffered reader and tell() do until a flush)
+            r = super().write(s)
+            if len(s):
+                self._pend.append(bytes(s))
+            return r
         if self._append and len(s):
-            # (an append-mode file writes at the end whatever its position, as O_APPEND does, #14217; an empty write
-            # has nothing to append and leaves the position where it was)
+            # (a text appender writes at the end whatever its position, as O_APPEND does and as CPython's tell() and
+            # read() then see, its TextIOWrapper having written it; an empty write has nothing to append and leaves the
+            # position where it was)
             super().seek(0, 2)
         return super().write(s)
 
@@ -229,7 +240,11 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")
-        return super().truncate(size)
+        r = super().truncate(size)
+        if self._pend is not None:
+            # (what a truncated appender writes is its buffer, as before #14217)
+            self._pend = [self.getvalue()]
+        return r
 
     def flush(self):
         self._closed_check("flush of closed file" if self._w() else None)
@@ -244,6 +259,7 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def _reset(self):
         io.BytesIO.__init__(self, b"")
+        self._pend = []
 
 
 def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None):

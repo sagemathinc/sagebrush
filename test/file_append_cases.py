@@ -84,3 +84,20 @@ for m in ("a+", "ab+"):
         h.close()
         return t, r, got(p)
     show("append %s: an empty write after seek(0) leaves the position and what a read sees" % m, empty_write_pending)
+for m in ("a+", "ab+"):
+    def read_write_read(m=m):
+        p = seeded("rw" + m, b"")
+        e = (lambda s: s) if "b" not in m else (lambda s: s.encode())
+        h = open(p, m); h.write(e("abcdef")); h.seek(0)
+        r1 = h.read(2); h.write(e("X")); r2 = h.read()
+        h.close()
+        return r1, r2, got(p)
+    show("append %s: read(2) after seek(0), a write, then read()" % m, read_write_read)
+for m in ("a", "ab", "a+", "ab+"):
+    def tell_after_write(m=m):
+        p = seeded("tw" + m, b"")
+        e = (lambda s: s) if "b" not in m else (lambda s: s.encode())
+        h = open(p, m); h.write(e("abc")); h.seek(0); h.write(e("Z")); t = h.tell()
+        h.close()
+        return t, got(p)
+    show("append %s: tell() after seek(0) and a write" % m, tell_after_write)
