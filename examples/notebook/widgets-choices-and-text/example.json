@@ -1,0 +1,16 @@
+{
+ "title": "Widgets 2: choices and text",
+ "summary": "Every selection, toggle and text ipywidget: dropdowns, radio and toggle buttons, list boxes, selection sliders, check marks, text boxes, tags and formatted text.",
+ "tags": [
+  "interactive",
+  "sagebrush"
+ ],
+ "level": "intro",
+ "main": "main.ipynb",
+ "files": [
+  "main.ipynb"
+ ],
+ "mode": "python",
+ "author": "Sagebrush",
+ "license": "MIT"
+}
