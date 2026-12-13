@@ -55,14 +55,43 @@ const notebook = (metadata, name = "Ada Example") => ({ mode: "python", name: "H
   { id: "c4", code: "x = 3\nx + 1", outputs: [], n: null },
 ] });
 const load = (doc) => ev(`(async () => { await sagebrush.notebook.load(${JSON.stringify(doc)}); return true; })()`);
-// (the File menu, opened and closed: each Gradescope entry's label, "hidden" or "none", and whether the template's is
-// under Download)
-const fileItems = () => ev(`(async () => { document.querySelector("#filebtn").click(); await new Promise((r) => setTimeout(r, 50));
-  const v = (f) => { const b = document.querySelector('#filemenu button[data-f="' + f + '"]'); return b ? (b.hidden ? "hidden" : b.textContent.trim()) : "none"; };
-  const r = { gradescope: v("gradescope"), gstemplate: v("gstemplate"), inDownload: !!document.querySelector('#filemenu [data-group="download"] + * [data-f="gstemplate"]') };
-  document.querySelector("#filebtn").click(); return r; })()`);
-// (an entry chosen from the File menu)
-const fromMenu = (f) => ev(`(() => { document.querySelector("#filebtn").click(); document.querySelector('#filemenu button[data-f="${f}"]').click(); return 1; })()`);
+// (where a person's click lands on an element: drawn, scrolled into its menu's view, with an area, and on top at its
+// centre; null when nothing of it can be clicked: hidden by a style, clipped by its group, or covered. #4172, #8430)
+const REACH = `((b) => { if (!b?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null; b.scrollIntoView({ block: "nearest" });
+  const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  return r.width > 0 && r.height > 0 && b.contains(document.elementFromPoint(x, y)) ? { x, y } : null; })`;
+// (a mouse click where the element sel names is drawn, as a person's; false, and nothing clicked, when it can't be)
+const press = async (sel) => {
+  const at = await ev(`${REACH}(document.querySelector(${JSON.stringify(sel)}))`);
+  if (at) { for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 }); await sleep(50); }
+  return !!at;
+};
+// (the File menu, opened and closed, with Download ▸ opened by mouse clicks as a person opens them: each Gradescope
+// entry's label, "hidden" or "none", or "not shown" when it is in the menu but a click can't reach it (a style hiding
+// it, or its group's toggle: #4172), and whether the template's is under Download)
+const fileItems = async () => {
+  const DL = JSON.stringify('#filemenu [data-group="download"]');
+  await press("#filebtn");
+  const closed = await ev(`!!document.querySelector(${DL})?.nextElementSibling.hidden`);
+  if (closed) await press('#filemenu [data-group="download"]');
+  const r = await ev(`(() => { const v = (f) => { const b = document.querySelector('#filemenu button[data-f="' + f + '"]'); return b ? (b.hidden ? "hidden" : !${REACH}(b) ? "not shown" : b.textContent.trim()) : "none"; };
+    return { gradescope: v("gradescope"), gstemplate: v("gstemplate"), inDownload: !!document.querySelector('#filemenu [data-group="download"] + * [data-f="gstemplate"]') }; })()`);
+  // (closed again as they were)
+  await ev(`(() => { const g = document.querySelector(${DL}); if (${closed} && g && !g.nextElementSibling.hidden) g.click(); if (!document.querySelector("#filemenu").hidden) document.querySelector("#filebtn").click(); return 1; })()`);
+  return r;
+};
+// (an entry chosen from the File menu as a person chooses it: the menu and the entry's group opened by mouse clicks,
+// then a click where the entry is drawn; false when one of them can't be reached)
+const fromMenu = async (f) => {
+  const sel = `#filemenu button[data-f="${f}"]`;
+  await press("#filebtn");
+  const g = await ev(`(() => { const box = document.querySelector(${JSON.stringify(sel)})?.closest(".fmgroup"); return box?.hidden ? box.previousElementSibling?.dataset.group ?? null : null; })()`);
+  if (g) await press(`#filemenu [data-group="${g}"]`);
+  const clicked = await press(sel);
+  ok(clicked, `the File menu's data-f="${f}" entry is shown in the opened menu, where a click reaches it`);
+  if (!clicked) await ev(`(() => { if (!document.querySelector("#filemenu").hidden) document.querySelector("#filebtn").click(); return 1; })()`);
+  return clicked;
+};
 // (the dialog, opened from the chunk with a print that waits for the test's PDF)
 const openT = () => ev(`(async () => {
   const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
@@ -310,7 +339,11 @@ try {
   ok(o && o.v === 1 && o.paper === "letter" && JSON.stringify(o.exercises.map((e) => [e.title, e.cell, e.pages])) === JSON.stringify([["Sums", "e1", 2], ["Exercise 2", "e2", 3], ["Exercise 3", "e3", 2]]), `Save outline writes the outline into the notebook's metadata: ${JSON.stringify(o?.exercises)}`);
   t = await ev(`document.querySelector("dialog.gs-tpl").innerText`);
   ok(/Saved in this notebook \(layout 1·[0-9a-f]{6}\)/.test(t), "...and says it is saved, with its layout's name");
+  // (the dialog is modal: closed first, as a person closes it to reach the File menu, then opened again for what follows)
+  await ev(`(() => { [...document.querySelectorAll("dialog.gs-tpl button")].find((b) => b.textContent === "Close")?.click(); return 1; })()`);
   ok((await fileItems()).gradescope === "PDF for Gradescope…", "...and the File menu has PDF for Gradescope… from then on");
+  await openT();
+  await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4`, 20000);
   // (Save outline says "Saved" only once the notebook's store has written it; a tab that may not write saves nothing)
   {
     const noteT = () => ev(`document.querySelector("dialog.gs-tpl").innerText`);
@@ -389,8 +422,9 @@ try {
   await click("Remove outline");
   await until(`!/Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
   ok((await saved()) === "null", "Remove outline takes it out of the notebook's metadata");
-  ok((await fileItems()).gradescope === "hidden", "...and PDF for Gradescope… out of the File menu");
+  // (the modal dialog closed first: the File menu is out of reach under it)
   await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+  ok((await fileItems()).gradescope === "hidden", "...and PDF for Gradescope… out of the File menu");
 
   // reopened while a write is under way, read as the exercises start being measured (in the same task as the opening,
   // before any measuring finishes): Saving…, both buttons held from the start
@@ -441,6 +475,86 @@ try {
     await ev(`${tpl}?.remove()`);
   }
 
+  // an outline this code can't read, the exercises still being measured (an image not yet decoded): the warning shown
+  // from the start, and no Remove outline to delete it before then
+  {
+    const pic = notebook({ gradescope: { v: 2 } });
+    pic.cells[1] = md("e1", "## Exercise 1. Sums\n\n![a dot](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==)");
+    await load(pic);
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const remove = `[...${tpl}.querySelectorAll("button")].find((b) => b.textContent === "Remove outline")`;
+    await ev(`(() => { window.__gsDecode = HTMLImageElement.prototype.decode; window.__gsImgs = []; HTMLImageElement.prototype.decode = function () { return new Promise((r) => window.__gsImgs.push(r)); }; return 1; })()`);
+    await openT();
+    const during = await until(`/Measuring/.test(${tpl}.innerText) && window.__gsImgs.length > 0`, 10000) && (await ev(`({ hidden: ${remove}.hidden, note: /couldn't be read \\(.*unknown version\\)/.test(${tpl}.innerText) })`));
+    await ev(`(() => { const b = ${remove}; if (!b.hidden && !b.disabled) b.click(); return 1; })()`);
+    await sleep(200);
+    const kept = await saved();
+    ok(during?.hidden && during.note && kept === JSON.stringify({ v: 2 }), `an unreadable outline, while the exercises are measured: the warning shown, Remove outline hidden, the outline kept (${JSON.stringify(during)}, ${kept})`);
+    await ev(`(() => { HTMLImageElement.prototype.decode = window.__gsDecode; window.__gsImgs.forEach((r) => r()); return 1; })()`);
+    ok(await until(`!/Measuring/.test(${tpl}.innerText)`, 20000) && /couldn't be read/.test(await ev(`${tpl}.innerText`)) && (await ev(`${remove}.hidden`)), "...and still once they are measured");
+    await ev(`(() => { const s = ${tpl}.querySelector("select"); s.value = "a4"; s.dispatchEvent(new Event("change")); return 1; })()`);
+    ok(await until(`!/Measuring/.test(${tpl}.innerText)`, 20000) && /couldn't be read/.test(await ev(`${tpl}.innerText`)) && !/Not saved yet/.test(await ev(`${tpl}.innerText`)), "...and after the paper is changed");
+    await ev(`${tpl}?.remove()`);
+  }
+
+  // a write under way as the template is opened again on an outline this code can't read (another revision's {v: 2}),
+  // the exercises still being measured: Saving… and the warning both; a write that then fails says why with the warning
+  // still there; one that settles on a readable outline (a newer v1) gives no warning, and Remove outline back
+  for (const ending of ["fails", "readable"]) {
+    const pic = notebook({});
+    pic.cells[1] = md("e1", "## Exercise 1. Sums\n\n![a dot](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==)");
+    await load(pic);
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const remove = `[...${tpl}.querySelectorAll("button")].find((b) => b.textContent === "Remove outline")`;
+    await ev(`(() => { const nb = sagebrush.notebook; window.__gsSavedU = nb.saved; nb.saved = () => new Promise((ok, no) => { window.__gsDoneU = ok; window.__gsFailU = no; }); return 1; })()`);
+    await openT();
+    await until(`${tpl}.querySelectorAll("tr").length === 4 && !/Measuring/.test(${tpl}.innerText)`, 20000);
+    await click("Save outline");
+    await until(`/Saving…/.test(${tpl}.innerText)`, 5000);
+    await ev(`${tpl}?.remove()`);
+    await ev(`(() => { const nb = sagebrush.notebook; const m = nb.snapshot().metadata ?? {}; window.__gsV1 = m.gradescope; nb.setMeta({ metadata: { ...m, gradescope: { v: 2 } } }); return 1; })()`);
+    await ev(`(() => { window.__gsDecode = HTMLImageElement.prototype.decode; window.__gsImgs = []; HTMLImageElement.prototype.decode = function () { return new Promise((r) => window.__gsImgs.push(r)); }; return 1; })()`);
+    await openT();
+    const opened = await until(`/Measuring/.test(${tpl}.innerText) && window.__gsImgs.length > 0`, 10000) && (await ev(`({ saving: /Saving…/.test(${tpl}.innerText), unread: /couldn't be read/.test(${tpl}.innerText), hidden: ${remove}.hidden })`));
+    ok(opened?.saving && opened.unread && opened.hidden, `a write under way as the template opens on an unreadable outline: Saving… and the warning, no Remove outline (${ending}: ${JSON.stringify(opened)})`);
+    if (ending === "fails") {
+      await ev(`(window.__gsFailU(new Error("the write timed out")), 1)`);
+      const mid = await until(`/Measuring/.test(${tpl}.innerText) && /Not saved: the write timed out/.test(${tpl}.innerText) && /couldn't be read/.test(${tpl}.innerText) && ${remove}.hidden`, 5000);
+      ok(mid, `...a write that fails while it measures: why, with the warning still shown: ${(await ev(`${tpl}.innerText`)).replace(/\s+/g, " ").slice(0, 240)}`);
+    } else {
+      await ev(`(() => { const nb = sagebrush.notebook; nb.setMeta({ metadata: { ...nb.snapshot().metadata, gradescope: window.__gsV1 } }); window.__gsDoneU(); return 1; })()`);
+      const mid = await until(`/Measuring/.test(${tpl}.innerText) && !/Saving…/.test(${tpl}.innerText) && !/couldn't be read/.test(${tpl}.innerText) && !${remove}.hidden && !${remove}.disabled`, 5000);
+      ok(mid, `...a write that settles on a readable outline: no unreadable warning, Remove outline back: ${(await ev(`${tpl}.innerText`)).replace(/\s+/g, " ").slice(0, 240)}`);
+    }
+    await ev(`(() => { HTMLImageElement.prototype.decode = window.__gsDecode; window.__gsImgs.forEach((r) => r()); return 1; })()`);
+    const after = await until(`!/Measuring/.test(${tpl}.innerText)`, 20000) && (await ev(`${tpl}.innerText`));
+    ok(ending === "fails" ? /Not saved: the write timed out/.test(after) && /couldn't be read/.test(after) : !/couldn't be read/.test(after) && !/Not saved/.test(after), `...and the same once the exercises are measured (${ending}): ${String(after).replace(/\s+/g, " ").slice(0, 240)}`);
+    await ev(`(() => { sagebrush.notebook.saved = window.__gsSavedU; return 1; })()`);
+    await ev(`${tpl}?.remove()`);
+  }
+
+  // a template opened on A (a readable outline) that measures after the page shows B (an outline this code can't
+  // read): A's note, not B's warning
+  {
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const show = (id) => ev(`(() => { const nb = sagebrush.notebook; const s = { readOnly: false, id: ${JSON.stringify(id)} }; Object.defineProperty(nb, "store", { get: () => s, configurable: true }); return 1; })()`);
+    await ev(`(() => { window.__gsStoreW = Object.getOwnPropertyDescriptor(sagebrush.notebook, "store"); return 1; })()`);
+    const a = notebook(outline([1, 3, 1]));
+    a.cells[1] = md("e1", "## Exercise 1. Sums\n\n![a dot](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==)");
+    await show("doc-wa");
+    await load(a);
+    await ev(`(() => { window.__gsDecode = HTMLImageElement.prototype.decode; window.__gsImgs = []; HTMLImageElement.prototype.decode = function () { return new Promise((r) => window.__gsImgs.push(r)); }; return 1; })()`);
+    await openT();
+    await until(`/Measuring/.test(${tpl}.innerText) && window.__gsImgs.length > 0`, 10000);
+    await show("doc-wb");
+    await load(notebook({ gradescope: { v: 2 } }));
+    await ev(`(() => { HTMLImageElement.prototype.decode = window.__gsDecode; window.__gsImgs.forEach((r) => r()); return 1; })()`);
+    const t = await until(`${tpl} && !/Measuring/.test(${tpl}.innerText)`, 20000) && (await ev(`${tpl}.innerText`));
+    ok(/Saved in this notebook/.test(t) && !/couldn't be read/.test(t), `a template that measures after the page shows another notebook with an unreadable outline keeps its own note: ${String(t).replace(/\s+/g, " ").slice(0, 240)}`);
+    await ev(`${tpl}?.remove()`);
+    await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreW) Object.defineProperty(nb, "store", window.__gsStoreW); else delete nb.store; return 1; })()`);
+  }
+
   // a failed save is its notebook's own: another notebook then shown in this page, with its own store, has its own status
   {
     await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreA = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedA = nb.saved; const a = { readOnly: false }; Object.defineProperty(nb, "store", { get: () => a, configurable: true }); nb.saved = () => Promise.reject(new Error("the write timed out")); return 1; })()`);
@@ -466,14 +580,15 @@ try {
     const noteT = () => ev(`document.querySelector("dialog.gs-tpl").innerText`);
     const show = (id) => ev(`(() => { const nb = sagebrush.notebook; const s = { readOnly: false, id: ${JSON.stringify(id)} }; Object.defineProperty(nb, "store", { get: () => s, configurable: true }); return 1; })()`);
     const settled = `document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring|Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`;
-    const leftError = `Object.assign(new Error("Homework A, a notebook you left: the write timed out"), { left: {} })`;
+    // (the notebook's own key for A, taken as A's write is made: what its saved() names a notebook left by)
+    const leftError = `Object.assign(new Error("Homework A, a notebook you left: the write timed out"), { left: window.__gsKeyA })`;
     await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreA = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedA = nb.saved; return 1; })()`);
     // (A's write still under way as B is shown; it fails once A has been left)
     await show("doc-a");
     await load(notebook({}));
     await openT();
     await until(settled, 20000);
-    await ev(`(() => { sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
+    await ev(`(() => { window.__gsKeyA = sagebrush.notebook.docKey; sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
     await click("Save outline");
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
     await show("doc-b");
@@ -500,7 +615,7 @@ try {
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
     // (a template opened on A while A's write is under way, B shown before it has measured: it says A's write, which
     // fails as A is left)
-    await ev(`(() => { sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
+    await ev(`(() => { window.__gsKeyA = sagebrush.notebook.docKey; sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
     await openT();
     await until(settled, 20000);
     await click("Save outline");
@@ -522,7 +637,7 @@ try {
     await until(settled, 20000);
     await click("Save outline");
     await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000);
-    await ev(`(() => { sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
+    await ev(`(() => { window.__gsKeyA = sagebrush.notebook.docKey; sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
     await click("Remove outline");
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
     await show("doc-b");
@@ -545,7 +660,69 @@ try {
     t = await noteT();
     ok(/Not saved: the page now shows another notebook/.test(t) && !/Saved in this notebook/.test(t) && (await saved()) === beforeB, `a template left open as the page shows another notebook saves nothing into it, and says so: ${t.replace(/\s+/g, " ").slice(0, 160)}`);
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    // (A's write and then B's under way, C shown, then both writes fail as notebooks left, in either order: each
+    // template says its own write's failure, not the one that failed last)
+    for (const order of [["a", "b"], ["b", "a"]]) {
+      for (const d of ["a", "b"]) {
+        await show(`doc-${d}`);
+        await load(notebook({}));
+        await openT();
+        await until(settled, 20000);
+        await ev(`(() => { window.__gsKey_${d} = sagebrush.notebook.docKey; sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFail_${d} = no; }); return 1; })()`);
+        await click("Save outline");
+        await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+      }
+      await show("doc-c");
+      await load(notebook({}));
+      for (const d of order) await ev(`(window.__gsFail_${d}(Object.assign(new Error("Homework ${d.toUpperCase()}: the write timed out"), { left: window.__gsKey_${d} })), 1)`);
+      await ev(`(() => { sagebrush.notebook.saved = () => Promise.resolve(); return 1; })()`);
+      for (const d of ["a", "b"]) {
+        await show(`doc-${d}`);
+        await load(notebook({}));
+        await openT();
+        await until(settled, 20000);
+        t = await noteT();
+        ok(new RegExp(`Not saved: Homework ${d.toUpperCase()}: the write timed out`).test(t), `writes of two notebooks left failing in the order ${order}: ${d.toUpperCase()}'s template says its own failure: ${t.replace(/\s+/g, " ").slice(0, 160)}`);
+        await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+      }
+    }
     await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreA) Object.defineProperty(nb, "store", window.__gsStoreA); else delete nb.store; nb.saved = window.__gsSavedA; return 1; })()`);
+    // (the same through the notebook's own save queue and stores: A's write held, then B's queued behind it, C shown; A's
+    // times out, then B's times out too or is written. saved() names only A, the first left that failed, to both
+    // templates: A's says A's timeout, B's its own timeout, or Saved when B's outline was written)
+    const docOfName = (n) => ({ ...notebook({}), name: `Homework ${n}` });
+    await ev(`(() => {
+      window.__gsStores = {};
+      window.__gsMk = (id, doc) => (window.__gsStores[id] = { id, readOnly: false, doc, mode: "ok", held: [],
+        load() { return JSON.parse(JSON.stringify(this.doc)); },
+        save(d) {
+          const settle = (ok, no) => (this.mode === "fail" ? no(new Error("write " + id + " timed out")) : ((this.doc = d), ok(undefined)));
+          return this.mode === "hold" ? new Promise((ok, no) => this.held.push({ ok, no, settle })) : new Promise(settle);
+        },
+        release(mode) { this.mode = mode; for (const h of this.held.splice(0)) h.settle(h.ok, h.no); } });
+      return 1;
+    })()`);
+    for (const bOk of [false, true]) {
+      for (const n of ["A", "B"]) {
+        await ev(`(async () => { const s = window.__gsMk("q${n}", ${JSON.stringify(docOfName(n))}); await sagebrush.notebook.attach(s); s.mode = "hold"; return 1; })()`);
+        await openT();
+        await until(settled, 20000);
+        await click("Save outline");
+        await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+      }
+      await ev(`(async () => { await sagebrush.notebook.attach(window.__gsMk("qC", ${JSON.stringify(docOfName("C"))})); return 1; })()`);
+      await ev(`(async () => { const s = window.__gsStores; s.qB.mode = ${bOk ? `"ok"` : `"fail"`}; s.qA.release("fail"); await sagebrush.notebook.saved().catch(() => {}); await new Promise((r) => setTimeout(r, 50)); return 1; })()`);
+      for (const n of ["A", "B"]) {
+        await ev(`(async () => { await sagebrush.notebook.attach(window.__gsStores.q${n}); return 1; })()`);
+        await openT();
+        await until(settled, 20000);
+        t = await noteT();
+        const mine = n === "B" && bOk;
+        ok(mine ? /Saved in this notebook/.test(t) && !/Not saved/.test(t) : new RegExp(`Not saved: Homework ${n}, a notebook you left: write q${n} timed out`).test(t), `through the notebook's save queue, B's write ${bOk ? "written" : "timed out"}: ${n}'s template says ${mine ? "Saved" : "its own timeout"}: ${t.replace(/\s+/g, " ").slice(0, 200)}`);
+        await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+      }
+      await ev(`(() => { const nb = sagebrush.notebook; nb.detach(); nb.discardUnsaved(); return 1; })()`);
+    }
   }
 
   // nothing to lay out
