@@ -228,6 +228,40 @@ try {
     ok([1, 2, 3, 4, 5].every((n) => f2.text(`bulk-${n}.txt`) === "bulk " + n), "…every file reaches the other device");
   }
 
+  // ---- a volume at the index-file limit: nothing pushed, no file blamed, pulls still fine; a file over the per-file
+  // limit is kept here and named, the others pushed
+  {
+    const fake = Array.from({ length: 1000 }, (_, i) => i.toString(16).padStart(64, "f"));
+    const full = Object.create(client1);
+    full.head = async (v) => {
+      const h = await client1.head(v);
+      return { ...h, index: [...h.index, ...fake].slice(0, 1000) };
+    };
+    const realIds = new Set();
+    const loose = {
+      loadIndex: (ids, f) => repo1.loadIndex(ids.filter((id) => !id.startsWith("ffff") || realIds.has(id)), f),
+      snapshot: (...a) => repo1.snapshot(...a), list: (...a) => repo1.list(...a), read: (...a) => repo1.read(...a),
+      diff: (...a) => repo1.diff(...a), edit: (...a) => repo1.edit(...a),
+    };
+    for (const id of (await client1.head(vid)).index) realIds.add(id);
+    const fs = memFiles();
+    const s7 = new VolumeSync(fs, { vid, client: full, repo: loose, device: "dev-x", store: memStore() });
+    r = await s7.sync();
+    ok(r.state === "idle", "at the index limit, nothing of ours to push: a pull is fine: " + JSON.stringify(r).slice(0, 120));
+    fs.put("blocked.txt", "can't go yet");
+    r = await s7.sync();
+    ok(r.state === "needs-compaction" && r.index_files === 1000 && fs.text("blocked.txt") === "can't go yet", "at the index limit with a change: needs-compaction, the file kept, none blamed: " + JSON.stringify(r));
+
+    const huge = new Uint8Array((64 << 20) + 1);
+    f1.files.set("huge.bin", huge);
+    f1.put("small-beside.txt", "goes");
+    r = await s1.sync();
+    ok(r.state === "idle" && JSON.stringify(r.too_large) === '["huge.bin"]', "a file over 64 MiB: kept here, named in too_large: " + JSON.stringify(r.too_large));
+    await s2.sync();
+    ok(f2.text("small-beside.txt") === "goes" && !f2.files.has("huge.bin"), "…the other changes pushed, the large file not");
+    f1.files.delete("huge.bin");
+  }
+
   // ---- never empty: a volume that's gone, a HEAD that can't be read, a corrupted object
   {
     const before = f1.names();

@@ -17,7 +17,7 @@
 // Trash (Files.remove), never deletes it outright; a remote write over a file changed since it was listed keeps both.
 
 import { CloudClient, CloudError } from "./cloud-client.ts";
-import { CoreError, type Bytes, type Change, type Core, type Fetch, type Repo, type Snapshot, type Staged } from "./cloud-core.ts";
+import { CoreError, MAX_FILE_BYTES, MAX_INDEX_FILES, type Bytes, type Change, type Core, type Fetch, type Repo, type Snapshot, type Staged } from "./cloud-core.ts";
 
 /** The folder being synced, by paths relative to it ("a/b.txt", no leading "/"). */
 export interface Files {
@@ -41,10 +41,14 @@ export interface BaseStore {
 }
 
 export type SyncState =
-  | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[] }
+  /** too_large: files over the core's per-file limit, kept here and not pushed */
+  | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[]; too_large?: string[] }
   | { state: "pulling" }
   | { state: "pushing"; staged: number; total: number }
   | { state: "error"; message: string }
+  /** the volume has as many index files as a snapshot may name: nothing can be pushed until it's compacted; pulls
+   *  still work, and no file is to blame */
+  | { state: "needs-compaction"; index_files: number }
   /** the volume answered 404 or 410: nothing applied, every local file kept; recreate only on the person's word */
   | { state: "volume-missing"; status: number };
 
@@ -282,9 +286,17 @@ export class VolumeSync {
       return this.tell({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts });
     }
 
-    // (ours, pushed on HEAD)
+    // (every push adds one index file: a volume at the limit takes none until its index is compacted, whatever we
+    // send; that's the volume's state, not any file's)
+    if (head.index.length + 1 > MAX_INDEX_FILES) {
+      this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed });
+      return this.tell({ state: "needs-compaction", index_files: head.index.length });
+    }
+
+    // (ours, pushed on HEAD; a file over the core's per-file limit is kept here and named, never sent)
     const changes: Change[] = [];
     const pushed: Record<string, string | null> = {};
+    const tooLarge: string[] = [];
     for (const [p] of ours) {
       const sha = await this.files.sha(p);
       if (sha === null) {
@@ -293,12 +305,16 @@ export class VolumeSync {
         continue;
       }
       const bytes = await this.files.read(p);
+      if (bytes.length > MAX_FILE_BYTES) {
+        tooLarge.push(p);
+        continue;
+      }
       changes.push({ path: p, bytes, mtime_ms: this.now() });
       pushed[p] = await sha256(bytes);
     }
     if (changes.length === 0) {
       this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed });
-      return this.tell({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts });
+      return this.tell({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge } : {}) });
     }
     // (too large for one push: half of it, then half again, until it fits; the rest goes in the next push)
     let batch = changes, staged: Staged;
@@ -322,7 +338,7 @@ export class VolumeSync {
     }
     this.saveBase({ generation, snapshot: staged.snapshot, files: agreed });
     if (deferred.size > 0) return "more";
-    return this.tell({ state: "idle", generation, snapshot: staged.snapshot, conflicts });
+    return this.tell({ state: "idle", generation, snapshot: staged.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge } : {}) });
   }
 
   /** Upload `staged` under a push's lease and commit it at `base`: the new generation, or "moved" on a 409. A 410
