@@ -65,3 +65,10 @@ w = open("here.txt", "w"); w.write("in sub"); w = None
 os.chdir(d)
 show("relative writer, then chdir", lambda: (open(os.path.join(sub, "here.txt")).read(), os.path.exists(P("here.txt"))))
 os.chdir(cwd)
+# (ENGINE check at 95015c3c: a pathlib.Path reads back too, through read_text and open(Path))
+import pathlib
+p = P("path.json")
+json.dump({"p": 1}, open(p, "w"))
+show("Path.read_text after a dropped writer", lambda: pathlib.Path(p).read_text())
+json.dump({"p": 2}, open(pathlib.Path(p), "w"))
+show("open(Path) after a dropped Path writer", lambda: json.load(open(pathlib.Path(p))))

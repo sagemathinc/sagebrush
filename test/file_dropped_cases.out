@@ -11,3 +11,5 @@ dropped writer then os.remove (False, [])
 reopened after os.remove 'FileNotFoundError'
 dropped writers then os.rename (False, 'moved')
 relative writer, then chdir ('in sub', False)
+Path.read_text after a dropped writer '{"p": 1}'
+open(Path) after a dropped Path writer {'p': 2}
