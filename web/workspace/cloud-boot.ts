@@ -59,13 +59,19 @@ function statusLine() {
   return line;
 }
 
+/** up to three names, then how many more: "a.bin, b.bin, c.bin and 2 more" */
+function named(paths: string[]): string {
+  const shown = paths.slice(0, 3).join(", ");
+  return paths.length > 3 ? `${shown} and ${paths.length - 3} more` : shown;
+}
+
 function words(s: SyncState): string {
   switch (s.state) {
     case "pulling": return "Cloud: checking…";
     case "pushing": return `Cloud: uploading ${s.staged} of ${s.total}`;
     case "idle":
       return `Cloud: in sync (generation ${s.generation})` + (s.conflicts.length ? ` — ${s.conflicts.length} conflict copies` : "") +
-        (s.too_large?.length ? ` — ${s.too_large.length} too large to sync (over 64 MiB), kept here` : "");
+        (s.too_large?.length ? ` — not synced, over 64 MiB, kept here: ${named(s.too_large)}` : "");
     case "error": return navigator.onLine === false ? "Cloud: offline" : `Cloud: couldn't sync: ${s.message}`;
     case "volume-missing": return "Cloud: this volume no longer exists on the server";
     case "needs-compaction": return "Cloud: the volume needs compacting before more changes can be sent; your files are kept here";
