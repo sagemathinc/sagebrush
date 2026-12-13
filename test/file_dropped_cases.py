@@ -57,3 +57,6 @@ p = P("newer.txt")
 w = open(p, "w"); w.write("older"); w = None
 open(p, "w").write("newer")
 show("dropped writer, then a write statement, then read", lambda: open(p).read())
+# (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
+# "rel.txt" above was opened by a relative name)
+os.chdir(d)
