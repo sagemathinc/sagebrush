@@ -419,6 +419,24 @@ def _elt(e, frm, to, bad):
     return coerce_elt(e, frm, to)
 
 
+def _date_digits_once(extra, method):
+    """as.character() of a Date passes its further arguments on to as.character.POSIXt(x, digits, OutDec, ...): a
+    formal two of them match, exactly or by unique partial names (a formal an exact name took is no candidate for
+    a partial one), is R's error, raised before the ignored-format warning (R 4.5.3:
+    as.character(as.Date(0), digits = 1, digits = 2, format = "%Y") and dig = 1, di = 2 are errors,
+    dig = 1, digits = 2 is not)."""
+    formals = ("digits", "OutDec")
+    exact = [name for name, _ in extra if name in formals]
+    taken = set(exact)
+    hits = exact + [f for name, _ in extra if name and name not in formals
+                    for f in formals if f not in taken and f.startswith(name)]
+    for f in formals:
+        if hits.count(f) > 1:
+            err = RError('formal argument "%s" matched by multiple actual arguments' % f, method)
+            err.frames = ("as.character", "as.character.Date", "as.character")
+            raise err
+
+
 def _coercion(to):
     def conv(sess, call, args):
         if not args:
@@ -428,6 +446,13 @@ def _coercion(to):
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
             from .dates import text_of
+            method = Lang(sym("as.character.POSIXt"), [(None, Lang(sym("as.POSIXlt"), [(None, sym("x"))])),
+                                                       (None, sym("..."))])
+            _date_digits_once(args[1:], method)
+            if any(name == "format" for name, _ in args[1:]):
+                # (a format argument, whatever its value and even NULL, is ignored with a warning; a partial name
+                # such as form= is not: R 4.5.3)
+                sess.warn("as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?", method)
             return RVector("character", text_of(v))
         if to == "character" and has_class(v, "difftime"):
             raise NotSupported("as.character() of a difftime value")
