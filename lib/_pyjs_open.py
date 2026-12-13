@@ -67,7 +67,6 @@ _live = [0]
 # (CPython 3.14's write buffer, io.DEFAULT_BUFFER_SIZE, 128 KiB: open() takes the larger of it and the file system's
 # block size, which is smaller on common file systems)
 _BUFFER = 131072
-_NONE = 1 << 62
 
 
 def _moved(src, dst):
@@ -137,22 +136,27 @@ class _Mixin:
         # before it, which it does not follow)
         self._writer = "r" not in mode or "+" in mode
         self._key = _key(self._path) if self._writer else self._path
+        # (a writer writes the file it opened, by the real path resolved at open: one opened through a symlink keeps
+        # writing its target after the link is removed, replaced or renamed, as a descriptor does)
+        if self._writer and isinstance(self._key, str):
+            self._path = self._key
         self._gen = len(_moves)
         if self._writer:
             _live[0] += 1
         self.mode = mode
         self._append = append
         self._dirty = False
-        # (an appender written early: the bytes of its buffer written, and the size of the file just after)
+        # (an appender written early: the bytes of its buffer appended (_sent), and each chunk appended early, as
+        # (start, end, the file's size just after), _chunks)
         self._sent = 0
-        self._mark = 0
-        # (written early, and owed its own flush() or close(): _owed_data. CPython's buffer, _write: the bytes it holds
-        # (_vpend) and the lowest position among them (_vlow, _NONE when it holds none); _olow, the lowest position
-        # CPython has yet to write since the last early write: what it held then, and every position written since)
+        self._chunks = []
+        # (CPython's buffer, _write: the run of positions it holds, [_plo, _phi) (_plo None when it holds none), and
+        # its size in encoded bytes, _pn. _owed: written early, so from then on, until it is closed, the file is
+        # written as CPython's would be, each run at its own offset when CPython writes it (_cflush))
         self._owed = False
-        self._vpend = 0
-        self._vlow = _NONE
-        self._olow = _NONE
+        self._plo = None
+        self._phi = 0
+        self._pn = 0
 
     def _data(self):
         data = self.getvalue()
@@ -182,58 +186,89 @@ class _Mixin:
             if held and k is not None:
                 _by_path.setdefault(k, {})[id(self)] = self
 
-    def _obytes(self):
-        # (_olow as an offset in the data's bytes)
-        v = self._olow
-        if v == _NONE:
-            return _NONE
-        if v and self.encoding is not None:
-            v = len(self.getvalue()[:v].encode(self.encoding, self.errors))
-        return v
-
-    def _vsync(self):
-        # (CPython's seek and truncate write what its buffer holds)
-        self._vpend = 0
-        self._vlow = _NONE
-
-    def _owed_data(self, data):
-        # (what an owed writer writes at its flush or close, or another early write: from the lowest position CPython
-        # has yet to write since the last early write (_olow), over the file as it is now, the bytes before and beyond
-        # kept: another writer's truncation or data in between stays where CPython's had written before it; None when
-        # there is none)
-        v = self._obytes()
-        if v >= len(data):
-            return None
+    def _splice(self, lo, hi):
+        # (positions [lo, hi) of the buffer written at their own offset over the file as it is now, the bytes before
+        # and beyond kept, as a descriptor's write at that position)
+        self._follow()
+        if self._path is None or hi <= lo:
+            return
+        v = self.getvalue()
+        if isinstance(v, str):
+            off = len(v[:lo].encode(self.encoding, self.errors))
+            chunk = v[lo:hi].encode(self.encoding, self.errors)
+        else:
+            off, chunk = lo, v[lo:hi]
         try:
             cur = _fs.read(self._path)
         except Exception:
             cur = b""
-        head = cur[:v]
-        if len(head) < v:
-            head = head + b"\0" * (v - len(head))
-        return head + data[v:] + cur[len(data):]
+        head = cur[:off]
+        if len(head) < off:
+            head = head + b"\0" * (off - len(head))
+        _fs.write(self._path, head + chunk + cur[off + len(chunk):], False)
+
+    def _cflush(self, lo=None, hi=0):
+        # (CPython writes the run its buffer holds, with [lo, hi) when given (a write that goes through): an owed
+        # writer writes them now, at their offsets; another writes its whole buffer at its own flush, no other handle
+        # having opened the file since)
+        plo, phi = self._plo, self._phi
+        if lo is not None:
+            plo, phi = (lo, hi) if plo is None else (min(plo, lo), max(phi, hi))
+        self._plo, self._phi, self._pn = None, 0, 0
+        if plo is None:
+            return
+        if self._append:
+            self._settle(phi)
+        elif self._owed:
+            self._splice(plo, phi)
+
+    def _settle(self, upto=None):
+        # (an appender, when CPython appends what it holds (up to position upto): a chunk appended early that is no
+        # longer where it was put, the file truncated or rewritten since, is appended again, then what was not
+        # appended yet, now, as CPython's O_APPEND write lands at the end as it is then)
+        self._follow()
+        if self._path is None:
+            return
+        data = self._data()
+        cut = len(data)
+        if upto is not None:
+            v = self.getvalue()
+            cut = len(v[:upto].encode(self.encoding, self.errors)) if isinstance(v, str) else upto
+        if self._chunks:
+            try:
+                cur = _fs.read(self._path)
+            except Exception:
+                cur = b""
+            for a, b, end in self._chunks:
+                if cur[end - (b - a):end] != data[a:b]:
+                    _fs.write(self._path, data[a:b], True)
+            self._chunks = []
+        if cut > self._sent:
+            _fs.write(self._path, data[self._sent:cut], True)
+            self._sent = cut
 
     def _early(self):
-        # (written before another open of its file, and owed to its own flush() or close() only: still dirty, so
-        # they write again what CPython's buffer would still hold (_owed_data), but out of _unwritten and _by_path,
-        # so neither a later open nor the end of the cell or program writes it over what another writer put there
-        # since; a dropped file is never written again, as CPython's was closed when dropped. A write after this
-        # registers it again. An appender writes only what it has not written yet)
+        # (written whole before another open of its file, then owed: from now on it writes what CPython's buffer
+        # writes, when it writes it (_cflush), so its flush() or close() writes the run CPython still holds, at its
+        # offset. Out of _unwritten and _by_path, so neither a later open nor the end of the cell or program writes it
+        # over what another writer put there since; a dropped file is never written again, as CPython's was closed when
+        # dropped. A write after this registers it again; an owed one shows its held run again here. An appender
+        # writes only what it has not written yet)
         # (out of the registries only once written: a write that fails leaves it unwritten, for a later open or the
         # end of the program, as _flush_path says)
         self._follow()
         if self._dirty and self._path is not None:
             data = self._data()
             if self._append:
-                _fs.write(self._path, data[self._sent:], True)
-                self._sent = len(data)
-                self._mark = _size(self._path)
-            else:
-                out = self._owed_data(data) if self._owed else data
-                if out is not None:
-                    _fs.write(self._path, out, False)
+                if len(data) > self._sent:
+                    _fs.write(self._path, data[self._sent:], True)
+                    self._chunks.append((self._sent, len(data), _size(self._path)))
+                    self._sent = len(data)
+            elif not self._owed:
+                _fs.write(self._path, data, False)
                 self._owed = True
-            self._olow = self._vlow
+            elif self._plo is not None:
+                self._splice(self._plo, self._phi)
         _unwritten.pop(id(self), None)
         _forget(self)
 
@@ -242,23 +277,18 @@ class _Mixin:
             self._follow()
             if self._path is not None:
                 data = self._data()
-                if self._append and self._sent:
-                    # (truncated since its early write: what CPython's buffer still holds; else what is not written)
-                    data = data[self._sent:] if _size(self._path) >= self._mark else data[min(self._obytes(), len(data)):]
-                    if data:
-                        _fs.write(self._path, data, True)
+                if self._append:
+                    self._settle()
                 elif self._owed:
-                    out = self._owed_data(data)
-                    if out is not None:
-                        _fs.write(self._path, out, False)
+                    self._cflush()
                 else:
                     _fs.write(self._path, data, self._append)
             if self._append:
                 self._reset()
                 self._sent = 0
-            self._owed = False
-            self._vsync()
-            self._olow = _NONE
+                self._chunks = []
+                self._owed = False
+            self._plo, self._phi, self._pn = None, 0, 0
             self._dirty = False
         _unwritten.pop(id(self), None)
         _forget(self)
@@ -269,27 +299,28 @@ class _Mixin:
         # it held; one that does not fit writes what it held and is held itself. Measured against CPython 3.14.10:
         # test/file_dropped_cases.py, test/file_dropped_end_cases.py)
         pos = super().tell()
+        r = super().write(s)
+        end = super().tell()
         n = len(s)
         if self.encoding is not None and not s.isascii():
             try:
                 n = len(s.encode(self.encoding, self.errors))
             except Exception:
                 pass
+        if self._path is not None:
+            self._dirty = True
+            _unwritten[id(self)] = self
+            _by_path.setdefault(self._key, {})[id(self)] = self
         if n >= _BUFFER:
-            self._vsync()
-        elif self._vpend + n > _BUFFER:
-            self._vpend = n
-            self._vlow = pos
+            self._cflush(pos, end)
+        elif self._pn + n > _BUFFER:
+            self._cflush()
+            self._plo, self._phi, self._pn = pos, end, n
         else:
-            self._vpend += n
-            self._vlow = min(self._vlow, pos)
-        self._olow = min(self._olow, pos)
-        if self._path is None:
-            return super().write(s)
-        self._dirty = True
-        _unwritten[id(self)] = self
-        _by_path.setdefault(self._key, {})[id(self)] = self
-        return super().write(s)
+            self._plo = pos if self._plo is None else min(self._plo, pos)
+            self._phi = max(self._phi, end)
+            self._pn += n
+        return r
 
     def close(self):
         if not self.closed:
@@ -402,7 +433,7 @@ class TextFile(_Mixin, io.StringIO):
 
     def seek(self, pos, whence=0):
         self._closed_check()
-        self._vsync()
+        self._cflush()
         return super().seek(pos, whence)
 
     def tell(self):
@@ -411,7 +442,7 @@ class TextFile(_Mixin, io.StringIO):
 
     def truncate(self, size=None):
         self._closed_check()
-        self._vsync()
+        self._cflush()
         return super().truncate(size)
 
     def flush(self):
@@ -471,7 +502,7 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def seek(self, pos, whence=0):
         self._closed_check("seek of closed file")
-        self._vsync()
+        self._cflush()
         return super().seek(pos, whence)
 
     def tell(self):
@@ -480,7 +511,7 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")
-        self._vsync()
+        self._cflush()
         return super().truncate(size)
 
     def flush(self):

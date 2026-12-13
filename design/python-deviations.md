@@ -204,8 +204,10 @@ Sagebrush keeps that, with one exception, the divergence. Every unclosed file wi
 its file is opened again by `open()` or an `open(F, M).write(S)` statement, under any spelling. `sub/../p`, `./p` and a
 path through a symlink name one file, as the OS resolves them. For a dropped file this is CPython's result. A file still
 held is written early too, where CPython's buffer would hold it back, so it shows before its close. It still owes its
-close what CPython had not yet written when the other handle opened it (what its buffer held then, and everything it
-writes after), so a reopen for writing in between loses nothing. A dropped file is never
+close what CPython had not yet written when the other handle opened it: from then on it writes what CPython's buffer
+writes, when it writes it (a seek, a truncate, a write that doesn't fit, flush or close), each run at its own offset,
+and an appender appends again what it appended early if that is no longer in the file. A reopen for writing in
+between loses nothing. A dropped file is never
 closed, so it is not written again over a newer write.
 
 Before `os.remove`, `os.unlink`, `os.rename` or `os.replace` touch a path, its writers and those under it are written
@@ -234,6 +236,11 @@ Other consequences of the divergence:
 - Two dropped appenders of one path are written in the order they were written to, not the order they were dropped.
 - A writer held to the end of a program outside `__main__`'s names (in a list, an object) whose file a reopen truncated
   is not written again at the end, where CPython's finalizer would write it.
+- A writer still held when another open truncates its file, and later dropped rather than closed (its last name
+  rebound), is not written again, where CPython writes it when it is dropped: a dropped file can't be told from one
+  dropped before the truncation, whose data CPython's truncation removes.
+- An appender opened after a held writer was written early appends after that writer's bytes, where CPython's lands
+  first and the held writer's close then writes over it.
 - The buffer is CPython's for a file system whose block size is at most 128 KiB. CPython's is larger on one with
   larger blocks.
 

@@ -91,9 +91,43 @@ def seek_flushes_text():
     h = open("p", "w"); h.write("abc"); h.seek(3); open("p").close()
     with open("p", "w") as g: g.write("new")
     h.close()
+def flushed_suffix_kept():
+    h = open("p", "wb"); h.write(b"abc"); h.flush(); h.seek(0); h.write(b"X")
+    with open("p", "wb") as g: g.write(b"XYZ")
+    h.close()
+def seek_discharges():
+    h = open("p", "wb"); h.write(b"abc"); h.flush(); h.seek(0); h.write(b"X"); open("p", "rb").close(); h.seek(0)
+    with open("p", "wb") as g: g.write(b"NEW")
+    h.close()
+def seek_after_replaced():
+    os.mkdir("d"); os.chdir("d")
+    open("p", "wb").close()
+    a = open("q", "wb"); a.write(b"YYY"); open("q", "rb").close()
+    os.rename("p", "q"); a.seek(0, 2); a.close()
+    os.chdir("..")
+def appender_then_longer():
+    a = open("p", "a"); a.write("BBBB")
+    open("p", "w").write("LONGERTEXT")
+    a.close()
+def appender_seek_flushes():
+    a = open("p", "a"); a.write("ZZ"); a.seek(0, 2)
+    open("p", "w").write("NEW")
+    a.close()
+def appender_big_through():
+    a = open("p", "ab"); a.write(b"C" * (9 << 20))
+    with open("p", "w") as g: g.write("W")
+    a.close()
+def appender_kept_after_truncate():
+    a = open("p", "a"); a.write("AAA")
+    with open("p", "w") as g: g.write("W")
+    a.close()
+def owed_until_closed():
+    h = open("p", "w"); h.write("A"); open("p").close()
+    with open("p", "w") as g: g.write("BBBB")
+    h.flush(); h.write("C"); h.close()
 def r3_big():
     h = open("p", "w"); h.write("x" * (9 << 20)); open("p").close()
     with open("p", "w") as g: g.write("new")
     h.close()
-for f in (json_rt, a6, a6_exit, c6, app, app_big, overwrite, row1, row10, two_spellings, dotdot_then_plain, dir_renamed_remade, dir_renamed_alone, r1, r1b, rm, rm2, held_read, drop_loop, mv_flushed, seq, r3_big, early_then_big, seek_rewrite, utf8_big, through_after_early, seek_flushes, seek_flushes_text):
+for f in (json_rt, a6, a6_exit, c6, app, app_big, overwrite, row1, row10, two_spellings, dotdot_then_plain, dir_renamed_remade, dir_renamed_alone, r1, r1b, rm, rm2, held_read, drop_loop, mv_flushed, seq, r3_big, early_then_big, seek_rewrite, utf8_big, through_after_early, seek_flushes, seek_flushes_text, flushed_suffix_kept, seek_discharges, seek_after_replaced, appender_then_longer, appender_seek_flushes, appender_big_through, appender_kept_after_truncate, owed_until_closed):
     case(f.__name__, f)

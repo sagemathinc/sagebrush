@@ -194,3 +194,29 @@ test("the buffer model counts a text write's encoded bytes", () => {
   execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" });
   assert.equal(fs.readFileSync(path.join(d, "p"), "utf8"), "new");
 });
+
+// (TESTS check at b6437c89: a writer opened through a symlink writes the file it opened, the link's target, whatever
+// happens to the link after: removed and made again, replaced, unlinked, renamed. CPython 3.14.10's results, each in its
+// own directory; the links are made here, os.symlink being absent)
+test("a writer opened through a symlink keeps writing its target after the link changes", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const cases: [string, Record<string, string>][] = [
+    [`h=open("link","w"); h.write("A"); os.remove("link"); open("link","w").write("MINE"); h.write("B"); h.close()`, { link: "MINE", target: "AB" }],
+    [`h=open("link","w"); h.write("via link"); open("q","w").write("NEW"); os.replace("q","link"); h.write(" more"); h.close()`, { link: "NEW", target: "via link more" }],
+    [`h=open("link","w"); h.write("via link"); os.unlink("link"); h.write(" more"); h.close()`, { target: "via link more" }],
+    [`h=open("link","w"); h.write("A"); os.rename("link","l2"); h.write("B"); h.close()`, { "l2@": "AB", target: "AB" }],
+    [`h=open("link","w"); h.write("x"*200000); os.unlink("link"); h.write("END"); h.close()`, { target: "x".repeat(200000) + "END" }],
+    // (Codex check at b6437c89)
+    [`h=open("link","w"); h.write("OLD"); open("tmp","w").write("NEW"); os.replace("tmp","link"); h.close()`, { link: "NEW", target: "OLD" }],
+    [`h=open("link","w"); h.write("A"); os.rename("link","moved"); open("link","w").write("NEW"); h.write("B"); h.close()`, { link: "NEW", "moved@": "AB", target: "AB" }],
+  ];
+  for (const [src, want] of cases) {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-via-link-"));
+    fs.writeFileSync(path.join(d, "target"), "");
+    fs.symlinkSync("target", path.join(d, "link"));
+    execFileSync(process.execPath, [CLI, "-c", `import os; os.chdir(${JSON.stringify(d)})\n${src}`], { encoding: "utf8" });
+    const got: Record<string, string> = {};
+    for (const n of fs.readdirSync(d).sort()) got[n + (fs.lstatSync(path.join(d, n)).isSymbolicLink() ? "@" : "")] = fs.readFileSync(path.join(d, n), "utf8");
+    assert.deepEqual(got, want, src);
+  }
+});
