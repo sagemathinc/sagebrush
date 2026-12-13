@@ -33,6 +33,10 @@ test("vars(), dir(), globals() and locals() inside exec() and eval() see their n
   cases("exec_namespace_cases.py");
 });
 
+test("locals() in a function with closures lists its names in CPython's order: parameters, locals, cells, then free variables, each sorted, those passed through too (#6222)", () => {
+  cases("closure_locals_cases.py");
+});
+
 test("a SyntaxError's attributes, args and str() are CPython's; compile(..., 'single') takes one statement", () => {
   cases("syntax_error_cases.py");
 });
