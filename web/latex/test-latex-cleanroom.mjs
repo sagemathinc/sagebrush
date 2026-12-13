@@ -120,20 +120,30 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     // (Codex's narrow check: a quotient of lengths is a TeX dimension, to the nearest sp: 2cm/1cm is 2)
     ["a ceiling of a ratio of lengths", String.raw`\draw (0,0) -- ({ceil(2cm/1cm)*1cm},0);`, 0, [56.91, 0]],
     ["a ceiling of a ratio of cm and mm", String.raw`\draw (0,0) -- ({ceil(3cm/5mm)*5mm},0);`, 0, [85.36, 0]],
+    // (a quotient of plain numbers keeps its digits; a ratio of lengths read as TeX reads them, to the nearest sp)
+    ["a ceiling of a nested quotient", String.raw`\draw (0,0) -- ({ceil(1/(1/3))*10pt},0);`, 0, [30, 0]],
+    ["a floor of a nested quotient", String.raw`\draw (0,0) -- ({floor(1/(1/10))*10pt},0);`, 0, [100, 0]],
+    ["a ceiling of a long ratio of lengths", String.raw`\draw (0,0) -- ({ceil(20cm/1cm)*1pt},0);`, 0, [21, 0]],
   ]) {
     let got = null, err = null;
     try { got = paths(source)?.[0]; } catch (e) { err = e.why ?? e.message; }
     const near = (p, x, y) => p && Math.abs(p.at(-2) - x) <= TOL && Math.abs(p.at(-1) - y) <= TOL;
     check(got && near(got[0], 0, y0) && near(got.at(-1), ...end), "tikz sp-rounded operand: " + what, { source, got, err, y0, end });
   }
-  // (Codex's narrow check: a grid's corners and step in cm and in units agree to the sp, as TeX's: every border drawn)
+  // (Codex's narrow checks: a grid's lines in whole sp as TeX's, its step's multiples from the near corner exactly, to the far
+  //  one and 0.01pt past it; the line counts are TeX Live's, from 528 grids that all agree)
   for (const [what, source, lines] of [
     ["corner in cm, default step", String.raw`\draw (0,0) grid (2cm,2cm);`, 6],
     ["step in cm, corners in units", String.raw`\draw[step=1cm] (1,1) grid (3,3);`, 6],
     ["step and corners in cm", String.raw`\draw[step=5mm] (0,0) grid (1cm,2cm);`, 8],
+    ["5mm step, corners in units: no line 1sp short of the corner", String.raw`\draw[step=5mm] (1,1) grid (3,3);`, 8],
+    ["shifted corners in cm", String.raw`\draw[step=1cm] (2cm,2cm) grid (4cm,4cm);`, 4],
+    ["shifted corners in units", String.raw`\draw[step=1cm] (3,3) grid (5,5);`, 6],
+    ["a 0.3 step: a line just past the far corner", String.raw`\draw[step=0.3] (1,1) grid (3,3);`, 14],
+    ["a unitless step, negative corners", String.raw`\draw[step=0.5] (-1,-1) grid (1,1);`, 10],
   ]) {
     let got = null, err = null;
-    try { got = paths(source)?.[0]?.filter((c) => c[0] === "M").length; } catch (e) { err = e.why ?? e.message; }
+    try { got = paths(source)?.[0]?.filter((c) => c[0] === "L").length; } catch (e) { err = e.why ?? e.message; }
     check(got === lines, "tikz grid borders: " + what, { source, got, err, lines });
   }
   check(evalMath("0.0002*10000").v === 130000 / 65536 && evalMath("-0.0002*1").v === -13 / 65536

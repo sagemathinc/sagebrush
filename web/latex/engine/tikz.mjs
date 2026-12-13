@@ -40,6 +40,17 @@ export const TIKZ_LIMITS = {
 };
 
 const PT_PER_CM = 72.27 / 2.54;
+// (TeX's 1cm, 1864679sp: TikZ's x and y vectors and a grid's step, which unitless coordinates are multiples of)
+const TEX_CM = 1864679 / 65536;
+// (a unitless n times a vector's component v as TeX multiplies a dimension by a decimal: v in sp times n's integer part,
+//  plus v times n's fraction read to 1/65536, truncated: 0.1 of 1cm is 186479sp, 2.5 of it 4661697sp, as TeX Live gives)
+function texMul(n, v) {
+  const vs = Math.round(Math.abs(v) * 65536), a = Math.abs(n);
+  if (!(vs < 2 ** 30 && a * vs < 2 ** 30) || Math.abs(Math.abs(v) * 65536 - vs) > 1e-6) return n * v;
+  let ip = Math.floor(a), f = Math.round((a - ip) * 65536);
+  if (f === 65536) { ip++; f = 0; }
+  return Math.sign(n) * Math.sign(v) * (ip * vs + Math.trunc((vs * f) / 65536)) / 65536;
+}
 const UNITS = { pt: 1, cm: PT_PER_CM, mm: PT_PER_CM / 10, in: 72.27, bp: 72.27 / 72, pc: 12, sp: 1 / 65536, ex: 4.3, em: 10 };
 const WIDTHS = { "ultra thin": 0.1, "very thin": 0.2, thin: 0.4, semithick: 0.6, thick: 0.8, "very thick": 1.2, "ultra thick": 1.6 };
 // (xcolor's base colours, as its own definitions: names a document uses without \definecolor)
@@ -130,40 +141,71 @@ const FUNCS = {
 };
 const FUNCS2 = { min: Math.min, max: Math.max, atan2: (y, x) => (Math.atan2(y, x) * 180) / Math.PI, mod: (a, b) => { if (b === 0) fail("mod by 0"); return a % b; }, pow: (a, b) => a ** b };
 
+// (a decimal with a unit, read as TeX reads a dimension, in sp: its fraction to the nearest 2^-16 (from up to 17 digits),
+//  then num/den for the unit, the integer part's remainder carried into the fraction, truncated; 1cm is 1864679sp, 2cm
+//  3729359sp, 20cm 37293596sp and .0002cm 369sp, as TeX Live gives; null past TeX's largest dimension)
+const TEX_UNIT = { pt: [1, 1], cm: [7227, 254], mm: [7227, 2540], in: [7227, 100], bp: [7227, 7200], pc: [12, 1] };
+function texDimen(intPart, fracPart, unit) {
+  let ip = Number(intPart || "0"), a = 0;
+  for (const d of (fracPart || "").slice(0, 17).split("").reverse()) a = Math.trunc((a + Number(d) * 131072) / 10);
+  let f = Math.trunc((a + 1) / 2);
+  const [num, den] = TEX_UNIT[unit];
+  if (den !== 1 || num !== 1) {
+    const q = Math.trunc((ip * num) / den), r = ip * num - q * den;
+    f = Math.trunc((num * f + 65536 * r) / den); ip = q + Math.trunc(f / 65536); f %= 65536;
+  }
+  const sp = ip * 65536 + f;
+  return sp < 2 ** 30 ? sp : null;
+}
+
 /** The value of a pgfmath expression (macros already replaced); `units`: whether it gave a unit (a dimension, in pt). */
 export function evalMath(text) {
   const s = String(text).trim();
   if (s.length > TIKZ_LIMITS.EXPR_LEN) fail("an expression over " + TIKZ_LIMITS.EXPR_LEN + " characters");
-  let i = 0, depth = 0, units = false, carry = null;
+  let i = 0, depth = 0, units = false, carry = null, isDim = false;
   const ws = () => { while (i < s.length && /\s/.test(s[i])) i++; };
   // (pgfmath adds and multiplies TeX dimensions, so each operand of + - * is taken to the nearest sp, 2^-16 pt: 0.0002*10000
   //  is 13sp*10000, 1.98364, as TeX Live draws it (#5738). A divisor, a function's argument and a value on its own keep
   //  their digits (1pt/0.0001 is 10000pt, sqrt(.00001999) is 0.00447 in TeX Live), as does a value of 2^30 sp or more.
-  //  A product is truncated to whole sp (0.01pt*0.01 is 6sp, 3sp*0.5 is 1sp), and a decimal in a unit is read to the nearest
-  //  sp before the unit's factor, then truncated (.0002cm is 13sp*28.45276, 369sp), as TeX Live's results show.  A quotient
-  //  is a TeX dimension too, to the nearest sp: 2cm/1cm is 2 (the two truncated, 2.0000005 unrounded), as ceil(2cm/1cm) shows.)
+  //  A product is truncated to whole sp (0.01pt*0.01 is 6sp, 3sp*0.5 is 1sp), and a decimal in a unit is read as TeX reads a
+  //  dimension (texDimen: .0002cm is 369sp), as TeX Live's results show.)
   const toSp = (x, round) => Math.round(Math.abs(x) * 65536) < 2 ** 30 ? Math.sign(x) * round(Math.abs(x) * 65536) / 65536 : x;
   const sp = (x) => toSp(x, Math.round), spTrunc = (x) => toSp(x, Math.trunc);
-  const expr = () => { let v = term(); for (;;) { ws(); const c = s[i]; if (c === "+" || c === "-") { i++; const r = term(); v = c === "+" ? sp(v) + sp(r) : sp(v) - sp(r); } else return v; } };
-  const term = () => { let v = unary(); for (;;) { ws(); const c = s[i]; if (c === "*") { i++; v = spTrunc(sp(v) * sp(unary())); } else if (c === "/") { i++; const r = unary(); if (r === 0) fail("division by 0"); v = sp(v / r); } else return v; } };
+  // (a ratio of two dimensions to the nearest sp: 2cm/1cm is 2, 20cm/1cm 20pt+1sp, 20cm/5mm 40pt+3sp, as TeX Live's)
+  const spRatio = (a, b) => { const q = Math.abs(a / b) * 65536; return q < 2 ** 30 ? Math.sign(a / b) * Math.round(q) / 65536 : a / b; };
+  // (isDim: whether the value just read is a dimension, a number with a unit or a sum or product of one; a ratio of two
+  //  dimensions is taken to the nearest sp (spRatio), matching TeX Live's ceil and floor of it on 74 of 75 probes; a
+  //  quotient of plain numbers keeps its digits (1/(1/3) is 3 in TeX Live, its own division))
+  const expr = () => { let v = term(), vd = isDim; for (;;) { ws(); const c = s[i]; if (c === "+" || c === "-") { i++; const r = term(); vd = vd || isDim; v = c === "+" ? sp(v) + sp(r) : sp(v) - sp(r); } else { isDim = vd; return v; } } };
+  const term = () => {
+    let v = unary(), vd = isDim;
+    for (;;) {
+      ws(); const c = s[i];
+      if (c === "*") { i++; const r = unary(); vd = vd || isDim; v = spTrunc(sp(v) * sp(r)); }
+      else if (c === "/") { i++; const r = unary(); if (r === 0) fail("division by 0"); v = vd && isDim ? spRatio(v, r) : v / r; vd = vd && !isDim; }
+      else { isDim = vd; return v; }
+    }
+  };
   // (^ binds tighter than a sign, as pgfmath's: -2^2 is -4; its exponent may have a sign: 2^-1)
   const unary = () => { if (carry !== null) return power(); ws(); if (s[i] === "-") { i++; return -unary(); } if (s[i] === "+") { i++; return unary(); } return power(); };
   // (^ binds left to right in pgfmath: 2^3^2 is 64 (TeX Live 2025); an exponent may have a sign: 2^-1)
-  const power = () => { let b = atom(); ws(); while (s[i] === "^") { i++; ws(); let sg = 1; while (s[i] === "-" || s[i] === "+") { if (s[i] === "-") sg = -sg; i++; ws(); } b = b ** (sg * atom()); ws(); } return b; };
+  const power = () => { let b = atom(), bd = isDim; ws(); while (s[i] === "^") { i++; ws(); let sg = 1; while (s[i] === "-" || s[i] === "+") { if (s[i] === "-") sg = -sg; i++; ws(); } b = b ** (sg * atom()); bd = false; ws(); } isDim = bd; return b; };
   const atom = () => {
-    if (carry !== null) { const c = carry; carry = null; return c; }
-    ws();
+    if (carry !== null) { const c = carry; carry = null; isDim = false; return c; }
+    ws(); isDim = false;
     if (++depth > TIKZ_LIMITS.EXPR_DEPTH) fail("an expression nested over " + TIKZ_LIMITS.EXPR_DEPTH + " deep");
     try {
-      if (s[i] === "(") { i++; const v = expr(); ws(); if (s[i] !== ")") fail("a ( without its ) in " + JSON.stringify(s)); i++; return v; }
+      if (s[i] === "(") { i++; const v = expr(), vd = isDim; ws(); if (s[i] !== ")") fail("a ( without its ) in " + JSON.stringify(s)); i++; isDim = vd; return v; }
       let m = /^(\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/i.exec(s.slice(i));
+      const digits = m && /^(\d*)\.?(\d*)$/.exec(m[1]);
       if (m) {
         i += m[0].length; let v = parseFloat(m[0]);
         ws();
         const u = /^(pt|cm|mm|in|bp|pc|sp|em|ex)(?![A-Za-z])/.exec(s.slice(i));
         if (u) {
-          i += u[0].length; units = true;
-          v = m[0] === m[1] && /^(?:pt|cm|mm|in|bp|pc)$/.test(u[1]) ? spTrunc(sp(v) * UNITS[u[1]]) : v * UNITS[u[1]];
+          i += u[0].length; units = true; isDim = true;
+          const t = m[0] === m[1] && Object.hasOwn(TEX_UNIT, u[1]) ? texDimen(digits[1], digits[2], u[1]) : null;
+          v = t !== null ? t / 65536 : v * UNITS[u[1]];
         }
         return v;
       }
@@ -297,8 +339,8 @@ class Picture {
 
   // ---- state: a scope's transform and style
   base() {
-    return { m: ID.slice(), x: [PT_PER_CM, 0], y: [0, PT_PER_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
-      op: 1, dop: null, fop: null, arrows: { start: null, end: null }, defaultTip: "to", rounded: 0, cap: null, join: null, step: [PT_PER_CM, PT_PER_CM], doDraw: false, doFill: false,
+    return { m: ID.slice(), x: [TEX_CM, 0], y: [0, TEX_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
+      op: 1, dop: null, fop: null, arrows: { start: null, end: null }, defaultTip: "to", rounded: 0, cap: null, join: null, step: [TEX_CM, TEX_CM], doDraw: false, doFill: false,
       // (a node's: its separations in pt, shape, placement, text's font and colour; ndist: node distance, [vertical, horizontal])
       isx: INNER_SEP, isy: INNER_SEP, osep: null, minw: 0, minh: 0, shape: "rectangle", anchor: null, placeShift: null, placeOf: null,
       pos: null, fsize: 1, family: null, text: null, align: null, name: null, ndist: [PT_PER_CM, PT_PER_CM], nscale: 1, labels: [],
@@ -404,7 +446,7 @@ class Picture {
       // (a length, or a vector: x={(1cm,0.3cm)})
       case "x": st.x = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [dim(PT_PER_CM), 0]; return;
       case "y": st.y = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [0, dim(PT_PER_CM)]; return;
-      case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const v = Math.abs(dim(PT_PER_CM)); st.step = [v, v]; } return; }
+      case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const r = evalMath(val), v = Math.abs(r.units ? r.v : texMul(r.v, TEX_CM)); st.step = [v, v]; } return; }
       case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultTip = TIPS[t]; return; }
       case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = a; return; }
       default:
@@ -440,8 +482,8 @@ class Picture {
     const parts = splitOptions(t);
     if (parts.length !== 2) fail("a coordinate the preview can't read: (" + t + ")");
     const xs = evalMath(unbrace(parts[0])), ys = evalMath(unbrace(parts[1]));
-    const x = xs.units ? [xs.v, 0] : [xs.v * st.x[0], xs.v * st.x[1]];
-    const y = ys.units ? [0, ys.v] : [ys.v * st.y[0], ys.v * st.y[1]];
+    const x = xs.units ? [xs.v, 0] : [texMul(xs.v, st.x[0]), texMul(xs.v, st.x[1])];
+    const y = ys.units ? [0, ys.v] : [texMul(ys.v, st.y[0]), texMul(ys.v, st.y[1])];
     return checkPt([x[0] + y[0], x[1] + y[1]]);
   }
   // the calc library's two forms: (A)!t!(B) and (A)+(B) / (A)-(B)
@@ -821,15 +863,18 @@ class Picture {
         const [sx, sy] = gst.step;
         if (!(sx > 0) || !(sy > 0)) fail("a grid with a step of 0");
         const x0 = Math.min(cur[0], q[0][0]), x1 = Math.max(cur[0], q[0][0]), y0 = Math.min(cur[1], q[0][1]), y1 = Math.max(cur[1], q[0][1]);
-        // (to within 2sp, as TeX's corners and steps are whole sp: 2cm, read to sp, is a multiple of the 1cm step)
-        const e = 2 / 65536, tx = e / sx, ty = e / sy;
-        const nx = Math.floor(x1 / sx + tx) - Math.ceil(x0 / sx - tx) + 1, ny = Math.floor(y1 / sy + ty) - Math.ceil(y0 / sy - ty) + 1;
+        // (in whole sp, as TeX: the lines at the step's multiples from the near corner, exactly, to the far one and up to 0.01pt
+        //  (655sp) past it: with a 5mm step (932339sp), (1,1) grid (3,3) has no line at 1cm (1864679sp, 1sp past 2 steps),
+        //  and with a 0.3 step (559410sp) its last line is at 3 (63sp past the corner), as TeX Live draws them (528 grids))
+        const S = (v) => Math.round(v * 65536), sxs = S(sx), sys = S(sy), far = 655;
+        const kx0 = Math.ceil(S(x0) / sxs), kx1 = Math.floor((S(x1) + far) / sxs), ky0 = Math.ceil(S(y0) / sys), ky1 = Math.floor((S(y1) + far) / sys);
+        const nx = kx1 - kx0 + 1, ny = ky1 - ky0 + 1;
         if (nx + ny > TIKZ_LIMITS.GRID_LINES) fail("a grid of more than " + TIKZ_LIMITS.GRID_LINES + " lines");
         move([x0, y0]); move([x1, y1]);
         // (as TikZ: its first line at the first multiple of the step from the near corner, drawn even past the far one;
         //  then each multiple up to the far corner)
-        let x = Math.ceil(x0 / sx - tx) * sx; do { move([x, y0]); line([x, y1]); x += sx; } while (x <= x1 + e);
-        let y = Math.ceil(y0 / sy - ty) * sy; do { move([x0, y]); line([x1, y]); y += sy; } while (y <= y1 + e);
+        let k = kx0; do { const x = (k * sxs) / 65536; move([x, y0]); line([x, y1]); } while (++k <= kx1);
+        k = ky0; do { const y = (k * sys) / 65536; move([x0, y]); line([x1, y]); } while (++k <= ky1);
         cur = q[0]; settle(q[0], q[2]); i = q[1]; continue;
       }
       if (isWord(toks, i, "node") || isWord(toks, i, "coordinate")) {
