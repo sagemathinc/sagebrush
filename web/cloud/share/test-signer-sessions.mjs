@@ -387,10 +387,12 @@ let alice;
 // ---- 3. SignerGate's table (G2, H1, H3) and the Origin check (G3)
 const allow = await allowTable();
 {
-  ok(allow.SIGNER_ROUTES.length === 10 && JSON.stringify(allow.SIGNER_ROUTES.map((r) => `${r.method} ${r.path}`)) === JSON.stringify(["GET /auth/login", "GET /auth/callback", "POST /auth/logout", "GET /api/fleet/v1/session", "GET /api/fleet/v1/fleet", "GET /api/fleet/v1/chain", "GET /api/fleet/v1/hosts", "POST /api/fleet/v1/chain", "POST /api/fleet/v1/pairings/lookup", "POST /api/fleet/v1/pairings/approve"]), "G2: the table is exactly G2's ten routes");
+  ok(allow.SIGNER_ROUTES.length === 11 && JSON.stringify(allow.SIGNER_ROUTES.map((r) => `${r.method} ${r.path}`)) === JSON.stringify(["GET /auth/login", "GET /auth/callback", "POST /auth/logout", "GET /api/fleet/v1/session", "GET /api/fleet/v1/fleet", "GET /api/fleet/v1/chain", "GET /api/fleet/v1/hosts", "POST /api/fleet/v1/chain", "POST /api/fleet/v1/pairings/lookup", "POST /api/fleet/v1/pairings/approve", "POST /api/fleet/v1/hosts/{host}/grants"]), "G2: the table is exactly G2's ten routes and the host grant's");
   const notFound = async (r) => r.status === 404 && (await jsonOf(r))?.error === "not found";
   const valid = { "/auth/login": "", "/auth/callback": "?error=access_denied&state=s", "/api/fleet/v1/chain": "" };
-  for (const route of allow.SIGNER_ROUTES) {
+  const HOST = "rwpehpiivqhr3i2qqz45o4gqx4";
+  for (const r0 of allow.SIGNER_ROUTES) {
+    const route = { ...r0, path: r0.path.replace("{host}", HOST) };
     const q = route.method === "GET" ? (valid[route.path] ?? "") : "";
     const init = (method) => ({ method, headers: { cookie: alice.cookie, ...SIGNER_POST, "content-type": "application/json" }, ...(method === "POST" ? { body: "{}" } : {}) });
     ok(!(await notFound(await gate(route.path + q, init(route.method)))), `H1: ${route.method} ${route.path}${q}: accepted by SignerGate`);
@@ -403,6 +405,8 @@ const allow = await allowTable();
     ok(await notFound(await gate(route.path + (q ? q + "&zz=1" : "?zz=1"), init(route.method))), `H1: ${route.method} ${route.path} with an extra query key: 404`);
     ok(await notFound(await gate(route.path.toUpperCase() + q, init(route.method))), `H1: ${route.method} ${route.path.toUpperCase()}: 404`);
   }
+  // (the "{host}" segment is exactly a fleet id at SignerGate too)
+  for (const seg of ["x", HOST.toUpperCase(), HOST + "a", `${HOST}/x`]) ok(await notFound(await gate(`/api/fleet/v1/hosts/${seg}/grants`, { method: "POST", headers: { cookie: alice.cookie, ...SIGNER_POST, "content-type": "application/json" }, body: "{}" })), `H1: POST /api/fleet/v1/hosts/${seg}/grants: 404`);
   for (const q of ["?after=0", "?after=7", "?after=123456789012345"]) ok(!(await notFound(await gate(`/api/fleet/v1/chain${q}`, { headers: { cookie: alice.cookie } }))), `H3: GET /chain${q}: accepted`);
   for (const q of ["?after=1234567890123456", "?after=", "?after=-1", "?after=1&after=2", "?after=1&x=1", "?before=1", "?after=1e3", "?after=%31"]) ok(await notFound(await gate(`/api/fleet/v1/chain${q}`, { headers: { cookie: alice.cookie } })), `H3: GET /chain${q}: 404`);
   // (QUERY_MAX: an error callback whose every key and value is at its bound, sent fully percent-encoded, is 4,118 bytes;
