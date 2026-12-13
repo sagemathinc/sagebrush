@@ -5,7 +5,7 @@
 use crate::relations::Relation;
 use sagebrush_arith::cost::{bigdiv_units, bigmul_units, bigxgcd_units, xgcd_fallback_units, Family, Local};
 use sagebrush_arith::zmat::limbs;
-use sagebrush_bigint::BigInt;
+use sagebrush_bigint::{div_exact, sub_mul_assign, BigInt};
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 
@@ -183,8 +183,10 @@ pub fn det(m: &[Vec<BigInt>]) -> BigInt {
         }
         for i in k + 1..n {
             for j in k + 1..n {
-                let v = (&a[i][j] * &a[k][k] - &a[i][k] * &a[k][j]) / &prev;
-                a[i][j] = v;
+                // (the minor in one buffer, divided exactly by the last pivot into it)
+                let mut v = &a[i][j] * &a[k][k];
+                sub_mul_assign(&mut v, &a[i][k], &a[k][j]);
+                a[i][j] = div_exact(v, &prev);
             }
         }
         prev = a[k][k].clone();

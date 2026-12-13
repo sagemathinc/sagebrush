@@ -1,0 +1,16 @@
+2 AttributeError 'S' object has no attribute 'a'
+2 t
+sub True
+dicty {}
+setattr a 7
+70
+AttributeError 'S' object has no attribute 'a'
+again
+AttributeError 'S' object attribute 'a' is read-only
+99 99
+last S2
+['a', 'b'] 
+['a', 'b'] {}
+[1] 2 [1]
+b'abc' b'abc' b'abc'
+{'extra': 1} 1 2 q

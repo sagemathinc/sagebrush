@@ -70,6 +70,187 @@ export const RECONNECT = { waitsMs: [1000, 2000, 4000, 8000, 15000], probeMs: 50
 
 const SESSION_KEY = (remoteId: string) => "sagebrush-rterm:" + remoteId;
 
+/**
+ * xterm in `body`, as every terminal here draws one: the safe options (web/term/xterm-view.ts), copy and paste keys,
+ * pastes as plain text, keys sent while a replay draws, and the fit to its box.  The caller disconnects the observer
+ * and disposes the terminal.
+ */
+function attachXterm(body: HTMLElement, o: { onTitle: (t: string) => void; input: (data: string | Uint8Array) => void; replaying?: () => boolean; onResize: (rows: number, cols: number) => void }): { term: Terminal; fit: FitAddon; observer: ResizeObserver } {
+  const replaying = o.replaying ?? (() => false);
+  const term = safeTerminal({ scrollback: SCROLLBACK, onTitle: o.onTitle });
+  // (a paste is sent as its text, never between bracketed-paste markers: a program that turned the mode on and was
+  // killed before turning it off leaves it on, and a shell without bracketed paste (bash before 5.1, or one configured
+  // off) then shows the markers as ^[[200~ … ~.  The page can't tell a stale mode from a live one)
+  term.options.ignoreBracketedPasteMode = true;
+  // Ported from CoCalc packages/frontend/frame-editors/terminal-editor/connected-terminal.ts (SageMath, Inc.; relicensed by the copyright owner, Nov 7 2026)
+  // (initKeyHandler, lines 1975-1989 @a06a9ef1: Ctrl+C (Cmd+C) with text selected copies it, the
+  // browser's copy, instead of an interrupt; without a selection it is ^C as always; Ctrl+V (Cmd+V) is always the
+  // browser's paste, which xterm takes from the paste event.  Returning false: xterm does nothing with the key, and the
+  // browser does what it does with it)
+  term.attachCustomKeyEventHandler((event: KeyboardEvent) => {
+    if (event.type !== "keydown") return true;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c" && term.hasSelection()) return false;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v") return false;
+    return true;
+  });
+  // Ported from CoCalc packages/frontend/frame-editors/terminal-editor/connected-terminal.ts (SageMath, Inc.; relicensed by the copyright owner, Nov 7 2026)
+  // (onKey / onData, lines 527-548 @2265acac: while output is being drawn, keys still go through onKey, or typing
+  // "123456789" across the number row drops a "4".  There, it is while any output renders, because CoCalc's
+  // terminals are collaborative; here, one tab holds a session, so it is only during the replay.)
+  term.onKey(({ key }: { key: string }) => {
+    if (!replaying()) return;
+    o.input(key);
+  });
+  term.onData((data: string) => {
+    if (replaying()) return;
+    o.input(data);
+  });
+  term.onBinary((data: string) => {
+    if (replaying()) return;
+    o.input(Uint8Array.from(data, (c) => c.charCodeAt(0) & 0xff));
+  });
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  term.open(body);
+  fit.fit();
+  term.onResize(({ rows, cols }: { rows: number; cols: number }) => o.onResize(rows, cols));
+  const observer = new ResizeObserver(() => { try { fit.fit(); } catch {} });
+  observer.observe(body);
+  return { term, fit, observer };
+}
+
+/** A shell on an agent host, as the host channel's openHostTerminal gives one (the shape only: this
+ *  chunk never loads the channel). */
+export interface HostTerminalSource {
+  listen(on: { output: (bytes: Uint8Array) => void | Promise<void>; exit?: (e: { code: number | null; signal: string | null }) => void; end?: (e: { reason: string; detail?: string }) => void }): void;
+  input(data: string | Uint8Array): void;
+  resize(cols: number, rows: number): void;
+  close(): void;
+}
+
+export interface HostTerminalView {
+  focus(): void;
+  /** the page's theme again (it changed) */
+  setTheme(): void;
+  /** ends the shell (the host ends it and what it started) and empties `el` */
+  close(): void;
+}
+
+// (openHostTerminal's refusals and a stream's end detail, in words: after "The terminal")
+const HOST_ERRORS: Record<string, string> = {
+  unreachable: "couldn't reach the host.",
+  refused: "was refused: the host didn't accept this device.",
+  timeout: "timed out reaching the host.",
+  limit: "wasn't opened: the host already runs as many terminals for this page as it allows. Close one.",
+  forbidden: "was refused by the host.",
+  protocol: "ended: the host sent something unexpected.",
+  backlog: "ended: too much typed input was waiting to be sent.",
+  expired: "ended: this page fell too far behind the shell's output.",
+};
+
+/**
+ * A terminal on an agent host, drawn in `el` (the page gives it its size): a status line, a New terminal button, and
+ * xterm.  `getTerminal` opens a shell (openHostTerminal on the host's channel); it's called at once, and again for each
+ * New terminal.  There is no reattach: a shell lives as long as its stream, so closing this ends it.
+ */
+export function mountHostTerminal(el: HTMLElement, getTerminal: () => Promise<HostTerminalSource>): HostTerminalView {
+  ensureXtermCss();
+  if (!document.getElementById("hterm-css")) document.head.appendChild(Object.assign(document.createElement("style"), { id: "hterm-css", textContent: HOST_CSS }));
+  const mk = (tag: string, props: Record<string, any> = {}) => Object.assign(document.createElement(tag), props);
+  const head = mk("div", { className: "hthead" });
+  const title = mk("span", { className: "httitle" });
+  const status = mk("span", { className: "htstatus" });
+  status.setAttribute("role", "status");
+  const again = mk("button", { type: "button", textContent: "New terminal", hidden: true });
+  head.append(status, title, mk("span", { className: "sp" }), again);
+  const body = mk("div", { className: "htbody" });
+  el.classList.add("hterm");
+  el.replaceChildren(head, body);
+  const say = (t: string) => { status.textContent = t; };
+
+  let closed = false, src: HostTerminalSource | null = null, gen = 0;
+  let term!: Terminal, observer: ResizeObserver | null = null;
+  // (each shell gets a fresh xterm: nothing of the last one's parser carries over, no half-sent escape sequence, no
+  //  partial character, no title)
+  const fresh = () => {
+    observer?.disconnect();
+    term?.dispose();
+    body.replaceChildren();
+    title.textContent = "";
+    ({ term, observer } = attachXterm(body, {
+      onTitle: (t) => { title.textContent = t; },
+      input: (data) => src?.input(data),
+      onResize: (rows, cols) => src?.resize(cols, rows),
+    }));
+    term.focus();
+  };
+  fresh();
+
+  function open(): void {
+    if (closed) return;
+    const mine = ++gen;
+    src?.close();
+    src = null;
+    again.hidden = true;
+    say("Connecting…");
+    // (a getTerminal that throws is a refused open, as one that rejects)
+    new Promise<HostTerminalSource>((r) => r(getTerminal())).then((t) => {
+      if (closed || mine !== gen) return t.close();
+      src = t;
+      say("");
+      t.listen({
+        // (written into xterm (its parser has taken it), then the next: the host waits on the page's credit; a stale
+        //  shell's output is dropped, never drawn into the new one)
+        output: (bytes) => (mine === gen ? new Promise<void>((r) => term.write(bytes, r)) : undefined),
+        exit: (e) => { if (mine === gen) say(`The shell ended${e.code != null ? ` (exit code ${e.code})` : e.signal ? ` (${e.signal})` : ""}.`); },
+        end: (e) => {
+          if (closed || mine !== gen) return;
+          src = null;
+          again.hidden = false;
+          // (the exit already said why; "done" is the shell's end, and "cancel" this page's)
+          if (e.reason !== "done" && e.reason !== "cancel") say(`The terminal ${HOST_ERRORS[e.detail ?? ""] ?? `ended${e.detail ? `: ${String(e.detail).slice(0, 200)}` : ` (${String(e.reason).slice(0, 40)})`}.`}`);
+          else if (!status.textContent) say("The terminal ended.");
+        },
+      });
+      t.resize(term.cols, term.rows);
+      term.focus();
+    }, (err: any) => {
+      if (closed || mine !== gen) return;
+      again.hidden = false;
+      const code = typeof err?.code === "string" ? err.code : "";
+      say(`The terminal ${HOST_ERRORS[code] ?? `couldn't open: ${String(err?.message ?? err).slice(0, 200)}`}`);
+    });
+  }
+  again.addEventListener("click", () => { fresh(); open(); });
+  open();
+
+  return {
+    focus: () => term.focus(),
+    setTheme: () => { term.options.theme = themeFromCss(); },
+    close: () => {
+      if (closed) return;
+      closed = true;
+      gen++;
+      src?.close();
+      src = null;
+      observer?.disconnect();
+      term.dispose();
+      el.replaceChildren();
+      el.classList.remove("hterm");
+    },
+  };
+}
+
+const HOST_CSS = `
+.hterm { display: flex; flex-direction: column; min-height: 160px; background: var(--code); }
+.hterm .hthead { display: flex; gap: 10px; align-items: center; padding: 4px 12px; font-size: 13px; color: var(--muted); flex: none; min-width: 0; }
+.hterm .hthead .httitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.hterm .hthead .htstatus { color: var(--fg); }
+.hterm .hthead .sp { flex: 1; }
+.hterm .hthead button { padding: 1px 8px; font-size: 12px; }
+.hterm .htbody { flex: 1; min-height: 0; padding: 0 0 0 8px; }
+`;
+
 export interface RemoteTerminalPanel {
   /** the panel (the page puts it in front of, or behind, the console) */
   el: HTMLElement;
@@ -254,45 +435,12 @@ export function openRemoteTerminal(o: { onEnd?: () => void; fetch?: typeof fetch
     body.replaceChildren();
     const row = extraKeysRow("rkeys", (data) => client?.input(data), () => term?.focus());
     if (row) panel.insertBefore(row, body);
-    term = safeTerminal({ scrollback: SCROLLBACK, onTitle: (t) => { title.textContent = t; } });
-    // (a paste is sent as its text, never between bracketed-paste markers: a program that turned the mode on and was
-    // killed before turning it off leaves it on, and a shell without bracketed paste (bash before 5.1, or one configured
-    // off) then shows the markers as ^[[200~ … ~.  The page can't tell a stale mode from a live one)
-    term.options.ignoreBracketedPasteMode = true;
-    // Ported from CoCalc packages/frontend/frame-editors/terminal-editor/connected-terminal.ts (SageMath, Inc.; relicensed by the copyright owner, Nov 7 2026)
-    // (initKeyHandler, lines 1975-1989 @a06a9ef1: Ctrl+C (Cmd+C) with text selected copies it, the
-    // browser's copy, instead of an interrupt; without a selection it is ^C as always; Ctrl+V (Cmd+V) is always the
-    // browser's paste, which xterm takes from the paste event.  Returning false: xterm does nothing with the key, and the
-    // browser does what it does with it)
-    term.attachCustomKeyEventHandler((event: KeyboardEvent) => {
-      if (event.type !== "keydown") return true;
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c" && term?.hasSelection()) return false;
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v") return false;
-      return true;
-    });
-    // Ported from CoCalc packages/frontend/frame-editors/terminal-editor/connected-terminal.ts (SageMath, Inc.; relicensed by the copyright owner, Nov 7 2026)
-    // (onKey / onData, lines 527-548 @2265acac: while output is being drawn, keys still go through onKey, or typing
-    // "123456789" across the number row drops a "4".  There, it is while any output renders, because CoCalc's
-    // terminals are collaborative; here, one tab holds a session, so it is only during the replay.)
-    term.onKey(({ key }: { key: string }) => {
-      if (!replaying) return;
-      client?.input(key);
-    });
-    term.onData((data: string) => {
-      if (replaying) return;
-      client?.input(data);
-    });
-    term.onBinary((data: string) => {
-      if (replaying) return;
-      client?.input(Uint8Array.from(data, (c) => c.charCodeAt(0) & 0xff));
-    });
-    fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(body);
-    fit.fit();
-    term.onResize(({ rows, cols }: { rows: number; cols: number }) => client?.resize(rows, cols));
-    observer = new ResizeObserver(() => { try { fit?.fit(); } catch {} });
-    observer.observe(body);
+    ({ term, fit, observer } = attachXterm(body, {
+      onTitle: (t) => { title.textContent = t; },
+      input: (data) => client?.input(data),
+      replaying: () => replaying,
+      onResize: (rows, cols) => client?.resize(rows, cols),
+    }));
     term.focus();
     auto = true;
     tries = 0;

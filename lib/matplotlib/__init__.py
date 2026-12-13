@@ -308,8 +308,74 @@ def _v_fontsize(key, v):
         _bad(key, "%s is not a valid font size. Valid font sizes are %s." % (s, ", ".join(_FONTSIZES)))
 
 
+def _v_fontsize_none(key, v):
+    """A font size or None (also the string 'None'), as matplotlib's validate_fontsize_None reads
+    legend.title_fontsize."""
+    if v is None or v == "None":
+        return None
+    return _v_fontsize(key, v)
+
+
+_LEGEND_LOC_NAMES = ("best", "upper right", "upper left", "lower left", "lower right", "right", "center left",
+                     "center right", "lower center", "upper center", "center")
+
+
+# (ast.literal_eval of what a legend.loc string can be, which Sagebrush has no ast module for: a number (any base,
+# underscores, a sign), True, False or None, or a tuple of them, parenthesized or not; anything else _NOT_LITERAL)
+_NOT_LITERAL = object()
+
+
+def _literal(text):
+    import re
+    num_int = r"[-+]?\s*(?:0[xX](?:_?[0-9a-fA-F])+|0[oO](?:_?[0-7])+|0[bB](?:_?[01])+|[1-9](?:_?\d)*|0+(?:_?0)*)"
+    num_float = r"[-+]?\s*(?:(?:\d(?:_?\d)*)?\.\d(?:_?\d)*(?:[eE][-+]?\d(?:_?\d)*)?|\d(?:_?\d)*\.(?:[eE][-+]?\d(?:_?\d)*)?|\d(?:_?\d)*[eE][-+]?\d(?:_?\d)*)"
+
+    def atom(t):
+        t = t.strip()
+        if t in ("True", "False", "None"):
+            return {"True": True, "False": False, "None": None}[t]
+        if re.fullmatch(num_int, t):
+            return int(t.replace(" ", ""), 0)
+        if re.fullmatch(num_float, t):
+            return float(t.replace(" ", "").replace("_", ""))
+        return _NOT_LITERAL
+
+    t = text.strip()
+    paren = t.startswith("(") and t.endswith(")")
+    inner = t[1:-1] if paren else t
+    if paren and not inner.strip():
+        return ()
+    parts = inner.split(",")
+    if len(parts) == 1:
+        return atom(inner)
+    if not parts[-1].strip():
+        parts = parts[:-1]
+    items = [atom(x) for x in parts]
+    if any(x is _NOT_LITERAL for x in items) or not parts:
+        return _NOT_LITERAL
+    return tuple(items)
+
+
+def _v_legend_loc(key, v):
+    """rcParams' legend.loc as matplotlib's _validate_legend_loc: a location's name in any case (made lower case), a
+    code 0 to 10, a pair of numbers, or a string of a code or a pair; else ValueError, nothing set"""
+    from numbers import Real
+    if isinstance(v, str):
+        if v.lower() in _LEGEND_LOC_NAMES:
+            return v.lower()
+        # (any other string as matplotlib's ast.literal_eval reads it, kept as it is where that fails)
+        lit = _literal(v)
+        if lit is not _NOT_LITERAL:
+            v = lit
+    if isinstance(v, int) and 0 <= v <= 10:
+        return v
+    if isinstance(v, tuple) and len(v) == 2 and all(isinstance(e, Real) for e in v):
+        return v
+    raise ValueError("Key %s: %s is not a valid legend location." % (key, v))
+
+
 _VALIDATE = {
-    "legend.fontsize": _v_fontsize,
+    "legend.fontsize": _v_fontsize, "legend.loc": _v_legend_loc, "legend.title_fontsize": _v_fontsize_none,
     "axes.facecolor": _v_color, "axes.edgecolor": _v_color, "axes.labelcolor": _v_color,
     "axes.titlecolor": _v_color_or_auto, "text.color": _v_color, "xtick.color": _v_color,
     "ytick.color": _v_color, "grid.color": _v_color, "figure.facecolor": _v_color,
@@ -323,7 +389,7 @@ _VALIDATE = {
 # (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
 _DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
-    "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi",
+    "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
 }
 
 _DEFAULTS = []

@@ -14,12 +14,12 @@ const sha = async (s) => Buffer.from(await crypto.subtle.digest("SHA-256", new T
 const PROJECT = "6a1d2c3b-0000-4000-8000-000000000001", ACCOUNT = "11111111-1111-4111-8111-111111111111";
 
 /** A world: the hub, the host, the clock, the tab's storage and the channels. */
-function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, saved } = {}) {
+function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, saved, account = ACCOUNT } = {}) {
   let t = 1_800_000_000_000;
   const timers = new Map(); let tid = 0;
   const w = {
     log: [], requests: [], hosts: [], opened: [], replaced: [], answers: {}, wire: {},
-    tokenN: 0, host: { id: "host-a", connect_url: "https://host-a.cocalc.test" },
+    tokenN: 0, exchangedN: 0, host: { id: "host-a", connect_url: "https://host-a.cocalc.test" },
     now: () => t,
     setTimer: (f, ms) => { timers.set(++tid, { f, at: t + ms }); return tid; },
     clearTimer: (id) => timers.delete(id),
@@ -30,19 +30,24 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
     storage: new Map(saved ? [["sb-cocalc-session", saved]] : []),
     location: { hash, pathname: "/", search: "" },
     chans: new Map(),
+    shared: new Map(), // (this origin's localStorage: shared by the tabs of a test that share it)
   };
   w.history = { replaceState: (_s, _t, url) => { w.log.push("replaceState"); w.replaced.push(url); w.location.hash = ""; } };
-  const answer = (path) => {
+  const answer = (path, bearer) => {
+    // (a renew carrying a token from before the last exchange: that sid is dead, as a re-auth leaves it, #6210)
+    const k = /^Bearer tok-(\d+)$/.exec(bearer ?? "")?.[1];
+    if (path.endsWith("/renew") && k && +k < w.exchangedN) return { status: 401, body: { code: "SID_DEAD" } };
     const a = w.answers[path]?.shift?.();
     if (a) return a;
     w.tokenN++;
+    if (path.endsWith("/exchange")) w.exchangedN = w.tokenN;
     return { status: 200, body: { token: `tok-${w.tokenN}`, exp: t + 900_000, sid: "sid-1", project: { id: PROJECT, title: "Lab" },
-      account: { account_id: ACCOUNT, name: "Student" }, host: w.host, path: "hw/lab1.ipynb" } };
+      account: { account_id: account, name: "Student" }, host: w.host, path: "hw/lab1.ipynb" } };
   };
   w.fetch = async (url, init) => {
     w.log.push(`fetch ${new URL(url).pathname}`);
     w.requests.push({ url, init, body: JSON.parse(init.body) });
-    const a = answer(new URL(url).pathname);
+    const a = answer(new URL(url).pathname, init.headers?.authorization);
     if (a === "offline") throw new TypeError("network");
     if (a === "hang") return new Promise(() => {});
     if (a?.stallBody) return { ok: true, status: 200, json: () => new Promise(() => {}) };
@@ -74,7 +79,15 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   w.openWindow = (url) => { const win = { url, closed: false }; w.opened.push(win); return w.blockWindows ? null : win; };
   w.open = () => openSession({ hub: "https://cocalc.test", location: w.location, history: w.history,
     storage: { getItem: (k) => w.storage.get(k) ?? null, setItem: (k, v) => w.storage.set(k, v), removeItem: (k) => w.storage.delete(k) },
-    fetch: (...a) => w.fetch(...a), channel: w.channel, connect: (...a) => w.connect(...a), openWindow: w.openWindow, now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer });
+    fetch: (...a) => w.fetch(...a), channel: w.channel, connect: (...a) => w.connect(...a), openWindow: w.openWindow, now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer,
+    // (localStorage as the page sees it (web/cocalc/entry-boot.js sharedStorage): a write over w.quota characters in all
+    //  is refused, as a full quota's QuotaExceededError is, and said (false))
+    shared: { getItem: (k) => w.shared.get(k) ?? null,
+      setItem: (k, v) => {
+        if (w.quota != null) { let n = 0; for (const [x, y] of w.shared) if (x !== k) n += x.length + y.length; if (n + k.length + String(v).length > w.quota) return false; }
+        w.shared.set(k, v); return true;
+      },
+      removeItem: (k) => w.shared.delete(k) } });
   return w;
 }
 
@@ -144,6 +157,12 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const r2 = await w2.open();
   ok(r2.session.lapsed && await code(r2.files.read("a")) === "AUTH_LAPSED", "reload with a dead sid: the session opens lapsed, ready for Reconnect");
   ok(await code(world({ hash: "" }).open()) === "AUTH_LAPSED", "no fragment and nothing stored: AUTH_LAPSED");
+  // (an archived project: the refusal is the code ARCHIVED with no reason; the lapse is shown as ARCHIVED, so the trust
+  //  bar offers its own way out (#6236), not Reconnect)
+  const w3 = world({ hash: "", saved });
+  w3.answers["/api/sagebrush/renew"] = [{ status: 409, body: { code: "ARCHIVED" } }];
+  const r3 = await w3.open();
+  ok(r3.session.lapsed && r3.session.lapseReason === "ARCHIVED", "reload of an archived project: lapsed, its reason ARCHIVED", r3.session.lapseReason);
 }
 
 // ---- calls: one timeout, refusals as the contract's codes
@@ -281,6 +300,17 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   await p;
   ok(reconnects.length === 1 && !session.lapsed && (await files.read("a")).token === `tok-${w.tokenN}`, "reauth: resolves, reconnected, calls work with the new token");
   ok(!JSON.stringify([...w.storage.values()]).includes(ex.body.verifier), "the verifier is never stored");
+  // (after the re-auth, renews carry the re-auth's token, never the one from before it (#6210): a call's renew, then the
+  //  timer's)
+  const reauthTok = `tok-${w.tokenN}`;
+  w.wire.read = [{ err: { code: "TOKEN_EXPIRED" } }];
+  const rr = await files.read("a").catch((x) => x);
+  const rb = w.requests.at(-1);
+  ok(rb.url.endsWith("/renew") && rb.init.headers.authorization === `Bearer ${reauthTok}` && rr.token === `tok-${w.tokenN}` && !session.lapsed, "after a re-auth: a call's renew sends the re-auth's token as the bearer", rb.init.headers);
+  const nr = w.requests.length;
+  await w.advance(900_000 - RENEW_LEAD_MS);
+  const tb = w.requests[nr];
+  ok(w.requests.length === nr + 1 && tb.url.endsWith("/renew") && tb.init.headers.authorization === `Bearer tok-${w.tokenN - 1}` && !session.lapsed, "…and the timer's next renew, the token that renew gave", tb?.init.headers);
   // (the next re-auth uses a fresh verifier)
   w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
   await w.advance(900_000);
@@ -320,6 +350,26 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const ccs = w.opened.slice(nOpened).map((x) => new URL(x.url).searchParams.get("cc"));
   ok(ccs.length === 2 && ccs[0] !== ccs[1], "a retry after a blocked window: a challenge of its own", ccs);
   await session.signOut(); await p5;
+}
+
+// ---- after a re-auth, the timer's renew (with no call before it) carries the re-auth's bearer (#6210)
+{
+  const w = world();
+  const { files, session } = await w.open();
+  w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000);
+  const p = session.reauth();
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "T1", project: PROJECT });
+  await p;
+  const reauthTok = `tok-${w.tokenN}`, lapses = []; session.on("authLapse", () => lapses.push(1));
+  const n = w.requests.length;
+  await w.advance(900_000 - RENEW_LEAD_MS - 1);
+  ok(w.requests.length === n, "after a re-auth: no renew before the re-auth token's exp - 60 s");
+  await w.advance(1);
+  const rn = w.requests[n];
+  ok(w.requests.length === n + 1 && rn.url.endsWith("/renew") && rn.init.headers.authorization === `Bearer ${reauthTok}`, "after a re-auth: the timer's first renew sends the re-auth's token as the bearer", rn?.init.headers);
+  const r = await files.read("a").catch((x) => x);
+  ok(lapses.length === 0 && !session.lapsed && r.token === `tok-${w.tokenN}` && JSON.parse(w.storage.get("sb-cocalc-session")).token === `tok-${w.tokenN}` && `tok-${w.tokenN}` !== reauthTok, "…and that renew succeeds: not lapsed, calls and storage use the token it gave", { lapses, reason: session.lapseReason, r });
 }
 
 // ---- the synchronous SHA-256 the challenge uses equals WebCrypto's
@@ -757,6 +807,265 @@ for (const [what, old, wait] of [["a 429 with retry_after_ms 8000", { status: 42
   ok(await code(files.read("a")) === "AUTH_LAPSED" && await code(pending) === "AUTH_LAPSED", "signOut: calls and a pending re-auth refuse AUTH_LAPSED");
   const n = w.requests.length; await w.advance(3_600_000);
   ok(w.requests.length === n, "signOut: nothing renews after");
+}
+
+// (a Codex review: on a shared browser, one account's sign-out never ends another account's session of the project,
+//  by the broadcast or by the record; the same account's other tabs still go, and an earlier version's message (no
+//  account named) or project-wide record still signs every tab out)
+{
+  const OTHER = "33333333-3333-4333-8333-333333333333";
+  const a = world(), b = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb`, account: OTHER });
+  b.chans = a.chans; b.channel = a.channel; b.shared = a.shared;
+  const A = await a.open(), B = await b.open();
+  const events = [];
+  B.session.on("signedOut", (e) => events.push(e));
+  await A.session.signOut(); await settle();
+  const code = await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code);
+  ok(A.session.lapsed && !B.session.lapsed && events.length === 0 && code === "read" && b.storage.has("sb-cocalc-session"), "account A signs out: account B's tab of the project stays signed in and reads the file");
+  await b.advance(1_000_000);
+  ok(!B.session.lapsed && (await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "read", "…and A's record doesn't end B's session at its renewals either");
+  // (B's tab reloaded after A's sign-out: its saved session isn't refused by A's record)
+  const r = world({ hash: "", saved: b.storage.get("sb-cocalc-session"), account: OTHER }); r.shared = a.shared;
+  const R = await r.open().then((x) => x, (e) => e);
+  ok(!(R instanceof Error) && !R.session.lapsed, "…and B's tab reloaded after it opens as before");
+  // (an earlier version's message, no account named: every tab goes)
+  a.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "signed-out", project: PROJECT }); await settle();
+  ok(B.session.lapsed && events.length === 1, "a \"signed-out\" message naming no account (an earlier version's): B's tab signed out too");
+}
+{
+  // (an earlier version's project-wide record: a session that began before it is signed out, whatever its account)
+  const OTHER = "44444444-4444-4444-8444-444444444444";
+  const b = world({ account: OTHER });
+  const B = await b.open();
+  b.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(b.now() + 1));
+  await b.advance(1);
+  const code = await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code);
+  ok(code === "AUTH_LAPSED" && B.session.lapsed, "an earlier version's project-wide sign-out record still signs out a session begun before it");
+}
+{
+  // (a SEC review: a session with no account id ends on any account's sign-out, by the broadcast and by the record)
+  const a = world(), b = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb`, account: null });
+  b.chans = a.chans; b.channel = a.channel; b.shared = a.shared;
+  const A = await a.open(), B = await b.open();
+  await A.session.signOut(); await settle();
+  ok(B.session.lapsed && Number(a.shared.get(`sb-cocalc-signed-out-any:${PROJECT}`)) === a.now(), "account A signs out: a tab whose session has no account id is signed out too (the broadcast), and the project-level record is written");
+  const c = world({ account: null }); c.shared = a.shared;
+  const C = await c.open();
+  // (as this version's sign-out writes them: the any-account and project-wide records with one time)
+  a.shared.set(`sb-cocalc-signed-out-any:${PROJECT}`, String(c.now() + 1)); a.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(c.now() + 1));
+  await c.advance(1);
+  ok((await C.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", "…and one that missed the broadcast, at its next call (the project-level record)");
+  const OTHER = "55555555-5555-4555-8555-555555555555";
+  const d = world({ account: OTHER }); d.shared = a.shared;
+  const D = await d.open();
+  await d.advance(1);
+  ok((await D.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "read", "…while a named account's tab ignores that project-level record");
+}
+{
+  // (an earlier version's tab of the same account that missed the broadcast: it reads only the project-wide record,
+  //  which this version's sign-out writes too, so it ends at its next call as before; modelled by that record's check)
+  const a = world();
+  const A = await a.open();
+  const before = a.now();
+  await A.session.signOut(); await settle();
+  const legacy = Number(a.shared.get(`sb-cocalc-signed-out:${PROJECT}`));
+  ok(legacy >= before && legacy > 0, "a sign-out writes the project-wide record an earlier version's tab reads (so it ends too)");
+  // (and a later earlier-version sign-out (project-wide record newer than the any-account one) is honored by every tab)
+  const OTHER = "66666666-6666-4666-8666-666666666666";
+  const b = world({ account: OTHER }); b.shared = a.shared;
+  const B = await b.open();
+  await b.advance(1);
+  ok((await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "read", "…while another account's new tab ignores this version's project-wide record (its time is the any-account record's)");
+  a.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(b.now() + 1));
+  await b.advance(1);
+  ok((await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", "…and an earlier version's later sign-out (a project-wide record of its own) ends it");
+}
+{
+  // (a coordinator check: storage nearly full. A sign-out is never lost: the project-wide record (the one an earlier
+  //  version reads) goes first, and a record refused makes it a sign-out of every tab of the project)
+  const size = (m) => [...m].reduce((n, [k, v]) => n + k.length + v.length, 0);
+  // 1. room for one small record only: an earlier version's tab (it reads only the project-wide record) and a
+  //    same-account tab of this version that missed the broadcast both end
+  {
+    const a = world(), c = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` }); c.shared = a.shared;
+    const A = await a.open(), C = await c.open();
+    c.chans = new Map(); // (C missed the broadcast: its channel isn't A's)
+    a.quota = size(a.shared) + `sb-cocalc-signed-out:${PROJECT}`.length + 20;
+    const posted = [];
+    a.channel(`sb-cocalc:${PROJECT}`).onmessage = (m) => posted.push(m.data);
+    const before = a.now();
+    await A.session.signOut(); await settle();
+    ok(Number(a.shared.get(`sb-cocalc-signed-out:${PROJECT}`)) >= before && !a.shared.has(`sb-cocalc-signed-out-any:${PROJECT}`), "storage nearly full: the project-wide record is written (an earlier version's tab ends), the any-account record cleared");
+    await c.advance(1);
+    ok((await C.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", "…and a same-account tab of this version that missed the broadcast ends at its next call");
+    ok(posted.length === 1 && !("account" in posted[0]), "…and the broadcast names no account (every tab, of either version, ends)");
+  }
+  // 2. storage full after B's earlier sign-out (project-wide and any-account records equal): A's new per-account record
+  //    is refused, and A's other tab that missed the broadcast still ends
+  {
+    const OTHER = "77777777-7777-4777-8777-777777777777";
+    const b = world({ account: OTHER }), a = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` }), a2 = world({ hash: `#code=C3&project=${PROJECT}&path=hw%2Flab1.ipynb` });
+    a.shared = b.shared; a2.shared = b.shared; a.chans = b.chans; a.channel = b.channel;
+    const B = await b.open();
+    await B.session.signOut(); await settle();
+    const A = await a.open(), A2 = await a2.open();
+    await a.advance(1);
+    a.quota = size(a.shared) + 4; // (full: the existing records can be rewritten (same length), no new key fits)
+    await A.session.signOut(); await settle();
+    await a2.advance(1);
+    ok(!a.shared.has(`sb-cocalc-signed-out:${PROJECT}:${encodeURIComponent(ACCOUNT)}`) && (await A2.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", "storage full: A's per-account record refused, so A's sign-out signs out every tab; A's other tab that missed the broadcast ends at its next call");
+  }
+  // 4. #12902: A's sign-out falls back (storage nearly full) while A's other tab sleeps; then, room freed, account B
+  //    signs out (the project-wide and any-account times equal again): A's sleeping tab still ends at its next call,
+  //    and a later sign-out of B again doesn't hide it
+  // (headroom 180: both fallback records fit; 100: only the project-wide one, carried into the every-tab record by B's
+  //  sign-out before B overwrites it (a Codex review))
+  for (const [twice, room] of [[false, 180], [true, 180], [false, 100], [true, 100]]) {
+    const OTHER = "88888888-8888-4888-8888-888888888888";
+    const a = world(), a2 = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` }), b = world({ hash: `#code=C3&project=${PROJECT}&path=hw%2Flab1.ipynb`, account: OTHER });
+    a2.shared = a.shared; b.shared = a.shared;
+    const A = await a.open(), A2 = await a2.open();
+    a.quota = size(a.shared) + room;
+    await A.session.signOut(); await settle();
+    a.quota = null; // (room freed)
+    await b.advance(1);
+    const B = await b.open();
+    await b.advance(1);
+    await B.session.signOut(); await settle();
+    if (twice) { const b2 = world({ hash: `#code=C4&project=${PROJECT}&path=hw%2Flab1.ipynb`, account: OTHER }); b2.shared = a.shared; await b2.advance(1); const B2 = await b2.open(); await b2.advance(1); await B2.session.signOut(); await settle(); }
+    await a2.advance(1);
+    const saved = a2.storage.get("sb-cocalc-session");
+    ok((await A2.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", `#12902: A's sign-out fell back to every tab (headroom ${room}), then B signed out${twice ? " twice" : ""}: A's sleeping tab still ends`);
+    const r = world({ hash: "", saved }); r.shared = a.shared;
+    ok((await r.open().then(() => "opened", (e) => e.code)) === "AUTH_LAPSED", `…and that tab reloaded is refused (headroom ${room}${twice ? ", B twice" : ""})`);
+  }
+  // (and a session begun after that every-tab sign-out isn't ended by its record)
+  {
+    const a = world(); const A = await a.open();
+    a.shared.set(`sb-cocalc-signed-out-all:${PROJECT}`, String(a.now() - 10));
+    await a.advance(1);
+    ok((await A.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "read", "…while a session begun after an every-tab sign-out reads as usual");
+  }
+  // 3. storage full with no project-wide record yet, but an earlier any-account or per-account record: the project-wide
+  //    record fits only once those are cleared, and it's written then (a sign-out of every tab)
+  for (const leftover of ["any", "account"]) {
+    const a = world(), a2 = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` }); a2.shared = a.shared;
+    const A = await a.open(), A2 = await a2.open();
+    const key = leftover === "any" ? `sb-cocalc-signed-out-any:${PROJECT}` : `sb-cocalc-signed-out:${PROJECT}:${encodeURIComponent(ACCOUNT)}`;
+    a.shared.set(key, String(a.now() - 5)); // (an earlier record, a time as every record holds)
+    a.quota = size(a.shared) + 4;
+    await A.session.signOut(); await settle();
+    await a2.advance(1);
+    ok(Number(a.shared.get(`sb-cocalc-signed-out:${PROJECT}`)) === a.now() && (await A2.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", `storage full, a leftover ${leftover} record: cleared to make room, the project-wide record written, A's other tab ends`);
+  }
+}
+{
+  // (ordinary sign-outs one after another, by A then C, with room: B's tab, opened before both, stays signed in (an
+  //  ordinary sign-out is never carried into the every-tab record))
+  const C = "99999999-9999-4999-8999-999999999999", OTHER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const b = world({ account: OTHER }), a = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` }), c = world({ hash: `#code=C3&project=${PROJECT}&path=hw%2Flab1.ipynb`, account: C });
+  a.shared = b.shared; c.shared = b.shared;
+  const B = await b.open(), A = await a.open(), Cs = await c.open();
+  await A.session.signOut(); await settle();
+  await c.advance(1);
+  await Cs.session.signOut(); await settle();
+  await b.advance(1);
+  ok(!b.shared.has(`sb-cocalc-signed-out-all:${PROJECT}`) && (await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "read", "A then C sign out (room to spare): no every-tab record, and B's tab reads as usual");
+}
+// #6318: a sign-out in one tab signs every tab of the project out: broadcast, and recorded for tabs that missed it
+{
+  const a = world(), b = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` });
+  b.chans = a.chans; b.channel = a.channel; b.shared = a.shared;
+  const A = await a.open(), B = await b.open();
+  const events = [];
+  B.session.on("signedOut", (e) => events.push(e));
+  const lapses = [];
+  B.session.on("authLapse", (e) => lapses.push(e));
+  await A.session.signOut(); await settle();
+  // (by the broadcast alone, before this tab calls anything)
+  const byBroadcast = B.session.lapsed && events.length === 1 && !b.storage.has("sb-cocalc-session");
+  const code = await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code);
+  ok(byBroadcast && B.session.lapsed && events.length === 1 && events[0].elsewhere === true && lapses.length === 0 && code === "AUTH_LAPSED" && !b.storage.has("sb-cocalc-session") && b.hosts.at(-1).closed, `another tab's sign-out: this one signed out too (signedOut, once), its token gone, its calls refused (${code})`);
+  ok(Number(a.shared.get(`sb-cocalc-signed-out:${PROJECT}:${encodeURIComponent(ACCOUNT)}`)) === a.now() && a.shared.get(`sb-cocalc-signed-out:${PROJECT}`) === a.shared.get(`sb-cocalc-signed-out-any:${PROJECT}`), "…and the sign-out recorded in the origin's shared storage, under this account, and in the project-wide record an earlier version reads (the same time as the any-account record)");
+  const n = b.requests.length; await b.advance(3_600_000);
+  ok(b.requests.length === n, "…and the signed-out tab renews nothing after");
+}
+{
+  // (a tab that missed the broadcast (its channel gone: asleep, discarded): signed out at its next call or renewal)
+  const a = world(), b = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` });
+  b.shared = a.shared;
+  const A = await a.open(), B = await b.open();
+  let ev = 0;
+  B.session.on("signedOut", () => ev++);
+  await A.session.signOut(); await settle();
+  ok(!B.session.lapsed, "a tab that missed the broadcast: not yet signed out");
+  const code = await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code);
+  ok(code === "AUTH_LAPSED" && B.session.lapsed && ev === 1 && !b.storage.has("sb-cocalc-session"), `…its next call finds the recorded sign-out: refused, signed out, said once (${code})`);
+  const c = world({ hash: `#code=C3&project=${PROJECT}&path=hw%2Flab1.ipynb` }); c.shared = a.shared;
+  const C = await c.open(); let cev = 0; C.session.on("signedOut", () => cev++);
+  c.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(c.now() + 1));
+  const n = c.requests.length;
+  await c.advance(900_000);
+  ok(C.session.lapsed && cev === 1 && c.requests.length === n, "…and a scheduled renewal finds it too: nothing sent, signed out");
+}
+{
+  // (this tab reloaded with a session begun before the recorded sign-out: not opened, the stored session removed; a
+  //  session begun after it opens)
+  const a = world(); const A = await a.open();
+  const saved = a.storage.get("sb-cocalc-session");
+  const r = world({ hash: "", saved }); r.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(JSON.parse(saved).since + 5));
+  const e = await r.open().then(() => null, (x) => x);
+  ok(e?.code === "AUTH_LAPSED" && e.reason === "SIGNED_OUT" && !r.storage.has("sb-cocalc-session") && r.requests.length === 0, `a reload with a session begun before the sign-out: not opened, nothing sent, the stored session gone (${e?.code} ${e?.reason})`);
+  const r2 = world({ hash: "", saved }); r2.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(JSON.parse(saved).since - 5));
+  const S = await r2.open();
+  ok(!S.session.lapsed && S.session.since === JSON.parse(saved).since, "…a session begun after the sign-out reopens, its start kept through the renewal");
+  A.session.signOut();
+}
+{
+  // (a fresh landing after a sign-out opens; a reauth code on the channel never signs anyone out)
+  const a = world(); a.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(a.now() - 1000));
+  const A = await a.open();
+  let ev = 0; A.session.on("signedOut", () => ev++);
+  await a.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "X", project: PROJECT }); await settle();
+  await a.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "signed-out", project: "another" }); await settle();
+  const code = await A.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code);
+  ok(!A.session.lapsed && ev === 0 && code === "read" && A.session.since === a.now(), "a landing after an earlier sign-out opens; a reauth code or another project's sign-out on the channel changes nothing");
+}
+
+// #6461 (the TESTS review of #6351): a renewal keeps `since`; a restore at the sign-out's own millisecond stays out;
+// the token is gone after either kind of sign-out
+{
+  const a = world(); const A = await a.open();
+  const since = A.session.since;
+  const n = a.requests.length;
+  await a.advance(900_000); // (a scheduled renewal)
+  ok(a.requests.length > n && a.now() > since && A.session.since === since, `a renewal keeps the session's start (${A.session.since} === ${since})`);
+  // (and the stored copy, which a reload restores from: a tab that slept through a sign-out made after its session
+  //  began, then reloaded, stays out)
+  const stored = JSON.parse(a.storage.get("sb-cocalc-session"));
+  ok(stored.since === since, `…in the stored session too (${stored.since} === ${since})`);
+  const r = world({ hash: "", saved: a.storage.get("sb-cocalc-session") }); r.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(since + 5));
+  const e = await r.open().then(() => null, (x) => x);
+  ok(e?.code === "AUTH_LAPSED" && e.reason === "SIGNED_OUT" && r.requests.length === 0, `…so a reload after a renewal, of a session begun before the sign-out: not opened, nothing sent (${e?.code} ${e?.reason})`);
+  A.session.signOut();
+}
+{
+  const a = world(); const A = await a.open();
+  const saved = a.storage.get("sb-cocalc-session");
+  const r = world({ hash: "", saved }); r.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(JSON.parse(saved).since));
+  const e = await r.open().then(() => null, (x) => x);
+  ok(e?.code === "AUTH_LAPSED" && e.reason === "SIGNED_OUT" && !r.storage.has("sb-cocalc-session"), "a reload whose session began at the sign-out's own millisecond: not opened (the boundary counts as before)");
+  A.session.signOut();
+}
+{
+  // (own sign-out, and another tab's: the connection's token reads null after either)
+  const a = world(), b = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` });
+  b.chans = a.chans; b.channel = a.channel; b.shared = a.shared;
+  const A = await a.open(), B = await b.open();
+  const ta = a.hosts.at(-1), tb = b.hosts.at(-1);
+  ok(ta.token() !== null && tb.token() !== null, "signed in: each connection has its token");
+  await A.session.signOut(); await settle();
+  ok(ta.token() === null && tb.token() === null, "after a sign-out here and its broadcast there: both connections' tokens read null");
 }
 
 console.log(failures ? `FAIL: ${failures}` : "all passed");

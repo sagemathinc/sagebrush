@@ -63,6 +63,8 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
       status: 101,
       ws,
       queue,
+      /** Every automatic claim sent, in send order: { doc, client, req, answer } (answer undefined until it comes; test-sync.mjs's #5986 case). */
+      claims: [],
       get closed() { return closed; },
       send: (m) => ws.send(JSON.stringify(m)),
       /** The next message `match` accepts, or null after 3 seconds. */
@@ -100,10 +102,22 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
           for (const c of cs) {
             const k = `${m.doc}:${epoch}:${c}`;
             if (claimed.has(k)) continue;
-            const cr = ++req;
-            s.send({ t: "doc_claim", req: cr, doc: m.doc, epoch, client: c, ...(m.owner ? { owner: m.owner } : {}) });
+            // (a claim that outlives the tests' 1 s pin, as one can on a loaded host, is answered "busy: this call
+            // expired; send again" and claims nothing: sent again, at most 5 times, as test-sync.mjs's resendExpired
+            // does; otherwise the batch went unclaimed, unknown_client, and every later one a gap (run 47930048958))
+            // (the exact message only: any other busy is the answer; each claim's answer kept in s.claims, in order)
             const t0 = Date.now();
-            const a = await answer(cr, 30_000);
+            let a = null;
+            for (let i = 0; i < 5; i++) {
+              const cr = ++req;
+              s.send({ t: "doc_claim", req: cr, doc: m.doc, epoch, client: c, ...(m.owner ? { owner: m.owner } : {}) });
+              // (recorded as sent, its answer filled in when it comes: two asks at once keep s.claims in send order, #6512)
+              const entry = { doc: m.doc, client: c, req: cr, answer: undefined };
+              s.claims.push(entry);
+              a = await answer(cr, 30_000);
+              entry.answer = a;
+              if (!(a?.t === "error" && a.code === "busy" && a.detail?.message === "this call expired; send again")) break;
+            }
             if (Date.now() - t0 > 3000) console.log(`SLOW-CLAIM ${m.doc} ${c} ${Date.now() - t0} ms: ${a === null ? "no answer" : a.t}`);
             if (a?.t === "ack") claimed.add(k);
           }
@@ -131,7 +145,8 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
  * - `socket(cookie)`: a raw account socket in Node (makeSocket's), if wanted;
  * - `stop()`.
  */
-export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 } = {}) {
+// (cloud: true adds the cloud volumes' bindings, web/cloud/sync/cloud-route.ts: the bucket, the volume objects, the flag)
+export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0, cloud = false } = {}) {
   if (!Array.isArray(accounts) || accounts.length === 0) throw new Error("startCloud: name the accounts to allowlist");
   const require = createRequire(join(here, "../../site/package.json"));
   const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
@@ -145,10 +160,10 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 
         script: buildEntry(),
         compatibilityDate: "2026-10-01",
         d1Databases: ["SHARE_DB"],
-        r2Buckets: ["SHARE_BUCKET"],
+        r2Buckets: cloud ? ["SHARE_BUCKET", "CLOUD_BUCKET"] : ["SHARE_BUCKET"],
         name: "sync",
-        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(",") },
-        durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
+        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(","), ...(cloud ? { CLOUD_VOLUMES: "1", SYNC_URL_KEY: "cloud-url-key", SYNC_TEST_PIN_MS: "60000" } : {}) },
+        durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true }, ...(cloud ? { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true } } : {}) },
         ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } } },
       },
     ],
@@ -165,6 +180,7 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 
   return {
     url,
     mf,
+    fetchAt,
     signIn: (account_id) => signIn(account_id, url),
     enable: (cookie) => fetchAt(url, "/api/sync/v1/enable", { method: "POST", headers: { cookie, origin: url, "content-type": "application/json" }, body: "{}" }),
     socket: makeSocket(fetchAt, url, (id) => id.slice(id.indexOf("_") + 1)),

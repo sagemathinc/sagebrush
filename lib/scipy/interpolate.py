@@ -10,8 +10,10 @@ and integrate, which SciPy has in Cython (_ppoly.pyx), are the same loops in
 numpy, and CubicSpline's tridiagonal solve is LAPACK's dgtsv (as SciPy's
 solve_banded calls it), in its order of operations.  What is not ported (the
 spline kinds of interp1d, make_interp_spline, BSpline, the FITPACK
-routines, n-dimensional interpolation, PPoly.roots and solve) raises
-NotImplementedError, never a plausible answer.  (Under CPython, use SciPy
+routines, n-dimensional interpolation, PPoly.roots and solve) raises an error
+saying it is not in Sagebrush yet (an AttributeError for a missing name,
+so that hasattr() is False; NotImplementedError for a missing option or
+method), never a plausible answer.  (Under CPython, use SciPy
 itself.)
 """
 try:
@@ -26,7 +28,8 @@ import _numpy
 __all__ = ["interp1d", "PPoly", "CubicHermiteSpline", "CubicSpline", "PchipInterpolator",
            "pchip_interpolate"]
 
-# scipy.interpolate's other public names: each raises NotImplementedError
+# scipy.interpolate's other public names: listed by dir(), as SciPy's are, but each a miss (the _not_yet module's
+# AttributeError, which says it is not in Sagebrush yet), so hasattr() answers False rather than raising
 _NOT_YET = ("Akima1DInterpolator", "BPoly", "BSpline", "BarycentricInterpolator", "CloughTocher2DInterpolator",
             "FloaterHormannInterpolator", "InterpolatedUnivariateSpline", "KroghInterpolator",
             "LSQBivariateSpline", "LSQSphereBivariateSpline", "LSQUnivariateSpline", "LinearNDInterpolator",
@@ -45,8 +48,6 @@ def _unsupported(what):
 
 
 def __getattr__(name):
-    if name in _NOT_YET:
-        raise _unsupported(name)
     msg = "module 'scipy.interpolate' has no attribute %r" % name
     raise _missing(msg, name, __name__)
 
@@ -103,7 +104,12 @@ class _Interpolator1D:
         yi = np.asarray(yi)
         # (axis 0 already first: moveaxis's identity view, which reshape below makes a view of the same base anyway)
         if not (self._y_axis == 0 and type(self._y_axis) is int and yi.ndim > 0):
-            yi = np.moveaxis(yi, self._y_axis, 0)
+            # (a 2-D y with its last axis to the front: moveaxis's view is the transpose, made directly: a solver's
+            # history (2, N), rebuilt every step)
+            if yi.ndim == 2 and type(self._y_axis) is int and self._y_axis in (1, -1):
+                yi = yi.T
+            else:
+                yi = np.moveaxis(yi, self._y_axis, 0)
         if check and yi.shape[1:] != self._y_extra_shape:
             ok_shape = (f"{self._y_extra_shape[-self._y_axis:]!r} + (N,) + "
                         f"{self._y_extra_shape[:-self._y_axis]!r}")
@@ -384,6 +390,14 @@ class interp1d(_Interpolator1D):
             # (_call_linear's interval, clipped to the inner ones, and its two weights, in its order)
             if dtype != _F64:
                 return None, False
+            # (the loop below in one runtime call, exactly; None where the loop would return None or not run)
+            if self._extrapolate:
+                y = _numpy.interp1d_linear_rows(vs, x, _y, True, None, None, None)
+            else:
+                y = _numpy.interp1d_linear_rows(vs, x, _y, False, self.bounds_error, self._fill_value_below,
+                                                self._fill_value_above)
+            if y is not None:
+                return y, False
             for v in vs:
                 hi = min(max(_bisect_left(x, v), 1), n - 1)
                 lo = hi - 1

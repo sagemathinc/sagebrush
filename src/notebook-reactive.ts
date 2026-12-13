@@ -94,6 +94,11 @@ export interface ReactiveHost {
    */
   rename?(request: { name: string; cells: { id: string; code: string; defines: boolean; soft?: boolean; reads: boolean }[]; taken: string[] }): Promise<[string, string][] | null>;
   /**
+   * How many spellings of `name` (x, xʹ2, ...) the code has (optional: a language's own count; else a count of
+   * whole words). MATLAB's leaves out a name-value argument's label, struct(x=3), which renaming keeps.
+   */
+  spellings?(code: string, name: string): number | null;
+  /**
    * Remote approval (optional; web/notebook/remote-gate.js): a person's run
    * carries their consent (opaque here), checked before registration
    * ("beforeRegistration") and after it ("registered"); the host keeps
@@ -192,6 +197,33 @@ export interface ExecResult {
   note?: string;
 }
 
+/**
+ * What the renamer (src/rename.ts, renameRedefinitions) is told of a cell for a name: one rule for the scheduler and
+ * the page's fix of a name (#5629 3).  `defines`: it binds the name, `except E as x` included (it binds x and deletes
+ * it: a definition, after which x is gone, as in plain Python); `soft`: only Sage's var() or function() binds it
+ * (`f(x) = ...`, #5436's injects), a definition the renamer does not start renaming at; `reads`: it reads the name.
+ */
+export function renameFlags(a: CellAnalysis, name: string): { defines: boolean; soft: boolean; reads: boolean } {
+  return { defines: a.defs.has(name) || !!a.unbinds?.has(name), soft: !!a.injects?.has(name) && !a.unbinds?.has(name), reads: a.refs.has(name) };
+}
+
+/**
+ * The names a fix of a name must not make (the renamer's `taken`): every name the cells' analyses define, unbind or
+ * read, and every name written anywhere in them, in any scope (a parameter or an `except` alias named xʹ2 must not
+ * capture the new name).  One rule for the scheduler and the page's fix of a name (Codex review of #6394).
+ */
+export function renameTaken(cells: { code: string; analysis?: CellAnalysis }[]): Set<string> {
+  const taken = new Set<string>();
+  for (const { code, analysis: a } of cells) {
+    if (a) for (const n of [...a.defs, ...(a.unbinds ?? []), ...a.refs]) taken.add(n);
+    // (as written and as Python reads it, NFKC: a fullwidth ｘ_3 is the name x_3, Codex round 2 of #6394)
+    // (Python's identifier classes, ID_Start and ID_Continue, which hold every connector punctuation: a fullwidth low
+    // line in \uff58\uff3f\uff13 is part of the name, coordinator check of #6394)
+    for (const m of code.matchAll(/[\p{ID_Start}_][\p{ID_Continue}\u02b9]*/gu)) { taken.add(m[0]); taken.add(m[0].normalize("NFKC")); }
+  }
+  return taken;
+}
+
 /** The separator of page-order scoping's names: `xʹ2` (U+02B9, a letter Python allows in names). */
 export const SCOPE_SEP = "\u02b9";
 /** A name as written (without page-order scoping's suffix). */
@@ -245,6 +277,7 @@ export class Reactive {
    * they are not cached (design/outputs.md) until the interpreter restarts */
   widgetDriven = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
+  private inFlight = 0;
   /** the running action's consent (remote approval), while it still holds */
   private consent: unknown = undefined;
   // each cell's run output, with the epoch it was derived in (its registration, the graph's version,
@@ -571,6 +604,11 @@ export class Reactive {
 
   // ---------------------------------------------------------------------
 
+  /** an action is queued or running (a new one waits behind it) */
+  get busy(): boolean {
+    return this.inFlight > 0;
+  }
+
   private serial<T>(f: () => Promise<T>): Promise<T> {
     // (each serial step is one action: remote approval's budget is per action)
     const g = async () => {
@@ -584,8 +622,10 @@ export class Reactive {
         this.host.endAction?.();
       }
     };
+    this.inFlight++;
     const p = this.queue.then(g, g);
     this.queue = p.catch(() => {});
+    void this.queue.then(() => this.inFlight--);
     return p;
   }
 
@@ -640,21 +680,13 @@ export class Reactive {
       const a = await this.host.analyze(code);
       if (!("error" in a)) an.set(id, a);
     }
-    const definers = new Map<string, string[]>(), readers = new Set<string>(), taken = new Set<string>();
-    // (`except E as x` binds x and deletes it: for page-order scoping, a
-    // definition, after which x is gone, as in plain Python)
-    const definesName = (a: CellAnalysis, n: string) => a.defs.has(n) || !!a.unbinds?.has(n);
-    // (a name only Sage's var() or function() binds (`f(x) = ...`, #5436's injects): a soft definition, which the
-    // renamer does not start renaming at, src/rename.ts)
-    const softName = (a: CellAnalysis, n: string) => !!a.injects?.has(n) && !a.unbinds?.has(n);
+    const definers = new Map<string, string[]>(), readers = new Set<string>();
+    const definesName = (a: CellAnalysis, n: string) => renameFlags(a, n).defines;
     for (const [id, a] of an) {
       for (const n of new Set([...a.defs, ...(a.unbinds ?? [])])) (definers.get(n) ?? definers.set(n, []).get(n)!).push(id);
       for (const n of a.refs) readers.add(n);
-      for (const n of [...a.defs, ...a.refs]) taken.add(n);
     }
-    // (and every name written anywhere in the cells, in any scope: a
-    // parameter or local named xʹ2 must not capture the new name)
-    for (const code of sources.values()) for (const m of code.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)) taken.add(m[0]);
+    const taken = renameTaken([...sources].map(([id, code]) => ({ code, analysis: an.get(id) })));
     // (`unread`: defined by several cells but read by none, as the analysis
     // says; still renamed if a later definition reads the one before it,
     // as `x += 1` does, which marimo's analysis does not count as a read)
@@ -668,12 +700,12 @@ export class Reactive {
     }).map(([n]) => n).sort();
     const scoped = new Map<string, string>();
     for (const name of conflicts) {
-      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, defines: !!an.get(id) && definesName(an.get(id)!, name), soft: !!an.get(id) && softName(an.get(id)!, name), reads: !!an.get(id)?.refs.has(name) }));
+      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, ...(an.get(id) ? renameFlags(an.get(id)!, name) : { defines: false, soft: false, reads: false }) }));
       const r = await this.host.rename({ name, cells, taken: [...taken] });
       if (!r) continue;
       // (kept only if a renamed definition reads an earlier one: its code
       // has two of the name's spellings, x and xʹ2, or xʹ2 and xʹ3)
-      if (unread.has(name) && !r.some(([, code]) => spellings(code, name) > 1)) continue;
+      if (unread.has(name) && !r.some(([, code]) => (this.host.spellings?.(code, name) ?? spellings(code, name)) > 1)) continue;
       for (const [id, code] of r) {
         eff.set(id, code);
       }
@@ -764,6 +796,8 @@ export class Reactive {
       this.outcome.delete(id);
       this.files.delete(id);
       this.shown.delete(id);
+      // (and its run record: put back with the same ID, whether it shows a value is unknown until it runs again, #5603)
+      this.graph.forgetRan(id);
     }
     this.graph.setShown(this.shown);
     for (const id of ids) if (!this.registered.has(id)) changed.add(id);
@@ -934,6 +968,9 @@ export class Reactive {
     }
     await forgetFirst();
     const blockedBy = new Map<string, { by: string; why: "exception" | "error" | "interrupted" }>();
+    // (cells run in this action on input from a stale opaque cell above: a requested cell runs, as asked, but what it
+    // invalidates must not rerun automatically on that partial input, so the staleness carries on through it)
+    const tainted = new Set<string>();
     // the budget: in graph order, each automatic cell runs if its last time
     // still fits in what is left (a cell never run counts as 0); one that does
     // not waits, stale, with the cells below it (budget 0, lazy: none run)
@@ -951,7 +988,13 @@ export class Reactive {
         this.markStale(id, "interrupted");
         continue;
       }
-      if (isAuto && !all && (budget <= 0 || autoMs + (this.times.get(id) ?? 0) > budget) && ![...this.graph.parents(id)].some((p) => stale.has(p))) {
+      // (an opaque cell above it, left stale in this action: it waits, stale, as for a parent; a failure doesn't hold it)
+      // (only an automatic rerun waits so: a cell the person asked to run (a runCells target, the edited cell) runs, and
+      // the staleness carries on through it to the cells it invalidates)
+      const upstreamStale = [...this.graph.invalidatedBy(id)].some((p) => stale.has(p) || tainted.has(p));
+      const staleInvalidator = isAuto && upstreamStale;
+      if (!isAuto && upstreamStale) tainted.add(id);
+      if (isAuto && !all && (budget <= 0 || autoMs + (this.times.get(id) ?? 0) > budget) && !staleInvalidator && ![...this.graph.parents(id)].some((p) => stale.has(p))) {
         stale.add(id);
         this.markStale(id, "budget");
         continue;
@@ -972,6 +1015,10 @@ export class Reactive {
             break;
           }
           if (block) break;
+        }
+        if (!block && !stale.has(id) && staleInvalidator) {
+          stale.add(id);
+          this.markStale(id, "ancestor");
         }
         if (stale.has(id)) continue;
       }
@@ -1059,6 +1106,9 @@ export class Reactive {
   // wave (or a placeholder before it), so that only cells that may run are checked and sent.
   private async wave(order: string[], required: Set<string>, held: Set<string>, notSent: Map<string, string>, budget: number, all: boolean,
     forget: { names: string[]; cells: string[] } | null): Promise<WaveResult | null> {
+    // (opaque cells' invalidation edges, which a wave's parents can't say (wait if stale, but never cancelled by a
+    // failure): cell by cell)
+    if (order.some((id) => this.graph.invalidatedBy(id).size)) return null;
     const index = new Map(order.map((id, k) => [id, k]));
     const certain = new Set<number>();
     const entries: WaveEntry[] = [];
@@ -1220,7 +1270,8 @@ export class Reactive {
   }
 
   private cancelDescendants(id: string, block: { by: string; why: "exception" | "error" | "interrupted" }, blockedBy: Map<string, typeof block>, order: string[]): void {
-    for (const d of this.graph.closure([id], { inclusive: false })) if (order.includes(d) && !blockedBy.has(d)) blockedBy.set(d, block);
+    // (only the cells depending on it: an opaque cell's invalidation edges make the cells below it rerun, not wait on it)
+    for (const d of this.graph.closure([id], { inclusive: false, invalidation: false })) if (order.includes(d) && !blockedBy.has(d)) blockedBy.set(d, block);
   }
 
   // The cells a run's follow-up round runs: in the action's first follow-up, every reader of a file it wrote and of an

@@ -73,6 +73,35 @@ class Control:
         return self.convert(self.spec()["value"])
 
 
+def _num(x):
+    """x as the page's number: its float, or the largest float of its sign past a float's range (the page draws
+    such a slider at its end; the function gets the exact value).
+
+    EXAMPLES::
+
+        sage: from _interact import _num  # sagebrush only
+        sage: _num(3), _num(10^400), _num(-10^400)  # sagebrush only
+        (3.0, 1.7976931348623157e+308, -1.7976931348623157e+308)
+    """
+    try:
+        return float(x)
+    except OverflowError:
+        return 1.7976931348623157e308 if x > 0 else -1.7976931348623157e308
+
+
+def _wide(n):
+    """Whether the integer n is past 2^53, where a float, and so the page's number, no longer stands for it digit for
+    digit (2^60 is a float, but JavaScript writes it 1152921504606847000).
+
+    EXAMPLES::
+
+        sage: from _interact import _wide  # sagebrush only
+        sage: _wide(2^53), _wide(2^53 + 1), _wide(2^60), _wide(-2^60), _wide(10^400)  # sagebrush only
+        (False, True, True, True, True)
+    """
+    return abs(int(n)) > 2**53
+
+
 class _Slider(Control):
     """A slider as ipywidgets' IntSlider, FloatSlider or SelectionSlider
     (the base of Sage's slider).
@@ -113,8 +142,8 @@ class _Slider(Control):
         if self.values is not None:
             return {"kind": "slider", "min": 0, "max": len(self.values) - 1, "step": 1, "value": self.default,
                     "labels": getattr(self, "spec_labels", None) or [_label(v) for v in self.values]}
-        return {"kind": "slider", "min": float(self.vmin), "max": float(self.vmax), "step": float(self.step),
-                "value": float(self.default), "ints": self.ints}
+        return {"kind": "slider", "min": _num(self.vmin), "max": _num(self.vmax), "step": _num(self.step),
+                "value": _num(self.default), "ints": self.ints}
 
     def convert(self, v):
         """The argument value for a value from the page.
@@ -155,8 +184,8 @@ class _RangeSlider(_Slider):
             sage: __import__('_interact')._RangeSlider(0, 10, 1, (2, 5)).spec()  # sagebrush only
             {'ints': True, 'kind': 'range', 'max': 10.0, 'min': 0.0, 'step': 1.0, 'value': [2.0, 5.0]}
         """
-        return {"kind": "range", "min": float(self.vmin), "max": float(self.vmax), "step": float(self.step),
-                "value": [float(v) for v in self.default], "ints": self.ints}
+        return {"kind": "range", "min": _num(self.vmin), "max": _num(self.vmax), "step": _num(self.step),
+                "value": [_num(v) for v in self.default], "ints": self.ints}
 
     def convert(self, v):
         """The argument value for a value from the page.
@@ -684,6 +713,14 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
         s = c.spec()
         s["name"] = name
         s["label"] = c.label if c.label is not None else name
+        # (an integer slider's default past 2^53: its exact digits too, as the function gets it, for the Jupyter
+        # kernel's note; the page's numbers stay floats. Only this module's sliders are asked their value here: another
+        # Control's conversion runs once, when the function runs)
+        if s.get("ints") and isinstance(c, _Slider):
+            v = c._initial()
+            vs = v if isinstance(v, tuple) else (v,)
+            if all(isinstance(x, int) for x in vs) and any(_wide(x) for x in vs):
+                s["exact"] = [str(int(x)) for x in vs] if isinstance(v, tuple) else str(int(v))
         spec["controls"].append(s)
     # without a host that draws controls (CPython), run once with the
     # defaults, as Sage does on the command line

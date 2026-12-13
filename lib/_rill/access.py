@@ -126,8 +126,8 @@ def index(sess, call, args):
         return make(picked.data, list(x.attrs["levels"].data), "ordered" in x.attrs["class"].data,
                     picked.attrs.get("names") if picked.attrs else None)
     if has_class(x, "Date") or has_class(x, "difftime"):
-        from .dates import bare, restore
-        return restore(index(sess, call, [(None, bare(x)), (None, i)]), x)
+        from .dates import bare, one_extent_kept, restore
+        return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)
@@ -427,8 +427,8 @@ def _coercion(to):
         if v is NULL:
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
-            from .dates import as_character
-            return as_character(v)
+            from .dates import text_of
+            return RVector("character", text_of(v))
         if to == "character" and has_class(v, "difftime"):
             raise NotSupported("as.character() of a difftime value")
         from .factors import is_factor, labels_of
@@ -527,6 +527,46 @@ def is_vector(sess, call, args):
 
 SIGNIF_OPTIONS = ("show.signif.stars", "show.coef.Pvalues", "useFancyQuotes")
 SETTABLE_OPTIONS = ("digits", "scipen", "width", "max.print", "OutDec", "expressions", "warnPartialMatchArgs") + SIGNIF_OPTIONS
+# (R's own options: every name ?options documents (an item may name two) and every one a vanilla R 4.5.3 session
+# sets, rill-tests/check-option-names.py. Each changes what R does, so one Rill doesn't implement is refused, never
+# stored and ignored)
+R_OPTIONS = frozenset((
+    "add.smooth", "askYesNo", "BioC_mirror", "bitmapType", "browser", "browserNLdisabled", "catch.script.errors",
+    "CBoundsCheck", "ccaddress", "check.bounds", "checkPackageLicense", "citation.bibtex.max", "conflicts.policy",
+    "continue", "contrasts", "de.cellwidth", "defaultPackages", "demo.ask", "deparse.cutoff", "deparse.max.lines",
+    "device", "device.ask.default", "digits", "digits.secs", "download.file.extra", "download.file.method",
+    "dvipscmd", "echo", "editor", "encoding", "error", "example.ask", "expressions", "help.htmlmath", "help.htmltoc",
+    "help.ports", "help.search.types", "help.try.all.packages", "help_type", "HTTPUserAgent", "install.lock",
+    "install.packages.check.source", "install.packages.compile.from.source", "internet.info", "interrupt",
+    "keep.parse.data", "keep.parse.data.pkgs", "keep.source", "keep.source.pkgs", "locatorBell", "mailer", "matprod",
+    "max.contour.segments", "max.print", "mc.cores", "menu.graphics", "na.action", "Ncpus", "nwarnings", "OutDec",
+    "pager", "papersize", "PCRE_limit_recursion", "PCRE_study", "PCRE_use_JIT", "pdfviewer", "pkgType", "printcmd",
+    "prompt", "repos", "rl_word_breaks", "save.defaults", "save.image.defaults", "scipen", "setWidthOnResize",
+    "show.coef.Pvalues", "show.error.locations", "show.error.messages", "show.nls.convergence", "show.signif.stars",
+    "showErrorCalls", "showNCalls", "showWarnCalls", "str", "str.dendrogram.last", "SweaveHooks", "SweaveSyntax",
+    "texi2dvi", "timeout", "topLevelEnvironment", "traceback.max.lines", "ts.eps", "ts.S.compat", "unzip",
+    "url.method", "useFancyQuotes", "verbose", "warn", "warn.FPU", "warning.expression", "warning.length",
+    "warnPartialMatchArgs", "warnPartialMatchAttr", "warnPartialMatchDollar", "width", "windowsTimeouts"))
+# (the Jupyter R kernel's options, jupyter.* and repr.*, change what a notebook shows, which Rill's notebook display
+# doesn't read: refused like R's own; jupyter.pager_classes only when it names a class, _options_checked)
+DISPLAY_PREFIXES = ("jupyter.", "repr.")
+
+
+def option_refused(name):
+    """Whether options(name =) is refused by its name: an R or display option Rill doesn't implement. Any other
+    name (a user's own, or a package's Rill doesn't provide) is only stored, as R stores it."""
+    if name in SETTABLE_OPTIONS or name == "jupyter.pager_classes":
+        return False
+    return name in R_OPTIONS or name.startswith(DISPLAY_PREFIXES)
+
+
+def _options_checked(args):
+    # (the kernel's pager takes values of the classes jupyter.pager_classes names; with none named, every value
+    # shows inline, as Rill shows it: refused otherwise, before any option is set)
+    for name, v in args:
+        if name == "jupyter.pager_classes" and not (v is NULL or (isinstance(v, RVector) and v.type == "character"
+                                                                  and not v.data)):
+            raise NotSupported("options(jupyter.pager_classes =) naming a class")
 
 
 def options(sess, call, args):
@@ -535,6 +575,7 @@ def options(sess, call, args):
     if not args:
         raise NotSupported("listing every option with options()")
     from .base import _digits_integer, _digits_option
+    _options_checked(args)
     for name, v in args:
         if name is None:
             raise NotSupported("options() with an unnamed argument")
@@ -591,8 +632,21 @@ def options(sess, call, args):
             if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] == "."):
                 raise NotSupported('options(OutDec =) other than "."')
             sess.options[name] = v.data[0]
-        else:
+        elif option_refused(name):
             raise NotSupported("options(%s =)" % name)
+        elif name == "par.ask.default":
+            # (R 4.5.3 checks these two when they are set, though ?options names neither)
+            raise RError('"par.ask.default" has been replaced by "device.ask.default"', call)
+        elif name == "stringsAsFactors" and v is not NULL:
+            if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
+                raise RError("invalid value for 'stringsAsFactors'", call)
+            if v.data[0]:
+                sess.warn("'options(stringsAsFactors = TRUE)' is deprecated and will be disabled", call)
+            sess.options[name] = v
+        elif v is NULL:
+            sess.options.pop(name, None)
+        else:
+            sess.options[name] = v
     sess.visible = False
     return OLD_OPTIONS
 

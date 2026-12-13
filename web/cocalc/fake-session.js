@@ -14,7 +14,7 @@
 //     unlink(path)                                                              (only under TRASH; a folder recursively)
 //   }
 //   session = { projectId, project: {id, title}, account: {account_id, name}, caps: {write}, placementRevision(),
-//     on("authLapse" ({reason}) | "reconnected" | "placementChanged", cb) -> off(), cocalcUrl(path), signOut(),
+//     on("authLapse" ({reason}) | "reconnected" | "placementChanged" | "signedOut" ({elsewhere}), cb) -> off(), cocalcUrl(path), signOut(),
 //     reauth() (call it inside a click: it opens a window; resolves once re-authenticated, then "reconnected" fires;
 //     rejects AUTH_LAPSED), lapsed, lapseReason (the wire's code: SID_DEAD, NOT_COLLABORATOR, EXAM_MODE, ...) }
 //
@@ -77,7 +77,7 @@ export function fakeSession(o = {}) {
   const addFolder = (p) => { if (!folders.has(p)) { folders.add(p); folderIds.set(p, ++folderN); } };
   const dropFolder = (p) => { folders.delete(p); folderIds.delete(p); };
   const dirVersion = (p) => `dir-${folderIds.get(p)}`;
-  const listeners = { authLapse: new Set(), reconnected: new Set(), placementChanged: new Set() };
+  const listeners = { authLapse: new Set(), reconnected: new Set(), placementChanged: new Set(), signedOut: new Set() };
   const calls = {};
   let failing = null; // {code, times, retryMs, verbs}
   let tick = 0n;
@@ -239,6 +239,8 @@ export function fakeSession(o = {}) {
       lapsed = false; lapseReason = null; p.resolve();
       for (const cb of [...listeners.reconnected]) cb();
     },
+    // (signed out by another tab of the project: "signedOut" {elsewhere}, once; every call refused after, #6318)
+    signOutElsewhere() { if (signedOut) return; signedOut = true; for (const cb of [...listeners.signedOut]) cb({ elsewhere: true }); },
     setPlacement(rev) { placement = rev; for (const cb of [...listeners.placementChanged]) cb(rev); },
     get signedOut() { return signedOut; },
   };

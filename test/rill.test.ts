@@ -269,6 +269,12 @@ test("§9: read.csv(text =) never opens a file", () => {
   }
 });
 
+// (#3527) a missing element of text = is read as the line NA, as R 4.5.3 reads it, not refused
+test("§9: read.csv(text =) reads an NA element as the line NA", () => {
+  assert.deepEqual(rill('str(read.csv(text = c("x", NA_character_, "2")))', ROOT),
+    { stdout: "'data.frame':\t2 obs. of  1 variable:\n $ x: int  NA 2\n", stderr: "", status: 0 });
+});
+
 // (design §9's pins: exists() and ls() are supported introspection) they answer with R's own values from the R
 // session's names only: the host's names are R's FALSE, as R 4.5.3 gives them (rill-tests/env/test_1.R
 // #env-exists-host-names), and ls() lists only the person's variables
@@ -306,6 +312,84 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
     assert.equal(r.status, 1, opt);
     assert.equal(r.stdout, "", opt);
     assert.match(r.stderr, new RegExp(`doesn't support all\\.equal\\(\\) with this ${what} yet`), opt);
+  }
+});
+
+// (the automatic Codex review of #3580) R cuts an array of three and more extents past max.print by rows and
+// slices; Rill refuses it rather than print every value
+test("an array of three and more extents past max.print is refused, not printed whole", () => {
+  for (const src of ["options(max.print = 3); print(array(1:8, c(2, 2, 2)))",
+                     "options(max.print = 3); array(1:4, c(2, 1, 2))",
+                     "options(max.print = 5); array(1:12, c(2, 3, 2))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support printing an array longer than max\.print yet/, src);
+  }
+});
+
+// (the automatic Codex review of #3580 at 211f8b52) a complex Date, from arithmetic with a complex value, was a host
+// error when formatted; refused
+test("formatting a complex Date is refused", () => {
+  for (const src of ["as.Date(0) + 1i", "x <- 1; names(x) <- as.Date(0) + 1i; names(x)",
+                     "d <- as.Date(0) + array(1:2, 2L); as.character(d + c(1i, 2i))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support formatting a complex Date yet/, src);
+  }
+});
+
+// (the automatic Codex review of #3580 at 0e75aac8, and the second review at fb33895a) a classed value and a complex array give a
+// complex Date, which the Date functions don't take: a host error before; refused
+test("an operator on a classed value and a complex array is refused", () => {
+  for (const src of ["d <- as.Date(0) + array(c(1i, 2i), 2); as.character(d)",
+                     'd <- as.Date(0) + table(c("a", "b", "b")); x <- d + array(c(1i, 2i), 2); as.character(x)']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support \+\(\) of a classed value and an array yet/, src);
+  }
+});
+
+// (the automatic Codex review of #3580 at c73b4d8b) a function or a formula among a Date's max() values was a host
+// error; refused as on track/r
+test("max() or min() of a Date and a function or formula is refused, not a host error", () => {
+  for (const src of ["max(as.Date(integer(0)), mean)", "max(as.Date(integer(0)), ~x)", "min(as.Date(0), mean)"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support (max|min)\(\) of this kind of value yet/, src);
+  }
+});
+
+// (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
+// aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
+// value, which is refused, never the global function's value
+test("aggregate() with FUN = \"array\" shadowed globally is refused, not the global function's value", () => {
+  for (const call of ['aggregate(1:2, list(g = 1:2), FUN = "array")',
+                      'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "array")']) {
+    const src = "`array` <- sum; " + call;
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support aggregate\(\) whose FUN returns other than one value yet/, src);
+  }
+});
+
+// (#4219) a name R has in its own packages but Sagebrush has no builtin for (eigen, kronecker) is refused by
+// aggregate()'s default and formula methods, never the global function of that name: with eigen <- sum, R 4.5.3 finds
+// its own eigen() and errors (a non-square matrix), where the global sum would print the groups' totals 7 and 17
+test("aggregate() with FUN = a name of R's own packages shadowed globally is refused, not the global function's value", () => {
+  for (const name of ["eigen", "kronecker"]) {
+    for (const call of ['aggregate(7:9, list(g = c(1, 2, 2)), FUN = "NAME")',
+                        'aggregate(x ~ g, data.frame(x = 7:9, g = c(1, 2, 2)), FUN = "NAME")']) {
+      const src = name + " <- sum; " + call.replace("NAME", name);
+      const r = rill(src, ROOT);
+      assert.equal(r.status, 1, src);
+      assert.equal(r.stdout, "", src);
+      assert.equal(r.stderr, `Error: Sagebrush's R doesn't support aggregate(FUN = "${name}") through the default or formula method yet\n`, src);
+    }
   }
 });
 
@@ -820,9 +904,13 @@ def spy(self):
     return r
 mem.Reservation.__enter__ = spy
 out = {}
+loaded = []
 for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 'r <- d[rep(1L, 8192)]',
              'r <- d[, rep(1L, 3), drop = TRUE]', 'r <- d[, rep(1L, 3)]', 'r <- d[1, rep(1L, 3), drop = TRUE]']:
     reserved[0] = 0
+    # (no module may be first imported inside the measured window: its import is memory no reservation counts,
+    # and whether it happens there depends on what ran before, #4231's track/r report)
+    before = set(sys.modules)
     tracemalloc.start()
     try:
         s.evaluate(parse(code)[0])
@@ -833,6 +921,8 @@ for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     out[code].append(peak <= max(reserved[0], 1 << 16))
+    loaded += sorted(set(sys.modules) - before)
+out["loaded"] = loaded
 print(json.dumps(out))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
@@ -844,6 +934,7 @@ print(json.dumps(out))
   assert.deepEqual(got["r <- d[, rep(1L, 3), drop = TRUE]"], ["admitted", [2500, 2502, 2502], false, true]);
   assert.deepEqual(got["r <- d[, rep(1L, 3)]"], ["admitted", [2500, 2502, 2502], false, true]);
   assert.deepEqual(got["r <- d[1, rep(1L, 3), drop = TRUE]"], ["admitted", [2500, 2500, 2500], true, true]);
+  assert.deepEqual(got.loaded, [], "modules first imported inside a measured window");
 });
 
 // (review of rank: inputs well below the fixed cap are admitted, #3223's ruling) one long string among 882,999 NAs,
@@ -1034,6 +1125,10 @@ cases = {
   # of them is built (a number of breaks, and breaks given)
   "cut(z, 4)": 50 * 32 + 50 * 64 + 5 * 64 + 4 * 136,
   "cut(z, c(0, 10, 20, 60))": 50 * 32 + 50 * 64 + 4 * 64 + 3 * 136,
+  # (#3580's review) array: its whole peak in one reservation: each extent (an integer and its conversion, a
+  # double), the values, and the dimnames' strings made from numbers (here 50 of them)
+  "array(x, 50, list(x))": (32 + 64) + 50 * 32 + 50 * 136,
+  "array(x, c(5, 10))": 2 * (32 + 64) + 50 * 32,
   # (#3572's review) pretty: its 7 values only (0 to 60), x's range found in one pass in constant space;
   # .pretty: l, u and n; with bounds = FALSE ns, nu, unit and n; nclass.Sturges: its count
   "pretty(z)": 7 * 64,
@@ -1358,7 +1453,8 @@ print(json.dumps({"peaks": out, "rankGuard": guard}))
 
 // (the SEC and Codex reviews of #3354) read.csv's measured peak stays within its reservation, taken before the text is
 // joined or split: one long quoted field of "" fragments, wide characters, text vectors of many short elements, and
-// short records under a wide header (their NA cells reserved before the columns are built); one byte
+// short records under a wide header (their NA cells reserved before the columns are built), and missing elements
+// (read as the line NA); one byte
 // short, it is refused before it builds anything, with nothing left reserved
 test("§8.5: read.csv's measured peak stays within its reservation, and a refusal comes before the join", () => {
   const src = `
@@ -1378,6 +1474,9 @@ s.globals["many"] = RVector("character", ["x"] + ["1.5"] * (L // 2))
 s.globals["pairs"] = RVector("character", ["a,b"] + ["xy,zw"] * (L // 4))
 # (the Codex review: short records filled with NA cells the separators don't count)
 s.globals["ragged"] = RVector("character", [",".join("c%d" % k for k in range(500))] + ["1"] * 500)
+# (the Codex review of #8031: missing elements, read as the line NA, are not copied before the reservation)
+s.globals["missing"] = RVector("character", ["x"] + [None] * (L // 2))
+s.globals["mixed"] = RVector("character", ["a,b"] + [None, "xy,zw"] * (L // 8))
 mem.SMALL_BYTES = 0
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -1397,7 +1496,7 @@ def measured(sess, call, args):
         tracemalloc.stop()
 C.ENTRIES["read.csv"] = measured
 out = {}
-for v in ["quoted", "wide", "many", "pairs", "ragged"]:
+for v in ["quoted", "wide", "many", "pairs", "ragged", "missing", "mixed"]:
     code = "d <- read.csv(text = %s)" % v
     reserved[0] = peak[0] = 0
     s.evaluate(parse(code)[0])
@@ -2138,6 +2237,237 @@ print(json.dumps(r))
     // (daybreak3's FORMALS-1 probe: x printed with 2 digits, not digits printed)
     "print(digits = 2, x = 1/3)": ["value", "[1] 0.33\n", [1 / 3]],
     assigned: [],
+  });
+});
+
+// packages.py's registry (design/rill.md §5.8), on two synthetic packages: library() imports a package's module only
+// then, attaches its depends first (announced as R announces them), puts its names ahead of base (a global still
+// comes first), writes its startup text (a string or a callable) unless quietly, and registers its S3 methods when it
+// loads; the package's preflight refuses before an argument runs; another session sees none of it
+// (rill-tests/pkgs/test_1.R: the default packages, a missing one and search() against R)
+test("packages: one registry; attach is lazy, ordered, masks base, per session", () => {
+  const got = py(`
+import json, types
+from _rill.eval import Session, RError, NotSupported
+from _rill.parse import parse
+from _rill.values import RVector
+from _rill import library, packages
+imported = []
+def module(name, entries, **more):
+    m = types.ModuleType(name)
+    m.ENTRIES = entries
+    for k, v in more.items():
+        setattr(m, k, v)
+    return m
+def loader(m):
+    def load():
+        imported.append(m.__name__)
+        return m
+    return load
+def nchar_(sess, call, args):
+    return RVector("character", ["masked"])
+def twice(sess, call, args):
+    return RVector("double", [2 * args[0][1].data[0]])
+def gate(call, plan):
+    if any(n == "gate" for n, _ in call.args):
+        raise NotSupported("twice(gate)")
+dep = module("_rill._t_dep", {"depfun": nchar_})
+pkg = module("_rill._t_pkg", {"nchar": nchar_, "twice": twice}, OBJECTS={"answer": RVector("double", [42.0])},
+             CHECKS={"twice": gate}, METHODS={"print.tpkg": twice})
+packages.register("tdep", loader(dep), startup="tdep says hello\\n")
+packages.register("tpkg", loader(pkg), depends=("tdep",),
+                  startup=lambda sess: "tpkg sees %s\\n" % ",".join(sess.attached))
+r = {}
+out, err = [], []
+s = Session(out.append, err.append)
+def run(src):
+    out.clear(); err.clear()
+    try:
+        v = None
+        for e in parse(src):
+            v = s.evaluate(e)
+        res = v.data if isinstance(v, RVector) else None
+    except (RError, NotSupported) as e:
+        res = "%s: %s" % (type(e).__name__, getattr(e, "message", str(e)))
+    return ["".join(out), "".join(err), res]
+r["before"] = [imported[:], run('exists("twice")'), run("nchar('abc')")]
+r["library"] = run("library(tpkg)")
+r["imported"] = imported[:]
+r["again"] = run("library(tpkg)")
+r["masked"] = run("nchar('abc')")
+r["value"] = run("answer")
+r["call"] = run("twice(4)")
+r["preflight"] = run("twice(gate = (z <- 1))")
+r["z"] = "z" in s.globals
+r["global-first"] = run("nchar <- function(x) 'mine'; nchar('abc')")
+r["search"] = run("search()")[2][:4]
+r["value-of-library"] = run("x <- library(tdep); x")[2][:3]
+r["exists"] = run('exists("twice")')
+r["method"] = library.s3_method(s, "print", ["other", "tpkg"]) is twice
+r["no-method"] = library.s3_method(s, "format", ["tpkg"])
+s2 = Session(out.append, err.append)
+r["other-session"] = [s2.attached, "twice" in s2.builtins, library.s3_method(s2, "print", ["tpkg"])]
+# (a newer package's function masks an older package's value of the same name, as a value too; and a masking
+# function without formals or a preflight of its own never inherits the masked one's)
+from _rill.args import Closure
+def ninety_nine(sess, call, args):
+    return RVector("double", [99.0])
+def print_y(sess, call, args):
+    return RVector("character", ["print_y " + ",".join(n or "" for n, _ in args)])
+packages.register("tval", loader(module("_rill._t_val", {}, OBJECTS={"foo": RVector("double", [42.0])})))
+packages.register("tfun", loader(module("_rill._t_fun", {"foo": ninety_nine, "print": print_y},
+                                        FORMALS={"print": Closure("y")})))
+s = Session(out.append, err.append)
+run("library(tval)")
+r["value-before"] = run("foo")
+run("library(tfun)")
+r["masking"] = [run("is.function(foo)")[2], run("foo(1)")[2], run("f <- foo; f(1)")[2]]
+r["masking-print"] = run("print(y = 1)")
+# (a function saved before a package masks its name keeps its identity; a package masks base's special forms and
+# values too; with no preflight of its own a masking function runs as given)
+def cat_(sess, call, args):
+    return RVector("character", ["cat " + ",".join(n or "" for n, _ in args)])
+def ifelse_(sess, call, args):
+    return RVector("character", ["masked ifelse"])
+packages.register("tmask", loader(module("_rill._t_mask", {"nchar": nchar_, "cat": cat_, "ifelse": ifelse_,
+                                                           "LETTERS": nchar_})))
+s = Session(out.append, err.append)
+run("old <- nchar")
+r["mask-load"] = run("library(tmask)")[:2]
+r["mask-identity"] = [run('old("abc")')[2], run('nchar("abc")')[2], run('sapply("abc", old)')[2]]
+r["mask-special"] = [run('ifelse(TRUE, "yes", "no")')[2], run("is.function(LETTERS)")[2], run('cat(file = "x")')[2]]
+# (what attaching writes: depends' lines (not quietly), startup text (always), the conflict report (not with
+# warn.conflicts = FALSE); suppressPackageStartupMessages() drops all of it)
+packages.register("tquiet", loader(module("_rill._t_quiet", {})), depends=("tdep",), startup="startup\\n",
+                  conflicts=lambda sess: "conflicts\\n")
+said = {}
+for src in ("library(tquiet)", "library(tquiet, quietly = TRUE)", "library(tquiet, warn.conflicts = FALSE)",
+            "suppressPackageStartupMessages(library(tquiet))", "suppressPackageStartupMessages(require(tquiet))"):
+    s = Session(out.append, err.append)
+    said[src] = run(src)[1]
+r["said"] = said
+# (a dependency R wouldn't find is R's error, and require()'s FALSE; a package whose startup fails isn't attached)
+packages.register("torphan", loader(module("_rill._t_orphan", {})), depends=("tnowhere",))
+def broken(sess):
+    raise RError("startup failed")
+packages.register("tbroken", loader(module("_rill._t_broken", {}, OBJECTS={"answer": RVector("double", [1.0])})),
+                  startup=broken)
+s = Session(out.append, err.append)
+r["orphan"] = [run("library(torphan)"), run("require(torphan)"), run("require(torphan, quietly = TRUE)")]
+r["broken"] = [run("library(tbroken)")[2], run('exists("answer")')[2], s.attached, run("require(tbroken)")]
+# (an argument is forced at most once: require() reads quietly before attaching and again while attaching)
+packages.register("tonce", loader(module("_rill._t_once", {})))
+s = Session(out.append, err.append)
+r["force-once"] = [run("n <- 0L; x <- require(tonce, quietly = {n <- n + 1L; TRUE}); n")[2],
+                   run("n <- 0L; library(tonce, quietly = {n <- n + 1L; TRUE}); n")[2]]
+s = Session(out.append, err.append)
+r["require"] = run("require(tpkg)")
+s = Session(out.append, err.append)
+r["quietly"] = run("require(tpkg, quietly = TRUE)")
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    before: [[], ["", "", [false]], ["", "", [3]]],
+    library: ["", "Loading required package: tdep\ntdep says hello\ntpkg sees tpkg,tdep\n",
+              ["tpkg", "tdep", "stats", "graphics", "grDevices", "utils", "datasets", "methods", "base"]],
+    imported: ["_rill._t_dep", "_rill._t_pkg"],
+    again: ["", "", ["tpkg", "tdep", "stats", "graphics", "grDevices", "utils", "datasets", "methods", "base"]],
+    masked: ["", "", ["masked"]],
+    value: ["", "", [42]],
+    call: ["", "", [8]],
+    preflight: ["", "", "NotSupported: twice(gate)"],
+    z: false,
+    "global-first": ["", "", ["mine"]],
+    search: [".GlobalEnv", "package:tpkg", "package:tdep", "package:stats"],
+    "value-of-library": ["tpkg", "tdep", "stats"],
+    exists: ["", "", [true]],
+    method: true,
+    "no-method": null,
+    "other-session": [[], false, null],
+    "value-before": ["", "", [42]],
+    masking: [[true], [99], [99]],
+    "masking-print": ["", "", ["print_y y"]],
+    "mask-load": ["", ""],
+    "mask-identity": [[3], ["masked"], [3]],
+    "mask-special": [["masked ifelse"], [true], ["cat file"]],
+    said: {
+      "library(tquiet)": "Loading required package: tdep\ntdep says hello\nstartup\nconflicts\n",
+      "library(tquiet, quietly = TRUE)": "tdep says hello\nstartup\nconflicts\n",
+      "library(tquiet, warn.conflicts = FALSE)": "Loading required package: tdep\ntdep says hello\nstartup\n",
+      "suppressPackageStartupMessages(library(tquiet))": "",
+      "suppressPackageStartupMessages(require(tquiet))": "",
+    },
+    orphan: [["", "", "RError: package ‘tnowhere’ required by ‘torphan’ could not be found"],
+             ["", "Loading required package: torphan\nFailed with error:  ‘package ‘tnowhere’ required by ‘torphan’ could not be found’\n", [false]],
+             ["", "", [false]]],
+    broken: ["RError: startup failed", [false], [], ["", "Loading required package: tbroken\nFailed with error:  ‘startup failed’\n", [false]]],
+    "force-once": [[1], [0]],
+    require: ["", "Loading required package: tpkg\nLoading required package: tdep\ntdep says hello\ntpkg sees tpkg,tdep\n", [true]],
+    // (quietly drops only the dependencies' lines: startup text is R's packageStartupMessage, R 4.5.3)
+    quietly: ["", "tdep says hello\ntpkg sees tpkg,tdep\n", [true]],
+  });
+});
+
+// options() stores a name R doesn't use itself (rill-tests/access/test_4.R); an R option Rill doesn't implement, or
+// a front end's display option, stays refused before any argument runs, never stored and ignored
+test("options: other names are stored and removed; R's own and display options Rill lacks are refused first", () => {
+  const got = py(`
+import json
+from _rill.eval import Session, RError, NotSupported
+from _rill.parse import parse
+out = []
+s = Session(out.append, out.append)
+r = {}
+for src in ('options(my.flag = (a <- TRUE))', 'options(z = 1); options(z = NULL)', 'options(never.set = NULL)',
+            'options(warn = (b <- 1))', 'options(stay = 1, na.action = (c <- 1))', 'options(repr.plot.width = (d <- 4))',
+            'options(jupyter.rich_display = (e <- FALSE))', 'options(jupyter.pager_classes = "x")',
+            'options(keep = 1, jupyter.pager_classes = c("numeric", "matrix"))', 'options(jupyter.pager_classes = character(0))',
+            'options(jupyter.display_mimetypes = (j <- "text/markdown"))', 'options(jupyter.log_level = (k <- 3))',
+            'options(keep = 1, save.defaults = (f <- 1))', 'options(save.image.defaults = (g <- 1))',
+            'options(SweaveHooks = (h <- 1))', 'options(keep = 1, SweaveSyntax = (i <- 1))'):
+    out.clear()
+    try:
+        for e in parse(src):
+            s.evaluate(e)
+        r[src] = ["ok", "".join(out), s.visible]
+    except RError as e:
+        r[src] = ["error", "".join(out), e.message]
+    except NotSupported as e:
+        r[src] = ["refused", "".join(out), str(e)]
+r["assigned"] = sorted(k for k in "abcdefghijk" if k in s.globals)
+r["stored"] = sorted(k for k in s.options if k in ("my.flag", "z", "never.set", "warn", "stay", "na.action",
+                                                 "repr.plot.width", "jupyter.rich_display", "jupyter.pager_classes",
+                                                 "keep", "save.defaults", "save.image.defaults", "SweaveHooks",
+                                                 "SweaveSyntax", "jupyter.display_mimetypes", "jupyter.log_level"))
+from _rill.access import R_OPTIONS
+r["r-options"] = len(R_OPTIONS)
+r["flag"] = s.options["my.flag"].data
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    "options(my.flag = (a <- TRUE))": ["ok", "", false],
+    "options(z = 1); options(z = NULL)": ["ok", "", false],
+    "options(never.set = NULL)": ["ok", "", false],
+    "options(warn = (b <- 1))": ["refused", "", "options(warn =)"],
+    "options(stay = 1, na.action = (c <- 1))": ["refused", "", "options(na.action =)"],
+    "options(repr.plot.width = (d <- 4))": ["refused", "", "options(repr.plot.width =)"],
+    "options(jupyter.rich_display = (e <- FALSE))": ["refused", "", "options(jupyter.rich_display =)"],
+    // (the kernel's pager would take values of a class named; with none named every value shows inline, as here)
+    'options(jupyter.pager_classes = "x")': ["refused", "", "options(jupyter.pager_classes =) naming a class"],
+    'options(keep = 1, jupyter.pager_classes = c("numeric", "matrix"))': ["refused", "", "options(jupyter.pager_classes =) naming a class"],
+    "options(jupyter.pager_classes = character(0))": ["ok", "", false],
+    'options(jupyter.display_mimetypes = (j <- "text/markdown"))': ["refused", "", "options(jupyter.display_mimetypes =)"],
+    "options(jupyter.log_level = (k <- 3))": ["refused", "", "options(jupyter.log_level =)"],
+    // (an item of ?options may name two options: these four were missed once, and stored)
+    "options(keep = 1, save.defaults = (f <- 1))": ["refused", "", "options(save.defaults =)"],
+    "options(save.image.defaults = (g <- 1))": ["refused", "", "options(save.image.defaults =)"],
+    "options(SweaveHooks = (h <- 1))": ["refused", "", "options(SweaveHooks =)"],
+    "options(keep = 1, SweaveSyntax = (i <- 1))": ["refused", "", "options(SweaveSyntax =)"],
+    assigned: ["a"],
+    stored: ["jupyter.pager_classes", "my.flag"],
+    // (rill-tests/check-option-names.py: R 4.5.3's documented and vanilla option names)
+    "r-options": 106,
+    flag: [true],
   });
 });
 
@@ -3632,4 +3962,143 @@ for src in ('seq(x, length.out = 1000000, by = "month")', 'format(x, "%999999999
 print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
+});
+
+test("the dplyr family loads at the first library() of one of its packages, never at Rill's start", () => {
+  const got = py(`
+import json, sys, io
+import _rill
+from _rill.eval import Session
+from _rill.parse import parse
+fam = lambda: sorted(m for m in sys.modules if m.startswith("_rill.dplyr") or m == "_rill.tibble")
+out = io.StringIO()
+s = Session(out.write, out.write)
+s.evaluate(parse("x <- data.frame(a = 1:2); print(x)")[0])
+s.evaluate(parse("print(x)")[0])
+cold = fam()
+s.evaluate(parse("library(tibble)")[0])
+warm = fam()
+print(json.dumps([cold, "_rill.dplyr.attach" in warm, "_rill.tibble" in warm]))
+`);
+  assert.deepEqual(got, [[], true, true]);
+});
+
+// (#7763's final-round review, item 1, and #7842's round 1) filter(), arrange() and mutate() admit their whole peak
+// before building anything, as `[` does: with the frame already built and a 64 KiB allowance, each is refused where
+// d[TRUE, , drop = FALSE] is, filter() even when no row is kept (its mask and positions are n long), and nothing
+// stays reserved; columns recycled by one mutate(), tibble() or as_tibble() are admitted together
+test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+out = io.StringIO()
+s = Session(out.write, out.write)
+for src in ("library(dplyr, warn.conflicts = FALSE)", "d <- data.frame(x = 1:50000)", "e <- data.frame(x = 1:10)",
+            "flags <- rep(TRUE, 50000)", "none <- rep(FALSE, 50000)", "w <- data.frame(x = 1:150000)", "wx <- w$x"):
+    s.evaluate(parse(src)[0])
+real = mem._allowance
+def run(srcs, allowance):
+    mem._allowance = lambda: (allowance - mem.open_bytes(), None)
+    r = {}
+    for src in srcs:
+        try:
+            v = s.evaluate(parse(src)[0])
+            r[src] = v.data[0]
+        except Exception as e:
+            r[src] = "refused" if "allocate" in str(e) or type(e).__name__ == "SagebrushMemoryError" else type(e).__name__ + ": " + str(e)
+        r[src + " open"] = mem.open_bytes()
+    mem._allowance = real
+    return r
+r = run(("nrow(d[TRUE, , drop = FALSE])", "nrow(filter(d, TRUE))", "nrow(filter(d, flags))", "nrow(filter(d, none))",
+         "nrow(arrange(d, x))", "nrow(mutate(d, y = 1L))", "nrow(filter(e, x > 5))", "nrow(arrange(e, x))",
+         "nrow(mutate(e, y = 1L))", "nrow(arrange(d))"), 64 * 1024)
+r.update(run(("ncol(mutate(w, y = TRUE))", "ncol(mutate(w, y = TRUE, z = FALSE))", "ncol(tibble(x = wx, y = TRUE))",
+              "ncol(tibble(x = wx, y = TRUE, z = FALSE))", "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))",
+              "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))", "ncol(mutate(w, y = TRUE, y = FALSE))",
+              "ncol(mutate(w, y = TRUE, z = y, y = NULL, t = FALSE))",
+              "ncol(mutate(w, y = TRUE, z = y, y = NULL, z = NULL, t = FALSE))",
+              "ncol(mutate(w, y = TRUE, z = \`names<-\`(y, NULL), y = NULL, t = FALSE))"),
+             3 * 1024 * 1024 // 2))
+# (every way Rill shares a column's data list inside mutate(): the alias stays reserved while live, and once both
+# references are gone nothing is left reserved)
+shares = ["y", "(y)", "invisible(y)", "y[]", "\`names<-\`(y, NULL)",
+          "{v <- y; names(v) <- NULL; v}", "{v <- y; v}"]
+r.update(run(tuple("ncol(mutate(w, y = TRUE, z = %s, y = NULL, t = FALSE))" % e for e in shares)
+             + tuple("ncol(mutate(w, y = TRUE, z = %s, y = NULL, z = NULL, t = FALSE))" % e for e in shares),
+             3 * 1024 * 1024 // 2))
+# (with room for both buffers, the replacement is admitted and every reservation is given back)
+ok = run(("ncol(mutate(w, y = TRUE, y = FALSE))",), 4 * 1024 * 1024)
+r.update({"roomy " + k: v for k, v in ok.items()})
+print(json.dumps(r))
+`);
+  const want: Record<string, unknown> = {
+    "nrow(d[TRUE, , drop = FALSE])": "refused", "nrow(filter(d, TRUE))": "refused",
+    "nrow(filter(d, flags))": "refused", "nrow(filter(d, none))": "refused", "nrow(arrange(d, x))": "refused",
+    "nrow(mutate(d, y = 1L))": "refused",
+    // (small results are admitted under the same allowance)
+    "nrow(filter(e, x > 5))": 5, "nrow(arrange(e, x))": 10, "nrow(mutate(e, y = 1L))": 10,
+    // (#7842's round 2: arrange() with no keys sorts nothing and reserves nothing)
+    "nrow(arrange(d))": 50000,
+    // (one recycled column of 150000 fits 1.5 MiB; two, held together, don't)
+    "ncol(mutate(w, y = TRUE))": 2, "ncol(mutate(w, y = TRUE, z = FALSE))": "refused",
+    "ncol(tibble(x = wx, y = TRUE))": 2, "ncol(tibble(x = wx, y = TRUE, z = FALSE))": "refused",
+    "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))": "refused",
+    // (#7842's round 2: a removed column gives its reservation back)
+    "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))": 2,
+    // (a replaced column stays reserved until its replacement is installed: old and new y are live together)
+    "ncol(mutate(w, y = TRUE, y = FALSE))": "refused",
+    // (#7842's final-round delta: a buffer stays reserved while any live column aliases it; once the last one
+    // goes, it is given back)
+    "ncol(mutate(w, y = TRUE, z = y, y = NULL, t = FALSE))": "refused",
+    "ncol(mutate(w, y = TRUE, z = y, y = NULL, z = NULL, t = FALSE))": 2,
+    // (an alias through a wrapper on the same data counts too)
+    "ncol(mutate(w, y = TRUE, z = \`names<-\`(y, NULL), y = NULL, t = FALSE))": "refused",
+    "roomy ncol(mutate(w, y = TRUE, y = FALSE))": 2,
+  };
+  for (const e of ["y", "(y)", "invisible(y)", "y[]", "`names<-`(y, NULL)",
+                   "{v <- y; names(v) <- NULL; v}", "{v <- y; v}"]) {
+    want[`ncol(mutate(w, y = TRUE, z = ${e}, y = NULL, t = FALSE))`] = "refused";
+    want[`ncol(mutate(w, y = TRUE, z = ${e}, y = NULL, z = NULL, t = FALSE))`] = 2;
+  }
+  for (const k of Object.keys(want)) want[k + " open"] = 0;
+  assert.deepEqual(got, want);
+});
+
+// dplyr's grouping and n_distinct() reserve their peak before building it (design/rill.md §8.5): at a 1 MiB
+// allowance, 10,000 groups are refused, and with room each possible group is reserved (CPython's tracemalloc
+// measured 4.2 MB for this split against the 5.6 MB reserved).
+test("dplyr: group_by(), count() and n_distinct() reserve their peak before building", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+for src in ("library(dplyr, warn.conflicts = FALSE)", "df <- data.frame(g = seq_len(10000L))"):
+    s.evaluate(parse(src)[0])
+mem._allowance = lambda: ((1 << 20) - mem.open_bytes(), None)
+out = []
+for src in ("group_by(df, g)", "count(df, g)", "n_distinct(df$g)"):
+    try:
+        s.evaluate(parse(src)[0])
+        out.append("admitted")
+    except _memguard.SagebrushMemoryError:
+        out.append(mem.open_bytes())
+from _rill.dplyr import groups
+mem._allowance = lambda: (1 << 40, None)
+reserved = []
+real = mem.Reservation.__enter__
+def spy(self):
+    reserved.append(self.nbytes)
+    return real(self)
+mem.Reservation.__enter__ = spy
+df = s.evaluate(parse("df")[0])
+split = groups.split_rows(df, ["g"])
+print(json.dumps([out, len(split), max(reserved) >= 10000 * groups.GROUP_BYTES]))
+`);
+  assert.deepEqual(got, [[0, 0, 0], 10000, true]);
 });

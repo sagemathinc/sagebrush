@@ -98,3 +98,55 @@ What remains: natively, 1.7 times fplll and 4.2 times flatter at P10.
 `sub_mul` (41%), the reducer loop (19%) and the approximate Gram updates
 (11%) are now the profile. Next comes the number of row operations
 (steps 3 and 4), not the cost of each.
+
+### Step 3: gradual feeding (2026-12-07)
+
+Integer-relation and knapsack lattices have rows [I | a] (or [a | I]), with
+one column far wider than the reduced rows will be: about e / d bits for
+e-bit entries on d rows. Reducing them directly does every row operation
+on entries as wide as a. Feeding reduces [I | a >> s] with s falling 32
+bits at a time. Each stage starts from the previous stage's transform U,
+the identity block of its reduced rows, so it reduces [U | U (a >> s)]:
+rows already reduced, with 32 new bits of a. The rows handed to the rungs
+are [U | U a]: the same lattice whatever the stages did, since U is
+unimodular, and reduced and proved there as any other input. So a stage
+needs no proof. It runs the rungs below the exact one, and one that runs
+out of precision in all of them still leaves a usable U.
+
+- **When it runs:** the shape above, with every entry of the column wider
+  than 32 bits a row and 128 bits in all. A zero or narrow entry gives rows
+  the stages would only pass over: on an already reduced basis such as
+  [I | (0, ..., 0, 2^256)] the stages cost work the rungs don't. And only
+  with no work limit set (the default): a limit is set against the direct
+  reduction's cost, and feeding can cost a little more on rows it doesn't
+  speed up ([I_6 | (2^256, ..., 2^256)]: 920,986 units against 915,994),
+  so with a limit the reduction runs as it did without feeding. Below 32 bits a row (80 rows of 216 bits, 60
+  rows of 150) the stages cost up to 2.7 times the direct reduction.
+- **The step:** 24 to 64 bits are within a few percent of each other on
+  101 and 151 rows. On 201 rows, half the stages run out of the rungs'
+  precision at 24 to 40 bits, and more at larger steps (64 bits: 602 s on
+  P14, 128 bits: 702 s, 402 bits: 745 s, against 485 s at 24 bits).
+- **Budgets:** the products U (a >> s) are debited from the work budget
+  before they are computed, and their entries are checked against the cap
+  before a stage runs. Memory stays within the admission: U moves into a
+  stage's rows and back, so only a and a >> s are held beside what the
+  rungs hold on that shape, and no stage builds the exact rung's Gram
+  matrix, whose term holds them many times over. The allocator-spy test
+  has a fed case.
+
+Native, release, one core of an n2-standard-16 each, 10 runs sharing the
+machine (so the absolute times are noisy; the quiet-machine P10 is 36.5 s
+fed against 62.5 s), every output certified exactly:
+
+| case | direct | fed | ratio |
+|---|---|---|---|
+| P09 77 x 1500 | 24.7 s | 12.9 s | 0.52 |
+| P12 151 x 2500 | 239 s | 103 s | 0.43 |
+| N04 24 x 3750 | 6.2 s | 2.1 s | 0.35 |
+| N06 197 x 2900 | 1344 s | 457 s | 0.34 |
+| S02 201 x 2500 | 1443 s | 538 s | 0.37 |
+| P14 201 x 2500 | over 40 min | 483 s | |
+
+What remains on 201 rows: P14 spends 274 s in the stages and 206 s in the
+exact rung, because about half the stages, and then the final reduction,
+need more than double-double precision. That is step 2, the p-bit rung.

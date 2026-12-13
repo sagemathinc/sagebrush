@@ -1,0 +1,7 @@
+{
+ "lib/bz2.py :: BZ2File.readlines :: so far equals or exceeds size. #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/bz2.py, copied unchanged: its docstring's words, not a Sagebrush limit"
+ }
+}

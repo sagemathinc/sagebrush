@@ -80,15 +80,16 @@ fn pinned_units_on_fixed_inputs() {
 
 // Families in Family order: MulSchool, MulNtt, Div, DivNewton, Gcd, Move,
 // ModArith, Other.  The products at p = 65537 use one transform prime; the
-// 300 x 200 product transforms at N = 512: 3 (N/2) log N + N = 7424
-// butterflies and pointwise products, 2N = 1024 zero fills, 500 + 499
+// 300 x 200 product uses 499 of 512 frequencies. The two forwards take
+// 2288 and 2232 butterflies, the inverse 2288. With 499 pointwise
+// products that is 7307 units. There are 2N = 1024 zero fills, 500 + 499
 // input and result reductions and 499 CRT reductions = 1498.
 const PINNED: [(&str, [u64; FAMILIES]); 5] = [
-    ("mul 300x200", units_of(&[(MulNtt, 7424), (Move, 1024), (ModArith, 1498)])),
+    ("mul 300x200", units_of(&[(MulNtt, 7307), (Move, 1024), (ModArith, 1498)])),
     ("divrem 300/20", units_of(&[(MulSchool, 5620), (Move, 300), (ModArith, 1)])),
-    ("divrem 300/200", units_of(&[(MulSchool, 5460), (MulNtt, 17408), (Move, 3259), (ModArith, 2915)])),
+    ("divrem 300/200", units_of(&[(MulSchool, 5460), (MulNtt, 12268), (Move, 3259), (ModArith, 2915)])),
     ("gcd 300,200", units_of(&[(MulSchool, 59604), (Move, 500), (ModArith, 202)])),
-    ("powmod 65537", units_of(&[(MulSchool, 7855), (MulNtt, 396032), (Move, 55654), (ModArith, 50818)])),
+    ("powmod 65537", units_of(&[(MulSchool, 7855), (MulNtt, 257864), (Move, 55654), (ModArith, 50818)])),
 ];
 
 /// Regions nest: each charges its own meter with the work in its own span
@@ -158,44 +159,69 @@ fn work_on_another_thread_is_not_counted() {
 }
 
 /// A region's progress is published at the kernels' Stop polls (every
-/// 2^16 units) and is readable from another thread while the region runs
-/// (a value strictly between 0 and the end, seen by a watcher thread: the
-/// call is repeated until the watcher runs during it, which a loaded
-/// machine may delay); at the end it equals the units charged.
+/// 2^16 units) and is readable from another thread while the region runs:
+/// after the work, still inside the region (whose final publish comes only
+/// when it ends), the region waits until a watcher thread has read a
+/// published value above 0, so that value is a mid-call one, strictly
+/// below the end's (no timing assumption: the wait ends when the watcher
+/// has run, however loaded the machine).  At the end the published value
+/// equals the units charged.
 #[test]
 fn progress_is_published_during_the_call() {
     use std::sync::atomic::AtomicBool;
     let m = Modulus::new(65537);
     let f = poly(2000, 11, &m);
-    let mut seen_mid = false;
-    for _ in 0..200 {
-        let progress = Progress::new();
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let done = Arc::new(AtomicBool::new(false));
-        let watcher = {
-            let (p, seen, done) = (progress.clone(), seen.clone(), done.clone());
-            std::thread::spawn(move || {
-                while !done.load(Relaxed) {
-                    seen.lock().unwrap().push(p.units().total().unwrap_or(0));
-                    std::thread::yield_now();
+    let progress = Progress::new();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let (saw, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    // (stops and joins the watcher when the test ends, a failed assertion's
+    // unwinding included: no thread is left polling into the next test)
+    struct Stopped(Arc<AtomicBool>, Option<std::thread::JoinHandle<()>>);
+    impl Drop for Stopped {
+        fn drop(&mut self) {
+            self.0.store(true, Relaxed);
+            if let Some(h) = self.1.take() {
+                // (a watcher's own panic fails the test, unless it is already failing)
+                let r = h.join();
+                if !std::thread::panicking() {
+                    r.unwrap();
                 }
-            })
-        };
-        let mut meter = acct();
-        metered_with(&mut meter, Some(progress.clone()), || {
-            // a long schoolbook-dominated Euclid gcd (below GCD_CUTOFF)
-            drop(np::gcd(&f[..900], &f[1000..1800], &m));
-        });
-        done.store(true, Relaxed);
-        watcher.join().unwrap();
-        let total = meter.used();
-        assert_eq!(progress.units().total(), Some(total), "the final publish equals the charge");
-        if seen.lock().unwrap().iter().any(|&t| 0 < t && t < total) {
-            seen_mid = true;
-            break;
+            }
         }
     }
-    assert!(seen_mid, "progress was seen mid-call");
+    let mut watcher = Stopped(done.clone(), None);
+    watcher.1 = Some({
+        let (p, seen, saw, done) = (progress.clone(), seen.clone(), saw.clone(), done.clone());
+        std::thread::spawn(move || {
+            // (its first value above 0 only: read while the region waits for it, so before the end's publish)
+            while !done.load(Relaxed) {
+                let t = p.units().total().unwrap_or(0);
+                if t > 0 {
+                    seen.lock().unwrap().push(t);
+                    saw.store(true, Relaxed);
+                    break;
+                }
+                std::thread::yield_now();
+            }
+        })
+    });
+    let mut meter = acct();
+    metered_with(&mut meter, Some(progress.clone()), || {
+        // a long schoolbook-dominated Euclid gcd (below GCD_CUTOFF): its
+        // polls publish the region's units as it goes
+        drop(np::gcd(&f[..900], &f[1000..1800], &m));
+        // (still inside the region: the watcher reads the polls' value)
+        let start = std::time::Instant::now();
+        while !saw.load(Relaxed) {
+            assert!(start.elapsed() < std::time::Duration::from_secs(120), "the watcher read no published progress in 120 s");
+            std::thread::yield_now();
+        }
+    });
+    drop(watcher);
+    let total = meter.used();
+    assert_eq!(progress.units().total(), Some(total), "the final publish equals the charge");
+    let seen = seen.lock().unwrap();
+    assert!(matches!(seen[..], [t] if 0 < t && t < total), "progress was seen mid-call, below the end's {total}: {seen:?}");
 }
 
 /// metered needs an accounting meter (it charges after the work).
@@ -459,4 +485,78 @@ fn a_local_saturates() {
     assert_eq!((held.get(Family::Gcd), held.get(MulSchool), held.get(Family::Div)), (u64::MAX, u64::MAX, u64::MAX));
     // (not flushed: the tally is wrapping, and these counts would wrap it)
     std::mem::forget(l);
+}
+
+/// The record of a region's publishes: a poll's value, then the end's,
+/// which counts the work after the last poll (so a missing final publish
+/// shows).
+#[cfg(feature = "test-hooks")]
+#[test]
+fn the_record_holds_the_polls_and_the_end() {
+    let p = Progress::new();
+    let mut m = acct();
+    let ((), seen) = with_publishes_recorded(|| {
+        metered_with(&mut m, Some(p.clone()), || {
+            tally(Family::AddSub, 1);
+            publish_progress();
+            tally(Family::AddSub, 2);
+        })
+    });
+    let totals: Vec<_> = seen.iter().map(|u| u.get(Family::AddSub)).collect();
+    assert_eq!(totals, [1, 3], "a poll's value, then the end's");
+    assert_eq!((p.units().get(Family::AddSub), m.units().get(Family::AddSub)), (3, 3));
+}
+
+/// Recorders nest: the inner one's values are the outer one's too, in
+/// place.
+#[cfg(feature = "test-hooks")]
+#[test]
+fn nested_records_are_kept_whole() {
+    let p = Progress::new();
+    let mut m = acct();
+    let (inner, outer) = with_publishes_recorded(|| {
+        metered_with(&mut m, Some(p.clone()), || {
+            tally(Family::AddSub, 1);
+            publish_progress();
+            let ((), inner) = with_publishes_recorded(|| {
+                tally(Family::AddSub, 2);
+                publish_progress();
+            });
+            tally(Family::AddSub, 4);
+            inner
+        })
+    });
+    let totals = |v: &[Units]| v.iter().map(|u| u.get(Family::AddSub)).collect::<Vec<_>>();
+    assert_eq!(totals(&inner), [3]);
+    assert_eq!(totals(&outer), [1, 3, 7]);
+}
+
+/// A region run from a thread-local destructor, after this thread's record
+/// is gone, still publishes and charges (the record is skipped, nothing
+/// aborts).
+#[cfg(feature = "test-hooks")]
+#[test]
+fn a_publish_at_thread_teardown_is_kept() {
+    struct Late(Arc<Progress>, Arc<Mutex<u64>>);
+    impl Drop for Late {
+        fn drop(&mut self) {
+            let mut m = acct();
+            metered_with(&mut m, Some(self.0.clone()), || tally(Family::AddSub, 1));
+            *self.1.lock().unwrap() = m.units().get(Family::AddSub);
+        }
+    }
+    thread_local! { static LATE: RefCell<Option<Late>> = const { RefCell::new(None) }; }
+    let (cell, charged) = (Progress::new(), Arc::new(Mutex::new(0)));
+    let (c, ch) = (cell.clone(), charged.clone());
+    std::thread::spawn(move || {
+        // the region's thread-local first, then the late destructor's, then
+        // the record's (destroyed in the reverse order: the record first)
+        metered(&mut acct(), || ());
+        LATE.with(|l| *l.borrow_mut() = Some(Late(c, ch)));
+        let ((), seen) = with_publishes_recorded(|| metered_with(&mut acct(), Some(Progress::new()), || tally(Family::AddSub, 1)));
+        assert_eq!(seen.len(), 1);
+    })
+    .join()
+    .expect("the worker exits cleanly");
+    assert_eq!((cell.units().get(Family::AddSub), *charged.lock().unwrap()), (1, 1));
 }

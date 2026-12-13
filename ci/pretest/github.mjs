@@ -26,7 +26,7 @@ export const KMS_KEY = kmsKey(1);
 const API = "https://api.github.com";
 const KMS = "https://cloudkms.googleapis.com/v1";
 const SHA = /^[0-9a-f]{40}$/;
-const JOB = /^[a-z0-9][a-z0-9-]*$/;
+const JOB = /^[a-z0-9][a-z0-9-]*(\.[0-9]{1,4}\+?)?$/;  // (a job, or a unit of one: name.i, name.i+)
 const OUTCOMES = ["green", "red", "infra", "conflict", "rights", "error"];
 const STATUSES = ["pass", "fail", "missing"];
 const SUMMARY_MAX = 4000;
@@ -62,6 +62,17 @@ export function checkText(line, { shadow = false } = {}) {
   ];
   if (Number.isFinite(line?.vm_minutes)) lines.push(`- VM-minutes: ${line.vm_minutes}`);
   lines.push(`- jobs: ${by("fail").length} fail, ${by("missing").length} missing, ${by("pass").length} pass`);
+  // (the shards' engine builds: their digests, hex only, as the controller checked them; two different ones made it red)
+  const eng = Array.isArray(line?.engine_digests) ? line.engine_digests.filter((e) => Number.isInteger(e?.shard) && e.shard >= 0 && e.shard < 64) : [];
+  if (eng.length) {
+    const full = (d) => (typeof d === "string" && /^[0-9a-f]{64}$/.test(d) ? d : null);
+    const hex = (d) => full(d)?.slice(0, 16) ?? "none";
+    // (compared whole: two digests that share their first 16 hex digits still differ)
+    const ds = new Set(eng.filter((e) => e.ok === true && full(e.digest)).map((e) => e.digest));
+    lines.push(ds.size === 1 && eng.every((e) => e.ok === true && full(e.digest))
+      ? `- engine builds: ${eng.length} shards, one digest ${hex([...ds][0])}`
+      : `- engine builds: ${eng.map((e) => `shard ${e.shard} ${e.ok === true ? hex(e.digest) : "failed"}`).join(", ")}${ds.size > 1 ? " (differ: red)" : ""}`);
+  }
   let room = SUMMARY_MAX - lines.join("\n").length;
   for (const s of ["fail", "missing"]) {
     const xs = by(s);

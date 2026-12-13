@@ -19,7 +19,7 @@
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
  },
- "lib/_interact.py :: _RangeSlider.spec :: return {\"kind\": \"range\", \"min\": float(self.vmin), \"max\": float(self.vmax), \"step\": float(self.step), #0": {
+ "lib/_interact.py :: _RangeSlider.spec :: return {\"kind\": \"range\", \"min\": _num(self.vmin), \"max\": _num(self.vmax), \"step\": _num(self.step), #0": {
   "class": "none",
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
@@ -69,7 +69,7 @@
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
  },
- "lib/_interact.py :: _Slider.spec :: return {\"kind\": \"slider\", \"min\": float(self.vmin), \"max\": float(self.vmax), \"step\": float(self.step), #0": {
+ "lib/_interact.py :: _Slider.spec :: return {\"kind\": \"slider\", \"min\": _num(self.vmin), \"max\": _num(self.vmax), \"step\": _num(self.step), #0": {
   "class": "none",
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"

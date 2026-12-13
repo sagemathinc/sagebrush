@@ -1343,6 +1343,9 @@ def _ax(ax):
 
 def _hue_title(data, hue):
     """The legend's title, as seaborn's: the hue variable's name (a column's, or a Series'), if it has one."""
+    # (a frame's column named by a number, as pandas allows: that name, written, as seaborn's "2")
+    if isinstance(hue, (int, np.integer)) and not isinstance(hue, bool) and _is_frame(data) and hue in data.columns:
+        return {"title": str(hue)}
     name = hue if isinstance(hue, str) else _name(hue) if hue is not None else None
     return {"title": name} if name else {}
 
@@ -2425,13 +2428,19 @@ def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=
                 #  scale, as seaborn's)
                 dax = ax.twinx()
                 dax.axis("off")
+                # (legend= is pairplot's own: the grid has one legend, its hue's; one in diag_kws is accepted, as seaborn's)
                 dk = dict(diag_kws or {})
+                dk.pop("legend", None)
                 if diag_kind == "hist":
                     histplot(data=data, x=xv, hue=hue, ax=dax, legend=False, **hue_kw, **dk)
                 else:
                     dk.setdefault("fill", True)
                     if hue is None:
+                        drawn = len(dax._prims)
                         kdeplot(data=data, x=xv, ax=dax, legend=False, **hue_kw, **dk)
+                        # (its axis from 0, a fill's sticky base, as seaborn's; none for a density skipped)
+                        if len(dax._prims) > drawn:
+                            dax._opts.setdefault("_ysticky", []).append(0.0)
                     else:
                         _pair_densities(dax, data, xv, hue, levels, look, dk)
                 diag.append(dax)
@@ -2447,8 +2456,23 @@ def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=
     def bounds(a):
         return Panel(a._prims).data_bbox() if a is not None and a._prims else None
 
+    # (matplotlib's nonsingular: an infinite range, or values all near zero, to (-expander, expander); a range too
+    #  narrow for its values widened by expander of each)
+    def nonsingular(lo, hi, expander, tiny):
+        if not (_math.isfinite(lo) and _math.isfinite(hi)):
+            return -expander, expander
+        big = max(abs(lo), abs(hi))
+        if big < (1e6 / tiny) * 2.2250738585072014e-308:
+            return -expander, expander
+        if hi - lo <= big * tiny:
+            return (-expander, expander) if lo == 0 and hi == 0 else (lo - expander * abs(lo), hi + expander * abs(hi))
+        return lo, hi
+
+    # (the data's range as matplotlib's autoscale gives it: made nonsingular, the margins added, then the view
+    #  limits made nonsingular again, as its locator's: (-1e-12, 1e-12) when the margins overflow)
     def spread(lo, hi, m):
-        return (lo, hi) if hi <= lo else (lo - m * (hi - lo), hi + m * (hi - lo))
+        lo, hi = nonsingular(lo, hi, 0.05, 1e-15)
+        return nonsingular(lo - m * (hi - lo), hi + m * (hi - lo), 1e-12, 1e-13)
     xm, ym = float(_mpl.rcParams["axes.xmargin"]), float(_mpl.rcParams["axes.ymargin"])
     for j in range(nc):
         tw = [d for (_, c), d in twin.items() if c == j]
@@ -2484,14 +2508,18 @@ def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=
             if ax is None:
                 continue
             bottom = i == nr - 1
+            # (a corner plot hides its diagonal cells' own y axes, the densities' scale being the only one there, as
+            #  seaborn's: their labels blanked, their tick positions kept, so set_yticklabels still works; their tick
+            #  marks still drawn, Sagebrush's Axes having no way to hide them alone)
+            hidden_y = corner and (i, j) in twin
             ax.set_xlabel(str(x_vars[j]) if bottom else "")
-            ax.set_ylabel(str(y_vars[i]) if j == 0 else "")
+            ax.set_ylabel(str(y_vars[i]) if j == 0 and not hidden_y else "")
             # (the inner tick labels blanked; setting ticks widens the view to them, so the limits are kept)
             if not bottom:
                 t, lim = ax.get_xticks(), ax.get_xlim()
                 ax.set_xticks(t, [""] * len(t))
                 ax.set_xlim(*lim)
-            if j != 0:
+            if j != 0 or hidden_y:
                 t, lim = ax.get_yticks(), ax.get_ylim()
                 ax.set_yticks(t, [""] * len(t))
                 ax.set_ylim(*lim)
