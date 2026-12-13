@@ -60,7 +60,10 @@ export function sharedStorage(win) {
   if (!s) return null;
   return {
     getItem: (k) => { try { return s.getItem(k); } catch { return null; } },
-    setItem: (k, v) => { try { s.setItem(k, v); } catch {} },
+    // (whether it was written: false when the browser refuses it (a full quota), so a sign-out that can't be recorded
+    //  is made one that signs every tab out, web/cocalc/session.js)
+    setItem: (k, v) => { try { s.setItem(k, v); return true; } catch { return false; } },
+    removeItem: (k) => { try { s.removeItem(k); } catch {} },
   };
 }
 // (the session as the store sees it in M1: the same object, its caps.write false)
@@ -97,7 +100,7 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
  * "changed on disk" dialog and the offers go (o.root by default), o.kv the drafts' storage (tests)
  * @returns {{files, session, store, bar} | {handedOff: true} | {failed: Error}}
  */
-export async function finishCocalcEntry(entry, { open, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, createStore = (o) => new CocalcProjectStore(o), writes = ENTRY_WRITES, notebook = null, dialogRoot = root, kv = undefined }) {
+export async function finishCocalcEntry(entry, { open, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, createStore = (o) => new CocalcProjectStore(o), writes = ENTRY_WRITES, notebook = null, dialogRoot = root, kv = undefined, confirm = undefined }) {
   let r;
   try {
     r = await entry.ready;
@@ -118,7 +121,7 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
     if (store) {
       // (saving wired before the file opens, so the offers its first read finds are shown: the notebook's edits and
       //  runs (none while it loads), the "changed on disk" dialog, the offers of drafts and recovery copies)
-      const unwire = writes && notebook ? wireEntryWrites({ store, notebook, root: dialogRoot, doc, onCopy: (p, o) => status(o?.kept ? `Saved a copy in the project as ${p}. You kept editing meanwhile, so this notebook still has your newer edits: choose again what to do with them.` : `Saved a copy in the project as ${p}.`) }) : null;
+      const unwire = writes && notebook ? wireEntryWrites({ store, notebook, root: dialogRoot, doc, confirm, onCopy: (p, o) => status(o?.kept ? `Saved a copy in the project as ${p}. You kept editing meanwhile, so this notebook still has your newer edits: choose again what to do with them.` : `Saved a copy in the project as ${p}.`) }) : null;
       // (the store closed (sign-out, or the page leaving the file): the wiring off, and this tab stops answering for its
       //  drafts, so no listener is left on a dead store)
       if (unwire || tabs) store.onClose(() => { unwire?.(); tabs?.close(); });
