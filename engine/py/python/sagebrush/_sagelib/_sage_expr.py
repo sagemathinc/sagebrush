@@ -516,20 +516,38 @@ def _ring_poly(f, x, ring):
         return None
 
 
-_TRANSCENDENTAL = ("cp", "ce", "cg")  # pi, e, euler_gamma
+_ALGEBRAIC_TRIG = ("sin", "cos", "tan")
 
 
-def _transcendental(c):
-    """Whether the constant c is certainly not an algebraic number: a float, or pi, e or euler_gamma
-    in a sum, product or power with algebraic terms (pi + sqrt(2)); a function's value, cos(pi/7),
-    is not decided here (False)."""
+def _rational_pi(e):
+    """Whether e is pi times a rational (pi, 1/7*pi)."""
+    import operator as o
+    if e._s == "cp":
+        return True
+    if e.operator() is o.mul:
+        a = e.operands()
+        return len(a) == 2 and sorted(x._s == "cp" for x in a) == [False, True] and \
+            any(x._s.startswith("n") for x in a)
+    return False
+
+
+def _algebraic(c):
+    """Whether the constant c is provably an algebraic number: a rational or Gaussian rational, a sum or
+    product of algebraic numbers, an algebraic number to a rational power, or sin, cos or tan of a
+    rational multiple of pi.  Anything else (log(2), sin(1), e, pi, a float) is not taken as algebraic,
+    so roots over QQbar refuse it as Sage does (Codex round-4 review of #13442: a list of transcendental
+    constants missed log and sin)."""
     import operator as o
     t = c._s
-    if t.startswith("f") or t in _TRANSCENDENTAL:
+    if t.startswith("n") or t.startswith("z"):
         return True
-    op = c.operator()
-    if op is o.add or op is o.mul or op is o.pow:
-        return any(_transcendental(a) for a in c.operands())
+    op, a = c.operator(), c.operands()
+    if op is o.add or op is o.mul:
+        return all(_algebraic(x) for x in a)
+    if op is o.pow:
+        return _algebraic(a[0]) and a[1]._s.startswith("n")
+    if getattr(op, "__name__", None) in _ALGEBRAIC_TRIG and len(a) == 1:
+        return _rational_pi(a[0])
     return False
 
 
@@ -544,9 +562,10 @@ def _ring_roots(f, x, ring):
     except (TypeError, ValueError, NotImplementedError, ArithmeticError):
         if ring is sa.QQbar:
             # (pi or RR(0.5) is not algebraic: Sage's TypeError, or its ValueError for e, not the
-            # symbolic root (Codex round-2 review of #13442); a coefficient that may be algebraic but
-            # isn't convertible here, cos(pi/7), keeps the symbolic solve (Codex round-3 review))
-            if any(_transcendental(c) for c in coeffs):
+            # symbolic root (Codex round-2 review of #13442); a coefficient that is provably algebraic
+            # but isn't convertible here, cos(pi/7), keeps the symbolic solve (Codex round-3 review),
+            # anything else is refused (log(2), sin(1): Codex round-4 review))
+            if not all(_algebraic(c) for c in coeffs):
                 raise
             return None
         q = None
