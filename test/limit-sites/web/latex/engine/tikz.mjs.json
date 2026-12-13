@@ -4,7 +4,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs ::  :: SRC_MAX: 256 * 1024, // a picture's source, and one \\foreach body once its variables are replaced: UTF-8 bytes #0": {
@@ -12,7 +12,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs ::  :: export const TIKZ_LIMITS = { #0": {
@@ -20,7 +20,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: MORE_TEXT :: const MORE_TEXT = () => \"more than \" + TIKZ_LIMITS.LEX_TEXT / 2 ** 20 + \" MiB of picture text read, \\\\foreach bodies expanded included\"; #0": {
@@ -28,7 +28,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: X :: if (size > TIKZ_LIMITS.SVG_BYTES) fail(\"a picture over \" + TIKZ_LIMITS.SVG_BYTES / 2 ** 20 + \" MiB of rendered output\"); #0": {
@@ -36,12 +36,12 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: X :: if (st.cap) a += ' stroke-linecap=\"' + st.cap + '\"'; #0": {
   "class": "none",
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "matched text that refuses nothing: the line cap's attribute, the path state's cap field, pgfmath's max function"
  },
  "web/latex/engine/tikz.mjs :: at :: { num: (t) => evalMath(t).v, fail, expand: (list) => expandList(list, TIKZ_LIMITS.ITEMS, \"a plot\") }); #0": {
@@ -57,7 +57,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: atom :: if (!Number.isFinite(v)) fail(\"a value too large in \" + JSON.stringify(s)); #0": {
@@ -65,7 +65,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: atom :: if (++depth > TIKZ_LIMITS.EXPR_DEPTH) fail(\"an expression nested over \" + TIKZ_LIMITS.EXPR_DEPTH + \" deep\"); #0": {
@@ -73,12 +73,12 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: base :: op: 1, dop: null, fop: null, arrows: { start: null, end: null }, defaultTip: \"to\", rounded: 0, cap: null, join: null, step: [PT_PER_CM, PT_PER_CM], doDraw: false, doFill: false, #0": {
   "class": "none",
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "matched text that refuses nothing: the path state's cap field"
  },
  "web/latex/engine/tikz.mjs :: checkPt :: if (Math.abs(p[0]) > TIKZ_LIMITS.COORD_MAX || Math.abs(p[1]) > TIKZ_LIMITS.COORD_MAX) fail(\"a point farther than \" + Math.round(TIKZ_LIMITS.COORD_MAX / PT_PER_CM / 100) + \" m\"); #0": {
@@ -86,12 +86,12 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: dim :: case \"line cap\": if (!/^(butt|round|rect)$/.test(val)) fail(\"a line cap the preview doesn't draw: \" + val); st.cap = val === \"rect\" ? \"square\" : val; return; #0": {
   "class": "coverage",
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "an unsupported feature, not a cap: a line cap TikZ doesn't have is named, not drawn"
  },
  "web/latex/engine/tikz.mjs :: evalMath :: if (s.length > TIKZ_LIMITS.EXPR_LEN) fail(\"an expression over \" + TIKZ_LIMITS.EXPR_LEN + \" characters\"); #0": {
@@ -99,7 +99,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: expandList :: function expandList(text, limit = TIKZ_LIMITS.EXPAND, what = \"a \\\\foreach list\") { #0": {
@@ -123,7 +123,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: foreach :: if (depth >= TIKZ_LIMITS.FOREACH_DEPTH) fail(\"\\\\foreach inside \\\\foreach more than \" + TIKZ_LIMITS.FOREACH_DEPTH + \" deep\"); #0": {
@@ -131,7 +131,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: foreach :: if (next > TIKZ_LIMITS.SRC_MAX) fail(\"a \\\\foreach body over \" + TIKZ_LIMITS.SRC_MAX / 1024 + \" KiB once its variables are replaced\"); #0": {
@@ -139,7 +139,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: foreach :: if (this.lexed + next > TIKZ_LIMITS.LEX_TEXT) fail(MORE_TEXT()); #0": {
@@ -147,7 +147,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: foreach :: if (this.lexed + size > TIKZ_LIMITS.LEX_TEXT) fail(MORE_TEXT()); #0": {
@@ -155,7 +155,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: lex :: count(n = 1) { if ((this.items += n) > TIKZ_LIMITS.ITEMS) fail(\"more than \" + TIKZ_LIMITS.ITEMS + \" path segments\"); } #0": {
@@ -163,7 +163,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: lex :: if (this.lexed + n > TIKZ_LIMITS.LEX_TEXT) fail(MORE_TEXT()); #0": {
@@ -171,7 +171,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: node :: if ((this.labelHtml += utf8Len(r.html)) > TIKZ_LIMITS.LABEL_HTML) fail(\"node text past \" + TIKZ_LIMITS.LABEL_HTML / 2 ** 20 + \" MiB of HTML in a picture\"); #0": {
@@ -179,7 +179,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: node :: if ((this.nodeText += nb) > TIKZ_LIMITS.NODE_TEXT) fail(\"node text past \" + TIKZ_LIMITS.NODE_TEXT / 1024 + \" KiB in a picture\"); #0": {
@@ -187,7 +187,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: node :: if (++this.nodeCount > TIKZ_LIMITS.NODES) fail(\"more than \" + TIKZ_LIMITS.NODES + \" nodes in a picture\"); #0": {
@@ -195,7 +195,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: node :: if (nb > TIKZ_LIMITS.LABEL_TEXT) fail(\"a line of a node's text over \" + TIKZ_LIMITS.LABEL_TEXT / 1024 + \" KiB\"); #0": {
@@ -203,7 +203,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: options :: if ((this.optionText += utf8Len(text) + 32) > TIKZ_LIMITS.OPTION_TEXT) fail(\"options and styles past \" + TIKZ_LIMITS.OPTION_TEXT + \" bytes applied in all (styles naming styles many times over?)\"); #0": {
@@ -211,7 +211,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: options :: if (depth > TIKZ_LIMITS.STYLE_DEPTH) fail(\"styles naming styles more than \" + TIKZ_LIMITS.STYLE_DEPTH + \" deep (a style that names itself?)\"); #0": {
@@ -219,7 +219,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: renderTikz :: if (utf8Len(src) > TIKZ_LIMITS.SRC_MAX) throw new TikzError(\"a picture over \" + TIKZ_LIMITS.SRC_MAX / 1024 + \" KiB of source\"); #0": {
@@ -227,7 +227,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: renderTikz :: throw new TikzError(\"a picture the preview couldn't draw (\" + (e instanceof RangeError ? \"too large\" : \"an internal error\") + \")\"); #0": {
@@ -235,7 +235,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: run :: if (sdepth >= TIKZ_LIMITS.SCOPE_DEPTH) fail(\"scopes inside scopes more than \" + TIKZ_LIMITS.SCOPE_DEPTH + \" deep\"); #0": {
@@ -243,12 +243,12 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
  "web/latex/engine/tikz.mjs :: skipGroup :: const FUNCS2 = { min: Math.min, max: Math.max, atan2: (y, x) => (Math.atan2(y, x) * 180) / Math.PI, mod: (a, b) => { if (b === 0) fail(\"mod by 0\"); return a % b; }, pow: (a, b) => a ** b }; #0": {
   "class": "none",
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
+  "owner": "the LaTeX preview's TikZ",
   "reason": "matched text that refuses nothing: the line cap's attribute, the path state's cap field, pgfmath's max function"
  }
 }
