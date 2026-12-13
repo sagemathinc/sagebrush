@@ -424,13 +424,14 @@ def which(name, ns, nargout):
     elif v is not None and not isinstance(v, _m.Undef):
         r = "variable"
         shown = "'%s' is a variable." % name
+    elif find(name) is not None:
+        # (a file on the search path comes before the built-in of its name, as the function that runs does)
+        r = shown = find(name)
     elif name in _m._B:
         r = shown = "built-in (Sagebrush)"
     else:
-        p = find(name)
-        r = shown = p if p is not None else ""
-        if p is None:
-            shown = "'%s' not found." % name
+        r = ""
+        shown = "'%s' not found." % name
     if nargout >= 1:
         return _m.Char(r)
     _m._write(shown + "\n")
