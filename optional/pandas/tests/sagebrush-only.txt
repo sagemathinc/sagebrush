@@ -16,3 +16,4 @@ test_str_export.py
 test_unsupported.py
 test_value_counts_divergences.py
 test_array_same_dtype_base.py
+test_array_bytes_scalar_base.py
