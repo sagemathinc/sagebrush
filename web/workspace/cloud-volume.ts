@@ -207,9 +207,12 @@ export class VolumeSync {
   private async once(): Promise<SyncState> {
     const attempts = this.o.attempts ?? 5;
     try {
-      for (let i = 0; i < attempts; i++) {
+      for (let i = 0; i < attempts; ) {
         const r = await this.attempt();
+        // (a push split because the core refused it whole: the rest is pushed next, not counted as a retry)
+        if (r === "more") continue;
         if (r !== "moved") return r;
+        i++;
       }
       return this.tell({ state: "error", message: "the volume kept changing during the sync; it will be tried again" });
     } catch (e) {
@@ -219,8 +222,9 @@ export class VolumeSync {
     }
   }
 
-  /** One pass: pull and merge, then push. "moved" when HEAD moved under the commit (start again). */
-  private async attempt(): Promise<SyncState | "moved"> {
+  /** One pass: pull and merge, then push. "moved" when HEAD moved under the commit (start again); "more" when only
+   *  part of our changes fit one push (the core's TooLarge: over its packs or index files per snapshot). */
+  private async attempt(): Promise<SyncState | "moved" | "more"> {
     const { client, repo, device } = this.o;
     this.tell({ state: "pulling" });
     // (any error from here on applies nothing more and deletes nothing: it propagates to once())
@@ -296,14 +300,28 @@ export class VolumeSync {
       this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed });
       return this.tell({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts });
     }
-    const staged = await repo.edit(headSnap, changes, this.fetch, { device, time_ms: this.now() });
+    // (too large for one push: half of it, then half again, until it fits; the rest goes in the next push)
+    let batch = changes, staged: Staged;
+    for (;;) {
+      try {
+        staged = await repo.edit(headSnap, batch, this.fetch, { device, time_ms: this.now() });
+        break;
+      } catch (e) {
+        if (!(e instanceof CoreError && e.kind === "TooLarge" && batch.length > 1)) throw e;
+        batch = batch.slice(0, Math.ceil(batch.length / 2));
+      }
+    }
     const generation = await this.push(head.generation, staged);
     if (generation === "moved") return "moved";
+    const inBatch = new Set(batch.map((c) => c.path));
+    const deferred = new Set(changes.filter((c) => !inBatch.has(c.path)).map((c) => c.path));
     for (const [p, sha] of Object.entries(pushed)) {
+      if (deferred.has(p)) continue;
       if (sha === null) delete agreed[p];
       else agreed[p] = sha;
     }
     this.saveBase({ generation, snapshot: staged.snapshot, files: agreed });
+    if (deferred.size > 0) return "more";
     return this.tell({ state: "idle", generation, snapshot: staged.snapshot, conflicts });
   }
 

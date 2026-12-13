@@ -210,6 +210,24 @@ try {
     ok(f2.text("after-410.txt") === "survives a lost staging", "…and the other device gets the file");
   }
 
+  // ---- a push too large for the core (TooLarge past its packs per snapshot): split, every file lands, two commits
+  {
+    const small = {
+      ...repo1,
+      loadIndex: (...a) => repo1.loadIndex(...a), snapshot: (...a) => repo1.snapshot(...a), list: (...a) => repo1.list(...a),
+      read: (...a) => repo1.read(...a), diff: (...a) => repo1.diff(...a),
+      edit: (base, changes, ...rest) => (changes.length > 2 ? Promise.reject(new CoreError("TooLarge", "over the core's packs per snapshot")) : repo1.edit(base, changes, ...rest)),
+    };
+    const s6 = new VolumeSync(f1, { vid, client: client1, repo: small, device: "dev-a", store: memStore() });
+    await s6.sync();
+    for (const n of [1, 2, 3, 4, 5]) f1.put(`bulk-${n}.txt`, "bulk " + n);
+    const before = (await client1.head(vid)).generation;
+    r = await s6.sync();
+    ok(r.state === "idle" && r.generation === before + 3, "five files, at most two per push: split into three commits: " + JSON.stringify(r) + " from " + before);
+    await s2.sync();
+    ok([1, 2, 3, 4, 5].every((n) => f2.text(`bulk-${n}.txt`) === "bulk " + n), "…every file reaches the other device");
+  }
+
   // ---- never empty: a volume that's gone, a HEAD that can't be read, a corrupted object
   {
     const before = f1.names();
