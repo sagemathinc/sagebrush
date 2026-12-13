@@ -61,6 +61,11 @@ fl2 = w.FloatsInput(allowed_tags=[1.0, 2.0], description='fl2')
 co2 = w.ColorsInput(allowed_tags=['red', 'green'], description='co2')
 w.VBox([cb2, fl2, co2, w.Select(options=['a', 'b'], rows=1), w.SelectMultiple(options=['a'], rows=25)])`,
   `print(repr(cb2.value), fl2.value, co2.value)`,
+  `inner = w.IntSlider(2, description='inner')
+@w.interact(k=(1, 3))
+def g(k=1):
+    print('k', k, 'inner', inner.value)
+    display(inner)`,
 ];
 try {
   await send("Page.navigate", { url: MODE === "cpython" ? base + "?fallback-runtimes" : base });
@@ -151,11 +156,29 @@ try {
   const got3 = (await ev(outs))[4].trim();
   ok(refused === "" && got3 === "'green' [1.0] ['red']", "Combobox with ensure_option refuses text not an option (the box shows its value again); an allowed float typed 1 and an allowed color typed are taken: " + JSON.stringify([refused, got3]));
   ok(JSON.stringify(sizes) === "[1,25]", "Select(rows=1) and SelectMultiple(rows=25) show those rows: " + JSON.stringify(sizes));
+  // ---- a widget an @interact's function shows, drawn into its rerun's buffer, is kept and works
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[5]); return true; })()");
+  const idle5 = "(() => { const c = sagebrush.notebook.cells()[5].el.classList; return !c.contains('running') && !c.contains('queued'); })()";
+  const outer = "sagebrush.notebook.cells()[5].out.querySelector('.interact')";
+  await ev(`(async () => { const nb = sagebrush.notebook; await nb.setInteract(${outer}.dataset.key, { k: 3 }); return true; })()`);
+  await until(idle5);
+  const nested = await ev(`(() => { const el = ${outer}.querySelector('.iout .interact'); return el ? { kept: sagebrush.notebook.interacts.has(el.dataset.key), text: ${outer}.querySelector('.iout').textContent } : null; })()`);
+  ok(nested?.kept && /k 3 inner 2/.test(nested.text), "a widget shown by an @interact's rerun (drawn in its buffer) is kept: " + JSON.stringify(nested));
   // ---- another notebook loaded: this one's controls, and the values typed into them, are forgotten
   const had = await ev("sagebrush.notebook.interacts.size");
+  // (a password control as a kernel draws it, and where it can be drawn off the page: a detached box (as a rerun's
+  // buffer is), one that was drawn on the page and then taken off it, and an old cell's sink after the load)
+  const spec = (id) => JSON.stringify({ id, name: "f", controls: [{ name: "p", kind: "text", value: "kept-pw-" + id, password: true }] });
+  const offPage = await ev(`(() => { const nb = sagebrush.notebook; const n = nb.interacts.size; nb.output.interact(document.createElement("div"), ${spec(9001)}); return nb.interacts.size - n; })()`);
+  ok(offPage === 0, "an interact drawn off the page isn't kept: " + offPage);
+  await ev(`(() => { const nb = sagebrush.notebook; const box = nb.cells()[0].out; nb.output.interact(box, ${spec(9002)}); box.lastElementChild.remove(); globalThis.__oldSink = nb.output.sink(nb.cells()[0].out); return 1; })()`);
+  const taken = await ev("[...sagebrush.notebook.interacts.keys()].some((k) => k.endsWith(':9002'))");
   await ev(`(sagebrush.notebook.load({ mode: "python", cells: [{ id: "other", code: "1", outputs: [] }] }), 1)`);
   const left = await ev("sagebrush.notebook.interacts.size");
-  ok(had > 0 && left === 0, "loading another notebook forgets the controls of the one it replaces: " + JSON.stringify([had, left]));
+  ok(had > 0 && taken && left === 0, "loading another notebook forgets the controls of the one it replaces, those taken off the page too: " + JSON.stringify([had, taken, left]));
+  await ev(`(globalThis.__oldSink.interact(${spec(9003)}), 1)`);
+  const late = await ev("[...sagebrush.notebook.interacts.values()].map((it) => JSON.stringify(it.values)).join()");
+  ok(!late.includes("kept-pw"), "a run of the replaced notebook that draws an interact after the load doesn't make it kept: " + JSON.stringify(late));
 } finally {
   chrome.kill();
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}

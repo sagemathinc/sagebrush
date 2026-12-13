@@ -861,6 +861,7 @@ export function createNotebook(root, opts = {}) {
   // interrupts it: the latest values run once it has stopped.
   const INTERACT_SWAP_MS = 150;
   const interacts = new Map(); // "generation:id" -> state
+  let destroyed = false; // (destroy() was called: interactLive)
   let controlCount = 0;
   // (which interpreter, and which start of it: interacts drawn by another are stale)
   const generation = () => (kernel ? `${kernel.uid ?? 0}.${kernel.generation}` : "0");
@@ -985,7 +986,20 @@ export function createNotebook(root, opts = {}) {
     it.out.setAttribute("aria-live", "polite");
     box.appendChild(el);
     el.dataset.key = it.gen + ":" + it.iid;
-    interacts.set(el.dataset.key, it);
+    it.el = el;
+    // (kept only where it is part of this notebook's page, or of the buffered output of an interact that is: one a
+    // run of a notebook since replaced (load) or of a page since destroyed draws isn't kept, nor what is typed into it)
+    if (interactLive(box)) interacts.set(el.dataset.key, it);
+  }
+  // Whether output in `box` is the page's: in the document, or in the rerun buffer of an interact kept (whose own
+  // place is checked the same way when it was drawn, and is forgotten with its notebook).
+  function interactLive(box) {
+    if (destroyed) return false;
+    if (box.isConnected) return true;
+    let n = box;
+    while (n.parentNode) n = n.parentNode;
+    const owner = n.sbBufferOf;
+    return !!owner && interacts.get(owner.el?.dataset.key) === owner;
   }
   // A widget changed from Python (lib/ipywidgets: its value, bounds, options, while the cell runs): its controls redrawn
   // where they are shown, as given ({id, controls: {name: spec}}); the function isn't run again.
@@ -1333,12 +1347,14 @@ export function createNotebook(root, opts = {}) {
       if (it.streaming && !it.superseded && kernel.pending?.size === 1 && (kernel.interruptFlag || kernel.worker?.interrupt)) {
         it.superseded = true;
         it.buffer = document.createElement("div");
+        it.buffer.sbBufferOf = it;
         kernel.interrupt(STOP_MESSAGE);
       }
       return;
     }
     it.busy = true;
     it.buffer = document.createElement("div");
+    it.buffer.sbBufferOf = it;
     // (the cell showing it, unless the cell itself is being run)
     const cell = it.out.closest(".cell")?.cell;
     const own = cell && !cell.el.classList.contains("queued") && !cell.el.classList.contains("running") ? cell : null;
@@ -3298,6 +3314,8 @@ export function createNotebook(root, opts = {}) {
     // (the outgoing notebook's controls forgotten with it: their values, a typed password or an upload's bytes among
     // them, aren't kept past it)
     forgetInteracts(cellsEl);
+    // (and those drawn off the page, in a rerun's buffer not yet shown)
+    for (const [k, it] of interacts) if (!it.el?.isConnected) interacts.delete(k);
     cellsEl.textContent = "";
     execCount = 0; // (without a kernel; an interpreter keeps its own count)
     // (a stored cell without an id shown with one, the same on every device and load (nbformat.js cellIdFor), never one
@@ -3941,6 +3959,7 @@ export function createNotebook(root, opts = {}) {
       for (const el of [completer, menu, dropline, keysDlg]) el.remove();
       forgetInteracts(root);
       interacts.clear();
+      destroyed = true; // (a run still going draws no interact that is kept: interactLive)
       root.replaceChildren();
       root.classList.remove("sbnb", "readonly");
     },
