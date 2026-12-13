@@ -816,6 +816,9 @@ class Line(Primitive):
 
 class Points(Primitive):
     kind = "points"
+    # (a callable run before the points are drawn, or None: matplotlib's scatter, to read back the arrays its getters
+    # return)
+    _refresh = None
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
@@ -839,6 +842,8 @@ class Points(Primitive):
         return _bbox(self.xs, self.ys)
 
     def svg(self, P):
+        if self._refresh is not None:
+            self._refresh()
         o = self.options
         if o.get("later") is not None and float(o.get("size", 3.5) or 0) > 0:
             # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
