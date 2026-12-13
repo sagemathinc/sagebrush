@@ -422,5 +422,57 @@ if (process.argv.includes("--both")) {
   ok((await kindOf((await mockCore.open(config, keyFile, "pw")).loadIndex([arrId], b2.fetch))) === "CorruptBlob", "r2 backlog: an index whose blobs is an array is CorruptBlob");
 }
 
+// The TESTS review of #13552, folded in, on each core: special mode bits, nested deletes and adds in either order,
+// an emptied ancestor replaced by a file (sagebrush#13615), and the index-file cap at its edge.
+for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
+  const name = core === wasmCore ? "wasmCore" : "mockCore";
+  const PW = "public-review-fixture-password";
+  const config = await core.createConfig(), keyFile = await core.createKey(PW);
+  const repo = await core.open(config, keyFile, PW);
+  const m = new Map();
+  const fetch = async (k) => { if (!m.has(k)) throw Object.assign(new Error("missing"), { status: 404 }); return m.get(k); };
+  const save = async (st) => { for (const o of st.objects) m.set(o.key, o.bytes); return repo.snapshot(st.snapshot, fetch); };
+  const opts = { device: "review", time_ms: 1 };
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const modes = [0o4755, 0o2755, 0o1755, 0o7755];
+  const h = await save(await repo.edit(null, modes.map((mode, i) => ({ path: "m" + i, bytes: Uint8Array.of(i), mtime_ms: 1, mode })), fetch, opts));
+  ok(JSON.stringify((await repo.list(h, "", fetch)).map((n) => n.mode)) === JSON.stringify(modes), `review ${name}: setuid, setgid, sticky and all three round trip`);
+  const h2 = await save(await repo.edit(h, modes.map((_, i) => ({ path: "m" + i, bytes: Uint8Array.of(i), mtime_ms: 1, mode: 0o755 })), fetch, opts));
+  ok((await repo.diff(h, h2, fetch)).length === 4, `review ${name}: a mode-only change to each is in the diff`);
+  const ch = (path, bytes) => ({ path, bytes, mtime_ms: 1 });
+  const a = await save(await repo.edit(null, [ch("d/e/a", Uint8Array.of(1))], fetch, opts));
+  for (const changes of [[ch("d/e/a", null), ch("d/e/b", Uint8Array.of(2))], [ch("d/e/b", Uint8Array.of(2)), ch("d/e/a", null)]]) {
+    const b = await save(await repo.edit(a, changes, fetch, opts));
+    ok(same(await repo.read(b, "d/e/b", fetch), Uint8Array.of(2)) && JSON.stringify((await repo.list(b, "d/e", fetch)).map((n) => n.name)) === '["b"]',
+      `review ${name}: a nested delete and add, ${changes[0].bytes === null ? "delete" : "add"} first`);
+  }
+  let replaced = null;
+  try { replaced = await save(await repo.edit(a, [ch("d", Uint8Array.of(9)), ch("d/e/a", null)], fetch, opts)); } catch (e) { replaced = e?.kind ?? String(e); }
+  const replacedOk = typeof replaced === "object" && replaced !== null && same(await repo.read(replaced, "d", fetch), Uint8Array.of(9));
+  if (name === "wasmCore" && !replacedOk && replaced === "Unsupported") console.log("XFAIL review wasmCore: an emptied nested ancestor replaced by a file (sagebrush#13615)");
+  else ok(replacedOk, `review ${name}: a file replaces d once deleting d/e/a empties it (sagebrush#13615; got ${typeof replaced === "string" ? replaced : "a snapshot"})`);
+  // (the index-file cap: 1000 distinct loaded index files, then one edit more is TooLarge; 999 plus one fits, an edit
+  //  adding nothing writes no index file at the cap, and a refused edit leaves the committed data readable)
+  const ids = [];
+  for (let i = 0; i < MAX_INDEX_FILES; i++) {
+    await repo.loadIndex([], fetch);
+    const st = await repo.edit(null, [{ path: "p", bytes: Uint8Array.of(i & 255, i >> 8), mtime_ms: i }], fetch, opts);
+    for (const o of st.objects) m.set(o.key, o.bytes);
+    ids.push(st.index[0]);
+  }
+  ok(new Set(ids).size === MAX_INDEX_FILES, `review ${name}: ${MAX_INDEX_FILES} distinct index files`);
+  await repo.loadIndex(ids, fetch);
+  const change = { path: "new", bytes: Uint8Array.of(1, 2, 3, 4), mtime_ms: 0 };
+  ok(await kindOf(repo.edit(null, [change], fetch, opts)) === "TooLarge", `review ${name}: one edit past ${MAX_INDEX_FILES} index files is TooLarge`);
+  await repo.loadIndex(ids.slice(0, MAX_INDEX_FILES - 1), fetch);
+  const st = await repo.edit(null, [change], fetch, opts);
+  const hc = await save(st);
+  ok(st.index.length === MAX_INDEX_FILES, `review ${name}: ${MAX_INDEX_FILES - 1} plus one fits`);
+  const none = await repo.edit(hc, [], fetch, { ...opts, time_ms: 2 });
+  ok(none.index.length === MAX_INDEX_FILES && none.packs.length === 0 && none.objects.length === 1, `review ${name}: an edit adding nothing at the cap writes only its snapshot`);
+  ok(await kindOf(repo.edit(hc, [{ ...change, path: "next", bytes: Uint8Array.of(5) }], fetch, { ...opts, time_ms: 3 })) === "TooLarge" &&
+    same(await repo.read(hc, "new", fetch), change.bytes), `review ${name}: a refused edit at the cap leaves the committed data readable`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
