@@ -24,8 +24,8 @@ export interface Node {
 export interface Change {
   path: string; // "/"-separated, relative to the volume root, no leading "/"
   bytes: Bytes | null;
-  mtime_ms: number;
-  mode?: number;
+  mtime_ms: number; // an integer (negative is before 1970); a fraction is Unsupported
+  mode?: number;     // permission bits with setuid, setgid and sticky, at most 0o7777 (default 0o644)
 }
 
 export interface DiffEntry { path: string; kind: "added" | "changed" | "removed"; node?: Node }
@@ -67,6 +67,8 @@ export const MAX_STAGED_PACKS = 1000;
 export const MAX_INDEX_FILES = 1000;
 
 export interface Repo {
+  /** Replaces the loaded index with these files. A successful edit() adds its own new index file to the loaded set, so a
+   *  next edit() on the same repo keeps naming it; call loadIndex with HEAD's list after any push that didn't commit. */
   loadIndex(indexIds: string[], fetch: Fetch): Promise<void>;
   snapshot(id: string, fetch: Fetch): Promise<Snapshot>;
   list(snap: Snapshot, dir: string, fetch: Fetch): Promise<Node[]>;

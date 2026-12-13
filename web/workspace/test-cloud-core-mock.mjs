@@ -217,7 +217,12 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
     const bk = bucket();
     const chunk = enc.encode("abc");
     const cid = await sha256(chunk);
-    bk.m.set(`data/${cid.slice(0, 2)}/${cid}`, chunk);
+    const tagged = new Uint8Array(chunk.length + 1); tagged[0] = 0x44; tagged.set(chunk, 1);
+    const pid = await sha256(tagged);
+    bk.m.set(`data/${pid.slice(0, 2)}/${pid}`, tagged);
+    const iid = await sha256(enc.encode(JSON.stringify({ blobs: { [cid]: pid } })));
+    bk.m.set(`index/${iid}`, enc.encode(JSON.stringify({ blobs: { [cid]: pid } })));
+    await r.loadIndex([iid], bk.fetch);
     const snapBytes = enc.encode(JSON.stringify({ v: 1, mock: true, time_ms: 1, device: "d", tree: { x: { size: 10, mtime_ms: 1, mode: 0o644, blobs: [cid] } } }));
     const sid = await sha256(snapBytes);
     bk.m.set(`snapshots/${sid}`, snapBytes);
@@ -287,7 +292,7 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
   for (const k of [{ N: NaN, r: 8, p: 1 }, { N: MIN_KDF.N + 1, r: 8, p: 1 }, { N: MIN_KDF.N, r: 8.5, p: 1 }, { N: Infinity, r: 8, p: 1 }]) {
     ok((await kindOf(mockCore.createKey("pw", k))) === "WeakKey", `codex 6: createKey refuses N=${k.N} r=${k.r} p=${k.p}`);
   }
-  const lower = JSON.parse(dec.decode(keyFile)); lower.N = 2 ** 15;
+  const lower = JSON.parse(dec.decode(keyFile)); lower.N = MIN_KDF.N / 2;
   ok((await kindOf(mockCore.open(config, enc.encode(JSON.stringify(lower)), "pw"))) === null, "codex 6: open accepts an existing key file with a lower (valid) cost; the floor is for keys the core writes");
   // 8. deleting a directory's path is refused, never a silent no-op
   const [, z8] = await step(null, [{ path: "d/a", bytes: enc.encode("1"), mtime_ms: 1 }, { path: "d/b", bytes: enc.encode("2"), mtime_ms: 1 }]);
@@ -303,6 +308,56 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
   // backlog: a write then a delete of one path in a batch stages nothing for it
   const stB = await (await mockCore.open(config, keyFile, "pw")).edit(null, [{ path: "x", bytes: enc.encode("gone"), mtime_ms: 1 }, { path: "x", bytes: null, mtime_ms: 2 }], bk.fetch, o);
   ok(stB.packs.length === 0 && stB.declared_bytes === 0 && stB.objects.length === 1, "codex backlog: a write then a delete of one path stages no data");
+}
+
+// (Codex review of #13525, round 2, at 4f2e8e4)
+{
+  const config = await mockCore.createConfig();
+  const keyFile = await mockCore.createKey("pw");
+  const o = { device: "d", time_ms: 1 };
+  // r2-1. a time the snapshot can't hold is refused before staging; negative (pre-1970) times round trip
+  const r = await mockCore.open(config, keyFile, "pw");
+  const bk = bucket();
+  ok((await kindOf(r.edit(null, [{ path: "notes.txt", bytes: enc.encode("hello"), mtime_ms: 1770000000000.25 }], bk.fetch, o))) === "Unsupported", "r2-1: a fractional mtime_ms is Unsupported, before anything is staged");
+  ok((await kindOf(r.edit(null, [{ path: "notes.txt", bytes: enc.encode("hello"), mtime_ms: 1 }], bk.fetch, { device: "d", time_ms: 1.5 }))) === "Unsupported", "r2-1: a fractional time_ms is Unsupported");
+  const negTimes = async () => {
+    const neg = await r.edit(null, [{ path: "old", bytes: enc.encode("1969"), mtime_ms: -1000 }], bk.fetch, { device: "d", time_ms: -5 });
+    bk.put(neg);
+    const zn = await (await mockCore.open(config, keyFile, "pw")).snapshot(neg.snapshot, bk.fetch);
+    return zn.time_ms === -5 && (await r.list(zn, "", bk.fetch))[0].mtime_ms === -1000;
+  };
+  ok(await negTimes().catch(() => false), "r2-1: negative times round trip (snapshot time and file mtime)");
+  // r2-2. two pushes in a row on one repo, without a loadIndex between them, keep both files readable
+  const r2 = await mockCore.open(config, keyFile, "pw");
+  const b2 = bucket();
+  await r2.loadIndex([], b2.fetch);
+  const p1 = await r2.edit(null, [{ path: "a", bytes: enc.encode("one"), mtime_ms: 1 }], b2.fetch, o);
+  b2.put(p1);
+  const p2 = await r2.edit(await r2.snapshot(p1.snapshot, b2.fetch), [{ path: "b", bytes: enc.encode("two"), mtime_ms: 1 }, { path: "a-copy", bytes: enc.encode("one"), mtime_ms: 1 }], b2.fetch, o);
+  b2.put(p2);
+  ok(p2.packs.length === 1, "r2-2: the second push dedups against the first push's blobs (only \"two\" is uploaded)");
+  ok(p2.index.length === 2 && p2.index.includes(p1.index[0]), "r2-2: the second push's index list keeps the first push's index file");
+  const reader = await mockCore.open(config, keyFile, "pw");
+  await reader.loadIndex(p2.index, b2.fetch);
+  const z2 = await reader.snapshot(p2.snapshot, b2.fetch);
+  ok(dec.decode(await reader.read(z2, "a", b2.fetch)) === "one" && dec.decode(await reader.read(z2, "b", b2.fetch)) === "two", "r2-2: a fresh reader of HEAD's index reads both files");
+  await r2.loadIndex([], b2.fetch);
+  const p3 = await r2.edit(null, [{ path: "a", bytes: enc.encode("one"), mtime_ms: 1 }], b2.fetch, o);
+  ok(p3.packs.length === 1 && p3.index.length === 1, "r2-2: loadIndex still replaces the loaded set");
+  // modes: setuid, setgid and sticky are kept; anything past 0o7777 is refused
+  const p4 = await r2.edit(null, [{ path: "s", bytes: enc.encode("x"), mtime_ms: 1, mode: 0o1755 }], b2.fetch, o);
+  b2.put(p4);
+  ok((await r2.list(await r2.snapshot(p4.snapshot, b2.fetch), "", b2.fetch))[0].mode === 0o1755, "a sticky mode (01755) round trips");
+  ok((await kindOf(r2.edit(null, [{ path: "s", bytes: enc.encode("x"), mtime_ms: 1, mode: 0o100644 }], b2.fetch, o))) === "Unsupported", "a mode with file-type bits (0o100644) is Unsupported");
+  // backlog items: KDF limits, an index whose blob map isn't an object
+  for (const k of [{ N: 4294967297, r: 8, p: 1 }, { N: 2 ** 32, r: 8, p: 1 }, { N: MIN_KDF.N, r: 2 ** 32, p: 1 }])
+    ok((await kindOf(mockCore.createKey("pw", k))) === "WeakKey", `r2 backlog: createKey refuses N=${k.N} r=${k.r} p=${k.p} (WeakKey)`);
+  ok((await kindOf(mockCore.createKey("pw", { N: 2 ** 20, r: 8, p: 1 }))) === "TooLarge", "r2 backlog: a valid KDF over the memory budget is TooLarge");
+  const one = JSON.parse(dec.decode(keyFile)); one.N = 1;
+  ok((await kindOf(mockCore.open(config, enc.encode(JSON.stringify(one)), "pw"))) === "BadKey", "r2 backlog: a key file with N=1 is BadKey");
+  const arr = enc.encode(JSON.stringify({ blobs: [] })), arrId = await sha256(arr);
+  b2.m.set(`index/${arrId}`, arr);
+  ok((await kindOf((await mockCore.open(config, keyFile, "pw")).loadIndex([arrId], b2.fetch))) === "CorruptBlob", "r2 backlog: an index whose blobs is an array is CorruptBlob");
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");
