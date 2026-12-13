@@ -63,3 +63,4 @@ print(sp.sqrt(t**2).subs(t, u), sp.sqrt(t**2).subs(t, u).is_positive, sp.sqrt(t*
 print(sp.sqrt(u**2).subs(u, t), sp.sqrt(u**2).subs(u, t).is_positive, u.subs(u, t).is_positive, t.subs(t, u).is_positive)
 print(sp.sqrt(v**2).subs(v, r), sp.sqrt(r**2).subs(r, v), sp.sqrt(r**2).subs(r, sp.Symbol('r', positive=True)))
 print(sp.solve((v**2 - 4).subs(v, r), r), t.subs(t, u) == u, u.subs(u, t) == t)
+print((t + 1).subs({t: 2, u: 3}), (t + 1).subs({u: 3, t: 2}), (u + 1).subs({t: 2, u: 3}))
