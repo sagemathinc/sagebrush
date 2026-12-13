@@ -64,6 +64,11 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: RealNumberMP._field_double :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a literal after x + 0, whose float conversion is refused, hashes and compares by its nearest double instead; refuses nothing for size"
+ },
  "lib/_sage_real.py :: RealNumberMP._trig_W :: if self._m and not self._special and self._mag() > _TRIG_MAX_MAG: #0": {
   "class": "2+3",
   "owner": "real/complex arithmetic",
