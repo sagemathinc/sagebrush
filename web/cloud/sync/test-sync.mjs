@@ -1,4 +1,5 @@
 // ci: web-sync.10 order=10
+// ci: sync-slowed order=10
 // Tests for the sync service (web/cloud/sync/, web/cloud/design/sync-server.md), in
 // Miniflare with real Durable Objects (SQLite), D1 and R2.
 //
@@ -186,7 +187,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1003", simple: { limit: 100000, period: 60 } } },
@@ -205,7 +206,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       ...base,
       script: plainScript,
       name: "plain",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: J, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_HOLD_ENABLE: J, SYNC_TEST_FAIL_ENROLL: "nobody", SYNC_TEST_FAIL_SHARING_READ: J },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: J, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_TEST_HOLD_ENABLE: J, SYNC_TEST_FAIL_ENROLL: "nobody", SYNC_TEST_FAIL_SHARING_READ: J },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["plain.test/*"],
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1007", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81007", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91007", simple: { limit: 1000000, period: 60 } } },
@@ -4873,13 +4874,15 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await acct().crash().catch(() => {});
   await acct().testFailR2({ delete: true, head: false });
   await acct().wakeNow();
-  ok(await until(async () => (await acct().budget()).outbox_rows.every((r) => r.bytes !== null)), "2b-6: after a restart, the backfill HEADs the unknown rows");
+  // (rows listed again and all sized: an empty list, before the backfill has relisted them, isn't done)
+  ok(await until(async () => { const rows = (await acct().budget()).outbox_rows; return rows.length > 0 && rows.every((r) => r.bytes !== null); }), "2b-6: after a restart, the backfill HEADs the unknown rows");
   const b3 = await acct().budget();
   ok(b3.outbox === 1234 && JSON.stringify(b3.outbox_rows) === JSON.stringify([{ key: "s/test/0", bytes: 1234 }]), "2b-6: …a row whose object exists gets its exact size, rows whose object is gone are deleted; the charge only fell: " + JSON.stringify({ outbox: b3.outbox, rows: b3.outbox_rows }));
   // ---- a new row: an abandoned upload, its bytes moved from files to the outbox, kept while R2's delete fails
   const r = await acct().reserve({ account: CR, sha256: sha(Buffer.from("cr abandoned")), ct_sha256: sha(Buffer.from("cr abandoned")), size: 777 });
+  ok(r?.ok?.id !== undefined, "2b-6: (an upload reserved: " + JSON.stringify(r) + ")");
   const f0 = (await acct().budget()).files;
-  await acct().abandon({ id: r.ok.id });
+  if (r?.ok?.id !== undefined) await acct().abandon({ id: r.ok.id });
   const b4 = await acct().budget();
   ok(b4.files === f0 - 777 && b4.outbox === 1234 + 777, "2b-6: an abandoned upload's 777 bytes move from files into the outbox, in one transaction: " + JSON.stringify({ files: [f0, b4.files], outbox: b4.outbox }));
   for (let i = 0; i < 3; i++) {
