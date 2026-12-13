@@ -27,6 +27,14 @@ Two paths (`p`, `q`) and up to three handles; 4 to 16 statements. The operations
 - **with-writer** (4).
 - **replace** (3), **rename** (3), **remove** (1).
 
+### appends (`gen/appends.cjs`)
+
+The files domain's machinery with append-mode handles drawn most (`a`, `ab`, `a+`, `ab+`, beside `w`, `r+`, `rb+`), a
+file seeded with content (CRLF too) before they open, and what a handle reports between writes: `tell()`, `read()`,
+`read(n)`, `readline()`, absolute and relative seeks, `truncate()` with and without a size, and empty writes. Each
+operation's exception is caught and its type printed. Added after #14313's reviews, each of which found the next
+append-mode position or truncation edge. Not pinned in CI; a gate for any change to `open()`'s appenders.
+
 Next, in order: str/bytes, then numbers, then containers, control flow, attributes and the standard library.
 
 ## Running
@@ -37,8 +45,11 @@ Next, in order: str/bytes, then numbers, then containers, control flow, attribut
 
   It creates a 16-vCPU spot VM (about $0.08/h), runs, copies the results back, and deletes the VM on any exit. It writes `out.jsonl.meta.json` with the seeds, the CPython version and the bundle hashes.
 - **Directly.** `python3 run.py --domain files --seeds 1-100 --impl ref="python3 -I" --impl master="node master.cjs" [--impl head=...]`
+- **Comparing.** One comparison, `compare.py`, is shared by classify, shrink and pin. A read CPython marked HELD never
+  counts; every other value, including a handle's own output, is compared by position, so a run cut short by a crash
+  or a timeout differs at each read it lost. The exit status is compared where both are recorded.
 - **Classifying.**
-  - A PR's gate: `python3 classify.py out.jsonl --ref ref --base master --head head`. It exits 1 on a regression: a file left, or a FREE read, where CPython and master agree and the head differs. HELD reads are the accepted held-writer divergence; seeds already ruled on go in `--accept`.
+  - A PR's gate: `python3 classify.py out.jsonl --ref ref --base master --head head`. It exits 1 on a regression: a file left, a counted read or the exit status, where CPython and master agree and the head differs. HELD reads are the accepted held-writer divergence; seeds already ruled on go in `--accept`.
   - Nightly: `python3 classify.py out.jsonl --ref ref --base master` lists where master differs.
 - **Shrinking.** `python3 shrink.py --domain files --seed N --impl ...` reduces a differing program to a minimal one and gives its signature, `domain/class/hash`, with literals abstracted. Issues carry the signature, so one bug is one issue.
 
@@ -54,5 +65,7 @@ Next, in order: str/bytes, then numbers, then containers, control flow, attribut
 `test/fuzz-python.test.ts` runs 200 pinned seeds of each domain on the built CLI against the reference's recorded
 results (`pinned/<domain>.out`). It compares the files left and the FREE reads. The programs are straight-line, with no
 loops and at most 16 statements, so the test needs no wall-clock limit and is the same on every host. Pinned seeds are
-the ones Sagebrush matched when they were pinned. A change that makes one differ fails the test; a change that fixes
-another seed can pin it with `pin.py`.
+the ones Sagebrush matched when they were pinned. A change that makes one differ fails the test. A re-pin,
+`pin.py out.jsonl --n N --keep pinned/files.out`, keeps every pinned seed and fails if one no longer agrees, then adds
+new ones; it never drops a regressed seed. `test/fuzz-python-tools.test.ts` covers the comparison, the gate, the nightly
+mode, shrink's classes and the re-pin.

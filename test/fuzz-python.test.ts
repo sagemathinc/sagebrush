@@ -24,7 +24,10 @@ function runPinned(domain: string): string[] {
     fs.writeFileSync(f, gen.program(p.s));
     // (what the program printed, whatever its exit: a program may end in an exception CPython raises too, such as
     // truncate(-1)'s ValueError)
-    const out: string[] = spawnSync(process.execPath, [CLI, f], { cwd: d, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).stdout.split("\n");
+    // (a cap per program, far above the slowest (a 9 MiB write, a few seconds), so a hang fails as such)
+    const run = spawnSync(process.execPath, [CLI, f], { cwd: d, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 120_000, maxBuffer: 1 << 26 });
+    assert.equal(run.error, undefined, `seed ${p.s}: ${run.error}`);
+    const out: string[] = run.stdout.split("\n");
     if (out.length && out[out.length - 1] === "") out.pop();
     const files: Record<string, string> = {};
     for (const n of fs.readdirSync(d).sort()) files[n] = crypto.createHash("sha1").update(fs.readFileSync(path.join(d, n))).digest("hex").slice(0, 10);
@@ -36,7 +39,8 @@ function runPinned(domain: string): string[] {
       if (out[i] === "-" && i + 1 < out.length) reads.push(["-", out[++i]]);
       else reads.push([null, out[i]]);
     }
-    if (JSON.stringify(files) !== JSON.stringify(p.files)) bad.push(`seed ${p.s}: files ${JSON.stringify(files)} (CPython ${JSON.stringify(p.files)})`);
+    if (p.rc !== undefined && run.status !== p.rc) bad.push(`seed ${p.s}: exit status ${run.status} (CPython ${p.rc})`);
+    else if (JSON.stringify(files) !== JSON.stringify(p.files)) bad.push(`seed ${p.s}: files ${JSON.stringify(files)} (CPython ${JSON.stringify(p.files)})`);
     else if (reads.length !== p.reads.length) bad.push(`seed ${p.s}: ${reads.length} lines (CPython ${p.reads.length})`);
     else p.reads.forEach(([mark, value]: [string | null, string], i: number) => {
       if (mark !== "HELD" && reads[i][1] !== value) bad.push(`seed ${p.s}: read ${i} ${reads[i][1]} (CPython ${value})`);
@@ -45,13 +49,16 @@ function runPinned(domain: string): string[] {
   return bad;
 }
 
-test("the files domain's pinned seeds leave CPython 3.14.10's files and read its values", () => {
+// (200 programs, about 100 s alone and 210 s on an oversubscribed runner: a timeout of its own, above CI's 300 s
+// default, so a slow runner does not fail it; its weight is in node-test-weights.json)
+test("the files domain's pinned seeds leave CPython 3.14.10's files and read its values", { timeout: 900_000 }, () => {
   assert.deepEqual(runPinned("files"), []);
 });
 
 test("a seed is the same program every time", () => {
   const gen = require(join(ROOT, "fuzz/python/gen/files.cjs"));
   const h = (s: number) => require("node:crypto").createHash("sha1").update(gen.program(s)).digest("hex");
-  assert.equal(h(12345), h(12345));
+  // (a literal: the generator must not change under the pinned seeds, which are its programs)
+  assert.equal(h(12345), "aed22b01631ed51380b52f649897f02e82771d6b");
   assert.notEqual(h(12345), h(12346));
 });

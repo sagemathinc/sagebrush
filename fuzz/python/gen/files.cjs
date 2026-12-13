@@ -99,7 +99,7 @@ function program(seed) {
   return lines.join("\n") + "\n";
 }
 
-module.exports = { program, OPS: OPS.map(([name, weight]) => ({ name, weight })), MODES, SEEKS, TRUNCATES };
+module.exports = { program, OPS: OPS.map(([name, weight]) => ({ name, weight })), MODES, SEEKS, TRUNCATES, mulberry32, pick, PRELUDE, CHUNKS, SMALL };
 
 if (require.main === module) {
   const a = process.argv[2];

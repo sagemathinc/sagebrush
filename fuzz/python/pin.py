@@ -1,15 +1,39 @@
-"""Pin seeds for the CI test: the first N seeds of a run.py result whose files and FREE reads (and handle reads) on
-Sagebrush ("--impl" name, default master) equal the reference's. Writes one JSON line per seed: {"s", "files",
-"reads": [[mark, value], ...]} from the reference. test/fuzz-python.test.ts checks them.
+"""Pin seeds for the CI test: seeds of a run.py result whose files, counted reads and exit status on Sagebrush ("--impl"
+name, default master) agree with the reference's (compare.py: reads the reference marked HELD never count). Writes one
+JSON line per seed: {"s", "files", "reads": [[mark, value], ...], "rc"} from the reference. test/fuzz-python.test.ts
+checks them.
 
-    python3 pin.py out.jsonl --n 200 > pinned/files.out"""
+    python3 pin.py out.jsonl --n 200 > pinned/files.out                            # a first pin: the first 200 agreeing
+    python3 pin.py out.jsonl --n 250 --keep pinned/files.out > new.out             # keep every pinned seed, add new ones
+
+With --keep, every seed already pinned stays, as it was; one that no longer agrees, or is missing from the results,
+fails the pin (exit 1, named on stderr), so a re-pin never drops a regressed seed. New seeds are added in order until
+there are N."""
 import argparse, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from classify import reads  # noqa: E402
+from compare import reads, agrees, record  # noqa: E402
 
 
-def same(cr, sr):
-    return len(cr) == len(sr) and all(m == "HELD" or c == s for (m, c), (_, s) in zip(cr, sr))
+def pin(rows, ref="ref", impl="master", n=200, keep=()):
+    # (returns the pinned lines and the kept seeds that failed)
+    kept = {k["s"]: k for k in keep}
+    seen, out, bad = set(), [json.dumps(k) for k in keep], []
+    for r in rows:
+        s = r["s"]
+        cf, co, crc = record(r, ref)
+        sf, so, src = record(r, impl)
+        ok = agrees(cf, co, sf, so, crc, src) and "TIMEOUT" not in co and crc != "TIMEOUT"
+        if s in kept:
+            seen.add(s)
+            if not ok:
+                bad.append(s)
+        elif ok and len(out) < n:
+            rec = {"s": s, "files": cf, "reads": reads(co)}
+            if crc is not None:
+                rec["rc"] = crc
+            out.append(json.dumps(rec))
+    bad += sorted(set(kept) - seen)
+    return out, bad
 
 
 def main():
@@ -18,18 +42,16 @@ def main():
     ap.add_argument("--ref", default="ref")
     ap.add_argument("--impl", default="master")
     ap.add_argument("--n", type=int, default=200)
+    ap.add_argument("--keep")
     a = ap.parse_args()
-    n = 0
-    for line in open(a.results):
-        r = json.loads(line)
-        (cf, co), (sf, so) = r[a.ref], r[a.impl]
-        cr, sr = reads(co), reads(so)
-        if cf == sf and same(cr, sr) and "TIMEOUT" not in co:
-            print(json.dumps({"s": r["s"], "files": cf, "reads": cr}))
-            n += 1
-            if n == a.n:
-                break
-    return 0 if n == a.n else 1
+    keep = [json.loads(l) for l in open(a.keep)] if a.keep else []
+    with open(a.results) as fh:
+        out, bad = pin((json.loads(l) for l in fh), a.ref, a.impl, a.n, keep)
+    if bad:
+        print("pinned seeds that no longer agree or were not run: %s" % bad, file=sys.stderr)
+        return 1
+    print("\n".join(out))
+    return 0 if len(out) >= a.n else 1
 
 
 if __name__ == "__main__":

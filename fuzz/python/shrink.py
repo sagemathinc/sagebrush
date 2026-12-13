@@ -5,12 +5,12 @@
 With two interpreters the difference kept is "master differs from the reference"; with three it is the gate's "the
 reference and master agree and the head differs". Statement-level delta debugging keeps the prelude (everything up to
 the first statement after R's definition) and drops top-level statements while the same class of difference holds
-(files, read values, or both). The signature is the domain, the class and a hash of the shrunk program with its literal
+(files, read values, or both), compared as classify.py does (compare.py: reads the reference marked HELD never count). The signature is the domain, the class and a hash of the shrunk program with its literal
 strings and numbers abstracted, so the same bug found from two seeds gets one issue."""
-import argparse, hashlib, json, os, re, shlex, sys, tempfile
+import argparse, hashlib, json, os, re, shlex, shutil, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from run import program, run_one  # noqa: E402
-from classify import reads  # noqa: E402
+from compare import reads, bad_reads, files_regressed, reads_regressed  # noqa: E402
 
 
 def split(prog):
@@ -29,19 +29,18 @@ def split(prog):
 
 
 def outcome(impls, prog, work):
-    res = [run_one(cmd, prog, work) for _, cmd in impls]
-    return [(f, [v for _, v in reads(o)]) for f, o in res]
+    return [(f, reads(o)) for f, o, _ in (run_one(cmd, prog, work) for _, cmd in impls)]
 
 
 def differs(res):
-    # (the class of difference: "files", "reads" or "files+reads"; None when there is none)
+    # (the class of difference: "files", "reads" or "files+reads"; None when there is none. HELD reads never count)
     c, b = res[0], res[1]
     if len(res) == 2:
-        bad_f, bad_r = b[0] != c[0], b[1] != c[1]
+        bad_f, bad_r = b[0] != c[0], bool(bad_reads(c[1], b[1]))
     else:
         h = res[2]
-        bad_f = any(b[0].get(f) == c[0].get(f) and h[0].get(f) != c[0].get(f) for f in set(c[0]) | set(b[0]) | set(h[0]))
-        bad_r = b[1] == c[1] and h[1] != c[1]
+        bad_f = bool(files_regressed(c[0], b[0], h[0]))
+        bad_r = bool(reads_regressed(c[1], b[1], h[1]))
     return "+".join(n for n, x in (("files", bad_f), ("reads", bad_r)) if x) or None
 
 
@@ -59,6 +58,13 @@ def main():
     a = ap.parse_args()
     impls = [(n, shlex.split(c)) for n, _, c in (x.partition("=") for x in a.impl)]
     work = tempfile.mkdtemp(prefix="pyfuzz-shrink-")
+    try:
+        return shrink(a, impls, work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def shrink(a, impls, work):
     head, stmts = split(program(a.domain, a.seed))
     want = differs(outcome(impls, head + "\n" + "\n".join(stmts) + "\n", work))
     if want is None:

@@ -3,9 +3,9 @@
     python3 run.py --domain files --seeds 1-1000 --impl ref="python3 -I" --impl master="node master.cjs" [--jobs 14]
 
 Each seed's program (gen/<domain>.cjs, run with node) runs once per interpreter in its own empty directory, with stdin
-closed and a 120-second cap. One JSON line per seed: {"s": seed, "<name>": [files, stdout lines], ...}, where files maps
-each file the program left to a SHA-1 prefix. The reference must be first. classify.py reads these lines."""
-import argparse, hashlib, json, os, shlex, subprocess, sys, tempfile
+closed and a 120-second cap. One JSON line per seed: {"s": seed, "<name>": [files, stdout lines, exit status], ...},
+where files maps each file the program left to a SHA-1 prefix (the status is "TIMEOUT" past the cap). The reference must be first. classify.py reads these lines."""
+import argparse, hashlib, json, os, shlex, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -22,15 +22,17 @@ def run_one(cmd, prog, work):
     with open(f, "w") as fh:
         fh.write(prog)
     try:
-        out = subprocess.run(cmd + [f], cwd=d, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL).stdout.splitlines()
+        p = subprocess.run(cmd + [f], cwd=d, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+        out, rc = p.stdout.splitlines(), p.returncode
     except subprocess.TimeoutExpired:
-        out = ["TIMEOUT"]
+        out, rc = ["TIMEOUT"], "TIMEOUT"
     files = {}
     for n in sorted(os.listdir(d)):
         with open(os.path.join(d, n), "rb") as fh:
             files[n] = hashlib.sha1(fh.read()).hexdigest()[:10]
-    subprocess.run(["rm", "-rf", d, f])
-    return files, out
+    shutil.rmtree(d, ignore_errors=True)
+    os.remove(f)
+    return files, out, rc
 
 
 def seeds(spec):
@@ -47,6 +49,7 @@ def main():
     ap.add_argument("--work", default=None)
     a = ap.parse_args()
     impls = [(n, shlex.split(c)) for n, _, c in (x.partition("=") for x in a.impl)]
+    own = a.work is None
     work = a.work or tempfile.mkdtemp(prefix="pyfuzz-")
     os.makedirs(work, exist_ok=True)
 
@@ -57,9 +60,13 @@ def main():
             row[name] = run_one(cmd, prog, work)
         return row
 
-    with ThreadPoolExecutor(a.jobs) as ex:
-        for row in ex.map(one, seeds(a.seeds)):
-            print(json.dumps(row), flush=True)
+    try:
+        with ThreadPoolExecutor(a.jobs) as ex:
+            for row in ex.map(one, seeds(a.seeds)):
+                print(json.dumps(row), flush=True)
+    finally:
+        if own:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 if __name__ == "__main__":
