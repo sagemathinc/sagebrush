@@ -4703,6 +4703,11 @@ class ComplexNumberMP:
         return complex(float(self._re), float(self._im))
 
     def __hash__(self):
+        # (a complex number with no imaginary part hashes as its real part, which equals it, so hash follows ==:
+        # a set of ComplexField(54)(1/2) is the set of 1/2. Sage's sets keep them apart only because its hashes
+        # differ across parents; a known difference, B1320)
+        if self._im == 0:
+            return hash(self._re)
         return hash((self._re, self._im))
 
     def _c(self, o):
@@ -4894,6 +4899,10 @@ class ComplexNumberMP:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if isinstance(o, (str, bytes)):
+            # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
+            # ComplexField(54)("1") reads it, B1931)
+            return False
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
@@ -5514,6 +5523,10 @@ def _ev(s, R, prec):
             raise NotImplementedError("log_gamma of a negative real at more than 53 bits is not available in sagebrush yet")
         if name in ("abs",):
             return a._x_abs() if isinstance(a, ComplexNumberMP) else abs(a)
+        if name in ("arctanh", "arccosh") and len(args) == 1 and not isinstance(a, ComplexNumberMP):
+            v = _ev_arc_hyp(name, a, op[1], R, prec)
+            if v is not None:
+                return v
         if isinstance(a, ComplexNumberMP):
             # (the evaluator's own versions, at 20 more bits: Sage's
             # step-by-step ones are the operators' and methods')
@@ -5534,6 +5547,52 @@ def _ev(s, R, prec):
             raise TypeError("cannot evaluate %s numerically" % name)
         return f()
     raise TypeError("cannot evaluate %r numerically" % (e,))
+
+
+def _ev_arc_hyp(name, a, arg_s, R, prec):
+    """arctanh or arccosh of the real a (its expression arg_s) as Sage's, also off the real domain (audit
+    B1901): arctanh(x) for |x| > 1 is log((x + 1)/(x - 1))/2 + sign(x) pi/2 i, arccosh(x) for x <= -1 is
+    -arccosh(-x) + pi i, and for |x| < 1 it is arccos(x) i (Sage's NaN for x = +-1/2 is a known
+    difference). An exact rational is taken exactly, at the precision its size needs, so 1 + 2^-53 is not
+    the pole 1 and -2^1024 not an infinity. At the infinities Sage's values: arctanh(+-oo) is -+pi/2 i,
+    arccosh(+-oo) is +infinity. None where the real method is right as it is."""
+    q = None
+    if arg_s.startswith("n"):
+        num, den = arg_s[1:].rstrip(";").split("/")
+        q = _F(int(num), int(den))
+    special = getattr(a, "_special", None)
+    if q is None and special in ("+inf", "-inf"):
+        if name == "arccosh":
+            return RealNumberMP(R, 0, 0, "+inf")
+        C = ComplexField_(prec)
+        half_pi = R(0).arccos()
+        return ComplexNumberMP(C, R(0), -half_pi if special == "+inf" else half_pi)
+    if q is None:
+        # (only an exact rational is taken exactly: another argument, exp(-50000) or sqrt(2), keeps the
+        # real method, as before (Codex's review of #9978: a capped exact reading lost exp(-50000)))
+        return None
+    extra = q.numerator.bit_length() + q.denominator.bit_length()
+    if extra > 1 << 16:
+        # (past 65536 bits the real method, as before, rather than a capped and so inexact reading)
+        return None
+    W = RealField(prec + 20 + extra)
+    one = _F(1)
+    if name == "arctanh":
+        if abs(q) == 1:
+            return None
+        re = W((one + q) / (one - q) if abs(q) < 1 else (q + one) / (q - one)).log() / 2
+        if abs(q) < 1:
+            return R(re)
+        half_pi = W(0).arccos()
+        return ComplexNumberMP(ComplexField_(prec), R(re), R(half_pi if q > 0 else -half_pi))
+    # arccosh
+    if abs(q) < 1:
+        return ComplexNumberMP(ComplexField_(prec), R(0), R(W(q).arccos()))
+    m = abs(q)
+    re = (W(m) + W(m * m - one).sqrt()).log() if m != 1 else W(0)
+    if q > 0:
+        return R(re)
+    return ComplexNumberMP(ComplexField_(prec), R(-re), R(W(-1).arccos()))
 
 
 def _bits_to_float(h):
