@@ -12,3 +12,9 @@ CDF(0)^CDF(0) 1.0 Complex Double Field
 CDF(0)^0 1.0 Complex Double Field
 CDF(0)^2 0.0 Complex Double Field
 CDF(0)^-1 NaN + NaN*I Complex Double Field
+CDF(0)^-2 +infinity Complex Double Field
+CDF(0)^-3 +infinity Complex Double Field
+CDF(0)^Integer(-6) +infinity Complex Double Field
+CDF(0)^QQ(-2) 0.0 Complex Double Field
+CDF(0)^RDF(-2) 0.0 Complex Double Field
+abs filter [0.0] <class 'list'>
