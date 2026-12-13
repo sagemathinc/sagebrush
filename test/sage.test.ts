@@ -299,3 +299,23 @@ test("matrix(QQ, r, c, f) converts each value strictly before the next call (COR
     "v = V(1)\nv.n = 0\ncalls = []\ndef f(i, j):\n calls.append((int(i), int(j)))\n v.n = int(i + j)\n return v\ntry:\n print(matrix(QQ, 2, 2, f).list())\nexcept TypeError as e:\n print('TypeError', e, calls)\n";
   assert.equal(cli("--sage", "-c", src), "TypeError not rational yet [(0, 0)]\n");
 });
+
+test("a rational compared with a float or complex subclass asks the subclass's own comparisons (#4277)", () => {
+  // (the subclass was compared by its stored value before its __eq__ or __ne__ was asked: (True, False)
+  // where Sage 10.10 gives the subclass's answers; a subclass without comparisons of its own, or one
+  // whose method only answers its own type's operands, still compares by value, as in Sage)
+  const src = "class E(float):\n def __eq__(self, o): return 'custom equality'\n def __ne__(self, o): return 'custom inequality'\n __hash__ = float.__hash__\n" +
+    "class G(E): pass\n" +
+    "class EC(complex):\n def __eq__(self, o): return 'ceq'\n def __ne__(self, o): return 'cne'\n __hash__ = complex.__hash__\n" +
+    "class L(float):\n def __gt__(self, o): return 'lgt'\n" +
+    "class F(float): pass\n" +
+    "class Tagged(float):\n def __ne__(self, o):\n  if type(o) is not type(self) and type(o) in (float, complex): return True\n  return float.__ne__(self, o)\n" +
+    "q = QQ(1)/2\n" +
+    "print((q == E(0.5), q != E(0.5)), q == G(0.5), (q == EC(0.5), q != EC(0.5)), E(0.5) == q)\n" +
+    "print(q > L(0.7), q < L(0.7), q == L(0.5), QQ(10)^400 == E(1.0), -QQ(10)^400 < L(0.0))\n" +
+    "print(q == F(0.5), q != F(0.5), q < F(0.75), q != Tagged(0.5), q == Tagged(0.5), ZZ(1) == E(1.0))\n";
+  assert.equal(cli("--sage", "-c", src),
+    "('custom equality', 'custom inequality') custom equality ('ceq', 'cne') custom equality\n" +
+    "lgt True True custom equality True\n" +
+    "True False True False True custom equality\n");
+});
