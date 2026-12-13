@@ -13,3 +13,20 @@ test("complex64 division, product, powers and reciprocal are NumPy's to the bit;
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name], { encoding: "utf8" }).split("\n");
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name} line ${i + 1}`);
 });
+
+// The live arithmetic rows above already exercise square on arrays. Use a
+// fresh process for NumPy 2.5.1's first scalar call and its cached repeat.
+test("complex64 scalar square changes loops after the first bare call", () => {
+  const src = `
+import sys
+sys.tracebacklimit = 0
+import numpy as np
+s = np.complex64(4097+4097j)
+try:
+    print(float(np.square(s).real), float(np.square(s).real))
+except Exception as e:
+    print(type(e).__name__, str(e))
+`;
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" });
+  assert.equal(got.trim(), "1.0 0.0");
+});

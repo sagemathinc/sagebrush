@@ -1932,7 +1932,11 @@ function getitem(a: NDArray, key: any): any {
   const r = resolveIndex(a, key);
   if ("view" in r) {
     const v = r.view;
-    return v.ndim === 0 ? pyScalarOf(v.dt, v.data, v.offset) : v;
+    if (v.ndim !== 0) return v;
+    const result = pyScalarOf(v.dt, v.data, v.offset);
+    if (v.dt === D.complex64 && (key === Obj.Ellipsis || (Array.isArray(key) && key.includes(Obj.Ellipsis))))
+      scalarKind64.set(result, false);
+    return result;
   }
   const out = empty(r.shape, a.dt);
   // (float32 by its bits, as assign's)
@@ -2231,6 +2235,148 @@ function cdiv32(a: number, b: number, c: number, d: number): [number, number] {
   const rat = f(c / d), scl = f(1 / f(d + f(c * rat)));
   return [f(f(f(a * rat) + b) * scl), f(f(f(b * rat) - a) * scl)];
 }
+// NumPy 2.5.1, BSD-3-Clause (see NOTICE.md): umath/ufunc_object.c,
+// multiarray/nditer_{constr,api}.c and umath/loops_arithm_fp.dispatch.c.src.
+// Model the strides *seen by the loop*. The runtime still computes in its
+// usual order and copies to out= afterwards, including for overlapping views.
+type ComplexLoop = { target?: NDArray | null; where?: any; scalar?: boolean; ufunc?: boolean };
+// Zero-dimensional arithmetic results stay arrays here, while an
+// ellipsis-indexed 0-D view comes back as a scalar. Remember which loop
+// each requires without changing Python-visible types or holding any data.
+const scalarKind64 = new WeakMap<object, boolean>();
+const scalar64 = (x: any) => scalarKind64.get(x) ?? !(x instanceof NDArray);
+
+function simdComplex64(src: number[], dst: number): boolean {
+  // AVX2 loadable_stride_f32 divides the byte stride by sizeof(float)
+  // (unsigned) and checks INT_MAX / 8. Negative loads fail that check.
+  // Stores have no such bound. Square needs a contiguous load or store.
+  if (src.some(s => s < 0 || 2 * s > 0x7fffffff / 8)) return false;
+  return src.length === 2 ? dst !== 0 : src[0] === 1 || dst === 1;
+}
+
+// COPY_IF_OVERLAP: distinguish exact in-place access from shifted views.
+// Disjoint spans and interleaved (e.g. even/odd) slices need no copy.
+function complexOverlap(a: NDArray, b: NDArray): "same" | "copy" | null {
+  if (a.data.buffer !== b.data.buffer || !a.size || !b.size) return null;
+  const start = (x: NDArray) => x.data.byteOffset + x.offset * x.dt.itemsize;
+  if (start(a) === start(b) && a.dt === b.dt && a.ndim === b.ndim &&
+      a.shape.every((n, i) => n === b.shape[i] && a.strides[i] === b.strides[i])) return "same";
+  let gcd = 0;
+  function bounds(x: NDArray) {
+    let lo = start(x), hi = lo + x.dt.itemsize - 1;
+    for (let i = 0; i < x.ndim; i++) {
+      if (x.shape[i] <= 1) continue;
+      const step = x.strides[i] * x.dt.itemsize, span = step * (x.shape[i] - 1);
+      lo += Math.min(span, 0);
+      hi += Math.max(span, 0);
+      let n = Math.abs(step);
+      while (n) [gcd, n] = [n, gcd % n];
+    }
+    return [lo, hi];
+  }
+  const [al, ah] = bounds(a), [bl, bh] = bounds(b);
+  if (al > bh || bl > ah || (a.dt === b.dt && gcd && (al - bl) % gcd)) return null;
+  return "copy";
+}
+
+function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean {
+  if (call.scalar) return false;
+  const out = call.target instanceof NDArray ? call.target : null;
+  const ops = out ? [...inputs, out] : inputs;
+  const mask = call.where instanceof NDArray ? call.where : null;
+  // Leave incompatible out/mask shapes to the existing store and where checks.
+  const shape = broadcastShapes(...inputs.map(a => a.shape));
+  for (const extra of [out, mask]) if (extra) {
+    while (shape.length < extra.ndim) shape.unshift(1);
+    for (let i = 0; i < extra.ndim; i++) {
+      const j = i + shape.length - extra.ndim, n = extra.shape[i];
+      if (shape[j] === 1) shape[j] = n;
+      else if (n !== 1 && n !== shape[j]) return false;
+    }
+  }
+  if (shape.includes(0)) return false;
+  const cast = ops.map(a => a.dt !== D.complex64 || a.unaligned);
+  const overlap = out ? inputs.map(a => complexOverlap(a, out)) : [];
+  const copy = overlap.includes("copy");
+  // try_trivial_single_output_loop preserves actual 1-D strides, even
+  // for length one. A scalar input has stride zero, a fresh output one.
+  // Aliased outputs go through the iterator, which zeroes singleton strides.
+  let order = 0;
+  if (!overlap.some(Boolean) && (call.where === undefined || call.where === true) && (!out || !cast[inputs.length]) &&
+      ops.every((a, i) => {
+        if (a.ndim === 0 && i < inputs.length) return true;
+        if (a.ndim !== shape.length || a.shape.some((n, d) => n !== shape[d])) return false;
+        if (cast[i] && (a.ndim !== 1 || a.size > NPY_BUFSIZE)) return false;
+        if (a.ndim === 1) return i < inputs.length || a.strides[0] >= 0;
+        const flags = (a.isC() ? F_C : 0) | (fContig(a) ? F_F : 0);
+        if (!flags || (order && order !== flags)) return false;
+        order = flags;
+        return true;
+      })) {
+    return simdComplex64(inputs.map((a, i) => a.ndim === 0 ? 0 : a.ndim === 1 && !cast[i] ? a.strides[0] : 1),
+                         out?.ndim === 1 ? out.strides[0] : 1);
+  }
+
+  const strides = ops.map((a, i) => {
+    // check_for_trivial_loop already cast small vectors and scalars.
+    if (i < inputs.length && cast[i] && a.ndim <= 1 && a.size <= NPY_BUFSIZE && !mask) {
+      cast[i] = false;
+      return shape.map((_, d) => d === shape.length - 1 && a.size > 1 ? 1 : 0);
+    }
+    return bstrides(a, shape);
+  });
+  if (!out) {
+    strides.push(shape.map(() => 0));
+    cast.push(false);
+  }
+  if (mask) {
+    strides.push(bstrides(mask, shape));
+    cast.push(false);
+  }
+  const axes = iterAxisOrder(shape.length, strides).filter(d => shape[d] !== 1);
+  if (!axes.length) return false;
+  // Allocate in K order, or flip an axis if all nonzero strides are
+  // backwards. Merge adjacent dimensions when every operand permits it.
+  const dims: { size: number; steps: number[] }[] = [];
+  let size = 1;
+  for (const d of axes) {
+    const steps = strides.map(st => st[d]);
+    const flip = out && steps.every(s => s <= 0);
+    if (!out || copy) steps[inputs.length] = size;
+    if (flip) for (let i = 0; i < steps.length; i++) steps[i] = -steps[i];
+    const prev = dims[dims.length - 1];
+    if (prev && steps.every((s, i) => s === prev.size * prev.steps[i])) prev.size *= shape[d];
+    else dims.push({ size: shape[d], steps });
+    size *= shape[d];
+  }
+
+  // npyiter_find_buffering_setup, non-reducing GROWINNER case. Minimize
+  // (1 + number of copies) per element, preferring the larger loop on
+  // ties. A buffered operand is contiguous, even if read backwards.
+  const inner = dims[0].steps;
+  const buffered = cast.slice();
+  let cost = 1 + cast.filter(Boolean).length, bestCost = cost;
+  let span = dims[0].size, bestSize = span;
+  const steps = inner.map((s, i) => cast[i] && s !== 0 ? 1 : s);
+  for (let j = 1; j < dims.length; j++) {
+    if (span >= NPY_BUFSIZE && cost > 1) break;
+    const dim = dims[j];
+    for (let i = 0; i < inner.length; i++) {
+      if (!buffered[i] && inner[i] * span !== dim.steps[i]) {
+        buffered[i] = true;
+        cost++;
+      }
+    }
+    span *= dim.size;
+    if (cost * bestSize <= bestCost * Math.min(span, NPY_BUFSIZE)) {
+      bestSize = span;
+      bestCost = cost;
+      for (let i = 0; i < steps.length; i++) if (buffered[i]) steps[i] = 1;
+    }
+  }
+  return simdComplex64(steps.slice(0, inputs.length), steps[inputs.length]);
+}
+
 // NumPy's cmul: the product as written, no fused multiply-add
 const cmul = (ar: number, ai: number, br: number, bi: number): [number, number] => [ar * br - ai * bi, ar * bi + ai * br];
 // cmul for complex64: each product, sum and difference rounded to float32, as NumPy's scalar single-precision
@@ -2488,7 +2634,7 @@ function stridedKernel(op: string): any {
 // and shape (out C-contiguous from its start and sharing no memory with the
 // operands unless it is one of them, laid out alike): else undefined, before
 // anything is computed.
-export function binary(op: string, x: any, y: any, out: NDArray | null = null, tryOut = false): any {
+export function binary(op: string, x: any, y: any, out: NDArray | null = null, tryOut = false, call: ComplexLoop = {}): any {
   const spec = BIN[op];
   if (out) outWritable(out);
   const A = operand(x), B = operand(y);
@@ -2567,10 +2713,12 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const ad = a.data, bd = b.data, od = res.data, ost = res.strides, oo = res.offset;
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
-    // (complex64's own kernel where it has one, as NumPy's single-precision loop: fused for arrays read forwards;
-    // two scalars (NumPy's scalar arithmetic) or an operand read backwards (a negative stride: NumPy's unfused
-    // loop) each step rounded to float32)
-    const step = shape.length === 0 || sa.some((v) => v < 0) || sb.some((v) => v < 0);
+    if (rt === D.complex64 && !shape.length && !out) scalarKind64.set(res, true);
+    // Scalar operators use step-rounded arithmetic. Explicit multiply
+    // resolves a ufunc loop even when both operands are scalars.
+    const step = ct === D.complex64 && (op === "multiply"
+      ? (!call.ufunc && scalar64(x) && scalar64(y)) || !fusedComplex64([a, b], call)
+      : shape.length === 0);
     const fc = (ct === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
@@ -2877,8 +3025,8 @@ function f64Unary(op: string, v: number): number | undefined {
   const r = spec.f(v);
   return typeof r === "number" ? r : undefined;
 }
-export function unary(op: string, x: any): any {
-  const r = unaryRaw(op, x);
+export function unary(op: string, x: any, call?: ComplexLoop): any {
+  const r = unaryRaw(op, x, call);
   if (r instanceof NDArray && isWide(r.dt)) {
     // (signed, safe inputs and results: exact; else UN_BIG's exact form,
     // wrapped and certified (-uint64(1) is 2**64 - 1, refused); another
@@ -2893,7 +3041,7 @@ export function unary(op: string, x: any): any {
   }
   return r;
 }
-function unaryRaw(op: string, x: any): any {
+function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   const spec = UN[op];
   const a = operand(x).arr;
   if (op === "invert" && a.dt.kind === "b") {
@@ -2917,8 +3065,8 @@ function unaryRaw(op: string, x: any): any {
   const out = empty(a.shape, rt);
   const od = out.data, ad = a.data;
   if (a.dt.cplx) {
-    // (complex64's own kernel where it has one, as in binary: a scalar or a negative stride, NumPy's unfused loop)
-    const step = a.ndim === 0 || a.strides.some((v: number) => v < 0);
+    if (rt === D.complex64 && !a.ndim) scalarKind64.set(out, true);
+    const step = a.dt === D.complex64 && op === "square" && !fusedComplex64([a], call);
     const fc = (a.dt === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     loop1(a.shape, a.strides, a.offset, (p, k) => {
@@ -6990,6 +7138,15 @@ newBuiltinModule("_numpy", (m) => {
   ];
   const isOperand = (o: any) => o instanceof NDArray || pyScalar(o) !== null || Array.isArray(o) || hasArrayProtocol(o);
   const boolOp = (op: string) => (op === "bitwise_and" ? "logical_and" : op === "bitwise_or" ? "logical_or" : op === "bitwise_xor" ? "logical_xor" : op);
+  // try_trivial_scalar_call uses two zero strides for a bare scalar
+  // only after the square ufunc has resolved this dtype once.
+  let square64Cached = false;
+  function arrayPower(f: string, a: NDArray, target?: NDArray) {
+    if (f !== "square" || a.dt !== D.complex64) return unary(f, a);
+    const scalar = scalar64(a);
+    if (!scalar) square64Cached = true;
+    return unary(f, a, { target, scalar });
+  }
   for (const [py, op] of BINOPS) {
     const pick = (a: any, b: any) => {
       const both = operand(a).arr.dt.kind === "b" && operand(b).arr.dt.kind === "b";
@@ -6999,7 +7156,7 @@ newBuiltinModule("_numpy", (m) => {
       if (isO(a) || isO(o)) objRefuse();
       if (!isOperand(o)) return NotImplemented;
       const f = py === "pow" ? fastScalarPower(a, o) : null;
-      return (O.FRESH.v = f !== null ? unary(f, a) : binary(pick(a, o), a, o));
+      return (O.FRESH.v = f !== null ? arrayPower(f, a) : binary(pick(a, o), a, o));
     }).$fresh = true;
     M(`__r${py}__`, (a: NDArray, o: any) => (isO(a) || isO(o) ? objRefuse() : isOperand(o) ? (O.FRESH.v = binary(pick(o, a), o, a)) : NotImplemented)).$fresh = true;
     M(`__i${py}__`, (a: NDArray, o: any) => {
@@ -7009,15 +7166,15 @@ newBuiltinModule("_numpy", (m) => {
       outWritable(a);
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       if (f !== null) {
-        const r = unary(f, a);
+        const r = arrayPower(f, a, a);
         if (r.dt !== a.dt && !sameKind(r.dt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${f}' output from dtype('${r.dt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
         assign(a, r);
         return a;
       }
       // in place when the result has a's dtype and shape and o is a itself or
       // shares no memory with it
-      if ((o === a || !(o instanceof NDArray && o.data.buffer === a.data.buffer)) && binary(pick(a, o), a, o, a, true) !== undefined) return a;
-      const r = binary(pick(a, o), a, o);
+      if ((o === a || !(o instanceof NDArray && o.data.buffer === a.data.buffer)) && binary(pick(a, o), a, o, a, true, { target: a }) !== undefined) return a;
+      const r = binary(pick(a, o), a, o, null, false, { target: a });
       const rt = r.dt;
       if (rt !== a.dt && !sameKind(rt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
       assign(a, r);
@@ -7312,7 +7469,7 @@ newBuiltinModule("_numpy", (m) => {
   // operations
   // (a comparison ufunc of an object array: each pair by Python's operator, as the operators; any other refuses)
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
-  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false) => {
+  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false, target = null, where?: any, explicitDtype = false) => {
     // (an np.float64 or a Python float: unaryRaw's float64 0-d path on one-element buffers, the same kernels and
     // bits, without making the arrays, #4191)
     const v = O.f64Scalar(x);
@@ -7328,10 +7485,12 @@ newBuiltinModule("_numpy", (m) => {
         return pyScalarOf(w.dt, [wrapped], 0);
       }
     }
-    const r = unary(op, x);
+    const scalar = square64Cached && scalar64(x) && !target && where === undefined;
+    const r = unary(op, x, { target, where, scalar });
+    if (op === "square" && r.dt === D.complex64 && !explicitDtype) square64Cached = true;
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
-  fn("binary", (op: string, x: any, y: any, operator: boolean = false) => {
+  fn("binary", (op: string, x: any, y: any, operator: boolean = false, target = null, where?: any) => {
     if (op === "divmod" || BIG_OPS[op] || CMP_OPS[op] || op === "true_divide") {
       const a = pyScalar(x, true), b = pyScalar(y, true);
       if (a && b && integralScalar(a) && integralScalar(b) && ((a.dt && isWide(a.dt)) || (b.dt && isWide(b.dt)))) {
@@ -7373,7 +7532,12 @@ newBuiltinModule("_numpy", (m) => {
         }
       }
     }
-    const r = binary(op, x, y);
+    if (operator && op === "power" && scalarKind64.get(x) === false && Obj.typeOf(y) === T.int && Obj.unbox(y) == 2) {
+      square64Cached = true;
+      const r = unary("square", x);
+      return pyScalarOf(r.dt, r.data, 0);
+    }
+    const r = binary(op, x, y, null, false, { target, where, ufunc: !operator });
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {

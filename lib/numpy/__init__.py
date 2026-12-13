@@ -1265,13 +1265,25 @@ class ufunc:
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
 
-    def __call__(self, *args, out=None, dtype=None, where=True, casting="same_kind", **kw):
+    def __call__(self, *args, out=_NoValue, dtype=_NoValue, where=_NoValue, casting=_NoValue, **kw):
+        # A bare scalar square can take the cached scalar loop. Even an
+        # explicit where=True takes the ordinary array loop.
+        bare = out is dtype is where is casting is _NoValue and not kw
+        if out is _NoValue:
+            out = None
+        if dtype is _NoValue:
+            dtype = None
+        if where is _NoValue:
+            where = True
+        if casting is _NoValue:
+            casting = "same_kind"
         if (out is None and dtype is None and where is True and type(casting) is str and str.__eq__(casting, "same_kind")
                 and not kw and self._plain
                 and len(args) == self.nin):
             return self._apply(args)
         if len(args) != self.nin:
             if len(args) == self.nin + 1 and out is None:
+                bare = False  # even a positional None bypasses the scalar cache
                 out = args[-1]
                 args = args[:-1]
             else:
@@ -1327,14 +1339,14 @@ class ufunc:
             if self._op not in _BOOL_OUT:
                 pairs = self._admit(args, dt, casting)
                 _out_cast(self.__name__, dt, out, casting)
-                r = self._apply_cast(pairs)
+                r = self._apply_cast(pairs, out, where)
             else:
                 _out_cast(self.__name__, _dtype_of("bool"), out, casting)
                 r = self._apply(args)
         else:
             if out is not None:
                 _out_cast(self.__name__, self._result_dtype(args), out, casting)
-            r = self._apply(args)
+            r = self._apply(args, out, _NoValue if bare else where)
         if dtype is not None:
             r = asarray(r)
             if r.dtype != dt:
@@ -1432,24 +1444,31 @@ class ufunc:
         # by _apply_cast)
         return (x, dt) if isinstance(x, ndarray) and x.ndim else (x.astype(dt), dt)
 
-    def _apply(self, args):
+    def _apply(self, args, out=None, where=_NoValue, explicit_dtype=False):
+        # The complex64 loop depends on the target's strides even though
+        # _store still performs the write after computing the result.
+        if self._op in ("multiply", "square") and (out is not None or where is not _NoValue):
+            target = out[0] if isinstance(out, tuple) else out
+            if self.nin == 1:
+                return _np.u_square(args[0], False, target, where, explicit_dtype)
+            return _np.binary(self._op, args[0], args[1], False, target, where)
         if self.nin == 1:
             return getattr(_np, "u_" + self._op)(args[0])
         return _np.binary(self._op, args[0], args[1])
 
-    def _apply_cast(self, pairs):
+    def _apply_cast(self, pairs, out=None, where=True):
         """The ufunc of (array, dtype) pairs, each array cast to its dtype:
         one already of its dtype is used as it is, and a cast is made a
         block at a time, written into one result, so no full-size cast
         copy is kept (HARD-7A1-1)"""
         if _builtins.all(x.dtype == t for x, t in pairs):
-            return self._apply([x for x, _ in pairs])
+            return self._apply([x for x, _ in pairs], out, where, explicit_dtype=True)
         shape = broadcast_shapes(*[x.shape for x, _ in pairs])
         n = 1
         for d in shape:
             n *= d
         if n <= _CAST_BLOCK:
-            return self._apply([x if x.dtype == t else x.astype(t) for x, t in pairs])
+            return self._apply([x if x.dtype == t else x.astype(t) for x, t in pairs], out, where, explicit_dtype=True)
         views = [broadcast_to(x, shape) for x, _ in pairs]
         res = None
         for idx in _blocks(shape, _CAST_BLOCK):

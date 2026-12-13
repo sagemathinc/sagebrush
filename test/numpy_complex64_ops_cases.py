@@ -64,3 +64,107 @@ for v in [1.1 + 2.2j, 3, 0, -0.0, 2j, -2j, complex(-0.0, 1), 1e20 + 1e-20j, 1e-5
     c = np.complex64(v)
     print(repr(c), str(c), float(c.real).hex(), float(c.imag).hex())
 print([repr(x) for x in (z[:3] / w[:3])])
+
+
+# Equal components cancel with separate products, while fma retains
+# the rounding error. The preceding rows have warmed the scalar square cache.
+import sys
+sys.tracebacklimit = 0
+
+
+def cases():
+    s = np.complex64(4097+4097j)
+    yield "square-cached", np.square(s)
+    yield "square-keyword", np.square(s, where=True)
+    yield "square-out-none", np.square(s, out=None)
+    yield "square-positional-none", np.square(s, None)
+    yield "square-dtype-none", np.square(s, dtype=None)
+    yield "square-casting", np.square(s, casting="same_kind")
+    yield "scalar-operator", s*s
+    yield "scalar-power", s**2
+    yield "scalar-ufunc", np.multiply(s, s)
+    yield "scalar-out", np.square(s, out=np.array(s))
+    a = np.array(s)
+    yield "0d-product", a*a
+    yield "0d-square", np.square(a)
+    yield "0d-power", a**2
+    yield "ellipsis-square", np.square(a[...])
+    yield "ellipsis-product", a[...]*a[...]
+    yield "ellipsis-power", a[...]**2
+    yield "0d-where", np.square(a, where=np.array(True), out=a.copy())
+    c = a + 0
+    yield "computed-product", c*c
+    yield "computed-power", c**2
+    yield "computed-temporaries", (a + 0)*(a + 0)
+    for name, b in [("scalar", s), ("array", a)]:
+        y = np.array(s)
+        y *= b
+        yield "0d-imul-" + name, y
+    y = np.array(s)
+    y **= 2
+    yield "0d-ipower", y
+    yield "0d-alias", np.square(a, out=a)
+    yield "broadcast-strided-out", np.square(np.array(s), out=np.zeros(6, np.complex64)[::2])
+
+    x = np.full((2, 2), s, np.complex64)[:, ::-1]
+    yield "reversed-product", x*x
+    yield "reversed-square", np.square(x)
+    for step in (-1, -2):
+        y = np.full(8, s, np.complex64)
+        y[::step] **= 2
+        yield "reversed-ipower-%d" % step, y
+
+    rng = np.random.default_rng(64)
+    z, w = [(rng.standard_normal(24) + 1j*rng.standard_normal(24)).astype(np.complex64) for _ in range(2)]
+    yield "forward", z*w
+    yield "right-reversed", z*w[::-1]
+    yield "left-reversed", z[::-1]*w
+    yield "strided-square", np.square(z[::2])
+    yield "reversed-column", z[::-1, None]*w[::-1, None]
+    yield "reversed-row", z[None, ::-1]*w[None]
+    yield "reversed-singleton", np.square(z[:1][::-1])
+    yield "singleton-broadcast", z[:1, None]*w[:1]
+    yield "power-ufunc", np.power(z, 2)
+    yield "power-operator", z**2
+    for n in (2, 3):
+        x = np.full((n, 2), 0.1+0.1j, np.complex64)[:, ::-1]
+        yield "reversed-product-%d" % n, x*x
+        yield "reversed-square-%d" % n, np.square(x)
+        yield "reversed-power-%d" % n, x**2
+        yield "mixed-product-%d" % n, x*x.copy()
+    x = z.reshape(3, 8)[::-1, ::-1]
+    yield "transpose-square", np.square(x.T)
+    yield "transpose-product", x.T*x.T
+    yield "broadcast-product", x*w[:8]
+    yield "broadcast-left", w[:8]*x
+    yield "broadcast-out", np.square(w[:8], out=np.empty_like(x))
+    yield "mixed-3d", z.reshape(2, 3, 4).T[:, ::-1, :]*w.reshape(4, 3, 2)[:, :1, :]
+    for n in (4096, 4097):
+        x = np.full((2, n), s, np.complex64)[:, ::-1]
+        yield "buffer-%d" % n, np.square(x)
+
+    for step in (1, -1, 2, -2):
+        dst = np.zeros_like(z)[::step]
+        yield "forward-out-%d" % step, np.multiply(z[:dst.size], w[:dst.size], out=dst)
+        yield "reverse-out-%d" % step, np.multiply(z[::-1][:dst.size], w[::-1][:dst.size], out=dst)
+        yield "square-out-%d" % step, np.square(z[::abs(step)], out=dst)
+        y = z.copy()
+        y[::step] **= 2
+        yield "ipower-%d" % step, y
+        y = z.copy()
+        y[::step] *= w[::step]
+        yield "imul-%d" % step, y
+    y = z.copy()
+    yield "reversed-square-alias", np.square(y[::-1], out=y[::-1])
+    yield "shifted-out", np.square(y[:-2:2], out=y[2::2])
+    yield "interleaved-out", np.square(y[::2], out=y[1::2])
+    yield "same-out", np.multiply(y[::-1], w[::-1], out=y[::-1])
+
+
+try:
+    for name, result in cases():
+        data = np.asarray(result).tobytes()
+        print(name, data[:8].hex(), hashlib.sha256(data).hexdigest())
+except Exception as e:
+    print(type(e).__name__, str(e))
+    sys.exit(1)
