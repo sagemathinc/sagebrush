@@ -4,8 +4,9 @@
 // could answer out of order, and the older list, answered last, was drawn: a file just made missing from the sidebar
 // until the next change (CI's test-workspace-browser "the default sidebar (272 px)…: null", twice in a day).
 // Here the refresh's own code, on a list() that reads the files at once and answers only when this test says, and a
-// draw that records what it was given: the rows of test-browser-refresh-order.mjs (a Chromium suite on 150-400 ms
-// sleeps), with no browser and no clock. Waits are on the event loop going quiet, never on time.
+// draw that records what it was given, with no browser and no clock: the helper's own rules. The sidebar's wiring of
+// it (the watch callback, the public refresh()) stays in test-browser-refresh-order.mjs, deterministic. Waits are on
+// the event loop going quiet, never on time.
 //   bun web/workspace/test-refresh-serial.mjs
 import { serialRefresh } from "./serial-refresh.ts";
 
