@@ -1,0 +1,6 @@
+float key, object probe 7 7 1 1 True 1
+assign through it 1 2
+delete through it 0
+int key, object probe 7 None 1 2
+numeric tower a a a a a a
+keys kept [1.0] [1] [True]
