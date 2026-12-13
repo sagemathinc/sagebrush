@@ -22,8 +22,25 @@ Its `.ast.json` sidecar contains the seed and statement tree, and
 `.ops.json` lists draws including nested constructors. The runner rejects
 a source file that no longer matches the tree. Each command reads source
 from stdin. Give absolute paths to CLI scripts because the runner changes
-directory. Rill-only results are `Unchecked` or `Crash`. A timeout has its
-own flag and counts as a crash in triage.
+directory. Rill-only programs are `Unchecked` or `Crash`. A timeout has its
+own flag and counts as a crash in triage. Regenerate old cases before replay.
+
+Each numbered call to `.rf_stmt` evaluates one quoted statement in the
+global environment. The wrapper prints visible values, catches errors and
+muffles warnings. Both streams bracket each statement with `#i BEGIN` and
+`#i END` lines, starting at 1. Stdout records `#i ERROR class` and
+`#i WARNING class`. Stderr carries the condition messages. Only bindings
+from atomic literal constructors are eligible for reuse.
+
+Rill currently refuses the R wrapper's calling handlers and visibility
+probe. The runner removes the CLI mode flag and sends `cells.py` to the
+same Sagebrush CLI in Python mode. It runs the same unwrapped statements
+through Rill's prompt evaluator in a single fresh session per program.
+This preserves global variables, autoprint and errors outside tryCatch.
+The prompt exposes messages only, so the adapter reports ordinary
+`simpleError` and `simpleWarning` classes. More specific R classes remain
+visible as differences. To test both wrappers, set `RILL_FUZZ_RSCRIPT`
+to the absolute R 4.5.3 launcher before the Node test.
 
 ## Pinned comparison
 
@@ -53,7 +70,10 @@ libc, libm and LC_CTYPE before the batch and in each reference process.
 Supply the package and library versions through the staged bundle.
 Each JSONL row includes the oracle side file, commits, raw streams,
 normalized diagnostics, exit status, wall seconds, epilogue and file
-manifest. The batch provenance records the seed range. The file epilogue
+manifest. Startup runs from launch through Rill session initialization or
+the R provenance prelude. A child timestamp separates it from execution
+through process exit. Missing timing markers give null timings. The batch
+provenance records the seed range. The file epilogue
 uses byte sums and position-weighted sums via `readBin` because Rill lacks
 `tools::md5sum`. The runner also compares SHA-256 and size independently
 on early exits. Current Rill builds refuse many file operations.
@@ -64,8 +84,14 @@ again after each successful edit. Each candidate runs through both engines,
 up to 300 reference launches per difference. The class and bug or backlog
 decision must survive. Inspect `shrunk.jsonl` for the last reproducer.
 
-Triage counts refusals separately, with an unattributed bucket when the
-diagnostic names no operation. Errors only in R and differences in messages
+The runner records each engine's `first_difference` (null without a
+comparison or difference) and `statements`. Triage exports these by seed
+and engine in `statements.jsonl`. Each refusal counts against the enclosing
+registry operation, including anonymous diagnostics and nested failures.
+The file epilogue counts as one `list.files` statement. Coverage includes
+ordinary R errors and excludes refusals and incomplete statements from
+the numerator. A later bug takes priority over an earlier refusal or
+message mismatch for shrinking. Errors only in R and differences in messages
 go to the backlog. Timeouts or internal failures only in Rill, file loss,
 different successful values and errors only in Rill produce offline drafts.
 The report counts cases where master matches and track differs. A PR gate
@@ -74,10 +100,18 @@ signatures or an object keyed by signature. Repeats appear with seeds in
 `report.md`. Only new bugs get `issues/<signature>.md`. Omit `--cost` when
 the cost is unknown. The single-line summary is in `summary.txt`.
 
-Configure the TODOs in `nightly.sh` before scheduling. It stages pinned
-bundles, builds two CLIs, runs 20,000 programs with 14 workers, shrinks,
-triages and uploads reports. An independent watcher deletes the spot VM
-on completion or at the one-hour deadline. No script files issues.
+Configure the TODOs in `nightly.sh`, including the prepared build
+`IMAGE`, before scheduling. It stages pinned bundles, builds two CLIs
+and runs 20,000 programs with 32 workers on 64 vCPUs. Each invocation
+gets its own process and working directory. For capacity planning,
+multiply the sum of the three mean process times by 20,000 / 32.
+The one-hour target also needs room for staging, builds and reporting.
+
+The driver passes a Unix deadline to `shrink.py --until` so no new
+shrink attempt starts after minute 55. Triage uses the best reproducer
+so far or the original program for every remaining row. The independent
+watcher deletes the VM on completion or after `WATCH_MINUTES` (default
+90). No script files issues.
 After a fix, retain the minimized program as a regression row under
 `rill-tests/fuzz/` with output recorded by the corpus oracle.
 
@@ -111,4 +145,4 @@ Roughly a quarter of seeds include file operations.
 
 When a missed bug is within scope, add a drawer or argument shape and
 pin a regression seed alongside the fix. Draw counts measure generation.
-A program can stop before executing a drawn operation.
+One statement may fail before reaching a nested operation.

@@ -7,10 +7,10 @@ from collections import Counter
 from itertools import zip_longest
 from pathlib import Path
 
-from gen import REGISTRY
+from gen import MARKER, REGISTRY
 
 BUGS = ("Crash", "Data loss", "Silent wrong", "Error vs value")
-REFUSAL = re.compile(r"^Error: Sagebrush's R doesn't support (.+) yet$|"
+REFUSAL = re.compile(r"^(?:Error: )?Sagebrush's R doesn't support (.+) yet$|"
                      r'could not find function "([^"]+)" \(R has it: not implemented in Sagebrush yet\)$|'
                      r"object '([^']+)' not found \(R has it: not implemented in Sagebrush yet\)$", re.M)
 INTERNAL = re.compile(r"Traceback \(most recent call last\)|internal error|internalerror|fatal error", re.I)
@@ -58,6 +58,68 @@ def action(cls, ref):
     return "bug" if cls in BUGS else "count"
 
 
+def split_stream(text):
+    # A leading newline separates markers even after cat() without a newline.
+    return {int(m[1]): m[2] for m in re.finditer(r"\n#(\d+) BEGIN\n(.*?)\n#\1 END\n", text, re.S)}
+
+
+def statements(side):
+    values = split_stream(side["stdout"])
+    diagnostics = split_stream(side["stderr"])
+    result = {}
+    for i in values.keys() & diagnostics.keys():
+        stdout, stderr = values[i], diagnostics[i]
+        _, sep, listing = stdout.partition("\n" + MARKER + "\n")
+        result[i] = dict(stdout=stdout, stderr=stderr, normalized=stderr,
+                         status=int(f"\n#{i} ERROR " in stdout), timeout=False, files={}, listing=listing if sep else None)
+    return result
+
+
+def primary(view):
+    # Keep all statements, but shrink the first bug in preference to
+    # earlier backlog entries and refusals.
+    for kind in ("bug", "backlog", "count"):
+        for stmt in view:
+            if stmt["cls"] != "Match" and stmt["action"] == kind:
+                return stmt
+
+
+def compare(ref, out, ops):
+    left = statements(ref) if ref else {}
+    right = statements(out)
+    view = []
+    for i, op in enumerate(ops, 1):
+        a, b = left.get(i), right.get(i)
+        if b and b["status"] and REFUSAL.search(b["stderr"]):
+            cls = "Refusal"
+        elif not b or (ref and not a):
+            cls = "Incomplete"
+        else:
+            cls = classify(a, b)
+        view.append(dict(index=i, op=op, cls=cls, action=action(cls, a)))
+    first = next((s["index"] for s in view if s["cls"] != "Match"), None) if ref else None
+    expected = set(range(1, len(ops) + 1))
+    if ref and (crashed(ref) or ref["status"] or left.keys() != expected):
+        cls = "Oracle failure"
+    elif crashed(out) or out["status"] or right.keys() != expected:
+        cls = "Crash"
+    elif ref and ref["files"] != out["files"]:
+        cls = "Data loss"
+    elif ref and first:
+        cls = primary(view)["cls"]
+    else:
+        cls = classify(ref, out)
+    return cls, first, view
+
+
+def decision(row, name):
+    # An intercepted error need not change the process exit status.
+    cls = row["diff"][name]
+    if cls == "Error vs value" and "statements" in row:
+        return primary(row["statements"][name])["action"]
+    return action(cls, row["reference"])
+
+
 def first_difference(ref, out, cls):
     fields = ["files", "listing"] if cls == "Data loss" else ["stdout", "normalized", "status", "timeout"]
     for field in fields:
@@ -75,6 +137,17 @@ def first_difference(ref, out, cls):
 def signature(cls, ops, ref, out):
     key = [cls, sorted(set(ops)), first_difference(ref, out, cls)]
     return hashlib.sha1(json.dumps(key, ensure_ascii=False).encode()).hexdigest()
+
+
+def group_signature(row, name):
+    cls = row["diff"][name]
+    ref, out = row["reference"], row["engines"][name]
+    if "statements" in row and cls not in ("Crash", "Data loss"):
+        stmt = primary(row["statements"][name])
+        if stmt:
+            i = stmt["index"]
+            return signature(cls, [stmt["op"]], statements(ref)[i], statements(out)[i])
+    return signature(cls, row["ops"], ref, out)
 
 
 def refusal_op(ops, text):
@@ -111,14 +184,20 @@ def triage(results, dest, known, cost):
     issues = dest / "issues"
     issues.mkdir(parents=True, exist_ok=True)
     draws, counts, refusals, bugs = Counter(), Counter(), Counter(), Counter()
-    timeouts = Counter()
+    timeouts, classes, totals, completed = Counter(), Counter(), Counter(), Counter()
+    timings = Counter()
     groups = {}
     programs = regressions = 0
-    with results.open() as records:
+    with results.open() as records, (dest / "statements.jsonl").open("w") as details:
         for line in records:
             original = json.loads(line)
             programs += 1
             draws.update(original["ops"])
+            for name, side in [("R 4.5.3", original["reference"]), *original["engines"].items()]:
+                if side and side.get("startup") is not None:
+                    timings[name, "runs"] += 1
+                    for key in ("startup", "execution"):
+                        timings[name, key] += side[key]
             diffs = original["diff"]
             if diffs.get("master") == "Match" and diffs.get("track") not in (None, "Match"):
                 regressions += 1
@@ -126,21 +205,41 @@ def triage(results, dest, known, cost):
                 counts[name, cls] += 1
                 if original["engines"][name]["timeout"]:
                     timeouts[name] += 1
-                if cls == "Refusal":
+                if "statements" in original:
+                    view = original["statements"][name]
+                    print(json.dumps(dict(seed=original["seed"], engine=name, statements=view,
+                                          first_difference=original["first_difference"][name])), file=details)
+                    for stmt in view:
+                        classes[name, stmt["cls"]] += 1
+                        totals[name] += 1
+                        if stmt["cls"] == "Refusal":
+                            refusals[name, stmt["op"]] += 1
+                        elif stmt["cls"] != "Incomplete":
+                            completed[name] += 1
+                elif cls == "Refusal":  # old, unwrapped results
                     refusals[name, refusal_op(original["ops"], original["engines"][name]["stderr"])] += 1
-                if action(cls, original["reference"]) == "count":
+                if decision(original, name) == "count":
                     continue
                 row = original.get("shrunk", {}).get(name, original)
-                ref, out = row["reference"], row["engines"][name]
-                sig = signature(cls, row["ops"], ref, out)
+                sig = group_signature(row, name)
                 groups.setdefault(sig, (row, name, cls, []))[3].append(row["seed"])
     lines = ["# Differential run", "", f"Programs {programs} · master matches and track differs {regressions}",
              "", "## Outcomes", ""]
     lines.extend(f"- {name} · {cls} · {n}" for (name, cls), n in sorted(counts.items()))
     lines.extend(f"- {name} · timeouts · {n}" for name, n in sorted(timeouts.items()))
+    lines += ["", "## Statements", ""]
+    for name, total in sorted(totals.items()):
+        lines.append(f"- {name} · completed without refusal · {completed[name]}/{total} "
+                     f"({completed[name]/total:.2%})")
+    lines.extend(f"- {name} · {cls} · {n}" for (name, cls), n in sorted(classes.items()))
+    lines += ["", "## Mean wall seconds per program", ""]
+    for (name, key), n in sorted(timings.items()):
+        if key == "runs":
+            lines.append(f"- {name} · {n} runs · startup {timings[name, 'startup']/n:.4f} · "
+                         f"execution {timings[name, 'execution']/n:.4f}")
     lines += ["", "## Signatures", ""]
     for sig, (row, name, cls, seeds) in sorted(groups.items()):
-        status = action(cls, row["reference"])
+        status = decision(row, name)
         if sig in known:
             status = "seen again"
         elif status == "bug":
@@ -148,7 +247,7 @@ def triage(results, dest, known, cost):
             (issues / f"{sig}.md").write_text(draft(row, name, cls, sig, seeds))
         lines.append(f"- {sig} · {cls} · {status} · {len(seeds)} occurrences · seeds {sorted(set(seeds))}")
     lines += ["", "## Refusals", ""]
-    lines.extend(f"- {name} · `{op}` · {n}" for (name, op), n in sorted(refusals.items()))
+    lines.extend(f"- {name} · `{op}` · {n}" for (name, op), n in refusals.most_common())
     lines += ["", "## Draw counts", ""]
     lines.extend(f"- {op['area']} · `{name}` · {draws[name]}" for name, op in REGISTRY.items())
     missing = ", ".join(sorted(set(REGISTRY) - draws.keys())) or "none"

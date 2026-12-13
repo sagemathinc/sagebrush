@@ -1,11 +1,12 @@
 """Minimize each reportable engine difference on the saved generator tree."""
 import json
 import re
+import time
 from copy import deepcopy
 
 from gen import literal, render, walk
 from run import arguments, batch, evaluate
-from triage import action
+from triage import decision
 
 LIMIT = 300
 SIMPLE = {
@@ -96,7 +97,7 @@ def edits(body, step):
             yield body[:i] + [dict(stmt, seed=0)] + body[i+1:]
 
 
-def minimize(body, predicate, limit=LIMIT):
+def minimize(body, predicate, limit=LIMIT, until=None):
     """Input already reproduces. Each new candidate spends one predicate call."""
     seen = {render(body)}
     attempts = 0
@@ -108,6 +109,8 @@ def minimize(body, predicate, limit=LIMIT):
                 code = render(candidate)
                 if code in seen:
                     continue
+                if until is not None and time.time() >= until:
+                    return body, attempts
                 seen.add(code)
                 attempts += 1
                 if predicate(candidate):
@@ -128,7 +131,7 @@ def shrink(args, original):
         raise ValueError("use the same commits and pin checks for replay")
     shrunk = {}
     for engine, cls in original["diff"].items():
-        target = action(cls, original["reference"])
+        target = decision(original, engine)
         if target == "count":
             continue
         best = original
@@ -136,13 +139,14 @@ def shrink(args, original):
         def reproduces(body):
             nonlocal best
             row = evaluate(args, body, original["seed"], [engine])
-            if row["diff"][engine] == cls and action(cls, row["reference"]) == target:
+            if row["diff"][engine] == cls and decision(row, engine) == target:
                 best = row
                 return True
             return False
 
-        _, attempts = minimize(original["body"], reproduces)
-        shrunk[engine] = dict(best, attempts=attempts)
+        _, attempts = minimize(original["body"], reproduces, until=args.until)
+        if attempts:
+            shrunk[engine] = dict(best, attempts=attempts)
     return dict(original, shrunk=shrunk)
 
 

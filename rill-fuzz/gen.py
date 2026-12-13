@@ -5,6 +5,25 @@ import random
 import re
 from pathlib import Path
 
+PRELUDE = r'''.rf_stmt <- function(i, expr) {
+  cat("\n#", i, " BEGIN\n", sep="")
+  cat("\n#", i, " BEGIN\n", sep="", file=stderr())
+  signal <- function(kind, cnd) {
+    cat("\n#", i, " ", kind, " ", class(cnd)[1], "\n", sep="")
+    cat(conditionMessage(cnd), "\n", sep="", file=stderr())
+  }
+  tryCatch(withCallingHandlers({
+    result <- withVisible(eval(expr, envir=.GlobalEnv))
+    if (result$visible) print(result$value)
+  }, warning=function(w) {
+    signal("WARNING", w)
+    invokeRestart("muffleWarning")
+  }), error=function(e) signal("ERROR", e))
+  cat("\n#", i, " END\n", sep="")
+  cat("\n#", i, " END\n", sep="", file=stderr())
+  invisible(NULL)
+}'''
+
 MARKER = "--- rill files ---"
 # readBin returns raw bytes. Print both an ordinary and a position-weighted
 # checksum. The harness independently hashes *all* files, even on early exit.
@@ -271,6 +290,7 @@ class Generator:
     def __init__(self, seed):
         self.rng = random.Random(seed)
         self.live = {}
+        self.may_be_unbound = set()
 
     def argument(self, spec):
         if isinstance(spec, list):
@@ -284,7 +304,7 @@ class Generator:
             return literal(spec)
         kind = spec[1:]
         kinds = GROUP.get(kind, [kind])
-        matches = [v for v, t in self.live.items() if t in kinds]
+        matches = [v for v, t in self.live.items() if t in kinds and v not in self.may_be_unbound]
         if matches and self.rng.random() < .7:
             name = self.rng.choice(matches)
             return {"var": name, "type": self.live[name]}
@@ -322,6 +342,10 @@ class Generator:
                 var = f"v{i}"
                 stmt["bind"] = var
                 self.live[var] = expr["type"]
+                # Only the fixed atomic literal constructors are total. Even
+                # a typed call (e.g. factor with invalid labels) can fail.
+                if name not in ATOMS:
+                    self.may_be_unbound.add(var)
             if REGISTRY[name]["area"] == "RNG" and name != "set.seed":
                 stmt["seed"] = rng.randrange(1, 1000000)
             body.append(stmt)
@@ -359,8 +383,7 @@ def render_expr(expr):
     return re.sub(r"@(\d+|\?)", lambda m: options if m[1] == "?" else args[int(m[1])], expr["fmt"])
 
 
-def render(body):
-    lines = []
+def units(body):
     attached = False
     for stmt in body:
         expr = stmt["expr"]
@@ -372,9 +395,15 @@ def render(body):
         if not attached and any(REGISTRY[n["op"]]["area"] == "dplyr" for n in walk(expr) if "op" in n):
             line = "{ library(dplyr, warn.conflicts=FALSE); " + line + " }"
             attached = True
-        lines.append(line)
+        yield expr.get("op", expr["type"]), line
     if any(REGISTRY[name]["area"] == "File I/O" for name in operations(body)):
-        lines.append(EPILOGUE)
+        yield "list.files", EPILOGUE
+
+
+def render(body):
+    lines = [PRELUDE]
+    for i, (_, line) in enumerate(units(body), 1):
+        lines.append(f".rf_stmt({i}, quote({line}))")
     return "\n".join(lines) + "\n"
 
 

@@ -13,13 +13,15 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from gen import MARKER, operations, render
-from triage import classify, normalize
+from gen import MARKER, operations, render, units
+from triage import compare, normalize
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rill-tests"))
 from oracle import ENV, PRELUDE
 
 TIMEOUT = 20
+CELLS = Path(__file__).with_name("cells.py").read_text()
+READY = r'cat(sprintf("#rf-ready %.6f\n", as.numeric(Sys.time())), file=stderr())' + "\n"
 MAPS = "cat(readLines('/proc/self/maps'), sep='\\n')\n"
 
 
@@ -35,7 +37,8 @@ def execute(cmd, source, reference=False, pinned=None):
                 maps = Path(tmp) / "maps"
                 env["RILL_MAPS"] = str(maps)
                 source = 'writeLines(readLines("/proc/self/maps"), Sys.getenv("RILL_MAPS"))\n' + source
-            source = PRELUDE + source
+            source = PRELUDE + READY + source
+        wall = time.time()
         start = time.monotonic()
         p = subprocess.Popen(cmd, cwd=cwd, env=env, start_new_session=True,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -55,9 +58,15 @@ def execute(cmd, source, reference=False, pinned=None):
                         "size": path.stat().st_size, "sha256": hashlib.file_digest(data, "sha256").hexdigest()}
         stdout = stdout.decode(errors="backslashreplace")
         stderr = stderr.decode(errors="backslashreplace")
+        ready = re.match(r"#rf-ready ([0-9.]+)\n", stderr)
+        startup = None
+        if ready:
+            startup = float(ready[1]) - wall
+            stderr = stderr[ready.end():]
         _, sep, listing = stdout.partition("\n" + MARKER + "\n")
         result = dict(stdout=stdout, stderr=stderr, normalized=normalize(stderr), files=files,
-                      listing=listing if sep else None, status=p.returncode, timeout=timeout, seconds=seconds)
+                      listing=listing if sep else None, status=p.returncode, timeout=timeout, seconds=seconds,
+                      startup=startup, execution=seconds-startup if startup is not None else None)
         if reference:
             prov = json.loads(side.read_text()) if side.exists() else None
             if not timeout and (not prov or not re.match(r"R version 4\.5\.3\b", prov["R.version.string"])):
@@ -102,6 +111,8 @@ def arguments(shrinking=False):
     mode.add_argument("--rscript", type=Path)
     if not shrinking:
         mode.add_argument("--rill-only", action="store_true")
+    else:
+        parser.add_argument("--until", type=int, help="stop starting shrink attempts at this Unix time")
     parser.add_argument("--rill", action="append", required=True, metavar="NAME=CMD")
     parser.add_argument("--rill-commit", action="append", default=[], metavar="NAME=SHA")
     parser.add_argument("--provenance-check", action="store_true")
@@ -129,9 +140,17 @@ def evaluate(args, body, seed, engines=None):
     source = render(body)
     prefix = args.pinned_prefix if args.provenance_check else None
     ref = execute(args.oracle, source, True, prefix) if args.oracle else None
-    outputs = {name: execute(args.engines[name], source) for name in engines or args.engines}
+    steps = list(units(body))
+    ops = [op for op, _ in steps]
+    script = "statements = " + json.dumps([line for _, line in steps], ensure_ascii=False) + "\n" + CELLS
+    outputs, diffs, first, views = {}, {}, {}, {}
+    for name in engines or args.engines:
+        # Use the same CLI in Python mode to drive Rill's prompt API.
+        cmd = [arg for arg in args.engines[name] if arg not in ("--rill", "--r")]
+        outputs[name] = execute(cmd, script)
+        diffs[name], first[name], views[name] = compare(ref, outputs[name], ops)
     return dict(seed=seed, source=source, body=body, ops=operations(body), reference=ref,
-                engines=outputs, diff={name: classify(ref, out) for name, out in outputs.items()},
+                engines=outputs, diff=diffs, first_difference=first, statements=views,
                 commits=args.commits, maps_checked=args.provenance_check)
 
 

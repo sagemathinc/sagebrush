@@ -36,18 +36,21 @@ test("Rill fuzz replays 50 fixed seeds byte for byte and each runs in a fresh CL
       const detail = `seed ${row.seed}\n${row.source}\n${out.stderr}`;
       assert.equal(row.diff.test, "Unchecked", detail);
       assert.equal(row.reference, null);
-      assert.ok(!out.timeout && [0, 1].includes(out.status), detail);
+      assert.ok(!out.timeout && out.status === 0, detail);
+      assert.ok(out.startup > 0 && out.execution >= 0, detail);
+      assert.ok(Math.abs(out.startup + out.execution - out.seconds) < 1e-6);
+      assert.equal(row.first_difference.test, null);
+      assert.ok(row.statements.test.every(s => ["Unchecked", "Refusal"].includes(s.cls)), detail);
       assert.doesNotMatch(out.stdout + out.stderr, /Traceback|internal error/i, detail);
-      if (out.status) assert.match(out.stderr, /Error/, detail);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("Rill fuzz draws every registered operation across seeds 0 through 1999", () => {
+test("Rill fuzz draws every operation and uses only surely bound variables across seeds 0 through 1999", () => {
   const missing = python("-c", `
-from gen import generate, operations, REGISTRY, render, EPILOGUE
+from gen import generate, operations, REGISTRY, render, EPILOGUE, ATOMS, walk
 from shrink import valid
 drawn = set()
 files = 0
@@ -57,7 +60,14 @@ for seed in range(2000):
     assert valid(body)
     io = any(REGISTRY[n]["area"] == "File I/O" for n in ops)
     assert 5 <= len(body) + io <= 25
-    assert render(body).rstrip().endswith(EPILOGUE) == io
+    assert render(body).rstrip().endswith(EPILOGUE + "))") == io
+    sure = set()
+    for stmt in body:
+        for node in walk(stmt["expr"]):
+            if "var" in node:
+                assert node["var"] in sure, (seed, stmt)
+        if "bind" in stmt and stmt["expr"]["op"] in ATOMS:
+            sure.add(stmt["bind"])
     files += io
     drawn.update(ops)
 assert 400 < files < 600, files
@@ -81,9 +91,10 @@ def planted(candidate):
     code = render(candidate)
     return "sort(" in code and "3L" in code
 small, attempts = minimize(body, planted)
-assert render(small) == "sort(3L)\\n", render(small)
+assert render(small).splitlines()[-1] == ".rf_stmt(1, quote(sort(3L)))", render(small)
 assert 0 < attempts <= 300
 assert minimize(body, lambda c: False, limit=2) == (body, 2)
+assert minimize(body, lambda c: True, until=0) == (body, 0)
 `);
 });
 
@@ -155,5 +166,92 @@ with tempfile.TemporaryDirectory() as d:
     triage(results, again, {draft.stem}, None)
     assert not list((again / "issues").glob("*.md"))
     assert "seen again" in (again / "report.md").read_text()
+`);
+});
+
+test("Rill fuzz keeps globals and autoprints after errors and muffled warnings", () => {
+  python("-c", String.raw`
+import json, os, sys
+from pathlib import Path
+from types import SimpleNamespace
+from gen import literal
+from run import evaluate
+from triage import statements
+args = SimpleNamespace(engines={"test":sys.argv[1:]}, commits={}, provenance_check=False, oracle=None)
+body = [{"expr":literal(line)} for line in [
+    "v0 <- 41L", 'stop("top level failure")', "sqrt(-1)", "v0+1L", 'cat("tail")', "print(2L)"]]
+row = evaluate(args, body, 0)
+assert ".rf_stmt(2, quote(stop(\"top level failure\")))" in row["source"]
+assert "withVisible(eval(expr, envir=.GlobalEnv))" in row["source"]
+assert "withCallingHandlers(" in row["source"] and 'invokeRestart("muffleWarning")' in row["source"]
+# R 4.5.3 recorded condition and value rows.
+def recorded(area, name):
+    data = json.loads((Path("../rill-tests") / area / "test_1.out.json").read_text())
+    return next(case for case in data["cases"] if case["id"] == name)
+error = recorded("heldout/a1", "cond-12")
+warning = recorded("math", "math-sqrt-negative-warns")
+def check(side):
+    assert 0 < side["startup"] < side["seconds"] and side["execution"] > 0
+    cells = statements(side)
+    assert len(cells) == 6, side
+    assert cells[1]["stdout"] == ""
+    assert cells[2]["stdout"] == "\n#2 ERROR simpleError\n"
+    assert error["stderr"] == "Error: " + cells[2]["stderr"] + "Execution halted\n"
+    assert cells[3]["stdout"] == "\n#3 WARNING simpleWarning\n" + warning["stdout"]
+    assert warning["stderr"] == "Warning message:\nIn sqrt(-1) : " + cells[3]["stderr"]
+    assert cells[4]["stdout"] == "[1] 42\n"
+    assert cells[5]["stdout"] == "tail" and cells[6]["stdout"] == "[1] 2\n"
+    assert all(not cells[i]["stderr"] for i in [1,4,5,6])
+check(row["engines"]["test"])
+if os.getenv("RILL_FUZZ_RSCRIPT"):
+    args.oracle = [os.environ["RILL_FUZZ_RSCRIPT"], "--vanilla", "-"]
+    row = evaluate(args, body, 0)
+    check(row["reference"])
+    assert row["diff"]["test"] == "Match", row
+`, process.execPath, CLI, "--rill");
+});
+
+test("Rill fuzz maps anonymous and nested refusals to statements and preserves later bugs", () => {
+  python("-c", String.raw`
+import json, tempfile
+from pathlib import Path
+from triage import compare, decision, group_signature, triage
+def side(values, messages):
+    def frame(items):
+        return "".join(f"\n#{i} BEGIN\n{s}\n#{i} END\n" for i,s in enumerate(items,1))
+    return dict(stdout=frame(values), stderr=frame(messages), normalized=frame(messages),
+                files={}, listing=None, status=0, timeout=False, provenance={})
+ops = ["integer","&&","rpois","stop","sort"]
+ref = side(["", "TRUE", "1", "\n#4 ERROR simpleError\n", "2"], ["","","","bad\n",""])
+out = side(["", "\n#2 ERROR simpleError\n", "\n#3 ERROR simpleError\n", "\n#4 ERROR simpleError\n", "3"],
+           ["", "Sagebrush's R doesn't support this argument yet\n",
+            'could not find function "set.seed" (R has it: not implemented in Sagebrush yet)\n', "other\n", ""])
+cls, first, view = compare(ref, out, ops)
+assert first == 2 and cls == "Silent wrong"
+assert [s["cls"] for s in view] == ["Match","Refusal","Refusal","Error text","Silent wrong"]
+assert view[3]["action"] == "backlog"
+assert compare(ref, ref, ops)[:2] == ("Match", None)
+assert compare(None, out, ops)[2][1]["cls"] == "Refusal"
+assert compare(None, out, ops + ["sort"])[0] == "Crash"
+error, value = side(["\n#1 ERROR simpleError\n"], ["bad"]), side(["1"], [""])
+for a,b,expected in [(error,value,"backlog"),(value,error,"bug")]:
+    kind, _, details = compare(a,b,["stop"])
+    assert kind == "Error vs value"
+    assert decision(dict(diff={"t":kind}, statements={"t":details}, reference=a), "t") == expected
+row = dict(seed=9, source="fixture", ops=ops, reference=ref, engines={"t":out}, diff={"t":cls},
+           first_difference={"t":first}, statements={"t":view}, commits={}, maps_checked=False)
+changed = dict(out, stdout=out["stdout"].replace("3\n#5 END","wrong\n#5 END"))
+assert group_signature(row, "t") != group_signature(dict(row, engines={"t":changed}), "t")
+with tempfile.TemporaryDirectory() as temp:
+    dest = Path(temp)
+    results = dest / "results.jsonl"
+    results.write_text(json.dumps(row)+"\n")
+    triage(results, dest, set(), None)
+    report = (dest / "report.md").read_text()
+    assert "3/5 (60.00%)" in report
+    assert "unattributed" not in report
+    assert all(f"t · \x60{op}\x60 · 1" in report for op in ("&&","rpois"))
+    detail = json.loads((dest / "statements.jsonl").read_text())
+    assert detail["first_difference"] == 2 and detail["statements"] == view
 `);
 });
