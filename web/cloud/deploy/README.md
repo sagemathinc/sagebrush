@@ -74,6 +74,15 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   any other.  The schedule never adopts.  Known limits, each a person's call: a retry after a newer attempt that
   failed before uploading (the adopted run is then not the newest attempt, and is refused), and an upload that is
   visible only during recovery (no `after:` line names it, so it isn't identified).
+- **Adopting an unknown outcome that landed later.** When recover finds the prior version still live but this run's
+  own version exists, the outcome is `unknown`, deployed true, and the request that timed out may yet land (run
+  48350159035, Dec 9 2026, did).  That failure record names the run's version as `deployed_version`, and such a record
+  is adoptable the same way once that version is live.  An `unknown` record without `deployed_version` never is.  The
+  version still comes from the run itself: its one `after:` line may say `deployed unknown`, since its version wasn't
+  live yet when `after` ran, but it must name that version as ours.  cf's one Current Version ID must be the same, and
+  so must the record's `deployed_version`, which is required here.  `dev-state.mjs prior` then requires the live
+  version to be exactly that one, as above: liveness is checked when adopting, never taken from the log.  Every other
+  rule above is unchanged.  A rollback-failed record still needs its `after: ... deployed true` line.
 - **The files Worker's key, every deploy.** After the smoke checks, `token-check.mjs --files-only` signs a URL for a
   random object with DEV's `SYNC_URL_KEY`. The files Worker must answer "not found" (the signature was accepted) and
   must refuse the same URL with a broken signature. The `token-check` dispatch runs the same check.
