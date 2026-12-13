@@ -199,6 +199,7 @@ impl Drop for PhaseGuard {
 /// from now, so a test can interrupt a chosen phase of a computation.
 #[cfg(feature = "test-hooks")]
 pub mod hooks {
+    use std::cell::{Cell, RefCell};
     use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
     use std::sync::{Mutex, OnceLock};
     use std::time::Instant;
@@ -214,6 +215,10 @@ pub mod hooks {
     static STOPPED: AtomicUsize = AtomicUsize::new(0);
     static TRACING: AtomicBool = AtomicBool::new(false);
     static TRACE: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+    thread_local! {
+        static PROBE: Cell<Option<fn() -> u64>> = const { Cell::new(None) };
+        static SAMPLES: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    }
     static LAST_NS: AtomicU64 = AtomicU64::new(0);
     static MAX_GAP_NS: AtomicU64 = AtomicU64::new(0);
     // the WebAssembly host's polls, simulated: every check_coarse, and a
@@ -238,6 +243,11 @@ pub mod hooks {
             COARSE.fetch_add(1, Relaxed);
         }
         if TRACING.load(Relaxed) {
+            // (the probe samples at coarse checks only: those are the host's polls)
+            if let Some(probe) = PROBE.get().filter(|_| coarse) {
+                let sample = probe();
+                SAMPLES.with_borrow_mut(|v| v.push(sample));
+            }
             TRACE.lock().unwrap_or_else(|e| e.into_inner()).push(cur as u8);
             let n = now_ns();
             let last = LAST_NS.swap(n, Relaxed);
@@ -277,6 +287,7 @@ pub mod hooks {
     /// checks) until [`reset`].
     pub fn trace() {
         TRACE.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        SAMPLES.with_borrow_mut(Vec::clear);
         LAST_NS.store(0, Relaxed);
         MAX_GAP_NS.store(0, Relaxed);
         FINE.store(1, Relaxed);
@@ -293,6 +304,17 @@ pub mod hooks {
         let Some(i) = names.iter().position(|&n| n == name) else { return vec![] };
         let tr = TRACE.lock().unwrap_or_else(|e| e.into_inner());
         tr.iter().enumerate().filter(|x| *x.1 as usize == i + 1).map(|x| x.0 as u64 + 1).collect()
+    }
+
+    /// Sample a cumulative work counter at each traced coarse check on this thread.
+    pub fn set_probe(probe: fn() -> u64) {
+        SAMPLES.with_borrow_mut(Vec::clear);
+        PROBE.set(Some(probe));
+    }
+
+    /// Work between consecutive traced coarse checks on this thread, allowing wraparound.
+    pub fn probe_gaps() -> Vec<u64> {
+        SAMPLES.with_borrow(|v| v.windows(2).map(|w| w[1].wrapping_sub(w[0])).collect())
     }
 
     /// The longest wall time between two traced checks, in nanoseconds.
@@ -340,6 +362,8 @@ pub mod hooks {
         ARMED.store(0, Relaxed);
         STOPPED.store(0, Relaxed);
         TRACING.store(false, Relaxed);
+        PROBE.set(None);
+        SAMPLES.with_borrow_mut(Vec::clear);
         for c in COUNTS.iter() {
             c.store(0, Relaxed);
         }
