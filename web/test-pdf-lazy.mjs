@@ -1,7 +1,8 @@
 // ci: checks.3 order=135
 // The PDF preview stays lazy (web/pdf/view.ts, web/vendor/pdfjs): on a built web/dist, the notebook page (index.html
 // and its script, sagebrush-app.js) and the board page's bundles hold none of PDF.js; the chunk sagebrush-pdf.js does,
-// and sagebrush-pdf-worker.js is the vendored worker byte for byte, as its data are the vendored CMaps and decoders.
+// and sagebrush-pdf-worker.js is the vendored worker byte for byte after web/pdf/polyfill.ts (in a function of its own),
+// as its data are the vendored CMaps and decoders.
 //
 //   bun web/build.ts && node web/test-pdf-lazy.mjs
 import { readFileSync } from "node:fs";
@@ -21,7 +22,9 @@ for (const f of ["index.html", "sagebrush-app.js", "board/board.js", "board/boar
 ok(dist("sagebrush-pdf.js").toString("utf8").includes("GlobalWorkerOptions"), "sagebrush-pdf.js holds PDF.js (the control)");
 const prov = JSON.parse(readFileSync(join(here, "vendor", "pdfjs", "provenance.json"), "utf8")).files;
 const same = (b, f) => b.length === prov[f].bytes && createHash("sha256").update(b).digest("hex") === prov[f].sha256;
-ok(same(dist("sagebrush-pdf-worker.js"), "pdf.worker.min.mjs"), "sagebrush-pdf-worker.js is the vendored worker, byte for byte");
+const worker = dist("sagebrush-pdf-worker.js"), polyfill = worker.subarray(0, worker.length - prov["pdf.worker.min.mjs"].bytes);
+ok(same(worker.subarray(polyfill.length), "pdf.worker.min.mjs"), "sagebrush-pdf-worker.js ends with the vendored worker, byte for byte");
+ok(/^\(\(\)=>\{.*\}\)\(\);\n$/s.test(polyfill.toString("utf8")) && /getOrInsertComputed/.test(polyfill) && /sumPrecise/.test(polyfill) && polyfill.length < 4096, "…after the polyfill (web/pdf/polyfill.ts), a function of its own, under 4 KB: " + polyfill.length + " bytes");
 // (its data: the two decoders byte for byte, and the CMaps' pack holding every vendored CMap, each byte for byte)
 ok(same(dist("sagebrush-pdf-openjpeg.wasm"), "wasm/openjpeg.wasm") && same(dist("sagebrush-pdf-jbig2.wasm"), "wasm/jbig2.wasm"), "sagebrush-pdf-openjpeg.wasm and sagebrush-pdf-jbig2.wasm are the vendored decoders, byte for byte");
 const pack = dist("sagebrush-pdf-cmaps.bin"), n = pack.readUInt32LE(0), index = JSON.parse(pack.subarray(4, 4 + n).toString("utf8")), body = pack.subarray(4 + n);
