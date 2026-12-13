@@ -24,6 +24,9 @@ export class Scope {
   nonlocalLines = new Map<string, number>();
   isGenerator = false;
   isAsync = false;
+  // a list, set or dict comprehension, inlined into its enclosing scope as CPython 3.12+'s (PEP 709): it adds no level
+  // to the qualified names of what is defined in it (a generator expression keeps its own)
+  inlined = false;
   // the JS name of this class's cell, once a function of the class uses its
   // __class__ (by name, or by naming super): the class body makes the cell
   // and passes it as __classcell__ (set while the class's functions are
@@ -83,6 +86,9 @@ export function resolve(scope: Scope, name: string): Resolution {
   // (a class's annotation scope: a name the class declares global is the
   // globals', not looked up in its namespace, as CPython's)
   if (scope.annotation && scope.parent!.kind === "class" && scope.parent!.globals.has(name)) return { kind: "global" };
+  // (a name the class binds, an annotation-only one too: its namespace, then the globals, as CPython's
+  // LOAD_FROM_DICT_OR_GLOBALS, never an enclosing function's)
+  if (scope.annotation && scope.parent!.kind === "class" && scope.parent!.bound.has(name) && !scope.parent!.nonlocals.has(name)) return { kind: "class", outer: { kind: "global" } };
   if (scope.kind === "class" || (scope.annotation && scope.parent!.kind === "class")) return { kind: "class", outer: resolveFree(scope.parent!, name) };
   return resolveFree(scope.parent!, name);
 }
@@ -202,8 +208,10 @@ class Collector {
 
   newScope(kind: ScopeKind, name: string, node: object): Scope {
     // (CPython: a name the enclosing scope declares global is qualified as
-    // the module's)
-    const prefix = this.s.kind === "module" || this.s.globals.has(name) ? "" : this.s.kind === "function" ? `${this.s.qualname}.<locals>.` : `${this.s.qualname}.`;
+    // the module's; an inlined comprehension qualifies nothing, so the prefix is its nearest enclosing scope's)
+    let q = this.s;
+    while (q.inlined && q.parent !== null) q = q.parent;
+    const prefix = q.kind === "module" || this.s.globals.has(name) || q.globals.has(name) ? "" : q.kind === "function" ? `${q.qualname}.<locals>.` : `${q.qualname}.`;
     const sc = new Scope(kind, name, this.s, prefix + name);
     this.s.children.set(node, sc);
     return sc;
@@ -211,7 +219,9 @@ class Collector {
 
   func(node: object, name: string, p: A.Params, body: () => void) {
     const fs = this.newScope("function", name, node);
-    const names = [...p.args.map((a) => a.name), ...(p.vararg ? [p.vararg] : []), ...p.kwonly.map((a) => a.name), ...(p.kwarg ? [p.kwarg] : [])];
+    // (in CPython's co_varnames order: the positional parameters, the keyword-only ones, then *args and **kwargs, so
+    // locals() lists them so)
+    const names = [...p.args.map((a) => a.name), ...p.kwonly.map((a) => a.name), ...(p.vararg ? [p.vararg] : []), ...(p.kwarg ? [p.kwarg] : [])];
     for (const n of names) {
       if (fs.bound.has(n)) throw new SyntaxErr(`duplicate argument '${n}' in function definition`, (node as any).line ?? 0);
       fs.bound.add(n);
@@ -254,8 +264,12 @@ class Collector {
         if (this.s.kind !== "module" && (this.s.globals.has(t.id) || this.s.nonlocals.has(t.id))) {
           throw new SyntaxErr(`annotated name '${t.id}' can't be ${this.s.globals.has(t.id) ? "global" : "nonlocal"}`, st.line);
         }
+        // (an annotated name without a value is the scope's own, as CPython's DEF_LOCAL: in a class, its body then
+        // reads it from the class namespace and the globals, never from an enclosing function)
+        // (a class's is bound without the BOUND mark: annotationOnly() tells it from an assignment)
         if (st.value) this.bindTarget(t);
-        else if (this.s.kind !== "module" && this.s.kind !== "class") this.bind(t.id);
+        else if (this.s.kind === "class") this.bind(t.id, 0);
+        else if (this.s.kind !== "module") this.bind(t.id);
         this.mark(this.s, t.id, ANNOT);
         return;
       }
@@ -318,7 +332,7 @@ class Collector {
           if (this.s.globals.has(n)) throw new SyntaxErr(`name '${n}' is nonlocal and global`, st.line);
           this.declare(n, "nonlocal", st.line);
           this.s.nonlocals.add(n);
-          if (this.s.kind !== "class") this.s.nonlocalLines.set(n, st.line);
+          this.s.nonlocalLines.set(n, st.line);
         });
       case "Raise":
         if (st.exc) this.expr(st.exc);
@@ -399,7 +413,9 @@ class Collector {
         // The first iterable is evaluated in the enclosing scope.
         this.expr(e.generators[0].iter);
         const cs = this.newScope("comp", e.kind === "gen" ? "<genexpr>" : `<${e.kind}comp>`, e);
+        // (not inlined in an annotation scope that can see a class's namespace, as CPython's symtable)
         if (e.kind === "gen") cs.isGenerator = true;
+        else cs.inlined = !(this.s.annotation && this.s.parent !== null && this.s.parent.kind === "class");
         const saved = this.s;
         this.s = cs;
         e.generators.forEach((g, i) => {
@@ -408,8 +424,10 @@ class Collector {
           for (const n of targetNames(g.target)) cs.iterVars.add(n);
           g.ifs.forEach((c) => this.expr(c));
         });
+        // (a dict comprehension's value before its key, as CPython's symtable visits them: a comprehension inside the
+        // value is met first, so its reads come before a binding inside the key)
+        if (e.value != null) this.expr(e.value);
         this.expr(e.elt);
-        this.expr(e.value);
         this.s = saved;
         return;
       }
@@ -491,4 +509,10 @@ function targetNames(t: A.Expr): string[] {
     default:
       return [];
   }
+}
+
+/** A class body's name bound only by an annotation without a value (`x: int`): its namespace never holds it unless
+ * something else puts it there, so a direct call of a builtin of that name (locals(), eval()) is still that builtin's. */
+export function annotationOnly(s: Scope, name: string): boolean {
+  return s.kind === "class" && s.bound.has(name) && ((s.before.get(name) ?? 0) & BOUND) === 0;
 }
