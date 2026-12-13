@@ -284,12 +284,33 @@ def _flag(v, what):
     raise NotSupported("read.csv() with this %s" % what)
 
 
+class _NALines:
+    """The elements of a text = vector with a missing one read as "NA", in place: indexed, measured and iterated
+    without a copy."""
+
+    def __init__(self, data):
+        self.data = data
+
+    def __len__(self):
+        return len(self.data)
+
+    def __getitem__(self, i):
+        e = self.data[i]
+        return "NA" if e is None else e
+
+    def __iter__(self):
+        return ("NA" if e is None else e for e in self.data)
+
+
 def read_csv(sess, call, args):
     from .frames import _auto_rows, make_df
     got = dict(args)
     text = got.get("text")
-    if not (isinstance(text, RVector) and text.type == "character" and None not in text.data):
+    if not (isinstance(text, RVector) and text.type == "character"):
         raise NotSupported("read.csv() of text = other than strings")
+    # (a missing element is read as the line NA, as R's text connection writes it: read through a view, never a
+    # copy made before the reservation below)
+    lines = _NALines(text.data) if None in text.data else text.data
     header = True if got.get("header") is None else _flag(got["header"], "header")
     sep = ","
     if got.get("sep") is not None:
@@ -302,17 +323,17 @@ def read_csv(sess, call, args):
         raise NotSupported("read.csv() with stringsAsFactors = TRUE")
     # (measured on the elements, before anything is built: the fields are at most the separators and newlines,
     # the joined text's newlines included, plus one)
-    if any("\r" in e for e in text.data):
+    if any("\r" in e for e in lines):
         raise NotSupported("read.csv() of text with carriage returns")
-    chars = sum(len(e) for e in text.data) + max(len(text.data) - 1, 0)
-    bound = sum(e.count(sep) + e.count("\n") for e in text.data) + max(len(text.data) - 1, 0) + 1
+    chars = sum(len(e) for e in lines) + max(len(lines) - 1, 0)
+    bound = sum(e.count(sep) + e.count("\n") for e in lines) + max(len(lines) - 1, 0) + 1
     # (the columns' cells, short records' NA fill included: at most the records, bounded by the newlines, times the
     # columns, bounded by the first lines' separators)
-    width = _width(text.data, sep, 1 if header else 5)
-    cells = (bound - sum(e.count(sep) for e in text.data)) * width
+    width = _width(lines, sep, 1 if header else 5)
+    cells = (bound - sum(e.count(sep) for e in lines)) * width
     with mem.reserve(bound, "double", (bound, "character"),
                      extra_bytes=_staging_bytes(bound, chars) + CELL_BYTES * cells):
-        src = "\n".join(text.data)
+        src = "\n".join(lines)
         recs = _records(src, sep)
         if not recs:
             err = RError("no lines available in input", NO_LINES_CALL)
