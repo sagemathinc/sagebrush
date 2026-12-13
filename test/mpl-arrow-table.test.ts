@@ -303,3 +303,27 @@ for v in ('x', None, 1.5, D(), E()):
     "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a __main__.D",
     "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a formatted_module.E", ""].join("\n"));
 });
+
+test("review row: a FancyArrow not on an Axes has the IdentityTransform, transData once added (#4393)", () => {
+  const out = py(pre + `
+from matplotlib.patches import FancyArrow
+a = FancyArrow(0, 0, 1, 1); t = a.get_transform()
+print(t, type(t).__name__, (t.transform(a.get_xy()) == a.get_xy()).all())
+fig, ax = plt.subplots(); ax.add_patch(a); print(a.get_transform() is ax.transData)
+print(ax.arrow(0, 0, 1, 0).get_transform() is ax.transData)
+`);
+  assert.equal(out, ["IdentityTransform() IdentityTransform True", "True", "True", ""].join("\n"));
+});
+
+test("review rows: one IdentityTransform per standalone arrow; a detached arrow keeps its Axes' transData (#4393)", () => {
+  const out = py(pre + `
+from matplotlib.patches import FancyArrow
+a = FancyArrow(0, 0, 1, 1); t = a.get_transform(); u = a.get_transform(); print(t is u, t == u)
+fig, ax = plt.subplots(); ax.add_patch(a); print(a.get_transform() is ax.transData)
+fig, ax = plt.subplots(figsize=(2, 2), dpi=100); b = ax.arrow(0, 0, 1, 1); ax.clear(); b.axes = None
+print(b.get_transform() is ax.transData)
+print(tr(lambda: b.get_transform().transform([[0, 0]])))  # (refusal: Matplotlib 3.11.1 maps it to [[25., 22.]])
+`);
+  assert.equal(out, ["True True", "True", "True",
+    "NotImplementedError: transData.transform (display coordinates) is not in Sagebrush yet", ""].join("\n"));
+});
