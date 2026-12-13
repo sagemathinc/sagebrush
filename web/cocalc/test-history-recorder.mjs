@@ -53,8 +53,9 @@ function historyOf(...items) {
   };
 }
 function setup({ write = true, store, initial = [] } = {}) {
-  const f = fakeSession({ write, account: { account_id: "a", name: "A", extra: 1 } });
-  const env = clock(), history = historyOf(...initial), io = [];
+  const env = clock();
+  const f = fakeSession({ now: env.now, write, account: { account_id: "a", name: "A", extra: 1 } });
+  const history = historyOf(...initial), io = [];
   for (const verb of ["create", "writeIfUnchanged"]) {
     const send = f.files[verb];
     f.files[verb] = (p, b, base) => { io.push({ verb, p, base }); return send(p, b, base); };
@@ -407,6 +408,294 @@ function reopen(t, history, files = { ...t.files }) {
   return new HistoryRecorder({ files, env: t.env, path, history,
     session: { ...t.session, account: { account_id: "b", name: "B" } } });
 }
+const minute = 60_000;
+async function abandoned({ age = 11 * minute, asleep = false } = {}) {
+  const t = setup();
+  for (let i = 0; i < 2; i++) { t.history.add(envelope(i)); await t.r.seal(); }
+  t.history.add(envelope(2), { ...envelope(3), meta: { journal: true } });
+  await t.r.flush();
+  if (asleep) t.env.jobs.clear();
+  else t.r.close(); // no pagehide
+  await t.env.advance(age);
+  return t;
+}
+function checkIds(t, count) {
+  const ids = [...t.disk.values()].flatMap(({ bytes }) => JSON.parse(gunzipSync(bytes)).envs.map((e) => e.time));
+  assert.deepEqual(ids.sort(), Array.from({ length: count }, (_, i) => "id" + i).sort());
+  assert.ok(t.io.every(({ verb, p }) => verb === "create" || p.startsWith(dir + "open-")));
+}
+
+await row("H-34: after its first successful write B continues A's chain and empties A's open file", async () => {
+  const t = await abandoned(), a = t.open(), before = t.sealed();
+  const b = reopen(t, historyOf(...t.history.patches(), envelope(4)));
+  await t.env.advance(0); // seed and size check alone cannot seal an orphan
+  t.fail("ENOSPC", { verbs: ["create"] });
+  await b.flush();
+  assert.equal(t.sealed().length, 2);
+  assert.equal(sha(t.open().bytes), sha(a.bytes));
+  await b.flush();
+  assert.equal(b.notice, null);
+  assert.equal(t.sealed().length, 3);
+  const late = t.sealed()[2];
+  assert.equal(late.p, dir + "seg-1700000000002-" + t.r.writer + "-2.json.gz");
+  assert.deepEqual(late.data, { ...a.data, seq: 2, prev: sha(before[1].bytes),
+    sealedLate: { by: b.writer, at: "2023-11-14T22:24:20Z" } });
+  assert.deepEqual(t.open().data, { ...a.data, envs: [], from: null, to: null });
+  assert.deepEqual(t.io.at(-1), { verb: "writeIfUnchanged", p: a.p, base: sha(a.bytes) });
+  checkIds(t, 5);
+});
+for (const age of [9 * minute, 10 * minute, 10 * minute + 1]) {
+  await row("H-34: strict age threshold at " + age + " ms, checked once", async () => {
+    const t = await abandoned({ age });
+    const b = reopen(t, historyOf(envelope(4)));
+    await b.flush();
+    assert.equal(t.sealed().length, age > 10 * minute ? 3 : 2);
+    b.history.add(envelope(5));
+    await t.env.advance(2 * minute);
+    assert.equal(t.sealed().length, age > 10 * minute ? 3 : 2);
+    checkIds(t, 6);
+  });
+}
+await row("H-34: even a stale mtime cannot make this writer its own orphan", async () => {
+  const t = setup({ initial: [envelope(0)] });
+  const versions = t.files.versions;
+  t.files.versions = async (paths) => (await versions(paths)).map((v) => ({ ...v, mtime_ns: "0" }));
+  await t.r.flush();
+  assert.equal(t.sealed().length, 0);
+  assert.equal(t.io.length, 1);
+  checkIds(t, 1);
+});
+await row("H-34: two independent sealers race at create, one EEXIST and one cleanup", async () => {
+  const t = await abandoned(), gate = Promise.withResolvers(), attempts = [];
+  const snapshots = Promise.withResolvers();
+  let conflicts = 0, cleanups = 0, ready = 0;
+  const tab = (i) => reopen(t, historyOf(envelope(i)), { ...t.files, async create(p, bytes) {
+    if (!p.startsWith(dir + "seg-")) return t.files.create(p, bytes);
+    attempts.push(p);
+    if (attempts.length === 2) gate.resolve();
+    await gate.promise;
+    try { return await t.files.create(p, bytes); }
+    catch (e) { if (e.code === "EEXIST") conflicts++; throw e; }
+  }, async writeIfUnchanged(p, bytes, base) {
+    if (!JSON.parse(gunzipSync(bytes)).envs.length) cleanups++;
+    else {
+      if (++ready === 2) snapshots.resolve();
+      await snapshots.promise; // both observed the old mtime
+    }
+    return t.files.writeIfUnchanged(p, bytes, base);
+  } });
+  const b = tab(4), c = tab(5);
+  await Promise.all([b.flush(), c.flush()]);
+  assert.equal(conflicts, 1);
+  assert.deepEqual(attempts, [t.sealed()[2].p, t.sealed()[2].p]);
+  assert.equal(t.sealed().length, 3);
+  assert.equal(b.notice ?? c.notice, null);
+  assert.equal(cleanups, 1);
+  checkIds(t, 6);
+});
+for (const mode of ["seal", "flush"]) {
+  await row("H-34: waking writer re-reads the late seal after " + (mode === "seal" ? "EEXIST" : "CONFLICT"), async () => {
+    const t = await abandoned({ asleep: true });
+    await reopen(t, historyOf(envelope(4))).flush();
+    const late = t.sealed()[2], reads = [], errors = [];
+    const read = t.files.read, lists = t.calls.list;
+    t.files.read = (p) => { reads.push(p); return read(p); };
+    for (const verb of ["create", "writeIfUnchanged"]) {
+      const send = t.files[verb];
+      t.files[verb] = async (...args) => {
+        try { return await send(...args); }
+        catch (e) { errors.push(e.code); throw e; }
+      };
+    }
+    if (mode === "flush") t.r.reset(); // resume without a seal deadline
+    t.history.add(envelope(5));
+    await t.r[mode]();
+    assert.equal(t.r.notice, null);
+    assert.deepEqual(errors, [mode === "seal" ? "EEXIST" : "CONFLICT"]);
+    assert.ok(t.calls.list > lists && reads.includes(late.p));
+    await t.r.seal();
+    const next = t.sealed()[3];
+    assert.equal(next.p, dir + "seg-1700000000005-" + t.r.writer + "-3.json.gz");
+    assert.equal(next.data.prev, sha(late.bytes));
+    assert.deepEqual(next.data.envs.map((e) => e.time), ["id5"]);
+    assert.equal(t.r.hasUnsealed(), false);
+    checkIds(t, 6);
+  });
+}
+await row("H-34: the first open landed but its reply was lost before sleep", async () => {
+  const t = setup({ initial: [envelope(0)] }), create = t.files.create;
+  t.files.create = async (...args) => {
+    await create(...args);
+    t.files.create = create;
+    throw { code: "OFFLINE" };
+  };
+  await t.r.flush();
+  assert.ok(t.r.notice);
+  t.env.jobs.clear();
+  await t.env.advance(11 * minute);
+  await reopen(t, historyOf(envelope(1))).flush();
+  t.history.add(envelope(2));
+  await t.r.seal();
+  assert.equal(t.r.notice, null);
+  assert.equal(t.sealed()[1].data.prev, sha(t.sealed()[0].bytes));
+  checkIds(t, 3);
+});
+await row("H-34: a corrupt chain tip cannot be skipped to start a new chain", async () => {
+  const t = await abandoned(), a = t.open();
+  t.touch(t.sealed()[1].p, "bad");
+  const b = reopen(t, historyOf(envelope(4)));
+  const before = t.io.length;
+  await b.flush();
+  assert.match(b.notice, /history/i);
+  assert.equal(t.io.length, before + 1);
+  assert.equal(sha(t.open().bytes), sha(a.bytes));
+});
+await row("H-34: a concurrent flush before the seal wins without a notice", async () => {
+  const t = await abandoned(), a = t.open();
+  const changed = await t.r.pack([...a.data.envs, envelope(5)], false);
+  let raced = false;
+  const b = reopen(t, historyOf(envelope(4)), { ...t.files, writeIfUnchanged(p, bytes, base) {
+    if (p === a.p && !raced) { raced = true; t.touch(p, changed); }
+    return t.files.writeIfUnchanged(p, bytes, base);
+  } });
+  await b.flush();
+  assert.ok(raced);
+  assert.equal(t.sealed().length, 2);
+  assert.equal(sha(t.open().bytes), sha(changed));
+  assert.equal(b.notice, null);
+  checkIds(t, 6);
+});
+await row("H-34: a flush during create keeps the appended ids for the waking writer", async () => {
+  const t = await abandoned({ asleep: true });
+  t.r.reset();
+  const b = reopen(t, historyOf(envelope(4)), { ...t.files, async create(p, bytes) {
+    if (p.startsWith(dir + "seg-")) {
+      t.history.add(envelope(5));
+      await t.r.flush();
+    }
+    return t.files.create(p, bytes);
+  } });
+  await b.flush();
+  assert.equal(b.notice, null);
+  assert.deepEqual(t.open().data.envs.map((e) => e.time), ["id5"]);
+  checkIds(t, 6);
+  await t.r.seal();
+  assert.equal(t.r.notice, null);
+  assert.equal(t.sealed()[3].data.prev, sha(t.sealed()[2].bytes));
+  checkIds(t, 6);
+});
+await row("H-34: the late sealer finishes cleanup while the waking writer is clearing the same file", async () => {
+  const t = await abandoned({ asleep: true }), a = t.open();
+  const reached = Promise.withResolvers(), release = Promise.withResolvers();
+  const b = reopen(t, historyOf(envelope(4)), { ...t.files, async create(p, bytes) {
+    const result = await t.files.create(p, bytes);
+    if (p.startsWith(dir + "seg-")) { reached.resolve(); await release.promise; }
+    return result;
+  } });
+  const sealing = b.flush();
+  await Promise.race([reached.promise, sealing]);
+  assert.equal(t.sealed().length, 3);
+  const write = t.files.writeIfUnchanged;
+  t.files.writeIfUnchanged = async (...args) => {
+    release.resolve();
+    await sealing;
+    return write(...args);
+  };
+  t.history.add(envelope(5));
+  await t.r.seal();
+  assert.equal(t.r.notice, null);
+  assert.equal(b.notice, null);
+  assert.equal(t.open().p, a.p);
+  assert.deepEqual(t.open().data.envs, []);
+  t.history.add(envelope(6));
+  await t.r.flush();
+  assert.equal(t.r.notice, null);
+  checkIds(t, 7);
+});
+await row("H-34: failed cleanup is repaired on a later open without a second seal", async () => {
+  const t = await abandoned();
+  const b = reopen(t, historyOf(envelope(4)), { ...t.files, writeIfUnchanged(p, bytes, base) {
+    if (!JSON.parse(gunzipSync(bytes)).envs.length) throw { code: "EDQUOT" };
+    return t.files.writeIfUnchanged(p, bytes, base);
+  } });
+  await b.seal();
+  assert.match(b.notice, /disk full/);
+  assert.equal(t.sealed().length, 4);
+  b.close();
+  await t.env.advance(11 * minute);
+  const c = reopen(t, historyOf(envelope(5)));
+  await c.flush();
+  assert.equal(c.notice, null);
+  assert.equal(t.sealed().length, 4);
+  assert.deepEqual(t.open().data.envs, []);
+  checkIds(t, 6);
+});
+await row("H-34: a version stamp without an opaque token, numeric order across seq 9 and 10", async () => {
+  const t = setup();
+  for (let i = 10; i >= 0; i--) { t.history.add(envelope(i)); await t.r.seal(); }
+  t.history.add(envelope(11)); await t.r.flush();
+  t.r.close();
+  await t.env.advance(11 * minute);
+  const b = reopen(t, historyOf(envelope(12)), { ...t.files, async versions(paths) {
+    return (await t.files.versions(paths)).map(({ version, ...stamp }) => stamp);
+  } });
+  await b.flush();
+  assert.equal(t.sealed()[11].data.seq, 11);
+  assert.equal(t.sealed()[11].data.prev, sha(t.sealed()[10].bytes));
+  checkIds(t, 13);
+});
+await row("H-34: oldest eight only, starting at seq zero, even after another write", async () => {
+  const t = setup();
+  const writers = [];
+  for (let i = 0; i < 10; i++) {
+    const writer = String(10 - i).padStart(8, "0");
+    writers.push(writer);
+    const from = envelope(i).wall;
+    t.touch(dir + "open-" + writer + ".json.gz", gzipSync(JSON.stringify({
+      format: "sagebrush-history-segment", v: 1, path, writer, project_id: t.session.projectId,
+      from, to: from, envs: [envelope(i)],
+    })));
+  }
+  t.r.close();
+  await t.env.advance(11 * minute);
+  const b = reopen(t, historyOf(envelope(10)));
+  await b.flush();
+  b.history.add(envelope(11)); await b.flush();
+  assert.deepEqual(t.sealed().map(({ data }) => [data.writer, data.seq, data.prev]),
+    writers.slice(0, 8).map((w) => [w, 0, null]));
+  checkIds(t, 12);
+});
+for (const bad of ["gzip", "JSON", "compressed limit", "unpacked limit"]) {
+  await row("H-34: bad orphan left untouched with notice for " + bad, async () => {
+    const t = setup(), p = dir + "open-deadbeef.json.gz";
+    const bytes = bad === "gzip" ? Buffer.from("bad") : bad === "JSON" ? gzipSync("{") :
+      bad === "compressed limit" ? new Uint8Array(4 * MiB + 1) : gzipSync(" ".repeat(32 * MiB) + "{}");
+    t.touch(p, bytes);
+    await t.env.advance(11 * minute);
+    const b = reopen(t, historyOf(envelope(0)));
+    const notices = [];
+    b.onNotice = (message) => notices.push(message);
+    await b.seal();
+    assert.match(b.notice, /history/i);
+    assert.deepEqual(notices, [b.notice]);
+    assert.equal(t.disk.get(p).bytes, bytes);
+    assert.equal(t.io.length, 1);
+  });
+}
+for (const code of ["ENOSPC", "EDQUOT"]) {
+  await row("H-34: " + code + " on late create leaves the original envelopes", async () => {
+    const t = await abandoned(), a = t.open();
+    const b = reopen(t, historyOf(envelope(4)), { ...t.files, create(p, bytes) {
+      if (p.startsWith(dir + "seg-")) throw { code };
+      return t.files.create(p, bytes);
+    } });
+    await b.flush();
+    assert.equal(b.notice, "Edit history isn't being saved to the project: disk full");
+    assert.equal(sha(t.open().bytes), sha(a.bytes));
+    checkIds(t, 5);
+  });
+}
+
 await row("fresh client skips both sealed and open ids and preserves authorship", async () => {
   const t = setup({ initial: [envelope(0)] });
   await t.r.seal();
