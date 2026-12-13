@@ -768,7 +768,7 @@ class Renderer {
     let num = "";
     if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); num = roman(this.ctr.part).toUpperCase(); } }
     // (a heading \@startsection numbers by a counter of its own: that number, the renderer's counters untouched)
-    else if (n.num !== undefined) num = n.num;
+    else if (n.num !== undefined) num = n.num.replace(/\u0001(\w+)\u0002/g, (m, c) => (c === "chapter" ? this.chapNum() : this.secNum(SEC_LEVEL[c])));
     // (a numbered heading only to secnumdepth, as LaTeX's \@sect: past it, its counter not stepped either, so a
     //  \paragraph before \setcounter{secnumdepth}{4} doesn't count for the one after)
     // (\@startsection's own level, when it gives one, the level numbering goes by: \@startsection{paragraph}{2} numbered

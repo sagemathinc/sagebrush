@@ -219,13 +219,13 @@ export const LATEX_LAZY = {
 //  wins, the class's [t] the default), a column's own [pos] (inline blocks on one baseline) and overlay (its action), the short form \column<ov>[pos]{width} a group of
 //  its own, widths as TeX reads them: 339,942 / 116,631 measured on the shipped build (+1,772 / +579 over master's
 //  337,641 / 115,897), + 64)
-// (346,119 raw / 118,643 gzip: Dec 13 2026, the kernel's internals a preamble uses (\@startsection's headings, \@plus,
+// (346,283 raw / 118,701 gzip: Dec 13 2026, the kernel's internals a preamble uses (\@startsection's headings, \@plus,
 //  \@minus, \z@, \g@addto@macro, \@for) and needspace's, NFSS's and hyperref's commands a paper uses (\Needspace,
 //  \fontencoding, \hyperlink, \hypertarget, \MakeLinkTarget), none printed as text, a glue read as TeX reads it (#13720), hyperref's targets kept by the page and
-//  \@for as the kernel's, \z@ a zero register, a heading's own counter printed by \the<counter> (#13718's review): 346,055 / 118,579 measured on
-//  the shipped build (+6,113 / +1,948 over master
+//  \@for as the kernel's, \z@ a zero register, a heading's own counter printed by \the<counter> (#13718's review): 346,219 / 118,637 measured on
+//  the shipped build (+6,277 / +2,006 over master
 //  12e26ddb's 339,942 / 116,631), + 64)
-export const LATEX_CAPS = { raw: 346119, gzip: 118643 };
+export const LATEX_CAPS = { raw: 346283, gzip: 118701 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

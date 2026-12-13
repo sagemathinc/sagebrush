@@ -509,7 +509,9 @@ export class Machine extends CoreMachine {
         const rom = (n) => { let o = ""; for (const [v, d] of [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]) while (n >= v) { o += d; n -= v; } return o; };
         const F = { arabic: String, roman: rom, Roman: (n) => rom(n).toUpperCase(), alph: (n) => (n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : ""), Alph: (n) => (n >= 1 && n <= 26 ? String.fromCharCode(64 + n) : "") };
         let t = "\\the" + name + " ";
-        for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
+        // (a heading's own counter, \thesection and the like: a mark the renderer fills with its number, chapter and
+        //  appendix letter included)
+        for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { if (/^(chapter|(sub)*section|(sub)?paragraph)$/.test(c)) return "\u0001" + c + "\u0002"; const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
         t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => F[f](val(c.trim()))).trim();
         num = /[\\{}]/.test(t) ? String(val(name)) : t;
       }
