@@ -109,12 +109,20 @@ class Poly3DCollection(ScalarMappable):
         self._clip = bool(axlim_clip)
         self._label = "" if label is None else str(label)
         self.axes = None
+        self._2d = None  # (the projected colors, as last drawn or first read: _project)
 
     # (the colors)
     def _face_colors(self):
         if self._A is not None:
             import numpy as np
-            return [tuple(r) for r in np.asarray(self.to_rgba(self._A, self._alpha)).tolist()]
+            # (the array mapped once and kept until the array, the norm, its limits, the colormap or the alpha
+            # change, as Matplotlib's collection keeps its mapped colors from draw to draw)
+            key = (self._A, self.norm, self.norm.vmin, self.norm.vmax, self.cmap, self._alpha)
+            kept = getattr(self, "_mapped", None)
+            if kept is None or not all(x is y or (k in (2, 3, 5) and x == y)
+                                       for k, (x, y) in enumerate(zip(kept[0], key))):
+                kept = self._mapped = (key, [tuple(r) for r in np.asarray(self.to_rgba(self._A, self._alpha)).tolist()])
+            return kept[1]
         return self._fc
 
     def _edge_colors(self):
@@ -169,18 +177,26 @@ class Poly3DCollection(ScalarMappable):
             return [colors[i] for i in order]
         return list(colors)
 
+    def _project(self, order=None, keep=True):
+        """the face and edge colors as Matplotlib's 2-D collection holds them after the projection, kept (in an
+        Axes, unless keep is false) until the next draw: as Matplotlib's, the first read projects them, and
+        set_facecolor, set_alpha, a new array or view change what is read only once drawn"""
+        if order is None:
+            order, _ = self._order()
+        fc = self._per_face(self._face_colors(), order)
+        ec = self._edge_colors()
+        ec = ec if self._ec != "face" and len(ec) == 1 else (self._per_face(ec, order) if ec else [])
+        if keep and self.axes is not None:
+            self._2d = (fc, ec)
+        return fc, ec
+
     def get_facecolor(self):
-        order, _ = self._order()
-        return _array(self._per_face(self._face_colors(), order))
+        return _array((self._2d if self._2d is not None and self.axes is not None else self._project())[0])
 
     get_facecolors = get_facecolor
 
     def get_edgecolor(self):
-        order, _ = self._order()
-        ec = self._edge_colors()
-        if self._ec != "face" and len(ec) == 1:
-            return _array(ec)
-        return _array(self._per_face(ec, order) if ec else [])
+        return _array((self._2d if self._2d is not None and self.axes is not None else self._project())[1])
 
     get_edgecolors = get_edgecolor
 
@@ -231,7 +247,8 @@ class Poly3DCollection(ScalarMappable):
         (shaded, as drawn), its first edge color given (none for 'face' or none given) and its width; the handle's
         own label empty, as Matplotlib's (entry_label: the text a legend of explicit handles gives it)"""
         from _graphics import Polygon
-        fc = self.get_facecolor()
+        # (read without keeping the colors: a legend makes this for every surface, those it leaves out too)
+        fc = _array((self._2d if self._2d is not None and self.axes is not None else self._project(keep=False))[0])
         face = tuple(float(v) for v in fc[0]) if len(fc) else (0.0, 0.0, 0.0, 0.0)
         # (the edge of the face drawn first, as Matplotlib's handler reads it once drawn, as given: the collection's
         # alpha not applied to it, an alpha of its own kept)
@@ -259,7 +276,8 @@ class Poly3DCollection(ScalarMappable):
         M = ax._projection()
         order, _ = self._order()
         shown = self._shown()
-        fcs, ecs = self._per_face(self._face_colors(), order), self._per_face(self._edge_colors(), order)
+        # (the colors drawn are the ones kept: one evaluation of the colormap and norm, as Matplotlib's)
+        fcs, ecs = self._project(order)
         out, run = [], None
         for k, i in enumerate(order):
             runs, closed = self._runs(shown[i])
