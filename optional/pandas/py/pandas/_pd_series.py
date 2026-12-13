@@ -1152,10 +1152,13 @@ class Series(object):
                 # (pandas tells None, NaN and NaT apart in some joins and not in others)
                 raise _unsupported("%s aligning labels None, NaN and NaT of different kinds" % what)
             look = theirs._pd_positions if not isinstance(theirs, RangeIndex) else (lambda lab: Index._pd_positions(theirs, lab))
+            # (an object index looks None, NaN and NaT up as distinct labels; this join, with one kind on each side
+            # (checked above), matches a missing label with the other side's, as pandas' does)
+            gone = [v for v in theirs.tolist() if is_missing(v)][:1]
             pa, pb = [], []
             for i, lab in enumerate(mine):
                 try:
-                    q = look(lab)
+                    q = look(gone[0] if gone and is_missing(lab) else lab)
                 except KeyError:
                     continue
                 for j in (q if isinstance(q, list) else [q]):
