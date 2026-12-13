@@ -1,5 +1,7 @@
 # np.zeros, ones, empty and full with order: dtype, shape, strides, flags and values, and
 # NumPy's errors for an order these constructors don't take (test/numpy-constructor-order.test.ts).
+import itertools
+
 import numpy as np
 
 
@@ -120,3 +122,56 @@ for kind, py, dt, item, after in (("b", True, np.bool_, False, 2), ("i", 7, np.i
                 print(kind, name, o, d, a.dtype, a.tolist())
             except Exception as e:
                 print(kind, name, o, type(e).__name__, e)
+# (#6829's review, round 4) an F-order full is the C one laid out in F order, its items as they are: a mixed
+# object fill keeps its str and its int (NumPy's a[0, 1] * 2 is 4, not '22'). Then a sweep of fills, shapes,
+# orders and dtypes: each item's repr, type, double and self-equality, or the error's type. (Casting object,
+# None or bytes items to float64 or U5 is not all in Sagebrush yet; those pairs are left out.)
+v = np.array(["x", 2], dtype=object)
+for o in ("C", "F"):
+    a = np.full((2, 2), v, order=o)
+    print(o, desc(a), a[0, 1] * 2)
+    a[0, 1] = 2
+    print(o, a[0, 1] == a[1, 1], type(a[1, 1]).__name__)
+
+
+def items(*xs):
+    a = np.empty(len(xs), dtype=object)
+    for i, x in enumerate(xs):
+        a[i] = x
+    return a
+
+
+def item(x):
+    a = np.empty((), dtype=object)
+    a[()] = x
+    return a
+
+
+def show(x):
+    try:
+        d = repr(x * 2)
+    except Exception as e:
+        d = "ERR " + type(e).__name__
+    return (repr(x), type(x).__name__, d, repr(x == x))
+
+
+ALL, O = (None, object, np.float64, "U5"), (None, object)
+for fill, dts in ((lambda: np.array(["x", 2], dtype=object), ALL), (lambda: np.array([None, 1.5], dtype=object), O + (float,)),
+                  (lambda: np.array([1, "a", None], dtype=object), O), (lambda: items([1], 2), ALL),
+                  (lambda: np.array([1 + 2j, "s"], dtype=object), O + ("U5",)), (lambda: items([1, 2], [3]), ALL),
+                  (lambda: items([1, 2], [3], []), O), (lambda: item([1, 2]), O), (lambda: np.array(5, dtype=object), O),
+                  (lambda: ["x", 2], ALL), (lambda: [1.5, 2, 3], ALL), (lambda: np.array([5], dtype=object), ALL),
+                  (lambda: np.array([["x"], [2]], dtype=object), ALL), (lambda: np.array([[1], [2]]), ALL),
+                  (lambda: np.array("ab", dtype="U5"), O + ("U5",)), (lambda: np.array([1 + 2j, 0, 1j], dtype="c8"), ALL),
+                  (lambda: None, O + (float,)), (lambda: "ab", O + ("U5",)), (lambda: np.array(True), ALL)):
+    for s in ((), (3,), (2, 2), (2, 0, 3), (2, 2, 2)):
+        for dt in dts:
+            row = []
+            for o in ("C", "F"):
+                try:
+                    a = np.full(s, fill(), dtype=dt, order=o)
+                    row.append((str(a.dtype), a.shape, a.strides, a.flags.f_contiguous,
+                                [show(a[i]) for i in itertools.product(*map(range, a.shape))]))
+                except Exception as e:
+                    row.append("ERR " + type(e).__name__)
+            print(s, dt, row)
