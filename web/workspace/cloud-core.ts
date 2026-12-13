@@ -1,0 +1,78 @@
+// The browser core's interface for cloud volumes (plans/browser-sync-core-interface.md, draft 3). The real core is
+// WebAssembly built from the rustic fork; cloud-core-mock.ts implements the same calls in plain TypeScript, with
+// plain JSON objects instead of encrypted packs, so the workspace adapter and the fault rows can run before it lands.
+// Neither has network or storage: JavaScript fetches every byte (Fetch) and uploads what edit() returns (Staged).
+
+export type Bytes = Uint8Array;
+
+/** Fetch an object of the volume by its key relative to v/<vid>/ ("index/<id>", "data/<id>", "snapshots/<id>").
+ *  The range is INCLUSIVE (`end` is the last byte). A missing object must reject with an error whose `status` is 404. */
+export type Fetch = (key: string, range?: { start: number; end: number }) => Promise<Bytes>;
+
+export interface Node {
+  name: string;
+  type: "file" | "dir" | "symlink";
+  size: number;
+  mtime_ms: number;
+  mode: number;
+  target?: string;
+}
+
+/** One local change since the base snapshot. `bytes: null` deletes the path. */
+export interface Change {
+  path: string; // "/"-separated, relative to the volume root, no leading "/"
+  bytes: Bytes | null;
+  mtime_ms: number;
+  mode?: number;
+}
+
+export interface DiffEntry { path: string; kind: "added" | "changed" | "removed"; node?: Node }
+
+export interface StagedObject { key: string; bytes: Bytes; sha256: string; role: "data" | "index" | "snapshot" }
+
+/** What a push uploads to staging before its commit. Every object's id is the SHA-256 of its bytes. */
+export interface Staged {
+  objects: StagedObject[];
+  snapshot: string;
+  index: string[];
+  packs: string[];
+  declared_bytes: number;
+}
+
+export interface Snapshot { id: string; tree: string; time_ms: number; parent?: string }
+
+export type CoreErrorKind = "BadKey" | "CorruptBlob" | "MissingBlob" | "TooLarge" | "Unsupported" | "WeakKey";
+
+export class CoreError extends Error {
+  readonly kind: CoreErrorKind;
+  constructor(kind: CoreErrorKind, message: string) {
+    super(`${kind}: ${message}`);
+    this.kind = kind;
+    this.name = "CoreError";
+  }
+}
+
+/** The KDF floor for key files the core writes (sec2 and host on #13507: rustic's default scrypt parameters or
+ *  stronger). To be confirmed against the fork's defaults when the real core lands. */
+export const MIN_KDF = { N: 2 ** 15, r: 8, p: 1 } as const;
+
+/** The demo's per-file limit while whole files are read into memory. */
+export const MAX_FILE_BYTES = 64 * 1024 * 1024;
+
+export interface Repo {
+  loadIndex(indexIds: string[], fetch: Fetch): Promise<void>;
+  snapshot(id: string, fetch: Fetch): Promise<Snapshot>;
+  list(snap: Snapshot, dir: string, fetch: Fetch): Promise<Node[]>;
+  read(snap: Snapshot, path: string, fetch: Fetch): Promise<Bytes>;
+  diff(base: Snapshot | null, head: Snapshot, fetch: Fetch): Promise<DiffEntry[]>;
+  edit(base: Snapshot | null, changes: Change[], fetch: Fetch, opts: { device: string; time_ms: number }): Promise<Staged>;
+}
+
+export interface Core {
+  /** A new volume's config bytes (once per volume, at creation). */
+  createConfig(): Promise<Bytes>;
+  /** A key file for `passphrase`, with KDF parameters at least MIN_KDF (else WeakKey). */
+  createKey(passphrase: string, kdf?: { N: number; r: number; p: number }): Promise<Bytes>;
+  /** Open a volume. Throws BadKey for the wrong passphrase or a key file that doesn't open. */
+  open(config: Bytes, keyFile: Bytes, passphrase: string): Promise<Repo>;
+}
