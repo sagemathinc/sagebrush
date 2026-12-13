@@ -106,8 +106,10 @@ class RecorderGuards(unittest.TestCase):
                 with self.subTest(source=source):
                     path.write_bytes(source)
                     self.assertEqual(assertion_lines(path), lines)
-                    # The scan accepts exactly what the interpreter runs.
-                    result = subprocess.run([sys.executable, '-I', str(path)], capture_output=True, timeout=10)
+                    # The scan accepts exactly what the interpreter runs (UTF-8 mode: the printed literals encode
+                    # whatever the host's locale)
+                    result = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(path)], capture_output=True,
+                                            timeout=10)
                     self.assertEqual(result.returncode, 0, result.stderr)
             # A BOM contradicting the cookie is invalid source, as in CPython.
             path.write_bytes(b"\xef\xbb\xbf# coding: latin-1\nprint(1)\n")
