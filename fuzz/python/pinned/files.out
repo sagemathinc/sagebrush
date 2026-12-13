@@ -1,0 +1,200 @@
+{"s": 3, "files": {"p": "02aa629c8b", "q": "da39a3ee5e"}, "reads": []}
+{"s": 4, "files": {"q": "e2415cb7f6"}, "reads": [["HELD", "''"], ["HELD", "missing"]]}
+{"s": 6, "files": {"p": "da39a3ee5e", "q": "296018bb2e"}, "reads": [["FREE", "missing"]]}
+{"s": 7, "files": {}, "reads": [["FREE", "missing"]]}
+{"s": 8, "files": {}, "reads": [["FREE", "missing"], ["FREE", "missing"]]}
+{"s": 9, "files": {"p": "da39a3ee5e"}, "reads": []}
+{"s": 10, "files": {"p": "da39a3ee5e", "q": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 11, "files": {"p": "da39a3ee5e", "q": "77de68daec"}, "reads": [["HELD", "''"]]}
+{"s": 12, "files": {"p": "e2415cb7f6"}, "reads": []}
+{"s": 13, "files": {"p": "da39a3ee5e"}, "reads": [["HELD", "''"]]}
+{"s": 15, "files": {"p": "e2512172ab"}, "reads": []}
+{"s": 16, "files": {"p": "e2415cb7f6", "q": "02aa629c8b"}, "reads": [["FREE", "missing"], ["FREE", "missing"]]}
+{"s": 17, "files": {"p": "da39a3ee5e", "q": "da39a3ee5e"}, "reads": [["HELD", "''"]]}
+{"s": 18, "files": {"p": "e3a8809017", "q": "e2415cb7f6"}, "reads": [["HELD", "'XXXX'"]]}
+{"s": 19, "files": {"q": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 21, "files": {}, "reads": [["FREE", "missing"], ["FREE", "missing"], ["FREE", "missing"]]}
+{"s": 24, "files": {"q": "da39a3ee5e"}, "reads": [["HELD", "''"]]}
+{"s": 26, "files": {"q": "da39a3ee5e"}, "reads": [["HELD", "''"]]}
+{"s": 27, "files": {"p": "c5a976de7b", "q": "66aabd91fc"}, "reads": []}
+{"s": 29, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 31, "files": {"p": "da39a3ee5e", "q": "02aa629c8b"}, "reads": []}
+{"s": 32, "files": {"p": "8fb8fb2856", "q": "da39a3ee5e"}, "reads": []}
+{"s": 34, "files": {"p": "02aa629c8b"}, "reads": []}
+{"s": 35, "files": {"q": "66aabd91fc"}, "reads": [["FREE", "missing"]]}
+{"s": 37, "files": {"q": "116ff222a3"}, "reads": []}
+{"s": 38, "files": {"p": "da39a3ee5e", "q": "e2415cb7f6"}, "reads": [["FREE", "missing"]]}
+{"s": 39, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 41, "files": {"p": "296018bb2e", "q": "da39a3ee5e"}, "reads": []}
+{"s": 42, "files": {"p": "7fd8c7d6fa"}, "reads": [["FREE", "missing"]]}
+{"s": 44, "files": {"q": "296018bb2e"}, "reads": [["FREE", "missing"], ["FREE", "missing"]]}
+{"s": 45, "files": {}, "reads": [["FREE", "missing"]]}
+{"s": 46, "files": {}, "reads": [["FREE", "missing"]]}
+{"s": 47, "files": {"p": "e2415cb7f6"}, "reads": [["HELD", "''"]]}
+{"s": 49, "files": {"p": "02aa629c8b"}, "reads": []}
+{"s": 50, "files": {"p": "01d94a6f21"}, "reads": []}
+{"s": 51, "files": {"p": "d88f27a7c7", "q": "da39a3ee5e"}, "reads": []}
+{"s": 52, "files": {"p": "da39a3ee5e", "q": "da39a3ee5e"}, "reads": [["FREE", "''"], ["FREE", "''"]]}
+{"s": 53, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 54, "files": {"p": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 55, "files": {"p": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 56, "files": {"p": "da39a3ee5e"}, "reads": []}
+{"s": 57, "files": {"p": "da39a3ee5e", "q": "296018bb2e"}, "reads": []}
+{"s": 58, "files": {"p": "da39a3ee5e", "q": "e2415cb7f6"}, "reads": []}
+{"s": 59, "files": {"p": "da39a3ee5e"}, "reads": []}
+{"s": 60, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 61, "files": {"p": "da39a3ee5e", "q": "02aa629c8b"}, "reads": [["FREE", "missing"]]}
+{"s": 62, "files": {"p": "2857a6a7d9", "q": "da39a3ee5e"}, "reads": []}
+{"s": 63, "files": {"p": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 65, "files": {"q": "1f83ceee48"}, "reads": []}
+{"s": 66, "files": {"p": "da39a3ee5e", "q": "da39a3ee5e"}, "reads": []}
+{"s": 67, "files": {"q": "da39a3ee5e"}, "reads": [["FREE", "'W'"]]}
+{"s": 71, "files": {"p": "3883de79d0"}, "reads": []}
+{"s": 72, "files": {"p": "da39a3ee5e", "q": "e2415cb7f6"}, "reads": []}
+{"s": 76, "files": {"p": "da39a3ee5e", "q": "bce569b4a5"}, "reads": []}
+{"s": 78, "files": {"q": "02aa629c8b"}, "reads": [["FREE", "missing"]]}
+{"s": 79, "files": {}, "reads": []}
+{"s": 82, "files": {"p": "e2415cb7f6", "q": "e2415cb7f6"}, "reads": []}
+{"s": 84, "files": {"p": "e2415cb7f6", "q": "da39a3ee5e"}, "reads": [["FREE", "'W'"]]}
+{"s": 85, "files": {"q": "e2415cb7f6"}, "reads": [["FREE", "missing"], ["FREE", "missing"]]}
+{"s": 86, "files": {}, "reads": [["FREE", "missing"]]}
+{"s": 87, "files": {}, "reads": []}
+{"s": 88, "files": {"p": "da39a3ee5e"}, "reads": [["FREE", "missing"], ["HELD", "''"]]}
+{"s": 90, "files": {"p": "e2415cb7f6", "q": "da39a3ee5e"}, "reads": []}
+{"s": 91, "files": {"p": "e2415cb7f6", "q": "30721b2316"}, "reads": [["FREE", "missing"], ["HELD", "''"], ["HELD", "''"]]}
+{"s": 92, "files": {"p": "e2415cb7f6"}, "reads": [["FREE", "missing"], ["FREE", "'W'"]]}
+{"s": 93, "files": {"p": "66aabd91fc"}, "reads": [["FREE", "missing"]]}
+{"s": 98, "files": {"p": "e2415cb7f6"}, "reads": []}
+{"s": 99, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 100, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 105, "files": {"p": "296018bb2e", "q": "e2415cb7f6"}, "reads": [["FREE", "missing"]]}
+{"s": 106, "files": {}, "reads": [["FREE", "missing"], ["FREE", "missing"]]}
+{"s": 108, "files": {"p": "119d78b672", "q": "da39a3ee5e"}, "reads": []}
+{"s": 110, "files": {}, "reads": [["FREE", "missing"]]}
+{"s": 112, "files": {"p": "d8bfc2ccb9"}, "reads": [["HELD", "''"]]}
+{"s": 114, "files": {"q": "11f4de6b8b"}, "reads": []}
+{"s": 115, "files": {"p": "e2415cb7f6"}, "reads": [["FREE", "missing"], ["FREE", "missing"]]}
+{"s": 117, "files": {"q": "25363e98eb"}, "reads": [["HELD", "''"]]}
+{"s": 118, "files": {"p": "02aa629c8b"}, "reads": []}
+{"s": 119, "files": {"p": "e2415cb7f6"}, "reads": [["FREE", "missing"], ["HELD", "''"]]}
+{"s": 120, "files": {"p": "271104e311", "q": "da39a3ee5e"}, "reads": []}
+{"s": 121, "files": {"p": "da39a3ee5e"}, "reads": []}
+{"s": 125, "files": {"p": "da39a3ee5e", "q": "da39a3ee5e"}, "reads": [["HELD", "''"]]}
+{"s": 127, "files": {}, "reads": []}
+{"s": 128, "files": {"p": "da39a3ee5e", "q": "da39a3ee5e"}, "reads": [["HELD", "''"], ["HELD", "missing"]]}
+{"s": 129, "files": {"p": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 130, "files": {"q": "e2415cb7f6"}, "reads": []}
+{"s": 131, "files": {"p": "c1fe3a7b48"}, "reads": []}
+{"s": 133, "files": {"q": "989bccf8ef"}, "reads": []}
+{"s": 135, "files": {"q": "da39a3ee5e"}, "reads": [[null, "''"]]}
+{"s": 136, "files": {"q": "bce569b4a5"}, "reads": []}
+{"s": 137, "files": {"p": "e2415cb7f6"}, "reads": [["FREE", "'W'"], ["FREE", "'W'"]]}
+{"s": 138, "files": {"p": "da39a3ee5e", "q": "da39a3ee5e"}, "reads": []}
+{"s": 139, "files": {"p": "0ade7c2cf9"}, "reads": [["FREE", "missing"], ["FREE", "missing"]]}
+{"s": 140, "files": {"p": "da39a3ee5e"}, "reads": []}
+{"s": 144, "files": {"p": "64f44ed05d"}, "reads": []}
+{"s": 145, "files": {"p": "a8a9dfaab0", "q": "e2415cb7f6"}, "reads": [["FREE", "missing"]]}
+{"s": 146, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 148, "files": {"p": "da39a3ee5e", "q": "66aabd91fc"}, "reads": [["FREE", "missing"]]}
+{"s": 149, "files": {"p": "296018bb2e", "q": "66aabd91fc"}, "reads": []}
+{"s": 150, "files": {"p": "ebc0b467c8", "q": "ac3478d69a"}, "reads": [["FREE", "missing"], ["HELD", "''"]]}
+{"s": 153, "files": {}, "reads": [["FREE", "missing"]]}
+{"s": 156, "files": {"p": "296018bb2e"}, "reads": []}
+{"s": 157, "files": {"p": "66aabd91fc", "q": "02aa629c8b"}, "reads": []}
+{"s": 158, "files": {"p": "66aabd91fc"}, "reads": []}
+{"s": 160, "files": {"q": "02aa629c8b"}, "reads": []}
+{"s": 161, "files": {"q": "e2415cb7f6"}, "reads": []}
+{"s": 162, "files": {"p": "296018bb2e"}, "reads": []}
+{"s": 163, "files": {"q": "9865d483bc"}, "reads": []}
+{"s": 167, "files": {"p": "cd402e08e6"}, "reads": [["FREE", "missing"]]}
+{"s": 168, "files": {"p": "da39a3ee5e"}, "reads": []}
+{"s": 169, "files": {"p": "da39a3ee5e", "q": "a86b42a8a6"}, "reads": [["HELD", "''"], [null, "''"]]}
+{"s": 171, "files": {"p": "da39a3ee5e", "q": "e2415cb7f6"}, "reads": [["FREE", "missing"]]}
+{"s": 172, "files": {}, "reads": []}
+{"s": 173, "files": {"q": "da39a3ee5e"}, "reads": [["HELD", "''"]]}
+{"s": 174, "files": {"p": "da39a3ee5e", "q": "66aabd91fc"}, "reads": [["HELD", "''"], ["HELD", "''"], ["HELD", "''"]]}
+{"s": 176, "files": {}, "reads": [["FREE", "missing"]]}
+{"s": 177, "files": {"q": "920c25fff8"}, "reads": []}
+{"s": 181, "files": {"p": "66aabd91fc", "q": "da39a3ee5e"}, "reads": []}
+{"s": 183, "files": {"q": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 188, "files": {"q": "fc56e07a4b"}, "reads": [["FREE", "missing"]]}
+{"s": 189, "files": {}, "reads": []}
+{"s": 191, "files": {}, "reads": [["FREE", "missing"]]}
+{"s": 192, "files": {"p": "116ff222a3", "q": "296018bb2e"}, "reads": []}
+{"s": 194, "files": {"p": "bce569b4a5", "q": "116ff222a3"}, "reads": [["HELD", "''"]]}
+{"s": 197, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 200, "files": {}, "reads": []}
+{"s": 201, "files": {"p": "b6589fc6ab", "q": "da39a3ee5e"}, "reads": []}
+{"s": 202, "files": {"q": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 205, "files": {"p": "da39a3ee5e", "q": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 206, "files": {"p": "da39a3ee5e", "q": "e2415cb7f6"}, "reads": [["FREE", "missing"]]}
+{"s": 207, "files": {}, "reads": [["FREE", "missing"]]}
+{"s": 209, "files": {"q": "aa6878b1c3"}, "reads": []}
+{"s": 211, "files": {}, "reads": []}
+{"s": 214, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 215, "files": {"p": "bce569b4a5"}, "reads": []}
+{"s": 216, "files": {"q": "801c34269f"}, "reads": []}
+{"s": 217, "files": {}, "reads": []}
+{"s": 219, "files": {"p": "46cee0e08f", "q": "da39a3ee5e"}, "reads": []}
+{"s": 220, "files": {}, "reads": [["FREE", "missing"]]}
+{"s": 221, "files": {"p": "66aabd91fc", "q": "5fea3805ef"}, "reads": [["FREE", "'NEW'"], ["FREE", "'NEW'"]]}
+{"s": 223, "files": {"p": "e2415cb7f6", "q": "02aa629c8b"}, "reads": [["FREE", "'W'"]]}
+{"s": 224, "files": {"p": "296018bb2e"}, "reads": [["FREE", "'LONGERTEXT'"]]}
+{"s": 228, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 229, "files": {"p": "77de68daec"}, "reads": [["FREE", "missing"], ["HELD", "''"]]}
+{"s": 230, "files": {"q": "da39a3ee5e"}, "reads": [["HELD", "''"], ["HELD", "''"]]}
+{"s": 231, "files": {"q": "e2415cb7f6"}, "reads": [["FREE", "missing"], ["FREE", "missing"], ["FREE", "missing"]]}
+{"s": 233, "files": {"q": "66aabd91fc"}, "reads": [["FREE", "missing"]]}
+{"s": 234, "files": {"p": "02aa629c8b", "q": "55cf31403a"}, "reads": []}
+{"s": 235, "files": {"p": "d88f27a7c7", "q": "e2415cb7f6"}, "reads": []}
+{"s": 236, "files": {}, "reads": []}
+{"s": 237, "files": {"q": "32096c2e0e"}, "reads": [["FREE", "missing"], ["HELD", "'W'"], ["HELD", "'W'"]]}
+{"s": 239, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 240, "files": {"p": "da39a3ee5e"}, "reads": []}
+{"s": 241, "files": {"q": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 242, "files": {"q": "66aabd91fc"}, "reads": [["FREE", "missing"]]}
+{"s": 243, "files": {"q": "02aa629c8b"}, "reads": []}
+{"s": 244, "files": {"q": "296018bb2e"}, "reads": [["FREE", "missing"], ["FREE", "missing"]]}
+{"s": 245, "files": {"p": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 247, "files": {}, "reads": []}
+{"s": 248, "files": {"p": "da39a3ee5e", "q": "bce569b4a5"}, "reads": [["FREE", "''"], ["HELD", "''"], ["HELD", "''"]]}
+{"s": 250, "files": {"p": "60c0c7c482", "q": "ec6cb5b8c6"}, "reads": [["FREE", "missing"]]}
+{"s": 251, "files": {"p": "da39a3ee5e", "q": "02aa629c8b"}, "reads": []}
+{"s": 253, "files": {"p": "da39a3ee5e"}, "reads": [["FREE", "''"], ["FREE", "missing"]]}
+{"s": 255, "files": {"p": "da39a3ee5e"}, "reads": [["HELD", "''"]]}
+{"s": 257, "files": {"q": "da39a3ee5e"}, "reads": [["HELD", "''"]]}
+{"s": 259, "files": {}, "reads": []}
+{"s": 260, "files": {"p": "ec6cb5b8c6"}, "reads": [["FREE", "missing"]]}
+{"s": 261, "files": {"p": "02aa629c8b"}, "reads": [["FREE", "missing"]]}
+{"s": 262, "files": {"p": "bce569b4a5", "q": "da39a3ee5e"}, "reads": [["HELD", "''"], ["HELD", "''"]]}
+{"s": 265, "files": {"q": "296018bb2e"}, "reads": [["FREE", "missing"]]}
+{"s": 267, "files": {"q": "696e0cbf2e"}, "reads": []}
+{"s": 269, "files": {"p": "bce569b4a5"}, "reads": [["FREE", "missing"]]}
+{"s": 272, "files": {}, "reads": []}
+{"s": 273, "files": {"q": "909f99a779"}, "reads": []}
+{"s": 274, "files": {"p": "296018bb2e"}, "reads": []}
+{"s": 275, "files": {"p": "da39a3ee5e"}, "reads": [["FREE", "missing"], ["FREE", "missing"], ["FREE", "''"]]}
+{"s": 277, "files": {"p": "1d954cab05", "q": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 278, "files": {"p": "66aabd91fc", "q": "da39a3ee5e"}, "reads": []}
+{"s": 280, "files": {"q": "bce569b4a5"}, "reads": []}
+{"s": 281, "files": {"p": "da39a3ee5e"}, "reads": []}
+{"s": 282, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 284, "files": {"p": "66aabd91fc"}, "reads": [["FREE", "'LONGERTEXT'"]]}
+{"s": 285, "files": {"q": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 288, "files": {"p": "da39a3ee5e", "q": "e2415cb7f6"}, "reads": [["FREE", "'W'"]]}
+{"s": 289, "files": {}, "reads": []}
+{"s": 290, "files": {"p": "296018bb2e", "q": "9865d483bc"}, "reads": [["FREE", "missing"]]}
+{"s": 291, "files": {"p": "fe5dbbcea5"}, "reads": [["HELD", "'8'"]]}
+{"s": 292, "files": {}, "reads": [["FREE", "missing"]]}
+{"s": 295, "files": {"p": "e66aef956c", "q": "bce569b4a5"}, "reads": [["FREE", "missing"]]}
+{"s": 296, "files": {"p": "71c9db7175"}, "reads": [["FREE", "missing"]]}
+{"s": 297, "files": {"q": "da39a3ee5e"}, "reads": [["FREE", "missing"]]}
+{"s": 298, "files": {"p": "da39a3ee5e", "q": "296018bb2e"}, "reads": [["FREE", "missing"]]}
+{"s": 299, "files": {"q": "e2415cb7f6"}, "reads": [["FREE", "missing"], ["FREE", "'W'"]]}
+{"s": 300, "files": {"p": "f888fa8a61"}, "reads": [["FREE", "missing"], ["FREE", "missing"]]}
+{"s": 304, "files": {"p": "e2415cb7f6", "q": "e2415cb7f6"}, "reads": []}
+{"s": 309, "files": {}, "reads": [["FREE", "missing"]]}
+{"s": 312, "files": {"q": "e2415cb7f6"}, "reads": [["FREE", "missing"]]}
+{"s": 313, "files": {"q": "da39a3ee5e"}, "reads": []}
+{"s": 314, "files": {"p": "e2415cb7f6", "q": "ff269780af"}, "reads": []}
+{"s": 316, "files": {"p": "02aa629c8b", "q": "fe5dbbcea5"}, "reads": []}
