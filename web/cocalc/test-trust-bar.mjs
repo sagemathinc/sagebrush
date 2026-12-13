@@ -694,7 +694,7 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
     await discard.onclick(); await discard.onclick(); await settle();
     const later = await new Drafts({ kv, project: "p", path: "hw/c.ipynb", tab: "t3", now: () => NOW }).writeDraft({ cells: [] }, "c", 1).then(() => "kept", (e) => e.code);
     const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
-    ok(later === "SIGNED_OUT" && kv.m.get(SESSION_MARKER)?.out === NOW + 1 && !locks.includes(false) && st.startsWith("Signed out of Sagebrush in another tab of this project.") && (unsaved ? out === 0 && !discard.hidden && !discard.disabled : out === 1), `another tab's sign-out while a refused discard counts what is left${unsaved ? " (edits not saved here)" : ""}: it stands, the marker not put back, the editor locked, its status kept (${later}, ${locks}, ${st.slice(0, 60)})`);
+    ok(later === "SIGNED_OUT" && kv.m.get(SESSION_MARKER)?.outBy?.unknown === NOW + 1 && !locks.includes(false) && st.startsWith("Signed out of Sagebrush in another tab of this project.") && (unsaved ? out === 0 && !discard.hidden && !discard.disabled : out === 1), `another tab's sign-out while a refused discard counts what is left${unsaved ? " (edits not saved here)" : ""}: it stands, the marker not put back, the editor locked, its status kept (${later}, ${locks}, ${st.slice(0, 60)})`);
   }
   {
     // (a discard's late failure after a retry: the retry's status left as it was)
