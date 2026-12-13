@@ -29,7 +29,7 @@ export function pageEntry({ workspace, client, volume, core }) {
     `export { Workspace } from ${J(workspace)};`,
     `export { CloudClient } from ${J(client)};`,
     `export { VolumeSync } from ${J(volume)};`,
-    `export * as core from ${J(core)};`,
+    `export * as coreModule from ${J(core)};`,
   ].join("\n");
 }
 
@@ -41,7 +41,7 @@ window.boot = async (vid, device) => {
   window.ws = await m.Workspace.open({ name: "cloud-" + device });
   let gate = null;
   window.gate = () => { window.atGate = false; let release; const p = new Promise((r) => (release = r)); gate = p; window.release = () => { gate = null; release(); }; };
-  window.sync = new m.VolumeSync(ws, { vid, device, client: new m.CloudClient(location.origin), core: m.core,
+  window.sync = new m.VolumeSync(ws, { vid, device, client: new m.CloudClient(location.origin), core: m.coreModule.mockCore ?? m.coreModule.core ?? m.coreModule.default,
     hooks: { beforeCommit: async (staged) => { if (!gate) return; window.staged = staged; window.atGate = true; await gate; } } });
   sync.onState((s) => states.push(s));
   await sync.start();

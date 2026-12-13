@@ -81,7 +81,7 @@ try {
   const one = await a.ev(`(async () => {
     const p = (await api("POST", "volumes/${vid}/pushes", { base_generation: 0 })).body.push_id;
     const s = await stage("${vid}", p, "snapshot from a");
-    const c = await api("POST", "volumes/${vid}/commit", { push_id: p, base_generation: 0, snapshot: s.name, index: [], locator: null, declared_bytes: 1, on_conflict: "reject" });
+    const c = await api("POST", "volumes/${vid}/commit", { push_id: p, base_generation: 0, snapshot: s.name, index: [], packs: [], locator: null, declared_bytes: 1, on_conflict: "reject" });
     return { staged: s.status, commit: c.status, generation: c.body?.generation, snapshot: s.name };
   })()`);
   ok(one.staged === 200 && one.commit === 200 && one.generation === 1, "device a stages and commits: generation 1", one);
@@ -95,7 +95,7 @@ try {
     return s.status;
   })()`);
   ok((await prep(a, "a again")) === 200 && (await prep(b, "b")) === 200, "both devices stage a push on generation 1");
-  const commitNow = (P) => P.ev(`api("POST", "volumes/${vid}/commit", { push_id: p, base_generation: 1, snapshot: s.name, index: [], locator: null, declared_bytes: 1, on_conflict: "reject" }).then((r) => ({ ...r, snapshot: s.name }))`);
+  const commitNow = (P) => P.ev(`api("POST", "volumes/${vid}/commit", { push_id: p, base_generation: 1, snapshot: s.name, index: [], packs: [], locator: null, declared_bytes: 1, on_conflict: "reject" }).then((r) => ({ ...r, snapshot: s.name }))`);
   const [ra, rb] = await Promise.all([commitNow(a), commitNow(b)]);
   const winner = ra.status === 200 ? ra : rb, loser = ra.status === 200 ? rb : ra;
   ok(winner.status === 200 && winner.body.generation === 2 && loser.status === 409 && loser.body?.head?.generation === 2,
