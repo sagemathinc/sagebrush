@@ -223,22 +223,49 @@ try {
   await sleep(500);
   const protoRec = await ev("(() => { const r = sagebrush.history.records('run').filter((r) => r.kind === 'interact').at(-1); return { own: !!r?.unkept && Object.hasOwn(r.unkept, '__proto__'), blank: r && Object.hasOwn(r.values, '__proto__') && r.values['__proto__'] === '', leak: JSON.stringify(r).includes('proto-pw'), out: sagebrush.notebook.cells()[0].out.textContent.includes('8') }; })()");
   ok(protoRec.own && protoRec.blank && !protoRec.leak && protoRec.out, "a Password named __proto__ reaches Python, is journaled blank and marked: " + JSON.stringify(protoRec));
-  // (a run that ends while its notebook isn't shown: its widget, moved into the cell when the notebook is shown again,
-  // is kept and works)
-  const slow = [{ id: "s0", code: "import ipywidgets as w, time\ntime.sleep(3)\nsw = w.IntSlider(4, description='sw')\nsw", outputs: [] }];
+  // (a run that ends while its notebook isn't shown: its widgets, moved into the cell when the notebook is shown again,
+  // are kept and work; a password typed into one before the notebook was left isn't shown or sent again)
+  const slow = [{ id: "s0", code: "import ipywidgets as w, time\npq = w.Password(description='pq')\nsq = w.IntSlider(1, description='sq')\ndisplay(w.VBox([pq, sq]))\ntime.sleep(3)\nsw = w.IntSlider(4, description='sw')\ndisplay(sw)\nsw.value = 6", outputs: [] }];
   await ev(`(sagebrush.notebook.load(${doc(slow)}), 1)`);
   await ev("(sagebrush.notebook.run(sagebrush.notebook.cells()[0]), 1)");
-  await until("sagebrush.notebook.cells()[0].el.classList.contains('running')");
+  await until("!!sagebrush.notebook.cells()[0].out.querySelector('.interact input[type=password]')", 60000);
+  await ev(`(() => { ${fire("sagebrush.notebook.cells()[0].out.querySelector('.interact input[type=password]')", "left-pw")}; return 1; })()`);
   await ev(`(sagebrush.notebook.load(${doc([{ id: "o0", code: "3", outputs: [] }])}), 1)`);
   await ev(`(sagebrush.notebook.load(${doc(slow)}), 1)`);
-  await until("!!sagebrush.notebook.cells()[0].out.querySelector('.interact')", 60000);
-  const back = await ev("(() => { const el = sagebrush.notebook.cells()[0].out.querySelector('.interact'); return { kept: sagebrush.notebook.interacts.get(el.dataset.key)?.el === el }; })()");
-  ok(back.kept, "a widget drawn while its notebook wasn't shown is kept when it is shown again: " + JSON.stringify(back));
+  await until("sagebrush.notebook.cells()[0].out.querySelectorAll('.interact').length === 2", 60000);
+  await until(idleAll);
+  const back = await ev("(() => { const els = [...sagebrush.notebook.cells()[0].out.querySelectorAll('.interact')]; return { kept: els.every((el) => sagebrush.notebook.interacts.get(el.dataset.key)?.el === el), sw: els[1].querySelector('input[type=range]')?.value, pw: els[0].querySelector('input[type=password]').value, vals: JSON.stringify(sagebrush.notebook.interacts.get(els[0].dataset.key).values) }; })()");
+  ok(back.kept && back.sw === "6" && back.pw === "" && !back.vals.includes("left-pw"), "widgets drawn while their notebook wasn't shown are kept when it is shown again, Python's update made meanwhile shown, a password typed before leaving gone: " + JSON.stringify(back));
+  // (a cell deleted while it runs, then restored with Z: the widget it drew meanwhile works, both ways)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "z0", code: "import ipywidgets as w, time\ntime.sleep(2)\nsz = w.IntSlider(1, description='sz')\nimport builtins\nbuiltins.SZ = sz\nsz", outputs: [] }, { id: "z1", code: "4", outputs: [] }])}), 1)`);
+  await ev("(sagebrush.notebook.run(sagebrush.notebook.cells()[0]), 1)");
+  await until("sagebrush.notebook.cells()[0].el.classList.contains('running')");
+  await ev("(sagebrush.notebook.cells()[0].el.querySelector('[data-a=del]').click(), 1)");
+  await until("sagebrush.kernel.pending.size === 0", 60000);
+  await ev("(sagebrush.notebook.cells()[0].el.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true })), 1)");
+  const restored = await ev("(() => { const el = sagebrush.notebook.cells()[0].out.querySelector('.interact'); return !!el && sagebrush.notebook.interacts.get(el.dataset.key)?.el === el; })()");
+  await ev(quiet("SZ.value = 7"));
+  const shownZ = await ev("sagebrush.notebook.cells()[0].out.querySelector('.interact input[type=range]')?.value");
+  await ev(`(() => { ${fire("sagebrush.notebook.cells()[0].out.querySelector('.interact input[type=range]')", "9", "input")}; return 1; })()`);
+  await until(idleAll);
+  const pyZ = await ev(`new Promise((res) => { let o = ""; sagebrush.kernel.execute('print(SZ.value)', { mode: 'python', repl: true }, { start() {}, out(t) { o += t; }, display() {}, interact() {}, clear() {}, done: () => res(o.trim()), stopped: () => res(o.trim()), skipped: () => res(o.trim()) }); })`);
+  ok(restored && shownZ === "7" && pyZ === "9", "a widget drawn by a cell deleted while it ran works once Z restores it (Python's update shown, the page's change sent): " + JSON.stringify([restored, shownZ, pyZ]));
+  // (a change queued behind a rerun, its interact then forgotten: the change's promise settles)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "h0", code: "import ipywidgets as w, time\n@w.interact(k=(1, 5))\ndef hq(k=1):\n    time.sleep(1)\n    print(k)", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  const settled = await ev(`(async () => { const nb = sagebrush.notebook; const key = nb.cells()[0].out.querySelector('.interact').dataset.key; nb.setInteract(key, { k: 2 }); await new Promise((r) => setTimeout(r, 200)); const p = nb.setInteract(key, { k: 3 }); nb.load(${doc([{ id: "h1", code: "5", outputs: [] }])}); return await Promise.race([p.then(() => "settled"), new Promise((r) => setTimeout(() => r("hung"), 15000))]); })()`);
+  ok(settled === "settled", "a change queued behind a rerun settles when its interact is forgotten: " + settled);
   // (destroy: the cells, and what was typed into their controls, are gone)
-  await ev(`(() => { ${fire("sagebrush.notebook.cells()[0].out.querySelector('.interact input')", "2")}; return 1; })()`);
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "x0", code: "import ipywidgets as w\npx = w.Password(description='px')\npx", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  await ev(`(() => { const i = sagebrush.notebook.cells()[0].out.querySelector('.interact input'); i.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); ${fire("i", "destroy-pw")}; return 1; })()`);
+  await until(idleAll);
+  const activeBefore = await ev("!!sagebrush.notebook.active");
   await ev("(sagebrush.notebook.destroy(), 1)");
-  const gone = await ev("({ cells: sagebrush.notebook.cells().length, interacts: sagebrush.notebook.interacts.size })");
-  ok(gone.cells === 0 && gone.interacts === 0, "destroy() leaves no cells and no interacts: " + JSON.stringify(gone));
+  const gone = await ev("({ cells: sagebrush.notebook.cells().length, interacts: sagebrush.notebook.interacts.size, active: !!sagebrush.notebook.active })");
+  ok(activeBefore && gone.cells === 0 && gone.interacts === 0 && gone.active === false, "destroy() leaves no cells, no interacts and no active cell: " + JSON.stringify([activeBefore, gone]));
 } finally {
   chrome.kill();
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
