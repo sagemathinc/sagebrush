@@ -16,8 +16,9 @@ from compare import reads, agrees, record  # noqa: E402
 
 def pin(rows, ref="ref", impl="master", n=200, keep=()):
     # (returns the pinned lines and the kept seeds that failed)
-    kept = {k["s"]: k for k in keep}
-    seen, out, bad = set(), [json.dumps(k) for k in keep], []
+    # (keep: the pinned lines, each copied as it is)
+    kept = {json.loads(k)["s"]: k for k in keep}
+    seen, out, bad = set(), list(keep), []
     for r in rows:
         s = r["s"]
         cf, co, crc = record(r, ref)
@@ -44,7 +45,7 @@ def main():
     ap.add_argument("--n", type=int, default=200)
     ap.add_argument("--keep")
     a = ap.parse_args()
-    keep = [json.loads(l) for l in open(a.keep)] if a.keep else []
+    keep = [l.rstrip("\n") for l in open(a.keep) if l.strip()] if a.keep else []
     with open(a.results) as fh:
         out, bad = pin((json.loads(l) for l in fh), a.ref, a.impl, a.n, keep)
     if bad:

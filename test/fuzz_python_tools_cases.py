@@ -4,7 +4,7 @@
 import json, os, subprocess, sys, tempfile
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fuzz", "python")
 sys.path.insert(0, HERE)
-from compare import reads, agrees  # noqa: E402
+from compare import reads, agrees, bad_reads  # noqa: E402
 from classify import classify  # noqa: E402
 from pin import pin  # noqa: E402
 from shrink import differs  # noqa: E402
@@ -80,10 +80,51 @@ rows = [row(s, ["FREE", "'a'"], ["-", "'a'" if s != 12 else "'b'"]) for s in (11
 out, bad = pin(rows, n=2)
 assert ([json.loads(l)["s"] for l in out], bad) == ([11, 13], [])
 assert json.loads(out[0]) == {"s": 11, "files": F, "reads": [["FREE", "'a'"]], "rc": 0}
-keep = [{"s": 12, "files": F, "reads": [["FREE", "'a'"]]}, {"s": 99, "files": F, "reads": []}]
+keep = [json.dumps({"s": 12, "files": F, "reads": [["FREE", "'a'"]]}), json.dumps({"s": 99, "files": F, "reads": []})]
 out, bad = pin(rows, n=4, keep=keep)
 assert bad == [12, 99], bad
-out, bad = pin(rows, n=3, keep=[{"s": 13, "files": F, "reads": [["FREE", "'a'"]]}])
+kept13 = '{"s": 13,  "files": {"p": "aa"}, "reads": [["FREE", "\'a\'"]]}'
+out, bad = pin(rows, n=3, keep=[kept13])
 assert ([json.loads(l)["s"] for l in out], bad) == ([13, 11, 14], [])
+assert out[0] == kept13  # (copied as it is)
 assert agrees(F, HELD_REF, F, HELD_MASTER) and not agrees(F, HELD_REF, F, ["-", "'S'"])
+# agreement: the files, the counted reads and the exit status each count
+assert not agrees(F, [], {"p": "bb"}, [])
+assert not agrees(F, [], F, [], 0, 1)
+assert agrees(F, [], F, [], 0, None)
+# a missing value differs from an empty one; extra output differs
+assert bad_reads(reads(["FREE", ""]), reads([])) == [0]
+assert bad_reads(reads([""]), reads([])) == [0]
+assert bad_reads(reads([]), reads(["x"])) == [0]
+assert bad_reads(reads(["a"]), reads(["a", "b", "c"])) == [1, 2]
+assert gate(row(11, ["FREE", ""], ["-", ""], [])) == ([], [11], [])
+
+# run.py: a command word naming a file here is made absolute (each program runs in its own directory)
+from run import absolute  # noqa: E402
+with tempfile.TemporaryDirectory() as d:
+    here = os.getcwd()
+    os.chdir(d)
+    try:
+        open("master.cjs", "w").close()
+        assert absolute(["node", "master.cjs", "-x"]) == ["node", os.path.abspath("master.cjs"), "-x"]
+        assert os.path.isabs(absolute(["node", "master.cjs"])[1])
+    finally:
+        os.chdir(here)
+
+# classify refuses a run whose base or head printed nothing and left nothing, or never agrees with the reference
+with tempfile.TemporaryDirectory() as d:
+    p = os.path.join(d, "r.jsonl")
+    cls = lambda: subprocess.run([sys.executable, "-I", os.path.join(HERE, "classify.py"), p, "--head", "head"], capture_output=True, text=True).returncode
+    with open(p, "w") as fh:
+        for s in range(30):
+            fh.write(json.dumps(row(s, ["FREE", "'a'"], ["-", "'a'"], [], hf={})) + "\n")
+    assert cls() == 2
+    with open(p, "w") as fh:
+        for s in range(30):
+            fh.write(json.dumps(row(s, ["FREE", "'a'"], ["-", "'b'"], ["-", "'a'"])) + "\n")
+    assert cls() == 2
+    with open(p, "w") as fh:
+        for s in range(30):
+            fh.write(json.dumps(row(s, ["FREE", "'a'"], ["-", "'a'"], ["-", "'a'"])) + "\n")
+    assert cls() == 0
 print("ok")

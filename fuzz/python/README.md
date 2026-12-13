@@ -49,7 +49,7 @@ Next, in order: str/bytes, then numbers, then containers, control flow, attribut
   counts; every other value, including a handle's own output, is compared by position, so a run cut short by a crash
   or a timeout differs at each read it lost. The exit status is compared where both are recorded.
 - **Classifying.**
-  - A PR's gate: `python3 classify.py out.jsonl --ref ref --base master --head head`. It exits 1 on a regression: a file left, a counted read or the exit status, where CPython and master agree and the head differs. HELD reads are the accepted held-writer divergence; seeds already ruled on go in `--accept`.
+  - A PR's gate: `python3 classify.py out.jsonl --ref ref --base master --head head`. It exits 1 on a regression: a file left, a counted read or the exit status, where CPython and master agree and the head differs. It exits 2, not a gate, when master's or the head's records are empty or never agree with CPython's (a wrong `--impl` command); `run.py` makes a command word naming a file absolute first, since each program runs in its own directory. HELD reads are the accepted held-writer divergence; seeds already ruled on go in `--accept`.
   - Nightly: `python3 classify.py out.jsonl --ref ref --base master` lists where master differs.
 - **Shrinking.** `python3 shrink.py --domain files --seed N --impl ...` reduces a differing program to a minimal one and gives its signature, `domain/class/hash`, with literals abstracted. Issues carry the signature, so one bug is one issue.
 

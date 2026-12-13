@@ -35,6 +35,12 @@ def run_one(cmd, prog, work):
     return files, out, rc
 
 
+def absolute(cmd):
+    # (each program runs in its own case directory, so a word of the command naming a file here, "node master.cjs",
+    # is made absolute first; a command that is not a file, "python3", is left to PATH)
+    return [os.path.abspath(w) if not w.startswith("-") and os.path.exists(w) else w for w in cmd]
+
+
 def seeds(spec):
     a, _, b = spec.partition("-")
     return range(int(a), int(b or a) + 1)
@@ -48,7 +54,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--work", default=None)
     a = ap.parse_args()
-    impls = [(n, shlex.split(c)) for n, _, c in (x.partition("=") for x in a.impl)]
+    impls = [(n, absolute(shlex.split(c))) for n, _, c in (x.partition("=") for x in a.impl)]
     own = a.work is None
     work = a.work or tempfile.mkdtemp(prefix="pyfuzz-")
     os.makedirs(work, exist_ok=True)

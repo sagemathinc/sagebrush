@@ -46,6 +46,16 @@ def classify(rows, ref="ref", base="master", head=None, accept=()):
     return t
 
 
+def empty(rows, name):
+    # (an interpreter that left no file and printed nothing for every program did not run: a wrong --impl command)
+    return all(not record(r, name)[0] and not record(r, name)[1] for r in rows)
+
+
+def never_agrees(rows, ref, name):
+    # (an interpreter that agrees with the reference on no program of many: a wrong --impl command, or a broken build)
+    return len(rows) >= 20 and not any(agrees(*record(r, ref)[:2], *record(r, name)[:2]) for r in rows)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("results")
@@ -58,7 +68,12 @@ def main():
     if a.accept:
         accept = {int(x) for x in open(a.accept).read().split() if x.strip().isdigit()}
     with open(a.results) as fh:
-        t = classify((json.loads(line) for line in fh), a.ref, a.base, a.head, accept)
+        rows = [json.loads(line) for line in fh]
+    for name in [a.base] + ([a.head] if a.head else []):
+        if empty(rows, name) or never_agrees(rows, a.ref, name):
+            print("%s's records are empty or never agree with %s's: not a gate (check its --impl command)" % (name, a.ref), file=sys.stderr)
+            return 2
+    t = classify(rows, a.ref, a.base, a.head, accept)
     print(json.dumps({k: (v[:50] if isinstance(v, list) else v) for k, v in t.items()}))
     if a.head is not None:
         print("regressions:", len(t["files_regress"]), "files,", len(t["reads_regress"]), "reads,", len(t["rc_regress"]), "exit statuses")

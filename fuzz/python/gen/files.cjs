@@ -2,7 +2,7 @@
 // The files domain of the Python differential fuzzer (fuzz/python/README.md): random programs of file operations over
 // two paths and up to three handles. A seeded generator (mulberry32), so a seed is the same program on every host and in
 // every runtime. OPS lists what it can draw, with weights; every review miss adds its operation here (#13680 missed a
-// nonzero truncate(n)). Reader opens go through R(p): CPython prints HELD when a writer of that file is still open there
+// nonzero truncate(n); and a partial read before truncate()). Reader opens go through R(p): CPython prints HELD when a writer of that file is still open there
 // (by name or by inode, through gc) and FREE otherwise, Sagebrush prints "-"; the value read follows.
 
 function mulberry32(seed) {
@@ -38,6 +38,10 @@ const OPS = [
   ["seek", 8, (r, k) => `if ${k} in H and not H[${k}].closed: H[${k}].seek(${pick(r, SEEKS)})`],
   ["truncate", 5, (r, k) => `if ${k} in H and not H[${k}].closed:\n    try:\n        H[${k}].truncate(${pick(r, TRUNCATES)})\n    except OSError:\n        pass`],
   ["handle-read", 3, (r, k) => `if ${k} in H and not H[${k}].closed and H[${k}].readable(): print(repr(H[${k}].read()))`],
+  // (a partial read, then a truncate() with no size cuts where the read-ahead buffer is: #13680's review)
+  ["handle-read-n", 3, (r, k) => `if ${k} in H and not H[${k}].closed and H[${k}].readable(): print(repr(H[${k}].read(${pick(r, ["1", "2", "5"])})))`],
+  ["readline", 2, (r, k) => `if ${k} in H and not H[${k}].closed and H[${k}].readable(): print(repr(H[${k}].readline()))`],
+  ["read-truncate", 2, (r, k) => `if ${k} in H and not H[${k}].closed and H[${k}].readable() and H[${k}].writable():\n    h = H[${k}]\n    print(repr(h.read(${pick(r, ["1", "2", "5"])}) if ${r() < 0.7 ? "True" : "False"} else h.readline()), h.truncate())`],
   ["close", 5, (r, k) => `if ${k} in H and not H[${k}].closed: H[${k}].close()`],
   ["drop", 4, (r, k) => `if ${k} in H and 'a' not in H[${k}].mode: del H[${k}]`],
   ["reader", 8, (r, k, P) => `R(${P})`],
