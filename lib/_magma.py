@@ -6254,7 +6254,7 @@ def _order_tuple_tokens(v, out):
     for k, p in enumerate([v] if alone else v):
         if isinstance(p, MTuple) and _order_tuple(p):
             _order_tuple_tokens(p, out)
-        elif isinstance(p, _MOrder):
+        elif isinstance(p, _MOrder) and not p.K._quadratic:
             head, f, rest = p._parts()
             out.extend([w, "w"] for w in head.split(" "))
             if p._is_equation_order():

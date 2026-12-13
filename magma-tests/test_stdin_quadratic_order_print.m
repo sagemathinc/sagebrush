@@ -31,4 +31,6 @@ print MaximalOrder(QuadraticField(-19)), 2;
 print 3, MaximalOrder(QuadraticField(-5)), 3;
 print 3, MaximalOrder(QuadraticField(-7)), 3;
 print 3, MaximalOrder(QuadraticField(-11)), 3;
+P<x> := PolynomialRing(Integers());
+print <MaximalOrder(C), MaximalOrder(NumberField(x^3 - 2))>;
 print "end";
