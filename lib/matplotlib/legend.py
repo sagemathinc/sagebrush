@@ -140,7 +140,7 @@ class Legend:
         for k, v in (("legend_title", self._title), ("legend_loc", self._loc), ("legend_anchor", self._anchor),
                      ("legend_pad", self._pad), ("legend_fontsize", self._fontsize),
                      ("legend_title_fontsize", self._title_text.get_fontsize()),
-                     ("legend_ncols", getattr(self, "_ncols", 1) if getattr(self, "_ncols", 1) != 1 else None)):
+                     ("legend_ncols", int(getattr(self, "_ncols", 1)) if getattr(self, "_ncols", 1) != 1 else None)):
             if v is not None:
                 o[k] = v
         return o

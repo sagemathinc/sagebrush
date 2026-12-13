@@ -3375,7 +3375,9 @@ class Panel:
         ncols = max(1, min(int(o.get("legend_ncols") or 1), len(items)))
         per, extra = divmod(len(items), ncols)
         col_x, col_row, cols_w, at = [], [], [], 0
-        gap = (2 * 10 * 100 / 72 - 5) * k  # (columnspacing, less the space an entry's text leaves after it)
+        # (columnspacing, 2 font sizes from one column's text to the next column's handle, as matplotlib's: less the
+        # 5 an entry leaves after its text and the 7 before its handle)
+        gap = (2 * 10 * 100 / 72 - 12) * k
         for c in range(ncols):
             n = per + (1 if c < extra else 0)
             cols_w.append(max((tw(s, 11) + 40) * k for _, s in items[at:at + n]))
