@@ -68,6 +68,8 @@ export const PROTECTED = new Set([
   "engine/py/test_limits.py",
   "engine/py/test_memguard.py",
   "engine/py/test_capacity.py",
+  // (the MCP server: an externally reachable interface, and its run deadlines are resource limits)
+  "engine/py/test_mcp.py",
 ]);
 const KEYS = new Set(["suite", "name", "file", "binary", "issue", "since", "expires", "evidence"]);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

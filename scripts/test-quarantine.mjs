@@ -491,9 +491,9 @@ n += 3;
   for (const name of ["engine/py/x.mjs", "web/test-a.py", "engine/py/../x.py", "/engine/py/x.py", "engine/py/sub/x.py"])
     assert.match(problems([{ ...py, name }]).join(""), /a python name is the script/, `python: ${name} refused`);
   assert.match(problems([{ ...py, file: "dist/test/x.test.js" }]).join(""), /file is for node entries/, "python: no file");
-  for (const name of ["engine/py/test_pairing.py", "engine/py/test_workspace_tools.py", "engine/py/test_chat.py", "engine/py/test_limits.py", "engine/py/test_memguard.py", "engine/py/test_capacity.py"])
+  for (const name of ["engine/py/test_pairing.py", "engine/py/test_workspace_tools.py", "engine/py/test_chat.py", "engine/py/test_limits.py", "engine/py/test_memguard.py", "engine/py/test_capacity.py", "engine/py/test_mcp.py"])
     assert.match(problems([{ ...py, name }]).join(""), /guards security and never leaves the gate whole/, `python: ${name} is protected`);
-  n += 6;
+  n += 7;
   n += 7;
   const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-py-"));
   try {
