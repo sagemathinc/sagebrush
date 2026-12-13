@@ -195,14 +195,15 @@ export async function runRows({ h, cookies, serve, ok }) {
     // ---- 6. a corrupt, then a missing, pack of two on read, with a remote removal in the same pull
     for (const fault of ["corrupt", "missing"]) {
       // (both devices hold f (original) and h; then two generations: f edited (its own pack), then g added (its own
-      // pack) and h removed. Only the second generation's packs are damaged)
-      await a.ev(`put("/f-${fault}.txt", "original")`); await a.ev(`put("/h-${fault}.txt", "to be removed")`); await a.ev(`go()`);
+      // pack) and h removed. Only the second generation's packs are damaged. Every content names its pass: content met
+      // before is deduplicated, and a generation that adds no pack would leave nothing to damage)
+      await a.ev(`put("/f-${fault}.txt", "original ${fault}")`); await a.ev(`put("/h-${fault}.txt", "to be removed ${fault}")`); await a.ev(`go()`);
       await b.ev(`go()`);
       const before = await b.ev(`ls()`), baseBefore = await b.ev(`baseGeneration()`);
-      await a.ev(`put("/f-${fault}.txt", "edited")`);
+      await a.ev(`put("/f-${fault}.txt", "edited ${fault}")`);
       const p1 = await packs(); await a.ev(`go()`);
       const p2 = await packs();
-      await a.ev(`put("/g-${fault}.txt", "second file")`); await a.ev(`del("/h-${fault}.txt")`);
+      await a.ev(`put("/g-${fault}.txt", "second file ${fault}")`); await a.ev(`del("/h-${fault}.txt")`);
       const r = await a.ev(`go()`);
       const second = [...(await packs())].filter((k) => !p2.has(k));
       ok(r.ok && [...p2].some((k) => !p1.has(k)) && second.length > 0, `row 6 (${fault}): (two generations, each with its own pack)`, { r, second: second.length });
@@ -217,12 +218,12 @@ export async function runRows({ h, cookies, serve, ok }) {
       const after = await b.ev(`ls()`);
       const f = await b.ev(`get("/f-${fault}.txt")`), g = await b.ev(`get("/g-${fault}.txt")`);
       ok(!p.ok && p.state === "error" && (await b.ev(`seen("error")`)) > errs, `row 6 (${fault}): the second generation's pack ${fault}: the sync fails (state error)`, p);
-      ok(before.every((x) => after.includes(x)) && (await b.ev(`get("/h-${fault}.txt")`)) === "to be removed", `row 6 (${fault}): …every local file kept: the remote removal not applied`, { before, after });
+      ok(before.every((x) => after.includes(x)) && (await b.ev(`get("/h-${fault}.txt")`)) === `to be removed ${fault}`, `row 6 (${fault}): …every local file kept: the remote removal not applied`, { before, after });
       ok((await b.ev(`baseGeneration()`)) === baseBefore, `row 6 (${fault}): …the device's base doesn't advance`, { baseBefore, now: await b.ev(`baseGeneration()`) });
-      ok((f === "original" || f === "edited") && (g === null || g === "second file"), `row 6 (${fault}): …every file written is correct (f original or its verified edit; g absent or whole)`, { f, g });
+      ok((f === `original ${fault}` || f === `edited ${fault}`) && (g === null || g === `second file ${fault}`), `row 6 (${fault}): …every file written is correct (f original or its verified edit; g absent or whole)`, { f, g });
       for (const [k, x] of saved) await bucket.put(k, x);
       const p3 = await b.ev(`go()`);
-      ok(p3.ok && (await b.ev(`get("/f-${fault}.txt")`)) === "edited" && (await b.ev(`get("/g-${fault}.txt")`)) === "second file" && (await b.ev(`get("/h-${fault}.txt")`)) === null,
+      ok(p3.ok && (await b.ev(`get("/f-${fault}.txt")`)) === `edited ${fault}` && (await b.ev(`get("/g-${fault}.txt")`)) === `second file ${fault}` && (await b.ev(`get("/h-${fault}.txt")`)) === null,
         `row 6 (${fault}): …once the pack is whole again, the sync applies the rest, the removal included`, p3);
     }
 
