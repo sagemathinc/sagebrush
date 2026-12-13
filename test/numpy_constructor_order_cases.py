@@ -95,3 +95,28 @@ for make in (np.zeros, lambda s, **k: np.ones(s, dtype="i4", **k), np.empty, lam
              lambda s, **k: np.full(s, np.arange(s[-1], dtype="i2"), **k)):
     for s in ((0,), (3, 0), (0, 3), (2, 0, 3), (2, 3, 0), (2, 0, 3, 4), (1, 2, 0, 1)):
         print(s, [desc(make(s, order=o)) for o in ("C", "F")])
+# (#6829's review, round 3) with no dtype, full takes the fill's own dtype, as NumPy's array(fill_value).dtype: a
+# U5 fill keeps its width, an object array stays object. Then each dtype kind's fill as a Python scalar, a 0-d and
+# a 1-d array, C and F order, and an assignment that a narrower or other dtype would truncate, cast or refuse.
+# (bytes, datetime64, timedelta64 and structured dtypes, S, M, m and V, are not in Sagebrush yet.)
+a = np.full(2, np.array("", dtype="U5"))
+a[0] = "apple"
+print(desc(a))
+for o in ("C", "F"):
+    a = np.full((2, 2), np.array([1, 2], dtype=object), order=o)
+    a[0, 0] = 1.5
+    print(o, desc(a))
+for kind, py, dt, item, after in (("b", True, np.bool_, False, 2), ("i", 7, np.int8, 3, 127), ("i", -7, "i4", 3, 2 ** 31 - 1),
+                                  ("u", None, np.uint16, 3, 65535), ("f", 1.5, np.float32, 2.25, 1.1),
+                                  ("c", 1 + 2j, np.complex64, 3j, 0.1 + 0.2j), ("U", "ab", "U3", "xyz", "abcdefgh"),
+                                  ("O", None, object, 1, 1.5)):
+    fills = [("0d", np.array(item, dtype=dt)), ("1d", np.array([item, item], dtype=dt))]
+    for name, v in [("py", py)] + fills if py is not None or kind == "O" else fills:
+        for o in ("C", "F"):
+            try:
+                a = np.full((2, 2), v, order=o)
+                d = desc(a)
+                a[0, 0] = after
+                print(kind, name, o, d, a.dtype, a.tolist())
+            except Exception as e:
+                print(kind, name, o, type(e).__name__, e)

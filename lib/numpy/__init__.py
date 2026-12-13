@@ -812,8 +812,10 @@ def empty(shape, dtype=float, order="C", *, like=None):
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
     if dtype is None:
         # (NumPy reads the fill value first, and once, when it gives the
-        # dtype; a 0-d fill as its scalar, an object one as its list)
+        # dtype, the array's own: its width, its object items; a 0-d fill
+        # as its scalar, an object one as its list)
         fill_value = asarray(fill_value)
+        dtype = fill_value.dtype
         if fill_value.ndim == 0:
             fill_value = fill_value[()]
         elif fill_value.dtype == object:
