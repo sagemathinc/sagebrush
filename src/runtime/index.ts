@@ -29,6 +29,7 @@ import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
+import { decodeSource, sourceCoding } from "./source-coding";
 O.complexHooks.pow = Cx.complexPow;
 
 O.arrayHooks.cls = Arr.PyArray;
@@ -192,11 +193,13 @@ function kwKeys(out: any): any[] {
 export function kwMerge(names: any[], values: any[], mapping: any, f?: any): void {
   const seen = kwSeen(names);
   try {
-    if (mapping instanceof Obj.PyDict && Obj.lookupType(Obj.typeOf(mapping), "__iter__") === Obj.lookupType(T.dict, "__iter__")) {
+    if (mapping instanceof Obj.PyDict && Obj.isOwnSlot(Obj.lookupType(Obj.typeOf(mapping), "__iter__"), Obj.lookupType(T.dict, "__iter__"))) {
       for (const [mk, v] of [...mapping.$m]) {
         const key = Obj.dictKeyOf(mapping, mk);
-        if (Obj.dictGet(seen, key) !== undefined) kwTwice(f, key);
-        Obj.dictSet(seen, key, null);
+        // (the hash the dict holds for it, never computed again, as CPython's DICT_MERGE copies a dict's entries)
+        const h = mk !== null && typeof mk === "object" && typeof mk.h === "number" ? mk.h : undefined;
+        if (Obj.dictGet(seen, key, h) !== undefined) kwTwice(f, key);
+        Obj.dictSet(seen, key, null, h);
         names.push(key);
         values.push(v);
       }
@@ -285,12 +288,16 @@ export function dictOf(...kv: any[]): Obj.PyDict {
 // `yield from x`: a JS iterable delegating to x.  Generators delegate
 // natively; anything else gets an adaptor that forwards send() and throw()
 // and turns StopIteration(value) into the result of the `yield from`.
+// (a list or tuple too through its own iterator, as CPython's: send() of a value is that iterator's missing send's
+// AttributeError, throw() CLEANUP_THROW's; the result a StopIteration's stored value, whatever its args became)
 export function yieldFrom(x: any): any {
-  if (Array.isArray(x) && (x as any).$cls === undefined) return x;
   const it = O.iter(x);
   if (it instanceof O.GenIter) return O.delegateTo(it.g);
   const target = it instanceof O.ProtoIter ? it.o : it instanceof O.SlotIter ? it.it : it;
-  const stop = (e: any) => ({ done: true, value: e.args?.length ? e.args[0] : null });
+  const plain = it instanceof O.ListIter && Array.isArray(x) && ((x as any).$cls === undefined);
+  if (plain) return new ListDelegate(it);
+  // (the StopIteration's stored value, as CPython reads its value field: never a subclass's value property)
+  const stop = (e: any) => ({ done: true, value: e.$value ?? null });
   const step = (f: () => any) => {
     try {
       return { done: false, value: f() };
@@ -705,12 +712,17 @@ const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T
 Ty.getset(codeType, "co_filename", (c) => c.filename);
 Ty.getset(codeType, "co_name", (c) => c.name);
 
+function bytesSource(b: Uint8Array, utf8: () => string): string {
+  const codec = sourceCoding(b);
+  return codec === null ? utf8() : decodeSource(b, codec);
+}
 function sourceOf(src: any, fn: string): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
   if (src instanceof CodeObject) return [src.src, src.filename];
-  if (src instanceof Obj.PyBytes) return [Ty.decode(src), "<string>"];
+  // (bytes: in the codec a coding declaration names, PEP 263, else UTF-8)
+  if (src instanceof Obj.PyBytes) return [bytesSource(src.a.subarray(0, src.n), () => Ty.decode(src)), "<string>"];
   const buf = O.bufferOf(src);
-  if (buf !== undefined) return [Ty.decode(new Obj.PyBytes(buf.slice())), "<string>"];
+  if (buf !== undefined) return [bytesSource(buf, () => Ty.decode(new Obj.PyBytes(buf.slice()))), "<string>"];
   if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or code object`);
   return [src, "<string>"];
 }
@@ -735,10 +747,11 @@ export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals
   return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage });
 }
 function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
-  const [text] = sourceOf(src, "compile");
   // ("cell", Sage code only: a notebook cell's rule, its final expression shown through the display hook (compile.ts
   //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
+  // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
+  const [text] = sourceOf(src, "compile");
   M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", String(filename), { sage });
   return new CodeObject(text, String(filename), mode, sage);
 }
@@ -2285,3 +2298,27 @@ Obj.hooks.callerModule = () => {
   for (const mod of M.sysModules.$m.values()) if (mod !== null && typeof mod === "object" && mod.__file__ === info.filename) return mod.__name__;
   return "__main__";
 };
+
+// `yield from` a plain list or tuple: its own iterator, which never raises, stepped directly by a small adaptor of
+// one shape. A value sent in is that iterator's missing send (AttributeError); an exception thrown in is raised at
+// the yield from, a StopIteration ending the delegation with its stored value (CLEANUP_THROW); a close just ends it
+class ListDelegate {
+  constructor(public it: any) {}
+  [Symbol.iterator]() {
+    return this;
+  }
+  next(v: any) {
+    if (v !== undefined && v !== null) Obj.raise(T.AttributeError, `'${Obj.typeName(this.it)}' object has no attribute 'send'`);
+    const r = this.it.$next();
+    return r === Obj.DONE ? { done: true, value: null } : { done: false, value: r };
+  }
+  throw(e: any) {
+    // (generator.throw's invalid arguments the TypeError they raise, the list iterator having no throw)
+    if (e?.$rawThrow?.invalid) throw Obj.markRaised(T.TypeError(e.$rawThrow.invalid));
+    if (e !== null && typeof e === "object" && Obj.isinstance(e, T.StopIteration)) return { done: true, value: e.$value ?? null };
+    throw e;
+  }
+  return(v: any) {
+    return { done: true, value: v };
+  }
+}
