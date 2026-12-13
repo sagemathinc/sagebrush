@@ -104,7 +104,7 @@ try {
   ok(head2.body.generation === 2 && head2.body.snapshot === winner.snapshot, "HEAD is the winner's snapshot", head2);
 
   // ---- the six fault rows, on VolumeSync (cloud-rows.mjs), once its modules exist
-  const mods = { workspace: join(here, "api.ts"), client: join(here, "cloud-client.ts"), volume: join(here, "cloud-volume.ts"), core: process.env.CLOUD_CORE ?? join(here, "cloud-core-mock.ts") };
+  const mods = { workspace: join(here, "api.ts"), client: join(here, "cloud-client.ts"), volume: join(here, "cloud-volume.ts"), ws: join(here, "cloud-volume-ws.ts"), core: process.env.CLOUD_CORE ?? join(here, "cloud-core-mock.ts") };
   const missing = Object.entries(mods).filter(([, p]) => !existsSync(p)).map(([k]) => k);
   if (missing.length > 0) console.log(`skip the six fault rows: not yet written: ${missing.join(", ")}`);
   else {
