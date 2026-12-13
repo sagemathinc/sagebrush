@@ -706,6 +706,23 @@ def _torch_index(a, key, value=None, assign=False):
         consumed += k.ndim if isinstance(k, np.ndarray) and k.dtype == np.bool_ else type(k) is not _torch_bool
     if consumed > nd:
         raise IndexError("too many indices for tensor of dimension %d" % nd)
+    # (PyTorch selects each integer first, a view, then indexes with the rest: x[0, :, (0, 2)] on a 3-d tensor keeps
+    # the slice's axis first, where numpy, the integer counting as an advanced index, would put the broadcast axis
+    # first)
+    if ints and _torch_any(isinstance(k, (np.ndarray, list)) for k in items):
+        first, rest = [], []
+        for i, k in enumerate(items):
+            if i in ints:
+                first.append(k)
+                continue
+            if k is None or k is Ellipsis:
+                first.append(k)
+            elif isinstance(k, np.ndarray) and k.dtype == np.bool_:
+                first.extend([slice(None)] * k.ndim)
+            elif type(k) is not _torch_bool:
+                first.append(slice(None))
+            rest.append(slice(None) if k is None else k)
+        return _torch_index(_torch_index(a, tuple(first)), tuple(rest), value, assign)
     if not ints and _torch_all_ellipsis(items):
         if assign:
             a[...] = value

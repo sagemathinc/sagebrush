@@ -153,3 +153,9 @@ print(x.tolist())
 x = torch.tensor([[1, 2, 3], [4, 5, 6]])
 x[[0, (1, 2)]] = 9
 print(x.tolist())
+
+# (an integer is selected before the other indices: the slice's axis stays first, for a tuple and a list alike)
+x = torch.tensor([[[1, 2, 3], [4, 5, 6]]])
+print(x[0, :, (0, 2)].tolist(), x[0, :, [0, 2]].tolist(), x[:, 1, [0, 2]].tolist(), x[0, [1, 0], 2].tolist())
+x[0, :, (0, 2)] = torch.tensor([[10, 11], [12, 13]])
+print(x.tolist())
