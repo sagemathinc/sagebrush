@@ -89,6 +89,84 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     check(got && same(got, [want]), "tikz " + id, { source, got, err, want });
   }
 
+  // #5738 and its review (TeX Live probes): pgfmath adds and multiplies TeX dimensions, so an operand of + - * is
+  // taken to the nearest sp: a tiny domain's end 0.0002 is 13sp, and the plot of \x*10000 ends at 56.44pt (56.91pt from
+  // the exact decimal). A plot variable is written in as the domain gives it (\x2 is 0.00012, 0.00022). A divisor, a
+  // function's argument and a value on its own keep their digits. Each [source, first y or null, last [x, y]].
+  const sum = Array(23).fill("\\x").join("+");
+  for (const [what, source, y0, end] of [
+    ["tiny domain", String.raw`\draw plot[domain=0:0.0002,samples=4] (0,{\x*10000});`, 0, [0, 56.44]],
+    ["tiny samples at", String.raw`\draw plot[samples at={0,0.0002}] (0,{\x*10000});`, 0, [0, 56.44]],
+    ["tiny negative domain", String.raw`\draw plot[domain=0:-0.0002,samples=4] (0,{\x*10000});`, 0, [0, -56.44]],
+    ["tiny coordinate", String.raw`\draw (0,0) -- (0,{0.0002*10000});`, 0, [0, 56.44]],
+    ["tiny coordinate in pt", String.raw`\draw (0,0) -- (0,{0.0002pt*10000});`, 0, [0, 1.98]],
+    ["tiny coordinate with an exponent", String.raw`\draw (0,0) -- (0,{2e-4*10000});`, 0, [0, 56.44]],
+    ["a sum of tiny samples", `\\draw plot[domain=0:0.0002,samples=4] (0,{(${sum})*1000});`, 0, [0, 129.81]],
+    ["a sum of tiny samples, two of them", `\\draw plot[domain=0:0.0002,samples=2] (0,{(${sum})*1000});`, 0, [0, 129.81]],
+    ["a tiny sample followed by a digit", String.raw`\draw plot[domain=0.0001:0.0002,samples=2] (0,{\x2*10000});`, 34.73, [0, 60.78]],
+    ["tiny samples at followed by a digit", String.raw`\draw plot[samples at={0.0001,0.0002}] (0,{\x2*10000});`, 34.73, [0, 60.78]],
+    ["a tiny divisor", String.raw`\draw (0,0) -- (0,{1pt/0.0001-9999pt});`, 0, [0, 1]],
+    ["a tiny square root", String.raw`\draw (0,0) -- (0,{sqrt(.00001999)*10000pt});`, 0, [0, 44.71]],
+    ["a tiny node scale", String.raw`\draw (0,0) -- (1,0); \node[scale=.000001] at (0,0) {};`, 0, [28.45, 0]],
+    // (the final review's TeX Live probes: a computed domain end is written in as pgfmath writes it (0.00021), a product
+    //  is truncated to sp, and a node may be scaled to 0. A length in cm, mm, in, bp, pc, em or ex is master's: TeX's
+    //  reading of it, with TeX's grids, is left to a filed issue)
+    ["a sum of tiny samples, a sum ending the domain", `\\draw plot[domain=0:0.0001+0.0001,samples=4] (0,{(${sum})*1000});`, 0, [0, 139.80]],
+    ["a sum of tiny samples, a product ending the domain", `\\draw plot[domain=0:0.0001*2,samples=4] (0,{(${sum})*1000});`, 0, [0, 139.80]],
+    ["a computed tiny node scale", String.raw`\draw (0,0) -- (1,0); \node[scale=.000001+.000001] at (0,0) {};`, 0, [28.45, 0]],
+    ["a chained product of tiny values", String.raw`\draw (0,0) -- (0,{0.01pt*0.01*10000});`, 0, [0, 0.92]],
+    ["a chained product of scaled points", String.raw`\draw (0,0) -- (0,{3sp*0.5*10000});`, 0, [0, 0.15]],
+    // (Codex's narrow check: a quotient of lengths is a TeX dimension, to the nearest sp: 2cm/1cm is 2)
+    ["a ceiling of a ratio of lengths", String.raw`\draw (0,0) -- ({ceil(2cm/1cm)*1cm},0);`, 0, [56.91, 0]],
+    ["a ceiling of a ratio of cm and mm", String.raw`\draw (0,0) -- ({ceil(3cm/5mm)*5mm},0);`, 0, [85.36, 0]],
+    // (a quotient of plain numbers keeps its digits; a ratio of lengths read as TeX reads them, to the nearest sp)
+    ["a ceiling of a nested quotient", String.raw`\draw (0,0) -- ({ceil(1/(1/3))*10pt},0);`, 0, [30, 0]],
+    ["a floor of a nested quotient", String.raw`\draw (0,0) -- ({floor(1/(1/10))*10pt},0);`, 0, [100, 0]],
+    ["a ceiling of a long ratio of lengths", String.raw`\draw (0,0) -- ({ceil(20cm/1cm)*1pt},0);`, 0, [21, 0]],
+    ["a ceiling of a ratio of lengths just over 19", String.raw`\draw (0,0) -- ({ceil(19cm/1cm)*1pt},0);`, 0, [19, 0]],
+    // (a quotient is master's, of its operands as master reads them: Codex's round-5 check)
+    ["a ceiling of a length over half of it", String.raw`\draw (0,0) -- ({ceil(1mm/(1mm/2))*10pt},0);`, 0, [20, 0]],
+    ["a ceiling of a length over a third of half of it", String.raw`\draw (0,0) -- ({ceil(10pt/(5pt/3))*10pt},0);`, 0, [60, 0]],
+  ]) {
+    let got = null, err = null;
+    try { got = paths(source)?.[0]; } catch (e) { err = e.why ?? e.message; }
+    const near = (p, x, y) => p && Math.abs(p.at(-2) - x) <= TOL && Math.abs(p.at(-1) - y) <= TOL;
+    check(got && near(got[0], 0, y0) && near(got.at(-1), ...end), "tikz sp-rounded operand: " + what, { source, got, err, y0, end });
+  }
+  // (a grid is drawn as on master, its step read by master's evaluator: the line counts are TeX Live's, each one master
+  //  draws too; TeX's sp grids, which differ from master's in 153 of 1,755 grids, are left to a filed issue)
+  for (const [what, source, lines] of [
+    ["corner in cm, default step", String.raw`\draw (0,0) grid (2cm,2cm);`, 6],
+    ["step in cm, corners in units", String.raw`\draw[step=1cm] (1,1) grid (3,3);`, 6],
+    ["step and corners in cm", String.raw`\draw[step=5mm] (0,0) grid (1cm,2cm);`, 8],
+    ["shifted corners in units", String.raw`\draw[step=1cm] (3,3) grid (5,5);`, 6],
+    ["a 0.3 step: a line just past the far corner", String.raw`\draw[step=0.3] (1,1) grid (3,3);`, 14],
+    ["a unitless step, negative corners", String.raw`\draw[step=0.5] (-1,-1) grid (1,1);`, 10],
+    // (a computed step: Codex's narrow checks)
+    ["a step of 1cm/2", String.raw`\draw[step=1cm/2] (-1,-1) grid (1,1);`, 10],
+    ["a step of 1cm/3", String.raw`\draw[step=1cm/3] (-1,-1) grid (1,1);`, 14],
+    ["a step of 2cm/3", String.raw`\draw[step=2cm/3] (0,0) grid (2,2);`, 8],
+    ["a step of 1cm/7", String.raw`\draw[step=1cm/7] (0,0) grid (1.5,1.5);`, 22],
+    ["a step of 1cm/2.5, pgfmath's quotient", String.raw`\draw[step=1cm/2.5] (2cm,2cm) grid (4cm,4cm);`, 12],
+    // (a step and a corner written as a length over an integer: Codex's round-6 check)
+    ["a step and corners of 1cm/2", String.raw`\draw[step=1cm/2] (1cm/2,1cm/2) grid (2cm,2cm);`, 8],
+    ["a step of 1cm/2.0", String.raw`\draw[step=1cm/2.0] (-1,-1) grid (1,1);`, 10],
+    ["a step of 0.6cm/3", String.raw`\draw[step=0.6cm/3] (1,1) grid (2,2);`, 12],
+    ["a step of 0.8cm/2, a negative corner of it", String.raw`\draw[step=0.8cm/2] (-0.8cm/2,-1) grid (1,1);`, 9],
+    // (a product then a quotient: all its borders, as TeX Live and master draw them: Codex's round-8 check)
+    ["a step of 1cm*2/3", String.raw`\draw[step=1cm*2/3] (-2,-2) grid (2,2);`, 14],
+    ["a step of 1cm*3/4", String.raw`\draw[step=1cm*3/4] (-3,-3) grid (3,3);`, 18],
+    ["a step of 1cm*5/4", String.raw`\draw[step=1cm*5/4] (-5,-5) grid (5,5);`, 18],
+  ]) {
+    let got = null, err = null;
+    try { got = paths(source)?.[0]?.filter((c) => c[0] === "L").length; } catch (e) { err = e.why ?? e.message; }
+    check(got === lines, "tikz grid borders: " + what, { source, got, err, lines });
+  }
+  check(evalMath("0.0002*10000").v === 130000 / 65536 && evalMath("-0.0002*1").v === -13 / 65536
+    && evalMath("0.0002").v === 0.0002 && evalMath("16383.999995").v === 16383.999995 && evalMath("16383.999995*1").v === 16383.999995
+    && evalMath("0.5cm").v === 0.5 * 72.27 / 2.54 && evalMath("0.5cm*1e0").v === 0.5 * 72.27 / 2.54 && evalMath("0.5e0cm").v === 0.5 * 72.27 / 2.54,
+  "pgfmath operands of + - * to the nearest sp", [evalMath("0.0002*10000").v, evalMath("16383.999995*1").v]);
+
   const nested = "1/-".repeat(TIKZ_LIMITS.EXPR_DEPTH + 1) + "1";
   let why = null;
   try { paths(`\\draw plot[samples at={1,2}] (\\x,{${nested}});`); } catch (e) { why = e.why; }
