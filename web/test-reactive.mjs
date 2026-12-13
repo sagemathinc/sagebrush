@@ -293,13 +293,13 @@ try {
   await set(["import time\ntime.sleep(1.2)\nx = 1", "print('FROM A', x)"]);
   const cellIds = await ev("sagebrush.notebook.cells().map((c) => c.id)");
   await ev("window.__runA = sagebrush.notebook.runAll(); true");
-  await sleep(300);
+  await until(`sagebrush.notebook.cells()[0].el.classList.contains("running")`, 10000);
   await fileNew();
   // a notebook with the same cell ids (as a copy has)
   await ev(`(() => { sagebrush.notebook.replace({ mode: "python", cells: [{ id: ${JSON.stringify(cellIds[0])}, code: "x = 987" }, { id: ${JSON.stringify(cellIds[1])}, code: "print('FROM B', x)" }] }); return true; })()`);
   await sleep(300);
   await run([0, 1]);
-  await sleep(2000);
+  await ev("window.__runA.then(() => 1, () => 1)");
   ok((await out(1)) === "FROM B 987", `F5: a run of a notebook switched away from does not write into the one shown (${await out(1)})`);
 
   // F14: graph() says how a cell's run ended; F15: a name of the user's own with U+02B9 is shown as written
@@ -378,7 +378,7 @@ try {
   await run([0, 1]);
   await set(["import time\ntime.sleep(1.5)\nx = 2\nprint('NEW')"]);
   await ev("window.__runA5 = sagebrush.notebook.runAll(); true");
-  await sleep(300);
+  await until(`sagebrush.notebook.cells()[0].el.classList.contains("running")`, 10000);
   await fileNew();
   await set(["b = 987\nprint(b)"]);
   await run(0);
@@ -424,8 +424,8 @@ try {
     await back(a.id);
     const aw = [await out(0), await state0(), await ev("sagebrush.notebook.cells()[0].n.textContent"), await ev("sagebrush.notebook.cells()[0].time.textContent")];
     ok(a.away && e === "ended" && awayAtEnd && /AWAY DONE yes/.test(aw[0]) && aw[1] === "ok" && aw[2] === "[1]" && /^\d+(\.\d)? ms$/.test(aw[3]), `a run that ends while its notebook isn't shown: its output is there when the notebook is shown again, the cell ok (${J({ ...a, e, awayAtEnd, aw })})`);
-    await sleep(1500);
-    const st = await stored(a.id);
+    let st = null;
+    for (let i = 0; i < 100 && !/AWAY DONE yes/.test((st = await stored(a.id))?.outputs ?? ""); i++) await sleep(50);
     ok(/AWAY DONE yes/.test(st?.outputs ?? "") && String(st?.n) === "1" && typeof st?.ms === "number", `...and kept in the document, with its number and time (${J(st).slice(0, 200)})`);
     // (away and back again, no Run: still ok and [1], its interpreter computed it, not stale)
     await fileNew();
@@ -454,7 +454,7 @@ try {
     const e = await ended();
     await back(a.id);
     ok(a.away && e === "ended" && /KeyboardInterrupt/.test(await out(0)) && !/NOT REACHED/.test(await out(0)) && (await state0()) === "interrupted", `a run stopped while away: interrupted when shown again, not ok (${J([await out(0), await state0()])})`);
-    await sleep(1500);
+    await ev("sagebrush.notebook.saved().then(() => 1, () => 1)");
     const stS = await stored(a.id);
     ok(stS?.ms == null, `...and its time isn't remembered: the stored ms is not the interrupted run's (${J(stS)})`);
   }
@@ -486,7 +486,7 @@ try {
     await set(["print('LOADED')"]);
     await run(0);
     const cell = await ev("sagebrush.notebook.cells()[0].id");
-    await sleep(1500);
+    await ev("sagebrush.notebook.saved().then(() => 1, () => 1)");
     await fileNew();
     await ev(`(sagebrush.kernels.get(${J(id)}).kernel.reactive.staleFromElsewhere(${J(cell)}), 1)`);
     await back(id);
@@ -616,13 +616,13 @@ try {
   await set(["import random\nr = random.random()", "with open('f.txt', 'w') as f:\n    f.write(str(r))", "print(open('f.txt').read()[:8])"]);
   await run([0, 1, 2]);
   const x0 = await out(2);
-  await ev("sagebrush.notebook.flush(); true");
-  await sleep(1200);
+  await ev("sagebrush.notebook.saved().then(() => 1)");
+  await until(`(() => { const h = sagebrush.history; return h.versions().some((v) => /random\\.random/.test(h.docAt(v.time).cells[0]?.code ?? "")); })()`, 15000);
   await set(["r = 5"]);
   await run(0);
   ok((await out(2)) === "5", "after the edit, the file holds 5");
-  await ev("sagebrush.notebook.flush(); true");
-  await sleep(1200);
+  await ev("sagebrush.notebook.saved().then(() => 1)");
+  await until(`(() => { const h = sagebrush.history; return h.versions().some((v) => /^r = 5/.test(h.docAt(v.time).cells[0]?.code ?? "")); })()`, 15000);
   const target = await ev(`(() => { const h = sagebrush.history; const vs = h.versions(); const v = [...vs].reverse().find((v) => /random\.random/.test(h.docAt(v.time).cells[0]?.code ?? "")); return v ? { time: v.time, id: localStorage.getItem('sagebrush-current') } : null; })()`);
   ok(!!target, "TimeTravel has the version before the edit");
   // Revert to this version: the cells as they were, computed again (the same random number, through the file)
@@ -664,8 +664,7 @@ try {
   await set(["u = 2", "v = u * 3", "print(v)"]);
   await run([0, 1, 2]);
   ok((await out(2)) === "6", "u, v, print(v)");
-  await ev("sagebrush.notebook.flush(); true");
-  await sleep(500);
+  await ev("sagebrush.notebook.saved().then(() => 1)");
   await send("Page.reload");
   await until(ready);
   await until(`sagebrush.notebook.cells().length >= 3 && sagebrush.notebook.cells()[2].el.classList.contains('stale')`, 10000);
@@ -781,7 +780,7 @@ try {
   await until("sagebrush.kernel?.ready", 30000);
   await set(["import time\ntime.sleep(2)\nslow = 1", "1 +"]);
   void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)").catch(() => {});
-  await sleep(300);
+  await until("!!sagebrush.notebook.reactive?.busy", 10000).catch(() => {});
   const busy = await ev("!!sagebrush.notebook.reactive?.busy");
   const syn = await Promise.race([run(1), sleep(30000).then(() => "hung")]);
   const said = (i, re) => until(`${re}.test(sagebrush.notebook.cells()[${i}].out.textContent) && !sagebrush.notebook.cells()[${i}].el.classList.contains("queued")`, 30000).catch(() => false);
