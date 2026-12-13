@@ -19,9 +19,9 @@ const OPS = [
   ["open", 14, (r, k, P) => `try:\n    H[${k}] = open(${P}, '${pick(r, MODES)}')\nexcept OSError:\n    pass`],
   ["write", 24, (r, k) => {
     const ch = pick(r, CHUNKS), n = pick(r, SMALL);
-    return guard(k, `h = H[${k}]; h.write(('${ch}' * ${n}).encode() if 'b' in h.mode else '${ch}' * ${n})`);
+    return guard(k, `H[${k}].write(('${ch}' * ${n}).encode() if 'b' in H[${k}].mode else '${ch}' * ${n})`);
   }],
-  ["empty-write", 2, (r, k) => guard(k, `h = H[${k}]; h.write(b'' if 'b' in h.mode else '')`)],
+  ["empty-write", 2, (r, k) => guard(k, `H[${k}].write(b'' if 'b' in H[${k}].mode else '')`)],
   ["flush", 4, (r, k) => guard(k, `H[${k}].flush()`)],
   ["seek", 12, (r, k) => guard(k, `print(H[${k}].seek(${pick(r, SEEKS)}))`)],
   ["tell", 10, (r, k) => guard(k, `print(H[${k}].tell())`)],

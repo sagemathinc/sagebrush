@@ -24,7 +24,7 @@ const TRUNCATES = ["", "0", "1", "2", "3", "4", "5", "8", "20", "100", "-1"];
 const CHUNKS = ["A", "B", "C", "X", "Y", "Z", "\\r\\n", "a\\r\\nb", "\\r"];
 const SMALL = [1, 2, 3, 4, 5, 6];
 // (9 MiB: above CPython's write buffer on any file system, so its result is the same on every host)
-const LARGE = [1, 3, 9 << 20];
+const LARGE = [1 << 20, 3 << 20, 9 << 20];
 
 // [name, weight, emit(r, k, P)] : r draws, k a handle number, P a path literal
 const OPS = [
@@ -32,16 +32,19 @@ const OPS = [
   ["write", 24, (r, k) => {
     const n = r() < 0.08 ? pick(r, LARGE) : pick(r, SMALL);
     const ch = pick(r, CHUNKS);
-    return `if ${k} in H and not H[${k}].closed:\n    h = H[${k}]\n    h.write(('${ch}' * ${n}).encode() if 'b' in h.mode else '${ch}' * ${n})`;
+    // (n characters exactly, whatever the chunk's length; written through H[k], with no alias left to keep a dropped
+    // writer alive)
+    return `if ${k} in H and not H[${k}].closed:\n    H[${k}].write(('${ch}' * ${n})[:${n}].encode() if 'b' in H[${k}].mode else ('${ch}' * ${n})[:${n}])`;
   }],
   ["flush", 5, (r, k) => `if ${k} in H and not H[${k}].closed: H[${k}].flush()`],
   ["seek", 8, (r, k) => `if ${k} in H and not H[${k}].closed: H[${k}].seek(${pick(r, SEEKS)})`],
   ["truncate", 5, (r, k) => `if ${k} in H and not H[${k}].closed:\n    try:\n        H[${k}].truncate(${pick(r, TRUNCATES)})\n    except OSError:\n        pass`],
   ["handle-read", 3, (r, k) => `if ${k} in H and not H[${k}].closed and H[${k}].readable(): print(repr(H[${k}].read()))`],
   // (a partial read, then a truncate() with no size cuts where the read-ahead buffer is: #13680's review)
-  ["handle-read-n", 3, (r, k) => `if ${k} in H and not H[${k}].closed and H[${k}].readable(): print(repr(H[${k}].read(${pick(r, ["1", "2", "5"])})))`],
-  ["readline", 2, (r, k) => `if ${k} in H and not H[${k}].closed and H[${k}].readable(): print(repr(H[${k}].readline()))`],
-  ["read-truncate", 2, (r, k) => `if ${k} in H and not H[${k}].closed and H[${k}].readable() and H[${k}].writable():\n    h = H[${k}]\n    print(repr(h.read(${pick(r, ["1", "2", "5"])}) if ${r() < 0.7 ? "True" : "False"} else h.readline()), h.truncate())`],
+  // (from the start, so the read has data to read: a writer's own handle is at its end)
+  ["handle-read-n", 3, (r, k) => `if ${k} in H and not H[${k}].closed and H[${k}].readable():\n    H[${k}].seek(0)\n    print(repr(H[${k}].read(${pick(r, ["1", "2", "5"])})))`],
+  ["readline", 2, (r, k) => `if ${k} in H and not H[${k}].closed and H[${k}].readable():\n    H[${k}].seek(0)\n    print(repr(H[${k}].readline()))`],
+  ["read-truncate", 2, (r, k) => `if ${k} in H and not H[${k}].closed and H[${k}].readable() and H[${k}].writable():\n    H[${k}].seek(0)\n    print(repr(H[${k}].read(${pick(r, ["1", "2", "5"])}) if ${r() < 0.7 ? "True" : "False"} else H[${k}].readline()), H[${k}].truncate())`],
   ["close", 5, (r, k) => `if ${k} in H and not H[${k}].closed: H[${k}].close()`],
   ["drop", 4, (r, k) => `if ${k} in H and 'a' not in H[${k}].mode: del H[${k}]`],
   ["reader", 8, (r, k, P) => `R(${P})`],
@@ -70,7 +73,7 @@ def _held(p):
     for o in gc.get_objects():
         if isinstance(o, (io.TextIOWrapper, io.BufferedWriter, io.BufferedRandom)) and not o.closed:
             try:
-                if o.writable() and (o.name == p or (st is not None and (lambda f: (f.st_dev, f.st_ino))(os.fstat(o.fileno())) == (st.st_dev, st.st_ino))):
+                if o.writable() and st is not None and (lambda f: (f.st_dev, f.st_ino))(os.fstat(o.fileno())) == (st.st_dev, st.st_ino):
                     return 'HELD'
             except Exception:
                 pass

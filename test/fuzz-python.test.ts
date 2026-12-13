@@ -59,6 +59,6 @@ test("a seed is the same program every time", () => {
   const gen = require(join(ROOT, "fuzz/python/gen/files.cjs"));
   const h = (s: number) => require("node:crypto").createHash("sha1").update(gen.program(s)).digest("hex");
   // (a literal: the generator must not change under the pinned seeds, which are its programs)
-  assert.equal(h(12345), "5425675fe91310839ff527c0ef602481e5f97a5b");
+  assert.equal(h(12345), "83c58f3bf76fd88e71378e692fcf61ca52bcd7e9");
   assert.notEqual(h(12345), h(12346));
 });

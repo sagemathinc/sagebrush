@@ -6,6 +6,8 @@ that file was still open there, the accepted held-writer divergence (design/pyth
 Values are compared by position, a missing one (a crash or timeout ended the output early) differing from any value, so
 a run that loses later reads differs at each of them whatever the HELD reads before."""
 
+import ast
+
 MISSING = None
 
 
@@ -39,8 +41,9 @@ def bad_reads(ref, x):
 
 
 def agrees(ref_files, ref_out, files, out, ref_rc=None, rc=None):
-    # (the same files, the same counted reads, and, when both are recorded, the same exit status)
-    return files == ref_files and not bad_reads(reads(ref_out), reads(out)) and (ref_rc is None or rc is None or ref_rc == rc)
+    # (the same files, as many values with the same counted reads, and, when both are recorded, the same exit status)
+    r, x = reads(ref_out), reads(out)
+    return files == ref_files and len(x) == len(r) and not bad_reads(r, x) and (ref_rc is None or rc is None or ref_rc == rc)
 
 
 def files_regressed(cf, bf, hf):
@@ -57,15 +60,53 @@ def reads_regressed(ref, base, head):
     return bad
 
 
-def held_early(ref, x, positions, ref_files, files, ref_rc=None, rc=None):
+def marked_paths(ref, paths):
+    # ({position: path} for the reads R(p) marked, in the order of the program's R(p) calls (paths); None when they do
+    # not fit)
+    where, k = {}, 0
+    for i, (m, _) in enumerate(ref):
+        if m in ("HELD", "FREE"):
+            if paths is None or k >= len(paths):
+                return None
+            where[i] = paths[k]
+            k += 1
+    return where
+
+
+def text_prefix(value, content):
+    # (value, a repr of the text R(p) read, is a prefix of the file's final bytes read as R(p) reads them: UTF-8 with
+    # newlines translated)
+    try:
+        v = ast.literal_eval(value)
+    except (ValueError, SyntaxError):
+        return False
+    if not isinstance(v, str) or content is None:
+        return False
+    return content.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n").startswith(v)
+
+
+def held_early(ref, x, positions, ref_files, files, ref_rc=None, rc=None, paths=None, contents=None):
     # (the held-writer class, ruled on December 13: Sagebrush shows a still-held writer's data at a read where CPython's
-    # buffer holds it back, so a later read differs too. Such differences are accepted only when every one comes after a
-    # read the reference marked HELD and the end state is CPython's: the same files once every handle is closed (the
-    # program closes them, and the interpreter flushes the rest at exit) and the same exit status. The data then was
-    # shown earlier, never different nor lost; any other difference counts, and so does a run that printed fewer values
-    # or more (a crash, a timeout) than the reference)
-    return bool(positions) and len(x) == len(ref) and files == ref_files and (ref_rc is None or rc is None or ref_rc == rc) and \
-        all(any(m == "HELD" for m, _ in ref[:i]) for i in positions)
+    # buffer still holds it back. Accepted only as the same bytes shown EARLIER: each differing value is a read R(p)
+    # marked FREE, of a path p a read marked HELD came before, and it is a value CPython shows for p later or a prefix of
+    # p's final contents (contents: the reference's, {name: bytes}); and the end state is CPython's: the same files once
+    # every handle is closed, the same exit status, as many values. Anything else counts. paths: the program's R(p)
+    # paths in order; without them nothing is accepted)
+    if not positions or len(x) != len(ref) or files != ref_files or not (ref_rc is None or rc is None or ref_rc == rc):
+        return False
+    where = marked_paths(ref, paths)
+    if where is None:
+        return False
+    for i in positions:
+        if ref[i][0] != "FREE" or i not in where:
+            return False
+        p, v = where[i], x[i][1]
+        if not any(ref[j][0] == "HELD" and where.get(j) == p for j in range(i)):
+            return False
+        later = any(where.get(j) == p and ref[j][1] == v for j in range(i + 1, len(ref)))
+        if not (later or text_prefix(v, (contents or {}).get(p))):
+            return False
+    return True
 
 
 def reads_fixed(ref, base, head):
@@ -80,3 +121,15 @@ def record(row, name):
     # (a run.py record's (files, output lines, exit status); records before the status was kept have None)
     v = row[name]
     return v[0], v[1], (v[2] if len(v) > 2 else None)
+
+
+def contents(row, name):
+    # (the files' final bytes, for files of 64 KiB or less, {name: bytes}; {} in records before they were kept)
+    v = row[name]
+    return {n: c.encode("latin-1") for n, c in v[3].items()} if len(v) > 3 else {}
+
+
+def r_paths(program):
+    # (the paths of a program's R(p) calls, in order: straight-line code, so its reads come in this order)
+    import re
+    return re.findall(r"^R\('([^']*)'\)$", program, re.M)

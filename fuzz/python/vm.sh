@@ -12,10 +12,21 @@ NAME=$1 DOMAIN=$2 SEEDS=$3 OUT=$4 MASTER=$5 HEAD=${6:-}
 GCP=${SBGCP:?set SBGCP to the directory of the spot-VM tools (cheapest.py, sbvm.py)}
 HERE=$(cd "$(dirname "$0")" && pwd)
 PY=/usr/bin/python3
-cleanup() { (cd "$GCP" && $PY sbvm.py delete "$NAME" >/dev/null 2>&1 < /dev/null) || true; }
+# (a VM of this name that exists already is someone else's: refuse it, and delete only the VM this run allocated; a
+# failed deletion fails the run)
+if (cd "$GCP" && $PY sbvm.py show "$NAME" >/dev/null 2>&1 < /dev/null); then echo "a VM named $NAME exists already"; exit 1; fi
+OWNED=
+cleanup() {
+  rc=$?
+  if [ -n "$OWNED" ]; then
+    (cd "$GCP" && $PY sbvm.py delete "$NAME" >/dev/null 2>&1 < /dev/null) || { echo "could not delete VM $NAME"; rc=1; }
+  fi
+  exit $rc
+}
 trap cleanup EXIT
 IP=$(cd "$GCP" && $PY cheapest.py "$NAME" --image sb-base-20261112c --hours 3 --max 0.20 --purpose difffuzz < /dev/null | awk '/^OK /{print $5}')
 [ -n "$IP" ] || { echo "no VM"; exit 1; }
+OWNED=1
 SSH="ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR user@$IP"
 for i in $(seq 1 30); do $SSH 'test -e /etc/sagebrush-ready' < /dev/null 2>/dev/null && break; sleep 10; done
 STAGE=$(mktemp -d)

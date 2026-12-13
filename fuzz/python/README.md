@@ -14,14 +14,16 @@ here**: #13680's gate never drew a nonzero `truncate(n)`, so the miss went throu
 
 Two paths (`p`, `q`) and up to three handles; 4 to 16 statements. The operations:
 - **open** (20): modes `w`, `wb`, `a`, `ab`, `r+`, `rb+`, `a+`, `w+`, `x`.
-- **write** (24): 1–6 copies of a chunk: letters, `\r\n`, `a\r\nb` or a bare `\r`. 8% of writes are large: 1, 3 or 9 MiB. 9 MiB is above CPython's write buffer on any file system.
+- **write** (24): 1–6 characters of a repeated chunk: letters, `\r\n`, `a\r\nb` or a bare `\r`. 8% of writes are large: exactly 1, 3 or 9 MiB. 9 MiB is above CPython's write buffer on any file system. Writes go through `H[k]`, with no alias left to keep a dropped writer alive.
 - **flush** (5).
 - **seek** (8): `0`, `0, 2`, `1`, `2`, `10` (past the end).
 - **truncate** (5): `truncate()` or `truncate(n)`, for n in 0, 1, 2, 3, 4, 5, 8, 20, 100 (past the end) and -1 (refused).
-- **handle-read** (3): `print(repr(h.read()))`.
+- **handle-read** (3): `print(repr(H[k].read()))` from the handle's position.
+- **handle-read-n** (3) and **readline** (2): `seek(0)`, then `read(1)`, `read(2)`, `read(5)` or `readline()`, so a writer's own handle has data to read.
+- **read-truncate** (2): `seek(0)`, a partial read, then `truncate()` with no size, which cuts where the read-ahead buffer is (#13680's review).
 - **close** (5).
 - **drop** (4): `del` of a handle. Not an appender's, since two dropped appenders' order is a documented divergence.
-- **reader** (8): `R(p)` reads the file through a new handle. CPython first prints `HELD` if a writer of that file is still open (by name or by inode, through `gc`), else `FREE`; Sagebrush prints `-`.
+- **reader** (8): `R(p)` reads the file through a new handle. CPython first prints `HELD` if a handle open for writing is on that very file (the same device and inode, through `gc`; a writer of a file since renamed or replaced does not count), else `FREE`; Sagebrush prints `-`.
 - **dropped-writer** (3): `json.dump(n, open(p, 'w'))`, `open(p, 'w').close()`, `open(p, 'w').write('')`, and `print('a\r\nb\r\nend', end='', file=open(p, 'w'))`.
 - **statement** (4): `open(p, 'w').write(S)`.
 - **with-writer** (4).
@@ -43,15 +45,21 @@ Next, in order: str/bytes, then numbers, then containers, control flow, attribut
 
   `SBGCP=<spot-VM tools directory> fuzz/python/vm.sh NAME files 1-10000 out.jsonl master.cjs [head.cjs]`
 
-  It creates a 16-vCPU spot VM (about $0.08/h), runs, copies the results back, and deletes the VM on any exit. It writes `out.jsonl.meta.json` with the seeds, the CPython version and the bundle hashes.
-- **Directly.** `python3 run.py --domain files --seeds 1-100 --impl ref="python3 -I" --impl master="node master.cjs" [--impl head=...]`
+  It refuses a NAME that is already in use, creates a 16-vCPU spot VM (about $0.08/h), runs, copies the results back, and deletes the VM it created on any exit; a failed deletion fails the run. It writes `out.jsonl.meta.json` with the seeds, the CPython version and the bundle hashes.
+- **Directly.** `python3 run.py --domain files --seeds 1-100 --impl ref="python3 -I" --impl master="node master.cjs" [--impl head=...]`. A command word naming a file here is made absolute first, since each program runs in its own directory. Each record holds the files left (SHA-1 prefixes), the output lines, the exit status and the bytes of each file of 64 KiB or less.
 - **Comparing.** One comparison, `compare.py`, is shared by classify, shrink and pin. A read CPython marked HELD never
   counts; every other value, including a handle's own output, is compared by position, so a run cut short by a crash
-  or a timeout differs at each read it lost. The exit status is compared where both are recorded.
+  or a timeout differs at each read it lost. The exit status is compared where both are recorded. Agreement (the
+  nightly mode, pinning) also needs as many values.
+- **The held-writer class** (`held_early`, ruled on December 13): Sagebrush shows a still-held writer's data where
+  CPython's buffer holds it back. A read difference is listed as `held_early`, not counted, only when it is the same
+  bytes shown earlier: a read `R(p)` marked FREE, after a read of the same `p` marked HELD, whose value CPython shows for
+  `p` later or is a prefix of `p`'s final contents; and the end state is CPython's (the same files once every handle is
+  closed, the same exit status, as many values). The paths come from the program's `R(p)` calls (`--domain`).
 - **Classifying.**
-  - A PR's gate: `python3 classify.py out.jsonl --ref ref --base master --head head`. It exits 1 on a regression: a file left, a counted read or the exit status, where CPython and master agree and the head differs. Read differences of the held-writer class (ruled on December 13) are listed as `held_early`, not counted, only when every one follows a read CPython marked HELD, the run printed as many values, and the end state is CPython's: the same files once every handle is closed and the same exit status (data shown earlier, never different or lost). It exits 2, not a gate, when master's or the head's records are empty or never agree with CPython's (a wrong `--impl` command); `run.py` makes a command word naming a file absolute first, since each program runs in its own directory. HELD reads are the accepted held-writer divergence; seeds already ruled on go in `--accept`.
+  - A PR's gate: `python3 classify.py out.jsonl --ref ref --base master --head head`. It exits 1 on a regression: a file left, a counted read or the exit status, where CPython and master agree and the head differs (`held_early` aside). It exits 2, not a gate, when master's or the head's records are all empty or never agree with CPython's (a wrong `--impl` command). Seeds already ruled on go in `--accept`, one per line: the seed, then its class and proof.
   - Nightly: `python3 classify.py out.jsonl --ref ref --base master` lists where master differs.
-- **Shrinking.** `python3 shrink.py --domain files --seed N --impl ...` reduces a differing program to a minimal one and gives its signature, `domain/class/hash`, with literals abstracted. Issues carry the signature, so one bug is one issue.
+- **Shrinking.** `python3 shrink.py --domain files --seed N --impl ...` reduces a differing program to a minimal one and gives its signature, `domain/class/hash`, with literals abstracted; the class is `files`, `reads`, `status` or a `+` of them, and the deletion passes repeat to a fixed point. Issues carry the signature, so one bug is one issue.
 
 ## Nightly
 
@@ -62,9 +70,10 @@ Next, in order: str/bytes, then numbers, then containers, control flow, attribut
 
 ## In CI
 
-`test/fuzz-python.test.ts` runs 200 pinned seeds of each domain on the built CLI against the reference's recorded
-results (`pinned/<domain>.out`). It compares the files left and the FREE reads. The programs are straight-line, with no
-loops and at most 16 statements, so the test needs no wall-clock limit and is the same on every host. Pinned seeds are
+`test/fuzz-python.test.ts` runs the files domain's 200 pinned seeds on the built CLI against the reference's recorded
+results (`pinned/files.out`). It compares the files left, the counted reads and the exit status. The programs are
+straight-line, with no loops and at most 16 statements, so the result is the same on every host; the test's own
+900-second timeout and a 120-second cap per program only end a hang. Pinned seeds are
 the ones Sagebrush matched when they were pinned. A change that makes one differ fails the test. A re-pin,
 `pin.py out.jsonl --n N --keep pinned/files.out`, keeps every pinned seed and fails if one no longer agrees, then adds
 new ones; it never drops a regressed seed. `test/fuzz-python-tools.test.ts` covers the comparison, the gate, the nightly

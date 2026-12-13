@@ -11,7 +11,7 @@ fails the pin (exit 1, named on stderr), so a re-pin never drops a regressed see
 there are N."""
 import argparse, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from compare import reads, agrees, record  # noqa: E402
+from compare import reads, agrees, record  # noqa: E402  (agrees: as many values, as CI's replay needs)
 
 
 def pin(rows, ref="ref", impl="master", n=200, keep=()):

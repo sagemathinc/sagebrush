@@ -12,15 +12,16 @@ from shrink import differs  # noqa: E402
 F = {"p": "aa"}
 
 
-def row(s, ref, master, head=None, rf=F, mf=F, hf=F, rcs=(0, 0, 0)):
-    r = {"s": s, "ref": [rf, ref, rcs[0]], "master": [mf, master, rcs[1]]}
+def row(s, ref, master, head=None, rf=F, mf=F, hf=F, rcs=(0, 0, 0), cont=None):
+    # (cont: the reference's final file contents, {name: text}, as run.py records them)
+    r = {"s": s, "ref": [rf, ref, rcs[0], cont or {}], "master": [mf, master, rcs[1]]}
     if head is not None:
         r["head"] = [hf, head, rcs[2]]
     return r
 
 
-def gate(*rows):
-    t = classify(rows, head="head")
+def gate(*rows, paths=None):
+    t = classify(rows, head="head", paths_of=(lambda s: paths) if paths is not None else None)
     return t["files_regress"], t["reads_regress"], t["rc_regress"]
 
 
@@ -68,7 +69,7 @@ with tempfile.TemporaryDirectory() as d:
     assert r.returncode == 0, r
 
 # shrink.py's classes, compared the same way: a HELD-only divergence is none
-res = lambda *xs: [(f, reads(o)) for f, o in xs]
+res = lambda *xs: [(f, reads(o), 0, {}) for f, o in xs]
 assert differs(res((F, HELD_REF), (F, HELD_MASTER))) is None
 assert differs(res((F, HELD_REF), (F, ["-", "'S'"]))) == "reads"
 assert differs(res((F, ["FREE", "'a'"]), (F, ["-", "'a'"]), (F, ["-", "'b'"]))) == "reads"
@@ -127,16 +128,75 @@ with tempfile.TemporaryDirectory() as d:
         for s in range(30):
             fh.write(json.dumps(row(s, ["FREE", "'a'"], ["-", "'a'"], ["-", "'a'"])) + "\n")
     assert cls() == 0
-# the held-writer class (held_early): a read after a HELD read that differs is accepted only with CPython's end state
-HR = ["HELD", "''", "'x'"]
-assert gate(row(12, HR, ["-", "''", "'x'"], ["-", "'B'", "'B'"])) == ([], [], [])
-assert classify([row(12, HR, ["-", "''", "'x'"], ["-", "'B'", "'B'"])], head="head")["held_early"] == [12]
-assert gate(row(13, HR, ["-", "''", "'x'"], ["-", "'B'", "'B'"], hf={"p": "zz"})) == ([13], [13], [])
-assert gate(row(14, HR, ["-", "''", "'x'"], ["-", "'B'", "'B'"], rcs=(0, 0, 1))) == ([], [14], [14])
-assert gate(row(15, ["'x'", "HELD", "''"], ["'x'", "-", "''"], ["'y'", "-", "''"])) == ([], [15], [])
-assert gate(row(18, HR, ["-", "''", "'x'"], ["-", "'B'"])) == ([], [18], [])
-t = classify([row(16, HR, ["-", "'B'", "'B'"]), row(17, HR, ["-", "'B'", "'B'"], mf={"p": "zz"})])
-assert (t["held_early"], t["differ"]) == ([16], [17])
-assert differs(res((F, HR), (F, ["-", "''", "'x'"]), (F, ["-", "'B'", "'B'"]))) is None
-assert differs(res((F, HR), ({"p": "zz"}, ["-", "'B'", "'B'"]))) == "files+reads"
+# the held-writer class (held_early, ruled on December 13): the same bytes shown EARLIER only. A read R(p) marked FREE,
+# after a read of the same p marked HELD, whose value CPython shows for p later or is a prefix of p's final contents;
+# with CPython's end state (files, exit status, as many values)
+HR = ["HELD", "''", "FREE", "''", "FREE", "'BB'"]          # R(p) x3: held, then still '' (buffered), then the data
+HM = ["-", "''", "-", "''", "-", "'BB'"]
+HH = ["-", "'BB'", "-", "'BB'", "-", "'BB'"]               # Sagebrush shows 'BB' at once
+PP = ["p", "p", "p"]
+assert gate(row(12, HR, HM, HH), paths=PP) == ([], [], [])
+assert classify([row(12, HR, HM, HH)], head="head", paths_of=lambda s: PP)["held_early"] == [12]
+# without the paths nothing is accepted
+assert gate(row(12, HR, HM, HH)) == ([], [12], [])
+# a wrong value is never accepted (seed 64: 'WRONG' after a HELD read)
+assert gate(row(64, HR, HM, ["-", "'WRONG'", "-", "'WRONG'", "-", "'BB'"]), paths=PP) == ([], [64], [])
+# a handle's own read (unmarked) is not a marked read
+assert gate(row(65, ["HELD", "''", "''", "FREE", "'BB'"], ["-", "''", "''", "-", "'BB'"], ["-", "''", "'BB'", "-", "'BB'"]), paths=["p", "p"]) == ([], [65], [])
+# the HELD read must be of the same path
+assert gate(row(66, HR, HM, HH), paths=["q", "p", "p"]) == ([], [66], [])
+# a value shown only as a prefix of the final contents is accepted; one that is not, is not
+HR2, HM2 = ["HELD", "''", "FREE", "''"], ["-", "''", "-", "''"]
+assert gate(row(67, HR2, HM2, ["-", "'B'", "-", "'B'"], cont={"p": "BB"}), paths=["p", "p"]) == ([], [], [])
+assert gate(row(68, HR2, HM2, ["-", "'C'", "-", "'C'"], cont={"p": "BB"}), paths=["p", "p"]) == ([], [68], [])
+# the end state: other files, another exit status, fewer values: counted
+assert gate(row(13, HR, HM, HH, hf={"p": "zz"}), paths=PP) == ([13], [13], [])
+assert gate(row(14, HR, HM, HH, rcs=(0, 0, 1)), paths=PP) == ([], [14], [14])
+assert gate(row(18, HR, HM, HH[:4]), paths=PP) == ([], [18], [])
+# nightly: the same rule
+t = classify([row(16, HR, HH), row(17, HR, HH, mf={"p": "zz"}), row(19, HR, ["-", "'X'", "-", "'X'", "-", "'BB'"])], paths_of=lambda s: PP)
+assert (t["held_early"], t["differ"]) == ([16], [17, 19])
+# shrink's classes: the same rule, given the program's R(p) paths
+r3 = lambda *xs: [(f, reads(o), 0, {}) for f, o in xs]
+assert differs(r3((F, HR), (F, HM), (F, HH)), PP) is None
+assert differs(r3((F, HR), (F, HM), (F, HH))) == "reads"
+assert differs(r3((F, HR), (F, HM), (F, ["-", "'WRONG'", "-", "'WRONG'", "-", "'BB'"])), PP) == "reads"
+assert differs(r3((F, HR), ({"p": "zz"}, HH)), PP) == "files+reads"
+assert differs([(F, [], 0, {}), (F, [], 1, {})]) == "status"
+
+# MISSING: a value R() really prints ('' for an empty file, missing for none) differs from no value at all
+assert bad_reads(reads(["FREE", "''"]), reads([])) == [0]
+assert bad_reads(reads(["FREE", "missing"]), reads([])) == [0]
+assert gate(row(20, ["FREE", "missing"], ["-", "missing"], [])) == ([], [20], [])
+assert gate(row(21, ["FREE", "''"], ["-", "''"], [])) == ([], [21], [])
+# pin and CI: as many values, so a run missing a trailing HELD read is not pinned
+assert not agrees(F, ["HELD", "''", "HELD", "missing"], F, ["-", "missing"])
+assert pin([row(22, ["HELD", "''", "HELD", "missing"], ["-", "missing"])], n=1) == ([], [])
+
+# the refusal is for a run whose records are ALL empty: one empty program among real ones is a regression, not a refusal
+with tempfile.TemporaryDirectory() as d:
+    p = os.path.join(d, "r.jsonl")
+    with open(p, "w") as fh:
+        for s in range(30):
+            fh.write(json.dumps(row(s, ["FREE", "'a'"], ["-", "'a'"], ["-", "'a'"] if s else [], hf=F if s else {})) + "\n")
+    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "classify.py"), p, "--head", "head"], capture_output=True, text=True)
+    assert r.returncode == 1, r
+
+# a short run (fewer than 20 programs, so never_agrees does not apply) whose head records are all empty is refused too
+with tempfile.TemporaryDirectory() as d:
+    p = os.path.join(d, "r.jsonl")
+    with open(p, "w") as fh:
+        for s in range(5):
+            fh.write(json.dumps(row(s, ["FREE", "'a'"], ["-", "'a'"], [], hf={})) + "\n")
+    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "classify.py"), p, "--head", "head"], capture_output=True, text=True)
+    assert r.returncode == 2, r
+
+# run.py's main() makes a relative --impl path absolute: a script in the current directory records its output
+with tempfile.TemporaryDirectory() as d:
+    with open(os.path.join(d, "fake.py"), "w") as fh:
+        fh.write("import sys\nprint('ran')\nopen('made', 'w').write('x')\n")
+    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "run.py"), "--domain", "files", "--seeds", "1",
+                        "--impl", "ref=%s -I fake.py" % sys.executable], cwd=d, capture_output=True, text=True)
+    rec = json.loads(r.stdout)["ref"]
+    assert rec[1] == ["ran"] and "made" in rec[0] and rec[3]["made"] == "x", (r.stdout, r.stderr)
 print("ok")

@@ -3,8 +3,9 @@
     python3 run.py --domain files --seeds 1-1000 --impl ref="python3 -I" --impl master="node master.cjs" [--jobs 14]
 
 Each seed's program (gen/<domain>.cjs, run with node) runs once per interpreter in its own empty directory, with stdin
-closed and a 120-second cap. One JSON line per seed: {"s": seed, "<name>": [files, stdout lines, exit status], ...},
-where files maps each file the program left to a SHA-1 prefix (the status is "TIMEOUT" past the cap). The reference must be first. classify.py reads these lines."""
+closed and a 120-second cap. One JSON line per seed: {"s": seed, "<name>": [files, stdout lines, exit status, contents],
+...}, where files maps each file the program left to a SHA-1 prefix (the status is "TIMEOUT" past the cap), and
+contents holds the bytes of each file of 64 KiB or less, as Latin-1 text (compare.held_early's prefix check). The reference must be first. classify.py reads these lines."""
 import argparse, hashlib, json, os, shlex, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
@@ -26,13 +27,16 @@ def run_one(cmd, prog, work):
         out, rc = p.stdout.splitlines(), p.returncode
     except subprocess.TimeoutExpired:
         out, rc = ["TIMEOUT"], "TIMEOUT"
-    files = {}
+    files, small = {}, {}
     for n in sorted(os.listdir(d)):
         with open(os.path.join(d, n), "rb") as fh:
-            files[n] = hashlib.sha1(fh.read()).hexdigest()[:10]
+            data = fh.read()
+        files[n] = hashlib.sha1(data).hexdigest()[:10]
+        if len(data) <= 65536:
+            small[n] = data.decode("latin-1")
     shutil.rmtree(d, ignore_errors=True)
     os.remove(f)
-    return files, out, rc
+    return files, out, rc, small
 
 
 def absolute(cmd):
