@@ -44,3 +44,20 @@ Promise.resolve(c.initParser && c.initParser()).then(() => {
 `;
   assert.equal(execFileSync(process.execPath, ["-e", js], { encoding: "utf8" }).trim(), "{'cell': 1} kept");
 });
+
+// (ENGINE check at fbf3c131: a writer holding text its encoding can't hold is not shown, so a reader's open() never
+// raises for it; its own close() raises, as on master. Not an oracle row: CPython raises at the write itself)
+test("a writer whose text its encoding can't hold is not shown; its close raises", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-enc-"));
+  const p = JSON.stringify(path.join(d, "p"));
+  const src = [
+    `w = open(${p}, "w", encoding="ascii"); w.write("\\u00e9")`,
+    `print(repr(open(${p}).read()))`,
+    "try:",
+    "    w.close()",
+    "except UnicodeEncodeError as e:",
+    "    print(type(e).__name__)",
+  ].join("\n");
+  assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), "''\nUnicodeEncodeError");
+});

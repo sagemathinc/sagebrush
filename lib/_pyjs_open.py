@@ -14,6 +14,23 @@ import _fs
 _unwritten = {}
 
 
+# (each file's count of truncating opens, by _ident: a writer opened before the latest one is not shown, _show)
+_truncs = {}
+
+
+def _cut(k):
+    # (a file truncated, by open(F, "w"), a write statement or a truncate() call: a writer opened before is not shown)
+    if k is not None:
+        _truncs[k] = _truncs.get(k, 0) + 1
+
+
+def _truncated(file):
+    # (an open(F, "w").write(S) statement truncated F, src/runtime/file-once.ts: counted as a truncating open() is, while
+    # a writer is unwritten)
+    if _unwritten:
+        _cut(_ident(file))
+
+
 def _ident(p):
     # (the file a path names now, as (device, inode); None when there is none)
     import os
@@ -31,10 +48,11 @@ def _show(file, _u=_unwritten):
     # unwritten: its own flush() or close(), or the end of the cell or program, writes it again as before, so what the
     # files hold afterwards is unchanged. A held file shows too, where CPython's buffer would hold it back: the
     # documented divergence, design/python-deviations.md)
-    # (only a writer of the very file opened, the one it opened, by device and inode, and only while the file holds
-    # what that writer last left there (_disk): a file removed, renamed or replaced since is not written by a read, nor
-    # is another file now at the writer's name, nor a file another writer or statement has written since, whose data
-    # is newer than what this one holds)
+    # (only a writer of the very file opened, the one it opened, by device and inode; only if the file has not been
+    # opened for writing ("w") since, which CPython's dropped writer would have been written before and truncated by
+    # (_truncs); and only while the file holds what that writer last left there (_disk): a file removed, renamed or
+    # replaced since is not written by a read, nor is another file now at the writer's name, nor a file another writer
+    # or statement has written since, whose data is newer than what this one holds)
     if not _u:
         return
     k = _ident(file)
@@ -42,7 +60,7 @@ def _show(file, _u=_unwritten):
         return
     cur = None
     for f in list(_u.values()):
-        if f._append or not f._dirty or f._ino != k or _ident(f.name) != k:
+        if f._append or not f._dirty or f._ino != k or _truncs.get(k, 0) != f._trunc or _ident(f.name) != k:
             continue
         if cur is None:
             try:
@@ -51,10 +69,12 @@ def _show(file, _u=_unwritten):
                 return
         if cur != f._disk:
             continue
-        data = f.getvalue()
-        if isinstance(data, str):
-            data = data.encode(f.encoding, f.errors)
+        # (a writer whose text its encoding can't hold, or whose write fails, is not shown: its own flush() raises it,
+        # as on master, never a reader's open())
         try:
+            data = f.getvalue()
+            if isinstance(data, str):
+                data = data.encode(f.encoding, f.errors)
             _fs.write(f.name, data, False)
         except Exception:
             continue
@@ -75,8 +95,10 @@ class _Mixin:
         self.mode = mode
         self._append = append
         self._dirty = False
-        # (the file a writer opened, and what it holds as far as this writer knows, for _show: set by open())
+        # (the file a writer opened, its truncating opens then, and what it holds as far as this writer knows, for
+        # _show: set by open())
         self._ino = _ident(name) if ("r" not in mode or "+" in mode) else None
+        self._trunc = 0
         self._disk = None
 
     def flush(self):
@@ -211,6 +233,10 @@ class TextFile(_Mixin, io.StringIO):
 
     def truncate(self, size=None):
         self._closed_check()
+        # (CPython's truncate cuts the file itself: an older unclosed writer's data, written when it was dropped, is cut)
+        if _unwritten and self._ino is not None:
+            _cut(self._ino)
+            self._trunc = _truncs[self._ino]
         return super().truncate(size)
 
     def flush(self):
@@ -278,6 +304,9 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")
+        if _unwritten and self._ino is not None:
+            _cut(self._ino)
+            self._trunc = _truncs[self._ino]
         return super().truncate(size)
 
     def flush(self):
@@ -319,18 +348,21 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
         data = b""
         if "w" in mode or "x" in mode:
             _fs.write(file, b"", False)
+            _cut(_ident(file))
         elif "a" in mode:
             _fs.may_append(file)
     append = "a" in mode
     if binary:
         f = BinaryFile(file, mode, data, append)
         f._disk = data
+        f._trunc = _truncs.get(f._ino, 0)
         return f
     text = data.decode(encoding or "utf-8", errors or "strict")
     if newline is None:
         text = text.replace("\r\n", "\n").replace("\r", "\n")
     f = TextFile(file, mode, text, append, encoding, errors)
     f._disk = data
+    f._trunc = _truncs.get(f._ino, 0)
     if newline == "" or newline == "\r" or newline == "\r\n":
         # (a line ends at newline, or for "" at any of "\r\n", "\r" and "\n")
         f._readnl = newline

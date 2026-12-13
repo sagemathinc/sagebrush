@@ -57,6 +57,32 @@ p = P("newer.txt")
 w = open(p, "w"); w.write("older"); w = None
 open(p, "w").write("newer")
 show("dropped writer, then a write statement, then read", lambda: open(p).read())
+# a dropped writer's file replaced by an empty one: the replacement is what a read sees
+p = P("replaced.txt")
+w = open(p, "w"); w.write("AAA"); w = None
+open(P("empty.txt"), "w").close()
+os.replace(P("empty.txt"), p)
+show("dropped writer's file replaced by an empty file, then read", lambda: open(p).read())
+# two dropped writers of one file in turn: the later one is what a read sees
+p = P("twice.json")
+json.dump(1, open(p, "w")); json.dump(2, open(p, "w"))
+show("two dropped json writers, then load", lambda: json.load(open(p)))
+# a dropped writer, then an empty write open of its file: the empty file is what a read sees
+p = P("emptied.txt")
+f = open(p, "w"); f.write("old"); del f
+open(p, "w").close()
+show("dropped writer, then an emptying open, then read", lambda: open(p).read())
+# a dropped writer, then an empty write statement to its file: the empty file is what a read sees
+p = P("emptied2.json")
+json.dump(2, open(p, "w"))
+open(p, "w").write("")
+show("dropped writer, then an empty write statement, then read", lambda: open(p).read())
+# a dropped writer, then another handle truncates the file: the truncated file is what a read sees
+p = P("cut.txt")
+w = open(p, "w"); w.write("old"); w = None
+t = open(p, "r+"); t.truncate(0)
+show("dropped writer, then a truncate() by another handle, then read", lambda: open(p).read())
+t.close()
 # (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
 # "rel.txt" above was opened by a relative name)
 os.chdir(d)

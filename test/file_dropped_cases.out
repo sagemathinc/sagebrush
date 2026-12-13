@@ -10,3 +10,8 @@ reopened after os.remove 'FileNotFoundError'
 Path.read_text after a dropped writer '{"p": 1}'
 open(Path) after a dropped Path writer {'p': 2}
 dropped writer, then a write statement, then read 'newer'
+dropped writer's file replaced by an empty file, then read ''
+two dropped json writers, then load 2
+dropped writer, then an emptying open, then read ''
+dropped writer, then an empty write statement, then read ''
+dropped writer, then a truncate() by another handle, then read ''

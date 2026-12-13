@@ -194,8 +194,9 @@ appender) writes what it holds there, as its `flush()` would, and stays unwritte
 the end of the cell or program, writes it again as before, so the files a program leaves are master's. Only what a read
 sees changes. Only a writer of the very file being opened shows, the file it opened (by device and inode), so a
 file removed, renamed or replaced since then is not written by a read, nor is another file now at the writer's name;
-and only while the file holds what that writer last left there, so a file another writer or statement has written
-since keeps that newer data for the read.
+only if the file has not been opened for writing (`"w"`, by `open()` or an `open(F, "w").write(S)` statement) since,
+which CPython's dropped writer would have been written before and truncated by; and only while the file holds what that
+writer last left there, so a file another writer or statement has written since keeps that newer data for the read.
 
 For a dropped file this is CPython's result. A file still held shows too, where CPython's buffer would hold a small
 write back:
