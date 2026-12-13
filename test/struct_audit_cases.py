@@ -62,7 +62,11 @@ show("arity pack_into", lambda: struct.pack_into('>d', bytearray(8), 0, n, n))
 # (Codex round 1: an arithmetic NaN's sign kept by binary16; a large offset's message exact; SystemExit and
 # GeneratorExit from a float hook replaced too)
 inf = float('inf')
-show("9 binary16 arithmetic NaN", lambda: struct.pack('>2e', inf - inf, -(inf - inf)))
+# (an arithmetic NaN's sign is the host's: negative on x86, positive on ARM64; each half is compared with its double)
+def half_sign_ok(x):
+    h, d = struct.pack('>e', x), struct.pack('>d', x)
+    return (h[0] & 0x7e) == 0x7e and (h[0] & 0x80) == (d[0] & 0x80) and bool(h[0] & 0x80) == (math.copysign(1.0, x) < 0)
+show("9 binary16 arithmetic NaN", lambda: (half_sign_ok(inf - inf), half_sign_ok(-(inf - inf))))
 show("9 large offset message", lambda: struct.pack_into('', bytearray(), 10**18 - 100))
 class HookExit:
     def __float__(self): raise SystemExit('sentinel')
@@ -94,6 +98,6 @@ def nan_sign_repeated():
     bad = 0
     for i in range(3000):
         x = inf - inf
-        if struct.pack('>e', x) != b'\xfe\x00' or struct.pack('<e', -x) != b'\x00\x7e': bad += 1
+        if not half_sign_ok(x) or not half_sign_ok(-x): bad += 1
     return bad
 show("7 arithmetic NaN sign over repeated packs", nan_sign_repeated)

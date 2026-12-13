@@ -28,8 +28,9 @@ test("struct_audit_cases.out is what CPython 3.14.10 prints", (t) => {
 
 // (Codex round 2 #2: an arithmetic NaN's sign over many 'e' packs in a fresh process, so the packing code is optimized
 // on this input alone; the sign was read through an array literal, whose double elements V8 stores as the canonical NaN
-// once the code is optimized. Any count but 0 is the bug, whichever pack the optimizer reaches it at.)
+// once the code is optimized. Any count but 0 is the bug, whichever pack the optimizer reaches it at. The NaN's own sign
+// is the host's, negative on x86 and positive on ARM64: each half is compared with its double and copysign.)
 test("struct 'e' keeps an arithmetic NaN's sign over repeated packs", () => {
-  const src = "import struct\ninf = float('inf')\nbad = 0\nfor i in range(20000):\n    x = inf - inf\n    if struct.pack('>e', x) != b'\\xfe\\x00' or struct.pack('<e', -x) != b'\\x00\\x7e': bad += 1\nprint(bad)";
+  const src = "import math, struct\ninf = float('inf')\nbad = 0\nfor i in range(20000):\n    x = inf - inf\n    if any((struct.pack('>e', y)[0] & 0x80) != (struct.pack('>d', y)[0] & 0x80) or (struct.pack('>e', y)[0] & 0x80 != 0) != (math.copysign(1.0, y) < 0) for y in (x, -x)): bad += 1\nprint(bad)";
   assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), "0");
 });
