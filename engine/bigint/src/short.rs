@@ -1,13 +1,18 @@
 //! Native signed operations on short magnitudes. Keep one-word inputs and
 //! two-word results in dashu's inline representation.
 use dashu_base::DivRem;
-use dashu_int::{IBig, Sign};
+use dashu_int::{IBig, Sign, UBig};
 
 #[inline(always)]
 pub(super) fn add(a: &IBig, b: &IBig, subtract: bool) -> IBig {
     let (sa, x) = a.as_sign_words();
     let (sb, y) = b.as_sign_words();
     let sb = if subtract { -sb } else { sb };
+    // Keep only the inline lengths in the caller. Pass fixed arrays
+    // for the double-word case so the callee needs no length checks.
+    if let (Ok(x), Ok(y)) = (x.try_into(), y.try_into()) {
+        return add_pair(sa, x, sb, y);
+    }
     if let ([u], [v]) = (x, y) {
         return if sa == sb {
             IBig::from_parts_const(sa, *u as u128 + *v as u128)
@@ -17,14 +22,38 @@ pub(super) fn add(a: &IBig, b: &IBig, subtract: bool) -> IBig {
             IBig::from_parts_const(sb, (v - u) as u128)
         };
     }
-    if x.len() == y.len() && (2..=4).contains(&x.len()) {
-        return add_equal(sa, x, sb, y);
-    }
-    fallback(a, b, subtract)
+    add_large(a, b, subtract)
 }
 
 #[inline(never)]
-fn fallback(a: &IBig, b: &IBig, subtract: bool) -> IBig {
+fn add_pair(sa: Sign, x: &[u64; 2], sb: Sign, y: &[u64; 2]) -> IBig {
+    let (a, b) = (pair(x), pair(y));
+    if sa != sb {
+        return IBig::from_parts_const(if a >= b { sa } else { sb }, a.abs_diff(b));
+    }
+    let (z, carry) = a.overflowing_add(b);
+    if carry {
+        // The carry makes the magnitude nonzero. Give the unsigned
+        // result its sign directly, without normalizing a signed zero.
+        let mag = UBig::from_words(&[z as u64, (z >> 64) as u64, 1]);
+        if sa == Sign::Negative { -mag } else { IBig::from(mag) }
+    } else {
+        IBig::from_parts_const(sa, z)
+    }
+}
+
+#[inline(never)]
+fn add_large(a: &IBig, b: &IBig, subtract: bool) -> IBig {
+    let (sa, x) = a.as_sign_words();
+    let (sb, y) = b.as_sign_words();
+    let sb = if subtract { -sb } else { sb };
+    if x.len() == y.len() {
+        match x.len() {
+            3 => return sum::<3, 4>(sa, x, sb, y),
+            4 => return sum::<4, 5>(sa, x, sb, y),
+            _ => {}
+        }
+    }
     if subtract {
         a - b
     } else {
@@ -35,18 +64,6 @@ fn fallback(a: &IBig, b: &IBig, subtract: bool) -> IBig {
 #[inline(always)]
 fn pair(x: &[u64]) -> u128 {
     x[0] as u128 | ((x[1] as u128) << 64)
-}
-
-// Keep the length specializations out of the one-word caller. The
-// operands already have the signs needed for addition or subtraction.
-#[inline(never)]
-fn add_equal(sa: Sign, x: &[u64], sb: Sign, y: &[u64]) -> IBig {
-    match x.len() {
-        2 => sum::<2, 3>(sa, x, sb, y),
-        3 => sum::<3, 4>(sa, x, sb, y),
-        4 => sum::<4, 5>(sa, x, sb, y),
-        _ => unreachable!(),
-    }
 }
 
 #[inline(always)]
@@ -60,9 +77,6 @@ fn sum<const N: usize, const OUT: usize>(sa: Sign, x: &[u64], sb: Sign, y: &[u64
         for i in 0..N {
             (z[i], carry) = x[i].carrying_add(y[i], carry);
         }
-        if N == 2 && !carry {
-            return IBig::from_parts_const(sa, pair(&z));
-        }
         z[N] = carry as u64;
         IBig::from_sign_words(sa, &z)
     } else {
@@ -70,9 +84,6 @@ fn sum<const N: usize, const OUT: usize>(sa: Sign, x: &[u64], sb: Sign, y: &[u64
         let mut borrow = false;
         for i in 0..N {
             (z[i], borrow) = x[i].borrowing_sub(y[i], borrow);
-        }
-        if N == 2 {
-            return IBig::from_parts_const(s, pair(&z));
         }
         IBig::from_sign_words(s, &z[..N])
     }
