@@ -167,3 +167,17 @@ array(integer(0), c(2L, 2L, 0L), list(c("a", "b"), c("x", NA), NULL)); array(cha
 options(width = 79); array(integer(0), c(2L, 30L, 0L)); array(character(0), c(2L, 30L, 0L), list(c("a", "bb"), NULL, NULL)); options(width = 80); array(integer(0), c(2L, 30L, 0L))
 #-- arr-print-zero-later-extent-row-width
 options(width = 15L); array(integer(), c(9L, 2L, 0L)); options(width = 80L); array(integer(), c(8L, 2L, 0L)); array(integer(), c(10L, 1L, 0L)); array(integer(), c(99L, 1L, 0L)); array(integer(), c(9L, 0L, 0L))
+#-- subassign-keeps-matrix
+m <- matrix(1:4, 2); m[1] <- 9L; m
+m <- matrix(1:4, 2, dimnames = list(c("a", "b"), c("x", "y"))); m[2] <- 0L; m
+m <- matrix(1:6, 2); m[m > 3] <- 0L; m
+m <- matrix(1:4, 2); m[1] <- "a"; m
+m <- matrix(1:4, 2); m[[3]] <- 99L; m
+m <- matrix(1:4, 2); m[-1] <- 0L; m
+m <- matrix(1:4, 2); m[] <- 0L; m
+m <- matrix(1:4, 2); m[6] <- 1L; m
+#-- subassign-empty-keeps-matrix
+m <- matrix(1:4, 2); m[0L] <- numeric(0); dim(m); m
+m <- matrix(1:4, 2); m[matrix(c(TRUE, FALSE, TRUE, FALSE), 2)] <- 0L; m
+#-- subassign-matrix-coordinates-refused
+m <- matrix(1:4, 2); m[matrix(c(1L, 2L), nrow = 1L)] <- 9L; m
