@@ -49,7 +49,23 @@ const cp = ci.jobs["engine-cpython"];
 ok(JSON.stringify(cp.strategy.matrix.part) === '["a","b"]' && cp.strategy["fail-fast"] === false, "engine-cpython: the matrix is a, b, none cancelling another");
 const build = cp.steps.find((s) => s.name === "CPython extension");
 ok(build && !build.if && /maturin build --release/.test(build.run) && /pip install engine\/py\/dist/.test(build.run), "the extension is built and installed in both parts");
-const step = (p) => cp.steps.filter((s) => s.if === `matrix.part == '${p}'`);
+// (a step's part: its if:, read as GitHub reads it: a ${{ }} around the whole of it and the spaces between its
+// tokens change nothing (#4463), nor does the case of the part, as == ignores case; any other condition is no part's.
+// Text outside the ${{ }}, even one space, makes the if: a string ("true " or "false "), true in every part; an if:
+// that is not a string (a sequence, a boolean) is not this condition either)
+const partOf = (cond) => {
+  if (typeof cond !== "string") return null;
+  const m = /^\$\{\{([\s\S]*)\}\}$/.exec(cond);
+  if (!m && cond.includes("${{")) return null;
+  return /^\s*matrix\.part\s*==\s*'([a-z]+)'\s*$/i.exec(m ? m[1] : cond)?.[1].toLowerCase() ?? null;
+};
+for (const [cond, want] of [["matrix.part == 'b'", "b"], ["${{ matrix.part == 'b' }}", "b"], ["${{matrix.part=='a'}}", "a"],
+  ["  matrix.part  ==  'a'  ", "a"], ["${{\n  matrix.part == 'b'\n}}", "b"], ["${{ matrix.part == 'B' }}", "b"], [undefined, null], ["", null],
+  ["matrix.part != 'b'", null], ["matrix.part == 'b' || true", null], ["${{ matrix.part == 'b' }} && true", null], ["${{ matrix.part == 'b'", null],
+  ["matrix.part == b", null], ["${{ matrix.part == 'b' }} ", null], [" ${{ matrix.part == 'b' }}", null], ["${{ matrix.part == 'b' }}\n", null],
+  ["${{ matrix.part == 'a' }}${{ matrix.part == 'b' }}", null], [["matrix.part == 'b'"], null], [true, null]])
+  ok(partOf(cond) === want, `the if: ${JSON.stringify(cond)} is ${want === null ? "no part's" : `part ${want}'s`}`);
+const step = (p) => cp.steps.filter((s) => partOf(s.if) === p);
 const lines = (p) => step(p).flatMap((s) => s.run.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")));
 ok(step("a").length === 1 && step("b").length === 1, "one test step per part");
 const a = lines("a"), b = lines("b");
