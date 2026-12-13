@@ -260,9 +260,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // (folders whose last listing was over the bound, and when: as a kept listing, not listed again for their time within
   // listMs or before a cell's start, its entries not kept)
   const oversized = new Map<string, number>();
-  async function listing(pp: string): Promise<ListEntry[]> {
+  // (fresh: listed now, the cached listing kept if that fails)
+  async function listing(pp: string, fresh = false): Promise<ListEntry[]> {
     const c = listings.get(pp);
-    if (c && now() - c.at < listMs) return c.entries;
+    if (!fresh && c && now() - c.at < listMs) return c.entries;
     const gen = listGen;
     // (pushes finished when the listing was asked: only a failure from before then can be cleared by its answer)
     const mark = pushesDone;
@@ -301,11 +302,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     const w = pending.get(pp);
     if (w) return { kind: "file", fid: fidOf(pp, "file"), rev: w.rev, size: w.bytes.length, updated: seen.get(`${pp}\0${w.rev}`) ?? 0 };
     // (fresh: the parent listed now, not from the cache: what a change is decided on)
-    if (fresh) listings.delete(parentOf(pp));
     const name = pp.slice(pp.lastIndexOf("/") + 1);
     let entries: ListEntry[];
     try {
-      entries = await listing(parentOf(pp));
+      entries = await listing(parentOf(pp), fresh);
     } catch (e) {
       // (its folder gone: nothing in it is what was there, whatever is made there later)
       if (failureCode(e) === "NOT_FOUND") {
@@ -603,14 +603,14 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       else if (base === null) {
         if (await stat(p)) throw refuse("EEXIST", p);
         // (a new file's folder must be there, now: else the write would be accepted here and lost at its push; Python's
-        // "/" is the root folder, there too unless it is the project's top)
+        // "/" is the root folder, there too unless it is the project's top: looked up in its parent's listing, fresh,
+        // which isn't held to the bound on listings, as that folder is outside what Python sees (#5597))
         if (parentOf(p) !== "/") {
           const d = await stat(parentOf(p), true);
           if (!d) throw refuse("ENOENT", p);
           if (d.kind !== "folder") throw refuse("ENOTDIR", p);
         } else if (root !== "/") {
-          listings.delete(parentOf(root));
-          const x = (await listing(parentOf(root)).catch((e) => (failureCode(e) === "NOT_FOUND" ? [] : Promise.reject(e)))).find((e) => e.name === root.slice(root.lastIndexOf("/") + 1));
+          const x = (await client.list(parentOf(root)).catch((e) => (failureCode(e) === "NOT_FOUND" ? [] : Promise.reject(e)))).find((e) => e.name === root.slice(root.lastIndexOf("/") + 1));
           if (!x) throw refuse("ENOENT", p);
           if (!x.isDir) throw refuse("ENOTDIR", p);
         }
