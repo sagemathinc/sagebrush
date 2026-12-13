@@ -2250,6 +2250,16 @@ def _integer_exactly(n):
         raise TypeError("unable to convert %r to an integer" % (n,))
     if isinstance(n, float):
         return int(n)
+    if isinstance(n, _Fraction):
+        # (a rational is an integer when its denominator is 1: factor(QQ(7)) is 7)
+        if n.denominator != 1:
+            raise TypeError("unable to convert %r to an integer" % (n,))
+        return int(n.numerator)
+    if hasattr(n, "parent") and not isinstance(n, _Expr):
+        # (an element of another ring, a constant polynomial, a p-adic or a
+        # residue class, is never its integer representative: Sage asks the
+        # element's own ring, which this path does not model)
+        raise TypeError("unable to convert %r to an integer" % (n,))
     return int(ZZ(n))
 
 
