@@ -1,0 +1,37 @@
+# Principal square roots and symbols with assumptions, as in SymPy 1.14.
+import sympy as sp
+t = sp.symbols('t', positive=True)
+print(sp.sqrt(t**2))
+
+print(sp.sqrt(t**2 + 2*t + 1))
+print(sp.diff(sp.sqrt(t), t))
+print(sp.sqrt(t)**2)
+
+half = sp.Rational(1, 2)
+a, b = sp.symbols('a b', positive=True)
+p = sp.Symbol('t', positive=True)
+plain = sp.Symbol('t')
+print(t.is_positive, t.is_real, p == t, p == plain, plain == p, p == sp.Symbol('t', real=True))
+print(sp.sqrt(t**4), sp.sqrt(4*t**2), (t**2)**half, sp.sqrt(p**2), sp.sqrt(a**2*b**2))
+print(sp.sqrt(t**3), sp.sqrt(8*t**2), sp.sqrt(t**-2), sp.sqrt((t + 1)**2))
+print(sp.solve(t**2 - 4, t), sp.solve(t**2 - 4), sp.solve(t**3 - t, t, dict=True))
+print(sp.solve(t**2 + 1, t), sp.solve(t + 1, t), sp.solve(t**2 - 0.09, t))
+print(sp.solve(t**2 - 4, plain), sp.solve(plain**2 - 4, t), sp.solve(plain**2 - 4, plain))
+print((t + 1).free_symbols == {t}, (t + 1).subs(plain, 0), sp.diff(t, plain))
+
+r = sp.symbols('r', real=True)
+x = sp.symbols('x')
+print(sp.sqrt(r**2), (r**2)**half, sp.sqrt(r**4), sp.sqrt(4*r**2), sp.sqrt((r - 1)**2))
+print(sp.sqrt(x**2), (x**2)**half, sp.sqrt(x**4), sp.sqrt(4*x**2), sp.sqrt(t**2*x**2))
+for value in [2, 8, x, x**2, r**2, 0, 9, sp.Rational(2, 3), t**2 + 2*t + 1]:
+    root = sp.sqrt(value)
+    print(root, str(root), sp.latex(root), root._repr_latex_())
+print(sp.diff(sp.sqrt(t), t)._repr_latex_(), sp.sqrt(x)**2, sp.sqrt(x**2).subs(x, -3))
+print(sp.sqrt(plain**2), sp.sqrt(sp.Symbol('r')**2), sp.sqrt(r**2)**2, sp.sqrt(r**2*x**2))
+print(sp.sqrt(x**2).subs(x, t), sp.sqrt(x**2).subs(x, r), sp.sqrt(r**2).subs(r, t))
+print(sp.solve(t**2 + 4*t + 2, t), sp.solve((t**2 + 1)*(t - 3), t))
+print((t**2)**sp.Rational(3, 2), (r**2)**-half, sp.sqrt(t**r), sp.latex(sp.sqrt(sp.sqrt(x))))
+print(sp.sqrt((1 - t)**2), sp.sqrt(x**sp.Rational(2, 3)), sp.sqrt(x**0.5), sp.sqrt(8.0))
+print((1 + sp.sqrt(x**2)).subs(x, t), sp.sqrt(2*x**2).subs(x, t))
+print(sp.sqrt(2)*sp.sqrt(3), sp.sqrt(1 + sp.sqrt(2)), sp.sqrt(2 + sp.sqrt(2)))
+print(1 - sp.sqrt(2), (sp.sqrt(t)**2).is_positive, sp.sqrt(r**6), sp.diff(sp.sqrt(t)))
