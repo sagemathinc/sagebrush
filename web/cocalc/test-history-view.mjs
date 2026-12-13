@@ -209,6 +209,20 @@ for (const sealedLate of [null, [], { by: 2, at: date(2) }, { by: writer, at: "2
   const exp = await load(big);
   check([big.calls.read, exp.versions.map((v) => v.segment)], [5, names.toReversed().slice(0, 5)], "read newest 20 MiB, skip oversized");
   check(exp.notices.some((n) => n.includes("compressed limit")), true, "notice for older files");
+  // (each skip alone makes the read incomplete: host records that name every file then aren't applied, so it reads
+  //  "not checked", never "altered")
+  const records = async (fake) => ({ format: "cocalc-history-host-log", v: 1, project_id, folder, records: await Promise.all(
+    [...fake.disk].filter(([p]) => p.startsWith(folder)).map(async ([p, f]) =>
+      ({ name: p.slice(folder.length), sha256: await sha(f.bytes), bytes: f.bytes.length, created_at: date(1), account_id: "b" }))) });
+  const budget = fakeSession({ projectId: project_id });
+  for (const n of names) budget.touch(folder + n, padded);
+  const log1 = await records(budget), onlyBudget = await load(budget, async () => log1);
+  check([onlyBudget.incomplete, onlyBudget.integrity.state], [true, "not checked"], "20 MiB budget skip alone: incomplete, not altered");
+  const over = fakeSession({ projectId: project_id });
+  over.touch(folder + "seg-100-writer01-0.json.gz", await gzip(segment));
+  over.touch(folder + "seg-999-writer01-0.json.gz", new Uint8Array(padded.length + 1));
+  const log2 = await records(over), onlyOver = await load(over, async () => log2);
+  check([onlyOver.incomplete, onlyOver.integrity.state], [true, "not checked"], "oversized segment skip alone: incomplete, not altered");
 }
 {
   const many = fakeSession({ projectId: project_id }), b = await gzip(segment);
@@ -238,7 +252,9 @@ for (const sealedLate of [null, [], { by: 2, at: date(2) }, { by: writer, at: "2
 }
 {
   // (a late seal only on a sealed file, by another tab: on an open file, or by its own writer, it's dropped, said)
-  for (const [file, sealedLate, what] of [[`open-${writer}.json.gz`, late, "open file"], [`seg-1000-${writer}-0.json.gz`, { by: writer, at: date(2) }, "own writer"]]) {
+  for (const [file, sealedLate, what] of [[`open-${writer}.json.gz`, late, "open file"], [`seg-1000-${writer}-0.json.gz`, { by: writer, at: date(2) }, "own writer"],
+    [`seg-1000-${writer}-0.json.gz`, { by: "", at: date(2) }, "empty by"], [`seg-1000-${writer}-0.json.gz`, { by: "writer2", at: date(2) }, "7-character by"],
+    [`seg-1000-${writer}-0.json.gz`, { by: "writer:2", at: date(2) }, "by with ':'"]]) {
     const g = fakeSession({ projectId: project_id });
     g.touch(folder + file, await gzip({ ...segment, sealedLate }));
     const exp = await load(g);
@@ -258,6 +274,9 @@ for (const sealedLate of [null, [], { by: 2, at: date(2) }, { by: writer, at: "2
   g.touch(folder + `seg-1000-${writer}-0.json.gz`, await gzip({ ...segment, path: "other.ipynb" }));
   const exp = await load(g);
   check(exp.notices.includes(`seg-1000-${writer}-0.json.gz: written for another notebook`), true, "segment for another notebook said");
+  const h = fakeSession({ projectId: project_id });
+  h.touch(folder + `seg-1000-${writer}-0.json.gz`, await gzip({ ...segment, project_id: "00000000-0000-4000-8000-000000000000" }));
+  check((await load(h)).notices.includes(`seg-1000-${writer}-0.json.gz: written for another notebook`), true, "segment for another project said");
 }
 
 check(ENTRY_WRITES, false, "write gate off by default");
