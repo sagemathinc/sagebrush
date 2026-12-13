@@ -1083,6 +1083,10 @@ def _reshape_b(nargout, S, *args):
 def _sum_b(nargout, x, *args):
     if type(x) is Sparse:
         d = _dim_arg(x, args)
+        if not args and x.m == 0 and x.n == 0:
+            # (sum of a 0-by-0 matrix is the 1-by-1 0, as dense sum([]) is; down the first
+            # dimension it would be 1-by-0)
+            d = "all"
         if d is not None:
             return x if d not in (1, 2, "all") else sum_(x, d)
     return _SPARSE_OUT_FN["sum"](nargout, x, *args)
@@ -1157,6 +1161,17 @@ def _flip_b(lr):
             return flip(x, lr)
         return _FULL[name](nargout, x)
     return g
+
+
+def _flipdim_b(nargout, x, dim=None):
+    """flip(S, dim): a sparse matrix stays sparse, flipped along its rows or columns (its first non-singleton dimension
+    by default), unchanged along a higher dimension (audit B1363)"""
+    if type(x) is Sparse:
+        d = _m._int_arg(dim) if dim is not None else (2 if x.m == 1 else 1)
+        if d < 1:
+            raise _err("Dimension argument must be a positive integer scalar within indexing range.")
+        return x if d > 2 else flip(x, d == 2)
+    return _FULL["flip"](nargout, x) if dim is None else _FULL["flip"](nargout, x, dim)
 
 
 # built-ins MATLAB keeps sparse, computed on the full matrix: which of their
@@ -1238,7 +1253,7 @@ def _fft_sizes_first(name):
 _SPECIAL = {
     "sum": _sum_b, "any": _anyall_b(False), "all": _anyall_b(True), "mean": _mean_b, "diag": _diag_b,
     "tril": _tri_b(True), "triu": _tri_b(False), "kron": _kron_b, "repmat": _repmat_b, "reshape": _reshape_b,
-    "fliplr": _flip_b(True), "flipud": _flip_b(False),
+    "fliplr": _flip_b(True), "flipud": _flip_b(False), "flip": _flipdim_b,
 }
 
 
