@@ -7,7 +7,11 @@ import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
 import { setKatex, installBeamer } from "./engine/render.mjs";
 import * as beamer from "./engine/beamer.mjs";
-import { itemKey } from "./engine/sagetex.mjs";
+import { itemKey, WRAPPER_VERSION } from "./engine/sagetex.mjs";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { previewResult } from "./preview-result.ts";
 import { latexCheck } from "./tools.ts";
 import { TALK, OV, SAGE, BIG } from "./latex-tools-fixtures.mjs";
@@ -95,6 +99,41 @@ test("document-bound-warning", () => {
   assert.equal(tl.length, 1); assert.equal(tl[0].severity, "warning"); assert.equal(tl[0].line, 256);
   assert.match(tl[0].message, /16 MiB/);
 });
+test("errored-item-no-code", () => {
+  // (an item the preview refuses keeps its error and name in the report, never its code, though the item holds it: a
+  //  \\sageplot option the preview can't apply, which is refused before it runs; the editor's Run must not run it)
+  const src = "\\documentclass{article}\n\\begin{document}\n\\sageplot[bogus=1]{plot(x)}\n\n$\\sage{2 + 2}$\n\\end{document}\n";
+  const r = new Engine().update(src);
+  assert.equal(r.sageItems[0].err, "plotopts"); assert.equal(typeof r.sageItems[0].code, "string");
+  const sage = previewResult(r, src).check.sage;
+  assert.equal(sage[0].err, "plotopts"); assert.equal(sage[0].name, "bogus=1"); assert(!("code" in sage[0]), JSON.stringify(sage[0]));
+  assert.equal(sage[1].err, null); assert.equal(sage[1].code, "2 + 2");
+});
+test("worker-reply-past-bound", async () => {
+  // The worker's own message handler (worker.ts), run here with a stand-in for the page's sagebrush-math.js: a document
+  // whose saved plots take the preview past 16 MiB. Its reply cuts there, with the note at the source line of the first
+  // plot not shown, read from the text the page sent.
+  const dir = mkdtempSync(join(tmpdir(), "sb-latex-worker-"));
+  try {
+    writeFileSync(join(dir, "sagebrush-math.js"), `import k from ${JSON.stringify(import.meta.resolve("katex"))}; export const renderToString = k.renderToString; export const __renderToHTMLTree = k.__renderToHTMLTree;`);
+    globalThis.location = { href: pathToFileURL(dir + "/").href };
+    const got = []; globalThis.postMessage = (m) => got.push(m);
+    await import("./worker.ts");
+    const src = "\\documentclass{article}\n\\begin{document}\n" + Array.from({ length: 100 }, (_, k) => "\\sageplot{plot(x^" + k + ")}\n\n").join("") + "\\end{document}\n";
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/><!--' + "x".repeat(140000) + "--></svg>";
+    const plot = "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64");
+    const saved = new Engine().update(src).sageItems.map((it) => ({ key: itemKey(it), s: "ok", src: plot }));
+    await self.onmessage({ data: { doc: 7, rev: 3, text: src, sage: { wrapper: WRAPPER_VERSION, saved } } });
+    const r = got[0];
+    assert.equal(r.ok, true, r.error); assert.equal(r.doc, 7); assert.equal(r.rev, 3); assert.equal(r.tooLarge, true);
+    const shown = r.items.filter((it) => it.h.includes('class="sageplot')).length;
+    assert(shown > 10 && shown < 100, String(shown));
+    const line = lineOf(src, "plot(x^" + shown + ")");
+    assert.match(r.items.at(-1).h, new RegExp("from line " + line + " of"));
+    const tl = r.check.problems.filter((x) => x.kind === "toolong");
+    assert.equal(tl.length, 1); assert.equal(lineOf(src.slice(0, tl[0].at) + "\uffff", "\uffff"), line);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 
 const only = process.argv[2];
 assert(!only || cases.has(only), `unknown case ${only}`);
@@ -102,4 +141,5 @@ let failures = 0;
 for (const [name, f] of cases) if (!only || name === only) {
   try { await f(); console.log("ok", name); } catch (e) { failures++; console.error("FAIL", name, e); }
 }
-if (failures) process.exitCode = 1;
+// (an explicit exit: the worker's module, once imported, keeps the event loop open)
+process.exit(failures ? 1 : 0);
