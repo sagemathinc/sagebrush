@@ -16,8 +16,10 @@ Parts of this package are ported from pandas 3.1.0 (https://github.com/pandas-de
 - **`py/pandas/_pd_frame.py`:** `DataFrame.assign`, from `pandas/core/frame.py`.
 - **`py/pandas/_pd_rank.py`:** ranking, from `pandas/_libs/algos.pyx` (rank_1d, rank_2d, rank_sorted_1d, Infinity, NegInfinity) and `pandas/_libs/groupby.pyx` (group_rank).
 - **`py/pandas/_pd_combine.py`:** an object column's value counts, from `pandas/_libs/hashtable_func_helper.pxi.in` (value_count_object) and the khash table of `pandas/_libs/include/pandas/vendored/klib/khash.h` and `khash_python.h`.
+- **`py/pandas/_pd_corr.py`:** `DataFrame.corr`, `DataFrame.cov`, `Series.corr` and `Series.cov`, from `pandas/core/frame.py`, `pandas/core/series.py` and `pandas/core/nanops.py`, with the steps of `nancorr` and `nancorr_spearman` (and `rank_1d`'s average ranks) of `pandas/_libs/algos.pyx`.
 
 **Reimplemented, not ported:** `py/pandas/_pd_csv.py`'s tokenizer follows the states of `pandas/_libs/src/parser/tokenizer.c`, and its type inference follows the behaviour of `pandas/_libs/parsers.pyx` as measured on the oracle. Neither file's code is copied.
+`py/pandas/_pd_corr.py`'s Kendall's tau-b gives the values of `pandas/_libs/algos.pyx`'s `nancorr_kendall` as measured on the oracle, from counts made its own way (sorting and a merge count).
 
 **Names:** `py/pandas/_pd_names.py` lists pandas 3.1.0's public names, taken from `dir()` on the oracle, so that a name outside the subset raises NotImplementedError.
 
