@@ -4,11 +4,12 @@ import { execFileSync } from "node:child_process";
 
 // lib/scipy/interpolate.py where it is not SciPy (scipy-tests/test_interpolate.py
 // compares the rest with SciPy itself): what it does not implement raises
-// NotImplementedError naming it, never a plausible answer; scipy.interpolate
+// NotImplementedError naming it (a name it lacks: the AttributeError of the
+// _not_yet module, so hasattr() is False), never a plausible answer; scipy.interpolate
 // loads as a submodule of scipy.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
 
-test("scipy.interpolate: what is not ported raises NotImplementedError", () => {
+test("scipy.interpolate: what is not ported raises NotImplementedError, or AttributeError for a name", () => {
   const out = py(`
 import numpy as np
 import scipy.interpolate as si
@@ -30,6 +31,8 @@ for c in cases:
         print("no error")
     except NotImplementedError as e:
         print("NotImplementedError", str(e).split(" is not")[0].split(":")[0])
+    except AttributeError as e:
+        print("AttributeError", str(e).split(": ")[1].split(" is not")[0])
 try:
     si.no_such_name
 except AttributeError as e:
@@ -38,14 +41,46 @@ except AttributeError as e:
   assert.equal(out, [
     "NotImplementedError scipy.interpolate.interp1d(kind='cubic')",
     "NotImplementedError scipy.interpolate.interp1d(kind=2)",
-    "NotImplementedError scipy.interpolate.make_interp_spline",
-    "NotImplementedError scipy.interpolate.RegularGridInterpolator",
+    "AttributeError scipy.interpolate.make_interp_spline",
+    "AttributeError scipy.interpolate.RegularGridInterpolator",
     "NotImplementedError scipy.interpolate.PPoly.roots",
     "NotImplementedError scipy.interpolate",
     "NotImplementedError scipy.interpolate",
     "NotImplementedError scipy.interpolate",
     // (and that it is not in Sagebrush yet: the _not_yet module, src/runtime/modules.ts)
     "AttributeError module 'scipy.interpolate' has no attribute 'no_such_name': scipy.interpolate.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)",
+    "",
+  ].join("\n"));
+});
+
+// (#4409: a capability probe of a name not ported, hasattr() or getattr() with a default, answered False/None
+// rather than raising NotImplementedError out of the module's __getattr__; dir() still lists SciPy's names)
+test("scipy.interpolate: hasattr() of a name not ported is False, and its error says it is not in Sagebrush yet", () => {
+  const out = py(`
+import inspect
+import scipy.interpolate as si
+names = [n for n in dir(si) if not n.startswith("_") and n not in si.__all__ and not inspect.ismodule(getattr(si, n, None))]
+print([n for n in ("Akima1DInterpolator", "BSpline", "griddata", "splrep", "RegularGridInterpolator", "interp2d") if n not in names])
+print(len(names) > 40, [n for n in names if hasattr(si, n)])
+print(hasattr(si, "Akima1DInterpolator"), hasattr(si, "make_interp_spline"), hasattr(si, "interp1d"), hasattr(si, "no_such_name"))
+print(getattr(si, "BSpline", None), "Akima1DInterpolator" in dir(si), len(inspect.getmembers(si)) > 6)
+try:
+    si.Akima1DInterpolator
+except AttributeError as e:
+    print(e.name, e)
+try:
+    from scipy.interpolate import Akima1DInterpolator
+except ImportError as e:
+    print(e)
+`);
+  const hint = (n: string) => `scipy.interpolate.${n} is not in Sagebrush yet (to find what is: sagebrush --search ${n} --mode python, or the search box)`;
+  assert.equal(out, [
+    "[]",
+    "True []",
+    "False False True False",
+    "None True True",
+    "Akima1DInterpolator module 'scipy.interpolate' has no attribute 'Akima1DInterpolator': " + hint("Akima1DInterpolator"),
+    "cannot import name 'Akima1DInterpolator' from 'scipy.interpolate': " + hint("Akima1DInterpolator"),
     "",
   ].join("\n"));
 });

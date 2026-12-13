@@ -1,27 +1,27 @@
 {
  "lib/uuid.py ::  :: >>> uuid.MAX #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython 3.14's Lib/uuid.py, copied unchanged: MAX and _UINT_128_MAX are the UUID value domain (the all-ones UUID, 2**128 - 1), and the 0 <= int <= _UINT_128_MAX checks are CPython's ValueError for an integer that isn't a 128-bit UUID; no size, memory or work bound"
  },
  "lib/uuid.py ::  :: MAX = UUID('ffffffff-ffff-ffff-ffff-ffffffffffff') #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython 3.14's Lib/uuid.py, copied unchanged: MAX and _UINT_128_MAX are the UUID value domain (the all-ones UUID, 2**128 - 1), and the 0 <= int <= _UINT_128_MAX checks are CPython's ValueError for an integer that isn't a 128-bit UUID; no size, memory or work bound"
  },
  "lib/uuid.py ::  :: _UINT_128_MAX = (1 << 128) - 1 #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython 3.14's Lib/uuid.py, copied unchanged: MAX and _UINT_128_MAX are the UUID value domain (the all-ones UUID, 2**128 - 1), and the 0 <= int <= _UINT_128_MAX checks are CPython's ValueError for an integer that isn't a 128-bit UUID; no size, memory or work bound"
  },
  "lib/uuid.py :: UUID.__init__ :: if not 0 <= int <= _UINT_128_MAX: #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython 3.14's Lib/uuid.py, copied unchanged: MAX and _UINT_128_MAX are the UUID value domain (the all-ones UUID, 2**128 - 1), and the 0 <= int <= _UINT_128_MAX checks are CPython's ValueError for an integer that isn't a 128-bit UUID; no size, memory or work bound"
  },
  "lib/uuid.py :: UUID._from_int :: assert 0 <= value <= _UINT_128_MAX, repr(value) #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython 3.14's Lib/uuid.py, copied unchanged: MAX and _UINT_128_MAX are the UUID value domain (the all-ones UUID, 2**128 - 1), and the 0 <= int <= _UINT_128_MAX checks are CPython's ValueError for an integer that isn't a 128-bit UUID; no size, memory or work bound"
  }
 }

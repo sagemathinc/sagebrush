@@ -2290,6 +2290,14 @@ function c64MultiplyKernel(a: NDArray, b: NDArray, res: NDArray, shape: number[]
   const kk = k;
   return (p, q, u, v) => kk(f32(p), f32(q), f32(u), f32(v));
 }
+// cmul for complex64 arrays: NumPy's single-precision multiply loop (and square, and power 2) on hosts with fused
+// multiply-add (its reference build, x86-64 v3): re = fma(ar, br, -round(ai bi)), im = fma(ar, bi, round(ai br)),
+// each rounded once (fma32, below)
+function cmul32fma(ar: number, ai: number, br: number, bi: number): [number, number] {
+  const f = Math.fround;
+  ar = f(ar), ai = f(ai), br = f(br), bi = f(bi);
+  return [fma32(ar, br, -f(ai * bi)), fma32(ar, bi, f(ai * br))];
+}
 // a ** b as NumPy's npy_cpow (npymath/npy_math_complex.c.src): 0 ** b is 0
 // for b with a positive real part, else NaN; an integer exponent below 100
 // in magnitude by its unrolled 1, 2 and 3 (which keep infinities and signed
@@ -2704,6 +2712,17 @@ function fastScalarPower(a: NDArray, o: any): string | null {
   } else if (t === T.float && Obj.unbox(o) === 0.5 && (a.dt.kind === "f" || a.dt.cplx)) return "sqrt";
   return null;
 }
+// crecip for complex64: each step rounded to float32, as NumPy's single-precision reciprocal loop
+function crecip32(a: number, b: number): [number, number] {
+  const f = Math.fround;
+  a = f(a), b = f(b);
+  if (Math.abs(b) <= Math.abs(a)) {
+    const r = f(b / a), d = f(a + f(b * r));
+    return [f(1 / d), f(-r / d)];
+  }
+  const r = f(a / b), d = f(f(a * r) + b);
+  return [f(r / d), f(-1 / d)];
+}
 function crecip(a: number, b: number): [number, number] {
   if (Math.abs(b) <= Math.abs(a)) {
     const r = b / a, d = a + b * r;
@@ -3017,14 +3036,14 @@ function withSign(x: number, negative: number): number {
 
 type Un = (x: number) => number;
 type CUn = (re: number, im: number) => [number, number];
-const UN: Record<string, { f: Un; c?: CUn; float?: boolean; keepInt?: boolean; out?: "bool" }> = Obj.table({
+const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; c32s?: CUn; float?: boolean; keepInt?: boolean; out?: "bool" }> = Obj.table({
   negative: { f: (x) => -x, c: (a, b) => [-a, -b], keepInt: true },
   positive: { f: (x) => x, c: (a, b) => [a, b], keepInt: true },
   absolute: { f: Math.abs, keepInt: true },
   sign: { f: (x) => (x !== x ? NaN : x > 0 ? 1 : x < 0 ? -1 : 0), keepInt: true },
   // (complex: NumPy's loop as written, a a - b b and a b + b a; on hardware
   // with fused multiply-add NumPy's SIMD loop fuses them, in the last bit)
-  square: { f: (x) => x * x, c: (a, b) => [a * a - b * b, a * b + b * a], keepInt: true },
+  square: { f: (x) => x * x, c: (a, b) => [a * a - b * b, a * b + b * a], c32: (a, b) => cmul32fma(a, b, a, b), c32s: (a, b) => cmul32(a, b, a, b), keepInt: true },
   sqrt: { f: Math.sqrt, c: csqrt, float: true },
   cbrt: { f: FD.cbrt, float: true },
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
@@ -3055,7 +3074,7 @@ const UN: Record<string, { f: Un; c?: CUn; float?: boolean; keepInt?: boolean; o
   trunc: { f: Math.trunc, keepInt: true },
   rint: { f: roundHalfEven, float: true }, // (of ints: float16, float32 or float64, as NumPy's)
   fabs: { f: Math.abs, float: true },
-  reciprocal: { f: (x) => 1 / x, c: crecip, keepInt: true },
+  reciprocal: { f: (x) => 1 / x, c: crecip, c32: crecip32, keepInt: true },
   isnan: { f: (x) => +(x !== x), out: "bool", c: (a, b) => [+(a !== a || b !== b), 0] },
   isinf: { f: (x) => +(x === Infinity || x === -Infinity), out: "bool" },
   isfinite: { f: (x) => +Number.isFinite(x), out: "bool", c: (a, b) => [+(Number.isFinite(a) && Number.isFinite(b)), 0] },
@@ -3303,7 +3322,9 @@ function unaryRaw(op: string, x: any): any {
   const out = empty(a.shape, rt);
   const od = out.data, ad = a.data;
   if (a.dt.cplx) {
-    const fc = spec.c;
+    // (complex64's own kernel where it has one, as in binary: a scalar or a negative stride, NumPy's unfused loop)
+    const step = a.ndim === 0 || a.strides.some((v: number) => v < 0);
+    const fc = (a.dt === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     loop1(a.shape, a.strides, a.offset, (p, k) => {
       const r = fc(ad[2 * p], ad[2 * p + 1]);
