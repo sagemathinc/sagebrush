@@ -1,10 +1,9 @@
 // ci: web-runner order=481 runner=bun chrome
-// The file sidebar (web/workspace/browser.ts) never draws an older list over a newer one. Its refresh reads the
-// workspace's list and draws it; two refreshes at once (a change while one reads) could answer out of order, and the
-// older list, answered last, was drawn: a file just made missing from the sidebar until the next change (CI's
-// test-workspace-browser "the default sidebar (272 px)…: null", twice in a day). Here the sidebar itself, mounted
-// on a workspace whose list() answers only when this test says: the newest answered first, then the older.
-//   CHROME=google-chrome bun web/workspace/test-browser-refresh-order.mjs
+// The file sidebar (web/workspace/browser.ts) mounted in the desktop app (#3620): with the app's markers set
+// (__SB_DESKTOP_APP__, __TAURI_INTERNALS__), it opens and lists the files. A local named like the imported inApp and
+// read in its own initializer threw a ReferenceError there, before the first list. The sidebar's refresh order (an
+// older list never drawn over a newer one) is a unit test now, without a browser: test-refresh-serial.mjs.
+//   CHROME=google-chrome bun web/workspace/test-browser-desktop-mount.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,32 +14,24 @@ const here = new URL(".", import.meta.url).pathname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- the page: the sidebar, on a workspace whose list() reads the files at once and answers when told
-const out = mkdtempSync(join(tmpdir(), "sb-refresh-order-"));
+const out = mkdtempSync(join(tmpdir(), "sb-desktop-mount-"));
 const built = await Bun.build({ entrypoints: [join(here, "browser.ts")], outdir: out, naming: "browser.js", target: "browser", format: "esm" });
 if (!built.success) {
   console.error(built.logs.join("\n"));
   process.exit(1);
 }
-writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><title>sidebar refresh order test</title><div id="box" style="width:272px;height:600px"></div>
+writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><title>sidebar desktop mount test</title><div id="box" style="width:272px;height:600px"></div>
 <script type="module">
 import { mountBrowser } from "/browser.js";
-const files = [], now = Date.now(), calls = [];
-let watcher = null;
+const now = Date.now();
 const entry = (p) => ({ path: p, kind: "notebook", ref: "id" + p, mode: "python", created: now, updated: now, made: "person" });
-window.hold = false;
+const files = ["/w.ipynb", "/x.ipynb", "/y.ipynb", "/z.ipynb"];
 const ws = new Proxy({
-  list: () => { const read = files.map(entry), c = { read: read.map((e) => e.path) }; calls.push(c);
-    return window.hold ? new Promise((r) => { c.answer = () => { c.answered = true; r(read); }; }) : Promise.resolve(read); },
-  watch: (f) => { watcher = f; return () => {}; },
+  list: () => Promise.resolve(files.map(entry)),
+  watch: () => () => {},
   contentIds: async () => ({ notebook: new Set(), board: new Set() }),
   pathOf: () => null,
 }, { get: (t, k) => (k in t ? t[k] : async () => null) });
-window.calls = calls;
-window.add = (p, told = true) => { files.push(p); if (told) watcher?.({ path: p }); };
-window.rows = () => [...document.querySelectorAll(".frow[data-sel]")].map((r) => r.dataset.path);
-// (host.current is read at the end of each refresh's draw: armed, it asks for one more refresh two microtasks later,
-// the step between the last read of whether to read again and the refresh's end (TESTS, #1805))
-window.b = mountBrowser(document.getElementById("box"), { ws, current: () => { if (window.armGap) { window.armGap = false; queueMicrotask(() => queueMicrotask(() => { add("/gap.ipynb", false); window.gapDone = b.refresh().then(() => rows()); })); } return undefined; }, open: () => {} });
 window.mountBrowser = mountBrowser;
 window.ws = ws;
 window.ready = true;
@@ -53,7 +44,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
 } });
 
 let port = Number(process.env.CDP_PORT) || 0;
-const profile = mkdtempSync(join(tmpdir(), "sb-refresh-order-chrome-"));
+const profile = mkdtempSync(join(tmpdir(), "sb-desktop-mount-chrome-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
 // (the whole suite bounded too: past 120 s it fails, Chrome killed)
 setTimeout(() => { console.error("FAIL: the suite didn't end in 120 s"); try { chrome.kill("SIGKILL"); } catch {} process.exit(1); }, 120_000).unref();
@@ -88,49 +79,8 @@ try {
   await send("Runtime.enable");
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r?.result?.value; };
   const until = async (f, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await f()) return true; await sleep(100); } return false; };
-  // (answer every waiting list call, the newest first, until none waits: an older one answered after a newer one)
-  const answerAll = async () => {
-    const end = Date.now() + 20000;
-    for (let quiet = 0; quiet < 3; ) {
-      if (Date.now() > end) throw new Error("list calls still waiting after 20 s of answering");
-      const open = await ev("calls.flatMap((c, i) => (c.answer && !c.answered ? [i] : []))");
-      if (!open.length) { quiet++; await sleep(200); continue; }
-      quiet = 0;
-      for (const i of open.reverse()) { await ev(`(calls[${i}].answer(), 1)`); await sleep(150); }
-    }
-  };
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
-  await until(() => ev("window.ready === true").catch(() => false), 30000);
-  await sleep(300);
-
-  // two files made while a refresh reads: the sidebar ends with both, whatever order the lists answer in
-  const from = await ev("calls.length");
-  await ev("(hold = true, add('/x.ipynb'), 1)");
-  await until(() => ev(`calls.length > ${from}`));
-  await ev("(add('/y.ipynb'), 1)");
-  await sleep(400); // (the watch's 150 ms, and a refresh asked for)
-  await answerAll();
-  const read = (await ev("calls.map((c) => c.read)")).slice(from);
-  check(read.some((r) => r.length === 1) && read.some((r) => r.length === 2), "the control: one list read before y was made, one after: " + JSON.stringify(read));
-  check(JSON.stringify(await ev("rows()")) === JSON.stringify(["/x.ipynb", "/y.ipynb"]), "after every list answered, the newest last or not, the sidebar shows both files: " + JSON.stringify({ rows: await ev("rows()"), read }));
-
-  // a caller's refresh while another runs: its promise ends with what was there at its call drawn
-  await ev("(window.p1 = b.refresh(), 1)");
-  await ev("(add('/z.ipynb', false), window.p2 = b.refresh().then(() => rows()), 1)");
-  const answering = answerAll();
-  const atP2 = await ev("p2");
-  await answering;
-  check(atP2.includes("/z.ipynb"), "a refresh asked for while another reads: when it ends, the file made before it is shown: " + JSON.stringify(atP2));
-  check(JSON.stringify(await ev("rows()")) === JSON.stringify(["/x.ipynb", "/y.ipynb", "/z.ipynb"]), "…and stays shown: " + JSON.stringify(await ev("rows()")));
-
-  // a refresh asked for in the step between a refresh's last read of whether to read again and its end: its promise
-  // ends with a list read after its call (TESTS, #1805: one cleared a microtask later handed back a promise no read
-  // followed)
-  await ev("(hold = false, window.armGap = true, window.gapDone = null, window.gapStart = b.refresh(), 1)");
-  await ev("gapStart");
-  check(await until(() => ev("!!window.gapDone"), 5000), "the refresh asked for at the seam was asked for");
-  const gapRows = await ev("gapDone");
-  check(gapRows?.includes("/gap.ipynb"), "a refresh asked for at a refresh's end: when it ends, the file made before it is shown: " + JSON.stringify(gapRows));
+  check(await until(() => ev("window.ready === true").catch(() => false), 30000), "the page loaded");
   // the desktop app's markers (#3620): the sidebar mounted with them set opens and lists the files (a local named
   // like the imported inApp and read in its own initializer threw a ReferenceError there, before the first list)
   const inApp = await ev(`(async () => {
@@ -145,7 +95,7 @@ try {
       return [...box.querySelectorAll(".frow[data-sel]")].map((r) => r.dataset.path);
     } catch (e) { return "threw: " + e; }
   })()`);
-  check(Array.isArray(inApp) && inApp.length === 4, "in the desktop app (its markers set), the sidebar mounts and lists the files: " + JSON.stringify(inApp));
+  check(Array.isArray(inApp) && JSON.stringify(inApp) === JSON.stringify(["/w.ipynb", "/x.ipynb", "/y.ipynb", "/z.ipynb"]), "in the desktop app (its markers set), the sidebar mounts and lists the files: " + JSON.stringify(inApp));
   for (const e of errors) fails.push("page error: " + e);
   ws.close();
 } catch (e) {
@@ -161,5 +111,5 @@ if (fails.length) {
   console.error(`FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  "));
   process.exit(1);
 }
-console.log(`ok: the sidebar never draws an older list over a newer one, ${checks} checks`);
+console.log(`ok: the sidebar mounts and lists in the desktop app, ${checks} checks`);
 process.exit(0);
