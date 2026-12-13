@@ -46,12 +46,27 @@ def adversarial():
         for x in (p - 1, p, p + 1, rng.randrange(p, 2*p)):
             for y in (p - 1, p + 3, rng.randrange(p, 2*p)):
                 for a, b in ((x, y), (-x, y), (x, -y), (-x, -y)):
+                    if n <= 256:
+                        yield "add", a, b
+                        yield "sub", a, b
                     yield "mul", a, b
                     yield "sqr", a, a
                     yield "div", a*b, b
                     yield "div", a*b - 1, b
                     yield "div", a, b
                     yield "div", a, (1 << 63) + 7
+                    yield "div", a, -((1 << 61) + 17)
+                    yield "div", a, 3
+    for n in (3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 64, 65, 512, 513, 1024, 1025, 4095, 4096, 4097):
+        for _ in range(8):
+            a = rng.randrange(1 << (64*n - 1), 1 << (64*n))
+            b = rng.randrange(1 << (64*n - 1), 1 << (64*n))
+            if n <= 17:
+                yield "mul", -a, b
+                yield "sqr", -a, -a
+                yield "div", a*a, -b
+                yield "div", -a, b
+            yield "div", -a, rng.randrange(3, 1 << 64)
 
 
 def expected(op, a, b):
