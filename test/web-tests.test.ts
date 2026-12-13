@@ -343,7 +343,7 @@ test("web-tests shards partition a target exactly once, in stable plan order", (
     assert.equal(cli(dir, "plan", "web", "--shard", bad).status, 2, bad);
 });
 
-test("web-tests run: a quarantined web suite is skipped in a pull request's and a merge group's run, and runs in every other", () => {
+test("web-tests run: a quarantined web suite is skipped in a pull request's, a merge group's and a push's run, and runs in every other", () => {
   const dir = repo({
     "web/test-1.mjs": suite("// ci: web order=10"),
     "web/test-2.mjs": suite("// ci: web order=20\n// ci: other order=10"),
@@ -361,7 +361,7 @@ test("web-tests run: a quarantined web suite is skipped in a pull request's and 
     const log = existsSync(join(dir, "log.txt")) ? readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]) : [];
     return { ...r, log };
   };
-  for (const event of ["pull_request", "merge_group"]) {
+  for (const event of ["pull_request", "merge_group", "push"]) {
     const r = run({ GITHUB_EVENT_NAME: event }, "web");
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(r.log, ["test-1.mjs"], event);
@@ -373,7 +373,7 @@ test("web-tests run: a quarantined web suite is skipped in a pull request's and 
     assert.deepEqual(o.log, []);
     assert.match(o.stdout, /every suite of other is quarantined: nothing to run/);
   }
-  const others: Record<string, string>[] = [{ GITHUB_EVENT_NAME: "schedule" }, { GITHUB_EVENT_NAME: "push" }, { GITHUB_EVENT_NAME: "workflow_dispatch" }, {}, { GITHUB_EVENT_NAME: "merge_group", SB_QUARANTINE: "off" }];
+  const others: Record<string, string>[] = [{ GITHUB_EVENT_NAME: "schedule" }, { GITHUB_EVENT_NAME: "workflow_dispatch" }, {}, { GITHUB_EVENT_NAME: "merge_group", SB_QUARANTINE: "off" }, { GITHUB_EVENT_NAME: "push", SB_QUARANTINE: "off" }];
   for (const env of others) {
     const r = run(env, "web");
     assert.equal(r.status, 0, r.stderr);
