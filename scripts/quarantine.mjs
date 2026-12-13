@@ -56,8 +56,6 @@ const WEB_SUITE = /^(web(\/[A-Za-z0-9._-]+)*\/|scripts\/)test-[A-Za-z0-9._-]+\.m
 // of its own runs them): a skip there would never apply, so an entry for one is refused.  scripts/test-quarantine.mjs
 // checks this against every node --test in the workflows and their shell scripts.
 export const UNWIRED = {
-  "dist/test/magma.test.js": "scripts/test-name-shard.mjs",
-  "dist/test/matlab.test.js": "scripts/test-name-shard.mjs",
   "dist/test/native-select.test.js": "scripts/native-ci.sh",
   "dist/test/local-gateway.test.js": "scripts/native-ci.sh",
   "dist/test/doctest.test.js": "scripts/native-ci.sh",

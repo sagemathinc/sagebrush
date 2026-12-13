@@ -53,8 +53,6 @@ const bad = [
   [{ ...node, expires: "2026-12-10" }, /expires must be 1 to 7 days after since/],
   [{ ...node, expires: "2026-12-02" }, /expires must be 1 to 7 days after since/],
   [{ ...node, evidence: [] }, /evidence must list/],
-  [{ ...node, file: "dist/test/magma.test.js" }, /also run by scripts\/test-name-shard\.mjs/],
-  [{ ...node, file: "dist/test/matlab.test.js" }, /also run by scripts\/test-name-shard\.mjs/],
   [{ ...node, file: "dist/test/local-gateway.test.js" }, /also run by scripts\/native-ci\.sh/],
   [{ ...node, file: "dist/test/notebook-run.test.js" }, /also run by \.github\/workflows\/delegate-confine\.yml/],
   [{ ...node, evidence: ["46805063318"] }, /evidence must list/],
@@ -446,5 +444,35 @@ n += 3;
     assert.deepEqual([keep.length, skipped.length], [2, 0], `web: runs in ${JSON.stringify(env)}`);
     n++;
   }
+}
+// ---- the Magma and MATLAB case shards (scripts/test-name-shard.mjs, run by ci.yml outside the wrapper): a listed test
+// of the compiled file is left out of its shard's pattern, in the gate; the other shards are as they were; the long
+// tier (SB_QUARANTINE=off) and another file's entry leave it in.  (If test-name-shard stops reading the list, the first
+// assertion fails.)
+{
+  const shardScript = fileURLToPath(new URL("./test-name-shard.mjs", import.meta.url));
+  const listed = (k, env) => JSON.parse(execFileSync(process.execPath, [shardScript, "test/magma.test.ts", "dist/test/magma.test.js", `${k}/3`, "--list"],
+    { cwd: root, encoding: "utf8", env: { ...process.env, ...env } }));
+  const plain = [1, 2, 3].map((k) => listed(k, { SB_QUARANTINE: "off" }));
+  const victim = plain[1][0];
+  const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-shard-"));
+  try {
+    const entry = { ...node, name: victim, file: "dist/test/magma.test.js" };
+    writeFileSync(join(dir, "q.json"), JSON.stringify([entry]));
+    writeFileSync(join(dir, "other.json"), JSON.stringify([{ ...entry, file: "dist/test/matlab.test.js" }]));
+    const q = join(dir, "q.json");
+    assert.deepEqual(listed(2, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: q }), plain[1].filter((x) => x !== victim), "test-name-shard: a quarantined case left out of its shard");
+    assert.deepEqual([listed(1, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: q }), listed(3, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: q })], [plain[0], plain[2]], "test-name-shard: the other shards unchanged");
+    assert.deepEqual(listed(2, { SB_QUARANTINE: "off", SB_QUARANTINE_LIST: q }), plain[1], "test-name-shard: the long tier runs it");
+    assert.deepEqual(listed(2, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: join(dir, "other.json") }), plain[1], "test-name-shard: another file's entry of the same name leaves it in");
+    n += 4;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // (and ci.yml's case-shard step turns the quarantine off in the long tier, as the node and rust steps do)
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  const step = ci.slice(ci.indexOf("- name: Magma and MATLAB Node tests"), ci.indexOf("node scripts/test-name-shard.mjs test/matlab.test.ts"));
+  assert.match(step, /SB_QUARANTINE: \$\{\{ needs\.changes\.outputs\.long == 'true' && 'off' \|\| 'on' \}\}/, "ci.yml: the case shards' step sets SB_QUARANTINE");
+  n++;
 }
 console.log(`quarantine: ${n} checks pass`);
