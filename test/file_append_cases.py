@@ -35,3 +35,33 @@ def two_writes_after_seek():
     h = open(p, "a"); h.write("ab"); h.seek(1); h.write("c"); h.seek(0); h.write("d"); h.close()
     return open(p).read()
 show("append: writes after seeks all land at the end", two_writes_after_seek)
+def tell_after_seek(mode, data):
+    p = P("ts" + mode)
+    with open(p, "wb") as w:
+        w.write(b"xy")
+    h = open(p, mode); h.write(data("ab"))
+    out = [h.seek(0), h.tell(), h.seek(0, 2), h.tell()]
+    h.write(data("c")); out.append(h.tell())
+    out += [h.seek(1), h.tell()]
+    h.close()
+    return out, open(p, "rb").read()
+show("text append: tell() after seeks", lambda: tell_after_seek("a", str))
+show("binary append: tell() after seeks", lambda: tell_after_seek("ab", str.encode))
+def tell_after_seek_write(mode, data):
+    p = P("tw" + mode)
+    with open(p, "wb") as w:
+        w.write(b"xy")
+    h = open(p, mode); h.seek(0); a = h.tell(); h.write(data("Z")); b = h.tell(); h.flush(); c = h.tell(); h.close()
+    return a, b, c, open(p, "rb").read()
+for m in ("a", "a+", "ab", "ab+"):
+    show("append %s: seek(0), write, tell, flush, tell" % m, lambda: tell_after_seek_write(m, str.encode if "b" in m else str))
+def two_text_appenders():
+    p = P("two")
+    with open(p, "w") as w:
+        w.write("xy")
+    h1 = open(p, "a"); h2 = open(p, "a")
+    h1.write("A"); h2.write("BB")
+    t = (h1.tell(), h2.tell())
+    h1.close(); h2.close()
+    return t, open(p).read()
+show("two text appenders: tell() flushes, then the file's end", two_text_appenders)

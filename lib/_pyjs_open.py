@@ -38,6 +38,9 @@ class _Mixin:
         # (an appender's buffer holds only what it has not written: _base is the file's size where it starts, so its
         # position is the file's, as CPython's, #13864)
         self._base = _size(name) if append else 0
+        # (an appender's position after a seek, as the file's: what tell() and seek() say until the next write, which
+        # goes to the end)
+        self._seek_at = None
 
     def flush(self):
         if self._dirty:
@@ -48,6 +51,7 @@ class _Mixin:
             if self._append:
                 self._reset()
                 self._base = _size(self.name)
+                self._seek_at = None
             self._dirty = False
         _unwritten.pop(id(self), None)
 
@@ -57,7 +61,30 @@ class _Mixin:
         if self._append:
             # (an append-mode file writes at the end whatever its position, as O_APPEND does, #14217)
             super().seek(0, 2)
+            # (a binary appender's position after a seek moves on by what it buffers, until a flush puts it at the end,
+            # as CPython's BufferedWriter; a text tell() flushes first, so a text appender's is at the end)
+            if self._seek_at is not None and self.encoding is None:
+                self._seek_at += len(s)
+            else:
+                self._seek_at = None
         return super().write(s)
+
+    def _aseek(self, pos, whence):
+        # (an appender's seek, in the file's positions: from its start, from the current position, or from its end
+        # (its size so far, written and held); the buffer's own position stays where it is)
+        if whence == 0:
+            at = pos
+        elif whence == 1:
+            at = self._atell() + pos
+        else:
+            at = self._apos(len(self.getvalue())) + pos
+        if at < 0:
+            raise ValueError("negative seek position %d" % at)
+        self._seek_at = at
+        return at
+
+    def _atell(self):
+        return self._seek_at if self._seek_at is not None else self._apos(super().tell())
 
     def _apos(self, pos):
         # (an appender's position as the file's: its size where the buffer starts, then the buffer's bytes before pos)
@@ -173,12 +200,19 @@ class TextFile(_Mixin, io.StringIO):
 
     def seek(self, pos, whence=0):
         self._closed_check()
+        if self._append:
+            return self._aseek(pos, whence)
         return super().seek(pos, whence)
 
     def tell(self):
         self._closed_check()
-        pos = super().tell()
-        return self._apos(pos) if self._append else pos
+        if self._append:
+            # (a text tell() flushes what it holds first, as CPython's TextIOWrapper: the position is then the file's
+            # end, past what any other appender has flushed)
+            if self._seek_at is None and self._dirty:
+                _Mixin.flush(self)
+            return self._atell()
+        return super().tell()
 
     def truncate(self, size=None):
         self._closed_check()
@@ -241,12 +275,13 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def seek(self, pos, whence=0):
         self._closed_check("seek of closed file")
+        if self._append:
+            return self._aseek(pos, whence)
         return super().seek(pos, whence)
 
     def tell(self):
         self._closed_check(_PLAIN)
-        pos = super().tell()
-        return self._apos(pos) if self._append else pos
+        return self._atell() if self._append else super().tell()
 
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")

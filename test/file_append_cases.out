@@ -5,3 +5,10 @@ text append: tell() from the file's size (2, 5, 6, b'xyabcd')
 binary append: tell() from the file's size (2, 5, 6, b'xyabcd')
 append: tell() after another open of the file 3
 append: writes after seeks all land at the end '12abcd'
+text append: tell() after seeks ([0, 0, 4, 4, 5, 1, 1], b'xyabc')
+binary append: tell() after seeks ([0, 0, 4, 4, 5, 1, 1], b'xyabc')
+append a: seek(0), write, tell, flush, tell (0, 3, 3, b'xyZ')
+append a+: seek(0), write, tell, flush, tell (0, 3, 3, b'xyZ')
+append ab: seek(0), write, tell, flush, tell (0, 1, 3, b'xyZ')
+append ab+: seek(0), write, tell, flush, tell (0, 1, 3, b'xyZ')
+two text appenders: tell() flushes, then the file's end ((3, 5), 'xyABB')
