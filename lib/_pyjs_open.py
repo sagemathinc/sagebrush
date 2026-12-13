@@ -56,6 +56,9 @@ class _Mixin:
         _unwritten.pop(id(self), None)
 
     def _write(self, s):
+        # (an empty write changes nothing: not the position, nor whether the file has anything to write)
+        if not len(s):
+            return 0
         self._dirty = True
         _unwritten[id(self)] = self
         if self._append:

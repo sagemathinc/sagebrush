@@ -20,3 +20,7 @@ append ab: seek flushes what it holds; flush after seek keeps the position (0, 4
 append ab: seek(0, 2) is the file's end after another handle's write (5, 5)
 append ab+: seek flushes what it holds; flush after seek keeps the position (0, 4, b'xyab')
 append ab+: seek(0, 2) is the file's end after another handle's write (5, 5)
+append a: an empty write after seek(0) changes nothing (0, 0, 0, b'xy')
+append a+: an empty write after seek(0) changes nothing (0, 0, 0, b'xy')
+append ab: an empty write after seek(0) changes nothing (0, 0, 0, b'xy')
+append ab+: an empty write after seek(0) changes nothing (0, 0, 0, b'xy')
