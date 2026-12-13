@@ -328,6 +328,23 @@ try {
   ok(/6\s+10\s+14/.test(out), "a MATLAB function defined in a cell works in the next: " + JSON.stringify(out.trim()));
   out = await runCode("c = nothere + 1");
   ok(out.trim() === "Unrecognized function or variable 'nothere'.", "a MATLAB error is MATLAB's message: " + JSON.stringify(out.trim()));
+  // MATLAB's Tab in a file argument (#5337, Codex on #9843): after a folder's /, an argument continued from the line
+  // before (fileread( ...), and after a quote that is no file argument still an indent
+  await allowFiles(send, ev);
+  await runCode("mkdir('zzFolder'); fid = fopen('zzFolder/zzChild.csv', 'w'); fclose(fid); fid = fopen('zzRates.csv', 'w'); fclose(fid);");
+  const mkey = (k) => ev(`(() => { const ta = document.querySelector('#mtab'); ta.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true })); })()`);
+  const mtype = (t) => ev(`(() => { const ta = document.querySelector('#mtab'); ta.focus(); ta.select(); document.execCommand('insertText', false, ${JSON.stringify(t)}); })()`);
+  await ev("(() => { document.querySelector('#add').click(); const ta = [...document.querySelectorAll('.cell textarea')].at(-1); ta.id = 'mtab'; })()");
+  await mtype("x = fileread('zzFolder/");
+  await mkey("Tab");
+  ok(await until("document.querySelector('#mtab').value === \"x = fileread('zzFolder/zzChild.csv\"").catch(() => false), "MATLAB's Tab after a folder's / completes its file: " + JSON.stringify(await ev("document.querySelector('#mtab').value")));
+  await mtype("y = fileread( ...\n'zzRa");
+  await mkey("Tab");
+  ok(await until("document.querySelector('#mtab').value === \"y = fileread( ...\\n'zzRates.csv\"").catch(() => false), "MATLAB's Tab completes an argument continued from the line before: " + JSON.stringify(await ev("document.querySelector('#mtab').value")));
+  await mtype("z = '");
+  await mkey("Tab");
+  ok(await until("document.querySelector('#mtab').value === \"z = '    \"").catch(() => false), "MATLAB's Tab after a quote that names no file indents: " + JSON.stringify(await ev("document.querySelector('#mtab').value")));
+  await ev("(() => { const t = document.querySelector('#mtab'); t.value = ''; t.dispatchEvent(new Event('input', {bubbles: true})); })()");
   await runCode("plot(1:3, [2 4 3])");
   ok(await ev("!![...document.querySelectorAll('.cell')].at(-1).querySelector('.out svg, .out img')"), "a MATLAB figure is shown");
   // stacked scripts in the SVG, as rendered: a pair's two scripts start where its base ends, the text after

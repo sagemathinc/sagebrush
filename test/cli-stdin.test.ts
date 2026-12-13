@@ -284,6 +284,10 @@ test("Tab completes MATLAB's names at a --matlab prompt: a variable, and rand's 
   assert.match(r.out, />> radius\n\nradius =\n\n     7\n/);
   assert.match(r.out, /rand\s+randi\s+randn\s+randperm/);
   assert.doesNotMatch(r.out, /\braise\b|\brange\b/);
+  // (a Tab with no completion is a tab, as MATLAB's Command Window inserts one (#5337): [1<Tab>2] is [1 2], not [12])
+  const t = await ttySteps(["--matlab"], ["x = [1", "\t", "2]\n", "exit\n"], ">> ");
+  assert.equal(t.status, 0, `${t.err ?? ""}\n${t.out}`);
+  assert.match(t.out, /\nx =\n\n     1     2\n/);
 });
 
 test("Tab completes Magma's names at a --magma prompt: a variable, an intrinsic, a list of intrinsics, never Python's", { skip: !hasScript && "needs util-linux script(1)" }, async () => {

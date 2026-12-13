@@ -58,6 +58,52 @@ def _isvarname(t):
     return bool(t) and t[0].isascii() and t[0].isalpha() and all(c == "_" or (c.isascii() and c.isalnum()) for c in t)
 
 
+def path_names(prefix):
+    """the names starting with prefix that the searched folders define, for Tab completion (src/matlab-complete.ts):
+    name.m's function or script, a class folder @name's class and a namespace folder +name"""
+    out = set()
+    for d in _dirs():
+        try:
+            entries = _os.listdir(d)
+        except OSError:
+            continue
+        for e in entries:
+            n = e[:-2] if e.endswith(".m") else e[1:] if e[:1] in ("@", "+") else None
+            if not (n and n.startswith(prefix) and _isvarname(n)) or n in out:
+                continue
+            # (only what find and is_namespace resolve: a file name.m, a class folder holding its name.m, a folder +name)
+            p = _os.path.join(d, e)
+            try:
+                ok = (_os.path.isfile(p) if e[0] not in "@+" else _os.path.isfile(_os.path.join(p, n + ".m"))
+                      if e[0] == "@" else _os.path.isdir(p))
+            except OSError:
+                ok = False
+            if ok:
+                out.add(n)
+    return sorted(out)
+
+
+def file_names(text, home=False):
+    """the files and folders whose names complete text, a file name typed so far (a folder's name and / before it, if
+    any), for Tab completion in a quoted argument (src/matlab-complete.ts): text as typed, then the rest of each name;
+    a folder's with / after it.  ~ is the home folder only with home (cd and addpath expand it; fileread, load and
+    the others read a folder named ~)"""
+    head, sep, base = text.rpartition("/")
+    d = (head or "/") if sep else "."
+    if home:
+        d = _os.path.expanduser(d)
+    try:
+        entries = _os.listdir(d)
+    except OSError:
+        return []
+    out = []
+    for e in entries:
+        if e.startswith(base) and (base.startswith(".") or not e.startswith(".")):
+            folder = _os.path.isdir(_os.path.join(d, e))
+            out.append(head + sep + e + ("/" if folder else ""))
+    return sorted(out)
+
+
 def is_namespace(name):
     """whether a namespace folder (+a/+b for a.b) is in a searched folder"""
     parts = name.split(".")
