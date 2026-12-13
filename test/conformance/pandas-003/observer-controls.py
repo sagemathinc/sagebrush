@@ -22,6 +22,13 @@ def canonical(v):
     return json.dumps(v, sort_keys=True, allow_nan=False)
 
 
+def child_optimize_flags():
+    # A child inherits PYTHONOPTIMIZE and takes the larger of its -O count and
+    # that value, as this process did, so -O repeated this process's effective
+    # level gives the child the same level: PYTHONOPTIMIZE=0 with -O, or -OO.
+    return ['-O'] * sys.flags.optimize
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--python', required=True)
 parser.add_argument('--node', default='node')
@@ -60,7 +67,7 @@ SAFE_WARNINGS = "import warnings,json,sys\nwarnings.showwarning=lambda m,c,f,n,f
 
 def reference(name, setup=''):
     wrapper = SAFE_WARNINGS + "import runpy\n" + setup + "\nsys.argv=[sys.argv[1],sys.argv[2],'--input-sha256',sys.argv[3],'--oracle']\nrunpy.run_path(sys.argv[0],run_name='__main__')\n"
-    p = subprocess.run([args.python,*(['-O'] if sys.flags.optimize and not os.environ.get('PYTHONOPTIMIZE') else []),'-c',wrapper,str(fixture/'record.py'),str(fixture/'cases.json'),input_sha],text=True,capture_output=True,timeout=30)
+    p = subprocess.run([args.python,*child_optimize_flags(),'-c',wrapper,str(fixture/'record.py'),str(fixture/'cases.json'),input_sha],text=True,capture_output=True,timeout=30)
     (evidence/(name+'.reference.json')).write_text(p.stdout)
     (evidence/(name+'.reference.stderr')).write_text(p.stderr)
     require(p.returncode == 0, 'reference control failed: ' + name)
