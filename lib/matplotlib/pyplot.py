@@ -2153,7 +2153,9 @@ class Axes:
         self._opts = {}
         self._ci = self._pi = self._lcx = 0
         self._style = _axes_style()
-        self.__dict__["_facecolor0"] = rcParams["axes.facecolor"]  # (get_facecolor's default, as the Axes is made)
+        # (get_facecolor's default, read as the Axes is made: a 'C<n>' from the cycle then, a list not followed)
+        from matplotlib.colors import to_rgba as _to_rgba_
+        self.__dict__["_facecolor0"] = _to_rgba_(rcParams["axes.facecolor"])
         # (the Axes this one shares its x or y axis with, itself included,
         # one list for all of them; and the one it joined, as matplotlib's
         # _sharex/_sharey)
@@ -4031,6 +4033,8 @@ class Axes:
     def set_facecolor(self, color):
         """The Axes' background color, as matplotlib's Axes.set_facecolor (an invalid color its ValueError)."""
         from matplotlib.colors import to_rgba
+        if color is None:
+            color = rcParams["patch.facecolor"]  # (None: matplotlib's default patch face)
         rgba = to_rgba(color)  # (read now: a list changed later, or 'C0' under a later cycle, doesn't change it)
         self.__dict__["_facecolor_rgba"] = rgba
         self._style["facecolor"] = "none" if rgba[3] == 0 else to_color(rgba)

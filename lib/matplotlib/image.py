@@ -17,52 +17,83 @@ def imsave(fname, arr, vmin=None, vmax=None, cmap=None, format=None, origin=None
     """matplotlib's imsave, for PNG files: a 2-D array through the colormap (rcParams' image.cmap, viridis by
     default) between vmin and vmax (the data's own range by default; NaN transparent), or an (h, w, 3) or
     (h, w, 4) array of colors (uint8, or floats in [0, 1]), one pixel each; origin 'lower' (or rcParams'
-    image.origin) puts the first row at the bottom.  fname a path or a binary file.  Other formats raise
+    image.origin) puts the first row at the bottom.  fname a path (its extension the format) or a binary file
+    (rcParams' savefig.format).  Everything is checked before the file is touched; other formats raise
     NotImplementedError."""
+    import math
     import numpy as np
     from matplotlib import rcParams
     if format is None:
-        name = fname if isinstance(fname, str) else getattr(fname, "name", "")
-        ext = os.path.splitext(str(name))[1][1:].lower() if isinstance(name, (str, os.PathLike)) else ""
-        format = ext or rcParams.get("savefig.format", "png")
+        if isinstance(fname, (str, os.PathLike)):
+            ext = os.path.splitext(os.fspath(fname))[1][1:].lower()
+            if not ext:
+                raise ValueError("unknown file extension: ")
+            format = ext
+        else:
+            format = rcParams.get("savefig.format", "png")  # (a file object: no name to read the format from)
     if str(format).lower() != "png":
         raise NotImplementedError("imsave(format=%r): Sagebrush's matplotlib writes PNG images only" % (format,))
     if metadata is not None or pil_kwargs is not None:
         raise NotImplementedError("imsave(metadata=, pil_kwargs=): not supported by Sagebrush's matplotlib")
     if origin is None:
         origin = rcParams.get("image.origin", "upper")
+    if origin not in ("upper", "lower"):
+        raise ValueError("%r is not a valid value for origin. Supported values are 'upper', 'lower'" % (origin,))
     a = np.asanyarray(arr)
     if a.ndim == 3 and a.shape[-1] in (3, 4):
-        # (colors: uint8 as they are, floats in [0, 1] times 255 (truncated), as matplotlib's to_rgba(bytes=True))
+        if a.size == 0:
+            raise ValueError("zero-size array to reduction operation maximum which has no identity")
+        # (colors: uint8 as they are, floats in [0, 1] times 255 (truncated), as matplotlib's to_rgba(bytes=True);
+        # any other dtype matplotlib's ValueError)
         if a.dtype == np.uint8:
             px = a
-        else:
+        elif a.dtype.kind == "f":
             f = np.asarray(a, dtype=float)
-            # (floats outside [0, 1] matplotlib's ValueError, not wrapped into a byte; a NaN passes its check, as
-            # matplotlib's max/min comparison, and is 0)
-            if f.size and (f.max() > 1 or f.min() < 0):
+            # (floats outside [0, 1] matplotlib's ValueError, not wrapped into a byte, whatever NaN there is beside
+            # them; a NaN pixel transparent)
+            v = f[~np.isnan(f)]
+            if v.size and (v.max() > 1 or v.min() < 0):
                 raise ValueError("Floating point image RGB values must be in the [0,1] range")
             px = (np.nan_to_num(f, nan=0.0) * 255).astype(np.uint8)
+        else:
+            raise ValueError("Image RGB array must be uint8 or floating point; found %s" % a.dtype)
         if px.shape[-1] == 3:
             px = np.concatenate([px, np.full(px.shape[:2] + (1,), 255, dtype=np.uint8)], axis=-1)
-        if a.dtype != np.uint8:
-            # (a pixel with a NaN in it transparent, as matplotlib masks it)
+        if a.dtype.kind == "f":
             px = np.where(np.isnan(f).any(axis=-1)[..., None], np.uint8(0), px)
     elif a.ndim == 2:
+        if a.size == 0:
+            raise ValueError("cannot write empty image")
         from _graphics import image_rgba
-        import math
-        F = np.asarray(a, dtype=float)
-        # (the data's own range, as matplotlib's Normalize autoscales it: a NaN or an infinity in it makes the limits
-        # not finite, and then every pixel the transparent "bad" color, as matplotlib's)
-        lo = float(vmin) if vmin is not None else (float(F.min()) if F.size else 0.0)
-        hi = float(vmax) if vmax is not None else (float(F.max()) if F.size else 1.0)
-        if not (math.isfinite(lo) and math.isfinite(hi)):
+        cm = cmap if cmap is not None else rcParams.get("image.cmap", "viridis")
+        if isinstance(cm, str):
+            import matplotlib.pyplot as _plt
+            try:
+                _plt.get_cmap(cm)  # (an unknown name matplotlib's ValueError, never another colormap)
+            except ValueError as e:
+                raise ValueError(str(e).replace("for name.", "for cmap.") + "\nSee `matplotlib.bivar_colormaps()` and "
+                                 "`matplotlib.multivar_colormaps()` for bivariate and multivariate colormaps") from None
+        # (float32 data normalized in float32, as matplotlib's Normalize: the colors its rounding picks)
+        F = np.asarray(a, dtype=np.float32 if a.dtype == np.float32 else float)
+        # (the data's own range as matplotlib's Normalize autoscales it: a NaN in it makes the limits NaN, and every
+        # pixel the transparent "bad" color)
+        lo = float(vmin) if vmin is not None else float(F.min())
+        hi = float(vmax) if vmax is not None else float(F.max())
+        if math.isnan(lo) or math.isnan(hi):
             px = np.zeros(F.shape + (4,), dtype=np.uint8)
-        else:
-            # (with finite limits, +inf is the colormap's "over" color and -inf its "under" one (its top and bottom,
+        elif lo == hi:
+            # (equal limits: every value 0, the colormap's first color, NaN too, as matplotlib's Normalize)
+            px = image_rgba(np.zeros(F.shape, dtype=F.dtype), cm, lo, hi)
+        elif math.isfinite(lo) and math.isfinite(hi):
+            # (with finite limits, +inf the colormap's "over" color and -inf its "under" one (its top and bottom,
             # matplotlib's defaults), NaN the transparent "bad" one)
-            F = np.where(F == np.inf, max(hi, lo), np.where(F == -np.inf, lo, F))
-            px = image_rgba(F, cmap if cmap is not None else rcParams.get("image.cmap", "viridis"), lo, hi)
+            F = np.where(F == np.inf, F.dtype.type(hi), np.where(F == -np.inf, F.dtype.type(lo), F))
+            px = image_rgba(F, cm, lo, hi)
+        else:
+            # (an infinite limit: the finite values the colormap's first color, as matplotlib's (x - lo) / inf, the
+            # infinities transparent)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                px = image_rgba(F, cm, lo, hi)
     else:
         raise ValueError("Third dimension must be 3 or 4")
     if origin == "lower":
