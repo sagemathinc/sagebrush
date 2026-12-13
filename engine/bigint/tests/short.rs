@@ -156,3 +156,26 @@ fn short_quotients() {
         }
     }
 }
+
+// The NTT route, including the new native crossovers, against dashu alone.
+// Check real arithmetic and charging on both sides of each decision.
+#[cfg(all(not(feature = "num-backend"), target_pointer_width = "64"))]
+#[test]
+fn native_transform_edges() {
+    use sagebrush_bigint::{ntt::units, ntt_route, ntt_route_sqr};
+    for n in [1535, 1536, 2048, 2049, 3071, 3072, 3907, 4000, 4001] {
+        let mut w = vec![!0; n];
+        let b = from_limbs(false, &w);
+        w[n - 1] = 1;
+        let a = from_limbs(true, &w);
+        let start = units()[0];
+        assert_eq!((&a * &b).0, &a.0 * &b.0);
+        assert_eq!(units()[0] != start, ntt_route(n, n));
+        let start = units()[0];
+        assert_eq!(square(&a).0, &a.0 * &a.0);
+        assert_eq!(units()[0] != start, ntt_route_sqr(n));
+        assert_eq!(&a * &a, square(&a));
+        let u = a.magnitude();
+        assert_eq!((&u * &u).0, &u.0 * &u.0);
+    }
+}
