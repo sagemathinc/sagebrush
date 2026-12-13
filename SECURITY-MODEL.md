@@ -371,9 +371,8 @@ authenticated, least-authority, audited, revocable, and listed explicitly.
 
 A dangerous action requires both a valid session and fresh authentication by
 the account's current sign-in method. Freshness means that reauthentication
-completed no more than **N minutes** before the action. The proposed value is
-**N = 10 minutes**, matching the existing admin two-factor grant; this value
-remains subject to owner approval.
+completed no more than **N minutes** before the action, with **N = 5 minutes**,
+the value the existing admin two-factor grant already enforces.
 
 The fresh proof is bound to the account and current session, expires without
 sliding renewal, and is invalidated by logout, session revocation, or an
@@ -409,7 +408,7 @@ means useful controls exist but the whole goal is not a supported guarantee.
 | G7 | **Partial** | Sagebrush uses its own identity and scoped integration protocols. Managed-VM enrollment is planned but not designed or implemented. A complete negative test proving that a compromised external service or managed VM cannot cross every identity, agent, sync, deployment, payment, provider-key, and VM-to-VM boundary is not yet a release gate. A compromised account-origin server can still serve privileged application code. |
 | G8 | **Partial** | Documents use a single-owner, copy-and-propose model; publication and sync have selection and secret-removal controls. Exact-snapshot, hidden-file, symlink, output, and cross-origin assertions are not yet one end-to-end acceptance gate for every disclosure path. |
 | G9 | **Partial** | Normal share and sync object derivation, document-owner equality, agent-token binding, LTI transaction binding, remote ownership checks, content-origin separation, signed admin routes, and audited admin reads provide substantial enforcement. Legacy CoCalc authentication, privileged integration keys, deployment and operator control, supply-chain compromise, self-hosted operator access, and deliberately granted remote and agent capabilities remain trust boundaries. A complete production object-lookup registry and shipped-deployment two-account adversarial suite do not yet exist. |
-| G10 | **Not yet** | Administrative actions use a fresh two-factor grant with a 10-minute lifetime. The other listed dangerous actions do not yet share a complete, tested fresh-authentication gate, and the proposed value of N has not been approved. |
+| G10 | **Not yet** | Administrative actions use a fresh two-factor grant with a 5-minute lifetime. The other listed dangerous actions do not yet share a complete, tested fresh-authentication gate. |
 
 No row is **met** today. The product must not advertise the unqualified claim
 that an unread malicious notebook is safe to run.
