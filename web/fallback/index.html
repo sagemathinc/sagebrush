@@ -1,0 +1,681 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sagebrush fallback runtimes</title>
+<!--
+The fallback runtimes (prototype, Dec 11 2026, behind ?fallback-runtimes): standard CPython (Pyodide) and GNU R
+(webR), chosen explicitly in the notebook's language menu as "Python (CPython)" and "R (GNU R)"; never a fallback
+taken by itself. A temporary crutch until Sagebrush's own engine covers a course.
+
+A page loads this in <iframe sandbox="allow-scripts"> (no allow-same-origin): an opaque origin, so the runtimes'
+code, downloaded from a CDN, reaches no cookie, no IndexedDB, no localStorage and nothing of the page. By this page's
+Content-Security-Policy (web/csp-policy.mts fallbackPolicy) its scripts come only from the two pinned version
+directories below (and from blob: URLs this page makes of bytes it has checked), and it connects only to those two
+hosts.
+
+Each runtime is fetched only when chosen, at an exact version. What is pinned: the entry module (pyodide.mjs,
+webr.mjs), checked against the SHA-384 here and imported from those checked bytes. Everything else trusts the CDN:
+the runtime fetches its other files itself (its wasm, standard library, lock file, packages and R library; the
+checks below of pyodide.asm.mjs, webr-worker.js and R.js only catch a changed file early, since the runtime fetches
+them again), so a compromised CDN could run its own code in this frame, which has no more power than a cell's own
+code. Pinning everything means self-hosting: these files under /vendor/<runtime>/<version>/ on our own origin, each
+checked at build time (the CSP's two CDN entries then become 'self' paths).
+
+Licenses: Pyodide is MPL-2.0 and webR ships GNU R (GPL), both as separate, unmodified downloads (William, Dec 11 2026).
+
+Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr"} with one MessagePort. Then, on the port:
+in: {op: "run", id, code, key, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
+    (Stop: the run going and every run up to `through` stopped) | {op: "close"} (the runtime ended, before the frame goes)
+out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
+     | {t: "done", id, ms, error, shown, interrupted} | {t: "failed", text}
+     | {t: "uninterruptible"} (Stop reached a run this runtime can't interrupt: restart it now) (the runtime didn't load)
+-->
+<script>
+(() => {
+  const PIN = {
+    pyodide: {
+      base: "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/",
+      entry: ["pyodide.mjs", "sha384-VR+eYp8LZKGhhQ7Nql3TONJIMizM0VRxz87k6V7IyuQHElicjy7ULmkOuB2LFR3b"],
+      check: [["pyodide.asm.mjs", "sha384-zZV4ZBUhsbFzcmaHqwfipWI/BS8YH7Duesu1Rrtyx1HRqFAyz+Mt/HRiMtNyWdwU"]],
+    },
+    webr: {
+      base: "https://webr.r-wasm.org/v0.6.1/",
+      entry: ["webr.mjs", "sha384-hVVb9SM9V0PokFivGXRjnKUepaCT0IW0RBVRKPkFvufM1tpmwWyaPzS8w3b9nfza"],
+      check: [
+        ["webr-worker.js", "sha384-6+FaYUIU/WSAS6gnPjsypYYb8/Jj8Rc6LEBdbd43lssYE9VJ79HI8Sc2zCUWUzZx"],
+        ["R.js", "sha384-K//2Z5afQocDs3XA5jJ+SAXtw73o5b+AtBK4mFcmjY8Ws4flzb2LEAPcN7wYJrML"],
+      ],
+    },
+  };
+  const b64 = (buf) => { let s = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+  async function checked(url, sri) {
+    const r = await fetch(url, { mode: "cors", credentials: "omit" });
+    if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+    const bytes = await r.arrayBuffer();
+    const got = "sha384-" + b64(await crypto.subtle.digest("SHA-384", bytes));
+    if (got !== sri) throw new Error(`${url} isn't the pinned file (expected ${sri}, got ${got})`);
+    return bytes;
+  }
+  // (the entry module from its checked bytes, as a blob: URL; the other files checked before the runtime loads them)
+  async function load(pin, say) {
+    say(`downloading ${pin.base}`);
+    const [entry] = await Promise.all([checked(pin.base + pin.entry[0], pin.entry[1]), ...pin.check.map(([f, h]) => checked(pin.base + f, h))]);
+    return import(URL.createObjectURL(new Blob([entry], { type: "text/javascript" })));
+  }
+
+  // Python's side of a run, in a namespace of its own (H): the person's globals (G) can rebind repr, globals or any
+  // name without breaking the next run. As Sagebrush's own Python runs a reactive notebook's cells:
+  //  - a cell's private names (_x, __: dataflow.ts isLocal) are its own: renamed _<cell key>_x in the code that runs
+  //    (the AST, before it compiles: line numbers kept), shown as written in names and errors;
+  //  - page-order scoping's names (xʹ2, from the notebook) shown as written (scoped);
+  //  - the output names _, __ and ___: the values shown by the nearest cells above that showed one (above), or, outside
+  //    the reactive notebook, the last three values shown.
+  // run() gives ["value", repr] | ["", None] | ["error", traceback from the cell on] | ["interrupted", text] (Stop).
+  const PY_HELPER = String.raw`
+import ast, builtins, re, sys, types, traceback
+from pyodide.code import CodeRunner
+OUT = ("_", "__", "___")
+shown = {}
+recent = []
+keys = set()
+
+def is_local(n):
+    return n == "__" or (n.startswith("_") and not n.startswith("__"))
+
+def is_output(n):
+    return n in OUT or (len(n) > 1 and n[0] == "_" and n[1:].isdigit())
+
+def bound_name(alias):
+    return alias.asname or alias.name.split(".")[0]
+
+class Names(ast.NodeVisitor):
+    def __init__(self):
+        self.all, self.bound = set(), set()
+    def add(self, n, bound=True):
+        self.all.add(n)
+        if bound:
+            self.bound.add(n)
+    def visit_Name(self, n):
+        self.add(n.id, not isinstance(n.ctx, ast.Load))
+    def visit_arg(self, n):
+        self.add(n.arg)
+        self.generic_visit(n)
+    def defn(self, n):
+        self.add(n.name)
+        self.generic_visit(n)
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = defn
+    def visit_alias(self, n):
+        if n.name != "*":
+            self.add(bound_name(n))
+    def visit_ExceptHandler(self, n):
+        if n.name:
+            self.add(n.name)
+        self.generic_visit(n)
+    def visit_Global(self, n):
+        self.all.update(n.names)
+    visit_Nonlocal = visit_Global
+    # (names a match statement's patterns bind: case _x, case [*_rest], case {**_more})
+    def visit_MatchAs(self, n):
+        if n.name:
+            self.add(n.name)
+        self.generic_visit(n)
+    def visit_MatchStar(self, n):
+        if n.name:
+            self.add(n.name)
+    def visit_MatchMapping(self, n):
+        if n.rest:
+            self.add(n.rest)
+        self.generic_visit(n)
+
+# (the scopes Python has: a nested function's, lambda's, class's or comprehension's names are its own)
+SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+COMPS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+def params(a):
+    return [x.arg for x in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if x is not None]
+
+def typed(n):
+    # (a def's or class's type parameters (PEP 695): their own scope, around its annotations, bases and body)
+    return [p.name for p in getattr(n, "type_params", None) or []]
+
+def typed_headers(n):
+    # (what is evaluated in that scope: annotations, return, bases, keywords, the parameters' bounds and defaults)
+    out = []
+    for p in getattr(n, "type_params", None) or []:
+        out += [x for x in (getattr(p, "bound", None), getattr(p, "default_value", None)) if x is not None]
+    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        a = n.args
+        out += ([n.returns] if n.returns else []) + [x.annotation for x in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if x is not None and x.annotation]
+    elif isinstance(n, ast.ClassDef):
+        out += n.bases + [k.value for k in n.keywords]
+    return out
+
+def headers(n):
+    # (what a nested scope's statement evaluates in the scope around it: decorators, defaults, annotations, bases,
+    #  a comprehension's first iterable; with type parameters, the annotations and bases are theirs: typed_headers)
+    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        a = n.args
+        out = list(a.defaults) + [d for d in a.kw_defaults if d is not None]
+        if not isinstance(n, ast.Lambda):
+            out += n.decorator_list
+            if not typed(n):
+                out += ([n.returns] if n.returns else []) + [x.annotation for x in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if x is not None and x.annotation]
+        return out
+    if isinstance(n, ast.ClassDef):
+        return n.decorator_list + ([] if typed(n) else n.bases + [k.value for k in n.keywords])
+    if isinstance(n, COMPS):
+        return [n.generators[0].iter]
+    return []
+
+def body_of(n):
+    if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return list(n.body)
+    if isinstance(n, ast.Lambda):
+        return [n.body]
+    g = n.generators
+    return [x.target for x in g] + [c for x in g for c in x.ifs] + [x.iter for x in g[1:]] + ([n.key, n.value] if isinstance(n, ast.DictComp) else [n.elt])
+
+def own(nodes):
+    # (every node of this scope: a nested scope's statement and headers, never its body)
+    stack = list(nodes)
+    while stack:
+        n = stack.pop()
+        yield n
+        stack += headers(n) if isinstance(n, SCOPES) else list(ast.iter_child_nodes(n))
+
+def walrus_targets(comp):
+    # (a walrus in a comprehension binds in the scope around it, through nested comprehensions)
+    out, stack = set(), body_of(comp)
+    while stack:
+        n = stack.pop()
+        if isinstance(n, ast.NamedExpr) and isinstance(n.target, ast.Name):
+            out.add(n.target.id)
+        if isinstance(n, COMPS):
+            stack += headers(n) + body_of(n)
+        elif not isinstance(n, SCOPES):
+            stack += list(ast.iter_child_nodes(n))
+    return out
+
+def scope_info(node):
+    kind = "module" if isinstance(node, ast.Module) else "class" if isinstance(node, ast.ClassDef) else "function"
+    local, glob, nonl = set(), set(), set()
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        local.update(params(node.args))
+    walrus = walrus_targets(node) if isinstance(node, COMPS) else set()
+    # ((x): int, a parenthesized annotation with no value, binds nothing; x: int makes x the scope's own name: a
+    #  function's local, a class's symbol (read through its namespace, then the module, as CPython does))
+    unbound = set()
+    for n in own(body_of(node)):
+        if isinstance(n, ast.AnnAssign) and n.value is None and not n.simple:
+            unbound.add(id(n.target))
+        # (a comprehension's walrus binds through it, in the nearest scope that isn't one)
+        if isinstance(n, COMPS) and n is not node and not isinstance(node, COMPS):
+            local.update(walrus_targets(n))
+        if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load):
+            if n.id not in walrus and id(n) not in unbound:
+                local.add(n.id)
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            local.add(n.name)
+        elif isinstance(n, ast.alias) and n.name != "*":
+            local.add(bound_name(n))
+        elif isinstance(n, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and n.name:
+            local.add(n.name)
+        elif isinstance(n, ast.MatchMapping) and n.rest:
+            local.add(n.rest)
+        elif isinstance(n, ast.Global):
+            glob.update(n.names)
+        elif isinstance(n, ast.Nonlocal):
+            nonl.update(n.names)
+    return (kind, local - glob - nonl, glob)
+
+class Rename:
+    # The cell's private names renamed where they are the module's (the cell's globals): at its top level, and in a
+    # nested scope only where Python resolves them to the module (never a parameter, a function's own local, a class's
+    # attribute or a keyword argument's name), as Sagebrush's own Python renames them (src/dataflow.ts mangle).
+    def __init__(self, ren):
+        self.ren = ren
+    def is_global(self, name, stack):
+        for i in range(len(stack) - 1, -1, -1):
+            kind, local, glob = stack[i]
+            if kind == "module":
+                return True
+            # (a class's names, its global statements too, are its body's only: the functions in it never see them)
+            if kind == "class":
+                if i == len(stack) - 1:
+                    if name in glob:
+                        return True
+                    if name in local:
+                        return False
+                continue
+            if name in glob:
+                return True
+            if name in local:
+                return False
+        return True
+    def r(self, name, stack):
+        return self.ren[name] if name in self.ren and self.is_global(name, stack) else name
+    def walk(self, nodes, st):
+        for n in own(nodes):
+            self.fix(n, st)
+            if isinstance(n, SCOPES):
+                self.scope(n, st)
+    def run(self, tree):
+        # (every name inside an annotation, a type alias's value or a type parameter's bound or default: evaluated
+        #  later, in an annotation scope)
+        self.ann = set()
+        self.annonly = {id(n.target) for n in ast.walk(tree) if isinstance(n, ast.AnnAssign) and n.value is None}
+        roots = []
+        for n in ast.walk(tree):
+            if isinstance(n, ast.AnnAssign):
+                roots.append(n.annotation)
+            elif isinstance(n, ast.arg) and n.annotation is not None:
+                roots.append(n.annotation)
+            elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.returns is not None:
+                roots.append(n.returns)
+            elif isinstance(n, ast.TypeAlias):
+                roots.append(n.value)
+            for p in getattr(n, "type_params", None) or []:
+                roots += [x for x in (getattr(p, "bound", None), getattr(p, "default_value", None)) if x is not None]
+        for r in roots:
+            for m in ast.walk(r):
+                if isinstance(m, ast.Name):
+                    self.ann.add(id(m))
+        self.scope(tree, [])
+        ClassFallback().visit(tree)
+    def scope(self, node, stack):
+        tp = typed(node)
+        if tp:
+            stack = stack + [("typeparams", set(tp), set())]
+            self.walk(typed_headers(node), stack)
+        st = stack + [scope_info(node)]
+        for n in own(body_of(node)):
+            self.fix(n, st)
+            if isinstance(n, SCOPES):
+                self.scope(n, st)
+    def class_symbol(self, name, st, through_typeparams):
+        # (the class whose own symbol name is, read from: its body, or (through any type parameters' scopes) an
+        #  annotation's scope inside it (PEP 649: deferred))
+        i = len(st) - 1
+        while through_typeparams and i >= 0 and st[i][0] == "typeparams":
+            if name in st[i][1]:
+                return False
+            i -= 1
+        return i >= 0 and st[i][0] == "class" and name in st[i][1] and name not in st[i][2]
+    def fix(self, n, st):
+        if isinstance(n, ast.Name):
+            kind, local, glob = st[-1]
+            # (a class's annotation with no value binds nothing: its key in __annotations__ as written)
+            if kind == "class" and id(n) in self.annonly:
+                return
+            # (one of the cell's private names that is a class's own symbol, read in its body or in an annotation's
+            #  scope inside it: as CPython reads it, when it is read: the class's namespace if the name is bound there
+            #  then (a binding under an if may never be), else the module's, renamed: ClassFallback)
+            if isinstance(n.ctx, ast.Load) and n.id in self.ren and self.class_symbol(n.id, st, id(n) in self.ann):
+                n._sb_fallback = self.ren[n.id]
+                return
+            n.id = self.r(n.id, st)
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            n.name = self.r(n.name, st)
+        elif isinstance(n, ast.alias):
+            # (import a.b binds a: given an alias it would bind a.b instead, so it is left as written)
+            b = bound_name(n)
+            if n.name != "*" and (n.asname or "." not in n.name) and self.r(b, st) != b:
+                n.asname = self.r(b, st)
+        elif isinstance(n, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and n.name:
+            n.name = self.r(n.name, st)
+        elif isinstance(n, ast.MatchMapping) and n.rest:
+            n.rest = self.r(n.rest, st)
+        elif isinstance(n, ast.Global):
+            n.names = [self.ren.get(x, x) for x in n.names]
+
+def __sb_classdict__():
+    # (the class namespace the caller reads first: an annotation scope's __classdict__ (PEP 649), or a class body's
+    #  own namespace; on builtins, so the cell can't rebind it)
+    loc = sys._getframe(1).f_locals
+    try:
+        return loc["__classdict__"]
+    except KeyError:
+        return loc
+builtins.__sb_classdict__ = __sb_classdict__
+
+class ClassFallback(ast.NodeTransformer):
+    # (__sb_classdict__()["x"] if "x" in __sb_classdict__() else _<key>x)
+    def visit_Name(self, n):
+        fb = getattr(n, "_sb_fallback", None)
+        if fb is None:
+            return n
+        local = lambda: ast.Call(func=ast.Name(id="__sb_classdict__", ctx=ast.Load()), args=[], keywords=[])
+        return ast.copy_location(ast.IfExp(
+            test=ast.Compare(left=ast.Constant(n.id), ops=[ast.In()], comparators=[local()]),
+            body=ast.Subscript(value=local(), slice=ast.Constant(n.id), ctx=ast.Load()),
+            orelse=ast.Name(id=fb, ctx=ast.Load())), n)
+
+def set_outputs(above):
+    if above is None:
+        for o, v in zip(OUT, recent):
+            G[o] = v
+        return
+    vals = [shown[k] for k in above if k in shown][:3]
+    for i, o in enumerate(OUT):
+        if i < len(vals):
+            G[o] = vals[i]
+        else:
+            G.pop(o, None)
+
+def record(key, value):
+    if value is None:
+        shown.pop(key, None)
+        return
+    shown[key] = value
+    recent.insert(0, value)
+    del recent[3:]
+
+def as_written(tree, disp):
+    # (a function or class defined under a name the code that runs renamed: its __name__ and __qualname__ as written,
+    #  set right after its definition, so the cell itself sees them so)
+    body = []
+    for st in tree.body:
+        body.append(st)
+        if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and st.name in disp:
+            for attr in ("__name__", "__qualname__"):
+                body.append(ast.copy_location(ast.Assign(targets=[ast.Attribute(value=ast.Name(id=st.name, ctx=ast.Load()), attr=attr, ctx=ast.Store())], value=ast.Constant(disp[st.name])), st))
+    tree.body = body
+    ast.fix_missing_locations(tree)
+
+def unmangled(text, disp):
+    for m in sorted(disp, key=len, reverse=True):
+        text = text.replace(m, disp[m])
+    # (Python's "Did you mean" naming another cell's private name, as the code that runs spells it: dropped)
+    for k in keys:
+        text = re.sub(r"\. Did you mean: '_" + re.escape(k) + r"_[^']*'\?", "", text)
+    return text
+
+def flush():
+    for f in (sys.stdout, sys.stderr):
+        try:
+            f.flush()
+        except Exception:
+            pass
+
+async def run(code, key, mangle, above, scoped):
+    disp = dict(scoped or {})
+    try:
+        runner = CodeRunner(code, filename="<cell>")
+        keys.add(key)
+        if mangle:
+            v = Names()
+            v.visit(runner.ast)
+            ren = {n: "_" + key + n for n in v.all if is_local(n) and not (is_output(n) and n not in v.bound)}
+            if ren:
+                Rename(ren).run(runner.ast)
+                ast.fix_missing_locations(runner.ast)
+                disp.update({m: n for n, m in ren.items()})
+        if disp:
+            as_written(runner.ast, disp)
+        set_outputs(above)
+        runner.compile()
+        value = await runner.run_async(G)
+        record(key, value)
+        return ["", None] if value is None else ["value", builtins.repr(value)]
+    except KeyboardInterrupt as e:
+        record(key, None)
+        return ["interrupted", unmangled("".join(traceback.format_exception(type(e), e, None)), disp)]
+    except BaseException as e:
+        record(key, None)
+        t = e.__traceback__
+        while t is not None and t.tb_frame.f_code.co_filename != "<cell>":
+            t = t.tb_next
+        return ["error", unmangled("".join(traceback.format_exception(type(e), e, t)), disp)]
+    finally:
+        flush()
+
+def figures():
+    out = []
+    plt = sys.modules.get("matplotlib.pyplot")
+    if plt is None:
+        return out
+    import io, base64, warnings
+    for n in plt.get_fignums():
+        buf = io.BytesIO()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            plt.figure(n).savefig(buf, format="png", dpi=100, bbox_inches="tight")
+        out.append(base64.b64encode(buf.getvalue()).decode())
+    plt.close("all")
+    return out
+
+def forget(names):
+    for n in names:
+        G.pop(n, None)
+`;
+
+  // CPython runs in a worker of this frame (never on its own thread: a loop that never ends can't stop the frame
+  // hearing Stop, and a new runtime never waits behind an old one), and the worker loads Pyodide itself, by the same
+  // pinned, checked entry. Stop: KeyboardInterrupt through Pyodide's interrupt buffer (shared memory: this frame is
+  // cross-origin isolated), every variable kept; the runs queued behind it are skipped; a run that doesn't stop (deep
+  // in C, as a long NumPy call can be) is ended with its worker by the kernel 2 s later, a restart.
+  // (the worker is given the entry module's bytes, checked here: a worker of this frame has no crypto.subtle)
+  function pyWorker(PIN, PY_HELPER) {
+    const say = (text) => postMessage({ t: "loading", text: String(text) });
+    // (the runs: in order, behind the start, which init begins)
+    let begin, pyIntr = null, pyThrough = null, id = null;
+    let chain = new Promise((r) => (begin = r));
+    async function start(t0, entry) {
+      const { loadPyodide } = await import(URL.createObjectURL(new Blob([entry], { type: "text/javascript" })));
+      say("starting Python (CPython)");
+      const py = await loadPyodide({ indexURL: PIN.base, env: { MPLBACKEND: "Agg" } });
+      if (pyIntr) py.setInterruptBuffer(pyIntr);
+      // (each write as it is written, a partial line too: a run's output is that run's, never the next one's)
+      const stream = (err) => {
+        const dec = new TextDecoder();
+        return { write: (buf) => { const text = dec.decode(buf, { stream: true }); if (text) postMessage({ t: "out", id, text, err }); return buf.length; } };
+      };
+      py.setStdout(stream(false));
+      py.setStderr(stream(true));
+      const H = py.runPython("dict()");
+      H.set("G", py.globals);
+      py.runPython(PY_HELPER, { globals: H });
+      postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
+      return { py, H };
+    }
+    async function run({ py, H }, o) {
+      id = o.id;
+      // (numpy, pandas, matplotlib and the rest of Pyodide's own packages, loaded as the cell imports them)
+      const t = performance.now();
+      await py.loadPackagesFromImports(o.code, { messageCallback: say, errorCallback: (m) => postMessage({ t: "out", id, text: `(loading packages: ${m})\n`, err: true }) });
+      if (performance.now() - t > 1000) say(`packages loaded in ${Math.round(performance.now() - t)} ms`);
+      // (undefined, not null: Pyodide makes null JsNull, undefined None)
+      const args = py.toPy([o.code, o.key, o.mangle, o.above ?? undefined, o.scoped ?? undefined]);
+      H.set("__args", args);
+      args.destroy();
+      let kind = "error";
+      try {
+        const res = await py.runPythonAsync("await run(*__args)", { globals: H });
+        const [k, text] = res.toJs();
+        res.destroy();
+        kind = k;
+        if (k === "value") postMessage({ t: "display", id, bundle: { "text/plain": text } });
+        else if (k === "error" || k === "interrupted") postMessage({ t: "out", id, text, err: true });
+      } catch (e) {
+        postMessage({ t: "out", id, text: String(e?.message ?? e) + "\n", err: true });
+      }
+      try {
+        const figs = await py.runPythonAsync("figures()", { globals: H });
+        for (const png of figs.toJs()) postMessage({ t: "display", id, bundle: { "image/png": png } });
+        figs.destroy();
+      } catch (e) {
+        postMessage({ t: "out", id, text: `(a figure couldn't be drawn: ${e?.message ?? e})\n`, err: true });
+      }
+      return { error: kind === "error", shown: kind === "value", interrupted: kind === "interrupted" };
+    }
+    onmessage = (e) => {
+      const msg = e.data;
+      if (msg.op === "init") {
+        pyIntr = msg.intr ?? null;
+        pyThrough = msg.through ?? null;
+        const started = start(msg.t0, msg.entry);
+        started.catch((err) => postMessage({ t: "failed", text: String(err?.message ?? err) }));
+        begin(started);
+        return;
+      }
+      chain = chain.then(async (rt) => {
+        if (msg.op === "forget") {
+          const l = rt.py.toPy(msg.names);
+          try { rt.H.get("forget")(l); } finally { l.destroy(); }
+          postMessage({ t: "done", id: msg.id, ms: 0 });
+          return rt;
+        }
+        // (a run queued behind a Stop: skipped, as stopped)
+        if (pyThrough && msg.id <= Atomics.load(pyThrough, 0)) { postMessage({ t: "done", id: msg.id, ms: 0, interrupted: true }); return rt; }
+        if (pyIntr) Atomics.store(pyIntr, 0, 0);
+        const s = performance.now();
+        let end = { error: true };
+        try { end = await run(rt, msg); } catch (err) { postMessage({ t: "out", id: msg.id, text: `${err?.message ?? err}\n`, err: true }); }
+        postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: !!end.error, shown: !!end.shown, interrupted: !!end.interrupted });
+        return rt;
+      });
+      chain.catch(() => {});
+    };
+  }
+
+  function pyodide(port, say, t0) {
+    const shared = self.crossOriginIsolated && typeof SharedArrayBuffer === "function";
+    const pyIntr = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
+    const pyThrough = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
+    const src = `(${pyWorker.toString()})(${JSON.stringify(PIN.pyodide)}, ${JSON.stringify(PY_HELPER)});`;
+    const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    w.onmessage = (e) => port.postMessage(e.data);
+    w.onerror = (e) => { e.preventDefault?.(); port.postMessage({ t: "failed", text: `the Python worker failed: ${e.message ?? "unknown error"}` }); };
+    // (the runs asked for while the entry is checked wait in the worker's queue, behind its start)
+    say(`downloading ${PIN.pyodide.base}`);
+    Promise.all([checked(PIN.pyodide.base + PIN.pyodide.entry[0], PIN.pyodide.entry[1]), ...PIN.pyodide.check.map(([f, h]) => checked(PIN.pyodide.base + f, h))])
+      .then(([entry]) => w.postMessage({ op: "init", intr: pyIntr, through: pyThrough, t0, entry }, [entry]), (err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
+    say(shared ? "Stop interrupts (KeyboardInterrupt)" : "Stop restarts Python (this page isn't cross-origin isolated)");
+    return {
+      send: (msg) => w.postMessage(msg),
+      interrupt(upTo) {
+        if (!shared) return;
+        Atomics.store(pyThrough, 0, Math.max(Atomics.load(pyThrough, 0), upTo));
+        Atomics.store(pyIntr, 0, 2); // (SIGINT)
+      },
+      close: () => w.terminate(),
+    };
+  }
+
+  // GNU R: webR, in its own worker (webR's), on its SharedArrayBuffer channel here. Stop restarts R: after webR
+  // 0.6.1's interrupt() the run ends, but the next evaluation never answers (checked, Dec 11 2026), so the runs
+  // queued behind the Stop are skipped and the run going is left to the kernel's restart (2 s later).
+  // (a condition as R's console prints it: "Error in f(x) : ..." or "Error: ...", "Warning message: ...", a message as is)
+  const R_CONDITION = `local({
+    call <- conditionCall(c)
+    # (webR's own top-level evaluation isn't the person's call)
+    if (!is.null(call) && identical(deparse(call)[1], "eval(ei, envir)")) call <- NULL
+    msg <- conditionMessage(c)
+    if (kind == "message") msg
+    else {
+      head <- if (kind == "error") "Error" else "Warning message"
+      if (is.null(call)) paste0(head, ": ", msg) else paste0(head, " in ", paste(deparse(call), collapse = " "), ": ", msg)
+    }
+  })`;
+
+  function webr(port, say, t0) {
+    let R = null, through = 0, current = null;
+    let chain = (async () => {
+      const { WebR, ChannelType } = await load(PIN.webr, say);
+      say("starting R (GNU R)");
+      // (SharedArrayBuffer when this frame is cross-origin isolated: the page's COOP/COEP and the frame's allow; else
+      //  the slower PostMessage channel)
+      R = new WebR({ baseUrl: PIN.webr.base, channelType: self.crossOriginIsolated ? ChannelType.SharedArrayBuffer : ChannelType.PostMessage, interactive: false });
+      say(`R channel: ${self.crossOriginIsolated ? "SharedArrayBuffer" : "PostMessage"}`);
+      await R.init();
+      port.postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
+    })();
+    chain.catch((err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
+    async function run(id, code) {
+      const shelter = await new R.Shelter();
+      // (conditions captured: an error fails the cell (it isn't only printed), and messages, warnings and errors are
+      //  shown as R prints them; the output before an error kept)
+      let error = false;
+      try {
+        const cap = await shelter.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: true, throwJsException: false, captureGraphics: { width: 504, height: 504 } });
+        for (const o of cap.output) {
+          if (o.type === "stdout" || o.type === "stderr") port.postMessage({ t: "out", id, text: String(o.data) + "\n", err: o.type === "stderr" });
+          else if (o.type === "message" || o.type === "warning" || o.type === "error") {
+            if (o.type === "error") error = true;
+            const text = await R.evalRString(R_CONDITION, { env: { c: o.data, kind: o.type } });
+            port.postMessage({ t: "out", id, text: text.endsWith("\n") ? text : text + "\n", err: true });
+          }
+        }
+        for (const img of cap.images ?? []) {
+          const c = new OffscreenCanvas(img.width, img.height);
+          c.getContext("2d").drawImage(img, 0, 0);
+          const blob = await c.convertToBlob({ type: "image/png" });
+          port.postMessage({ t: "display", id, bundle: { "image/png": b64(await blob.arrayBuffer()) } });
+        }
+      } catch (e) {
+        // (an error thrown out of the run, as webR says it: "Error in `f(1)`: ..."; its own top-level call not named)
+        let m = String(e?.message ?? e).replace(/^Error in `eval\(ei, envir\)`: /, "Error: ");
+        if (!/^Error\b/.test(m)) m = "Error: " + m;
+        port.postMessage({ t: "out", id, text: m.endsWith("\n") ? m : m + "\n", err: true });
+        error = true;
+      } finally {
+        await shelter.purge();
+      }
+      return { error, interrupted: false };
+    }
+    return {
+      send(msg) {
+        chain = chain.then(async () => {
+          if (msg.op === "forget") {
+            try { await R.evalRVoid(`rm(list = intersect(${JSON.stringify(msg.names).replace(/^\[/, "c(").replace(/\]$/, ")")}, ls(globalenv())), envir = globalenv())`); } catch { /* (nothing to remove) */ }
+            port.postMessage({ t: "done", id: msg.id, ms: 0 });
+            return;
+          }
+          if (msg.id <= through) { port.postMessage({ t: "done", id: msg.id, ms: 0, interrupted: true }); return; }
+          const s = performance.now();
+          current = msg.id;
+          let end;
+          try { end = await run(msg.id, msg.code); } finally { current = null; }
+          port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: end.error, shown: false });
+        });
+        chain.catch(() => {});
+      },
+      interrupt(upTo) {
+        through = Math.max(through, upTo);
+        // (a run going: R can't be interrupted here, so it is restarted at once, never left to finish)
+        if (current !== null && current <= upTo) port.postMessage({ t: "uninterruptible" });
+      },
+      close() { try { R?.close(); } catch { /* (gone) */ } },
+    };
+  }
+
+  let started = false;
+  // (only ever as a frame of the site's own page (its origin is this URL's): opened by itself, nothing starts)
+  if (parent !== self) addEventListener("message", (e) => {
+    if (started || e.source !== parent || e.origin !== location.origin || e.data?.sagebrushFallback !== 1 || e.ports.length !== 1 || !(e.data.runtime in PIN)) return;
+    started = true;
+    const port = e.ports[0];
+    const say = (text) => port.postMessage({ t: "loading", text: String(text) });
+    const t0 = performance.now();
+    let rt;
+    try { rt = (e.data.runtime === "pyodide" ? pyodide : webr)(port, say, t0); } catch (err) { port.postMessage({ t: "failed", text: String(err?.message ?? err) }); return; }
+    // (runs in order, one at a time, in the runtime; Stop and closing heard at once, whatever runs)
+    port.onmessage = (m) => {
+      const msg = m.data;
+      if (!msg || typeof msg !== "object" || !Number.isSafeInteger(msg.id ?? msg.through ?? 0)) return;
+      if (msg.op === "run" && typeof msg.code === "string") {
+        rt.send({
+          op: "run", id: msg.id, code: msg.code,
+          // (the run's options, as Sagebrush's own kernel gets them: its cell's key, mangle, above, scoped)
+          key: String(msg.key ?? "").replace(/[^A-Za-z0-9]/g, "") || "cell",
+          mangle: msg.mangle === true,
+          above: Array.isArray(msg.above) ? msg.above.map(String) : null,
+          // (an empty name is no name: dropped, never replaced everywhere in a traceback)
+          scoped: msg.scoped && typeof msg.scoped === "object" ? Object.fromEntries(Object.entries(msg.scoped).map(([k, v]) => [String(k), String(v)]).filter(([k]) => k)) : null,
+        });
+      } else if (msg.op === "forget" && Array.isArray(msg.names)) rt.send({ op: "forget", id: msg.id, names: msg.names.filter((n) => typeof n === "string") });
+      else if (msg.op === "interrupt" && Number.isSafeInteger(msg.through)) rt.interrupt(msg.through);
+      else if (msg.op === "close") rt.close();
+    };
+  });
+})();
+</script>
