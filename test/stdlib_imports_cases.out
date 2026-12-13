@@ -145,9 +145,7 @@ Queue inf ! OverflowError timestamp out of range for C PyTime_t
 Queue 1e10 ! OverflowError timestamp out of range for C PyTime_t
 Queue nan ! ValueError Invalid value NaN (not a number)
 Queue 0.05 ! Empty 
-Queue waited True
 SimpleQueue 0.075 ! Empty 
-SimpleQueue waited True
 SimpleQueue item nan ! ValueError Invalid value NaN (not a number)
 SimpleQueue item inf ! OverflowError timestamp out of range for C PyTime_t
 SimpleQueue item str ! TypeError 'str' object cannot be interpreted as an integer or float

@@ -55,6 +55,8 @@ function validProfile(profile: RuntimeProfile): RuntimeProfile {
   }
   return profile;
 }
+/** The replay accepts only signatures recorded at the pinned runtime itself; TRACK-era ones are history (#4225). */
+const replayBaseline = (profile: RuntimeProfile): string => profile.runtime_revision;
 function checkRuntime(proof: any, profile: RuntimeProfile): void {
   assert.equal(proof?.schema, 1, "missing runtime provenance");
   assert.equal(proof.invalid, false, "ambiguous runtime provenance");
@@ -97,6 +99,24 @@ test("conf-r-001: committed runtime profile cannot downgrade track progress", ()
     }
   }
   assert.equal(rejected, 156, "every master-only signature is forbidden on track, including its 146 exact cases");
+  // The replay accepts only signatures recorded at the profile's runtime: a historical TRACK or MASTER
+  // failure cannot stand in for a current runtime that now matches R (#4225).
+  const baseline = replayBaseline(profile);
+  let historical = 0;
+  for (const c of fixture.cases) {
+    const annotation = known[c.id];
+    for (const o of annotation?.observations ?? []) {
+      if (annotation.observations.some(p => p.revisions.includes(profile.runtime_revision) && same(p.outcome, o.outcome))) continue;
+      assert.throws(() => check(o.outcome, c.expected, baseline, annotation), /unsupported baseline/);
+      historical++;
+    }
+  }
+  assert.ok(historical > 0, "no historical-only signature was checked");
+  const zeroAbs = fixture.cases.find((c: any) => c.id === "conf-r-001/zero-abs");
+  const missingAbs = known[zeroAbs.id].observations.find(o => o.revisions.includes(TRACK))!;
+  assert.match(missingAbs.outcome.stderr, /could not find function "abs"/);
+  assert.throws(() => check(missingAbs.outcome, zeroAbs.expected, baseline, known[zeroAbs.id]), /unsupported baseline/);
+  assert.equal(check(zeroAbs.expected, zeroAbs.expected, baseline, known[zeroAbs.id]), "exact");
 });
 
 test("conf-r-001: recorder preserves CR and CRLF in both streams", () => {
@@ -122,7 +142,7 @@ test("conf-r-001: numeric/vector boundary goldens", { timeout: 180000 }, async t
   assert.equal(fixture.inputs_sha256, sha(readFileSync(join(DIR, "inputs.json"))));
   assert.equal(fixture.recorder_sha256, sha(readFileSync(join(DIR, "record.py"))));
   const profile = validProfile(JSON.parse(readFileSync(join(DIR, "runtime-profile.json"), "utf8")));
-  const baseline = profile.observation_revisions;
+  const baseline = replayBaseline(profile);
   const cases: Case[] = inputs.cases;
   assert.equal(cases.length, 160);
   const ids = cases.map(c => c.id);
