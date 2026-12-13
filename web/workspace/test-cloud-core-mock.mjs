@@ -450,6 +450,10 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   try { replaced = await save(await repo.edit(a, [ch("d", Uint8Array.of(9)), ch("d/e/a", null)], fetch, opts)); } catch (e) { replaced = e?.kind ?? String(e); }
   const replacedOk = typeof replaced === "object" && replaced !== null && same(await repo.read(replaced, "d", fetch), Uint8Array.of(9));
   ok(replacedOk, `review ${name}: a file replaces d once deleting d/e/a empties it (sagebrush#13615; got ${typeof replaced === "string" ? replaced : "a snapshot"})`);
+  // (but never a directory that still holds something this batch didn't empty: d/f/x untouched keeps d a directory)
+  const two = await save(await repo.edit(null, [ch("d/e/a", Uint8Array.of(1)), ch("d/f/x", Uint8Array.of(7))], fetch, opts));
+  ok(await kindOf(repo.edit(two, [ch("d/e/a", null), ch("d", Uint8Array.of(9))], fetch, opts)) === "Unsupported" &&
+    same(await repo.read(two, "d/f/x", fetch), Uint8Array.of(7)), `review ${name}: a file never replaces a directory with untouched contents (d/f/x kept)`);
   // (the index-file cap: 1000 distinct loaded index files, then one edit more is TooLarge; 999 plus one fits, an edit
   //  adding nothing writes no index file at the cap, and a refused edit leaves the committed data readable)
   const ids = [];

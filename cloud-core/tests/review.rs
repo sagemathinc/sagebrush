@@ -622,3 +622,27 @@ fn emptied_nested_directory_becomes_a_file() {
         assert_eq!(got["d"], b"now a file", "order {order}");
     }
 }
+
+// ... but never a directory still holding something this batch didn't empty: base d/e/a and d/f/x, deleting d/e/a and
+// writing d is refused, since d/f (not loaded, untouched) still holds x.
+#[test]
+fn directory_with_untouched_contents_never_becomes_a_file() {
+    let (key, config) = Key::create().unwrap();
+    let file = key.wrap(b"untouched", Kdf { n: 1 << 17, r: 8, p: 1 }).unwrap();
+    let mut core = Repo::new(Key::open(&config, &file, b"untouched").unwrap());
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let first = run(core.edit(None, vec![change("d/e/a", Some(b"a".to_vec())), change("d/f/x", Some(b"x".to_vec()))], "", 1, &mut fetch));
+    save(root, &first);
+    run(core.load_index(first.index.clone(), &mut fetch));
+    for batch in [
+        vec![change("d/e/a", None), change("d", Some(b"file".to_vec()))],
+        vec![change("d", Some(b"file".to_vec())), change("d/e/a", None)],
+    ] {
+        let refused = std::pin::pin!(core.edit(Some(&first.snapshot), batch, "", 2, &mut fetch))
+            .poll(&mut Context::from_waker(Waker::noop()));
+        assert!(matches!(refused, Poll::Ready(Err(Error::Unsupported))), "a directory with untouched contents was replaced");
+    }
+    assert_eq!(run(core.read(&first.snapshot, "d/f/x", &mut fetch)), b"x");
+}
