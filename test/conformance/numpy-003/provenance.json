@@ -61,17 +61,17 @@
     "threadpoolctl": "3.6.0"
   },
   "hashes": {
-    "cases.json": "92190bea0cfb429457a38cab6420722a502d76ad611ad7954024c32f3a432abd",
+    "cases.json": "c4a7718b5c43dc5f72364711bc08c292d6f9bf198e9a32e8265ae12e5ed3ebef",
     "observe.py": "d29f977330f82ac0d9dacc8c9e3d56e63a2aa2c4a20da409627e4ec526478e71",
     "record.py": "70a0780d2f7224f7693300adb6d36d5b155253ae5b8a92637d0868c02ba16714",
-    "golden.json": "0ac8673d8f9946bab7c441b99738b8b39054a3941bb211c1df1e9f7518e5a8cf",
+    "golden.json": "34de17041f304ae8aa7209ec0dce888e32ce49434c29fc7424fc0ced92894d84",
     "KNOWN.json": "c6dc640604f01563fb0dfbdd35f170e94e5d3fe35ea147bf34062d373ad877d4",
     "guard_checks.py": "1d6e5987924aaf13dca701342ca28d01d1cca9912a58cab9ad18d9847e4ab226"
   },
   "repeat": {
     "count": 2,
     "byte_identical": true,
-    "golden_sha256": "0ac8673d8f9946bab7c441b99738b8b39054a3941bb211c1df1e9f7518e5a8cf",
+    "golden_sha256": "34de17041f304ae8aa7209ec0dce888e32ce49434c29fc7424fc0ced92894d84",
     "final_recorder_runs": [
       3,
       4
@@ -86,6 +86,6 @@
   "recording_generators": {
     "observe.py": "98ea88773702fad5de4eaadb0bfd645fc9d615ab92fa3a7e5cb26c613ca21941",
     "record.py": "e89aeb09bbccd2a5535f2d7bd9fe30e575fa82b545548eaf943bfb86062498eb",
-    "note": "Historical source hashes that generated unchanged golden bytes in final recorder runs 3 and 4. Current source integrity pins in hashes include a later contract-guard repair; no fresh reference recording is claimed."
+    "note": "Historical source hashes that generated the original 48 rows' golden bytes in final recorder runs 3 and 4. Current source integrity pins in hashes include a later contract-guard repair. Issue #4251 added NP251-C3-round-007 (a zero-d round whose decimals changes the value) and re-recorded golden.json with the current record.py and observe.py (hashes as pinned) under Python 3.14.10, NumPy 2.5.1 and threadpoolctl 3.6.0 with the same BLAS/dispatch policy: the unchanged cases recorded byte-identically to the previous golden, and two runs of the new recording were byte-identical."
   }
 }

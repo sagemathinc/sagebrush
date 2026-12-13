@@ -17,10 +17,10 @@ and never with a caller's array.
 
 import numpy as np
 
-from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, StringDtype, infer, is_missing, resolve_dtype
+from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, StringDtype, infer, is_missing, refuse_complex, resolve_dtype
 from ._pd_datetime import DT, NAT_INT, from_us, as_us, is_time, to_us
 
-__all__ = ["Column", "column_from", "astype_column"]
+__all__ = ["Column", "column_from", "astype_column", "refuse_complex_column"]
 
 _NUMERIC = ("int64", "float64", "float32", "bool") + SMALL_INTS
 
@@ -224,6 +224,15 @@ def column_from(data, dtype=None):
     return _cast_list(values, want)
 
 
+def refuse_complex_column(col):
+    """Refuse an object column inferred from a caller's values that pandas
+    makes complex (refuse_complex). Called where a user's data becomes a
+    column, after its length is checked and before anything is changed; not in
+    column_from, which also builds labels, operands and keys that stay object."""
+    if col.dtype == "object":
+        refuse_complex(col._pd_values)
+
+
 def _cast_list(values, want):
     if want in INTS:
         return _cast_list_int(values, want)
@@ -406,6 +415,18 @@ def astype_column(col, dtype):
             raise ValueError("Cannot convert float NaN to integer")
         if (target in INTS or target in FLOATS) and col.dtype.categories.dtype is STR:
             raise ValueError("Cannot cast str dtype to %s" % target)
+        from ._pd_interval import IntervalDtype
+        cats = col.dtype.categories.dtype
+        if isinstance(cats, IntervalDtype):
+            # (Interval categories (qcut's) have no column dtype to decode to: to str, each value's str(), missing
+            # kept as NaN; to a number, pandas' error while there are categories, but an empty column, or one of
+            # missing values only with no categories (a float target here), casts as its values)
+            if target is STR:
+                return Column(STR, [_str_of(v) for v in col.tolist()])
+            if target in INTS or target in FLOATS:
+                if len(col) and len(col.dtype.categories):
+                    raise ValueError("Cannot cast %s dtype to %s" % (cats, target))
+                return Column(target, np.full(len(col), np.nan).astype(target))
         col = col.decoded()
     want = resolve_dtype(dtype)
     d = col.dtype
