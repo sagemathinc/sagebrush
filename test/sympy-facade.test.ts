@@ -847,15 +847,19 @@ r = sp.symbols("r", real=True)
 for f in (lambda: sp.symbols("n", integer=True), lambda: sp.Symbol("s", nonnegative=True),
           lambda: sp.symbols("x", positive=False), lambda: sp.symbols("x", positive=True, real=False),
           lambda: sp.sqrt(-1), lambda: sp.sqrt(-t), lambda: sp.sqrt([t]), lambda: sp.sqrt(t, evaluate=False),
-          lambda: sp.sqrt(4*r**6), lambda: sp.diff(sp.sqrt(r**2), r), lambda: sp.solve(t**2 - 2, t)):
+          lambda: t + sp.Symbol("t"), lambda: sp.Symbol("t", real=True)*t, lambda: (t + 1).subs(t + 1, sp.Symbol("t")),
+          lambda: sp.solve(t**2 - 2, t)):
     try:
         print(f())
     except NotImplementedError as e:
         print(e)
 `);
+  // (#13899 review, item 7: the engine keys symbols by name, so an expression never has a positive t and another t)
   const assumptions = " is not part of Sagebrush's sympy, which takes the names, seq, real=True and positive=True";
   const covered = " is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols(), real=True and positive=True), " +
     "sqrt, Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots and Matrix (jacobian, subs, NumPy arrays)";
+  const mixed = "an expression with both a positive symbol t and a t that isn't positive" +
+    covered.replace("sympy, which", "sympy (its symbols are keyed by name), which");
   assert.equal(out, [
     "t",
     "symbols(..., integer=True)" + assumptions,
@@ -866,8 +870,9 @@ for f in (lambda: sp.symbols("n", integer=True), lambda: sp.Symbol("s", nonnegat
     "sympy.sqrt of -t (a complex result)" + covered,
     "sympy.sqrt of [t]" + covered,
     "sympy.sqrt with evaluate=False" + covered,
-    "sympy.sqrt of 4*r**6 (a grouped product with Abs)" + covered,
-    "sympy.diff of Abs(r)" + covered,
+    mixed,
+    mixed,
+    mixed,
     "sympy.solve of t**2 - 2, whose roots are not all rational (SymPy gives them with sqrt, I or CRootOf)" + covered,
     "",
   ].join("\n"));
