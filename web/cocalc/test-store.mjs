@@ -346,8 +346,8 @@ const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type
   t.store.markEdited(); await t.store.save(doc);
   const md = JSON.parse(t.p.text).metadata, stamp = md.sagebrush?.last_saved;
   ok(t.p.count("write") === 1 && JSON.stringify(stamp) === JSON.stringify({
-    at: "2026-11-30T15:01:02Z", by: { account_id: "a", name: "A" }, history: { project_id: "p", path: "hw/lab1.ipynb" },
-  }), "last_saved: same write, UTC seconds, public account fields and project path");
+    at: "2026-11-30T15:01:02Z", by: { name: "A" }, history: { project_id: "p", path: "hw/lab1.ipynb" },
+  }), "last_saved: same write, UTC seconds, the account's name only (no account id) and project path");
   ok(md.sagebrush?.keep === 17 && md.other === 3 && !doc.metadata.sagebrush.last_saved, "last_saved: existing metadata kept and editor snapshot untouched");
   t.c.now += MIN_GAP;
   await t.store.save(doc);

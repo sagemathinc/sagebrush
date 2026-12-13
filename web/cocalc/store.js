@@ -245,7 +245,9 @@ export class CocalcProjectStore {
     const file = JSON.parse(source);
     (file.metadata.sagebrush ??= {}).last_saved = {
       at: new Date(this.env.now()).toISOString().replace(/\.\d{3}Z$/, "Z"),
-      by: accountOf(this.session),
+      // (the name only: this travels inside every copy of the .ipynb a student downloads or hands in; the account id
+      //  stays in the project's history envelopes)
+      by: { name: accountOf(this.session).name },
       history: { project_id: this.session.projectId, path },
     };
     return JSON.stringify(file, null, 1);
