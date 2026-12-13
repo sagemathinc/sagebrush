@@ -79,11 +79,14 @@ def interact(f=None, **controls):
     @functools.wraps(f)
     def g(*args, **kw):
         busy[0] = True
+        # (what the page held when it sent this event: a handler run below may change another of these widgets (a
+        # dependent dropdown's options), whose value in this event is then stale, not a choice made on the page)
+        before = dict(last)
         try:
             for n, w in given.items():
                 if n not in kw:
                     continue
-                if not (n in last and kw[n] == last[n]):
+                if not (n in before and kw[n] == before[n]):
                     last[n] = kw[n]
                     old = w._page_get()
                     object.__setattr__(w, "_from_page", True)

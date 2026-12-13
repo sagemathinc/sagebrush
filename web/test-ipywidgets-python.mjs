@@ -91,6 +91,10 @@ d26.options = ["a", "b"]; R["none_option"] = r26 + [(d26.value, d26.label, d26.i
 d27 = w.Dropdown(options=[("A", 1), ("B", 1.0)]); a27 = show(d27); d27.index = 1; R["equal_values"] = [d27.index, d27.label, page.vals[a27]["_w0"]]
 d28 = w.Dropdown(options=["a", "b"]); seen28 = []; d28.observe(lambda c: seen28.append(c["name"]), names=["index", "label", "value", "options"])
 d28.index = 1; r28 = list(seen28); seen28.clear(); d28.options = ["c", "d"]; R["observers"] = [r28, list(seen28)]
+d29 = w.Dropdown(options=["a", "b"]); e29 = w.Dropdown(options=["c", "d"], index=1); seen29 = []
+d29.observe(lambda c: setattr(e29, "options", ["e", "f"]), names="index")
+w.interact(lambda x, y: seen29.append((x, y)), x=d29, y=e29); i29 = d29._views[-1][0]
+page.move(i29, "x", 1); R["dependent_dropdown"] = [seen29[-1], e29.index, page.vals[i29]["y"], page.specs[i29]["y"]["options"]]
 # (ipywidgets 8.1.8's own traces of 500 generated selection programs (test/ipywidgets_selection_oracle.py): options as
 # lists (some holding None), (label, value) tuples or lists (an "All" of None; values that compare equal, 1, 1.0 and
 # True), dicts; the same object changed and given again or a new one; value, index and label set, valid, None or
@@ -164,6 +168,7 @@ check(J(r.empty_filled) === J([null, null, null, [null], "f", [null, "f"]]), "an
 check(J(r.none_option) === J([[null, "All", 0], 0, 0, ["a", "a", 0]]), "choosing a None-valued option on the page selects it (index 0, label All), in both views; new options then select the first", r.none_option);
 check(J(r.equal_values) === J([1, "B", 1]), "index set from Python among values that compare equal (1, 1.0): the page shows that index", r.equal_values);
 check(J(r.observers) === J([["label", "value", "index"], ["label", "value", "index", "options"]]), "index, label, value and options observers called in ipywidgets 8.1.8's order", r.observers);
+check(J(r.dependent_dropdown) === J([["b", "e"], 0, 0, ["e", "f"]]), "a dependent dropdown with interact (an observer replacing the other's options): the function gets the new first option, and the page shows it (ipywidgets 8.1.8)", r.dependent_dropdown);
 check(r.oracle[0] >= 390 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, None and equal values, value, index, label, a choice on the page; every observer; the page's view)`, r.oracle);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);
