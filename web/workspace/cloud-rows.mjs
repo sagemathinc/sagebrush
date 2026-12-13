@@ -36,7 +36,7 @@ export function pageEntry({ workspace, client, volume, ws, core }) {
 // The page, per tab. Paths in and out carry a leading "/" (the person's view of the folder); Files' are relative.
 export const PAGE = (src) => `<!doctype html><title>cloud rows</title><script type="module">
 import * as m from "${src}";
-const core = m.coreModule.mockCore ?? m.coreModule.core ?? m.coreModule.default;
+const core = m.coreModule.wasmCore ?? m.coreModule.mockCore ?? m.coreModule.core ?? m.coreModule.default;
 const enc = new TextEncoder(), dec = new TextDecoder();
 const rel = (p) => p.replace(/^\\/+/, "");
 window.states = [];
