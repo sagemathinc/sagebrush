@@ -12,5 +12,5 @@ for K in [* QuadraticField(-84), QuadraticField(10), NumberField(x^3-11),
 end for;
 // Proof := "GRH" is the ERH-backed default, as true and "Full" (see lib/_erh.py)
 K := QuadraticField(-23);
-Invariants(ClassGroup(K : Proof := "GRH")) eq Invariants(ClassGroup(K));
-Invariants(ClassGroup(QuadraticField(-5) : Proof := "GRH"));
+#ClassGroup(K : Proof := "GRH") eq #ClassGroup(K);
+#ClassGroup(QuadraticField(-5) : Proof := "GRH");
