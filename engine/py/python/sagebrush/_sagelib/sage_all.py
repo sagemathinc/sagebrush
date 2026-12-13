@@ -2238,6 +2238,21 @@ def _nf_element_is_prime(K, a):
     return True
 
 
+def _integer_exactly(n):
+    """n as a Python int when it is exactly an integer, else TypeError (as
+    Sage's ZZ conversion): never truncated, so is_prime and factor never prove
+    or factor a different number than they were given (a Decimal is a
+    TypeError in Sage's is_prime and factor)."""
+    if isinstance(n, int):
+        return int(n)
+    import decimal
+    if isinstance(n, decimal.Decimal) or (isinstance(n, float) and not n.is_integer()):
+        raise TypeError("unable to convert %r to an integer" % (n,))
+    if isinstance(n, float):
+        return int(n)
+    return int(ZZ(n))
+
+
 def is_prime(n, proof=None):
     """Whether n is prime. Below 3317044064679887385961981 the first
     13 prime bases suffice. Above that range the default and proof=False
@@ -2271,7 +2286,7 @@ def is_prime(n, proof=None):
             import warnings
             warnings.warn("Testing primality in %s, which is a field, hence the result will always be False. Using n.is_prime() instead will silence this warning." % ring, UserWarning)
             return False
-    n = int(n)
+    n = _integer_exactly(n)
     if n < 2:
         return False
     for p in _SMALL:
@@ -2790,7 +2805,7 @@ def factor(n, proof=None, **kwds):
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])
         return Factorization(pairs, num.unit)
-    n = int(n)
+    n = _integer_exactly(n)
     if n == 0:
         raise ArithmeticError("factorization of 0 is not defined")
     unit = -1 if n < 0 else 1
