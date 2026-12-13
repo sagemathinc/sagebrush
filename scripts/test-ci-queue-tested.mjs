@@ -80,6 +80,197 @@ assert.equal(cli.status, 0);
 assert.equal(cli.stdout, "queue_tested=false\n");
 n++;
 
+// ---- 1b. a promotion from next (the coordinator, Dec 13 2026): (A) its batch/promote-<sha8> pull request into master,
+// (B) master's push of its merge commit; S needs next's successful dispatch runs of ci.yml and app.yml and every
+// required check of master a successful GitHub Actions check run at S in those runs' suites (G2), and the tested
+// commit's tree must be S's.  Each condition broken alone is a full run.
+{
+  const S = "c".repeat(40), M = "d".repeat(40), BEFORE = "e".repeat(40), BASE = "1".repeat(40), TREE = "f".repeat(40), PARENT = "2".repeat(40);
+  const CI_SUITE = 101, APP_SUITE = 202;
+  const dispatch = (id, path, suite, extra = {}) => ({ id, head_sha: S, event: "workflow_dispatch", head_branch: "next", status: "completed", conclusion: "success", path,
+    check_suite_id: suite, repository: { full_name: REPO }, head_repository: { full_name: REPO }, ...extra });
+  const checkRun = (name, suite, extra = {}) => ({ name, head_sha: S, status: "completed", conclusion: "success", app: { id: 15368 }, check_suite: { id: suite }, ...extra });
+  const base = () => ({
+    commits: {
+      [M]: { sha: M, tree: { sha: TREE }, parents: [{ sha: BASE }, { sha: S }] },
+      [S]: { sha: S, tree: { sha: TREE }, parents: [{ sha: PARENT }] },
+    },
+    runs: { "ci.yml": [dispatch(500, WORKFLOW, CI_SUITE)], "app.yml": [dispatch(501, ".github/workflows/app.yml", APP_SUITE)] },
+    rules: [{ type: "pull_request", parameters: {} }, { type: "required_status_checks", parameters: { required_status_checks: [{ context: "ci" }, { context: "app-ci", integration_id: 15368 }] } }],
+    checks: [checkRun("ci", CI_SUITE), checkRun("app-ci", APP_SUITE)],
+    status: {},
+  });
+  // (a fake API: the routes the lookup reads, each answering from the world `w`; a route not here is a 404)
+  const api = (w) => {
+    const f = async (url) => {
+      const u = new URL(url), p = u.pathname.replace(`/repos/${REPO}/`, "");
+      f.paths.push(p);
+      const send = (body, status = w.status[p.split("/")[0]] ?? 200) => new Response(JSON.stringify(body), { status });
+      let m;
+      if ((m = /^git\/commits\/([0-9a-f]{40})$/.exec(p))) return w.commits[m[1]] ? send(w.commits[m[1]]) : send({}, 404);
+      if ((m = /^actions\/workflows\/([a-z]+\.yml)\/runs$/.exec(p))) {
+        const runs = (w.runs[m[1]] ?? []).filter((r) => r.event === u.searchParams.get("event"));
+        return send({ total_count: w.total?.[m[1]] ?? runs.length, workflow_runs: runs });
+      }
+      if (p === "rules/branches/master") return send(w.rules);
+      if ((m = /^commits\/([0-9a-f]{40})\/check-runs$/.exec(p))) {
+        const runs = w.checks.filter((c) => c.name === u.searchParams.get("check_name"));
+        return send({ total_count: w.checkTotal ?? runs.length, check_runs: runs });
+      }
+      return send({}, 404);
+    };
+    f.paths = [];
+    return f;
+  };
+  const PR_ENV = { GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/9/merge", GITHUB_REPOSITORY: REPO, GITHUB_SHA: M, GH_TOKEN: "t" };
+  const prEvent = () => ({ pull_request: { number: 9, base: { ref: "master", repo: { full_name: REPO } }, head: { ref: `batch/promote-${S.slice(0, 8)}`, sha: S, repo: { full_name: REPO } } } });
+  const PUSH_ENV = { ...ENV, GITHUB_SHA: M };
+  const pushWorld = () => { const w = base(); w.commits[M].parents = [{ sha: BEFORE }, { sha: S }]; return w; };
+  const pushEvent = () => ({ before: BEFORE, after: M });
+  const promo = async (env, event, w, promotionOnly = false) => (await queueTested({ env, event, fetch: api(w), sleep: async () => {}, promotionOnly })).tested;
+  // (positive: A and B, through queueTested and through --promotion alone)
+  for (const only of [false, true]) {
+    assert.equal(await promo(PR_ENV, prEvent(), base(), only), true, `A: the promotion pull request (promotionOnly ${only})`);
+    assert.equal(await promo(PUSH_ENV, pushEvent(), pushWorld(), only), true, `B: master's push of its merge commit (promotionOnly ${only})`);
+    n += 2;
+  }
+  {
+    const f = api(base());
+    const r = await queueTested({ env: PR_ENV, event: prEvent(), fetch: f });
+    assert.match(r.reason, /promoted cccccccccccc: next's dispatch runs 500 and 501 passed/);
+    // (it reads the merge ref and S by sha, the dispatch runs on next at S, master's rules and each required check at S)
+    assert.deepEqual(f.paths, [`git/commits/${M}`, `git/commits/${S}`, "actions/workflows/ci.yml/runs", "actions/workflows/app.yml/runs", "rules/branches/master", `commits/${S}/check-runs`, `commits/${S}/check-runs`]);
+    n += 2;
+  }
+  // (a merge queue's run alone never answers --promotion: app.yml's merge queue runs build no desktop app)
+  {
+    const w = pushWorld();
+    w.runs["ci.yml"].push({ ...RUN, head_sha: M });
+    assert.equal(await promo(PUSH_ENV, pushEvent(), w), true, "a merge_group run: tested as before");
+    const v = base(); v.runs["ci.yml"] = [{ ...RUN, head_sha: M }];
+    assert.equal(await promo(PUSH_ENV, pushEvent(), v, true), false, "a merge_group run doesn't count for --promotion");
+    n += 2;
+  }
+  // (every condition broken alone: a full run, for A and B)
+  const broken = [
+    ["ci.yml's dispatch run failed", (w) => { w.runs["ci.yml"][0].conclusion = "failure"; }],
+    ["app.yml's dispatch run failed", (w) => { w.runs["app.yml"][0].conclusion = "failure"; }],
+    ["no ci.yml dispatch run", (w) => { w.runs["ci.yml"] = []; }],
+    ["no app.yml dispatch run", (w) => { w.runs["app.yml"] = []; }],
+    ["a dispatch run on another branch", (w) => { w.runs["ci.yml"][0].head_branch = "master"; }],
+    ["a dispatch run on a branch named like next", (w) => { w.runs["app.yml"][0].head_branch = "next-x"; }],
+    ["a dispatch run of another commit", (w) => { w.runs["ci.yml"][0].head_sha = BASE; }],
+    ["a run of another event", (w) => { w.runs["ci.yml"][0].event = "push"; }],
+    ["ci.yml's run is app.yml's path", (w) => { w.runs["ci.yml"][0].path = ".github/workflows/app.yml"; }],
+    ["a dispatch run from another head repository", (w) => { w.runs["app.yml"][0].head_repository = { full_name: "x/sagebrush" }; }],
+    ["a dispatch run still in progress", (w) => { Object.assign(w.runs["ci.yml"][0], { status: "in_progress", conclusion: null }); }],
+    ["the newest completed dispatch run failed", (w) => { w.runs["ci.yml"].push(dispatch(600, WORKFLOW, 303, { conclusion: "failure" })); }],
+    ["a dispatch run without its check suite", (w) => { delete w.runs["app.yml"][0].check_suite_id; }],
+    ["more runs than a page", (w) => { w.total = { "ci.yml": 101 }; }],
+    ["a check run from another app", (w) => { w.checks[0].app = { id: 1 }; }],
+    ["a check run with no app", (w) => { delete w.checks[1].app; }],
+    ["a check run in another check suite", (w) => { w.checks[0].check_suite = { id: 999 }; }],
+    ["a required check only in a third suite",(w) => { w.checks[1].check_suite = { id: 999 }; w.checks.push(checkRun("app-ci", 999)); }],
+    ["a required check failed", (w) => { w.checks[1].conclusion = "failure"; }],
+    ["a required check still running", (w) => { Object.assign(w.checks[0], { status: "in_progress", conclusion: null }); }],
+    ["a required check missing", (w) => { w.checks = w.checks.filter((c) => c.name !== "app-ci"); }],
+    ["a required check of another commit", (w) => { w.checks[0].head_sha = BASE; }],
+    ["one success and one failure of a required check in the suites", (w) => { w.checks.push(checkRun("ci", CI_SUITE, { conclusion: "failure" })); }],
+    ["a further required check with no run", (w) => { w.rules[1].parameters.required_status_checks.push({ context: "records" }); }],
+    ["master requires no check", (w) => { w.rules = w.rules.filter((r) => r.type !== "required_status_checks"); }],
+    ["a required check without a name", (w) => { w.rules[1].parameters.required_status_checks.push({}); }],
+    ["master's rules unreadable", (w) => { w.status.rules = 403; }],
+    ["the check runs unreadable", (w) => { w.status.commits = 500; }],
+    ["more check runs than a page", (w) => { w.checkTotal = 101; }],
+    ["the runs unreadable", (w) => { w.status.actions = 502; }],
+    ["S's tree isn't the tested commit's", (w) => { w.commits[S].tree = { sha: "3".repeat(40) }; }],
+    ["S unreadable", (w) => { delete w.commits[S]; }],
+    ["the tested commit unreadable", (w) => { w.status.git = 500; }],
+    ["the tested commit answers another sha", (w) => { w.commits[M].sha = BASE; }],
+  ];
+  for (const [what, edit] of broken) {
+    const a = base(); edit(a);
+    assert.equal(await promo(PR_ENV, prEvent(), a), false, `A: ${what}`);
+    const b = pushWorld(); edit(b);
+    assert.equal(await promo(PUSH_ENV, pushEvent(), b), false, `B: ${what}`);
+    assert.equal(await promo(PUSH_ENV, pushEvent(), b, true), false, `B --promotion: ${what}`);
+    n += 3;
+  }
+  // (and one success among the suites is enough when no other run of that check in them failed; an older failed
+  // dispatch run before a newer success doesn't block)
+  {
+    const w = base(); w.runs["ci.yml"].unshift(dispatch(400, WORKFLOW, 99, { conclusion: "failure" }));
+    w.checks.push(checkRun("ci", 99, { conclusion: "failure" }));
+    assert.equal(await promo(PR_ENV, prEvent(), w), true, "a failed older dispatch run, then a green one");
+    const v = base(); v.checks.push(checkRun("ci", CI_SUITE, { app: { id: 2 }, conclusion: "failure" }));
+    assert.equal(await promo(PR_ENV, prEvent(), v), true, "another app's failed check of the same name is ignored, never counted");
+    n += 2;
+  }
+  // (A only: the pull request itself)
+  const prBroken = [
+    ["a fork's head", (e) => { e.pull_request.head.repo = { full_name: "someone/sagebrush" }; }],
+    ["a deleted fork's head", (e) => { e.pull_request.head.repo = null; }],
+    ["another batch branch", (e) => { e.pull_request.head.ref = "batch/auto-1213-0706"; }],
+    ["a promote branch naming another commit", (e) => { e.pull_request.head.ref = "batch/promote-abcdef12"; }],
+    ["an upper-case promote branch", (e) => { e.pull_request.head.ref = `batch/promote-${S.slice(0, 8).toUpperCase()}`; }],
+    ["a longer promote branch", (e) => { e.pull_request.head.ref = `batch/promote-${S.slice(0, 9)}`; }],
+    ["a promote branch with a suffix", (e) => { e.pull_request.head.ref = `batch/promote-${S.slice(0, 8)}-x`; }],
+    ["a base other than master", (e) => { e.pull_request.base.ref = "track/math"; }],
+    ["a base in another repository", (e) => { e.pull_request.base.repo = { full_name: "x/y" }; }],
+    ["a head sha that isn't one", (e) => { e.pull_request.head.sha = "HEAD"; }],
+    ["no pull request in the payload", (e) => { delete e.pull_request; }],
+  ];
+  for (const [what, edit] of prBroken) {
+    const e = prEvent(); edit(e);
+    const f = api(base());
+    assert.equal((await queueTested({ env: PR_ENV, event: e, fetch: f })).tested, false, `A: ${what}`);
+    assert.deepEqual(f.paths, [], `A: ${what}: no lookup`);
+    n += 2;
+  }
+  for (const [what, env, event, edit] of [
+    ["the merge ref isn't a merge of the head", PR_ENV, prEvent(), (w) => { w.commits[M].parents = [{ sha: BASE }, { sha: BEFORE }]; }],
+    ["the merge ref has one parent", PR_ENV, prEvent(), (w) => { w.commits[M].parents = [{ sha: S }]; }],
+    ["another merge ref", { ...PR_ENV, GITHUB_REF: "refs/pull/8/merge" }, prEvent(), () => {}],
+    ["the head ref, not the merge ref, checked out", { ...PR_ENV, GITHUB_SHA: S }, prEvent(), () => {}],
+    ["no event payload", PR_ENV, null, () => {}],
+    ["no token", { ...PR_ENV, GH_TOKEN: "" }, prEvent(), () => {}],
+    ["a pull_request_target run", { ...PR_ENV, GITHUB_EVENT_NAME: "pull_request_target" }, prEvent(), () => {}],
+    ["a network error", PR_ENV, prEvent(), (w) => { w.throw = true; }],
+  ]) {
+    const w = base(); edit(w);
+    const f = w.throw ? async () => { throw new TypeError("fetch failed"); } : api(w);
+    assert.equal((await queueTested({ env, event, fetch: f, sleep: async () => {} })).tested, false, `A: ${what}`);
+    n++;
+  }
+  // (B only: the push)
+  for (const [what, env, event, edit] of [
+    ["the first parent isn't the push's before", PUSH_ENV, pushEvent(), (w) => { w.commits[M].parents = [{ sha: BASE }, { sha: S }]; }],
+    ["a commit with one parent", PUSH_ENV, pushEvent(), (w) => { w.commits[M].parents = [{ sha: BEFORE }]; }],
+    ["an octopus merge", PUSH_ENV, pushEvent(), (w) => { w.commits[M].parents.push({ sha: BASE }); }],
+    ["the payload's after isn't this commit", PUSH_ENV, { ...pushEvent(), after: BASE }, () => {}],
+    ["the payload's before isn't a sha", PUSH_ENV, { ...pushEvent(), before: "0" }, () => {}],
+    ["a track push", { ...PUSH_ENV, GITHUB_REF: "refs/heads/track/math" }, pushEvent(), () => {}],
+    ["a push to next", { ...PUSH_ENV, GITHUB_REF: "refs/heads/next" }, pushEvent(), () => {}],
+    ["a dispatch on master", { ...PUSH_ENV, GITHUB_EVENT_NAME: "workflow_dispatch" }, pushEvent(), () => {}],
+    ["no event payload", PUSH_ENV, null, () => {}],
+  ]) {
+    const w = pushWorld(); edit(w);
+    assert.equal(await promo(env, event, w), false, `B: ${what}`);
+    assert.equal(await promo(env, event, w, true), false, `B --promotion: ${what}`);
+    n += 2;
+  }
+  // (the command line reads the payload from GITHUB_EVENT_PATH; with --promotion, a master push the merge queue
+  // tested isn't a promotion, and an unreadable payload is no promotion)
+  const evDir = mkdtempSync(join(tmpdir(), "ci-queue-tested-event-"));
+  writeFileSync(join(evDir, "event.json"), "not json");
+  const cli2 = spawnSync(process.execPath, [join(root, "scripts", "ci-queue-tested.mjs"), "--promotion"], { encoding: "utf8",
+    env: { PATH: process.env.PATH, ...PR_ENV, GITHUB_API_URL: "http://127.0.0.1:9", GITHUB_EVENT_PATH: join(evDir, "event.json") } });
+  assert.deepEqual([cli2.status, cli2.stdout], [0, "queue_tested=false\n"]);
+  assert.match(cli2.stderr, /no event payload/);
+  rmSync(evDir, { recursive: true, force: true });
+  n += 2;
+}
+
 // ---- 2. ci.yml's job conditions on ci-paths' outputs
 const yml = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
 const jobs = new Map();
@@ -312,6 +503,59 @@ n += 3;
   assert.equal(gate({ QUEUE_TESTED: "true", CHANGES: "failure" }).status, 1);
   assert.equal(gate({ QUEUE_TESTED: "true", CHANGES: "skipped", CHECKS: "success", BASE: "failure" }).status, 1);
   n += 9;
+}
+// ---- 3. a promotion's pull request (A) in ci.yml: with the lookup's queue_tested, ci-paths turns every test selection
+// off, the pull request's always-on ones too, so it runs only the gates' summaries; without it, or on any other head or
+// base, the train's full selection as before.  (B, the master push, is the queue-tested push above.)
+{
+  const PROMOTE = { GITHUB_REF: "refs/pull/9/merge", GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "batch/promote-cccccccc" };
+  const PR = { event_name: "pull_request", ref: "refs/pull/9/merge", repository: REPO };
+  for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/src/lib.rs"], ["web/latex/split.ts"], ["src/a.ts", "web/board/b.ts", "engine/mp/src/c.rs", "magma-tests/x.m"]]) {
+    const on = paths("pull_request", files, { ...PROMOTE, CI_QUEUE_TESTED: "true" });
+    assert.equal(on.queue_tested, "true", files.join());
+    assert.deepEqual([...runSet(on, PR)].sort(), ["changes", "ci", "size-gate"], `${files.join()}: a promotion's pull request runs only the summaries`);
+    for (const [what, env] of [["no lookup", { ...PROMOTE, CI_QUEUE_TESTED: "false" }], ["a train", { ...PROMOTE, GITHUB_HEAD_REF: "batch/auto-1213-0706", CI_QUEUE_TESTED: "true" }],
+      ["a promote head into a track", { ...PROMOTE, GITHUB_BASE_REF: "track/math", CI_QUEUE_TESTED: "true" }],
+      ["a promote head with a suffix", { ...PROMOTE, GITHUB_HEAD_REF: "batch/promote-cccccccc-x", CI_QUEUE_TESTED: "true" }]]) {
+      const o = paths("pull_request", files, env);
+      assert.equal(o.queue_tested, "false", `${files.join()}: ${what}`);
+      assert.deepEqual(o, { ...paths("pull_request", files, { ...env, CI_QUEUE_TESTED: "" }) }, `${files.join()}: ${what}: the selection as before`);
+      assert.ok(runSet(o, PR).size > 5, `${files.join()}: ${what}: the full selection`);
+    }
+    n += 14;
+  }
+}
+// ---- 4. app.yml: wasm-changes runs the promotion lookup (and on a master push too, for it); the modules' build and
+// the page (then the app, after the page) skip on a promotion; app-ci passes those three skipped only then
+{
+  const app = readFileSync(join(root, ".github", "workflows", "app.yml"), "utf8");
+  const block = (name) => "\n" + app.split(`\n  ${name}:\n`)[1].split(/\n  [a-z][a-z0-9-]*:\n/)[0];
+  assert.match(block("wasm-changes"), /\n    if: .*\|\| \(github\.event_name == 'push' && github\.ref == 'refs\/heads\/master'\)\)\n/);
+  assert.match(block("wasm-changes"), /\n      - id: promoted\n[\s\S]*?\n        run: node scripts\/ci-queue-tested\.mjs --promotion >> "\$GITHUB_OUTPUT"\n/);
+  assert.match(block("wasm-changes"), /\n      promoted: \$\{\{ steps\.promoted\.outputs\.queue_tested \}\}\n/);
+  assert.match(block("wasm-changes"), /\n    permissions:\n      contents: read\n      actions: read\n      checks: read\n/);
+  assert.match(block("wasm-modules"), /\n    if: .* && needs\.wasm-changes\.outputs\.promoted != 'true'\n/);
+  assert.match(block("page"), /\n    if: .* && needs\.wasm-changes\.outputs\.promoted != 'true' && /);
+  assert.match(block("app"), /needs\.page\.result == 'success'/);
+  assert.match(block("app-ci"), /\n          PROMOTED: \$\{\{ needs\.wasm-changes\.outputs\.promoted \}\}\n/);
+  n += 8;
+  const script = /\n        run: \|\n((?:          .*\n|\n)+)/.exec(block("app-ci"))[1].replace(/^          /gm, "");
+  const appCi = ([PROMOTED, EVENT, APP_BUILD, WASM_CHANGES, PAGE, APP, WASM]) =>
+    spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: process.env.PATH, PROMOTED, EVENT, APP_BUILD, WASM_CHANGES, PAGE, APP, WASM } }).status === 0;
+  for (const [c, want, what] of [
+    [["true", "pull_request", "true", "success", "skipped", "skipped", "skipped"], true, "A: all three skipped"],
+    [["true", "push", "true", "success", "skipped", "skipped", "skipped"], true, "B: all three skipped"],
+    [["true", "pull_request", "true", "success", "success", "success", "skipped"], false, "A, yet the page ran: its if was lost"],
+    [["true", "pull_request", "true", "success", "skipped", "skipped", "success"], false, "A, yet the modules were built"],
+    [["true", "pull_request", "true", "failure", "skipped", "skipped", "skipped"], false, "wasm-changes failed"],
+    [["true", "merge_group", "true", "success", "skipped", "skipped", "skipped"], false, "a merge group is never a promotion"],
+    [["true", "schedule", "", "skipped", "skipped", "skipped", "skipped"], false, "nor the schedule"],
+    [["false", "pull_request", "true", "success", "skipped", "skipped", "skipped"], false, "not a promotion"],
+    [["", "push", "true", "success", "skipped", "skipped", "skipped"], false, "a lookup with no answer"],
+    [["TRUE", "push", "true", "success", "skipped", "skipped", "skipped"], false, "exactly true"],
+    [["false", "push", "true", "success", "success", "success", "skipped"], true, "an ordinary master push, now with wasm-changes"],
+    [["false", "pull_request", "true", "success", "success", "success", "skipped"], true, "an ordinary pull request, green"],
+  ]) assert.equal(appCi(c), want, what), n++;
 }
 rmSync(dir, { recursive: true, force: true });
 console.log(`ci queue-tested: ${n} checks pass`);

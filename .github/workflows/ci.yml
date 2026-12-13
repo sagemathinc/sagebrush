@@ -63,10 +63,12 @@ jobs:
   changes:
     if: github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != ''
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (actions: read, only to find this commit's merge_group run: scripts/ci-queue-tested.mjs)
+    # (actions: read, only to find this commit's merge_group run, or next's dispatched runs of a promotion; checks: read,
+    #  only to read a promotion's check runs: scripts/ci-queue-tested.mjs)
     permissions:
       contents: read
       actions: read
+      checks: read
     outputs:
       queue_tested: ${{ steps.paths.outputs.queue_tested }}
       # (path-aware CI, live: the jobs a mapped pull request skips, ",a,b,"; empty unless .github/pr-ci-path-aware is on)
@@ -152,9 +154,11 @@ jobs:
       - name: test discovery (scripts/web-tests.mjs check)
         run: node scripts/web-tests.mjs check
       # (a master push of the very commit the merge queue's run already tested and passed: its tests aren't run again,
-      # only what a push alone does; any doubt is a full run.  The CI capacity ruling's second cut, Nov 22 2026)
+      # only what a push alone does; any doubt is a full run.  The CI capacity ruling's second cut, Nov 22 2026.  And a
+      # promotion from next, its batch/promote-<sha8> pull request (A) and master's push of its merge commit (B), whose
+      # tree next's dispatched full runs passed with every required check of master: the coordinator, Dec 13 2026)
       - id: queue
-        name: was this exact commit tested by the merge queue?
+        name: was this exact tree tested by the merge queue, or on next (a promotion)?
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-queue-tested.mjs >> "$GITHUB_OUTPUT"
@@ -881,12 +885,13 @@ jobs:
           SIZE_DISPATCH_MASTER: ${{ needs.size-base.outputs.master }}
           # (a master push of the commit whose merge_group run passed: that run measured this exact commit and its gate
           # passed, scripts/ci-queue-tested.mjs; measuring nothing here, the docs-only gate would see inputs it can't
-          # account for and fail closed, as 74aee607's push did, Nov 23 2026)
+          # account for and fail closed, as 74aee607's push did, Nov 23 2026.  Likewise a promotion from next, its pull
+          # request and its merge's push: next's dispatched ci.yml run passed this gate on the same tree)
           QUEUE_TESTED: ${{ needs.changes.outputs.queue_tested }}
         run: |
           mkdir -p "$RUNNER_TEMP/size-records"
           if [ "$CHANGES" = success ] && [ "$QUEUE_TESTED" = true ]; then
-            echo "size gate: this exact commit passed it in its merge_group run (scripts/ci-queue-tested.mjs)" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "size gate: this exact tree passed it in its merge_group run, or in next's dispatched run (scripts/ci-queue-tested.mjs)" | tee -a "$GITHUB_STEP_SUMMARY"
           elif [ "$CHANGES" = success ] && [ "$CHECKS" = skipped ] && [ "$BASE" = skipped ] && [ "$SIZE_GATE_NODE" != true ] && [ "$SIZE_GATE_WEB" != true ] && [ "$SIZE_INPUTS" != true ]; then
             node scripts/size-measure.mjs --gate --docs-only --out "$RUNNER_TEMP/size-records/size-gate.json"
           elif [ "$CHECKS" != success ] || [ "$BASE" != success ]; then

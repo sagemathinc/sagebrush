@@ -561,7 +561,14 @@ const outputs = {
 // Only what a push alone does still runs: the modules' build and their publication (wasm_build, which a push always
 // sets), the size gate's docs-only record and the ci summary.  Every other selection is off, whatever it was (the CI
 // capacity ruling's second cut, Nov 22 2026; test/ci-paths.test.ts checks each output).
-const queueTested = event === "push" && ref === "refs/heads/master" && process.env.CI_QUEUE_TESTED === "true";
+// And a promotion from next (the coordinator, Dec 13 2026): its batch/promote-<sha8> pull request into master, whose
+// merge ref has the tree that next's dispatched full ci.yml and app.yml runs passed (scripts/ci-queue-tested.mjs (A),
+// which checks the head repository, the commits, the trees and the check runs), runs no test again either; master's
+// push of its merge commit is the master push above, (B).  The pull request's own always-on selections (node-tests, the
+// census, the LaTeX budget) and the modules' build, which only its tests would read, are off too, below.
+const promotionPr = event === "pull_request" && process.env.GITHUB_BASE_REF === "master" && /^batch\/promote-[0-9a-f]{8}$/.test(process.env.GITHUB_HEAD_REF ?? "") &&
+  process.env.CI_QUEUE_TESTED === "true";
+const queueTested = (event === "push" && ref === "refs/heads/master" && process.env.CI_QUEUE_TESTED === "true") || promotionPr;
 // And master's pin commit (scripts/wasm-pin-commit.mjs, design/wasm-artifacts.md section 13): a push to master whose
 // only change is wasm/pins.json changes no source, so nothing is tested again either.  Its modules are still built,
 // and since its pins now record its own source, the wasm-modules job fails unless the build equals them.
@@ -671,6 +678,8 @@ outputs.node_tests_shards = JSON.stringify(prFast ? [1] : [1, 2, 3, 4, 5]);
 // engine-clippy's own flag: engine-cpython's selection, but never under PR CI light (light keeps engine-cpython for
 // its tests, #5267's lesson; clippy's lint passes stay with the master push, as before)
 outputs.engine_clippy = outputs.engine_cpython === true && !prLight && !prFast;
+// (a promoted pull request, promotionPr above: the selections every pull request otherwise gets, off)
+if (promotionPr) Object.assign(outputs, { node_tests: false, census: false, latex_budget: false, engine_clippy: false, wasm_build: false });
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge
 // group always builds it, on all three, and gates the merge.  Every other run builds it as before.  (CI job cuts, cut

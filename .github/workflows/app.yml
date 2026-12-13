@@ -51,13 +51,23 @@ jobs:
   # dispatch always build (ci-paths.mjs's non-PR rule), so app.yml's integration and queue runs never depend on an
   # unpublished pin.  Master keeps its existing published-module path and timing; tracks never receive the
   # publishing credential.
+  # (and on a master push, for its promoted output alone: a promotion from next, its batch/promote-<sha8> pull request
+  #  or master's push of its merge commit, whose tree next's dispatched full app.yml and ci.yml runs passed with every
+  #  required check of master, builds nothing again: scripts/ci-queue-tested.mjs --promotion; the coordinator, Dec 13
+  #  2026.  The merge queue's runs don't count here: they never build the desktop app)
   wasm-changes:
-    if: github.repository == 'sagemathinc/sagebrush' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || startsWith(github.ref, 'refs/heads/track/'))
+    if: github.repository == 'sagemathinc/sagebrush' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || startsWith(github.ref, 'refs/heads/track/') || (github.event_name == 'push' && github.ref == 'refs/heads/master'))
     runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     timeout-minutes: 5
+    # (actions: read and checks: read, only for a promotion's runs and check runs: scripts/ci-queue-tested.mjs)
+    permissions:
+      contents: read
+      actions: read
+      checks: read
     outputs:
       wasm_build: ${{ steps.paths.outputs.wasm_build }}
       app_build: ${{ steps.paths.outputs.app_build }}
+      promoted: ${{ steps.promoted.outputs.queue_tested }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -65,6 +75,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+      - id: promoted
+        name: a promotion from next, its tree already tested there?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-queue-tested.mjs --promotion >> "$GITHUB_OUTPUT"
       - id: paths
         name: classify changed paths
         env:
@@ -80,7 +95,7 @@ jobs:
   # for this run's page job, which checks the artifact and the pin policy as it installs it)
   wasm-modules:
     needs: wasm-changes
-    if: github.repository == 'sagemathinc/sagebrush' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || startsWith(github.ref, 'refs/heads/track/')) && needs.wasm-changes.outputs.wasm_build == 'true'
+    if: github.repository == 'sagemathinc/sagebrush' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || startsWith(github.ref, 'refs/heads/track/')) && needs.wasm-changes.outputs.wasm_build == 'true' && needs.wasm-changes.outputs.promoted != 'true'
     runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
@@ -117,7 +132,7 @@ jobs:
     needs: [wasm-changes, wasm-modules]
     # (after them when they run, without them when they're skipped; never when either failed.  And not on a light pull
     # request that doesn't change the app, app_build: then app-ci passes the skipped build, its merge group builds it)
-    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && contains(fromJSON('["success", "skipped"]'), needs.wasm-changes.result) && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.wasm-changes.outputs.app_build != 'false' }}
+    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && contains(fromJSON('["success", "skipped"]'), needs.wasm-changes.result) && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.wasm-changes.outputs.promoted != 'true' && needs.wasm-changes.outputs.app_build != 'false' }}
     runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
@@ -387,7 +402,15 @@ jobs:
           WASM: ${{ needs.wasm-modules.result }}
           EVENT: ${{ github.event_name }}
           APP_BUILD: ${{ needs.wasm-changes.outputs.app_build }}
+          PROMOTED: ${{ needs.wasm-changes.outputs.promoted }}
         run: |
+          # (a promotion from next, scripts/ci-queue-tested.mjs --promotion: its pull request or its merge's master push,
+          # the tree next's full app.yml run built on every platform; only then may all three of its jobs be skipped)
+          if [ "$PROMOTED" = true ] && [ "$WASM_CHANGES" = success ] && { [ "$EVENT" = pull_request ] || [ "$EVENT" = push ]; }; then
+            [ "$PAGE" = skipped ] && [ "$APP" = skipped ] && [ "$WASM" = skipped ] || exit 1
+            echo "app build: a promotion from next, whose dispatched app.yml run built this tree"
+            exit 0
+          fi
           # (a light pull request that changes no app file skips the build, scripts/ci-paths.mjs app_build: only then,
           # and only both of its jobs, may be skipped. In the merge queue the page is built and the desktop builds are
           # not: they run on master's push and nightly)
