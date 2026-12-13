@@ -349,7 +349,7 @@
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
  },
- "lib/_pydecimal.py :: Decimal._power_int_libmpdec :: rounding=ROUND_HALF_EVEN, Emin=context.Emin, Emax=context.Emax, #0": {
+ "lib/_pydecimal.py :: Decimal._power_int_libmpdec.work_context :: c = Context(rounding=ROUND_HALF_EVEN, Emin=context.Emin, Emax=context.Emax, #0": {
   "class": "none",
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"

@@ -822,9 +822,9 @@
 8 _OtherCopy divmod(Decimal('123'), 2) ((Decimal('61'), Decimal('1')), True) Inexact
 8 _OtherCopy power(12, 2) (Decimal('144'), True) Inexact
 8 _OtherCopy power(9, -2) (Decimal('0.012346'), True) Inexact,Rounded
-8 MAX_PREC-0 Decimal('8') 
-8 MAX_PREC-1 Decimal('8') 
-8 MAX_PREC-2 Decimal('8') 
+8 MAX_PREC-0 (Decimal('8'), Decimal('0.5'), Decimal('8')) 
+8 MAX_PREC-1 (Decimal('8'), Decimal('0.5'), Decimal('8')) 
+8 MAX_PREC-2 (Decimal('8'), Decimal('0.5'), Decimal('8')) 
 8 prec=3e7 2**-1 Decimal('0.5') 
 8 prec=3e7 0.08**-2 Decimal('156.25') 
 8 prec=3e7 2.5**-3 Decimal('0.064') 

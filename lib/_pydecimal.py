@@ -2712,17 +2712,21 @@ class Decimal(object):
                 return _dec_from_triple(result_sign, '1', context.Emax + 1)._fix(context)
         elif digits(context.Etiny()) < bound:
             return _dec_from_triple(result_sign, '1', context.Etiny() - 1)._fix(context)
-        wc = Context(rounding=ROUND_HALF_EVEN, Emin=context.Emin, Emax=context.Emax,
-                     capitals=context.capitals, clamp=0, flags=[], traps=[])
-        # (the working precision may pass MAX_PREC, as libmpdec's does: set
-        # past Context's check)
         work_prec = context.prec + len(other._int) + other._exp + 2 + (1 if other._sign else 0)
-        object.__setattr__(wc, 'prec', work_prec)
+
+        def work_context():
+            c = Context(rounding=ROUND_HALF_EVEN, Emin=context.Emin, Emax=context.Emax,
+                        capitals=context.capitals, clamp=0, flags=[], traps=[])
+            # (the working precision may pass MAX_PREC, as libmpdec's does:
+            # stored in the slot itself, past the field's check)
+            _CTX_SLOTS['prec'].__set__(c, work_prec)
+            return c
+
+        wc = work_context()
         seen = set()
         base = self
         if other._sign:
-            dc = Context.copy(wc)
-            object.__setattr__(dc, 'prec', work_prec)
+            dc = work_context()
             base = _exact_reciprocal(self, dc)
             if base is None:
                 base = Decimal.__truediv__(_One, self, context=dc)

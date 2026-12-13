@@ -277,7 +277,7 @@ for _K in (_SelfCopy, _OtherCopy):
 # (the working precision may pass MAX_PREC)
 for _k in (0, 1, 2):
     _c = Context(prec=MAX_PREC - _k, traps=[])
-    show("8 MAX_PREC-%d" % _k, lambda: _c.power(2, 3), _c)
+    show("8 MAX_PREC-%d" % _k, lambda: (_c.power(2, 3), _c.power(2, -1), _c.power(D("0.5"), -3)), _c)
 # (an exact reciprocal at a large precision is cheap)
 for _b, _e in ((2, -1), ("0.08", -2), ("2.5", -3), ("1.6", -1)):
     _c = Context(prec=30000000)
