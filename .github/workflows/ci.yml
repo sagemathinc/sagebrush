@@ -1530,6 +1530,9 @@ jobs:
             echo "::warning::WebKit's apt packages, verified against the signed index attempt 1 failed (network/mirror); retrying once"
             # (timeout can't signal the root apt-get under sudo: stopped here, so attempt 2 has apt's lock)
             sudo -n pkill -x apt-get || true
+            # (a dpkg stopped mid-install leaves "dpkg was interrupted", which would fail attempt 2 at once: finish its
+            # configuration first; the security review's reliability note, Dec 13)
+            sudo -n dpkg --configure -a || true
             sleep 20
           done
       # (WebKit and Firefox in one install, so apt reads its lists once and Firefox's packages are cached with
@@ -1554,6 +1557,9 @@ jobs:
             # (timeout can't signal the root apt-get under sudo that Playwright starts: stopped here, so attempt 2 has
             # apt's lock)
             sudo -n pkill -x apt-get || true
+            # (a dpkg stopped mid-install leaves "dpkg was interrupted", which would fail attempt 2 at once: finish its
+            # configuration first; the security review's reliability note, Dec 13)
+            sudo -n dpkg --configure -a || true
             sleep 20
           done
       - name: WebKit's apt packages, saved if this run downloaded one the cache lacked

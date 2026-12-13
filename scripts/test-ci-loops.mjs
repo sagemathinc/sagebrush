@@ -131,6 +131,20 @@ for (const [label, script, good, bad, env, stopsAtFailure, expectGroups] of cont
   if (check(`control: ${label}`, mutant, { env, stopsAtFailure, expectGroups }).length === 0) fail(`control ${label}: not caught`);
 }
 
+// (the install steps' bounded retry, Dec 13: wherever a retry stops apt-get between attempts, dpkg's interrupted
+// configuration is finished next, so attempt 2 can't fail on "dpkg was interrupted")
+{
+  const lines = yml.split("\n");
+  const kills = lines.flatMap((line, i) => (line.trim() === "sudo -n pkill -x apt-get || true" ? [i] : []));
+  checks++;
+  if (kills.length === 0) fail("install retry: no step stops apt-get between attempts any more (update this row)");
+  for (const i of kills) {
+    checks++;
+    const next = lines.slice(i + 1).find((line) => line.trim() && !line.trim().startsWith("#"));
+    if ((next ?? "").trim() !== "sudo -n dpkg --configure -a || true") fail(`install retry: ci.yml line ${i + 1} stops apt-get without finishing dpkg's configuration next`);
+  }
+}
+
 rmSync(work, { recursive: true, force: true });
 if (failures) {
   console.error(`${failures} failure(s)`);
