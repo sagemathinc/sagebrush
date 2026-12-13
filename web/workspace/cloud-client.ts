@@ -8,7 +8,7 @@
 // commit the volume's current HEAD, so a caller can pull and merge without another round trip.
 
 export type Head = { snapshot: string | null; generation: number; etag: string; index: string[]; locator: unknown; sealed_meta: string };
-export type ObjectKind = "data" | "index" | "snapshots";
+export type ObjectKind = "data" | "index" | "snapshots" | "keys";
 export type Commit = {
   push_id: string;
   base_generation: number;
@@ -92,7 +92,7 @@ export class CloudClient {
       if (o.json !== undefined) {
         body = JSON.stringify(o.json);
         headers["content-type"] = "application/json";
-      } else if (o.body) body = o.body;
+      } else if (o.body) body = o.body as BodyInit;
       return this.fetchFn(this.origin + PREFIX + path, { method, headers, credentials: "same-origin", ...(body !== undefined ? { body } : {}) });
     };
     const r = await send(false);
@@ -109,8 +109,13 @@ export class CloudClient {
 
   // ---- volumes
   /** A new volume, at generation 0 with no snapshot.  config: the repository's sealed config, base64. */
-  async createVolume(v: { sealed_meta: string; config: string; key_commitment: string }): Promise<{ vid: string; generation: number }> {
-    return (await this.parse(await this.call("POST", "volumes", { json: v }))) as { vid: string; generation: number };
+  async createVolume(v: { sealed_meta: string; config: string; key_commitment: string; key?: string }): Promise<{ vid: string; generation: number; key?: string }> {
+    return (await this.parse(await this.call("POST", "volumes", { json: v }))) as { vid: string; generation: number; key?: string };
+  }
+
+  /** The ids of the volume's key files (one this week, written at creation), for the passphrase to be tried on. */
+  async keys(vid: string): Promise<string[]> {
+    return ((await this.parse(await this.call("GET", `volumes/${CloudClient.vid(vid)}/keys`))) as { keys: string[] }).keys;
   }
 
   async head(vid: string): Promise<Head> {
@@ -124,7 +129,8 @@ export class CloudClient {
   }
 
   async renew(vid: string, push_id: string): Promise<{ lease_ms: number }> {
-    return (await this.parse(await this.call("POST", `volumes/${CloudClient.vid(vid)}/pushes/${encodeURIComponent(push_id)}/renew`))) as { lease_ms: number };
+    // (an explicit empty body: the route requires a length on every JSON route, and a bodyless POST may not send one)
+    return (await this.parse(await this.call("POST", `volumes/${CloudClient.vid(vid)}/pushes/${encodeURIComponent(push_id)}/renew`, { body: new Uint8Array(0) }))) as { lease_ms: number };
   }
 
   /** One staged object; name is its bytes' SHA-256 (hex), which the route checks. */

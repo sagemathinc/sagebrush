@@ -1,0 +1,249 @@
+// ci: web-sync.10 order=47
+// The browser's sync adapter (web/workspace/cloud-volume.ts) on two devices of one account, against the real
+// /api/cloud/v1 route in Miniflare, with the core's stand-in (cloud-core-mock.ts): a volume made and unlocked by its
+// passphrase; files written on one device appear on the other; changes on both sides merge; the same file changed on
+// both keeps both (the remote's under the name, ours as "name (conflict, <device>).ext"); a remote removal goes to
+// Trash; two devices pushing at once both land. And what it never does: a volume that answers 404 is "volume-missing"
+// with every local file kept; an unreadable HEAD or a corrupted object applies nothing and deletes nothing.
+//
+//   node web/cloud/sync/test-cloud-volume.mjs
+import { buildEntry, startCloud } from "./test-harness.mjs";
+
+const M = await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-volume-entry.ts")));
+const { VolumeSync, CloudClient, CoreError, mockCore, conflictName, sha256 } = M;
+
+const A = "c1c1c1c1-0005-4c1c-8c1c-c1c1c1c1c105", B = "c1c1c1c1-0006-4c1c-8c1c-c1c1c1c1c106";
+let count = 0, failures = 0;
+function ok(cond, what) {
+  count++;
+  if (!cond) {
+    failures++;
+    console.log("FAIL", what);
+  }
+}
+const enc = new TextEncoder(), dec = new TextDecoder();
+const refused = async (p) => {
+  try {
+    await p;
+    return null;
+  } catch (e) {
+    return e;
+  }
+};
+
+/** A folder in memory, as the workspace's would be: Trash keeps what's removed. */
+function memFiles() {
+  const files = new Map(), trash = [];
+  let watcher = null;
+  const f = {
+    files, trash,
+    async list() {
+      const out = new Map();
+      for (const [p, b] of files) out.set(p, await sha256(b));
+      // (a test's edit landing just after the listing, as a person typing during a sync would)
+      if (f.afterList) {
+        const g = f.afterList;
+        f.afterList = null;
+        g();
+      }
+      return out;
+    },
+    async sha(p) {
+      return files.has(p) ? sha256(files.get(p)) : null;
+    },
+    async read(p) {
+      if (!files.has(p)) throw new Error("no " + p);
+      return files.get(p);
+    },
+    async write(p, b) {
+      files.set(p, new Uint8Array(b));
+    },
+    async remove(p) {
+      trash.push([p, files.get(p)]);
+      files.delete(p);
+    },
+    async rename(a, b) {
+      files.set(b, files.get(a));
+      files.delete(a);
+    },
+    watch(fn) {
+      watcher = fn;
+      return () => (watcher = null);
+    },
+    put(p, text) {
+      files.set(p, enc.encode(text));
+    },
+    text(p) {
+      return files.has(p) ? dec.decode(files.get(p)) : undefined;
+    },
+    names() {
+      return [...files.keys()].sort().join(",");
+    },
+  };
+  return f;
+}
+const memStore = () => {
+  const m = new Map();
+  return { get: (k) => m.get(k) ?? null, set: (k, v) => m.set(k, v) };
+};
+
+const h = await startCloud({ accounts: [A, B], cloud: true });
+try {
+  const browser = (cookie, o = {}) => (u, init = {}) => {
+    const path = u.slice(h.url.length);
+    if (o.fail?.(path, init)) return Promise.resolve(new Response(JSON.stringify({ error: { code: "unavailable", message: "injected" } }), { status: 503 }));
+    const headers = { ...(init.headers ?? {}), cookie, origin: h.url };
+    if (init.body !== undefined) headers["content-length"] = String(Buffer.byteLength(init.body));
+    return h.fetchAt(h.url, path, { ...init, headers });
+  };
+  const cA1 = await h.signIn(A), cA2 = await h.signIn(A), cB = await h.signIn(B);
+  const client1 = new CloudClient(h.url, { fetch: browser(cA1) }), client2 = new CloudClient(h.url, { fetch: browser(cA2) });
+  const pass = "correct horse battery staple";
+
+  // ---- a volume: made with its key file, unlocked by its passphrase, not by another
+  const vid = await VolumeSync.create(client1, mockCore, pass);
+  ok(/^[a-z2-7]{26}$/.test(vid), "a volume made: " + vid);
+  const repo1 = await VolumeSync.open(client1, mockCore, vid, pass), repo2 = await VolumeSync.open(client2, mockCore, vid, pass);
+  ok(repo1 && repo2, "unlocked by its passphrase on both devices");
+  const bad = await refused(VolumeSync.open(client2, mockCore, vid, "wrong"));
+  ok(bad instanceof CoreError && bad.kind === "BadKey", "a wrong passphrase: BadKey: " + bad);
+  const weak = await refused(mockCore.createKey(pass, { N: 1024, r: 8, p: 1 }));
+  ok(weak instanceof CoreError && weak.kind === "WeakKey", "a key below the KDF floor is refused: " + weak);
+
+  const f1 = memFiles(), f2 = memFiles();
+  let commits = 0;
+  const s1 = new VolumeSync(f1, { vid, client: client1, repo: repo1, device: "dev-a", store: memStore(), hooks: { beforeCommit: async () => void commits++ } });
+  const s2 = new VolumeSync(f2, { vid, client: client2, repo: repo2, device: "dev-b", store: memStore() });
+  const states = [];
+  s1.onState((s) => states.push(s.state));
+
+  // ---- one device's files appear on the other
+  f1.put("notes.txt", "hello from a");
+  f1.put("dir/deep.txt", "deep");
+  let r = await s1.start();
+  ok(r.state === "idle" && r.generation === 1, "device A's first sync: generation 1: " + JSON.stringify(r));
+  ok(states.includes("pulling") && states.includes("pushing") && commits === 1, "…it pulled, then pushed (states seen, beforeCommit called once)");
+  r = await s2.sync();
+  ok(r.state === "idle" && r.generation === 1 && f2.text("notes.txt") === "hello from a" && f2.text("dir/deep.txt") === "deep", "device B pulls both files: " + f2.names());
+  r = await s2.sync();
+  ok(r.state === "idle" && r.generation === 1, "nothing changed: no new commit");
+
+  // ---- changes on both sides, different files: both land on both
+  f2.put("notes.txt", "edited on b");
+  f1.put("b.txt", "new on a");
+  await s1.sync();
+  r = await s2.sync();
+  ok(r.state === "idle" && r.generation === 3 && f2.text("b.txt") === "new on a" && f2.text("notes.txt") === "edited on b", "B merges A's new file and pushes its edit: " + JSON.stringify(r));
+  await s1.sync();
+  ok(f1.text("notes.txt") === "edited on b" && f1.text("b.txt") === "new on a", "A gets B's edit");
+
+  // ---- the same file changed on both: both kept, the remote's under the name
+  f1.put("notes.txt", "a's version");
+  f2.put("notes.txt", "b's version");
+  await s1.sync();
+  r = await s2.sync();
+  ok(f2.text("notes.txt") === "a's version" && f2.text("notes (conflict, dev-b).txt") === "b's version", "a conflict on B: A's under the name, B's as a conflict copy: " + f2.names());
+  ok(r.state === "idle" && JSON.stringify(r.conflicts) === JSON.stringify(["notes (conflict, dev-b).txt"]), "…reported: " + JSON.stringify(r.conflicts));
+  await s1.sync();
+  ok(f1.text("notes (conflict, dev-b).txt") === "b's version" && f1.text("notes.txt") === "a's version", "A gets the conflict copy too");
+
+  // ---- a remote removal: to Trash, not gone
+  f1.files.delete("b.txt");
+  await s1.sync();
+  await s2.sync();
+  ok(f2.text("b.txt") === undefined && f2.trash.some(([p]) => p === "b.txt"), "a file removed on A goes to B's Trash");
+
+  // ---- removed here, changed there: the change is kept
+  f2.files.delete("dir/deep.txt");
+  f1.put("dir/deep.txt", "deep, edited on a");
+  await s1.sync();
+  await s2.sync();
+  ok(f2.text("dir/deep.txt") === "deep, edited on a", "removed on B, edited on A: A's edit comes back to B");
+
+  // ---- removed there, changed here: the change is kept and pushed back
+  f1.put("keep.txt", "v1");
+  await s1.sync();
+  await s2.sync();
+  f1.files.delete("keep.txt");
+  f2.put("keep.txt", "edited on b");
+  await s1.sync();
+  await s2.sync();
+  ok(f2.text("keep.txt") === "edited on b" && !f2.trash.some(([p]) => p === "keep.txt"), "removed on A, edited on B: B keeps its edit, nothing to Trash");
+  await s1.sync();
+  ok(f1.text("keep.txt") === "edited on b", "…and A gets the edit back");
+
+  // ---- both push at once: one commits, the other pulls, merges and commits after it
+  f1.put("race-a.txt", "a");
+  f2.put("race-b.txt", "b");
+  const [ra, rb] = await Promise.all([s1.sync(), s2.sync()]);
+  ok(ra.state === "idle" && rb.state === "idle", "two devices syncing at once both finish: " + ra.state + " " + rb.state);
+  await s1.sync();
+  await s2.sync();
+  ok(f1.names() === f2.names() && f1.text("race-b.txt") === "b" && f2.text("race-a.txt") === "a", "…and both end with both files: " + f1.names());
+
+  // ---- a local edit landing during the sync, on a file the remote changed: both kept, never overwritten
+  f1.put("live.txt", "v1");
+  await s1.sync();
+  await s2.sync();
+  f1.put("live.txt", "v2 from a");
+  await s1.sync();
+  f2.afterList = () => f2.put("live.txt", "typed on b during the sync");
+  await s2.sync();
+  ok(f2.text("live.txt") === "v2 from a" && f2.text("live (conflict, dev-b).txt") === "typed on b during the sync", "an edit made after the listing isn't overwritten: kept as a conflict copy: " + f2.names());
+  await s1.sync();
+
+  // ---- a staged object gone before the commit (410): uploaded again under a new push, then committed
+  {
+    const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
+    let lost = 0;
+    const s5 = new VolumeSync(f1, { vid, client: client1, repo: repo1, device: "dev-a", store: memStore(), hooks: { beforeCommit: async () => {
+      if (lost++ > 0) return;
+      const listed = await bucket.list({ prefix: `up/${vid}/` });
+      for (const o of listed.objects) await bucket.delete(o.key);
+    } } });
+    await s5.sync();
+    f1.put("after-410.txt", "survives a lost staging");
+    const before = (await client1.head(vid)).generation;
+    r = await s5.sync();
+    ok(r.state === "idle" && r.generation === before + 1 && lost === 2, "staging lost before the commit: 410, uploaded again once, committed: " + JSON.stringify(r) + " rounds " + lost);
+    await s2.sync();
+    ok(f2.text("after-410.txt") === "survives a lost staging", "…and the other device gets the file");
+  }
+
+  // ---- never empty: a volume that's gone, a HEAD that can't be read, a corrupted object
+  {
+    const before = f1.names();
+    const lost = new VolumeSync(f1, { vid: "aaaaaaaaaaaaaaaaaaaaaaaaaa", client: client1, repo: repo1, device: "dev-a", store: memStore() });
+    r = await lost.sync();
+    ok(r.state === "volume-missing" && (r.status === 404 || r.status === 403), "a volume that isn't there: volume-missing: " + JSON.stringify(r));
+    ok(f1.names() === before && f1.trash.length === 0, "…every local file kept, nothing to Trash");
+
+    const flaky = new CloudClient(h.url, { fetch: browser(cA1, { fail: (p) => p.endsWith("/head") }) });
+    const s3 = new VolumeSync(f1, { vid, client: flaky, repo: repo1, device: "dev-a", store: memStore() });
+    r = await s3.sync();
+    ok(r.state === "error" && f1.names() === before && f1.trash.length === 0, "HEAD unreadable (503): error, nothing applied or removed: " + JSON.stringify(r));
+
+    // (a later snapshot whose bytes no longer match its name: CorruptBlob, nothing applied)
+    f2.put("after.txt", "later");
+    await s2.sync();
+    const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
+    const head = await client1.head(vid);
+    await bucket.put(`v/${vid}/snapshots/${head.snapshot}`, '{"v":1,"tree":{}}');
+    const fresh = memFiles();
+    fresh.put("mine.txt", "local only");
+    const s4 = new VolumeSync(fresh, { vid, client: client1, repo: await VolumeSync.open(client1, mockCore, vid, pass), device: "dev-c", store: memStore() });
+    r = await s4.sync();
+    ok(r.state === "error" && /CorruptBlob/.test(r.message) && fresh.names() === "mine.txt" && fresh.trash.length === 0, "a corrupted snapshot: error (CorruptBlob), nothing applied, nothing removed: " + JSON.stringify(r));
+  }
+
+  // ---- conflict names
+  const none = () => false;
+  ok(conflictName("a/notes.txt", "dev-a", none) === "a/notes (conflict, dev-a).txt", "conflict name keeps the extension");
+  ok(conflictName("Makefile", "dev-a", none) === "Makefile (conflict, dev-a)", "no extension: the suffix at the end");
+  ok(conflictName(".env", "dev-a", none) === ".env (conflict, dev-a)", "a dotfile keeps its leading dot in the name");
+  ok(conflictName("x.tar.gz", "d", (p) => p === "x.tar (conflict, d).gz") === "x.tar (conflict, d 2).gz", "a taken name: numbered");
+} finally {
+  await h.stop();
+}
+console.log(failures ? `${failures} FAILED` : `${count}/${count} passed`);
+process.exit(failures ? 1 : 0);
