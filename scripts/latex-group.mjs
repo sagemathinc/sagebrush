@@ -219,6 +219,9 @@ export const LATEX_LAZY = {
 //  wins, the class's [t] the default), a column's own [pos] (inline blocks on one baseline) and overlay (its action), the short form \column<ov>[pos]{width} a group of
 //  its own, widths as TeX reads them: 339,942 / 116,631 measured on the shipped build (+1,772 / +579 over master's
 //  337,641 / 115,897), + 64)
+// (341,721 raw / 117,319 gzip: Dec 9 2026, a switch mid-paragraph styling the text after it only (each run's style kept
+//  as it was), a box's or span's text sized once (a table's cells, \mbox, \fbox, \alert and the rest), and tabularx's width shared by its X columns: 341,657 / 117,255 measured on the shipped build over master
+//  13f932ee, + 64 (the cap before: 337,705 / 115,961))
 // (337,859 raw / 116,067 gzip: Dec 10 2026, a control sequence KaTeX doesn't know in math said at its line (#5907, render.mjs's
 //  texMath naming it from a render with throwOnError): 337,795 / 116,003 measured on the shipped build over master 40059c08's
 //  337,641 / 115,897 (+154 / +106), with bun 1.4.4 and node 24.21.0, + 64)
@@ -226,7 +229,9 @@ export const LATEX_LAZY = {
 //  a cap of its own: 338,548 / 116,303 measured on the shipped build (+753 / +300 over 337,795 / 116,003), + 64)
 // (340,913 raw / 117,118 gzip: Dec 11 2026, #5907 merged with master 70219179 (beamer's columns above): 340,849 / 117,054
 //  measured on the shipped build, with bun 1.4.4 and node 24.21.0, + 64)
-export const LATEX_CAPS = { raw: 340913, gzip: 117118 };
+// (342,419 raw / 117,634 gzip: Dec 13 2026, a control sequence KaTeX doesn't know in math said at its line (#10779) merged with master (its switches mid-paragraph and tabularx's width above): 342,355 / 117,570
+//  measured on the shipped build, with bun 1.4.4 and node 24.21.0, + 64)
+export const LATEX_CAPS = { raw: 342419, gzip: 117634 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
