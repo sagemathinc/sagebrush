@@ -1966,7 +1966,7 @@ class SymbolicFunction:
 
     derivative = differentiate = diff
 
-    def gradient(self, variables=None):
+    def gradient(self, vars=None, *, variables=None):
         """The gradient, as a callable vector.
 
         EXAMPLES::
@@ -1983,6 +1983,11 @@ class SymbolicFunction:
         """
         import itertools
         from _sage_matrix import Vector
+        # (Sage's keyword is variables=; the earlier name vars stays, the first positional, for calls made with it)
+        if variables is None:
+            variables = vars
+        elif vars is not None:
+            raise TypeError("gradient() got values for both 'vars' and 'variables'")
         if self._vec:
             # (a callable vector has no gradient in Sage)
             raise AttributeError("'FreeModule_ambient_field_with_category.element_class' object has no attribute 'gradient'")
