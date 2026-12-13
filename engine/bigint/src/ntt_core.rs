@@ -69,7 +69,7 @@ pub(crate) fn count(_: u64) {}
 
 /// A bound on [`Table::new`]'s word operations at `1 << log` points, N =
 /// max(2^log, 2): two zero-filled N-pair vectors (4N), the upper-half fill
-/// (N / 2 steps of two products and two writes: 2N), the lower levels'
+/// (at most N / 2 steps of two products and two writes: at most 2N), the lower levels'
 /// pair copies (fewer than 2N), two half-length Shoup maps at 4 each (4N),
 /// and the root and its inverse (two powers, at most 4 * 64 products).
 pub const fn table_work(log: u32) -> Option<u64> {
@@ -819,14 +819,15 @@ mod table_work_tests {
             let counted = WORK.with(|c| c.get());
             let bound = table_work(log).unwrap();
             assert_eq!(t.bytes(), 32 * (1usize << log).max(2));
-            // Root allowance, then two tables with two words zeroed and
-            // one Shoup division (weight 4) per slot. Only the allocation
-            // and Shoup maps round a one-point transform up to two slots.
+            // Two words zeroed per slot in each table. Only the upper
+            // level needs Shoup quotients (weight 4). At log 0 the slice
+            // 0..1 still has one entry, but the power loop is empty.
             let n = 1u64 << log;
             let slots = n.max(2);
             let upper = n / 2; // two writes and two products per pair
             let lower = upper.saturating_sub(1); // n/4 + n/8 + ... + 1 pairs copied
-            let expected = 256 + 2 * slots * (2 + 4) + 4 * upper + 2 * lower;
+            let shoup = n - upper; // per table
+            let expected = 256 + 4 * slots + 4 * upper + 8 * shoup + 4 * lower;
             assert_eq!(counted, expected, "log {log}");
             assert!(counted <= bound, "log {}: counted {} > bound {}", log, counted, bound);
             drop(t);
