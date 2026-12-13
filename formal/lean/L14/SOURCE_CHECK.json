@@ -1,0 +1,93 @@
+{
+  "source_commit": "37e891a3caafa2b8b334976bacf8af862f9fd69e",
+  "source_record": "GitHub commits/master API, captured before original extraction",
+  "source_files": [
+    {
+      "path": "engine/nd/src/boundary.rs",
+      "git_blob": "47e6f46a0f3eb729732eda9be7025e1be4232370",
+      "sha256": "ca28384105c7f0c53a348e5083fb9674c9182321dce846badfc920e0b09ad493"
+    }
+  ],
+  "extraction_tools": {
+    "charon": "d8d7ce8db0d39b017f79d139ecf838134e22c14e",
+    "aeneas": "b434e6e83413c88a359dd15a2068885ccc4744c2"
+  },
+  "accepted_packet_archive_sha256": "39bee70375eccb5658d5fb3bc8cc5dcb112bca0f39fd07412eba6f4d0e5d830f",
+  "independent_rebuild": {
+    "verdict": "CLEAR",
+    "source_tools_rebuilt": true,
+    "generated_lean_and_llbc_byte_identical": true,
+    "plain_lake_build": "PASS",
+    "axioms": "Subsets of propext, Classical.choice, Quot.sound only"
+  },
+  "trusted_primitives": [
+    {
+      "path": "Primitives/Assume.lean",
+      "sha256": "e7fc30ed3a3e28a987b990d52057c4d62049a956af1340bfba0ddbb2aaec91d1",
+      "description": "Strict assume model (false fails undef)"
+    },
+    {
+      "path": "Primitives/OptionDiscriminant.lean",
+      "sha256": "29cbe589875de356b8ff597d7d824595ee17f419fe5b509b530200519cfa2574",
+      "description": "Backend-generated logical Option discriminants (None=0, Some=1); no memory-layout claim"
+    }
+  ],
+  "publication_changes": {
+    "generated_source_comments_normalized": [
+      "Bound/Funs.lean",
+      "attempts/ByteSpan/ByteSpan/Funs.lean",
+      "attempts/Descriptor/Descriptor/Funs.lean",
+      "attempts/Region/Region/Funs.lean",
+      "attempts/SolveBase/SolveBase/Funs.lean",
+      "fresh/Bound/Bound/Funs.lean"
+    ],
+    "backend_dependency": "Shared unchanged vendor/aeneas-lean; relative Lake dependency path adjusted and package name normalized",
+    "proof_terms": "Unchanged"
+  },
+  "lean_source_bindings": {
+    "Bound/Funs.lean": {
+      "accepted_sha256": "a5ba37fe3c13c7a843e0d421139b254a416c80c38e630be4c76a92f1459127cb",
+      "published_sha256": "d0b4b4d9820389bc5c64257dbad58e3d0a2bd814c6314de97ff701fc25c2def6"
+    },
+    "Bound/FunsExternal.lean": {
+      "accepted_sha256": "43d33972faf422a05320d5aa6d9bc6c7a9262df9cf406f4d8cf420c918b82a3e",
+      "published_sha256": "43d33972faf422a05320d5aa6d9bc6c7a9262df9cf406f4d8cf420c918b82a3e"
+    },
+    "Bound/Types.lean": {
+      "accepted_sha256": "6aaa29f6bdad3175a449f9f32cff5084550b025c7e71222b595908b27a7c82fc",
+      "published_sha256": "6aaa29f6bdad3175a449f9f32cff5084550b025c7e71222b595908b27a7c82fc"
+    },
+    "Primitives/Assume.lean": {
+      "accepted_sha256": "e7fc30ed3a3e28a987b990d52057c4d62049a956af1340bfba0ddbb2aaec91d1",
+      "published_sha256": "e7fc30ed3a3e28a987b990d52057c4d62049a956af1340bfba0ddbb2aaec91d1"
+    },
+    "Primitives/OptionDiscriminant.lean": {
+      "accepted_sha256": "29cbe589875de356b8ff597d7d824595ee17f419fe5b509b530200519cfa2574",
+      "published_sha256": "29cbe589875de356b8ff597d7d824595ee17f419fe5b509b530200519cfa2574"
+    },
+    "Proofs/Axioms.lean": {
+      "accepted_sha256": "d569125609bde6ff62ab1b24a38f69f50904f09f6b30a14660302ee34af7e53c",
+      "published_sha256": "d569125609bde6ff62ab1b24a38f69f50904f09f6b30a14660302ee34af7e53c"
+    },
+    "Proofs/Common.lean": {
+      "accepted_sha256": "08be836e42cf13f4570ce55c2083b674463450832a515ae352588bf94d739a93",
+      "published_sha256": "08be836e42cf13f4570ce55c2083b674463450832a515ae352588bf94d739a93"
+    },
+    "Proofs/Descriptors.lean": {
+      "accepted_sha256": "4516622b774bed0c67cb89fa22c8f75d385bd63d588893690be99d703d12c8f1",
+      "published_sha256": "4516622b774bed0c67cb89fa22c8f75d385bd63d588893690be99d703d12c8f1"
+    },
+    "Proofs/Intervals.lean": {
+      "accepted_sha256": "67475ddb9c905e21a5a878f5d5b37ca98fe0e1fd5e64a932d2d46fdb2198b84a",
+      "published_sha256": "67475ddb9c905e21a5a878f5d5b37ca98fe0e1fd5e64a932d2d46fdb2198b84a"
+    },
+    "Proofs/Regions.lean": {
+      "accepted_sha256": "3630be6a132767a506b1d6ebcae834c3a5a4b57ec345d5fad0142e5717ade782",
+      "published_sha256": "3630be6a132767a506b1d6ebcae834c3a5a4b57ec345d5fad0142e5717ade782"
+    },
+    "lakefile.lean": {
+      "accepted_sha256": "3c2fab2a677c6f0c5de9e42759ffea9a130c763d57a848f7089ca2391343fb06",
+      "published_sha256": "850094c63884915c615acea5d36b716e0ebb3b6af281046167be25b8bad79e61"
+    }
+  }
+}

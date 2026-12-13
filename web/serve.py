@@ -4,6 +4,8 @@
 Port 0: the system picks a free port, and the server prints it (one line, on
 stdout) once it is listening, for a test that starts it and must not race it.
 
+Another built site, with its own _headers (the CoCalc entry's, web/cocalc-entry.mts): SB_DIST=<dir>.
+
 For a test that must see what reaches the server (G-10, web/test-runner.mjs), two optional variables:
   SB_SERVE_LOG=<file>         each request appended as a JSON line: method, path, and its Cookie and Referer
   SB_SERVE_OVERRIDES=<file>   JSON {path: {"file": <a file served instead>} | {"status": 302, "location": <url>}
@@ -13,7 +15,8 @@ For a test that must see what reaches the server (G-10, web/test-runner.mjs), tw
 Without them it serves as before."""
 import http.server, json, os, posixpath, sys, time, urllib.parse
 
-DIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist")
+# (absolute: the server changes into it, and reads its _headers on each request)
+DIST = os.path.abspath(os.environ.get("SB_DIST") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist"))
 
 def rules():
     """The rules of web/dist/_headers: [(path pattern, [(header, value)])],

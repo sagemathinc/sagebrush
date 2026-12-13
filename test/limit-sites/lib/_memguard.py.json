@@ -1,0 +1,127 @@
+{
+ "lib/_memguard.py ::  :: \"- give this Sagebrush more memory with NODE_OPTIONS=--max-old-space-size=<MiB>\\n\" #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py ::  :: \"fixed\": \"This limit is the same whatever memory there is: more memory or a larger\\nmachine won't help.\", #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py ::  :: \"fixed_need\": \"%(what)s needs about %(need)s, but Sagebrush has a fixed limit of about %(limit)s for %(allowance_for)s.\", #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py ::  :: \"need\": \"%(what)s needs about %(need)s, but Sagebrush allows about %(limit)s for %(allowance_for)s here.\", #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py ::  :: A guard whose limit is fixed, the same whatever memory there is (a matrix's #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py ::  :: limit_bytes (exact; limit_bytes is the guard's enforced allowance for this #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py ::  :: them, PR 5b / GB-6), fixed (whether the limit is fixed), and unmeasured #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: SagebrushMemoryError :: (need_bytes), the allowance it exceeded (limit_bytes), and where to run #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: SagebrushMemoryError :: ....: print(type(e).__name__, e.need_bytes, e.limit_bytes) #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: SagebrushMemoryError.__init__ :: def __init__(self, text, what, need_bytes, limit_bytes, allowance_for, record=None, partial=None, checkpoint=None, #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: SagebrushMemoryError.__init__ :: self.limit_bytes = limit_bytes #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: engine_refusal :: sage: type(e).__name__, e.what, e.need_bytes, e.limit_bytes, e.record[\"row\"] #0": {
+  "class": "none",
+  "owner": "memory guards (lib/_memguard.py)",
+  "reason": "a doctest printing the memory guard error's figures (limit_bytes, the room it reports): refuses nothing"
+ },
+ "lib/_memguard.py :: memory_guard :: def memory_guard(what, need_bytes, limit_bytes, allowance_for, record=None, partial=None, checkpoint=None, fixed=False, #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: memory_guard :: limit that is the same whatever memory there is; unmeasured (a reason, #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: memory_guard :: measured, so there is no allowance (limit_bytes is then 0). #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: memory_guard :: need_bytes, limit_bytes = int(need_bytes), int(limit_bytes) #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: memory_guard :: need_bytes, limit_bytes, allowance_for, record, partial, checkpoint, fixed, unmeasured) #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: memory_guard :: return SagebrushMemoryError(message(what, need_bytes, limit_bytes, allowance_for, fixed=fixed, unmeasured=unmeasured), what, #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: memory_guard :: sage: e.what, e.need_bytes, e.limit_bytes, e.allowance_for, e.record, e.partial, e.checkpoint #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: memory_guard :: sage: u.unmeasured, u.limit_bytes, u.record, e.unmeasured #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: message :: A 100000 x 100000 matrix needs about 80 GB, but Sagebrush has a fixed limit of about 33 MB for one matrix. #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: message :: This limit is the same whatever memory there is: more memory or a larger #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: message :: def message(what, need_bytes, limit_bytes, allowance_for, host=None, fixed=False, unmeasured=None): #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: message :: fill = {\"what\": what, \"need\": need, \"limit\": limit, \"allowance_for\": allowance_for} #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: message :: fixed limit (fixed), that limit, and that more memory won't help; when #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: message :: line = TEXT[\"need\" if limit_bytes > 0 else \"need_none\"] #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: message :: need, limit = sizes(need_bytes, limit_bytes) #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: sizes :: def sizes(need_bytes, limit_bytes): #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: sizes :: if n != m or need_bytes <= limit_bytes: #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: sizes :: n, m = _render(need_bytes, True, sig), _render(limit_bytes, False, sig) #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_memguard.py :: sizes :: return \"%d bytes\" % need_bytes, \"%d bytes\" % limit_bytes #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ }
+}

@@ -17,7 +17,7 @@ const ROOT = join(__dirname, "..", "..");
 const CLI = join(ROOT, "dist", "src", "cli.js");
 const SPY = join(ROOT, "test", "sbdata", "spy.cjs");
 // (scaled by SAGEBRUSH_TIME_SCALE where the machine is slower than the test's, as
-// the other wall-clock bounds are: CI sets 2 for node-tests and 3 for engine-node,
+// the other wall-clock bounds are: CI sets 2 for node-tests and 3 on its engine pass (engine_full),
 // where a row's process alone takes 2-3.5 s; unset, as in the counted runs, 5 s)
 const DEADLINE_MS = 5000 * (Number(process.env.SAGEBRUSH_TIME_SCALE) || 1);
 

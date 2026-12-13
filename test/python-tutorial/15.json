@@ -1,0 +1,383 @@
+{
+  "chapter": 15,
+  "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html",
+  "oracle": "CPython 3.14.10",
+  "cases": [
+    {
+      "id": "15.001",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "0.3"
+      ],
+      "reference": {
+        "stdout": "0.3\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.002",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "0.33"
+      ],
+      "reference": {
+        "stdout": "0.33\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.003",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "0.333"
+      ],
+      "reference": {
+        "stdout": "0.333\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.004",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "python3",
+      "mode": "script",
+      "input": "0.0001100110011001100110011001100110011001100110011...",
+      "reference": null,
+      "skip": "Truncated binary fraction written with an ellipsis."
+    },
+    {
+      "id": "15.005",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "0.1"
+      ],
+      "reference": {
+        "stdout": "0.1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.006",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "1 / 10"
+      ],
+      "reference": {
+        "stdout": "0.1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.007",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "format(math.pi, '.12g')  # give 12 significant digits",
+        "format(math.pi, '.2f')   # give 2 digits after the point",
+        "repr(math.pi)"
+      ],
+      "reference": {
+        "stdout": "'3.14159265359'\n'3.14'\n'3.141592653589793'\n",
+        "stderr": ""
+      },
+      "setup": "import math"
+    },
+    {
+      "id": "15.008",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "0.1 + 0.1 + 0.1 == 0.3"
+      ],
+      "reference": {
+        "stdout": "False\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.009",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "round(0.1, 1) + round(0.1, 1) + round(0.1, 1) == round(0.3, 1)"
+      ],
+      "reference": {
+        "stdout": "False\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.010",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "math.isclose(0.1 + 0.1 + 0.1, 0.3)"
+      ],
+      "reference": {
+        "stdout": "True\n",
+        "stderr": ""
+      },
+      "setup": "import math"
+    },
+    {
+      "id": "15.011",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "round(math.pi, ndigits=2) == round(22 / 7, ndigits=2)"
+      ],
+      "reference": {
+        "stdout": "True\n",
+        "stderr": ""
+      },
+      "setup": "import math"
+    },
+    {
+      "id": "15.012",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "x = 3.14159",
+        "x.as_integer_ratio()"
+      ],
+      "reference": {
+        "stdout": "(3537115888337719, 1125899906842624)\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.013",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "x == 3537115888337719 / 1125899906842624"
+      ],
+      "reference": {
+        "stdout": "True\n",
+        "stderr": ""
+      },
+      "setup": "x = 3.14159"
+    },
+    {
+      "id": "15.014",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "x.hex()"
+      ],
+      "reference": {
+        "stdout": "'0x1.921f9f01b866ep+1'\n",
+        "stderr": ""
+      },
+      "setup": "x = 3.14159"
+    },
+    {
+      "id": "15.015",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "x == float.fromhex('0x1.921f9f01b866ep+1')"
+      ],
+      "reference": {
+        "stdout": "True\n",
+        "stderr": ""
+      },
+      "setup": "x = 3.14159"
+    },
+    {
+      "id": "15.016",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "0.1 + 0.1 + 0.1 + 0.1 + 0.1 + 0.1 + 0.1 + 0.1 + 0.1 + 0.1 == 1.0",
+        "sum([0.1] * 10) == 1.0"
+      ],
+      "reference": {
+        "stdout": "False\nTrue\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.017",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#floating-point-arithmetic-issues-and-limitations",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "arr = [-0.10430216751806065, -266310978.67179024, 143401161448607.16,\n       -143401161400469.7, 266262841.31058735, -0.003244936839808227]",
+        "float(sum(map(Fraction, arr)))   # Exact summation with single rounding",
+        "math.fsum(arr)                   # Single rounding",
+        "sum(arr)                         # Multiple roundings in extended precision",
+        "total = 0.0",
+        "for x in arr:\n    total += x                   # Multiple roundings in standard precision\n",
+        "total                            # Straight addition has no correct digits!"
+      ],
+      "reference": {
+        "stdout": "8.042173697819788e-13\n8.042173697819788e-13\n8.042178034628478e-13\n-0.0051575902860057365\n",
+        "stderr": ""
+      },
+      "setup": "import math\n\nfrom fractions import Fraction"
+    },
+    {
+      "id": "15.018",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#representation-error",
+      "language": "python3",
+      "mode": "script",
+      "input": "1 / 10 ~= J / (2**N)",
+      "reference": null,
+      "skip": "Approximation notation in a mathematical derivation."
+    },
+    {
+      "id": "15.019",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#representation-error",
+      "language": "python3",
+      "mode": "script",
+      "input": "J ~= 2**N / 10",
+      "reference": null,
+      "skip": "Approximation notation in a mathematical derivation."
+    },
+    {
+      "id": "15.020",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#representation-error",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "2**52 <=  2**56 // 10  < 2**53"
+      ],
+      "reference": {
+        "stdout": "True\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.021",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#representation-error",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "q, r = divmod(2**56, 10)",
+        "r"
+      ],
+      "reference": {
+        "stdout": "6\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.022",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#representation-error",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "q+1"
+      ],
+      "reference": {
+        "stdout": "7205759403792794\n",
+        "stderr": ""
+      },
+      "setup": "q, r = divmod(2**56, 10)"
+    },
+    {
+      "id": "15.023",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#representation-error",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "7205759403792794 / 2 ** 56"
+      ],
+      "reference": {
+        "stdout": "0.1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.024",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#representation-error",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "3602879701896397 / 2 ** 55"
+      ],
+      "reference": {
+        "stdout": "0.1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.025",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#representation-error",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "0.1 * 2 ** 55"
+      ],
+      "reference": {
+        "stdout": "3602879701896397.0\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.026",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#representation-error",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "3602879701896397 * 10 ** 55 // 2 ** 55"
+      ],
+      "reference": {
+        "stdout": "1000000000000000055511151231257827021181583404541015625\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.027",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#representation-error",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "format(0.1, '.17f')"
+      ],
+      "reference": {
+        "stdout": "'0.10000000000000001'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "15.028",
+      "source": "https://docs.python.org/3.14/tutorial/floatingpoint.html#representation-error",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "from decimal import Decimal",
+        "from fractions import Fraction",
+        "Fraction.from_float(0.1)",
+        "(0.1).as_integer_ratio()",
+        "Decimal.from_float(0.1)",
+        "format(Decimal.from_float(0.1), '.17')"
+      ],
+      "reference": {
+        "stdout": "Fraction(3602879701896397, 36028797018963968)\n(3602879701896397, 36028797018963968)\nDecimal('0.1000000000000000055511151231257827021181583404541015625')\n'0.10000000000000001'\n",
+        "stderr": ""
+      }
+    }
+  ]
+}

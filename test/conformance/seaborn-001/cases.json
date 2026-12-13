@@ -1,0 +1,505 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "id": "SNS-scatter-000",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[],y=[],color=\"navy\",s=12,ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-001",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0],y=[-1.0],color=\"navy\",s=13,ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-002",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0, 0.0, 1.0],y=[0.0, 1.0, 4.0],color=\"navy\",s=14,ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-003",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0, 0.0, 1.0, 2.0, 3.0],y=[1.0, 2.0, -2.0, 3.0, 3.0],color=\"navy\",s=15,ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-004",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[],y=[],color=\"navy\",s=16,ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-005",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0],y=[3.0],color=\"navy\",s=17,ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-006",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0, 0.0, 1.0],y=[4.0, -2.0, 1.0],color=\"navy\",s=18,ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-007",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0, 0.0, 1.0, 2.0, 3.0],y=[-2.0, -1.0, 2.0, 0.0, 0.0],color=\"navy\",s=19,ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-008",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[],y=[],color=\"navy\",s=20,ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-009",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0],y=[0.0],color=\"navy\",s=21,ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-010",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0, 0.0, 1.0],y=[1.0, 2.0, -2.0],hue=['b', 'a', 'b'],hue_order=[\"a\",\"b\"],palette=[\"red\",\"blue\"],ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-011",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0, 0.0, 1.0, 2.0, 3.0],y=[2.0, 3.0, -1.0, 4.0, 4.0],hue=['b', 'a', 'b', 'a', 'b'],hue_order=[\"a\",\"b\"],palette=[\"red\",\"blue\"],ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-012",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[],y=[],hue=[],hue_order=[\"a\",\"b\"],palette=[\"red\",\"blue\"],ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-013",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0],y=[4.0],hue=['b'],hue_order=[\"a\",\"b\"],palette=[\"red\",\"blue\"],ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-014",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0, 0.0, 1.0],y=[-2.0, -1.0, 2.0],hue=['b', 'a', 'b'],hue_order=[\"a\",\"b\"],palette=[\"red\",\"blue\"],ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-015",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0, 0.0, 1.0, 2.0, 3.0],y=[-1.0, 0.0, 3.0, 1.0, 1.0],hue=['b', 'a', 'b', 'a', 'b'],hue_order=[\"a\",\"b\"],palette=[\"red\",\"blue\"],ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-016",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-2.0,0.5,3.0],y=[1.0,-1.0,2.5],hue=[\"a\",\"b\",\"a\"],hue_order=[\"a\",\"b\"],palette=[\"red\",\"blue\"],ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-017",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0],y=[1.0],hue=['b'],hue_order=[\"a\",\"b\"],palette=[\"red\",\"blue\"],ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-018",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0, 0.0, 1.0],y=[2.0, 3.0, -1.0],hue=['b', 'a', 'b'],hue_order=[\"a\",\"b\"],palette=[\"red\",\"blue\"],ax=ax)"
+    },
+    {
+      "id": "SNS-scatter-019",
+      "group": "scatter",
+      "setup": "sns.scatterplot(x=[-1.0, 0.0, 1.0, 2.0, 3.0],y=[3.0, 4.0, 0.0, -2.0, -2.0],hue=['b', 'a', 'b', 'a', 'b'],hue_order=[\"a\",\"b\"],palette=[\"red\",\"blue\"],ax=ax)"
+    },
+    {
+      "id": "SNS-line-000",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[-2.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=\"mean\",sort=False,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-001",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[-1.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=None,sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-002",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[0.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=\"mean\",sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-003",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[1.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=None,sort=False,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-004",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[2.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=\"mean\",sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-005",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[3.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=None,sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-006",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[4.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=\"mean\",sort=False,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-007",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[5.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=None,sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-008",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[6.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=\"mean\",sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-009",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[7.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=None,sort=False,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-010",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[8.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=\"mean\",sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-011",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[9.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=None,sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-012",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[10.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=\"mean\",sort=False,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-013",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[11.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=None,sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-014",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[12.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=\"mean\",sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-015",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[13.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=None,sort=False,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-016",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[14.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=\"mean\",sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-017",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[15.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=None,sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-018",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[16.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=\"mean\",sort=False,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-line-019",
+      "group": "line",
+      "setup": "sns.lineplot(x=[2, 0, 1, 1, 3],y=[17.0, 1.0, 4.0, 2.0, 3.0],errorbar=None,estimator=None,sort=True,marker=\"o\",color=\"green\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-000",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=2,binrange=(-2,4),stat='count',cumulative=False,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-001",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=3,binrange=(-2,4),stat='probability',cumulative=True,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-002",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=4,binrange=(-2,4),stat='density',cumulative=False,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-003",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=5,binrange=(-2,4),stat='percent',cumulative=True,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-004",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=6,binrange=(-2,4),stat='count',cumulative=False,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-005",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=2,binrange=(-2,4),stat='probability',cumulative=True,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-006",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=3,binrange=(-2,4),stat='density',cumulative=False,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-007",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=4,binrange=(-2,4),stat='percent',cumulative=True,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-008",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=5,binrange=(-2,4),stat='count',cumulative=False,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-009",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=6,binrange=(-2,4),stat='probability',cumulative=True,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-010",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=2,binrange=(-2,4),stat='density',cumulative=False,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-011",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=3,binrange=(-2,4),stat='percent',cumulative=True,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-012",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=4,binrange=(-2,4),stat='count',cumulative=False,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-013",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=5,binrange=(-2,4),stat='probability',cumulative=True,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-014",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=6,binrange=(-2,4),stat='density',cumulative=False,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-015",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=2,binrange=(-2,4),stat='percent',cumulative=True,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-016",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=3,binrange=(-2,4),stat='count',cumulative=False,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-017",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=4,binrange=(-2,4),stat='probability',cumulative=True,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-018",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=5,binrange=(-2,4),stat='density',cumulative=False,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-hist-019",
+      "group": "histogram",
+      "setup": "sns.histplot(x=[-1.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0],bins=6,binrange=(-2,4),stat='percent',cumulative=True,kde=False,color=\"purple\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-000",
+      "group": "bar",
+      "setup": "sns.barplot(x=['b', 'a', 'b', 'c', 'a', 'c'],y=[-1.5, 2.0, 3.0, 4.0, 0.0, 1.0],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='v',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-001",
+      "group": "bar",
+      "setup": "sns.barplot(x=[-1.0, 2.0, 3.0, 4.0, 0.0, 1.0],y=['b', 'a', 'b', 'c', 'a', 'c'],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='h',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-002",
+      "group": "bar",
+      "setup": "sns.barplot(x=['b', 'a', 'b', 'c', 'a', 'c'],y=[-0.5, 2.0, 3.0, 4.0, 0.0, 1.0],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='v',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-003",
+      "group": "bar",
+      "setup": "sns.barplot(x=[0.0, 2.0, 3.0, 4.0, 0.0, 1.0],y=['b', 'a', 'b', 'c', 'a', 'c'],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='h',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-004",
+      "group": "bar",
+      "setup": "sns.barplot(x=['b', 'a', 'b', 'c', 'a', 'c'],y=[0.5, 2.0, 3.0, 4.0, 0.0, 1.0],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='v',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-005",
+      "group": "bar",
+      "setup": "sns.barplot(x=[1.0, 2.0, 3.0, 4.0, 0.0, 1.0],y=['b', 'a', 'b', 'c', 'a', 'c'],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='h',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-006",
+      "group": "bar",
+      "setup": "sns.barplot(x=['b', 'a', 'b', 'c', 'a', 'c'],y=[1.5, 2.0, 3.0, 4.0, 0.0, 1.0],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='v',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-007",
+      "group": "bar",
+      "setup": "sns.barplot(x=[2.0, 2.0, 3.0, 4.0, 0.0, 1.0],y=['b', 'a', 'b', 'c', 'a', 'c'],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='h',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-008",
+      "group": "bar",
+      "setup": "sns.barplot(x=['b', 'a', 'b', 'c', 'a', 'c'],y=[2.5, 2.0, 3.0, 4.0, 0.0, 1.0],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='v',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-009",
+      "group": "bar",
+      "setup": "sns.barplot(x=[3.0, 2.0, 3.0, 4.0, 0.0, 1.0],y=['b', 'a', 'b', 'c', 'a', 'c'],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='h',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-010",
+      "group": "bar",
+      "setup": "sns.barplot(x=['b', 'a', 'b', 'c', 'a', 'c'],y=[3.5, 2.0, 3.0, 4.0, 0.0, 1.0],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='v',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-011",
+      "group": "bar",
+      "setup": "sns.barplot(x=[4.0, 2.0, 3.0, 4.0, 0.0, 1.0],y=['b', 'a', 'b', 'c', 'a', 'c'],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='h',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-012",
+      "group": "bar",
+      "setup": "sns.barplot(x=['b', 'a', 'b', 'c', 'a', 'c'],y=[4.5, 2.0, 3.0, 4.0, 0.0, 1.0],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='v',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-013",
+      "group": "bar",
+      "setup": "sns.barplot(x=[5.0, 2.0, 3.0, 4.0, 0.0, 1.0],y=['b', 'a', 'b', 'c', 'a', 'c'],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='h',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-014",
+      "group": "bar",
+      "setup": "sns.barplot(x=['b', 'a', 'b', 'c', 'a', 'c'],y=[5.5, 2.0, 3.0, 4.0, 0.0, 1.0],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='v',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-bar-015",
+      "group": "bar",
+      "setup": "sns.barplot(x=[6.0, 2.0, 3.0, 4.0, 0.0, 1.0],y=['b', 'a', 'b', 'c', 'a', 'c'],order=[\"c\",\"a\",\"b\"],errorbar=None,estimator=\"mean\",orient='h',color=\"teal\",ax=ax)"
+    },
+    {
+      "id": "SNS-count-000",
+      "group": "count",
+      "setup": "sns.countplot(x=[],order=[\"a\",\"b\",\"c\"],color=\"orange\",ax=ax)"
+    },
+    {
+      "id": "SNS-count-001",
+      "group": "count",
+      "setup": "sns.countplot(y=['b'],order=[\"a\",\"b\",\"c\"],color=\"orange\",ax=ax)"
+    },
+    {
+      "id": "SNS-count-002",
+      "group": "count",
+      "setup": "sns.countplot(x=['b', 'a'],order=[\"a\",\"b\",\"c\"],color=\"orange\",ax=ax)"
+    },
+    {
+      "id": "SNS-count-003",
+      "group": "count",
+      "setup": "sns.countplot(y=['b', 'a', 'a'],order=[\"a\",\"b\",\"c\"],color=\"orange\",ax=ax)"
+    },
+    {
+      "id": "SNS-count-004",
+      "group": "count",
+      "setup": "sns.countplot(x=['b', 'a', 'a', 'c'],order=[\"a\",\"b\",\"c\"],color=\"orange\",ax=ax)"
+    },
+    {
+      "id": "SNS-count-005",
+      "group": "count",
+      "setup": "sns.countplot(y=['b', 'a', 'a', 'c', 'b'],order=[\"a\",\"b\",\"c\"],color=\"orange\",ax=ax)"
+    },
+    {
+      "id": "SNS-count-006",
+      "group": "count",
+      "setup": "sns.countplot(x=['b', 'a', 'a', 'c', 'b', 'a'],order=[\"a\",\"b\",\"c\"],color=\"orange\",ax=ax)"
+    },
+    {
+      "id": "SNS-count-007",
+      "group": "count",
+      "setup": "sns.countplot(y=[],order=[\"a\",\"b\",\"c\"],color=\"orange\",ax=ax)"
+    },
+    {
+      "id": "SNS-count-008",
+      "group": "count",
+      "setup": "sns.countplot(x=['b'],order=[\"a\",\"b\",\"c\"],color=\"orange\",ax=ax)"
+    },
+    {
+      "id": "SNS-count-009",
+      "group": "count",
+      "setup": "sns.countplot(y=['b', 'a'],order=[\"a\",\"b\",\"c\"],color=\"orange\",ax=ax)"
+    },
+    {
+      "id": "SNS-count-010",
+      "group": "count",
+      "setup": "sns.countplot(x=['b', 'a', 'a'],order=[\"a\",\"b\",\"c\"],color=\"orange\",ax=ax)"
+    },
+    {
+      "id": "SNS-count-011",
+      "group": "count",
+      "setup": "sns.countplot(y=['b', 'a', 'a', 'c'],order=[\"a\",\"b\",\"c\"],color=\"orange\",ax=ax)"
+    },
+    {
+      "id": "SNS-box-000",
+      "group": "box",
+      "setup": "sns.boxplot(data=[[0.0, 1.0, 2.0, 3.0, 9.0], [0.0, 0.0, 1.0, 2.0, 2.0]],orient='v',whis=1.5,fliersize=3,color=\"cyan\",ax=ax)"
+    },
+    {
+      "id": "SNS-box-001",
+      "group": "box",
+      "setup": "sns.boxplot(data=[[1.0, 1.0, 2.0, 3.0, 9.0], [0.0, 0.0, 1.0, 2.0, 2.0]],orient='h',whis=1.5,fliersize=3,color=\"cyan\",ax=ax)"
+    },
+    {
+      "id": "SNS-box-002",
+      "group": "box",
+      "setup": "sns.boxplot(data=[[2.0, 1.0, 2.0, 3.0, 9.0], [0.0, 0.0, 1.0, 2.0, 2.0]],orient='v',whis=1.5,fliersize=3,color=\"cyan\",ax=ax)"
+    },
+    {
+      "id": "SNS-box-003",
+      "group": "box",
+      "setup": "sns.boxplot(data=[[3.0, 1.0, 2.0, 3.0, 9.0], [0.0, 0.0, 1.0, 2.0, 2.0]],orient='h',whis=1.5,fliersize=3,color=\"cyan\",ax=ax)"
+    },
+    {
+      "id": "SNS-box-004",
+      "group": "box",
+      "setup": "sns.boxplot(data=[[4.0, 1.0, 2.0, 3.0, 9.0], [0.0, 0.0, 1.0, 2.0, 2.0]],orient='v',whis=1.5,fliersize=3,color=\"cyan\",ax=ax)"
+    },
+    {
+      "id": "SNS-box-005",
+      "group": "box",
+      "setup": "sns.boxplot(data=[[5.0, 1.0, 2.0, 3.0, 9.0], [0.0, 0.0, 1.0, 2.0, 2.0]],orient='h',whis=1.5,fliersize=3,color=\"cyan\",ax=ax)"
+    },
+    {
+      "id": "SNS-box-006",
+      "group": "box",
+      "setup": "sns.boxplot(data=[[6.0, 1.0, 2.0, 3.0, 9.0], [0.0, 0.0, 1.0, 2.0, 2.0]],orient='v',whis=1.5,fliersize=3,color=\"cyan\",ax=ax)"
+    },
+    {
+      "id": "SNS-box-007",
+      "group": "box",
+      "setup": "sns.boxplot(data=[[7.0, 1.0, 2.0, 3.0, 9.0], [0.0, 0.0, 1.0, 2.0, 2.0]],orient='h',whis=1.5,fliersize=3,color=\"cyan\",ax=ax)"
+    },
+    {
+      "id": "SNS-invalid-000",
+      "group": "validation",
+      "setup": "sns.scatterplot(x=[0,1,2],y=[1,2],ax=ax)"
+    },
+    {
+      "id": "SNS-invalid-001",
+      "group": "validation",
+      "setup": "sns.lineplot(x=[0,1],y=[1,2,3],errorbar=None,ax=ax)"
+    },
+    {
+      "id": "SNS-invalid-002",
+      "group": "validation",
+      "setup": "sns.barplot(x=[\"a\",\"b\"],y=[1,2,3],errorbar=None,ax=ax)"
+    },
+    {
+      "id": "SNS-invalid-003",
+      "group": "validation",
+      "setup": "sns.histplot(x=[0,1,2],stat=\"not-a-stat\",ax=ax)"
+    }
+  ]
+}

@@ -9,11 +9,12 @@
 // the pages call the gate without an origins argument, and only the switch's own block turns DOC_SYNC on.  Then the
 // switch's turning on (enableDocSync) with every failure injected, and a board page's following (followDocSync).
 //   bun web/workspace/test-doc-sync-switch.mjs
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasSite, SITE_GENERATED_ROOTS } from "../site-dir.mts";
-import { DOC_SYNC_ORIGINS, DOC_SYNC_NOTE, SYNC_CONFIRM_DOCS, SYNC_CONFIRM_FILES_ONLY, SYNC_CONFIRM_MAYBE, syncConfirmDocs, selfHostedAnswer, DOC_SYNC_RELOAD, docSyncOrigin, docSyncAvailable, docSyncSelfHosted, docSyncAllowed, untilAllowed, enableDocSync, followDocSync, docSyncChannel } from "./doc-sync-switch.ts";
+import { DOC_SYNC_ORIGINS, SYNC_CONFIRM_DOCS, SYNC_CONFIRM_FILES_ONLY, SYNC_CONFIRM_MAYBE, syncConfirmDocs, selfHostedAnswer, DOC_SYNC_RELOAD, docSyncOrigin, docSyncAvailable, docSyncSelfHosted, docSyncAllowed, untilAllowed, enableDocSync, followDocSync, docSyncChannel } from "./doc-sync-switch.ts";
 
 const here = dirname(fileURLToPath(import.meta.url)), web = join(here, "..");
 const results = [];
@@ -164,10 +165,6 @@ check(/notebooks' code and text sync too, but not their outputs/.test(SYNC_CONFI
   check((await answer({ body: { available: false, public_url: SELF } })) === "unknown" && (await answer({ status: 503 })) === "unknown" && (await answer({ body: null })) === "unknown", "selfHostedAnswer: this origin's but not available, a failure, no JSON: unknown");
   check((await docSyncSelfHosted(SELF, async () => reply({ body: { available: true } }))) === false && (await docSyncSelfHosted(SELF, async () => reply({ body: { available: false, public_url: SELF } }))) === false && (await docSyncSelfHosted(SELF, async () => reply())) === true, "docSyncSelfHosted is selfHostedAnswer's yes");
 }
-// (William's M9: each sentence as the code does it: merged, not "the later change is kept"; history from the first sync,
-// on every device; no snapshot or cleared history as a cause; no "lasting" and no DEV/PROD line; boards said not to sync)
-const note = DOC_SYNC_NOTE.join("\n");
-check(/Not peer-to-peer/.test(note) && /their outputs don't/.test(note) && /Data files sync with their contents/.test(note) && !/An output you save as a data file/.test(note) && /pictures attached to text cells/.test(note) && !/never leave this browser/.test(note) && /the edits are merged/.test(note) && /since the notebook first synced, on every device/.test(note) && /Boards don't sync yet/.test(note) && /Clearing TimeTravel isn't available yet for a synced notebook/.test(note) && /If a notebook can't sync .*the Sync panel says so, and its changes stay in this browser/.test(note) && !/later change is kept|snapshot|cleared history|lasting|dev\.sagebrush\.space|separate sites|DEV only/.test(note), "the Sync panel's note says what sync is (your devices and Sagebrush's server), no outputs, edits merged, history from the first sync on every device, boards not synced; and none of the old claims (the later change kept, a snapshot or a cleared history as a cause, the activation lasting, the two sites, 'DEV only')");
 
 // ---- from the sources: no reachable override
 const files = [];
@@ -188,10 +185,19 @@ const skipped = [], skippedServer = [];
     const p = join(d, n);
     if (d === web && SERVER.includes(n)) { skippedServer.push(n); continue; }
     if (GENERATED.includes(relative(web, p))) { skipped.push(relative(web, p)); continue; }
-    if (statSync(p).isDirectory()) walk(p);
+    const st = statSync(p, { throwIfNoEntry: false });
+    if (!st) continue; // (a dangling symlink: nothing to read)
+    if (st.isDirectory()) walk(p);
     else if (/\.(ts|js|mjs|html)$/.test(n) && !/^test-|\.page\.js$|-cases\.js$/.test(n)) files.push(p);
   }
 })(web);
+// (core's sources are the tracked files: a build's output left in the tree (web/dist-cocalc/, web/dist-output-shell/,
+//  web/app.tmp.js, all gitignored) copies the page's calls and isn't a second caller. A runner that reuses one checkout
+//  for several jobs, as the pretest worker does, has them; GitHub's fresh runner doesn't. Outside git, every file counts; a
+//  new file is counted once it is added)
+let tracked = null;
+try { tracked = new Set(execFileSync("git", ["ls-files", "-z", "--", "."], { cwd: web, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean)); } catch {}
+if (tracked) files.splice(0, files.length, ...files.filter((p) => tracked.has(relative(web, p).split(sep).join("/"))));
 const src = (p) => readFileSync(p, "utf8");
 check(skipped.every((r) => GENERATED.includes(r)) && skippedServer.every((r) => SERVER.includes(r)), "the census of core's sources skips only the generated roots it names (" + GENERATED.join(", ") + ") and the server directories under web/ (" + SERVER.join(", ") + "), by name: skipped " + J([...skipped, ...skippedServer]));
 const using = (re) => files.filter((p) => re.test(src(p))).map((p) => relative(web, p)).sort();

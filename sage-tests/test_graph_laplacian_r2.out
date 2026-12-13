@@ -1,0 +1,16 @@
+wadj | ERR ValueError | cannot find the weight of (0, 1, None). Consider setting parameter 'default_weight'
+wadj dw3 | [(0, 3), (3, 0)] | Integer Ring
+lap | ERR ValueError | cannot find the weight of (0, 1, None). Consider setting parameter 'default_weight'
+lap dw3 | [(3, -3), (-3, 3)] | Integer Ring
+lap unweighted | [(1, -1), (-1, 1)] | Integer Ring
+mixed lap | ERR ValueError | cannot find the weight of (1, 2, None). Consider setting parameter 'default_weight'
+mixed lap dw5 | [(2, -2, 0), (-2, 7, -5), (0, -5, 5)] | Integer Ring
+loop lap | [(0)] | Rational Field
+loop stc | 1 | Rational Field
+loop2 lap | [(2, -2), (-2, 2)] | Rational Field
+stc none | ERR ValueError | cannot find the weight of (0, 1, None). Consider setting parameter 'default_weight'
+subclass lap | [(7, -7), (-7, 7)] | Integer Ring
+lap dw QQ(2) | [(2, -2), (-2, 2)] | Rational Field
+wadj dw QQ(2) | [(0, 2), (2, 0)] | Rational Field
+subclass lap | [(7, -7), (-7, 7)] | Integer Ring
+subclass lap None | [(9, -9), (-9, 9)] | Integer Ring

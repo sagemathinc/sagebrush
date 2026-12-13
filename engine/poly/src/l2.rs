@@ -537,6 +537,9 @@ pub enum Stop {
     Work,
     /// An entry grew past `bits_cap` bits.
     Bits { bits: u64 },
+    /// The exact check's memory, reserved when it runs, was refused (the
+    /// refusal is the meter's): it ends the call.
+    Memory,
 }
 
 /// The largest entry a small row holds: 2^62, so that x b with |x| < 2^62
@@ -773,7 +776,7 @@ impl<F: Flt> L2<F> {
                 } else {
                     // narrowed when two limbs too wide (not every time
                     // it shrinks: the next operation would widen it again)
-                    if WRow::width_for(mb) + 2 <= w.w {
+                    if WRow::width_for(mb) + 2 <= w.width() {
                         let Row::W(w) = &mut self.basis[i] else { unreachable!() };
                         w.narrow(WRow::width_for(mb));
                     }
@@ -1110,7 +1113,7 @@ impl<F: Flt> L2<F> {
             a.widen(WRow::width_for(need));
             a.sub_mul(src, xi);
             #[cfg(test)]
-            ACTUAL_LIMB_OPS.with(|c| c.set(c.get() + (a.len() * a.w) as u64));
+            ACTUAL_LIMB_OPS.with(|c| c.set(c.get() + (a.len() * a.width()) as u64));
             return;
         }
         if let Row::W(w) = bk {
@@ -1335,46 +1338,50 @@ impl<F: Flt> L2<F> {
     /// "dw", "md2".."md4",
     /// "p<bits>", "exact"), or None when it is not reduced.
     pub fn proved_by(&self, wide: bool) -> Option<String> {
-        self.proved_by_with(wide, ProofPath::Default)
+        let mut m = Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, feed: true };
+        self.proved_by_with(wide, &mut m).ok().flatten()
     }
 
-    /// `proved_by`, or (the memory bound's tests) one path of it: the same
-    /// Gram matrix built, then only the multi-double checks, or only the
-    /// exact one.
-    fn proved_by_with(&self, wide: bool, path: ProofPath) -> Option<String> {
+    /// `proved_by`, or (the memory bound's tests) one path of it (`m.path`):
+    /// the same Gram matrix built, then only the multi-double checks, or only
+    /// the exact one. The exact check's memory is reserved from `m.budget`
+    /// when it runs, for the rows' actual size (`exact_check_bytes`): a
+    /// refusal is `Stop::Memory`, which ends the call.
+    fn proved_by_with(&self, wide: bool, m: &mut Meter<'_>) -> Result<Option<String>, Stop> {
+        let path = m.path;
         let d = self.basis.len();
         // rows with large entries: the exact Gram matrix in machine words up
         // to 8 limbs an entry (a product costs ~w^2 word multiplications);
         // wider, the double-double proof from the rows (~300 ns an entry)
         let g: Vec<Vec<BigInt>> = if self.basis.iter().any(|r| matches!(r, Row::B(_) | Row::W(_))) {
             let rows: Vec<Vec<BigInt>> = self.basis.iter().map(|r| r.to_big()).collect();
-            let m = crate::limbs::MagRows::new(&rows);
-            if m.width() > 8 && path == ProofPath::Default {
+            let mag = crate::limbs::MagRows::new(&rows);
+            if mag.width() > 8 && path == ProofPath::Default {
                 if !wide && crate::l2_verify::verify_rows_dw(&rows) == crate::l2_verify::Verdict::Proved {
-                    return Some("dw-rows".into());
+                    return Ok(Some("dw-rows".into()));
                 }
                 if crate::l2_verify::verify_rows_dd(&rows) {
-                    return Some("dd-rows".into());
+                    return Ok(Some("dd-rows".into()));
                 }
             }
-            (0..d).map(|i| (0..=i).map(|j| m.dot(i, j)).collect()).collect()
+            (0..d).map(|i| (0..=i).map(|j| mag.dot(i, j)).collect()).collect()
         } else {
             (0..d).map(|i| (0..=i).map(|j| self.basis[i].dot(&self.basis[j])).collect()).collect()
         };
         match path {
             ProofPath::Default => {
                 if let Some(r) = crate::l2_verify::verify_rung(&g, wide) {
-                    return Some(r);
+                    return Ok(Some(r));
                 }
             }
             ProofPath::MultiDouble => {
                 if let Some(r) = crate::l2_verify::verify_multi_double(&g) {
-                    return Some(r);
+                    return Ok(Some(r));
                 }
             }
             ProofPath::PBit => {
                 if let Some(r) = crate::l2_verify::verify_pbit(&g) {
-                    return Some(r);
+                    return Ok(Some(r));
                 }
             }
             ProofPath::Exact => {}
@@ -1382,7 +1389,23 @@ impl<F: Flt> L2<F> {
         #[cfg(test)]
         EXACT_CHECKS.with(|c| c.set(c.get() + 1));
         let rows: Vec<Vec<BigInt>> = self.basis.iter().map(|r| r.to_big()).collect();
-        crate::lll_cert::reduced(&rows, (51, 100), (99, 100)).is_ok().then(|| "exact".into())
+        // (its own Gram matrix and integral Gram-Schmidt data, bounded by the
+        // rows as they are now, reduced, not by the entry cap, less the
+        // admitted stage that the Gram matrix and this clone reuse)
+        let _held = match m.budget {
+            Some(b) => {
+                let bits = rows.iter().flatten().map(|x| x.bits()).max().unwrap_or(0);
+                match b.reserve(exact_check_bytes(d, self.row_len() as usize, m.bits_cap, bits)) {
+                    Ok(r) => Some(r),
+                    Err(e) => {
+                        m.refused = Some(e);
+                        return Err(Stop::Memory);
+                    }
+                }
+            }
+            None => None,
+        };
+        Ok(crate::lll_cert::reduced(&rows, (51, 100), (99, 100)).is_ok().then(|| "exact".into()))
     }
 
     /// b_k -= x b_j in limb operations (schoolbook products and sums of the
@@ -1465,7 +1488,7 @@ impl<F: Flt> L2<F> {
     fn row_limbs(&self, k: usize) -> u64 {
         match &self.basis[k] {
             Row::S(a) => a.len() as u64,
-            Row::W(w) => (w.len() * w.w) as u64,
+            Row::W(w) => (w.len() * w.width()) as u64,
             Row::B(b) => b.iter().map(|x| x.bits().div_ceil(64).max(1)).sum(),
         }
     }
@@ -1565,6 +1588,8 @@ pub struct Report {
     pub rungs: Vec<(u8, f64)>,
     pub check: String,
     pub check_secs: f64,
+    /// per feeding stage, the rung that finished it (9: none did)
+    pub feed: Vec<u8>,
 }
 
 /// `l2` (or `l2_proof` when `wide`) with its report.
@@ -1581,11 +1606,21 @@ fn l2_with(basis: Vec<Vec<BigInt>>, wide: bool) -> Result<Vec<Vec<BigInt>>, (Sto
 }
 
 /// The work a reduction may still do (limb operations) and the entry cap.
-struct Meter {
+struct Meter<'a> {
     left: u64,
     bits_cap: u64,
     /// which proof checks run (all, except in the memory bound's tests)
     path: ProofPath,
+    /// the call's budget, from which the exact check reserves its memory
+    /// when it runs (None: the unbudgeted reducer)
+    budget: Option<&'a crate::budget::Budget>,
+    /// that reservation's refusal (`Stop::Memory`)
+    refused: Option<crate::budget::FactorLimit>,
+    /// whether gradual feeding may run: only with no work limit set. A limit
+    /// is set against the direct reduction's cost, and feeding can cost a
+    /// little more on rows it doesn't speed up, so with a limit the rungs
+    /// run on the rows as given, as without feeding.
+    feed: bool,
 }
 
 /// `l2` within a budget: the reduction's work (counted by each rung, and the
@@ -1665,7 +1700,7 @@ fn l2_budgeted_with(b: &crate::budget::Budget, basis: Vec<Vec<BigInt>>, cap: u64
         }
     }
     let left = b.work_left();
-    let mut m = Meter { left, bits_cap: cap, path };
+    let mut m = Meter { left, bits_cap: cap, path, budget: Some(b), refused: None, feed: b.work_unlimited() };
     // (the p-bit path is proof mode's: its stages are charged as such)
     let wide = path == ProofPath::PBit;
     let r = l2_run_metered(basis, wide, rep, &mut m);
@@ -1693,6 +1728,7 @@ fn l2_budgeted_with(b: &crate::budget::Budget, basis: Vec<Vec<BigInt>>, cap: u64
         }
         Err(Stop::Work) => Err(L2Err::Refused(b.refuse("l2 work", used.saturating_add(1), left))),
         Err(Stop::Dependent) => Err(L2Err::Refused(b.internal("l2: dependent rows"))),
+        Err(Stop::Memory) => Err(L2Err::Refused(m.refused.take().unwrap_or_else(|| b.internal("l2: a memory stop without its refusal")))),
         Err(stop @ (Stop::Bits { .. } | Stop::Precision { .. })) => {
             debited.map_err(L2Err::Refused)?;
             Err(L2Err::Fallback(stop))
@@ -1700,13 +1736,15 @@ fn l2_budgeted_with(b: &crate::budget::Budget, basis: Vec<Vec<BigInt>>, cap: u64
     }
 }
 
-/// Bytes live at the peak of `l2_budgeted` on a d-row basis of length-n rows
-/// with the entry cap `bits`: the reducer's state plus the largest proof
-/// stage, the exact fallback included (a conservative bound: each term is the
-/// most its objects hold, a big integer counted at `big_bytes`).
-/// Every sum and product here is checked: a shape whose bound doesn't fit in
-/// u64 gives None (fails closed), never a wrapped, smaller figure.
-pub fn l2_bytes(d: usize, n: usize, bits: u64) -> Option<u64> {
+/// `l2_budgeted`'s memory on a d-row basis of length-n rows with the entry
+/// cap `bits`, in three terms: the reducer's state; the largest proof stage
+/// bounded by the input (the row stage, or the Gram stage); and what of the
+/// Gram stage is still alive during the exact check (the exact Gram matrix
+/// and the rows' clone). A conservative bound: each term is the most its
+/// objects hold, a big integer counted at `big_bytes`. Every sum and product
+/// is checked: a shape whose bound doesn't fit in u64 gives None (fails
+/// closed), never a wrapped, smaller figure.
+fn l2_parts(d: usize, n: usize, bits: u64) -> Option<(u64, u64, u64)> {
     use crate::budget::{big_bytes, limbs};
     // a Vec's header
     const V: u64 = 24;
@@ -1754,15 +1792,62 @@ pub fn l2_bytes(d: usize, n: usize, bits: u64) -> Option<u64> {
     let iv_p = tri.checked_mul(2u64.checked_mul(ip)?)?.checked_add(d.checked_mul(2 * V)?)?.checked_add(8u64.checked_mul(big_bytes(pb.checked_mul(2)?)?)?)?;
     let iv = max(iv_md, iv_p);
     let stage_gram = max(clone.checked_add(mag)?.checked_add(g2)?, g2.checked_add(iv)?);
-    // - the exact check: with the Gram matrix still held, a clone of the rows,
-    //   its own full Gram matrix, and the integral Gram-Schmidt data (d + 1
-    //   determinants and the lambda triangle, each at most d (2 bits + lg +
-    //   1) + 64 bits), with a few temporaries twice that
-    let vb = d.checked_mul(bits.checked_mul(2)?.checked_add(lg.checked_add(1)?)?)?.checked_add(64)?;
-    let full = d.checked_mul(d)?.checked_mul(big_bytes(bits.checked_mul(2)?.checked_add(lg.checked_add(1)?)?)?)?.checked_add(d.checked_mul(V)?)?;
+    // - the exact check: with the Gram matrix still held, a clone of the rows
+    //   (both within the Gram stage's term), then its own data, reserved when
+    //   it runs (`exact_check_bytes`)
+    Some((state, max(stage_rows, stage_gram), g2.checked_add(clone)?))
+}
+
+/// The admission of `l2_budgeted` (reserved by its caller first): the
+/// reducer's state plus the largest proof stage bounded by the input. The
+/// exact check, the last stage, reserves what it needs beyond that itself
+/// when it runs (`exact_check_bytes`, for the reduced rows' actual size); a
+/// refusal there ends the call, and nothing falls back.
+pub fn l2_bytes(d: usize, n: usize, bits: u64) -> Option<u64> {
+    let (state, stage, _) = l2_parts(d, n, bits)?;
+    state.checked_add(stage)
+}
+
+/// The whole peak of `l2_budgeted`, its exact check counted at the cap: the
+/// state plus the larger of the admitted stage and the exact check's (the
+/// Gram matrix and rows' clone it reads, with its own data at the cap). The
+/// figure the routes compare with the exact LLL's; at run time the admission
+/// plus the exact check's reservation never exceeds it.
+pub fn l2_peak_bytes(d: usize, n: usize, cap: u64) -> Option<u64> {
+    let (state, stage, gc) = l2_parts(d, n, cap)?;
+    state.checked_add(stage.max(gc.checked_add(exact_stage_bytes(d, n, cap)?)?))
+}
+
+/// What the exact check reserves when it runs, beyond the admission
+/// `l2_bytes(d, n, cap)`: the Gram matrix and rows' clone it reads (at the
+/// cap, as admitted) with its own data for the rows' actual largest entry
+/// (`exact_stage_bytes(d, n, bits)`), less the admitted stage those reuse
+/// (its other objects are gone by then). With bits at most cap, the
+/// admission plus this is at most `l2_peak_bytes(d, n, cap)`.
+pub(crate) fn exact_check_bytes(d: usize, n: usize, cap: u64, bits: u64) -> Option<u64> {
+    let (_, stage, gc) = l2_parts(d, n, cap)?;
+    Some(gc.checked_add(exact_stage_bytes(d, n, bits)?)?.saturating_sub(stage))
+}
+
+/// Bytes of the exact check's own data on a d-row basis of length-n rows
+/// (`lll_cert::reduced`): its own full Gram matrix and the integral
+/// Gram-Schmidt data (d + 1 determinants and the lambda triangle, each at
+/// most d (2 bits + lg + 1) + 64 bits by Hadamard's inequality, `bits` being
+/// the rows' largest entry), with a few temporaries twice that. Sized by
+/// the reduced rows it checks, not by the reducer's entry cap: their entries
+/// are typically far below it (an integer-relation lattice's ~e/d bits
+/// against e), and those values grow with them. Checked like `l2_bytes`.
+pub(crate) fn exact_stage_bytes(d: usize, n: usize, bits: u64) -> Option<u64> {
+    use crate::budget::big_bytes;
+    const V: u64 = 24;
+    let (d, n) = (d as u64, n as u64);
+    let tri = d.checked_mul(d.checked_add(1)?)? / 2;
+    let lg = crate::clog2(n.max(1)).checked_add(1)?;
+    let ge = bits.checked_mul(2)?.checked_add(lg.checked_add(1)?)?;
+    let vb = d.checked_mul(ge)?.checked_add(64)?;
+    let full = d.checked_mul(d)?.checked_mul(big_bytes(ge)?)?.checked_add(d.checked_mul(V)?)?;
     let integral = d.checked_add(1)?.checked_add(tri)?.checked_mul(big_bytes(vb)?)?.checked_add(d.checked_mul(V)?)?.checked_add(4u64.checked_mul(big_bytes(vb.checked_mul(2)?)?)?)?;
-    let stage_exact = g2.checked_add(clone)?.checked_add(full)?.checked_add(integral)?;
-    state.checked_add(max(stage_rows, max(stage_gram, stage_exact)))
+    full.checked_add(integral)
 }
 
 /// `l2_bytes`'s term for the basis given to `l2_budgeted`: d rows of n big
@@ -1773,16 +1858,16 @@ pub(crate) fn l2_input_bytes(d: u64, n: u64, bits: u64) -> Option<u64> {
 
 #[cfg(any(test, feature = "bench"))]
 fn l2_run(basis: Vec<Vec<BigInt>>, wide: bool, rep: &mut Report) -> Result<Vec<Vec<BigInt>>, (Stop, Vec<Vec<BigInt>>)> {
-    l2_run_metered(basis, wide, rep, &mut Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default })
+    l2_run_metered(basis, wide, rep, &mut Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, feed: true })
 }
 
-fn l2_run_metered(basis: Vec<Vec<BigInt>>, wide: bool, rep: &mut Report, m: &mut Meter) -> Result<Vec<Vec<BigInt>>, (Stop, Vec<Vec<BigInt>>)> {
+fn l2_run_metered(basis: Vec<Vec<BigInt>>, wide: bool, rep: &mut Report, m: &mut Meter<'_>) -> Result<Vec<Vec<BigInt>>, (Stop, Vec<Vec<BigInt>>)> {
     // the rungs: doubles scaled by row exponents, then doubles with an
     // exponent (approximate Gram entries), then exact Gram entries; each
     // starts from the basis the previous one reached. A rung's result is
     // returned only once it is proved reduced: by intervals, else exactly;
     // otherwise the next rung continues from it.
-    let mut basis = basis;
+    let mut basis = feed(basis, rep, m)?;
     for rung in 0..5u8 {
         let step = match rung {
             0 => rung_step(L2::<Fe>::new_fast(basis), rung, wide, rep, m),
@@ -1799,6 +1884,208 @@ fn l2_run_metered(basis: Vec<Vec<BigInt>>, wide: bool, rep: &mut Report, m: &mut
     }
     // the last rung stopped short, or its result was not proved reduced
     Err((Stop::Precision { k: 0 }, basis))
+}
+
+/// Gradual feeding's step: the bits of the wide column revealed at each
+/// stage. Measured on the integer-relation corpus (101 to 201 rows at 1500
+/// to 2500 digits): 24 to 64 bits are within a few percent of each other on
+/// 101 and 151 rows, and on 201 rows a step of 64 bits or more leaves twice
+/// as many stages beyond the rungs' precision.
+const FEED_STEP: u64 = 32;
+
+/// Feeding runs when the wide column has more than `FEED_STEP` bits a row
+/// (the reduced rows' entries have about its bits / d), and more than this.
+/// Measured on knapsacks of 10 to 100 rows and 150 to 3000 bits and the
+/// relation corpus: with fewer bits a row (80 rows of 216 bits, 60 of 150)
+/// the stages cost up to 2.7 times the direct reduction; with more, feeding
+/// is as fast or faster (up to 3 times, 201 rows of 2500 digits).
+const FEED_MIN_BITS: u64 = 4 * FEED_STEP;
+
+/// The wide column's bits above which feeding runs, for d rows.
+fn feed_min_bits(d: usize) -> u64 {
+    FEED_MIN_BITS.max(FEED_STEP.saturating_mul(d as u64))
+}
+
+/// Tuning (benchmarks): the feeding step in bits, 0 for `FEED_STEP`,
+/// u64::MAX for no feeding.
+#[cfg(any(test, feature = "bench"))]
+pub static FEED_STEP_TUNE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn feed_step() -> u64 {
+    #[cfg(any(test, feature = "bench"))]
+    {
+        let s = FEED_STEP_TUNE.load(std::sync::atomic::Ordering::Relaxed);
+        if s != 0 {
+            return s;
+        }
+    }
+    FEED_STEP
+}
+
+/// The column of the rows [I | a] or [a | I] (d rows, the identity d x d,
+/// one more column a), or None for any other shape.
+fn feed_column(basis: &[Vec<BigInt>]) -> Option<usize> {
+    let d = basis.len();
+    if d < 2 || basis.iter().any(|r| r.len() != d + 1) {
+        return None;
+    }
+    let one = BigInt::from(1u8);
+    let ident = |off: usize| basis.iter().enumerate().all(|(i, r)| r[off..off + d].iter().enumerate().all(|(j, x)| if i == j { *x == one } else { x.is_zero() }));
+    if ident(0) {
+        Some(d)
+    } else if ident(1) {
+        Some(0)
+    } else {
+        None
+    }
+}
+
+/// The limb operations of one row's product U_i (a >> s), each entry of
+/// a >> s within `la` limbs: the schoolbook products (limbs(x) la for each
+/// x in U_i), and d additions to the sum, which stays below d max |x| |y|,
+/// so within max limbs(x) + la + 1 limbs, plus a carry.
+fn lift_cost(ui: &[BigInt], la: u64) -> u64 {
+    let lx = |x: &BigInt| crate::budget::limbs(x.bits());
+    let muls = ui.iter().fold(0u64, |s, x| s.saturating_add(lx(x).saturating_mul(la)));
+    let widest = ui.iter().map(lx).max().unwrap_or(0);
+    muls.saturating_add((ui.len() as u64).saturating_mul(widest.saturating_add(la).saturating_add(2)))
+}
+
+/// One feeding stage in one rung: how it ended and the rows it reached.
+fn stage_run<F: Flt>(mut st: L2<F>, m: &mut Meter<'_>) -> (Result<(), Stop>, Vec<Vec<BigInt>>) {
+    #[cfg(test)]
+    STAGE_RUNS.with(|c| c.set(c.get() + 1));
+    st.work_limit = m.left;
+    st.bits_cap = m.bits_cap;
+    let ran = st.run();
+    st.work = st.work.saturating_add(st.side.take());
+    m.left = m.left.saturating_sub(st.work);
+    (ran, st.into_basis())
+}
+
+/// Gradual feeding, for the rows [I | a] or [a | I] of an integer-relation
+/// or knapsack lattice whose column a is much wider, entry by entry, than
+/// the reduced rows will be (Lehmer's idea, as in Novocin, Stehle and Villard's
+/// lift-and-reduce). Stage by stage, s falls by `FEED_STEP`: the rows
+/// [U | U (a >> s)] are reduced, U being the previous stage's transform
+/// (the identity block of its reduced rows, which are U' [I | a >> s] for a
+/// unimodular U'). Each stage reveals a few more bits of a to rows that are
+/// already reduced, so its row operations work on entries of a few limbs,
+/// where reducing [I | a] at once works on entries as wide as a. The rows
+/// given back are [U | U a]: the same lattice whatever the stages did (U is
+/// unimodular), reduced and proved by the rungs as any other input. So a
+/// stage needs no proof, and one that runs out of precision in every rung
+/// below the exact one still leaves a usable U.
+///
+/// The cap holds as in the rungs: a stage's rows are checked against it
+/// before it runs, and its row operations check theirs (`Stop::Bits`, for
+/// the exact LLL's fallback). The work, the stages' and the products U a'
+/// (`lift_cost`, before each row's), is debited from the meter
+/// (`Stop::Work`). On either stop the rows are
+/// dropped (an empty basis is returned with the stop: the budgeted caller
+/// drops what it gets, and the unbudgeted one has no limits).
+///
+/// Memory, within `l2_bytes` (every entry within the cap): U moves into a
+/// stage's rows and back, so beside what the rungs hold on a basis of this
+/// shape and cap, only a (d entries) is held, and while the next rows are
+/// built, a >> s (d more). The rows are built while no rung's state is
+/// alive (its term holds 2 d entries many times over); a stage's rungs hold
+/// no exact Gram matrix, whose term (d (d + 1) / 2 entries of 4 cap bits)
+/// holds a many times over.
+fn feed(basis: Vec<Vec<BigInt>>, rep: &mut Report, m: &mut Meter<'_>) -> Result<Vec<Vec<BigInt>>, (Stop, Vec<Vec<BigInt>>)> {
+    if !m.feed {
+        return Ok(basis);
+    }
+    feed_with(basis, feed_step(), rep, m)
+}
+
+/// `feed` with the step k (u64::MAX: none).
+fn feed_with(basis: Vec<Vec<BigInt>>, k: u64, rep: &mut Report, m: &mut Meter<'_>) -> Result<Vec<Vec<BigInt>>, (Stop, Vec<Vec<BigInt>>)> {
+    let Some(col) = feed_column(&basis) else {
+        return Ok(basis);
+    };
+    // every entry of a wide: a zero or narrow entry makes rows the stages
+    // would only pass over (an already reduced basis costs them stages'
+    // work where the rungs check it once)
+    let abits = basis.iter().map(|r| r[col].bits()).max().unwrap_or(0);
+    let amin = basis.iter().map(|r| r[col].bits()).min().unwrap_or(0);
+    let d = basis.len();
+    if k == u64::MAX || amin <= feed_min_bits(d).max(k.saturating_mul(2)) {
+        return Ok(basis);
+    }
+    let t0 = clock::start();
+    let off = if col == 0 { 1 } else { 0 };
+    let mut a: Vec<BigInt> = Vec::with_capacity(d);
+    let mut u: Vec<Vec<BigInt>> = Vec::with_capacity(d);
+    for mut r in basis {
+        a.push(r.remove(col));
+        u.push(r);
+    }
+    // The rows [U | U (a >> sh)] (in the input's column order), or a stop:
+    // the products' work past what is left, or an entry past the cap.
+    let rows = |u: Vec<Vec<BigInt>>, sh: u64, m: &mut Meter<'_>| -> Result<Vec<Vec<BigInt>>, Stop> {
+        let at: Vec<BigInt> = if sh == 0 { a.clone() } else { a.iter().map(|x| x >> sh).collect() };
+        let la = at.iter().map(|x| crate::budget::limbs(x.bits())).max().unwrap_or(0);
+        let mut out = Vec::with_capacity(d);
+        for mut ui in u {
+            let cost = lift_cost(&ui, la);
+            if cost > m.left {
+                m.left = 0;
+                return Err(Stop::Work);
+            }
+            m.left -= cost;
+            let mut c = BigInt::zero();
+            for (x, y) in ui.iter().zip(&at) {
+                if !x.is_zero() && !y.is_zero() {
+                    c += x * y;
+                }
+            }
+            let bits = c.bits();
+            if bits > m.bits_cap {
+                return Err(Stop::Bits { bits });
+            }
+            ui.insert(if off == 1 { 0 } else { d }, c);
+            out.push(ui);
+        }
+        Ok(out)
+    };
+    let mut sh = abits - k;
+    while sh > 0 {
+        let mut b = rows(u, sh, m).map_err(|e| (e, Vec::new()))?;
+        let mut fin = 9u8;
+        for rung in 0..4u8 {
+            let (ran, out) = match rung {
+                0 => stage_run(L2::<Fe>::new_fast(b), m),
+                1 => stage_run(L2::<Fe>::new(b, false), m),
+                2 => stage_run(L2::<Dd>::new_fast(b), m),
+                _ => stage_run(L2::<Dd>::new(b, false), m),
+            };
+            b = out;
+            match ran {
+                Ok(()) => {
+                    fin = rung;
+                    break;
+                }
+                Err(e @ (Stop::Work | Stop::Bits { .. })) => return Err((e, Vec::new())),
+                // precision ran out (or the rung saw a row as dependent,
+                // which [U | U a'] never is): the next rung goes on from the
+                // rows reached, and after the last, so does the next stage
+                Err(_) => {}
+            }
+        }
+        rep.feed.push(fin);
+        u = b
+            .into_iter()
+            .map(|mut r| {
+                r.remove(if off == 1 { 0 } else { d });
+                r
+            })
+            .collect();
+        sh = sh.saturating_sub(k);
+    }
+    let out = rows(u, 0, m).map_err(|e| (e, Vec::new()))?;
+    rep.rungs.push((9, clock::secs(&t0)));
+    Ok(out)
 }
 
 enum Step {
@@ -1834,7 +2121,7 @@ mod clock {
 
 /// One rung: run it; its result proved reduced, or the basis it reached for
 /// the next rung (precision ran out, or the proof failed), or a stop.
-fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &mut Meter) -> Step {
+fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &mut Meter<'_>) -> Step {
     let t0 = clock::start();
     s.work_limit = m.left;
     s.bits_cap = m.bits_cap;
@@ -1852,7 +2139,16 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
                 return Step::Stopped(Stop::Work, s.into_basis());
             }
             let t1 = clock::start();
-            let by = s.proved_by_with(wide, m.path);
+            let by = match s.proved_by_with(wide, m) {
+                Ok(by) => by,
+                Err(e) => {
+                    // (the exact check's memory refused: every stage before
+                    // it ran, the Gram matrix's included, and is debited)
+                    let ran = stages.iter().filter(|(st, _)| *st != "exact").fold(0u64, |a, (_, c)| a.saturating_add(*c));
+                    m.left = m.left.saturating_sub(ran);
+                    return Step::Stopped(e, s.into_basis());
+                }
+            };
             rep.check_secs += clock::secs(&t1);
             let used = match &by {
                 Some(name) => {
@@ -1885,6 +2181,8 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
 
 #[cfg(test)]
 thread_local! {
+    /// feeding stages' rung runs (test counter)
+    static STAGE_RUNS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// limb operations the row operations and Gram updates actually did
     static ACTUAL_LIMB_OPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// exact dot products the double-double rung fell back to
@@ -1933,7 +2231,8 @@ mod tests {
     /// The production ways into the reducer (LLL design r2, section 1). In
     /// the engine's sources, outside test modules, tests, examples and this
     /// module, `l2` is reached only for `l2_budgeted_typed` (and its
-    /// `L2Err`), `l2_bytes` and the `Fe` number type; here, the unbudgeted
+    /// `L2Err`), `l2_bytes` and `l2_peak_bytes` (the routes' sizes) and the
+    /// `Fe` number type; here, the unbudgeted
     /// entries (`l2`, `l2_proof`, `l2_report`, `l2_with`, `l2_run`) and the
     /// state's own entry points beyond the metered run are compiled only in
     /// tests or with the `bench` feature, and the state is crate-private
@@ -1962,7 +2261,7 @@ mod tests {
                 rs_files(&src, &mut files);
             }
         }
-        let allowed = ["l2_budgeted_typed", "L2Err", "l2_bytes", "Fe"];
+        let allowed = ["l2_budgeted_typed", "L2Err", "l2_bytes", "l2_peak_bytes", "Fe"];
         let mut seen = std::collections::BTreeSet::new();
         for f in &files {
             let rel = f.strip_prefix(engine).unwrap().to_string_lossy().replace('\\', "/");
@@ -2243,10 +2542,21 @@ mod tests {
     #[test]
     fn l2_bytes_fails_closed() {
         assert_eq!(l2_bytes(usize::MAX, 1, 1), None);
+        // (a row of usize::MAX entries has no u64 figure for a 64-bit usize;
+        // for a 32-bit one it has, about 1.3e12 bytes)
+        #[cfg(target_pointer_width = "64")]
         assert_eq!(l2_bytes(1, usize::MAX, 1), None);
+        #[cfg(not(target_pointer_width = "64"))]
+        assert!(l2_bytes(1, usize::MAX, 1).is_some());
         assert_eq!(l2_bytes(1, 1, u64::MAX), None);
         assert_eq!(l2_bytes(usize::MAX, usize::MAX, u64::MAX), None);
-        for (d, n, bits) in [(1usize << 32, 2, 64), (1 << 22, 1 << 22, 64), (1 << 16, 1 << 16, 1 << 20), (1 << 20, 3, 1 << 30), (3, 1 << 40, 1 << 24)] {
+        // (shapes past a 32-bit usize only where usize holds them; the
+        // widest a 32-bit one holds there)
+        #[cfg(target_pointer_width = "64")]
+        const WIDE: &[(usize, usize, u64)] = &[(1 << 32, 2, 64), (3, 1 << 40, 1 << 24)];
+        #[cfg(not(target_pointer_width = "64"))]
+        const WIDE: &[(usize, usize, u64)] = &[(usize::MAX, 2, 64), (3, usize::MAX, 1 << 24)];
+        for &(d, n, bits) in [(1 << 22, 1 << 22, 64), (1 << 16, 1 << 16, 1 << 20), (1 << 20, 3, 1 << 30)].iter().chain(WIDE) {
             if let Some(b) = l2_bytes(d, n, bits) {
                 // a figure, when there is one, is at least the rows' own size
                 assert!(b >= (d as u64) * (n as u64) * (bits / 8), "{d} {n} {bits}: {b}");
@@ -2318,11 +2628,13 @@ mod tests {
 
     /// The memory bound: the peak of live heap bytes during `l2_budgeted`
     /// (measured by the tests' counting allocator, per thread, so other tests
-    /// don't count) never exceeds `l2_bytes(d, n, cap)`, over shapes whose
-    /// proofs take each path: 53-bit and double-word intervals, double-word
-    /// intervals from the rows (entries over 8 limbs), multi-double
-    /// expansions, proof mode's p-bit intervals, and the exact check (the
-    /// last three forced).
+    /// don't count) never exceeds the budget's peak reservation, the
+    /// admission `l2_bytes(d, n, cap)` reserved first as a caller does, plus
+    /// what the exact check reserves when it runs (`exact_check_bytes`). Over
+    /// shapes whose proofs take each path: 53-bit and double-word intervals,
+    /// double-word intervals from the rows (entries over 8 limbs),
+    /// multi-double expansions, proof mode's p-bit intervals, and the exact
+    /// check (the last three forced). Only the exact check reserves more.
     #[test]
     fn l2_memory_stays_within_l2_bytes() {
         use crate::budget::Budget;
@@ -2343,6 +2655,7 @@ mod tests {
         let k30 = knap(30, 150);
         let k25 = knap(25, 120);
         let k22 = knap(22, 130);
+        let k16 = knap(16, 900);
         let mut tri = |d: usize, bits: u64| -> Vec<Vec<BigInt>> {
             (0..d).map(|i| (0..d).map(|j| if j < i { big(bits) } else if j == i { big(bits + 8) } else { BigInt::zero() }).collect()).collect()
         };
@@ -2354,6 +2667,7 @@ mod tests {
         // to another stage fails the test)
         let cases = [
             ("knapsack d20 (53-bit)", k20, ProofPath::Default, "53"),
+            ("knapsack d16, 900 bits (fed, then any check)", k16, ProofPath::Default, ""),
             ("knapsack d60 (double-word)", k60, ProofPath::Default, "dw"),
             ("triangular d12, 1000 bits (from the rows)", t12, ProofPath::Default, "dw-rows"),
             ("knapsack d30 (multi-double)", k30, ProofPath::MultiDouble, "md"),
@@ -2366,19 +2680,189 @@ mod tests {
         for (name, m, path, stage) in cases {
             let (d, n) = (m.len(), m[0].len());
             let cap = m.iter().flatten().map(|x| x.bits()).max().unwrap() + 64;
-            let bound = l2_bytes(d, n, cap).unwrap() as i64;
+            let admitted = l2_bytes(d, n, cap).unwrap();
             let b = Budget::unlimited();
+            let held = b.reserve(Some(admitted)).unwrap();
             let ((r, rep), peak) = crate::alloc_spy::peak_during(|| {
                 let (r, rep) = l2_budgeted_path(&b, m, cap, path);
                 (r.map(|v| v.len()), rep)
             });
+            drop(held);
             assert_eq!(r.map_err(|e| e.what), Ok(d), "{name}");
             let by = rep.check.rsplit(';').next().unwrap_or("");
+            assert_eq!(!rep.feed.is_empty(), name.contains("fed"), "{name}: feeding");
             let ok = if stage == "dw" { by == "dw" } else if stage == "p" { by.starts_with('p') } else { by.starts_with(stage) };
             assert!(ok, "{name}: proved by {:?}, expected {stage}", rep.check);
-            assert!(peak <= bound, "{name}: peak {peak} bytes > l2_bytes {bound}");
+            let bound = b.peak() as i64;
+            if stage == "exact" {
+                assert!(b.peak() >= admitted, "{name}");
+            } else {
+                assert_eq!(b.peak(), admitted, "{name}: a path other than the exact check reserved more");
+            }
+            assert!(peak <= bound, "{name}: peak {peak} bytes > the reservation's peak {bound}");
             eprintln!("{name}: peak {peak} of {bound} bytes ({:.1}%)", 100.0 * peak as f64 / bound as f64);
         }
+    }
+
+    /// The exact check's own reservation decides it, exactly: a memory limit
+    /// of the admission plus `exact_check_bytes` for the reduced rows runs it
+    /// to the proof, one byte less refuses it (a refusal that ends the call,
+    /// `L2Err::Refused`, never a fallback to the exact LLL), with nothing left
+    /// reserved after either.
+    #[test]
+    fn exact_check_reservation_admits_exactly_and_refuses_without_fallback() {
+        use crate::budget::Budget;
+        let mut seed = 0x6578_6163_7472_6573u64;
+        let m = knapsack(16, 120, &mut seed);
+        let (d, n) = (m.len(), m[0].len());
+        let cap = m.iter().flatten().map(|x| x.bits()).max().unwrap() + 64;
+        let admitted = l2_bytes(d, n, cap).unwrap();
+        // the reduced rows' size, from an unbudgeted run (deterministic)
+        let out = l2(m.clone()).map_err(|e| e.0).unwrap();
+        let bits = out.iter().flatten().map(|x| x.bits()).max().unwrap();
+        let extra = exact_check_bytes(d, n, cap, bits).unwrap();
+        assert!(extra > 0, "the shape must make the exact check reserve something");
+        let need = admitted + extra;
+        for (limit, admits) in [(need, true), (need - 1, false)] {
+            let b = Budget::unlimited();
+            b.set_memory_limit(limit);
+            let held = b.reserve(Some(admitted)).unwrap();
+            let r = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Exact, &mut Report::default());
+            drop(held);
+            assert_eq!(b.live(), 0, "limit {limit}: something stayed reserved");
+            if admits {
+                assert_eq!(r.map(|v| v.len()).map_err(|_| ()), Ok(d), "limit {limit}");
+            } else {
+                match r {
+                    Err(L2Err::Refused(e)) => assert_eq!(e.what, "memory", "{e}"),
+                    other => panic!("limit {limit}: expected a memory refusal, got {:?}", other.map(|v| v.len())),
+                }
+            }
+        }
+    }
+
+    /// The admission of an integer-relation lattice [I | round(10^D v)] is
+    /// sized by the reducer's state, a small multiple of the basis, not by
+    /// the exact check's worst case at the entry cap (which made 101 values
+    /// at 2500 digits ask for 2.4 GB, about 110 times the basis).
+    #[test]
+    fn relation_lattice_admission_is_a_small_multiple_of_the_basis() {
+        for (d, digits) in [(101usize, 2500u64), (201, 2500), (301, 5000)] {
+            let e = (digits as f64 * 10f64.log2()).ceil() as u64 + 1;
+            let cap = e + d as u64 + 64;
+            let basis = crate::lll::basis_bytes(d, d + 1, e).unwrap();
+            let admitted = l2_bytes(d, d + 1, cap).unwrap();
+            assert!(admitted <= 10 * basis, "d {d}, {digits} digits: admission {admitted} > 10 x basis {basis}");
+        }
+    }
+
+    /// `exact_stage_bytes` bounds what the exact check allocates on the rows
+    /// it checks (the allocator spy's peak during `lll_cert::reduced`), and
+    /// its integral Gram-Schmidt term is needed. On reduced rows of a few
+    /// bits that data is small; on dense rows (Gram determinants of ~2 i b
+    /// bits, computed in full before any condition is tested) the peak is
+    /// above the full Gram matrix's part of the bound alone, so a bound
+    /// without the determinants and lambdas would be exceeded.
+    #[test]
+    fn exact_stage_bytes_bounds_the_exact_check_and_needs_its_integral_term() {
+        use crate::budget::big_bytes;
+        let mut seed = 0x0e_7a_c7_c4_u64;
+        let mut word = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed >> 1
+        };
+        for &(d, limbs) in &[(24usize, 1usize), (30, 2), (40, 1)] {
+            // dense rows, d x (d + 1), of `limbs` 63-bit words (independent with
+            // overwhelming probability; the check reports a dependent basis)
+            let rows: Vec<Vec<BigInt>> = (0..d)
+                .map(|_| (0..=d).map(|_| (0..limbs).fold(BigInt::zero(), |a, _| (a << 63usize) + BigInt::from(word()))).collect())
+                .collect();
+            let (d, n) = (rows.len(), rows[0].len());
+            let b = rows.iter().flatten().map(|x| x.bits()).max().unwrap();
+            let (r, peak) = crate::alloc_spy::peak_during(|| crate::lll_cert::reduced(&rows, (51, 100), (99, 100)).map(|_| ()));
+            assert_ne!(r, Err(crate::lll_cert::Refusal::Dependent), "d {d}");
+            let bound = exact_stage_bytes(d, n, b).unwrap() as i64;
+            // (the full Gram matrix's part of the bound, as exact_stage_bytes counts it)
+            let lg = crate::clog2(n as u64) + 1;
+            let full_only = (d * d) as i64 * big_bytes(2 * b + lg + 1).unwrap() as i64 + 24 * d as i64;
+            assert!(peak <= bound, "d {d}: the exact check's peak {peak} > exact_stage_bytes {bound}");
+            assert!(peak > full_only, "d {d}: peak {peak} within the full Gram matrix's part {full_only} alone: the integral term goes untested");
+            eprintln!("d {d}, {b}-bit rows: exact check peak {peak}, bound {bound} ({:.1}%), full Gram part {full_only}", 100.0 * peak as f64 / bound as f64);
+        }
+    }
+
+    #[test]
+    fn exact_check_sizes_fail_closed_and_grow() {
+        assert_eq!(exact_stage_bytes(usize::MAX, 1, 1), None);
+        assert_eq!(exact_stage_bytes(1, 1, u64::MAX), None);
+        assert_eq!(exact_check_bytes(1, 1, u64::MAX, 1), None);
+        assert_eq!(l2_peak_bytes(1, 1, u64::MAX), None);
+        let base = exact_stage_bytes(40, 41, 200).unwrap();
+        assert!(exact_stage_bytes(41, 41, 200).unwrap() > base && exact_stage_bytes(40, 41, 201).unwrap() >= base);
+        // the admission plus the run-time reservation, for any rows within the
+        // cap, never exceeds the routed peak, and meets it at the cap
+        for (d, n, cap) in [(3usize, 6usize, 191u64), (16, 17, 184), (40, 41, 256), (101, 102, 8471)] {
+            let (adm, peak) = (l2_bytes(d, n, cap).unwrap(), l2_peak_bytes(d, n, cap).unwrap());
+            for bits in [1, cap / 3, cap / 2, cap] {
+                assert!(adm + exact_check_bytes(d, n, cap, bits).unwrap() <= peak, "{d} {n} {cap} {bits}");
+            }
+            assert_eq!(adm + exact_check_bytes(d, n, cap, cap).unwrap(), peak, "{d} {n} {cap}");
+        }
+    }
+
+    /// The routes compare `l2_peak_bytes`, which is master's whole-peak
+    /// figure before the exact check reserved its own memory (its exact stage
+    /// counted at the cap, beside the Gram matrix and rows' clone it reads):
+    /// the same route as before on every shape. The values are that formula's.
+    #[test]
+    fn l2_peak_bytes_is_the_whole_peak_figure_the_routes_had() {
+        for (d, n, cap, want) in [
+            (3usize, 6usize, 191u64, 17160u64),
+            (175, 176, 363, 534506456),
+            (3, 4, 363, 24024),
+            (101, 102, 8471, 2429639496),
+            (5, 6, 269, 48600),
+            (40, 41, 256, 5909296),
+            (16, 17, 184, 433008),
+        ] {
+            assert_eq!(l2_peak_bytes(d, n, cap), Some(want), "{d} x {n}, cap {cap}");
+        }
+    }
+
+    /// A refused exact check (its memory) is debited the stages that ran
+    /// before it, the Gram matrix's included: the same work as a run whose
+    /// exact check succeeds, less the exact check's own stage.
+    #[test]
+    fn exact_check_refusal_debits_the_stages_that_ran() {
+        use crate::budget::Budget;
+        let mut seed = 0x7265_6675_7365_6421u64;
+        let m = knapsack(16, 120, &mut seed);
+        let (d, n) = (m.len(), m[0].len());
+        let cap = m.iter().flatten().map(|x| x.bits()).max().unwrap() + 64;
+        let admitted = l2_bytes(d, n, cap).unwrap();
+        let run = |limit: Option<u64>| {
+            let b = Budget::unlimited();
+            if let Some(l) = limit {
+                b.set_memory_limit(l);
+            }
+            let held = b.reserve(Some(admitted)).unwrap();
+            let w0 = b.work_left();
+            let r = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Exact, &mut Report::default());
+            drop(held);
+            assert_eq!(b.live(), 0);
+            (r, w0 - b.work_left())
+        };
+        let (ok, used_ok) = run(None);
+        let out = ok.map_err(|_| ()).unwrap();
+        let bits = out.iter().flatten().map(|x| x.bits()).max().unwrap();
+        assert!(exact_check_bytes(d, n, cap, bits).unwrap() > 0, "the exact check must need more than the admission");
+        let (refused, used_ref) = run(Some(admitted));
+        match refused {
+            Err(L2Err::Refused(e)) => assert_eq!(e.what, "memory", "{e}"),
+            other => panic!("expected a memory refusal, got {:?}", other.map(|v| v.len())),
+        }
+        let exact = L2::<Fe>::new_fast(out).check_stages(false).into_iter().find(|(st, _)| *st == "exact").unwrap().1;
+        assert_eq!(used_ref, used_ok - exact, "the refusal's debit: every stage but the exact check");
     }
 
     #[test]
@@ -2388,6 +2872,211 @@ mod tests {
             let m = knapsack(d, bits, &mut seed);
             let r = l2(m.clone()).map_err(|e| e.0).unwrap();
             assert_eq!(certify(&m, &r, (51, 100), (99, 100)), Ok(()), "d {d} bits {bits}");
+        }
+    }
+
+    /// Rows [a | I] with a of exactly `bits` bits (top bit set), the signs
+    /// alternating; or [I | a] when `last`.
+    fn bordered(d: usize, bits: u64, last: bool, seed: &mut u64) -> Vec<Vec<BigInt>> {
+        let mut m = knapsack(d, bits as usize, seed);
+        for (i, r) in m.iter_mut().enumerate() {
+            let mut x = std::mem::take(&mut r[0]) | (BigInt::from(1u8) << (bits - 1) as usize);
+            if i % 2 == 1 {
+                x = -x;
+            }
+            r[0] = x;
+            if last {
+                r.rotate_left(1);
+            }
+        }
+        m
+    }
+
+    /// Feeding's rows are a reduced basis of the input's lattice, certified
+    /// exactly (the same lattice: exact transforms both ways), for the wide
+    /// column first or last, with negative entries, and with the stages that
+    /// the step implies.
+    #[test]
+    fn feeding_gives_a_certified_basis_of_the_same_lattice() {
+        let mut seed = 0x6665_6564_696e_6731u64;
+        for (d, bits, last) in [(20usize, 1000u64, false), (24, 900, true), (12, 32 * 12 + 1, true), (30, 1200, false)] {
+            let m = bordered(d, bits, last, &mut seed);
+            let (r, rep) = l2_report(m.clone(), false);
+            let out = r.map_err(|e| e.0).unwrap();
+            assert_eq!(rep.feed.len() as u64, (bits - FEED_STEP).div_ceil(FEED_STEP), "d {d}, {bits} bits: the stages");
+            assert!(rep.rungs.iter().any(|(k, _)| *k == 9), "d {d}: feeding reported");
+            assert_eq!(certify(&m, &out, (51, 100), (99, 100)), Ok(()), "d {d}, {bits} bits, last {last}");
+        }
+    }
+
+    /// Feeding runs only on rows [I | a] or [a | I] with one column of more
+    /// than `feed_min_bits` bits (32 a row, 128 at least).
+    #[test]
+    fn feeding_runs_only_on_identity_bordered_rows_with_a_wide_column() {
+        let mut seed = 0x6f6e_6c79_7769_6465u64;
+        assert_eq!((feed_min_bits(2), feed_min_bits(4), feed_min_bits(5), feed_min_bits(10)), (128, 128, 160, 320));
+        let at_min = bordered(10, feed_min_bits(10), false, &mut seed);
+        let past_min = bordered(10, feed_min_bits(10) + 1, false, &mut seed);
+        let small_past_min = bordered(3, 129, true, &mut seed);
+        let mut two_cols = bordered(10, 400, true, &mut seed);
+        for r in two_cols.iter_mut() {
+            r.push(BigInt::from(3u8));
+        }
+        let mut not_identity = bordered(10, 400, true, &mut seed);
+        not_identity[3][3] = BigInt::from(2u8);
+        let mut off_diagonal = bordered(10, 400, false, &mut seed);
+        off_diagonal[2][5] = BigInt::from(1u8);
+        // already reduced (orthogonal rows): one nonzero entry, the rest zero
+        let orth = |d: usize, bits: usize| -> Vec<Vec<BigInt>> {
+            (0..d).map(|i| (0..d).map(|j| BigInt::from((i == j) as u8)).chain(std::iter::once(if i == d - 1 { BigInt::from(1u8) << bits } else { BigInt::zero() })).collect()).collect()
+        };
+        let mut one_narrow = bordered(10, 400, true, &mut seed);
+        one_narrow[4][10] = BigInt::from(7u8);
+        for (name, m, feeds) in [("at the minimum", at_min, false), ("one bit past it", past_min, true), ("3 rows, one bit past 128", small_past_min, true), ("two wide columns", two_cols, false), ("a 2 on the diagonal", not_identity, false), ("an off-diagonal 1", off_diagonal, false), ("8 orthogonal rows, 2^256", orth(8, 256), false), ("24 orthogonal rows, 2^8192", orth(24, 8192), false), ("one narrow entry", one_narrow, false)] {
+            let (r, rep) = l2_report(m.clone(), false);
+            let out = r.map_err(|e| e.0).unwrap();
+            assert_eq!(!rep.feed.is_empty(), feeds, "{name}");
+            assert_eq!(certify(&m, &out, (51, 100), (99, 100)), Ok(()), "{name}");
+        }
+    }
+
+    /// The products U (a >> s) are debited before they are computed, and
+    /// their entries checked against the cap, before any stage runs: one limb
+    /// operation short of the first rows' cost stops the call with no stage
+    /// run, and so does a cap below the first rows' entries (32 bits).
+    #[test]
+    fn feeding_debits_the_products_and_checks_the_cap_before_a_stage() {
+        let mut seed = 0x7072_6f64_7563_7473u64;
+        let m = bordered(8, 500, true, &mut seed);
+        let d = m.len() as u64;
+        // the first rows' cost: U = I (each row one entry of 1 bit, the rest
+        // zero) times a >> s (32 bits)
+        let la = crate::budget::limbs(32);
+        let first: u64 = (0..d).map(|i| lift_cost(&(0..d).map(|j| BigInt::from((i == j) as u8)).collect::<Vec<_>>(), la)).sum();
+        let meter = |left: u64, cap: u64| Meter { left, bits_cap: cap, path: ProofPath::Default, budget: None, refused: None, feed: true };
+        for (left, cap, stop_before, why) in [(first - 1, u64::MAX, true, "work"), (first, u64::MAX, false, "work"), (u64::MAX, 31, true, "cap"), (u64::MAX, 32, false, "cap")] {
+            STAGE_RUNS.with(|c| c.set(0));
+            let mut mt = meter(left, cap);
+            let r = feed(m.clone(), &mut Report::default(), &mut mt);
+            let ran = STAGE_RUNS.with(|c| c.get());
+            if stop_before {
+                assert_eq!(ran, 0, "{why}, left {left}, cap {cap}: a stage ran");
+                match r {
+                    Err((Stop::Work, rows)) if why == "work" => assert!(rows.is_empty()),
+                    Err((Stop::Bits { bits: 32 }, rows)) if why == "cap" => assert!(rows.is_empty()),
+                    other => panic!("{why}: expected a stop, got {:?}", other.map(|v| v.len()).map_err(|e| e.0)),
+                }
+            } else {
+                assert!(ran > 0, "{why}, left {left}, cap {cap}: no stage ran");
+            }
+        }
+    }
+
+    /// With a work limit set, feeding does not run, so a limit admits exactly
+    /// what the reduction without feeding admits: on [I_6 | (2^256, ...,
+    /// 2^256)] (rows feeding would take, and does with no limit) the smallest
+    /// admitted limit is the same as an unfed meter's, with the same rows,
+    /// and one unit less is a work refusal; unfed and nothing left reserved.
+    #[test]
+    fn a_work_limit_takes_the_direct_reduction() {
+        use crate::budget::{Budget, Limits};
+        let d = 6;
+        let m: Vec<Vec<BigInt>> = (0..d).map(|i| (0..d).map(|j| BigInt::from((i == j) as u8)).chain(std::iter::once(BigInt::from(1u8) << 256usize)).collect()).collect();
+        let cap = 256 + 64;
+        // no limit: fed
+        let mut rep = Report::default();
+        let out = l2_budgeted_with(&Budget::unlimited(), m.clone(), cap, ProofPath::Default, &mut rep).map_err(|_| ()).unwrap();
+        assert!(!rep.feed.is_empty(), "no limit: fed");
+        assert_eq!(certify(&m, &out, (51, 100), (99, 100)), Ok(()));
+        // with a limit: Ok(rows) or a work refusal, never fed
+        let budgeted = |limit: u64| -> Option<Vec<Vec<BigInt>>> {
+            let b = Budget::new(Limits { work: limit, ..Limits::UNLIMITED });
+            let mut rep = Report::default();
+            let r = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Default, &mut rep);
+            assert!(rep.feed.is_empty(), "limit {limit}: fed");
+            assert_eq!(b.live(), 0, "limit {limit}");
+            match r {
+                Ok(v) => Some(v),
+                Err(L2Err::Refused(e)) => {
+                    assert_eq!(e.what, "l2 work", "limit {limit}: {e}");
+                    None
+                }
+                Err(L2Err::Fallback(s)) => panic!("limit {limit}: fallback {s:?}"),
+            }
+        };
+        // the same work, unfed, on the meter alone (the reduction as before
+        // feeding)
+        let unfed = |left: u64| -> Option<Vec<Vec<BigInt>>> {
+            let mut mt = Meter { left, bits_cap: cap, path: ProofPath::Default, budget: None, refused: None, feed: false };
+            match l2_run_metered(m.clone(), false, &mut Report::default(), &mut mt) {
+                Ok(v) => Some(v),
+                Err((Stop::Work, _)) => None,
+                Err((s, _)) => panic!("left {left}: {s:?}"),
+            }
+        };
+        // the smallest admitted limit, by bisection
+        let (mut lo, mut hi) = (0u64, 1u64 << 40);
+        assert!(budgeted(hi).is_some());
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if budgeted(mid).is_some() {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        assert!(budgeted(hi - 1).is_none(), "one unit below the threshold {hi} refuses");
+        assert_eq!(budgeted(hi), unfed(hi), "at the threshold {hi}: the unfed reduction's rows");
+        assert!(unfed(hi - 1).is_none(), "the unfed reduction's threshold is the same, {hi}");
+    }
+
+    /// A step wider than the column, the largest a benchmark can set
+    /// included, skips feeding (no overflow).
+    #[test]
+    fn a_step_wider_than_the_column_skips_feeding() {
+        let m = vec![vec![BigInt::from(1u8), BigInt::zero(), BigInt::zero()], vec![BigInt::zero(), BigInt::from(1u8), BigInt::from(1u8) << 128usize]];
+        for k in [1u64 << 63, u64::MAX - 1, 129] {
+            let mut rep = Report::default();
+            let mut mt = Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, feed: true };
+            let out = feed_with(m.clone(), k, &mut rep, &mut mt).map_err(|e| e.0).unwrap();
+            assert_eq!(out, m, "step {k}");
+            assert!(rep.feed.is_empty(), "step {k}");
+        }
+    }
+
+    /// `lift_cost` bounds the limb operations of a row's product with a
+    /// transform that is not the identity: each product's schoolbook limbs
+    /// and its addition to the sum, counted from the actual operands.
+    #[test]
+    fn lift_cost_bounds_the_products_and_their_sums() {
+        use crate::budget::limbs;
+        let mut seed = 0x6c69_6674_636f_7374u64;
+        let mut rnd = move |bits: u64| -> BigInt {
+            let mut x = BigInt::zero();
+            for _ in 0..bits.div_ceil(64) {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                x = (x << 64usize) + BigInt::from(seed);
+            }
+            let x = x >> (bits.div_ceil(64) * 64 - bits) as usize;
+            if seed & 1 == 1 { -x } else { x }
+        };
+        // (the widest entry first: the sum stays wide while the narrow
+        // entries after it add to it)
+        for (d, ubits, abits) in [(2usize, 300u64, 230u64), (5, 64, 64), (6, 1, 500), (4, 900, 65), (8, 2000, 300)] {
+            let u: Vec<BigInt> = (0..d).map(|j| if j == 0 { rnd(ubits) } else if j == 1 { BigInt::zero() } else { rnd(1 + (j as u64 % 3)) }).collect();
+            let at: Vec<BigInt> = (0..d).map(|_| rnd(abits)).collect();
+            let la = at.iter().map(|x| limbs(x.bits())).max().unwrap();
+            let mut acc = BigInt::zero();
+            let mut ops = 0u64;
+            for (x, y) in u.iter().zip(&at) {
+                let p = x * y;
+                ops += limbs(x.bits()) * limbs(y.bits());
+                ops += limbs(acc.bits()).max(limbs(p.bits())) + 1;
+                acc += p;
+            }
+            assert!(ops <= lift_cost(&u, la), "d {d}: {ops} limb operations > lift_cost {}", lift_cost(&u, la));
         }
     }
 }

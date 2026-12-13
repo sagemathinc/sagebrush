@@ -1,0 +1,13 @@
+01 [0, 0, -1/2, 1, 5]
+02 ([{2}, {1}], [{1, 3}, {2, 3}, {1, 2}])
+03 [False, False, True, True]
+04 [False, True, True, True, True]
+05 ([True, True, True, False, False], [True, True, False, False])
+06 [word: a, word: cba, word: , 'a']
+07 (False, False, False, False, True, True, True)
+08 [('(1,2)', 6), ('(1,2)', 6), ('(1,2)(3,4)', 4)]
+08 0
+09 True
+09 [True, True, False, False]
+10 [1, 1, 0, 3]
+11 (True, True, False)

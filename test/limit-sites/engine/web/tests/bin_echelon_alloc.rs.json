@@ -1,0 +1,12 @@
+{
+ "engine/web/tests/bin_echelon_alloc.rs :: the_echelon_allocates_within_its_reservation_and_at_least_its_largest_phase :: assert_eq!((g, first), (wire::ERROR_REPLY_MAX, \"nmod_echelon\".len())); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_echelon_alloc.rs :: the_echelon_allocates_within_its_reservation_and_at_least_its_largest_phase :: assert_eq!(wire::parse_reply(&out).unwrap(), Err((wire::Code::Cap as u16, 0)), \"refused one unit short\"); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ }
+}

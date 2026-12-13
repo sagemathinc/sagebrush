@@ -1,0 +1,273 @@
+z1 ['DEF_BUF_SIZE', 'DEF_MEM_LEVEL', 'Z_BEST_COMPRESSION', 'Z_BEST_SPEED', 'Z_BLOCK', 'Z_DEFAULT_COMPRESSION', 'Z_DEFAULT_STRATEGY', 'Z_FILTERED', 'Z_FINISH', 'Z_FIXED', 'Z_FULL_FLUSH', 'Z_HUFFMAN_ONLY', 'Z_NO_COMPRESSION', 'Z_NO_FLUSH', 'Z_PARTIAL_FLUSH', 'Z_RLE', 'Z_SYNC_FLUSH', 'Z_TREES']
+z1 2 3 4 0 8 16384
+z2 1f8b0800000000000403010300fcff616263c241243503000000 010300fcff616263
+z2 010000ffff 284861c570110100
+z3 9 -1 True
+z3 9 0 True
+z3 9 1 True
+z3 9 6 True
+z3 9 9 True
+z3 15 -1 True
+z3 15 0 True
+z3 15 1 True
+z3 15 6 True
+z3 15 9 True
+z3 -9 -1 True
+z3 -9 0 True
+z3 -9 1 True
+z3 -9 6 True
+z3 -9 9 True
+z3 -15 -1 True
+z3 -15 0 True
+z3 -15 1 True
+z3 -15 6 True
+z3 -15 9 True
+z3 25 -1 True
+z3 25 0 True
+z3 25 1 True
+z3 25 6 True
+z3 25 9 True
+z3 31 -1 True
+z3 31 0 True
+z3 31 1 True
+z3 31 6 True
+z3 31 9 True
+z4 error Bad compression level
+z4 error Bad compression level
+z4 error Bad compression level
+z5 (10,) ValueError Invalid initialization option
+z5 (-2,) ValueError Invalid initialization option
+z5 (6, 9) ValueError Invalid initialization option
+z5 (6, 8, 7) ValueError Invalid initialization option
+z5 (6, 8, 32) ValueError Invalid initialization option
+z5 (6, 8, 15, 0) ValueError Invalid initialization option
+z5 (6, 8, 15, 10) ValueError Invalid initialization option
+z5 (6, 8, 15, 8, 5) ValueError Invalid initialization option
+z6 7801000300fcff616263000000ffff010200fdff646505c801f0
+z6 000300fcff616263000000ffff010000ffff
+z6 1f8b0800000000000403010300fcff616263c241243503000000
+z7 True 1f8b0800000000000003
+z7 error Error -2 while compressing data: inconsistent stream state
+z7 error Error -2 while flushing: inconsistent stream state
+z8 -1 0 0
+z8 -1 1 0
+z8 -1 2 4
+z8 -1 3 4
+z8 -1 4 4
+z8 0 0 4
+z8 0 1 4
+z8 0 2 4
+z8 0 3 4
+z8 0 4 4
+z8 1 0 4
+z8 1 1 4
+z8 1 2 4
+z8 1 3 4
+z8 1 4 4
+z8 2 0 0
+z8 2 1 0
+z8 2 2 4
+z8 2 3 4
+z8 2 4 4
+z8 6 0 0
+z8 6 1 0
+z8 6 2 4
+z8 6 3 4
+z8 6 4 4
+z8 9 0 2
+z8 9 1 2
+z8 9 2 2
+z8 9 3 2
+z8 9 4 2
+z9 b'hello' False False
+z9 2 True False
+z9 473 True b'XYZ' False
+z9 EOFError End of stream already reached
+z9 True b''
+z10 100 False False
+z10 [100, 4000, False, 4000, False, 1900, False] True
+z12 10000 True b''
+z11 True True
+z11 True
+z9 b'gz' True
+b1 b'h' b'he' b'llo\n' b'wor' b'ld\nxyz' b''
+b2 4 bytearray(b'efcd') 2 bytearray(b'efcd')
+b2 7 bytearray(b'abcdefg')
+b3 ['l1\n', 'l2\n']
+b4 b'012' 3 1 b'12' True True False BytesIO
+b5 ValueError buffer size must be strictly positive
+b5 TypeError BufferedReader() missing required argument 'raw' (pos 1)
+b5 ValueError buffer size must be strictly positive
+b5 TypeError BufferedReader() takes at most 2 arguments (3 given)
+b6 ValueError read of closed file
+b6 ValueError peek of closed file
+b6 ValueError readinto of closed file
+b7 b'ab\n' b'cd' b'ef\n' b'g' b'' b''
+b7 b'ab\n' b''
+b7 b'xyxyxyxyxyxyxyxyxyxy\n' b'z' b''
+b7 TypeError argument should be integer or None, not 'float'
+b7 TypeError argument should be integer or None, not 'str'
+b7 b'a'
+b7 ValueError readline of closed file
+b7 [b'a\n', b'b\n', b'c'] []
+b7 [b'a\n', b'b\n']
+b7 b'01' b'23\n' 5 b'456' 8
+g1 0 0 1f8b08000000000004ff True 563
+g1 0 123456789 1f8b080015cd5b0704ff True 563
+g1 1 0 1f8b08000000000004ff True -
+g1 1 123456789 1f8b080015cd5b0704ff True -
+g1 6 0 1f8b08000000000000ff True -
+g1 6 123456789 1f8b080015cd5b0700ff True -
+g1 9 0 1f8b08000000000002ff True -
+g1 9 123456789 1f8b080015cd5b0702ff True -
+g2 1f8b08000000000004ff010300fcff616263c241243503000000
+g3 True b'tail'
+g3 b'' True
+g4 EOFError Compressed file ended before the end-of-stream marker was reached
+g4 EOFError Compressed file ended before the end-of-stream marker was reached
+g4 BadGzipFile Not a gzipped file (b'ga')
+g4 BadGzipFile Not a gzipped file (b'no')
+g4 BadGzipFile CRC check failed
+g4 BadGzipFile Incorrect length of data produced
+g5 True rb wb
+f1 11 6 wb data.txt True False
+f1 1f8b08080000000000ff646174612e74787400011100eeff616c7068610a626574610a67616d6d610a83bb9ead11000000
+f2 rb True True b'a' b'alpha\n' 6 [b'beta\n', b'gamma\n']
+f2 2 b'pha' 5 b'\nbet' 0
+f2 OSError [Errno 9] write() on read-only GzipFile object
+f3 ValueError I/O operation on closed file
+f4 True
+f5 12
+f5 'x,y\n' ['1,2\n', '3,4\n']
+f5 b'x,y\n1,2\n3,4\n' x.csv.gz rb
+f6 ['x,y\n', '1,2\n', '3,4\n', '5,6\r\n']
+f6 b'5,6\r\n'
+f7 ValueError Invalid mode: 'rbt'
+f7 ValueError Argument 'encoding' not supported in binary mode
+f7 ValueError invalid mode: 'qb'
+f7 TypeError filename must be a str or bytes object, or a file
+f7 FileExistsError
+f7 ValueError Invalid mode: 'zb'
+f7 ValueError Invalid initialization option
+f8 b'' b''
+f9 True 232
+f9 60 540
+f9 EOFError Compressed file ended before the end-of-stream marker was reached
+4 (b'', False, False, b'abc', True)
+10 TypeError 'NoneType' object cannot be interpreted as an integer
+11 c -8 error Bad compression level
+11 o -8 ValueError Invalid initialization option
+11 c 24 error Bad compression level
+11 o 24 ValueError Invalid initialization option
+11 c 8 '1819010300fcff616263024d0127'
+11 o 8 '1819010000ffff00000001'
+11 c -9 '010300fcff616263'
+11 o -9 '010000ffff'
+11 c 25 '1f8b0800000000000403010300fcff616263c241243503000000'
+11 o 25 '1f8b0800000000000403010000ffff0000000000000000'
+11 c 16 error Bad compression level
+11 o 16 ValueError Invalid initialization option
+11 c 32 error Bad compression level
+11 o 32 ValueError Invalid initialization option
+11 c 7 error Bad compression level
+11 o 7 ValueError Invalid initialization option
+12a TypeError 'float' object cannot be interpreted as an integer
+12b TypeError 'NoneType' object cannot be interpreted as an integer
+12c TypeError 'NoneType' object cannot be interpreted as an integer
+12e TypeError compress() takes exactly 1 positional argument (0 given)
+12f TypeError flush() got an unexpected keyword argument 'mode'
+13a error Error -2 while flushing: inconsistent stream state
+13b error Error -2 while flushing: inconsistent stream state
+13c error Error -2 while flushing: inconsistent stream state
+13d 000300fcff616263000000ffff  000000ffff  000100feff64000000ffff 010000ffff03d8018b
+13e 7801000000ffff  010000ffff00000001
+13f  7801 000000ffff
+14 16000 11 23
+14 16379 11 23
+14 16380 11 23
+14 16384 11 23
+14 30000 11 23
+14 32768 11 23
+14 65000 11 23
+14 65530 11 23
+14 65531 11 23
+14 65532 16 28
+14 65535 16 28
+15 True <class 'zlib.Compress'> zlib
+15 set eof AttributeError readonly attribute
+15 set unused_data AttributeError readonly attribute
+15 set needs_input AttributeError readonly attribute
+15 f TypeError 'float' object cannot be interpreted as an integer
+15 n TypeError 'NoneType' object cannot be interpreted as an integer
+15 kw b''
+16a BufferError memoryview: underlying buffer is not C-contiguous
+16b BufferError memoryview: underlying buffer is not C-contiguous
+16c BufferError memoryview: underlying buffer is not C-contiguous
+16d TypeError a bytes-like object is required, not 'str'
+3a TypeError argument should be integer or None, not 'float'
+3a 0 b'abcdef'
+3b TypeError readinto() argument must be read-write bytes-like object, not bytes
+3b 0 b'abcdef'
+9 read b'abc'
+9n read b'abcdef'
+9s read TypeError argument should be integer or None, not 'str'
+9 read1 b'abc'
+9n read1 TypeError 'NoneType' object cannot be interpreted as an integer
+9s read1 TypeError 'str' object cannot be interpreted as an integer
+9 peek b'abcdef'
+9n peek TypeError 'NoneType' object cannot be interpreted as an integer
+9s peek TypeError 'str' object cannot be interpreted as an integer
+9 readinto b'' TypeError readinto() argument must be read-write bytes-like object, not bytes
+9 readinto1 bytes TypeError readinto1() argument must be read-write bytes-like object, not bytes
+9 read -2 ValueError read length must be non-negative or -1
+9 read1 -1 b'abcdef'
+9 peek -5 b''
+7a None
+7b None
+7c None
+7c2 b'ab'
+7c3 b'cdefgh'
+7d None
+8a b'abcdef' [6]
+8b b'ab' b'ab' [5]
+8c b'a' b'bc' b'de' [1, 5, 5]
+8e 9 bytearray(b'abcdefghi') [9, 6, 4]
+8f 3 bytearray(b'abc\x00\x00\x00\x00\x00\x00') [9]
+8g b'abc' b'abc' [4]
+5a UnsupportedOperation File or stream is not seekable.
+5b UnsupportedOperation File or stream is not seekable.
+5c TypeError 'float' object cannot be interpreted as an integer
+5c 2
+5d ValueError invalid whence (3, should be 0, 1 or 2)
+5e ValueError negative seek value -1
+5f 6
+5f 6
+5g b'a' 3 b'd' 2 b'cdef' 6
+8h b'abcde' b'fghijklmn' b'o' [4, 4, 8, 4, 4]
+2c -1 '00000000'
+2w -1 '00000000'
+2c 4294967296 '00000000'
+2w 4294967296 '00000000'
+2c 4294967295 'ffffffff'
+2w 4294967295 'ffffffff'
+2c 0 '00000000'
+2w 0 '00000000'
+3a TypeError argument should be integer or None, not 'float'
+3a 0 b'abcdef'
+3b TypeError readinto() argument must be read-write bytes-like object, not bytes
+3b 0 b'abcdef'
+3c TypeError '<' not supported between instances of 'str' and 'int'
+3d TypeError 'NoneType' object cannot be interpreted as an integer
+3cd 0 b'abcdef'
+5a (b'abcd', 2, b'cd')
+5b TypeError 'float' object cannot be interpreted as an integer
+5b 2
+5c b'a' 4 b'ef' 0 b'abc' 2 b'cdef'
+5d 6
+(b'', True, False, b'tail')
+(b'', False, True, b'')
+(b'', False, True, b'') (b'', True, False, b'')
+(b'', False, False, b'') (b'', False, False, b'') (b'ab', False, False, b'') (b'c', True, False, b'')
+(b'', True, False, b'x')
+(b'', True, False, b'rest')
+(b'', False, True, b'') (b'', True, False, b'')

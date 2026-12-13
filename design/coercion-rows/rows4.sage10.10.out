@@ -1,0 +1,61 @@
+== ZZ[x] + QQ
+Coercion on left operand via
+    Ring morphism:
+      From: Univariate Polynomial Ring in x over Integer Ring
+      To:   Univariate Polynomial Ring in x over Rational Field
+      Defn: Induced from base ring by
+            Natural morphism:
+              From: Integer Ring
+              To:   Rational Field
+Coercion on right operand via
+    Polynomial base injection morphism:
+      From: Rational Field
+      To:   Univariate Polynomial Ring in x over Rational Field
+Arithmetic performed after coercions.
+Result lives in Univariate Polynomial Ring in x over Rational Field
+== ZZ[x] * QQ
+Action discovered.
+    Right scalar multiplication by Rational Field on Univariate Polynomial Ring in x over Integer Ring
+Result lives in Univariate Polynomial Ring in x over Rational Field
+== Mat(ZZ,2) * QQ[t]
+Action discovered.
+    Right scalar multiplication by Univariate Polynomial Ring in t over Rational Field on Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+Result lives in Full MatrixSpace of 2 by 2 dense matrices over Univariate Polynomial Ring in t over Rational Field
+== Mat(ZZ,2) + QQ[t]
+Coercion on left operand via
+    Coercion map:
+      From: Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+      To:   Full MatrixSpace of 2 by 2 dense matrices over Univariate Polynomial Ring in t over Rational Field
+Coercion on right operand via
+    Coercion map:
+      From: Univariate Polynomial Ring in t over Rational Field
+      To:   Full MatrixSpace of 2 by 2 dense matrices over Univariate Polynomial Ring in t over Rational Field
+Arithmetic performed after coercions.
+Result lives in Full MatrixSpace of 2 by 2 dense matrices over Univariate Polynomial Ring in t over Rational Field
+== ZZ^2 * QQ[t]
+Action discovered.
+    Right scalar multiplication by Univariate Polynomial Ring in t over Rational Field on Ambient free module of rank 2 over the principal ideal domain Integer Ring
+Result lives in Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Rational Field
+== QQ[t] * ZZ^2
+Action discovered.
+    Left scalar multiplication by Univariate Polynomial Ring in t over Rational Field on Ambient free module of rank 2 over the principal ideal domain Integer Ring
+Result lives in Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Rational Field
+== Mat(ZZ,2) * ZZ^2
+Action discovered.
+    Left action by Full MatrixSpace of 2 by 2 dense matrices over Integer Ring on Ambient free module of rank 2 over the principal ideal domain Integer Ring
+Result lives in Ambient free module of rank 2 over the principal ideal domain Integer Ring
+== Mat(ZZ,2) * QQ^2
+Action discovered.
+    Left action by Full MatrixSpace of 2 by 2 dense matrices over Integer Ring on Vector space of dimension 2 over Rational Field
+Result lives in Vector space of dimension 2 over Rational Field
+== Zmod(6)[t] * Zmod(10)
+Action discovered.
+    Right scalar multiplication by Ring of integers modulo 10 on Univariate Polynomial Ring in t over Ring of integers modulo 6
+Result lives in Univariate Polynomial Ring in t over Ring of integers modulo 2 (using GF2X)
+== RR * ZZ[x]
+Action discovered.
+    Left scalar multiplication by Real Field with 53 bits of precision on Univariate Polynomial Ring in x over Integer Ring
+Result lives in Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+== QQ[t] * Mat(GF(5),2)
+
+Unknown result parent.

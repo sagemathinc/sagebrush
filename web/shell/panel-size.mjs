@@ -33,7 +33,26 @@ import { readPage } from "../../scripts/notebook-page.mjs";
 // surface, the line and output requests' checks, and a line or paste admitted whole against what its statement has
 // left, measured 471 393 / 131 554 on master 05e75348's 468 049 / 130 575 (+3 344 / +979); the ceilings at that
 // measurement + 64)
-const LIMIT_RAW = 471457, LIMIT_GZIP = 131618;
+// (the page's terminals showing every colour at a contrast of at least 4.5:1, and the light theme's bright white as a
+// grey that reads (web/term/xterm-view.ts, shared with this chunk): measured by CI 471 459 / 131 578 against 471 393 /
+// 131 554 (+66 / +24); the ceilings at that measurement + 64)
+// (an optional package's distribution in the package-set index (src/pkgset.ts admitIndex: the name checked as a PyPI
+// project name, its version the package's own, one package per name), which the loader's set admission runs in this
+// chunk: measured 472 124 / 131 769 merged on master 747e6748's 471 459 / 131 578 (+665 / +191, bun 1.4.4, Node
+// 24.21.0's gzip -9); the ceilings at that measurement + 64)
+// (document key declarations in the sealed index (web/workspace/sync-dockeys.ts: the op's form and the ledger's page,
+// which the outbox and the confirmed index reach in this chunk): measured by CI 472 522 / 131 940 against 472 124 /
+// 131 769 (+398 / +171); the ceilings at that measurement + 64)
+// (the shell's bytes into a new document's name made that document (or an empty one) or refused, and rmdir's emptiness
+// checked with its removal (Nov 28 2026, a Codex audit's two findings): measured 472 948 / 132 108 on master c89f0cae's
+// 472 522 / 131 940 (+426 / +168, bun 1.4.4, Node 24.21.0's gzip -9); the ceilings at that measurement + 64.
+// Dec 2 2026, a Codex review's findings on it: rmdir refuses what replaced the folder, and a redirected notebook as
+// the .ipynb import takes it (nbformat 3's worksheets; every cell an object): measured 473 262 / 132 200 on master
+// 5c0c3d3a's 472 542 / 131 964 (+720 / +236); the ceilings at that measurement + 64)
+// Dec 4 2026, board pictures as workspace files (#1964) merged with master f3dfe3e5: the terminal's cp, rm and redirections
+// copy a board's picture files with it (per-picture charging, the content-named check): measured 476 090 / 133 316
+// (+2 828 / +1 115 over master's 473 262 / 132 201 measured Dec 3); the ceilings at that measurement + 64
+const LIMIT_RAW = 476154, LIMIT_GZIP = 133380;
 const root = join(import.meta.dir, "..", "..");
 const dist = join(root, "web", "dist");
 const fails = [];

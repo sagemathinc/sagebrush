@@ -1,0 +1,103 @@
+\begin{thebibliography}{10}
+
+\bibitem{misc-empty}
+Only a note.
+
+\bibitem{inbook}
+Hal Aitch.
+\newblock {\em In a Book}, volume~3 of {\em Ser}, section~4, pages 50--60.
+\newblock Pub House, third edition, 2008.
+
+\bibitem{phd}
+Rae Ar.
+\newblock {\em Doctoral Work}.
+\newblock PhD thesis, Univ School, Uni Town, August 2015.
+
+\bibitem{art}
+Ann Author and Bob Bobson.
+\newblock An article title.
+\newblock {\em Journal of Things}, 12(3):100--110, January 1999.
+\newblock A note.
+
+\bibitem{art-min}
+Carl Cee.
+\newblock Minimal article.
+\newblock {\em J. Minimal}, 2001.
+
+\bibitem{misc}
+Quin Cue.
+\newblock Misc thing.
+\newblock Online, July 2014.
+\newblock Seen.
+
+\bibitem{book}
+Dana Dee.
+\newblock {\em The Book}, volume~2 of {\em Big Series}.
+\newblock Pub House, Somewhere, second edition, February 2005.
+
+\bibitem{book-ed}
+Ed~Editor and Fay Ef, editors.
+\newblock {\em Edited Book}.
+\newblock Pub House, 2006.
+
+\bibitem{inproc}
+Lee El.
+\newblock A paper.
+\newblock In Mo~Em, editor, {\em Proc. of the Conf.}, volume~7 of {\em LNCS},
+  pages 11--22, Venue, April 2010. The Org, Proc Pub.
+
+\bibitem{conf}
+Ned En.
+\newblock Conference paper.
+\newblock In {\em Conf. Proc.}, page~5, 2011.
+
+\bibitem{proc}
+Sue Es, editor.
+\newblock {\em The Proceedings}, volume~9 of {\em Proc Series}, Place,
+  September 2016. Proc Org, PP.
+
+\bibitem{booklet}
+Gus Gee.
+\newblock A booklet.
+\newblock Handed out, Town, March 2007.
+
+\bibitem{incoll}
+Jo~Jay.
+\newblock A chapter.
+\newblock In Kim Kay, editor, {\em The Collection}, number~5 in CS, chapter~2,
+  pages 1--20. Coll Press, City, 2009.
+
+\bibitem{proc-org}
+Just Org.
+\newblock {\em Org Proceedings}, 2016.
+
+\bibitem{manual}
+Oz~Oh.
+\newblock {\em The Manual}.
+\newblock Manual Org, Org Town, first edition, May 2012.
+
+\bibitem{manual-org}
+Only Org.
+\newblock {\em Org Manual}, 2012.
+
+\bibitem{msthesis}
+Pat Pea.
+\newblock A thesis.
+\newblock Diploma thesis, The School, Campus, June 2013.
+
+\bibitem{tr}
+Tim Tee.
+\newblock A report.
+\newblock Memo TR-7, The Institute, Lab, October 2017.
+
+\bibitem{unpub}
+Val Vee.
+\newblock Not yet.
+\newblock Draft, November 2018.
+
+\bibitem{tr-min}
+Uma You.
+\newblock Short report.
+\newblock Technical report, Inst, 2017.
+
+\end{thebibliography}

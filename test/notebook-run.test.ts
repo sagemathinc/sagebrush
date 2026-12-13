@@ -381,7 +381,14 @@ test("os.open's flags (Linux's numbers, as the os module names them) reach the h
   const host = require("node:fs").constants;
   // (on every platform, each named flag reaches this host as its own constant)
   for (const [bit, name] of [[64, "O_CREAT"], [512, "O_TRUNC"], [1024, "O_APPEND"], [128, "O_EXCL"], [1, "O_WRONLY"], [2, "O_RDWR"]] as [number, string][]) assert.equal(hostOpenFlags(bit, host), host[name], name);
-  if (process.platform === "linux") for (const f of [0, 1, 2, 65, 193, 577, 1089, 2048, 65536, 131072]) assert.equal(hostOpenFlags(f, host), f, String(f));
+  // (on Linux each bit is this host's own constant: x86-64's numbers are the os module's, so they pass as they are;
+  // aarch64's O_DIRECTORY and O_NOFOLLOW differ, 0x4000 and 0x8000)
+  const named: [number, string][] = [[1, "O_WRONLY"], [2, "O_RDWR"], [64, "O_CREAT"], [128, "O_EXCL"], [512, "O_TRUNC"], [1024, "O_APPEND"], [2048, "O_NONBLOCK"], [65536, "O_DIRECTORY"], [131072, "O_NOFOLLOW"]];
+  const own = (f: number) => named.reduce((acc, [bit, name]) => (f & bit ? acc | host[name] : acc), 0);
+  if (process.platform === "linux") for (const f of [0, 1, 2, 65, 193, 577, 1089, 2048, 65536, 131072]) {
+    assert.equal(hostOpenFlags(f, host), own(f), String(f));
+    if (process.arch === "x64") assert.equal(hostOpenFlags(f, host), f, `${f} as it is`);
+  }
   for (const bad of [4, 8, 0x40000000]) assert.throws(() => hostOpenFlags(bad, mac), (e: any) => e.code === "EINVAL", String(bad));
 });
 

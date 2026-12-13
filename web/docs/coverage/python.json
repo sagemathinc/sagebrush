@@ -5,7 +5,10 @@
       "id": "language",
       "title": "The Python language, built-in types and a tour of the standard library",
       "catalog": {
-        "files": [],
+        "files": [
+          "absent.json",
+          "pickle.json"
+        ],
         "tags": []
       },
       "suites": [],
@@ -258,6 +261,48 @@
         "scipy-tests/test_stats_funcs.py"
       ],
       "search": "scipy.stats"
+    },
+    {
+      "id": "machine-learning",
+      "title": "Machine learning (scikit-learn, an optional package loaded on import)",
+      "catalog": {
+        "files": [
+          "sklearn.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "optional/sklearn/tests"
+      ],
+      "search": "sklearn"
+    },
+    {
+      "id": "numba",
+      "title": "numba's decorators, as no-ops (jit, njit, prange)",
+      "catalog": {
+        "files": [
+          "numba.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "optional/numba/tests"
+      ],
+      "search": "numba"
+    },
+    {
+      "id": "pil",
+      "title": "Images with PIL (Pillow's Image: PNG files, NumPy arrays, convert, resize)",
+      "catalog": {
+        "files": [
+          "pil.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "optional/pil/tests"
+      ],
+      "search": "PIL"
     },
     {
       "id": "mpmath",

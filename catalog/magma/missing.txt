@@ -6,6 +6,7 @@ ClassGroup
 ClassNumber
 Codomain
 CoefficientRing
+Coercion
 Conductor
 CremonaReference
 CuspForms
@@ -44,6 +45,7 @@ IsProbablePrime
 IsUnit
 IsZero
 jInvariant
+Kernel
 LLL
 MaximalOrder
 Maximum
@@ -58,6 +60,8 @@ Newforms
 NewSubspace
 Nrows
 NthPrime
+Nullspace
+NullSpace
 NumberField
 NumberOfColumns
 NumberOfDivisors

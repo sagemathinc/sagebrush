@@ -27,7 +27,8 @@ fn memory_bytes() -> u64 {
 /// Facts for the host's layout (read only; `no_mangle` is the only unsafe part: an exported symbol name,
 /// unique in this module, and reading the linker symbol's address, never its contents): 0, the f64 count of one
 /// thread's scratch; 1, the floor of the host's part of memory; 2 and 3, the address and length of the
-/// selected microkernel's static name (UTF-8); anything else, 0.
+/// selected microkernel's static name (UTF-8); 4, the optional `nd_solve` modes this module has, a bit each: 1 the
+/// upper inverse (mode 3; a module without it, built before it, answers 0, as for any unknown fact); anything else, 0.
 #[no_mangle]
 #[allow(unsafe_code)]
 pub extern "C" fn nd_info(what: u32) -> u32 {
@@ -36,6 +37,7 @@ pub extern "C" fn nd_info(what: u32) -> u32 {
         1 => addr_of!(__heap_base) as usize as u32, // (its address only: safe)
         2 => Kernel::selected().name().as_ptr() as usize as u32,
         3 => Kernel::selected().name().len() as u32,
+        4 => 1,
         _ => 0,
     }
 }
@@ -141,8 +143,9 @@ pub unsafe extern "C" fn nd_gemm_part(desc: u32, id: u32) -> u32 {
 /// element or pivot's column, kernel name address, kernel name length, structure, rcond's f64 bits (low word,
 /// high word)]: status 1 solved, 2 solved with an exactly zero diagonal element or pivot (Inf/NaN in X; rcond
 /// 0), 3 not computed (A or B has an Inf or NaN; rcond NaN), 4 solved but nearly singular (0 < rcond < eps);
-/// structure 0 general (LU), 1 diagonal, 2 upper triangular, 3 lower triangular, 4 symmetric positive definite
-/// (Cholesky), 5 symmetric with a positive diagonal but not positive definite (Cholesky failed, then LU).
+/// structure 0 general (LU; also a symmetric A with a positive diagonal below n = 17, as MATLAB solves it), 1
+/// diagonal, 2 upper triangular, 3 lower triangular, 4 symmetric positive definite (Cholesky, n >= 17), 5
+/// symmetric with a positive diagonal but not positive definite (Cholesky failed, then LU).
 /// Returns 1, or 0 if the job was refused, having written nothing.
 ///
 /// Checked here, before any pointer is read or slice made ([`check_solve`]): the descriptor is 4-aligned and
