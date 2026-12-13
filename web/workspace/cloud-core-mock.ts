@@ -1,14 +1,17 @@
 // A stand-in for the browser core (cloud-core.ts), with the same calls and errors and none of the format: every object
 // is plain JSON or raw bytes, nothing is encrypted, and a "pack" holds one 1 MiB chunk. What it does keep from the
 // real core is everything the adapter and the fault rows rely on:
-//   - every object is named by the SHA-256 of its bytes, and every fetched object is checked against its name
-//     (CorruptBlob on a mismatch), so a corrupted or swapped object is never applied;
+//   - every object is named by the SHA-256 of its bytes, and every fetched object is checked against its name; every
+//     chunk is checked against its blob id too (CorruptBlob on a mismatch), so a corrupted, swapped or mis-indexed
+//     object is never applied;
 //   - a fetch that rejects with status 404 becomes MissingBlob, never an empty answer;
-//   - edit() builds a new snapshot from a base plus changes and returns exactly the objects a push uploads;
-//   - key files carry KDF parameters, and weaker ones than MIN_KDF are refused (WeakKey).
+//   - malformed objects are CorruptBlob, never a raw SyntaxError or TypeError;
+//   - edit() builds a new snapshot from a base plus changes and returns exactly the objects a push uploads, within the
+//     commit validator's limits;
+//   - key files carry KDF parameters, and weaker ones than MIN_KDF are refused when writing (WeakKey).
 // NOT a security boundary: the "key check" below is a plain hash, for the demo's control flow only.
-import { CoreError, MIN_KDF, MAX_FILE_BYTES, type Bytes, type Change, type Core, type DiffEntry, type Fetch, type Node,
-  type Repo, type Snapshot, type Staged, type StagedObject } from "./cloud-core.ts";
+import { CoreError, MIN_KDF, MAX_FILE_BYTES, MAX_STAGED_PACKS, MAX_INDEX_FILES, type Bytes, type Change, type Core,
+  type DiffEntry, type Fetch, type Node, type Repo, type Snapshot, type Staged, type StagedObject } from "./cloud-core.ts";
 
 const CHUNK = 1024 * 1024;
 const enc = new TextEncoder();
@@ -16,16 +19,22 @@ const dec = new TextDecoder();
 
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 export async function sha256(bytes: Bytes): Promise<string> {
-  return hex(await crypto.subtle.digest("SHA-256", bytes));
+  // (copied into a fresh ArrayBuffer-backed array: Web Crypto takes no shared memory)
+  return hex(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes)));
 }
 const json = (v: unknown): Bytes => enc.encode(JSON.stringify(v));
 /** A pack's key in restic's layout: data/<first two hex digits>/<id> (what the route stores and serves). */
 export const packKey = (id: string) => `data/${id.slice(0, 2)}/${id}`;
+/** A pack's bytes: a one-byte tag, then the chunk. The tag keeps a pack's name (the hash of its bytes) distinct from its
+ *  blob id (the hash of the chunk) and from any JSON object's name, as real packs (header, encryption) are. */
+const PACK_TAG = 0x44; // "D"
 
-/** A file's entry in the mock's flat tree. */
+/** A file's entry in the mock's flat tree (a Map, never a plain object: names like __proto__ are ordinary files). */
 interface Entry { size: number; mtime_ms: number; mode: number; blobs: string[] }
-type Tree = Record<string, Entry>;
-interface SnapshotFile { v: 1; mock: true; time_ms: number; device: string; parent?: string; tree: Tree }
+type Tree = Map<string, Entry>;
+interface Loaded { time_ms: number; parent?: string; tree: Tree }
+
+const corrupt = (what: string) => new CoreError("CorruptBlob", what);
 
 /** Fetch `key` and check its bytes hash to the id in its name; 404 is MissingBlob, a mismatch CorruptBlob. */
 async function fetchChecked(fetch: Fetch, key: string): Promise<Bytes> {
@@ -37,34 +46,66 @@ async function fetchChecked(fetch: Fetch, key: string): Promise<Bytes> {
     throw e;
   }
   const id = key.slice(key.lastIndexOf("/") + 1);
-  if ((await sha256(bytes)) !== id) throw new CoreError("CorruptBlob", `${key} doesn't hash to its name`);
+  if ((await sha256(bytes)) !== id) throw corrupt(`${key} doesn't hash to its name`);
   return bytes;
 }
 
+function parseJson(bytes: Bytes, what: string): unknown {
+  try {
+    return JSON.parse(dec.decode(bytes));
+  } catch {
+    throw corrupt(`${what} isn't JSON`);
+  }
+}
+
+const isHex64 = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{64}$/.test(s);
+const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+
+/** A snapshot file's tree, checked entry by entry (sizes and chunk lists). */
+function parseSnapshot(bytes: Bytes, id: string): Loaded {
+  const s = parseJson(bytes, `snapshots/${id}`) as { v?: unknown; time_ms?: unknown; parent?: unknown; tree?: unknown } | null;
+  if (s === null || typeof s !== "object" || s.v !== 1) throw corrupt(`snapshots/${id} isn't a snapshot (version)`);
+  if (s.tree === null || typeof s.tree !== "object" || Array.isArray(s.tree)) throw corrupt(`snapshots/${id} isn't a snapshot (tree)`);
+  if (!isCount(s.time_ms) || (s.parent !== undefined && !isHex64(s.parent))) throw corrupt(`snapshots/${id} has bad fields`);
+  const tree: Tree = new Map();
+  for (const [path, e] of Object.entries(s.tree as Record<string, unknown>)) {
+    const x = e as Partial<Entry> | null;
+    if (!validPath(path) || x === null || typeof x !== "object" || !isCount(x.size) || !isCount(x.mtime_ms) || !isCount(x.mode)
+      || !Array.isArray(x.blobs) || !x.blobs.every(isHex64))
+      throw corrupt(`snapshots/${id}: a bad entry for ${JSON.stringify(path)}`);
+    tree.set(path, { size: x.size, mtime_ms: x.mtime_ms, mode: x.mode, blobs: x.blobs });
+  }
+  return { time_ms: s.time_ms, ...(typeof s.parent === "string" ? { parent: s.parent } : {}), tree };
+}
+
+// (a trailing "/" splits into an empty last segment, so the segment check alone refuses it; endsWith is kept for clarity)
 function validPath(p: string): boolean {
   return p.length > 0 && !p.startsWith("/") && !p.endsWith("/") && !p.split("/").some((s) => s === "" || s === "." || s === "..");
 }
 
 class MockRepo implements Repo {
-  private index = new Map<string, string>(); // blob id -> pack id (the same object in the mock)
+  private index = new Map<string, string>(); // blob id -> pack id
   private indexIds: string[] = [];
-  private snaps = new Map<string, SnapshotFile>();
+  private snaps = new Map<string, Loaded>();
 
   async loadIndex(indexIds: string[], fetch: Fetch): Promise<void> {
     const next = new Map<string, string>();
     for (const id of indexIds) {
-      const file = JSON.parse(dec.decode(await fetchChecked(fetch, `index/${id}`))) as { blobs: Record<string, string> };
-      for (const [blob, pack] of Object.entries(file.blobs)) next.set(blob, pack);
+      const file = parseJson(await fetchChecked(fetch, `index/${id}`), `index/${id}`) as { blobs?: unknown } | null;
+      if (file === null || typeof file !== "object" || file.blobs === null || typeof file.blobs !== "object") throw corrupt(`index/${id} isn't an index`);
+      for (const [blob, pack] of Object.entries(file.blobs as Record<string, unknown>)) {
+        if (!isHex64(blob) || !isHex64(pack)) throw corrupt(`index/${id}: a bad entry`);
+        next.set(blob, pack);
+      }
     }
     this.index = next;
     this.indexIds = [...indexIds];
   }
 
-  private async load(id: string, fetch: Fetch): Promise<SnapshotFile> {
+  private async load(id: string, fetch: Fetch): Promise<Loaded> {
     let s = this.snaps.get(id);
     if (!s) {
-      s = JSON.parse(dec.decode(await fetchChecked(fetch, `snapshots/${id}`))) as SnapshotFile;
-      if (s?.v !== 1 || typeof s.tree !== "object") throw new CoreError("CorruptBlob", `snapshots/${id} isn't a snapshot`);
+      s = parseSnapshot(await fetchChecked(fetch, `snapshots/${id}`), id);
       this.snaps.set(id, s);
     }
     return s;
@@ -79,7 +120,7 @@ class MockRepo implements Repo {
     const { tree } = await this.load(snap.id, fetch);
     const prefix = dir === "" ? "" : dir.replace(/\/$/, "") + "/";
     const out = new Map<string, Node>();
-    for (const [path, e] of Object.entries(tree)) {
+    for (const [path, e] of tree) {
       if (!path.startsWith(prefix)) continue;
       const rest = path.slice(prefix.length);
       const slash = rest.indexOf("/");
@@ -91,96 +132,127 @@ class MockRepo implements Repo {
 
   async read(snap: Snapshot, path: string, fetch: Fetch): Promise<Bytes> {
     const { tree } = await this.load(snap.id, fetch);
-    const e = tree[path];
+    const e = tree.get(path);
     if (!e) throw new CoreError("MissingBlob", `no file ${path} in snapshot ${snap.id}`);
-    const parts: Bytes[] = [];
-    for (const blob of e.blobs) parts.push(await fetchChecked(fetch, packKey(this.index.get(blob) ?? blob)));
+    if (e.size > MAX_FILE_BYTES) throw new CoreError("TooLarge", `${path} is ${e.size} bytes`);
     const out = new Uint8Array(e.size);
     let at = 0;
-    for (const p of parts) { out.set(p, at); at += p.length; }
-    if (at !== e.size) throw new CoreError("CorruptBlob", `${path}: ${at} bytes, the node says ${e.size}`);
+    for (const blob of e.blobs) {
+      const pack = await fetchChecked(fetch, packKey(this.index.get(blob) ?? blob));
+      if (pack[0] !== PACK_TAG) throw corrupt(`the pack for ${blob} isn't a pack`);
+      const chunk = pack.subarray(1);
+      // (the chunk must be the blob the snapshot names, whatever the index said)
+      if ((await sha256(chunk)) !== blob) throw corrupt(`${path}: a chunk isn't blob ${blob}`);
+      if (at + chunk.length > e.size) throw corrupt(`${path}: more bytes than the node's ${e.size}`);
+      out.set(chunk, at);
+      at += chunk.length;
+    }
+    if (at !== e.size) throw corrupt(`${path}: ${at} bytes, the node says ${e.size}`);
     return out;
   }
 
   async diff(base: Snapshot | null, head: Snapshot, fetch: Fetch): Promise<DiffEntry[]> {
-    const a = base ? (await this.load(base.id, fetch)).tree : {};
+    const a: Tree = base ? (await this.load(base.id, fetch)).tree : new Map();
     const b = (await this.load(head.id, fetch)).tree;
     const out: DiffEntry[] = [];
     const node = (path: string, e: Entry): Node => ({ name: path.slice(path.lastIndexOf("/") + 1), type: "file", size: e.size, mtime_ms: e.mtime_ms, mode: e.mode });
-    for (const [path, e] of Object.entries(b)) {
-      const old = a[path];
+    for (const [path, e] of b) {
+      const old = a.get(path);
       if (!old) out.push({ path, kind: "added", node: node(path, e) });
       else if (old.size !== e.size || old.mode !== e.mode || old.mtime_ms !== e.mtime_ms || old.blobs.join() !== e.blobs.join())
         out.push({ path, kind: "changed", node: node(path, e) });
     }
-    for (const path of Object.keys(a)) if (!(path in b)) out.push({ path, kind: "removed" });
+    for (const path of a.keys()) if (!b.has(path)) out.push({ path, kind: "removed" });
     return out.sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
   }
 
   async edit(base: Snapshot | null, changes: Change[], fetch: Fetch, opts: { device: string; time_ms: number }): Promise<Staged> {
-    const tree: Tree = base ? structuredClone((await this.load(base.id, fetch)).tree) : {};
-    const objects: StagedObject[] = [];
-    const newBlobs: Record<string, string> = {};
-    const packs: string[] = [];
+    const tree: Tree = base ? new Map([...(await this.load(base.id, fetch)).tree].map(([p, e]) => [p, { ...e, blobs: [...e.blobs] }])) : new Map();
+    // (one final change per path: a write followed by a delete in the same batch stages nothing for it)
+    const last = new Map<string, Change>();
     for (const c of changes) {
       if (!validPath(c.path)) throw new CoreError("Unsupported", `bad path ${JSON.stringify(c.path)}`);
-      if (c.bytes === null) { delete tree[c.path]; continue; }
-      if (c.bytes.length > MAX_FILE_BYTES) throw new CoreError("TooLarge", `${c.path} is ${c.bytes.length} bytes`);
-      // (a file and a directory of the same name can't both exist)
-      for (const p of Object.keys(tree)) {
-        if (p.startsWith(c.path + "/")) throw new CoreError("Unsupported", `${c.path} is a directory`);
+      last.delete(c.path);
+      last.set(c.path, c);
+    }
+    const isDir = (p: string) => { for (const q of tree.keys()) if (q.startsWith(p + "/")) return true; return false; };
+    const objects: StagedObject[] = [];
+    const newBlobs = new Map<string, string>(); // blob id -> pack id
+    const packs: string[] = [];
+    for (const c of last.values()) {
+      if (c.bytes === null) {
+        // (a directory is deleted file by file: deleting its path is refused, never a silent no-op)
+        if (isDir(c.path)) throw new CoreError("Unsupported", `${c.path} is a directory: delete its files`);
+        tree.delete(c.path);
+        continue;
       }
+      if (c.bytes.length > MAX_FILE_BYTES) throw new CoreError("TooLarge", `${c.path} is ${c.bytes.length} bytes`);
+      if (isDir(c.path)) throw new CoreError("Unsupported", `${c.path} is a directory`);
       const segs = c.path.split("/");
       for (let i = 1; i < segs.length; i++) {
-        if (segs.slice(0, i).join("/") in tree) throw new CoreError("Unsupported", `${segs.slice(0, i).join("/")} is a file`);
+        if (tree.has(segs.slice(0, i).join("/"))) throw new CoreError("Unsupported", `${segs.slice(0, i).join("/")} is a file`);
       }
       const blobs: string[] = [];
       for (let at = 0; at < c.bytes.length; at += CHUNK) {
         const chunk = c.bytes.slice(at, at + CHUNK);
         const id = await sha256(chunk);
         blobs.push(id);
-        if (!this.index.has(id) && !(id in newBlobs)) {
-          newBlobs[id] = id;
-          packs.push(id);
-          objects.push({ key: packKey(id), bytes: chunk, sha256: id, role: "data" });
+        if (!this.index.has(id) && !newBlobs.has(id)) {
+          const bytes = new Uint8Array(chunk.length + 1);
+          bytes[0] = PACK_TAG;
+          bytes.set(chunk, 1);
+          const pack = await sha256(bytes);
+          newBlobs.set(id, pack);
+          packs.push(pack);
+          objects.push({ key: packKey(pack), bytes, sha256: pack, role: "data" });
         }
       }
-      tree[c.path] = { size: c.bytes.length, mtime_ms: c.mtime_ms, mode: c.mode ?? 0o644, blobs };
+      tree.set(c.path, { size: c.bytes.length, mtime_ms: c.mtime_ms, mode: c.mode ?? 0o644, blobs });
     }
+    // (the commit validator's limits: a push past them is refused here, before anything is uploaded)
+    if (packs.length > MAX_STAGED_PACKS) throw new CoreError("TooLarge", `${packs.length} packs in one push (at most ${MAX_STAGED_PACKS})`);
     let index = [...this.indexIds];
     if (packs.length) {
-      const bytes = json({ blobs: newBlobs });
+      const bytes = json({ blobs: Object.fromEntries(newBlobs) });
       const id = await sha256(bytes);
       objects.push({ key: `index/${id}`, bytes, sha256: id, role: "index" });
       index = [...index, id];
     }
-    const file: SnapshotFile = { v: 1, mock: true, time_ms: opts.time_ms, device: opts.device, ...(base ? { parent: base.id } : {}), tree };
+    if (index.length > MAX_INDEX_FILES) throw new CoreError("TooLarge", `${index.length} index files (at most ${MAX_INDEX_FILES}); the volume needs its index compacted`);
+    const file = { v: 1, mock: true, time_ms: opts.time_ms, device: opts.device, ...(base ? { parent: base.id } : {}), tree: Object.fromEntries(tree) };
     const bytes = json(file);
     const snapshot = await sha256(bytes);
     objects.push({ key: `snapshots/${snapshot}`, bytes, sha256: snapshot, role: "snapshot" });
-    const declared_bytes = Object.values(tree).reduce((n, e) => n + e.size, 0);
+    const declared_bytes = [...tree.values()].reduce((n, e) => n + e.size, 0);
     return { objects, snapshot, index, packs, declared_bytes };
   }
 }
+
+const validKdf = (k: { N: number; r: number; p: number }) =>
+  [k.N, k.r, k.p].every((x) => Number.isSafeInteger(x) && x > 0) && (k.N & (k.N - 1)) === 0;
 
 export const mockCore: Core = {
   async createConfig() {
     return json({ v: 2, mock: true, chunker: "fixed-1MiB", id: hex(crypto.getRandomValues(new Uint8Array(16))) });
   },
   async createKey(passphrase, kdf = MIN_KDF) {
-    if (kdf.N < MIN_KDF.N || kdf.r < MIN_KDF.r || kdf.p < MIN_KDF.p) throw new CoreError("WeakKey", `scrypt N=${kdf.N} r=${kdf.r} p=${kdf.p} is below the floor`);
+    if (!validKdf(kdf) || kdf.N < MIN_KDF.N || kdf.r < MIN_KDF.r || kdf.p < MIN_KDF.p)
+      throw new CoreError("WeakKey", `scrypt N=${kdf.N} r=${kdf.r} p=${kdf.p} is invalid or below the floor`);
     const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
     return json({ kdf: "scrypt", N: kdf.N, r: kdf.r, p: kdf.p, salt, check: await sha256(enc.encode(salt + passphrase)), mock: true });
   },
   async open(config, keyFile, passphrase) {
-    let key: { kdf?: string; N?: number; salt?: string; check?: string };
+    let key: { kdf?: unknown; N?: unknown; r?: unknown; p?: unknown; salt?: unknown; check?: unknown } | null;
     try {
-      if (JSON.parse(dec.decode(config))?.v !== 2) throw new Error("config");
+      const c = JSON.parse(dec.decode(config));
+      if (c === null || typeof c !== "object" || c.v !== 2) throw new Error("config");
       key = JSON.parse(dec.decode(keyFile));
     } catch {
       throw new CoreError("BadKey", "the config or key file doesn't parse");
     }
-    if (key.kdf !== "scrypt" || typeof key.salt !== "string" || key.check !== (await sha256(enc.encode(key.salt + passphrase))))
+    if (key === null || typeof key !== "object" || key.kdf !== "scrypt" || typeof key.salt !== "string"
+      || !validKdf({ N: key.N as number, r: key.r as number, p: key.p as number })
+      || key.check !== (await sha256(enc.encode(key.salt + passphrase))))
       throw new CoreError("BadKey", "the passphrase doesn't open this key file");
     return new MockRepo();
   },

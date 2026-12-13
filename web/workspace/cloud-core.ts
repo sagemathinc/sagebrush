@@ -19,7 +19,8 @@ export interface Node {
   target?: string;
 }
 
-/** One local change since the base snapshot. `bytes: null` deletes the path. */
+/** One local change since the base snapshot. `bytes: null` deletes the FILE at path (a directory's path is refused:
+ *  delete its files). Several changes to one path in a batch: the last one wins. */
 export interface Change {
   path: string; // "/"-separated, relative to the volume root, no leading "/"
   bytes: Bytes | null;
@@ -53,12 +54,17 @@ export class CoreError extends Error {
   }
 }
 
-/** The KDF floor for key files the core writes (sec2 and host on #13507: rustic's default scrypt parameters or
- *  stronger). To be confirmed against the fork's defaults when the real core lands. */
+/** The KDF floor for key files the core writes (the security and A1 reviews on #13507: rustic's default scrypt
+ *  parameters or stronger). To be confirmed against the fork's defaults when the real core lands. */
 export const MIN_KDF = { N: 2 ** 15, r: 8, p: 1 } as const;
 
 /** The demo's per-file limit while whole files are read into memory. */
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
+
+/** The commit validator's limits (web/cloud/sync/volume.ts): packs one push may add, and index files HEAD may list.
+ *  edit() refuses a result past either with TooLarge, before anything is uploaded. */
+export const MAX_STAGED_PACKS = 1000;
+export const MAX_INDEX_FILES = 1000;
 
 export interface Repo {
   loadIndex(indexIds: string[], fetch: Fetch): Promise<void>;
@@ -72,7 +78,9 @@ export interface Repo {
 export interface Core {
   /** A new volume's config bytes (once per volume, at creation). */
   createConfig(): Promise<Bytes>;
-  /** A key file for `passphrase`, with KDF parameters at least MIN_KDF (else WeakKey). */
+  /** A key file for `passphrase`, with KDF parameters at least MIN_KDF (else WeakKey; non-integer or non-power-of-two
+   *  N is WeakKey too). The floor applies to key files the core WRITES: open() accepts existing key files with lower
+   *  costs (a repository made elsewhere), within the core's own caps. */
   createKey(passphrase: string, kdf?: { N: number; r: number; p: number }): Promise<Bytes>;
   /** Open a volume. Throws BadKey for the wrong passphrase or a key file that doesn't open. */
   open(config: Bytes, keyFile: Bytes, passphrase: string): Promise<Repo>;
