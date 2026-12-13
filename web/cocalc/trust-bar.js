@@ -231,6 +231,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     try {
       // Save any history still in memory before the confirmed discard.
       if (store?.historyReady && !session.lapsed && session.caps?.write !== false) await store.sealHistory();
+      // A timed-out seal may still be preparing a write, or history may open during cleanup.
+      if (store?.writes) store.discardingHistory = true;
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
       //  an autosave already queued, so the one scan after it finds every draft there is; nothing after the session
       //  goes touches this computer's storage, so a done sign-out is never reported as not done)
@@ -245,6 +247,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       try { store?.close?.(); } catch {}
     } catch (e) {
       // (not signed out: drafts may be kept again, and the editor edited again, as before)
+      if (store?.writes) store.discardingHistory = false;
       if (ended) d.startSession().catch(() => {});
       lock(false);
       if (!gone) {

@@ -118,7 +118,7 @@ export class CocalcProjectStore {
     let timer, recorder;
     const deadline = (ms) => new Promise((_, reject) => { timer = this.env.setTimeout(reject, ms); });
     try {
-      // Discard spends one short allowance on both opening and sealing history.
+      // Opening history, waiting for the notebook and sealing share one discard deadline.
       let timeout = deadline((strict ? this.env.historyReadyMs : this.env.historyDiscardMs) ?? 3000);
       await Promise.race([this.historyReady, timeout]);
       recorder = this.recorder;
@@ -126,6 +126,10 @@ export class CocalcProjectStore {
       if (strict) {
         this.env.clearTimeout(timer);
         timeout = deadline(this.env.historySealMs ?? 10_000);
+      } else if (this.pending || this.inflight) {
+        if (!recorder.writable()) return;
+        await recorder.waitForSave(timeout);
+        if (!recorder.writable() || this.pending || this.inflight) return;
       }
       await Promise.race([recorder.seal(), timeout]);
     } catch { return unsaved(); }

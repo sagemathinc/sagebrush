@@ -64,7 +64,7 @@ export class HistoryRecorder {
   writable() {
     const s = this.store;
     return !this.closed && !this.session.lapsed && this.session.caps?.write !== false &&
-      s?.writes !== false && !s?.closed && !s?.paused && !s?.diskSeen?.()?.missing &&
+      s?.writes !== false && !s?.discardingHistory && !s?.closed && !s?.paused && !s?.diskSeen?.()?.missing &&
       !["readOnly", "refused", "missing"].includes(s?.state);
   }
   // Size checks run off the editor's change stack. Activity never pushes either deadline back.
@@ -101,6 +101,17 @@ export class HistoryRecorder {
   flush() { return this.run("flush"); }
   seal() { return this.run("seal"); }
   hasUnsealed() { return this.open.length > 0 || this.fresh().length > 0; }
+  // Discard supplies its existing deadline. A switch has its own save allowance.
+  async waitForSave(deadline) {
+    const s = this.store;
+    let off, timer;
+    const settled = new Promise((resolve) => {
+      off = s.onState?.(() => { if ((!s.pending && !s.inflight) || !this.writable()) resolve(); });
+    });
+    deadline ??= new Promise((resolve) => { timer = this.env.setTimeout(resolve, this.env.retireWaitMs ?? 10_000); });
+    try { await Promise.race([settled, deadline]); }
+    finally { off?.(); this.env.clearTimeout(timer); }
+  }
   // Stop listening at the switch. Give a coalesced or in-flight save time to
   // land before the final seal, without keeping a stuck store alive forever.
   async retire() {
@@ -113,13 +124,7 @@ export class HistoryRecorder {
     const s = this.store;
     let sealTimer;
     try {
-      if (s?.pending || s?.inflight) {
-        await new Promise((resolve) => {
-          const finish = () => { off?.(); this.env.clearTimeout(timer); resolve(); };
-          const timer = this.env.setTimeout(finish, this.env.retireWaitMs ?? 10_000);
-          const off = s.onState?.(() => { if ((!s.pending && !s.inflight) || !this.writable()) finish(); });
-        });
-      }
+      if (s?.pending || s?.inflight) await this.waitForSave();
       if (this.writable() && !s?.pending && !s?.inflight) {
         const deadline = new Promise((resolve) => {
           sealTimer = this.env.setTimeout(resolve, this.env.historySealMs ?? 10_000);
