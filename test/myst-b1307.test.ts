@@ -606,6 +606,35 @@ test("#5555 round 2, 4: a code cell moved between Markdown cells: the live noteb
   } finally { g.document = had; }
 });
 
+test("#5555 round 3: a Markdown cell cleared: the live notebook's index is built again", () => {
+  const g = globalThis as any, had = g.document;
+  g.document = { querySelector: () => ({}) };
+  try {
+    const el = () => ({ classList: { contains: () => false } }) as any;
+    const md = (id: string, value: string) => ({ id, type: "markdown", el: el(), md: el(), ta: { value } as any });
+    const live = (cells: any[]) => attach({ root: { append() {}, prepend() {}, querySelector: () => null, addEventListener() {}, contains: () => false } as any, cells: () => cells, renderMd() {}, h: () => ({ setAttribute() {} }) as any });
+    // (a target ending one cell, a heading in the next, another heading and the reference in the third: the middle
+    // cell cleared, the target names the third's heading, as a fresh render does)
+    const a = md("a", "Text.\n\n(t)=\n"), b = md("b", "Old title\n---------\n"), c = md("c", "New title\n---------\n\n{ref}`t`\n");
+    const ui = live([a, b, c]);
+    const draw = (x: any) => render(x.ta.value, { myst: ui.hookFor(x, false, 0) });
+    assert.match(draw(c), /data-myst-ref="t">Old title<\/a>/);
+    b.ta.value = "";
+    ui.hookFor(b, false, 0);
+    assert.match(draw(c), /data-myst-ref="t">New title<\/a>/);
+    // (the first of two targets above a table cleared: t is the table's own name again, not a duplicate)
+    const t = md("t", "(t)=\n"), s2 = md("s", "(s)=\n"), tab = md("tab", TABLE(":name: t") + "\n{numref}`t` {numref}`s`\n");
+    const ui2 = live([t, s2, tab]);
+    assert.match(render(tab.ta.value, { myst: ui2.hookFor(tab, false, 0) }), /t \(duplicate label\)/);
+    t.ta.value = "";
+    ui2.hookFor(t, false, 0);
+    assert.match(render(tab.ta.value, { myst: ui2.hookFor(tab, false, 0) }), /data-myst-ref="t">Table 1<\/a> <a href="#" class="myst-ref" data-myst-ref="s">Table 1<\/a>/);
+  } finally { g.document = had; }
+  // (the notebook asks for the hook before it draws an empty cell's placeholder, so a cleared cell reaches it)
+  const src = readFileSync(__dirname + "/../../web/notebook/notebook.js", "utf8"), rm = src.slice(src.indexOf("async function renderMd(cell)"));
+  assert.match(rm, /^async function renderMd\(cell\) \{\n\s*closeBlocks\(cell\);\n(?:\s*\/\/.*\n)?\s*const mystHook = mystFor\(cell\);\n\s*cell\.md\.innerHTML = cell\.ta\.value\.trim\(\) \? renderMarkdown\([^\n]*myst: mystHook \}\) : /);
+});
+
 test("#5511: a target indented under a list item's text is read there, and the next one keeps its own anchor", () => {
   const { idx, html } = one("1.  Item\n\n    (p)=\n    ## Inside\n\n    See {ref}`p`.\n\n(q)=\n## Outside\n\nSee {ref}`q` and {ref}`p`.\n");
   assert.deepEqual([...idx.labels].map(([k, v]) => [k, v.display]), [["p", "Inside"], ["q", "Outside"]]);
