@@ -17,10 +17,15 @@ fn signed_rows() {
     assert_eq!(&a * &(-&a), h("-fffffffffffffffe0000000000000001"));
     assert_eq!(a.div_rem(&h("-12d687")), (h("d96ed119268"), h("-8db27")));
     let c = from_limbs(true, &[!0; 3]);
-    assert_eq!(&c * &(-&c), h("-fffffffffffffffffffffffffffffffffffffffffffffffe000000000000000000000000000000000000000000000001"));
+    assert_eq!(
+        &c * &(-&c),
+        h("-fffffffffffffffffffffffffffffffffffffffffffffffe000000000000000000000000000000000000000000000001")
+    );
     let d = from_limbs(true, &[!0; 4]);
-    assert_eq!(d.div_rem(&from_limbs(false, &[11, 0, 0, 1 << 63])),
-               (h("-1"), h("-7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff4")));
+    assert_eq!(
+        d.div_rem(&from_limbs(false, &[11, 0, 0, 1 << 63])),
+        (h("-1"), h("-7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff4"))
+    );
 }
 
 #[cfg(not(feature = "num-backend"))]
@@ -29,23 +34,31 @@ fn against_dashu() {
     use dashu_base::DivRem;
     let mut seed = 0x9e3779b97f4a7c15u64;
     let mut words = |n: usize| -> Vec<u64> {
-        (0..n).map(|_| {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed
-        }).collect()
+        (0..n)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                seed
+            })
+            .collect()
     };
     for n in 1..=17 {
         for i in 0..100 {
             let mut x = words(n);
             let mut y = words(n);
             match i % 10 {
-                0 => { x.fill(!0); y.fill(!0); }
-                1 => { x.fill(0); x[n-1] = 1; }
-                2 => y[n-1] = 1,
+                0 => {
+                    x.fill(!0);
+                    y.fill(!0);
+                }
+                1 => {
+                    x.fill(0);
+                    x[n - 1] = 1;
+                }
+                2 => y[n - 1] = 1,
                 3 => x.fill(0),
-                4 => y[n-1] |= 1 << 63,
+                4 => y[n - 1] |= 1 << 63,
                 _ => {}
             }
             for (neg, dneg) in [(false, false), (true, false), (false, true), (true, true)] {
@@ -55,6 +68,45 @@ fn against_dashu() {
                 assert_eq!((&a - &b).0, &a.0 - &b.0);
                 assert_eq!((&a * &b).0, &a.0 * &b.0);
                 assert_eq!(square(&a).0, &a.0 * &a.0);
+                let (q, r) = a.div_rem(&b);
+                assert_eq!((q.0, r.0), (&a.0).div_rem(&b.0));
+            }
+        }
+    }
+}
+
+#[test]
+fn normalized_divisor() {
+    // FLINT 3.6.0, a nonzero normalization shift and a negative remainder.
+    let a = from_limbs(true, &[!0; 8]);
+    let d = h("2000000000000011");
+    assert_eq!(a.div_rem(&d), (
+        h("-7fffffffffffffbc000000000000241fffffffffffeccf00000000000a3207fffffffffa956bc000000002e09ec1fffffffe78aba8f000000"),
+        h("-19fc99c80ffffff")));
+}
+
+#[cfg(not(feature = "num-backend"))]
+#[test]
+fn word_division_against_dashu() {
+    use dashu_base::DivRem;
+    let mut seed = 17u64;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    for n in [2, 3, 4, 5, 6, 7, 8, 16, 17, 63, 64, 65, 511, 512, 513, 1024, 1025, 4095, 4096, 4097] {
+        for i in 0..64 {
+            let mut w: Vec<_> = (0..n).map(|_| next()).collect();
+            if i % 3 == 0 {
+                w.fill(!0);
+            } else if i % 3 == 1 {
+                w[n - 1] = 1;
+            }
+            let a = from_limbs(i & 1 != 0, &w);
+            for d in [1, 2, 3, !0, 1 << i, (next() >> i) | 1] {
+                let b = from_limbs(i & 2 != 0, &[d]);
                 let (q, r) = a.div_rem(&b);
                 assert_eq!((q.0, r.0), (&a.0).div_rem(&b.0));
             }
