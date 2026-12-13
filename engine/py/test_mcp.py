@@ -293,6 +293,17 @@ def structured():
     assert r["class_group"]["value"] == {"order": 327924 * 16, "invariants": [327924, 2, 2, 2, 2]}, r
     assert not r["class_group"]["certified"] and any("estimate" in a for a in r["class_group"]["assumes"]), r
     assert sc["status"] == "heuristic", sc
+    # (Codex review of #14319) the text never claims more than the data: the
+    # roots of unity not proven complete are an assumption of the unit group
+    # and of the whole result, as in the structured status (Sage 10.10:
+    # class number 72, torsion order 2, regulator 1)
+    sc = call("number_field", {"polynomial": "x^2+27102840714062", "proof": False})
+    r = sc["result"]
+    assert r["class_group"]["value"]["order"] == 72 and r["torsion_order"]["value"] == 2 and r["regulator"]["value"] == "1", r
+    assert not r["torsion_order"]["certified"] and sc["status"] == "heuristic", sc
+    unit_line = [l for l in sc["text"].split("\n") if l.startswith("unit group:")][0]
+    assert "the roots of unity found are all" in unit_line, sc["text"]
+    assert "status: heuristic" in sc["text"] and "the roots of unity found are all" in sc["text"].split("\n")[-1], sc["text"]
     # A large discriminant uses the fast certificate, even with proof=true.
     sc = call("number_field", {"polynomial": "x^2 + 3*10^12 + 1"})
     r = sc["result"]
