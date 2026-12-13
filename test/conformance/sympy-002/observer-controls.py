@@ -1,7 +1,8 @@
 """Replay measured reference mutations through the normal built Node harness.
 
 Full mode requires the pinned real-reference interpreter, a normal build and Node.
-Reference-only mode requires the pinned interpreter and immutable fixtures.
+Reference-only mode requires the pinned interpreter and immutable fixtures; it never
+writes them, so read-only fixtures are enough.
 Only fixture recorder/KNOWN/provenance files are temporarily changed, with exact
 byte restoration in finally. No target implementation files are modified.
 """
@@ -109,11 +110,15 @@ def validate_reference(observed, golden):
     # Incidental oracle metadata is retained in reference()'s raw JSON, not rewritten.
 
 
-def verify_fixture_hashes():
+def verify_fixture_hashes(altered=None):
+    # altered maps a fixture name to substitute bytes, so integrity controls never write fixtures.
     provenance = json.loads(files['provenance.json'])
     for name, field in [('cases.json', 'cases_sha256'), ('record.py', 'recorder_sha256'),
                         ('golden.json', 'golden_sha256')]:
-        require(hashlib.sha256((fixture / name).read_bytes()).hexdigest() == provenance[field], 'fixture hash mismatch: ' + name)
+        data = (altered or {}).get(name)
+        if data is None:
+            data = (fixture / name).read_bytes()
+        require(hashlib.sha256(data).hexdigest() == provenance[field], 'fixture hash mismatch: ' + name)
 
 
 def reference_contract_controls(observed, golden):
@@ -178,21 +183,15 @@ def reference_contract_controls(observed, golden):
 def fixture_hash_controls():
     controls = []
     for name in ['cases.json', 'record.py', 'golden.json']:
-        path = fixture / name
-        original = path.read_bytes()
+        # The altered bytes stay in memory: read-only fixtures must pass this preflight.
         try:
-            path.write_bytes(original + b'\n')
-            try:
-                verify_fixture_hashes()
-            except ValueError as error:
-                require(str(error) == 'fixture hash mismatch: ' + name,
-                        'wrong fixture-integrity rejection: ' + name)
-                controls.append({'name': 'changed-' + name, 'rejected': True})
-            else:
-                raise ValueError('fixture integrity accepted altered bytes: ' + name)
-        finally:
-            path.write_bytes(original)
-        require(path.read_bytes() == original, 'hash-control bytes not restored: ' + name)
+            verify_fixture_hashes({name: (fixture / name).read_bytes() + b'\n'})
+        except ValueError as error:
+            require(str(error) == 'fixture hash mismatch: ' + name,
+                    'wrong fixture-integrity rejection: ' + name)
+            controls.append({'name': 'changed-' + name, 'rejected': True})
+        else:
+            raise ValueError('fixture integrity accepted altered bytes: ' + name)
     verify_fixture_hashes()
     (evidence / 'fixture-hash-controls.json').write_text(json.dumps(controls, indent=2) + '\n')
 
