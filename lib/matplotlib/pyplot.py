@@ -1566,19 +1566,28 @@ class _Artist:
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
 
 
-from matplotlib.patches import Wedge as _Wedge  # noqa: E402
+_PIE_WEDGE = []
 
 
-class _PieWedge(_Artist, _Wedge):
-    """a wedge of Axes.pie: matplotlib.patches.Wedge's center, r, theta1 and theta2, and its label"""
+def _PieWedge(prim, kind):
+    """a wedge of Axes.pie: matplotlib.patches.Wedge's center, r, theta1 and theta2, and its label (the class made the
+    first time a pie is drawn: matplotlib.patches loaded then, as add_patch loads it, not with pyplot)"""
+    if not _PIE_WEDGE:
+        from matplotlib.patches import Wedge
 
-    def get_label(self):
-        return self._label
+        class PieWedge(_Artist, Wedge):
+            __doc__ = _PieWedge.__doc__
 
-    def set_label(self, s):
-        # (the legend's entry too, as matplotlib's; an empty label none)
-        self._label = s
-        self._prim.options["label"] = str(s) if s is not None and str(s) != "" else None
+            def get_label(self):
+                return self._label
+
+            def set_label(self, s):
+                # (the legend's entry too, as matplotlib's; an empty label none)
+                self._label = s
+                self._prim.options["label"] = str(s) if s is not None and str(s) != "" else None
+        PieWedge.__name__ = PieWedge.__qualname__ = "_PieWedge"
+        _PIE_WEDGE.append(PieWedge)
+    return _PIE_WEDGE[0](prim, kind)
 
 
 def _arc_points(eta1, eta2, per=8):
