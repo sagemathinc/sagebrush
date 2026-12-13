@@ -40,22 +40,23 @@ AGENT = {
     "url": "https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.19.tgz",
     "sha256": "b02136f31bfda002c755a53ca617f653ffbb7f87feabcd30904e49f54b553169",
 }
-NODE_VERSION = "24.21.0"
-# (nodejs.org/dist/v24.21.0/SHASUMS256.txt)
+NODE_VERSION = "24.22.3"
+# (nodejs.org/dist/v24.22.3/SHASUMS256.txt, its release-key signature checked; picks up the Node 24.22.1 and 24.22.3
+#  security releases)
 NODE = {
-    "linux-x64-gnu": ("node-v24.21.0-linux-x64", "fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6"),
-    "linux-arm64-gnu": ("node-v24.21.0-linux-arm64", "6ad1325edbdb5649c379b75a237147a666c95d4f9ae8d340fef2d1575d289ad2"),
-    "darwin-arm64": ("node-v24.21.0-darwin-arm64", "6239d4cf92d864487ec8cd3615038f7b67e7f58b77b21cd2f09ea9fbd68065fe"),
-    "darwin-x64": ("node-v24.21.0-darwin-x64", "0ae5a24c24bb7d015cd816c5036b3f90f2945aa872fcf54e58da054753b3a299"),
+    "linux-x64-gnu": ("node-v24.22.3-linux-x64", "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb"),
+    "linux-arm64-gnu": ("node-v24.22.3-linux-arm64", "6e51a2ada00f0011cc266f65d98922b403d7ad88f809ca2aa615a5fe1ce6e86c"),
+    "darwin-arm64": ("node-v24.22.3-darwin-arm64", "1d64136c8a43d648d1b3bad10797a4c995b1ca032d2bde8799de43b37f058fe5"),
+    "darwin-x64": ("node-v24.22.3-darwin-x64", "4daeec962855c1a6e66cda398a25037319dc1bbd4a0939188b3547afbbfb6490"),
 }
 # (each platform's tree, as ensure() builds it from the pins above, is a pure function of those bytes: the SHA-256 of
 # its MANIFEST.json, computed once at release by building all four on Linux (nothing runs), is pinned here; verify()
 # checks it before trusting the manifest's file list, so a tree is checked against something outside itself)
 TREE_PINS = {
-    "linux-x64-gnu": "656772256f1f92157957d60359eb2d1013bef8aba977a0bc9da6e6f84d7a1790",
-    "linux-arm64-gnu": "4c19c39ef5b6c4f2d538681cfaf1f7f9b3484410de3a78a3e1280a6f90ca0be3",
-    "darwin-arm64": "efe60cd6c912dd5a474ec37dde8dd0c98ac934adf15463de4f3da90c18ac3a4b",
-    "darwin-x64": "12a3fdcc8561802ab02d9d759e40969f93ec92296945845f922b3c27fef9805b",
+    "linux-x64-gnu": "dffb2a68b079ba9b19fd64d90e0de8cb4893e7d58bd2afe0768df3d932e05ec2",
+    "linux-arm64-gnu": "26ebca208bf6980bd4e6790c120fcf35ddd735f936e03dcb2231c8032bbb003b",
+    "darwin-arm64": "d27c5ace583de63d8247b0db6187c3f280ae0146783bcd297f1a73e3d2881a71",
+    "darwin-x64": "155da5979345aa480fead020d44c7f3ea85f114a001241f48392846fc2d4a087",
 }
 NODE_ORIGIN = "https://nodejs.org"
 AGENT_ORIGIN = "https://agents.sagebrush.cloud"

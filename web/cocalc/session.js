@@ -33,6 +33,9 @@ const LEGACY_OUT_KEY = (projectId) => `sb-cocalc-signed-out:${projectId}`;
 // (any account's last sign-out of the project: read only by a session with no account id, which no account's sign-out
 //  may leave signed in (it can't be told apart from the account that signed out): a SEC review)
 const ANY_OUT_KEY = (projectId) => `sb-cocalc-signed-out-any:${projectId}`;
+// (the last sign-out of every tab of the project (a sign-out storage couldn't record per account): read by every tab,
+//  written only by such a sign-out, so no later sign-out of another account hides it (#12902))
+const ALL_OUT_KEY = (projectId) => `sb-cocalc-signed-out-all:${projectId}`;
 
 // (the reason a lapse is shown with: the wire's reason, or ARCHIVED for an archived project, whose refusal is the code
 //  ARCHIVED with no reason of its own, so the trust bar offers its own way out, not Reconnect)
@@ -107,7 +110,7 @@ export async function openSession(o) {
     //  version's tab that missed the broadcast ends as before; read here only when an earlier version wrote it (its time
     //  isn't the any-account record's), since this version's own sign-out is in the per-account record)
     const legacy = at(LEGACY_OUT_KEY(projectId)), any = at(ANY_OUT_KEY(projectId));
-    return Math.max(legacy !== any ? legacy : 0, at(OUT_KEY(projectId, accountId)), accountId == null ? any : 0);
+    return Math.max(legacy !== any ? legacy : 0, at(OUT_KEY(projectId, accountId)), at(ALL_OUT_KEY(projectId)), accountId == null ? any : 0);
   };
   // (the token goes to whatever host the hub names, so only an https host under the hub's own domain is accepted)
   const hubHost = new URL(hub).hostname;
@@ -403,17 +406,27 @@ export async function openSession(o) {
       if (!signedOut) {
         const t = String(now());
         // (a record written: false when storage refuses it (a full quota) or throws)
-        const put = (k) => { try { return o.shared?.setItem(k, t) !== false; } catch { return false; } };
+        const put = (k, v = t) => { try { return o.shared?.setItem(k, v) !== false; } catch { return false; } };
         const drop = (k) => { try { o.shared?.removeItem?.(k); } catch {} };
+        const read = (k) => { try { return Number(o.shared?.getItem(k)) || 0; } catch { return 0; } };
+        // (an every-tab sign-out the project-wide record still holds (its time isn't the any-account record's: an
+        //  earlier quota fallback whose every-tab record didn't fit, or an earlier version's sign-out) is carried into
+        //  the every-tab record before anything is overwritten, so this sign-out never hides it (#12902, a Codex
+        //  review); refused, this sign-out falls back to every tab too, which keeps it in the project-wide record)
+        const pending = read(LEGACY_OUT_KEY(projectId));
+        const carried = !(pending > 0 && pending !== read(ANY_OUT_KEY(projectId)) && pending > read(ALL_OUT_KEY(projectId))) || put(ALL_OUT_KEY(projectId), String(pending));
         // (first the project-wide record an earlier version reads (an overwrite of a small key, so the likeliest to fit),
         //  then this account's and the any-account record; a sign-out is never lost to a full storage (a coordinator
         //  check): if any of them is refused, it's a sign-out of every tab of the project: the per-account and
         //  any-account records go (room freed, and every tab then honors the project-wide record, its time no longer
-        //  the any-account one's), the project-wide record is written again, and the broadcast names no account)
-        const everywhere = !(put(LEGACY_OUT_KEY(projectId)) && put(OUT_KEY(projectId, accountId)) && put(ANY_OUT_KEY(projectId)));
+        //  the any-account one's), the project-wide record is written again (first: it reaches tabs of either version),
+        //  then the every-tab record (so a later sign-out of another account, which makes the project-wide and
+        //  any-account times equal again, never hides this one: #12902), and the broadcast names no account)
+        const everywhere = !(carried && put(LEGACY_OUT_KEY(projectId)) && put(OUT_KEY(projectId, accountId)) && put(ANY_OUT_KEY(projectId)));
         if (everywhere) {
           drop(ANY_OUT_KEY(projectId)); drop(OUT_KEY(projectId, accountId));
           put(LEGACY_OUT_KEY(projectId));
+          put(ALL_OUT_KEY(projectId));
         }
         try { peers.postMessage(everywhere ? { kind: "signed-out", project: projectId } : { kind: "signed-out", project: projectId, account: accountId ?? "unknown" }); } catch {}
       }
