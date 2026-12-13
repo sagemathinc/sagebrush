@@ -299,10 +299,9 @@ def _set(obj, name, value, overwrite, path, node=None, before=None):
                 raise ValueError("    The 'type' property of scatter3d is read-only")
             return  # (its own type again: nothing changes, as plotly's)
         value = _TRACE_VALIDATORS[name].validate_coerce(value)
-        if name in ("x", "y", "z"):
-            if value is None:
-                raise NotImplementedError("update_traces: removing a trace's %s is not in Sagebrush's plotly" % name)
-            # (the trace's own copy: the caller's array changed later doesn't move its points)
+        if name in ("x", "y", "z") and value is not None:
+            # (the trace's own copy: the caller's array changed later doesn't move its points; None removes the
+            # coordinate, as plotly's)
             value = value.copy() if hasattr(value, "dtype") and hasattr(value, "copy") else tuple(value)
             # (always set: plotly compares with the arrays plotly express stored, which a list Sagebrush compares
             # equal, as [1, None] or an int past 2**53, need not equal)
@@ -417,7 +416,9 @@ class _Trace:
         return getattr(holder, name)
 
     def __repr__(self):
-        return "Scatter3d(name=%r, %d points)" % (self.name, len(self.x))
+        # (a trace missing a coordinate has no points: Plotly.js draws a scatter3d trace only with x, y and z)
+        n = 0 if any(v is None for v in (self.x, self.y, self.z)) else len(self.x)
+        return "Scatter3d(name=%r, %d points)" % (self.name, n)
 
 
 class Figure:
@@ -483,6 +484,9 @@ class Figure:
         for t in self.data:
             encoded = []
             for i, values in enumerate((t.x, t.y, t.z)):
+                if values is None:
+                    encoded.append(None)
+                    continue
                 # In-place edits to the facade's public lists count too. repr
                 # distinguishes signed zero and integer/float substitutions.
                 if t._json_coords[i] is not None and repr(values) != t._json_snapshot[i]:
@@ -493,6 +497,9 @@ class Figure:
             trace = dict(type=t.type, x=x, y=y, z=z, scene="scene",
                          line={k: _json_value(v) for k, v in t.line.to_plotly_json().items()},
                          marker={k: _json_value(v) for k, v in t.marker.to_plotly_json().items()})
+            for key in ("x", "y", "z"):
+                if getattr(t, key) is None:
+                    del trace[key]  # (a coordinate removed: left out, as plotly's to_json())
             for key in ("mode", "name", "showlegend", "legendgroup", "hovertemplate", "opacity", "visible",
                         "connectgaps"):
                 if getattr(t, key) is not None:
@@ -535,8 +542,8 @@ class Figure:
             return None
         prims, every = [], []
         for i, t in enumerate(self.data):
-            if t.visible is not None and t.visible is not True:
-                continue
+            if (t.visible is not None and t.visible is not True) or any(v is None for v in (t.x, t.y, t.z)):
+                continue  # (hidden, or missing a coordinate: Plotly.js draws nothing for it)
             own = _qualitative.Plotly[i % len(_qualitative.Plotly)]
             pts = [p if all(v is not None and math.isfinite(v) for v in p) else None
                    for p in zip(t.x, t.y, t.z)]
@@ -555,8 +562,10 @@ class Figure:
         lo = [min(p[k] for p in every) for k in range(3)]
         hi = [max(p[k] for p in every) for k in range(3)]
         span = [(b - a) or 1.0 for a, b in zip(lo, hi)]
-        # (a trace hidden, visible=False, or left out of the legend, showlegend=False, has no label, as Plotly's legend)
-        named = [t for t in self.data if t.name and t.visible is not False and t.showlegend is not False]
+        # (a trace hidden, visible=False, left out of the legend, showlegend=False, or missing a coordinate has no label,
+        # as Plotly's legend)
+        named = [t for t in self.data if t.name and t.visible is not False and t.showlegend is not False
+                 and all(v is not None for v in (t.x, t.y, t.z))]
         if len(self.data) > 1 and named:
             for i, t in enumerate(named):
                 prims.append(Text3(t.name, (lo[0], hi[1], hi[2] - i * 0.08 * span[2]),

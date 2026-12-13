@@ -494,6 +494,13 @@
   [data-sbb=top] > button, [data-sbb=top] .menuwrap > button, [data-sbb=top] > [data-sbb=runpaused] { padding-left: 5px; padding-right: 5px; }
   [data-sbb=top] .sbacct-in { padding-left: 6px; padding-right: 6px; }
 }
+/* (below 310 px, the paused board's ▶ Run is ▶ alone, its name still the whole "Run this board's code", and the bar's
+   buttons a pixel closer, each still a 24-px target at least (WCAG 2.2's 2.5.8): the bar paused and signed out is
+   otherwise about 297 px wide whatever the window, and Sign in would end past a 280-px one) */
+@media (max-width: 309.98px) {
+  [data-sbb=top] > [data-sbb=runpaused] .sbb-runword { display: none; }
+  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button, [data-sbb=top] > [data-sbb=runpaused] { padding-left: 4px; padding-right: 4px; min-width: 24px; }
+}
 /* The drawer (drawer.ts): a note's whole content beside the board, its card keeping its size; its left edge resizes
    it.  On a board under 600 px wide, a sheet at the bottom, its top edge resizing it.  The tour's caption and the Edit
    toolbar are centered in the board's clear part beside it, or above the sheet. */

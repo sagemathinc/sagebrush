@@ -73,6 +73,14 @@ else for (const file of ["llms.txt", "board-format.md"]) {
   }
 }
 
+// llms.txt's plotly entry names the renderer that draws its figures, as lib/plotly says: the notebook's lazy
+// Plotly.js bundle since #4702, not the 3D viewer (#4717)
+{
+  const llms = readFileSync(join(here, "llms.txt"), "utf8"), entry = llms.match(/plotly \(only `plotly\.express\.line_3d`[^)]*\)/)?.[0] ?? "";
+  const lib = readFileSync(join(here, "..", "lib", "plotly", "express", "__init__.py"), "utf8");
+  check(/Plotly\.js renderer/.test(lib) && /Plotly\.js renderer/.test(entry) && !/3D viewer/.test(entry), `llms.txt's plotly entry names the Plotly.js renderer: ${entry || "(missing)"}`);
+}
+
 // the example board on the format page: valid JSON, a board, and it renders
 const fmt = readFileSync(join(here, "board-format.md"), "utf8");
 const m = fmt.match(/```json\n([\s\S]*?)```/);
