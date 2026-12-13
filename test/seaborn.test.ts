@@ -148,3 +148,109 @@ for f in (lambda: sns.stripplot(x=[1, 10, 10], y=[1, 2, 3], native_scale=True),
     "",
   ].join("\n"));
 });
+
+test("seaborn.heatmap(norm=...): cells colored by cmap(norm(v)) as matplotlib's pcolormesh colors them (#4767)", () => {
+  // (seaborn 0.13.2 passes norm to pcolormesh without vmin and vmax: the norm's unset bounds from the cells shown; a
+  // value the norm masks, a LogNorm's nonpositive ones, the colormap's bad color, transparent, its annotation white;
+  // a LogNorm's colorbar on a log scale. The colors are matplotlib's viridis table at floor(256 t): t = 0, 0.5, 0.75,
+  // 1, and BoundaryNorm's index 127; linearly, t = 9/99, entry 23)
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from matplotlib.colors import LogNorm, Normalize, TwoSlopeNorm, BoundaryNorm
+def cells(ax):
+    return [p.options["colors"] for p in ax._prims if type(p).__name__ == "Rects"][0]
+for kw in ({"norm": LogNorm(1, 100)}, {"norm": LogNorm()}, {"norm": "log"}, {"norm": LogNorm(), "vmin": 5, "vmax": 50},
+           {"norm": None}, {"norm": Normalize()}):
+    plt.figure()
+    print(cells(sns.heatmap([[1, 10, 100]], cmap="viridis", cbar=False, **kw)))
+plt.figure()
+ax = sns.heatmap([[-1, 0, 1, 10, 100]], cmap="viridis", norm=LogNorm(), annot=True, cbar=False)
+print(cells(ax), [t.options.get("color") for t in ax._prims if type(t).__name__ == "Text"][:2])
+plt.figure()
+print(cells(sns.heatmap(np.array([[1, 10, np.nan, 1000.0]]), mask=np.array([[0, 0, 0, 1]], dtype=bool), cmap="viridis",
+                        norm=LogNorm(), cbar=False)))
+plt.figure()
+print(cells(sns.heatmap([[-4.0, 0.0, 1.0, 2.0]], cmap="viridis", norm=TwoSlopeNorm(0), cbar=False)))
+plt.figure()
+print(cells(sns.heatmap([[0.5, 1.5, 2.5, 9]], cmap="viridis", norm=BoundaryNorm([0, 1, 2, 3], 256), cbar=False)))
+plt.figure()
+cb = sns.heatmap([[1, 10, 100]], cmap="viridis", norm=LogNorm()).figure.axes[-1]
+print([float(v) for v in cb.get_ylim()], cb.get_yscale())
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "['#440154', '#21918c', '#fde725']",
+    "['#440154', '#21918c', '#fde725']",
+    "['#440154', '#21918c', '#fde725']",
+    "['#440154', '#21918c', '#fde725']",
+    "['#440154', '#482173', '#fde725']",
+    "['#440154', '#482173', '#fde725']",
+    "['none', 'none', '#440154', '#21918c', '#fde725'] ['#ffffff', '#ffffff']",
+    "['#440154', '#fde725']",
+    "['#440154', '#21918c', '#5ec962', '#fde725']",
+    "['#440154', '#21908d', '#fde725', '#fde725']",
+    "[1.0, 100.0] log",
+    "",
+  ].join("\n"));
+});
+
+test("seaborn.heatmap's norm as seaborn's pcolormesh and colorbar leave it: colorbar limits, infinities, float32, 2-d norms, reversed bounds (#8830 review)", () => {
+  // (each line as seaborn 0.13.2 with matplotlib 3.11.1 draws it, run from outside: the cells drawn, their annotations
+  // and the colorbar's limits. A colorbar widens a single value's norm 10% each way before the cells are colored, and
+  // turns reversed bounds (5, 2) into (1.8, 5); +-inf cells aren't drawn nor annotated, nor in the norm's bounds;
+  // float32 values normalized in float32; the norm called on the 2-d grid; a NaN from vmin -inf is the first color)
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from matplotlib.colors import LogNorm, Normalize
+class RowNorm(Normalize):
+    def __call__(self, values, clip=None):
+        values = np.asarray(values, dtype=float)
+        return values / values.max(axis=1, keepdims=True)
+def p(f):
+    plt.close("all")
+    try:
+        ax = f()
+    except ValueError as e:
+        return print("ValueError", e)
+    a = ax.figure.axes
+    print([q.options["colors"] for q in ax._prims if type(q).__name__ == "Rects"][0],
+          [t.string for t in ax._prims if type(t).__name__ == "Text"],
+          [round(float(v), 9) for v in a[1].get_ylim()] if len(a) > 1 else "")
+p(lambda: sns.heatmap([[-2, 0, 10]], cmap="viridis", norm=LogNorm()))
+p(lambda: sns.heatmap([[10, 10]], cmap="viridis", norm=Normalize()))
+p(lambda: sns.heatmap([[10, 10]], cmap="viridis", norm=Normalize(), cbar=False))
+p(lambda: sns.heatmap([[10, 10]], cmap="viridis"))
+p(lambda: sns.heatmap([[0, 0], [0, 0]], center=0))
+p(lambda: sns.heatmap([[1.0, 2.0, np.inf, -np.inf]], norm=Normalize(), cmap="viridis", annot=True, cbar=False))
+p(lambda: sns.heatmap([[1.0, 2.0, np.inf]], cmap="viridis", annot=True))
+p(lambda: sns.heatmap([[1.0, 2.0, -np.inf]], cmap="viridis", annot=True, cbar=False))
+p(lambda: sns.heatmap(np.array([[0.7]], dtype=np.float32), norm=Normalize(0, 1.4), cmap="viridis", cbar=False))
+p(lambda: sns.heatmap(np.array([[0.7]], dtype=np.float32), vmin=0, vmax=1.4, cmap="viridis", cbar=False))
+p(lambda: sns.heatmap([[1.0, 2.0], [3.0, 12.0]], norm=RowNorm(0, 12), cmap="viridis", cbar=False))
+p(lambda: sns.heatmap([[10, 20]], mask=np.array([[True, True]]), norm=Normalize(vmin=1), cbar=False))
+p(lambda: sns.heatmap([[10, 20]], mask=np.array([[True, True]]), norm=Normalize(vmin=1)))
+p(lambda: sns.heatmap([[1, 2]], norm=Normalize(5, 2), cmap="viridis"))
+p(lambda: sns.heatmap([[1, 2]], vmin=5, vmax=2, cmap="viridis", cbar=False))
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "['none', 'none', '#1f968b'] [] [9.0, 11.0]",
+    "['#21918c', '#21918c'] [] [9.0, 11.0]",
+    "['#440154', '#440154'] [] ",
+    "['#21918c', '#21918c'] [] [9.0, 11.0]",
+    "['#bde7db', '#bde7db', '#bde7db', '#bde7db'] [] [-0.1, 0.1]",
+    "['#440154', '#fde725'] ['1', '2'] ",
+    "['#fde725', '#fde725'] ['1', '2'] [-0.1, 0.1]",
+    "['#440154', '#440154'] ['1', '2'] ",
+    "['#21918c'] [] ",
+    "['#21918c'] [] ",
+    "['#21918c', '#fde725', '#3b528b', '#fde725'] [] ",
+    "ValueError minvalue must be less than or equal to maxvalue",
+    "[] [] [-0.1, 1.0]",
+    "['#440154', '#481769'] [] [1.8, 5.0]",
+    "ValueError minvalue must be less than or equal to maxvalue",
+    "",
+  ].join("\n"));
+});
