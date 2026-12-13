@@ -290,7 +290,40 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
     nb.doc.cells.push({ id: "n", type: "code", code: "# typed while the read was out" });
     release();
     for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
-    ok(opened.length === 1 && nb.doc.cells.some((c) => c.code === "# typed while the read was out") && statuses.some((t) => /changes made here/.test(t)) && e.store.loadGuard == null, "a cell typed while the reconnect's read is out: the file isn't shown over it, and the page says why", { n: opened.length, statuses });
+    ok(opened.length === 2 && opened[1].cells.some((c) => c.code === "# typed while the read was out") && nb.doc.cells.some((c) => c.code === "# typed while the read was out") && statuses.some((t) => /changes made here/.test(t)) && e.store.loadGuard == null, "a cell typed while the reconnect's read is out: the file isn't shown over it, and the page says why", { n: opened.length, statuses });
+    e.store.close?.();
+  }
+  {
+    // (the same, with the page's open as it is: it detaches the notebook before the read and attaches the store's answer.
+    //  The edited placeholder is what the read gives, so the notebook is attached again, the store stays refused and
+    //  holds the edits as unsaved: a later edit is refused too, and sign-out asks; nothing is written (a Codex review:
+    //  a refused load left the editor detached, and sign-out dropped its edits unasked))
+    const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+    f.fail("AUTH_LAPSED", { times: 1 });
+    let held = null;
+    const files = { ...f.files, read: async (...a) => { if (held) await held.p; return f.files.read(...a); } };
+    const doc = fakeDoc(true), root = doc.createElement("div");
+    const statuses = [];
+    const nb = { doc: null, store: null, snapshot() { return structuredClone(this.doc); } };
+    const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+    const e = await finishCocalcEntry(entry, { doc, root, notebook: nb, status: (t) => statuses.push(t),
+      open: async (store) => { nb.store = null; const d = await store.load(); nb.store = store; nb.doc = structuredClone(d); } });
+    let release; held = { p: new Promise((r) => (release = r)) };
+    f.emit("reconnected");
+    await new Promise((r) => setTimeout(r, 10));
+    nb.doc.cells[0].code += " USER-NOTE";
+    release();
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+    const attached = nb.store === e.store && /USER-NOTE/.test(nb.doc.cells[0].code);
+    ok(attached && e.store.state === "refused" && e.store.unsynced() && statuses.some((t) => /changes made here/.test(t)), "an edit during the reconnect's read: the notebook attached again with it, the store refused, the edit unsaved (sign-out asks)", { attached, state: e.store.state, unsynced: e.store.unsynced() });
+    nb.doc.cells.push({ id: "t", type: "markdown", code: "ANOTHER-NOTE" });
+    e.store.markEdited(); // (as the attached notebook does on each change)
+    const saved = await e.store.save(nb.snapshot()).then(() => "saved", (x) => (x?.refused ? "refused" : String(x)));
+    const onDisk = new TextDecoder().decode(f.disk.get("hw/lab1.ipynb").bytes);
+    ok(saved === "refused" && e.store.unsynced() && !/USER-NOTE|ANOTHER-NOTE/.test(onDisk) && !f.calls.writeIfUnchanged, "…a later edit is refused and stays unsaved, and nothing reaches the file", { saved, calls: f.calls });
+    f.emit("reconnected");
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+    ok(/ANOTHER-NOTE/.test(JSON.stringify(nb.doc)) && e.store.state === "refused", "…and a later reconnect doesn't read over them either");
     e.store.close?.();
   }
   const twice = await run((d) => { d.cells[0].code += " USER-NOTE"; }, { lapses: 2 });

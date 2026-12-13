@@ -145,10 +145,13 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
         if (edited()) return keptEdits();
         // (and checked again after the read, just before the page would show it: a cell typed while the file was being
         //  read is kept too, the file's version not shown over it (a TESTS review))
-        store.loadGuard = () => { if (edited()) throw Object.assign(new Error("edited while the file was read"), { code: "PLACEHOLDER_EDITED" }); };
-        Promise.resolve(open(store, path)).then(notePlaceholder, (e) => {
+        // (the page's document, not the file's, is then what the load gives: the page attaches it again, the store stays
+        //  refused, and the placeholder compared stays the one shown, so a later reconnect doesn't read over it either)
+        let kept = false;
+        store.loadGuard = () => { if (!edited()) return null; kept = true; return notebook.snapshot(); };
+        Promise.resolve(open(store, path)).then(() => { if (kept) keptEdits(); else notePlaceholder(); }, () => {
           store.loadGuard = null;
-          if (e?.code === "PLACEHOLDER_EDITED") keptEdits(); else notePlaceholder();
+          if (kept) keptEdits(); else notePlaceholder();
         });
       });
     } else status("Open a notebook from CoCalc to see it here.");
