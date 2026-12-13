@@ -46,16 +46,24 @@ class _Mixin:
         _unwritten[id(self)] = self
         if self._pend is not None:
             # (a binary appender's write goes to the end of the file whatever its position, as O_APPEND does, #14217;
-            # its buffer still shows it where it was written, as CPython's buffered reader and tell() do until a flush)
+            # its buffer still shows it where it was written, as CPython's buffered reader and tell() do, until a seek,
+            # truncate or flush writes it: _sync)
             r = super().write(s)
             if len(s):
                 self._pend.append(bytes(s))
+                self._over = True
             return r
         if self._append and len(s):
             # (a text appender writes at the end whatever its position, as O_APPEND does and as CPython's tell() and
             # read() then see, its TextIOWrapper having written it; an empty write has nothing to append and leaves the
-            # position where it was)
-            super().seek(0, 2)
+            # position where it was. A position past what this appender holds is in the file before it, which the
+            # buffer does not hold: the write ends that far on, as the file's end there)
+            p = super().tell()
+            end = super().seek(0, 2)
+            r = super().write(s)
+            if p > end:
+                super().seek(p + len(s))
+            return r
         return super().write(s)
 
     def close(self):
@@ -232,7 +240,18 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def seek(self, pos, whence=0):
         self._closed_check("seek of closed file")
+        self._sync()
         return super().seek(pos, whence)
+
+    def _sync(self):
+        # (a binary appender's writes since a seek, truncate or flush, written now as CPython's buffer is before those:
+        # its buffer becomes what it appended, in order, and its position the end, as O_APPEND leaves it)
+        if self._pend is not None and self._over:
+            data = b"".join(self._pend)
+            io.BytesIO.__init__(self, data)
+            super().seek(0, 2)
+            self._pend = [data]
+            self._over = False
 
     def tell(self):
         self._closed_check(_PLAIN)
@@ -240,9 +259,10 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")
+        self._sync()
         r = super().truncate(size)
         if self._pend is not None:
-            # (what a truncated appender writes is its buffer, as before #14217)
+            # (what a truncated appender writes is its buffer)
             self._pend = [self.getvalue()]
         return r
 
@@ -260,6 +280,7 @@ class BinaryFile(_Mixin, io.BytesIO):
     def _reset(self):
         io.BytesIO.__init__(self, b"")
         self._pend = []
+        self._over = False
 
 
 def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None):

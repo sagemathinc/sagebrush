@@ -35,3 +35,7 @@ append a: tell() after seek(0) and a write (4, b'abcZ')
 append ab: tell() after seek(0) and a write (1, b'abcZ')
 append a+: tell() after seek(0) and a write (4, b'abcZ')
 append ab+: tell() after seek(0) and a write (1, b'abcZ')
+append a: seek(2) on a 2-byte file, a write, tell() (3, b'xyZ')
+append a+: seek(2) on a 2-byte file, a write, tell() (3, b'xyZ')
+append ab: write, seek(0), write, then truncate, seek or reread [('truncate()', 4, b'abcZ'), ('truncate(2)', 2, b'ab'), ('seek(0, 2)', 4, b'abcZ'), ('seek(0) read', None, b'abcZ')]
+append ab+: write, seek(0), write, then truncate, seek or reread [('truncate()', 4, b'abcZ'), ('truncate(2)', 2, b'ab'), ('seek(0, 2)', 4, b'abcZ'), ('seek(0) read', b'abcZ', b'abcZ')]

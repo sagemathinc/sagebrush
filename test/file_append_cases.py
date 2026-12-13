@@ -101,3 +101,30 @@ for m in ("a", "ab", "a+", "ab+"):
         h.close()
         return t, got(p)
     show("append %s: tell() after seek(0) and a write" % m, tell_after_write)
+for m in ("a", "a+"):
+    def tell_at_file_end(m=m):
+        p = seeded("te" + m, b"xy")
+        h = open(p, m); h.seek(2); h.write("Z"); t = h.tell()
+        h.close()
+        return t, got(p)
+    show("append %s: seek(2) on a 2-byte file, a write, tell()" % m, tell_at_file_end)
+for m in ("ab", "ab+"):
+    def after_overlay(m=m):
+        rows = []
+        for op in ("truncate()", "truncate(2)", "seek(0, 2)", "seek(0) read"):
+            p = seeded("ov" + m + str(len(rows)), b"")
+            h = open(p, m); h.write(b"abc"); h.seek(0); h.write(b"Z")
+            if op == "truncate()":
+                v = h.truncate()
+            elif op == "truncate(2)":
+                v = h.truncate(2)
+            elif op == "seek(0, 2)":
+                v = h.seek(0, 2)
+            elif "+" in m:
+                h.seek(0); v = h.read()
+            else:
+                v = None
+            h.close()
+            rows.append((op, v, got(p)))
+        return rows
+    show("append %s: write, seek(0), write, then truncate, seek or reread" % m, after_overlay)
