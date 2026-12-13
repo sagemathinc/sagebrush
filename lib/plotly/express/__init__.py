@@ -189,10 +189,9 @@ def _set(obj, name, value, overwrite, path, node=None):
                 raise ValueError("    The 'type' property of scatter3d is read-only")
             return  # (its own type again: nothing changes, as plotly's)
         value = _TRACE_VALIDATORS[name].validate_coerce(value)
-        if name in ("x", "y", "z"):
-            if value is None:
-                raise NotImplementedError("update_traces: removing a trace's %s is not in Sagebrush's plotly" % name)
-            # (the trace's own copy: the caller's array changed later doesn't move its points)
+        if name in ("x", "y", "z") and value is not None:
+            # (the trace's own copy: the caller's array changed later doesn't move its points; None removes the
+            # coordinate, as plotly's)
             value = value.copy() if hasattr(value, "dtype") and hasattr(value, "copy") else tuple(value)
         setattr(obj, name, value)
     else:
@@ -279,7 +278,9 @@ class _Trace:
         return getattr(holder, name)
 
     def __repr__(self):
-        return "Scatter3d(name=%r, %d points)" % (self.name, len(self.x))
+        # (a trace missing a coordinate has no points: Plotly.js draws a scatter3d trace only with x, y and z)
+        n = 0 if any(v is None for v in (self.x, self.y, self.z)) else len(self.x)
+        return "Scatter3d(name=%r, %d points)" % (self.name, n)
 
 
 class Figure:
@@ -345,6 +346,9 @@ class Figure:
         for t in self.data:
             encoded = []
             for i, values in enumerate((t.x, t.y, t.z)):
+                if values is None:
+                    encoded.append(None)
+                    continue
                 # In-place edits to the facade's public lists count too. repr
                 # distinguishes signed zero and integer/float substitutions.
                 if t._json_coords[i] is not None and repr(values) != t._json_snapshot[i]:
@@ -355,6 +359,9 @@ class Figure:
             trace = dict(type=t.type, x=x, y=y, z=z, scene="scene",
                          line={k: _json_value(v) for k, v in t.line.to_plotly_json().items()},
                          marker={k: _json_value(v) for k, v in t.marker.to_plotly_json().items()})
+            for key in ("x", "y", "z"):
+                if getattr(t, key) is None:
+                    del trace[key]  # (a coordinate removed: left out, as plotly's to_json())
             for key in ("mode", "name", "showlegend", "legendgroup", "hovertemplate", "opacity", "visible",
                         "connectgaps"):
                 if getattr(t, key) is not None:
@@ -397,8 +404,8 @@ class Figure:
             return None
         prims, every = [], []
         for i, t in enumerate(self.data):
-            if t.visible is not None and t.visible is not True:
-                continue
+            if (t.visible is not None and t.visible is not True) or any(v is None for v in (t.x, t.y, t.z)):
+                continue  # (hidden, or missing a coordinate: Plotly.js draws nothing for it)
             own = _qualitative.Plotly[i % len(_qualitative.Plotly)]
             pts = [p if all(v is not None and math.isfinite(v) for v in p) else None
                    for p in zip(t.x, t.y, t.z)]
@@ -417,8 +424,10 @@ class Figure:
         lo = [min(p[k] for p in every) for k in range(3)]
         hi = [max(p[k] for p in every) for k in range(3)]
         span = [(b - a) or 1.0 for a, b in zip(lo, hi)]
-        # (a trace hidden, visible=False, or left out of the legend, showlegend=False, has no label, as Plotly's legend)
-        named = [t for t in self.data if t.name and t.visible is not False and t.showlegend is not False]
+        # (a trace hidden, visible=False, left out of the legend, showlegend=False, or missing a coordinate has no label,
+        # as Plotly's legend)
+        named = [t for t in self.data if t.name and t.visible is not False and t.showlegend is not False
+                 and all(v is not None for v in (t.x, t.y, t.z))]
         if len(self.data) > 1 and named:
             for i, t in enumerate(named):
                 prims.append(Text3(t.name, (lo[0], hi[1], hi[2] - i * 0.08 * span[2]),
@@ -542,6 +551,9 @@ def _values(v):
     return out
 
 
+_TYPED_INT = {"int8": "i1", "int16": "i2", "int32": "i4", "uint8": "u1", "uint16": "u2", "uint32": "u4"}
+
+
 def _json_column(values, dtype=None):
     """Plotly's public typed-array JSON representation, observed through to_dict().
 
@@ -552,6 +564,8 @@ def _json_column(values, dtype=None):
     import base64
     import math
     import struct
+    if type(values).__name__ == "ndarray" and (values.ndim > 1 or str(values.dtype) in ("float32", "float64")):
+        return _json_ndarray(values)
     dtype = str(dtype if dtype is not None else getattr(values, "dtype", ""))
     values = values.tolist() if hasattr(values, "tolist") else list(values)
     # JSON has no NaN or infinity literals. Missing values remain explicit gaps,
@@ -561,6 +575,10 @@ def _json_column(values, dtype=None):
         return values
     if dtype in ("float32", "float64"):
         code = "f4" if dtype == "float32" else "f8"
+    elif dtype in _TYPED_INT and all(isinstance(v, int) for v in values):
+        # Plotly keeps an integer array's own width when plotly.js has a typed
+        # array for it; only int64/uint64 and plain lists are narrowed by range.
+        code = _TYPED_INT[dtype]
     elif all(isinstance(v, int) for v in values):
         lo, hi = min(values), max(values)
         code = next((c for c, low, high in (("i1", -128, 127), ("i2", -32768, 32767),
@@ -571,8 +589,35 @@ def _json_column(values, dtype=None):
         code = "f8"
     else:
         return values
-    fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u4": "I"}[code]
+    fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u1": "B", "u2": "H", "u4": "I"}[code]
     return dict(dtype=code, bdata=base64.b64encode(struct.pack("<" + fmt * len(values), *values)).decode("ascii"))
+
+
+def _json_ndarray(a):
+    """An N-d (or float) ndarray as plotly's JSON writes it: a typed array of its values in C order (NaN and
+    infinities as they are) with an N-d one's shape ("2, 2"), int64 narrowed to i1/i2/i4 and uint64 to u1/u2/u4; nested lists for
+    any other dtype, an int64 or uint64 array that doesn't fit 32 bits, or an empty array."""
+    import base64
+    import struct
+    values = a.reshape(-1).tolist()
+    kind, dtype = a.dtype.kind, str(a.dtype)
+    code = None
+    if values and dtype in ("float32", "float64"):
+        code = "f4" if dtype == "float32" else "f8"
+    elif values and dtype in _TYPED_INT:
+        code = _TYPED_INT[dtype]
+    elif values and dtype in ("int64", "uint64"):
+        lo, hi = min(values), max(values)
+        ranges = (("i1", -128, 127), ("i2", -32768, 32767), ("i4", -2147483648, 2147483647)) if kind == "i" else \
+            (("u1", 0, 255), ("u2", 0, 65535), ("u4", 0, 4294967295))
+        code = next((c for c, low, high in ranges if low <= lo and hi <= high), None)
+    if code is None:
+        return a.tolist()
+    fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u1": "B", "u2": "H", "u4": "I"}[code]
+    out = dict(dtype=code, bdata=base64.b64encode(struct.pack("<" + fmt * len(values), *values)).decode("ascii"))
+    if a.ndim > 1:
+        out["shape"] = ", ".join(str(n) for n in a.shape)
+    return out
 
 
 def _column(data, key, what):
