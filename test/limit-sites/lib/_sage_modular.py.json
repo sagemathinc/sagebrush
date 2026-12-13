@@ -6,7 +6,7 @@
  },
  "lib/_sage_modular.py :: EllipticCurvePoint._same_curve :: raise TypeError(\"unsupported operand parent(s) for %s: 'Abelian group of points on %r' and 'Abelian group of points on %r'\" % (op, self._E, other._E)) #0": {
   "class": "none",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "a TypeError for points on different curves, Sage's comparison message (ECTORS-ENG-2); refuses nothing for size"
  },
  "lib/_sage_modular.py :: EllipticCurve_rational_field._gens_saturated :: def _gens_saturated(self, r, height_limit=None, max_prime=None, proof=None): #0": {
@@ -61,12 +61,12 @@
  },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.base_extend :: NotImplementedError: elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet #0": {
   "class": "coverage",
-  "owner": "curves over QQ (@sagebrush-sage2)",
+  "owner": "curves over QQ",
   "reason": "base_extend of a curve over QQ or RR to a ring other than QQ, ZZ, GF(p), Zmod(p), RR: not available yet (Sage has them)"
  },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.base_extend :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (R,)) #0": {
   "class": "coverage",
-  "owner": "curves over QQ (@sagebrush-sage2)",
+  "owner": "curves over QQ",
   "reason": "base_extend of a curve over QQ to a ring other than QQ, ZZ, GF(p), Zmod(p): not available yet (Sage has them)"
  },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: def gens(self, height_limit=None, proof=None, max_prime=None): #0": {
@@ -131,12 +131,12 @@
  },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.plot :: def plot(self, xmin=None, xmax=None, components='both', **args): #0": {
   "class": "none",
-  "owner": "curves over QQ (@sagebrush-sage2)",
+  "owner": "curves over QQ",
   "reason": "E.plot()'s x range (xmin/xmax, Sage's ranges): matched words, no limit"
  },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.plot :: return _sage_ec_plot.plot(self, xmin, xmax, components, **args) #0": {
   "class": "none",
-  "owner": "curves over QQ (@sagebrush-sage2)",
+  "owner": "curves over QQ",
   "reason": "E.plot()'s x range (xmin/xmax, Sage's ranges), now in lib/_sage_ec_plot.py: matched words, no limit"
  },
  "lib/_sage_modular.py :: ModularFormElement.__mul__ :: raise NotImplementedError(\"products of modular forms: not yet\") #0": {

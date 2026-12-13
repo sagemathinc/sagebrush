@@ -19,9 +19,8 @@ npx sagebrush notebook        # the Sagebrush notebook in your browser, running 
 
 or `npm install -g sagebrush`, then `sagebrush` (Node 22 or newer).
 
-Without Node, as on a GPU pod: `curl -fsSL https://get.sagebrush.space/install.sh | sh` installs the self-contained
-executable for Linux or macOS in `~/.local/bin` (checked against the release's SHA256SUMS), and
-`pip install sagebrush` is the route from Python.
+Without Node, as on a GPU pod: the self-contained executable from the
+[releases page](https://github.com/sagemathinc/sagebrush/releases), or `pip install sagebrush` from Python.
 
 On Linux with a small user virtual-address range (for example, browser Linux
 guests), the Node launcher enables inline WebAssembly bounds checks before
