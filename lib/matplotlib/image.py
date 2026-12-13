@@ -76,10 +76,11 @@ def imsave(fname, arr, vmin=None, vmax=None, cmap=None, format=None, origin=None
         # (float32 data normalized in float32, as matplotlib's Normalize: the colors its rounding picks)
         F = np.asarray(a, dtype=np.float32 if a.dtype == np.float32 else float)
         # (the data's own range as matplotlib's Normalize autoscales it: a NaN in it makes the limits NaN, and a lower
-        # limit of -inf (np.log of a 0, or vmin=-inf) makes every value NaN, every pixel the transparent "bad" color)
+        # limit of -inf (np.log of a 0, or vmin=-inf) below a larger upper one makes every value NaN, every pixel the
+        # transparent "bad" color; equal limits, -inf too, every value 0, the first color)
         lo = float(vmin) if vmin is not None else float(F.min())
         hi = float(vmax) if vmax is not None else float(F.max())
-        if math.isnan(lo) or math.isnan(hi) or lo == -math.inf:
+        if math.isnan(lo) or math.isnan(hi) or (lo == -math.inf and hi != lo):
             px = np.zeros(F.shape + (4,), dtype=np.uint8)
         elif lo == hi:
             # (equal limits: every value 0, the colormap's first color, NaN too, as matplotlib's Normalize)
