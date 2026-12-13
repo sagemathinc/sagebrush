@@ -138,6 +138,33 @@ test("pretest vm: create names pretest-w-<run>-<shard>, no service account or ex
   }
 });
 
+test("pretest vm: a pinned image (a replay): the newest must be exactly it, else no VM is made; newestImage is read the same way", async () => {
+  const ok = await setup({}, undefined, { pinImage: "pretest-img-20261204-abcdef12" });
+  assert.equal(await ok.vm.newestImage(), "pretest-img-20261204-abcdef12");
+  const { name } = await ok.vm.create({ run: "p1", shard: 0 });
+  assert.ok(ok.gcp.inst.has(name), "the pinned image is the newest: the VM is made");
+  const other = await setup({}, undefined, { pinImage: "pretest-img-20261203-00000000" });
+  await assert.rejects(other.vm.create({ run: "p2", shard: 0 }), /image.*not the pinned pretest-img-20261203-00000000/);
+  assert.equal(other.gcp.inst.size, 0, "no VM when the newest isn't the pinned one");
+});
+
+test("pretest vm: spentSince counts the workers' spend from a moment across a UTC midnight (a replay's window cap)", async () => {
+  const s = await setup();
+  // (setup's clock is 2026-12-04T12:00Z; a 1-hour worker from 23:30 Dec 3 to 00:30 Dec 4, and a 30-min one this morning)
+  const H = 3_600_000, t = (iso: string) => Date.parse(iso);
+  const lines = [
+    { op: "create", name: "pretest-w-a-0", type: "c2d-standard-4", at: t("2026-12-03T23:30:00Z") },
+    { op: "delete", name: "pretest-w-a-0", at: t("2026-12-04T00:30:00Z") },
+    { op: "create", name: "pretest-w-b-0", type: "c2d-standard-4", at: t("2026-12-04T09:00:00Z") },
+    { op: "delete", name: "pretest-w-b-0", at: t("2026-12-04T09:30:00Z") },
+  ];
+  writeFileSync(join(s.dir, "ledger.jsonl"), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  const all = s.vm.spentSince(t("2026-12-03T23:00:00Z")), today = s.vm.spentSince(t("2026-12-04T00:00:00Z"));
+  assert.ok(all > today && today > 0, `the window from before midnight keeps the pre-midnight half hour (${all} > ${today})`);
+  assert.ok(Math.abs(all / today - 1.5 / 1.0) < 1e-9, "1.5 worker-hours against 1.0");
+  void H;
+});
+
 test("pretest vm: the re-read deletes and throws on any mismatch (subnet, external address, service account, tags, scheduling, metadata, the boot disk's image)", async () => {
   const tampers: [string, (i: Any) => void][] = [
     ["subnet", (i) => { i.networkInterfaces[0].subnetwork = "https://x/regions/us-central1/subnetworks/default"; }],
@@ -336,6 +363,24 @@ test("pretest vm: capacity counts live pretest-w-* VMs from the API and the day'
   s.advance(7 * 3_600_000); // (01:00 the next UTC day: GCP deleted it yesterday, nothing counts today)
   const next = (await s.vm.capacity()).dayUsdLeft;
   assert.ok(next > 0.999, String(next));
+});
+
+test("pretest vm: a day's own cap (dayUsdByDay) holds only on its UTC day; the defaults approve $80 on Dec 10 and 11 2026 only", async () => {
+  const { DEFAULTS } = await load();
+  assert.deepEqual({ ...DEFAULTS.dayUsdByDay }, { "2026-12-10": 80, "2026-12-11": 80 });
+  assert.equal(DEFAULTS.dayUsd, 40);
+  assert.equal(DEFAULTS.workers, 32);
+  // (setup's clock is Dec 4 12:00Z: a cap named for that day is used, the next day is dayUsd's again)
+  const s = await setup({}, undefined, { dayUsd: 1, dayUsdByDay: { "2026-12-04": 5 } });
+  assert.equal((await s.vm.capacity()).dayUsdLeft, 5);
+  s.advance(24 * 3_600_000);
+  assert.equal((await s.vm.capacity()).dayUsdLeft, 1);
+  // (the defaults on Dec 4: dayUsd's, not $80)
+  const d = await setup({}, undefined, { dayUsd: 1 });
+  assert.equal((await d.vm.capacity()).dayUsdLeft, 1);
+  // (and on Dec 10: the approved $80)
+  d.advance(6 * 24 * 3_600_000);
+  assert.equal((await d.vm.capacity()).dayUsdLeft, 80);
 });
 
 test("pretest vm (SEC C2): DAY_USD fails closed: no ledger refuses to start, and a ledger that can't be read or parsed is no budget", async () => {
