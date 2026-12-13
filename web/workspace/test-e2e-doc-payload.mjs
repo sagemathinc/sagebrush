@@ -1,15 +1,13 @@
-// ci: web-runner order=355 runner=bun chrome
-// A document's payloads under end-to-end encryption (e2e/doc-payload.ts; design e2e-encryption.md §3.1 and §4), in
-// headless Chromium with its real WebCrypto. A patch's header is checked byte for byte against an encoding written out
+// ci: web-runner order=355 runner=bun
+// A document's payloads under end-to-end encryption (e2e/doc-payload.ts; design e2e-encryption.md §3.1 and §4), with
+// the runtime's own WebCrypto (no page: nothing here is a browser behaviour). A patch's header is checked byte for byte against an encoding written out
 // again here, and every sealed slice is opened by an independent oracle (Node's HKDF and AES-GCM) under the header it
 // should bind. Then every way of moving a payload to another place (another document, epoch, key generation, client,
 // position, id or parents) must fail to open, as must a presence message sent for another device.
-//   CHROME=google-chrome bun web/workspace/test-e2e-doc-payload.mjs
+//   bun web/workspace/test-e2e-doc-payload.mjs
 import { createCipheriv, createDecipheriv, createHash, hkdfSync } from "node:crypto";
-import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { browser } from "../agents/a14-cases.mjs";
+import * as e2e from "./e2e/index.ts";
 
 const here = new URL(".", import.meta.url).pathname;
 let failures = 0;
@@ -82,42 +80,19 @@ const PAYLOAD = s8(J({ patch: [[1, "hello"]], snapshot: null, version: 3 }));
   ok(m.PARENTS_MAX === LIMITS.patchParents && m.PATCH_SLICE_MAX === LIMITS.patchBytes, "H-3: the header's parent bound and a sealed patch's bound are the protocol's (patchParents, patchBytes)", [m.PARENTS_MAX, m.PATCH_SLICE_MAX]);
 }
 
-// ---- the page: e2e/ bundled for Chromium
-const dir = mkdtempSync(join(tmpdir(), "sb-e2e-doc-"));
-const entry = join(dir, "entry.ts");
-writeFileSync(entry, `export * as e2e from ${J(join(here, "e2e", "index.ts"))};`);
-const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm" });
-rmSync(dir, { recursive: true, force: true });
-if (!built.success) throw new Error("e2e/ didn't build: " + built.logs.join("\n"));
-const js = await built.outputs[0].text();
-const html = `<!doctype html><script type="module">import * as m from "/e2e.js"; Object.assign(window, m);
-window.hx = (b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
-window.unhx = (h) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
-window.code = async (f) => { try { await f(); return "ok"; } catch (e) { return e?.code ?? String(e?.message ?? e); } };
-window.cek = (h) => e2e.importCek(unhx(h));
-window.ready = true;</script>`;
-const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
-  if (new URL(r.url).pathname === "/e2e.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
-  return new Response(html, { headers: { "content-type": "text/html" } });
-} });
-const site = `http://127.0.0.1:${server.port}`;
-const B = await browser();
-const settle = async (P, before) => { for (const t = Date.now(); P.loads === before && Date.now() - t < 10000; ) await new Promise((r) => setTimeout(r, 50)); await P.until(`window.ready === true`, 10000); };
+// ---- the rest, on e2e/'s own exports
+const hx = (b) => Buffer.from(b).toString("hex");
+const unhx = (h) => Uint8Array.from(Buffer.from(h, "hex"));
+const code = async (f) => { try { await f(); return "ok"; } catch (e) { return e?.code ?? String(e?.message ?? e); } };
+const cek = (b) => e2e.importCek(Uint8Array.from(b));
 
 try {
-  const P = await B.tab();
-  { const n = P.loads; await P.send("Page.navigate", { url: site + "/" }); await settle(P, n); }
-  console.log(`# in ${await P.ev(`navigator.userAgent`)}`);
-  const K = J(CEK.toString("hex")), K2 = J(CEK2.toString("hex")), PL = J(PLACE), PR = J(PRES), PAY = J(PAYLOAD.toString("hex"));
-
   // ---- P: patches
   {
-    const r = await P.ev(`(async () => {
-      const k = await cek(${K}), pay = unhx(${PAY});
-      const a = await e2e.sealPatch(k, ${PL}, pay), b = await e2e.sealPatch(k, ${PL}, pay);
-      const back = await e2e.openPatch(k, ${PL}, a);
-      return { a: hx(a), b: hx(b), back: hx(back), empty: hx(await e2e.openPatch(k, ${PL}, await e2e.sealPatch(k, ${PL}, new Uint8Array(0)))) };
-    })()`);
+    const k = await cek(CEK), pay = Uint8Array.from(PAYLOAD);
+    const a0 = await e2e.sealPatch(k, PLACE, pay), b0 = await e2e.sealPatch(k, PLACE, pay);
+    const back = await e2e.openPatch(k, PLACE, a0);
+    const r = { a: hx(a0), b: hx(b0), back: hx(back), empty: hx(await e2e.openPatch(k, PLACE, await e2e.sealPatch(k, PLACE, new Uint8Array(0)))) };
     const a = Buffer.from(r.a, "hex"), n = PAYLOAD.length;
     ok(a.length === 32 + n + 16, "P-1: a sealed patch is its 32-byte seal id and one chunk (its payload's length plus the 16-byte tag)", [a.length, n]);
     let opened = null; try { opened = oracleOpen(CEK, header("patch", PLACE, patchHead(PLACE), n), a); } catch (e) { opened = String(e); }
@@ -133,48 +108,44 @@ try {
       "a parent changed": { parents: ["0000001732466300000_c7xq", "0000001732466350001_b2zz"] }, "parents reordered": { parents: [...PLACE.parents].reverse() },
       "a parent dropped": { parents: PLACE.parents.slice(0, 1) }, "a parent added": { parents: [...PLACE.parents, "p"] },
     };
-    const r = await P.ev(`(async () => {
-      const k = await cek(${K}), k2 = await cek(${K2}), place = ${PL};
-      const s = await e2e.sealPatch(k, place, unhx(${PAY})), out = {};
-      for (const [what, change] of Object.entries(${J(moved)})) out[what] = await code(() => e2e.openPatch(k, { ...place, ...change }, s));
-      out["another CEK"] = await code(() => e2e.openPatch(k2, place, s));
-      const flip = (i) => { const c = s.slice(); c[i] ^= 1; return c; };
-      out["a seal id bit"] = await code(() => e2e.openPatch(k, place, flip(3)));
-      out["a ciphertext bit"] = await code(() => e2e.openPatch(k, place, flip(40)));
-      out["a tag bit"] = await code(() => e2e.openPatch(k, place, flip(s.length - 1)));
-      out["a byte cut"] = await code(() => e2e.openPatch(k, place, s.subarray(0, s.length - 1)));
-      out["a byte added"] = await code(() => e2e.openPatch(k, place, new Uint8Array([...s, 0])));
-      const pres = await e2e.sealPresence(k, ${PR}, unhx(${PAY}));
-      out["a presence message as a patch"] = await code(() => e2e.openPatch(k, place, pres));
-      out["the payload unsealed"] = await code(() => e2e.openPatch(k, place, unhx(${PAY})));
-      return out;
-    })()`);
+    const k = await cek(CEK), k2 = await cek(CEK2), place = PLACE;
+    const s = await e2e.sealPatch(k, place, unhx(PAYLOAD.toString("hex"))), r = {};
+    for (const [what, change] of Object.entries(moved)) r[what] = await code(() => e2e.openPatch(k, { ...place, ...change }, s));
+    r["another CEK"] = await code(() => e2e.openPatch(k2, place, s));
+    const flip = (i) => { const c = s.slice(); c[i] ^= 1; return c; };
+    r["a seal id bit"] = await code(() => e2e.openPatch(k, place, flip(3)));
+    r["a ciphertext bit"] = await code(() => e2e.openPatch(k, place, flip(40)));
+    r["a tag bit"] = await code(() => e2e.openPatch(k, place, flip(s.length - 1)));
+    r["a byte cut"] = await code(() => e2e.openPatch(k, place, s.subarray(0, s.length - 1)));
+    r["a byte added"] = await code(() => e2e.openPatch(k, place, new Uint8Array([...s, 0])));
+    const pres = await e2e.sealPresence(k, PRES, unhx(PAYLOAD.toString("hex")));
+    r["a presence message as a patch"] = await code(() => e2e.openPatch(k, place, pres));
+    r["the payload unsealed"] = await code(() => e2e.openPatch(k, place, unhx(PAYLOAD.toString("hex"))));
     const wrong = Object.entries(r).filter(([, v]) => v !== "bad_form");
     ok(Object.keys(r).length === 20 && wrong.length === 0, `P-3: a patch opens only where it was sealed: ${Object.keys(r).length} moves and damages are each refused (bad_form): another account, document, document epoch, key generation, key epoch, client, cseq or patch id, its parents changed, reordered, cut or added to, another CEK, a flipped bit in the seal id, ciphertext or tag, a byte cut or added, a presence message, and an unsealed payload`, wrong);
   }
   {
     // (the bounds: a sealed patch is at most the protocol's inline-patch limit, so its payload is that less the seal id
     // and the tag; both checked at the exact edge, and an oversized slice refused before any digest or decryption)
-    const r = await P.ev(`(async () => {
-      const k = await cek(${K}), place = ${PL}, max = e2e.PATCH_PAYLOAD_MAX;
-      const len = async (f) => { try { return (await f()).length; } catch (e) { return e?.code ?? String(e?.message ?? e); } };
-      const atMax = await e2e.sealPatch(k, place, new Uint8Array(max)).catch((e) => null);
-      const out = {
-        consts: [e2e.PATCH_SLICE_MAX, max, e2e.PRESENCE_PAYLOAD_MAX],
-        sealMax: atMax ? atMax.length : "refused", openMax: atMax ? await len(() => e2e.openPatch(k, place, atMax)) : "refused",
-        sealOver: await code(() => e2e.sealPatch(k, place, new Uint8Array(max + 1))),
-        presenceOverPatch: await len(async () => e2e.openPresence(k, ${PR}, await e2e.sealPresence(k, ${PR}, new Uint8Array(max + 1)))),
-        short: await code(() => e2e.openPatch(k, place, new Uint8Array(47))),
-        notBytes: await code(() => e2e.sealPatch(k, place, "text")),
-        badPlace: await code(() => e2e.sealPatch(k, { ...place, cseq: -1 }, new Uint8Array(1))),
-      };
-      // (one byte over: counted crypto calls show it's refused before any digest or decryption)
-      const s = crypto.subtle, calls = { digest: 0, decrypt: 0, deriveKey: 0 };
-      for (const m of Object.keys(calls)) { const f = s[m].bind(s); s[m] = (...a) => { calls[m]++; return f(...a); }; }
-      out.openOver = await code(() => e2e.openPatch(k, place, new Uint8Array(max + 32 + 16 + 1)));
-      out.callsOver = { ...calls };
-      return out;
-    })()`);
+    const k = await cek(CEK), place = PLACE, max = e2e.PATCH_PAYLOAD_MAX;
+    const len = async (f) => { try { return (await f()).length; } catch (e) { return e?.code ?? String(e?.message ?? e); } };
+    const atMax = await e2e.sealPatch(k, place, new Uint8Array(max)).catch(() => null);
+    const r = {
+      consts: [e2e.PATCH_SLICE_MAX, max, e2e.PRESENCE_PAYLOAD_MAX],
+      sealMax: atMax ? atMax.length : "refused", openMax: atMax ? await len(() => e2e.openPatch(k, place, atMax)) : "refused",
+      sealOver: await code(() => e2e.sealPatch(k, place, new Uint8Array(max + 1))),
+      presenceOverPatch: await len(async () => e2e.openPresence(k, PRES, await e2e.sealPresence(k, PRES, new Uint8Array(max + 1)))),
+      short: await code(() => e2e.openPatch(k, place, new Uint8Array(47))),
+      notBytes: await code(() => e2e.sealPatch(k, place, "text")),
+      badPlace: await code(() => e2e.sealPatch(k, { ...place, cseq: -1 }, new Uint8Array(1))),
+    };
+    // (one byte over: counted crypto calls show it's refused before any digest or decryption; the counters are put
+    // back after, as this process goes on using crypto.subtle)
+    const sub = crypto.subtle, calls = { digest: 0, decrypt: 0, deriveKey: 0 }, saved = {};
+    for (const m of Object.keys(calls)) { const f = sub[m]; saved[m] = Object.getOwnPropertyDescriptor(sub, m); sub[m] = (...a) => { calls[m]++; return f.apply(sub, a); }; }
+    try { r.openOver = await code(() => e2e.openPatch(k, place, new Uint8Array(max + 32 + 16 + 1))); }
+    finally { for (const m of Object.keys(calls)) { if (saved[m]) Object.defineProperty(sub, m, saved[m]); else delete sub[m]; } }
+    r.callsOver = { ...calls };
     ok(J(r.consts) === J([256 * 1024, 256 * 1024 - 48, 1 << 20]), "P-4: a sealed patch's bound is the protocol's inline-patch limit (256 KiB), so its payload's is 256 KiB less the seal id and tag; presence keeps its own (one chunk, for now)", r.consts);
     ok(r.sealMax === 256 * 1024 && r.openMax === 256 * 1024 - 48, "P-4: a payload of exactly the bound seals to a slice of exactly 256 KiB, which the server admits, and opens", [r.sealMax, r.openMax]);
     ok(r.sealOver === "limit", "P-4: one byte more is refused when sealing (limit)", r.sealOver);
@@ -185,13 +156,11 @@ try {
 
   // ---- S: presence
   {
-    const r = await P.ev(`(async () => {
-      const k = await cek(${K}), pres = ${PR}, s = await e2e.sealPresence(k, pres, unhx(${PAY})), out = {};
-      for (const [what, change] of Object.entries({ device: { device: "d-phone" }, document: { document: "d2" }, "key generation": { cekId: "k-4" }, "key epoch": { keyEpoch: 4 }, account: { account: "e2e-acct-2" } }))
-        out[what] = await code(() => e2e.openPresence(k, { ...pres, ...change }, s));
-      out["a patch as presence"] = await code(async () => e2e.openPresence(k, pres, await e2e.sealPatch(k, ${PL}, unhx(${PAY}))));
-      return { s: hx(s), back: hx(await e2e.openPresence(k, pres, s)), refused: out };
-    })()`);
+    const k = await cek(CEK), pres = PRES, s0 = await e2e.sealPresence(k, pres, unhx(PAYLOAD.toString("hex"))), refused = {};
+    for (const [what, change] of Object.entries({ device: { device: "d-phone" }, document: { document: "d2" }, "key generation": { cekId: "k-4" }, "key epoch": { keyEpoch: 4 }, account: { account: "e2e-acct-2" } }))
+      refused[what] = await code(() => e2e.openPresence(k, { ...pres, ...change }, s0));
+    refused["a patch as presence"] = await code(async () => e2e.openPresence(k, pres, await e2e.sealPatch(k, PLACE, unhx(PAYLOAD.toString("hex")))));
+    const r = { s: hx(s0), back: hx(await e2e.openPresence(k, pres, s0)), refused };
     const s = Buffer.from(r.s, "hex");
     let opened = null; try { opened = oracleOpen(CEK, header("presence", PRES, presenceHead(PRES), PAYLOAD.length), s); } catch (e) { opened = String(e); }
     ok(Buffer.isBuffer(opened) && opened.equals(PAYLOAD) && r.back === PAYLOAD.toString("hex"), "S-1: a presence message is sealed as an object of kind presence, bound to the document, the key generation and epoch, and the sending device (the oracle opens it; so does openPresence)");
@@ -201,18 +170,13 @@ try {
 
   // ---- X: Clear history's root is a patch in the new document epoch
   {
-    const r = await P.ev(`(async () => {
-      const k = await cek(${K}), root = { ...${PL}, documentEpoch: 3, cseq: 1, parents: [] };
-      const s = await e2e.sealPatch(k, root, unhx(${PAY}));
-      return { opens: hx(await e2e.openPatch(k, root, s)), oldEpoch: await code(() => e2e.openPatch(k, { ...root, documentEpoch: 2 }, s)) };
-    })()`);
+    const k = await cek(CEK), root = { ...PLACE, documentEpoch: 3, cseq: 1, parents: [] };
+    const s = await e2e.sealPatch(k, root, unhx(PAYLOAD.toString("hex")));
+    const r = { opens: hx(await e2e.openPatch(k, root, s)), oldEpoch: await code(() => e2e.openPatch(k, { ...root, documentEpoch: 2 }, s)) };
     ok(r.opens === PAYLOAD.toString("hex") && r.oldEpoch === "bad_form", "X-1: Clear history's root (cseq 1, no parents, the new document epoch) is an ordinary patch, and doesn't open in the old epoch");
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
-} finally {
-  await B.close();
-  server.stop(true);
 }
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
