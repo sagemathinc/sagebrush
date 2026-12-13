@@ -149,6 +149,10 @@ function hostCase(s: string, mode: "upper" | "lower", from = 0): [string, boolea
   return mend < 0 ? [out, !changes] : [out.slice(0, mend) + mended + out.slice(mend + 1), false];
 }
 
+/** How many code units mapCase has cased character by character, not by the host at once (read by tests: the host's
+ *  way is the one whose peak is its own result, so a large string with a sigma stays within a small heap, #13212). */
+export const caseStats = { charLoopUnits: 0 };
+
 export function mapCase(s: string, mode: Mapping): string {
   if (mode === "upper" || mode === "lower") {
     const out = hostCase(s, mode);
@@ -167,6 +171,7 @@ export function mapCase(s: string, mode: Mapping): string {
   }
   // (the output admitted as it grows, chunk by chunk: a worst-case estimate
   // up front would refuse results that fit)
+  caseStats.charLoopUnits += s.length;
   let out = "", i = 0, prevCased = false, beforeSigma = false;
   const pieces: string[] = [];
   const flush = () => {
