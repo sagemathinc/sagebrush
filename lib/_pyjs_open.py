@@ -108,6 +108,7 @@ class _Mixin:
         self._ino = _ident(name) if ("r" not in mode or "+" in mode) else None
         self._trunc = 0
         self._disk = None
+        self._crlf = False
 
     def flush(self):
         if self._dirty:
@@ -242,12 +243,17 @@ class TextFile(_Mixin, io.StringIO):
     def truncate(self, size=None):
         self._closed_check()
         # (CPython's truncate cuts the file itself to size, or to the position: an older unclosed writer's data, written
-        # when it was dropped, is cut to it)
-        if _unwritten and self._ino is not None:
-            n = size if size is not None else len(self.getvalue()[:super().tell()].encode(self.encoding, self.errors))
+        # when it was dropped, is cut to it. Recorded once the truncate is done, so a refused size cuts nothing; and
+        # with no size, only when the position is the file's bytes: a text read with "\r\n" translated holds fewer
+        # characters than the file has bytes, so its position would cut too much)
+        n = size
+        if n is None and not self._crlf:
+            n = len(self.getvalue()[:super().tell()].encode(self.encoding, self.errors))
+        r = super().truncate(size)
+        if _unwritten and self._ino is not None and n is not None:
             _cut(self._ino, n)
             self._trunc = len(_truncs[self._ino])
-        return super().truncate(size)
+        return r
 
     def flush(self):
         self._closed_check()
@@ -314,10 +320,12 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")
+        n = size if size is not None else super().tell()
+        r = super().truncate(size)
         if _unwritten and self._ino is not None:
-            _cut(self._ino, size if size is not None else super().tell())
+            _cut(self._ino, n)
             self._trunc = len(_truncs[self._ino])
-        return super().truncate(size)
+        return r
 
     def flush(self):
         self._closed_check("flush of closed file" if self._w() else None)
@@ -374,6 +382,8 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
         text = text.replace("\r\n", "\n").replace("\r", "\n")
     f = TextFile(file, mode, text, append, encoding, errors)
     f._disk = data
+    # (newlines translated from "\r\n" or "\r": the buffer's positions are not the file's bytes, _show's cuts)
+    f._crlf = newline is None and b"\r" in data
     f._trunc = len(_truncs.get(f._ino, ()))
     if newline == "" or newline == "\r" or newline == "\r\n":
         # (a line ends at newline, or for "" at any of "\r\n", "\r" and "\n")

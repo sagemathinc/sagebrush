@@ -108,6 +108,29 @@ p = P("cut42.bin")
 a = open(p, "wb"); a.write(b"abcdef"); a = None
 t = open(p, "rb+"); t.truncate(4); t.truncate(2); t.close()
 show("dropped binary writer, then truncate(4) and truncate(2), then read", lambda: open(p, "rb").read())
+# a truncate() at the end of a CRLF text file, and a refused truncate(-1): nothing is cut
+for text, size in (("a\r\nb\r\nend", None), ("abc", -1)):
+    p = P("cr%s" % (size,))
+    print(text, end="", file=open(p, "w"))
+    open(p).close()
+    with open(p, "r+") as t:
+        t.seek(0, 2)
+        try:
+            t.truncate(size)
+        except (OSError, ValueError):
+            pass
+    open(p).close()
+    show("truncate(%s) at the end after a dropped writer, then read" % (size,), lambda: open(p, "rb").read())
+p = P("crb")
+a = open(p, "wb"); a.write(b"abc"); a = None
+open(p, "rb").close()
+with open(p, "rb+") as t:
+    try:
+        t.truncate(-1)
+    except (OSError, ValueError):
+        pass
+open(p, "rb").close()
+show("binary truncate(-1) refused after a dropped writer, then read", lambda: open(p, "rb").read())
 # (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
 # "rel.txt" above was opened by a relative name)
 os.chdir(d)

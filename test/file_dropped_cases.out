@@ -21,3 +21,6 @@ dropped binary writer, then a binary truncate(), then read b''
 dropped print writer, then truncate(3), then readlines ['abc']
 dropped binary writer, then truncate(4), then read b'abcd'
 dropped binary writer, then truncate(4) and truncate(2), then read b'ab'
+truncate(None) at the end after a dropped writer, then read b'a\r\nb\r\nend'
+truncate(-1) at the end after a dropped writer, then read b'abc'
+binary truncate(-1) refused after a dropped writer, then read b'abc'
