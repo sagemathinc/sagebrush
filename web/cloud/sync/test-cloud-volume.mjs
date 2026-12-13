@@ -10,7 +10,7 @@
 import { buildEntry, startCloud } from "./test-harness.mjs";
 
 const M = await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-volume-entry.ts")));
-const { VolumeSync, CloudClient, CoreError, mockCore, conflictName, sha256 } = M;
+const { VolumeSync, CloudClient, CoreError, mockCore, conflictName, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY } = M;
 
 const A = "c1c1c1c1-0005-4c1c-8c1c-c1c1c1c1c105", B = "c1c1c1c1-0006-4c1c-8c1c-c1c1c1c1c106";
 let count = 0, failures = 0;
@@ -234,6 +234,29 @@ try {
     const s4 = new VolumeSync(fresh, { vid, client: client1, repo: await VolumeSync.open(client1, mockCore, vid, pass), device: "dev-c", store: memStore() });
     r = await s4.sync();
     ok(r.state === "error" && /CorruptBlob/.test(r.message) && fresh.names() === "mine.txt" && fresh.trash.length === 0, "a corrupted snapshot: error (CorruptBlob), nothing applied, nothing removed: " + JSON.stringify(r));
+  }
+
+  // ---- the page's ?cloud= hook: a new volume needs a strong passphrase; a wrong one asks again; cancel is null
+  {
+    ok(cloudParam("?cloud=new") === "new" && cloudParam("?cloud=" + vid) === vid && cloudParam("?cloud=../x") === null && cloudParam("") === null, "?cloud= parsed: new, a volume id, nothing else");
+    ok(passphraseProblem("short1A!") !== null && passphraseProblem("alllowercaseletters") !== null && passphraseProblem("Tr0ub4dor&3xyz") === null && passphraseProblem("correct horse battery staple") === null && passphraseProblem(" correct horse battery staple") !== null && passphraseProblem("aaaaaaaaaaaaaaaaaaaaaaaa") !== null,
+      "passphrase strength: short or one-kind refused; 12+ of three kinds or 20+ varied accepted; edge spaces refused");
+    ok(/unlocks this drive/.test(PASSPHRASE_COPY) && /guess/.test(PASSPHRASE_COPY), "the copy says what unlocks the drive and that it can be guessed offline");
+    const asked = [];
+    const ask = (answers) => async (o) => (asked.push(o), answers.shift() ?? null);
+    const mf = memFiles();
+    mf.put("first.txt", "mounted");
+    let url = null;
+    const made = await mountCloud("new", { core: mockCore, client: client1, files: mf, device: "dev-m", askPassphrase: ask(["weak", pass]), setVolumeInUrl: (v) => (url = v) });
+    ok(made && /^[a-z2-7]{26}$/.test(made.vid) && url === made.vid && asked.length === 2 && asked[1].creating && /12 characters/.test(asked[1].again ?? ""), "a new volume: a weak passphrase asked again, then made, its id put in the address");
+    let st = await made.sync.sync();
+    ok(st.state === "idle" && st.generation === 1, "…and the folder synced to it: " + JSON.stringify(st));
+    asked.length = 0;
+    const mf2 = memFiles();
+    const opened = await mountCloud(made.vid, { core: mockCore, client: client2, files: mf2, device: "dev-n", askPassphrase: ask(["not it", pass]) });
+    st = await opened.sync.sync();
+    ok(asked.length === 2 && /doesn't open/.test(asked[1].again ?? "") && mf2.text("first.txt") === "mounted", "opening it elsewhere: a wrong passphrase asked again, then its files arrive");
+    ok((await mountCloud(made.vid, { core: mockCore, client: client2, files: memFiles(), device: "dev-n", askPassphrase: ask([]) })) === null, "cancelled: null, nothing mounted");
   }
 
   // ---- conflict names
