@@ -91,6 +91,18 @@ pub(super) fn div_rem(a: &IBig, b: &IBig) -> (IBig, IBig) {
         }
         return (IBig::from_parts_const(sa * sb, 1), if sa == sb { a - b } else { a + b });
     }
+    // Fixed divisor lengths allow unrolling the multiply-subtract.
+    if x.len() > y.len() && x.len() - y.len() <= y.len() {
+        match y.len() {
+            3 => return divide::<3>(sa, x, sb, y),
+            4 => return divide::<4>(sa, x, sb, y),
+            5 => return divide::<5>(sa, x, sb, y),
+            6 => return divide::<6>(sa, x, sb, y),
+            7 => return divide::<7>(sa, x, sb, y),
+            8 => return divide::<8>(sa, x, sb, y),
+            _ => {}
+        }
+    }
     a.div_rem(b)
 }
 
@@ -149,4 +161,70 @@ fn by_word<const N: usize>(sa: Sign, x: &[u64], sb: Sign, divisor: u64) -> (IBig
         }
     }
     (IBig::from_sign_words(sa * sb, q), IBig::from_parts_const(sa, (r >> shift) as u128))
+}
+
+// Knuth, The Art of Computer Programming, vol. 2, Algorithm D. The
+// normalized dividend becomes the remainder, keeping the extra top word.
+#[inline(never)]
+fn divide<const N: usize>(sa: Sign, x: &[u64], sb: Sign, y: &[u64]) -> (IBig, IBig) {
+    debug_assert_eq!(N, y.len());
+    debug_assert!(N <= 8 && x.len() > N && x.len() <= 2 * N);
+    let n = N;
+    let m = x.len() - n;
+    let mut u = [0u64; 17];
+    let mut v = [0u64; N];
+    let mut q = [0u64; 9];
+    let shift = y[n - 1].leading_zeros();
+    let shl = |a: &[u64], z: &mut [u64]| {
+        let mut carry = 0;
+        for (&word, out) in a.iter().zip(z) {
+            let t = ((word as u128) << shift) | carry;
+            *out = t as u64;
+            carry = t >> 64;
+        }
+        carry as u64
+    };
+    if shift == 0 {
+        u[..x.len()].copy_from_slice(x);
+        v.copy_from_slice(y);
+    } else {
+        u[x.len()] = shl(x, &mut u);
+        shl(y, &mut v);
+    }
+    let d = v[n - 1];
+    let inv = (!((d as u128) << 64) / d as u128) as u64;
+    let top = m + usize::from(u[x.len()] != 0 || u[x.len() - 1] >= d);
+    for j in (0..top).rev() {
+        let hi = u[j + n];
+        let lo = u[j + n - 1];
+        let mut digit = if hi < d { step(hi, lo, d, inv).0 } else { !0 };
+        let mut borrow = 0u64;
+        for (z, &w) in u[j..j + n].iter_mut().zip(&v) {
+            let t = digit as u128 * w as u128 + borrow as u128;
+            let (diff, b) = z.overflowing_sub(t as u64);
+            *z = diff;
+            borrow = (t >> 64) as u64 + b as u64;
+        }
+        // Without D3's second-digit test the estimate may be two too
+        // high. Each add-back repays one unit of the high-word debt
+        // when it carries out of the low n words.
+        while borrow > hi {
+            digit -= 1;
+            let mut carry = false;
+            for (z, &w) in u[j..j + n].iter_mut().zip(&v) {
+                (*z, carry) = z.carrying_add(w, carry);
+            }
+            borrow -= carry as u64;
+        }
+        q[j] = digit;
+    }
+    if shift != 0 {
+        let mut carry = 0;
+        for z in u[..n].iter_mut().rev() {
+            let next = *z << (64 - shift);
+            *z = (*z >> shift) | carry;
+            carry = next;
+        }
+    }
+    (IBig::from_sign_words(sa * sb, &q[..=m]), IBig::from_sign_words(sa, &u[..n]))
 }

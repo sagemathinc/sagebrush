@@ -113,3 +113,46 @@ fn word_division_against_dashu() {
         }
     }
 }
+
+#[test]
+fn narrow_top_divisor() {
+    // FLINT 3.6.0
+    let a = from_limbs(true, &[!0; 8]);
+    let d = from_limbs(false, &[17, 0, 0, 1]);
+    assert_eq!(
+        a.div_rem(&d),
+        (
+            h("-ffffffffffffffffffffffffffffffffffffffffffffffef00000000000000000000000000000000"),
+            h("-120ffffffffffffffffffffffffffffffff")
+        )
+    );
+}
+
+#[cfg(not(feature = "num-backend"))]
+#[test]
+fn short_quotients() {
+    use dashu_base::DivRem;
+    let mut seed = 31u64;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    for n in 2..=17 {
+        for m in 1..=17 {
+            for i in 0..64 {
+                let mut w: Vec<_> = (0..n).map(|_| next()).collect();
+                w[n - 1] = (next() >> i) | 1;
+                let b = from_limbs(i & 1 == 0, &w);
+                let x: Vec<_> = (0..m).map(|_| next()).collect();
+                let a = from_limbs(i & 2 == 0, &x);
+                let product = &a.0 * &b.0;
+                for t in [&product - 1u64, product.clone(), &product + 1u64] {
+                    let (q, r) = BigInt(t.clone()).div_rem(&b);
+                    assert_eq!((q.0, r.0), (&t).div_rem(&b.0));
+                }
+            }
+        }
+    }
+}
