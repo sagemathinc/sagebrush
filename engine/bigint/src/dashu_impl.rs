@@ -388,11 +388,24 @@ pub fn sqr_ubig(a: &UBig) -> UBig {
 }
 
 /// a^2 for a signed integer (see [`sqr_ubig`]).
-#[inline(never)]
+#[inline(always)]
 pub fn sqr_ibig(a: &IBig) -> IBig {
+    #[cfg(target_pointer_width = "64")]
+    if let (_, [x]) = a.as_sign_words() {
+        return IBig::from_parts_const(dashu_int::Sign::Positive, *x as u128 * *x as u128);
+    }
+    sqr_large(a)
+}
+
+#[inline(never)]
+fn sqr_large(a: &IBig) -> IBig {
     // (fewer words than the NTT takes, exactly as mul_ibig counts them, straight to the kernel)
     #[cfg(target_pointer_width = "64")]
     if a.bit_len() <= NTT_ALWAYS_WORDS * 64 {
+        let (_, x) = a.as_sign_words();
+        if (3..=4).contains(&x.len()) {
+            return crate::short::mul(dashu_int::Sign::Positive, x, x);
+        }
         return IBig::from(a.sqr());
     }
     #[cfg(target_pointer_width = "32")]
@@ -415,7 +428,17 @@ pub fn sqr_ibig(a: &IBig) -> IBig {
 }
 
 /// a * b for signed integers (see [`mul_ubig`]); a * a (the same value by reference) by [`sqr_ibig`].
+#[inline(always)]
 pub fn mul_ibig(a: &IBig, b: &IBig) -> IBig {
+    #[cfg(target_pointer_width = "64")]
+    if let ((sa, [x]), (sb, [y])) = (a.as_sign_words(), b.as_sign_words()) {
+        return IBig::from_parts_const(sa * sb, *x as u128 * *y as u128);
+    }
+    mul_large(a, b)
+}
+
+#[inline(never)]
+fn mul_large(a: &IBig, b: &IBig) -> IBig {
     if std::ptr::eq(a, b) {
         return sqr_ibig(a);
     }
@@ -423,6 +446,9 @@ pub fn mul_ibig(a: &IBig, b: &IBig) -> IBig {
     {
         let (sa, wa) = a.as_sign_words();
         let (sb, wb) = b.as_sign_words();
+        if wa.len() == wb.len() && (3..=8).contains(&wa.len()) {
+            return crate::short::mul(sa * sb, wa, wb);
+        }
         if ntt_route(wa.len(), wb.len()) {
             let mag = mul_ubig(&UBig::from_words(wa), &UBig::from_words(wb));
             let neg = (sa == dashu_int::Sign::Negative) != (sb == dashu_int::Sign::Negative);
@@ -536,6 +562,13 @@ macro_rules! ubinop_mul {
 
 
 
+#[cfg(target_pointer_width = "64")]
+macro_rules! borrowed {
+    ($a:expr, +, $b:expr) => { crate::short::add($a, $b, false) };
+    ($a:expr, -, $b:expr) => { crate::short::add($a, $b, true) };
+    ($a:expr, $op:tt, $b:expr) => { $a $op $b };
+}
+
 macro_rules! binop {
     ($tr:ident, $m:ident, $atr:ident, $am:ident, $op:tt) => {
         impl $tr<BigInt> for BigInt {
@@ -563,6 +596,9 @@ macro_rules! binop {
             type Output = BigInt;
             #[inline]
             fn $m(self, r: &BigInt) -> BigInt {
+                #[cfg(target_pointer_width = "64")]
+                return BigInt(borrowed!(&self.0, $op, &r.0));
+                #[cfg(not(target_pointer_width = "64"))]
                 BigInt(&self.0 $op &r.0)
             }
         }
@@ -1029,7 +1065,11 @@ impl num_integer::Integer for BigInt {
             (BigInt(q), BigInt(r))
         }
     }
+    #[inline]
     fn div_rem(&self, d: &Self) -> (Self, Self) {
+        #[cfg(target_pointer_width = "64")]
+        let (q, r) = crate::short::div_rem(&self.0, &d.0);
+        #[cfg(not(target_pointer_width = "64"))]
         let (q, r) = (&self.0).div_rem(&d.0);
         (BigInt(q), BigInt(r))
     }
