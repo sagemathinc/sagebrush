@@ -1,4 +1,5 @@
 """B186 regression rows. Regenerate the .out with NumPy 2.5.1 on CPython 3.14.10."""
+import math
 import sys
 import warnings
 
@@ -178,6 +179,46 @@ def string_mean():
     return err, g.random(), str(b.dtype), b.tolist()
 
 
+def tied_diagonal():
+    # LAPACK's order of tied eigenvalues and its singular-vector signs (#4144),
+    # below and above dgesdd's divide-and-conquer size (25)
+    big = [2., 0., 1., 3., 1., -2., 0., 3., 2., 1., 0.5, 1., 3., 0., 2., 1., 3., 2., 0., 1., 2., 3., 1., 0., 2., 1.,
+           3., -1., 2., 0.75]
+    out = []
+    for cov in ([1, 1, 2], [2, 1, 1, 0, 3, 3], [3., -1., 1., 2., -2., 1., 0.], [-1.], [0., 0.], big, big[:-1] + [-1.]):
+        for method in ('eigh', 'svd'):
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore')
+                out.append(rng().multivariate_normal(np.zeros(len(cov)), np.diag(cov), method=method).tolist())
+    return out
+
+
+def extreme_diagonal():
+    # LAPACK's scalings of subnormal and huge covariances, and the sign of a last -0.0 (#4144 review)
+    x = 1e300
+    out = []
+    for cov in ([i * 1e-310 for i in range(26)], [1e-310] * 26, [1.7976931348623157e308] * 24 + [1.7976931348623155e308],
+                ([math.nextafter(x, 0.), x, math.nextafter(x, math.inf), x] * 7)[:26], [1e300] * 24 + [1e-300],
+                [1.] * 25 + [-0.0], [1e-300, 1e-300, 0.], [1e-300, 0.], [-1e-300], [5e-324, 3e-320, 5e-324]):
+        for method in ('eigh', 'svd'):
+            with warnings.catch_warnings():
+                warnings.simplefilter('error')
+                a = result(lambda: rng().multivariate_normal(np.zeros(len(cov)), np.diag(cov), method=method,
+                                                            check_valid='raise').tolist())
+            out.append(a if isinstance(a, tuple) else [a[0], a[-1], sum(a)])
+    return out
+
+
+def scalar_signed_zero():
+    # a 1x1 svd of -0.0 keeps a +0.0 draw (#4144 review round 2)
+    out = []
+    for mean, cov in (([-0.0], [[-0.0]]), ([0.0], [[-0.0]]), ([-0.0], [[0.0]])):
+        for method in ('svd', 'eigh'):
+            v = rng().multivariate_normal(mean, cov, method=method)[0]
+            out.append((repr(float(v)), math.copysign(1.0, v)))
+    return out
+
+
 CASES = [
     ("01-shared-bit-generator", shared),
     ("02-permuted-order", permuted_order),
@@ -207,6 +248,9 @@ CASES = [
                                                  result(lambda: rng().hypergeometric(-1, 5, -1)))),
     ("25-multivariate-string-mean", string_mean),
     ("26-generator-keyword", lambda: np.random.Generator(bit_generator=np.random.PCG64(0)).random()),
+    ("27-multivariate-tied-diagonal", tied_diagonal),
+    ("28-multivariate-extreme-diagonal", extreme_diagonal),
+    ("29-multivariate-scalar-signed-zero", scalar_signed_zero),
 ]
 
 for name, f in CASES:
