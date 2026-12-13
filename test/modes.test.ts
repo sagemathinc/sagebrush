@@ -66,7 +66,9 @@ test("web/notebook/worker-kernel.js (loaded from its text, so it imports nothing
   const sent = src.match(/sage: (?:opts\.)?mode === "sage", magma: (?:opts\.)?mode === "magma", matlab: (?:opts\.)?mode === "matlab", r: (?:opts\.)?mode === "r"/g) ?? [];
   assert.equal(sent.length, 3);
   // (and the notebook's setMode, whose text test/remote-approval-census.test.ts plants a fault in)
-  assert.match(text("web/notebook/notebook.js"), /^    mode = \["python", "sage", "magma", "matlab", "r"\]\.includes\(m\) \? m : "python";$/m);
+  // (the notebook's own languages, and the fallback runtimes' (web/notebook/fallback-kernel.js): Python (CPython) and R
+  //  (GNU R), notebook languages that are never a worker's mode: their cells run in their own runtimes)
+  assert.match(text("web/notebook/notebook.js"), /^    mode = \["python", "sage", "magma", "matlab", "r", "cpython", "gnur"\]\.includes\(m\) \? m : "python";$/m);
   assert.deepEqual(MODE_NAMES, ["python", "sage", "magma", "matlab", "r"]);
   assert.deepEqual(FLAG_MODES, ["sage", "magma", "matlab", "r"]);
 });
