@@ -974,7 +974,9 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
         i++;
       }
       if (depth > 0) raise(T.ValueError, "incomplete format key");
-      cur = getitemMapping(dict, fmtStr.slice(ks, i - 1));
+      // (a bytes format's key is bytes, as CPython's: b'%(x)s' looks up b'x')
+      const key = fmtStr.slice(ks, i - 1);
+      cur = getitemMapping(dict, bytesMode ? new PyBytes(Uint8Array.from(key, (c) => c.charCodeAt(0))) : key);
       arglen = -1;
       argidx = -2;
     }
@@ -1121,8 +1123,10 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
   return SP.checkSeams(out, seams);
 }
 
-function getitemMapping(m: any, k: string): any {
-  if (m instanceof PyDict) {
+// (a dict's own lookup only for a plain dict: a subclass's __getitem__, and dict's with its __missing__, as
+// CPython's PyObject_GetItem)
+function getitemMapping(m: any, k: any): any {
+  if (m instanceof PyDict && typeOf(m) === T.dict) {
     const v = dictGet(m, k);
     if (v === undefined) throw markRaised(T.KeyError(k));
     return v;
