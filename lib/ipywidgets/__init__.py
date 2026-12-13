@@ -112,7 +112,11 @@ def interact(f=None, **controls):
                         w._push()
                     elif w._page_get() != old:
                         w._push(exclude=(iid, n))
-                kw[n] = w.value
+            # (each argument read after the whole event is applied: a widget listed before the one whose observer
+            # changes it (a dependent dropdown given first) gets its new value too)
+            for n, w in given.items():
+                if n in kw:
+                    kw[n] = w.value
         finally:
             busy[0] = False
             first[0] = False
@@ -169,7 +173,7 @@ class interactive:
 
 
 # (the attributes whose change, from Python, redraws a widget's control where it is shown)
-_LIVE = {"description", "min", "max", "step", "disabled", "bar_style", "style", "base", "rows", "allowed_tags",
+_LIVE = {"description", "min", "max", "step", "disabled", "bar_style", "style", "base", "rows", "allowed_tags", "options",
          "allow_duplicates", "ensure_option", "accept", "multiple", "interval", "show_repeat", "format", "width", "height",
          "orientation", "readout", "placeholder", "icon", "button_style", "tooltip", "layout"}
 
@@ -603,7 +607,10 @@ class _ListSelection(_Widget):
         if not isinstance(options, (dict, list, tuple)):
             options = tuple(options)
         # (as ipywidgets 8.1: options equal to the ones it has are no change; other options select the first of them,
-        # or nothing if they are empty, unless nothing was selected, which stays so; the control redrawn)
+        # or nothing if they are empty, unless nothing was selected, which stays so; the control redrawn. A mapping is
+        # kept as given, so the same dict changed and given again is equal to itself: no change, the selection kept)
+        if isinstance(options, dict) and options is self._options:
+            return
         try:
             same = (list(options.items()) if isinstance(options, dict) else list(options)) == self._given
         except Exception:

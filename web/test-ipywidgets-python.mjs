@@ -121,6 +121,15 @@ d29 = w.Dropdown(options=["a", "b"]); e29 = w.Dropdown(options=["c", "d"], index
 d29.observe(lambda c: setattr(e29, "options", ["e", "f"]), names="index")
 w.interact(lambda x, y: seen29.append((x, y)), x=d29, y=e29); i29 = d29._views[-1][0]
 page.move(i29, "x", 1); R["dependent_dropdown"] = [seen29[-1], e29.index, page.vals[i29]["y"], page.specs[i29]["y"]["options"]]
+c31 = w.Combobox(options=["red"], ensure_option=True); a31 = show(c31); c31.options = ["blue"]
+R["combobox_options"] = [list(c31.options), page.specs[a31]["_w0"].get("options")]
+ch32 = {"Jan": 1, "Feb": 2, "Mar": 3}; x32 = w.SelectMultiple(options=ch32, value=(2, 3)); ev32 = []
+x32.observe(lambda c: ev32.append(c["name"]), names="value"); ch32["Apr"] = 4; x32.options = ch32
+R["dict_updated"] = [x32.value, ev32]
+d33 = w.Dropdown(options=["a", "b"]); e33 = w.Dropdown(options=["c", "d"], index=1); seen33 = []
+d33.observe(lambda c: setattr(e33, "options", ["e", "f"]), names="index")
+w.interact(lambda y, x: seen33.append((x, y)), y=e33, x=d33); i33 = d33._views[-1][0]
+page.move(i33, "x", 1); R["dependent_first"] = seen33[-1]
 # (ipywidgets 8.1.8's own traces of 500 generated selection programs (test/ipywidgets_selection_oracle.py): options as
 # lists (some holding None), (label, value) tuples or lists (an "All" of None; values that compare equal, 1, 1.0 and
 # True), dicts; the same object changed and given again or a new one; value, index and label set, valid, None or
@@ -205,6 +214,9 @@ check(J(r.none_option) === J([[null, "All", 0], 0, 0, ["a", "a", 0]]), "choosing
 check(J(r.equal_values) === J([1, "B", 1]), "index set from Python among values that compare equal (1, 1.0): the page shows that index", r.equal_values);
 check(J(r.observers) === J([["label", "value", "index"], ["label", "value", "index", "options"]]), "index, label, value and options observers called in ipywidgets 8.1.8's order", r.observers);
 check(J(r.dependent_dropdown) === J([["b", "e"], 0, 0, ["e", "f"]]), "a dependent dropdown with interact (an observer replacing the other's options): the function gets the new first option, and the page shows it (ipywidgets 8.1.8)", r.dependent_dropdown);
+check(J(r.combobox_options) === J([["blue"], ["blue"]]), "a Combobox's options set from Python are its suggestions and its ensure_option list on the page", r.combobox_options);
+check(J(r.dict_updated) === J([[2, 3], []]), "the same dict, updated and given again as options, is no change: the selection kept, no observer called (ipywidgets 8.1.8)", r.dict_updated);
+check(J(r.dependent_first) === J(["b", "e"]), "a dependent dropdown given to interact before the one that changes it still gets its new value", r.dependent_first);
 check(r.oracle[0] >= 390 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, None and equal values, value, index, label, a choice on the page; every observer; the page's view)`, r.oracle);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);
