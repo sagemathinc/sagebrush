@@ -22,10 +22,9 @@ limits for now.)
 Every tool result is text for people and, for clients of protocol
 2025-06-18 or later, structuredContent described by the tool's
 outputSchema: {result, text, status, assumes, error}.  status says what the
-result rests on, never more than the engine knows: "proven"; "conditional"
-(on the hypotheses in assumes, such as GRH); "heuristic" (assumes includes
-something unproven that is not a named conjecture, such as a probable
-prime); "unknown" (code run by the sage and python tools: the server cannot
+result rests on. "proven (ERH)" retains GRH in assumes for provenance
+(see lib/_erh.py). Other statuses include "proven", "conditional",
+"heuristic" (for example, a probable prime), and "unknown" (code run by the sage and python tools: the server cannot
 tell what it relied on).  An error has isError true and error {type,
 exception, message, traceback}, where type is one of ERROR_TYPES;
 "unimplemented" is Sagebrush's refusal (NotImplementedError), never a
@@ -40,6 +39,7 @@ import sys
 import threading
 import time
 
+from sagebrush._sagelib._erh import unproven
 from sagebrush import chat as CH
 from sagebrush import workspace_tools as WS
 from sagebrush import latex_comments_tools as LT
@@ -51,8 +51,8 @@ Sagebrush is free (MIT/Apache) computational mathematics: number theory,
 algebra and exact linear algebra, with a Sage-compatible interface, run by
 fast Rust engines. Use the `sage` tool for anything (Sage syntax: 2^10,
 R.<x> = QQ[], 1/3 is exact); variables persist between calls. Call `guide`
-for what is implemented. Results are exact; class groups and units assume
-GRH where Sage/PARI do.
+for what is implemented. Class groups and unit groups use an analytic
+certificate by default (see lib/_erh.py).
 
 The workspace_* tools act in the person's Sagebrush workspace (their
 notebooks, boards and files) through a page of theirs paired with this
@@ -96,7 +96,7 @@ discriminant, derivative, is_irreducible.
 CyclotomicField(7); K.discriminant(), K.signature(), K.integral_basis(),
 K.maximal_order(), K.class_group(), K.class_number(), K.unit_group(),
 K.regulator(), K.primes_above(p), K.factor(p), element arithmetic, norm,
-trace, minpoly. (Class groups and units: GRH-conditional, as in Sage.)
+trace, minpoly.
 
 **Exact linear algebra:** matrix(ZZ or QQ, rows); det, rank, echelon_form,
 inverse, charpoly, kernel, right_kernel, solve_right, solve_left,
@@ -290,12 +290,12 @@ TOOLS = [
     {
         "name": "number_field",
         "description": "Invariants of the number field Q[x]/(f): degree, signature, discriminant, integral basis, class group, class number, regulator, unit rank and torsion. "
-        "The class group and regulator are proven without GRH when the engine's certificate goes through, else they assume GRH; each invariant says which (certified, assumes).",
+        "The class group and regulator use an analytic proof by default (see lib/_erh.py). Each invariant reports certified and assumes.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "polynomial": {"type": "string", "description": "an irreducible polynomial in x with rational coefficients (+ - * / ^ and parentheses), e.g. \"x^3 - 11\""},
-                "proof": {"type": "boolean", "default": True, "description": "try to prove the class group and regulator without GRH (the engine's certificate; it refuses beyond its limits, and the GRH result is given then); false skips it"},
+                "proof": {"type": "boolean", "default": True, "description": "require certified class group and regulator data (default true). False permits heuristic results, labelled with their assumptions"},
             },
             "required": ["polynomial"],
         },
@@ -313,7 +313,7 @@ TOOLS = [
     },
 ] + WS.tools() + CH.CHAT_TOOLS + LT.LATEX_COMMENTS_TOOLS  # workspace_list ... workspace_version (sagebrush/workspace_tools.py); chat_next, chat_reply (sagebrush/chat.py); latex_comments_* (sagebrush/latex_comments_tools.py)
 
-STATUSES = ["proven", "conditional", "heuristic", "unknown"]
+STATUSES = ["proven", "proven (ERH)", "conditional", "heuristic", "unknown"]
 
 ERROR_TYPES = [
     "unimplemented",  # NotImplementedError: Sagebrush refuses rather than guess
@@ -351,8 +351,8 @@ def _invariant(value, description):
         "description": description,
         "properties": {
             "value": value,
-            "certified": {"type": "boolean", "description": "proven (assumes is empty)"},
-            "assumes": dict(_STRINGS, description="what the value rests on, if not certified"),
+            "certified": {"type": "boolean", "description": "proven, possibly using ERH"},
+            "assumes": dict(_STRINGS, description="engine assumptions, including proven hypotheses"),
         },
         "required": ["value", "certified", "assumes"],
     }
@@ -374,8 +374,8 @@ def _output_schema(result, extra=None):
     props = {
         "result": {"anyOf": [result, {"type": "null"}], "description": "the result as data (null after an error)"},
         "text": {"type": "string", "description": "the result as printed, for people (the text content)"},
-        "status": {"type": "string", "enum": STATUSES, "description": "what the result rests on: proven; conditional on assumes (a named conjecture such as GRH); heuristic (assumes includes something unproven, such as a probable prime); unknown (the server cannot tell)"},
-        "assumes": dict(_STRINGS, description="every hypothesis the result depends on (empty when proven)"),
+        "status": {"type": "string", "enum": STATUSES, "description": "proven, proven (ERH) for GRH alone (see lib/_erh.py), conditional, heuristic or unknown"},
+        "assumes": dict(_STRINGS, description="all dependencies, including GRH for a proof using ERH"),
         "error": {"anyOf": [_ERROR, {"type": "null"}]},
         "runs": _RUNS,
         "run": {"type": ["object", "null"], "description": "a run's record (sagebrush.run/1): for a refused request (busy), the run in the way"},
@@ -419,7 +419,7 @@ OUTPUT_SCHEMAS = {
             "regulator": _invariant({"type": "string", "description": "a decimal, its digits correct"}, "the regulator"),
             "unit_rank": _invariant({"type": "integer"}, "r1 + r2 - 1 (Dirichlet)"),
             "torsion_order": _invariant({"type": "integer"}, "the number of roots of unity"),
-            "not_certified_because": {"type": ["string", "null"], "description": "why the class group and regulator are not proven without GRH (null if they are)"},
+            "not_certified_because": {"type": ["string", "null"], "description": "outstanding assumptions for the class group and regulator (null if certified)"},
         },
         "required": ["polynomial", "degree", "signature", "discriminant", "discriminant_factorization", "integral_basis", "class_group", "regulator", "unit_rank", "torsion_order", "not_certified_because"],
     }),
@@ -569,7 +569,8 @@ def _parse_integer(text):
 def _status(assumes):
     if not assumes:
         return "proven"
-    return "conditional" if all(a == "GRH" for a in assumes) else "heuristic"
+    # Keep engine dependencies visible even when proven (see lib/_erh.py).
+    return "heuristic" if unproven(assumes) else "proven (ERH)"
 
 
 def _union(*lists):
@@ -604,8 +605,7 @@ def _factor_data(n):
 def _number_field_data(coeffs, proof=True):
     """The invariants of Q[x]/(f), f given by its coefficients [[num, den]]
     (constant first, decimal strings), each invariant with what it rests
-    on: the class group and regulator proven without GRH when the engine's
-    certificate goes through (and proof is true), else conditional."""
+    on. Use the same certificate gate as Sage mode (see lib/_erh.py)."""
     from sagebrush.sage import QQ, NumberField, PolynomialRing
 
     R = PolynomialRing(QQ, "x")
@@ -613,26 +613,18 @@ def _number_field_data(coeffs, proof=True):
     order = list(K._nfdata().get("assumes", []))  # (probable primes)
 
     def inv(value, assumes):
-        return {"value": value, "certified": not assumes, "assumes": list(assumes)}
+        return {"value": value, "certified": not unproven(assumes), "assumes": list(assumes)}
 
     D = K.discriminant()
     DF = _factor_data(D)
     r1, r2 = K.signature()
-    why = None
-    if proof:
-        try:
-            G, bnf = K.class_group(proof=True), []
-            reg = K._proven_bnf("regulator")["regulator"]
-        except NotImplementedError as e:
-            why = str(e)
-    else:
-        why = "not asked (proof=false)"
-    if why is not None:
-        # (one data set for all three: proof=False may be the quadratic
-        # algorithms without their certificate, whose assumes say so)
-        data = K._bnf_checked(False)
-        G, reg = K.class_group(proof=False), data["regulator"]
-        bnf = _union(data.get("assumes", ["GRH"]), order)
+    # Take all three values from the same cache, even with proof=false.
+    data = K._bnf_checked(proof)
+    G, reg = K.class_group(proof=proof), data["regulator"]
+    bnf = _union(data.get("assumes", ["GRH"]), order)
+    if data.get("certified") is not True and not any("estimate" in a for a in bnf):
+        bnf.append("uncertified stopping estimate")
+    why = "; ".join(unproven(bnf)) or None
     # (with no fundamental units the regulator is 1, by definition)
     reg_assumes = [] if r1 + r2 == 1 else bnf
     # (the engine's decimal string, its digits correct: RR's rounding of it
@@ -657,7 +649,11 @@ def _number_field_data(coeffs, proof=True):
     }
     assumes = _union(order, DF["assumes"], bnf, w_assumes)
     def on(assumes):
-        return "proven, without GRH" if not assumes else "assumes " + "; ".join(assumes)
+        if not assumes:
+            return "proven"
+        if not unproven(assumes):
+            return "proven (ERH), see lib/_erh.py"
+        return "assumes " + "; ".join(unproven(assumes))
 
     text = "\n".join([
         "field: %s" % K,
@@ -667,9 +663,9 @@ def _number_field_data(coeffs, proof=True):
         "integral basis: %s" % (K.integral_basis(),),
         "class group: %s (%s)" % (G, on(bnf)),
         "class number: %s" % G.order(),
-        "unit group: %s" % K.unit_group(),
+        "unit group: %s" % K.unit_group(proof=proof),
         "regulator: %s (%s)" % (reg, on(reg_assumes)),
-    ] + (["not proven without GRH: %s" % why] if why else []))
+    ] + (["not certified: %s" % why] if why else []))
     return {"result": res, "text": text, "status": _status(assumes), "assumes": assumes}
 
 
