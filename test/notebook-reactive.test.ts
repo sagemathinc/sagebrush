@@ -1228,7 +1228,7 @@ function rNotebook(codes: string[], manual: number[] = [], opts: { ms?: Record<n
   const states = new Map<string, CellState>();
   const r = new Reactive({
     cells: () => cells,
-    analyze: async (code) => analyzeCell(code, "c", { mode: "r" }),
+    analyze: async (code) => analyzeCell(code, "c", { mode: "r", rNames: false }),
     execute: async (id, code) => {
       log.push(id);
       const bind = /^\s*(\w+)\s*<-\s*(\S+)\s*$/.exec(code);
@@ -1390,8 +1390,8 @@ test("R's opaque cells leave Python notebooks as they were: a cell no other read
   assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1"]);
   assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0", "c2"]);
   assert.equal(analyzeCell("a = 1").opaque, undefined);
-  assert.equal(analyzeCell("v <- 5", "c", { mode: "r" }).opaque, true);
+  assert.equal(analyzeCell("v <- 5", "c", { mode: "r", rNames: false }).opaque, true);
   // (and the flag crosses from the analyzer worker to the page)
-  assert.equal(analysisFromWire(analysisToWire(analyzeCell("v <- 5", "c", { mode: "r" }))).opaque, true);
+  assert.equal(analysisFromWire(analysisToWire(analyzeCell("v <- 5", "c", { mode: "r", rNames: false }))).opaque, true);
   assert.equal(analysisFromWire(analysisToWire(analyzeCell("a = 1"))).opaque, undefined);
 });

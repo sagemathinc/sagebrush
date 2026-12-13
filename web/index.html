@@ -1531,9 +1531,11 @@ const flagQuery = new URLSearchParams(location.search).has("reactive") ? "?react
 // Its analyzer (web/analyze-worker.ts): a worker of its own, started on first use.
 let analyzeWorker = null, analyzeId = 0;
 const analyzeWaiting = new Map();
+// (?rnames=0: R's names analysis off for this page, every R cell opaque (#12615's rule); not kept)
+const R_NAMES_OFF = new URLSearchParams(location.search).get("rnames") === "0";
 const analyzer = {
   analyze(code, mode) {
-    return this.ask({ code, mode });
+    return this.ask({ code, mode, ...(R_NAMES_OFF ? { rNames: false } : {}) });
   },
   // the fix of a name defined by several cells (web/analyze-worker.ts): new sources, or null
   rename(request) {
