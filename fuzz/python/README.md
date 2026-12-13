@@ -41,7 +41,7 @@ Next, in order: str/bytes, then numbers, then containers, control flow, attribut
 
 - **On a spot VM.** The project's load rule keeps batches off the shared machine:
 
-  `fuzz/python/vm.sh NAME files 1-10000 out.jsonl master.cjs [head.cjs]`
+  `SBGCP=<spot-VM tools directory> fuzz/python/vm.sh NAME files 1-10000 out.jsonl master.cjs [head.cjs]`
 
   It creates a 16-vCPU spot VM (about $0.08/h), runs, copies the results back, and deletes the VM on any exit. It writes `out.jsonl.meta.json` with the seeds, the CPython version and the bundle hashes.
 - **Directly.** `python3 run.py --domain files --seeds 1-100 --impl ref="python3 -I" --impl master="node master.cjs" [--impl head=...]`
