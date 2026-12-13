@@ -15,7 +15,7 @@
 //
 //   CHROME=chromium node web/cloud/sync/test-cloud-two-tabs.mjs
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -115,6 +115,10 @@ try {
     const js = execFileSync("bun", ["build", join(dir, "entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
     rmSync(dir, { recursive: true, force: true });
     const pages = { "/": { type: "text/html", body: ROWS_PAGE("/rows.js") }, "/rows.js": { type: "text/javascript", body: js } };
+    // (a real core, CLOUD_CORE=…/cloud-core-wasm.ts, fetches ../../wasm/sagebrush-cloud-core.wasm from the bundle's URL:
+    // the device's origin serves the built file there; scripts/build-cloud-core.mjs makes it)
+    const wasm = join(here, "../../wasm/sagebrush-cloud-core.wasm");
+    if (process.env.CLOUD_CORE && existsSync(wasm)) pages["/wasm/sagebrush-cloud-core.wasm"] = { type: "application/wasm", body: readFileSync(wasm) };
     await runRows({ h, cookies: [await h.signIn(A), await h.signIn(A)], serve: (cookie) => deviceOrigin({ target: h.url, cookie, pages }), ok });
   }
 } finally {
