@@ -78,10 +78,8 @@ class Interval(object):
 
     @property
     def mid(self):
-        try:
-            return 0.5 * (self._pd_left + self._pd_right)
-        except OverflowError:
-            return self._pd_left + 0.5 * (self._pd_right - self._pd_left)
+        # (as pandas: no fallback, so Python int ends past float's range raise its OverflowError)
+        return 0.5 * (self._pd_left + self._pd_right)
 
     @property
     def length(self):
