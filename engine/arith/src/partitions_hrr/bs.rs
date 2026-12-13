@@ -7,40 +7,53 @@ use sagebrush_ball::{Ball, Mag};
 use sagebrush_bigint::BigInt;
 
 /// P, Q, T of a hypergeometric series over terms [l, r):
-/// sum_{j=l}^{r-1} a(j) prod_{i=l}^{j} p(i)/q(i) = T/Q.
-fn split(l: u64, r: u64, f: &dyn Fn(u64) -> (BigInt, BigInt, BigInt)) -> (BigInt, BigInt, BigInt) {
+/// sum_{j=l}^{r-1} a(j) prod_{i=l}^{j} p(i)/q(i) = T/Q,
+/// computing P only when `need_p` (T = T1 Q2 + P1 T2 needs the left
+/// half's P always and the right half's only for its parent's P; the root's
+/// P is never used, so the right spine's products are skipped).
+fn split_p(l: u64, r: u64, f: &dyn Fn(u64) -> (BigInt, BigInt, BigInt), need_p: bool) -> (Option<BigInt>, BigInt, BigInt) {
     if r - l == 1 {
         let (p, q, a) = f(l);
         let t = &a * &p;
-        return (p, q, t);
+        return (Some(p), q, t);
     }
     if r - l > 64 {
         sagebrush_interrupt::check_coarse();
     }
     let m = l + (r - l) / 2;
-    let (p1, q1, t1) = split(l, m, f);
-    let (p2, q2, t2) = split(m, r, f);
+    let (p1, q1, t1) = split_p(l, m, f, true);
+    let (p2, q2, t2) = split_p(m, r, f, need_p);
+    let p1 = p1.expect("asked for");
     let t = &t1 * &q2 + &p1 * &t2;
-    (&p1 * &p2, &q1 * &q2, t)
+    let p = if need_p { Some(&p1 * &p2.expect("asked for")) } else { None };
+    (p, &q1 * &q2, t)
 }
 
 /// The same for terms p(i) / (q(i) 2^sh) with the powers of two kept as a
 /// shift (they are most of the size of q when the argument has many bits):
 /// sum_{j=l}^{r-1} prod_{i=l}^{j} p(i) / (q(i) 2^sh) = T / (Q 2^S), S = sh (r - l).
 fn split2(l: u64, r: u64, sh: u64, f: &dyn Fn(u64) -> (BigInt, BigInt)) -> (BigInt, BigInt, BigInt) {
+    let (_, q, t) = split2_p(l, r, sh, f, false);
+    (BigInt::zero(), q, t)
+}
+
+/// split2, computing P only when `need_p` (as split_p; the callers use only Q and T).
+fn split2_p(l: u64, r: u64, sh: u64, f: &dyn Fn(u64) -> (BigInt, BigInt), need_p: bool) -> (Option<BigInt>, BigInt, BigInt) {
     if r - l == 1 {
         let (p, q) = f(l);
-        return (p.clone(), q, p);
+        return (Some(p.clone()), q, p);
     }
     if r - l > 64 {
         sagebrush_interrupt::check_coarse();
     }
     let m = l + (r - l) / 2;
-    let (p1, q1, t1) = split2(l, m, sh, f);
-    let (p2, q2, t2) = split2(m, r, sh, f);
+    let (p1, q1, t1) = split2_p(l, m, sh, f, true);
+    let (p2, q2, t2) = split2_p(m, r, sh, f, need_p);
+    let p1 = p1.expect("asked for");
     // T = T1 Q2 2^(sh (r - m)) + P1 T2
     let t = ((&t1 * &q2) << (sh * (r - m))) + &p1 * &t2;
-    (&p1 * &p2, &q1 * &q2, t)
+    let p = if need_p { Some(&p1 * &p2.expect("asked for")) } else { None };
+    (p, &q1 * &q2, t)
 }
 
 /// T / Q as a ball at wp bits (the division's rounding in the radius).
@@ -52,25 +65,40 @@ fn quotient(t: &BigInt, q: &BigInt, wp: u64) -> Ball {
 /// 545140134 j) / ((3j)! (j!)^3 640320^(3j + 3/2)).
 ///
 /// Tail: for j >= 1 the ratio of consecutive terms is at most
-/// (6j+6)^6 / ((3j+1)^3 (j+1)^3 640320^3) * (1 + 545140134/13591409)
-/// <= 5832 * 41.2 / 2.6e17 < 2^-40, and |t_1| < |t_0|, so after N >= 1
-/// terms the rest is below 2 |t_0| 2^(-40 (N - 1)) <= 4 S 2^(-40 (N-1)).
+/// (6j+6)^6 / ((3j+1)^3 (j+1)^3 640320^3) * a(j+1)/a(j) <= 5832 * 2 /
+/// 640320^3 = 11664 / 2.6254e17 = 4.4428e-14 < 2^-44 = 5.68e-14 (for j >= 1, (j+1)/(3j+1) <= 1/2 and
+/// a(j+1)/a(j) = 1 + 545140134/a(j) < 2), and |t_1| < |t_0|, so after N >= 1 terms the rest
+/// is below 2 |t_0| 2^(-44 (N - 1)) <= 4 S 2^(-44 (N-1)).
 pub fn pi(prec: u64) -> Ball {
+    // 44 bits a term: the ratio bound above, 4.4428e-14, is below 2^-44 = 5.68e-14 for j >= 1
+    pi_terms(prec, (prec + 32 + 8) / 44 + 2)
+}
+
+/// pi from the series' first nterms >= 2 terms (j < nterms), its tail
+/// bounded for that count, whatever prec asks: too few terms give a wide
+/// ball, never a wrong one (the tests force that).
+fn pi_terms(prec: u64, nterms: u64) -> Ball {
+    assert!(nterms >= 2);
     let wp = prec + 32;
-    let nterms = (wp + 8) / 40 + 2;
     let c3_24 = BigInt::from(10_939_058_860_032_000u64); // 640320^3 / 24
-    let (_, q, t) = split(1, nterms, &|j| {
-        let jb = BigInt::from(j);
-        let p = -(BigInt::from(6 * j - 5) * BigInt::from(2 * j - 1) * BigInt::from(6 * j - 1));
-        let q = &jb * &jb * &jb * &c3_24;
-        let a = BigInt::from(13_591_409u64) + BigInt::from(545_140_134u64) * &jb;
-        (p, q, a)
+    let (_, q, t) = super::timed("pi split", || {
+        split_p(1, nterms, &|j| {
+            let jb = BigInt::from(j);
+            let p = -(BigInt::from(6 * j - 5) * BigInt::from(2 * j - 1) * BigInt::from(6 * j - 1));
+            let q = &jb * &jb * &jb * &c3_24;
+            let a = BigInt::from(13_591_409u64) + BigInt::from(545_140_134u64) * &jb;
+            (p, q, a)
+        }, false)
     });
-    // S = a(0) + T/Q, a(0) = 13591409; pi = 426880 sqrt(10005) / S
-    let s = Ball::from_int(&(BigInt::from(13_591_409u64) * &q + &t)).div(&Ball::from_int(&q), wp).expect("Q != 0");
-    let s = s.add_error(s.upper_abs().mul_2exp(2 - 40 * (nterms as i64 - 1)));
-    let r = Ball::from_i64(10005).sqrt(wp).expect("positive").mul_i64(426_880, wp);
-    r.div(&s, prec).expect("S > 0")
+    super::timed("pi finish", || {
+        // S Q = 13591409 Q + T (the series' sum times Q), within its tail;
+        // pi = 426880 sqrt(10005) Q / (S Q): one division
+        let w2 = wp + 64;
+        let sq = Ball::from_int(&(BigInt::from(13_591_409u64) * &q + &t)).rounded(w2);
+        let sq = sq.add_error(sq.upper_abs().mul_2exp(2 - 44 * (nterms as i64 - 1)));
+        let num = Ball::from_i64(10005).sqrt(w2).expect("positive").mul_i64(426_880, w2).mul(&Ball::from_int(&q).rounded(w2), w2);
+        num.div(&sq, prec).expect("S > 0")
+    })
 }
 
 /// log 2 = 2 atanh(1/3) = (2/3) sum_j 1/((2j+1) 9^j); the rest after J
@@ -78,7 +106,8 @@ pub fn pi(prec: u64) -> Ball {
 pub fn ln2(prec: u64) -> Ball {
     let wp = prec + 32;
     let nterms = wp * 100 / 317 + 4;
-    let (_, q, t) = split(1, nterms, &|j| (BigInt::from(2 * j - 1), BigInt::from(9 * (2 * j + 1)), BigInt::one()));
+    // (the root's P is not needed: no root product computed)
+    let (_, q, t) = split_p(1, nterms, &|j| (BigInt::from(2 * j - 1), BigInt::from(9 * (2 * j + 1)), BigInt::one()), false);
     let s = quotient(&(&q + &t), &q, wp).add_error(Mag::pow2(-(wp as i64)));
     s.mul_2exp(1).div_i64(3, prec)
 }
@@ -355,6 +384,21 @@ mod tests {
     fn pi_against_machin() {
         for p in [64u64, 200, 1000, 5000] {
             agree(&pi(p), &sagebrush_ball::pi(p), p as i64 - 8);
+        }
+    }
+
+    /// Too few terms for the precision asked: the ball is wide (its tail
+    /// bound), and still contains pi; enough terms, a tight one.
+    #[test]
+    fn pi_tail_bound_encloses() {
+        let truth = sagebrush_ball::pi(3000);
+        for prec in [200u64, 1000, 2000] {
+            let enough = (prec + 32 + 8) / 44 + 2;
+            for nterms in (2..=6).chain([enough - 1, enough]) {
+                let b = pi_terms(prec, nterms);
+                assert!(b.contains(&truth), "prec={prec} nterms={nterms}: pi is outside {b:?}");
+            }
+            assert!(pi_terms(prec, enough).rel_accuracy_bits() >= prec as i64 - 2, "prec={prec}");
         }
     }
 
