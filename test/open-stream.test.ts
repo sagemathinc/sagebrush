@@ -8,14 +8,15 @@ import { join } from "node:path";
 // open() of what has no end yet (#6547): a FIFO a writer holds open, a character device, a pipe's descriptor. CPython
 // returns the file at once and reads as the bytes come; open() read it whole first, so it waited for the writer to
 // close (or, for /dev/urandom, for ever). CPython 3.14 is the oracle: each program runs under both, against a writer
-// that holds the FIFO (or the pipe) open and sends nothing for a second and a half; each program says whether its
-// open() returned within one second, then what it read.
+// that holds the FIFO (or the pipe) open and sends nothing until the program has said its open() returned ("at once
+// True"), then what it read. No clock is read: an open() that waited for the data would wait for ever, and the run is
+// ended at 60 seconds and fails (William's rule, Dec 8: a test never depends on timing).
 const CLI = __dirname + "/../src/cli.js";
-const HOLD = 1.5;
 
-// (a program's output, run with FIFO as argv[1]. "fifo": the writer opens FIFO, waits HOLD seconds, then writes
-// `data`, and is ended when the program ends, whatever it did (#10952: a program that failed before its open left the
-// writer waiting); "stdin": the program's stdin is a pipe, `first` written at once and `data` after HOLD seconds;
+// (a program's output, run with FIFO as argv[1]. "fifo": the writer opens FIFO, then writes `data` once the program
+// prints "at once True", and is ended when the program ends, whatever it did (#10952: a program that failed before its
+// open left the writer waiting); "stdin": the program's stdin is a pipe, `first` written at once and `data` once the
+// program prints "at once True";
 // "nonblock": the program opens FIFO's read end non-blocking and prints "opened"; a writer then opens FIFO and says
 // "go" on the program's stdin; `data` is written when the program prints "ready", then the writer closed (a
 // descriptor given to a child is made blocking: libuv's); "none": nothing)
@@ -29,17 +30,22 @@ function run(cmd: string, prog: string, data: Buffer, via: Via, first = Buffer.a
   let wfd = -1;
   if (via === "fifo") {
     execFileSync("mkfifo", [fifo]);
-    const w = (writer = spawn("sh", ["-c", `exec 3>"$1"; sleep ${HOLD}; cat "$2" >&3`, "sh", fifo, src], { stdio: "ignore" }));
+    const w = (writer = spawn("sh", ["-c", `exec 3>"$1"; read go; cat "$2" >&3`, "sh", fifo, src], { stdio: ["pipe", "ignore", "ignore"] }));
+    w.stdin!.on("error", () => {});
     wrote = new Promise((r) => w.on("exit", () => r()));
   } else if (via === "nonblock") execFileSync("mkfifo", [fifo]);
   const p = spawn(cmd, [...(cmd === "python3" ? ["-I"] : [CLI]), join(d, "prog.py"), fifo], { stdio: ["pipe", "pipe", "pipe"] });
-  if (via === "stdin") {
-    p.stdin!.write(first);
-    setTimeout(() => p.stdin!.end(data), HOLD * 1000);
-  }
-  let out = "", err = "";
+  p.stdin!.on("error", () => {});
+  if (via === "stdin") p.stdin!.write(first);
+  let out = "", err = "", told = false;
   p.stdout!.on("data", (b) => {
     out += b;
+    // (the data, once the program's open() has returned: never before)
+    if (!told && (via === "fifo" || via === "stdin") && out.includes("at once True\n")) {
+      told = true;
+      if (via === "fifo") writer!.stdin!.end("go\n");
+      else p.stdin!.end(data);
+    }
     if (via === "nonblock" && wfd === -1 && out.includes("opened\n")) {
       wfd = openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK);
       p.stdin!.write("go\n");
@@ -71,14 +77,16 @@ const both = async (prog: string, data: string | Buffer, via: Via = "fifo", firs
   assert.equal(got, want);
 };
 
-const TIMED = `import sys, time
+// (opened(): said as soon as the open() has returned, flushed, so that the writer sends the data only then)
+const TIMED = `import sys
 p = sys.argv[1]
-t = time.monotonic()
+def opened():
+    print("at once", True, flush=True)
 `;
 
 test("open(fifo, 'rb') returns at once while the writer sends nothing; then reads as CPython's", async () => {
   await both(TIMED + `f = open(p, "rb")
-print("at once", time.monotonic() - t < 1.0)
+opened()
 print(repr(f).replace(p, "P"), f.name == p, f.mode, f.readable(), f.seekable(), f.closed)
 print(f.read(3))
 print(f.readline())
@@ -92,13 +100,13 @@ f.close()
 
 test("open(fifo) in text mode: universal newlines, newline='', iteration, encoding and the modes", async () => {
   await both(TIMED + `f = open(p, encoding="utf-8")
-print("at once", time.monotonic() - t < 1.0)
+opened()
 print(f.mode, f.buffer.mode, f.encoding, f.name == p)
 print([line for line in f])
 f.close()
 `, "a\r\nb\rc\ndé");
   await both(TIMED + `with open(p, "rt", newline="") as f:
-    print("at once", time.monotonic() - t < 1.0)
+    opened()
     print(f.mode, repr(f.read()))
 print(f.closed)
 `, "a\r\nb\rc\n");
@@ -108,14 +116,14 @@ test("gzip.open(fifo) opens at once and decompresses what comes (bz2.BZ2File ope
   const z = execFileSync("python3", ["-I", "-c", "import gzip,sys; sys.stdout.buffer.write(gzip.compress(b'hello, fifo\\n' * 3, mtime=0))"]);
   await both(TIMED + `import gzip
 with gzip.open(p) as f:
-    print("at once", time.monotonic() - t < 1.0)
+    opened()
     print(f.read())
 `, z);
 });
 
 test("open(0) of a pipe held open returns at once; a character device is read, not read whole", async () => {
   await both(TIMED + `f = open(0, "rb", closefd=False)
-print("at once", time.monotonic() - t < 1.0)
+opened()
 print(f, f.read())
 f.close()
 print(len(open("/dev/urandom", "rb").read(100)))
@@ -155,7 +163,7 @@ print("held", n() - before)
 test("a descriptor given twice with closefd=False: closing one file leaves the other reading", async () => {
   await both(TIMED + `a = open(0, "rb", closefd=False)
 b = open(0, "rb", closefd=False)
-print("at once", time.monotonic() - t < 1.0)
+opened()
 a.close()
 print(b.read(1), a.closed, b.closed)
 b.close()
@@ -166,8 +174,9 @@ print(b.closed)
 test("buffering: 0 is the raw file, whose read returns what has come; a buffer size; 1 in binary mode warns; unbuffered text refused", async () => {
   await both(TIMED + `import io, warnings
 f = open(0, "rb", buffering=0, closefd=False)
-print("at once", time.monotonic() - t < 1.0)
-print(f, type(f).__name__, f.closefd, f.read(10))
+r = f.read(10)  # (said opened only after it: the rest is sent then, so a read that waited for it would never return)
+opened()
+print(f, type(f).__name__, f.closefd, r)
 f.close()
 print(f)
 print(len(open("/dev/zero", "rb", buffering=2).peek()))
@@ -199,7 +208,7 @@ print(d, f.read())
 test("a refused readinto reads nothing; the interface CPython's: types, closefd, seek and tell of a pipe and of a device, after close", async () => {
   await both(TIMED + `import io
 f = open(0, "rb", closefd=False)
-print("at once", time.monotonic() - t < 1.0)
+opened()
 try:
     f.raw.readinto(b"x")
 except TypeError as e:
