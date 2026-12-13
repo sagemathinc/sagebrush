@@ -705,7 +705,7 @@ export function copy(a: NDArray, dt: DType = a.dt): NDArray {
 }
 
 // A view of a keeps a's read-only flag.
-const viewOf = (v: NDArray, a: NDArray): NDArray => ((v.ro = a.ro), v);
+const viewOf = (v: NDArray, a: NDArray): NDArray => ((v.ro = a.ro), scalarMethod(a, v));
 // (frombuffer's array as NumPy's: of bytes, read-only for good, its base
 // the bytes; of a writeable buffer (lib/numpy passes a bytearray as a
 // memoryview, NumPy's base), writeable.  It is a copy here, aligned, where
@@ -1932,11 +1932,11 @@ function getitem(a: NDArray, key: any): any {
   const r = resolveIndex(a, key);
   if ("view" in r) {
     const v = r.view;
-    if (v.ndim !== 0) return v;
-    const result = pyScalarOf(v.dt, v.data, v.offset);
+    // Ellipsis retains a view, so augmented assignment has a destination.
+    if (v.ndim) return v;
     if (v.dt === D.complex64 && (key === Obj.Ellipsis || (Array.isArray(key) && key.includes(Obj.Ellipsis))))
-      scalarKind64.set(result, false);
-    return result;
+      return computed64.has(a) ? copy(v) : v;
+    return pyScalarOf(v.dt, v.data, v.offset);
   }
   const out = empty(r.shape, a.dt);
   // (float32 by its bits, as assign's)
@@ -2237,14 +2237,54 @@ function cdiv32(a: number, b: number, c: number, d: number): [number, number] {
 }
 // NumPy 2.5.1, BSD-3-Clause (see NOTICE.md): umath/ufunc_object.c,
 // multiarray/nditer_{constr,api}.c and umath/loops_arithm_fp.dispatch.c.src.
-// Model the strides *seen by the loop*. The runtime still computes in its
-// usual order and copies to out= afterwards, including for overlapping views.
-type ComplexLoop = { target?: NDArray | null; where?: any; scalar?: boolean; ufunc?: boolean };
-// Zero-dimensional arithmetic results stay arrays here, while an
-// ellipsis-indexed 0-D view comes back as a scalar. Remember which loop
-// each requires without changing Python-visible types or holding any data.
-const scalarKind64 = new WeakMap<object, boolean>();
-const scalar64 = (x: any) => scalarKind64.get(x) ?? !(x instanceof NDArray);
+// Model the strides seen by the loop. Explicit out= is still written
+// after computation, including for overlapping views.
+type ComplexLoop = {
+  target?: NDArray | null; where?: any; scalar?: boolean; ufunc?: boolean;
+  order?: string; sources?: NDArray[] | null;
+};
+// Zero-dimensional arithmetic results represent NumPy scalars here.
+// Array conversion materializes a new array, scalar methods preserve origin.
+const computed64 = new WeakSet<NDArray>();
+const scalar64 = (x: any) => !(x instanceof NDArray) || computed64.has(x);
+function scalarMethod(a: NDArray, r: NDArray) {
+  if (!r.ndim && r.dt === D.complex64 && computed64.has(a)) computed64.add(r);
+  return r;
+}
+
+function complexAxes(shape: number[], strides: number[][], order?: string) {
+  const o = typeof order === "string" ? order.toUpperCase() : "K";
+  if (o === "K") return iterAxisOrder(shape.length, strides);
+  const axes = shape.map((_, d) => d);
+  if (o === "F" || (o === "A" && strides.every(st => {
+    let step = 1;
+    return st.every((s, d) => {
+      const ok = shape[d] === 1 || s === step;
+      step *= shape[d];
+      return ok;
+    });
+  }))) return axes;
+  return axes.reverse();
+}
+
+// Write a new complex result in iterator order. Permute the loop metadata,
+// so the kernel can keep writing consecutive pairs without a second buffer.
+function complexLayout(out: NDArray, strides: number[][], call: ComplexLoop) {
+  const shape = out.shape;
+  if (out.ndim < 2 || !out.size || call.target) return [shape, ...strides];
+  const sources = call.sources;
+  const layout = sources?.every(a => a instanceof NDArray && a.ndim <= shape.length &&
+    a.shape.every((n, i) => n === 1 || n === shape[i + shape.length - a.ndim]))
+    ? sources.map(a => bstrides(a, shape)) : strides;
+  const axes = complexAxes(shape, layout, call.order);
+  let step = 1;
+  for (const d of axes) {
+    out.strides[d] = step;
+    step *= shape[d];
+  }
+  axes.reverse();
+  return [shape, ...strides].map(st => axes.map(d => st[d]));
+}
 
 function simdComplex64(src: number[], dst: number): boolean {
   // AVX2 loadable_stride_f32 divides the byte stride by sizeof(float)
@@ -2254,14 +2294,14 @@ function simdComplex64(src: number[], dst: number): boolean {
   return src.length === 2 ? dst !== 0 : src[0] === 1 || dst === 1;
 }
 
-// COPY_IF_OVERLAP: distinguish exact in-place access from shifted views.
-// Disjoint spans and interleaved (e.g. even/odd) slices need no copy.
-function complexOverlap(a: NDArray, b: NDArray): "same" | "copy" | null {
+// COPY_IF_OVERLAP can avoid a copy for interleaved slices and a safe
+// forward traversal. The SIMD kernel still rejects overlapping byte spans
+// unless both pointers and steps agree.
+function complexOverlap(a: NDArray, b: NDArray): "same" | "copy" | "span" | null {
   if (a.data.buffer !== b.data.buffer || !a.size || !b.size) return null;
   const start = (x: NDArray) => x.data.byteOffset + x.offset * x.dt.itemsize;
   if (start(a) === start(b) && a.dt === b.dt && a.ndim === b.ndim &&
       a.shape.every((n, i) => n === b.shape[i] && a.strides[i] === b.strides[i])) return "same";
-  let gcd = 0;
   function bounds(x: NDArray) {
     let lo = start(x), hi = lo + x.dt.itemsize - 1;
     for (let i = 0; i < x.ndim; i++) {
@@ -2269,18 +2309,29 @@ function complexOverlap(a: NDArray, b: NDArray): "same" | "copy" | null {
       const step = x.strides[i] * x.dt.itemsize, span = step * (x.shape[i] - 1);
       lo += Math.min(span, 0);
       hi += Math.max(span, 0);
-      let n = Math.abs(step);
-      while (n) [gcd, n] = [n, gcd % n];
     }
     return [lo, hi];
   }
   const [al, ah] = bounds(a), [bl, bh] = bounds(b);
-  if (al > bh || bl > ah || (a.dt === b.dt && gcd && (al - bl) % gcd)) return null;
+  if (al > bh || bl > ah) return null;
+  if (a.ndim === 1 && b.ndim === 1 && a.dt === b.dt && a.size === b.size) {
+    const x = a.strides[0], y = b.strides[0];
+    if (x >= y && y > 0 && al >= bl) return "span";
+    if (x && y) {
+      // Test the intersection of the two finite progressions, without
+      // allocating indices. Stop at the first shared element.
+      const step = Math.abs(x) * a.dt.itemsize, other = Math.abs(y) * b.dt.itemsize;
+      for (let p = al; p <= Math.min(ah, bh); p += step)
+        if (p >= bl && (p - bl) % other === 0) return "copy";
+      return "span";
+    }
+  }
   return "copy";
 }
 
 function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean {
   if (call.scalar) return false;
+  if (call.sources?.every(a => a instanceof NDArray)) inputs = call.sources;
   const out = call.target instanceof NDArray ? call.target : null;
   const ops = out ? [...inputs, out] : inputs;
   const mask = call.where instanceof NDArray ? call.where : null;
@@ -2298,10 +2349,12 @@ function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean {
   const cast = ops.map(a => a.dt !== D.complex64 || a.unaligned);
   const overlap = out ? inputs.map(a => complexOverlap(a, out)) : [];
   const copy = overlap.includes("copy");
+  if (!copy && overlap.includes("span")) return false;
   // try_trivial_single_output_loop preserves actual 1-D strides, even
   // for length one. A scalar input has stride zero, a fresh output one.
   // Aliased outputs go through the iterator, which zeroes singleton strides.
-  let order = 0;
+  const requested = typeof call.order === "string" ? call.order.toUpperCase() : "K";
+  let order = requested === "C" ? F_C : requested === "F" ? F_F : 0;
   if (!overlap.some(Boolean) && (call.where === undefined || call.where === true) && (!out || !cast[inputs.length]) &&
       ops.every((a, i) => {
         if (a.ndim === 0 && i < inputs.length) return true;
@@ -2333,7 +2386,8 @@ function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean {
     strides.push(bstrides(mask, shape));
     cast.push(false);
   }
-  const axes = iterAxisOrder(shape.length, strides).filter(d => shape[d] !== 1);
+  const axes = complexAxes(shape, !out && requested === "A" ? strides.slice(0, inputs.length) : strides, call.order)
+    .filter(d => shape[d] !== 1);
   if (!axes.length) return false;
   // Allocate in K order, or flip an axis if all nonzero strides are
   // backwards. Merge adjacent dimensions when every operand permits it.
@@ -2713,7 +2767,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const ad = a.data, bd = b.data, od = res.data, ost = res.strides, oo = res.offset;
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
-    if (rt === D.complex64 && !shape.length && !out) scalarKind64.set(res, true);
+    if (rt === D.complex64 && !shape.length && !out) computed64.add(res);
     // Scalar operators use step-rounded arithmetic. Explicit multiply
     // resolves a ufunc loop even when both operands are scalars.
     const step = ct === D.complex64 && (op === "multiply"
@@ -2722,7 +2776,8 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
     const fc = (ct === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
-    loop2(shape, sa, a.offset, sb, b.offset, (p, q, k) => {
+    const [dims, left, right] = rt === D.complex64 && !out ? complexLayout(res, [sa, sb], call) : [shape, sa, sb];
+    loop2(dims, left, a.offset, right, b.offset, (p, q, k) => {
       const r = fc(ac ? ad[2 * p] : ad[p], ac ? ad[2 * p + 1] : 0, bc ? bd[2 * q] : bd[q], bc ? bd[2 * q + 1] : 0);
       if (rt.cplx) {
         od[2 * k] = r[0];
@@ -3065,11 +3120,12 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   const out = empty(a.shape, rt);
   const od = out.data, ad = a.data;
   if (a.dt.cplx) {
-    if (rt === D.complex64 && !a.ndim) scalarKind64.set(out, true);
+    if (rt === D.complex64 && !a.ndim) computed64.add(out);
     const step = a.dt === D.complex64 && op === "square" && !fusedComplex64([a], call);
     const fc = (a.dt === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
-    loop1(a.shape, a.strides, a.offset, (p, k) => {
+    const [dims, src] = rt === D.complex64 ? complexLayout(out, [a.strides], call) : [a.shape, a.strides];
+    loop1(dims, src, a.offset, (p, k) => {
       const r = fc(ad[2 * p], ad[2 * p + 1]);
       if (rt.cplx) {
         od[2 * k] = r[0];
@@ -7163,6 +7219,7 @@ newBuiltinModule("_numpy", (m) => {
       if (isO(a) || isO(o)) objRefuse();
       if (!isOperand(o)) return NotImplemented;
       // (the target is the output: NumPy's words, before any computing)
+      if (py === "mul" && computed64.has(a)) return binary("multiply", a, o);
       outWritable(a);
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       if (f !== null) {
@@ -7203,7 +7260,7 @@ newBuiltinModule("_numpy", (m) => {
   M("__copy__", cp);
   M("__deepcopy__", (a: any, memo: any) => cp(a));
   M("__array__", (a: NDArray) => a);
-  M("copy", cp);
+  M("copy", (a: NDArray) => scalarMethod(a, cp(a)));
   M("tolist", (a: NDArray) => (isS(a) ? strTolist(a) : isO(a) ? objTolist(a) : tolist(a)));
   M("item", (a: NDArray, ...idx: any[]) => {
     // (an object array's element itself)
@@ -7254,13 +7311,16 @@ newBuiltinModule("_numpy", (m) => {
     arrayTooBig(dims, itemsize);
     return shapeNums(dims);
   };
-  const emptyOf = (dims: bigint[], dt: DType): NDArray => {
+  const emptyOf = (dims: bigint[], dt: DType, like?: NDArray, order?: string): NDArray => {
     admitArray(dims, dt);
-    return empty(shapeNums(dims), dt);
+    const a = empty(shapeNums(dims), dt);
+    // Set the layout before filling, including for non-scalar fill values.
+    if (dt === D.complex64 && like && like.ndim === a.ndim) complexLayout(a, [like.strides], { order });
+    return a;
   };
   const conj = (a: NDArray) => {
     if (!a.dt.cplx) return copy(a);
-    const c = copy(a);
+    const c = a.dt === D.complex64 ? copyK(a) : copy(a);
     for (let k = 0; k < c.size; k++) c.data[2 * k + 1] = -c.data[2 * k + 1];
     return c;
   };
@@ -7283,6 +7343,7 @@ newBuiltinModule("_numpy", (m) => {
     if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) return toObj(obj);
     // (with a dtype, a new array, as NumPy's for a string array)
     if (obj instanceof StrArray) return dtype === null ? obj : strAstype(obj, dtype);
+    if (computed64.has(obj) && (dtype === null || (strSpec(dtype) === null && toDtype(dtype) === obj.dt))) return copy(obj);
     if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : asarray(obj, dtype);
     return fromPy(obj, dtype, undefined, true);
   });
@@ -7297,21 +7358,21 @@ newBuiltinModule("_numpy", (m) => {
     const sd = strSpec(dtype);
     return sd !== null ? strFull(shapeOf(shape, sd.n ? sd.itemsize : 4), "", sd.n ? sd : strDtype(1)) : emptyOf(shapeBig(shape), toDtype(dtype));
   });
-  fn("zeros", (shape: any, dtype: any = null) => {
+  fn("zeros", (shape: any, dtype: any = null, like?: NDArray, order?: string) => {
     if (objSpec(dtype)) return objFull(shapeOf(shape, OBJ_DT.itemsize), 0);
     const sd = strSpec(dtype);
-    return sd !== null ? strFull(shapeOf(shape, sd.n ? sd.itemsize : 4), "", sd.n ? sd : strDtype(1)) : emptyOf(shapeBig(shape), toDtype(dtype));
+    return sd !== null ? strFull(shapeOf(shape, sd.n ? sd.itemsize : 4), "", sd.n ? sd : strDtype(1)) : emptyOf(shapeBig(shape), toDtype(dtype), like, order);
   });
-  fn("ones", (shape: any, dtype: any = null) => {
+  fn("ones", (shape: any, dtype: any = null, like?: NDArray, order?: string) => {
     if (objSpec(dtype)) return objFull(shapeOf(shape, OBJ_DT.itemsize), 1);
     const sd = strSpec(dtype);
     if (sd !== null) return strFull(shapeOf(shape, sd.n ? sd.itemsize : 4), "1", sd.n ? sd : strDtype(1));
-    const a = emptyOf(shapeBig(shape), toDtype(dtype));
+    const a = emptyOf(shapeBig(shape), toDtype(dtype), like, order);
     if (a.dt.cplx) for (let k = 0; k < a.size; k++) a.data[2 * k] = 1;
     else a.data.fill(1);
     return a;
   });
-  fn("full", (shape: any, value: any, dtype: any = null) => {
+  fn("full", (shape: any, value: any, dtype: any = null, like?: NDArray, order?: string) => {
     // (an object dtype, or a value no number or string is, such as None: every element that value)
     // (or a Python int past both int64 and uint64, an object array's, as NumPy discovers it)
     if (objSpec(dtype) || (dtype === null && !anyArray(value) && !isSeq(value) && (pyScalar(value) === null || pyIntPastWide(pyScalar(value))) && !strLike(value))) return objFull(shapeOf(shape, OBJ_DT.itemsize), value);
@@ -7325,21 +7386,21 @@ newBuiltinModule("_numpy", (m) => {
     if (sd !== null || (dtype === null && strArg(value))) return strFull(shapeOf(shape, (sd ?? strOperand(value).dt).itemsize), value, sd);
     if (strArg(value)) {
       // (strings into a numeric dtype: parsed, as NumPy's np.full(2, '5', dtype=int))
-      const a = emptyOf(shapeBig(shape), toDtype(dtype));
+      const a = emptyOf(shapeBig(shape), toDtype(dtype), like, order);
       assign(a, strFromPy(value, dtype) as NDArray);
       return a;
     }
     // (a Python value into int64/uint64 converted once, by the admission; a float one cast, as NumPy's copyto
     // (casting='unsafe') casts it, #2149)
     if (dtype !== null && ((isWide(toDtype(dtype)) && !(value instanceof NDArray) && !isPyFloat(value)) || noneInto(toDtype(dtype), value))) {
-      const a = emptyOf(shapeBig(shape), toDtype(dtype));
+      const a = emptyOf(shapeBig(shape), toDtype(dtype), like, order);
       assign(a, fromPy(value, a.dt));
       return a;
     }
     const v = operand(value);
     // (a Python int discovered as an array's element is: uint64 past int64, #2031)
     const dt = dtype !== null ? toDtype(dtype) : v.weak ? pyIntDtype(v.weak) : v.arr.dt;
-    const a = emptyOf(shapeBig(shape), dt);
+    const a = emptyOf(shapeBig(shape), dt, like, order);
     assign(a, isWide(dt) && !(value instanceof NDArray) && !isPyFloat(value) ? fromPy(value, dt) : v.arr);
     return a;
   });
@@ -7469,7 +7530,7 @@ newBuiltinModule("_numpy", (m) => {
   // operations
   // (a comparison ufunc of an object array: each pair by Python's operator, as the operators; any other refuses)
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
-  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false, target = null, where?: any, explicitDtype = false) => {
+  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false, target = null, where?: any, order?: string, sources?: NDArray[]) => {
     // (an np.float64 or a Python float: unaryRaw's float64 0-d path on one-element buffers, the same kernels and
     // bits, without making the arrays, #4191)
     const v = O.f64Scalar(x);
@@ -7486,11 +7547,11 @@ newBuiltinModule("_numpy", (m) => {
       }
     }
     const scalar = square64Cached && scalar64(x) && !target && where === undefined;
-    const r = unary(op, x, { target, where, scalar });
-    if (op === "square" && r.dt === D.complex64 && !explicitDtype) square64Cached = true;
+    const r = unary(op, x, { target, where, scalar, order, sources });
+    if (op === "square" && r.dt === D.complex64 && !sources) square64Cached = true;
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
-  fn("binary", (op: string, x: any, y: any, operator: boolean = false, target = null, where?: any) => {
+  fn("binary", (op: string, x: any, y: any, operator: boolean = false, target = null, where?: any, order?: string, sources?: NDArray[]) => {
     if (op === "divmod" || BIG_OPS[op] || CMP_OPS[op] || op === "true_divide") {
       const a = pyScalar(x, true), b = pyScalar(y, true);
       if (a && b && integralScalar(a) && integralScalar(b) && ((a.dt && isWide(a.dt)) || (b.dt && isWide(b.dt)))) {
@@ -7532,12 +7593,7 @@ newBuiltinModule("_numpy", (m) => {
         }
       }
     }
-    if (operator && op === "power" && scalarKind64.get(x) === false && Obj.typeOf(y) === T.int && Obj.unbox(y) == 2) {
-      square64Cached = true;
-      const r = unary("square", x);
-      return pyScalarOf(r.dt, r.data, 0);
-    }
-    const r = binary(op, x, y, null, false, { target, where, ufunc: !operator });
+    const r = binary(op, x, y, null, false, { target, where, order, sources, ufunc: !operator });
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
@@ -7623,7 +7679,8 @@ newBuiltinModule("_numpy", (m) => {
   fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : permArg(axes)));
   fn("diagonal_view", (a: any, i: any, j: any) => (isS(a) ? strView(diagView(N(a), Number(i), Number(j))) : isO(a) ? objView(diagView(NO(a), Number(i), Number(j))) : diagView(asarray(a), Number(i), Number(j))));
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
-  fn("copy", (a: any) => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) : copy(asarray(a))));
+  fn("copy", (a: any, order = "K") => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) :
+    a instanceof NDArray && a.dt === D.complex64 && order === "K" ? copyK(a) : copy(asarray(a))));
   // (einsum's sums of products, NumPy's order, for float and complex dtypes: einsumSop)
   fn("einsum_sop", (ops: any, spec: any, dt: any) => {
     const xs = O.toArray(ops).map((x: any) => asarray(x));
@@ -7715,12 +7772,14 @@ newBuiltinModule("_numpy", (m) => {
     }
     return new Obj.PyBytes(view);
   });
-  fn("astype", (a: any, dtype: any) => {
+  fn("astype", (a: any, dtype: any, order = "K") => {
     if (a instanceof ObjArray) return objAstype(a, dtype);
     if ((a instanceof NDArray || a instanceof StrArray) && objSpec(dtype)) return toObj(a);
     if (a instanceof StrArray) return strAstype(a, dtype);
     const sd = strSpec(dtype);
-    return sd !== null ? numToStr(asarray(a), sd) : copy(asarray(a), toDtype(dtype));
+    if (sd !== null) return numToStr(asarray(a), sd);
+    const dt = toDtype(dtype);
+    return scalarMethod(a, dt === D.complex64 && a.dt === dt && a.ndim > 1 && order === "K" ? copyK(a) : copy(asarray(a), dt));
   });
   fn("nonzero", (a: any) => tuple(nonzero(asarray(a))));
   // (c: the result C-contiguous, as NumPy's dot of more than two dimensions allocates it, its sums not gemv's; d:
@@ -7790,7 +7849,7 @@ newBuiltinModule("_numpy", (m) => {
     admitWork(b, what);
     return null;
   });
-  fn("where3", (c: any, x: any, y: any) => {
+  fn("where3", (c: any, x: any, y: any, ufunc = false) => {
     if (isO(x) || isO(y)) return objWhere(asarray(c), x, y);
     if (strArg(x) || strArg(y)) return strWhere(asarray(c), x, y);
     const C = asarray(c), X = operand(x), Y = operand(y);
@@ -7798,6 +7857,7 @@ newBuiltinModule("_numpy", (m) => {
     const shape = broadcastShapes(C.shape, X.arr.shape, Y.arr.shape);
     const xa = copy(X.arr, rt), ya = copy(Y.arr, rt);
     const out = empty(shape, rt);
+    if (ufunc && !shape.length && rt === D.complex64) computed64.add(out);
     const w = rt.cplx ? 2 : 1;
     // (float32 by its bits, as assign's)
     const od = f32Bits(out.data), xd = f32Bits(xa.data), yd = f32Bits(ya.data);

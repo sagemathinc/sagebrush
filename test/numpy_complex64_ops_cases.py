@@ -168,3 +168,87 @@ try:
 except Exception as e:
     print(type(e).__name__, str(e))
     sys.exit(1)
+
+
+# Cast cache probe (also run in a fresh process by the test harness).
+def cast_cache(n):
+    import sys
+    sys.tracebacklimit = 0
+    import numpy as np
+    try:
+        s = np.complex64(4097+4097j)
+        np.square(np.ones(n, np.complex128), dtype=np.complex64)
+        print("cast-cache", n, float(np.square(s).real), float(np.square(s).real))
+    except Exception as e:
+        print(type(e).__name__, str(e))
+
+
+def dispatch_cases():
+    D = np.complex64
+    s = D(4097+4097j)
+
+    def f(n):
+        return np.full(n, s, D)
+
+    a = np.array(s)
+    a[...] **= 2
+    yield "ellipsis-ipower", a
+    a = np.array(s)
+    a[...] *= s
+    yield "ellipsis-imul", a
+
+    x = f(2)[::-1]
+    yield "list-square", np.square(x, out=f(2)[::-1], where=[True, True])
+    yield "list-multiply", np.multiply(x, x, out=f(2)[::-1], where=[True, True])
+    y = f(4)
+    yield "interleaved-reverse", np.multiply(y[::-2], s, out=y[-2::-2])
+    y = f(4)
+    yield "shift-left", np.square(y[1:], out=y[:-1])
+    y = f(4)
+    yield "shift-right", np.square(y[:-1], out=y[1:])
+
+    x = (np.array(s) + 0).copy()
+    yield "computed-copy-multiply", x*x
+    yield "computed-copy-power", x**2
+    x = np.multiply(np.array(s), 1, where=np.array(True), out=None)
+    yield "computed-mask", x*x
+    x = np.asarray(np.array(s) + 0)
+    yield "computed-asarray-multiply", x*x
+    yield "computed-asarray-power", x**2
+    x = np.array(s) + 0
+    x *= np.array(s)
+    yield "computed-imul", x
+
+    x = f((2, 2))[::-1]
+    yield "order-F", np.multiply(x, x, order="F")
+    x = (f((2, 2)).T * 1)[::-1]
+    yield "scaled-transpose", x*x
+    # Distinct elements pin the data order as well as the loop choice.
+    a = (np.arange(6).reshape(2, 3) + s).astype(D).T
+    for name, t in [("scaled", a*2), ("copy", np.copy(a)), ("conj", np.conj(a)),
+                    ("astype", a.astype(D)), ("ones", np.ones_like(a)), ("full", np.full_like(a, a))]:
+        print(name, t.strides)
+        yield "layout-" + name, t
+    yield "singleton-order", np.square(f((1, 1)), order="C")
+
+    def v(a):
+        return a[::-1, ::-1].T
+
+    yield "cast-transpose", np.multiply(v(np.full((2, 2), s, np.complex128)), v(f((2, 2))), dtype=D)
+    for n in (8192, 8193, 65536, 65537):
+        a = np.full(n, s, np.complex128)[::-1]
+        yield "cast-out-%d" % n, np.multiply(a, f(n)[::-1], dtype=D, out=f(n)[::-1])
+
+
+try:
+    for name, result in dispatch_cases():
+        data = np.asarray(result).tobytes()
+        print(name, data[:8].hex(), hashlib.sha256(data).hexdigest())
+except Exception as e:
+    print(type(e).__name__, str(e))
+    sys.exit(1)
+
+try:
+    print("sentinel", np.add(1, 2, dtype=np._NoValue))
+except Exception as e:
+    print("sentinel", type(e).__name__)

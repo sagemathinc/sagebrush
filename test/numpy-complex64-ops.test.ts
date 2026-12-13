@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { numpyOracle } from "./numpy-oracle";
+import { readFileSync } from "node:fs";
+import { NO_AVX512, numpyOracle } from "./numpy-oracle";
 
 // complex64 arithmetic as NumPy's single-precision loops, each step rounded to float32 (division, product,
 // integer powers, reciprocal), np.complex64's parts rounded to float32 on construction, and its repr and str
@@ -29,4 +30,17 @@ except Exception as e:
 `;
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" });
   assert.equal(got.trim(), "1.0 0.0");
+});
+
+test("explicit dtype leaves scalar square cold on either side of the cast block boundary", () => {
+  const cases = readFileSync(TEST + "numpy_complex64_ops_cases.py", "utf8");
+  const probe = cases.slice(cases.indexOf("def cast_cache("), cases.indexOf("def dispatch_cases("));
+  for (const n of [65536, 65537]) {
+    const src = probe + `cast_cache(${n})\n`;
+    const env = { ...process.env, NPY_DISABLE_CPU_FEATURES: NO_AVX512 };
+    const want = execFileSync("python3", ["-c", src], { encoding: "utf8", env });
+    const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" });
+    assert.equal(want.trim(), `cast-cache ${n} 1.0 0.0`);
+    assert.equal(got, want);
+  }
 });

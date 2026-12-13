@@ -744,7 +744,7 @@ def asfortranarray(a, dtype=None, *, like=None):
 
 
 def copy(a, order="K", subok=False):
-    return _np.copy(a)
+    return _np.copy(a, order)
 
 
 def _shape(shape):
@@ -769,12 +769,12 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
 
 def zeros_like(a, dtype=None, order="K", subok=True, shape=None):
     a = asarray(a)
-    return zeros(a.shape if shape is None else shape, a.dtype if dtype is None else dtype)
+    return _np.zeros(a.shape if shape is None else shape, a.dtype if dtype is None else dtype, a, order)
 
 
 def ones_like(a, dtype=None, order="K", subok=True, shape=None):
     a = asarray(a)
-    return ones(a.shape if shape is None else shape, a.dtype if dtype is None else dtype)
+    return _np.ones(a.shape if shape is None else shape, a.dtype if dtype is None else dtype, a, order)
 
 
 empty_like = zeros_like
@@ -782,7 +782,7 @@ empty_like = zeros_like
 
 def full_like(a, fill_value, dtype=None, order="K", subok=True, shape=None):
     a = asarray(a)
-    return full(a.shape if shape is None else shape, fill_value, a.dtype if dtype is None else dtype)
+    return _np.full(a.shape if shape is None else shape, fill_value, a.dtype if dtype is None else dtype, a, order)
 
 
 def arange(start, stop=None, step=None, dtype=None, *, like=None):
@@ -1250,6 +1250,10 @@ def _dtype_class(dt):
     return "<class 'numpy.dtypes.%sDType'>" % name
 
 
+# np._NoValue itself can be passed as a keyword value.
+_omitted = object()
+
+
 class ufunc:
     def __init__(self, name, nin, op=None, identity=None):
         self.__name__ = name
@@ -1265,17 +1269,17 @@ class ufunc:
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
 
-    def __call__(self, *args, out=_NoValue, dtype=_NoValue, where=_NoValue, casting=_NoValue, **kw):
+    def __call__(self, *args, out=_omitted, dtype=_omitted, where=_omitted, casting=_omitted, **kw):
         # A bare scalar square can take the cached scalar loop. Even an
         # explicit where=True takes the ordinary array loop.
-        bare = out is dtype is where is casting is _NoValue and not kw
-        if out is _NoValue:
+        bare = out is dtype is where is casting is _omitted and not kw
+        if out is _omitted:
             out = None
-        if dtype is _NoValue:
+        if dtype is _omitted:
             dtype = None
-        if where is _NoValue:
+        if where is _omitted:
             where = True
-        if casting is _NoValue:
+        if casting is _omitted:
             casting = "same_kind"
         if (out is None and dtype is None and where is True and type(casting) is str and str.__eq__(casting, "same_kind")
                 and not kw and self._plain
@@ -1294,6 +1298,9 @@ class ufunc:
         scalars = not _builtins.any(isinstance(x, ndarray) for x in args)
         if where is None:
             where = False  # (NumPy's: None computes no lane, out left as it is)
+        order = kw.get("order", "K")
+        if self._op in ("square", "multiply") and isinstance(where, (list, tuple)):
+            where = asarray(where, dtype=bool_)
         if dtype is None:
             args = self._bool_loop(args)
         if where is not True and self._op == "power":
@@ -1339,16 +1346,17 @@ class ufunc:
             if self._op not in _BOOL_OUT:
                 pairs = self._admit(args, dt, casting)
                 _out_cast(self.__name__, dt, out, casting)
-                r = self._apply_cast(pairs, out, where)
+                r = self._apply_cast(pairs, out, where, order)
             else:
                 _out_cast(self.__name__, _dtype_of("bool"), out, casting)
                 r = self._apply(args)
         else:
             if out is not None:
                 _out_cast(self.__name__, self._result_dtype(args), out, casting)
-            r = self._apply(args, out, _NoValue if bare else where)
+            r = self._apply(args, out, _omitted if bare else where, order)
         if dtype is not None:
-            r = asarray(r)
+            if not isinstance(r, ndarray):
+                r = asarray(r)
             if r.dtype != dt:
                 if r.dtype.kind in "fc" and dt.kind in "biu":
                     raise TypeError("ufunc '%s' did not contain a loop with signature matching types" % self.__name__)
@@ -1356,7 +1364,7 @@ class ufunc:
             if scalars and r.ndim == 0:
                 r = r[()]
         if where is not True:
-            r = _np.where3(where, r, out if out is not None else r)
+            r = _np.where3(where, r, out if out is not None else r, True)
         if out is not None:
             if isinstance(out, tuple):
                 out = out[0]
@@ -1444,35 +1452,39 @@ class ufunc:
         # by _apply_cast)
         return (x, dt) if isinstance(x, ndarray) and x.ndim else (x.astype(dt), dt)
 
-    def _apply(self, args, out=None, where=_NoValue, explicit_dtype=False):
+    def _apply(self, args, out=None, where=_omitted, order="K", sources=None):
         # The complex64 loop depends on the target's strides even though
         # _store still performs the write after computing the result.
-        if self._op in ("multiply", "square") and (out is not None or where is not _NoValue):
+        if self._op in ("multiply", "square") and (out is not None or where is not _omitted):
             target = out[0] if isinstance(out, tuple) else out
             if self.nin == 1:
-                return _np.u_square(args[0], False, target, where, explicit_dtype)
-            return _np.binary(self._op, args[0], args[1], False, target, where)
+                return _np.u_square(args[0], False, target, where, order, sources)
+            return _np.binary(self._op, args[0], args[1], False, target, where, order, sources)
         if self.nin == 1:
             return getattr(_np, "u_" + self._op)(args[0])
         return _np.binary(self._op, args[0], args[1])
 
-    def _apply_cast(self, pairs, out=None, where=True):
+    def _apply_cast(self, pairs, out=None, where=True, order="K"):
         """The ufunc of (array, dtype) pairs, each array cast to its dtype:
         one already of its dtype is used as it is, and a cast is made a
         block at a time, written into one result, so no full-size cast
         copy is kept (HARD-7A1-1)"""
+        # Keep the iterator's original operands even for blockwise casts.
+        # A non-None sources list also identifies an explicit dtype.
+        sources = [x for x, _ in pairs]
         if _builtins.all(x.dtype == t for x, t in pairs):
-            return self._apply([x for x, _ in pairs], out, where, explicit_dtype=True)
+            return self._apply(sources, out, where, order, sources)
         shape = broadcast_shapes(*[x.shape for x, _ in pairs])
         n = 1
         for d in shape:
             n *= d
         if n <= _CAST_BLOCK:
-            return self._apply([x if x.dtype == t else x.astype(t) for x, t in pairs], out, where, explicit_dtype=True)
+            return self._apply([x if x.dtype == t else x.astype(t) for x, t in pairs], out, where, order, sources)
         views = [broadcast_to(x, shape) for x, _ in pairs]
         res = None
         for idx in _blocks(shape, _CAST_BLOCK):
-            r = asarray(self._apply([v[idx] if v.dtype == t else v[idx].astype(t) for v, (_, t) in zip(views, pairs)]))
+            block = [v[idx] if v.dtype == t else v[idx].astype(t) for v, (_, t) in zip(views, pairs)]
+            r = asarray(self._apply(block, out, where, order, sources))
             if res is None:
                 res = empty(shape, r.dtype)
             res[idx] = r
@@ -3635,7 +3647,8 @@ def moveaxis(a, source, destination):
 
 
 def squeeze(a, axis=None):
-    a = asarray(a)
+    if not isinstance(a, ndarray):
+        a = asarray(a)
     if axis is None:
         return a.reshape(tuple(n for n in a.shape if n != 1))
     from _operator import index
@@ -5813,7 +5826,7 @@ def nextafter(x1, x2, out=None, **kw):
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
 
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
-    return _np.astype(self, dtype)
+    return _np.astype(self, dtype, order)
 
 
 def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):
