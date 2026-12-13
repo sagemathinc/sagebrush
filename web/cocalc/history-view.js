@@ -13,64 +13,74 @@ export async function loadProjectHistory({ files, path, hostLog = async () => nu
   const k = await sha256(encoder.encode(path));
   const dir = `.local/share/sagebrush/history/v1/${k}`;
   const entries = [], notices = [], snapshot = new Map();
-  let listing;
+  // (anything not read, for any reason, makes the snapshot incomplete: then no host records are applied, so a
+  //  network failure or a skipped file reads "not checked", never "altered", and Export is off)
+  let listing, incomplete = false;
+  const gap = (notice) => { notices.push(notice); incomplete = true; };
   signal?.throwIfAborted();
   try { listing = await files.list(dir); }
   catch (e) {
-    notices.push(e.code === "NOT_FOUND" ? "No project history found." : "Could not list project history.");
+    if (e?.code === "NOT_FOUND") notices.push("No project history found.");
+    else gap("Could not list project history.");
     listing = [];
   }
-  // list returns one array, without paging. Only inspect the first MAX_FILES.
-  if (listing.length > MAX_FILES) notices.push(`Only the first ${MAX_FILES} files were listed.`);
-  const newest = [];
-  for (const { name, size, isDir, isSymlink } of listing.slice(0, MAX_FILES)) {
+  // (the names the recorder writes, and the only ones the zip may hold: an 8-character [A-Za-z0-9] writer)
+  const named = /^(?:seg-\d+-[A-Za-z0-9]{8}-\d+|base-\d+-[A-Za-z0-9]{8}|open-[A-Za-z0-9]{8})\.json\.gz$/;
+  const candidates = [];
+  for (const { name, size, isDir, isSymlink } of listing) {
     if (isDir || isSymlink || typeof name !== "string" || !/^(seg|base|open)-/.test(name)) continue;
-    const info = fileInfo(name);
-    if (!info || /[\\\x00-\x1f\x7f]/.test(name)) {
-      notices.push(name + ": invalid segment file");
-      continue;
-    }
-    newest.push({ name, size, ms: info.ms });
+    const info = named.test(name) ? fileInfo(name) : null;
+    if (!info) { notices.push(name + ": invalid segment file"); continue; } // (not a name the recorder writes: never history, never in the zip)
+    candidates.push({ name, size, ms: info.ms });
   }
+  // (newest first, open files first, and only then the cap: the newest files are the ones kept)
+  candidates.sort((a, b) => b.ms - a.ms);
+  if (candidates.length > MAX_FILES) gap(`Only the newest ${MAX_FILES} files were read.`);
   let left = NOTEBOOK_PACKED;
-  for (const { name, size } of newest.sort((a, b) => b.ms - a.ms)) {
+  for (const { name, size } of candidates.slice(0, MAX_FILES)) {
     signal?.throwIfAborted();
     if (!Number.isSafeInteger(size) || size < 0 || size > PACKED) {
-      notices.push(name + ": invalid or oversized segment");
+      gap(name + ": invalid or oversized segment");
       continue;
     }
     if (size > left) {
-      notices.push("Notebook compressed limit reached. Remaining files were skipped.");
+      gap("Notebook compressed limit reached. Remaining files were skipped.");
       break;
     }
     try {
       const { bytes } = await files.read(dir + "/" + name);
       left -= bytes.length;
       if (left < 0) {
-        notices.push(name + ": grew past the notebook compressed limit");
+        gap(name + ": grew past the notebook compressed limit");
         break;
       }
       if (bytes.length > PACKED) {
-        notices.push(name + ": segment compressed limit exceeded");
+        gap(name + ": segment compressed limit exceeded");
         continue;
       }
       entries.push({ name, bytes: bytes.length, sha256: await sha256(bytes) });
       snapshot.set("segments/" + name, bytes);
-    } catch { notices.push(name + ": could not read file"); }
+    } catch { gap(name + ": could not read file"); }
   }
   signal?.throwIfAborted();
   snapshot.set("manifest.json", json({ format: "sagebrush-history-export", v: 1, exported_by: "sagebrush",
     exported_at: new Date().toISOString(), project_id: files.projectId, path, k, files: entries }));
-  // Never use a project file as evidence from the host.
-  try {
-    const log = await hostLog(k);
-    if (log && !Array.isArray(log.records)) notices.push("host-log.json: invalid file list");
-    else if (log?.records.length) snapshot.set("host-log.json", json(log));
-  } catch { notices.push("Could not read host records."); }
+  // Never use a project file as evidence from the host, nor host records against an incomplete read.
+  if (!incomplete) {
+    try {
+      const log = await hostLog(k);
+      if (log && !Array.isArray(log.records)) notices.push("host-log.json: invalid file list");
+      else if (log?.records.length) snapshot.set("host-log.json", json(log));
+    } catch { notices.push("Could not read host records."); }
+  }
   signal?.throwIfAborted();
   const result = await readExport(snapshot);
   result.notices.unshift(...notices);
-  if (result.manifest) snapshots.set(result, snapshot);
+  // (without host records nothing checks a segment's own notebook: say so when it names another one)
+  for (const seg of result.segments)
+    if (seg.path !== path || seg.project_id !== files.projectId) result.notices.push(seg.name + ": written for another notebook");
+  result.incomplete = incomplete;
+  if (result.manifest && !incomplete) snapshots.set(result, snapshot);
   return result;
 }
 
@@ -113,7 +123,8 @@ export async function exportZip(result) {
   return { name, blob };
 }
 
-function integrityText({ state, at }) {
+function integrityText({ state, at }, incomplete) {
+  if (incomplete) return "incomplete: some history files couldn't be read, so it is not checked";
   if (state === "intact") return "intact: the history wasn't changed after the host recorded it";
   if (state === "altered") return at ? "altered at " + at : "altered (time unknown)";
   return "not checked (no host records)";
@@ -147,14 +158,14 @@ export function historyPanel({ root, doc, result, params, onParams, onExport }) 
   };
   const save = put("button", "Export");
   save.className = "primary";
-  save.disabled = !onExport || !result.manifest;
+  save.disabled = !onExport || !result.manifest || !!result.incomplete;
   save.onclick = async () => {
     save.disabled = true;
     try { await onExport(result); }
     catch { put("p", "Could not export project history."); }
-    finally { save.disabled = false; }
+    finally { save.disabled = !!result.incomplete; }
   };
-  put("p", integrityText(result.integrity));
+  put("p", integrityText(result.integrity, result.incomplete));
   if (result.notices.length) list(root, result.notices);
   for (const [key, label] of Object.entries(labels)) {
     const input = add(doc, put("label", label), "input");

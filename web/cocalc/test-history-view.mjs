@@ -174,7 +174,7 @@ for (const exp of [result, intact, altered]) {
 }
 
 for (const sealedLate of [null, [], { by: 2, at: date(2) }, { by: writer, at: "2026-02-29T00:00:00Z" }]) {
-  const bad = fakeSession();
+  const bad = fakeSession({ projectId: project_id });
   const file = "base-1000-writer01.json.gz";
   bad.touch(folder + file, await gzip({ ...segment, replaces: [], sealedLate, envs: [{ ...version, sealedLate: late }] }));
   const exp = await load(bad);
@@ -216,6 +216,48 @@ for (const sealedLate of [null, [], { by: 2, at: date(2) }, { by: writer, at: "2
   const exp = await load(many);
   check([many.calls, exp.versions.length, exp.notices.some((n) => n.includes("256"))],
     [{ list: 1, read: 256 }, 256, true], "listing stops at 256 files");
+  // (the cap comes after a newest-first sort: the newest file is kept, the oldest one dropped)
+  const read = new Set(exp.segments.map((x) => x.name));
+  check([read.has("seg-1256-writer01-0.json.gz"), read.has("seg-1000-writer01-0.json.gz"), exp.incomplete], [true, false, true], "256 newest kept, oldest dropped");
+}
+{
+  // (a network failure is never "altered": with host records that match, an unread listing or newest file reads
+  //  "incomplete … not checked", and Export is off)
+  for (const verb of ["list", "read"]) {
+    const g = await fixture();
+    g.fail("OFFLINE", { verbs: [verb], times: 1 });
+    const exp = await load(g, async () => g.log);
+    const t = lines(panel(exp, { onExport: async () => {} }));
+    const button = all(panel(exp, { onExport: async () => {} })).find((e) => e.textContent === "Export");
+    check([exp.integrity.state, exp.incomplete, t.some((l) => /^incomplete: /.test(l)), t.some((l) => /^altered/.test(l)), button.disabled],
+      ["not checked", true, true, false, true], "OFFLINE on " + verb + ": incomplete, not altered, no Export");
+    let refused = false;
+    try { await exportZip(exp); } catch { refused = true; }
+    check(refused, true, "OFFLINE on " + verb + ": no zip of an incomplete snapshot");
+  }
+}
+{
+  // (a late seal only on a sealed file, by another tab: on an open file, or by its own writer, it's dropped, said)
+  for (const [file, sealedLate, what] of [[`open-${writer}.json.gz`, late, "open file"], [`seg-1000-${writer}-0.json.gz`, { by: writer, at: date(2) }, "own writer"]]) {
+    const g = fakeSession({ projectId: project_id });
+    g.touch(folder + file, await gzip({ ...segment, sealedLate }));
+    const exp = await load(g);
+    check([exp.segments[0].sealedLate, exp.notices, text(panel(exp)).includes("sealed late")], [undefined, [file + ": invalid sealedLate"], false], "late seal refused: " + what);
+  }
+}
+{
+  // (a name the zip writer can't hold, ":" in the writer, is never history: skipped, said, and Export still works)
+  const g = await fixture();
+  g.touch(folder + "seg-5000-ab:cdefg-0.json.gz", await gzip(segment));
+  const exp = await load(g);
+  check([exp.notices.includes("seg-5000-ab:cdefg-0.json.gz: invalid segment file"), exp.incomplete, (await exportZip(exp)).name], [true, false, "My notes-history.zip"], "unwritable name skipped, Export works");
+}
+{
+  // (no host log checks a segment's own notebook: one naming another is said)
+  const g = fakeSession({ projectId: project_id });
+  g.touch(folder + `seg-1000-${writer}-0.json.gz`, await gzip({ ...segment, path: "other.ipynb" }));
+  const exp = await load(g);
+  check(exp.notices.includes(`seg-1000-${writer}-0.json.gz: written for another notebook`), true, "segment for another notebook said");
 }
 
 check(ENTRY_WRITES, false, "write gate off by default");

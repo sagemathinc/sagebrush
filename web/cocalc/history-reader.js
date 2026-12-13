@@ -182,7 +182,9 @@ function readSegment(text, info, budget, notices) {
   }
   if (s.sealedLate !== undefined) {
     const late = s.sealedLate;
-    if (object(late) && string(late.by) && utc(late.at)) s.sealedLate = { by: late.by, at: late.at };
+    // (only a sealed file, sealed by another tab: never an open file, nor its own writer, nor an unnamed one)
+    if (!info.open && object(late) && string(late.by) && /^[A-Za-z0-9]{8}$/.test(late.by) && late.by !== s.writer && utc(late.at))
+      s.sealedLate = { by: late.by, at: late.at };
     else {
       delete s.sealedLate;
       notices.push(info.name + ": invalid sealedLate");
