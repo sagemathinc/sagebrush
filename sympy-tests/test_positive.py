@@ -35,3 +35,19 @@ print(sp.sqrt((1 - t)**2), sp.sqrt(x**sp.Rational(2, 3)), sp.sqrt(x**0.5), sp.sq
 print((1 + sp.sqrt(x**2)).subs(x, t), sp.sqrt(2*x**2).subs(x, t))
 print(sp.sqrt(2)*sp.sqrt(3), sp.sqrt(1 + sp.sqrt(2)), sp.sqrt(2 + sp.sqrt(2)))
 print(1 - sp.sqrt(2), (sp.sqrt(t)**2).is_positive, sp.sqrt(r**6), sp.diff(sp.sqrt(t)))
+
+# The review of the first draft (#13899): an assumption stays with its own
+# symbol, through subs too; Abs of a real root multiplies back to a power, and
+# its derivative is sign; a factor that may be zero stays under the root.
+v, y = sp.Symbol('r'), sp.Symbol('y')
+z = (r**2)**half
+print(((v**2)**half).subs(y, x).subs(v**2, 9), sp.sqrt(v**2 + y).subs(y, 0), (z + v).subs(y, x))
+print(z*z == r**2, z*z, z**3, z*z*z*z, z**-2, sp.solve(z*z - 4, r), sp.solve(z**2 - 9, r))
+print(((4*r**6)**half).subs(r, 2), sp.sqrt(4*r**6).subs(r, -1), (sp.sqrt(4*r**6)**2).subs(r, 1))
+print(sp.diff(z, r), sp.diff(z, r).subs(r, -2), sp.diff(r*z, r), sp.diff(z**3, r), sp.latex(sp.diff(z, r)))
+print(((x/r**2)**half).subs(x/r**2, 9), sp.sqrt(x/r**2), sp.sqrt(x/t**2), sp.sqrt(x*r**-4))
+print(sp.sqrt(t**2).subs(t**2, 9), (t**3).subs(t**2, 4), (t**3).subs(t**2, x), (x*t**3).subs(t**2, 4))
+print(t.subs(t**2, x), (t**3).subs(t**-2, 4), (t**x).subs(t**2, 4), (t**2 + t).subs(t**2, 9))
+print(sp.sqrt(t**x).subs(x, 2), sp.sqrt((r - t)**2).subs(r, 0), sp.sqrt(t**3).subs(t, a**2).subs(a**3, 1))
+print(sp.sqrt(4*t**r), sp.sqrt((t**r + 1)**2), sp.diff(sp.sqrt((t - 1)**2) + t, t))
+print(sp.diff(sp.sqrt((t - 1)**2), t).subs(t, 3), sp.sqrt((t - 1)**2).subs(t, 3))
