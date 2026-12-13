@@ -1,0 +1,22 @@
+{
+ "src/r-names.ts ::  :: \"deparse\", \"missing\", \"nargs\", \"on.exit\", \"switch\", \"return\", \"function\", \"max.col\", \"nchar\", \"rev\", \"append\", #0": {
+  "class": "none",
+  "owner": "R notebook",
+  "reason": "Names of base R functions known to draw no random numbers (the R notebook analysis's RNG rule, src/r-names.ts); max and which.max are R function names, not a cap. Limits nothing."
+ },
+ "src/r-names.ts ::  :: \"min\", \"max\", \"range\", \"pmin\", \"pmax\", \"abs\", \"sqrt\", \"exp\", \"log\", \"log2\", \"log10\", \"log1p\", \"expm1\", \"sin\", \"cos\", #0": {
+  "class": "none",
+  "owner": "R notebook",
+  "reason": "Names of base R functions known to draw no random numbers (the R notebook analysis's RNG rule, src/r-names.ts); max and which.max are R function names, not a cap. Limits nothing."
+ },
+ "src/r-names.ts ::  :: \"tan\", \"asin\", \"acos\", \"atan\", \"atan2\", \"round\", \"signif\", \"floor\", \"ceiling\", \"trunc\", \"cumsum\", \"cumprod\", \"cummax\", #0": {
+  "class": "none",
+  "owner": "R notebook",
+  "reason": "Names of base R functions known to draw no random numbers (the R notebook analysis's RNG rule, src/r-names.ts); max and which.max are R function names, not a cap. Limits nothing."
+ },
+ "src/r-names.ts ::  :: \"which\", \"which.max\", \"which.min\", \"any\", \"all\", \"unique\", \"duplicated\", \"table\", \"tabulate\", \"names\", \"colnames\", #0": {
+  "class": "none",
+  "owner": "R notebook",
+  "reason": "Names of base R functions known to draw no random numbers (the R notebook analysis's RNG rule, src/r-names.ts); max and which.max are R function names, not a cap. Limits nothing."
+ }
+}

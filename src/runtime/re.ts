@@ -1172,6 +1172,13 @@ newBuiltinModule("re", (mod) => {
       const t = Ty.decode(s, "latin1");
       return new PyBytes(new Uint8Array(Buffer.from([...t].map((c) => (SPECIAL.has(c) ? "\\" + c : c)).join(""), "latin1")));
     }
+    // (a str subclass through its own translate(), as CPython's pattern.translate(_special_chars_map), with the
+    // same table: {ord(c): '\\' + c})
+    if (typeof s !== "string" && isinstance(s, T.str)) {
+      const table = new PyDict();
+      for (const c of SPECIAL) dictSet(table, c.codePointAt(0)!, "\\" + c);
+      return callObj(getattr(s, "translate"), [table]);
+    }
     if (typeof s !== "string") raise(T.TypeError, `expected str or bytes, not ${typeName(s)}`);
     return [...s].map((c) => (SPECIAL.has(c) ? "\\" + c : c)).join("");
   }, ["pattern"]);
