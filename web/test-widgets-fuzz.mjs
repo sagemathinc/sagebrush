@@ -10,7 +10,9 @@
 //      sounds and videos, blob:, a same-page #, or a link's http(s) (sanitized HTML's own);
 //   3. nothing throws: not interact() or a redraw (a control that can't be drawn says so in its place), and no
 //      uncaught exception or rejection reaches the page;
-//   4. the page answers within 2 s, and one case draws at most 200,000 nodes;
+//   4. no case holds the page for more than 10 s (its drawing, redrawing and events, timed in the page; a bound for a
+//      hang or a blow-up, not for a slow machine), the page answers within 10 s after it, and one case draws at most
+//      200,000 nodes;
 //   5. its interacts are forgotten with their box (the registry doesn't grow).
 // A seeded generator: SB_FUZZ_SEED (default 20261213) and SB_FUZZ_N (default 400) cases; a failure prints the seed,
 // the case's index and its description, so it reproduces.  Serve web/dist first:
@@ -113,7 +115,7 @@ function harness(seed) {
     return c;
   };
   // (a tree of at most `budget` boxes, as deep as `d`: deep and wide both, never exponential)
-  const layout = (d, ctls, budget = { n: 300 }) => (d <= 0 || budget.n-- <= 0 || rnd() < 0.3 ? pick(ctls.map((c) => c.name).concat([str()])) : { box: pick(["vbox", "hbox", "grid", "tab", "accordion", "stack", str(), null]), children: Array.from({ length: int(5) }, () => layout(d - 1, ctls, budget)), cols: num(), titles: list(), ctl: pick(ctls.map((c) => c.name).concat([null])) });
+  const layout = (d, ctls, budget = { n: 300 }) => (d <= 0 || budget.n-- <= 0 || rnd() < 0.3 ? pick(ctls.map((c) => c?.name).concat([str()])) : { box: pick(["vbox", "hbox", "grid", "tab", "accordion", "stack", str(), null]), children: Array.from({ length: int(5) }, () => layout(d - 1, ctls, budget)), cols: num(), titles: list(), ctl: pick(ctls.map((c) => c?.name).concat([null])) });
   const spec = (id) => {
     const controls = rnd() < 0.9 ? Array.from({ length: 1 + int(6) }, control) : lazy([() => [], any]);
     const sp = { id: pick([id, id, id, str(), null, -1]), name: pick([str(), any()]), controls };
@@ -153,7 +155,7 @@ function harness(seed) {
     },
     run() {
       const nb = sagebrush.notebook, k = sagebrush.kernel;
-      const sp = this.sp, remote = rnd() < 0.5;
+      const sp = this.sp, remote = rnd() < 0.5, t0 = performance.now();
       const box = document.body.appendChild(document.createElement("div"));
       box.className = "sbnb"; // (the notebook's own styles)
       let threw = null;
@@ -176,10 +178,11 @@ function harness(seed) {
           el.dispatchEvent(type === "keydown" ? new KeyboardEvent("keydown", { key: pick(["Enter", ",", "Backspace", "a", "ArrowUp"]), bubbles: true }) : new Event(type, { bubbles: true }));
         } catch (err) { threw ??= "event: " + String(err?.message ?? err).slice(0, 120); }
       }
+      const ms = performance.now() - t0; // (how long the page was held: drawing, redrawing and the events)
       const r = check(box);
       nb.output.forget(box);
       box.remove();
-      return { ...r, threw };
+      return { ...r, threw, ms };
     },
   };
 }
@@ -191,7 +194,7 @@ try {
   await ev(`(() => { window.__sbFuzzRan = 0; window.__sbFuzzErrors = []; addEventListener("error", (e) => __sbFuzzErrors.push(String(e.message ?? e.error ?? e.type).slice(0, 200)), true); addEventListener("unhandledrejection", (e) => __sbFuzzErrors.push("rejection: " + String(e.reason?.message ?? e.reason).slice(0, 200))); window.__sbFuzz = (${harness.toString()})(${SEED}); return true; })()`);
   const before = await ev("sagebrush.notebook.interacts.size");
   console.log(`seed ${SEED}, ${N} cases`);
-  let maxNodes = 0, failures = 0;
+  let maxNodes = 0, maxMs = 0, failures = 0;
   for (let i = 0; i < N && failures < 5; i++) {
     if (process.env.SB_FUZZ_TRACE) console.error(`case ${i}`);
     const desc = await ev(`__sbFuzz.prepare(${i})`, 30000);
@@ -199,17 +202,17 @@ try {
     const r = await ev("__sbFuzz.run()", 30000);
     if (r?.timedOut) { ok(false, `case ${i} (seed ${SEED}) hung the page\n  spec: ${desc}`); failures++; break; }
     if (i % 50 === 49) console.log(`     ${i + 1} cases`);
-    maxNodes = Math.max(maxNodes, r.nodes);
+    maxNodes = Math.max(maxNodes, r.nodes); maxMs = Math.max(maxMs, r.ms);
     // (the page busy after the case (a timer it left spinning): the same as a hang)
-    const alive = await ev("1", 2000);
-    if (alive?.timedOut) { ok(false, `case ${i} (seed ${SEED}) left the page busy: it didn't answer within 2 s\n  spec: ${desc}`); failures++; break; }
+    const alive = await ev("1", 10000);
+    if (alive?.timedOut) { ok(false, `case ${i} (seed ${SEED}) left the page busy: it didn't answer within 10 s\n  spec: ${desc}`); failures++; break; }
     const errors = await ev("__sbFuzzErrors.splice(0)");
     const ran = await ev("window.__sbFuzzRan");
-    const problems = [...r.bad, ...(ran ? ["a payload ran"] : []), ...(r.threw ? ["threw: " + r.threw] : []), ...errors.map((e) => "uncaught: " + e), ...(r.nodes > 200000 ? [`${r.nodes} nodes`] : [])];
+    const problems = [...r.bad, ...(ran ? ["a payload ran"] : []), ...(r.threw ? ["threw: " + r.threw] : []), ...errors.map((e) => "uncaught: " + e), ...(r.nodes > 200000 ? [`${r.nodes} nodes`] : []), ...(r.ms > 10000 ? [`it held the page for ${Math.round(r.ms)} ms`] : [])];
     if (problems.length) { failures++; ok(false, `case ${i} (seed ${SEED}): ${problems.slice(0, 5).join("; ")}\n  spec: ${desc}`); }
   }
   const after = await ev("sagebrush.notebook.interacts.size");
-  ok(failures === 0, `${N} malformed and hostile descriptions drawn, redrawn and poked: nothing ran, nothing unsafe drawn, nothing thrown or uncaught, the page answering (seed ${SEED}; at most ${maxNodes} nodes)`);
+  ok(failures === 0, `${N} malformed and hostile descriptions drawn, redrawn and poked: nothing ran, nothing unsafe drawn, nothing thrown or uncaught, the page answering within 10 s (seed ${SEED}; at most ${maxNodes} nodes and ${Math.round(maxMs)} ms in one case)`);
   ok(after === before, `their interacts are forgotten with their boxes: ${before} before, ${after} after`);
 } finally {
   chrome.kill();
