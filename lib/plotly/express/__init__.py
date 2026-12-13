@@ -361,9 +361,6 @@ class Figure:
             trace.update(scene="scene",
                          line={k: _json_value(v) for k, v in t.line.to_plotly_json().items()},
                          marker={k: _json_value(v) for k, v in t.marker.to_plotly_json().items()})
-            for key in ("x", "y", "z"):
-                if getattr(t, key) is None:
-                    del trace[key]  # (a coordinate removed: left out, as plotly's to_json())
             for key in ("mode", "name", "showlegend", "legendgroup", "hovertemplate", "opacity", "visible",
                         "connectgaps"):
                 if getattr(t, key) is not None:
