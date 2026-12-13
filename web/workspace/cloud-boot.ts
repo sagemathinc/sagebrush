@@ -59,27 +59,47 @@ function words(s: SyncState): string {
   switch (s.state) {
     case "pulling": return "Cloud: checking…";
     case "pushing": return `Cloud: uploading ${s.staged} of ${s.total}`;
-    case "idle": return `Cloud: in sync (generation ${s.generation})` + (s.conflicts.length ? ` — ${s.conflicts.length} conflict copies` : "");
+    case "idle":
+      return `Cloud: in sync (generation ${s.generation})` + (s.conflicts.length ? ` — ${s.conflicts.length} conflict copies` : "") +
+        (s.too_large?.length ? ` — ${s.too_large.length} too large to sync (over 64 MiB), kept here` : "");
     case "error": return navigator.onLine === false ? "Cloud: offline" : `Cloud: couldn't sync: ${s.message}`;
     case "volume-missing": return "Cloud: this volume no longer exists on the server";
+    case "needs-compaction": return "Cloud: the volume needs compacting before more changes can be sent; your files are kept here";
   }
 }
 
-export async function bootCloud(ws: Workspace, o: { search: string; device: string; mount?: HTMLElement }) {
+/** This browser's name in conflict copies and snapshots: made once and kept, so two browsers on one drive differ. */
+export function deviceName(store: Pick<Storage, "getItem" | "setItem"> = localStorage): string {
+  const key = "sagebrush-cloud-device";
+  let name = store.getItem(key);
+  if (!name || !/^browser-[0-9a-f]{6}$/.test(name)) {
+    name = "browser-" + Array.from(crypto.getRandomValues(new Uint8Array(3)), (b) => b.toString(16).padStart(2, "0")).join("");
+    store.setItem(key, name);
+  }
+  return name;
+}
+
+/** How often the drive looks for others' changes while the page is open (DEV: no push notice from the server yet). */
+export const PULL_MS = 2000;
+
+export async function bootCloud(ws: Workspace, o: { search: string; device?: string; mount?: HTMLElement }) {
   const param = cloudParam(o.search);
   if (param === null) return null;
   let line = o.mount;
   const onState = (s: SyncState) => { (line ??= statusLine()).textContent = words(s); };
   try {
     await ws.mkdir("/Cloud"); // keeps an existing folder, refuses a file of that name
-    return await mountCloud(param, {
-      core: CORE, files: workspaceFiles(ws, "/Cloud"), device: o.device, askPassphrase, onState,
+    const mounted = await mountCloud(param, {
+      core: CORE, files: workspaceFiles(ws, "/Cloud"), device: o.device ?? deviceName(), askPassphrase, onState,
       setVolumeInUrl(vid) {
         const url = new URL(location.href);
         url.searchParams.set("cloud", vid);
         history.replaceState(history.state, "", url);
       },
     });
+    // (others' changes, every PULL_MS while the page is visible; syncs never overlap)
+    if (mounted) setInterval(() => { if (document.visibilityState === "visible") void mounted.sync.sync(); }, PULL_MS);
+    return mounted;
   } catch (e) {
     // Opening the drive can fail before VolumeSync starts reporting its state.
     onState({ state: "error", message: e instanceof Error ? e.message : String(e) });
