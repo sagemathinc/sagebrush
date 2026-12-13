@@ -492,7 +492,9 @@ function hasattr(o: any, name: string): boolean {
 export function importStar(m: any, g: any) {
   const all = getattr(m, "__all__", null);
   let names: any[];
-  if (all !== null) names = O.toArray(all);
+  // (__all__ indexed, as CPython's import_all_from reads it with PySequence_GetItem: a list's stored items, a
+  // subclass's own __iter__ not called)
+  if (all !== null) names = Array.isArray(all) ? all.slice() : O.toArray(all);
   else {
     const d = getattr(m, "__dict__", null);
     if (d === null) raise(T.ImportError, "from-import-* object has no __dict__ and no __all__");
@@ -1884,7 +1886,10 @@ newBuiltinModule("math", (m) => {
     return O.mkfloat(up - v);
   });
   fn(m, "dist", (p: any, q: any) => {
-    const a = O.toArray(p).map(F), b = O.toArray(q).map(F);
+    // (as CPython's math_dist: a tuple, a subclass's too, by its stored items; anything else through
+    // PySequence_Tuple, which iterates)
+    const items = (x: any) => (Array.isArray(x) && (x as any).$t === true ? x.slice() : O.toArray(x));
+    const a = items(p).map(F), b = items(q).map(F);
     if (a.length !== b.length) raise(T.ValueError, "both points must have the same number of dimensions");
     return O.mkfloat(CR.hypotN(a.map((v, i) => v - b[i])));
   });
