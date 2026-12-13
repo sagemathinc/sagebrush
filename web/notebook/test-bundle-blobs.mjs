@@ -23,8 +23,8 @@ ok(got([{ sid: "s2", foreign: true, at: null, reads: ["s:/data.txt"] }]) === J([
 ok(got([{ sid: "s1" }, { sid: "s2", code: "x" }]) === "[]", "[U3] …a journal from before reads were kept: no files at all");
 ok(got([{ sid: "s1", reads: ["f:e"] }]) === J(["h6"]), "[U4] …a replacement read, the version it replaced not: only the replacement's (time order)");
 ok(got([{ sid: "s1", reads: ["/data.txt", "data.txt"] }]) === "[]", "[U5] …a path is no version: reads by path carry nothing");
-// (a session's file with no hash, not in this browser as it started, read by a run: nothing goes in, never a null; tests6's
-// survivor on #13566, the null-hash guard)
+// (a session's file with no hash, not in this browser as it started, read by a run: nothing goes in, never a null;
+// this row pins the null-hash guard)
 const nullHash = J([...bundleHashes([{ id: "s1", files: [["/gone.txt", null], ["/data.txt", "h1"]] }], [{ sid: "s1", reads: ["s:/gone.txt", "s:/data.txt"] }], [])].sort());
 ok(nullHash === J(["h1"]), "[U6] …a session file with no hash carries nothing (no null), its read neighbour still does: " + nullHash);
 
