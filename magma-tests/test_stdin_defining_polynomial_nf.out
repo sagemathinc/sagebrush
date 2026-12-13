@@ -9,5 +9,9 @@ true
 Univariate Polynomial Ring in x over Rational Field
 t^2 - 2
 Univariate Polynomial Ring in t over Integer Ring
+x - 1
+true
+x - 1
+true
 $.1^2 + 2*$.1 + 2
 end

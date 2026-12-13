@@ -17,5 +17,8 @@ DefiningPolynomial(L) eq g;
 Parent(DefiningPolynomial(L));
 DefiningPolynomial(NumberField(t^2 - 2));
 Parent(DefiningPolynomial(NumberField(t^2 - 2)));
+// A linear polynomial gives the rational field, even over the integers.
+f := DefiningPolynomial(NumberField(t - 2)); f; Parent(f) eq P;
+f := DefiningPolynomial(NumberField(x + 7)); f; Parent(f) eq P;
 DefiningPolynomial(GF(9));
 print "end";
