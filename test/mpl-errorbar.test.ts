@@ -42,6 +42,28 @@ test("errorbar: no caps drawn when the y errors are refused after the x bars (ma
   }
 });
 
+test("errorbar: barsabove draws the bars over the data line, else under it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-errorbar-"));
+  try {
+    const f = join(dir, "t.py");
+    writeFileSync(f, [
+      "import io",
+      "import matplotlib.pyplot as plt",
+      "for above in (False, True):",
+      "    fig, ax = plt.subplots()",
+      "    ax.errorbar([0, 1], [1, 2], yerr=1, color='red', ecolor='blue', barsabove=above)",
+      "    b = io.StringIO()",
+      "    fig.savefig(b, format='svg')",
+      "    s = b.getvalue()",
+      "    print(above, s.find('red') < s.find('blue'))",
+    ].join("\n") + "\n");
+    const got = execFileSync(process.execPath, [CLI, f], { encoding: "utf8" });
+    assert.equal(got, "False False\nTrue True\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("errorbar: strings, dates and time spans refused, not drawn as numbers", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-errorbar-"));
   try {
