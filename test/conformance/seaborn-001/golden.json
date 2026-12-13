@@ -2,6 +2,7 @@
   "cases": [
     {
       "id": "SNS-scatter-000",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -91,6 +92,7 @@
     },
     {
       "id": "SNS-scatter-001",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -207,6 +209,7 @@
     },
     {
       "id": "SNS-scatter-002",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -371,6 +374,7 @@
     },
     {
       "id": "SNS-scatter-003",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -539,6 +543,7 @@
     },
     {
       "id": "SNS-scatter-004",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -628,6 +633,7 @@
     },
     {
       "id": "SNS-scatter-005",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -752,6 +758,7 @@
     },
     {
       "id": "SNS-scatter-006",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -908,6 +915,7 @@
     },
     {
       "id": "SNS-scatter-007",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -1088,6 +1096,7 @@
     },
     {
       "id": "SNS-scatter-008",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -1177,6 +1186,7 @@
     },
     {
       "id": "SNS-scatter-009",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -1293,6 +1303,14 @@
     },
     {
       "id": "SNS-scatter-010",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -1471,6 +1489,14 @@
     },
     {
       "id": "SNS-scatter-011",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -1653,6 +1679,7 @@
     },
     {
       "id": "SNS-scatter-012",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -1747,6 +1774,14 @@
     },
     {
       "id": "SNS-scatter-013",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -1893,6 +1928,14 @@
     },
     {
       "id": "SNS-scatter-014",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -2071,6 +2114,14 @@
     },
     {
       "id": "SNS-scatter-015",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -2265,6 +2316,14 @@
     },
     {
       "id": "SNS-scatter-016",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -2427,6 +2486,14 @@
     },
     {
       "id": "SNS-scatter-017",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -2557,6 +2624,14 @@
     },
     {
       "id": "SNS-scatter-018",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -2735,6 +2810,14 @@
     },
     {
       "id": "SNS-scatter-019",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -2921,6 +3004,7 @@
     },
     {
       "id": "SNS-line-000",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3062,6 +3146,7 @@
     },
     {
       "id": "SNS-line-001",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3209,6 +3294,7 @@
     },
     {
       "id": "SNS-line-002",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3354,6 +3440,7 @@
     },
     {
       "id": "SNS-line-003",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3505,6 +3592,7 @@
     },
     {
       "id": "SNS-line-004",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3658,6 +3746,7 @@
     },
     {
       "id": "SNS-line-005",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3809,6 +3898,7 @@
     },
     {
       "id": "SNS-line-006",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3954,6 +4044,7 @@
     },
     {
       "id": "SNS-line-007",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4113,6 +4204,7 @@
     },
     {
       "id": "SNS-line-008",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4254,6 +4346,7 @@
     },
     {
       "id": "SNS-line-009",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4405,6 +4498,7 @@
     },
     {
       "id": "SNS-line-010",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4554,6 +4648,7 @@
     },
     {
       "id": "SNS-line-011",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4713,6 +4808,7 @@
     },
     {
       "id": "SNS-line-012",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4850,6 +4946,7 @@
     },
     {
       "id": "SNS-line-013",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4993,6 +5090,7 @@
     },
     {
       "id": "SNS-line-014",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -5134,6 +5232,7 @@
     },
     {
       "id": "SNS-line-015",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -5281,6 +5380,7 @@
     },
     {
       "id": "SNS-line-016",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -5426,6 +5526,7 @@
     },
     {
       "id": "SNS-line-017",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -5577,6 +5678,7 @@
     },
     {
       "id": "SNS-line-018",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -5726,6 +5828,7 @@
     },
     {
       "id": "SNS-line-019",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -5881,6 +5984,7 @@
     },
     {
       "id": "SNS-hist-000",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -6031,6 +6135,7 @@
     },
     {
       "id": "SNS-hist-001",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -6185,6 +6290,7 @@
     },
     {
       "id": "SNS-hist-002",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -6355,6 +6461,7 @@
     },
     {
       "id": "SNS-hist-003",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -6541,6 +6648,7 @@
     },
     {
       "id": "SNS-hist-004",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -6755,6 +6863,7 @@
     },
     {
       "id": "SNS-hist-005",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -6893,6 +7002,7 @@
     },
     {
       "id": "SNS-hist-006",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -7059,6 +7169,7 @@
     },
     {
       "id": "SNS-hist-007",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -7229,6 +7340,7 @@
     },
     {
       "id": "SNS-hist-008",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -7427,6 +7539,7 @@
     },
     {
       "id": "SNS-hist-009",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -7629,6 +7742,7 @@
     },
     {
       "id": "SNS-hist-010",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -7775,6 +7889,7 @@
     },
     {
       "id": "SNS-hist-011",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -7929,6 +8044,7 @@
     },
     {
       "id": "SNS-hist-012",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -8103,6 +8219,7 @@
     },
     {
       "id": "SNS-hist-013",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -8289,6 +8406,7 @@
     },
     {
       "id": "SNS-hist-014",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -8491,6 +8609,7 @@
     },
     {
       "id": "SNS-hist-015",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -8629,6 +8748,7 @@
     },
     {
       "id": "SNS-hist-016",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -8787,6 +8907,7 @@
     },
     {
       "id": "SNS-hist-017",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -8957,6 +9078,7 @@
     },
     {
       "id": "SNS-hist-018",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9139,6 +9261,7 @@
     },
     {
       "id": "SNS-hist-019",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9341,6 +9464,7 @@
     },
     {
       "id": "SNS-bar-000",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9471,6 +9595,7 @@
     },
     {
       "id": "SNS-bar-001",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9601,6 +9726,7 @@
     },
     {
       "id": "SNS-bar-002",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9731,6 +9857,7 @@
     },
     {
       "id": "SNS-bar-003",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9861,6 +9988,7 @@
     },
     {
       "id": "SNS-bar-004",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9991,6 +10119,7 @@
     },
     {
       "id": "SNS-bar-005",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10121,6 +10250,7 @@
     },
     {
       "id": "SNS-bar-006",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10251,6 +10381,7 @@
     },
     {
       "id": "SNS-bar-007",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10381,6 +10512,7 @@
     },
     {
       "id": "SNS-bar-008",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10511,6 +10643,7 @@
     },
     {
       "id": "SNS-bar-009",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10645,6 +10778,7 @@
     },
     {
       "id": "SNS-bar-010",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10779,6 +10913,7 @@
     },
     {
       "id": "SNS-bar-011",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10917,6 +11052,7 @@
     },
     {
       "id": "SNS-bar-012",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11055,6 +11191,7 @@
     },
     {
       "id": "SNS-bar-013",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11197,6 +11334,7 @@
     },
     {
       "id": "SNS-bar-014",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11339,6 +11477,7 @@
     },
     {
       "id": "SNS-bar-015",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11465,6 +11604,7 @@
     },
     {
       "id": "SNS-count-000",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11554,6 +11694,7 @@
     },
     {
       "id": "SNS-count-001",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11652,6 +11793,7 @@
     },
     {
       "id": "SNS-count-002",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11766,6 +11908,7 @@
     },
     {
       "id": "SNS-count-003",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11892,6 +12035,7 @@
     },
     {
       "id": "SNS-count-004",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12034,6 +12178,7 @@
     },
     {
       "id": "SNS-count-005",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12176,6 +12321,7 @@
     },
     {
       "id": "SNS-count-006",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12310,6 +12456,7 @@
     },
     {
       "id": "SNS-count-007",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12399,6 +12546,7 @@
     },
     {
       "id": "SNS-count-008",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12497,6 +12645,7 @@
     },
     {
       "id": "SNS-count-009",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12611,6 +12760,7 @@
     },
     {
       "id": "SNS-count-010",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12737,6 +12887,7 @@
     },
     {
       "id": "SNS-count-011",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12879,6 +13030,7 @@
     },
     {
       "id": "SNS-box-000",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -13275,6 +13427,7 @@
     },
     {
       "id": "SNS-box-001",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -13671,6 +13824,7 @@
     },
     {
       "id": "SNS-box-002",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -14067,6 +14221,7 @@
     },
     {
       "id": "SNS-box-003",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -14463,6 +14618,7 @@
     },
     {
       "id": "SNS-box-004",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -14859,6 +15015,7 @@
     },
     {
       "id": "SNS-box-005",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -15247,6 +15404,7 @@
     },
     {
       "id": "SNS-box-006",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -15635,6 +15793,7 @@
     },
     {
       "id": "SNS-box-007",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -16063,12 +16222,12 @@
     "backend": "Agg",
     "cases_sha256": "37dfb4726f3a24e099a4448c98a2f844a516e0a156659dc8e56f3f2d9ede346f",
     "clean_room": "CLEAN-ROOM: no reference source read.",
-    "cpu": "{\n  \"lscpu\": [\n    {\n      \"data\": \"x86_64\",\n      \"field\": \"Architecture:\"\n    },\n    {\n      \"data\": \"32-bit, 64-bit\",\n      \"field\": \"CPU op-mode(s):\"\n    },\n    {\n      \"data\": \"46 bits physical, 48 bits virtual\",\n      \"field\": \"Address sizes:\"\n    },\n    {\n      \"data\": \"Little Endian\",\n      \"field\": \"Byte Order:\"\n    },\n    {\n      \"data\": \"16\",\n      \"field\": \"CPU(s):\"\n    },\n    {\n      \"data\": \"0-15\",\n      \"field\": \"On-line CPU(s) list:\"\n    },\n    {\n      \"data\": \"GenuineIntel\",\n      \"field\": \"Vendor ID:\"\n    },\n    {\n      \"data\": \"Intel(R) Xeon(R) CPU @ 2.80GHz\",\n      \"field\": \"Model name:\"\n    },\n    {\n      \"data\": \"6\",\n      \"field\": \"CPU family:\"\n    },\n    {\n      \"data\": \"85\",\n      \"field\": \"Model:\"\n    },\n    {\n      \"data\": \"2\",\n      \"field\": \"Thread(s) per core:\"\n    },\n    {\n      \"data\": \"8\",\n      \"field\": \"Core(s) per socket:\"\n    },\n    {\n      \"data\": \"1\",\n      \"field\": \"Socket(s):\"\n    },\n    {\n      \"data\": \"7\",\n      \"field\": \"Stepping:\"\n    },\n    {\n      \"data\": \"5599.99\",\n      \"field\": \"BogoMIPS:\"\n    },\n    {\n      \"data\": \"KVM\",\n      \"field\": \"Hypervisor vendor:\"\n    },\n    {\n      \"data\": \"full\",\n      \"field\": \"Virtualization type:\"\n    },\n    {\n      \"data\": \"256 KiB (8 instances)\",\n      \"field\": \"L1d cache:\"\n    },\n    {\n      \"data\": \"256 KiB (8 instances)\",\n      \"field\": \"L1i cache:\"\n    },\n    {\n      \"data\": \"8 MiB (8 instances)\",\n      \"field\": \"L2 cache:\"\n    },\n    {\n      \"data\": \"33 MiB (1 instance)\",\n      \"field\": \"L3 cache:\"\n    },\n    {\n      \"data\": \"1\",\n      \"field\": \"NUMA node(s):\"\n    },\n    {\n      \"data\": \"0-15\",\n      \"field\": \"NUMA node0 CPU(s):\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Gather data sampling:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Ghostwrite:\"\n    },\n    {\n      \"data\": \"Mitigation; Aligned branch/return thunks\",\n      \"field\": \"Vulnerability Indirect target selection:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Itlb multihit:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability L1tf:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Mds:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Meltdown:\"\n    },\n    {\n      \"data\": \"Vulnerable: Clear CPU buffers attempted, no microcode; SMT Host state unknown\",\n      \"field\": \"Vulnerability Mmio stale data:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Old microcode:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Reg file data sampling:\"\n    },\n    {\n      \"data\": \"Mitigation; Enhanced IBRS\",\n      \"field\": \"Vulnerability Retbleed:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Spec rstack overflow:\"\n    },\n    {\n      \"data\": \"Mitigation; Speculative Store Bypass disabled via prctl\",\n      \"field\": \"Vulnerability Spec store bypass:\"\n    },\n    {\n      \"data\": \"Mitigation; usercopy/swapgs barriers and __user pointer sanitization\",\n      \"field\": \"Vulnerability Spectre v1:\"\n    },\n    {\n      \"data\": \"Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI SW loop, KVM SW loop\",\n      \"field\": \"Vulnerability Spectre v2:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Srbds:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Tsa:\"\n    },\n    {\n      \"data\": \"Vulnerable: Clear CPU buffers attempted, no microcode; SMT Host state unknown\",\n      \"field\": \"Vulnerability Tsx async abort:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Vmscape:\"\n    }\n  ]\n}\n",
+    "cpu": "{\n  \"lscpu\": [\n    {\n      \"data\": \"x86_64\",\n      \"field\": \"Architecture:\"\n    },\n    {\n      \"data\": \"32-bit, 64-bit\",\n      \"field\": \"CPU op-mode(s):\"\n    },\n    {\n      \"data\": \"52 bits physical, 57 bits virtual\",\n      \"field\": \"Address sizes:\"\n    },\n    {\n      \"data\": \"Little Endian\",\n      \"field\": \"Byte Order:\"\n    },\n    {\n      \"data\": \"180\",\n      \"field\": \"CPU(s):\"\n    },\n    {\n      \"data\": \"0-179\",\n      \"field\": \"On-line CPU(s) list:\"\n    },\n    {\n      \"data\": \"AuthenticAMD\",\n      \"field\": \"Vendor ID:\"\n    },\n    {\n      \"data\": \"AMD EPYC 9B14\",\n      \"field\": \"Model name:\"\n    },\n    {\n      \"data\": \"25\",\n      \"field\": \"CPU family:\"\n    },\n    {\n      \"data\": \"17\",\n      \"field\": \"Model:\"\n    },\n    {\n      \"data\": \"2\",\n      \"field\": \"Thread(s) per core:\"\n    },\n    {\n      \"data\": \"90\",\n      \"field\": \"Core(s) per socket:\"\n    },\n    {\n      \"data\": \"1\",\n      \"field\": \"Socket(s):\"\n    },\n    {\n      \"data\": \"1\",\n      \"field\": \"Stepping:\"\n    },\n    {\n      \"data\": \"5199.99\",\n      \"field\": \"BogoMIPS:\"\n    },\n    {\n      \"data\": \"KVM\",\n      \"field\": \"Hypervisor vendor:\"\n    },\n    {\n      \"data\": \"full\",\n      \"field\": \"Virtualization type:\"\n    },\n    {\n      \"data\": \"2.8 MiB (90 instances)\",\n      \"field\": \"L1d cache:\"\n    },\n    {\n      \"data\": \"2.8 MiB (90 instances)\",\n      \"field\": \"L1i cache:\"\n    },\n    {\n      \"data\": \"90 MiB (90 instances)\",\n      \"field\": \"L2 cache:\"\n    },\n    {\n      \"data\": \"384 MiB (12 instances)\",\n      \"field\": \"L3 cache:\"\n    },\n    {\n      \"data\": \"1\",\n      \"field\": \"NUMA node(s):\"\n    },\n    {\n      \"data\": \"0-179\",\n      \"field\": \"NUMA node0 CPU(s):\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Gather data sampling:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Ghostwrite:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Indirect target selection:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Itlb multihit:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability L1tf:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Mds:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Meltdown:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Mmio stale data:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Old microcode:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Reg file data sampling:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Retbleed:\"\n    },\n    {\n      \"data\": \"Mitigation; Safe RET\",\n      \"field\": \"Vulnerability Spec rstack overflow:\"\n    },\n    {\n      \"data\": \"Mitigation; Speculative Store Bypass disabled via prctl\",\n      \"field\": \"Vulnerability Spec store bypass:\"\n    },\n    {\n      \"data\": \"Mitigation; usercopy/swapgs barriers and __user pointer sanitization\",\n      \"field\": \"Vulnerability Spectre v1:\"\n    },\n    {\n      \"data\": \"Mitigation; Retpolines; IBPB conditional; IBRS_FW; STIBP always-on; RSB filling; PBRSB-eIBRS Not affected; BHI Not affected\",\n      \"field\": \"Vulnerability Spectre v2:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Srbds:\"\n    },\n    {\n      \"data\": \"Mitigation; Clear CPU buffers\",\n      \"field\": \"Vulnerability Tsa:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Tsx async abort:\"\n    },\n    {\n      \"data\": \"Not affected\",\n      \"field\": \"Vulnerability Vmscape:\"\n    }\n  ]\n}\n",
     "cpu_metadata_locale_policy": "C for lscpu subprocess",
     "cpu_metadata_omits": [
       "Flags"
     ],
-    "driver_sha256": "901c707cc5cdb865cf074cfeae50672a6e8e742250d786f8c9e180114fc9393a",
+    "driver_sha256": "bad0c9fb5d5791fa8bd7789503c0e6df3adb3a7393cb30b1eb126977295670b0",
     "environment": {
       "OMP_NUM_THREADS": "1",
       "OPENBLAS_NUM_THREADS": "1"
@@ -16084,7 +16243,7 @@
     "pins_sha256": "c80d9a8840ed987fc31ee17493c47e6ef0e000260ca2db94d8e41747aec22ee8",
     "platform": "Linux-7.0.0-1017-gcp-x86_64-with-glibc2.39",
     "python": "3.14.10",
-    "recorded_utc": "2026-12-05T07:45:57.254974+00:00",
+    "recorded_utc": "2026-12-10T02:40:16.771106+00:00",
     "reference_basis": "No public seaborn/catalog pin exists in the target. 0.13.2 is the explicitly chosen current release pin from PyPI metadata, not a target catalog pin. Other exact dependencies are recorded and asserted.",
     "scipy": "1.18.0",
     "system": "seaborn",
