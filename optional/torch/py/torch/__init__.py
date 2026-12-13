@@ -665,16 +665,17 @@ def _torch_dim(d, n):
 
 
 def _torch_mask_ndim(k):
-    # (the number of axes a boolean mask, an array or a (nested) list of bools, indexes; 0 for any other index)
+    # (the number of axes a boolean mask, an array or a (nested) list of bools, indexes, 0 for a 0-d one (which adds an
+    # axis, as True does) and all of an empty one's; None for any other index)
     if isinstance(k, list):
         try:
             k = np.asarray(k)
         except Exception:
-            return 0
-    return k.ndim if isinstance(k, np.ndarray) and k.dtype == np.bool_ and k.size else 0
+            return None
+    return k.ndim if isinstance(k, np.ndarray) and k.dtype == np.bool_ else None
 
 
-def _torch_index(a, key, value=None, assign=False):
+def _torch_index(a, key, value=None, assign=False, inner=False):
     """a[key] as PyTorch indexes: integers (and 0-d integer tensors) select a view, as slices do (numpy would copy
     a scalar out); a negative step is refused; index tensors must be long, int, byte or bool, a byte tensor being a
     mask; and PyTorch's wording for its errors."""
@@ -683,7 +684,7 @@ def _torch_index(a, key, value=None, assign=False):
             k is None or k is Ellipsis or isinstance(k, (list, tuple, slice, Tensor, np.ndarray)) for k in key):
         key = tuple(key)
     key = key if isinstance(key, tuple) else (key,)
-    items, ints = [], []
+    items, ints, tens = [], [], set()
     for k in key:
         # (a tuple inside the key is a sequence of indices, as a list is: x[[0, (1, 2)]] and x[:, (0, 8)])
         if isinstance(k, tuple):
@@ -698,6 +699,7 @@ def _torch_index(a, key, value=None, assign=False):
             if d is not bool and k.dim() == 0:
                 k = k.item()
             else:
+                tens.add(len(items))
                 items.append(k._torch_a)
                 continue
         if isinstance(k, slice) and k.step is not None and k.step.__index__() <= 0:
@@ -714,12 +716,25 @@ def _torch_index(a, key, value=None, assign=False):
         if k is None or k is Ellipsis:
             continue
         consumed += k.ndim if isinstance(k, np.ndarray) and k.dtype == np.bool_ else type(k) is not _torch_bool
-    if consumed > nd:
+    # (a 0-d NumPy bool counts in PyTorch's check as an index, though it indexes no axis: x[-2, :, np.array(True)] on a
+    # 2-d tensor is refused; a 0-d bool tensor and True don't count; inner: the rest of a key, checked whole already)
+    npb = len([k for i, k in enumerate(items) if i not in tens and isinstance(k, np.ndarray)
+               and k.dtype == np.bool_ and k.ndim == 0])
+    if consumed + (0 if inner else npb) > nd:
         raise IndexError("too many indices for tensor of dimension %d" % nd)
+    if npb and not inner and len([k for k in items if k is Ellipsis]) == 1:
+        # (and its ... covers one axis fewer: x[0, ..., np.array(True)] of a 2-d tensor is x[0, np.array(True)])
+        e = next(i for i, k in enumerate(items) if k is Ellipsis)
+        n = nd - consumed - npb
+        items = items[:e] + [slice(None)] * n + items[e + 1:]
+        ints = [i if i < e else i + n - 1 for i in ints]
+        tens = {i if i < e else i + n - 1 for i in tens}
+        consumed += n
     # (PyTorch selects each integer first, a view, then indexes with the rest: x[0, :, (0, 2)] on a 3-d tensor keeps
     # the slice's axis first, where numpy, the integer counting as an advanced index, would put the broadcast axis
-    # first)
-    if ints and _torch_any(isinstance(k, (np.ndarray, list)) for k in items):
+    # first; a 0-d bool, True or a tensor's or NumPy's, is one of the rest, an index of no axis: x[keep, 1] with keep a
+    # 0-d True is [[3, 4]] of [[1, 2], [3, 4]], and x[-1, :, True] keeps the slice's axis first)
+    if ints and _torch_any(isinstance(k, (np.ndarray, list)) or type(k) is _torch_bool for k in items):
         first, rest = [], []
         for i, k in enumerate(items):
             if i in ints:
@@ -727,13 +742,13 @@ def _torch_index(a, key, value=None, assign=False):
                 continue
             if k is None or k is Ellipsis:
                 first.append(k)
-            elif isinstance(k, (np.ndarray, list)) and _torch_mask_ndim(k):
+            elif isinstance(k, (np.ndarray, list)) and _torch_mask_ndim(k) is not None:
                 # (a mask, an array or a list of bools, indexes as many axes as it has: [[True, False], [False, True]])
                 first.extend([slice(None)] * _torch_mask_ndim(k))
             elif type(k) is not _torch_bool:
                 first.append(slice(None))
             rest.append(slice(None) if k is None else k)
-        return _torch_index(_torch_index(a, tuple(first)), tuple(rest), value, assign)
+        return _torch_index(_torch_index(a, tuple(first)), tuple(rest), value, assign, inner=True)
     if not ints and _torch_all_ellipsis(items):
         if assign:
             a[...] = value
@@ -742,13 +757,25 @@ def _torch_index(a, key, value=None, assign=False):
     # (a bool scalar adds an axis, as None does, with numpy's meaning: the general path, whose writes go through)
     if not ints or _torch_any(isinstance(k, (np.ndarray, list)) or type(k) is _torch_bool for k in items):
         try:
-            if len(items) == 1 and isinstance(items[0], np.ndarray) and items[0].dtype == np.bool_:
-                m = items[0]
-                for i, (ms, s) in enumerate(zip(m.shape, a.shape)):
-                    if ms != s:
+            # (every mask's shape is the shape of the axes it indexes, as PyTorch checks: an empty [2, 0] mask too)
+            axis = 0
+            for k in items:
+                if k is Ellipsis:
+                    axis += nd - consumed
+                    continue
+                if k is None or type(k) is _torch_bool:
+                    continue
+                mn = _torch_mask_ndim(k) if isinstance(k, (np.ndarray, list)) else None
+                if mn is None:
+                    axis += 1
+                    continue
+                m = np.asarray(k)
+                for i, ms in enumerate(m.shape):
+                    if axis + i >= nd or ms != a.shape[axis + i]:
                         raise IndexError("The shape of the mask [%s] at index %d does not match the shape of the "
                                          "indexed tensor [%s] at index %d" % (", ".join(str(x) for x in m.shape), i,
-                                                                             ", ".join(str(x) for x in a.shape), i))
+                                                                             ", ".join(str(x) for x in a.shape), axis + i))
+                axis += mn
             if assign:
                 a[tuple(items)] = value
                 return None

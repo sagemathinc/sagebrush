@@ -166,3 +166,20 @@ x = torch.tensor([[[0, 1], [2, 3]], [[4, 5], [6, 7]]])
 print(x[m, 1].tolist(), x[m, None, 1].tolist(), x[None, m, 0].tolist(), x[m, :].tolist())
 x[m, 1] = -1
 print(x.tolist())
+
+# (a 0-d bool adds an axis and indexes none, after the integers are selected; an empty mask indexes all its axes; a mask
+# of the wrong shape is refused: Codex's narrow check on #10458)
+x = torch.tensor([[1, 2], [3, 4]])
+keep = x[0, 0] > 0
+print(x[keep, 1].tolist(), x[1, keep].tolist(), x[keep, 1, keep].tolist())
+x[keep, 1] = -1
+print(x.tolist())
+y = torch.tensor([[[0, 1, 2], [3, 4, 5]], [[6, 7, 8], [9, 10, 11]]])
+print(y[-1, :, True].tolist(), y[0, ..., np.array(True)].tolist())
+z = torch.zeros((2, 0, 3), dtype=torch.int64)
+e = torch.zeros((2, 0), dtype=torch.bool)
+print(z[e, 1].tolist(), tuple(z[e, 1].shape))
+try:
+    y[0, e]
+except IndexError as err:
+    print("IndexError", err)
