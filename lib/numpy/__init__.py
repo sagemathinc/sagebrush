@@ -3837,6 +3837,97 @@ r_ = _RClass()
 c_ = _CClass()
 
 
+def _grid_arange(start, stop, step):
+    # The arange kernel takes real arguments in double precision. For float32
+    # scalars NumPy computes the length and second value before widening, and
+    # for complex endpoints it takes the shorter of the two component lengths.
+    if not _builtins.any(isinstance(x, (float32, complex)) for x in (start, stop, step)):
+        return arange(start, stop, step)
+    if stop is None:
+        start, stop = 0, start
+    if step is None:
+        step = 1
+    span = (stop - start) / step
+    if isinstance(span, complex):
+        n = _builtins.min(_math.ceil(span.real), _math.ceil(span.imag))
+        cast = complex
+    else:
+        n = _math.ceil(span)
+        cast = float
+    first = cast(start)
+    second = cast(start + step)
+    points = arange(n, dtype=cast) * (second - first) + first
+    if n > 0:
+        points[0] = first
+    if n > 1:
+        points[1] = second
+    return points
+
+
+def _grid_points(start, stop, step, n, dt):
+    # Unlike linspace, nd_grid leaves even the last point as start + i * step.
+    if isinstance(step, (complexfloating, complex)):
+        step = 1 if n == 1 else (stop - start) / float(n - 1)
+    return arange(n, dtype=dt) * step + start
+
+
+class _Grid:
+    """Slice indexing for mgrid and ogrid, adapted from NumPy 2.5.1's
+    nd_grid in lib/_index_tricks_impl.py (BSD-3-Clause, see NOTICE.md)."""
+    __slots__ = ("sparse",)
+
+    def __init__(self, sparse):
+        self.sparse = sparse
+
+    def __getitem__(self, key):
+        if not isinstance(key, slice):
+            try:
+                return self._multiple(key)
+            except (IndexError, TypeError):
+                # NumPy retries these keys as a single slice, even a bare scalar.
+                pass
+        step = key.step
+        start = 0 if key.start is None else key.start
+        stop = key.stop
+        if isinstance(step, (complexfloating, complex)):
+            count = _builtins.abs(step)
+            return _grid_points(start, stop, step, int(count), result_type(start, stop, count))
+        return _grid_arange(start, stop, step)
+
+    def _multiple(self, key):
+        sizes, numbers, axes = [], [0], []
+        for i in range(len(key)):
+            item = key[i]
+            step = 1 if item.step is None else item.step
+            start = 0 if item.start is None else item.start
+            stop = item.stop
+            axes.append((start, stop, step))
+            if isinstance(step, (complexfloating, complex)):
+                step = _builtins.abs(step)
+                sizes.append(int(step))
+            else:
+                sizes.append(_math.ceil((stop - start) / step))
+            numbers.extend((start, stop, step))
+
+        dt = result_type(*numbers)
+        # Form just one vector per axis. Assignment broadcasts it into a
+        # dense plane, while ogrid keeps the singleton dimensions as views.
+        ndim = len(axes)
+        out = [] if self.sparse else empty([ndim] + sizes, dtype=dt)
+        for i, (start, stop, step) in enumerate(axes):
+            points = _grid_points(start, stop, step, sizes[i], dt)
+            view = points[(None,) * i + (slice(None),) + (None,) * (ndim - i - 1)]
+            if self.sparse:
+                out.append(view)
+            else:
+                out[i] = view
+        return tuple(out) if self.sparse else out
+
+
+mgrid = _Grid(False)
+ogrid = _Grid(True)
+
+
 def stack(arrays, axis=0, out=None):
     arrs = [asarray(a) for a in arrays]
     if not arrs:

@@ -781,6 +781,48 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.mgrid",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Builds a dense array of coordinates from slices. A complex step specifies the number of evenly spaced points including the endpoint.",
+    "examples": [
+      {
+        "code": "np.mgrid[0:2, 1:4]",
+        "expected": "array([[[0, 0, 0],\n        [1, 1, 1]],\n\n       [[1, 2, 3],\n        [1, 2, 3]]])\n"
+      },
+      {
+        "code": "np.mgrid[0:1:5j]",
+        "expected": "array([0.  , 0.25, 0.5 , 0.75, 1.  ])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric slices are supported. Creating a float16 scalar for a slice raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ogrid",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Builds open coordinate arrays from slices. A single slice gives a vector. Multiple slices give a tuple of arrays that broadcast together.",
+    "examples": [
+      {
+        "code": "np.ogrid[:2, 1:4]",
+        "expected": "(array([[0],\n       [1]]), array([[1, 2, 3]]))\n"
+      },
+      {
+        "code": "y, x = np.ogrid[0:3, 0:4]\nprint(y.shape, x.shape, (x + y).sum())",
+        "expected": "(3, 1) (1, 4) 30\n"
+      }
+    ],
+    "differs": [
+      "Only numeric slices are supported. Creating a float16 scalar for a slice raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.r_",
     "kind": "constant",
     "signature": "",
