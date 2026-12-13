@@ -972,7 +972,8 @@ export function createNotebook(root, opts = {}) {
     cell.interactRun = null;
   }
   function renderInteract(box, spec, remote = false) {
-    const it = { iid: spec.id, gen: generation(), name: spec.name, values: {}, setters: {}, ctls: {}, remote: !!remote, busy: false, dirty: false, buffer: null, waiters: [] };
+    // (its dictionaries without a prototype: a control may be named __proto__ or constructor)
+    const it = { iid: spec.id, gen: generation(), name: spec.name, values: Object.create(null), setters: Object.create(null), ctls: Object.create(null), remote: !!remote, busy: false, dirty: false, buffer: null, waiters: [] };
     const el = h("div", "interact");
     el.setAttribute("role", "group");
     el.setAttribute("aria-label", `Controls of ${spec.name}`);
@@ -1006,6 +1007,10 @@ export function createNotebook(root, opts = {}) {
     const id = `sbnb-ctl${++controlCount}`;
     const set = (v) => { it.values[c.name] = v; changed(it); };
     it.values[c.name] = c.value;
+    // (a Password's value and an upload's bytes are never kept: not in the journal (worker-kernel.js interact), nor
+    // in the text agents read)
+    if (c.password || c.kind === "upload") (it.unkept ??= Object.create(null))[c.name] = c.password ? "password" : "upload";
+    else if (it.unkept) delete it.unkept[c.name];
     if (c.kind === "text") return form.appendChild(h("div", "note", { textContent: c.value }));
     // (shown only, never a value of the page's: a progress bar, HTML, an image, a check mark)
     if (c.kind === "progress" || c.kind === "html" || c.kind === "media" || c.kind === "valid") {
@@ -1405,7 +1410,7 @@ export function createNotebook(root, opts = {}) {
         finish();
       },
       stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; finish(); },
-    }, { figures: figures() });
+    }, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
   }
 
   // ---------------------------------------------------------- running cells
@@ -3290,6 +3295,9 @@ export function createNotebook(root, opts = {}) {
     kernel?.remoteGate?.documentReplaced(); // (another document: approvals and records start over)
     setMode(m ?? mode, false);
     closeCompleter(); closeMenu(false); activate(null);
+    // (the outgoing notebook's controls forgotten with it: their values, a typed password or an upload's bytes among
+    // them, aren't kept past it)
+    forgetInteracts(cellsEl);
     cellsEl.textContent = "";
     execCount = 0; // (without a kernel; an interpreter keeps its own count)
     // (a stored cell without an id shown with one, the same on every device and load (nbformat.js cellIdFor), never one
@@ -3690,7 +3698,13 @@ export function createNotebook(root, opts = {}) {
       else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? el.sbOutputs?.find((o) => o.kind === "math")?.body ?? "[output from a remote kernel]") + "\n");
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);
-        parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout")));
+        const shown = { ...(it?.values ?? {}) };
+        for (const [name, kind] of Object.entries(it?.unkept ?? {})) {
+          if (!(name in shown)) continue;
+          if (kind === "password") shown[name] = "(a password, not shown)";
+          else if (Array.isArray(shown[name])) shown[name] = shown[name].map((f) => (f && typeof f === "object" ? { ...f, content: "(not shown)" } : f));
+        }
+        parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(shown)}]\n` + outputText(el.querySelector(".iout")));
       }
     }
     return parts.join("");
@@ -3925,6 +3939,8 @@ export function createNotebook(root, opts = {}) {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("selectionchange", onSelectionChange);
       for (const el of [completer, menu, dropline, keysDlg]) el.remove();
+      forgetInteracts(root);
+      interacts.clear();
       root.replaceChildren();
       root.classList.remove("sbnb", "readonly");
     },

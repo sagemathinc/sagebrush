@@ -115,6 +115,27 @@ try {
   names.forEach((nm, i) => ok(got[i] === expect[i], `${nm} set from the page: ${got[i]}`));
   const fixed = await ev(`(() => ({ bi: ${ctl(4)}.querySelector('input').value, ints: [...${ctl(16)}.querySelectorAll('.tag')].map((t) => t.firstChild.textContent).join(','), up: ${ctl(17)}.querySelector('button.upload').textContent }))()`);
   ok(fixed.bi === "10" && fixed.ints === "1" && fixed.up === "up (1)", "a value Python corrected is redrawn on the page: " + JSON.stringify(fixed));
+  // ---- a Password's value is never kept (William, Dec 12 2026): not in the journal, nor in the text agents read
+  await act(fire(`${ctl(7)}.querySelector('input')`, "s3cr3t-pw"));
+  const pwSeen = await ev(`new Promise((res) => { let o = ""; sagebrush.kernel.execute('print(pw.value)', { mode: 'python', repl: true }, { start() {}, out(t) { o += t; }, display() {}, interact() {}, clear() {}, done: () => res(o), stopped: () => res(o), skipped: () => res(o) }); })`);
+  ok(pwSeen.trim() === "s3cr3t-pw", "Python has the password typed: " + JSON.stringify(pwSeen));
+  const kept = await ev(`(() => { const rs = sagebrush.history.records('run').filter((r) => r.kind === 'interact'); return { n: rs.length, leak: JSON.stringify(rs).includes('s3cr3t'), pw: rs.filter((r) => Object.entries(r.unkept ?? {}).some(([k, v]) => v === 'password' && r.values[k] === '')).length, up: rs.filter((r) => Object.entries(r.unkept ?? {}).some(([k, v]) => v === 'upload' && r.values[k].length === 1 && r.values[k][0].content === '' && r.values[k][0].name === 'a.txt')).length, b64: JSON.stringify(rs).includes('YWJj') }; })()`);
+  ok(kept.n > 1 && !kept.leak && !kept.b64 && kept.pw === 1 && kept.up >= 1, "the journal keeps the run, a password as \"\" and an upload without its bytes (YWJj, 'abc'), named in unkept: " + JSON.stringify(kept));
+  const read = await ev("sagebrush.notebook.outputText(sagebrush.notebook.cells()[0].out)");
+  ok(!read.includes("s3cr3t") && read.includes("a password, not shown") && !read.includes("YWJj"), "the text agents read doesn't have it: " + JSON.stringify(read.slice(0, 160)));
+  await sleep(500);
+  const warned = await ev("sagebrush.history.replayPlan(sagebrush.history.head()).warnings.filter((w) => /password|uploaded/.test(w))");
+  ok(warned.length === 2, "a replay says a password and an upload's bytes aren't kept: " + JSON.stringify(warned));
+  // (nor in the output hash the journal keeps: two passwords set from Python hash the same)
+  const quiet = (code) => `new Promise((res) => sagebrush.kernel.execute(${JSON.stringify(code)}, { mode: 'python', repl: true }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done: res, stopped: res, skipped: res }))`;
+  await ev(quiet("pw.value = 'first-pw-1'"));
+  await ev(quiet("pw.value = 'other-pw-22'"));
+  await sleep(500);
+  const hs = await ev("sagebrush.history.records('run').filter((r) => r.kind === 'code').slice(-2).map((r) => r.out)");
+  ok(hs.length === 2 && hs[0] === hs[1], "a password set from Python isn't in the output hash: " + JSON.stringify(hs));
+  // (a control named __proto__ is a value like any other)
+  const proto = await ev("(() => { const it = [...sagebrush.notebook.interacts.values()][0]; return Object.getPrototypeOf(it.values) === null && Object.getPrototypeOf(it.setters) === null && Object.getPrototypeOf(it.ctls) === null; })()");
+  ok(proto, "an interact's values, setters and controls have no prototype");
   // ---- review round 1: Combobox's ensure_option, allowed float and color tags, list-box rows as given
   await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[3]); return true; })()");
   const c3 = (i) => `sagebrush.notebook.cells()[3].out.querySelectorAll('.interact .controls .ctl')[${i}]`;
@@ -130,6 +151,11 @@ try {
   const got3 = (await ev(outs))[4].trim();
   ok(refused === "" && got3 === "'green' [1.0] ['red']", "Combobox with ensure_option refuses text not an option (the box shows its value again); an allowed float typed 1 and an allowed color typed are taken: " + JSON.stringify([refused, got3]));
   ok(JSON.stringify(sizes) === "[1,25]", "Select(rows=1) and SelectMultiple(rows=25) show those rows: " + JSON.stringify(sizes));
+  // ---- another notebook loaded: this one's controls, and the values typed into them, are forgotten
+  const had = await ev("sagebrush.notebook.interacts.size");
+  await ev(`(sagebrush.notebook.load({ mode: "python", cells: [{ id: "other", code: "1", outputs: [] }] }), 1)`);
+  const left = await ev("sagebrush.notebook.interacts.size");
+  ok(had > 0 && left === 0, "loading another notebook forgets the controls of the one it replaces: " + JSON.stringify([had, left]));
 } finally {
   chrome.kill();
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
