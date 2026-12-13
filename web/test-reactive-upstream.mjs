@@ -2,7 +2,7 @@
 // A Run in the reactive notebook runs what the cell needs first, in headless Chromium on the full page (web/dist):
 //   - a cell typed and never run that the cell reads runs first (Python and Sage: a = 10, then print(a+1));
 //   - said over the cell while it runs ("Running 1 cell this needs…");
-//   - through a chain; a never-run cell it doesn't need stays as it is;
+//   (through a chain, and a never-run cell it doesn't need staying as it is: test/notebook-reactive.test.ts's plan rows);
 //   - a cell it needs that last took over 10 s is asked about first, in the cell: Not now runs nothing, Run it runs;
 //     two over 10 s (12 s and 15 s): asked, both counted, nothing run until answered;
 //   - a cell it needs that ran and was edited since runs first too (asked about first when it took over 10 s);
@@ -78,11 +78,7 @@ try {
   const said = await until("sagebrush.notebook.cells()[1].el.querySelector('.upstream')?.textContent === 'Running 1 cell this needs…'", 10000).catch(() => false);
   await ev("window.__p.then(() => 1)");
   ok(said && (await out(1)) === "3" && !(await ev("!!sagebrush.notebook.cells()[1].el.querySelector('.upstream')")), `said while it runs ("Running 1 cell this needs…"), gone after (${JSON.stringify(await out(1))})`);
-  // a chain, and a never-run cell not needed
-  await fresh("python", ["x = 2", "print('UNRELATED')", "y = x * 3", "print(y + 1)"]);
-  const rc = await run(3);
-  ok((await out(3)) === "7" && JSON.stringify(rc?.ran) === "[0,2,3]", `through a chain: x, then y, then the cell (${JSON.stringify([await out(3), rc])})`);
-  ok((await out(1)) === "" && !JSON.stringify(rc?.ran).includes("1"), `a never-run cell the cell doesn't need doesn't run (${JSON.stringify(await out(1))})`);
+  // (a chain, and a never-run cell not needed: the scheduler's plan, test/notebook-reactive.test.ts's "plan:" rows)
 
   // a slow one it needs: asked first, in the cell
   await fresh("python", ["a = 5", "print(a)"]);
