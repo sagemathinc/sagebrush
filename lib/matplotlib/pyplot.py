@@ -1727,6 +1727,7 @@ class _Artist:
         pts = [tuple(p) for p in (xy.tolist() if hasattr(xy, "tolist") else xy)]
         self._prim.xs = [float(p[0]) for p in pts]
         self._prim.ys = [float(p[1]) for p in pts]
+        self._prim.options.pop("count", None)  # (the points given now, all counted)
         if hasattr(self, "_offsets"):
             # (what get_offsets reads back, as matplotlib's: each point's first two values)
             import numpy as np
@@ -2163,6 +2164,18 @@ def _scalar_lw(v):
         return float(v)
     except (TypeError, ValueError):
         return None
+
+
+def _scatter_lw(v):
+    """scatter's edge widths as drawn: one number (_scalar_lw), or a list of them, each point's the one at its own index
+    (cycled), as matplotlib's collection draws them"""
+    if v is None or isinstance(v, (str, bytes, int, float)):
+        return _scalar_lw(v)
+    try:
+        ws = [float(w) for w in (v.tolist() if hasattr(v, "tolist") else v)]
+    except (TypeError, ValueError):
+        return _scalar_lw(v)
+    return None if not ws else ws[0] if len(ws) == 1 else ws
 
 
 def _lw_each(v):
@@ -2979,6 +2992,7 @@ class Axes:
                           UserWarning, stacklevel=2)
             marker = "s"
         colors = clim = edge_alphas = None
+        count = {}  # (the points a mapped scatter leaves out not counted in its description, as when they were removed)
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
             # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
@@ -2990,9 +3004,13 @@ class Axes:
                         for a, b, v in zip(xs, ys, carr.tolist())]
                 if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
                     keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]
-                    s = [v for v, k in zip(_list(s), keep) if k]
-                xs = [v for v, k in zip(xs, keep) if k]
-                ys = [v for v, k in zip(ys, keep) if k]
+                # (a point left out stays in its place, at no position, so that every per-point sequence (sizes, colors,
+                # alphas, edge colors, widths) is read at the point's own index, as matplotlib masks it: the kept ones'
+                # indices, for the values the norm and colormap see)
+                kept = [i for i, k in enumerate(keep) if k]
+                count = {"count": len(kept)}
+                xs = [v if k else math.nan for v, k in zip(xs, keep)]
+                ys = [v if k else math.nan for v, k in zip(ys, keep)]
                 vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
                 # (an alpha per point: each color's own, kept in the colors, as matplotlib's alpha array; checked before the
                 # norm or anything else changes)
@@ -3013,7 +3031,6 @@ class Axes:
                         raise ValueError("Data array shape, (%d,) is incompatible with alpha array shape, (%d,). This can "
                                          "occur with the deprecated behavior of the \"flat\" shading option, in which a "
                                          "row and/or column of the data array is dropped." % (len(keep), alpha.size))
-                    alpha = alpha[np.array(keep, dtype=bool)] if alpha.size == len(keep) else alpha
                 cmap = _cmap(cmap)
                 nrm = _norm_for(kw.pop("norm", None), vmin, vmax)
                 finite_c = carr.astype(float).ravel()
@@ -3029,7 +3046,11 @@ class Axes:
                     nrm.autoscale_None(vals)
                 # (the norm called even with no value left, as matplotlib draws: its refusal of vmin > vmax)
                 t = nrm(vals)
-                colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()), alpha)
+                kept_alpha = alpha[np.array(keep, dtype=bool)] if per_point else alpha
+                colors = [None] * n
+                for i, v in zip(kept, _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()),
+                                                  kept_alpha)):
+                    colors[i] = v
                 value_array, mapped_by = carr, (nrm, _cmap_object(cmap or _default_cmap()))
                 if per_point:
                     edge_alphas, alpha = alpha, None
@@ -3043,9 +3064,27 @@ class Axes:
         # (a cycle color only when it is the points' color: not with colors
         # given or mapped, as matplotlib's)
         if colors is not None and color is None:
-            col = colors[0] if colors and colors[0] is not None else self._cycle()[0]
+            first = next((v for v in colors if v is not None), None)
+            col = first if first is not None else self._cycle()[0]
         else:
             col = self._color(color if color is not None else (c if isinstance(c, (str, tuple)) else None), True)
+        if alpha is not None and not isinstance(alpha, (int, float)):
+            # (an alpha per point with colors given, not mapped: each face color's alpha replaced, a single color made
+            # one per alpha, and the edges' too, below, as matplotlib's to_rgba_array; one of each or as many)
+            import numpy as np
+            try:
+                alpha = np.asarray(alpha.tolist() if isinstance(alpha, memoryview) else alpha, dtype=float).ravel()
+            except (TypeError, ValueError):
+                alpha = np.array([float(v) for v in alpha], dtype=float)
+            faces = colors if colors is not None else [col]
+            if len(faces) > 1 and alpha.size != 1 and len(faces) != alpha.size:
+                raise ValueError("The number of colors must match the number of alpha values if there are more than one "
+                                 "of each.")
+            k = alpha.size if len(faces) == 1 else len(faces)
+            alphas = alpha.tolist() if alpha.size == k else alpha.tolist() * k
+            colors = [f if f in (None, "none") else to_color(tuple(list(_to_rgba(_opaque(f)))[:3] + [a]))
+                      for f, a in ((faces[i % len(faces)], alphas[i]) for i in range(k))]
+            edge_alphas, alpha = alphas, None
         if alpha is not None:
             col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
         sizes = None
@@ -3062,13 +3101,17 @@ class Axes:
             if alpha is not None:
                 rows = [row[:3] + [1.0] for row in rows]
             elif edge_alphas is not None and rows:
+                if len(rows) > 1 and len(rows) != len(edge_alphas):
+                    # (as numpy refuses an alpha per point onto another number of edge colors, in matplotlib's)
+                    raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)"
+                                     % (len(edge_alphas), len(rows)))
                 rows = [rows[i % len(rows)][:3] + [float(a)] for i, a in enumerate(edge_alphas)]
             edge = [to_color(tuple(row)) for row in rows] or None
             if edge is not None and len(edge) == 1:
                 edge = edge[0]
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
-                   label=label, edgecolor=edge, finite_size=True,
-                   linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
+                   label=label, edgecolor=edge, finite_size=True, **count,
+                   linewidth=_scatter_lw(kw.get("linewidths", kw.get("linewidth"))))
         art = _Artist(self._add(p), "collections.PathCollection")
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None

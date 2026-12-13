@@ -859,7 +859,8 @@ class Points(Primitive):
                         o.get("marker_edge_width", o.get("linewidth")), _line_stroke(o, edge))
 
     def describe(self):
-        n = len(self.xs)
+        # (scatter's points left out (its count option) not counted, though they keep their places in the lists)
+        n = self.options.get("count", len(self.xs))
         return "%d point%s%s" % (n, "" if n == 1 else "s", _label(self))
 
 
@@ -869,12 +870,16 @@ def _edge_css(edge):
 
 
 def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None, line_stroke=None):
-    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given; edge one color, or a list of one per point)
-    ew = 0.8 if ew is None else abs(ew)
+    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given; edge one color, or a list of one per point;
+    # every list (colors, sizes, edges, widths) read at the point's own index, cycled, a point left out (no position)
+    # keeping its place, as matplotlib draws a collection's masked points)
+    widths = isinstance(ew, list)
+    ew = [abs(w) for w in ew] if widths else 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
     edges = isinstance(edge, list)
-    plain = not many and not edges and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
+    plain = not many and not edges and not widths and sizes is None and marker in (
+        ",", "o", ".", None, True, "circle", "s", "square")
     # (circles: their centers' text in one loop, _mapped_text, where it applies)
     sx, sy = _mapped_text(P, xs, ys) if plain and marker not in (",", "s", "square") else (None, None)
     pts = None if sx is not None else P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]
@@ -931,7 +936,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
-            out.append(_marker(marker, p[0], p[1], rr, c, edge[i % len(edge)] if edges else edge, ew, line_stroke))
+            out.append(_marker(marker, p[0], p[1], rr, c, edge[i % len(edge)] if edges else edge,
+                               ew[i % len(ew)] if widths else ew, line_stroke))
     if not out:
         return ""
     return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))
