@@ -144,6 +144,7 @@ export class CocalcProjectStore {
       this.setState(this.session?.caps?.write === false ? "readOnly" : "clean");
       this.start();
       this.opened = true;
+      this.placeholderShown = false;
       // (what the page shows, as the store knows it: a re-attach with the question open and nothing saved since shows
       //  this, never the disk's version read over it, nor a placeholder)
       this.lastDoc = doc;
@@ -786,6 +787,9 @@ export class CocalcProjectStore {
   }
 
   refuse(base, why, state = "refused", detail = null) {
+    // (what the page shows now is the placeholder, never a document of the user's: the CoCalc entry keeps it read-only
+    //  (web/cocalc/entry-boot.js), so nothing typed there is lost when the file is read again, #13713)
+    this.placeholderShown = true;
     // (a file that can't be opened now asks nothing: no Overwrite or Reload of it (the placeholder below is never a
     //  document to write: a Codex review))
     this.asking = null; this.askProblem = null; this.lastDisk = null;

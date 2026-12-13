@@ -226,6 +226,31 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   e.store.close?.();
 }
 {
+  // (#13713) a refused first open shows the "Can't open" placeholder read-only: nothing can be typed there, so nothing is
+  // lost when the file is read again on reconnect; once it's read, the editor is editable again
+  const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+  f.fail("AUTH_LAPSED", { times: 1 });
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  const opened = [], locks = [];
+  const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+  const e = await finishCocalcEntry(entry, { doc, root, open: async (store) => { opened.push(await store.load()); }, lockEdits: (on) => locks.push(on) });
+  const lockedAtRefusal = locks.at(-1) === true && /Can't open/.test(opened[0]?.cells?.[0]?.code ?? "");
+  f.emit("reconnected");
+  for (let i = 0; i < 20 && opened.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  await new Promise((r) => setTimeout(r, 5));
+  ok(lockedAtRefusal && opened.length === 2 && locks.join() === "true,false", "a refused first open: the placeholder is read-only (nothing can be typed and lost), and editable again once the file is read: " + JSON.stringify(locks));
+  e.store.close?.();
+}
+{
+  // (#13713) an open that succeeds never locks: the page's own read-only state is left alone
+  const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+  const doc = fakeDoc(true), root = doc.createElement("div"), locks = [];
+  const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+  const e = await finishCocalcEntry(entry, { doc, root, open: async (store) => { await store.load(); }, lockEdits: (on) => locks.push(on) });
+  ok(locks.length === 0, "an open that succeeds never locks or unlocks the editor", locks);
+  e.store.close?.();
+}
+{
   // (9) a malformed answer (a path that isn't a string): said in the status, never thrown
   const w = fakeWin();
   const real = w.fetch;

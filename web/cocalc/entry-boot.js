@@ -127,9 +127,20 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
       if (unwire || tabs) store.onClose(() => { unwire?.(); tabs?.close(); });
       if (tabs?.memoryOnly) status("This browser blocks site storage: unsaved work is kept only while this page is open.");
       // (signed out while the file was read: the store, closed, discarded what it read; nothing opened, nothing to say)
+      // (the "Can't open" placeholder is read-only while it's shown: it isn't the user's document, and the file read again
+      //  (on reconnect) replaces it, so anything typed there would be lost without notice, #13713. Only a lock this sets is
+      //  undone, so a page read-only for another reason stays so)
+      let placeholderLocked = false;
+      const lockPlaceholder = () => {
+        const want = !!store.placeholderShown && !store.closed;
+        if (want === placeholderLocked) return;
+        placeholderLocked = want;
+        try { lockEdits?.(want); } catch {}
+      };
       try { await open(store, path); } catch (e) { unwire?.(); tabs?.close(); if (!store.closed) throw e; return { files, session, store, bar }; }
+      lockPlaceholder();
       // (a file that couldn't be read because the sign-in had lapsed is read again once it is back; never once signed out)
-      session.on("reconnected", () => { if (store.state === "refused" && !store.closed) Promise.resolve(open(store, path)).catch(() => {}); });
+      session.on("reconnected", () => { if (store.state === "refused" && !store.closed) Promise.resolve(open(store, path)).then(lockPlaceholder, lockPlaceholder); });
     } else status("Open a notebook from CoCalc to see it here.");
     return { files, session, store, bar };
   } catch (e) {
