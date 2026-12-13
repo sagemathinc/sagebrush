@@ -140,7 +140,14 @@ const renew = async (paths) => {
   if (!(await until(`!!${W}`, 90000))) throw new Error("the page's workspace never came back after the reload before measuring again");
   return ev(`(async () => { ${BUMP} for (const p of ${JSON.stringify(paths)}) { const r = await ${W}.read(p); await ${W}.remove(p); await ${W}.create(p, { content: bump(r.content) }); } return 1; })()`);
 };
-const stoppedAgain = (x) => ["(the export measured again stopped: " + String(x.stopped).slice(0, 200) + ")"];
+// (the stop's whole text, already bounded by exportOnce: its reason is at the end, after the panel's own lines, so a
+// cut from the start lost it (#6521))
+const stoppedAgain = (x) => ["(the export measured again stopped: " + String(x.stopped) + ")"];
+{
+  const panel = "Storage in this browser✕37.9 MB used of 10.04 GB · KeepNotebooks and boards6Data files6 · 104.8 KBOld versions0 · 0 BTrash6 itemsShow Empty…Export all current files (.zip)Last export prepared on this device: never. Checking 412 files… ";
+  const got = stoppedAgain({ stopped: (panel + "The export stopped: /Wide.board.json is larger than 1 bytes. Nothing was saved.Export again CloseSyncCan't check sync right nowLearn more about storage").slice(-600) })[0];
+  check(/is larger than 1 bytes\. Nothing was saved\./.test(got), "an export measured again that stops is named with its reason, not the panel's first lines (#6521): " + got);
+}
 async function measuredTwice(label, first, again) {
   if (first.outside.length === 0 && first.inside.every((d) => d <= readBound(first.plain))) return first;
   console.log("(" + label + ": over a timing bound once, " + JSON.stringify(first.inside) + " inside the reads against " + readBound(first.plain) + " ms, " + JSON.stringify(first.outside) + " elsewhere: measured again)");
@@ -1656,7 +1663,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
       console.log("(the near-cap export again: inside a record read " + JSON.stringify(a2.inside) + ", elsewhere " + JSON.stringify(a2.outside) + ")");
       return { inside: a2.inside, outside: a2.outside, plain, wn: wn2 };
     });
-    check(nb.outside.length === 0, "…with no main-thread task over 50 ms of the export's own: every one is a near-cap record's read from IndexedDB (" + JSON.stringify(nb.inside) + " ms; the longest task " + nb.wn.long + " ms, heartbeat " + nb.wn.heartbeat + " ms)");
+    check(nb.outside.length === 0, "…with no main-thread task over 50 ms of the export's own: every one is a near-cap record's read from IndexedDB (" + JSON.stringify(nb.inside) + " ms" + (nb.outside.length ? ", elsewhere " + JSON.stringify(nb.outside) : "") + "; the longest task " + nb.wn.long + " ms, heartbeat " + nb.wn.heartbeat + " ms)");
     // (the bound is this machine's own plain read of the same records, measured just above, with a margin: the task is
     // IndexedDB handing back one value in one piece, whose time is the host's, not the export's (CI: 203 to 210 ms on
     // busy 4-vCPU runners, the plain read there 244 ms); an export that added work to a read would still show)
