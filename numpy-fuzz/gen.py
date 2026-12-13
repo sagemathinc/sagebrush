@@ -1641,13 +1641,11 @@ COMPARISONS = {"equal", "not_equal", "less", "less_equal", "greater", "greater_e
 
 
 def oracle_crash(g, name, args):
-    """Whether where= would make NumPy 2.5.1 itself crash, so there is nothing to compare.
+    """Whether this call hits an upstream NumPy bug, so there is nothing to compare.
 
-    Observed as a black box on the first nightly (seed 20261213): a comparison
-    ufunc with an integer or bool array operand, a Python int outside that
-    dtype's range (a negative one against an unsigned dtype, 2**70 against any)
-    and a where= mask other than the scalar True segfaults the oracle, with or
-    without out=. In-range ints, float operands and where=True are fine.
+    Upstream NumPy bug, avoided by the generator: comparison ufuncs with an
+    integer or bool array, an out-of-range Python int and a where= mask other
+    than the scalar True.
     """
     if name not in COMPARISONS:
         return False
