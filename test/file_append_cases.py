@@ -155,3 +155,38 @@ def text_relative_seeks():
         h.close()
     return rows, got(p)
 show("text files: nonzero relative seeks are refused", text_relative_seeks)
+for m in ("ab", "ab+"):
+    def opened_offset(m=m):
+        # (a fresh appender is where it was opened, even after another writer rewrote the file: truncate() cuts there)
+        p = seeded("oo" + m, b"")
+        h = open(p, m)
+        with open(p, "wb") as g:
+            g.write(b"xy")
+        t = h.truncate()
+        h.write(b"A")
+        h.close()
+        return t, got(p)
+    show("append %s: opened on an empty file, another writer, then truncate() and a write" % m, opened_offset)
+def read_writes_pending():
+    # (a read writes the appender's pending data first: another writer's rewrite after it replaces it)
+    p = seeded("rp", b"")
+    h = open(p, "ab+")
+    h.write(b"ZZZ")
+    r = h.read()
+    with open(p, "wb") as g:
+        g.write(b"line\r\n")
+    t = h.truncate()
+    h.write(b"XX")
+    h.close()
+    return r, t, got(p)
+show("append ab+: a write, read(), another writer, truncate(), a write", read_writes_pending)
+def read_after_write_no_buffer():
+    # (with no read since its last seek or truncate, a read after a write reads on from the file's end)
+    p = seeded("rn", b"line\r\n")
+    h = open(p, "ab+")
+    h.truncate(3)
+    h.write(b"B")
+    r = h.readline()
+    h.close()
+    return r, got(p)
+show("append ab+: truncate(3), a write, then readline()", read_after_write_no_buffer)

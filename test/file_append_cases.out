@@ -44,3 +44,7 @@ append ab: another writer leaves 2 bytes, seek(2), a write, seek(0, 2) (7, b'xyC
 append ab+: seek(2) and truncate() on an empty file extend it, then a write (2, b'\x00\x00\r\r')
 append ab+: another writer leaves 2 bytes, seek(2), a write, seek(0, 2) (7, b'xyCCCCC')
 text files: nonzero relative seeks are refused ([('a+', (-1, 2), 'UnsupportedOperation', "can't do nonzero end-relative seeks"), ('a+', (1, 1), 'UnsupportedOperation', "can't do nonzero cur-relative seeks"), ('a+', (2, 1), 'UnsupportedOperation', "can't do nonzero cur-relative seeks"), ('a+', (-3, 2), 'UnsupportedOperation', "can't do nonzero end-relative seeks"), ('r+', (-1, 2), 'UnsupportedOperation', "can't do nonzero end-relative seeks"), ('r+', (1, 1), 'UnsupportedOperation', "can't do nonzero cur-relative seeks"), ('r+', (2, 1), 'UnsupportedOperation', "can't do nonzero cur-relative seeks"), ('r+', (-3, 2), 'UnsupportedOperation', "can't do nonzero end-relative seeks")], b'abc')
+append ab: opened on an empty file, another writer, then truncate() and a write (0, b'A')
+append ab+: opened on an empty file, another writer, then truncate() and a write (0, b'A')
+append ab+: a write, read(), another writer, truncate(), a write (b'', 3, b'linXX')
+append ab+: truncate(3), a write, then readline() (b'', b'linB')

@@ -36,6 +36,9 @@ class _Mixin:
             if isinstance(data, str):
                 data = data.encode(self.encoding, self.errors)
             _fs.write(self.name, data, self._append)
+            if self._pend is not None:
+                # (where O_APPEND left a binary appender: the file's end after its write)
+                self._at = _size(self.name)
             if self._append:
                 self._reset()
             self._dirty = False
@@ -218,16 +221,19 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def read(self, size=-1):
         self._readcheck("read")
+        self._before_read()
         return super().read(size)
 
     read1 = read
 
     def readinto(self, b):
         self._readcheck("readinto")
+        self._before_read()
         return super().readinto(b)
 
     def readline(self, size=-1):
         self._readcheck("readline")
+        self._before_read()
         return super().readline(size)
 
     def __next__(self):
@@ -250,24 +256,51 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def _refresh(self):
         # (a binary appender before a seek or truncate, as CPython's buffered file is: its writes are written, at the
-        # file's end, and it then holds the file itself, so a position is the file's offset. After a write, or when it
-        # held nothing of the file yet (opened or flushed since), it is at the end, where O_APPEND left it)
+        # file's end, and it then holds the file itself, so a position is the file's offset. After a write it is at the
+        # end O_APPEND left it at)
         if self._pend is None:
             return
-        moved = bool(self._pend)
-        if moved:
-            _fs.write(self.name, b"".join(self._pend), True)
-            self._pend = []
-            self._dirty = False
-            _unwritten.pop(id(self), None)
+        moved = self._write_pending()
         try:
             data = _fs.read(self.name)
         except Exception:
             return
         p = super().tell()
         io.BytesIO.__init__(self, data)
-        super().seek(len(data) if moved or not self._whole else p)
+        # (holding none of the file yet, it is where it was opened or last flushed, _at: CPython's position, even if
+        # another writer has changed the file since)
+        super().seek(self._at if moved or not self._whole else p)
         self._whole = True
+        self._rbuf = False
+
+    def _before_read(self):
+        # (CPython's buffered appender writes what it holds before it reads. Its read buffer, filled by a read since its
+        # last seek or truncate (_rbuf), still shows what it read; without one it reads on from where O_APPEND left it, the
+        # file's end)
+        if self._pend is None:
+            return
+        if self._write_pending() and not self._rbuf:
+            try:
+                data = _fs.read(self.name)
+            except Exception:
+                data = None
+            if data is not None:
+                io.BytesIO.__init__(self, data)
+                self._whole = True
+            super().seek(self._at)
+        self._rbuf = True
+
+    def _write_pending(self):
+        # (a binary appender's pending writes, written at the file's end as CPython's buffer is before a read, seek or
+        # truncate; _at: the end they leave. True when there were any)
+        if not self._pend:
+            return False
+        _fs.write(self.name, b"".join(self._pend), True)
+        self._at = _size(self.name)
+        self._pend = []
+        self._dirty = False
+        _unwritten.pop(id(self), None)
+        return True
 
     def tell(self):
         self._closed_check(_PLAIN)
@@ -302,8 +335,19 @@ class BinaryFile(_Mixin, io.BytesIO):
     def _reset(self):
         io.BytesIO.__init__(self, b"")
         self._pend = []
-        # (_whole: it holds the file itself, since a seek or truncate, _refresh)
+        # (_whole: it holds the file itself, since a seek or truncate, _refresh; _at: its file offset until then)
         self._whole = False
+        self._rbuf = False
+        if not hasattr(self, "_at"):
+            self._at = 0
+
+
+def _size(file):
+    try:
+        import os
+        return os.stat(file).st_size
+    except (OSError, TypeError, ValueError):
+        return 0
 
 
 def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None):
@@ -334,7 +378,11 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
             _fs.may_append(file)
     append = "a" in mode
     if binary:
-        return BinaryFile(file, mode, data, append)
+        f = BinaryFile(file, mode, data, append)
+        if append:
+            # (an appender opens at the file's end, as CPython's)
+            f._at = _size(file)
+        return f
     text = data.decode(encoding or "utf-8", errors or "strict")
     if newline is None:
         text = text.replace("\r\n", "\n").replace("\r", "\n")
