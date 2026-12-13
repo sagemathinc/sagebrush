@@ -35,3 +35,13 @@ export function writeReplacing(folder: string, name: string, data: Uint8Array, i
     throw e;
   }
 }
+
+/** Whether a name in a directory is taken: any entry, a dangling link's included (lstat, not existsSync, which
+ * follows it, #5331). One that can't be looked at (EACCES) is left to the write, whose error names the file. */
+export function nameTaken(path: string): boolean {
+  try {
+    return fs.lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return false;
+  }
+}

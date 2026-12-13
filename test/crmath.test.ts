@@ -69,6 +69,23 @@ test("correctly rounded values, where fdlibm and V8 are an ulp off (acosh(3), at
   assert.equal(CR.hypotN([3, 4, 12]), 13);
 });
 
+// B1998. Rows are [...args, nearest], mpmath 1.3.0 at 300 bits, checked
+// against CPython 3.14.10 (glibc 2.39). Keep the nearest even when glibc
+// misses by one ulp. Both sides of a midpoint, within 2^-16 ulp: the audit's
+// tiny arguments and 112 atan2 ratios, plus inputs undecided by the fast path.
+test("binary64 midpoints including atan2(1, 2**53 - 1) and tiny arguments", () => {
+  const rows: Record<string, number[][]> = require("../../test/data/crmath-midpoints.json");
+  for (const f of ["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "asinh", "acosh", "atanh", "log2"]) {
+    assert.ok(rows[f].length >= 100, f);
+    for (const row of rows[f]) {
+      const args = row.slice(0, -1), want = row.at(-1);
+      assert.equal(CR[f](...args), want, `${f}(${args})`);
+      // Exercise each enclosure even when double-double already decided.
+      assert.equal(CR.refine(f, ...args), want, `refine ${f}(${args})`);
+    }
+  }
+});
+
 // random inputs per function: log-uniform magnitudes and a typical range
 function inputs(seed: number, n: number): number[] {
   let s = seed;
