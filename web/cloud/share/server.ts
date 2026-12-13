@@ -64,6 +64,7 @@ import { seal, sealKeys, unseal } from "../../share/identity/seal.ts";
 import { periods } from "./periods.ts";
 // (the signer origin's own pieces, signer-session-gate-d1.md: its cookies, the kind sets every session lookup requires,
 // its sign-in's context and its /auth routes. This file calls them at a few points and holds none of their rules)
+import { factorOf, freshChoice, FRESH_DEFAULT_MS, grantMs, type FreshChoice, type FreshFactor } from "../auth/fresh-grant.ts";
 import { atSignerOrigin, kindsSql, signerOf, PUBLIC_KINDS, readSessionFor, signerNoAccount, SIGNER_ABS_S, SIGNER_IDLE_S, SIGNER_KIND, signerAuth, signerCookie, signerRowsOnly, signerToken, signInOf, stateFits, type KindSet, type SignerContext } from "./signer.ts";
 
 export interface D1Result<T> { results: T[]; meta?: { changes?: number } }
@@ -421,7 +422,7 @@ async function account(req: Request, env: ShareEnv, ctx?: Ctx): Promise<Who | nu
 }
 
 export type SessionResult =
-  | { kind: "ok"; id: string; session: string; expires: number; created: number; reauthMs: number | null; sessionKind: string }
+  | { kind: "ok"; id: string; session: string; expires: number; created: number; reauthMs: number | null; freshUntil: number | null; sessionKind: string }
   | { kind: "none" }
   | { kind: "unavailable" };
 
@@ -431,9 +432,9 @@ export type SessionResult =
  * With `ctx`, the request's activity counts toward last_active.  Fails closed: a session that is "unavailable"
  * (see sessionResult) is none here; a caller that can say "retry" uses sessionResult.
  */
-export async function sessionOf(req: Request, env: ShareEnv, ctx?: Ctx): Promise<{ id: string; session: string; expires: number; created: number; kind: string; reauthMs: number | null } | null> {
+export async function sessionOf(req: Request, env: ShareEnv, ctx?: Ctx): Promise<{ id: string; session: string; expires: number; created: number; kind: string; reauthMs: number | null; freshUntil: number | null } | null> {
   const r = await sessionResult(req, env, ctx);
-  return r.kind === "ok" ? { id: r.id, session: r.session, expires: r.expires, created: r.created, kind: r.sessionKind, reauthMs: r.reauthMs } : null;
+  return r.kind === "ok" ? { id: r.id, session: r.session, expires: r.expires, created: r.created, kind: r.sessionKind, reauthMs: r.reauthMs, freshUntil: r.freshUntil } : null;
 }
 
 export interface SessionRow {
@@ -441,9 +442,10 @@ export interface SessionRow {
   validated: number | null; abs_expires: number | null; refresh_ct: string | null; key_version: string | null;
   refresh_failed: number | null; identity_id: string | null; provider_sid: string | null; generation: number;
   agen: number; subject: string | null; idle_s: number | null; last_used: number | null; reauth_ms: number | null;
+  fresh_until: number | null;
 }
 const SESSION_ROW = `SELECT s.account_id, s.expires, s.created, a.last_active, s.kind, s.validated, s.abs_expires, s.refresh_ct, s.key_version, s.idle_s, s.last_used,
-  s.reauth_ms, s.refresh_failed, s.identity_id, s.provider_sid, s.generation, a.generation AS agen, i.subject
+  s.reauth_ms, s.fresh_until, s.refresh_failed, s.identity_id, s.provider_sid, s.generation, a.generation AS agen, i.subject
   FROM sessions s JOIN accounts a ON a.account_id = s.account_id LEFT JOIN identities i ON i.identity_id = s.identity_id`;
 
 /**
@@ -511,7 +513,7 @@ export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx, give
     // through past the session's stored end)
     if (!(expires > now())) return { kind: "none" };
   }
-  return { kind: "ok", id: row.account_id, session, expires, created: row.created, reauthMs: row.reauth_ms, sessionKind: row.kind };
+  return { kind: "ok", id: row.account_id, session, expires, created: row.created, reauthMs: row.reauth_ms, freshUntil: row.fresh_until, sessionKind: row.kind };
 }
 
 /** How often a session with an idle limit records its holder's activity (seconds): at most once an hour, and always
@@ -677,7 +679,7 @@ async function startSession(env: ShareEnv, who: { account_id: string; email?: st
       db.prepare("INSERT INTO activity_days (day, population, client, new_accounts) SELECT ?1, 'account', 'all', 1 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2) ON CONFLICT (day, population, client) DO UPDATE SET new_accounts = new_accounts + 1").bind(periods(Math.floor(touchClock() / 1000)).day, who.account_id),
       db.prepare("INSERT INTO accounts (account_id, email, name, created, last_login) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT(account_id) DO UPDATE SET email = ?2, name = ?3, last_login = ?4").bind(who.account_id, who.email ?? null, who.name ?? null, t),
       // (only /auth/dev (DEV only) makes a session here, its reauth_ms now; with no identity, none is made)
-      db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, reauth_ms) VALUES (?1, ?2, ?3, ?4, 'dev', ${D1_NOW_MS})`).bind(hash, who.account_id, t, t + ttl),
+      db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, reauth_ms, fresh_until, fresh_ms, fresh_factor) VALUES (?1, ?2, ?3, ?4, 'dev', ${D1_NOW_MS}, MIN(${D1_NOW_MS} + ${FRESH_DEFAULT_MS}, ?4 * 1000), ${FRESH_DEFAULT_MS}, 'other')`).bind(hash, who.account_id, t, t + ttl),
       // (at most SESSIONS_MAX per account: the oldest go, HARD-SHARE-3.  Not through the onSessionsEnded hooks: it's the
       // account's own new sign-in, and an evicted session is gone from D1, so it opens nothing new and its sync sockets end
       // at their next recheck)
@@ -696,7 +698,22 @@ async function startSession(env: ShareEnv, who: { account_id: string; email?: st
  * `reauthUntil` (D1 ms): for a re-authentication (see reauthUntil), the last moment its session may record one.
  * `signerSession`: a sign-in at the signer origin (SignerGate's context), whose session is a 'signer' one.
  */
-type SessionIdentity = { kind: "workos"; identity_id: string; sid: string; refreshToken: string; started: number; pending: string; email: string | null; ticket: number; reauthUntil: number | null; signerSession?: true } | { kind: "dev" };
+type SessionIdentity = { kind: "workos"; identity_id: string; sid: string; refreshToken: string; started: number; pending: string; email: string | null; ticket: number; reauthUntil: number | null; fresh: FreshGrant; signerSession?: true } | { kind: "dev" };
+/** A re-authentication's grant as its callback decides it: the ms it gets, how the person signed in, and the browser. */
+type FreshGrant = { ms: number; factor: FreshFactor; ua: string | null };
+/** The grant of a callback: the signed state's asked-for duration (none or not a choice: the default), as the sign-in's
+ * method allows (fresh-grant.ts grantMs). It counts only for a re-authentication's session (the INSERTs' CASE). */
+function freshOf(asked: unknown, method: string | null, req: Request): FreshGrant {
+  const choice: FreshChoice = (typeof asked === "string" && freshChoice(asked)) || "default";
+  const factor = factorOf(method);
+  const ua = req.headers.get("user-agent");
+  return { ms: grantMs(choice, factor), factor, ua: ua ? ua.slice(0, 80) : null };
+}
+/** The SQL of a new session's fresh-auth columns, given its reauth_ms expression `r`, the grant's ms, factor and UA
+ * parameters and its absolute end (seconds): fresh_until, fresh_ms, fresh_factor, fresh_ua, each NULL without a
+ * re-authentication, and fresh_until never past the session's own end. */
+const freshCols = (r: string, ms: string, factor: string, ua: string, absS: string) =>
+  `CASE WHEN (${r}) IS NOT NULL THEN MIN((${r}) + ${ms}, ${absS} * 1000) END, CASE WHEN (${r}) IS NOT NULL THEN ${ms} END, CASE WHEN (${r}) IS NOT NULL THEN ${factor} END, CASE WHEN (${r}) IS NOT NULL THEN ${ua} END`;
 
 /** The address to store for the identity of a verified token's subject: WorkOS's verified one for that same user, or null. */
 const verifiedEmail = (u: WorkosUser | null, subject: string) => (u && u.id === subject ? u.email : null);
@@ -760,10 +777,10 @@ async function startIdentitySession(env: ShareEnv, account: string, ttl: number,
             ...guard(db, "EXISTS (SELECT 1 FROM pending_exchanges WHERE id = ?1)", ident.pending),
             db.prepare("DELETE FROM pending_exchanges WHERE id = ?1").bind(ident.pending),
             signer
-              ? db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, identity_id, provider_sid, abs_expires, validated, idle_s, last_used, generation, reauth_ms) SELECT ?1, ?2, ?3, ?4, '${SIGNER_KIND}', ?5, ?6, ?7, ?3, ?8, ?3, (SELECT generation FROM accounts WHERE account_id = ?2), ${reauthAt(D1_NOW_MS, "?9")} WHERE EXISTS (SELECT 1 FROM identities WHERE identity_id = ?5 AND account_id = ?2)`).bind(hash, account, t, expires, ident.identity_id, ident.sid, abs, SIGNER_IDLE_S, ident.reauthUntil)
-              : db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, identity_id, provider_sid, abs_expires, validated, refresh_ct, key_version, generation, reauth_ms) SELECT ?1, ?2, ?3, ?4, 'workos', ?5, ?6, ?7, ?3, ?8, ?9, (SELECT generation FROM accounts WHERE account_id = ?2), ${reauthAt(D1_NOW_MS, "?10")} WHERE EXISTS (SELECT 1 FROM identities WHERE identity_id = ?5 AND account_id = ?2)`).bind(hash, account, t, expires, ident.identity_id, ident.sid, abs, sealed!.ct, sealed!.version, ident.reauthUntil),
+              ? db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, identity_id, provider_sid, abs_expires, validated, idle_s, last_used, generation, reauth_ms, fresh_until, fresh_ms, fresh_factor, fresh_ua) SELECT ?1, ?2, ?3, ?4, '${SIGNER_KIND}', ?5, ?6, ?7, ?3, ?8, ?3, (SELECT generation FROM accounts WHERE account_id = ?2), ${reauthAt(D1_NOW_MS, "?9")}, ${freshCols(reauthAt(D1_NOW_MS, "?9"), "?10", "?11", "?12", "?7")} WHERE EXISTS (SELECT 1 FROM identities WHERE identity_id = ?5 AND account_id = ?2)`).bind(hash, account, t, expires, ident.identity_id, ident.sid, abs, SIGNER_IDLE_S, ident.reauthUntil, ident.fresh.ms, ident.fresh.factor, ident.fresh.ua)
+              : db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, identity_id, provider_sid, abs_expires, validated, refresh_ct, key_version, generation, reauth_ms, fresh_until, fresh_ms, fresh_factor, fresh_ua) SELECT ?1, ?2, ?3, ?4, 'workos', ?5, ?6, ?7, ?3, ?8, ?9, (SELECT generation FROM accounts WHERE account_id = ?2), ${reauthAt(D1_NOW_MS, "?10")}, ${freshCols(reauthAt(D1_NOW_MS, "?10"), "?11", "?12", "?13", "?7")} WHERE EXISTS (SELECT 1 FROM identities WHERE identity_id = ?5 AND account_id = ?2)`).bind(hash, account, t, expires, ident.identity_id, ident.sid, abs, sealed!.ct, sealed!.version, ident.reauthUntil, ident.fresh.ms, ident.fresh.factor, ident.fresh.ua),
           ]
-        : [db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms) VALUES (?1, ?2, ?3, ?4, 'dev', ?5, ?3, ${D1_NOW_MS})`).bind(hash, account, t, expires, abs)]),
+        : [db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms, fresh_until, fresh_ms, fresh_factor) VALUES (?1, ?2, ?3, ?4, 'dev', ?5, ?3, ${D1_NOW_MS}, MIN(${D1_NOW_MS} + ${FRESH_DEFAULT_MS}, ?4 * 1000), ${FRESH_DEFAULT_MS}, 'other')`).bind(hash, account, t, expires, abs)]),
       // (the session must exist: a WorkOS session whose identity isn't this account's inserted nothing above)
       ...guard(db, "EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?1 AND account_id = ?2)", hash, account),
       // (the identity's verified email, as this sign-in's WorkOS answer gave it, or null: in the session's own batch, so
@@ -851,8 +868,12 @@ async function workosLogin(req: Request, env: ShareEnv, given?: SignerContext): 
   if (!d || !Number.isSafeInteger(d.t)) return authErr(503, "sign-in is unavailable; try again soon");
   // (a signer sign-in is always a fresh one, max_age=0, whatever the request asks, and never a sign-up screen)
   const reauth = si.reauth(url.searchParams.get("reauth") === "1");
+  // (a re-authentication's asked-for grant (fresh-grant.ts), in the signed state, never anywhere the browser could set
+  //  it later; none asked is the default, 15 minutes, and so is any ask without a re-authentication)
+  const fresh = freshChoice(url.searchParams.get("fresh"));
+  if (fresh === undefined) return authErr(400, "invalid_fresh_auth_duration");
   const ret = si.returnTo(url.searchParams.get("return"));
-  const payload = b64url(enc.encode(JSON.stringify({ kind: si.kind, redirect_uri: si.redirectUri, state, nonce, verifier, ret, exp: now() + REAUTH_LIFE_MS / 1000, started: d.t, ...(reauth ? { reauth: true } : {}) })));
+  const payload = b64url(enc.encode(JSON.stringify({ kind: si.kind, redirect_uri: si.redirectUri, state, nonce, verifier, ret, exp: now() + REAUTH_LIFE_MS / 1000, started: d.t, ...(reauth ? { reauth: true } : {}), ...(reauth && fresh !== "default" ? { fresh } : {}) })));
   const signed = `${payload}.${await hmac(env.SESSION_KEY!, si.stateLabel + "\n" + payload)}`;
   const to = authorizeUrl(c, { redirectUri: si.redirectUri, state, challenge, signUp: si.signUp(url.searchParams.get("screen") === "sign-up"), reauth });
   return new Response(null, { status: 302, headers: { location: to, "set-cookie": cookie(si.stateCookie, signed, 600), ...AUTH_HEADERS } });
@@ -1049,7 +1070,7 @@ async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: Sig
   const raw = si.state(req) ?? "";
   const [payload, sig] = raw.length <= STATE_MAX ? raw.split(".") : [];
   if (!payload || !sig || !same(sig, await hmac(env.SESSION_KEY!, si.stateLabel + "\n" + payload))) return authErr(400, "sign-in expired; try again");
-  let st: { kind?: unknown; redirect_uri?: unknown; state?: unknown; nonce?: unknown; verifier?: unknown; ret?: unknown; exp?: unknown; started?: unknown; reauth?: unknown };
+  let st: { kind?: unknown; redirect_uri?: unknown; state?: unknown; nonce?: unknown; verifier?: unknown; ret?: unknown; exp?: unknown; started?: unknown; reauth?: unknown; fresh?: unknown };
   try {
     st = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0))));
   } catch {
@@ -1111,7 +1132,7 @@ async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: Sig
     return signerNoAccount(env.AUTH_ORIGIN!, clear);
   }
   const ident = await identityAccount(db, c.issuer, v.subject);
-  const session = ident && (await startSession(env, { account_id: ident.account_id }, undefined, { kind: "workos", identity_id: ident.identity_id, sid: v.sid, refreshToken: x.refreshToken, email: verifiedEmail(x.user, v.subject), ticket, started: st.started, pending, reauthUntil: reauthUntil({ reauth: st.reauth, started: st.started }, v.claims), ...(signer ? { signerSession: true as const } : {}) }));
+  const session = ident && (await startSession(env, { account_id: ident.account_id }, undefined, { kind: "workos", identity_id: ident.identity_id, sid: v.sid, refreshToken: x.refreshToken, email: verifiedEmail(x.user, v.subject), ticket, started: st.started, pending, reauthUntil: reauthUntil({ reauth: st.reauth, started: st.started }, v.claims), fresh: freshOf(st.fresh, x.method, req), ...(signer ? { signerSession: true as const } : {}) }));
   if (!ident || !session) {
     // (refused here: the account disabled or being deleted, the sign-out-everywhere barrier, no account could be made,
     // or the exchange took so long that the sweep counted it as unknown; WorkOS's session is queued for revoking in
@@ -2085,7 +2106,7 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
       const deps = {
         session: async (q: Request) => {
           const r = await sessionResult(q, env, ctx);
-          return r.kind === "ok" ? { kind: "ok" as const, id: r.id, session: r.session, reauthMs: r.reauthMs } : r;
+          return r.kind === "ok" ? { kind: "ok" as const, id: r.id, session: r.session, reauthMs: r.reauthMs, freshUntil: r.freshUntil } : r;
         },
         now: () => Date.now(),
         sha256Hex,
