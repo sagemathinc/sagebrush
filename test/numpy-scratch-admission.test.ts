@@ -56,6 +56,12 @@ test("each widening operation is refused one byte under the typed buffers it all
       "S6 = rng.standard_normal((60, 60)); L.cholesky(S6 @ S6.T + 60 * np.eye(60))",
       "SPDI = 2 * np.eye(1024, dtype=np.int64)",
       "SPDT = (2.0 * np.eye(900))[::-1, ::-1].T",
+      // (einsum's sums of products and batched matmul in NumPy's layout: the output their only typed buffer, admitted
+      // before it is made; Codex review of #9311)
+      "E16 = np.ones(16); E2 = rng.standard_normal((40, 30)).T[:, ::-1]; E32 = rng.standard_normal(500).astype(np.float32)",
+      "BT = np.ones((5, 6, 1, 1)).swapaxes(0, 1); ONE = np.ones((1, 1)); CBT = (np.ones((5, 6, 2, 2)) + 1j).swapaxes(0, 1); CTWO = np.ones((2, 2), complex)",
+      // (upper_inverse, Rill's chol2inv: a contiguous U and a transposed view of one, which view() copies)
+      "UT = rng.standard_normal((70, 70)) + 70 * np.eye(70); UTV = UT.T.copy().T",
     ].join("\n"),
   });
   const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
@@ -72,6 +78,11 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["sum complex over axis 1", () => call("N", "sum", [g("C2"), 1])],
     ["matmul", () => call("N", "matmul", [g("A"), g("B")])],
     ["matmul complex", () => call("N", "matmul", [g("CA"), g("CB")])],
+    ["einsum i,i->i", () => call("N", "einsum_sop", [Obj.tuple([g("E16"), g("E16")]), "i,i->i", "float64"])],
+    ["einsum of a reversed view", () => call("N", "einsum_sop", [Obj.tuple([g("E2")]), "ij->j", "float64"])],
+    ["einsum cast, three operands", () => call("N", "einsum_sop", [Obj.tuple([g("E32"), g("E32"), g("E32")]), "i,i,i->i", "float64"])],
+    ["batched matmul, transposed batch", () => call("N", "matmul", [g("BT"), g("ONE")])],
+    ["batched matmul complex, transposed batch", () => call("N", "matmul", [g("CBT"), g("CTWO")])],
     ["nonzero", () => call("N", "nonzero", [g("MASK")])],
     ["fancy index", () => Obj.callObj(Obj.getattr(g("F2"), "__getitem__"), [g("IDX")])],
     ["tobytes int64", () => call("N", "_tobytes", [g("I64")])],
@@ -91,6 +102,8 @@ test("each widening operation is refused one byte under the typed buffers it all
     // which is counted too, below: astra ND657-ADMIT-1, at astra's n = 1024)
     ["cholesky int64", () => call("L", "cholesky", [g("SPDI")])],
     ["cholesky of a view", () => call("L", "cholesky", [g("SPDT")])],
+    ["upper_inverse", () => call("L", "upper_inverse", [g("UT")])],
+    ["upper_inverse of a view", () => call("L", "upper_inverse", [g("UTV")])],
     ["eigh", () => call("L", "eigh", [g("SPD"), false])],
     ["eig", () => call("L", "eig", [g("S"), false])],
     ["eig complex", () => call("L", "eig", [g("ROT"), false])],
@@ -121,6 +134,12 @@ test("each widening operation is refused one byte under the typed buffers it all
           f();
           np.ARRAY_LIMITS.bytes = saved.bytes;
         }
+      }
+      // (upper_inverse on engine/nd: its typed buffers and the growth of the module's memory within what it admits,
+      // 5 n^2 float64s: U's copy, X and the result, and the module's U and X)
+      if (name.startsWith("upper_inverse") && nd.ndPath().path === "engine/nd") {
+        const grew = nd.ndMemoryBytes() - w0;
+        assert.ok(A + grew <= 8 * 5 * 70 * 70, `${name}: ${A} typed + ${grew} grown > admitted ${8 * 5 * 70 * 70}`);
       }
       assert.ok(A > 0, `${name}: allocates something`);
       np.ARRAY_LIMITS.bytes = A - 1;
