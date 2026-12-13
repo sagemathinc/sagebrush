@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -17,7 +18,7 @@ function equal(got: any, want: any): boolean {
     if (!/^[a-f0-9]{16}$/.test(got.float64) || !/^[a-f0-9]{16}$/.test(want.float64)) return false;
     const a = Buffer.from(got.float64, "hex").readDoubleBE();
     const b = Buffer.from(want.float64, "hex").readDoubleBE();
-    // Artist coordinates, limits and histogram densities only. Labels/counts/errors stay exact.
+    // Artist coordinates, limits and histogram counts/densities only. Integers/labels/errors stay exact.
     if (!Number.isFinite(a) || !Number.isFinite(b) || (a === 0 && b === 0)) return false;
     return Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b));
   }
@@ -44,6 +45,22 @@ test("pilot plots 001 comparator rejects shape, discrete, nonfinite and signed-z
   assert.equal(check(wrong, want, known), "KNOWN");
   assert.throws(() => check({ ...wrong, value: [f(3)] }, want, known), /KNOWN observation changed/);
   assert.equal(check(want, want, known), "match", "correction is visible and goes green");
+});
+
+test("pilot plots 001 histogram counts are recorded as float64, never truncated to integers (#3895)", () => {
+  const input = read("cases.json"), golden = read("golden.json");
+  const hist = input.cases.filter((c: any) => c.group === "histogram");
+  assert.ok(hist.length >= 9);
+  for (const c of hist) {
+    assert.doesNotMatch(c.expression, /\bint\(/, c.id);
+    const counts = golden.cases.find((r: any) => r.id === c.id).value[0];
+    assert.ok(counts.length > 0 && counts.every(bits), `${c.id} counts are float64 leaves`);
+  }
+  // A wrong fractional count no longer encodes to the reference's value.
+  const want = golden.cases.find((r: any) => r.id === "PLOT-hist-0").value;
+  assert.deepEqual(want[0], [f(4), f(4)]);
+  assert.equal(equal([[f(4.25), f(4.25)], want[1]], want), false);
+  assert.throws(() => check({ id: "PLOT-hist-0", value: [[f(4.25), f(4.25)], want[1]], warnings: [] }, golden.cases.find((r: any) => r.id === "PLOT-hist-0")), /unmarked mismatch/);
 });
 
 test("pilot plots 001: real Matplotlib 3.11.1 structured artist observations", { timeout: 180000 }, async t => {
@@ -78,4 +95,55 @@ test("pilot plots 001: real Matplotlib 3.11.1 structured artist observations", {
     });
   }
   t.diagnostic(`pilot plots: ${matched} matches (${bitwise} bitwise exact), ${pinned} pinned KNOWN, ${fixed} newly conforming`);
+});
+
+test("pilot plots 001 recorder rejects invalid references and keeps the saved file, also under -O/-OO/PYTHONOPTIMIZE", () => {
+  // Validation simulation on the real golden recording (#3897); not an oracle replay.
+  const python = process.env.PYTHON || "python3", golden = readFileSync(join(dir, "golden.json"), "utf8");
+  const scratch = mkdtempSync(join(tmpdir(), "pilot-plots-001-record-"));
+  try {
+    const stub = join(scratch, "fake-python"), candidate = join(scratch, "candidate.json"), out = join(scratch, "out.json");
+    // Stands in for the reference interpreter; it refuses to run optimized, like the driver's own asserts.
+    writeFileSync(stub, `#!/bin/sh\n[ -n "$PYTHONOPTIMIZE" ] && { echo "reference run optimized" >&2; exit 3; }\nexec cat '${candidate}'\n`, { mode: 0o755 });
+    const mutations: [string, (d: any) => any][] = [
+      ["wrong Matplotlib", d => { d.oracle.version = "0.0"; }],
+      ["wrong NumPy", d => { d.oracle.numpy = "0.0"; }],
+      ["wrong Python", d => { d.oracle.python = "3.14.4"; }],
+      ["wrong driver hash", d => { d.oracle.driver_sha256 = "0".repeat(64); }],
+      ["wrong cases hash", d => { d.oracle.cases_sha256 = "0".repeat(64); }],
+      ["wrong format", d => { d.format = 2; }],
+      ["missing case", d => { d.cases.pop(); }],
+      ["case order", d => { d.cases.reverse(); }],
+      ["empty bogus recording", () => ({ format: 1, cases: [], oracle: { version: "0.0", numpy: "0.0", python: "0.0" } })],
+    ];
+    const modes: [string, string[], Record<string, string>][] = [
+      ["normal", [], {}], ["-O", ["-O"], {}], ["-OO", ["-OO"], {}],
+      ["PYTHONOPTIMIZE=1", [], { PYTHONOPTIMIZE: "1" }], ["PYTHONOPTIMIZE=2", [], { PYTHONOPTIMIZE: "2" }],
+    ];
+    const env: NodeJS.ProcessEnv = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
+    delete env.PYTHONOPTIMIZE;
+    const record = (flags: string[], extra: Record<string, string>) => spawnSync(python, [...flags, join(dir, "record.py"), "--python", stub, "--output", out],
+      { cwd: root, env: { ...env, ...extra }, encoding: "utf8", timeout: 60000 });
+    for (const [mode, flags, extra] of modes) {
+      for (const [name, mutate] of mutations) {
+        const d = JSON.parse(golden);
+        writeFileSync(candidate, JSON.stringify(mutate(d) ?? d));
+        writeFileSync(out, "PRIOR\n");
+        const r = record(flags, extra);
+        assert.ifError(r.error);
+        assert.notEqual(r.status, 0, `${mode}: ${name} accepted`);
+        assert.match(r.stderr, /RuntimeError: rejected recording: /, `${mode}: ${name}: ${r.stderr}`);
+        assert.equal(readFileSync(out, "utf8"), "PRIOR\n", `${mode}: ${name} replaced the saved file`);
+      }
+      // Positive control: the real recording is accepted and the reference runs unoptimized.
+      writeFileSync(candidate, golden);
+      writeFileSync(out, "PRIOR\n");
+      const r = record(flags, extra);
+      assert.ifError(r.error); assert.equal(r.status, 0, `${mode}: ${r.stderr}`);
+      assert.equal(readFileSync(out, "utf8"), golden, `${mode}: accepted recording differs`);
+    }
+    assert.deepEqual(readdirSync(scratch).filter(n => n.startsWith(".plot-record-")), [], "staging file left behind");
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 });
