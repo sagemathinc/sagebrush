@@ -263,3 +263,57 @@ narrow turned text upper right
 wide turned text upper left
 `);
 });
+
+test("rcParams' legend.loc and legend(loc=) refuse NumPy integer and bool scalars as codes, as Matplotlib 3.11.1 (#5900)", () => {
+  // (NumPy's integer and bool scalars aren't Python ints, and its bool isn't a numbers.Real; its numbers are Real, so
+  // a pair of them is a location; Python's bool is an int, a code)
+  const out = py(`
+import numpy as np, matplotlib
+import matplotlib.pyplot as plt
+for v in [np.int64(1), np.bool_(True), np.bool_(False), np.int8(3), np.uint8(2), np.int64(11), np.int64(-1),
+          (np.int64(1), 2), (np.float64(0.5), np.float32(0.25)), (np.bool_(True), 0), (0, np.bool_(False)), True, 3]:
+    matplotlib.rcdefaults()
+    try:
+        matplotlib.rcParams["legend.loc"] = v
+        print(repr(v), "->", repr(matplotlib.rcParams["legend.loc"]))
+    except ValueError as e:
+        print(repr(v), "ValueError", e, repr(matplotlib.rcParams["legend.loc"]))
+for v in [np.int64(1), np.bool_(True), np.uint8(2)]:
+    plt.close("all"); fig, ax = plt.subplots(); ax.plot([0, 1], label="a")
+    try:
+        ax.legend(loc=v); print("legend", repr(v), "placed")
+    except ValueError as e:
+        print("legend", repr(v), "ValueError", e)
+# (a Python int subclass is a code, whatever module it names; an IntEnum too (Codex round 1 on #9755))
+from enum import IntEnum
+class Code(int):
+    pass
+Code.__module__ = "numpy"
+class Loc(IntEnum):
+    UPPER_LEFT = 2
+for v in [Code(1), Loc.UPPER_LEFT]:
+    matplotlib.rcdefaults(); matplotlib.rcParams["legend.loc"] = v
+    plt.close("all"); fig, ax = plt.subplots(); ax.plot([0, 1], label="a")
+    print(type(matplotlib.rcParams["legend.loc"]).__name__, int(matplotlib.rcParams["legend.loc"]), "legend", ax.legend(loc=v) is not None)
+matplotlib.rcdefaults()
+`);
+  assert.equal(out, `np.int64(1) ValueError Key legend.loc: 1 is not a valid legend location. 'best'
+np.True_ ValueError Key legend.loc: True is not a valid legend location. 'best'
+np.False_ ValueError Key legend.loc: False is not a valid legend location. 'best'
+np.int8(3) ValueError Key legend.loc: 3 is not a valid legend location. 'best'
+np.uint8(2) ValueError Key legend.loc: 2 is not a valid legend location. 'best'
+np.int64(11) ValueError Key legend.loc: 11 is not a valid legend location. 'best'
+np.int64(-1) ValueError Key legend.loc: -1 is not a valid legend location. 'best'
+(np.int64(1), 2) -> (np.int64(1), 2)
+(np.float64(0.5), np.float32(0.25)) -> (np.float64(0.5), np.float32(0.25))
+(np.True_, 0) ValueError Key legend.loc: (np.True_, 0) is not a valid legend location. 'best'
+(0, np.False_) ValueError Key legend.loc: (0, np.False_) is not a valid legend location. 'best'
+True -> True
+3 -> 3
+legend np.int64(1) ValueError loc must be string, coordinate tuple, or an integer 0-10, not np.int64(1)
+legend np.True_ ValueError loc must be string, coordinate tuple, or an integer 0-10, not np.True_
+legend np.uint8(2) ValueError loc must be string, coordinate tuple, or an integer 0-10, not np.uint8(2)
+Code 1 legend True
+Loc 2 legend True
+`);
+});
