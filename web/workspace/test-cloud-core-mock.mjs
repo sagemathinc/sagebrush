@@ -243,18 +243,22 @@ for (const bad of ["a/./b", "a//b", "a/", ".", ""]) {
   const bk = bucket();
   ok((await kindOf(r.edit(null, [{ path: "notes.txt", bytes: enc.encode("hello"), mtime_ms: 1770000000000.25 }], bk.fetch, o))) === "Unsupported", "r2-1: a fractional mtime_ms is Unsupported, before anything is staged");
   ok((await kindOf(r.edit(null, [{ path: "notes.txt", bytes: enc.encode("hello"), mtime_ms: 1 }], bk.fetch, { device: "d", time_ms: 1.5 }))) === "Unsupported", "r2-1: a fractional time_ms is Unsupported");
-  const neg = await r.edit(null, [{ path: "old", bytes: enc.encode("1969"), mtime_ms: -1000 }], bk.fetch, { device: "d", time_ms: -5 });
-  bk.put(neg);
-  const zn = await (await mockCore.open(config, keyFile, "pw")).snapshot(neg.snapshot, bk.fetch);
-  ok(zn.time_ms === -5 && (await r.list(zn, "", bk.fetch))[0].mtime_ms === -1000, "r2-1: negative times round trip (snapshot time and file mtime)");
+  const negTimes = async () => {
+    const neg = await r.edit(null, [{ path: "old", bytes: enc.encode("1969"), mtime_ms: -1000 }], bk.fetch, { device: "d", time_ms: -5 });
+    bk.put(neg);
+    const zn = await (await mockCore.open(config, keyFile, "pw")).snapshot(neg.snapshot, bk.fetch);
+    return zn.time_ms === -5 && (await r.list(zn, "", bk.fetch))[0].mtime_ms === -1000;
+  };
+  ok(await negTimes().catch(() => false), "r2-1: negative times round trip (snapshot time and file mtime)");
   // r2-2. two pushes in a row on one repo, without a loadIndex between them, keep both files readable
   const r2 = await mockCore.open(config, keyFile, "pw");
   const b2 = bucket();
   await r2.loadIndex([], b2.fetch);
   const p1 = await r2.edit(null, [{ path: "a", bytes: enc.encode("one"), mtime_ms: 1 }], b2.fetch, o);
   b2.put(p1);
-  const p2 = await r2.edit(await r2.snapshot(p1.snapshot, b2.fetch), [{ path: "b", bytes: enc.encode("two"), mtime_ms: 1 }], b2.fetch, o);
+  const p2 = await r2.edit(await r2.snapshot(p1.snapshot, b2.fetch), [{ path: "b", bytes: enc.encode("two"), mtime_ms: 1 }, { path: "a-copy", bytes: enc.encode("one"), mtime_ms: 1 }], b2.fetch, o);
   b2.put(p2);
+  ok(p2.packs.length === 1, "r2-2: the second push dedups against the first push's blobs (only \"two\" is uploaded)");
   ok(p2.index.length === 2 && p2.index.includes(p1.index[0]), "r2-2: the second push's index list keeps the first push's index file");
   const reader = await mockCore.open(config, keyFile, "pw");
   await reader.loadIndex(p2.index, b2.fetch);
