@@ -5639,6 +5639,9 @@ const wsReady = (async () => {
       window.__sbGrantsFlush = () => grantsKept.flush();
     } catch (e) { console.warn("grants.json:", e); }
     ws = w;
+    // DEV cloud drive wiring, to be replaced by the Files panel's Cloud location (C1).
+    if (new URLSearchParams(location.search).has("cloud")) import(new URL("sagebrush-cloud.js", location.href).href)
+      .then((m) => m.bootCloud(ws, { search: location.search, device: "this browser" })).catch((e) => console.warn("cloud:", e));
     window.sagebrush.workspace = w.forAgent("agent:page");
     // (tests: the workspace itself, its verbs with a check of the test's own (admit): loopback pages only)
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__sbTestWs = w;
