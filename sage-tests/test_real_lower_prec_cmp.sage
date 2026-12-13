@@ -67,3 +67,22 @@ t6 = 1.2345678901234567e-400
 show2("6 underflow", lambda: (t6 == float(0), t6 == RDF(0), t6 == RR(0)))
 show2("7 80 vs 80-inf float", lambda: (R(2)^2000 == float('inf'), hash(R(2)^2000) == hash(float('inf'))))
 show2("9 80 1/3 float", lambda: (R(1)/3 == 1/3., len({R(1)/3, 1/3.})))
+# Codex final round on #12798: literals against floats, mixed fields in directed rounding, floats of directed-rounding fields
+def show3(label, f):
+    try:
+        print(label, f())
+    except Exception as e:
+        print(label, type(e).__name__)
+t = 0.3333333333333333
+show3("lit 16 digits", lambda: (t == float(t), t == RDF(t), t == RR(t), hash(t) == hash(RR(t)), {t: 7}.get(RR(t)), len({t, RR(t)})))
+t2 = 0.1234567890123456
+show3("lit 16 digits b", lambda: (t2 == float(t2), t2 == RDF(t2), t2 == RR(t2), hash(t2) == hash(float(t2))))
+H = RealField(100); U = RealField(80, rnd='RNDU'); D = RealField(80, rnd='RNDD')
+x = H(1) + H(2)^-90
+show3("H vs U", lambda: (x == U(1), x > U(1), U(1) < x))
+z = H(1)/3
+show3("H vs D", lambda: (z == D(z), z > D(z), z == U(z), z < U(z)))
+a = U(1)/3; f = float(a)
+show3("U float", lambda: (a == f, a == RDF(f), a == RR(f), a < f, hash(a) == hash(f)))
+b = D(1)/3; g = float(b)
+show3("D float", lambda: (b == g, b == RDF(g), b == RR(g), b > g, hash(b) == hash(g)))
