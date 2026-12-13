@@ -391,6 +391,20 @@ export class Machine extends CoreMachine {
       { const d = depthOf(cls); for (const c of ["secnumdepth", "tocdepth"]) { const r = this.counterReg(c); if (r >= 0) this.regSet(r, d, true); } }
       this.pushArg(cls);
       coreClass.call(this, t);
+      // (LaTeX's numbering of headings: each level's \the<counter> its parent's and its own, a book's sections within
+      //  chapters, and each counter reset by its parent's step, so \the<counter> reads as the class prints it)
+      const def = (c, body) => this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true);
+      const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
+      for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
+      for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: [lv[k + 1]] }), true);
+    });
+    // \appendix as LaTeX's: a book's chapters, else the sections, counted again from 0 and lettered (\Alph), whatever
+    // the document's \the was; then on to the renderer
+    P.prim("appendix", function (t) {
+      const c = depthOf(this.getS("sb:cls") ?? "") < 3 ? "chapter" : "section", r = this.counterReg(c);
+      if (r >= 0) this.regSet(r, 0, true);
+      this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString("\\Alph{" + c + "}"), long: false, prot: false }), true);
+      this.emit(t);
     });
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
     // the number read as TeX reads it, and dropped
@@ -506,13 +520,10 @@ export class Machine extends CoreMachine {
         // (\the<c> read through: other \the's in it, \arabic, \alph, \Alph, \roman, \Roman of counters; anything else:
         //  its arabic value)
         const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
-        const rom = (n) => { let o = ""; for (const [v, d] of [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]) while (n >= v) { o += d; n -= v; } return o; };
-        const F = { arabic: String, roman: rom, Roman: (n) => rom(n).toUpperCase(), alph: (n) => (n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : ""), Alph: (n) => (n >= 1 && n <= 26 ? String.fromCharCode(64 + n) : "") };
         let t = "\\the" + name + " ";
-        // (a heading's own counter, \thesection and the like: a mark the renderer fills with its number, chapter and
-        //  appendix letter included)
-        for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); if (/^(chapter|(sub)*section|(sub)?paragraph)$/.test(c) && d && d.type === "macro" && this.toks2str(d.body).replace(/\s/g, "") === "\\arabic{" + c + "}") return "\u0001" + c + "\u0002"; return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
-        t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => F[f](val(c.trim()))).trim();
+        for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
+        // (each format of a counter as a mark, its value, the renderer's formats print it: labelFill)
+        t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + val(c.trim()) + "\u0002").trim();
         num = /[\\{}]/.test(t) ? String(val(name)) : t;
       }
       this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin }, own ? (Number.isFinite(level) ? { lvl: level } : {}) : { num }));

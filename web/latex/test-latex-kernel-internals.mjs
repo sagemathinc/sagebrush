@@ -191,6 +191,14 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   check(/I\.1 ?One/.test(r) && /II\.1 ?Two/.test(r) && /Refs I\.1, II\.1\./.test(r), "\\thesection as \\Roman{section}: I.1 and II.1", r);
   const sp = ex("article", 2, "section", "\\section{S}\\exercise{One}\\label{a}\\setcounter{section}{0}\\renewcommand{\\thesection}{S\\arabic{section}}\\section{T}\\exercise{Two}\\label{b} Refs \\ref{a}, \\ref{b}.");
   check(/Refs 1\.1, S1\.1\./.test(sp), "\\thesection redefined as S\\arabic{section} midway: 1.1 then S1.1", sp);
+  // (one counter model, as LaTeX's: a book's \chapter resets section under a document's own \thesection; \appendix
+  //  letters the sections whatever \thesection was)
+  const bk = ex("book", 2, "section", "\\renewcommand{\\thesection}{\\thechapter.\\arabic{section}}\\chapter{C}\\section{S}\\exercise{One}\\label{a}\\chapter{D}\\section{T}\\exercise{Two}\\label{b} Refs \\ref{a}, \\ref{b}.");
+  check(/Refs 1\.1\.1, 2\.1\.1\./.test(bk), "a book, \\thesection as \\thechapter.\\arabic{section}: 1.1.1 then 2.1.1", bk);
+  for (const [def, first] of [["\\arabic{section}", "1"], ["\\Roman{section}", "I"]]) {
+    const ap = ex("article", 2, "section", "\\renewcommand{\\thesection}{" + def + "}\\section{S}\\exercise{One}\\label{a}\\appendix\\section{T}\\exercise{Two}\\label{b} Refs \\ref{a}, \\ref{b}.");
+    check(new RegExp("Refs " + first + "\\.1, A\\.1\\.").test(ap), "\\thesection as " + def + ", then \\appendix: " + first + ".1 then A.1", ap);
+  }
   const c = ex("article", 2, "section", "\\section{S}\\appendix\\section{A}\\exercise{One}\\label{a} Ref \\ref{a}.");
   check(/A\.1 ?One/.test(c) && /Ref A\.1\./.test(c), "after \\appendix: A.1", c);
 }
