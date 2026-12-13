@@ -1063,8 +1063,12 @@ def _mov(stat, fname, takes_w=False):
         if stat in ("max", "min") and np.iscomplexobj(M):
             raise _err("%s: complex values are not supported in Sagebrush." % fname)
         F, how = _to_front(M, axis)
-        res = _moving(F, kb, kf, stat, w, omit, ends)
-        return _out(_from_front(res, how), _cls(x))
+        res = _out(_from_front(_moving(F, kb, kf, stat, w, omit, ends), how), _cls(x))
+        if nargout >= 2 and stat in ("var", "std"):
+            # ([S, M] = movstd(A, k): M is the moving mean over the same windows, movstd's and movvar's pages)
+            mu = _out(_from_front(_moving(F, kb, kf, "mean", 0, omit, ends), how), _cls(x))
+            return [res, mu]
+        return res
     _bi(fname)(f)
     return f
 
