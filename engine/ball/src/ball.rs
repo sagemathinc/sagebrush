@@ -89,9 +89,12 @@ pub(crate) fn round(m: BigInt, e: i64, prec: u64) -> (BigInt, i64, Mag) {
         return (m >> s, e + s as i64, Mag::ZERO);
     }
     let neg = m.is_negative();
-    let a = m.abs();
-    let mut q = &a >> s;
-    if a.bit(s - 1) {
+    // (|m| and its shift by value: no copy of a long midpoint; a shift of a
+    // reference copies its operand first)
+    let a = if neg { -m } else { m };
+    let up = a.bit(s - 1);
+    let mut q = a >> s;
+    if up {
         q += 1u32;
     }
     let q = if neg { -q } else { q };
