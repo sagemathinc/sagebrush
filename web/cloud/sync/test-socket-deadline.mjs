@@ -106,7 +106,8 @@ function batch(doc, epoch, patches, extra = {}) {
   }
   await sleep(320);
   await b.ask({ t: "ops", ops: [op(2, "/after")] });
-  await sleep(400);
+  // (the close is awaited, not slept for: a slow box closes later, never differently)
+  await a.whenClosed();
   ok(!a.queue.some((m) => m.t === "index_changed"), "past its end (alarm held off), the notice another device caused is not sent");
   ok(a.closed === 4411, `and the socket is closed to connect again, 4411 (got ${a.closed})`);
 
@@ -116,7 +117,7 @@ function batch(doc, epoch, patches, extra = {}) {
   await hello(c, "device-dl-cccc");
   await sleep(2600);
   c.send({ t: "pull_index", req: 1, after: 0 });
-  await sleep(400);
+  await c.whenClosed();
   ok(!c.queue.some((m) => m.t === "index" && m.req === 1), "a request sent past its end is not answered");
   ok(c.closed === 4401, `and the socket is closed as revoked, 4401 (got ${c.closed})`);
   ok(!c.queue.some((m) => m.t === "revoked"), "past its end, even the revocation is not sent: closed with no frame");
@@ -184,7 +185,7 @@ function batch(doc, epoch, patches, extra = {}) {
   const dT = await socket(short2, SITE, docPath((await as2.ask({ t: "ticket", doc })).ticket));
   await sleep(3300);
   dT.send({ t: "presence", state: { cursor: [3, 3] } });
-  await sleep(500);
+  await dT.whenClosed();
   ok(dT.closed === 4401, `a document socket's message past its end, the session gone: closed as revoked, 4401 (got ${dT.closed})`);
   ok(!dT.queue.some((m) => m.t === "revoked"), "past its end, the document socket gets no revoked frame either");
   ok(!dL.queue.some((m) => m.t === "presence" && m.state?.cursor?.[0] === 3), "and its presence is not relayed");
@@ -537,6 +538,7 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
   await sleep(500);
   const left = (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1").bind(X).first()).n;
   ok(r.status === 200 && left === 0, `retried after the 503, signing out everywhere completes: both of the account's sessions end in D1 (${r.status}, ${left} left)`);
+  await Promise.all([a.whenClosed(), b.whenClosed(), n.whenClosed()]);
   ok(a.closed === 4401 && b.closed === 4401, `both of its sockets are closed as revoked at once, the asking session's and the other one's (${a.closed}, ${b.closed})`);
   ok(n.closed === 4401, `the session signed in during the sign-out is revoked too: its socket is closed at once (${n.closed})`);
   {
@@ -603,7 +605,7 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     const x1 = await wsession(db, X);
     ok((await post(x1, "/api/sync/v1/enable", {})).status === 200, "(S1 sync on)");
     const { r, n, w } = await signedInDuring(X, x1);
-    await sleep(400);
+    await n.whenClosed();
     ok(w?.t === "welcome" && r.status === 200 && n.closed === 4401, `S1 a session signed in between the last round and sharing's delete is revoked after the delete: its socket closed at once (${r.status}, ${n.closed})`);
   }
 
@@ -622,7 +624,7 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     ok(again.status !== 101, `S2 the late session opens no new socket (${again.status})`);
     await sleep(RECHECK + 300);
     const wr = await n.ask({ t: "ops", ops: [op(1, "/after-delete")] }, { ms: 3000 }).catch(() => null);
-    await sleep(300);
+    await n.whenClosed();
     ok((!wr || wr.t === "error") && n.closed === 4401, `S2 its write after the delete, once the recheck is due, is refused and the socket closed as revoked (${JSON.stringify(wr)?.slice(0, 80)}; ${n.closed})`);
     await acct.setFailRevoke({ on: false });
     const other = await wsession(db, X);
@@ -650,7 +652,7 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     await acct.setFailRevoke({ on: true });
     await gs("logout-everywhere-final", false);
     const r = await pending;
-    await sleep(300);
+    await m.whenClosed();
     ok(r.status === 200 && m.closed === 4401, `S3 a session signed in during a round is revoked by the next round, before the delete: closed at once though every post-delete revoke fails (${r.status}, ${m.closed})`);
     await acct.setFailRevoke({ on: false });
   }
