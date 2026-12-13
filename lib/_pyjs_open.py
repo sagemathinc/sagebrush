@@ -252,6 +252,16 @@ class BinaryFile(_Mixin, io.BytesIO):
     def seek(self, pos, whence=0):
         self._closed_check("seek of closed file")
         self._refresh()
+        if self._pend is not None and self._whole and whence in (0, 1, 2):
+            # (a position before the file's start is refused, as CPython's raw seek: OSError, the file and position
+            # as they were)
+            base = 0 if whence == 0 else super().tell() if whence == 1 else len(self.getvalue())
+            try:
+                target = base + pos.__index__()
+            except (AttributeError, TypeError):
+                target = 0
+            if target < 0:
+                raise OSError(22, "Invalid argument")
         return super().seek(pos, whence)
 
     def _refresh(self):
@@ -265,7 +275,8 @@ class BinaryFile(_Mixin, io.BytesIO):
             data = _fs.read(self.name)
         except Exception:
             return
-        p = super().tell()
+        p = super().tell() + self._skew
+        self._skew = 0
         io.BytesIO.__init__(self, data)
         # (holding none of the file yet, it is where it was opened or last flushed, _at: CPython's position, even if
         # another writer has changed the file since)
@@ -275,19 +286,25 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def _before_read(self):
         # (CPython's buffered appender writes what it holds before it reads. Its read buffer, filled by a read since its
-        # last seek or truncate (_rbuf), still shows what it read; without one it reads on from where O_APPEND left it, the
-        # file's end)
+        # last seek or truncate (_rbuf), still shows what it read, and its file position is then where O_APPEND left it,
+        # the file's end, moved on by what is read from the buffer: _skew, the file's position less the buffer's.
+        # Without a read buffer it reads on from the file's end)
         if self._pend is None:
             return
-        if self._write_pending() and not self._rbuf:
-            try:
-                data = _fs.read(self.name)
-            except Exception:
-                data = None
-            if data is not None:
-                io.BytesIO.__init__(self, data)
-                self._whole = True
-            super().seek(self._at)
+        p = super().tell()
+        if self._write_pending():
+            if self._rbuf:
+                self._skew = self._at - p
+            else:
+                try:
+                    data = _fs.read(self.name)
+                except Exception:
+                    data = None
+                if data is not None:
+                    io.BytesIO.__init__(self, data)
+                    self._whole = True
+                self._skew = 0
+                super().seek(self._at)
         self._rbuf = True
 
     def _write_pending(self):
@@ -304,7 +321,11 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def tell(self):
         self._closed_check(_PLAIN)
-        return super().tell()
+        p = super().tell()
+        if self._pend is not None and self._skew and p >= len(self.getvalue()):
+            # (its read buffer used up, CPython's appender reports its file position, _before_read)
+            return p + self._skew
+        return p
 
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")
@@ -338,6 +359,7 @@ class BinaryFile(_Mixin, io.BytesIO):
         # (_whole: it holds the file itself, since a seek or truncate, _refresh; _at: its file offset until then)
         self._whole = False
         self._rbuf = False
+        self._skew = 0
         if not hasattr(self, "_at"):
             self._at = 0
 

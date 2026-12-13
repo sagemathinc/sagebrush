@@ -190,3 +190,41 @@ def read_after_write_no_buffer():
     h.close()
     return r, got(p)
 show("append ab+: truncate(3), a write, then readline()", read_after_write_no_buffer)
+for m in ("ab", "ab+"):
+    def seek_before_start(m=m):
+        # (a seek to before the file's start raises OSError and leaves the file and the position, whence 0, 1 or 2)
+        rows = []
+        for args in ((-4, 2), (-1, 0), (-1, 1), (-3, 2), (2, 2)):
+            p = seeded("sb" + m + str(len(rows)), b"abc")
+            h = open(p, m)
+            try:
+                r = h.seek(*args)
+            except OSError as e:
+                r = (type(e).__name__, e.errno)
+            t = h.tell()
+            h.truncate()
+            h.close()
+            rows.append((args, r, t, got(p)))
+        return rows
+    show("append %s: seeks before the start and after the end, then truncate()" % m, seek_before_start)
+def read_write_read_truncate():
+    # (a read that writes the pending appends while a read buffer is live: the file's position is the file's end then,
+    # moved on by what is read after; truncate() cuts there)
+    rows = []
+    for s0, seq in ((b"ab", "r1 w r"), (b"abcdef", "r1 w r1"), (b"abcdef", "r2 w r"), (b"abcdef", "r1 w r1 r1")):
+        p = seeded("rw" + str(len(rows)), s0)
+        h = open(p, "ab+")
+        h.seek(0)
+        out = []
+        for op in seq.split():
+            if op == "w":
+                h.write(b"Z")
+            elif op == "r":
+                out.append(h.read())
+            else:
+                out.append(h.read(int(op[1:])))
+        rows.append((s0, seq, out, h.tell(), h.truncate()))
+        h.close()
+        rows[-1] = rows[-1] + (got(p),)
+    return rows
+show("append ab+: read, write, read, then tell() and truncate()", read_write_read_truncate)
