@@ -197,3 +197,31 @@ test("R names fail safe (the TESTS HOLD at 5d10a413): each stale result checked 
   // (and still precise where it is provably safe: an unrelated name, with a session cell above)
   assert.ok(!reruns(["library(stats)", "v <- 1", "w <- 2", "v"], 2, 3));
 });
+
+test("R names fail safe (the TESTS HOLD at 9e3d3182): each plan includes the cell GNU R shows changing", () => {
+  const plan = (codes: string[], edited: number) =>
+    new NotebookGraph(codes.map((code, i) => ({ id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r", rNames: true }) }))).closure([`c${edited}`]);
+  const rows: [string[], number, number][] = [
+    // (1-4: a user function named like a pure base function, or an operator)
+    [["sum <- function(...) a", "a <- 1", "y <- sum(5)", "y"], 1, 3],
+    [["mean <- function(x) x[1] + a", "a <- 1", "v <- c(10, 20)", "m <- mean(v)", "m"], 1, 4],
+    [["print <- function(x) cat('val', a)", "a <- 1", "print(5)"], 1, 2],
+    [["\"+\" <- function(e1, e2) base::sum(e1, e2, a)", "a <- 0", "y <- 1 + 1", "y"], 1, 3],
+    // (5-7: an S3 method of a base generic, by assign(), a parenthesised value, or ->)
+    [["assign('format.foo', function(x, ...) paste('foo', a))", "a <- 1", "o <- structure(1, class = 'foo')", "format(o)"], 1, 3],
+    [["format.foo <- (function(x, ...) paste('foo', a))", "a <- 1", "o <- structure(1, class = 'foo')", "format(o)"], 1, 3],
+    [["(function(x, ...) paste('foo', a)) -> format.foo", "a <- 1", "o <- structure(1, class = 'foo')", "format(o)"], 1, 3],
+    // (8-9: = inside grouping parentheses assigns)
+    [["(x = 1)", "y <- x + 1", "y"], 0, 2],
+    [["y <- (x = 1)", "z <- x + 10", "z"], 0, 2],
+    // (10-11: an opaque cell changing a name in place, with no assignment)
+    [["library(magrittr)", "a <- 1", "x <- c(1, 2, 3)", "x %<>% rev", "x"], 1, 2],
+    [["library(data.table)", "a <- 1", "df <- data.frame(v = c(1, 2, 3))", "set(df, j = 'v', value = df$v * 2)", "df$v"], 1, 2],
+    // (12: -> into an aliased environment; 13: .AutoloadEnv)
+    [["e <- new.env()", "g <- e", "a <- 1", "a -> e$v", "g$v"], 2, 4],
+    [["e <- .AutoloadEnv", "a <- 1", "e$vv <- a", "vv"], 1, 3],
+    // (the "unknown" fallback, load-bearing: an eval above the edit defines sum; the call below must rerun)
+    [["eval(parse(text = 'sum <- function(...) a'))", "a <- 1", "y <- sum(5)", "y"], 1, 2],
+  ];
+  for (const [codes, edited, cell] of rows) assert.ok(plan(codes, edited).has(`c${cell}`), `${codes.join(" | ")}: c${edited} -> c${cell}`);
+});

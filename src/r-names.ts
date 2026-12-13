@@ -107,6 +107,17 @@ const NAME_READERS = new Set(["get", "get0", "mget", "exists"]);
 
 const NAME_RE = /^(?:[\p{L}][\p{L}\p{N}._]*|\.(?:[\p{L}._][\p{L}\p{N}._]*)?)$/u;
 const isName = (s: string) => NAME_RE.test(s) && !RESERVED.has(s);
+// (a binding R may reach without its name: a method of a base or group generic (print.foo, format.foo, Ops.foo,
+// "+.foo", "[.foo"), a base function shadowed, or a name that isn't syntactic (an operator, "+"))
+const GROUP_GENERICS = new Set(["Ops", "Math", "Summary", "Complex", "+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!", "[", "[[", "$", "[<-", "[[<-", "$<-"]);
+const reachedUnnamed = (r: string) => {
+  if (!NAME_RE.test(r) || RESERVED.has(r)) return true;
+  if (PURE.has(r) || REPLACERS.has(r)) return true;
+  const dot = r.indexOf(".");
+  if (dot <= 0) return false;
+  const generic = r.slice(0, dot);
+  return PURE.has(generic) || REPLACERS.has(generic) || GROUP_GENERICS.has(generic);
+};
 
 // operators, longest first
 const OPS = ["<<-", "->>", ":::", "|>", "<-", "->", "<=", ">=", "==", "!=", "&&", "||", "::", ":=",
@@ -235,7 +246,13 @@ export function analyzeR(src: string): RAnalysis {
     const stack: string[] = [];
     for (let k = 0; k < N; k++) {
       encl[k] = stack.length ? stack[stack.length - 1] : "";
-      if (t[k].kind === "op" && OPEN[t[k].text]) stack.push(t[k].text);
+      if (t[k].kind === "op" && t[k].text === "(") {
+        // (a call's parenthesis follows a name, a ")" or a "]"; another groups an expression: `(x = 1)` assigns)
+        let j = k - 1;
+        while (j >= 0 && t[j].kind === "nl") j--;
+        const call = j >= 0 && ((t[j].kind === "id" && !CONTROL.has(t[j].text)) || (t[j].kind === "op" && (t[j].text === ")" || t[j].text === "]")));
+        stack.push(call ? "(" : "g(");
+      } else if (t[k].kind === "op" && OPEN[t[k].text]) stack.push(t[k].text);
       else if (t[k].kind === "op" && CLOSE[t[k].text]) stack.pop();
     }
   }
@@ -313,7 +330,7 @@ export function analyzeR(src: string): RAnalysis {
   for (let k = 0; k < N; k++) {
     const x = t[k];
     if (x.kind === "id") {
-      if (x.text === ".GlobalEnv") flag(".GlobalEnv", "unknown");
+      if (x.text === ".GlobalEnv" || x.text === ".AutoloadEnv" || x.text === ".BaseNamespaceEnv") flag(x.text, "unknown");
       if (x.text === ".Last.value") flag(".Last.value");
       if (x.quoted || x.esc) flag(`a backticked or escaped name (${x.text})`, "dispatch");
       if (!x.quoted && CONTROL.has(x.text)) flag(`control flow (${x.text})`);
@@ -358,7 +375,11 @@ export function analyzeR(src: string): RAnalysis {
           const v = args.length ? lit(args[0]) : null;
           if (inFn[k]) flag("assign() in a function body", "unknown");
           else if (v === null || args.length > 2) flag("assign() with a name that isn't literal, or into another environment", "unknown");
-          else defs.add(v);
+          else {
+            defs.add(v);
+            // (a method, or a base function shadowed, bound by assign(): reached unnamed)
+            if (/^[^.]+\./.test(v) || reachedUnnamed(v)) flag(`assign("${v}"): may be a method or shadow a base function`, "dispatch");
+          }
         }
         if (name === "rm" || name === "remove") {
           if (inFn[k]) flag("rm() in a function body", "unknown");
@@ -415,7 +436,7 @@ export function analyzeR(src: string): RAnalysis {
     if (x.text === "~") flag("a formula");
     if (x.text === "\\" ) flag("a function");
     if (/^%.*%$/.test(x.text) && !OK_INFIX.has(x.text)) flag(`an operator (${x.text})`);
-    const left = x.text === "<-" || x.text === "<<-" || (x.text === "=" && (encl[k] === "" || encl[k] === "{"));
+    const left = x.text === "<-" || x.text === "<<-" || (x.text === "=" && (encl[k] === "" || encl[k] === "{" || encl[k] === "g("));
     const right = x.text === "->" || x.text === "->>";
     if (!left && !right) continue;
     const global = x.text === "<<-" || x.text === "->>";
@@ -435,6 +456,10 @@ export function analyzeR(src: string): RAnalysis {
       const vEnd = nextTok(v);
       const alias = v < N && t[v].kind === "id" && (vEnd >= N || t[vEnd].kind === "nl" || t[vEnd].text === ";");
       if ((fnValue || alias) && /^[^.]+\./.test(r)) flag(`${r}: a method may be dispatched to it`, "dispatch");
+      // (a value other than a literal bound to a name R reaches unnamed (a base generic's method, a base function,
+      // an operator): calls of it elsewhere aren't what the analysis takes them for)
+      const literal = v < N && (t[v].kind === "num" || t[v].kind === "str" || (t[v].kind === "id" && (t[v].text === "TRUE" || t[v].text === "FALSE" || t[v].text === "NULL"))) && (vEnd >= N || t[vEnd].kind === "nl" || t[vEnd].text === ";");
+      if (!literal && reachedUnnamed(r)) flag(`${r}: may be reached unnamed (a method or a base function)`, "dispatch");
       defs.add(r);
       if (s === prevTok(k)) count(plainTargets, r);
       else {
@@ -450,7 +475,9 @@ export function analyzeR(src: string): RAnalysis {
       const r = s < N ? rootAt(s, N) : null;
       if (r === null) { flag("an assignment whose target can't be read"); continue; }
       defs.add(r);
+      if (/^[^.]+\./.test(r) || reachedUnnamed(r)) flag(`-> ${r}: may be a method or shadow a base function`, "dispatch");
       if (nextTok(s) >= N || t[nextTok(s)].kind === "nl" || t[nextTok(s)].text === ";") count(plainTargets, r);
+      else { mutates.add(r); flag("a right assignment into a replacement target"); }
     }
   }
   for (const [name, n] of plainTargets) if (mentions.get(name) === n) refs.delete(name);

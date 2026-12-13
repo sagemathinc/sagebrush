@@ -423,10 +423,12 @@ export class NotebookGraph {
           const o = an(id)!.ordered;
           if (!o) continue;
           const u = at.get(id)!;
+          // (an opaque cell may change in place any name it mentions, x %<>% f, set(dt, ...): as if it rebound it)
+          const rebinds = (n: string) => o.defs.has(n) || (!!an(id)!.opaque && an(id)!.opaqueKind !== "session");
           for (const n of o.refs) {
             const b = binders.get(n);
             if (!b) continue;
-            if (!o.defs.has(n) && !b.some((k) => k > u)) continue;
+            if (!rebinds(n) && !b.some((k) => k > u)) continue;
             let prev = -1;
             for (const k of b) if (k < u) prev = k;
             if (prev >= 0) mark(rCells[prev]);
