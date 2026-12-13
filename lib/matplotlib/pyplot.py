@@ -1566,17 +1566,16 @@ class _Artist:
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
 
 
-_PIE_WEDGE = []
-
-
-def _PieWedge(prim, kind):
-    """a wedge of Axes.pie: matplotlib.patches.Wedge's center, r, theta1 and theta2, and its label (the class made the
-    first time a pie is drawn: matplotlib.patches loaded then, as add_patch loads it, not with pyplot)"""
-    if not _PIE_WEDGE:
+def _pie_wedge_class():
+    """the class of Axes.pie's wedges, _PieWedge: matplotlib.patches.Wedge's center, r, theta1 and theta2, and its
+    label; made the first time it is needed (a pie drawn, or the name read, as pickle reads it), so that
+    matplotlib.patches is loaded then, as add_patch loads it, not with pyplot"""
+    cls = globals().get("_PieWedge")
+    if cls is None:
         from matplotlib.patches import Wedge
 
-        class PieWedge(_Artist, Wedge):
-            __doc__ = _PieWedge.__doc__
+        class _PieWedge(_Artist, Wedge):
+            """a wedge of Axes.pie: matplotlib.patches.Wedge's center, r, theta1 and theta2, and its label"""
 
             def get_label(self):
                 return self._label
@@ -1585,9 +1584,10 @@ def _PieWedge(prim, kind):
                 # (the legend's entry too, as matplotlib's; an empty label none)
                 self._label = s
                 self._prim.options["label"] = str(s) if s is not None and str(s) != "" else None
-        PieWedge.__name__ = PieWedge.__qualname__ = "_PieWedge"
-        _PIE_WEDGE.append(PieWedge)
-    return _PIE_WEDGE[0](prim, kind)
+        _PieWedge.__qualname__ = "_PieWedge"
+        _PieWedge.__module__ = __name__
+        cls = globals()["_PieWedge"] = _PieWedge
+    return cls
 
 
 def _arc_points(eta1, eta2, per=8):
@@ -3977,7 +3977,7 @@ class Axes:
             c = to_color(colors[i % len(colors)]) if colors else self._color(None, True)
             prim = self._add(Polygon([q[0] for q in pts], [q[1] for q in pts], color=c,
                                      label=label if label != "" else None, edgecolor="#ffffff", wedge=True))
-            w = _PieWedge(prim, "patches.Wedge")
+            w = _pie_wedge_class()(prim, "patches.Wedge")
             w.theta1, w.theta2, w.center, w.r, w._label = d1, d2, (cx, cy), radius, label
             thetam = 2 * math.pi * 0.5 * (d1 + d2) / 360  # (where the texts go, from the wedge's angles, as pie_label)
             wedges.append(w)
@@ -7316,6 +7316,9 @@ def __getattr__(name):
     if name == "colormaps":
         from matplotlib.cm import _colormaps
         return _colormaps
+    # (Axes.pie's wedge class, made when first read (by pickle too): matplotlib.patches loaded then)
+    if name == "_PieWedge":
+        return _pie_wedge_class()
     msg = "module 'matplotlib.pyplot' has no attribute %r" % (name,)
     raise _missing(msg, name, __name__)
 

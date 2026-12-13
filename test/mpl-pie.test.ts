@@ -77,3 +77,19 @@ ax.legend()
 print(w.get_label(), "renamed" in svg(fig))`]);
   assert.equal(out, "[9007199254740993, 9007199254740995] [0.4999999999999999, 0.5000000000000001]\n['57%', '42%']\n0.2135\n3.1403\nFalse\nFalse\nrenamed True\n");
 });
+
+test("pie's wedges: matplotlib.patches not loaded with pyplot; the class pyplot._PieWedge, a Wedge, pickled and isinstance-checked", () => {
+  // (the class is made when first needed, so importing pyplot doesn't load matplotlib.patches (the size gate's
+  // engine/lib/sci.pre); it is still pyplot._PieWedge, as pickle and isinstance read it)
+  const out = run(["-c", `import sys, pickle
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+print("loaded", "matplotlib.patches" in sys.modules)
+w = plt.pie([2, 3])[0]
+import matplotlib.patches as mp
+print(type(w[0]).__name__, isinstance(w[0], plt._PieWedge), isinstance(w[0], mp.Wedge))
+r = pickle.loads(pickle.dumps(w))
+print([type(x).__name__ for x in r], [(x.theta1, x.theta2) for x in r])`]);
+  assert.equal(out, "loaded False\n_PieWedge True True\n['_PieWedge', '_PieWedge'] [(0.0, 144.0), (144.0, 360.0)]\n");
+});
