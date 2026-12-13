@@ -94,8 +94,8 @@ impl NttWord for u64 {
         (root, m.inv(root).unwrap())
     }
     #[inline(always)]
-    fn shoup(w: Self, p: Self) -> Self {
-        crate::nmod::shoup(w, p)
+    fn shoup(w: Self, m: Self::Modulus) -> Self {
+        m.shoup(w)
     }
     #[inline(always)]
     fn mul_shoup_lazy(a: Self, w: Self, wp: Self, p: Self) -> Self {
