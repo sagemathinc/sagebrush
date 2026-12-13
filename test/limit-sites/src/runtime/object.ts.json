@@ -1,0 +1,47 @@
+{
+ "src/runtime/object.ts :: engineLimit :: function engineLimit(message: string): string | undefined { #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "translates the JavaScript engine's own allocation failure into a MemoryError naming that engine limit; no limit of ours"
+ },
+ "src/runtime/object.ts :: engineLimit :: return ENGINE_LIMITS.find(([re]) => re.test(message))?.[1]; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "translates the JavaScript engine's own allocation failure into a MemoryError naming that engine limit; no limit of ours"
+ },
+ "src/runtime/object.ts :: toPyExc :: [/(Map|Set) maximum size exceeded/, \"a dict or set past the JavaScript engine's largest (2**24 = 16,777,216 entries in V8: Chrome, Edge, the app, the CLI on Node)\"], #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "translates the JavaScript engine's own allocation failure into a MemoryError naming that engine limit; no limit of ours"
+ },
+ "src/runtime/object.ts :: toPyExc :: [/Invalid typed array length/, \"an array buffer past the JavaScript engine's length limit\"], #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "translates the JavaScript engine's own allocation failure into a MemoryError naming that engine limit; no limit of ours"
+ },
+ "src/runtime/object.ts :: toPyExc :: [/Maximum BigInt size exceeded/, \"an int past the JavaScript engine's largest (2**30 bits in V8: Chrome, Edge, the app, the CLI on Node)\"], #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "translates the JavaScript engine's own allocation failure into a MemoryError naming that engine limit; no limit of ours"
+ },
+ "src/runtime/object.ts :: toPyExc :: [/WebAssembly\\.Memory\\.grow\\(\\): Maximum memory size exceeded|would exceed the memory's declared maximum size|expects the delta to be a valid page count/, \"a WebAssembly module's memory past its maximum (4 GiB at most: wasm32)\"], #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "translates the JavaScript engine's own allocation failure into a MemoryError naming that engine limit; no limit of ours"
+ },
+ "src/runtime/object.ts :: toPyExc :: const ENGINE_LIMITS: [RegExp, string][] = [ #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "translates the JavaScript engine's own allocation failure into a MemoryError naming that engine limit; no limit of ours"
+ },
+ "src/runtime/object.ts :: toPyExc :: const why = /^WebAssembly kernel workspace: /.test(e.message) ? e.message : engineLimit(e.message); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "a WebAssembly kernel memory's own fixed maximum (wasm32's, or engine/nd's declared one) and a refused grow, each a MemoryError naming the workspace, no fallback; no limit of ours (the test stub only lowers it); and the engine's own allocation failures as MemoryErrors"
+ },
+ "src/runtime/object.ts :: toPyExc :: if (e instanceof RangeError && /Invalid string length|Invalid array length|Array buffer allocation failed|Invalid typed array length|Maximum BigInt size exceeded|BigInt generated from this operation is too big|(Map|Set) maximum size exceeded|WebAssembly\\.Memory\\.grow|failed to grow memory|WebAssembly\\.\\w+\\(\\): Out of memory|^WebAssembly kernel workspace: /.test(e.message)) { #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "a WebAssembly kernel memory's own fixed maximum (wasm32's, or engine/nd's declared one) and a refused grow, each a MemoryError naming the workspace, no fallback; no limit of ours (the test stub only lowers it); and the engine's own allocation failures as MemoryErrors"
+ }
+}

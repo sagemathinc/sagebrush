@@ -30,7 +30,7 @@ type Dealer = { send(f: Buffer[]): void; next(): Promise<Buffer[]>; close(): voi
 /** A DEALER connected to port: send(frames), and the next message's frames. Connected once the first 64 bytes
  * have arrived (the ZMTP greeting's length; not otherwise checked), so something else holding the port that
  * closes the connection, or sends nothing within `wait` ms, is not taken for the kernel. */
-function dealer(port: number, wait: number): Promise<Dealer> {
+function dealer(port: number, wait: number, type = "DEALER"): Promise<Dealer> {
   return new Promise((res, rej) => {
     const s = net.connect(port, "127.0.0.1");
     let buf = Buffer.alloc(0), greeted = false, frames: Buffer[] = [];
@@ -45,7 +45,7 @@ function dealer(port: number, wait: number): Promise<Dealer> {
     s.on("error", (e) => (clearTimeout(silent), rej(e)));
     s.on("close", () => (clearTimeout(silent), rej(new Error("closed before 64 bytes were received"))));
     s.on("connect", () => {
-      const name = Buffer.from("READY"), key = Buffer.from("Socket-Type"), val = Buffer.from("DEALER"), len = Buffer.alloc(4);
+      const name = Buffer.from("READY"), key = Buffer.from("Socket-Type"), val = Buffer.from(type), len = Buffer.alloc(4);
       len.writeUInt32BE(val.length);
       s.write(Buffer.concat([g, frame(Buffer.concat([Buffer.from([name.length]), name, Buffer.from([key.length]), key, len, val]), false, true)]));
     });
@@ -144,6 +144,7 @@ async function startOnce(args: string[], env: Record<string, string>, cwd: strin
   const request = (sock: Dealer, type: string, content: any) => {
     const header = { msg_id: randomUUID(), session: randomUUID(), username: "test", date: new Date().toISOString(), msg_type: type, version: "5.3" };
     sock.send([Buffer.from("<IDS|MSG>"), Buffer.from(""), ...[header, {}, {}, content].map((x) => Buffer.from(JSON.stringify(x)))]);
+    return header.msg_id;
   };
   let shell: Dealer | null = null, control: Dealer | null = null;
   try {
@@ -167,5 +168,44 @@ async function startOnce(args: string[], env: Record<string, string>, cwd: strin
     }
   };
   const interrupt = () => request(control!, "interrupt_request", {});
-  return { started: shell !== null, exec, interrupt, exited, stop, out, close: () => (shell?.close(), control?.close()) };
+  // (a complete_request's reply: {matches, cursor_start, cursor_end, status})
+  const complete = async (code: string, cursor = code.length): Promise<any> => {
+    request(shell!, "complete_request", { code, cursor_pos: cursor });
+    for (;;) {
+      const m = await shell!.next();
+      const i = m.findIndex((f) => f.toString() === "<IDS|MSG>");
+      const [h, , , c] = m.slice(i + 2, i + 6).map((f) => JSON.parse(f.toString()));
+      if (h.msg_type === "complete_reply") return c;
+    }
+  };
+  // (the iopub socket, subscribed on first use (the kernel's PUB sends every message to every peer): outputs(code)
+  //  runs code as exec does and gives the iopub messages of its request, {msg_type, content}, up to its idle status)
+  let iopub: Dealer | null = null;
+  const published: { type: string; parent: string; content: any }[] = [];
+  const outputs = async (code: string, ms = 30000): Promise<{ msg_type: string; content: any }[]> => {
+    if (iopub === null) {
+      iopub = await dealer(ports[1], 5000, "SUB");
+      void (async () => {
+        for (;;) {
+          const m = await iopub!.next();
+          const i = m.findIndex((f) => f.toString() === "<IDS|MSG>");
+          if (i < 0) continue;
+          const [h, p, , c] = m.slice(i + 2, i + 6).map((f) => JSON.parse(f.toString()));
+          published.push({ type: h.msg_type, parent: p?.msg_id ?? "", content: c });
+        }
+      })();
+      await new Promise((r) => setTimeout(r, 200)); // (connected before the request is sent)
+    }
+    const id = request(shell!, "execute_request", { code, silent: false, store_history: true, user_expressions: {}, allow_stdin: false, stop_on_error: true });
+    for (;;) {
+      const m = await shell!.next();
+      const i = m.findIndex((f) => f.toString() === "<IDS|MSG>");
+      if (JSON.parse(m[i + 2].toString()).msg_type === "execute_reply") break;
+    }
+    const end = Date.now() + ms;
+    const idle = () => published.some((x) => x.parent === id && x.type === "status" && x.content?.execution_state === "idle");
+    while (!idle() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    return published.filter((x) => x.parent === id && x.type !== "status").map((x) => ({ msg_type: x.type, content: x.content }));
+  };
+  return { started: shell !== null, exec, outputs, complete, interrupt, exited, stop, out, close: () => (shell?.close(), control?.close(), iopub?.close()) };
 }

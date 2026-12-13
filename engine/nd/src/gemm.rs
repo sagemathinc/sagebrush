@@ -7,6 +7,17 @@
 //!
 //! Summation order (the determinism rule, r4.2 §7): for each element, the KC blocks in order; within a
 //! block, p in order; each block's partial sum is added into C. It doesn't depend on the partition.
+//!
+//! Overflow before cancellation (the rare path): a block's partial sum can overflow where the exact result is
+//! finite (h + h - h at h = 2^1023, the -h products in one block). A screen ([`blocks`]: each tile's block sums,
+//! in registers, under a fixed threshold, and, updating, |C| as the first block reads it) proves that impossible
+//! for ordinary inputs, whose tiles are then written as they always were. Past the screen each tile column is
+//! checked before it is written; where an element would go from finite to Inf or NaN while that block's A and B
+//! entries are finite, the element's block is redone in power-of-two scaled arithmetic ([`rescaled`]), summed
+//! exactly and rounded, then unscaled. So such an element is finite whenever the exact running sum of the
+//! (rounded) products at every block boundary is, short of a sum within a rounding of the overflow threshold (the
+//! reference BLAS, adding term by term, needs every partial sum finite). Elements that stay finite keep the
+//! kernel's bits; the check is per element, so the result still doesn't depend on the partition.
 
 #[allow(unused_imports)]
 use crate::micro::{Micro, Scalar, ACC_LEN};
@@ -286,52 +297,212 @@ fn blocked<K: Micro>(kern: &K, a: &Mat, b: &Mat, c_cols: &mut [f64], ldc: usize,
             c_cols[j * ldc..j * ldc + m].fill(0.0);
         }
     }
-    if k == 0 {
+    if k == 0 || ncols == 0 {
         return true;
     }
+    blocks(kern, a, b, c_cols, ldc, j_begin, j_end, scratch, subtract);
+    true
+}
+
+/// [`blocked`]'s loops, after its checks, with the overflow screen: each tile's block sums x (the accumulator, in
+/// registers) are checked against T = 2^(1021 - bits(nb)), nb = ceil(k / KC) blocks; while every |x| so far is at
+/// most T (a kernel sum that overflowed is not), |C| stays under nb T <= 2^1021 overwriting, or 2^1020 + 2^1021
+/// updating once the first block has checked |C| <= 2^1020 on the values it reads anyway: no write can overflow,
+/// and the tile is written as it always was. A tile that fails, and every block after it in its column block, is
+/// checked tile column by tile column, an element that would turn Inf or NaN from finite going to [`rescaled`].
+#[allow(clippy::too_many_arguments)]
+fn blocks<K: Micro>(kern: &K, a: &Mat, b: &Mat, c_cols: &mut [f64], ldc: usize, j_begin: usize, j_end: usize, scratch: &mut [f64], subtract: bool) {
+    let (mr, nr) = (K::MR, K::NR);
+    let (mcb, ncb) = (mc_of(mr), nc_of(nr));
+    let (m, k) = (a.rows, a.cols);
+    let nb = k.div_ceil(KC);
+    let x_max = crate::scale::ldexp(1.0, 1021 - (usize::BITS - nb.leading_zeros()) as i32);
     let (sa, sb) = scratch.split_at_mut(MC * KC);
     let mut acc = [0.0f64; ACC_LEN];
     let mut jc = j_begin;
     while jc < j_end {
         let nc = ncb.min(j_end - jc);
+        // (every block of this column block so far within the thresholds; updating, C is checked by the first)
+        let mut clean = true;
         let mut pc = 0;
         while pc < k {
             let kc = KC.min(k - pc);
             pack_b::<K>(b, pc, kc, jc, nc, sb);
             let mut ic = 0;
+            let mut all_ok = true;
             while ic < m {
                 let mc = mcb.min(m - ic);
                 pack_a::<K>(a, ic, mc, pc, kc, sa);
-                let mut jr = 0;
-                while jr < nc {
-                    let cols = nr.min(nc - jr);
-                    let bp = &sb[(jr / nr) * kc * nr..];
-                    let mut ir = 0;
-                    while ir < mc {
-                        let rows = mr.min(mc - ir);
-                        let ap = &sa[(ir / mr) * kc * mr..];
-                        kern.tile(kc, ap, bp, &mut acc);
-                        for (cj, t) in acc[..mr * cols].chunks_exact(mr).enumerate() {
-                            let base = (jc - j_begin + jr + cj) * ldc + ic + ir;
-                            // (a whole tile column: a fixed length, MR being the kernel's constant)
-                            let (dst, t) = if rows == mr { (&mut c_cols[base..base + mr], t) } else { (&mut c_cols[base..base + rows], &t[..rows]) };
-                            if subtract {
-                                dst.iter_mut().zip(t).for_each(|(d, x)| *d -= x);
-                            } else {
-                                dst.iter_mut().zip(t).for_each(|(d, x)| *d += x);
-                            }
-                        }
-                        ir += mr;
-                    }
-                    jr += nr;
-                }
+                let blk = Block { a, b, sa, sb, jc, j_begin, nc, ic, mc, pc, kc, ldc, subtract, x_max };
+                // (each loop compiled with only its own check)
+                all_ok &= if !clean {
+                    tiles::<K, FULL>(kern, &blk, c_cols, &mut acc)
+                } else if subtract && pc == 0 {
+                    tiles::<K, SUMS_AND_C>(kern, &blk, c_cols, &mut acc)
+                } else {
+                    tiles::<K, SUMS>(kern, &blk, c_cols, &mut acc)
+                };
                 ic += mcb;
             }
+            clean &= all_ok;
             pc += KC;
         }
         jc += ncb;
     }
-    true
+}
+
+/// One packed block of [`blocks`]: A's rows ic..ic+mc and B's columns jc..jc+nc over p in pc..pc+kc, packed in
+/// `sa` and `sb`; C's columns from j_begin (leading dimension ldc).
+struct Block<'a, 'b> {
+    a: &'b Mat<'a>,
+    b: &'b Mat<'a>,
+    sa: &'b [f64],
+    sb: &'b [f64],
+    jc: usize,
+    j_begin: usize,
+    nc: usize,
+    ic: usize,
+    mc: usize,
+    pc: usize,
+    kc: usize,
+    ldc: usize,
+    subtract: bool,
+    x_max: f64,
+}
+
+/// [`tiles`]' checks ([`blocks`]' screen): each tile's sums |x| <= x_max; those and, per tile column, C's values
+/// before the write |C| <= 2^1020 (an update's first block: C is read anyway, so this costs no pass of its own);
+/// or, after a failure, every new value finite.
+const SUMS: u8 = 0;
+const SUMS_AND_C: u8 = 1;
+const FULL: u8 = 2;
+
+/// The block's tiles, each added into (or subtracted from) C, with the check `CHECK` ([`SUMS`], [`SUMS_AND_C`] or
+/// [`FULL`]) before it is written; a tile column that fails goes element by element, an element that would turn Inf
+/// or NaN from finite going to [`rescaled`]. Returns whether every check passed.
+#[inline(always)]
+fn tiles<K: Micro, const CHECK: u8>(kern: &K, blk: &Block, c_cols: &mut [f64], acc: &mut [f64; ACC_LEN]) -> bool {
+    let c_max = crate::scale::ldexp(1.0, 1020);
+    let mut passed = true;
+    let (mr, nr) = (K::MR, K::NR);
+    let Block { a, b, sa, sb, jc, j_begin, nc, ic, mc, pc, kc, ldc, subtract, x_max } = *blk;
+    let mut jr = 0;
+    while jr < nc {
+        let cols = nr.min(nc - jr);
+        let bp = &sb[(jr / nr) * kc * nr..];
+        let mut ir = 0;
+        while ir < mc {
+            let rows = mr.min(mc - ir);
+            let ap = &sa[(ir / mr) * kc * mr..];
+            kern.tile(kc, ap, bp, acc);
+            // (the sums' check: a whole tile is a fixed length, MR x NR, so it unrolls and vectorizes)
+            let sums_ok = CHECK == FULL || {
+                let xs = if cols == nr { &acc[..mr * nr] } else { &acc[..mr * cols] };
+                xs.iter().fold(true, |f, x| f & (x.abs() <= x_max))
+            };
+            passed &= sums_ok;
+            for (cj, t) in acc[..mr * cols].chunks_exact(mr).enumerate() {
+                let base = (jc - j_begin + jr + cj) * ldc + ic + ir;
+                // (a whole tile column: a fixed length, MR being the kernel's constant)
+                let (dst, t) = if rows == mr { (&mut c_cols[base..base + mr], t) } else { (&mut c_cols[base..base + rows], &t[..rows]) };
+                let ok = match CHECK {
+                    SUMS => sums_ok,
+                    SUMS_AND_C => sums_ok && dst.iter().fold(true, |f, d| f & (d.abs() <= c_max)),
+                    _ if subtract => dst.iter().zip(t).fold(true, |f, (d, x)| f & (d - x).is_finite()),
+                    _ => dst.iter().zip(t).fold(true, |f, (d, x)| f & (d + x).is_finite()),
+                };
+                passed &= ok;
+                if ok {
+                    if subtract {
+                        dst.iter_mut().zip(t).for_each(|(d, x)| *d -= x);
+                    } else {
+                        dst.iter_mut().zip(t).for_each(|(d, x)| *d += x);
+                    }
+                } else {
+                    for (r, (d, &x)) in dst.iter_mut().zip(t).enumerate() {
+                        let old = *d;
+                        let new = if subtract { old - x } else { old + x };
+                        // (finite to Inf or NaN: redone scaled when this block's inputs are finite)
+                        *d = if new.is_finite() || !old.is_finite() { new } else { rescaled(a, b, ic + ir + r, jc + jr + cj, pc, kc, old, subtract).unwrap_or(new) };
+                    }
+                }
+            }
+            ir += mr;
+        }
+        jr += nr;
+    }
+    passed
+}
+
+/// The rare path of [`blocked`]: element (i, j) of C was the finite `old` and adding (or, `subtract`, subtracting)
+/// the kernel's sum of A(i, p) B(p, j) over this block, p in p0..p0 + kc, made it Inf or NaN. If every A(i, p) and
+/// B(p, j) of the block is finite, the block is redone for this element: old and the products scaled by one power of
+/// two 2^-d, chosen so that no partial sum can overflow (|partial| <= |old| + kc max|a| max|b|), A's and B's share
+/// of it split to keep both as far from underflow as possible, then summed exactly and rounded (within an ulp or
+/// so) and multiplied by 2^d. The result is within GEMM's error bound (what scaling loses below 2^-1022 is far
+/// smaller than u |A||B|), and +-Inf only where the exact sum of the rounded products overflows or is within a
+/// rounding of doing so. `None` when the block has an Inf or a NaN: the natural value stands.
+#[allow(clippy::too_many_arguments)]
+#[cold]
+fn rescaled(a: &Mat, b: &Mat, i: usize, j: usize, p0: usize, kc: usize, old: f64, subtract: bool) -> Option<f64> {
+    use crate::scale::{ilogb, ldexp};
+    let pairs = || (p0..p0 + kc).map(|p| (a.data[i + p * a.ld], b.data[p + j * b.ld]));
+    let (mut ma, mut mb) = (0.0f64, 0.0f64);
+    for (x, y) in pairs() {
+        if !(x.is_finite() && y.is_finite()) {
+            return None;
+        }
+        ma = ma.max(x.abs());
+        mb = mb.max(y.abs());
+    }
+    // |old| < 2^(eo + 1), each |a b| < 2^(ea + eb + 2): every partial sum is below 2^(top + log2(kc + 1) + 1)
+    let (ea, eb) = (ilogb(ma), ilogb(mb));
+    let terms = match (ea, eb) {
+        (Some(ea), Some(eb)) => Some(ea + eb + 2),
+        _ => None,
+    };
+    let top = match (ilogb(old).map(|e| e + 1), terms) {
+        (Some(x), Some(y)) => x.max(y),
+        (Some(x), None) | (None, Some(x)) => x,
+        (None, None) => 0,
+    };
+    let lg = (usize::BITS - kc.leading_zeros()) as i32;
+    let d = (top + lg + 1 - 1022).max(0);
+    // A's share: the two scaled exponents as equal as d allows
+    let da = match (ea, eb) {
+        (Some(ea), Some(eb)) => ((ea - eb + d) / 2).clamp(0, d),
+        _ => 0,
+    };
+    let db = d - da;
+    // (summed exactly, as a nonoverlapping expansion (Shewchuk's Grow-Expansion with zero elimination: at most
+    // one component per term, every TwoSum below 2^1022 by the choice of d), then its components added smallest
+    // first: no term is rounded away before the larger ones cancel)
+    let mut e = [0.0f64; KC + 1];
+    let mut len = 0;
+    let mut grow = |mut q: f64| {
+        let mut k = 0;
+        for i in 0..len {
+            let (x, u) = (e[i], q + e[i]);
+            let bv = u - q;
+            let err = (q - (u - bv)) + (x - bv);
+            q = u;
+            if err != 0.0 {
+                e[k] = err;
+                k += 1;
+            }
+        }
+        if q != 0.0 {
+            e[k] = q;
+            k += 1;
+        }
+        len = k;
+    };
+    grow(ldexp(old, -d));
+    for (x, y) in pairs() {
+        let p = ldexp(x, -da) * ldexp(y, -db);
+        grow(if subtract { -p } else { p });
+    }
+    Some(ldexp(e[..len].iter().fold(0.0, |s, &v| s + v), d))
 }
 
 /// C = A * B on the selected kernel with up to `threads` threads (natively through engine/par when the
@@ -689,6 +860,167 @@ pub(crate) mod tests {
         assert!(!gemm(&a, &b, &mut c, 1));
         assert!(Mat::new(&v, 4, 5, 4).is_none());
         assert!(Mat::new(&v, 4, 4, 3).is_none());
+    }
+
+    fn all_kernels() -> Vec<Kernel> {
+        let mut kernels = vec![Kernel::Scalar, Kernel::ScalarFma];
+        #[cfg(target_arch = "x86_64")]
+        kernels.extend(crate::micro::Avx2Fma::detect().map(Kernel::Avx2Fma));
+        #[cfg(target_arch = "aarch64")]
+        kernels.push(Kernel::Neon);
+        kernels
+    }
+
+    /// Overflow before a finite cancellation (audit B157 #1): with h = 2^1023, a 1 x k row holding h, -h, -h at 0,
+    /// k-2, k-1 (zeros elsewhere) times a column of ones is -h exactly (as the reference BLAS and NumPy give it).
+    /// At k = 258..512 the two -h fall in the second KC block, whose partial sum -2h overflows; that element is
+    /// redone scaled. The controls (k <= 257: one -h per block; 513) were already exact. Every kernel, every
+    /// thread count, and a 256-column B (NumPy's a @ b of the audit's front-end probe).
+    #[test]
+    fn an_overflowing_block_sum_that_cancels_is_exact() {
+        let h = 2f64.powi(1023);
+        for kern in all_kernels() {
+            for k in [3usize, 256, 257, 258, 259, 511, 512, 513] {
+                let mut av = vec![0.0; k];
+                av[0] = h;
+                av[k - 2] = -h;
+                av[k - 1] = -h;
+                for n in [1usize, 256] {
+                    let mut bv = vec![0.0; k * n];
+                    bv[..k].fill(1.0);
+                    let a = Mat::new(&av, 1, k, 1).unwrap();
+                    let b = Mat::new(&bv, k, n, k).unwrap();
+                    for t in [1, 2, 3] {
+                        let mut c = vec![f64::NAN; n];
+                        assert!(gemm_on(kern, &a, &b, &mut c, t));
+                        assert_eq!(c[0], -h, "{} k={k} n={n} t={t}", kern.name());
+                        assert!(c[1..].iter().all(|&x| x.to_bits() == 0), "{} k={k}: the zero columns", kern.name());
+                    }
+                }
+            }
+        }
+    }
+
+    /// The update form (C := C - A B, LU's and the triangular solves'): C = h, A = [h h], B = [1; 1] gives -h
+    /// (the reference BLAS's h - h - h), where the kernel's block sum 2h overflows. A true overflow stays +-Inf,
+    /// an Inf or NaN input keeps its natural result, and C's own Inf is left as it was; products that overflow
+    /// alone but cancel are exact.
+    #[test]
+    fn the_update_redoes_an_overflowing_block_and_keeps_true_overflows() {
+        let h = 2f64.powi(1023);
+        let ones = [1.0, 1.0];
+        let b = Mat::new(&ones, 2, 1, 2).unwrap();
+        for kern in all_kernels() {
+            let mut s = vec![0.0; scratch_len()];
+            let mut run = |a: [f64; 2], c0: f64| {
+                let a = Mat::new(&a, 1, 2, 1).unwrap();
+                let mut c = [c0];
+                assert!(kern.gemm_update(&a, &b, &mut c, 1, &mut s));
+                c[0]
+            };
+            assert_eq!(run([h, h], h), -h, "{}", kern.name());
+            assert_eq!(run([-h, -h], -h), h, "{}", kern.name());
+            // (a true overflow: -h - 2h is below -MAX)
+            assert_eq!(run([h, h], -h), f64::NEG_INFINITY, "{}", kern.name());
+            // (non-finite inputs: their natural results)
+            assert_eq!(run([f64::INFINITY, 1.0], 0.0), f64::NEG_INFINITY);
+            assert!(run([f64::INFINITY, f64::NEG_INFINITY], 0.0).is_nan());
+            assert!(run([f64::NAN, 1.0], 0.0).is_nan());
+            assert_eq!(run([1.0, 1.0], f64::INFINITY), f64::INFINITY);
+            // C = A B: h + h overflows exactly, so +Inf stays
+            let hh = [h, h];
+            let a = Mat::new(&hh, 1, 2, 1).unwrap();
+            let mut c = [0.0];
+            assert!(kern.gemm_cols(&a, &b, &mut c, 1, 0, 1, &mut s));
+            assert_eq!(c[0], f64::INFINITY);
+            // products that overflow alone but cancel: (2^600)(2^600) - (2^600)(2^600) + 1 = 1
+            let p = 2f64.powi(600);
+            let (av, bv) = ([p, -p, 1.0], [p, p, 1.0]);
+            let a = Mat::new(&av, 1, 3, 1).unwrap();
+            let bb = Mat::new(&bv, 3, 1, 3).unwrap();
+            let mut c = [0.0];
+            assert!(kern.gemm_cols(&a, &bb, &mut c, 1, 0, 1, &mut s));
+            assert_eq!(c[0], 1.0, "{}", kern.name());
+        }
+    }
+
+    /// A redone block's small terms are not rounded away one by one (review of B157, r0400 #3): rows [h, h, -q x 8]
+    /// (q = 2^969) times a column of ones are 2^1024 - 2^972 = 0x1.ffffffffffffep+1023 exactly, NumPy's value; the
+    /// redone block's plain p-order sum rounded each -q away against 2h / 2^d and gave +Inf once unscaled.
+    #[test]
+    fn a_redone_block_keeps_its_small_terms() {
+        let (h, q) = (2f64.powi(1023), 2f64.powi(969));
+        let want = f64::from_bits(0x7fef_ffff_ffff_fffe);
+        assert_eq!(want, 2f64.powi(1023) * (2.0 - 2f64.powi(-51)));
+        let (m, k) = (16usize, 10usize);
+        let mut av = vec![-q; m * k];
+        av[..2 * m].fill(h);
+        let bv = vec![1.0; k];
+        let a = Mat::new(&av, m, k, m).unwrap();
+        let b = Mat::new(&bv, k, 1, k).unwrap();
+        for kern in all_kernels() {
+            for t in [1, 2, 3] {
+                let mut c = vec![f64::NAN; m];
+                assert!(gemm_on(kern, &a, &b, &mut c, t));
+                assert!(c.iter().all(|&x| x == want), "{} t={t}: {:?}", kern.name(), &c[..2]);
+            }
+        }
+    }
+
+    /// A redone block cancels exactly (review of B157, r0745 #2): rows [p, q, r, -q, -r, -p] (p = 2^535, q = 2^480,
+    /// r = 2^425) times a column of 2^600 are exactly 0 (Sage's value; NumPy's NaN is Inf - Inf), for either sign;
+    /// the compensated sum lost r 2^600 in its compensation term and gave -Inf. Without the -r the exact value
+    /// r 2^600 = 2^1025 overflows: +Inf.
+    #[test]
+    fn a_redone_block_cancels_exactly() {
+        let (p, q, r, b) = (2f64.powi(535), 2f64.powi(480), 2f64.powi(425), 2f64.powi(600));
+        let m = 16usize;
+        for (row, want) in [(vec![p, q, r, -q, -r, -p], 0.0), (vec![-p, -q, -r, q, r, p], 0.0), (vec![p, q, r, -q, -p], f64::INFINITY)] {
+            let k = row.len();
+            let av: Vec<f64> = (0..m * k).map(|t| row[t / m]).collect();
+            let bv = vec![b; k];
+            let a = Mat::new(&av, m, k, m).unwrap();
+            let bm = Mat::new(&bv, k, 1, k).unwrap();
+            for kern in all_kernels() {
+                for t in [1, 2, 3] {
+                    let mut c = vec![f64::NAN; m];
+                    assert!(gemm_on(kern, &a, &bm, &mut c, t));
+                    assert!(c.iter().all(|&x| x == want), "{} t={t} {row:?}: {:?}", kern.name(), &c[..2]);
+                }
+            }
+        }
+    }
+
+    /// The screen's checked paths change no finite bits: an update whose C holds one 2^1021 (its first block's C
+    /// check fails, the later blocks run checked) and a product whose A holds one 2^1022 (its tiles fail the sums'
+    /// check: checked from there on)
+    /// give every other element the unchecked run's bits, on every kernel, k across a KC block.
+    #[test]
+    fn the_checked_paths_keep_the_kernels_bits() {
+        let (m, n, k) = (21usize, 13usize, 300usize);
+        let mut seed = 77u32;
+        let av = seeded(m * k, &mut seed);
+        let bv = seeded(k * n, &mut seed);
+        let c0 = seeded(m * n, &mut seed);
+        let b = Mat::new(&bv, k, n, k).unwrap();
+        for kern in all_kernels() {
+            let mut s = vec![0.0; scratch_len()];
+            let a = Mat::new(&av, m, k, m).unwrap();
+            let mut plain = c0.clone();
+            assert!(kern.gemm_update(&a, &b, &mut plain, m, &mut s));
+            let mut big = c0.clone();
+            big[5] = 2f64.powi(1021);
+            assert!(kern.gemm_update(&a, &b, &mut big, m, &mut s));
+            assert!((0..m * n).filter(|&i| i != 5).all(|i| big[i].to_bits() == plain[i].to_bits()), "{}", kern.name());
+            assert!((big[5] / 2f64.powi(1021) - 1.0).abs() <= 1e-15);
+            let mut a2 = av.clone();
+            a2[3 + 7 * m] = 2f64.powi(1022);
+            let a2m = Mat::new(&a2, m, k, m).unwrap();
+            let (mut p1, mut p2) = (vec![0.0; m * n], vec![0.0; m * n]);
+            assert!(kern.gemm_cols(&a, &b, &mut p1, m, 0, n, &mut s));
+            assert!(kern.gemm_cols(&a2m, &b, &mut p2, m, 0, n, &mut s));
+            assert!((0..m * n).filter(|&i| i % m != 3).all(|i| p1[i].to_bits() == p2[i].to_bits()), "{}", kern.name());
+        }
     }
 
     /// The sign of a zero sum (grader's #629 follow-up, mutant N6: a kernel whose accumulators start at -0

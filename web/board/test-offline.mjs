@@ -46,6 +46,7 @@ const own = JSON.parse(readFileSync(join(dist, "engine", "latest.json"), "utf8")
 const ownDir = join(dist, "engine", own.id);
 // (the engine's Python library: its chunks' sources, and Sage's compiled modules: web/lib-chunks.mts)
 const ownFiles = Object.keys(JSON.parse(readFileSync(join(ownDir, "manifest.json"), "utf8")).files);
+const runtimeParts = ["sagebrush-analyze.js", "sagebrush-engine.wasm", "sagebrush-notebook.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-worker.js", ...(ownFiles.includes("sagebrush-plotly.js") ? ["sagebrush-plotly.js"] : [])];
 const libSrc = ownFiles.filter((f) => /^lib\/.*\.src\./.test(f)).sort(), libSage = ownFiles.filter((f) => /^lib\/(core|sci|sage)\.pre\./.test(f)).sort();
 
 let port = Number(process.env.CDP_PORT) || 0;
@@ -96,7 +97,7 @@ try {
   for (const m of ["Page.enable", "Runtime.enable", "Network.enable"]) await send(m);
   await send("Network.setCacheDisabled", { cacheDisabled: true });
   await online(true);
-  await send("Page.navigate", { url: `${site}board/?runner=0&doc=${encodeURIComponent("examples/live.board.json")}` });
+  await send("Page.navigate", { url: `${site}board/?runner=0&gate=0&doc=${encodeURIComponent("examples/live.board.json")}` });
   await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000);
   await ev("localStorage.clear(), 1");
   // Download as HTML, for a board with code: the two choices first
@@ -115,7 +116,7 @@ try {
   check(fromOwn === withPy, "with its engine not published (a dev site), the file with Python is made all the same: " + String(fromOwn).slice(0, 80));
   const fa = join(dir, "with-python.html"), fb = join(dir, "without-python.html");
   writeFileSync(fa, withPy); writeFileSync(fb, withoutPy);
-  check(libSrc.length > 5 && libSage.length === 3 && parts(withPy).sort().join() === [...libSage, ...libSrc, "sagebrush-analyze.js", "sagebrush-engine.wasm", "sagebrush-notebook.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-worker.js"].sort().join(), "the file in offline mode carries every part, the whole Python library and Sage's compiled modules too (a Python board may become a Sage one): " + parts(withPy).join());
+  check(libSrc.length > 5 && libSage.length === 3 && parts(withPy).sort().join() === [...libSage, ...libSrc, ...runtimeParts].sort().join(), "the file in offline mode carries every part, the whole Python library and Sage's compiled modules too (a Python board may become a Sage one): " + parts(withPy).join());
   check(!parts(withoutPy).length && withoutPy.includes(`"id":"${own.id}"`) && withoutPy.includes(JSON.stringify(site)), "the file without carries none, only where its engine is: the site and the engine's id");
   console.log(`with Python ${(withPy.length / 1e6).toFixed(1)} MB, without ${(withoutPy.length / 1e3).toFixed(0)} KB`);
 
@@ -145,7 +146,7 @@ try {
   // engine's id
   await online(true);
   const older = withPy.replace(/<script type="application\/octet-stream" data-sb-engine="lib\/[\w.-]+\.pre\.[0-9a-f]+\.json">[^<]*<\/script>\n?/g, "");
-  check(!parts(older).some((p) => /\.pre\./.test(p)) && parts(older).length === 6 + libSrc.length, "(an older file: no Sage compiled modules)");
+  check(!parts(older).some((p) => /\.pre\./.test(p)) && parts(older).length === runtimeParts.length + libSrc.length, "(an older file: no Sage compiled modules)");
   const fo = join(dir, "older.html");
   writeFileSync(fo, older.replace('"nodes":[', '"mode":"sage","nodes":['));
   await open(fo);
@@ -166,7 +167,7 @@ try {
 
   // a Sage board with Python: the Sage library in the file too; Sage runs
   // offline, and 3D, its viewer from the file
-  await send("Page.navigate", { url: `${site}board/?runner=0&doc=${encodeURIComponent("examples/polynomials.board.json")}` });
+  await send("Page.navigate", { url: `${site}board/?runner=0&gate=0&doc=${encodeURIComponent("examples/polynomials.board.json")}` });
   await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000);
   const sageHtml = await ev("window.sagebrush.board.exportHtml({ python: true })");
   check(libSage.every((f) => parts(sageHtml).includes(f)), "a Sage board's file with Python carries Sage's compiled modules: " + parts(sageHtml).join());
@@ -196,7 +197,7 @@ try {
   overrides.clear();
 
   // the latest: another engine, if its api is the file's; else its own
-  await send("Page.navigate", { url: `${site}board/?runner=0&doc=${encodeURIComponent("examples/live.board.json")}` });
+  await send("Page.navigate", { url: `${site}board/?runner=0&gate=0&doc=${encodeURIComponent("examples/live.board.json")}` });
   await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000);
   // (in View, the choice is this download's only: the board is left as it is, View writes nothing, web/doc-mode.ts)
   await ev("document.querySelector('[data-sbb=html]').click(), 1");
@@ -243,7 +244,7 @@ try {
   // Outputs carried (design/outputs.md, section 3): a board's slow items'
   // outputs go in the file; opened, it shows them at once, marked as the
   // file's, and runs the rest; exported again, it carries them again
-  await send("Page.navigate", { url: `${site}board/?runner=0&doc=${encodeURIComponent("examples/live.board.json")}` });
+  await send("Page.navigate", { url: `${site}board/?runner=0&gate=0&doc=${encodeURIComponent("examples/live.board.json")}` });
   await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000);
   await ev("localStorage.clear(), 1");
   const slowStamp = "import time, os\nt0 = time.time()\nwhile time.time() - t0 < 2.3:\n    pass\nstamp = os.urandom(8).hex()\nprint('s ran:', stamp)";

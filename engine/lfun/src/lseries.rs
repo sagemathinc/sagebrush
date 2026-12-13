@@ -18,8 +18,9 @@
 //! theta = sign(t) (pi/2 - C / |t|) the terms shrink like e^(-theta t) and the
 //! loss is about e^C, at the price of about Q |t| / C times more terms.
 //!
-//! Everything is divided by Q^s Gamma(s) term by term (in logarithms), to
-//! avoid underflow from the Gamma factor within the accepted height range.
+//! The terms are scaled in logarithms to avoid underflow from Gamma(s)
+//! within the accepted height range. Near a pole of Gamma(s) we apply the
+//! factor that vanishes at the pole after summing.
 
 use crate::complex::C64;
 use crate::gamma::{gamma_inc, ln_gamma};
@@ -31,6 +32,11 @@ const ROTATION_C: f64 = 3.0;
 /// Terms dropped once e^-(n cos(theta) / Q) times their other factors is
 /// below this, relative to 1 (L(E, s) is of order 1 where it is not near a zero).
 const TAIL: f64 = 1e-18;
+
+/// Use the linear term of the odd completed series here. Its next term is
+/// cubic, so at this distance the relative correction for a simple zero is
+/// of order 1e-14 times the ratio of the Taylor coefficients.
+const ODD_CENTER_RADIUS: f64 = 1e-7;
 
 /// The largest |Im s| accepted: the height the tests reach (Gamma(a, z) and
 /// L(E, s) against mpmath and PARI up to |Im| = 1000).
@@ -73,10 +79,24 @@ fn check_s(s: C64) -> Result<(), String> {
     Ok(())
 }
 
+/// Given a checked s, split 1/Gamma(s) into exp(-log_gamma) times a
+/// recurrence product and, near a pole, the distance to that pole.
+fn reciprocal_gamma_parts(s: C64) -> (C64, C64, C64) {
+    let m = (-s.re).round();
+    let offset = s + m;
+    if m >= 0.0 && offset.abs() <= 0.25 {
+        let product = (1..=m as usize).fold(C64::ONE, |p, j| p * (offset - j as f64));
+        (ln_gamma(offset + 1.0).unwrap(), product, offset)
+    } else {
+        (ln_gamma(s).unwrap(), C64::ONE, C64::ONE)
+    }
+}
+
 /// The number of coefficients L(E, s) needs at s for a curve of conductor
-/// `conductor`: past it, both terms are below TAIL (bounded with
-/// |a_n| <= d(n) sqrt(n) <= n and |Gamma(a, z)| <= 2 |z^(a-1) e^(-z)| where
-/// |z| >= 2 |a|, which the cut-off always satisfies).  An error outside the
+/// `conductor`: past it, both tails are below TAIL (near a trivial zero,
+/// after dividing out the distance to that zero). Bounded with
+/// |a_n| <= d(n) sqrt(n) <= 2n and |Gamma(a, z)| <= 2 |z^(a-1) e^(-z)| where
+/// |z| >= 2 |a|, which the cut-off always satisfies. An error outside the
 /// accepted range of s.
 pub fn terms_needed(conductor: u64, s: C64) -> Result<usize, String> {
     check_s(s)?;
@@ -85,7 +105,8 @@ pub fn terms_needed(conductor: u64, s: C64) -> Result<usize, String> {
     }
     let q = (conductor as f64).sqrt() / (2.0 * std::f64::consts::PI);
     let th = theta_for(s);
-    let lgs = ln_gamma(s).map(|g| g.re).unwrap_or(0.0);
+    let (lgs, product, _) = reciprocal_gamma_parts(s);
+    let lgs = lgs.re - product.abs().ln();
     let s2 = C64::new(2.0, 0.0) - s;
     // ln of the bound on |term_n / (Q^s Gamma(s))| for each of the two terms
     let bound = |n: f64| -> f64 {
@@ -97,7 +118,7 @@ pub fn terms_needed(conductor: u64, s: C64) -> Result<usize, String> {
         let t2 = (2.0 - 2.0 * s.re) * q.ln() + (s.re - 2.0) * n.ln() + ((s2 - 1.0) * lzc).re + ex;
         // (the terms past n fall at least geometrically, by e^(-cos(theta) / Q)
         // each: the tail is at most (1 + Q / cos(theta)) times the n-th)
-        n.ln() + 2f64.ln() + t1.max(t2) - lgs + (1.0 + q / th.cos()).ln()
+        n.ln() + 4f64.ln() + t1.max(t2) - lgs + (1.0 + q / th.cos()).ln()
     };
     let floor = (2.0 * s.abs().max(s2.abs()) * q).max(1.0);
     let mut n = floor;
@@ -138,11 +159,9 @@ impl LSeries {
         self.eps
     }
 
-    /// The two halves of Lambda(s) / (Q^s Gamma(s)) on the ray theta, over
-    /// the first m terms: (sum a_n n^-s Gamma(s, z_n) / Gamma(s),
-    /// sum a_n Q^(2-2s) n^(s-2) Gamma(2-s, conj z_n) / Gamma(s)).
-    fn halves(&self, s: C64, theta: f64, m: usize) -> Result<(C64, C64), String> {
-        let lgs = ln_gamma(s).ok_or("L(E, s): Gamma(s) has a pole")?;
+    /// The two halves on the ray theta, divided by Q^s exp(lgs), over
+    /// the first m terms.
+    fn halves(&self, s: C64, theta: f64, m: usize, lgs: C64) -> Result<(C64, C64), String> {
         let s2 = C64::new(2.0, 0.0) - s;
         let d = C64::new(theta.cos(), theta.sin());
         let lq = self.q.ln();
@@ -168,20 +187,59 @@ impl LSeries {
         Ok((a, b))
     }
 
+    /// With x = n/Q, the two halves of Lambda(1+d)/Q have terms
+    /// (a_n/n) x^(-d) Gamma(1+d, x) and their reflections d -> -d.
+    /// A complex step extracts the odd linear coefficient without
+    /// subtracting the real, order-one parts of these terms.
+    fn centered_odd_value(&self, delta: C64, m: usize, lgs: C64) -> Result<C64, String> {
+        if delta == C64::ZERO {
+            return Ok(C64::ZERO);
+        }
+        let h = f64::EPSILON;
+        let shape = C64::new(1.0, h);
+        let (mut derivative, mut scale) = (0.0, 0.0);
+        let _phase = sagebrush_interrupt::enter("lfun.value");
+        for n in 1..=m {
+            if n.is_multiple_of(64) {
+                sagebrush_interrupt::check();
+            }
+            let an = self.an[n];
+            if an == 0.0 {
+                continue;
+            }
+            let x = n as f64 / self.q;
+            let g = gamma_inc(shape, C64::real(x))?;
+            let weight = (g.ln - C64::I * (h * x.ln())).exp() * g.m;
+            let term = (2.0 / h) * weight.im * (an / n as f64);
+            derivative += term;
+            scale += term.abs();
+        }
+        if derivative.abs() <= 1e-12 * scale + 2.0 * TAIL {
+            return Err("L(E, s): central derivative is unresolved in double precision".into());
+        }
+        Ok(delta * derivative * (-delta * self.q.ln() - lgs).exp())
+    }
+
     /// L(E, s).  An error if s is outside the accepted range or the series
-    /// has fewer coefficients than `terms_needed` asks for there.
+    /// has fewer coefficients than `terms_needed` asks for there. Very near
+    /// an odd central zero, an error if the linear coefficient cannot be
+    /// resolved in double precision.
     /// Interruptible.
     pub fn value(&self, s: C64) -> Result<C64, String> {
         let m = terms_needed(self.conductor, s)?;
         if m >= self.an.len() {
             return Err(format!("L(E, s): {} coefficients are needed, {} were given", m, self.an.len() - 1));
         }
-        // the trivial zeros: Gamma(s) has a pole and Lambda(s) is finite
-        if s.im == 0.0 && s.re <= 0.0 && s.re == s.re.round() {
+        let (lgs, product, offset) = reciprocal_gamma_parts(s);
+        if offset == C64::ZERO {
             return Ok(C64::ZERO);
         }
-        let (a, b) = self.halves(s, theta_for(s), m)?;
-        Ok(a + b * self.eps as f64)
+        let delta = s - 1.0;
+        if self.eps == -1 && delta.abs() <= ODD_CENTER_RADIUS {
+            return self.centered_odd_value(delta, m, lgs);
+        }
+        let (a, b) = self.halves(s, theta_for(s), m, lgs)?;
+        Ok((a + b * self.eps as f64) * product * offset)
     }
 }
 
@@ -200,8 +258,9 @@ pub fn root_number(an: &[i64], conductor: u64) -> Result<i32, String> {
     if m >= an.len() {
         return Err(format!("root number: {} coefficients are needed, {} were given", m, an.len() - 1));
     }
-    let (a0, b0) = l.halves(s, 0.0, m)?;
-    let (a1, b1) = l.halves(s, 0.6, m)?;
+    let lgs = ln_gamma(s).unwrap();
+    let (a0, b0) = l.halves(s, 0.0, m, lgs)?;
+    let (a1, b1) = l.halves(s, 0.6, m, lgs)?;
     let w = (a1 - a0) / (b0 - b1);
     for e in [1, -1] {
         if (w - e as f64).abs() < 1e-6 {

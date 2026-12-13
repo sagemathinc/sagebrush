@@ -1,0 +1,7 @@
+{
+ "engine/arith/tests/zmat_progress.rs :: seen_mid :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the progress test's accounting meter with no upper bound; refuses nothing"
+ }
+}

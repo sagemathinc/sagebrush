@@ -1,5 +1,5 @@
 """Sagebrush: hashlib, CPython's interface to secure hashes and message
-digests, for md5, sha1, sha224, sha256, sha384 and sha512.
+digests, for md5, sha1, sha224, sha256, sha384, sha512, blake2b and blake2s.
 
 The hashes are written in Python here (CPython's come from OpenSSL or HACL*):
 the same digests, for any data, but slow (megabytes take seconds) and NOT
@@ -11,7 +11,9 @@ them: MD5 and SHA-1 are broken for collision resistance (two different inputs
 with the same digest can be made), so neither may authenticate or sign
 anything.  usedforsecurity is accepted, as CPython's, and changes nothing
 here: every algorithm is available either way, and none is hardened.
-blake2, sha3, shake, pbkdf2_hmac, scrypt and file_digest are not here yet.
+blake2b and blake2s (RFC 7693) take CPython's parameters (digest_size, key, salt, person
+and the tree hashing ones) with its checks and messages; their type is _blake2's.
+sha3, shake, pbkdf2_hmac, scrypt and file_digest are not here yet.
 
 The interface is CPython 3.14's: new(name, data=b"") and the named
 constructors (data=b"", *, usedforsecurity=True, string=None), each hash
@@ -19,12 +21,14 @@ object's update, digest, hexdigest, copy, name, digest_size and block_size,
 and CPython's errors (str data: "Strings must be encoded before hashing").
 """
 
-__all__ = ("md5", "sha1", "sha224", "sha256", "sha384", "sha512",
+__all__ = ("md5", "sha1", "sha224", "sha256", "sha384", "sha512", "blake2b", "blake2s",
            "new", "algorithms_guaranteed", "algorithms_available")
 
-_NAMES = ("md5", "sha1", "sha224", "sha256", "sha384", "sha512")
+_NAMES = ("md5", "sha1", "sha224", "sha256", "sha384", "sha512", "blake2b", "blake2s")
 algorithms_guaranteed = frozenset(_NAMES)
 algorithms_available = frozenset(_NAMES)
+
+from operator import index as _index
 
 _M32 = 0xFFFFFFFF
 _M64 = 0xFFFFFFFFFFFFFFFF
@@ -319,6 +323,209 @@ sha384 = _constructor("sha384")
 sha512 = _constructor("sha512")
 
 
+# BLAKE2 (RFC 7693): name -> (word bits, rounds, rotations, block bytes, max digest/key bytes, salt/person bytes,
+# node_offset bytes, IV)
+_SIGMA = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+    (14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3),
+    (11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4),
+    (7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8),
+    (9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13),
+    (2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9),
+    (12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11),
+    (13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10),
+    (6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5),
+    (10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0),
+)
+_BLAKE2 = {
+    "blake2b": (64, 12, (32, 24, 16, 63), 128, 64, 16, 8, (
+        0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
+        0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179)),
+    "blake2s": (32, 10, (16, 12, 8, 7), 64, 32, 8, 6, (
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19)),
+}
+
+
+def _blake2_compress(alg, h, block, t, last, last_node):
+    w, rounds, (r1, r2, r3, r4), bs, _, _, _, iv = _BLAKE2[alg]
+    mask = (1 << w) - 1
+    wb = w // 8
+    m = [int.from_bytes(block[i:i + wb], "little") for i in range(0, bs, wb)]
+    v = list(h) + list(iv)
+    v[12] ^= t & mask
+    v[13] ^= (t >> w) & mask
+    if last:
+        v[14] ^= mask
+    if last_node:
+        v[15] ^= mask
+
+    def g(a, b, c, d, x, y):
+        v[a] = (v[a] + v[b] + x) & mask
+        z = v[d] ^ v[a]
+        v[d] = ((z >> r1) | (z << (w - r1))) & mask
+        v[c] = (v[c] + v[d]) & mask
+        z = v[b] ^ v[c]
+        v[b] = ((z >> r2) | (z << (w - r2))) & mask
+        v[a] = (v[a] + v[b] + y) & mask
+        z = v[d] ^ v[a]
+        v[d] = ((z >> r3) | (z << (w - r3))) & mask
+        v[c] = (v[c] + v[d]) & mask
+        z = v[b] ^ v[c]
+        v[b] = ((z >> r4) | (z << (w - r4))) & mask
+
+    for r in range(rounds):
+        s = _SIGMA[r % 10]
+        g(0, 4, 8, 12, m[s[0]], m[s[1]])
+        g(1, 5, 9, 13, m[s[2]], m[s[3]])
+        g(2, 6, 10, 14, m[s[4]], m[s[5]])
+        g(3, 7, 11, 15, m[s[6]], m[s[7]])
+        g(0, 5, 10, 15, m[s[8]], m[s[9]])
+        g(1, 6, 11, 12, m[s[10]], m[s[11]])
+        g(2, 7, 8, 13, m[s[12]], m[s[13]])
+        g(3, 4, 9, 14, m[s[14]], m[s[15]])
+    return tuple(h[i] ^ v[i] ^ v[i + 8] for i in range(8))
+
+
+def _buffer(value):
+    # (a key, salt or person: a buffer's bytes, as the C argument converter's y*)
+    try:
+        view = memoryview(value)
+    except TypeError:
+        raise TypeError(f"a bytes-like object is required, not '{type(value).__name__}'") from None
+    if not view.c_contiguous:
+        raise BufferError("memoryview: underlying buffer is not C-contiguous")
+    return view.tobytes()
+
+
+def _c_int(value):
+    # (the C argument converter i: an int by __index__, within a C int)
+    value = _index(value)
+    if not -2 ** 31 <= value < 2 ** 31:
+        raise OverflowError("Python int too large to convert to C int")
+    return value
+
+
+def _c_unsigned(value, bits, ctype):
+    # (the C module's unsigned converters: an int by __index__, not negative, within the C type)
+    value = _index(value)
+    if value < 0:
+        raise ValueError("Cannot convert negative int")
+    if value >> bits:
+        raise OverflowError(f"Python int too large for C {ctype}")
+    return value
+
+
+def _blake2_type(alg):
+    w, _, _, bs, max_size, salt_size, offset_bytes, iv = _BLAKE2[alg]
+    title = "Blake2" + alg[-1]
+
+    class blake2:
+        __slots__ = ("_state",)
+        SALT_SIZE = salt_size
+        PERSON_SIZE = salt_size
+        MAX_KEY_SIZE = max_size
+        MAX_DIGEST_SIZE = max_size
+
+        def __new__(cls, data=_NO_DATA, *, digest_size=max_size, key=b"", salt=b"", person=b"", fanout=1, depth=1,
+                    leaf_size=0, node_offset=0, node_depth=0, inner_size=0, last_node=False, usedforsecurity=True,
+                    string=_NO_STRING):
+            # (the C module's argument parsing converts every argument first, in order (an int's or a buffer's
+            # TypeError, OverflowError or BufferError, a flag's __bool__); its body then checks the values)
+            digest_size = _c_int(digest_size)
+            key, salt, person = _buffer(key), _buffer(salt), _buffer(person)
+            fanout, depth = _c_int(fanout), _c_int(depth)
+            leaf_size = _c_unsigned(leaf_size, 64, "unsigned long")
+            node_offset = _c_unsigned(node_offset, 64, "unsigned long long")
+            node_depth, inner_size = _c_int(node_depth), _c_int(inner_size)
+            last_node = bool(last_node)
+            bool(usedforsecurity)
+            if string is not _NO_STRING:
+                if data is not _NO_DATA:
+                    raise TypeError("'data' and 'string' are mutually exclusive and support for "
+                                    "'string' keyword parameter is slated for removal in a future version.")
+                data = string
+            if not 1 <= digest_size <= max_size:
+                raise ValueError(f"digest_size for {title} must be between 1 and {max_size} bytes, "
+                                 f"here it is {digest_size}")
+            if len(salt) > salt_size:
+                raise ValueError(f"maximum salt length is {salt_size} bytes")
+            if len(person) > salt_size:
+                raise ValueError(f"maximum person length is {salt_size} bytes")
+            if not 0 <= fanout <= 255:
+                raise ValueError("fanout must be between 0 and 255")
+            if not 1 <= depth <= 255:
+                raise ValueError("depth must be between 1 and 255")
+            if leaf_size > 0xFFFFFFFF:
+                raise OverflowError("leaf_size is too large")
+            if node_offset >> (8 * offset_bytes):
+                raise OverflowError("node_offset is too large")
+            if not 0 <= node_depth <= 255:
+                raise ValueError("node_depth must be between 0 and 255")
+            if not 0 <= inner_size <= max_size:
+                raise ValueError(f"inner_size must be between 0 and is {max_size}")
+            if len(key) > max_size:
+                raise ValueError(f"maximum key length is {max_size} bytes")
+            # (the parameter block, RFC 7693 2.5 and the BLAKE2 paper's tree fields, xored into the IV)
+            params = (bytes((digest_size, len(key), fanout, depth)) + leaf_size.to_bytes(4, "little")
+                      + node_offset.to_bytes(offset_bytes, "little") + bytes((node_depth, inner_size)))
+            params += bytes(bs // 2 - len(params) - 2 * salt_size)
+            params += salt.ljust(salt_size, b"\0") + person.ljust(salt_size, b"\0")
+            wb = w // 8
+            h = tuple(x ^ int.from_bytes(params[i * wb:(i + 1) * wb], "little") for i, x in enumerate(iv))
+            self = object.__new__(cls)
+            self._state = (h, key.ljust(bs, b"\0") if key else b"", 0, digest_size, last_node)
+            if data is not _NO_DATA:
+                self.update(data)
+            return self
+
+        def _read_only(attr):
+            def refuse(self, value):
+                raise AttributeError(f"attribute '{attr}' of '_blake2.{alg}' objects is not writable")
+            return refuse
+
+        name = property(lambda self: alg, _read_only("name"))
+        digest_size = property(lambda self: self._state[3], _read_only("digest_size"))
+        block_size = property(lambda self: bs, _read_only("block_size"))
+        del _read_only
+
+        def update(self, data, /):
+            """Update this hash object's state with the provided bytes-like object."""
+            data = _bytes_of(data)
+            h, buf, t, size, last_node = self._state
+            buf += data
+            # (the last block, even a full one, waits for digest(): it is compressed as the final one)
+            n = (len(buf) - 1) // bs * bs if buf else 0
+            for i in range(0, n, bs):
+                t += bs
+                h = _blake2_compress(alg, h, buf[i:i + bs], t, False, False)
+            self._state = (h, buf[n:], t, size, last_node)
+
+        def digest(self):
+            """Return the digest value as a bytes object."""
+            h, buf, t, size, last_node = self._state
+            h = _blake2_compress(alg, h, buf.ljust(bs, b"\0"), t + len(buf), True, last_node)
+            return b"".join(x.to_bytes(w // 8, "little") for x in h)[:size]
+
+        def hexdigest(self):
+            """Return the digest value as a string of hexadecimal digits."""
+            return self.digest().hex()
+
+        def copy(self):
+            """Return a copy of the hash object."""
+            other = object.__new__(type(self))
+            other._state = self._state
+            return other
+
+    blake2.__name__ = blake2.__qualname__ = alg
+    blake2.__module__ = "_blake2"
+    blake2.__doc__ = f"Return a new {title} hash object."
+    return blake2
+
+
+blake2b = _blake2_type("blake2b")
+blake2s = _blake2_type("blake2s")
+
+
 def new(name, *args, **kwargs):
     """new(name, data=b'') - Return a new hashing object using the named algorithm;
     optionally initialized with data (which must be a bytes-like object).
@@ -326,6 +533,9 @@ def new(name, *args, **kwargs):
     if not isinstance(name, str):
         raise TypeError("new() argument 'name' must be str, not %s" % type(name).__name__)
     name = str.__str__(name)  # (its own characters, whatever a subclass's methods say)
+    # (blake2b and blake2s by their own names only, as CPython's builtin constructors)
+    if name in _BLAKE2:
+        return globals()[name](*args, **kwargs)
     key = str.lower(name)
     if key not in _ALGORITHMS:
         raise ValueError("unsupported hash type " + name)

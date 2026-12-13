@@ -1,0 +1,103 @@
+[UTC]
+1 cancellation datetime.timedelta(microseconds=1)
+1 large mixed units datetime.timedelta(days=11574074, seconds=6400, microseconds=1)
+1 exact component cancellation datetime.timedelta(microseconds=1)
+1 even tie datetime.timedelta(microseconds=2)
+1 odd tie datetime.timedelta(microseconds=2)
+1 negative odd tie datetime.timedelta(days=-1, seconds=86399, microseconds=999998)
+1 fractional carry datetime.timedelta(microseconds=1)
+1 float subclass datetime.timedelta(microseconds=1500)
+1 int subclass multiplication datetime.timedelta(microseconds=3000)
+1 nonintegral int subclass product raises TypeError
+1 infinite raises OverflowError
+1 nan raises ValueError
+1 overflow raises OverflowError
+2 second inequality False
+2 second order True
+2 second lookup 42
+2 no day wrap True
+2 normalized hash below day True
+2 normalized hash above day True
+2 fractional comparison (True, False)
+2 fractional normalized hash True
+2 offset-naive order raises TypeError
+2 offset subclass datetime comparison (False, True, True, True, False)
+2 offset subclass datetime hash (True, False)
+2 datetime subclass offset comparison (False, True, True)
+2 offset subclass fold check True
+2 utcoffset override comparison (False, True, False, True, 'hit')
+2 fold 1 without replace (True, True)
+2 distinct instants skip the fold probe (False, True)
+2 equal instants probe the other fold raises AssertionError
+3 day offset to local raises ValueError
+3 day offset to UTC raises ValueError
+3 day offset to its own tzinfo True
+3 own tzinfo before utcoffset OffsetForbidden True
+3 own tzinfo before utcoffset NoOffset True
+4 date minus datetime raises TypeError
+4 subclass minus datetime subclass raises TypeError
+4 datetime minus date raises TypeError
+4 date minus date datetime.timedelta(days=1)
+5 date properties '2024-02-29T00:00:00'
+5 stored date fields '2024-02-29T13:14:15.000016+00:00'
+5 time properties '2024-02-29T13:14:15.000016+00:00'
+5 explicit tzinfo and fold ('2024-02-29T13:14:15.000016', 1)
+5 subclass result ('FormatFields', '2024-02-29T13:14:15.000016+00:00')
+6 date add '2024-01-03'
+6 date reverse add '2024-01-03'
+6 date subtract delta '2024-01-01'
+6 date difference datetime.timedelta(days=1)
+6 weekdays (1, 2, 1, 2)
+6 ctime ('Tue Jan  2 00:00:00 2024', 'Tue Jan  2 00:00:00 2024')
+6 datetime add and fold ('2024-01-03T00:00:00.000003+00:00', 0)
+6 datetime subtract delta '2023-12-31T23:59:59.999999+00:00'
+6 datetime difference datetime.timedelta(days=1, seconds=3600, microseconds=1)
+6 datetime overflow raises OverflowError
+7 positive components 86402.3
+7 negative normalized components -86399.999999
+7 large components 86400000000000.0
+7 stored delta fields 1e-06
+8 datetime isoformat '0099-01-02T03:04:05.000006-00:00:30.000001'
+8 datetime strftime '0099|0099-01-02|03|000006|-000030.000001|-00:00:30.000001|fixed%name'
+8 time isoformat '03:04:05.000006-00:00:30.000001'
+8 time strftime '13|000016|+0000|+00:00|UTC'
+8 date isoformat ('2024-01-02', '2024-01-02')
+8 date strftime ('2024-01-02', '2024-01-02')
+9 date slot ('2024-01-02', '2024-01-02')
+9 datetime fold slot hash True
+9 datetime fold slot equality True
+9 datetime tzinfo slot True
+9 timedelta slot (1e-06, '2024-01-02')
+9 all datetime slots ('2024-01-02T03:04:05.000006+01:00', '2024-01-02 000006 +0100', True, True, '2024-01-03T03:04:05.000006+01:00', datetime.timedelta(0), '2024-01-02T02:04:05.000006+00:00', 'Tue Jan  2 03:04:05 2024', 738887, (2024, 1, 2, 3, 4, 5))
+9 all time slots ('03:04:05.000006+01:00', '03 000006 +0100', True, True, '2024-01-02T03:04:05.000006+01:00')
+9 naive hash without _getstate True
+10 naive datetime hash stored fields True
+10 naive time hash stored fields True
+8 timetuple override '0007|0007-02-03|04|000123'
+[America/New_York]
+3 gap fold 0 '2024-03-10T03:30:00.123456-04:00'
+3 explicit UTC fold 0 '2024-03-10T07:30:00.123456+00:00'
+3 aware source fold 0 '2024-03-10T03:30:00.123456-04:00'
+3 overlap fold 0 '2024-11-03T01:30:00-04:00'
+3 gap fold 1 '2024-03-10T01:30:00.123456-05:00'
+3 explicit UTC fold 1 '2024-03-10T06:30:00.123456+00:00'
+3 aware source fold 1 '2024-03-10T01:30:00.123456-05:00'
+3 overlap fold 1 '2024-11-03T01:30:00-05:00'
+[Australia/Lord_Howe]
+3 gap fold 0 '2024-10-06T02:45:00.123456+11:00'
+3 explicit UTC fold 0 '2024-10-05T15:45:00.123456+00:00'
+3 aware source fold 0 '2024-10-06T02:45:00.123456+11:00'
+3 overlap fold 0 '2024-04-07T01:45:00+11:00'
+3 gap fold 1 '2024-10-06T01:45:00.123456+10:30'
+3 explicit UTC fold 1 '2024-10-05T15:15:00.123456+00:00'
+3 aware source fold 1 '2024-10-06T01:45:00.123456+10:30'
+3 overlap fold 1 '2024-04-07T01:45:00+10:30'
+[Pacific/Apia]
+3 gap fold 0 '2011-12-31T12:00:00.123456+14:00'
+3 explicit UTC fold 0 '2011-12-30T22:00:00.123456+00:00'
+3 aware source fold 0 '2011-12-31T12:00:00.123456+14:00'
+3 overlap fold 0 '2011-04-02T03:30:00-10:00'
+3 gap fold 1 '2011-12-29T12:00:00.123456-10:00'
+3 explicit UTC fold 1 '2011-12-29T22:00:00.123456+00:00'
+3 aware source fold 1 '2011-12-29T12:00:00.123456-10:00'
+3 overlap fold 1 '2011-04-02T03:30:00-11:00'

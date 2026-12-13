@@ -1,0 +1,16 @@
+# cargo-nextest's configuration for the engine's workspace (CI's engine-rust job and `make test` run nextest here).
+#
+# The "timing" group: tests that assert a wall-clock bound (the gap between Stop polls, an admission window) run one
+# at a time and alone, never beside sibling tests of the same run (numeric-lead's decision, Dec 4 2026, on the fresh
+# machine runs: plans/own-ci-fresh-failures.md). They are kept as they are; only their scheduling changes.
+#   - max-threads = 1: at most one of them at a time;
+#   - threads-required = "num-test-threads": each takes every test slot while it runs, so nothing else runs beside it.
+# A new test of this kind joins by matching the filter: a binary named *_poll_gap, or listed here by package and binary.
+
+[test-groups]
+timing = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = 'binary(/_poll_gap$/) | (package(sagebrush-ap) & binary(=stop)) | (package(sagebrush-par) & binary(=gate3))'
+test-group = "timing"
+threads-required = "num-test-threads"

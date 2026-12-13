@@ -1,0 +1,17 @@
+{
+ "engine/bigint/tests/ntt_table_poll_gap.rs :: local_table_poll_gap :: let gap = hooks::max_gap_ns(); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/bigint/tests/ntt_table_poll_gap.rs :: local_table_poll_gap :: let lt = LocalTables::with_root(&Modulus::new(p), g, max_len); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/bigint/tests/ntt_table_poll_gap.rs :: local_table_poll_gap :: let max_len = (1 << 18) - 1; #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ }
+}

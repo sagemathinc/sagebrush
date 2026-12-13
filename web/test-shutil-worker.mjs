@@ -41,7 +41,7 @@ const IDENTITY = [
   "print(sorted(os.listdir('.')))",
 ].join("\n");
 const cpyDir = (tag) => mkdtempSync(join(tmp, `cpy-${tag}-`));
-const cpython = (code, tag) => execFileSync("python3", ["-c", code], { cwd: cpyDir(tag), encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: tmp } });
+const cpython = (code, tag) => execFileSync("python3", ["-c", code], { cwd: cpyDir(tag), encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: tmp, ...(process.env.LD_LIBRARY_PATH ? { LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH } : {}) } });
 const wantCases = cpython(CASES, "cases"), wantIdentity = cpython(IDENTITY, "id");
 const serve = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "inherit"] });
 const port = await new Promise((r) => serve.stdout.once("data", (d) => r(Number(String(d).trim().split(/\s+/).pop()))));

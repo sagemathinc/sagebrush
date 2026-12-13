@@ -885,7 +885,7 @@ def change(xs, U, budget, refuse, fail, W=None):
     (a discrete log only for the elements outside the prime field: those are
     counted by a scan of deg W words each, and the move reads each element's
     prime-field value again, so 2 deg W each is charged before either,
-    daybreak2 LIMIT-F3-1 and LIMIT-F4PLAN-2; the others by value); fail(x) for the first nonzero element
+    the SIZE review's LIMIT-F3-1 and LIMIT-F4PLAN-2; the others by value); fail(x) for the first nonzero element
     x that isn't in U, as Magma's rules say (section 2B).  An empty xs is []
     (a zero polynomial goes anywhere).  W, xs's field, is the callers' to
     give (none of xs is read before admission); else xs[0]'s parent.

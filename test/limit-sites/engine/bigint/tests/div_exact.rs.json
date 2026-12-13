@@ -1,0 +1,7 @@
+{
+ "engine/bigint/tests/div_exact.rs :: exact_quotients :: for d in [BigInt::from(1), BigInt::from(-7), BigInt::from(u64::MAX), from_limbs(false, &[0, 0, 1]), big.clone()] { #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "a test's inputs (values up to u64::MAX / u128::MAX and NTT-threshold sizes); matched text that refuses nothing"
+ }
+}

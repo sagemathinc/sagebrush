@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "superassign-locked-base",
+   "status": 1,
+   "stderr": "Error: cannot change value of locked binding for 'pi'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "superassign-locked-right",
+   "status": 1,
+   "stderr": "Error: cannot change value of locked binding for 'pi'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "superassign-locked-function",
+   "status": 1,
+   "stderr": "Error: cannot change value of locked binding for 'sum'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "superassign-locked-shadowed",
+   "status": 1,
+   "stderr": "Error: cannot change value of locked binding for 'sum'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "superassign-locked-dataset",
+   "status": 1,
+   "stderr": "Error: cannot change value of locked binding for 'iris'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "superassign-locked-value",
+   "status": 1,
+   "stderr": "Error: cannot change value of locked binding for 'T'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "superassign-new-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 5\n"
+  },
+  {
+   "id": "superassign-existing-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "error-after-warning",
+   "status": 1,
+   "stderr": "Error in as.numeric(\"bad\") + \"x\" : \n  non-numeric argument to binary operator\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-after-warning-call",
+   "status": 1,
+   "stderr": "Error in as.integer(\"1e10\") + \"x\" : \n  non-numeric argument to binary operator\nIn addition: Warning message:\nNAs introduced by coercion to integer range \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-after-warning-brace",
+   "status": 1,
+   "stderr": "Error in \"a\" + 1 : non-numeric argument to binary operator\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/core/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

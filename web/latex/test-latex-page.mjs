@@ -276,6 +276,39 @@ try {
     console.log("examples in the page:", JSON.stringify(rec));
     const bad = rec.filter((r) => !r.shown || r.bound || r.unk.length || (r.id === "figure" && r.imgs !== 1));
     check(ids.length === 10 && bad.length === 0, "every example opens in the editor and renders, nothing unsupported shown (the figure's image shown)", bad);
+    // (the preview paints only inside itself, style.ts: an absolute box the size of the screen put into it, as a .tex
+    //  could make one, covers neither the source nor the page's corner, so it can't lay a prompt over the app)
+    const cover = await ev(`(() => {
+      const pv = document.querySelector(".tex-preview"), src = document.querySelector(".tex-src");
+      if (!pv || !src) return { found: false };
+      const pc = document.createElement("div"); pc.className = "pc";
+      pc.innerHTML = '<div id="sb-cover" style="position:absolute;top:-1000px;left:-2000px;width:9999px;height:9999px;background:white">Sign in again</div>';
+      pv.appendChild(pc);
+      const r = src.getBoundingClientRect(), pts = [[r.left + r.width / 2, r.top + r.height / 2], [4, 4]];
+      const hit = pts.map(([x, y]) => !!document.elementFromPoint(x, y)?.closest("#sb-cover"));
+      const contain = getComputedStyle(pv).contain;
+      pc.remove();
+      return { found: true, hit, contain };
+    })()`);
+    check(cover.found && cover.hit.every((h) => !h) && /paint/.test(cover.contain), "the preview paints only inside itself: a screen-sized absolute box in it covers neither the source nor the page's corner", cover);
+    // (and what is wider than the page is still reached: the page scrolls across inside its clip, Codex's R0 r2 HOLD at
+    //  4548a0ba: a SageTeX number cut off on a phone, as clipped content can't scroll its ancestor)
+    const wide = await ev(`(() => {
+      const pv = document.querySelector(".tex-preview");
+      if (!pv) return { found: false };
+      // (a block of its own, not a piece: a .pc's content-visibility clips what overflows it, master's as well; a
+      //  standalone preview's blocks have no such wrapper, and it is the page's own clip that is checked here)
+      const pc = document.createElement("div");
+      pc.innerHTML = '<p style="white-space:nowrap">' + "7".repeat(400) + '<span id="sb-wide-end">END</span></p>';
+      pv.appendChild(pc);
+      const end = document.getElementById("sb-wide-end");
+      end.scrollIntoView({ block: "nearest", inline: "end" });
+      const e = end.getBoundingClientRect(), v = pv.getBoundingClientRect();
+      const out = { found: true, reached: e.right <= v.right + 1 && e.left >= v.left - 1 && e.right <= innerWidth + 1, overflowX: getComputedStyle(pv).overflowX, e: [Math.round(e.left), Math.round(e.right)], v: [Math.round(v.left), Math.round(v.right)] };
+      pv.scrollLeft = 0; pc.remove();
+      return out;
+    })()`);
+    check(wide.found && wide.reached, "…and what is wider than the page is still reached: scrolled into view inside the page's clip", wide);
   }
   // ---- William's B1 and B2: from a LaTeX file, New offers a LaTeX document, an example and the notebooks; another .tex
   // from the files beside the page opens in place (no reload: the notebook never shows), its URL pushed; Back returns
@@ -2411,7 +2444,11 @@ try {
   // (an observer: no moment where an old and a new version of a group are both visible)
   await ev(`(() => { window.__mixed = 0; new MutationObserver(() => { const vis = [...document.querySelectorAll(".tex-preview > .ch:not([hidden])")]; const words = vis.filter((c) => c.textContent.includes("CHANGED")).length; if (words && vis.some((c) => c.textContent.startsWith("word word") && !c.textContent.includes("CHANGED") && c.querySelector(".p"))) window.__mixed++; }).observe(document.querySelector(".tex-preview"), { childList: true, subtree: false, attributes: true, attributeFilter: ["hidden"] }); return true; })()`);
   await typeInto(para.replace("word word", "CHANGED word"));
-  check(await until(`document.querySelector(".tex-preview").textContent.includes("CHANGED")`, 60000), "the edited large paragraph is re-patched");
+  // (in the wrappers the page renders, #3861: a version staged in a hidden one and never swapped in isn't shown, nor one
+  //  whose hidden attribute was cleared but not its staging style, display: none (editor.ts's hide); checkVisibility()
+  //  is false for both)
+  const shownWrappers = `[...document.querySelectorAll(".tex-preview > .ch")].filter((c) => c.checkVisibility())`;
+  check(await until(`${shownWrappers}.some((c) => c.textContent.includes("CHANGED"))`, 60000), "the edited large paragraph is re-patched");
   check((await ev(`window.__mixed`)) === 0, "…never an old and a new version of it at once");
 
   // ---- the patch loop: no Long Task over 50 ms from the edit's synchronous work (the textarea's setter and the input
@@ -2437,7 +2474,7 @@ try {
   await sleep(300);
   await ev(watchLt);
   await ev(`(() => { setTimeout(() => { const t = document.querySelector(".tex-src"); t.value = window.__staged; t.dispatchEvent(new Event("input")); }, 0); return true; })()`);
-  const landed = await until(`document.querySelector(".tex-preview").textContent.includes("AGAIN") && !document.querySelector(".tex-preview").textContent.includes("CHANGED")`, 60000);
+  const landed = await until(`${shownWrappers}.some((c) => c.textContent.includes("AGAIN")) && !document.querySelector(".tex-preview").textContent.includes("CHANGED")`, 60000);
   await sleep(500);
   const lts = await ev(`window.__lt`);
   check(landed, "the re-patch's edit landed: AGAIN in the preview, CHANGED gone");
@@ -2447,6 +2484,30 @@ try {
     check(own.step <= 50 && own.swap <= 50, "the patch loop's own steps and swap each under 50 ms (a timing box)", own);
     check(landed && lts.every((d) => d <= 50), "no Long Task over 50 ms while re-patching (a timing box)", { lts, own, landed });
   } else console.log("timing, reported, not gated (a build box): long tasks over 50 ms:", JSON.stringify(lts.filter((d) => d > 50)), "own step/swap over 50 ms:", own.step > 50 || own.swap > 50);
+
+  // ---- a patch step stopped before a group's first piece (#3642): one wrapper for that group, not two. 260 frames, a
+  // group of one piece each, so every step's stop (at the latest its 200th piece) comes at a group's start; then an
+  // edit of a frame past it replaces that frame, not its neighbour: each frame shown once
+  const NF = 260, deck = (k0) => "\\documentclass{beamer}\n\\begin{document}\n" + Array.from({ length: NF }, (_, k) => `\\begin{frame}{F${k + 1}}\nSlide ${k + 1}${k + 1 === k0 ? " EDITED" : ""}.\n\\end{frame}\n`).join("") + "\\end{document}\n";
+  // (the slides the page renders, #3861: checkVisibility(), so neither a wrapper still [hidden] nor one whose attribute
+  //  was cleared but not its staging style, display: none, counts. Frame k0, when edited, shown once as its edited
+  //  version and never as its old one; every other frame shown once as itself; all in order, the edited one in its
+  //  place, not appended; one edited frame in all, or none)
+  const shownSlides = `[...document.querySelectorAll(".tex-preview > .ch section.slide")].filter((s) => s.checkVisibility())`;
+  const shownOnce = (k0) => `(() => { const t = ${shownSlides}.map((s) => s.textContent.replace(/\\s+/g, "")); const n = (w) => t.filter((x) => x.includes(w)).length; return t.length === ${NF} && n("EDITED") === ${k0 ? 1 : 0} && Array.from({ length: ${NF} }, (_, k) => k + 1 === ${k0} ? n("Slide" + (k + 1) + "EDITED.") === 1 && n("Slide" + (k + 1) + ".") === 0 && t[k].includes("Slide" + (k + 1) + "EDITED.") : n("Slide" + (k + 1) + ".") === 1 && t[k].includes("Slide" + (k + 1) + ".")).every(Boolean); })()`;
+  const slidesSeen = () => ev(`(() => { const t = ${shownSlides}.map((s) => s.textContent.replace(/\\s+/g, "")); return { n: t.length, dup: t.filter((x, i) => t.indexOf(x) !== i).slice(0, 4), edited: t.filter((x) => x.includes("EDITED")), stops: document.querySelector(".tex-preview").dataset.stops }; })()`);
+  await open(await mk("/t/frames.tex", enc(deck(0))));
+  const deckIn = await until(`${shownSlides}.length === ${NF}`, 60000);
+  check(deckIn && await ev(shownOnce(0)), "260 frames patched over several steps: each shown once", await slidesSeen());
+  // (an observer, as the large paragraph's: at no change of the preview's wrappers are frame 230's old and edited
+  //  versions both shown, e.g. the old one hidden only a frame later)
+  await ev(`(() => { window.__both230 = 0; window.__ob230 = new MutationObserver(() => { if (${shownSlides}.filter((s) => /Slide230(EDITED)?\\./.test(s.textContent.replace(/\\s+/g, ""))).length > 1) window.__both230++; }); window.__ob230.observe(document.querySelector(".tex-preview"), { childList: true, subtree: false, attributes: true, attributeFilter: ["hidden", "style"] }); return true; })()`);
+  await typeInto(deck(230));
+  // (waited for in the slides shown: an edit staged in a hidden wrapper and never swapped in isn't the edit shown)
+  const editIn = await until(`${shownSlides}.some((s) => s.textContent.includes("EDITED"))`, 60000);
+  check(editIn && await ev(shownOnce(230)), "…then an edit of frame 230: it replaced, only its edited version shown, in its place, each frame shown once (no frame twice, none lost)", await slidesSeen());
+  check((await ev(`(() => { window.__ob230.disconnect(); return window.__both230; })()`)) === 0, "…never its old and edited versions shown at once");
+
 
   // ---- a document past the preview's 16 MiB (a long paper's formulas, each KaTeX's HTML and MathML): its start shown,
   //  then the note where the preview stops, last, from a line of its source; was one line in place of all of it
@@ -2501,9 +2562,9 @@ try {
     return ev(`(async () => { document.querySelector('.sbfiles .fh button[aria-label="New"]').click(); await new Promise((r) => setTimeout(r, 0)); return [...document.querySelectorAll(".sbfmenu button")].map((b) => b.textContent); })()`);
   };
   const offItems = await newMenu("");
-  check(JSON.stringify(offItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "Folder", "Examples…"]), "A0: on by default: with no flag, New offers a LaTeX file", offItems);
+  check(JSON.stringify(offItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "File…", "Folder", "Examples…"]), "A0: on by default: with no flag, New offers a LaTeX file", offItems);
   const onItems = await newMenu("?latex=1");
-  check(JSON.stringify(onItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "Folder", "Examples…"]), "A0: the editor on: New offers a LaTeX file", onItems);
+  check(JSON.stringify(onItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "File…", "Folder", "Examples…"]), "A0: the editor on: New offers a LaTeX file", onItems);
   await mark();
   await ev(`([...document.querySelectorAll(".sbfmenu button")].find((b) => b.textContent === "LaTeX document").click(), true)`);
   const made = await fresh(`!!document.querySelector(".tex-page .tex-src") && !!${W}`, 20000);
@@ -3957,7 +4018,7 @@ $P = \sage{g[0]}$
 @interact
 def h(k=slider(1, 5, 1, 2)):
     print('k^2 =', k^2)
-    show(plot(sin(k*x), (x, 0, pi)))
+    show(plot(sin(k*x), (x, 0, pi), randomize=False))
 \end{sagesilent}
 \end{frame}
 \begin{frame}{End}
@@ -4245,6 +4306,12 @@ The end.
         };
         // (L7: each request's output replaces the last's)
         await req(2, (t) => t.out("first")); r.latest = await req(3, (t) => t.out("second"));
+        // (#4626: an update whose only display is one the page doesn't show (text/html, an empty piece) still ends the
+        //  last update's output, as master's redraw for an empty first piece does; so does an empty text/plain, and a
+        //  text/html display followed by a print shows only the print)
+        await req(4, (t) => t.out("previous update")); r.htmlOnly = await req(5, (t) => t.display({ "text/html": "<b>x</b>" }));
+        await req(6, (t) => t.out("previous update")); r.emptyText = await req(7, (t) => t.display({ "text/plain": "" }));
+        await req(8, (t) => t.out("previous update")); r.htmlThen = await req(1, (t) => { t.display({ "text/html": "<b>x</b>" }); t.out("after"); });
         // (L6: two changes while a request runs: one request follows it, with the last values, and its output shown)
         const n6 = calls.length;
         await change(3); await change(4); await change(5); r.busy = calls.slice(n6).join();
@@ -4298,6 +4365,8 @@ The end.
       check(e.png?.text === "png as text" && e.png.tags === "pre" && e.pngOk?.tags === "img" && e.svg?.text === "svg as text" && e.svg.tags === "pre" && e.svgOk?.tags === "img",
         "@interact live: a shown image only if its data is one (a PNG in base64, an SVG that is one); else its text", e);
       check(own?.latest?.text === "second", "@interact live: each request's output replaces the last's", own?.latest);
+      check(own?.htmlOnly?.text === "" && own.htmlOnly.tags === "" && own?.emptyText?.text === "" && own.emptyText.tags === "" && own?.htmlThen?.text === "after",
+        "@interact live: an update showing only what the page doesn't show (text/html, empty text) clears the last update's output", { htmlOnly: own?.htmlOnly, emptyText: own?.emptyText, htmlThen: own?.htmlThen });
       check(own?.busy === "901:3" && own.follow === "901:3,901:5" && own.followOut === "k=5", "@interact live: changes made while a request runs: one request follows it, with the last values, and its output shown", own);
       check(own?.copies?.value === "7" && own.copies.shownV === "7" && own.copies.outs === "seven|seven", "@interact live: drawn twice, a change in one is shown in the other, values and output", own?.copies);
       const v = own?.values ?? {};

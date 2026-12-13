@@ -1,0 +1,12 @@
+{
+ "lib/pickle.py :: _Pickler.__init__ :: if not -maxsize - 1 <= protocol <= maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython converts the protocol argument to a signed long before interpreting it."
+ },
+ "lib/pickle.py :: __getattr__ :: raise NotImplementedError(\"pickle.PickleBuffer is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "Named refusals for unsupported pickle capabilities."
+ }
+}

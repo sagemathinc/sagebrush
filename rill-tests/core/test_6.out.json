@@ -1,0 +1,289 @@
+{
+ "cases": [
+  {
+   "id": "colon-fuzz-boundary-in",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "colon-fuzz-boundary-out",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "colon-fuzz-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0 -1\n"
+  },
+  {
+   "id": "colon-fuzz-large-from",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "colon-fractional-down",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1.5  0.5 -0.5 -1.5\n"
+  },
+  {
+   "id": "colon-string-underscore",
+   "status": 1,
+   "stderr": "Error in \"1_0\":10 : NA/NaN argument\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-string-x",
+   "status": 1,
+   "stderr": "Error in \"x\":1 : NA/NaN argument\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-string-empty",
+   "status": 1,
+   "stderr": "Error in \"\":1 : NA/NaN argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-string-spaces",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4\n"
+  },
+  {
+   "id": "colon-string-hex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 16 17\n"
+  },
+  {
+   "id": "colon-string-down",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2 1\n"
+  },
+  {
+   "id": "colon-complex-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "colon-complex-imag-warns",
+   "status": 0,
+   "stderr": "Warning message:\nimaginary parts discarded in coercion \n",
+   "stdout": "[1] 0 1 2 3\n"
+  },
+  {
+   "id": "colon-complex-na",
+   "status": 1,
+   "stderr": "Error in (NA_complex_):1 : NA/NaN argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-na-complex-typeof",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"complex\"\n"
+  },
+  {
+   "id": "colon-arity-three",
+   "status": 1,
+   "stderr": "Error in `:`(1, 2, 3) : 3 arguments passed to ':' which requires 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-arity-one",
+   "status": 1,
+   "stderr": "Error in `:`(1) : 1 argument passed to ':' which requires 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-empty-second",
+   "status": 1,
+   "stderr": "Error in 1: : argument 2 is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-empty-first",
+   "status": 1,
+   "stderr": "Error in :2 : argument 1 is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-null",
+   "status": 1,
+   "stderr": "Error in NULL:1 : argument of length 0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-zero-length",
+   "status": 1,
+   "stderr": "Error in integer(0):1 : argument of length 0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-quote",
+   "status": 1,
+   "stderr": "Error in quote(a):1 : NA/NaN argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-list",
+   "status": 1,
+   "stderr": "Error in list(1):3 : NA/NaN argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "colon-span-overflow",
+   "status": 1,
+   "stderr": "Error in 1e+308:-1e+308 : result would be too long a vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-too-long",
+   "status": 1,
+   "stderr": "Error in 1:1e+16 : result would be too long a vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-too-long-huge",
+   "status": 1,
+   "stderr": "Error in 1:3e+307 : result would be too long a vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-inf-inf",
+   "status": 1,
+   "stderr": "Error: negative length vectors are not allowed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-minus-inf",
+   "status": 1,
+   "stderr": "Error in -Inf:1 : result would be too long a vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-two-pow-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4.5036e+15 4.5036e+15\n"
+  },
+  {
+   "id": "colon-several-elements",
+   "status": 0,
+   "stderr": "Warning message:\nIn c(1, 2):3 : numerical expression has 2 elements: only the first used\n",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "colon-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "colon-na",
+   "status": 1,
+   "stderr": "Error in NA:1 : NA/NaN argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-complex-nan-imag",
+   "status": 1,
+   "stderr": "Error in complex(real = 1, imaginary = NaN):2 : NA/NaN argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-empty-list",
+   "status": 1,
+   "stderr": "Error in list():1 : argument of length 0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-arity-after-evaluating",
+   "status": 1,
+   "stderr": "Error in `:`(cat(\"L\\n\"), 2, 3) : \n  3 arguments passed to ':' which requires 2\nExecution halted\n",
+   "stdout": "L\n"
+  },
+  {
+   "id": "colon-empty-first-before-second",
+   "status": 1,
+   "stderr": "Error in :cat(\"R\\n\") : argument 1 is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-empty-middle-after-first",
+   "status": 1,
+   "stderr": "Error in `:`(cat(\"A\\n\"), , cat(\"C\\n\")) : argument 2 is empty\nExecution halted\n",
+   "stdout": "A\n"
+  },
+  {
+   "id": "colon-empty-last-after-both",
+   "status": 1,
+   "stderr": "Error in `:`(cat(\"A\\n\"), cat(\"B\\n\"), ) : argument 3 is empty\nExecution halted\n",
+   "stdout": "A\nB\n"
+  },
+  {
+   "id": "colon-complex-nan-real",
+   "status": 1,
+   "stderr": "Error in complex(real = NaN, imaginary = 1):2 : NA/NaN argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-list-long",
+   "status": 1,
+   "stderr": "Error in list(1, 2):1 : NA/NaN argument\nIn addition: Warning message:\nIn list(1, 2):1 : numerical expression has 2 elements: only the first used\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-call-long",
+   "status": 1,
+   "stderr": "Error in quote(a + b):1 : NA/NaN argument\nIn addition: Warning message:\nIn quote(a + b):1 :\n  numerical expression has 3 elements: only the first used\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-length-before-complex",
+   "status": 1,
+   "stderr": "Error in (0+1i):integer(0) : argument of length 0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-one-length-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn c(1, 2):c(1, 2) :\n  numerical expression has 2 elements: only the first used\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "colon-length-warning-first-long",
+   "status": 0,
+   "stderr": "Warning message:\nIn c(1, 2, 3):c(1, 2) :\n  numerical expression has 3 elements: only the first used\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "colon-length-warning-second",
+   "status": 0,
+   "stderr": "Warning message:\nIn 3:c(1, 2) : numerical expression has 2 elements: only the first used\n",
+   "stdout": "[1] 3 2 1\n"
+  },
+  {
+   "id": "colon-arity-error-after-arg-error",
+   "status": 1,
+   "stderr": "Error in 1 + \"x\" : non-numeric argument to binary operator\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/core/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}

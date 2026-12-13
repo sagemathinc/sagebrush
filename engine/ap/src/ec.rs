@@ -125,7 +125,7 @@ pub fn traces(c: &Curve, pt: Aff, w: i64, md: i64, res: i64, s: &mut Scratch) ->
     } else {
         let bj = c.mul(pt, md as u64);
         if bj.z == 0 {
-            return small_order(c, pt, md as u64, w);
+            return small_order(c, pt, md as u64, w, md, res);
         }
         let zi = f.inv(bj.z);
         Aff { x: f.mul(bj.x, f.sqr(zi)), y: y_of(f, &bj, zi) }
@@ -136,7 +136,12 @@ pub fn traces(c: &Curve, pt: Aff, w: i64, md: i64, res: i64, s: &mut Scratch) ->
     for j in 1..=m {
         acc = c.add_aff(acc, b);
         if acc.z == 0 {
-            return small_order(c, pt, (md as usize * j) as u64, w);
+            return small_order(c, pt, (md as usize * j) as u64, w, md, res);
+        }
+        // j B = -j B gives both signs in an x-coordinate match. Enumerate
+        // all traces using 2j B = O instead.
+        if acc.y == 0 {
+            return small_order(c, pt, (2 * md as usize * j) as u64, w, md, res);
         }
         s.pts.push(acc);
     }
@@ -155,7 +160,7 @@ pub fn traces(c: &Curve, pt: Aff, w: i64, md: i64, res: i64, s: &mut Scratch) ->
                 let i = s.table[h].1 as usize;
                 let same = y_of(f, &s.pts[i - 1], s.zs[i - 1]) == y_of(f, &s.pts[j], s.zs[j]);
                 let n = if same { j + 1 - i } else { j + 1 + i };
-                return small_order(c, pt, (md as usize * n) as u64, w);
+                return small_order(c, pt, (md as usize * n) as u64, w, md, res);
             }
             h = (h + 1) & mask;
         }
@@ -168,7 +173,7 @@ pub fn traces(c: &Curve, pt: Aff, w: i64, md: i64, res: i64, s: &mut Scratch) ->
     let step = 2 * m as i64 + 1;
     let sj = c.mul(b, step as u64);
     if sj.z == 0 {
-        return small_order(c, pt, (md * step) as u64, w);
+        return small_order(c, pt, (md * step) as u64, w, md, res);
     }
     let zi = f.inv(sj.z);
     let neg_s = Aff { x: f.mul(sj.x, f.sqr(zi)), y: f.neg(y_of(f, &sj, zi)) };
@@ -215,8 +220,8 @@ pub fn traces(c: &Curve, pt: Aff, w: i64, md: i64, res: i64, s: &mut Scratch) ->
 }
 
 /// P has order dividing n (small): its exact order, then every t in
-/// [-w, w] with t = p + 1 mod that order.
-fn small_order(c: &Curve, pt: Aff, n: u64, w: i64) -> Vec<i64> {
+/// [-w, w] with t = p + 1 mod that order and t = res mod md.
+fn small_order(c: &Curve, pt: Aff, n: u64, w: i64, md: i64, res: i64) -> Vec<i64> {
     let mut primes = vec![];
     let (mut m, mut d) = (n, 2);
     while d * d <= m {
@@ -242,7 +247,9 @@ fn small_order(c: &Curve, pt: Aff, n: u64, w: i64) -> Vec<i64> {
     let mut t = -w + (r + w).rem_euclid(o);
     let mut out = vec![];
     while t <= w {
-        out.push(t);
+        if (t - res).rem_euclid(md) == 0 {
+            out.push(t);
+        }
         t += o;
     }
     out

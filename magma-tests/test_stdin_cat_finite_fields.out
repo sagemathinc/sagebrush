@@ -1,0 +1,77 @@
+true true
+true
+true [ K.1^5, K.1 ]
+true
+true
+Finite field of size 3
+Finite field of size 2^6
+Finite field of size 2^6
+Finite field of size 2^4
+Finite field of size 2^4
+[ 1, K.1^5 ]
+Finite field of size 2^4
+[ K.1^5 ]
+
+>> S := [GF(3)|] cat [GF(5)|]; print Universe(S);
+                 ^
+Runtime error in 'cat': Incompatible sequences
+
+Finite field of size 2^4
+
+>> S := [GF(3)|1] cat [GF(5)|1]; print Universe(S);
+                  ^
+Runtime error in 'cat': Incompatible sequences
+
+Finite field of size 2^4
+Finite field of size 2^2
+Finite field of size 2^2
+Finite field of size 2^2
+
+>> S := [GF(4)|] cat [Rationals()|]; print Universe(S);
+                 ^
+Runtime error in 'cat': Incompatible sequences
+
+Finite field of size 2^2
+Finite field of size 2^2
+[ 1, 0 ]
+Finite field of size 2^2
+[ 1, 0 ]
+Finite field of size 2^2
+[ 1, 1, $.1^9 ]
+Finite field of size 2^2
+[ 1, F.1 ]
+Finite field of size 2^2
+[ F.1, F.1 ]
+Finite field of size 2^2
+[ 1, F.1, 1 ]
+[ 1, 0, 1, F.1 ]
+[ 1, 2, 3 ]
+[ a, b ]
+
+>> T := [F | 1] cat Q;
+                ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> T := Q cat [F | 1];
+          ^
+Runtime error in 'cat': Incompatible sequences
+
+4 true true true [ K.1^5, 0, undef, K.1 ]
+4 true true [ 0, undef, K.1, K.1^5 ]
+4 true true [ 1, undef, K.1^5, K.1 ]
+Finite field of size 2^2
+[ 1 ]
+
+>> P := [1/2, 1]; Remove(~P, 1); T := [F | 1] cat P;
+                                              ^
+Runtime error in 'cat': Incompatible sequences
+
+[ 0, undef, 1 ]
+Finite field of size 2^2
+true [ K.1^5 ]
+
+>> R := [Rationals()|]; T := R cat [F | 1];
+                               ^
+Runtime error in 'cat': Incompatible sequences
+

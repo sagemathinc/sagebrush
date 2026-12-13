@@ -17,10 +17,10 @@ and never with a caller's array.
 
 import numpy as np
 
-from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, StringDtype, infer, is_missing, resolve_dtype
+from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, StringDtype, infer, is_missing, refuse_complex, resolve_dtype
 from ._pd_datetime import DT, NAT_INT, from_us, as_us, is_time, to_us
 
-__all__ = ["Column", "column_from", "astype_column"]
+__all__ = ["Column", "column_from", "astype_column", "refuse_complex_column"]
 
 _NUMERIC = ("int64", "float64", "float32", "bool") + SMALL_INTS
 
@@ -29,11 +29,14 @@ class Column(object):
     """A dtype ('int64', 'float64', 'bool', STR or 'object') and its values
     (a numpy array or a list), of one length."""
 
-    __slots__ = ("_pd_dtype", "_pd_values")
+    __slots__ = ("_pd_dtype", "_pd_values", "_pd_writes")
 
     def __init__(self, dtype, values):
         self._pd_dtype = dtype
         self._pd_values = values
+        # (the number of in-place writes to these values, by set_values: DataFrame.apply's check that its func
+        # leaves the frame's columns unchanged)
+        self._pd_writes = 0
 
     def __len__(self):
         return len(self._pd_values)
@@ -158,6 +161,10 @@ def set_values(col, positions, values):
         col = Column("float64", col._pd_values.astype("float64"))
         d = "float64"
     held = [_holdable(d, v) for v in values]
+    if len(positions) and len(held):
+        # (counted before writing, so a write that fails midway still counts; an empty selection leaves the
+        # column as it was and does not)
+        col._pd_writes += 1
     vals = col._pd_values
     for p, v in zip(positions, held):
         vals[p] = v
@@ -213,6 +220,15 @@ def column_from(data, dtype=None):
     if want is None:
         want = infer(values)
     return _cast_list(values, want)
+
+
+def refuse_complex_column(col):
+    """Refuse an object column inferred from a caller's values that pandas
+    makes complex (refuse_complex). Called where a user's data becomes a
+    column, after its length is checked and before anything is changed; not in
+    column_from, which also builds labels, operands and keys that stay object."""
+    if col.dtype == "object":
+        refuse_complex(col._pd_values)
 
 
 def _cast_list(values, want):
@@ -282,6 +298,18 @@ def astype_column(col, dtype):
             raise ValueError("Cannot convert float NaN to integer")
         if (target in INTS or target in FLOATS) and col.dtype.categories.dtype is STR:
             raise ValueError("Cannot cast str dtype to %s" % target)
+        from ._pd_interval import IntervalDtype
+        cats = col.dtype.categories.dtype
+        if isinstance(cats, IntervalDtype):
+            # (Interval categories (qcut's) have no column dtype to decode to: to str, each value's str(), missing
+            # kept as NaN; to a number, pandas' error while there are categories, but an empty column, or one of
+            # missing values only with no categories (a float target here), casts as its values)
+            if target is STR:
+                return Column(STR, [_str_of(v) for v in col.tolist()])
+            if target in INTS or target in FLOATS:
+                if len(col) and len(col.dtype.categories):
+                    raise ValueError("Cannot cast %s dtype to %s" % (cats, target))
+                return Column(target, np.full(len(col), np.nan).astype(target))
         col = col.decoded()
     want = resolve_dtype(dtype)
     d = col.dtype

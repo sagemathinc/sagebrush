@@ -6,9 +6,9 @@ derived from a Series is an eager copy (Copy-on-Write, r7 §C3).
 
 import numpy as np
 
-from ._pd_errors import unsupported_name
-from ._pd_column import Column, column_from, set_values, astype_column
-from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
+from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
+from ._pd_column import Column, column_from, set_values, astype_column, refuse_complex_column
+from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
@@ -71,6 +71,14 @@ def _compare_values(values, n, broadcast):
     return column_from(values.copy() if isinstance(values, np.ndarray) else list(values))
 
 
+_HINT = hint("pandas.Series")
+
+
+def _missing_kinds(labels):
+    # (the kinds of missing label among labels: None, NaN (any float) and NaT)
+    return {"None" if v is None else "NaT" if v is NaT else "NaN" for v in labels if is_missing(v)}
+
+
 class Series(object):
     """A one-dimensional labelled array."""
 
@@ -102,6 +110,9 @@ class Series(object):
                 idx = ensure_index(index)
                 vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
                 col = column_from(vals, dtype)
+            if dtype is None:
+                # (pandas infers the dtype from all of the dict's values, then selects the index's labels)
+                refuse_complex(list(data.values()))
         elif isinstance(data, CT.Categorical):
             col = column_from(data, dtype)
             idx = default_index(len(col)) if index is None else ensure_index(index)
@@ -112,6 +123,8 @@ class Series(object):
                 col, idx = column_from([], dtype), default_index(0)
             else:
                 idx = ensure_index(index) if index is not None else default_index(1)
+                if dtype is None:
+                    refuse_complex([data])
                 col = column_from([data if data is not None else float("nan")] * len(idx), dtype)
         else:
             if isinstance(data, Index):
@@ -125,6 +138,8 @@ class Series(object):
                 idx = ensure_index(index)
                 if len(idx) != len(col):
                     raise _length_error(len(col), len(idx))
+            if dtype is None and not isinstance(data, Column):
+                refuse_complex_column(col)
         self._pd_col = col
         self._pd_index = idx
         self._pd_name = name
@@ -191,13 +206,29 @@ class Series(object):
         the dtype); see _export."""
         if kwargs:
             raise _unsupported("Series.to_numpy(**kwargs)")
+        f32 = numpy_into_float32(self._pd_col, na_value) and (dtype is None or (numeric_kind(dtype) and np.dtype(dtype).kind in "fc"))
+        if dtype is None and f32:
+            dtype = "float32"
+        if dtype is not None and na_value is not RS.NO_VALUE and numeric_kind(dtype) and \
+                (f32 or not (is_numpy_numeric(self._pd_col) and numeric_na_value(na_value))):
+            # (pandas' order for the other columns and na_values, and for an integer into a float32 column: see
+            # filled_cast)
+            a = filled_cast(self._pd_col, dtype, na_value, "Series.to_numpy(dtype=)")
+            # (read-only where a numeric column already has that dtype, whatever na_value is: pandas')
+            if not copy and holds_as(self._pd_col, a.dtype):
+                a.flags.writeable = False
+            return a
         col = self._pd_col if na_value is RS.NO_VALUE else with_na_value(self._pd_col, na_value)
         if dtype is not None:
             a = export_as([col], dtype, "Series.to_numpy(dtype=)")[:, 0]
-            # (read-only where the values already have that dtype: pandas' view of them)
-            if not copy and not col.is_list and str(a.dtype) == str(col._pd_values.dtype):
+            # (read-only where a numeric column already has that dtype, whatever na_value is: pandas')
+            if not copy and holds_as(self._pd_col, a.dtype):
                 a.flags.writeable = False
             return a
+        if na_value is not RS.NO_VALUE and not is_numpy_numeric(self._pd_col):
+            # (a category or other non-numeric column with any na_value, NaN too, gives a writable copy, as pandas';
+            # a numeric one keeps pandas' read-only view)
+            copy = True
         if copy:
             if col.dtype is DT or col.dtype is STR:
                 return _export(col, "Series.to_numpy()")
@@ -212,7 +243,19 @@ class Series(object):
 
     def __array__(self, dtype=None, copy=None):
         if dtype is not None:
-            raise _unsupported("numpy.asarray(Series, dtype=)")
+            col = self._pd_col
+            target = numeric_target(dtype, "numpy.asarray(Series, dtype=)")
+            view = holds_as(col, target)
+            # (before any cast, so that a refused copy warns of nothing)
+            if copy is False and not view:
+                from ._pd_category import CategoricalDtype
+                # (a category column's is pandas' own message, before numpy's)
+                raise ValueError(NO_COPY.split("\n")[0] if isinstance(col.dtype, CategoricalDtype) and len(col) else NO_COPY)
+            a = export_as([col], target, "numpy.asarray(Series, dtype=)")[:, 0]
+            # (read-only as pandas': a view of values that already have the dtype, and its array of a str column's)
+            if not copy and (view or col.dtype is STR):
+                a.flags.writeable = False
+            return a
         if self._pd_col.dtype is STR:
             # (Sagebrush's numpy can't take a string array from __array__ yet; to_numpy() gives one)
             raise _unsupported("numpy.asarray(Series) of a str column (Series.to_numpy() gives its '<U' array)")
@@ -697,7 +740,14 @@ class Series(object):
         from ._pd_names import SERIES
         if name in SERIES:
             raise unsupported_name("Series.%s" % name)
-        raise AttributeError("'Series' object has no attribute '%s'" % name)
+        # (a private name, or a user's subclass, told by identity, reading nothing of the user's: the plain
+        # AttributeError, with its name and obj, as pandas')
+        if name.startswith("_") or type(self) is not Series:
+            raise context(AttributeError("'Series' object has no attribute '%s'" % name), name, self)
+        # (missing()'s error, made here: a hasattr() probe pays no call for it)
+        e = context(NotInSagebrushYet("'Series' object has no attribute '%s'" % name), name, self)
+        e._pd_missing_hint = _HINT
+        raise e
 
     # --- selection ---------------------------------------------------------
 
@@ -727,7 +777,9 @@ class Series(object):
             codes[pos >= 0] = col._pd_codes[pos[pos >= 0]]
             return Series._pd_new(CT.CatColumn(col.dtype, codes), index, self._pd_name)
         vals = [float("nan") if p < 0 else col.value(p) for p in positions]
-        return Series._pd_new(column_from(vals) if vals else col.take([]), index, self._pd_name)
+        # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
+        return Series._pd_new(column_from(vals, col.dtype if col.dtype in FLOATS else None) if vals else col.take([]),
+                              index, self._pd_name)
 
     def _pd_select(self, positions, scalar):
         if scalar:
@@ -772,6 +824,10 @@ class Series(object):
         # (a new label: appended, the dtype kept where the value fits)
         vals = self.tolist() + [value]
         dt = self._pd_col.dtype
+        if dt in INTS or dt in FLOATS or not len(self._pd_col):
+            # (pandas upcasts a numeric Series to complex128 for a complex value, and an empty one of any dtype takes
+            # the value's; a non-empty object or bool one stays object)
+            refuse_complex([value])
         try:
             col = column_from(vals, dt if infer([value]) == dt or (dt in FLOATS and infer([value]) in ("int64", "float64")) else None)
         except (TypeError, ValueError):
@@ -891,7 +947,9 @@ class Series(object):
         results = [func(v, *args, **kwargs) for v in self._pd_col.tolist()]
         if any(isinstance(r, Series) for r in results):
             raise _unsupported("Series.apply with a func returning a Series")
-        return Series._pd_new(column_from(results), self._pd_index.copy(), self._pd_name)
+        col = column_from(results)
+        refuse_complex_column(col)
+        return Series._pd_new(col, self._pd_index.copy(), self._pd_name)
 
     def unique(self):
         """The distinct values in order of first appearance (NaN once, -0.0
@@ -1005,22 +1063,55 @@ class Series(object):
 
     def corr(self, other, method="pearson", min_periods=None):
         """Pearson's correlation with other over the labels both have and the
-        rows where both are present (see _pd_stats.series_corr); NaN with
+        rows where both are present (see _pd_corr.series_corr); NaN with
         fewer than min_periods of them."""
+        from . import _pd_corr as CR
+        x, y, readonly = self._pd_pair(other, "Series.corr")
+        if x is None:
+            return float("nan")
+        CR.check_method(method, "Series.corr")
+        return CR.series_corr(x, y, method, min_periods, readonly)
+
+    def cov(self, other, min_periods=None, ddof=1):
+        """The covariance with other over the labels both have and the rows
+        where both are present: numpy's cov (see _pd_corr.series_cov); NaN
+        with fewer than min_periods of them."""
+        from . import _pd_corr as CR
+        x, y, _ = self._pd_pair(other, "Series.cov")
+        if x is None:
+            return float("nan")
+        return CR.series_cov(x, y, min_periods, ddof)
+
+    def _pd_pair(self, other, what):
+        # (the two Series aligned on the labels both have (an inner join), as float64 arrays; None, None when
+        # there are none; and which of pandas' arrays are read-only views: a float64 Series')
+        from . import _pd_corr as CR
         if not isinstance(other, Series):
-            raise _unsupported("Series.corr of a %s" % type(other).__name__)
+            raise _unsupported("%s of a %s" % (what, type(other).__name__))
         a, b = self._pd_col, other._pd_col
         if not self._pd_index.equals(other._pd_index):
-            if not self._pd_index.is_unique or not other._pd_index.is_unique:
-                raise _unsupported("Series.corr of Series with repeated labels")
-            labels = [lab for lab in self._pd_index.tolist() if lab in other._pd_index]
-            a = a.take([self._pd_index._pd_positions(lab) for lab in labels])
-            b = b.take([other._pd_index._pd_positions(lab) for lab in labels])
+            # (pandas' inner join: self's labels in order, each with every position of it in other, in order;
+            # labels compared by value, so 1.0 finds a RangeIndex's 1, as pandas' common dtype finds it)
+            mine, theirs = self._pd_index.tolist(), other._pd_index
+            kinds = [_missing_kinds(mine), _missing_kinds(theirs.tolist())]
+            if any(len(k) > 1 for k in kinds) or ("NaT" in kinds[0] | kinds[1] and len(kinds[0] | kinds[1]) > 1):
+                # (pandas tells None, NaN and NaT apart in some joins and not in others)
+                raise _unsupported("%s aligning labels None, NaN and NaT of different kinds" % what)
+            look = theirs._pd_positions if not isinstance(theirs, RangeIndex) else (lambda lab: Index._pd_positions(theirs, lab))
+            pa, pb = [], []
+            for i, lab in enumerate(mine):
+                try:
+                    q = look(lab)
+                except KeyError:
+                    continue
+                for j in (q if isinstance(q, list) else [q]):
+                    pa.append(i)
+                    pb.append(j)
+            a, b = a.take(pa), b.take(pb)
         if not len(a):
-            return float("nan")
-        x, y = ST.float_columns([a, b], "Series.corr")
-        ST.check_method(method, "Series.corr")
-        return ST.series_corr(x, y, method, min_periods)
+            return None, None, None
+        x, y = CR.float_arrays([a, b], what)
+        return x, y, (a.dtype == "float64", b.dtype == "float64")
 
     def groupby(self, by=None, level=None, *, as_index=True, sort=True, group_keys=True, observed=True, dropna=True):
         """The Series grouped by one key (a Series of the same labels, a list
@@ -1160,29 +1251,176 @@ def with_na_value(col, na_value):
     return column_from(vals, d)
 
 
-def export_as(cols, dtype, what):
+def export_as(cols, dtype, what, n=None):
     """to_numpy(dtype=) of columns, as a new 2-D array: numeric and bool
-    columns converted one by one with numpy's casts, str columns as their
-    '<U' array for dtype=str. Other conversions go through pandas' object
-    arrays, which Sagebrush's numpy doesn't have yet."""
+    columns converted one by one with numpy's casts (NaN to an integer
+    dtype as numpy's, with its RuntimeWarning), str, object and category
+    columns through an object array of their values (numpy's errors, as
+    pandas'), str columns as their '<U' array for dtype=str. dtype=object
+    and datetime columns are refused. n: the number of rows (a frame's, which
+    has them without columns)."""
     if dtype is object or (isinstance(dtype, str) and dtype in ("O", "object")):
         raise _unsupported("%s with dtype=object (Sagebrush's numpy has no object dtype yet)" % what)
-    n, m = (len(cols[0]) if cols else 0), len(cols)
+    n, m = (len(cols[0]) if cols else n or 0), len(cols)
     if dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U")):
         if cols and all(c.dtype is STR for c in cols):
             parts = [_export(c, what, False) for c in cols]
             return np.array([[p[i] for p in parts] for i in range(n)], dtype=str) if n else np.empty((0, m), dtype="<U1")
         if any(c.is_list or c.dtype is DT for c in cols):
             raise _unsupported("%s of str mixed with other columns, or of object or datetime columns" % what)
-        return _stacked(cols, np.result_type(*[c._pd_values.dtype for c in cols])).astype(str)
+        if cols and all(is_numpy_numeric(c) for c in cols):
+            if all(c.dtype == cols[0].dtype for c in cols):
+                # Preserve NumPy's Unicode capacity, including room for later assignment.
+                return _stacked(cols, cols[0]._pd_values.dtype, n).astype(str)
+            # Different numeric blocks pass through Python scalars, preserving float32's full value.
+            parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
+        else:
+            parts = [c._pd_values.astype(str) for c in cols]
+        return np.array([[p[i] for p in parts] for i in range(n)], dtype=str) if n and m else np.empty((n, m), dtype="<U1")
     target = np.dtype(dtype)
     if target.kind not in "biuf":
         raise _unsupported("%s with dtype=%s" % (what, target))
-    if any(c.is_list or c.dtype is DT for c in cols):
-        raise _unsupported("%s of str, object or datetime columns to a numeric dtype (pandas converts an object array)" % what)
-    if target.kind in "iu" and any(c.isna().any() for c in cols):
-        raise _unsupported("%s of missing values to an integer dtype (numpy's cast of NaN; give na_value=)" % what)
-    return _stacked(cols, target)
+    if any(c.dtype is DT for c in cols):
+        raise _unsupported("%s of datetime columns to a numeric dtype (Sagebrush's numpy has no datetime64 yet)" % what)
+    return _stacked(cols, target, n)
+
+
+NO_COPY = ("Unable to avoid copy while creating an array as requested.\n"
+           "If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\n"
+           "For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.")
+
+
+def numeric_na_value(v):
+    """Whether to_numpy's na_value (with a dtype) is one Sagebrush fills as
+    pandas does: none given, or a number (None or a str pandas casts with
+    the values, each with its own errors)."""
+    return v is RS.NO_VALUE or (isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool)) or \
+        isinstance(v, (bool, np.bool_))
+
+
+def numeric_kind(dtype):
+    """Whether to_numpy's dtype is a bool or number one (the targets filled_cast handles); str and object keep
+    master's path."""
+    if dtype is object or dtype is str or (isinstance(dtype, str) and dtype in ("O", "object", "str", "U", "<U")):
+        return False
+    try:
+        return np.dtype(dtype).kind in "biufc"
+    except Exception:
+        return False
+
+
+def is_numpy_numeric(col):
+    return col.dtype in INTS or col.dtype in FLOATS or col.dtype == "bool"
+
+
+def filled_cast(col, dtype, na_value, what):
+    """to_numpy(dtype=, na_value=) of one column, in pandas' order, as a new
+    1-D array: a str or object column fills its missing values first, then
+    numpy casts it (checked); a category column (an extension array) is cast
+    first, then na_value is set where values are missing, converted even
+    when none are (so an invalid na_value raises, as pandas'); a numeric one
+    whose values can't hold na_value (None, a str) is cast first, then
+    na_value set if any are missing (see set_na)."""
+    from ._pd_category import CategoricalDtype
+    missing = col.isna()
+    if col.is_list:
+        if isinstance(na_value, np.generic) and missing.any() and np.dtype(dtype).kind != "i":
+            # (a NumPy scalar in an object array is cast as numpy casts it there: unchecked into an unsigned, float,
+            # complex or bool dtype (np.float32(-1.5) into uint8 is 255); into a signed one it is checked, in place
+            # with the other values (their order of errors), by the general path below)
+            vals = [0 if m else v for v, m in zip(col.tolist(), missing.tolist())]
+            a = export_as([Column("object", vals)], dtype, what)[:, 0].copy()
+            a[missing] = np_scalar_cast(na_value, a.dtype)
+            return a
+        vals = [na_value if m else v for v, m in zip(col.tolist(), missing.tolist())]
+        return export_as([Column("object", vals)], dtype, what)[:, 0]
+    a = export_as([col], dtype, what)[:, 0].copy()
+    if isinstance(col.dtype, CategoricalDtype) or missing.any():
+        set_na(a, missing, na_value)
+    return a
+
+
+def _round_to_bits(n, bits):
+    """The int n rounded to bits significant bits, half to even (exact, so float() of it is then exact)."""
+    m = abs(n)
+    shift = m.bit_length() - bits
+    if shift <= 0:
+        return n
+    q, r = divmod(m, 1 << shift)
+    half = 1 << (shift - 1)
+    if r > half or (r == half and q & 1):
+        q += 1
+    return (q << shift) * (1 if n >= 0 else -1)
+
+
+def np_scalar_cast(v, dtype):
+    """A NumPy scalar cast to dtype as numpy casts it (unchecked); a NumPy
+    integer through its exact Python int (a uint64 past 2**53 too): modulo
+    2**bits into an unsigned dtype, float() into a float one, bool()."""
+    dtype = np.dtype(dtype)
+    if isinstance(v, np.integer):
+        n = int(v)
+        if dtype.kind == "u":
+            return np.array(n % (1 << (8 * dtype.itemsize)), dtype=np.uint64).astype(dtype)[()] if n % (1 << (8 * dtype.itemsize)) < 2 ** 53 \
+                else np.array([n % (1 << (8 * dtype.itemsize))], dtype=object).astype(dtype)[0]
+        if dtype.kind in "fc":
+            if dtype.itemsize in (4, 8) and dtype.kind + str(dtype.itemsize) in ("f4", "c8"):
+                # (float32 rounded once from the exact int, as numpy's cast: through float64 first, a value past 2**53
+                # would round twice and could land one float32 step off)
+                n = _round_to_bits(n, 24)
+            return np.array(float(n)).astype(dtype)[()]
+        if dtype.kind == "b":
+            return np.bool_(n != 0)
+    return np.array(v).astype(dtype)[()]
+
+
+def set_na(a, where, na_value):
+    """a[where] = na_value as numpy's assignment: the value converted to a's
+    dtype even where nothing is selected; a Python value as int() or float()
+    would (None into an integer dtype is a TypeError, 300 or -1.5 into uint8
+    an OverflowError, "7" is 7), a NumPy scalar by numpy's cast (with its
+    warning)."""
+    if isinstance(na_value, np.generic):
+        v = np_scalar_cast(na_value, a.dtype)
+    elif isinstance(na_value, float) and a.dtype.kind in "fc":
+        v = np.array(na_value).astype(a.dtype)[()]
+    else:
+        v = np.array([na_value], dtype=object).astype(a.dtype)[0]
+    if where.any():
+        a[where] = v
+
+
+def numpy_into_float32(col, v):
+    """Whether to_numpy fills a float32 column with a NumPy number: into a
+    float or complex target (or none), pandas casts first and sets the
+    number in the result, rounded once from its exact value. (A Python int
+    or float, or a float64 column, is filled first: rounded to the column's
+    dtype, then to the target. Into an integer target pandas' result depends
+    on the value; master's path is kept there.)"""
+    return str(col.dtype) == "float32" and isinstance(v, (np.integer, np.floating))
+
+
+def na_kept(v, cols):
+    """Whether DataFrame.to_numpy's result may be pandas' read-only view with
+    this na_value: none given, or NaN with only float columns (pandas copies
+    for any other na_value, NaN into int and bool columns too)."""
+    return v is RS.NO_VALUE or (isinstance(v, (float, np.floating)) and v != v and all(c.dtype in FLOATS for c in cols))
+
+
+def numeric_target(dtype, what):
+    """__array__'s dtype as a numpy dtype: bool, integer or float (numpy
+    can't take a string or object array from __array__ here)."""
+    d = np.dtype(dtype)
+    if d.kind not in "biuf":
+        raise _unsupported("%s with dtype=%s" % (what, d))
+    return d
+
+
+def holds_as(col, dtype):
+    """Whether col's values are already a numpy array of dtype (pandas'
+    export is then a view of them)."""
+    d = col.dtype
+    return (d in INTS or d in FLOATS or d == "bool") and np.dtype(d) == dtype
 
 
 def is_int_target(dtype):
@@ -1192,10 +1430,118 @@ def is_int_target(dtype):
     return np.dtype(dtype).kind in "iu"
 
 
-def _stacked(cols, dtype):
-    a = np.empty((len(cols[0]) if cols else 0, len(cols)), dtype=dtype)
+def _category_dtype(c):
+    """The dtype a category column brings to pandas' interleave: its
+    categories' numeric dtype (float64 for a column of only missing values,
+    whose categories pandas infers from NaN), or None for object."""
+    cats = c.dtype.categories._pd_column()
+    if not len(cats):
+        return np.dtype("float64") if len(c) else None
+    if cats.is_list or not (cats.dtype in INTS or cats.dtype in FLOATS or cats.dtype == "bool"):
+        return None
+    return np.dtype(cats.dtype)
+
+
+def common_dtype(cols):
+    """pandas' interleaved dtype of a frame's columns (float64 without
+    columns): numpy's result_type of their dtypes, a category column's
+    being its categories'; None (object) when a column is str, object or
+    datetime, bool is mixed with numbers, or every column has one and the
+    same category dtype."""
+    from ._pd_category import CategoricalDtype
+    if not cols:
+        return np.dtype("float64")
+    cat = [isinstance(c.dtype, CategoricalDtype) for c in cols]
+    if len(cols) > 1 and all(cat) and all(c.dtype == cols[0].dtype for c in cols):
+        return None
+    dts = []
+    for c, is_cat in zip(cols, cat):
+        if is_cat:
+            d = _category_dtype(c)
+        elif c.is_list or not (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"):
+            d = None
+        else:
+            d = np.dtype(c.dtype)
+        if d is None:
+            return None
+        dts.append(d)
+    bools = [d.kind == "b" for d in dts]
+    if any(bools) and not all(bools):
+        return None
+    return np.result_type(*dts)
+
+
+def interleaved(cols, n, what):
+    """A frame's values as pandas interleaves them before a cast (columns
+    of different dtypes, or more than one category column): in their
+    common dtype, or an object array of their values (so numpy's checked
+    casts of Python values apply). Datetime columns are refused."""
+    from ._pd_category import CategoricalDtype
+    if any(c.dtype is DT for c in cols):
+        raise _unsupported("%s of a frame mixing datetime columns with others" % what)
+    common = common_dtype(cols)
+    if common is not None:
+        a = np.empty((n, len(cols)), dtype=common)
+        for j, c in enumerate(cols):
+            vals = category_numbers(c) if isinstance(c.dtype, CategoricalDtype) else c._pd_values
+            if vals is None:
+                # (bool categories with missing values: their object values cast, NaN to True as numpy's bool())
+                vals = np.empty(len(c), dtype=object)
+                for i, v in enumerate(c.tolist()):
+                    vals[i] = v
+            a[:, j] = vals.astype(common)
+        return a
+    o = np.empty((n, len(cols)), dtype=object)
     for j, c in enumerate(cols):
-        a[:, j] = c._pd_values.astype(dtype)
+        for i, v in enumerate(c.tolist()):
+            o[i, j] = v
+    return o
+
+
+def category_numbers(c):
+    """A category column's values as pandas takes them from numeric or bool
+    (or no) categories: in the categories' dtype, or float64 with NaN where
+    values are missing; None for other categories, and for bool ones with
+    missing values (object)."""
+    cats = c.dtype.categories._pd_column()
+    codes = c._pd_codes
+    if not len(cats):
+        return np.full(len(codes), np.nan)
+    if cats.is_list or not (cats.dtype in INTS or cats.dtype in FLOATS or cats.dtype == "bool"):
+        return None
+    missing = codes < 0
+    if cats.dtype == "bool" and missing.any():
+        return None
+    vals = cats._pd_values[np.where(missing, 0, codes)]
+    if missing.any():
+        vals = vals.astype("float64")
+        vals[missing] = np.nan
+    return vals
+
+
+def _stacked(cols, dtype, n=0):
+    from ._pd_category import CategoricalDtype
+    a = np.empty((len(cols[0]) if cols else n, len(cols)), dtype=dtype)
+    for j, c in enumerate(cols):
+        nums = category_numbers(c) if isinstance(c.dtype, CategoricalDtype) else None
+        if isinstance(c.dtype, CategoricalDtype) and c.dtype.categories._pd_column().dtype is DT:
+            # Datetime categories cast stored ticks, including NaT's integer sentinel.
+            codes = c._pd_codes
+            cats = c.dtype.categories._pd_column()._pd_values
+            nums = np.full(len(codes), -(2 ** 63), dtype=np.int64)
+            valid = codes >= 0
+            nums[valid] = cats[codes[valid]]
+        if nums is not None:
+            a[:, j] = nums.astype(dtype)
+        elif c.is_list or not (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"):
+            # (str, object and category values one by one into an object array, cast by numpy as pandas' are)
+            vals = c.tolist()
+            o = np.empty(len(vals), dtype=object)
+            for i, v in enumerate(vals):
+                o[i] = v
+            a[:, j] = o.astype(dtype)
+        else:
+            a[:, j] = c._pd_values.astype(dtype)
     return a
 
 
@@ -1283,8 +1629,10 @@ class _SeriesLoc(object):
 
 def diff_column(col, periods):
     """Column.diff: float64 (float32 for a float32 column, computed in it),
-    NaN where the value `periods` away is missing or past either end (pandas
-    3.1: the integers and float64 alike)."""
+    NaN where the value `periods` away is missing or past either end, as pandas
+    3.1: an int8 or int16 column's differences exact, in float32; an int32,
+    int64 or unsigned one's subtracted in its own dtype, wrapping (a uint8
+    0 after 1 is 255), then float64."""
     if isinstance(periods, bool) or not isinstance(periods, (int, np.integer)):
         raise ValueError("periods must be an integer")
     periods = int(periods)
@@ -1292,14 +1640,35 @@ def diff_column(col, periods):
         raise _unsupported("diff of a datetime64[us] column (a Timedelta column)")
     if col.dtype not in INTS and col.dtype not in FLOATS:
         raise _unsupported("diff of a %s column" % (col.dtype,))
-    d = "float32" if col.dtype == "float32" else "float64"
-    v = col._pd_values.astype(d)
+    # (periods past a C ssize_t: pandas' OverflowError for a signed int or a float column; an unsigned one's
+    # differences are all missing, as pandas')
+    if not -(1 << 63) <= periods < 1 << 63 and not col.dtype.startswith("uint"):
+        raise OverflowError("Python int too large to convert to C ssize_t")
+    small = col.dtype in ("int8", "int16")
+    d = "float32" if col.dtype == "float32" or small else "float64"
+    if col.dtype == "int64":
+        # (each difference exact, a Python int, then rounded once to float64: one past 2**53, as -(2**53) to 1, is
+        # pandas' float64 nearest it, never a wide-int refusal; elements past 2**53, whose difference could wrap,
+        # Sagebrush refuses before this)
+        x = col._pd_values.tolist()
+        n = len(x)
+        out = [float("nan")] * n
+        if periods >= 0 and periods < n:
+            for i in range(periods, n):
+                out[i] = float(x[i] - x[i - periods])
+        elif periods < 0 and -periods < n:
+            for i in range(n + periods):
+                out[i] = float(x[i] - x[i - periods])
+        return Column(d, np.array(out, dtype=d))
+    # (the subtraction's dtype: a float's own result dtype, int64 for a small int, else the int's own, wrapping)
+    v = col._pd_values.astype(d if col.dtype in FLOATS else "int64" if small else col.dtype)
     n = len(v)
     out = np.full(n, np.nan, dtype=d)
-    if periods >= 0 and periods < n:
-        out[periods:] = v[periods:] - v[:n - periods]
-    elif periods < 0 and -periods < n:
-        out[:n + periods] = v[:n + periods] - v[-periods:]
+    with np.errstate(over="ignore"):
+        if periods >= 0 and periods < n:
+            out[periods:] = (v[periods:] - v[:n - periods]).astype(d)
+        elif periods < 0 and -periods < n:
+            out[:n + periods] = (v[:n + periods] - v[-periods:]).astype(d)
     return Column(d, out)
 
 

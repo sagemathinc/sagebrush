@@ -1,0 +1,17 @@
+{
+ "engine/lfun/tests/audit_a05.rs :: a05_f2_reciprocal_and_division_keep_representable_results :: assert_eq!((q.re, q.im), (f64::MAX, -4.1855804968213545e299), \"{:?}\", q); #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a test input (the largest double, or parts at both ends of the doubles), not a limit"
+ },
+ "engine/lfun/tests/audit_a05.rs :: a05_f2_reciprocal_and_division_keep_representable_results :: let parts = [0.0, 5e-324, 1e-310, 1e-308, 1e-200, 1e-100, 0.5, 1.0, 3.0, 1e100, 1e200, 1e300, 1e308, f64::MAX]; #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a test input (the largest double, or parts at both ends of the doubles), not a limit"
+ },
+ "engine/lfun/tests/audit_a05.rs :: a05_f2_reciprocal_and_division_keep_representable_results :: let q = C64::new(f64::MAX, 15.0 * 2f64.powi(993)) / C64::new(1.0, 5.0 * 2f64.powi(-29)); #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a test input (the largest double, or parts at both ends of the doubles), not a limit"
+ }
+}

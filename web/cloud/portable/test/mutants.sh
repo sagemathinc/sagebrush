@@ -1,0 +1,120 @@
+#!/bin/bash
+# Mutation checks for the portable runtime: each mutant weakens one rule in
+# actor.ts or runtime.ts, and the scenario named beside it must then FAIL.
+# Mutants are applied to a private copy of web/cloud/portable/ (in a temporary
+# directory that links the rest of the checkout), never to the checkout itself, so a run
+# can't disturb, or be disturbed by, anything else using the checkout.  The
+# copy's source is restored (and its mtime renewed) after every mutant.
+#   web/cloud/portable/test/mutants.sh <empty run dir>
+set -uo pipefail
+checkout=$(cd "$(dirname "$0")/../../../.." && pwd)
+run=${1:?run dir}
+here=$(mktemp -d)
+# (the test S3 server lives in the checkout's tools/, which the copy leaves out)
+export SAGEBRUSH_TEST_S3_BIN=${SAGEBRUSH_TEST_S3_BIN:-$checkout/tools/seaweedfs-4.53/bin/weed}
+# (the copy: web/cloud/portable/ copied whole, its node_modules linked back; everything else in the checkout linked,
+#  level by level, so imports out of portable reach the checkout's files unchanged)
+link_but() { local d=$1 keep=$2 e; mkdir -p "$here/$d"; for e in "$checkout/$d"/* "$checkout/$d"/.[!.]*; do [ -e "$e" ] && [ "$(basename "$e")" != "$keep" ] && ln -s "$e" "$here/$d/$(basename "$e")"; done; }
+link_but . web; link_but web cloud; link_but web/cloud portable
+(cd "$checkout/web/cloud" && tar -cf - --exclude=node_modules portable) | tar -xf - -C "$here/web/cloud"
+ln -s "$checkout/web/cloud/portable/node_modules" "$here/web/cloud/portable/node_modules"
+src=$here/web/cloud/portable/actor.ts
+orig=$(mktemp)
+cp "$src" "$orig"
+restore() { cp "$orig" "$src"; touch "$src"; }
+trap 'rm -rf "$here" "$orig"' EXIT
+failures=0
+mutant() {
+  local name=$1 scenarios=$2 from=$3 to=$4
+  restore
+  python3 - "$src" "$from" "$to" <<'EOF' || { echo "MUTANT $name: pattern not found"; failures=$((failures+1)); return; }
+import sys
+p, a, b = sys.argv[1:]
+s = open(p).read()
+if a not in s: sys.exit(1)
+open(p, "w").write(s.replace(a, b, 1))
+EOF
+  rm -rf "$run/$name"
+  local test=durability.ts
+  case $scenarios in contract:*) test=contract.ts; scenarios=${scenarios#contract:} ;; alarms:*) test=alarms.ts; scenarios=${scenarios#alarms:} ;; e2e) test=sync-e2e.ts; scenarios= ;; alarm-index) test=alarm-index.ts; scenarios= ;; r2:*) test=r2-contract.ts; scenarios=${scenarios#r2:} ;; esac
+  if (cd "$here" && bun web/cloud/portable/test/$test "$run/$name" "$scenarios" >"$run/$name.log" 2>&1); then
+    echo "MUTANT $name: SURVIVED ($scenarios passed)"; failures=$((failures+1))
+  else
+    echo "MUTANT $name: killed ($(grep -m1 -oE '^error: .{0,140}' "$run/$name.log"))"
+  fi
+  pkill -f -- "[ ]$run/$name" 2>/dev/null
+  rm -rf "$run/$name"
+}
+mkdir -p "$run"
+mutant ungated-output phases '    if (this.txn) this.txn.outputs.push(f);
+    else f();' '    f();'
+mutant synchronous-off held 'db.run("PRAGMA synchronous=FULL");' 'db.run("PRAGMA synchronous=OFF");'
+mutant refusal-not-recorded fsync 'renameSync(tmp, marker);' 'void tmp;'
+mutant constructor-commits-on-error construct '      if (this.state === "refused") return;
+      try {
+        if (this.db?.inTransaction) this.db.run("ROLLBACK");' '      if (this.state === "refused") return;
+      try {
+        if (this.db?.inTransaction) this.db.run("COMMIT");'
+mutant begin-error-not-refused begin '      this.refuse(`begin failed: ${(e as Error).message}`);
+      throw new ActorRefused(this.name, this.reason);' '      throw new ActorRetry(`begin failed: ${(e as Error).message}`);'
+mutant busy-refuses busy 'if (isLockConflict(e)) throw new ActorRetry' 'if (false) throw new ActorRetry'
+mutant outbound-any-generation contract:fence '  beforeOutbound(gen: number, what = ""): void {
+    if (this.state === "refused") throw new ActorRefused(this.name, this.reason);
+    if (gen !== this.generation)' '  beforeOutbound(gen: number, what = ""): void {
+    if (this.state === "refused") throw new ActorRefused(this.name, this.reason);
+    if (false)'
+mutant commit-during-construction contract:barrier 'if (!this.constructing) this.commitNow();' 'this.commitNow();'
+mutant shared-barrier-count contract:retired2 '    this.barriers.clear();
+    this.constructing = false;' '    this.constructing = false;'
+mutant reset-skips-closing-socket contract:close '  closeNow(code: number, reason: string): void {
+    this.readyState = 2;' '  closeNow(code: number, reason: string): void {
+    if (this.readyState >= 2) return;
+    this.readyState = 2;'
+# (alarms: their lifecycle in actor.ts, then their index and dispatch in runtime.ts)
+mutant alarm-deleted-before-handler alarms:crash '        try {
+          await inst?.alarm?.({ retryCount: row.retries, isRetry: row.retries > 0 });' '        this.statement(gen);
+        this.database.run("DELETE FROM _portable_alarm WHERE id = 1");
+        this.noteAlarm();
+        try {
+          await inst?.alarm?.({ retryCount: row.retries, isRetry: row.retries > 0 });'
+mutant failure-not-rescheduled alarms:failing '          this.database.query("UPDATE _portable_alarm SET at = ?, retries = ? WHERE id = 1 AND at = ? AND retries = ?").run(next, row.retries + 1, row.at, row.retries);' '          void next;'
+mutant result-left-waiting contract:awaiting '    this.txn?.awaiting.add(ev);' '    void ev;'
+mutant fetch-not-gated contract:outbound '        c.actor.beforeOutbound(c.gen, what);' '        void what;'
+mutant widen-not-before-commit alarms:create '        this.opts.onAlarm!(alarmAt, "widen");' '        void alarmAt;'
+restore
+src=$here/web/cloud/portable/runtime.ts
+cp "$src" "$orig"
+mutant index-not-widened alarm-index '  private widenAlarm(cls: string, name: string, at: number | null): void {
+    if (at === null) return;' '  private widenAlarm(cls: string, name: string, at: number | null): void {
+    return;'
+mutant widen-deletes alarm-index '    if (at === null) return;
+    this.index.query("INSERT INTO alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)")' '    if (at === null) { this.index.query("DELETE FROM alarms WHERE class = ? AND name = ?").run(cls, name); return; }
+    this.index.query("INSERT INTO alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)")'
+mutant widen-moves-later alarm-index 'DO UPDATE SET at = min(at, excluded.at)' 'DO UPDATE SET at = excluded.at'
+mutant no-startup-discovery alarms:overdue '  start(): void {
+    this.schedule();' '  start(): void {'
+mutant stub-not-gated contract:outbound '      caller?.beforeOutbound(what);
+      const actor = await this.get(cls, name);' '      const actor = await this.get(cls, name);'
+# (the server entry)
+restore
+src=$here/web/cloud/portable/sync-server.ts
+cp "$src" "$orig"
+mutant share-before-sync e2e '  const coreRoutes = async (req: Request) => (await sync.handleSync(req, workerEnv as never, ctx as never)) ?? (await share.handleShare(req, workerEnv as never, ctx as never));' '  const coreRoutes = async (req: Request) => (await share.handleShare(req, workerEnv as never, ctx as never)) ?? (await sync.handleSync(req, workerEnv as never, ctx as never));'
+# (the R2 adapters)
+restore
+src=$here/web/cloud/portable/r2-s3.ts
+cp "$src" "$orig"
+mutant s3-sha-not-checked r2:s3 'if (opts.sha256 !== undefined && opts.sha256.toLowerCase() !== actual) throw new R2ChecksumError(key);' 'void actual;'
+mutant s3-cursor-dropped r2:s3 'if (opts.cursor) query["continuation-token"] = opts.cursor;' 'void opts.cursor;'
+mutant s3-failed-precondition-is-null r2:s3 '    if (r.status === 412 || r.status === 304) {
+      await r.arrayBuffer();
+      return this.head(key);' '    if (r.status === 412 || r.status === 304) {
+      await r.arrayBuffer();
+      return null;'
+restore
+src=$here/web/cloud/portable/r2-disk.ts
+cp "$src" "$orig"
+mutant disk-sha-not-checked r2:disk 'if (opts.sha256 !== undefined && opts.sha256.toLowerCase() !== createHash("sha256").update(bytes).digest("hex")) throw new R2ChecksumError(key);' 'void createHash;'
+mutant disk-range-ignored r2:disk '      return new PortableR2ObjectBody(this.object(r, rg), file.slice(rg.offset, rg.offset + rg.length).stream());' '      return new PortableR2ObjectBody(this.object(r, rg), file.stream());'
+echo "mutants surviving: $failures"
+exit $failures

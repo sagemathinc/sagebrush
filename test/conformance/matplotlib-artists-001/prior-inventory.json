@@ -1,0 +1,905 @@
+{
+  "format": 1,
+  "source_pr": 3865,
+  "source_head": "4c362898d2d3f88d50f148f36f1674ce5f8b52f0",
+  "path": "test/conformance/pilot-plots-001/cases.json",
+  "sha256": "89c929c271b8ab9879432dcba1db86693769f29d55698630b49807b15ed9c991",
+  "rows": 120,
+  "families": {
+    "line": 49,
+    "scatter": 12,
+    "quiver": 10,
+    "limits": 16,
+    "labels": 8,
+    "reference": 8,
+    "histogram": 9,
+    "validation": 4,
+    "histogram-artists": 4
+  },
+  "normalized_duplicate_groups": [
+    [
+      "PLOT-quiver-0",
+      "PLOT-quiver-6"
+    ],
+    [
+      "PLOT-quiver-1",
+      "PLOT-quiver-7"
+    ],
+    [
+      "PLOT-quiver-2",
+      "PLOT-quiver-8"
+    ],
+    [
+      "PLOT-quiver-3",
+      "PLOT-quiver-9"
+    ],
+    [
+      "PLOT-hist-0",
+      "PLOT-hist-4"
+    ],
+    [
+      "PLOT-hist-1",
+      "PLOT-hist-5"
+    ],
+    [
+      "PLOT-hist-2",
+      "PLOT-hist-6"
+    ],
+    [
+      "PLOT-hist-3",
+      "PLOT-hist-7"
+    ]
+  ],
+  "cases": [
+    {
+      "id": "PLOT-line-0-0",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([],[],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "74db4535754a3bc44b73f64093e0e4e7a9a3b46d0be579279b85676970d48c71"
+    },
+    {
+      "id": "PLOT-line-0-1",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([],[],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "c2f99ea32eb44a17049c48ca976d20620dc1d84e1c6e7030e103e981d493ccbe"
+    },
+    {
+      "id": "PLOT-line-0-2",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([],[],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "93975176b14564b58ff9d3bd145e9568aec1214591f5b1bb210922583b5f7dfb"
+    },
+    {
+      "id": "PLOT-line-0-3",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([],[],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "f69cc68a989605396565c35d0b1e71d03f4211cecbf9c67e8736214666624c24"
+    },
+    {
+      "id": "PLOT-line-1-0",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([2],[5],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "5aa87ccf5354ed4f93457d893a535299b1ec4d7fd0432763752d61328b78fcde"
+    },
+    {
+      "id": "PLOT-line-1-1",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([2],[5],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "6316f2cec5263a8c6a48dac7d896dc4d3fc8da9a6c4d55d2453842c2e881ebc5"
+    },
+    {
+      "id": "PLOT-line-1-2",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([2],[5],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "644b532fc07d5a1c64bf6100ef9809416206cb9fa1b4407acd7c64b4cbea9f7b"
+    },
+    {
+      "id": "PLOT-line-1-3",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([2],[5],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "cd3193a14f767e61cf35760b345fa0703ae0dfbab6dba4d48ca27ef32f8a7659"
+    },
+    {
+      "id": "PLOT-line-2-0",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 1],[1, 3],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "c138055896fbd608abae9560fa8821cb7a2fcb39273fb1e2fced88c73603ea27"
+    },
+    {
+      "id": "PLOT-line-2-1",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 1],[1, 3],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "4fba6d47fce2bf7cb69aeb6f69e07b9a96455327b42cfefe272c043cf58b0d26"
+    },
+    {
+      "id": "PLOT-line-2-2",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 1],[1, 3],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "5690e9fb64d5aa378edf9d5b827dc151dd3e8a9b59d52b7ea435c1c2a6953ea0"
+    },
+    {
+      "id": "PLOT-line-2-3",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 1],[1, 3],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "4897817c1e5e899fd7daa4d622e1982dde1da6843a0e457cc604791af4be04e5"
+    },
+    {
+      "id": "PLOT-line-3-0",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([-2, 0, 3],[4, -1, 2],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "12f490c3c7859040a8b46d1d184354b5fcfcd9f7dfa9333aaf1e6708fc29792a"
+    },
+    {
+      "id": "PLOT-line-3-1",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([-2, 0, 3],[4, -1, 2],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "334199c660df46276a5467aee8d96a47661f63292c0fb9558502c270dafa6efe"
+    },
+    {
+      "id": "PLOT-line-3-2",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([-2, 0, 3],[4, -1, 2],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "4653445ed2c967a9de21d3ba6b5e13fb759b41d9a99a16c18ab405704fe1c60d"
+    },
+    {
+      "id": "PLOT-line-3-3",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([-2, 0, 3],[4, -1, 2],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "09ac55bee88145dad62c6d078a1e60965ec1e06e145c39e2f5120f424587c020"
+    },
+    {
+      "id": "PLOT-line-4-0",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([3, 1, 2],[0, 5, -2],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "f87e64cd3114d83533d769b579a9b9556db5c81e8686bcedf23c0020125e22b3"
+    },
+    {
+      "id": "PLOT-line-4-1",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([3, 1, 2],[0, 5, -2],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "eda542f777a8191cf0450d83404b56b43f6e38867a81a49949e33a97054c98db"
+    },
+    {
+      "id": "PLOT-line-4-2",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([3, 1, 2],[0, 5, -2],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "25e361ca4e40067f8d1612f50fd98179c6770e4b39027bfb895608a1152df60e"
+    },
+    {
+      "id": "PLOT-line-4-3",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([3, 1, 2],[0, 5, -2],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "8b8772daa9eb39761a734d14ea777076964f12583a619eff58209dc43fdc4c14"
+    },
+    {
+      "id": "PLOT-line-5-0",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 0, 1],[2, 4, 3],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "3be622f5175d20eab4791b7f02381d107b9db0c85ba5b7df0e2e2477766b7099"
+    },
+    {
+      "id": "PLOT-line-5-1",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 0, 1],[2, 4, 3],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "021754b3521583317adbdf7bd904f9459e839154828d82467eb55c60fc3a62aa"
+    },
+    {
+      "id": "PLOT-line-5-2",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 0, 1],[2, 4, 3],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "4363974ef79a1233d1b6dc883e7aafc8220d6244258bb36b233fd6874dc96ff3"
+    },
+    {
+      "id": "PLOT-line-5-3",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 0, 1],[2, 4, 3],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "2b279f4dfbb997ccb0873647c5b52f34caa5a702af5dbf77e4a90fb00ace1b26"
+    },
+    {
+      "id": "PLOT-line-6-0",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0.25, 0.5, 1.5],[-1.5, 0, 2.25],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "10be7a076e6699721cf621709745db964c71ffc03cbe3a72c541f9daf553a9b3"
+    },
+    {
+      "id": "PLOT-line-6-1",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0.25, 0.5, 1.5],[-1.5, 0, 2.25],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "5c43075d6ec0fe35b17a355a693e46a355481709ee3325ecd6e3b37a24a7452d"
+    },
+    {
+      "id": "PLOT-line-6-2",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0.25, 0.5, 1.5],[-1.5, 0, 2.25],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "f38177418f447bd4cff52d175c7d6a51e7ea52b947a12da634bb2d3aefb6dbe7"
+    },
+    {
+      "id": "PLOT-line-6-3",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0.25, 0.5, 1.5],[-1.5, 0, 2.25],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "f6bba91c4716aa422e1ab6f2e729c1cb6f02f4fc52ab3667c13056560963cfe8"
+    },
+    {
+      "id": "PLOT-line-7-0",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([1, 2, 3, 4],[2, 2, 2, 2],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "f1ec2600b404a6a1a28ffda37b76511bba50762832524c3d47696a88495bf143"
+    },
+    {
+      "id": "PLOT-line-7-1",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([1, 2, 3, 4],[2, 2, 2, 2],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "feab00fb765540748939ccf63d098707f95464c9437ff8af4865409dabd5f45e"
+    },
+    {
+      "id": "PLOT-line-7-2",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([1, 2, 3, 4],[2, 2, 2, 2],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "9fd964ceac6790513b043be07392963fa4e7da34cb5a654f46b9bc6ccec821be"
+    },
+    {
+      "id": "PLOT-line-7-3",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([1, 2, 3, 4],[2, 2, 2, 2],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "204cb8d40bc056b1b99cd1831f8731351aa9722317487531306747d7300fbcae"
+    },
+    {
+      "id": "PLOT-implicit-x-0",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([],label=\"sample\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "a699e828fea2c8f4079c168393fdd75de29b59e368e2e4a274f4712e379b9ce0"
+    },
+    {
+      "id": "PLOT-implicit-x-1",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([2],label=\"sample\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "e1ac0d45d9c62456d7ed6260964a67be502f4f53fcdd22da9f29b49cc1c4b116"
+    },
+    {
+      "id": "PLOT-implicit-x-2",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([-2, 0, 4],label=\"sample\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "11e356367c5a881a9a6238816707840ca697665b37d778109c61d0a9d907e166"
+    },
+    {
+      "id": "PLOT-implicit-x-3",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([1.5, -3.25, 2.5],label=\"sample\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "5c330d0d7a9f86cde410fbc28d2b61f9264ae808c273194e9d1fcbfb5c2c3ad5"
+    },
+    {
+      "id": "PLOT-implicit-x-4",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 0, 0],label=\"sample\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "cc04864acba3ef15e5d860780695c149e34447b9efdef733904428f246c81cfd"
+    },
+    {
+      "id": "PLOT-linspace-0",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); x=np.linspace(-1,2,0); line=ax.plot(x,x*x-2*x,label=\"quadratic\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata())]",
+      "normalized_ast_sha256": "f703d4754fc8315017932beac0590e10b7ff4722a796fde2d52122d86fd7cfc9"
+    },
+    {
+      "id": "PLOT-linspace-1",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); x=np.linspace(-1,2,1); line=ax.plot(x,x*x-2*x,label=\"quadratic\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata())]",
+      "normalized_ast_sha256": "8326280cf32df042a31df4c7b908e8c0892554748d144fcec90e8e919232ac81"
+    },
+    {
+      "id": "PLOT-linspace-2",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); x=np.linspace(-1,2,2); line=ax.plot(x,x*x-2*x,label=\"quadratic\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata())]",
+      "normalized_ast_sha256": "2107a9dfe65eddc1354ab4bdcfeaf37fafe0b4ece84b6224b8df4d306e3d5b5e"
+    },
+    {
+      "id": "PLOT-linspace-3",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); x=np.linspace(-1,2,3); line=ax.plot(x,x*x-2*x,label=\"quadratic\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata())]",
+      "normalized_ast_sha256": "d9d886da52fdee6baaad3c14c800b06b12bff1b4eb390747bea5d343426d9d5f"
+    },
+    {
+      "id": "PLOT-linspace-4",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); x=np.linspace(-1,2,5); line=ax.plot(x,x*x-2*x,label=\"quadratic\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata())]",
+      "normalized_ast_sha256": "2c5495aa8f8bf50e291677ffd6a04341977377a3ee631a9186f0487d5a0b38c7"
+    },
+    {
+      "id": "PLOT-linspace-5",
+      "family": "line",
+      "setup": "fig, ax = plt.subplots(); x=np.linspace(-1,2,7); line=ax.plot(x,x*x-2*x,label=\"quadratic\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata())]",
+      "normalized_ast_sha256": "05af3d101ba34ca663c9cbed234770e038287a1dd5a7f6a1916a0cfba7d7001b"
+    },
+    {
+      "id": "PLOT-two-lines-0",
+      "family": "line",
+      "setup": "fig, ax=plt.subplots(); a=ax.plot([0,1,2],[0,1,3],label=\"left\")[0]; b=ax.plot([0,2],[2,-2],label=\"right\")[0]",
+      "expression": "[[numbers(z.get_xdata()),numbers(z.get_ydata()),z.get_label()] for z in [a,b]]",
+      "normalized_ast_sha256": "537e9874afb619a6bd5ef8c240c3fc5885138a4ae05c721c2803443ad3bb7805"
+    },
+    {
+      "id": "PLOT-two-lines-1",
+      "family": "line",
+      "setup": "fig, ax=plt.subplots(); a=ax.plot([0,1,2],[1,1,3],label=\"left\")[0]; b=ax.plot([0,2],[2,-1],label=\"right\")[0]",
+      "expression": "[[numbers(z.get_xdata()),numbers(z.get_ydata()),z.get_label()] for z in [a,b]]",
+      "normalized_ast_sha256": "a4ddee66cd52ac43d7b3c8e76024d3493717859427d998d87274b22ccb20174c"
+    },
+    {
+      "id": "PLOT-two-lines-2",
+      "family": "line",
+      "setup": "fig, ax=plt.subplots(); a=ax.plot([0,1,2],[2,1,3],label=\"left\")[0]; b=ax.plot([0,2],[2,0],label=\"right\")[0]",
+      "expression": "[[numbers(z.get_xdata()),numbers(z.get_ydata()),z.get_label()] for z in [a,b]]",
+      "normalized_ast_sha256": "5a6ed581a6aebc2f12660fa3bb989922a1fc52e0abb3a9218f4d5bc37a8470df"
+    },
+    {
+      "id": "PLOT-two-lines-3",
+      "family": "line",
+      "setup": "fig, ax=plt.subplots(); a=ax.plot([0,1,2],[3,1,3],label=\"left\")[0]; b=ax.plot([0,2],[2,1],label=\"right\")[0]",
+      "expression": "[[numbers(z.get_xdata()),numbers(z.get_ydata()),z.get_label()] for z in [a,b]]",
+      "normalized_ast_sha256": "1229ce713cbac1b65bcb207ec80df14a855528da2fd4ec58f104d6739e3ced41"
+    },
+    {
+      "id": "PLOT-two-lines-4",
+      "family": "line",
+      "setup": "fig, ax=plt.subplots(); a=ax.plot([0,1,2],[4,1,3],label=\"left\")[0]; b=ax.plot([0,2],[2,2],label=\"right\")[0]",
+      "expression": "[[numbers(z.get_xdata()),numbers(z.get_ydata()),z.get_label()] for z in [a,b]]",
+      "normalized_ast_sha256": "5ba19d778780bc405d3c4162278d309993d715f198bae79af0d4991f576c2f77"
+    },
+    {
+      "id": "PLOT-two-lines-5",
+      "family": "line",
+      "setup": "fig, ax=plt.subplots(); a=ax.plot([0,1,2],[5,1,3],label=\"left\")[0]; b=ax.plot([0,2],[2,3],label=\"right\")[0]",
+      "expression": "[[numbers(z.get_xdata()),numbers(z.get_ydata()),z.get_label()] for z in [a,b]]",
+      "normalized_ast_sha256": "67b6e03cd3a72e6abd1e605dd4b4ed8ce77d71b9631e1fc46882bd7c380a7baf"
+    },
+    {
+      "id": "PLOT-scatter-0",
+      "family": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-2.0, 0, 2],[-1, 2, -1],s=8,color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "0a941dd0089dc03dda42a61486582c3ab06972ab042d547fb49d4b26d1cbc38e"
+    },
+    {
+      "id": "PLOT-scatter-1",
+      "family": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-1.75, 0, 2],[0, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "a9d49ec103cb61ce390d3d51b6b311e5835fee1898f8b9561d597e4e38f8233c"
+    },
+    {
+      "id": "PLOT-scatter-2",
+      "family": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-1.5, 0, 2],[1, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "13ef904b0e79b8f60d8b906e67b0e4165e9f22fde13515f234bc9f8580e5accb"
+    },
+    {
+      "id": "PLOT-scatter-3",
+      "family": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-1.25, 0, 2],[2, 2, -1],s=8,color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "bcd44a4fd35c9db26277dfa3106763058b4203300fa79b4c1a23624b38f46cf1"
+    },
+    {
+      "id": "PLOT-scatter-4",
+      "family": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-1.0, 0, 2],[3, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "742ac0974acc98a0e48a9ca4646fdc55a68897bc334f49cf28eb412bfc35286a"
+    },
+    {
+      "id": "PLOT-scatter-5",
+      "family": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-0.75, 0, 2],[4, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "3134364f6a66ec06212d3bed1d0285b985f5b1d32b790f706e582e4e86fdbbc0"
+    },
+    {
+      "id": "PLOT-scatter-6",
+      "family": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-0.5, 0, 2],[5, 2, -1],s=8,color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "9dad34c84252535eda222ae3851762972d5677724a692e15aa95571cf3665f3e"
+    },
+    {
+      "id": "PLOT-scatter-7",
+      "family": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-0.25, 0, 2],[6, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "363d6805c817cac05e749476e37626b5038927e96ec62b0a4c27e7302e8df721"
+    },
+    {
+      "id": "PLOT-scatter-8",
+      "family": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([0.0, 0, 2],[7, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "cc4c33338cd0e70cc90a5528015a1944ccb8f7d93cec66187f06adb5cd88f7f6"
+    },
+    {
+      "id": "PLOT-scatter-9",
+      "family": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([0.25, 0, 2],[8, 2, -1],s=8,color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "30b8ea3f96045a170387ff218e7f25c68d0eb1fc373694f9b442c45b6bae12d3"
+    },
+    {
+      "id": "PLOT-scatter-10",
+      "family": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([0.5, 0, 2],[9, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "8aea781040c442e4ee3808f0d6a5bfbec7846882c96a462746ba5468891e7532"
+    },
+    {
+      "id": "PLOT-scatter-11",
+      "family": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([0.75, 0, 2],[10, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "7226ee880ebb3a11ded76da9ba81cb3b5af4da879a09a4843f602ed9f9f46b83"
+    },
+    {
+      "id": "PLOT-quiver-0",
+      "family": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,2),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "b45e523f12bdcc2e67202c7620b53b1d0e62eabf64d74347bdea6d62b140a2ce"
+    },
+    {
+      "id": "PLOT-quiver-1",
+      "family": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,3),np.linspace(-2,2,3)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "7c798ef70573e44adbc3c13d7038b6914cf80c86e2ef3e081b91f0ab8d0dba8e"
+    },
+    {
+      "id": "PLOT-quiver-2",
+      "family": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,4),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "b1665447b37778dcf3cb2dcd2e39add112dde52821eb5a3c10504cbb554b116f"
+    },
+    {
+      "id": "PLOT-quiver-3",
+      "family": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,2),np.linspace(-2,2,3)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "4ec2184c856178a3b4d3189759e2dd0ec3b0818eb5a697adc7a6c08c17ae0b29"
+    },
+    {
+      "id": "PLOT-quiver-4",
+      "family": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,3),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "8066b0db21dcd1e6a99500213ce9bf1e7aa89d7db73316970faba986aa6ac925"
+    },
+    {
+      "id": "PLOT-quiver-5",
+      "family": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,4),np.linspace(-2,2,3)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "d9f343656bdf7c2ba5bc8f9131525b1e1e06419915e11a71270211b2cb805964"
+    },
+    {
+      "id": "PLOT-quiver-6",
+      "family": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,2),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "b45e523f12bdcc2e67202c7620b53b1d0e62eabf64d74347bdea6d62b140a2ce"
+    },
+    {
+      "id": "PLOT-quiver-7",
+      "family": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,3),np.linspace(-2,2,3)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "7c798ef70573e44adbc3c13d7038b6914cf80c86e2ef3e081b91f0ab8d0dba8e"
+    },
+    {
+      "id": "PLOT-quiver-8",
+      "family": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,4),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "b1665447b37778dcf3cb2dcd2e39add112dde52821eb5a3c10504cbb554b116f"
+    },
+    {
+      "id": "PLOT-quiver-9",
+      "family": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,2),np.linspace(-2,2,3)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "4ec2184c856178a3b4d3189759e2dd0ec3b0818eb5a697adc7a6c08c17ae0b29"
+    },
+    {
+      "id": "PLOT-auto-limits-0",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0, 1],[0, 1])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "907c9ffa05d5ab2e19d5328ae868d574cb9928a29a7adab6fb384c38ae8989e9"
+    },
+    {
+      "id": "PLOT-auto-limits-1",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([2],[5])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "0ec0a7e8a768cb0d90951264b7511133746d88b41c44eaeb96d729f88bb798eb"
+    },
+    {
+      "id": "PLOT-auto-limits-2",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([-3, -1],[4, 4])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "96248ca200620c81f8e58df078774f3e9e5a99de1a06f38bbd0ed176d4503b93"
+    },
+    {
+      "id": "PLOT-auto-limits-3",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0, 2, 4],[-1, 3, 1])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "ca8087442b857003389c665d01844aed0831ef20ab144c04e32ea7b480421ee8"
+    },
+    {
+      "id": "PLOT-auto-limits-4",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0],[0])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "312f94a5f0912e18912f56fa3a30f2c9d4bf8b623c685a55582bcc743538a281"
+    },
+    {
+      "id": "PLOT-auto-limits-5",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([1, 1],[1, 4])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "244a2dda3622c41c80a490e02e3a933a2340756bfe46a33663a2cdc5cad64088"
+    },
+    {
+      "id": "PLOT-auto-limits-6",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([-2, -1, 0],[0, 0, 0])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "bddc1258ac867474dbeb17bb60f296056a4127d696d153d7c57c61b1a82ef6e8"
+    },
+    {
+      "id": "PLOT-auto-limits-7",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0.5, 0.75],[2, 3])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "040af799f66bf04c826168f1310f61595e07ff83ce1c67b670ba3195be6817db"
+    },
+    {
+      "id": "PLOT-explicit-limits-0",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(-4,2);ax.set_ylim(2,-4)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "9167f445c20e92a55f13c30834f6951d245b676b3f03be304b0a3d79155d29cd"
+    },
+    {
+      "id": "PLOT-explicit-limits-1",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(-3,3);ax.set_ylim(3,-3)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "878c8046e7e6430fe2e8b5b052341ee5ffe23791d0c736e5b055ee5065eb8b72"
+    },
+    {
+      "id": "PLOT-explicit-limits-2",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(-2,4);ax.set_ylim(4,-2)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "5c23743f2f409e1966a1b5938947bfbada412b7ce5ab567068a0c5e69db10a0f"
+    },
+    {
+      "id": "PLOT-explicit-limits-3",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(-1,5);ax.set_ylim(5,-1)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "04ce104ea7ef3d7398d5a1578dbcd9d6594bceb98d5714fb81ad802b71cf3204"
+    },
+    {
+      "id": "PLOT-explicit-limits-4",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(0,6);ax.set_ylim(6,0)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "1ee241ba4e126ddef441f743d55a1d571a7d20c6cfdd3493859863a63e61d997"
+    },
+    {
+      "id": "PLOT-explicit-limits-5",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(1,7);ax.set_ylim(7,1)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "c57c1bae3cf2f33e80752189341cd5f6f957e8a3517916b33a22867f0b60e1aa"
+    },
+    {
+      "id": "PLOT-explicit-limits-6",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(2,8);ax.set_ylim(8,2)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "9dafc22f2b6a4f04b255a6be9a5d59d435d1ee9ea363a18d1a68d15f2211d200"
+    },
+    {
+      "id": "PLOT-explicit-limits-7",
+      "family": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(3,9);ax.set_ylim(9,3)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]",
+      "normalized_ast_sha256": "2f1fe35cd6f8295c994ebecacb683df2f6181def4b72897360c1d2edd76d0249"
+    },
+    {
+      "id": "PLOT-labels-0",
+      "family": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[0,2],label=\"trend\");ax.set_xlabel(\"time 0\");ax.set_ylabel(\"value 0\");ax.set_title(\"trial 0\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]",
+      "normalized_ast_sha256": "9b4476b0d571ee5daf438ad56e15061f3cf7b9bfc62681b7ca68b9d895f11436"
+    },
+    {
+      "id": "PLOT-labels-1",
+      "family": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[1,2],label=\"trend\");ax.set_xlabel(\"time 1\");ax.set_ylabel(\"value 1\");ax.set_title(\"trial 1\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]",
+      "normalized_ast_sha256": "bdb69ba285d3da99507e828ae668a2b38751ba935918d05e316f020d3d818a9e"
+    },
+    {
+      "id": "PLOT-labels-2",
+      "family": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,2],label=\"trend\");ax.set_xlabel(\"time 2\");ax.set_ylabel(\"value 2\");ax.set_title(\"trial 2\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]",
+      "normalized_ast_sha256": "e7f6e445f1da77d7702cbd539bd2587830742c1fd134873dd1048fdd0f1e456f"
+    },
+    {
+      "id": "PLOT-labels-3",
+      "family": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[3,2],label=\"trend\");ax.set_xlabel(\"time 3\");ax.set_ylabel(\"value 3\");ax.set_title(\"trial 3\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]",
+      "normalized_ast_sha256": "8d48b42a2c4fbf6a966dde52aeb1c4b2f78f54b93fc9fb04d9955ab644dcf30a"
+    },
+    {
+      "id": "PLOT-labels-4",
+      "family": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[4,2],label=\"trend\");ax.set_xlabel(\"time 4\");ax.set_ylabel(\"value 4\");ax.set_title(\"trial 4\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]",
+      "normalized_ast_sha256": "5ff25a0d056d247f1e650681ce88e92afa86f0a91c418a4df2950fad04032aaf"
+    },
+    {
+      "id": "PLOT-labels-5",
+      "family": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[5,2],label=\"trend\");ax.set_xlabel(\"time 5\");ax.set_ylabel(\"value 5\");ax.set_title(\"trial 5\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]",
+      "normalized_ast_sha256": "95034e7736c9abde4c69bd4b330942486a4f100e2f398ecae522d504c4644610"
+    },
+    {
+      "id": "PLOT-labels-6",
+      "family": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[6,2],label=\"trend\");ax.set_xlabel(\"time 6\");ax.set_ylabel(\"value 6\");ax.set_title(\"trial 6\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]",
+      "normalized_ast_sha256": "e46fd40b1ed217158afdc2038d2fe8f370af50c93e909f7be7e0abefe01138ad"
+    },
+    {
+      "id": "PLOT-labels-7",
+      "family": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[7,2],label=\"trend\");ax.set_xlabel(\"time 7\");ax.set_ylabel(\"value 7\");ax.set_title(\"trial 7\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]",
+      "normalized_ast_sha256": "de1f58dbf432340a0ca6e6a2f0498ea18fdb5861c3ac64b6306e1ec0803d0df7"
+    },
+    {
+      "id": "PLOT-reference-h-0",
+      "family": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axhline(-1,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "64eed82b8356dc7b1143055fb4725dfa2352b735a6fb01908c4001cfde64a545"
+    },
+    {
+      "id": "PLOT-reference-v-0",
+      "family": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axvline(-1,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "19ebdd0b82d655f36ca0ce3371916d536b4eebfaab0a41c835a6f77587dc6069"
+    },
+    {
+      "id": "PLOT-reference-h-1",
+      "family": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axhline(0,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "0dad84fda7434388c990bb4dd8e7fa8348183a1bf2516155e32f69a4a971e84f"
+    },
+    {
+      "id": "PLOT-reference-v-1",
+      "family": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axvline(0,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "215096d296bcbc242ce73376930ab9a3db234c4ee171e6653f6bd465b3011baa"
+    },
+    {
+      "id": "PLOT-reference-h-2",
+      "family": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axhline(1,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "000e9fe82d05cd1e645585bfccbe394060aa8ae403b48c18afaf2248cbd853b2"
+    },
+    {
+      "id": "PLOT-reference-v-2",
+      "family": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axvline(1,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "91139516cb0a62f7135719aa9cda0c510634020119a27e4a41fe448c34f50689"
+    },
+    {
+      "id": "PLOT-reference-h-3",
+      "family": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axhline(2,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "3f11aff26648a410cb5a6e245a31cfabb24fa0ffc77b7b16e1fc868a1c328a01"
+    },
+    {
+      "id": "PLOT-reference-v-3",
+      "family": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axvline(2,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]",
+      "normalized_ast_sha256": "ef621d689886a6428bada30a03d0a2034ae854106c9d63a6c2274a3279d3e1b0"
+    },
+    {
+      "id": "PLOT-hist-0",
+      "family": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=2,range=(0,5),density=False,label=\"sample\")",
+      "expression": "[[int(v) for v in counts],numbers(edges)]",
+      "normalized_ast_sha256": "90c57e4ba5fa9fb0e2da725f91c2b153d7807c59efc36af8eea4d66ddca92484"
+    },
+    {
+      "id": "PLOT-hist-1",
+      "family": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=3,range=(0,5),density=True,label=\"sample\")",
+      "expression": "[numbers(counts),numbers(edges)]",
+      "normalized_ast_sha256": "a13b91e86f8ed01ebee59f7df874ca59ce735b7f14d085238bb5071ea56bd1c6"
+    },
+    {
+      "id": "PLOT-hist-2",
+      "family": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=4,range=(0,5),density=False,label=\"sample\")",
+      "expression": "[[int(v) for v in counts],numbers(edges)]",
+      "normalized_ast_sha256": "8dd7ef364d48f081c2d35a623e44c4874cd0204314af1f8b8ed9990777f6e648"
+    },
+    {
+      "id": "PLOT-hist-3",
+      "family": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=5,range=(0,5),density=True,label=\"sample\")",
+      "expression": "[numbers(counts),numbers(edges)]",
+      "normalized_ast_sha256": "710e82bce7c65b094169238ae619c1cf9c03bb760689b6e511da98a647dd010d"
+    },
+    {
+      "id": "PLOT-hist-4",
+      "family": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=2,range=(0,5),density=False,label=\"sample\")",
+      "expression": "[[int(v) for v in counts],numbers(edges)]",
+      "normalized_ast_sha256": "90c57e4ba5fa9fb0e2da725f91c2b153d7807c59efc36af8eea4d66ddca92484"
+    },
+    {
+      "id": "PLOT-hist-5",
+      "family": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=3,range=(0,5),density=True,label=\"sample\")",
+      "expression": "[numbers(counts),numbers(edges)]",
+      "normalized_ast_sha256": "a13b91e86f8ed01ebee59f7df874ca59ce735b7f14d085238bb5071ea56bd1c6"
+    },
+    {
+      "id": "PLOT-hist-6",
+      "family": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=4,range=(0,5),density=False,label=\"sample\")",
+      "expression": "[[int(v) for v in counts],numbers(edges)]",
+      "normalized_ast_sha256": "8dd7ef364d48f081c2d35a623e44c4874cd0204314af1f8b8ed9990777f6e648"
+    },
+    {
+      "id": "PLOT-hist-7",
+      "family": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=5,range=(0,5),density=True,label=\"sample\")",
+      "expression": "[numbers(counts),numbers(edges)]",
+      "normalized_ast_sha256": "710e82bce7c65b094169238ae619c1cf9c03bb760689b6e511da98a647dd010d"
+    },
+    {
+      "id": "PLOT-invalid-length-0",
+      "family": "validation",
+      "setup": "fig,ax=plt.subplots();line=ax.plot([0, 1],[1])",
+      "expression": "len(line)",
+      "normalized_ast_sha256": "92fb98d54efcc4329cafa4d414a649f177be971f9c4481e4c88b564396c13f47"
+    },
+    {
+      "id": "PLOT-invalid-length-1",
+      "family": "validation",
+      "setup": "fig,ax=plt.subplots();line=ax.plot([0],[1, 2])",
+      "expression": "len(line)",
+      "normalized_ast_sha256": "2e398a09ce86eaef1a3f8d36b1b130d0fefb149288dace967b0ba8b2a75017fd"
+    },
+    {
+      "id": "PLOT-invalid-length-2",
+      "family": "validation",
+      "setup": "fig,ax=plt.subplots();line=ax.plot([[1, 2]],[3, 4])",
+      "expression": "len(line)",
+      "normalized_ast_sha256": "340f22d8a55178614cfc2959b6b0667c3c0e4be56f1929c0c469dc03333686e6"
+    },
+    {
+      "id": "PLOT-invalid-length-3",
+      "family": "validation",
+      "setup": "fig,ax=plt.subplots();line=ax.plot([0, 1, 2],[])",
+      "expression": "len(line)",
+      "normalized_ast_sha256": "8f74ace29eb090322ca52c1e8e0b210c837920166ee286ddd7e0630c96f50487"
+    },
+    {
+      "id": "PLOT-hist-artists-0",
+      "family": "histogram-artists",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,4],bins=2,range=(0,5))",
+      "expression": "[[float(p.get_x()),float(p.get_width()),float(p.get_height())] for p in patches]",
+      "normalized_ast_sha256": "2d1e48bc7890548bec09c2b529cfac7466d7efbec6e96c7b981828f761c21e21"
+    },
+    {
+      "id": "PLOT-hist-artists-1",
+      "family": "histogram-artists",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,4],bins=3,range=(0,5))",
+      "expression": "[[float(p.get_x()),float(p.get_width()),float(p.get_height())] for p in patches]",
+      "normalized_ast_sha256": "789564c38b15f1f0e005b076b0c191670f75bb221594482f80a8e2e001ce560a"
+    },
+    {
+      "id": "PLOT-hist-artists-2",
+      "family": "histogram-artists",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,4],bins=4,range=(0,5))",
+      "expression": "[[float(p.get_x()),float(p.get_width()),float(p.get_height())] for p in patches]",
+      "normalized_ast_sha256": "ac3af449b0a19352a9f65ae9de7e0341ea078a85bd45b89765a0e2c9af858bd7"
+    },
+    {
+      "id": "PLOT-hist-artists-3",
+      "family": "histogram-artists",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,4],bins=5,range=(0,5))",
+      "expression": "[[float(p.get_x()),float(p.get_width()),float(p.get_height())] for p in patches]",
+      "normalized_ast_sha256": "62e0bbdfa9241e0d28d0f287bc93230c175e0da047dbf23fc100c93945148a6d"
+    },
+    {
+      "id": "PLOT-hist-inclusive-upper-edge",
+      "family": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([-1,0,1,2,3,4],bins=3,range=(0,3))",
+      "expression": "[[int(v) for v in counts],numbers(edges)]",
+      "normalized_ast_sha256": "e258205abb1db826ecb1343a354fc574200ab75d529e7a12e7715e48c8db1371"
+    }
+  ],
+  "source_pr_head": "76b52ea9ffc4832e90258e333057ea324870dae1",
+  "source_pr_status": "merged; case bytes identical to separately inspected PR head",
+  "additional_current_inventory": [
+    {
+      "path": "test/conformance/seaborn-001/cases.json",
+      "rows": 100,
+      "sha256": "37dfb4726f3a24e099a4448c98a2f844a516e0a156659dc8e56f3f2d9ede346f",
+      "arrow_or_table_programs": 0
+    }
+  ]
+}

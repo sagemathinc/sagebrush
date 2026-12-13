@@ -1,0 +1,7 @@
+{
+ "engine/arith/tests/smith_route2.rs :: route_two_transforms_and_units_are_bounded :: let top = s.u.max_bits().max(s.v.max_bits()); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: route 2's small Smith form, its transforms' sizes checked against the proved bound and a regression bound (entry sizes, not caps)"
+ }
+}
