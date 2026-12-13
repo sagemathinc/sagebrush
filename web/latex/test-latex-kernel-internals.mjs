@@ -182,8 +182,8 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   const ex = (cls, lvl, parent, body) => text(new Engine({}).update("\\documentclass{" + cls + "}\n\\makeatletter\\newcounter{exercise}[" + parent + "]\\renewcommand{\\theexercise}{\\the" + parent + ".\\arabic{exercise}}\\newcommand{\\exercisemark}[1]{}\\newcommand{\\exercise}{\\@startsection{exercise}{" + lvl + "}{0pt}{1ex}{1ex}{}}\\makeatother\n\\begin{document}\n" + body + "\n\\end{document}\n", {}).chunks.join(""));
   const a = ex("article", 3, "subsection", "\\section{S}\\subsection{T}\\exercise{One}\\label{a}\\section{U}\\subsection{V}\\exercise{Two}\\label{b} Refs \\ref{a}, \\ref{b}.");
   check(/1\.1\.1 ?One/.test(a) && /2\.1\.1 ?Two/.test(a) && /Refs 1\.1\.1, 2\.1\.1\./.test(a), "\\thesubsection.\\arabic{exercise}: 1.1.1 and 2.1.1", a);
-  const b = ex("book", 2, "section", "\\chapter{C}\\section{S}\\exercise{One}\\label{a} Ref \\ref{a}.");
-  check(/1\.1\.1 ?One/.test(b) && /Ref 1\.1\.1\./.test(b), "a book: \\thesection is chapter.section, 1.1.1", b);
+  const b = ex("book", 2, "section", "\\chapter{C}\\section{S}\\exercise{One}\\label{a}\\chapter{D}\\section{T}\\exercise{Two}\\label{b} Refs \\ref{a}, \\ref{b}.");
+  check(/1\.1\.1 ?One/.test(b) && /2\.1\.1 ?Two/.test(b) && /Refs 1\.1\.1, 2\.1\.1\./.test(b), "a book: \\thesection is chapter.section, 1.1.1 then 2.1.1", b);
   const c = ex("article", 2, "section", "\\section{S}\\appendix\\section{A}\\exercise{One}\\label{a} Ref \\ref{a}.");
   check(/A\.1 ?One/.test(c) && /Ref A\.1\./.test(c), "after \\appendix: A.1", c);
 }
