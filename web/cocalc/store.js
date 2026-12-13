@@ -215,6 +215,9 @@ export class CocalcProjectStore {
 
   // (a draft of `doc` as asked to be saved; kept in IndexedDB; a failure to keep it is said, never silent: a plan review finding)
   keepDraft(doc) {
+    // (the "Can't open" placeholder is never a document of the user's: never kept, here or as a draft. Its marker is new
+    //  on each page load, so a draft of it read after a reload couldn't be told from a real notebook: a SEC review)
+    if (isPlaceholder(doc)) return;
     this.lastDoc = doc;
     if (!this.drafts) return;
     this.drafts.writeDraft(doc, this.diskSha, this.editGen).then(() => { this.draftProblem = null; }, () => {

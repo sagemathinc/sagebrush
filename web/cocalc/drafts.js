@@ -229,6 +229,9 @@ export class Drafts {
   /** On open: the unsaved drafts of this path from tabs that aren't live (any age up to the expiry), and the
    *  recovery copies (handled by observedRead).  Expired drafts are dropped. */
   async offers(isLive = async () => false) {
+    // (a draft holding a "Can't open" placeholder, from this version or an earlier one, is never offered: its text isn't
+    //  the user's, and accepting it would write the placeholder over the notebook (a SEC review))
+    const placeholder = (e) => Array.isArray(e?.doc?.cells) && e.doc.cells.some((c) => typeof c?.id === "string" && /^cocalc-refused(-[0-9a-f]{32})?$/.test(c.id));
     const out = [];
     for (const key of await this.kv.keys(pathPrefix(this.project, this.path, this.account))) {
       if (key === this.key) continue;
@@ -236,12 +239,14 @@ export class Drafts {
       if (!e || e.kind !== "draft" || e.handled) continue;
       if (this.expired(e)) { await update(this.kv, key, (x) => (x?.kind === "draft" && this.expired(x) ? null : undefined)); continue; }
       if (await isLive(tabOfKey(key))) continue;
+      if (placeholder(e)) continue;
       out.push({ key, entry: e });
     }
     // (an earlier version's entries for this path: its writer unknown, so offered as such, never confirmed or migrated)
     for (const key of await this.legacyKeys()) {
       const e = await this.kv.get(key);
       if (!e || e.handled || (e.kind !== "draft" && e.kind !== "recovery")) continue;
+      if (placeholder(e)) continue;
       out.push({ key, entry: e, legacy: true });
     }
     return out;
