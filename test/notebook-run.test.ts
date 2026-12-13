@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readNotebook } from "../src/notebook-run";
 import { hostOpenFlags } from "../src/runtime/modules";
+import { bundleNotCurrent } from "./bundle-current";
 
 // `sagebrush notebook run` (src/notebook-run.ts): a notebook's code cells run as the reactive notebook runs them,
 // in the notebook's folder, here; --write keeps the outputs and the seed; --confine keeps the program inside its
@@ -298,7 +299,9 @@ const denoEnv = (work: string, runTmp: string) => {
 const underDeno = (work: string, runTmp: string, args: string[], confine = true) =>
   spawnSync(deno!, denoArgs(work, runTmp, args, confine), { cwd: work, encoding: "utf8", timeout: 180_000, env: denoEnv(work, runTmp) });
 const underDenoAsync = (work: string, runTmp: string, args: string[]) => runAsync(deno!, denoArgs(work, runTmp, args), { cwd: work, env: denoEnv(work, runTmp) });
-const skipDeno = !deno || !existsSync(BUNDLE) ? "needs deno on PATH and the built bundle (node scripts/build-cli.mjs)" : false;
+// (only this tree's bundle: one left by another tree's build is skipped, as no bundle is (test/bundle-current.ts))
+const staleBundle = bundleNotCurrent(join(__dirname, "../.."));
+const skipDeno = !deno ? "needs deno on PATH" : staleBundle ? `needs this tree's built bundle: ${staleBundle}` : false;
 // (a job that exists to produce this evidence sets SAGEBRUSH_REQUIRE_DENO=1: then a missing deno or bundle is a failure, never a skip)
 if (skipDeno && process.env.SAGEBRUSH_REQUIRE_DENO === "1") test("Deno rows required here (SAGEBRUSH_REQUIRE_DENO=1)", () => { assert.fail(String(skipDeno)); });
 

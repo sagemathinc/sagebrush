@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { bundleNotCurrent } from "./bundle-current";
 
 // What networkx imports from the standard library: ast.literal_eval (CPython's, over the node classes built from
 // Sagebrush's parser), queue (CPython's, with _queue's Empty and SimpleQueue), hashlib's blake2b and blake2s, bz2 (its
@@ -62,7 +63,9 @@ for f in (lambda: ast.nothing, lambda: importlib.util.nothing):
 // runtime, and as_file copies one out)
 test("importlib.resources reads the library's files in the bundle too", (t) => {
   const bundle = join(ROOT, "build/cli/pyjs.cjs");
-  if (!existsSync(bundle)) return t.skip("no build/cli/pyjs.cjs");
+  // (only this tree's bundle: one left by another tree's build is skipped, as no bundle is (test/bundle-current.ts))
+  const stale = bundleNotCurrent(ROOT);
+  if (stale) return t.skip(stale);
   const src = String.raw`
 import importlib.resources as r
 p = r.files("json") / "decoder.py"
