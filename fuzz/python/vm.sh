@@ -13,28 +13,33 @@ NAME=$1 DOMAIN=$2 SEEDS=$3 OUT=$4 MASTER=$5 HEAD=${6:-}
 GCP=${SBGCP:?set SBGCP to the directory of the spot-VM tools (cheapest.py, sbvm.py)}
 HERE=$(cd "$(dirname "$0")" && pwd)
 PY=/usr/bin/python3
-# (a VM of this name that exists already is someone else's: refuse it. The VM this run allocates carries a label of
-# its own, purpose=difffuzz-TOKEN, and only a VM of this name still carrying it is deleted: a spot VM preempted and
-# replaced under the same name by another run is left alone and named. A failed deletion fails the run)
-if (cd "$GCP" && $PY sbvm.py show "$NAME" >/dev/null 2>&1 < /dev/null); then echo "a VM named $NAME exists already"; exit 1; fi
-TOKEN=difffuzz-$($PY -c 'import secrets; print(secrets.token_hex(8))')
-OWNED=
+# (each run's VM has a name of its own, NAME-TOKEN, so deleting it by name can only ever delete this run's VM, even
+# if a spot VM is preempted and another run allocates under the same NAME; its label purpose=difffuzz-TOKEN is checked
+# too. A VM that is gone (preempted, or never created) needs nothing; one that cannot be looked up, or does not carry
+# the label, is left running and named, and the run fails; so does a failed deletion)
+TOKEN=$($PY -c 'import secrets; print(secrets.token_hex(6))')
+VM=$NAME-$TOKEN
+LABEL=difffuzz-$TOKEN
 cleanup() {
   rc=$?
-  if [ -n "$OWNED" ]; then
-    live=$(cd "$GCP" && $PY sbvm.py show "$NAME" 2>/dev/null < /dev/null | $PY -c 'import json, sys; print(json.load(sys.stdin).get("labels", {}).get("purpose", ""))' 2>/dev/null || true)
-    if [ "$live" = "$TOKEN" ]; then
-      (cd "$GCP" && $PY sbvm.py delete "$NAME" >/dev/null 2>&1 < /dev/null) || { echo "could not delete VM $NAME"; rc=1; }
-    elif [ -n "$live" ]; then
-      echo "VM $NAME is not this run's (purpose $live, this run's $TOKEN): left alone"
+  set +e
+  info=$(cd "$GCP" && $PY sbvm.py show "$VM" 2>/dev/null < /dev/null)
+  show=$?
+  if [ $show -eq 0 ]; then
+    live=$(printf '%s' "$info" | $PY -c 'import json, sys; print(json.load(sys.stdin).get("labels", {}).get("purpose", ""))' 2>/dev/null)
+    if [ "$live" = "$LABEL" ]; then
+      (cd "$GCP" && $PY sbvm.py delete "$VM" >/dev/null 2>&1 < /dev/null) || { echo "could not delete VM $VM: left running"; rc=1; }
+    else
+      echo "VM $VM does not carry this run's label ($LABEL, found '$live'): left running"; rc=1
     fi
+  elif [ $show -ne 3 ]; then
+    echo "could not look up VM $VM (sbvm.py show exit $show): left running"; rc=1
   fi
   exit $rc
 }
 trap cleanup EXIT
-IP=$(cd "$GCP" && $PY cheapest.py "$NAME" --image sb-base-20261112c --hours 3 --max 0.20 --purpose "$TOKEN" < /dev/null | awk '/^OK /{print $5}')
+IP=$(cd "$GCP" && $PY cheapest.py "$VM" --image sb-base-20261112c --hours 3 --max 0.20 --purpose "$LABEL" < /dev/null | awk '/^OK /{print $5}')
 [ -n "$IP" ] || { echo "no VM"; exit 1; }
-OWNED=1
 # (FUZZ_SSH, FUZZ_SCP, FUZZ_READY_TRIES: for tests of this script with stand-in tools)
 SSH=${FUZZ_SSH:-"ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR user@$IP"}
 for i in $(seq 1 "${FUZZ_READY_TRIES:-30}"); do $SSH 'test -e /etc/sagebrush-ready' < /dev/null 2>/dev/null && break; sleep 10; done
