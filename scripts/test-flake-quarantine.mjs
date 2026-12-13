@@ -10,7 +10,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ESCALATED, HEALTH_TITLE, MAX_NEW, ghWith, issueBody, keyOf, listPrAction, nextList, noSkip, plan, readIssue, skipReason } from "./flake-quarantine.mjs";
+import { ESCALATED, HEALTH_TITLE, MAX_NEW, collectReruns, compareDiff, ghWith, issueBody, keyOf, listPrAction, nextList, noSkip, plan, readIssue, rerunFlips, rerunSource, skipReason, twoPrs } from "./flake-quarantine.mjs";
 
 let checks = 0;
 const eq = (a, b, what = "") => (assert.deepEqual(a, b, what), checks++);
@@ -155,6 +155,85 @@ eq([listPrAction({ queued: true, approved: true }), listPrAction({ queued: true,
   ok(/collect\(gh, ghWith\(process\.env\.GITHUB_TOKEN, true\), repo/.test(src) && /const gh = ghWith\(process\.env\.GITHUB_TOKEN\);/.test(src), "collect: the workflow's token");
   eq(src.match(/ghWith\(process\.env\.GH_TOKEN\)/g).length, 1, "the App's token once, in propose");
   ok(src.indexOf("ghWith(process.env.GH_TOKEN)") > src.indexOf("function propose("), "...in propose");
+}
+
+// pull requests' and trains' re-run runs: a job that failed in one attempt and passed in a later one, on the same
+// commit, with a test the run's own changes don't touch, is a flake; a pull request's own test failing on every
+// attempt, or one its diff touches, is not; a diff GitHub doesn't give in full proves nothing
+{
+  const J = (id, name, run_attempt, conclusion) => ({ id, name, run_id: 7, run_attempt, conclusion });
+  eq(rerunFlips([J(1, "node-tests (1)", 1, "failure"), J(2, "node-tests (1)", 2, "success"), J(3, "checks", 1, "success")]).map((f) => [f.failed.id, f.passed.id]), [[1, 2]]);
+  eq(rerunFlips([J(1, "node-tests (1)", 1, "failure"), J(2, "node-tests (1)", 2, "failure")]), [], "failed on every attempt: its own bug");
+  eq(rerunFlips([J(1, "x", 2, "success"), J(2, "x", 1, "failure")]).map((f) => [f.failed.id, f.passed.id]), [[2, 1]], "attempt order, not list order");
+  eq(rerunFlips([J(1, "x", 1, "success"), J(2, "x", 2, "failure")]), [], "passed, then failed: not this rule");
+  eq(rerunFlips([J(1, "x", 1, "cancelled"), J(2, "x", 2, "success")]), [], "a cancelled attempt isn't a failure");
+  const R = "o/r";
+  ok(rerunSource({ event: "pull_request", head_repository: { full_name: R } }, R), "a pull request's run");
+  ok(!rerunSource({ event: "pull_request", head_repository: { full_name: "fork/r" } }, R), "a fork's: not read");
+  ok(rerunSource({ event: "push", head_branch: "batch/auto-1211-1600" }, R), "a train's batch/* push");
+  ok(!rerunSource({ event: "push", head_branch: "master" }, R), "master's push: not this source");
+  const d = compareDiff({ files: [{ filename: "src/a.ts", patch: "@@ -1 +1 @@\n-old\n+new line" }, { filename: "b.bin", changes: 0 }] });
+  eq([[...d.files], d.text], [["src/a.ts", "b.bin"], "old\nnew line"]);
+  eq(compareDiff({ files: Array.from({ length: 300 }, (_, i) => ({ filename: `f${i}`, patch: "" })) }), null, "300 files: maybe truncated");
+  eq(compareDiff({ files: [{ filename: "big.ts", changes: 5000 }] }), null, "a file without its patch");
+  eq(compareDiff({}), null);
+
+  // collectReruns against a stand-in gh: the API's answers by path
+  const LOG = (name) => `2026-12-11T10:00:00.0000000Z ##[group]Run node scripts/quarantine.mjs run\n✖ failing tests:\n\ntest at dist/test/stdlib-logging.test.js:625:1\n✖ ${name} (691ms)\n##[error]Process completed with exit code 1.\n`;
+  // (a stand-in gh: each list by event, and the compare paths asked for, recorded)
+  const fake = (byEvent, jobs, cmp, log, asked = []) => (args) => {
+    const path = args.find((a) => a.startsWith("repos/"));
+    const ev = /\/workflows\/ci\.yml\/runs\?event=(\w+)/.exec(path);
+    if (ev) return (byEvent[ev[1]] ?? []).map((r) => JSON.stringify(r)).join("\n");
+    if (/\/jobs\?filter=all/.test(path)) return jobs.map((j) => JSON.stringify(j)).join("\n");
+    if (/\/compare\//.test(path)) return asked.push(path), JSON.stringify(cmp);
+    if (/\/jobs\/\d+\/logs$/.test(path)) return log;
+    throw new Error(`unexpected ${path}`);
+  };
+  const run = { id: 7, event: "pull_request", head_branch: "lane/x", head_sha: "h", head_repository: { full_name: R }, pull_requests: [{ base: { sha: "b" } }] };
+  const flip = [J(1, "node-tests (1)", 1, "failure"), J(2, "node-tests (1)", 2, "success")];
+  const NAME = "sys.stdout.write's count keeps no payload alive";
+  const noRepo = { rustFiles: () => [], read: () => null };
+  const untouched = { files: [{ filename: "lib/numpy/x.py", patch: "+y = 1" }] };
+  const asked = [];
+  const got = collectReruns(fake({ pull_request: [run] }, flip, untouched, LOG(NAME), asked), R, "2026-12-11T00:00:00Z", {}, noRepo);
+  ok(got.length >= 1 && got.every((f) => f.run === 7), `a pull request run's flake found (${JSON.stringify(got.map((f) => f.test.name))})`);
+  eq(got[0].pr, { branch: `${R}:lane/x`, head: "h" }, "...as pull request evidence, needing corroboration");
+  eq(asked, [`repos/${R}/compare/b...h?per_page=100`], "diffed against the pull request's base");
+  eq(collectReruns(fake({ pull_request: [run] }, [J(1, "node-tests (1)", 1, "failure"), J(2, "node-tests (1)", 2, "failure")], untouched, LOG(NAME)), R, "x", {}, noRepo), [], "its own test failing on every attempt: no flake");
+  eq(collectReruns(fake({ pull_request: [run] }, flip, { files: [{ filename: "test/stdlib-logging.test.ts", patch: `+test("${NAME}", () => {})` }] }, LOG(NAME)), R, "x", {}, noRepo), [], "a test its diff touches: its own bug");
+  eq(collectReruns(fake({ pull_request: [run] }, flip, { files: [{ filename: "big.ts", changes: 9 }] }, LOG(NAME)), R, "x", {}, noRepo), [], "a diff not given in full: skipped");
+  // (a log that names a failing test but not every failure (a later step failed naming none): proves nothing)
+  const vague = "2026-12-11T10:00:01.0000000Z ##[group]Run pnpm build\nsomething broke\n##[error]Process completed with exit code 1.\n";
+  eq(collectReruns(fake({ pull_request: [run] }, flip, untouched, LOG(NAME) + vague), R, "x", {}, noRepo), [], "an incomplete log: skipped");
+  // a train: its batch/* push run is queried, diffed against master, and independent evidence; a train's pull request run too
+  const push = { id: 8, event: "push", head_branch: "batch/auto-1211-1600", head_sha: "t", head_repository: { full_name: R }, pull_requests: [] };
+  const pushJobs = flip.map((j) => ({ ...j, run_id: 8 }));
+  const tAsked = [];
+  const tg = collectReruns(fake({ push: [push] }, pushJobs, untouched, LOG(NAME), tAsked), R, "x", {}, noRepo);
+  ok(tg.length >= 1 && tg.every((f) => f.run === 8 && !f.pr), "a train's push run: queried, counted, independent");
+  eq(tAsked, [`repos/${R}/compare/master...t?per_page=100`], "a train's push diffed against master");
+  const trainPr = { ...run, id: 9, head_branch: "batch/auto-1211-1600", head_sha: "u", pull_requests: [{ base: { sha: "m" } }] };
+  const pAsked = [];
+  const tp = collectReruns(fake({ pull_request: [trainPr] }, flip.map((j) => ({ ...j, run_id: 9 })), untouched, LOG(NAME), pAsked), R, "x", {}, noRepo);
+  ok(tp.length >= 1 && tp.every((f) => f.run === 9 && !f.pr), "a train's pull request run: independent");
+  eq(pAsked, [`repos/${R}/compare/m...u?per_page=100`], "diffed against the train's base");
+  eq(collectReruns(fake({ push: [{ ...push, head_branch: "master" }] }, pushJobs, untouched, LOG(NAME)), R, "x", {}, noRepo), [], "master's push: not read");
+
+  // a pull request's run alone opens nothing; it extends an open issue; two different pull requests, or an independent
+  // source, open one
+  const t = { suite: "node", name: NAME, file: "dist/test/stdlib-logging.test.js" };
+  const A = { branch: `${R}:lane/a`, head: "ha" }, B = { branch: `${R}:lane/b`, head: "hb" };
+  eq(plan({ flakes: [{ test: t, run: 1, pr: A }], issues: [], list: [], today: TODAY }).open, [], "one pull request: no issue");
+  eq(plan({ flakes: [{ test: t, run: 1, pr: A }, { test: t, run: 2, pr: { ...A, head: "ha2" } }], issues: [], list: [], today: TODAY }).open, [], "the same branch pushed again: still one pull request");
+  eq(plan({ flakes: [{ test: t, run: 1, pr: A }, { test: t, run: 2, pr: { ...B, head: "ha" } }], issues: [], list: [], today: TODAY }).open, [], "the same head on another branch: one change");
+  eq(plan({ flakes: [{ test: t, run: 1, pr: A }, { test: t, run: 2, pr: B }], issues: [], list: [], today: TODAY }).open.map((o) => o.runs), [[1, 2]], "two pull requests: opened");
+  eq(plan({ flakes: [{ test: t, run: 1, pr: A }, { test: t, run: 3 }], issues: [], list: [], today: TODAY }).open.map((o) => o.runs), [[1, 3]], "corroborated by a train or merge group: opened");
+  const ex = plan({ flakes: [{ test: t, run: 5, pr: A }], issues: [issue(40, t, [3], TODAY)], list: [], today: TODAY });
+  eq([ex.open, ex.update.map((u) => [u.number, u.runs])], [[], [[40, [3, 5]]]], "one pull request, an open issue: extended");
+  eq([twoPrs([A, B]), twoPrs([A]), twoPrs([])], [true, false, false]);
+  // (end to end: one pull request's re-run, collected and planned, opens no issue)
+  eq(plan({ flakes: got, issues: [], list: [], today: TODAY }).open, [], "collected from one pull request: no issue");
 }
 
 // a malformed list is never proposed
