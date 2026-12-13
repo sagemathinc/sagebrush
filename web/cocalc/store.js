@@ -100,7 +100,9 @@ export class CocalcProjectStore {
   }
   detachHistory() {
     this.historyReady = null;
-    this.recorder?.close();
+    // (sealed on the way out, in the background: a switch never waits for it, and an unsealed remainder is written again
+    //  by the next writer of this notebook)
+    this.recorder?.retire();
     this.recorder = null;
     this.historyStatus?.(false);
   }

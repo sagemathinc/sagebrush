@@ -304,5 +304,28 @@ for (const files of [true, false]) {
     assert.deepEqual(t.io, []);
   });
 }
+await row("retire (a switch): the open segment is sealed into the chain before the writer closes", async () => {
+  const t = setup({ initial: [envelope(1)] });
+  await t.env.advance(120000);
+  assert.ok(t.open() && t.sealed().length === 0, "open segment written, nothing sealed yet");
+  await t.r.retire();
+  const sealed = t.sealed();
+  assert.equal(sealed.length, 1);
+  assert.deepEqual(sealed[0].data.envs.map((e) => e.time), ["id1"]);
+  assert.equal(sealed[0].data.seq, 0);
+});
+await row("retire when the seal can't land: the open envelopes are let go, and the next writer seals them", async () => {
+  const t = setup({ initial: [envelope(1)] });
+  await t.env.advance(120000);
+  t.fail("OFFLINE", { verbs: ["create", "versions", "read"], times: 50 });
+  await t.r.retire();
+  assert.equal(t.sealed().length, 0, "nothing sealed while offline");
+  t.fail("OFFLINE", { verbs: ["create"], times: 0 });
+  const r2 = t.make(t.history);
+  await r2.seal();
+  const ids = t.sealed().flatMap((f) => f.data.envs.map((e) => e.time));
+  assert.deepEqual(ids, ["id1"], "the next writer's chain holds the envelope the first couldn't seal");
+  r2.close();
+});
 console.log((checks - failed) + "/" + checks + " passed");
 if (failed) process.exit(1);

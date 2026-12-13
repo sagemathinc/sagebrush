@@ -81,6 +81,18 @@ export class HistoryRecorder {
   }
   flush() { return this.run("flush"); }
   seal() { return this.run("seal"); }
+  // The page shows another document, or the store closes: seal what this writer holds open, so it joins the chain now
+  // rather than waiting as an open file no later writer seals. If the seal doesn't land, its envelopes are let go: the
+  // next writer of this notebook writes them again (a reader merges by id).
+  async retire() {
+    if (this.closed) return;
+    // (listening stops at once: the page has moved on; only what this writer already has is sealed)
+    this.off?.(); this.off = null;
+    this.page.removeEventListener?.("pagehide", this.hide);
+    try { await this.seal(); } catch {}
+    for (const e of this.open) this.queue.ids.delete(e.time);
+    this.close();
+  }
 
   // Recheck priority after asynchronous compression and before any project write.
   // A pending save can span the five-second write gap. Resume as soon as it lands.
@@ -158,7 +170,7 @@ export class HistoryRecorder {
     if (this.uncertain) {
       const { path, size, digest, landed } = this.uncertain;
       const [v] = await this.files.versions([path]);
-      if (v.size === size && (await this.files.read(path)).sha256 === digest) landed();
+      if (v && !v.missing && v.size === size && (await this.files.read(path)).sha256 === digest) landed();
       this.uncertain = null;
     }
     let envs = this.open.concat(this.fresh());
