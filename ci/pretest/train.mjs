@@ -118,6 +118,15 @@ export const POST_RETRY_MS = [5_000, 30_000];
 // A train's conclusion (F3b): a Train-Jobs train ran only the jobs it named, so it covers nothing it could land: never a
 // success; only a line that says it ran the whole plan, partial: false, can be one
 export const trainConclusion = (line, shadow) => conclusionOf(line?.partial === false ? line.outcome : "partial", shadow);
+// (a train's check run completed with its line's conclusion and JSON, a few tries: -> whether GitHub took it)
+async function complete(a, id, line, runId, { now, check, text, sleep }) {
+  const body = { status: "completed", conclusion: trainConclusion(line, a.shadow === true), completed_at: new Date(now()).toISOString(), output: text(id, line, { shadow: a.shadow === true }) };
+  for (let k = 0; k <= POST_RETRY_MS.length; k++) {
+    if (k) await sleep(POST_RETRY_MS[k - 1]);
+    if ((await check(runId, runId == null ? { head_sha: line.head, ...body } : body)) != null) return true;
+  }
+  return false;
+}
 export async function measureTrain(a, vm, { id, head: expect }, { log = console.log, now = Date.now, preflight = C.runPreflight, check = null, text = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
   // (the VMs' run id: lowercase, at most 31 characters, so the train's own id is hashed into it)
@@ -167,15 +176,11 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
     if (!got.head) Object.assign(line, { head: expect, chosen: true });
   }
   // (the check run completed before the line is written, a few tries; one GitHub never took is written posted: false,
-  //  which doesn't make the train done, so a later pass measures it again and completes a check run)
-  if (check && !line.chosen) {
-    const body = { status: "completed", conclusion: trainConclusion(line, a.shadow === true), completed_at: new Date(now()).toISOString(), output: text(id, line, { shadow: a.shadow === true }) };
-    let ok = false;
-    for (let k = 0; !ok && k <= POST_RETRY_MS.length; k++) {
-      if (k) await sleep(POST_RETRY_MS[k - 1]);
-      ok = (await check(runId, runId == null ? { head_sha: line.head, ...body } : body)) != null;
-    }
-    if (!ok) line.posted = false;
+  //  with its check run's id, which doesn't make the train done: a later pass completes that check run from the line
+  //  (postTrain), measuring nothing again (#4469))
+  if (check && !line.chosen && !(await complete(a, id, line, runId, { now, check, text, sleep }))) {
+    line.posted = false;
+    if (runId != null) line.check_run = runId;
   }
   // (with the workers' details and diagnostics, which only runs.jsonl keeps: never in the line a check posts)
   const rec = measured ? C.recorded(measured) : {};
@@ -183,4 +188,20 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
   log(`train ${id}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
   if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (train ${id}): stopped`);
   return line;
+}
+
+// A measured train whose completed check run GitHub never took (its line posted: false): the check run completed again
+// from the recorded line (the in-progress one when the line names it, else a new one on its head), nothing measured
+// again (#4469). A new line, the recorded one's marked repost: true (no second run, its VM-minutes spent once), is
+// appended: without posted: false once GitHub took it (the train is done), with it when not (the try counts, as a
+// measurement's would)
+export async function postTrain(a, recorded, { log = console.log, now = Date.now, check = null, text = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  if (!check || recorded?.posted !== false || !ID.test(String(recorded?.train ?? "")) || !SHA.test(String(recorded?.head ?? ""))) return null;
+  // (the line the check posts never carries the workers' details, nor the record's own fields)
+  const { posted, check_run: runId = null, repost, worker_details, worker_diag, ...line } = recorded;
+  const ok = await complete(a, line.train, line, Number.isSafeInteger(runId) ? runId : null, { now, check, text, sleep });
+  const rec = { ...line, repost: true, ...(ok ? {} : { posted: false, ...(Number.isSafeInteger(runId) ? { check_run: runId } : {}) }) };
+  appendFileSync(a.out, JSON.stringify(rec) + "\n");
+  log(`train ${line.train}: ${line.outcome}, its check run ${ok ? "completed from the recorded line" : "still not taken by GitHub"}`);
+  return rec;
 }
