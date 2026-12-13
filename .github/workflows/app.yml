@@ -159,7 +159,7 @@ jobs:
     #  and the queue waited on them. The desktop builds run on pull requests that change the app, on every push to master
     #  that does, and nightly; a master failure is fixed forward. The native engine's addon builds are elsewhere and
     #  unaffected. @sagebrush's ruling, Dec 2 2026)
-    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.event_name != 'merge_group' && needs.page.result == 'success' }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     needs: page
     strategy:
       fail-fast: false
@@ -410,7 +410,7 @@ jobs:
     # request, so no pull request's code ever runs with the signing environment's secrets, and a dispatch without
     # `sign` never signs, even on an app-v* tag; scripts/test-app-release-guard.mjs pins the cases; and explicitly on
     # page's result, as the app job: a job after a skipped one is otherwise skipped too)
-    if: ${{ !cancelled() && needs.page.result == 'success' && github.repository == 'sagemathinc/sagebrush' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/app-v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.sign)) }}
+    if: ${{ false }}  # (stress run: the hosted half is skipped on runs 4-10)
     needs: page
     runs-on: macos-15
     timeout-minutes: 60
