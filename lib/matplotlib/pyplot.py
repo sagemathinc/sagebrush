@@ -5181,7 +5181,9 @@ class Figure:
             _css_color(facecolor)  # (an invalid one is matplotlib's ValueError here)
         self._facecolor = facecolor if facecolor is not None else rcParams.get("figure.facecolor", "white")
         # (the edge color as the figure is made: edgecolor= or rcParams' figure.edgecolor, Figure.patch's)
-        self._edge0 = kw.get("edgecolor") if kw.get("edgecolor") is not None else rcParams.get("figure.edgecolor", "white")
+        from matplotlib.colors import to_rgba as _to_rgba_
+        # (read now: an invalid one matplotlib's ValueError, a list changed later not followed)
+        self._edge0 = _to_rgba_(kw.get("edgecolor") if kw.get("edgecolor") is not None else rcParams.get("figure.edgecolor", "white"))
         self.axes = []
         self._ca = None  # (plt.axes(ax)'s selection, and len(axes) then)
         # (the subplot parameters subplots_adjust set, or None; and rcParams'
@@ -5674,15 +5676,22 @@ class Figure:
         given = facecolor is not None
         if facecolor is None:
             facecolor = "none" if transparent else rcParams.get("savefig.facecolor", "auto")
+        pobj = self.__dict__.get("_patch_obj")
         if facecolor == "auto":
             facecolor = self._facecolor
             given = given or self._facecolor_given
-            if not self._patch_shown():
-                facecolor = "none"  # (the figure's patch hidden: a transparent background, as matplotlib's)
-        elif given and self.__dict__.get("_patch_obj") is not None and self._patch_obj.get_alpha() is not None:
-            # (an explicit facecolor under the patch's alpha, as matplotlib's savefig sets it on the patch)
+        elif pobj is not None and facecolor != "none" and (pobj.get_alpha() is not None or not pobj.get_fill()):
+            # (an explicit or rcParams' savefig.facecolor is set on the patch, as matplotlib's savefig does: under
+            # its alpha, and no face when it isn't filled)
             from matplotlib.colors import to_rgba
-            facecolor = to_rgba(facecolor, self._patch_obj.get_alpha())
+            facecolor = to_rgba(facecolor, 0 if not pobj.get_fill() else pobj.get_alpha())
+            given = True
+        if not self._patch_shown():
+            facecolor = "none"  # (the figure's patch hidden: a transparent background, whatever color, as matplotlib's)
+        elif facecolor != "none":
+            from matplotlib.colors import to_rgba
+            if to_rgba(facecolor)[3] == 0:
+                facecolor = "none"  # (a face of alpha 0: no background, a transparent white PNG as matplotlib's)
         background = _css_color(facecolor)
         if format == "svg":
             if metadata is not None:
@@ -5765,15 +5774,41 @@ def _figure_patch_class():
         (figure.edgecolor or the figure's edgecolor=, linewidth 0 as matplotlib's) kept, not drawn."""
 
         def __init__(self, fig, face, edge):
-            self._fig, self._alpha_set, self._visible = fig, None, True
-            self._face_spec, self._edge_spec = face, edge
+            self._fig, self._alpha_set, self._visible, self._fill_on = fig, None, True, True
+            # (each color read as it is given (an RGBA tuple: a list changed later, or 'C0' under a later color
+            # cycle, doesn't change it), its own alpha kept for set_alpha(None))
+            self._face_spec, self._edge_spec = self._spec(face), self._spec(edge)
 
         def __repr__(self):
             return "Rectangle(xy=(0, 0), width=1, height=1, angle=0)"
 
+        __str__ = __repr__
+
+        def get_xy(self):
+            return (0, 0)
+
+        def get_width(self):
+            return 1
+
+        def get_height(self):
+            return 1
+
+        def set_fill(self, b):
+            # (not filled: no face, a transparent background, as matplotlib's)
+            self._fill_on = bool(b)
+            self._sync()
+
+        def get_fill(self):
+            return self._fill_on
+
         @staticmethod
         def _spec(c):
-            return tuple(c) if c is not None and not isinstance(c, str) else c
+            # (a name kept as given ('none' transparent under any alpha), a 'C<n>' read from the color cycle now, a
+            # sequence copied: what the getters read with the alpha, as matplotlib's)
+            import re as _re
+            if isinstance(c, str):
+                return to_rgba(c) if _re.fullmatch(r"C\d+", c) else c
+            return tuple(c) if hasattr(c, "__iter__") else c
 
         def _sync(self):
             # (the figure draws and saves its facecolor: the face as read)
@@ -5790,6 +5825,8 @@ def _figure_patch_class():
         set_fc = set_facecolor
 
         def get_facecolor(self):
+            if not self._fill_on:
+                return to_rgba(self._face_spec, 0)
             return to_rgba(self._face_spec, self._alpha_set)
 
         get_fc = get_facecolor
@@ -5812,11 +5849,11 @@ def _figure_patch_class():
             self.set_edgecolor(color)
 
         def set_alpha(self, alpha):
-            if alpha is not None and (not isinstance(alpha, Real) or isinstance(alpha, bool)):
+            if alpha is not None and not isinstance(alpha, Real):
                 raise TypeError("alpha must be numeric or None, not %s" % type(alpha))
             if alpha is not None and not 0 <= alpha <= 1:
                 raise ValueError("alpha (%s) is outside 0-1 range" % alpha)
-            self._alpha_set = alpha
+            self._alpha_set = None if alpha is None else float(alpha)
             self._sync()
 
         def get_alpha(self):
@@ -6315,7 +6352,8 @@ def _share_mode(v, name):
 
 def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze=True, dpi=None, facecolor=None, **kw):
     sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
-    fig = figure(figsize=figsize, dpi=dpi, facecolor=facecolor)
+    fig = figure(figsize=figsize, dpi=dpi, facecolor=facecolor,
+                 **({"edgecolor": kw.pop("edgecolor")} if kw.get("edgecolor") is not None else {}))
     # (subplot_kw: each Axes a 3-D one for projection='3d', with that Axes' other options)
     proj = dict(kw.get("subplot_kw") or {})
     rows = [[fig.add_subplot(nrows, ncols, r * ncols + c + 1, **proj) for c in builtin_range(ncols)] for r in builtin_range(nrows)]
