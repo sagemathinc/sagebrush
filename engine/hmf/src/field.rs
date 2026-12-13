@@ -50,11 +50,15 @@ impl Elt {
     /// (a + b w)(c + d w) = ac + bd + (ad + bc + bd) w, since w^2 = w + 1.
     pub fn mul(self, o: Elt) -> Elt {
         let (a, b, c, d) = (self.a as i128, self.b as i128, o.a as i128, o.b as i128);
-        Elt { a: narrow(a * c + b * d), b: narrow(a * d + b * c + b * d) }
+        // (each product fits i128; their sums need not: refused, like the narrowing)
+        let sum = |xs: &[i128]| narrow(xs.iter().try_fold(0i128, |s, &x| s.checked_add(x)).expect("Z[w] coefficient overflow"));
+        Elt { a: sum(&[a * c, b * d]), b: sum(&[a * d, b * c, b * d]) }
     }
-    /// The Galois conjugate: w -> 1 - w.
+    /// The Galois conjugate: w -> 1 - w. A coefficient that leaves i64 is
+    /// refused (as in mul), never wrapped.
     pub fn conj(self) -> Elt {
-        Elt { a: self.a + self.b, b: -self.b }
+        let (a, b) = (self.a as i128, self.b as i128);
+        Elt { a: narrow(a + b), b: narrow(-b) }
     }
     /// N(a + b w) = a^2 + ab - b^2. For i64 coefficients the value is exact
     /// in i128: |a^2 + ab - b^2| <= (5/4) 2^126 < 2^127 on the box
@@ -714,6 +718,49 @@ pub fn ideals_of_bounded_norm(bound: u64) -> Vec<Ideal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conj_and_mul_are_exact_in_range() {
+        for &(a, b) in &[(0i64, 0i64), (3, -7), (i64::MAX, 0), (i64::MIN, 0), (i64::MAX - 5, 5), (i64::MIN + 1, -1), (-1, i64::MAX)] {
+            let e = Elt::new(a, b);
+            let c = e.conj();
+            assert_eq!((c.a as i128, c.b as i128), (a as i128 + b as i128, -(b as i128)), "conj({}, {})", a, b);
+            assert_eq!(c.conj(), e);
+            assert_eq!(c.norm(), e.norm());
+        }
+        let (x, y) = (Elt::new(1 << 31, 3), Elt::new(-(1 << 31), 5));
+        let p = x.mul(y);
+        assert_eq!((p.a as i128, p.b as i128), (-(1i128 << 62) + 15, (1i128 << 31) * 5 - 3 * (1i128 << 31) + 15));
+    }
+
+    #[test]
+    #[should_panic(expected = "Z[w] coefficient overflow")]
+    fn conj_refuses_a_sum_past_i64() {
+        Elt::new(i64::MAX, 1).conj();
+    }
+
+    #[test]
+    #[should_panic(expected = "Z[w] coefficient overflow")]
+    fn conj_refuses_negating_i64_min() {
+        Elt::new(0, i64::MIN).conj();
+    }
+
+    #[test]
+    #[should_panic(expected = "Z[w] coefficient overflow")]
+    fn conj_refuses_a_large_unit() {
+        // a unit of norm 1 whose conjugate's coefficient a + b exceeds i64
+        let u = Elt::new(4660046610375530309, 7540113804746346429);
+        assert_eq!(u.norm(), 1);
+        u.conj();
+    }
+
+    #[test]
+    #[should_panic(expected = "Z[w] coefficient overflow")]
+    fn mul_refuses_an_i128_sum_overflow() {
+        // a c + b d = 2^127 overflows i128 itself (debug and release alike: the message, not an arithmetic panic)
+        let m = Elt::new(i64::MIN, i64::MIN);
+        m.mul(m);
+    }
 
     /// For tests/wasm-stop.mjs (the Stop button in wasm): seconds of
     /// Pollard-Brent factorizations of products of two primes near 2^31,

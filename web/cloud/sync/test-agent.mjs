@@ -1,5 +1,5 @@
 // ci: web-sync.13 order=20
-// Agents' grants and their requests on the sync server (design/agent-endpoint.md §1-§3, §7, §8; fs-sync step 1a):
+// Agents' grants and their requests on the sync server (web/cloud/design/agent-endpoint.md §1-§3, §7, §8; fs-sync step 1a):
 // the person's grants from a session, the token's form and tag checked by the Worker before any object, no Origin,
 // the grant's check, its rates and the account's, scope on whole segments, and the access log.  Every verb answers
 // 404 not_built, but list and stat, which read the server's index (step 1a2, test-index.mjs).  Behind the SYNC_AGENT switch,
@@ -121,9 +121,7 @@ const NA = "a9a9a9a9-0008-4a9a-8a9a-a9a9a9a9a908"; // signed in, not allowlisted
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
-const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret" };
-const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
-const cocalc = async () => Response.json(plan);
+const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id, fails = 1_000_000) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: id + "9", simple: { limit: fails, period: 60 } } });
 const RO = "a9a9a9a9-0009-4a9a-8a9a-a9a9a9a9a909"; // read-only
@@ -133,13 +131,13 @@ const WK = "a9a9a9a9-000d-4a9a-8a9a-a9a9a9a9a90d"; // an alarm already due, and 
 const listed = [A, B, L, RT, LG, DL, NS, RO, FA, FB, WK].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
-    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_AGENT: "1", GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], outboundService: cocalc, ratelimits: ratelimits("3001") },
-    { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], outboundService: cocalc, ratelimits: ratelimits("3002") },
-    { ...base, name: "nokey", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_AGENT: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["nokey.test/*"], outboundService: cocalc, ratelimits: ratelimits("3003") },
-    { ...base, name: "noip", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_AGENT: "1", GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["noip.test/*"], outboundService: cocalc, ratelimits: { ...ratelimits("3004"), SYNC_PREAUTH: { namespace_id: "3004", simple: { limit: 2, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "83004", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "93004", simple: { limit: 1000000, period: 60 } } } },
+    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_AGENT: "1", GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("3001") },
+    { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], ratelimits: ratelimits("3002") },
+    { ...base, name: "nokey", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_AGENT: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["nokey.test/*"], ratelimits: ratelimits("3003") },
+    { ...base, name: "noip", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_AGENT: "1", GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["noip.test/*"], ratelimits: { ...ratelimits("3004"), SYNC_PREAUTH: { namespace_id: "3004", simple: { limit: 2, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "83004", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "93004", simple: { limit: 1000000, period: 60 } } } },
     // (§7's 10 failed authentications a minute per IP, on its own Worker; and a Worker without that binding)
-    { ...base, name: "fail", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_AGENT: "1", GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["fail.test/*"], outboundService: cocalc, ratelimits: ratelimits("3005", 10) },
-    { ...base, name: "nofail", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_AGENT: "1", GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["nofail.test/*"], outboundService: cocalc, ratelimits: { SYNC_PREAUTH: { namespace_id: "3006", simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "83006", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "93006", simple: { limit: 1000000, period: 60 } } } },
+    { ...base, name: "fail", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_AGENT: "1", GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["fail.test/*"], ratelimits: ratelimits("3005", 10) },
+    { ...base, name: "nofail", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_AGENT: "1", GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["nofail.test/*"], ratelimits: { SYNC_PREAUTH: { namespace_id: "3006", simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "83006", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "93006", simple: { limit: 1000000, period: 60 } } } },
   ],
 }));
 {
@@ -444,6 +442,23 @@ await section("rates: the grant's, then the account's", async () => {
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const ra = await answer(await agent(g1.token, "stat", { path: "/x" }));
   ok(ra.limit === "requests_per_minute" && ra.retry_after > 700 && ra.retry_after <= 1000, "retry_after is the time until a request refills (about 1 s here): " + ra.retry_after);
+  // (#5661) and it counts the time already passed, from the first request: 2 a 4 s window (one refills in 2 s), the
+  // second 0.7 s after the first and the third 0.5 s after that.  The server's first request falls between t0 and t1,
+  // its third between t2 and t3, so retry_after is 2000 - elapsed with elapsed between t2 - t1 and t3 - t0 (about
+  // 800 ms).  A fixed answer (1000, or the 2000 of a full refill) fails, and so does a countdown from the second
+  // request, which drops the refill earned between the two that were let through (about 1500 ms; a review's finding)
+  await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 4000, resetRates: true });
+  const t0 = Date.now();
+  const w1 = await answer(await agent(g1.token, "stat", { path: "/x" }));
+  const t1 = Date.now();
+  await new Promise((res) => setTimeout(res, 700));
+  const w2 = await answer(await agent(g1.token, "stat", { path: "/x" }));
+  await new Promise((res) => setTimeout(res, 500));
+  const t2 = Date.now();
+  const rw = await answer(await agent(g1.token, "stat", { path: "/x" }));
+  const t3 = Date.now();
+  ok(w1.status === 200 && w2.status === 200 && rw.status === 429 && rw.limit === "requests_per_minute" && rw.retry_after >= 2000 - (t3 - t0) - 20 && rw.retry_after <= 2000 - (t2 - t1) + 20 && rw.retry_after <= 820,
+    `retry_after counts the time since the first request (2000 - elapsed, elapsed ${t2 - t1}..${t3 - t0} ms): ` + JSON.stringify([w1.status, w2.status, rw]));
   await seam(RT, { perMinute: 100, perHour: 2, accountPerMinute: 1000, minuteMs: 60_000, resetRates: true });
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const h = await answer(await agent(g1.token, "stat", { path: "/x" }));
@@ -634,7 +649,7 @@ await section("an account taken off the allow list", async () => {
   const dir = join(process.env.TMPDIR || "/tmp", "agent-allow-" + process.pid);
   const one = (accounts) => new Miniflare(convertV4MiniflareOptions({
     resourcePersistencePath: dir,
-    workers: [{ ...base, name: "al", bindings: { ...shareBindings, SYNC_ACCOUNTS: accounts, SYNC_AGENT: "1", GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["al.test/*"], outboundService: cocalc, ratelimits: ratelimits("3008") }],
+    workers: [{ ...base, name: "al", bindings: { ...shareBindings, SYNC_ACCOUNTS: accounts, SYNC_AGENT: "1", GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["al.test/*"], ratelimits: ratelimits("3008") }],
   }));
   const AT = "https://al.test";
   let m = one(AL);

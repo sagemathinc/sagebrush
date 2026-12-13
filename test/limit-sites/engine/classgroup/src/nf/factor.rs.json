@@ -1,0 +1,17 @@
+{
+ "engine/classgroup/src/nf/factor.rs :: factors_in_the_sieve_range :: assert!((super::super::siqs::MIN_BITS..=super::super::siqs::MAX_BITS).contains(&(n.bits() as u64))); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's range (siqs::MIN_BITS to MAX_BITS): routing only; a composite outside it goes to ECM, and nothing is refused"
+ },
+ "engine/classgroup/src/nf/factor.rs :: split :: if (super::siqs::MIN_BITS..=super::siqs::MAX_BITS).contains(&bits) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's range (siqs::MIN_BITS to MAX_BITS): routing only; a composite outside it goes to ECM, and nothing is refused"
+ },
+ "engine/classgroup/src/nf/factor.rs :: strong_lucas_prp :: pub const SPLIT_BITS_MAX: u64 = 1024; #0": {
+  "class": "coverage",
+  "owner": "class group/number fields",
+  "reason": "the Montgomery arithmetic's range (16 limbs, 1024 bits): beyond it rho and ECM don't apply (TooLarge); made pub for the estimator (nf/cost.rs), unchanged"
+ }
+}

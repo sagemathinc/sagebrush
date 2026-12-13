@@ -9,6 +9,8 @@ literals are Sage Integers, so 2/3 is exact).
 
     [a..b], [a,b..c], (a..b)   ellipsis_range(a,Ellipsis,b), ellipsis_iter(...)
     100r, 1.5r                 raw Python literals: 100, 1.5
+    2j, 1e-400j                ComplexNumber(0, '2'), ComplexNumber(0, '1e-400')
+    2jr, 2rj                   a raw Python complex literal: 2j
     7, 0x1f                    Integer(7), Integer(0x1f)
     1.5, 2e3                   RealNumber('1.5'), RealNumber('2e3')
     a^b, a^^b                  a**b, a ^ b (xor)
@@ -21,6 +23,7 @@ changes (except the fields of f-strings, which are code).
 """
 
 import re
+import sys
 
 _OPEN, _CLOSE = "([{", ")]}"
 
@@ -117,19 +120,31 @@ def _ellipsis(code):
 
 
 # a number not preceded by an identifier character, a dot or a placeholder
-_NUM = re.compile(r"(?<![\w.\0])((?:0[xXoObB][0-9a-fA-F_]+)|(?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([rRjJ]?)(?!\w)")
+_NUM = re.compile(r"(?<![\w.\0])((?:0[xXoObB][0-9a-fA-F_]+)|(?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?!\w)")
+
+
+def _underscores_ok(lit):
+    """Whether a decimal literal's underscores are where Python allows them: each between two digits."""
+    return not re.search(r"__|^_|_$|_(?!\d)|(?<!\d)_", lit)
 
 
 def _numbers(code):
-    # 12.factor() -> (12).factor(), but not 1.e5 or 1.5
-    code = re.sub(r"(?<![\w.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)", r"(\1).", code)
+    # 12.factor() -> (12).factor(), but not 1.e5, 1.5 or 3.j
+    code = re.sub(r"(?<![\w.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)(?![jJ][rR]?(?!\w))", r"(\1).", code)
 
     def num(m):
         lit, suffix = m.group(1), m.group(2)
         if suffix in ("r", "R"):
             return lit
+        if len(suffix) == 2:
+            return lit + "j"  # 2jr: a raw Python complex
         if suffix:
-            return m.group(0)  # complex: Python's
+            # (an imaginary literal is Sage's, as its preparser makes it: not a Python complex, which rounds 1e-400j to 0
+            # and 1e400j to infj before Sage sees it; a hex, octal or binary one stays, as Python refuses it, and so does
+            # one whose underscores Python refuses, 1__2j or 1_j: its SyntaxError, as Sage's)
+            if re.match(r"0[xXoObB]", lit) or not _underscores_ok(lit):
+                return m.group(0)
+            return "ComplexNumber(0, '%s')" % lit
         if re.match(r"0[xXoObB]", lit):
             return "Integer(%s)" % lit
         if re.search(r"[.eE]", lit):
@@ -143,31 +158,52 @@ def _powers(code):
     return code.replace("^^", "\1").replace("^", "**").replace("\1", "^")
 
 
-_GENS = re.compile(r"^(\s*)([A-Za-z_]\w*)\.<\s*([A-Za-z_][\w\s,]*)>\s*=\s*(.+?)\s*$")
+# (names as Python allows them: letters of any script, P.<α> = QQ[])
+_GENS = re.compile(r"^(\s*)([^\W\d]\w*)\.<\s*([^\W\d][\w\s,]*)>\s*=\s*(.+?)\s*$")
 
 
-def _top_semicolon(s):
-    depth = 0
+def _statements(s):
+    """A line's statements: split at each ';' outside brackets (string literals are placeholders by now), in one
+    pass; joined with ';' they are the line again."""
+    out, depth, at = [], 0, 0
     for i, c in enumerate(s):
         if c in "([{":
             depth += 1
         elif c in ")]}":
             depth -= 1
         elif c == ";" and depth == 0:
-            return i
-    return -1
+            out.append(s[at:i])
+            at = i + 1
+    out.append(s[at:])
+    return out
 
 
-def _generators(line):
-    m = _GENS.match(line)
-    if not m:
+def _trailing_comment(line, lits):
+    # (the line without its comment, and the comment: a placeholder of a literal starting with '#', last on the line)
+    c = re.search(r"\s*(\0(\d+)\0)\s*$", line)
+    if c and lits and lits[int(c.group(2))].startswith("#"):
+        return line[:c.start()], c.group(1)
+    return line, ""
+
+
+def _generators(line, lits=()):
+    # (a comment after the declaration stays after it: P.<t> = QQ[]  # c)
+    code, comment = _trailing_comment(line, lits)
+    if ".<" not in code:
         return line
-    indent, name, gens, rhs_all = m.groups()
+    # (each statement of the line, as Sage: z = 1; P.<t> = QQ[]; S.<u> = QQ[])
+    parts = _statements(code)
+    out = [_generator(p) for p in parts]
+    return line if out == parts else ";".join(out) + comment
+
+
+def _generator(stmt):
+    m = _GENS.match(stmt)
+    if not m:
+        return stmt
+    indent, name, gens, rhs = m.groups()
     names = [g.strip() for g in gens.split(",") if g.strip()]
     tup = "(%s,)" % ", ".join("'%s'" % g for g in names)
-    cut = _top_semicolon(rhs_all)
-    rest = "" if cut < 0 else rhs_all[cut:]
-    rhs = (rhs_all if cut < 0 else rhs_all[:cut]).rstrip()
     if rhs.endswith("[[]]"):
         # R.<t> = QQ[[]]: power series
         rhs = rhs[:-4] + "[[%s]]" % ", ".join("'%s'" % g for g in names)
@@ -177,33 +213,30 @@ def _generators(line):
         rhs = rhs[:-1] + "names=%s)" % tup
     elif rhs.endswith(")"):
         rhs = rhs[:-1] + ", names=%s)" % tup
-    if rest:
-        # the following statements: R.<x> = QQ[]; S.<y> = QQ[]
-        rest = "; " + _generators(rest[1:].lstrip())
-    return "%s%s = %s; (%s,) = %s._first_ngens(%d)%s" % (indent, name, rhs, ", ".join(names), name, len(names), rest)
+    return "%s%s = %s; (%s,) = %s._first_ngens(%d)" % (indent, name, rhs, ", ".join(names), name, len(names))
 
 
-_CALC = re.compile(r"^(\s*)([A-Za-z_]\w*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$")
+_CALC = re.compile(r"^(\s*)([^\W\d]\w*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$")
 
 
 def _calculus(line, lits=()):
-    m = _CALC.match(line)
+    # (a comment after the definition stays after it: f(x) = x^2  # c)
+    code, comment = _trailing_comment(line, lits)
+    # (each statement of the line, as Sage: z = 1; f(t) = t^2; g(u) = u)
+    parts = _statements(code)
+    out = [_definition(p) for p in parts]
+    return line if out == parts else ";".join(out) + ("  " + comment if comment else "")
+
+
+def _definition(stmt):
+    m = _CALC.match(stmt)
     if not m:
-        return line
+        return stmt
     indent, f, args, expr = m.groups()
     vs = [v.strip() for v in args.split(",")]
-    if not all(re.match(r"^[A-Za-z_]\w*$", v) for v in vs):
-        return line
-    # f(x) = x^2  # a comment: the comment stays after the definition
-    comment = ""
-    c = re.search(r"\s*(\0(\d+)\0)\s*$", expr)
-    if c and lits and lits[int(c.group(2))].startswith("#"):
-        expr, comment = expr[:c.start()], "  " + c.group(1)
-    # f(x) = x^2; f: the definition ends at a top-level ';'
-    cut = _top_semicolon(expr)
-    rest = "" if cut < 0 else expr[cut:]
-    expr = expr if cut < 0 else expr[:cut]
-    return '%s__tmp__=var("%s"); %s = symbolic_expression(%s).function(%s)%s%s' % (indent, ",".join(vs), f, expr.strip(), ",".join(vs), rest, comment)
+    if not all(re.match(r"^[^\W\d]\w*$", v) for v in vs):
+        return stmt
+    return '%s__tmp__=var("%s"); %s = symbolic_expression(%s).function(%s)' % (indent, ",".join(vs), f, expr.strip(), ",".join(vs))
 
 
 def _expression(code):
@@ -216,7 +249,7 @@ def _expression(code):
     return code
 
 
-def _fstring(lit):
+def _fstring(lit, raw=False):
     out, i = [], 0
     while i < len(lit):
         c = lit[i]
@@ -243,7 +276,24 @@ def _fstring(lit):
                 break
             j += 1
         inner, ls = _strip(lit[i + 1:j])
-        out.append("{" + _restore(_expression(inner), ls))
+        expr = _expression(inner)
+        if lit[:1] == "'" and sys.version_info < (3, 12):
+            # (before Python 3.12 a field can't reuse its string's quote: the quotes the preparser adds,
+            # ComplexNumber(0, '1'), are then the other kind; from 3.12 on they stay as Sage writes them, so a debug
+            # field, f'{1j=}', shows Sage's text; the field's own strings are still placeholders here)
+            debug = re.fullmatch(r"(.*[^=!<>])(=\s*)", inner, re.S)
+            text = _restore(_expression(debug.group(1)), ls) + debug.group(2) if debug else ""
+            if debug and "'" in text and not raw and lit[:3] != "'''":
+                # (a debug field whose text has the string's quote: written out as the literal text Python 3.12
+                # would show, quote escaped, then the value, as = gives it: repr unless a conversion or a format
+                # spec follows; so f'{1j=}' shows ComplexNumber(0, '1')= on 3.10 too)
+                esc = text.replace("\\", "\\\\").replace("{", "{{").replace("}", "}}").replace("'", "\\'")
+                out.append(esc + "{" + _restore(_expression(debug.group(1)).replace("'", '"'), ls)
+                           + ("!r" if lit[j:j + 1] == "}" else ""))
+                i = j
+                continue
+            expr = expr.replace("'", '"')
+        out.append("{" + _restore(expr, ls))
         i = j
     return "".join(out)
 
@@ -252,13 +302,13 @@ def preparse(source):
     """Sage source to Python source (for `from sagebrush.sage import *`)."""
     code, lits = _strip(source)
     code = _expression(code)
-    code = "\n".join(_calculus(_generators(line), lits) for line in code.split("\n"))
+    code = "\n".join(_calculus(_generators(line, lits), lits) for line in code.split("\n"))
 
     def lit(m):
         prefix, k = m.group(1), int(m.group(2))
         s = lits[k]
         if re.search(r"[fF]", prefix):
-            s = _fstring(s)
+            s = _fstring(s, raw=bool(re.search(r"[rR]", prefix)))
         return prefix + s
 
     return re.sub(r"([rRbBuUfF]*)\0(\d+)\0", lit, code)

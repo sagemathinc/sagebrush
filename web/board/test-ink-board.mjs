@@ -61,6 +61,9 @@ try {
   for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
   await send("Page.navigate", { url: `${base}board/?runner=0&gate=0&doc=${encodeURIComponent("examples/primes.board.json")}` });
   await until(`${B}?.snapshot().items.length > 0`, 60000);
+  // (the site's early-alpha notice, at the window's foot, would cover the strokes drawn low on the screen: put away,
+  // as a reader would; web/test-alpha-banner.mjs tests the notice)
+  await ev(`(document.querySelector("#sb-alpha-banner button")?.click(), 1)`);
   await ev("localStorage.clear(), 1");
   await ev(`${B}.load(${JSON.stringify(DOC)}).then(() => 1)`);
   await until(`${B}.snapshot().items.some((i) => i.id === "s3")`, 5000);

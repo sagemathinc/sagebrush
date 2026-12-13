@@ -51,8 +51,8 @@ const big = Buffer.from(Array.from({ length: BIG }, (_, i) => (i * 7 + (i >> 9))
   const prefixed = all.flatMap((a) => all.filter((b) => a !== b && b.startsWith(a)).map((b) => `${a} < ${b}`));
   ok(prefixed.length === 0, "L-1: no label is a prefix of another (each is followed by its inputs)", prefixed);
   ok(all.every((l) => /^sagebrush\.[a-z0-9.-]+\.v1$/.test(l)), "L-1: every label is sagebrush.<purpose>.v1", all);
-  const chain = ["sagebrush.keyring.v1", "sagebrush.kem-pop.v1", "sagebrush.e2e.recovery.sign.v1", "sagebrush.e2e.recovery.kem.v1", "sagebrush.e2e.epoch-commit.v1"];
-  ok(chain.every((l) => all.includes(l)), "L-1: the key chain's five labels are in the same table");
+  const chain = ["sagebrush.keyring.v1", "sagebrush.kem-pop.v1", "sagebrush.e2e.epoch-commit.v1"];
+  ok(chain.every((l) => all.includes(l)), "L-1: the key chain's three labels are in the same table (its recovery keys' come from site-recovery.mjs)");
   // (the design's own spellings, where it gives them)
   ok(LABELS.blobAddress === "sagebrush.blob.v1" && LABELS.blobFile === "sagebrush.blob.file.v1" && LABELS.blobChunk === "sagebrush.blob.chunk.v1", "L-1: the blob labels are §3.3's");
   // (no label outside the table: every "sagebrush.<purpose>.v1" any module of e2e/ spells, a following "\n" separator

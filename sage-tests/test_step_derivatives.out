@@ -1,0 +1,28 @@
+sgn(x) | 2*dirac_delta(x) | 2*diff(dirac_delta(x), x)
+heaviside(x) | dirac_delta(x) | diff(dirac_delta(x), x)
+floor(x) | diff(floor(x), x) | diff(floor(x), x, x)
+ceil(x) | diff(ceil(x), x) | diff(ceil(x), x, x)
+sgn(x^2 - 1) | 4*x*dirac_delta(x^2 - 1) | 8*x^2*D[0](dirac_delta)(x^2 - 1) + 4*dirac_delta(x^2 - 1)
+heaviside(2*x + 1) | 2*dirac_delta(2*x + 1) | 4*D[0](dirac_delta)(2*x + 1)
+floor(x^2) | 2*x*D[0](floor)(x^2) | 4*x^2*D[0, 0](floor)(x^2) + 2*D[0](floor)(x^2)
+x*sgn(x) | 2*x*dirac_delta(x) + sgn(x) | 2*x*diff(dirac_delta(x), x) + 4*dirac_delta(x)
+x^2*heaviside(x) | x^2*dirac_delta(x) + 2*x*heaviside(x) | x^2*diff(dirac_delta(x), x) + 4*x*dirac_delta(x) + 2*heaviside(x)
+ceil(sin(x)) | cos(x)*D[0](ceil)(sin(x)) | cos(x)^2*D[0, 0](ceil)(sin(x)) - sin(x)*D[0](ceil)(sin(x))
+dirac_delta(x) None | heaviside(x)
+dirac_delta(2*x + 1) None | 1/2*heaviside(2*x + 1)
+3*dirac_delta(x - 2) None | 3*heaviside(x - 2)
+x*dirac_delta(x) None | 0
+cos(x)*dirac_delta(x) None | heaviside(x)
+dirac_delta(x) (-1, 1) | 1
+2*dirac_delta(x) (-1, 1) | 2
+dirac_delta(x) (1, 2) | 0
+dirac_delta(x - 1/2) (0, 1) | 1
+dirac_delta(2*x + 1) (-1, 1) | 1/2
+2*dirac_delta(x) (-1, 1) | 2
+dirac_delta(x) (-1, 1) | 1
+2*dirac_delta(x) (1, 3) | 0
+dirac_delta(x - 1) (0, 2) | 1
+dirac_delta(a*x) None | heaviside(a*x)/a
+diff(floor(x), x) None | floor(x)
+0 0 dirac_delta(0) 0 0 0.000000000000000
+0 0

@@ -23,6 +23,7 @@ import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatP
 import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { MANIFEST, install, pack, policy, readArtifact } from "./wasm-artifact.mjs";
 import { BUCKET, awsPut, keyOf, publish } from "./wasm-publish.mjs";
+import { masterSync } from "./core-api-stamp.mjs";
 
 // Every pin, fetched from `base` (bounded as wasm-fetch's downloads are) and checked
 export async function verifyPublished({ root = ROOT, base = DEFAULT_BASE, limits = LIMITS } = {}) {
@@ -41,13 +42,21 @@ export async function verifyPublished({ root = ROOT, base = DEFAULT_BASE, limits
 
 // A pull request never carries a pin (design/wasm-artifacts.md section 13): master's CI commits it after the merge.
 // The one exception is a pull request whose pins record its merge's own source, which CI then checks against its own
-// build (a pins-only pull request, while no automatic pin commit is configured).  Returns the problems.
-export function prPinsProblems({ root = ROOT, base = "HEAD^1", head = "HEAD", state = () => pinsState(root) } = {}) {
+// build (a pins-only pull request, while no automatic pin commit is configured), and a master sync: a merge that only
+// carries master's own pins into a track, byte for byte, over pins master once had (core-api-stamp.mjs masterSync on
+// wasm/pins.json, with history; rlead's #6198, Dec 8 2026).  masterRef: "origin/master" in CI; without it, no sync (fail closed).  Returns the problems.
+// (and why it passes: unchanged, this source's own pins, or a master sync; Codex #6523 r1, 3)
+export function prPinsVerdict({ root = ROOT, base = "HEAD^1", head = "HEAD", state = () => pinsState(root), masterRef = "origin/master" } = {}) {
   const changed = execFileSync("git", ["-C", root, "diff", "--name-only", base, head, "--", "wasm/pins.json"], { encoding: "utf8" }).trim();
-  if (!changed) return [];
-  if (state() === "current") return [];
-  return ["wasm/pins.json: a pull request doesn't change the pins (master's CI commits this source's pin after the merge). Drop the change: git checkout origin/master -- wasm/pins.json"];
+  if (!changed) return { problems: [], reason: "unchanged by this pull request" };
+  if (state() === "current") return { problems: [], reason: "this source's own pins" };
+  const git = (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  if (base === "HEAD^1" && head === "HEAD" && masterSync(git, masterRef, ["wasm/pins.json"], { history: true })) {
+    return { problems: [], reason: "a master sync: master's own pins at this merge's merge base, over pins master held" };
+  }
+  return { problems: ["wasm/pins.json: a pull request doesn't change the pins (master's CI commits this source's pin after the merge). Drop the change: git checkout origin/master -- wasm/pins.json"], reason: null };
 }
+export const prPinsProblems = (opts) => prPinsVerdict(opts).problems;
 
 function pinsFrom(read) {
   const modules = {};
@@ -320,7 +329,18 @@ async function selfTest() {
     g("commit", "-qm", "none");
     await pass("no module committed passes (nothing to compare)", async () => committedMismatches({ root: repo }).length === 0);
     await expect("an unknown revision is an error, not a pass", async () => committedMismatches({ root: repo, rev: "no-such-rev" }), /is not a commit/);
-    await expect("a directory that isn't a repository is an error", async () => committedMismatches({ root: join(dir, "r1") }), /is not a commit/);
+    // Original regression coverage: https://github.com/sagemathinc/sagebrush/issues/3928
+    // Finding: https://github.com/sagemathinc/sagebrush/pull/3903#issuecomment-7434932580
+    // Nest inside a valid repository so enclosing-worktree discovery is exercised
+    // even when TMPDIR is outside a checkout. A local invalid gitdir marker then
+    // isolates just this synthetic non-repository; normal Git discovery stays on.
+    const nonRepo = join(repo, "non-repository");
+    mkdirSync(join(nonRepo, "wasm"), { recursive: true });
+    writeFileSync(pinsPath(nonRepo), formatPins(pinsOf(mods)));
+    await pass("an ordinary child discovers its valid enclosing repository", async () => committedMismatches({ root: nonRepo }).length === 0);
+    writeFileSync(join(nonRepo, ".git"), "gitdir: missing-repository\n");
+    await expect("a directory that isn't a repository is an error", async () => committedMismatches({ root: nonRepo }), /is not a commit/);
+    await pass("the enclosing repository remains valid after isolating its child", async () => committedMismatches({ root: repo }).length === 0);
     // the CI artifact: exactly the five modules and this run's manifest, every module matching it
     const run = { GITHUB_RUN_ID: "7", GITHUB_SHA: "c".repeat(40), GITHUB_EVENT_NAME: "push" };
     const artifact = (name, env = run) => {
@@ -410,6 +430,128 @@ async function selfTest() {
       await pass("a pull request that changes wasm/pins.json to pending pins fails, naming the fix", async () => prPinsProblems({ root: pr, state: () => "pending" }).some((l) => /doesn't change the pins.*git checkout origin\/master -- wasm\/pins\.json/.test(l)));
       await pass("...and passes when they are its merge's own source's pins (a pins-only pull request)", async () => prPinsProblems({ root: pr, state: () => "current" }).length === 0);
       await pass("...with the real state: pins without a source are pending", async () => prPinsProblems({ root: pr }).length === 1);
+      // (a master sync: a track merges new master history, whose pins master's CI committed; the track never set its
+      //  own.  It carries master's pins byte for byte: passes.  rlead's #6198, Dec 8 2026)
+      gp("reset", "-q", "--hard", "HEAD~1");
+      const fork = execFileSync("git", ["-C", pr, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+      gp("checkout", "-q", "-b", "mainline");
+      writeFileSync(pinsPath(pr), formatPins(freshMods));
+      gp("commit", "-qam", "master's CI commits a pin");
+      gp("checkout", "-q", "-b", "track", fork);
+      writeFileSync(join(pr, "track.txt"), "t\n");
+      gp("add", "-A");
+      gp("commit", "-qm", "track work");
+      gp("merge", "-q", "--no-ff", "--no-edit", "mainline");
+      await pass("a master sync carrying master's pins, byte for byte, passes", async () => prPinsProblems({ root: pr, state: () => "pending", masterRef: "mainline" }).length === 0);
+      await pass("...and fails closed without master's ref", async () => prPinsProblems({ root: pr, state: () => "pending", masterRef: "no-such-ref" }).length === 1);
+      writeFileSync(pinsPath(pr), formatPins(pinsOf(mods)) + "\n");
+      gp("commit", "-q", "--amend", "--no-edit", "-a");
+      await pass("...and a sync whose pins aren't master's fails", async () => prPinsProblems({ root: pr, state: () => "pending", masterRef: "mainline" }).length === 1);
+      // (the track kept master's older pins through an earlier sync, master's pins moved on: stale, not its own; passes)
+      gp("checkout", "-q", "mainline");
+      writeFileSync(pinsPath(pr), formatPins(freshMods).replace(/\n$/, "\n\n\n"));
+      gp("commit", "-qam", "master's CI commits a newer pin");
+      writeFileSync(join(pr, "m.txt"), "m\n");
+      gp("add", "-A");
+      gp("commit", "-qm", "master moves on");
+      gp("checkout", "-q", "-B", "stale", "track");
+      gp("reset", "-q", "--hard", "HEAD^1");
+      gp("merge", "-q", "--no-ff", "--no-edit", "mainline~2");
+      gp("checkout", "-q", "HEAD^1", "--", "wasm/pins.json");
+      gp("commit", "-q", "--amend", "--no-edit", "-a");
+      gp("merge", "-q", "--no-ff", "--no-edit", "mainline");
+      gp("checkout", "-q", "mainline", "--", "wasm/pins.json");
+      gp("commit", "-q", "--amend", "--no-edit", "-a");
+      await pass("a sync over pins the track kept from an older master passes", async () => prPinsProblems({ root: pr, state: () => "pending", masterRef: "mainline" }).length === 0);
+      // (the track set pins of its own, then syncs: taking master's would roll them back, so no sync)
+      gp("checkout", "-q", "-B", "owntrack", fork);
+      writeFileSync(pinsPath(pr), formatPins(freshMods).replace(/\n$/, "\n\n"));
+      gp("commit", "-qam", "the track's own pins");
+      gp("merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", "mainline");
+      gp("checkout", "-q", "mainline", "--", "wasm/pins.json");
+      gp("commit", "-q", "--amend", "--no-edit", "-a");
+      await pass("...and a sync over the track's own pins fails", async () => prPinsProblems({ root: pr, state: () => "pending", masterRef: "mainline" }).length === 1);
+      // (HEAD is master itself, its CI's pin commit: never a sync)
+      gp("checkout", "-q", "mainline~1");
+      await pass("...and master's own commit is never a sync", async () => prPinsProblems({ root: pr, state: () => "pending", masterRef: "mainline" }).length === 1);
+    }
+    // (Codex #6523 r1, 1 and 2: the pins master held are its first-parent snapshots, a merge's resolution included,
+    //  never a topic branch's: master resolves a merge's pin conflict to 104, then 105 and 106; a track that kept 104
+    //  through a sync passes its next sync; a track holding the topic's 103, which master never adopted, fails)
+    {
+      const h = join(dir, "history-repo");
+      mkdirSync(join(h, "wasm"), { recursive: true });
+      const gh = (...a) => execFileSync("git", ["-C", h, ...a], { stdio: "ignore" });
+      const pin = (v) => writeFileSync(pinsPath(h), `{"pin": ${v}}\n`);
+      gh("init", "-q", "-b", "mainline");
+      gh("config", "user.email", "self-test@example.invalid");
+      gh("config", "user.name", "self-test");
+      pin(101); gh("add", "-A"); gh("commit", "-qm", "101");
+      pin(102); gh("commit", "-qam", "102");
+      gh("checkout", "-q", "-b", "topic");
+      pin(103); gh("commit", "-qam", "the topic's 103");
+      gh("checkout", "-q", "mainline");
+      writeFileSync(join(h, "m.txt"), "m\n"); gh("add", "-A"); gh("commit", "-qm", "master moves");
+      execFileSync("git", ["-C", h, "merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", "topic"], { stdio: "ignore" });
+      pin(104); gh("commit", "-q", "--amend", "--no-edit", "-a");
+      const resolved = execFileSync("git", ["-C", h, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+      pin(105); gh("commit", "-qam", "105");
+      const at105 = execFileSync("git", ["-C", h, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+      pin(106); gh("commit", "-qam", "106");
+      // (the track: from the resolving merge, keeps 104 through its sync to 105, then syncs to 106)
+      gh("checkout", "-q", "-b", "track", resolved);
+      writeFileSync(join(h, "t.txt"), "t\n"); gh("add", "-A"); gh("commit", "-qm", "track work");
+      gh("merge", "-q", "--no-ff", "--no-edit", "-X", "ours", at105);
+      pin(104); gh("commit", "-q", "--amend", "--no-edit", "-a");
+      gh("merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", "mainline");
+      pin(106); gh("commit", "-q", "--amend", "--no-edit", "-a");
+      await pass("a sync over the pin a master merge resolved to (104, then 105 and 106) passes", async () => prPinsProblems({ root: h, state: () => "pending", masterRef: "mainline" }).length === 0);
+      await pass("...and says it is a master sync", async () => /a master sync/.test(prPinsVerdict({ root: h, state: () => "pending", masterRef: "mainline" }).reason ?? ""));
+      // (the track holds the topic's 103 at 105's merge base, then syncs to 106)
+      gh("checkout", "-q", "-b", "track2", at105);
+      pin(103); gh("commit", "-qam", "the topic's pin on the track");
+      gh("merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", "mainline");
+      pin(106); gh("commit", "-q", "--amend", "--no-edit", "-a");
+      await pass("...and a sync over the topic's 103, which master never held, fails", async () => prPinsProblems({ root: h, state: () => "pending", masterRef: "mainline" }).length === 1);
+    }
+    // (Codex #6523 r2: master and a track merge the same topic separately; the track's old merge base is the topic's
+    //  tip, off master's first-parent line.  A track holding the topic's 103, which master never held, fails; a track
+    //  holding master's 102, which master held, passes)
+    {
+      const h = join(dir, "shared-topic-repo");
+      mkdirSync(join(h, "wasm"), { recursive: true });
+      const gs = (...a) => execFileSync("git", ["-C", h, ...a], { stdio: "ignore" });
+      const rev = (r) => execFileSync("git", ["-C", h, "rev-parse", r], { encoding: "utf8" }).trim();
+      const pin = (v) => writeFileSync(pinsPath(h), `{"pin": ${v}}\n`);
+      gs("init", "-q", "-b", "mainline");
+      gs("config", "user.email", "self-test@example.invalid");
+      gs("config", "user.name", "self-test");
+      pin(101); gs("add", "-A"); gs("commit", "-qm", "101");
+      pin(102); gs("commit", "-qam", "102");
+      const at102 = rev("HEAD");
+      gs("checkout", "-q", "-b", "topic");
+      pin(103); gs("commit", "-qam", "the topic's 103");
+      const topic = rev("HEAD");
+      // (master merges the topic, keeping its own pin, then moves to 105 and 106)
+      gs("checkout", "-q", "mainline");
+      writeFileSync(join(h, "m.txt"), "m\n"); gs("add", "-A"); gs("commit", "-qm", "master moves");
+      gs("merge", "-q", "--no-ff", "--no-edit", "-X", "ours", "topic");
+      pin(102); gs("commit", "-q", "--amend", "--no-edit", "-a");
+      pin(105); gs("commit", "-qam", "105");
+      pin(106); gs("commit", "-qam", "106");
+      // (a track from 102 merges the same topic, keeping the topic's 103, then syncs to master's 106)
+      const sync = (keep) => {
+        gs("checkout", "-q", "-B", "shared", at102);
+        writeFileSync(join(h, "t.txt"), "t\n"); gs("add", "-A"); gs("commit", "-qm", "track work");
+        gs("merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", topic);
+        pin(keep); gs("commit", "-q", "--amend", "--no-edit", "-a");
+        gs("merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", "mainline");
+        pin(106); gs("commit", "-q", "--amend", "--no-edit", "-a");
+      };
+      sync(103);
+      await pass("a shared topic: a sync over the topic's 103, which master never held, fails", async () => prPinsProblems({ root: h, state: () => "pending", masterRef: "mainline" }).length === 1);
+      sync(102);
+      await pass("...and a sync over master's 102 passes", async () => prPinsProblems({ root: h, state: () => "pending", masterRef: "mainline" }).length === 0);
     }
     // publishing, against this server as the bucket
     {
@@ -519,9 +661,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else if (cmd === "--state") {
       console.log(pinsState());
     } else if (cmd === "--pr-check") {
-      const problems = prPinsProblems();
+      const { problems, reason } = prPinsVerdict();
       if (problems.length) throw new Error(problems.join("\n"));
-      console.log("wasm/pins.json: unchanged by this pull request, or this source's own pins");
+      console.log(`wasm/pins.json: ${reason}`);
     } else if (cmd === "--from-committed" || cmd === "--from-local") {
       const read = cmd === "--from-local" ? (n) => readFileSync(modulePath(n)) : (n) => execFileSync("git", ["-C", ROOT, "show", `HEAD:wasm/${n}`], { maxBuffer: 1 << 27 });
       // (HEAD's source only when the build can be its: no uncommitted change to the source paths)

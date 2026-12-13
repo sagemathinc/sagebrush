@@ -282,7 +282,9 @@ try {
   await A.ev("window.sagebrush.board.editing(true), 1");
   const revHere = await B.ev(`${W}.read(${JSON.stringify(path)}).then((r) => r.rev)`);
   await A.ev(`window.sagebrush.board.edit((d) => { d.title = "Followed, renamed here"; }).then(() => 1)`);
-  check(await B.until(`${W}.read(${JSON.stringify(path)}).then((r) => r.content.title === "Followed, renamed here" && r.rev === ${revHere + 1})`, 15000), "the board's own edit is saved over the version it shows");
+  // (read by its id: the file is renamed to follow the title 0.8 s after the edit, which a slow first poll may see)
+  const pathOfId = `${W}.list("/").then((l) => l.find((e) => e.kind === "board" && e.ref === ${JSON.stringify(id)})?.path)`;
+  check(await B.until(`${pathOfId}.then((p) => ${W}.read(p)).then((r) => r.content.title === "Followed, renamed here" && r.rev === ${revHere + 1})`, 15000), "the board's own edit is saved over the version it shows");
   await sleep(1500);
   check(!(await A.ev(`${W}.list("/").then((l) => l.some((e) => /changed elsewhere/.test(e.path)))`)), "…no \"changed elsewhere\" copy is made");
   check((await A.ev("window.sagebrush.board.snapshot().doc.title")) === "Followed, renamed here" && !/changed elsewhere/.test(await A.ev("document.body.innerText")), "…and the board shows its own edit, saying nothing");
@@ -292,8 +294,10 @@ try {
   // board shows the other version, the person's is kept as a board of its own, and the next edit loses neither
   await A.ev(`(() => { const orig = crypto.subtle.digest.bind(crypto.subtle); crypto.subtle.digest = async (...a) => { if (!window.__held && new TextDecoder().decode(a[1]).includes("held-picture-marker")) { window.__held = true; await new Promise((r) => (window.__go = r)); } return orig(...a); }; return 1; })()`);
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><!--held-picture-marker--></svg>';
-  // (its file renamed by the title edited here: found again by its id)
-  const path2 = await B.ev(`${W}.list("/").then((l) => l.find((e) => e.kind === "board" && e.ref === ${JSON.stringify(id)}).path)`);
+  // (its file renamed by the title edited here: found again by its id, once the rename has landed. The rename runs a
+  // moment after the edit's save, so a list taken before it and a read after it would miss the file: CI, Dec 2 2026)
+  check(await B.until(`${pathOfId}.then((p) => !!p && p !== ${JSON.stringify(path)})`, 15000), "…its file renamed to follow the title", await B.ev(pathOfId));
+  const path2 = await B.ev(pathOfId);
   const write2 = (doc) => B.ev(`${W}.read(${JSON.stringify(path2)}).then((r) => ${W}.write(${JSON.stringify(path2)}, ${JSON.stringify(doc)}, { base: r.rev })).then((r) => r.rev)`);
   const revR = await write2({ title: "REMOTE IMAGE", nodes: [{ id: "remote", text: "remote" }], edges: [], images: { p: { w: 1, h: 1, src: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64") } } });
   check(typeof revR === "number" && await A.until("window.__held === true", 15000), "a version from elsewhere, its picture held while it is drawn");

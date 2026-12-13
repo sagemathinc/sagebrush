@@ -1,0 +1,24 @@
+{
+ "recall": 0.7941,
+ "stray": 13,
+ "problems": 9,
+ "strayTokens": [
+  "1000\u00d71",
+  "5\u00d71",
+  "captionof\u00d72",
+  "figurea\u00d71",
+  "footnotetext\u00d72",
+  "needspace\u00d71",
+  "spacefactor\u00d71",
+  "space\u00d71",
+  "tablea\u00d71",
+  "xspace\u00d72"
+ ],
+ "missingTokens": [
+  "1\u00d73",
+  "2\u00d72",
+  "figure\u00d71",
+  "table\u00d71"
+ ],
+ "note": "what the preview shows on master (Dec 2 2026), exactly; a change that shows more or less records it here; tex.txt: pdftotext joined the footnote marks to their words ('First1'); spaced by hand"
+}

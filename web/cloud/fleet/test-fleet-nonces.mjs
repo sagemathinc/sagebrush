@@ -64,7 +64,7 @@ function statementsOfSql(src) {
 const stmtsOf = statementsOfSql;
 function freshDb() {
   const sqlite = new DatabaseSync(":memory:");
-  for (const m of ["0001_fleet_leases.sql", "0014_fleet_lease_nonces_by_created.sql", "0015_fleet_lease_nonce_floor.sql"])
+  for (const m of ["0001_fleet_leases.sql", "0014_fleet_lease_nonces_by_created.sql", "0015_fleet_lease_nonce_floor.sql", "0019_fleet_host_liveness.sql"])
     for (const x of stmtsOf(readFileSync(join(here, "migrations", m), "utf8"))) sqlite.exec(x);
   return sqlite;
 }

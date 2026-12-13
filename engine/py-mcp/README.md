@@ -1,5 +1,8 @@
 # sagebrush-mcp: computational mathematics for AI agents
 
+> **Early alpha, pre-launch:** Sagebrush is not yet security-hardened.
+> Don't store anything sensitive in it. See [SECURITY.md](https://github.com/sagemathinc/sagebrush/blob/master/SECURITY.md).
+
 An [MCP](https://modelcontextprotocol.io) server that gives an AI agent a
 real computer algebra system for research mathematics, with Sage syntax and
 exact, verified results. It is

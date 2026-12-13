@@ -1,4 +1,4 @@
-// ci: web-sync.1 order=22 chrome
+// ci: web-sync.1 order=22 chrome solo
 // Tests for the support Worker (web/cloud/support/), in Miniflare with a real D1 and rate-limit simulation, a fake
 // Turnstile siteverify and a fake CoCalc at its HTTP boundary (plan-support-requests r12 §3.4).
 //

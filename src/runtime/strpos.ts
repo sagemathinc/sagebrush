@@ -10,7 +10,7 @@
 // conversion.)
 
 import { T, raise } from "./object";
-import { INTR, INTR_CTRL_C, consumeCtrlC } from "./interrupt";
+import { INTR, INTR_CTRL_C, takeCtrlC } from "./interrupt";
 
 const SURROGATE = /[\uD800-\uDFFF]/;
 const B = 32;
@@ -54,7 +54,7 @@ function scan(s: string): Pos | null {
     if (i % B === 0) {
       c[i / B] = n;
       // (Stop reaches a long scan)
-      if ((i & 0xfffff) === 0 && INTR[0] & INTR_CTRL_C && consumeCtrlC()) raise(T.KeyboardInterrupt);
+      if ((i & 0xfffff) === 0 && INTR[0] & INTR_CTRL_C && takeCtrlC()) raise(T.KeyboardInterrupt);
     }
     if (isHigh(s.charCodeAt(i)) && i + 1 < len && isLow(s.charCodeAt(i + 1))) {
       n++;
@@ -220,6 +220,22 @@ export function cpOf(p: Pos, u: number): number {
 export function cpLen(s: string): number {
   const p = pairs(s);
   return p === null ? s.length : s.length - p.n;
+}
+
+// len(s) in code points, counted in one pass and not kept: for a string
+// asked about once, such as one a stream writes, whose index (and the string
+// itself, as its key) the cache above would keep alive after it is gone.
+export function cpCount(s: string): number {
+  // (no regular expression on s: a match keeps its subject alive in the RegExp legacy statics (RegExp.input,
+  // lastMatch) until the next match anywhere, which held a large write's payload alive into the next write)
+  let n = 0;
+  for (let i = 0, len = s.length; i < len; i++) {
+    if (isHigh(s.charCodeAt(i)) && i + 1 < len && isLow(s.charCodeAt(i + 1))) {
+      n++;
+      i++;
+    }
+  }
+  return s.length - n;
 }
 
 // The character at code point i of a string with pairs p.

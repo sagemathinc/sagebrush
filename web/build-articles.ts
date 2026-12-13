@@ -189,12 +189,12 @@ ${nav}
 /** The articles' pages, written into the site; their URLs (for the sitemap). */
 export function buildArticles(): { url: string; date: string }[] {
 const md = renderer();
-const urls: { url: string; date: string }[] = [{ url: "/", date: new Date().toISOString().slice(0, 10) }, { url: "/atlas/", date: new Date().toISOString().slice(0, 10) }, { url: "/demo/jfm/", date: new Date().toISOString().slice(0, 10) }, { url: "/board/", date: new Date().toISOString().slice(0, 10) }];
+const urls: { url: string; date: string }[] = [{ url: "/", date: new Date().toISOString().slice(0, 10) }, { url: "/board/", date: new Date().toISOString().slice(0, 10) }];
 const seriesList: { slug: string; title: string; description: string; count: number }[] = [];
 rmSync(join(out, "articles"), { recursive: true, force: true });
 const adir = join(root, "articles");
 // the series in this order, then any others alphabetically
-const ORDER = ["architecture", "notebook", "sage", "matlab", "groebner", "number-theory", "foundations"];
+const ORDER = ["architecture", "notebook", "sage", "matlab", "groebner", "lll", "number-theory", "foundations"];
 const rank = (s: string) => (ORDER.indexOf(s) < 0 ? ORDER.length : ORDER.indexOf(s));
 for (const series of existsSync(adir) ? readdirSync(adir).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)) : []) {
   const sdir = join(adir, series);

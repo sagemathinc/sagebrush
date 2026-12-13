@@ -6,9 +6,12 @@
 # first .loc runs the production lazy builder (_pd_index's _pd_positions).
 # The map charges 100 B a label, 16 B a duplicate's list and 8 B each further
 # position.  For each repetition, the most labels whose map is built is found
-# (doubling, then bisection) and its charge checked; one more is refused by
-# the map's preflight, leaving no map and no charge.  The oracle has no
-# budget, so this test's .out is Sagebrush's.
+# and its charge checked; one more is refused by the map's preflight, leaving
+# no map and no charge.  The search starts from the cap those charges predict
+# and widens by doubling steps, then bisects, so it finds the cap wherever it
+# is.  Each probe builds a map of up to 400,000 positions, about a second;
+# searching up from 1 took about 35 probes, a minute on a 4-vCPU machine.
+# The oracle has no budget, so this test's .out is Sagebrush's.
 import numpy as np
 import pandas as pd
 from pandas._pd_csv import _make_budget
@@ -42,11 +45,20 @@ def builds(k, rep):
         raise
 
 
-def at_cap(rep):
-    hi = 1
-    while builds(hi, rep):
-        hi *= 2
-    lo = hi // 2
+def at_cap(rep, guess):
+    # (builds(lo) and not builds(hi), with 0 taken as building)
+    if builds(guess, rep):
+        lo, step = guess, 1
+        while builds(lo + step, rep):
+            lo += step
+            step *= 2
+        hi = lo + step
+    else:
+        hi, step = guess, 1
+        while hi - step > 0 and not builds(hi - step, rep):
+            hi -= step
+            step *= 2
+        lo = max(hi - step, 0)
     while hi - lo > 1:
         mid = (lo + hi) // 2
         if builds(mid, rep):
@@ -58,7 +70,7 @@ def at_cap(rep):
 
 for rep, per_label in ((2, 100 + 16), (3, 100 + 16 + 8)):
     name = "repeated-%d" % rep
-    k = at_cap(rep)
+    k = at_cap(rep, sagebrush.limit("pandas.decoded_bytes") // per_label)
     s, b = series(k, rep)
     first = s.loc[0].tolist()
     case(name + ".cap", lambda: (k, b.used, b.used == per_label * k, first))

@@ -621,3 +621,39 @@ check("second usage unreadable", mid_read("mr4", ["%d\n" % (1000 * MiB)], "inact
 C._set_sources()
 if had_limit is not None:
     sys._sagebrush_heap_limit = had_limit
+
+# 23. the native engine's total source (design N1 r3.3): once pyjs's engine is the native addon (_set_native_engine),
+# native_total_answer gives the addon its total as engine_total does: the least limit of this process's own rows,
+# each row with its kind, the path the addon reads its use from (the real one, never the made-up root) and its
+# figure; the WebAssembly engine's own parts are never a row of it.  A limit of zero is "zero" (status 1), and no row
+# at all is the nominal 1 GiB (status 2).
+import json
+C._set_sources(root=tree("native", {
+    "/proc/self/cgroup": "0::/job\n",
+    "/sys/fs/cgroup/job/memory.max": "%d\n" % (2 * GiB),
+    "/sys/fs/cgroup/job/memory.current": "%d\n" % (500 * MiB),
+    "/sys/fs/cgroup/memory.max": "max\n",
+    "/proc/meminfo": meminfo(16 * GiB, 8 * GiB),
+}), platform="linux", rlimits=NOLIM, runtime=lambda: [("wasm engine", 4 * GiB, 3 * GiB)])
+C._set_native_engine()
+
+
+def native(label):
+    a = json.loads(C.native_total_answer())
+    if "ok" not in a:
+        print(label, "| error", a.get("error"))
+        return
+    b, status, joint, rows = a["ok"]
+    print(label, "| bytes", b, "| status", status, "| joint", joint, "| rows", [[k, (p or "").replace(BASE, "BASE"), f] for k, p, f in rows])
+
+
+native("native: a cgroup tighter than the memory available")
+with open(BASE + "/native/sys/fs/cgroup/job/memory.max", "w") as f:
+    f.write("0\n")
+C._set_native_engine()
+native("native: a cgroup limit of zero")
+C._set_sources(root=os.path.join(BASE, "none"), platform="linux", rlimits={}, runtime=NO_RUNTIME)
+C._set_native_engine()
+native("native: no row at all")
+C._native_engine = False
+C._set_sources()

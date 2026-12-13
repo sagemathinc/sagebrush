@@ -1,0 +1,365 @@
+# Sagebrush, self-hosted: the runbook for a maintained deployment
+
+> **Status: draft.** The fresh-VM end-to-end script (`vm/e2e.sh`) runs these steps on a fresh Ubuntu 24.04 VM, adapted:
+> scripted, with a local CA trusted by the test's browser in place of public DNS and TLS. It passed 18 of 18 phases with
+> the scripts in cloud main ce3fa8eb. Public DNS, ACME certificates and a real S3 provider weren't covered. Downloads
+> aren't published yet: `EXAMPLE` and `nN` below are placeholders for the release's real URL and number.
+>
+> To try Sagebrush on your own computer first, use the Docker image and its QUICKSTART.md. That setup is for
+> evaluation; this runbook is for a production deployment.
+
+This sets up one Sagebrush site on one Linux x64 machine (Ubuntu 24.04 is what we test on):
+- the site at `https://math.example.edu`;
+- its files at `https://math-files.example.net`.
+
+Use your own two hostnames wherever these appear.
+
+Everything runs as one program, `sagebrush-server`, with its data in one directory. Caddy in front of it provides HTTPS.
+
+## Before you start
+
+- **A Linux x64 machine you control.** Every command below runs as root or with `sudo`.
+- **Two hostnames that point at it.**
+  - One is the site.
+  - The other is where users' files are served from. Users' files are kept on a hostname of their own: a separate origin, so the browser doesn't let a user's file act as the site, and the site's sign-in cookies are never sent to it.
+  - Best: put the files hostname on a separate domain from the site, e.g. `math-files.example.net` beside `math.example.edu`. A subdomain such as `files.math.example.edu` also works. The site still refuses any change that doesn't come from its own pages, but a separate domain is the stronger separation.
+  - The two must be different hostnames. Different ports of one hostname are not enough, because browsers share cookies across ports.
+- **Ports 80 and 443 open,** for Caddy and its certificates.
+
+## 1. Download and check
+
+Replace `EXAMPLE` with the release's download location and `nN` with its release number.
+
+```sh
+cd /tmp
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst.sha256
+sha256sum -c sagebrush-server-nN-linux-x64.tar.zst.sha256
+```
+
+The last command must print `OK`. If it doesn't, stop.
+
+## 2. Unpack
+
+```sh
+sudo apt-get install -y zstd
+sudo mkdir -p /opt/sagebrush/releases
+sudo tar --zstd -xf sagebrush-server-nN-linux-x64.tar.zst -C /opt/sagebrush/releases
+sudo ln -sfn /opt/sagebrush/releases/sagebrush-server-nN-linux-x64 /opt/sagebrush/current
+/opt/sagebrush/current/bin/sagebrush-server --version
+```
+
+## 3. A user and a data directory
+
+```sh
+sudo useradd --system --home /var/lib/sagebrush --shell /usr/sbin/nologin sagebrush
+sudo install -d -o sagebrush -g sagebrush -m 0700 /var/lib/sagebrush
+```
+
+`/var/lib/sagebrush` belongs to the `sagebrush` user. Inside it:
+- `site/` is the **data directory**: the configuration, including the site's secrets (in a file only `sagebrush` can read), the databases and every user's files. `init` creates it.
+- `site.backup-key` is the site's **backup key** (step 12), which `init` writes beside the data directory, never inside it.
+
+Keep `/var/lib/sagebrush` on a disk with room for your users' files.
+
+## 4. Set the site up
+
+```sh
+sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server init \
+  --data /var/lib/sagebrush/site \
+  --admin-email you@example.edu \
+  --public-url https://math.example.edu \
+  --files-url https://math-files.example.net
+```
+
+This creates the configuration and the first admin account, and prints that account's **one-time password**.
+- Copy it now. It is shown only once, and it expires in 7 days.
+- If you lose it, run `admin reset` (section 8) for a new one.
+
+It also writes the backup key, `/var/lib/sagebrush/site.backup-key`. Copy that file somewhere safe off this server now (step 12 says why).
+
+The server listens on 127.0.0.1 only, port 8787 for the site and 8788 for the files. Caddy (step 6) is how anyone else reaches it.
+
+## 5. Run it as a service
+
+Write `/etc/systemd/system/sagebrush.service`:
+
+```ini
+[Unit]
+Description=Sagebrush (self-hosted)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=sagebrush
+Group=sagebrush
+ExecStart=/opt/sagebrush/current/bin/sagebrush-server serve --data /var/lib/sagebrush/site
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/sagebrush
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now sagebrush
+sudo systemctl status sagebrush
+```
+
+The status should show `Serving https://math.example.edu`.
+
+## 6. HTTPS with Caddy
+
+```sh
+sudo apt-get install -y caddy
+```
+
+Write `/etc/caddy/Caddyfile`:
+
+```
+math.example.edu {
+	reverse_proxy 127.0.0.1:8787
+}
+
+math-files.example.net {
+	reverse_proxy 127.0.0.1:8788
+}
+```
+
+Then:
+
+```sh
+sudo systemctl reload caddy
+```
+
+Caddy gets the certificates itself. It also passes each visitor's address to Sagebrush, and Sagebrush trusts that address only from 127.0.0.1, where Caddy runs.
+
+## 7. Sign in
+
+1. Open `https://math.example.edu/auth/login`.
+2. Sign in with your email and the one-time password.
+3. You are asked to choose your own password: at least 15 characters.
+
+Then open `https://math.example.edu/site-admin/accounts` to create accounts.
+- Each new account gets its own one-time password, shown to you once.
+- Give it to its owner, who chooses a password at their first sign-in.
+- Nobody can sign up on their own.
+
+## 8. Accounts from the command line
+
+The same commands work whether the server is running or stopped:
+
+```sh
+S="sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server admin --data /var/lib/sagebrush/site"
+$S list
+$S create someone@example.edu          # add --admin for an admin
+$S reset someone@example.edu           # a new one-time password; ends their sessions first
+$S disable someone@example.edu         # ends their sessions; they can't sign in
+$S enable someone@example.edu
+$S promote someone@example.edu
+$S demote someone@example.edu
+```
+
+## 9. Storage
+
+- **Default:** each account gets **5 GiB** of storage, with files of up to 95 MiB.
+- **Change it for everyone:** stop the service and edit `default_limits` in `/var/lib/sagebrush/site/config.json` (in bytes). Then start it again. An account given its own limits (below) keeps them.
+- **Change it for one account:**
+
+```sh
+$S set-limit someone@example.edu --storage 21474836480 --max-file 99614720
+```
+
+## 10. Check
+
+```sh
+sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site
+```
+
+It changes nothing. It checks, one line each:
+- permissions;
+- the two hostnames, and HTTPS;
+- the database migrations;
+- the installed files, against the release's own list;
+- when the daily jobs last ran.
+
+Run it after any change, and after every upgrade.
+
+## 11. Upgrading
+
+1. Download and check the new release as in step 1, and unpack it beside the old one:
+
+   ```sh
+   sudo tar --zstd -xf sagebrush-server-nM-linux-x64.tar.zst -C /opt/sagebrush/releases
+   ```
+
+2. Run `check` with the new binary. Any `FAIL` line is a real problem: fix it before going on. (`INFO` lines are information, such as the migrations `serve` will apply.)
+3. Point `current` at the new release.
+4. Add `--previous /opt/sagebrush/releases/sagebrush-server-nN-linux-x64` to the `ExecStart` line, then:
+
+   ```sh
+   sudo systemctl daemon-reload
+   sudo systemctl restart sagebrush
+   ```
+
+The site serves its own release's engines, and keeps serving the previous release's (with `--previous`) until the next upgrade. That way, browser tabs still open on the old release keep working until they reload. At the next upgrade, move `--previous` along and delete the oldest release.
+
+## 12. Backups
+
+(Earlier drafts of this guide used `/var/lib/sagebrush` itself as the data directory. No release with that layout was published, so there is nothing to move.)
+
+A backup is a copy of the whole site taken while the server is stopped, encrypted as one file. It goes to a directory or to an S3-compatible bucket. It holds every account, every file and the site's configuration, secrets included.
+
+What is and isn't encrypted:
+- **The stored backup is.** `backup` encrypts the archive as it streams it out, so no unencrypted copy of the archive is ever written.
+- **The live data directory isn't,** and neither is a restored one. Restore decrypts into a private (0700) staging directory beside the target, then moves it into place.
+
+### The backup key
+
+`init` wrote `/var/lib/sagebrush/site.backup-key`. It holds two things:
+- the **identity**, which decrypts this site's backups;
+- the **MAC key**, which proves a backup is this site's own.
+
+The site's configuration holds the MAC key too, with the identity's public half (the recipient). `backup` uses those two; only `restore` needs the key file.
+
+Restore refuses any backup whose record the MAC key doesn't authenticate. So someone who can write to your bucket, but has neither this key file nor the server's data directory, can't plant a backup. Someone who has the server's data directory can make backups that restore will accept.
+
+Keep copies of the key file **away from the backups**: not in the bucket, and not only on this server. A password manager or an offline USB stick are good places. Without it, no backup can be restored. Anyone with it and a backup can read everything in the backup.
+
+To make a new key (for example, if a copy may have leaked), run `backup-key --data /var/lib/sagebrush/site --out FILE` with the server stopped. Keep the old key file as long as you keep backups made with it: they need it.
+
+### The bucket
+
+- Make a **private** bucket used only for these backups, with server-side encryption if your provider offers it.
+- **Versioning** helps you recover an overwritten or deleted backup. It doesn't stop a compromised server from deleting history if its credentials may delete versions.
+- **Preventing deletion** takes enforced object lock (retention) on the bucket, plus credentials that can write and read but not delete. Set those up if your provider offers them.
+- The endpoint must be `https://`.
+- One backup can be at most about 156 GiB in a bucket: it is uploaded in at most 10,000 parts of 16 MiB. A larger site backs up to a directory (`--to /some/directory`).
+
+### The bucket's credentials
+
+They go in the environment, never on a command line (where any user on the machine can see them). Put them in a file only `sagebrush` can read:
+
+```sh
+sudo install -d -o sagebrush -g sagebrush -m 0700 /etc/sagebrush
+sudo -u sagebrush sh -c 'umask 077; : > /etc/sagebrush/backup.env'
+sudoedit -u sagebrush /etc/sagebrush/backup.env
+```
+
+with these two lines:
+
+```sh
+SAGEBRUSH_S3_ACCESS_KEY_ID=...
+SAGEBRUSH_S3_SECRET_ACCESS_KEY=...
+```
+
+### Taking a backup
+
+```sh
+sudo systemctl stop sagebrush
+sudo -u sagebrush sh -c 'set -a; . /etc/sagebrush/backup.env; set +a; exec /opt/sagebrush/current/bin/sagebrush-server backup \
+  --data /var/lib/sagebrush/site --to s3://my-sagebrush-backups/math --s3-endpoint https://s3.example.com'
+sudo systemctl start sagebrush
+```
+
+- `--to /some/directory` backs up to a directory instead, for example a mounted disk.
+- `backup` refuses while the server runs. It also refuses if `check` reports a problem it would copy: an unfinished restore, an object the server refused, or a disk-state record that isn't "clean" (see "After a disk error").
+- Each backup is `<id>/backup.tar.age`, then `<id>/COMPLETE.json`, which is written last. An upload that didn't finish has no `COMPLETE.json` and is never restored.
+
+### Restoring
+
+Restore into a **new** directory, then point the service at it:
+
+```sh
+sudo systemctl stop sagebrush
+sudo -u sagebrush sh -c 'set -a; . /etc/sagebrush/backup.env; set +a; exec /opt/sagebrush/current/bin/sagebrush-server restore \
+  --from s3://my-sagebrush-backups/math --s3-endpoint https://s3.example.com --latest \
+  --into /var/lib/sagebrush/restored --key /path/to/site.backup-key'
+```
+
+The key file must belong to `sagebrush` and be readable only by it (`chmod 600`).
+
+- `--latest` takes the newest finished backup. `--id ID` takes one in particular.
+- `--key -` reads the key from standard input instead of a file.
+- Restore needs free disk space for the encrypted backup as well as the restored site: it checks the whole backup before it decrypts anything.
+
+What restore does to the site:
+- **Everyone is signed out.**
+  - It deletes every session and every pending sign-in (a forced password change not yet made), and advances every account's generation.
+  - It replaces the site's three signing keys: sessions, the control socket, and signed file links. So a session cookie or a signed file link from before the backup no longer works.
+  - Each person signs in again with their password. Someone who hadn't yet chosen their password uses their one-time password again, or you `admin reset` them.
+- **What it doesn't change:** passwords, one-time passwords, public share links and the backup key are as they were in the backup.
+- **Before anything is put in place,** every byte is checked and every database passes `quick_check`. A failure before that point leaves the target untouched.
+- **If it is interrupted** (a crash, a power cut), `serve`, `check` and `restore` refuse that directory. They print the exact commands to run, which depend on how far it got:
+  - **Before the restored site was put in place:** the commands remove what it left. Then run the same `restore` again.
+  - **After it was put in place:** the site is complete (its sessions already ended, its keys new). The commands remove the markers. Then run `check` on it.
+
+Then use it:
+
+```sh
+sudo mv /var/lib/sagebrush/site /var/lib/sagebrush/site.old     # keep the old one until you're sure
+sudo mv /var/lib/sagebrush/restored /var/lib/sagebrush/site
+sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site
+sudo systemctl start sagebrush
+```
+
+A new server works the same way: install as in steps 1 to 3 (skip `init`), restore into `/var/lib/sagebrush/site`, and start the service.
+
+### Recovering the data without Sagebrush
+
+If you have a backup and its key file but no working `sagebrush-server`, you can still get at the files with the standard [age](https://age-encryption.org) and `tar` tools. The key file has one line `age` doesn't know (the MAC key), so make a plain identity file first:
+
+```sh
+umask 077
+grep -v '^sagebrush-backup-mac:' site.backup-key > identity.txt
+mkdir recovered
+age -d -i identity.txt backup.tar.age | tar -x -C recovered
+```
+
+This is **raw data recovery, not a restore.** It skips:
+- the record's MAC check: it doesn't prove the backup is your site's own;
+- Sagebrush's checks of the archive against its manifest;
+- ending sessions and replacing keys.
+
+What you get is the files as they were backed up (`MANIFEST.json` lists each with its sha256). It isn't a site that's safe to start as is: use `restore` whenever the binary is available.
+
+### Practise
+
+Restore your latest backup into a scratch directory now and then, and run `check` on it. A backup you have never restored is a hope, not a backup.
+
+## 13. After a disk error
+
+The server keeps a record of what its disk may hold, in `/var/lib/sagebrush/site/state/disk-state.json`:
+- **"armed"** while the databases are in use. Before the first database statement (a read too) or bucket write after a quiet spell, the record is made "armed" and durable; only then does that statement run. It goes back to "clean" once there has been no statement and no open transaction for about 2 seconds.
+- **"poisoned"** after a disk error: an I/O error, a full disk or quota, a failed `fsync`, or a database that turns out to be damaged.
+  - At that moment the server stops serving altogether: while the process lives, every new request on both origins answers 503, and a WebSocket message closes its socket. If even the "poisoned" record can't be written, the process ends at once (SIGKILL).
+  - It keeps every database open and unchanged until it is stopped.
+  - On a full disk it first frees `state/reserve` (1 MiB, made at `init`), so the record fits.
+
+A server stopped with `systemctl stop` (or `docker stop`) records "clean".
+
+**When it won't start.** If the record isn't "clean" when the server starts, then a write's outcome on disk is unknown. This happens after a disk error, or after the server was killed while armed (`kill -9`, running out of memory, a crash, a power cut). The operating system may still hold data the disk never received, or have lost some. So:
+- **In the same boot,** `serve` refuses to start and says to reboot.
+- **After a reboot,** `serve` first runs `PRAGMA integrity_check` on every database, and checks that every object in the bucket's index has its file at its size. All good: the record becomes "clean" and the site serves. Anything wrong: it refuses, naming what failed. Restore from a backup (section 12).
+
+Before rebooting after a disk error, fix its cause: free space, raise a quota, or replace a failing disk. `journalctl -u sagebrush` and `check` show the reason recorded.
+
+**Don't delete the record to get going again.** A missing or unreadable record counts as unclean. If a database changed since this boot began, it is refused the same way. A record is only a record: whether the disk holds what the server last wrote is decided by the reboot and the check, not by the file.
+
+`check`, offline `admin` and `backup` all read the record:
+- `check` reports it;
+- offline `admin` and `backup` refuse unless it says "clean".
+
+### Known limits
+
+- **A disk that hangs.** If a write never returns, the server hangs with it rather than stopping with a disk error: there is no watchdog yet. Restart the machine.
+- **Checkpoints.** SQLite folds each database's write-ahead log back into it automatically, inside a commit. SQLite normally retains the WAL until a checkpoint completes; checkpoint failures are not explicitly checked here. A later operation that reports a classified disk error poisons the site.
+- **Same-boot recovery.** There is none yet: after a disk error, or a kill while armed, the machine has to restart.

@@ -291,19 +291,14 @@ def _fzero_search(F, x0, show, outs):
     (a, fa, b, fb, k, flag, x, fx) where flag is None when it found a sign
     change"""
     fx0 = F(x0)
+    if type(fx0) is complex or not _math.isfinite(fx0):
+        raise _err("Initial function value must be finite and real.", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite")
     R = _single_round if F.single else _same_round
     if show:
         _m._write("Search for an interval around %g containing a sign change:\n" % x0)
         _m._write(" Func-count    a          f(a)             b          f(b)                    Procedure\n")
-        if type(fx0) is complex:
-            _m._write("%5.0f%16.6g%14s%14.6g%14s               initial interval\n" % (1, x0, "complex", x0, "complex"))
-        else:
-            _fzero_search_row(1, x0, fx0, x0, fx0, "initial interval")
+        _fzero_search_row(1, x0, fx0, x0, fx0, "initial interval")
     vals = {"funccount": 1.0, "fval": fx0, "iteration": 0.0, "procedure": _m.Char("initial interval")}
-    if type(fx0) is complex:
-        return None, None, None, None, 0, -4, x0, fx0
-    if not _math.isfinite(fx0):
-        return None, None, None, None, 0, -3, x0, fx0
     if outs and _call_output(outs, x0, vals, "init"):
         return None, None, None, None, 0, -1, x0, fx0
     a = b = x0
@@ -1167,6 +1162,12 @@ _GK_GAUSS[1::2] = [0.1294849661688697, 0.27970539148927664, 0.3818300505051189, 
                    0.3818300505051189, 0.27970539148927664, 0.1294849661688697]
 
 
+def _gk_sum(y, w):
+    """each subinterval's weighted sum of its 15 values (axis 1 of y): the products, then their sum in order from 0,
+    as Octave's quadgk sums them (not BLAS's gemv, whose lanes NumPy's dot and tensordot follow)"""
+    return np.cumsum(y * (w if y.ndim == 2 else w[:, None]), axis=1)[:, -1] + 0.0
+
+
 def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=None):
     """Shampine's vectorized global adaptive quadrature (L. F. Shampine,
     "Vectorized adaptive quadrature in MATLAB", J. Comput. Appl. Math. 211,
@@ -1215,8 +1216,8 @@ def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=
             return Q, E
         first = False
         y = y.reshape((len(subs), 15) + y.shape[1:])
-        Qs = np.tensordot(y, _GK_KRONROD, axes=([1], [0])) * (hh if y.ndim == 2 else hh[:, None])
-        Gs = np.tensordot(y, _GK_GAUSS, axes=([1], [0])) * (hh if y.ndim == 2 else hh[:, None])
+        Qs = _gk_sum(y, _GK_KRONROD) * (hh if y.ndim == 2 else hh[:, None])
+        Gs = _gk_sum(y, _GK_GAUSS) * (hh if y.ndim == 2 else hh[:, None])
         # (an array-valued integrand's error estimates are its components',
         # each held to its own tolerance, max(atol, rtol*|Q_k|), as the
         # page's abs(q - Q) <= max(AbsoluteTolerance, RelativeTolerance*abs(q))

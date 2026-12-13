@@ -7,7 +7,12 @@ R's vector semantics here, and §8.3's ownership rule lives in this module
 only, so every transition can be audited in one place.
 
 NA is None in a vector's data, in every type; a double's NaN is a float
-NaN, distinct from NA, as in R.
+NaN, distinct from NA, as in R.  A complex element with one part missing (R
+4.5.3: complex(real = NA, imaginary = 1), as.complex(NA) whose imaginary part
+is 0) is a PartNA, a complex whose missing part is NaN and named in .na (not a
+NaN payload, which the runtime doesn't keep in every state); with both parts
+missing it is None, R's NA_complex_.  cplx_parts() gives the parts with None
+for a missing one, cplx_of() builds an element back.
 """
 
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -38,6 +43,29 @@ class RVector:
 
     def __repr__(self):
         return "RVector(%s, %r)" % (self.type, self.data)
+
+
+def has_class(v, name):
+    cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+    return cls is not None and name in cls.data
+
+
+class RList:
+    """A list (R's generic vector): its elements, each a value (an RVector, an RList or NULL), and its attributes
+    (A3's lists: names only).  A class of its own, not an RVector type, so every builtin written for atomic
+    vectors refuses a list instead of reading it as one."""
+    __slots__ = ("data", "attrs")
+    type = "list"
+
+    def __init__(self, data, attrs=None):
+        self.data = data
+        self.attrs = attrs
+
+    def __len__(self):
+        return len(self.data)
+
+    def __repr__(self):
+        return "RList(%r)" % (self.data,)
 
 
 def lgl(data, attrs=None):
@@ -81,12 +109,13 @@ def sym(name):
 
 class Lang:
     """A call: its function (usually a symbol) and its arguments, each a
-    (name or None, value) pair."""
-    __slots__ = ("fn", "args")
+    (name or None, value) pair; attrs, a formula's or a terms object's attributes (formula.py), or None."""
+    __slots__ = ("fn", "args", "attrs")
 
-    def __init__(self, fn, args):
+    def __init__(self, fn, args, attrs=None):
         self.fn = fn
         self.args = args
+        self.attrs = attrs
 
     def __repr__(self):
         return "Lang(%r, %r)" % (self.fn, self.args)
@@ -94,6 +123,39 @@ class Lang:
 
 def call(name, *args):
     return Lang(sym(name), [(None, a) for a in args])
+
+
+class REnv:
+    """An R environment value. The global environment has no closure frame."""
+    __slots__ = ("frame",)
+
+    def __init__(self, frame=None):
+        self.frame = frame
+
+    def __repr__(self):
+        return "R_GlobalEnv" if self.frame is None else "REnv"
+
+
+GLOBAL_ENV = REnv()
+
+
+class RClosure:
+    """A user function and the lexical frame in which it was defined."""
+    __slots__ = ("definition", "signature", "enclosing")
+    type = "closure"
+
+    def __init__(self, definition, signature, enclosing):
+        self.definition = definition
+        self.signature = signature
+        self.enclosing = enclosing
+
+
+class RBuiltin:
+    """A reference to an implemented builtin, for use as a callback."""
+    __slots__ = ("name",)
+
+    def __init__(self, name):
+        self.name = name
 
 
 class Missing:
@@ -130,3 +192,35 @@ class Placeholder:
 
     def __repr__(self):
         return "Placeholder"
+
+
+# ---------------------------------------------------------------- a complex element's missing parts
+
+class PartNA(complex):
+    """A complex element one of whose parts R holds as NA: that part NaN here, and named in na ("r" or "i")."""
+    __slots__ = ("na",)
+
+
+def cplx_parts(z):
+    """A complex element's two parts, None for a missing one (NA_complex_: both)."""
+    if z is None:
+        return None, None
+    if type(z) is PartNA:
+        return (None if z.na == "r" else z.real), (None if z.na == "i" else z.imag)
+    return z.real, z.imag
+
+
+def cplx_of(x, y):
+    """The complex element of parts x and y, None for a missing one: None, R's NA_complex_, when both are."""
+    if x is None or y is None:
+        if x is None and y is None:
+            return None
+        z = PartNA(float("nan") if x is None else x, float("nan") if y is None else y)
+        z.na = "r" if x is None else "i"
+        return z
+    return complex(x, y)
+
+
+def cplx_na(z):
+    """A complex element R prints, formats and coerces as NA: NA_complex_ or a part that is NA."""
+    return z is None or type(z) is PartNA

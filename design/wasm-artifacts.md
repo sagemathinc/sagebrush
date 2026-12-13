@@ -134,8 +134,8 @@ Whether a job waits for `engine-wasm` follows from that decision, never from dis
   covers the engine jobs, `checks` (the size records), node-tests, web-browser and modes, all of which can exercise
   the engine. Then:
   - **the artifact matches the PR's pin:** the jobs run pinned (the artifact is the pinned bytes);
-  - **it doesn't, on a pull request:** only the named engine test jobs (`engine-node`, `engine-language`,
-    `engine-modes`) run, in fresh mode, labelled, to show the author what the change does. `checks` (the size
+  - **it doesn't, on a pull request:** only the named engine test jobs (`node-tests` and `language-node` on the engine pass, which
+    replaced `engine-node` and `engine-language`, and `engine-modes`) run, in fresh mode, labelled, to show the author what the change does. `checks` (the size
     gate), and every other reader, fail with "the pin is stale: commit the pins.json lines this run printed".
   - **it doesn't, on a dispatch (the landing gate), a master push or the schedule:** an error, as today's
     `check-fresh-wasm.mjs`.
@@ -427,8 +427,6 @@ Removing the `.mjs` changes 1,071 refs: every tag, and every branch whose histor
    explicit list that a maintainer approves. Fewer refs to rewrite.
 6. **Inventory the commit SHAs that files use.** Search tests, scripts and fixtures for SHAs passed to git
    (`git show`, `rev-parse`, `cat-file`, and fields like `"commit"` and `"rev"`). Known so far:
-   - `test/arraybuffer-sites.base.json`'s `header.commit` (`c7f538f9...`), which
-     `test/arraybuffer-sites.test.ts` recomputes and fetches;
    - `07b50cf5` in `web/share/test-share.mjs` and `web/cloud/share/test-share.mjs`, which print SKIP without it;
    - `test/limit-sweep/manifest.json`'s `rev` (`8a0cc5d6...`).
 
@@ -511,6 +509,10 @@ the modules are built from (`SOURCE_PATHS` in `scripts/wasm-modules.mjs`: `engin
 the five builders with the installer they import, and what cargo reads above `engine/`: the root `.cargo/` (its
 `config.toml` or legacy `config`; cargo merges every parent's) and a root `Cargo.toml` and `Cargo.lock`, absent today
 and counted as absent. `scripts/engine-cache.mjs` keys its builds by the same paths).
+Less what no module is built from (`SOURCE_EXCLUDED`, Dec 12 2026): `engine/py`, the native Python module and
+the pure-Python package beside it, but not its `Cargo.toml`, so a `_sagelib` edit no longer makes the pins pending.
+`scripts/test-wasm-source-excluded.mjs`, in the checks job of every ci run, fails, naming the crate and file, if a
+module's crate ever depends on, includes or reads an excluded path.
 `wasm/pins.json` isn't one of them, so committing it keeps the source. Any checkout can tell, with no network and no
 build, which state its pins are in (`pinsState`, `node scripts/wasm-pins.mjs --state`):
 - **current:** they record this commit's own source, so they are its build;
@@ -576,10 +578,14 @@ this commit's build:
 5. **The pin's pull request and its queue group.**
    - On the pull request, `--pr-check` accepts the pins only while they are current for the merge commit. A pin
      whose source master has since moved past is refused there, and waits for the next push's job to replace it.
-   - In the queue, `ci-paths.mjs` sees a group whose whole diff from the queue's own `base_sha` (renames as a deletion
-     and an addition) is exactly `wasm/pins.json` (`pin_group`). So no test runs again. Its modules are still built
-     and checked against the pins: pins of this source with other bytes fail, and pins of another source (an engine
-     change ahead of it in the same group) are pending and merge harmlessly.
+   - In the queue, `ci-paths.mjs` sees a group whose whole diff from its target branch (the group head's diff from
+     its merge-base with `origin/master`, renames as a deletion and an addition) is exactly `wasm/pins.json`
+     (`pin_group`). So no test runs again. Its modules are still built and checked against the pins: pins of this
+     source with other bytes fail.
+   - Its diff from the group's own `base_sha` is not enough. When queue entries are stacked, `base_sha` is the
+     previous entry's head, and the queue merges every entry under a green head. A pin group stacked on entries whose
+     own groups failed would then skip every suite, pass, and merge them all (a census failure reached master that
+     way on Dec 2 2026). Stacked on unmerged entries, the pin group runs the full tier like any other group.
    - A push to master that changes only `wasm/pins.json` (`pin_commit`), as the merged pin's squash commit does, also
      runs no test again.
 

@@ -23,16 +23,14 @@ def _is_prime(p):
 _RINGS = {}
 
 _MODES = ("series", "val-unit", "terse", "digits", "bars")
+_DIGITS = tuple("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
 
 
 def _check(p, prec, type, print_mode):
-    try:
-        p = int(p)
-    except (TypeError, ValueError):
-        raise ValueError("p must be prime")
+    p = int(_sa().ZZ(p))
     if p < 2 or not _is_prime(p):
         raise ValueError("p must be prime")
-    prec = int(prec)
+    prec = int(_sa().ZZ(prec))
     if prec < 0:
         raise ValueError("prec_cap must be nonnegative")
     if type not in ("capped-rel", None):
@@ -43,11 +41,28 @@ def _check(p, prec, type, print_mode):
     return p, prec, mode
 
 
-def _parent(p, prec, field, mode, pos, max_terms):
-    key = (p, prec, field, mode, pos, max_terms)
+def _parent(p, prec, field, mode, pos, max_terms, alphabet=None):
+    key = (p, prec, field, mode, pos, max_terms, alphabet)
     if key not in _RINGS:
-        _RINGS[key] = (pAdicFieldCappedRelative if field else pAdicRingCappedRelative)(p, prec, mode, pos, max_terms)
+        cls = pAdicFieldCappedRelative if field else pAdicRingCappedRelative
+        _RINGS[key] = cls(p, prec, mode, pos, max_terms, alphabet)
     return _RINGS[key]
+
+
+def _factory(p, prec, field, type, print_mode, print_pos, print_alphabet, print_max_terms, label):
+    p, prec, mode = _check(p, prec, type, print_mode)
+    if label is not None:
+        raise ValueError("label keyword only supported for lattice precision")
+    alphabet = None
+    if mode == "digits":
+        if print_max_terms is not None and print_max_terms >= 0:
+            raise ValueError("max_ram_terms must be unset when show_prec is 'dots'")
+        alphabet = _DIGITS if print_alphabet is None else tuple(print_alphabet)
+        if p > len(alphabet):
+            raise ValueError("the digit alphabet is too short for the prime")
+        alphabet = alphabet[:p]
+        print_pos, print_max_terms = True, None
+    return _parent(p, prec, field, mode, print_pos is not False, print_max_terms, alphabet)
 
 
 def Zp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=None, print_sep=None,
@@ -66,8 +81,7 @@ def Zp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=Non
         sage: Zp(5, 6, print_mode='terse')(-1)
         15624 + O(5^6)
     """
-    p, prec, mode = _check(p, prec, type, print_mode)
-    return _parent(p, prec, False, mode, print_pos is not False, print_max_terms)
+    return _factory(p, prec, False, type, print_mode, print_pos, print_alphabet, print_max_terms, label)
 
 
 def Qp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=None, print_sep=None,
@@ -82,9 +96,19 @@ def Qp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=Non
         4*5^-1 + 2 + 2*5 + 2*5^2 + 2*5^3 + 2*5^4 + O(5^5)
         sage: K(2/25).valuation(), K(2/25).unit_part()
         (-2, 2 + O(5^6))
+
+    A real converts as the simplest rational that rounds to it, up to 16384
+    bits of precision (the search's work grows as the square of the bits;
+    Sage converts more)::
+
+        sage: Qp(5, 3)(RealField(16000)(QQ(1)/5))
+        5^-1 + O(5^2)
+        sage: Qp(5, 3)(RealField(16385)(QQ(1)/5))  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: ...
     """
-    p, prec, mode = _check(p, prec, type, print_mode)
-    return _parent(p, prec, True, mode, print_pos is not False, print_max_terms)
+    return _factory(p, prec, True, type, print_mode, print_pos, print_alphabet, print_max_terms, label)
 
 
 def ZpCR(p, prec=20, *args, **kwds):
@@ -147,8 +171,9 @@ class pAdicGeneric_:
 
     _field = False
 
-    def __init__(self, p, prec, mode, pos, max_terms):
+    def __init__(self, p, prec, mode, pos, max_terms, alphabet=None):
         self._p, self._prec, self._mode, self._pos, self._max_terms = p, prec, mode, pos, max_terms
+        self._alphabet = alphabet
 
     def __repr__(self):
         return "%d-adic %s with capped relative precision %d" % (self._p, "Field" if self._field else "Ring", self._prec)
@@ -157,7 +182,7 @@ class pAdicGeneric_:
         return "\\Bold{%s}_{%d}" % ("Q" if self._field else "Z", self._p)
 
     def __hash__(self):
-        return hash((self._p, self._prec, self._field, self._mode, self._pos, self._max_terms))
+        return hash((self._p, self._prec, self._field, self._mode, self._pos, self._max_terms, self._alphabet))
 
     def __eq__(self, o):
         return self is o
@@ -273,7 +298,7 @@ class pAdicGeneric_:
             sage: Zp(5, 6).fraction_field()
             5-adic Field with capped relative precision 6
         """
-        return _parent(self._p, self._prec, True, self._mode, self._pos, self._max_terms)
+        return _parent(self._p, self._prec, True, self._mode, self._pos, self._max_terms, self._alphabet)
 
     def integer_ring(self):
         """Zp with the same precision cap and printing.
@@ -283,7 +308,7 @@ class pAdicGeneric_:
             sage: Qp(5, 6).integer_ring()
             5-adic Ring with capped relative precision 6
         """
-        return _parent(self._p, self._prec, False, self._mode, self._pos, self._max_terms)
+        return _parent(self._p, self._prec, False, self._mode, self._pos, self._max_terms, self._alphabet)
 
     def zero(self):
         """The exact zero.
@@ -338,11 +363,19 @@ class pAdicGeneric_:
             sage: Zp(5, 6).teichmuller(3, 3)
             3 + 3*5 + 2*5^2 + O(5^3)
         """
-        a = self._residue_of(x)
-        n = self._prec if prec is None else min(int(prec), self._prec)
-        w = _Padic.teichmuller(self._p, a, n)
-        if w == 0:
-            return self.zero()
+        y = self(x)._x
+        n = self._prec if prec is None else _prec_arg(prec)
+        if n is None:
+            raise TypeError("precision must be an integer")
+        if n < 1 or y.v == 0 and y.is_zero():
+            raise ValueError("not enough precision to determine Teichmuller representative")
+        if y.v is not None and y.v < 0:
+            raise ValueError("element has negative valuation")
+        if y.v != 0:
+            return self.zero() if prec is None else self(0, n)
+        if n > self._prec:
+            raise PrecisionError("precision higher than allowed by the precision cap")
+        w = _Padic.teichmuller(self._p, y.u, n)
         return self._element(_Padic.from_abs(self._p, w, 0, n, self._prec))
 
     def teichmuller_system(self):
@@ -354,11 +387,6 @@ class pAdicGeneric_:
             [1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4)]
         """
         return [self.teichmuller(a) for a in range(1, self._p)]
-
-    def _residue_of(self, x):
-        if isinstance(x, pAdicCappedRelativeElement):
-            return x._x.residue(1)
-        return int(_F(x).numerator * pow(_F(x).denominator, -1, self._p) % self._p)
 
     def random_element(self):
         """A random element to the precision cap.
@@ -423,40 +451,48 @@ class pAdicGeneric_:
         """
         p, cap = self._p, self._prec
         absprec, relprec = _prec_arg(absprec), _prec_arg(relprec)
-        if relprec is not None and relprec < 0:
-            raise ValueError("n must be nonnegative")
         if isinstance(x, pAdicCappedRelativeElement):
             if x._parent._p != p:
                 raise TypeError("no conversion between %r and %r" % (x._parent, self))
             y = x._x
-            if not self._field and y.v is not None and y.v < 0 and not y.is_zero():
+            if not self._field and y.v is not None and y.v < 0:
                 raise ValueError("negative valuation")
+            if relprec is not None and relprec < 0 and not y.is_zero():
+                raise ValueError("n must be nonnegative")
             y = y.recap(cap)
             if absprec is not None:
                 y = y.add_bigoh(absprec)
             if relprec is not None and y.r:
                 y = y.recap(relprec)
             return self._element(y)
-        if type(x).__name__ in ("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp"):
-            n = int(x.modulus())
-            k, rest = 0, n
-            while rest % p == 0:
-                rest //= p
-                k += 1
-            if rest != 1:
-                raise TypeError("no conversion from %r to %r" % (x.parent(), self))
+        if type(x).__name__.startswith("IntegerMod"):
+            if relprec is not None and relprec < 0:
+                raise ValueError("n must be nonnegative")
+            k = _prime_power_exponent(x.modulus(), p)
             a = k if absprec is None else min(k, absprec)
             return self._element(_Padic.from_rational(p, int(x.lift()), cap, absprec=a, relprec=relprec))
-        if isinstance(x, str):
-            x = _F(x)
-        if hasattr(x, "_rational_") and not isinstance(x, (int, _F)):
-            x = x._rational_()
-        try:
-            q = _F(x)
-        except (TypeError, ValueError):
-            raise TypeError("unable to convert %r to %r" % (x, self))
-        if not self._field and q != 0 and q.denominator % p == 0:
-            raise ValueError("p divides the denominator")
+        from_real = _sa()._real_kind(x) is not None
+        from_rational = isinstance(x, _F)
+        if from_real:
+            q = _F(_sa()._simplest_rational(x, "Conversion of a real to a p-adic", literal=True,
+                                             admit=_check_padic_memory))
+        else:
+            if isinstance(x, str):
+                x = _sa().QQ(x)
+            if hasattr(x, "_rational_") and not isinstance(x, (int, _F)):
+                x = x._rational_()
+            try:
+                q = _F(x)
+            except (TypeError, ValueError):
+                raise TypeError("unable to convert %r to %r" % (x, self))
+        if q and relprec is not None and relprec < 0:
+            raise ValueError("invalid relative precision")
+        if q and from_rational and relprec == 0:
+            if absprec is None or not _Padic.from_rational(p, q, 1, absprec).is_zero():
+                raise ValueError("invalid relative precision")
+        if not self._field and (q.denominator % p == 0 or
+                                from_rational and absprec is not None and absprec < 0):
+            raise ValueError("negative valuation" if from_real else "p divides the denominator")
         return self._element(_Padic.from_rational(p, q, cap, absprec=absprec, relprec=relprec))
 
     def __contains__(self, x):
@@ -487,6 +523,18 @@ class pAdicFieldCappedRelative(pAdicGeneric_):
         3*5^-3 + 4*5^-2 + 4*5^-1 + 4 + 4*5 + 4*5^2 + O(5^3)
     """
     _field = True
+
+
+def _prime_power_exponent(n, p):
+    k, n = 0, int(n)
+    if n < 1:
+        raise TypeError("the modulus must be positive")
+    while n % p == 0:
+        n //= p
+        k += 1
+    if n != 1:
+        raise TypeError("the modulus must be a power of the same prime")
+    return k
 
 
 def _exact_number(n):
@@ -557,6 +605,16 @@ def _int_exponent(n):
         raise TypeError("exponent must be an integer or rational, not %r" % (n,))
 
 
+def _capped(x, cap):
+    """x with its relative precision at most cap, as a conversion into a
+    parent of precision cap gives (an exact zero stays exact)."""
+    if x.r is None and x.is_zero():
+        return x
+    if x.is_zero() or (x.r is not None and x.r <= cap):
+        return x
+    return _Padic(x.p, x.v, x.u % x.p ** cap, cap)
+
+
 def _pushout(A, B):
     """The parent of a binary operation on elements of A and B (same p):
     a field if either is; between two rings or two fields the larger cap;
@@ -588,7 +646,7 @@ def _series_pushout(X, Y):
     choice for one element operation; the review's CORR-D9E-1)."""
     if _coerces(Y, X):
         return X
-    return _parent(X._p, max(X._prec, Y._prec), X._field or Y._field, X._mode, X._pos, X._max_terms)
+    return _parent(X._p, max(X._prec, Y._prec), X._field or Y._field, X._mode, X._pos, X._max_terms, X._alphabet)
 
 
 class pAdicCappedRelativeElement:
@@ -628,9 +686,9 @@ class pAdicCappedRelativeElement:
         if x.is_exact_zero():
             return "0"
         big = _bigoh_str(p, x.absprec(), latex)
-        if x.is_zero():
+        if not x.u:
             if mode in ("digits", "bars"):
-                return _digits_str(x, mode)
+                return _digits_str(x, mode, P._alphabet)
             return big
         if mode == "series":
             ds = x.digits() if P._pos else x.balanced_digits()
@@ -660,7 +718,7 @@ class pAdicCappedRelativeElement:
                 return "%d + %s" % (u * p ** x.v, big)
             den = str(p) if x.v == -1 else ("%d^{%d}" % (p, -x.v) if latex else "%d^%d" % (p, -x.v))
             return "%d/%s + %s" % (u, den, big)
-        return _digits_str(x, mode)
+        return _digits_str(x, mode, P._alphabet)
 
     def _latex_(self):
         return self._repr_(latex=True)
@@ -685,6 +743,8 @@ class pAdicCappedRelativeElement:
             sage: Zp(5)(75).valuation(), Qp(5)(2/25).valuation(), Zp(5)(0).valuation()
             (2, -2, +Infinity)
         """
+        if p is not None and p != self._parent._p:
+            raise ValueError("residue field of the wrong characteristic")
         if self._x.is_exact_zero():
             return _sa().infinity
         return self._x.v
@@ -697,7 +757,7 @@ class pAdicCappedRelativeElement:
             sage: Zp(5)(75).ordp()
             2
         """
-        return _sa().QQ(self.valuation())
+        return _sa().QQ(self.valuation(p))
 
     def unit_part(self):
         """u, with self = p^v u.
@@ -756,7 +816,12 @@ class pAdicCappedRelativeElement:
         return _sa().Integer(x.lift())
 
     def _rational_(self):
-        return _sa().QQ(_F(self._x.lift()))
+        try:
+            return self.rational_reconstruction()
+        except ArithmeticError as e:
+            if type(e) is not ArithmeticError:
+                raise
+            return _sa().QQ(_F(self._x.lift()))
 
     def rational_reconstruction(self):
         """A rational with small numerator and denominator congruent to self
@@ -776,7 +841,7 @@ class pAdicCappedRelativeElement:
             raise ArithmeticError("rational reconstruction of %s (mod %s) does not exist" % (x.u, m))
         return _sa().QQ(a * _F(x.p) ** x.v)
 
-    def residue(self, absprec=1):
+    def residue(self, absprec=1, field=None, check_prec=True):
         """self modulo p^absprec, in GF(p) or Integers(p^absprec).
 
         EXAMPLES::
@@ -784,32 +849,72 @@ class pAdicCappedRelativeElement:
             sage: Zp(5, 6)(-1).residue(), Zp(5, 6)(-1).residue(2)
             (4, 24)
         """
-        k = int(absprec)
-        r = self._x.residue(k)
-        if k == 1:
-            return _sa().GF(self._parent._p)(r)
-        return _sa().Integers(self._parent._p ** k)(r)
+        k = _prec_arg(absprec)
+        if k is None:
+            raise TypeError("residue precision must be an integer")
+        if k < 0:
+            raise ValueError("cannot reduce modulo a negative power of p")
+        if field and k != 1:
+            raise ValueError("field keyword may only be set at precision 1")
+        x = self._x
+        A = x.absprec()
+        if check_prec and A is not None and k > A:
+            raise PrecisionError("not enough precision known in order to compute residue")
+        if x.v is not None and x.v < 0:
+            raise ValueError("element must have nonnegative valuation in order to compute residue")
+        p = x.p
+        if k > 1:
+            _check_padic_memory("A p-adic residue", ((k * p.bit_length() + 7) // 8) * 8)
+        r = 0 if x.is_zero() or x.v >= k else (x.u % p ** min(x.r, k - x.v)) * p ** x.v
+        return _sa().GF(p)(r) if k == 1 and field is not False else _sa().Integers(p ** k)(r)
 
-    def expansion(self, n=None):
-        """The p-adic digits, from p^v on (an iterable), or the coefficient
-        of p^n.
+    def expansion(self, n=None, lift_mode="simple", start_val=None):
+        """The p-adic digits, from p^0 in the ring or p^v in the field,
+        or the coefficient of p^n.
 
         EXAMPLES::
 
             sage: list(Zp(5, 6)(23).expansion()), Zp(5, 6)(23).expansion(1)
             ([3, 4, 0, 0, 0, 0], 4)
         """
-        ds = self._x.digits()
+        x, P = self._x, self._parent
+        if lift_mode not in ("simple", "smallest", "teichmuller"):
+            raise ValueError("unknown lift mode")
         if n is not None:
-            n = int(n)
-            for e, d in ds:
-                if e == n:
-                    return _sa().Integer(d)
-            a = self._x.absprec()
-            if a is not None and n >= a:
+            n = _prec_arg(n)
+            if n is None:
+                raise TypeError("digit index must be an integer")
+            if not x.is_exact_zero() and n >= x.absprec():
                 raise PrecisionError("the element is not known to that precision")
-            return _sa().Integer(0)
-        return [_sa().Integer(d) for _, d in ds]
+            if x.is_zero() or n < x.v:
+                return _sa().Integer(0)
+            if lift_mode == "simple":
+                return _sa().Integer(x.u // x.p ** (n - x.v) % x.p)
+        elif x.is_zero():
+            return []
+        start = x.v if P._field else min(0, x.v)
+        if start_val is not None:
+            start = _prec_arg(start_val)
+            if start is None:
+                raise TypeError("starting valuation must be an integer")
+        if n is None:
+            # List slots, digit objects and temporary digit pairs. In the
+            # Teichmuller mode the coefficients retain decreasing precision.
+            bits = x.p.bit_length()
+            if lift_mode == "teichmuller":
+                bits *= x.r
+            need = max(0, x.v - start) * 8 + x.r * (128 + (bits + 7) // 8)
+            _check_padic_memory("A p-adic digit expansion", need)
+        if lift_mode == "teichmuller":
+            ds = _teichmuller_digits(P, x)
+        else:
+            digits = x.balanced_digits() if lift_mode == "smallest" else x.digits()
+            ds = (_sa().Integer(d) for _, d in digits)
+        if n is not None:
+            return next(d for e, d in enumerate(ds, x.v) if e == n)
+        if start > x.v:
+            return [d for e, d in enumerate(ds, x.v) if e >= start]
+        return [_sa().Integer(0)] * (x.v - start) + list(ds)
 
     def is_zero(self, absprec=None):
         """Whether self is zero (to its precision, or modulo p^absprec).
@@ -822,7 +927,14 @@ class pAdicCappedRelativeElement:
         x = self._x
         if absprec is None:
             return x.is_zero()
-        return x.is_zero() or x.v >= int(absprec)
+        if x.is_exact_zero():
+            return True
+        n = _prec_arg(absprec)
+        if n is None:
+            return False
+        if x.is_zero() and n > x.v:
+            raise PrecisionError("not enough precision to determine if element is zero")
+        return x.v >= n
 
     def __bool__(self):
         return not self._x.is_zero()
@@ -849,10 +961,19 @@ class pAdicCappedRelativeElement:
             sage: Zp(5, 6)(23).is_equal_to(23 + 5^3, 3), Zp(5, 6)(23).is_equal_to(24, 1)
             (True, False)
         """
-        d = (self - right)._x
-        if absprec is None:
-            return d.is_zero()
-        return d.is_exact_zero() or d.v >= int(absprec)
+        P, x = self._parent, self._x
+        t = self._coerce(right)
+        if t is None or t[0] is not P:
+            raise TypeError("no canonical coercion into %r" % (P,))
+        y = t[2].recap(P._prec)
+        if absprec is not None:
+            n = _prec_arg(absprec)
+            for a in (x.absprec(), y.absprec()):
+                if a is not None and (n is None or n > a):
+                    raise PrecisionError("elements not known to enough precision")
+            if n is not None:
+                x, y = x.add_bigoh(n), y.add_bigoh(n)
+        return _compare(x, y) == 0
 
     def add_bigoh(self, absprec):
         """self + O(p^absprec).
@@ -891,9 +1012,13 @@ class pAdicCappedRelativeElement:
             return self
         v = x.v
         if absprec is None:
-            n = (v + P._prec) if not x.is_zero() else P._prec
+            if x.is_zero():
+                return P.zero()
+            n = v + P._prec
         else:
-            n = int(absprec)
+            n = _prec_arg(absprec)
+            if n is None:
+                raise TypeError("precision must be an integer")
             if not x.is_zero() and n - v > P._prec:
                 raise PrecisionError("precision higher than allowed by the precision cap")
         if n <= x.absprec():
@@ -950,6 +1075,10 @@ class pAdicCappedRelativeElement:
             return a
         return _sa().RealField(int(prec))(a)
 
+    def __invert__(self):
+        P = self._parent
+        return P.fraction_field()._element(self._x.inverse(P._prec))
+
     def inverse_of_unit(self):
         """1/self, in the same ring (for a unit).
 
@@ -960,7 +1089,7 @@ class pAdicCappedRelativeElement:
         """
         x = self._x
         if x.is_zero() or (x.v != 0 and not self._parent._field):
-            raise ValueError("element must be a unit")
+            raise ZeroDivisionError("element must be a unit")
         return self._parent._element(x.inverse(self._parent._prec))
 
     # ---------------------------------------------------------- arithmetic
@@ -976,12 +1105,10 @@ class pAdicCappedRelativeElement:
                 return P, self._x, _Padic.exact_zero(P._p)
             return P, self._x, _Padic.from_rational(P._p, b, P._prec)
         if isinstance(b, _F):
-            Q = P if (P._field or b.denominator % P._p != 0) else P.fraction_field()
+            Q = P.fraction_field()
             if b == 0:
                 return Q, self._x, _Padic.exact_zero(P._p)
             return Q, self._x, _Padic.from_rational(P._p, b, Q._prec)
-        if type(b).__name__.startswith("IntegerMod"):
-            return P, self._x, P(b)._x
         return None
 
     def _ring_for(self, P, x):
@@ -1058,58 +1185,84 @@ class pAdicCappedRelativeElement:
         return (P.fraction_field() if n < 0 else P)._element(y)
 
     def __mod__(self, m):
-        # (Sage: the residue modulo p^v(m), as an element)
-        return self._parent(self._x.residue(self._modulus_valuation(m)))
+        t = self._coerce(m)
+        if t is None:
+            return NotImplemented
+        P, x, y = t
+        return P._element(_remainder(x.recap(P._prec), y.recap(P._prec), P._prec))
+
+    def __rmod__(self, m):
+        t = self._coerce(m)
+        if t is None:
+            return NotImplemented
+        P, x, y = t
+        return P._element(_remainder(y.recap(P._prec), x.recap(P._prec), P._prec))
 
     def __floordiv__(self, m):
-        return self._parent((self - (self % m)) / self._parent(m))
+        t = self._coerce(m)
+        if t is None:
+            return NotImplemented
+        _, x, y = t
+        P = self._parent
+        if not P._field and y.v is not None and y.v < 0:
+            raise ValueError("negative valuation")
+        return P._element(_floor_quotient(x, y.recap(P._prec), P._prec))
 
-    def _modulus_valuation(self, m):
-        y = self._parent(m)._x
-        if y.is_zero():
-            raise ZeroDivisionError("cannot divide by zero")
-        return y.v
+    def __rfloordiv__(self, m):
+        t = self._coerce(m)
+        if t is None:
+            return NotImplemented
+        P, x, y = t
+        return P._element(_floor_quotient(y, x, P._prec))
 
     def __eq__(self, b):
         try:
-            t = self._coerce(b)
+            c = self._cmp(b)
         except TypeError:
             return False
-        if t is None:
-            return NotImplemented
-        return t[1].eq(t[2])
+        return NotImplemented if c is NotImplemented else c == 0
 
     def __ne__(self, b):
         r = self.__eq__(b)
         return r if r is NotImplemented else not r
 
-    def _cmp_pair(self, b):
+    def _cmp(self, b):
+        t = self._coerce(b)
+        if t is None:
+            return NotImplemented
+        P, x, y = t
+        return _compare(x.recap(P._prec), y.recap(P._prec))
+
+    def _cmp_scalar_left(self, b):
+        # (b < self with b on the left: Sage's comparison is not symmetric
+        # at unequal precisions, where the left operand is the greater)
         t = self._coerce(b)
         if t is None:
             return None
-        return t[1].cmp_key(), t[2].cmp_key()
+        cap = t[0]._prec
+        return _capped(t[2], cap).cmp(_capped(t[1], cap))
 
     def __lt__(self, b):
-        k = self._cmp_pair(b)
-        return NotImplemented if k is None else (not self == b and k[0] < k[1])
+        c = self._cmp(b)
+        return NotImplemented if c is NotImplemented else c < 0
 
     def __le__(self, b):
-        k = self._cmp_pair(b)
-        return NotImplemented if k is None else (self == b or k[0] < k[1])
+        c = self._cmp(b)
+        return NotImplemented if c is NotImplemented else c <= 0
 
     def __gt__(self, b):
-        k = self._cmp_pair(b)
-        return NotImplemented if k is None else (not self == b and k[0] > k[1])
+        c = self._cmp(b)
+        return NotImplemented if c is NotImplemented else c > 0
 
     def __ge__(self, b):
-        k = self._cmp_pair(b)
-        return NotImplemented if k is None else (self == b or k[0] > k[1])
+        c = self._cmp(b)
+        return NotImplemented if c is NotImplemented else c >= 0
 
     def __hash__(self):
         return hash(self._x.lift())
 
     # ------------------------------------------------------- functions
-    def log(self, p_branch=None, branch=None, aw=False, change_frac=False):
+    def log(self, p_branch=None, pi_branch=None, aprec=None, change_frac=False, algorithm=None):
         """The p-adic logarithm (Iwasawa's for p_branch = 0): known to the
         relative precision of the unit part, as an absolute precision.
 
@@ -1122,14 +1275,35 @@ class pAdicCappedRelativeElement:
             sage: Zp(2, 10)(3).log()
             2^2 + 2^4 + 2^5 + 2^6 + 2^7 + O(2^10)
         """
-        if branch is not None and p_branch is None:
-            p_branch = branch
-        P = self._parent
-        pb = None if p_branch is None else P.fraction_field()(p_branch)._x
-        y = self._x.log(P._prec, pb)
-        return self._make(P, y)
+        if algorithm not in (None, "generic", "binary_splitting"):
+            raise ValueError("unknown logarithm algorithm")
+        if pi_branch is not None and p_branch is not None:
+            raise ValueError("specify only one logarithm branch")
+        n = _prec_arg(aprec)
+        P, x = self._parent, self._x
+        pb = None
+        Q = P
+        branch = p_branch if p_branch is not None else pi_branch
+        if not x.is_zero() and x.v != 0 and branch is not None:
+            t = self._coerce(branch)
+            if t is None:
+                raise TypeError("incompatible logarithm branch")
+            Q, _, pb = t
+            if p_branch is not None:
+                Q = Q.fraction_field()
+        y = x.log(Q._prec, pb, None if algorithm == "generic" else n)
+        if n is not None:
+            y = y.add_bigoh(n)
+            # The generic series accepts negative precision, so its
+            # truncated result belongs to a field.
+            if n < 0:
+                Q = Q.fraction_field()
+        if not P._field and y.v is not None and y.v < 0 and not change_frac:
+            raise ValueError("logarithm is not integral, use change_frac=True to obtain a result in the fraction field")
+        P = Q if change_frac else P
+        return P._element(y.recap(P._prec))
 
-    def exp(self, aw=False, algorithm=None):
+    def exp(self, aprec=None, algorithm=None):
         """The p-adic exponential (for valuation >= 1, >= 2 if p = 2), to
         the absolute precision of self.
 
@@ -1140,8 +1314,12 @@ class pAdicCappedRelativeElement:
             sage: Zp(5, 6)(2).log().exp()
             1 + 2*5 + 2*5^3 + 3*5^4 + O(5^6)
         """
+        if algorithm not in (None, "generic", "binary_splitting", "newton"):
+            raise ValueError("unknown exponential algorithm")
+        n = _prec_arg(aprec)
         P = self._parent
-        return self._make(P, self._x.exp(P._prec))
+        y = self._x.exp(P._prec, None if algorithm == "generic" else n)
+        return P._element(y if n is None else y.add_bigoh(n))
 
     def square_root(self, extend=True, all=False, algorithm=None):
         """The square root whose reduction is below p/2 (for p = 2,
@@ -1159,8 +1337,11 @@ class pAdicCappedRelativeElement:
             ValueError: element is not a square
         """
         P = self._parent
+        x = self._x
+        if x.p == 2 and x.r is not None and x.r < 3:
+            raise PrecisionError("not enough precision to be sure that this element has a square root")
         try:
-            y = self._x.sqrt(P._prec)
+            y = x.sqrt(P._prec)
         except NotASquare:
             if extend:
                 raise NotImplementedError("extending using the sqrt function not yet implemented")
@@ -1186,6 +1367,71 @@ class pAdicCappedRelativeElement:
         return self._x.is_square()
 
 
+def _compare(x, y):
+    """Compare valuations and then unit lifts at common absolute precision."""
+    if x.is_exact_zero():
+        return 0 if y.is_zero() else 1
+    if y.is_exact_zero():
+        return 0 if x.is_zero() else -1
+    n = min(x.absprec(), y.absprec())
+    a, b = x.add_bigoh(n), y.add_bigoh(n)
+    ka, kb = a.cmp_key(), b.cmp_key()
+    # Sage compares equal values at the shared precision. For distinct
+    # units at the same valuation with unequal precision, either order
+    # of the comparison reports the left operand as greater.
+    if a.v == b.v and x.r != y.r and ka != kb and not (a.is_zero() or b.is_zero()):
+        return 1
+    return (ka > kb) - (ka < kb)
+
+
+def _remainder(x, y, cap):
+    y._check_divisor()
+    p, n = x.p, y.v
+    if x.is_exact_zero() or x.v >= n and not x.is_zero():
+        return _Padic.exact_zero(p)
+    if x.absprec() < n:
+        return x.recap(cap)
+    if x.is_zero():
+        # At the exact boundary Sage retains the cut's valuation and cap
+        # even though the unit lift is zero.
+        return _Padic(p, n, 0, cap) if x.v == n else _Padic.exact_zero(p)
+    r = min(n - x.v, x.r)
+    return _Padic(p, x.v, x.u % p ** r, cap)
+
+
+def _floor_quotient(x, y, cap):
+    y._check_divisor()
+    if x.is_exact_zero():
+        return x
+    n = y.v
+    if x.v >= n:
+        return x.div(y, cap)
+    A = min(x.absprec(), y.absprec())
+    if A <= n:
+        return _Padic.inexact_zero(x.p, 0)
+    high = x.u // x.p ** (n - x.v)
+    return _Padic.from_abs(x.p, high, n, A, cap).div(y, cap)
+
+
+def _check_padic_memory(what, need):
+    import _capacity, _memguard
+    rec = _capacity.capacity()
+    limit = _capacity.share_of(rec["bytes"])
+    if limit is None:
+        reason = ", ".join(rec["unknown_parts"]) or "capacity unavailable"
+        raise _memguard.memory_guard(what, need, None, "one p-adic operation", unmeasured=reason)
+    if need > limit:
+        raise _memguard.memory_guard(what, need, limit, "one p-adic operation")
+
+
+def _teichmuller_digits(P, x):
+    p, u = x.p, x.u
+    for r in range(x.r, 0, -1):
+        w = _Padic.teichmuller(p, u, r)
+        yield P(w, r) if w else P.zero()
+        u = (u - w) // p % p ** (r - 1)
+
+
 def _centered(u, m):
     return u - m if u > m // 2 else u
 
@@ -1207,13 +1453,14 @@ def _term_str(d, p, e, latex=False):
     return pe if d == 1 else "%d*%s" % (d, pe)
 
 
-def _digits_str(x, mode):
+def _digits_str(x, mode, alphabet):
     """Sage's 'digits' and 'bars' modes: '...' then the digits of p^k from
     k = max(A - 1, 0) down to min(v, 0) (A the absolute precision), '?'
     where k >= A, a point before p^-1."""
-    p = x.p
-    if mode == "digits" and p > 10:
-        raise NotImplementedError("print_mode='digits' for p > 10 is not available in sagebrush yet")
+    if mode == "digits":
+        alphabet = _DIGITS if alphabet is None else alphabet
+        if x.p > len(alphabet):
+            raise ValueError("the digit alphabet is too short for the prime")
     A = x.absprec()
     v = A if x.is_zero() else x.v
     dig = dict(x.digits())
@@ -1221,7 +1468,8 @@ def _digits_str(x, mode):
     for k in range(max(A - 1, 0), min(v, 0) - 1, -1):
         if k == -1:
             out.append(".")
-        out.append("?" if k >= A else str(dig.get(k, 0)))
+        d = dig.get(k, 0)
+        out.append("?" if k >= A else alphabet[d] if mode == "digits" else str(d))
     if mode == "digits":
         return "..." + "".join(out)
     return "..." + "|".join(out)
@@ -1236,7 +1484,7 @@ def _ratrec(a, m):
         q = r0 // r1
         r0, r1 = r1, r0 - q * r1
         s0, s1 = s1, s0 - q * s1
-    if s1 == 0 or abs(s1) > bound:
+    if s1 == 0 or abs(s1) > bound or math.gcd(r1, s1) != 1:
         return None
     return _F(r1, s1)
 

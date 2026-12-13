@@ -4,6 +4,7 @@ Stacks of matrices (..., M, N) are handled one matrix at a time.
 """
 
 import math as _math
+import operator as _operator
 import numpy as _np
 import _nplinalg as _L
 
@@ -201,6 +202,15 @@ def _inv(a):
 def matrix_power(a, n):
     a = _np.asarray(a)
     _square(a)
+    # (as NumPy's: the exponent through operator.index, anything else its TypeError; an array of one or more
+    # dimensions is no index there, even with one integer element; by its real type, so an object that only
+    # claims an array's class, with its own __index__, is taken through the index protocol)
+    if issubclass(type(n), _np.ndarray) and n.ndim != 0:
+        raise TypeError("exponent must be an integer") from TypeError("only integer scalar arrays can be converted to a scalar index")
+    try:
+        n = _operator.index(n)
+    except TypeError as e:
+        raise TypeError("exponent must be an integer") from e
     if n == 0:
         return _np.broadcast_to(_np.eye(a.shape[-1], dtype=a.dtype), a.shape).copy()
     if n < 0:
@@ -251,6 +261,18 @@ def _kernels():
     path, kernel, why, chol, lu, warm, memory_max = _L._kernels()
     k = lambda n: {"path": path, "kernel": kernel, "why": why, "from_n": n, "warm": warm, "memory_max": memory_max}
     return {"cholesky": k(chol), "solve": k(lu), "det": k(lu), "slogdet": k(lu), "inv": k(lu)}
+
+
+def _threads():
+    """engine/nd's thread pool for large matrix products (each dimension at
+    least 256) in this session: "threads", what a product gets now (1 until
+    the pool is ready); "state" ("none" before the first such product,
+    "starting", "ready", or "off" for the rest of the session); "why" not
+    more; and "products", the products so far by the participants each
+    actually ran on ({participants: count}).  For benchmarks and tests: the
+    bits of a product never depend on any of it."""
+    threads, state, why, products = _L._threads()
+    return {"threads": threads, "state": state, "why": why, "products": {k: c for k, c in products}}
 
 
 class _Result(tuple):
@@ -702,7 +724,7 @@ def multi_dot(arrays, *, out=None):
 
 
 def trace(x, /, *, offset=0, dtype=None):
-    return _np.trace(x, offset)
+    return _np.trace(x, offset, -2, -1, dtype)
 
 
 def outer(x1, x2, /):
@@ -718,7 +740,7 @@ def matmul(x1, x2, /):
 
 
 def diagonal(x, /, *, offset=0):
-    return _np.diagonal(x, offset)
+    return _np.diagonal(x, offset, -2, -1)
 
 
 def tensorsolve(a, b, axes=None):
@@ -735,3 +757,9 @@ def tensorinv(a, ind=2):
     for s in oshape:
         n *= s
     return inv(a.reshape(n, -1)).reshape(ishape + oshape)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

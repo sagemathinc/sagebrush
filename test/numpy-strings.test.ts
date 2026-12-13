@@ -35,7 +35,8 @@ test("a string dtype reaches no numeric operation: a typed array is never made o
   const got = run([
     "import numpy as np",
     "d = np.dtype('U2')",
-    "print(type(d) is type(np.dtype('f8')), isinstance(np.array(['a']), np.ndarray), type(np.array(['a'])) is np.ndarray)",
+    // (each dtype has its own class, as NumPy 2's: numpy.dtypes.StrDType, a subclass of np.dtype)
+    "print(isinstance(d, np.dtype) and type(d) is not type(np.dtype('f8')), isinstance(np.array(['a']), np.ndarray), type(np.array(['a'])) is np.ndarray)",
     "for f in [lambda: np.eye(2, dtype=d), lambda: np.frombuffer(b'abcd', dtype=d), lambda: np.array([1.5]).view() + np.zeros(1, d)]:",
     "    try:",
     "        f(); print('no error')",
@@ -43,6 +44,29 @@ test("a string dtype reaches no numeric operation: a typed array is never made o
     "        print('refused')",
   ].join("\n"));
   assert.deepEqual(got, ["True True True", "refused", "refused", "refused"]);
+});
+
+// Each dtype's class lives in numpy.dtypes (lib/numpy/dtypes.py), so pickle finds it by its __module__; the
+// expected lines are NumPy 2.5.1's (python3 -I)
+test("a dtype's class pickles by reference, from numpy.dtypes, as NumPy's", () => {
+  const got = run([
+    "import pickle, numpy as np, numpy.dtypes",
+    "ds = ['f8', 'f4', 'i8', 'i4', 'i2', 'i1', 'u8', 'u4', 'u2', 'u1', '?', 'c16', 'c8', 'O', 'U3']",
+    "print(all(pickle.loads(pickle.dumps(type(np.dtype(c)))) is type(np.dtype(c)) for c in ds))",
+    "print(' '.join(type(np.dtype(c)).__name__ for c in ds))",
+    "print(numpy.dtypes.Float64DType is type(np.dtype('f8')), numpy.dtypes.StrDType is type(np.dtype('U1')), issubclass(numpy.dtypes.StrDType, np.dtype))",
+  ].join("\n"));
+  assert.deepEqual(got, [
+    "True",
+    "Float64DType Float32DType Int64DType Int32DType Int16DType Int8DType UInt64DType UInt32DType UInt16DType UInt8DType BoolDType Complex128DType Complex64DType ObjectDType StrDType",
+    "True True True",
+  ]);
+});
+
+// numpy.dtypes is an attribute of numpy after only `import numpy`, as NumPy 2.5.1's (python3 -I): a fresh process
+test("np.dtypes is reachable after only `import numpy as np`", () => {
+  const got = run("import numpy as np\nprint(np.dtypes.Float64DType is type(np.dtype('f8')))");
+  assert.deepEqual(got, ["True"]);
 });
 
 // A noncontiguous array's .flat is a copy, read-only, so a write raises instead of being lost

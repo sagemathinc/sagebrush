@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scriptName } from "../src/compile";
@@ -684,7 +684,8 @@ test("SEC-983-2: the browser's eval refuses a script name with a line terminator
 });
 
 test("SEC-983-2: a module in a directory whose name has a newline imports, and its traceback names the real file", () => {
-  const dir = mkdtempSync(join(tmpdir(), "sb-sec-"));
+  // (resolved: on macOS /tmp is a link to /private/tmp, and the traceback names the real path)
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "sb-sec-")));
   try {
     const src = `
 import os, sys

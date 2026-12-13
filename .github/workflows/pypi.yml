@@ -9,20 +9,57 @@ name: pypi
 # each starts with scripts/release-versions.mjs and the full-CI check, so a tag
 # whose versions disagree, or whose commit's full CI isn't green, publishes
 # nothing.  It's a preflight, not atomicity: once those pass, a later failure
-# in one workflow can leave the others published.
+# in one workflow can leave the others published.  A nightly run on master
+# builds and tests too, so a regression in the floor (Python 3.10 and 3.11,
+# which pull requests and master pushes never run) shows before a tag, not at
+# it (v0.10.5 and v0.10.6 failed there); like a manual run, it publishes nothing.
 
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+  schedule:
+    - cron: "23 9 * * *"
 
 permissions:
   actions: read # verify the tagged commit's full CI before publishing
   contents: read
 
 jobs:
+  # The package's documentation indexes (engine/py/python/sagebrush/_sagelib/docs-index*.json) are build outputs, not
+  # in git: the CLI writes them (scripts/sync-python-package.sh), once, here; each wheel and the sdist package them
+  docs-index:
+    if: github.repository == 'sagemathinc/sagebrush'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: "11.29.0"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.22.3"
+      # (a release tag: only the published modules of pins that record this commit's own source)
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: "false"
+          release: ${{ startsWith(github.ref, 'refs/tags/v') }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+          no-cache: "true"
+      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - run: scripts/sync-python-package.sh
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: docs-index
+          path: engine/py/python/sagebrush/_sagelib/docs-index*.json
+          if-no-files-found: error
+
   wheels:
     if: github.repository == 'sagemathinc/sagebrush'
+    needs: [docs-index]
     strategy:
       fail-fast: false
       matrix:
@@ -38,6 +75,10 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: docs-index
+          path: engine/py/python/sagebrush/_sagelib
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           working-directory: engine/py
@@ -75,6 +116,18 @@ jobs:
         with:
           name: wheel-${{ matrix.os }}-${{ matrix.target }}
           path: engine/py/dist/*.whl
+      # (the Linux x86_64 wheel's sha256 as this build recorded it, for dev-asset below (named outside publish's wheel-* pattern, so it is never a distribution): the pin is copied from here,
+      #  never recomputed from wherever the file is uploaded)
+      - name: the x86_64 wheel's sha256, as built
+        if: matrix.os == 'ubuntu-latest' && matrix.target == 'x86_64'
+        shell: bash
+        run: cd engine/py/dist && sha256sum *.whl | tee ../wheel.sha256
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        if: matrix.os == 'ubuntu-latest' && matrix.target == 'x86_64'
+        with:
+          name: devsum-x86_64
+          path: engine/py/wheel.sha256
+          if-no-files-found: error
 
   # The floor, as a tested claim: the Linux x86_64 abi3 wheel built above, installed on
   # Python 3.10 (the oldest supported) and 3.11, with the Sage suites, and the worker's owning print()
@@ -109,6 +162,7 @@ jobs:
 
   sdist:
     if: github.repository == 'sagemathinc/sagebrush'
+    needs: [docs-index]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -125,11 +179,21 @@ jobs:
           ok=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=completed&per_page=100" \
             --jq '[.workflow_runs[] | select(.conclusion == "success" and (.event == "push" or .event == "workflow_dispatch") and .head_branch == "master")] | length')
           [ "$ok" -gt 0 ] || { echo "No successful full ci.yml run on master for $GITHUB_SHA"; exit 1; }
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: docs-index
+          path: engine/py/python/sagebrush/_sagelib
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           working-directory: engine/py
           command: sdist
           args: --out dist
+      # (the sdist must carry the documentation indexes: a package built from it has no CLI to write them)
+      - name: the sdist carries the documentation indexes
+        run: |
+          for f in docs-index.json docs-index-python.json; do
+            tar tzf engine/py/dist/*.tar.gz | grep -q "/python/sagebrush/_sagelib/$f$" || { echo "the sdist has no $f"; exit 1; }
+          done
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: sdist
@@ -143,8 +207,75 @@ jobs:
     permissions:
       id-token: write
     steps:
+      # (the distributions only: the wheels and the sdist, not the docs-index artifact, which the publish action
+      # would take for a distribution)
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
+          pattern: wheel-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: sdist
+          path: dist
+      # (in the release guard's grammar, scripts/check-release-toolchain.mjs: a name that isn't a wheel or an sdist is
+      # printed and fails the step)
+      - name: only distributions to publish
+        run: |
+          ls dist
+          ls dist | grep -vE '\.(whl|tar\.gz)$' && exit 1 || true
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  # A DEV wheel for the GPU machines' kernel image (the Open-in-Sagebrush plan): only a workflow_dispatch on master,
+  # never a tag, a pull request or a fork. The Linux x86_64 wheel built and tested above, checked against the sha256 the
+  # build recorded, attached to a new pre-release wheel-dev-<the commit's first 12>, which is never overwritten (a new
+  # build is a new tag) and never marked latest. It holds only contents: write, checks nothing out and runs no
+  # repository code, and never touches the pypi environment or OIDC. sagebrush-gpu pins {url, sha256} by pull request.
+  dev-asset:
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    needs: [wheels, floor]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: wheel-ubuntu-latest-x86_64
+          path: wheel
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: devsum-x86_64
+          path: sum
+      - name: attach the wheel to wheel-dev-<sha12>
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd wheel
+          shopt -s nullglob
+          wheels=(*.whl)
+          [ "${#wheels[@]}" -eq 1 ] || { echo "expected one wheel, found ${#wheels[@]}" >&2; exit 1; }
+          w="${wheels[0]}"
+          read -r want name < ../sum/wheel.sha256
+          [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "the build's sha256 isn't one" >&2; exit 1; }
+          [ "$name" = "$w" ] || { echo "the build recorded $name, the artifact holds $w" >&2; exit 1; }
+          got=$(sha256sum "$w" | cut -d' ' -f1)
+          [ "$got" = "$want" ] || { echo "artifact $w sha256 $got, the build recorded $want" >&2; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "not a commit sha: $SHA" >&2; exit 1; }
+          tag="wheel-dev-${SHA:0:12}"
+          # (never overwritten, and never attached to a tag that points anywhere else: an existing release OR an existing
+          #  git tag of that name fails the job, since gh release create would reuse a bare tag as it is, wherever it
+          #  points; --target only applies when gh creates the tag)
+          if gh release view "$tag" -R "$REPO" >/dev/null 2>&1; then echo "release $tag already exists; a new build needs a new commit" >&2; exit 1; fi
+          if gh api "repos/$REPO/git/ref/tags/$tag" >/dev/null 2>&1; then echo "tag $tag already exists; a new build needs a new commit" >&2; exit 1; fi
+          gh release create "$tag" -R "$REPO" --target "$SHA" --prerelease --latest=false \
+            --title "DEV wheel ${SHA:0:12} (not a release)" \
+            --notes "A development wheel of master at ${SHA}, for the GPU machines' kernel image (DEV only). Not a release: PyPI carries the releases. sha256 of ${w}: ${want} (as the build recorded it)." \
+            "$w"
+          # (the tag gh made points at this commit, or the job fails)
+          at=$(gh api "repos/$REPO/git/ref/tags/$tag" --jq .object.sha)
+          [ "$at" = "$SHA" ] || { echo "tag $tag points at $at, not $SHA" >&2; exit 1; }
+          echo "attached $w sha256=$want to $tag"

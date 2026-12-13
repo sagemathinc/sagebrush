@@ -21,7 +21,7 @@ is in the 0.x subset (NotImplementedError), rather than another dtype.
 
 import numpy as np
 
-__all__ = ["StringDtype", "STR", "SMALL_INTS", "INTS", "FLOATS", "is_missing", "infer", "resolve_dtype"]
+__all__ = ["StringDtype", "STR", "SMALL_INTS", "INTS", "FLOATS", "is_missing", "infer", "refuse_complex", "resolve_dtype"]
 
 # (numpy's smaller integers: a column of one holds a numpy array of that dtype, as int64 does; astype gives them)
 SMALL_INTS = ("int8", "int16", "int32", "uint8", "uint16", "uint32")
@@ -32,6 +32,10 @@ FLOATS = ("float64", "float32")
 _I64_MIN, _I64_MAX = -(2 ** 63), 2 ** 63 - 1
 
 
+# (pandas.StringDtype's default na_value, pd.NA, which the subset doesn't have: the str dtype's NaN stands in)
+_NA_DEFAULT = object()
+
+
 class StringDtype(object):
     """pandas' StringDtype, its default str dtype: storage 'python', missing
     values NaN (there is no pyarrow here)."""
@@ -40,6 +44,26 @@ class StringDtype(object):
     name = "str"
     storage = "python"
     kind = "O"
+
+    def __new__(cls, storage=None, na_value=_NA_DEFAULT):
+        # (pandas.StringDtype(storage=None, na_value=pd.NA): only the str dtype, na_value=np.nan with Python storage,
+        # is in the subset; pyarrow storage is refused. With no na_value, the str dtype too, as before this class
+        # was public (and as a pickle written then loads): known.json's value_divergences)
+        if storage is not None and not isinstance(storage, str):
+            raise ValueError("Storage must be 'python' or 'pyarrow'. Got %s instead." % (storage,))
+        if storage == "pyarrow":
+            raise NotImplementedError("pandas.StringDtype with storage='pyarrow' is not in Sagebrush's pandas 0.x "
+                                      "subset (there is no pyarrow here)")
+        if storage not in (None, "python"):
+            raise ValueError("Storage must be 'python' or 'pyarrow'. Got %s instead." % (storage,))
+        if na_value is _NA_DEFAULT:
+            return object.__new__(cls)
+        if not (isinstance(na_value, float) and na_value != na_value):
+            raise ValueError("'na_value' must be np.nan or pd.NA, got %r" % (na_value,))
+        return object.__new__(cls)
+
+    def __getnewargs__(self):
+        return ("python", float("nan"))
 
     @property
     def na_value(self):
@@ -60,8 +84,20 @@ class StringDtype(object):
     def __hash__(self):
         return hash("str")
 
+    def __reduce_ex__(self, protocol):
+        # (the str dtype itself pickles as itself, so that a pickled column's dtype is still STR; another instance,
+        # or a subclass's with its attributes, as any object: a new one of its class)
+        if self is STR:
+            return (_string_dtype, ())
+        return object.__reduce_ex__(self, protocol)
 
-STR = StringDtype()
+
+STR = StringDtype(na_value=float("nan"))
+
+
+def _string_dtype():
+    """The str dtype, as a pickled StringDtype loads."""
+    return STR
 
 
 def is_missing(v):
@@ -95,8 +131,23 @@ def _is_float(v):
 def infer(values):
     """The dtype pandas 3.1 infers for a list of Python values: 'int64',
     'float64', 'bool', STR, datetime64[us] (datetimes and Timestamps, with
-    missing values; not bare dates) or 'object'.  An int outside int64 raises
-    NotImplementedError (pandas makes it uint64 or object)."""
+    missing values; not bare dates) or 'object'.  An int outside int64 is
+    kept in an object column (beside a str, a bool, a time or any other
+    object, as pandas does); where the column would be numeric it raises
+    NotImplementedError (pandas makes it uint64, float64, complex128 or
+    object)."""
+    big = []
+    dtype = _infer(values, big)
+    # (with complex values and only numbers or missing values beside them,
+    # pandas makes complex128, not object: refused as well)
+    if big and (dtype != "object" or all(v is None or _is_int(v) or _is_float(v) or isinstance(v, (complex, np.complexfloating)) for v in values)):
+        raise NotImplementedError("pandas: an integer outside int64 (%d) is not in Sagebrush's pandas 0.x subset" % big[0])
+    return dtype
+
+
+def _infer(values, big):
+    # (big collects the first int outside int64, for infer to refuse when
+    # the column would be numeric)
     if not values:
         return "object"
     from ._pd_datetime import DT, NaT, is_time
@@ -109,8 +160,8 @@ def infer(values):
         elif _is_bool(v):
             has_bool = True
         elif _is_int(v):
-            if not _I64_MIN <= int(v) <= _I64_MAX:
-                raise NotImplementedError("pandas: an integer outside int64 (%d) is not in Sagebrush's pandas 0.x subset" % int(v))
+            if not big and not _I64_MIN <= int(v) <= _I64_MAX:
+                big.append(int(v))
             has_int = True
         elif _is_float(v):
             if v != v:
@@ -139,6 +190,23 @@ def infer(values):
     if has_int or has_float:
         return "float64"
     return "object"   # (only None)
+
+
+def refuse_complex(values):
+    """Raise NotImplementedError when pandas 3.1 infers a complex dtype from
+    values that infer() makes object: complex values (Python's, numpy's
+    complex64 or complex128) with only ints, floats and None or NaN.
+    pandas makes those complex128 (complex64 for numpy complex64 values with
+    float32 ones), which is not in the subset; with a bool, str, time, NaT or
+    other value, pandas too gives object."""
+    found = False
+    for v in values:
+        if isinstance(v, (complex, np.complexfloating)):
+            found = True
+        elif not (v is None or _is_int(v) or _is_float(v)):
+            return
+    if found:
+        raise NotImplementedError("pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset")
 
 
 def _all_nan_floats(values):

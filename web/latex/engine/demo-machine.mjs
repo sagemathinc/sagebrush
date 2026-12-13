@@ -54,6 +54,8 @@ function guardRunaway(name, fn) {
     finally { this.argFrames.pop(); }
   };
 }
+// (a \\bibliography's .bib names asked for: the host reads at most 64 files, inputs.ts INPUT_BOUNDS.files)
+export const BIB_NAMES = 64;
 let POS_EPOCH = 0;
 export function setPosEpoch(n) { POS_EPOCH = n; }
 // PythonTeX (a), plan r3.1: the results pass's (engine/pythontex.mjs) read-back, called on the machine with each item's
@@ -358,9 +360,21 @@ export class Machine extends CoreMachine {
     });
     P.prim("end", function (t) {
       const env = this.readArgString();
+      if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
       if (env !== "document" && this.getS("m:end" + env) === undefined) this.mark({ k: "ee", env });
       this.pushArg(env);
       coreEnd.call(this, t);
+    });
+    // beamer's short form \column (beamer's class only: defined at \documentclass{beamer}) in a columns environment: each
+    // column a group of its own, as the column environment is (a \renewcommand in one not the next one's), to the next
+    // \column or \end{columns}; the command goes on to the renderer. (\begin{column} runs it too, as LaTeX runs an
+    // environment's command: there, nothing)
+    P.prim("sb@column", function (t) {
+      const top = this.groups[this.groups.length - 1];
+      if (top?.env === "column") return;
+      if (top?.kind === "sbcol") this.endGroup("sbcol");
+      this.emit(t);
+      if (this.groups[this.groups.length - 1]?.env === "columns") this.beginGroup("sbcol");
     });
     // a user environment's end: the end macro's output comes first, then the marker
     P.prim("sb@endgroup", function () { const g = this.groups[this.groups.length - 1]; this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
@@ -368,6 +382,7 @@ export class Machine extends CoreMachine {
     P.prim("documentclass", function (t) {
       const opt = this.readOptRaw(); const cls = this.readArgString();
       this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
+      if (cls === "beamer") this.setS("m:column", this.getS("m:sb@column"), true);
       // (the class's secnumdepth and tocdepth, as TeX Live's classes set them: book, report and KOMA's two 2, memoir 1, the
       //  rest (article) 3; so an \addtocounter on them starts from the class's value)
       { const d = depthOf(cls); for (const c of ["secnumdepth", "tocdepth"]) { const r = this.counterReg(c); if (r >= 0) this.regSet(r, d, true); } }
@@ -543,11 +558,17 @@ export class Machine extends CoreMachine {
     // \bibliography{refs} reads \jobname.bbl, as LaTeX's does: the thebibliography BibTeX wrote beside the .tex, read
     // as \input reads it (asked of the host by name, never fetched here). Without one, or before the host has read it,
     // the command and its argument go on as before (render.mjs: the placeholder saying BibTeX is not run)
+    // (and each .bib it names, asked of the host too: with no .bbl, inputs.ts makes the .bbl from them, plain's style)
     P.prim("bibliography", function (t) {
       const arg = this.readArgRaw();
       if (INPUT_JOB && INPUT_RESOLVE) {
         const name = INPUT_JOB + ".bbl";
         this.mark({ k: "inref", name });
+        // (each name's .bib asked for, up to BIB_NAMES, the host's own bound on the files it reads (inputs.ts INPUT_BOUNDS.files);
+        //  past it, said, never dropped unseen)
+        const bibs = this.toks2str(arg).split(",").map((x) => x.trim()).filter(Boolean);
+        for (const b of bibs.slice(0, BIB_NAMES)) this.mark({ k: "inref", name: /\.bib$/i.test(b) ? b : b + ".bib" });
+        if (bibs.length > BIB_NAMES) this.mark({ k: "err", code: "input", name: bibs[BIB_NAMES] + (bibs.length > BIB_NAMES + 1 ? " and " + (bibs.length - BIB_NAMES - 1) + " more" : ""), text: "past the " + BIB_NAMES + " files the preview reads" });
         const r = INPUT_RESOLVE(name);
         if (r && r.key && this.files.has(r.key) && this.stack.filter((f) => f.kind === "file").length <= INPUT_NEST) { this.openFile(r.key); return; }
       }
