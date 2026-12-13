@@ -20,3 +20,7 @@ factor QQ(14)/2 | 7
 factor QQ(-12) proof | -1 * 2^2 * 3
 is_prime GF(7)(3) | ok
 is_prime Zmod(10)(3) | ok
+factor RR(12) proof | ok
+factor RDF(12) proof | ok
+factor CDF(12) | ok
+is_prime RDF(7) | ok
