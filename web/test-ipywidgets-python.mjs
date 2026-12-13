@@ -143,6 +143,10 @@ R["multiple_equals"] = r29 + [selection_state(m29), w.SelectMultiple(equals=None
 s30 = w.SelectionRangeSlider(options=["a", "b"]); r30 = [selection_state(s30)]; s30.value = ()
 s30 = w.SelectionRangeSlider(options=["a", "b"], index=(0, 0)); r30.append(selection_state(s30)); s30.options = ["c", "d"]
 R["range_default"] = r30 + [selection_state(s30)]
+d29 = w.Dropdown(options=["a", "b"]); e29 = w.Dropdown(options=["c", "d"], index=1); seen29 = []
+d29.observe(lambda c: setattr(e29, "options", ["e", "f"]), names="index")
+w.interact(lambda x, y: seen29.append((x, y)), x=d29, y=e29); i29 = d29._views[-1][0]
+page.move(i29, "x", 1); R["dependent_dropdown"] = [seen29[-1], e29.index, page.vals[i29]["y"], page.specs[i29]["y"]["options"]]
 # (ipywidgets 8.1.8's own traces of 800 generated selection programs (test/ipywidgets_selection_oracle.py): options as
 # lists (some holding None), (label, value) tuples or lists (an "All" of None; values that compare equal, 1, 1.0 and
 # True), dicts; the same object changed and given again or a new one; value, index and label set, valid, None or
@@ -241,5 +245,7 @@ check(J(r.multiple_equals) === J([[[1, 0], ["blue", "red"], ["B", "A"]], [[1, 1]
 check(J(r.range_default) === J([[[0, 0], [], []], [[0, 0], ["a", "a"], ["a", "a"]], [[0, 0], ["a", "a"], ["a", "a"]]]),
   "a range's default index propagates only when explicitly given to the constructor, unchanged on replacing options", r.range_default);
 check(r.oracle[0] === 800 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, None and equal values, value, index, label, a choice on the page; every observer; the page's view)`, r.oracle);
+check(J(r.dependent_dropdown) === J([["b", "e"], 0, 0, ["e", "f"]]), "a dependent dropdown with interact (an observer replacing the other's options): the function gets the new first option, and the page shows it (ipywidgets 8.1.8)", r.dependent_dropdown);
+check(r.oracle[0] >= 390 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, None and equal values, value, index, label, a choice on the page; every observer; the page's view)`, r.oracle);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);
