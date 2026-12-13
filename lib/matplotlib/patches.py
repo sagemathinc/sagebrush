@@ -79,6 +79,10 @@ class Patch:
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
         self.axes = None
+        # (rcParams' patch defaults as the patch is made, matplotlib's: a plain Patch's legend swatch takes them)
+        from matplotlib import rcParams as _rc
+        self._rc_made = (_rc["patch.facecolor"], _rc["patch.edgecolor"], _rc["patch.force_edgecolor"],
+                         _rc["patch.linewidth"])
 
     def __repr__(self):
         # (matplotlib's: str() is the readable form, repr() the object's)
