@@ -246,3 +246,79 @@ for _q in ("Inf", "NaN", "1.5"):
     show("3d quantize %s" % _q, lambda: _c.quantize(_AddSeven("2.25"), _AddSeven(_q)), _c)
     _c = Context(traps=[])
     show("3d to_integral_exact %s" % _q, lambda: _c.to_integral_exact(_AddSeven(_q)), _c)
+
+
+# 8. the Codex round's regressions on the previous heads
+# (an infinite divisor: an exact 0 quotient, not rounded into the context)
+for _traps in ([], [Clamped]):
+    for _a, _b in (("-3.33", "-Inf"), ("5", "-Infinity"), ("1E+8", "Infinity"), ("0.001", "7"), ("0", "5")):
+        for _emax in (1, 0):
+            _c = Context(prec=3, Emin=-1, Emax=_emax, clamp=1, traps=_traps)
+            show("8 divide_int %s/%s Emax=%d %d" % (_a, _b, _emax, len(_traps)), lambda: _c.divide_int(D(_a), D(_b)), _c)
+            _c = Context(prec=3, Emin=-1, Emax=_emax, clamp=1, traps=_traps)
+            show("8 divmod %s/%s Emax=%d %d" % (_a, _b, _emax, len(_traps)), lambda: _c.divmod(D(_a), D(_b)), _c)
+
+
+# (a Context subclass's copy() is not used for the work)
+class _SelfCopy(Context):
+    def copy(self): return self
+
+
+class _OtherCopy(Context):
+    def copy(self): return Context(prec=1, traps=[])
+
+
+for _K in (_SelfCopy, _OtherCopy):
+    for _op, _args in (("divmod", (D(123), 2)), ("power", (12, 2)), ("power", (9, -2))):
+        _c = _K(prec=5, traps=[Overflow])
+        _c.flags[Inexact] = True
+        show("8 %s %s%s" % (_K.__name__, _op, _args), lambda: (getattr(_c, _op)(*_args), _c.traps[Overflow]), _c)
+
+# (the working precision may pass MAX_PREC)
+for _k in (0, 1, 2):
+    _c = Context(prec=MAX_PREC - _k, traps=[])
+    show("8 MAX_PREC-%d" % _k, lambda: _c.power(2, 3), _c)
+# (an exact reciprocal at a large precision is cheap)
+for _b, _e in ((2, -1), ("0.08", -2), ("2.5", -3), ("1.6", -1)):
+    _c = Context(prec=30000000)
+    show("8 prec=3e7 %s**%d" % (_b, _e), lambda: _c.power(D(_b), _e), _c)
+# (the integer string limit does not apply to coefficients)
+sys.set_int_max_str_digits(640)
+_c = Context(prec=8)
+show("8 str limit 1", lambda: _c.power(D("1." + "0" * 640 + "1"), 2), _c)
+_c = Context(prec=9, traps=[])
+show("8 str limit 2", lambda: _c.power(D("1." + "2" * 640), 2), _c)
+sys.set_int_max_str_digits(4300)
+
+
+# (IEEEContext reads an int subclass by its value)
+class _Width(int):
+    def __ge__(self, o): return False
+    def __le__(self, o): return False
+    def __floordiv__(self, o): return 1
+
+
+for _bits in (32, 64, 128):
+    show("8 IEEEContext(_Width(%d))" % _bits, lambda: (IEEEContext(_Width(_bits)).prec, IEEEContext(_Width(_bits)).Emax))
+
+
+# (copy and deepcopy are the object itself; pickling uses its stored digits)
+class _Percent(D):
+    def __new__(cls, value): return super().__new__(cls, D(value).scaleb(-2))
+    def __str__(self): return str(D(self).scaleb(2))
+
+
+import copy as _copy
+import pickle as _pickle
+_x = _Percent("12")
+show("8 copy", lambda: (D(_copy.copy(_x)), D(_copy.deepcopy(_x)), _copy.copy(_x) is _x, _copy.deepcopy(_x) is _x))
+show("8 pickle", lambda: (D(_pickle.loads(_pickle.dumps(_x))), _x.__reduce__()[1]))
+
+# 9. divmod by zero records both signals; copy_decimal keeps a subclass
+for _traps in ([], [DivisionByZero], [InvalidOperation], [DivisionByZero, InvalidOperation]):
+    for _a in (1, -1):
+        _c = Context(traps=_traps)
+        show("9 divmod %d/0 traps=%d" % (_a, len(_traps)), lambda: _c.divmod(D(_a), 0), _c)
+_y = _AddSeven(10)
+show("9 copy_decimal", lambda: (type(Context().copy_decimal(_y)).__name__, Context().copy_decimal(_y) is _y,
+                                Context().copy_decimal(7), Context().copy_decimal(D("1.50"))))

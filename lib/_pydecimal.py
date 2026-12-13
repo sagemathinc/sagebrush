@@ -452,6 +452,8 @@ def IEEEContext(bits, /):
     if not isinstance(bits, int):
         # (as the C module: a float is not an integer here)
         raise TypeError("an integer is required")
+    # (an int subclass by its value, never its own comparisons or arithmetic)
+    bits = int.__int__(bits)
     if not -_ssize_max - 1 <= bits <= _ssize_max:
         raise OverflowError('Python int too large to convert to C ssize_t')
     if bits <= 0 or bits > IEEE_CONTEXT_MAX_BITS or bits % 32:
@@ -1574,16 +1576,20 @@ class Decimal(object):
                 ans = context._raise_error(DivisionUndefined, 'divmod(0, 0)')
                 return ans, ans
             else:
-                return (context._raise_error(DivisionByZero, 'x // 0', sign),
-                        context._raise_error(InvalidOperation, 'x % 0'))
+                # (both signals recorded before either is raised, as the C
+                # module: InvalidOperation is raised first when both trap)
+                quotient = context._signal(DivisionByZero, InvalidOperation, args=(sign,))
+                return (quotient, _NaN)
 
         quotient, remainder = Decimal._divide(self, other, context)
         # (the integer quotient is a result too: the C module rounds it into
         # the context's exponent range, so it overflows past Emax and clamps)
-        if quotient._is_special:
+        if quotient._is_special or Decimal._isinfinity(other):
+            # (x // infinity is an exact 0 at exponent 0, not rounded into
+            # the context: as the C module, no Clamped)
             return quotient, Decimal._fix(remainder, context)
         # (both are rounded before any signal is raised, as the C module)
-        quiet = context.copy()
+        quiet = Context.copy(context)
         quiet.clear_flags()
         for signal in _signals:
             quiet.traps[signal] = 0
@@ -1740,7 +1746,9 @@ class Decimal(object):
 
         # (rounded into the context's exponent range, as the C module does)
         quotient = Decimal._divide(self, other, context)[0]
-        return quotient if quotient._is_special else Decimal._fix(quotient, context)
+        if quotient._is_special or Decimal._isinfinity(other):
+            return quotient
+        return Decimal._fix(quotient, context)
 
     def __rfloordiv__(self, other, context=None):
         """Swaps self/other and returns __floordiv__."""
@@ -2683,9 +2691,9 @@ class Decimal(object):
         elif t < -1:
             zeta = digits(t + 1) - 1
         else:
-            c, e = int(self._int), self._exp
+            c, e = _dint(self._int), self._exp
             d = c * 10 ** e - 1 if e >= 0 else c - 10 ** -e
-            u = len(str(abs(d))) - 1 + min(e, 0)
+            u = len(_dstr(abs(d))) - 1 + min(e, 0)
             zeta = u - 2 if t == 0 else u - 1
         bound = zeta + Decimal.adjusted(other)
         if ((t < 0) ^ other._sign) == 0:
@@ -2693,15 +2701,20 @@ class Decimal(object):
                 return _dec_from_triple(result_sign, '1', context.Emax + 1)._fix(context)
         elif digits(context.Etiny()) < bound:
             return _dec_from_triple(result_sign, '1', context.Etiny() - 1)._fix(context)
-        wc = Context(prec=context.prec + len(other._int) + other._exp + 2,
-                     rounding=ROUND_HALF_EVEN, Emin=context.Emin, Emax=context.Emax,
+        wc = Context(rounding=ROUND_HALF_EVEN, Emin=context.Emin, Emax=context.Emax,
                      capitals=context.capitals, clamp=0, flags=[], traps=[])
+        # (the working precision may pass MAX_PREC, as libmpdec's does: set
+        # past Context's check)
+        work_prec = context.prec + len(other._int) + other._exp + 2 + (1 if other._sign else 0)
+        object.__setattr__(wc, 'prec', work_prec)
         seen = set()
         base = self
         if other._sign:
-            wc.prec += 1
-            dc = wc.copy()
-            base = Decimal.__truediv__(_One, self, context=dc)
+            dc = Context.copy(wc)
+            object.__setattr__(dc, 'prec', work_prec)
+            base = _exact_reciprocal(self, dc)
+            if base is None:
+                base = Decimal.__truediv__(_One, self, context=dc)
             seen.update(s for s in _signals if dc.flags[s])
         n = abs(_dint(other))
         if n < 1 << 64:
@@ -2731,7 +2744,7 @@ class Decimal(object):
             ans = _dec_from_triple(result_sign, '1', context.Emax + 1)
         else:
             ans = _dec_from_triple(result_sign, ans._int, ans._exp)
-        fc = context.copy()
+        fc = Context.copy(context)
         fc.clear_flags()
         for s in _signals:
             fc.traps[s] = 0
@@ -3986,14 +3999,11 @@ class Decimal(object):
         return (self.__class__, (_dstr(self),))
 
     def __copy__(self):
-        if type(self) is Decimal:
-            return self     # I'm immutable; therefore I am my own clone
-        return self.__class__(_dstr(self))
+        # (immutable, a subclass's instance too: itself, as the C module)
+        return self
 
     def __deepcopy__(self, memo):
-        if type(self) is Decimal:
-            return self     # My components are also immutable
-        return self.__class__(_dstr(self))
+        return self
 
     # PEP 3101 support.  the _localeconv keyword argument should be
     # considered private: it's provided for ease of testing only.
@@ -4082,6 +4092,34 @@ class Decimal(object):
         # done with the decimal-specific stuff;  hand over the rest
         # of the formatting to the _format_number function
         return _format_number(adjusted_sign, intpart, fracpart, exp, spec)
+
+def _exact_reciprocal(x, context):
+    """1/x rounded into context, as Decimal.__truediv__ gives it, when 1/x
+    is a terminating decimal of at most context.prec digits (x's coefficient
+    a product of 2s and 5s): computed directly, without the division's
+    prec-digit scaling (Context(prec=30_000_000).power(2, -1) stays cheap).
+    None otherwise.  x is positive, finite and nonzero."""
+    c = _dint(x._int)
+    twos = fives = 0
+    while c % 2 == 0:
+        c //= 2
+        twos += 1
+    while c % 5 == 0:
+        c //= 5
+        fives += 1
+    if c != 1:
+        return None
+    k = max(twos, fives)
+    if k > context.prec:
+        return None
+    q = 10 ** k // _dint(x._int)
+    digits = _dstr(q)
+    if len(digits) > context.prec:
+        return None
+    # (the exact quotient at its ideal exponent, -x._exp, or as near as its
+    # digits allow; 10**k // c has no trailing zero for the least k)
+    return Decimal._fix(_dec_from_triple(0, digits, -k - x._exp), context)
+
 
 def _dec_from_triple(sign, coefficient, exponent, special=False, *, cls=Decimal):
     """Create a decimal instance directly, without any validation,
@@ -4597,8 +4635,8 @@ class Context(object):
         >>> ExtendedContext.copy_decimal(1)
         Decimal('1')
         """
-        a = _convert_other(a, raiseit=True)
-        return Decimal(a)
+        # (a Decimal, of a subclass too, is itself: immutable, as the C module)
+        return _convert_other(a, raiseit=True)
 
     def copy_negate(self, a):
         """Returns a copy of the operand with the sign inverted.

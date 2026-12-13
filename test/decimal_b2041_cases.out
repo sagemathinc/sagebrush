@@ -776,3 +776,72 @@
 3d to_integral_exact NaN Decimal('NaN') 
 3d quantize 1.5 Decimal('2.2') Inexact,Rounded
 3d to_integral_exact 1.5 Decimal('2') Inexact,Rounded
+8 divide_int -3.33/-Inf Emax=1 0 Decimal('0') 
+8 divmod -3.33/-Inf Emax=1 0 (Decimal('0'), Decimal('-3.33')) 
+8 divide_int -3.33/-Inf Emax=0 0 Decimal('0') 
+8 divmod -3.33/-Inf Emax=0 0 (Decimal('0'), Decimal('-3.33')) 
+8 divide_int 5/-Infinity Emax=1 0 Decimal('-0') 
+8 divmod 5/-Infinity Emax=1 0 (Decimal('-0'), Decimal('5.0')) Clamped
+8 divide_int 5/-Infinity Emax=0 0 Decimal('-0') 
+8 divmod 5/-Infinity Emax=0 0 (Decimal('-0'), Decimal('5.00')) Clamped
+8 divide_int 1E+8/Infinity Emax=1 0 Decimal('0') 
+8 divmod 1E+8/Infinity Emax=1 0 (Decimal('0'), Decimal('Infinity')) Inexact,Overflow,Rounded
+8 divide_int 1E+8/Infinity Emax=0 0 Decimal('0') 
+8 divmod 1E+8/Infinity Emax=0 0 (Decimal('0'), Decimal('Infinity')) Inexact,Overflow,Rounded
+8 divide_int 0.001/7 Emax=1 0 Decimal('0.0') Clamped
+8 divmod 0.001/7 Emax=1 0 (Decimal('0.0'), Decimal('0.001')) Clamped,Subnormal
+8 divide_int 0.001/7 Emax=0 0 Decimal('0.00') Clamped
+8 divmod 0.001/7 Emax=0 0 (Decimal('0.00'), Decimal('0.001')) Clamped,Subnormal
+8 divide_int 0/5 Emax=1 0 Decimal('0.0') Clamped
+8 divmod 0/5 Emax=1 0 (Decimal('0.0'), Decimal('0.0')) Clamped
+8 divide_int 0/5 Emax=0 0 Decimal('0.00') Clamped
+8 divmod 0/5 Emax=0 0 (Decimal('0.00'), Decimal('0.00')) Clamped
+8 divide_int -3.33/-Inf Emax=1 1 Decimal('0') 
+8 divmod -3.33/-Inf Emax=1 1 (Decimal('0'), Decimal('-3.33')) 
+8 divide_int -3.33/-Inf Emax=0 1 Decimal('0') 
+8 divmod -3.33/-Inf Emax=0 1 (Decimal('0'), Decimal('-3.33')) 
+8 divide_int 5/-Infinity Emax=1 1 Decimal('-0') 
+8 divmod 5/-Infinity Emax=1 1 Clamped Clamped
+8 divide_int 5/-Infinity Emax=0 1 Decimal('-0') 
+8 divmod 5/-Infinity Emax=0 1 Clamped Clamped
+8 divide_int 1E+8/Infinity Emax=1 1 Decimal('0') 
+8 divmod 1E+8/Infinity Emax=1 1 (Decimal('0'), Decimal('Infinity')) Inexact,Overflow,Rounded
+8 divide_int 1E+8/Infinity Emax=0 1 Decimal('0') 
+8 divmod 1E+8/Infinity Emax=0 1 (Decimal('0'), Decimal('Infinity')) Inexact,Overflow,Rounded
+8 divide_int 0.001/7 Emax=1 1 Clamped Clamped
+8 divmod 0.001/7 Emax=1 1 Clamped Clamped,Subnormal
+8 divide_int 0.001/7 Emax=0 1 Clamped Clamped
+8 divmod 0.001/7 Emax=0 1 Clamped Clamped,Subnormal
+8 divide_int 0/5 Emax=1 1 Clamped Clamped
+8 divmod 0/5 Emax=1 1 Clamped Clamped
+8 divide_int 0/5 Emax=0 1 Clamped Clamped
+8 divmod 0/5 Emax=0 1 Clamped Clamped
+8 _SelfCopy divmod(Decimal('123'), 2) ((Decimal('61'), Decimal('1')), True) Inexact
+8 _SelfCopy power(12, 2) (Decimal('144'), True) Inexact
+8 _SelfCopy power(9, -2) (Decimal('0.012346'), True) Inexact,Rounded
+8 _OtherCopy divmod(Decimal('123'), 2) ((Decimal('61'), Decimal('1')), True) Inexact
+8 _OtherCopy power(12, 2) (Decimal('144'), True) Inexact
+8 _OtherCopy power(9, -2) (Decimal('0.012346'), True) Inexact,Rounded
+8 MAX_PREC-0 Decimal('8') 
+8 MAX_PREC-1 Decimal('8') 
+8 MAX_PREC-2 Decimal('8') 
+8 prec=3e7 2**-1 Decimal('0.5') 
+8 prec=3e7 0.08**-2 Decimal('156.25') 
+8 prec=3e7 2.5**-3 Decimal('0.064') 
+8 prec=3e7 1.6**-1 Decimal('0.625') 
+8 str limit 1 Decimal('1.0000000') Inexact,Rounded
+8 str limit 2 Decimal('1.49382716') Inexact,Rounded
+8 IEEEContext(_Width(32)) (7, 96) 
+8 IEEEContext(_Width(64)) (16, 384) 
+8 IEEEContext(_Width(128)) (34, 6144) 
+8 copy (Decimal('0.12'), Decimal('0.12'), True, True) 
+8 pickle (Decimal('0.0012'), ('0.12',)) 
+9 divmod 1/0 traps=0 (Decimal('Infinity'), Decimal('NaN')) DivisionByZero,InvalidOperation
+9 divmod -1/0 traps=0 (Decimal('-Infinity'), Decimal('NaN')) DivisionByZero,InvalidOperation
+9 divmod 1/0 traps=1 DivisionByZero DivisionByZero,InvalidOperation
+9 divmod -1/0 traps=1 DivisionByZero DivisionByZero,InvalidOperation
+9 divmod 1/0 traps=1 InvalidOperation DivisionByZero,InvalidOperation
+9 divmod -1/0 traps=1 InvalidOperation DivisionByZero,InvalidOperation
+9 divmod 1/0 traps=2 InvalidOperation DivisionByZero,InvalidOperation
+9 divmod -1/0 traps=2 InvalidOperation DivisionByZero,InvalidOperation
+9 copy_decimal ('_AddSeven', True, Decimal('7'), Decimal('1.50')) 
