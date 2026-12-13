@@ -69,6 +69,11 @@
   "owner": "Magma compatibility/runtime memory",
   "row": "inv-26"
  },
+ "lib/_magma.py ::  :: _NTHPRIME_MAX = 455052511 #0": {
+  "class": "none",
+  "owner": "Magma compatibility/integers",
+  "reason": "Magma 2.18-5's own refusals, in its words (NthPrime past pi(10^10), PrimesInInterval's upper limit from 2^49), measured as a black box: compatibility, not a Sagebrush cap"
+ },
  "lib/_magma.py ::  :: _OWN_CONTAINERS_MAX = 0 #0": {
   "class": "none",
   "owner": "Magma compatibility/runtime memory",
@@ -149,6 +154,16 @@
   "owner": "Magma compatibility",
   "reason": "the word Maximal (a maximal order's description and its printing), not a limit: nothing is refused"
  },
+ "lib/_magma.py :: NthPrime :: if n > _NTHPRIME_MAX: #0": {
+  "class": "none",
+  "owner": "Magma compatibility/integers",
+  "reason": "Magma 2.18-5's own refusals, in its words (NthPrime past pi(10^10), PrimesInInterval's upper limit from 2^49), measured as a black box: compatibility, not a Sagebrush cap"
+ },
+ "lib/_magma.py :: NthPrime :: raise _arg_error(\"NthPrime\", \"Integer is too large\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility/integers",
+  "reason": "Magma 2.18-5's own refusals, in its words (NthPrime past pi(10^10), PrimesInInterval's upper limit from 2^49), measured as a black box: compatibility, not a Sagebrush cap"
+ },
  "lib/_magma.py :: PartialFractionDecomposition :: budget = _FunBudget() #0": {
   "class": "2+3",
   "owner": "Magma compatibility/rational functions",
@@ -168,6 +183,11 @@
   "class": "2+3",
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
+ },
+ "lib/_magma.py :: PrimesInInterval :: raise _arg_error(\"PrimesInInterval\", \"Limits are too large\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility/integers",
+  "reason": "Magma 2.18-5's own refusals, in its words (NthPrime past pi(10^10), PrimesInInterval's upper limit from 2^49), measured as a black box: compatibility, not a Sagebrush cap"
  },
  "lib/_magma.py :: Roots :: def Roots(f, R=None, *, Max=None): #0": {
   "class": "none",
@@ -345,7 +365,7 @@
  },
  "lib/_magma.py :: _collect_max :: limit = _capacity.heap_figure() #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "lib/_magma.py :: _collect_max :: return min(10 ** 6, limit // 2048, max(0, limit - used) // _COLLECT_COST), (None if raw is None else int(raw)) #0": {
   "class": "1+2",
@@ -399,10 +419,50 @@
   "class": "3",
   "owner": "finite fields + configuration"
  },
+ "lib/_magma.py :: _ffm_elim :: if _sff._engine_prime(base) and 0 < n <= _sffmat._ENGINE_CHARPOLY_MAX_N: #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_engine :: def _ffp_engine(f, cap, *lens): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_engine :: length at most cap), so that _FFPOLY_WORK, which bounds the Python #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_engine :: loops, does not apply: the engine's own limits and memory ledger do.\"\"\" #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_engine :: return isinstance(B, _sff.IntegerModRing_) and bool(_sff._engine_prime(B)) and max(lens) <= cap #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
  "lib/_magma.py :: _ffp_resultant.lift :: raise # (a bound's refusal, ff.embed_max or the work: said as it is) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "re-raises an existing bound's refusal instead of masking it; the word is in a comment"
+ },
+ "lib/_magma.py :: _ffpoly_op :: if not _ffp_engine(f, _sff._ENGINE_POLY_DIV_MAX, f.degree() + 1): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffpoly_op :: if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, f.degree() + 1, g.degree() + 1): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffpoly_op :: if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, top): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
  },
  "lib/_magma.py :: _ffvec_coerce :: budget = [_ffsub.WORK] #0": {
   "class": "none",

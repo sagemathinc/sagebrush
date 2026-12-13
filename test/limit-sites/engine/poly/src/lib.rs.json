@@ -36,19 +36,19 @@
  },
  "engine/poly/src/lib.rs :: hensel :: pub(crate) fn hensel<'b>(b: &'b Budget, f: &[BigInt], fs: &[FPoly], p: u64, k: u64) -> FResult<Vec<Held<'b>>> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/lib.rs :: hensel_pair :: fn hensel_pair<'b>(b: &'b Budget, f: &[BigInt], g: &[u64], h: &[u64], p: u64, k: u64) -> FResult<(Held<'b>, Held<'b>)> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/lib.rs :: lift :: pub(crate) fn lift<'b>(b: &'b Budget, f: &[BigInt], m: &Modular, k: u64) -> FResult<Vec<Held<'b>>> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/lib.rs :: power :: pub(crate) fn power<'b>(b: &'b Budget, p: u64, k: u64) -> FResult<HeldInt<'b>> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/lib.rs :: try_factor_mod_with :: pub fn try_factor_mod_with(f: &[BigInt], p: u64, b: &Budget) -> Result<Vec<(Vec<u64>, u32)>, FactorLimit> { #0": {
   "class": "none",
@@ -57,17 +57,17 @@
  },
  "engine/poly/src/lib.rs :: try_is_squarefree :: let b = Budget::default(); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)",
+  "owner": "polynomial factorization",
   "reason": "the square-free decision within the default factoring limits, as try_factor: a refusal there is FactorLimit, never an answer"
  },
  "engine/poly/src/lib.rs :: try_is_squarefree :: pub fn try_is_squarefree(f: &[BigInt]) -> Result<bool, FactorLimit> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)",
+  "owner": "polynomial factorization",
   "reason": "the square-free decision's signature: its limit is the default factoring budget's"
  },
  "engine/poly/src/lib.rs :: zassenhaus :: if max_size == usize::MAX && lifted.len() > vanhoeij::ZASSENHAUS_MAX { #0": {
   "class": "none",
   "note": "the no-subset audit counter (plan r3 4.2)",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  }
 }
