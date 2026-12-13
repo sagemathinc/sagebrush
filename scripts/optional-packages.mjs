@@ -432,6 +432,33 @@ export function lintPackage(pkg, api, others = []) {
         if (m !== null) hard(file, n.line, "escape", m, `uses ${m}, a required package's module, other than as the base of an attribute`);
       }
     });
+    // (how many times each name is bound anywhere in the file: an import, an assignment or other store, a def or
+    // class, a parameter, an except or match capture. A name bound more than once may be a local callable, not the
+    // core one, where a call is made: the lint doesn't follow scopes, so it checks a call's arguments only through a
+    // name bound once)
+    const bindings = new Map();
+    const bind = (name) => bindings.set(name, (bindings.get(name) ?? 0) + 1);
+    const walkAll = (x, visit) => {
+      if (x === null || typeof x !== "object") return;
+      if (Array.isArray(x)) for (const y of x) walkAll(y, visit);
+      else {
+        visit(x);
+        for (const v of Object.values(x)) walkAll(v, visit);
+      }
+    };
+    walkAll(tree, (x) => {
+      if (x.k === "Import") for (const a of x.names) bind(a.asname ?? a.name.split(".")[0]);
+      else if (x.k === "ImportFrom") for (const a of x.names) bind(a.asname ?? a.name);
+      if ((x.k === "FunctionDef" || x.k === "AsyncFunctionDef" || x.k === "ClassDef") && typeof x.name === "string") bind(x.name);
+      // (an except handler: {type, name, body}, with no k)
+      if (x.k === undefined && typeof x.name === "string" && "body" in x && "type" in x) bind(x.name);
+      // (a def's or lambda's parameters)
+      if (x.k === undefined && "posonly" in x && Array.isArray(x.args)) {
+        for (const a of [...x.args, ...(x.kwonly ?? [])]) bind(a.name);
+        for (const v of [x.vararg, x.kwarg]) if (typeof v === "string") bind(v);
+      }
+      for (const t of [...(Array.isArray(x.targets) ? x.targets : []), x.target, x.optional_vars]) for (const name of boundNames(t, [])) bind(name);
+    });
     // the resolved core target of an expression, or null
     const resolve = (e) => {
       if (e?.k === "Name") return coreAlias.get(e.id) ?? null;
@@ -495,7 +522,7 @@ export function lintPackage(pkg, api, others = []) {
         const t = resolve(n.func);
         const unpack = (n.args ?? []).some((a) => a.k === "Starred") || (n.keywords ?? []).some((k) => k.arg === null);
         const bound = { npos: (n.args ?? []).filter((a) => a.k !== "Starred").length, kw: (n.keywords ?? []).filter((k) => k.arg !== null).map((k) => k.arg), unpack };
-        if (t !== null) uses.push({ file, line: n.line, target: t, bound });
+        if (t !== null) uses.push({ file, line: n.line, target: t, bound, checked: bindings.get(rootName(n.func)) === 1 });
         // (a method call on a receiver the lint can't type: every core member of that name counts, §6.2)
         else if (n.func?.k === "Attribute" && !n.func.attr.startsWith("_")) uses.push({ file, line: n.line, target: "*." + n.func.attr, bound });
       }
@@ -517,7 +544,12 @@ export function lintPackage(pkg, api, others = []) {
     if (l === null) {
       // (a reviewed declaration may waive it, as it may the other findings: one exact line and target)
       if (!u.target.startsWith("*.") && !u.declared && !referenceWaiver(u.file, u.line, u.target)) findings.push({ file: u.file, line: u.line, construct: "reference", target: u.target, message: `${u.target} is not in the Core API (core-api-surface.json)` });
-    } else level = Math.max(level, l);
+    } else {
+      level = Math.max(level, l);
+      // (a call no recorded signature accepts fails at run time, at any level)
+      // (only through a name bound once in its file; a reviewed declaration of construct "call" waives it)
+      if (u.checked && !declaration(u.file, u.line, "call", u.target)) for (const message of unboundArgs(api, u)) findings.push({ file: u.file, line: u.line, construct: "call", target: u.target, message });
+    }
   }
   return { findings, uses, level };
 }
@@ -548,6 +580,30 @@ function deepLevel(e) {
   for (const p of Array.isArray(e.params) ? e.params : []) l = Math.max(l, paramLevel(p));
   for (const m of Object.values(e.members ?? {})) l = Math.max(l, deepLevel(m));
   return l;
+}
+// the arguments of a call that its entry's recorded parameters can't take: a
+// keyword that names no parameter, with no **kwargs to take it, or positional
+// arguments past the last positional parameter, with no *args (a call through
+// * or ** unpacking, or on a receiver the lint can't type, isn't checked), or a
+// keyword naming a parameter a positional argument already filled
+export function unboundArgs(api, use) {
+  const b = use.bound;
+  if (!b || b === "any" || b.unpack || use.target.startsWith("*.")) return [];
+  const params = entryFor(api, use.target)?.params;
+  if (!Array.isArray(params)) return [];
+  // (a leading self or cls parameter may be filled by Python, for a bound method or a classmethod, or by the
+  // caller, for a plain function or Cls.method(obj, ...): the surface doesn't say which, so it counts as the
+  // caller's, and a call one positional argument over through a bound receiver isn't caught)
+  const out = [];
+  const positional = params.filter((p) => p.kind === "posonly" || p.kind === "pos");
+  if (b.npos > positional.length && !params.some((p) => p.kind === "varargs")) out.push(`${use.target} takes at most ${positional.length} positional argument${positional.length === 1 ? "" : "s"}, not ${b.npos}`);
+  const filled = new Set(positional.slice(0, b.npos));
+  for (const kw of b.kw) {
+    const p = params.find((q) => q.name === kw && q.kind !== "posonly" && q.kind !== "varargs" && q.kind !== "varkw");
+    if (p && filled.has(p)) out.push(`${use.target} gets two values for ${kw}: a positional argument and the keyword`);
+    else if (!p && !params.some((q) => q.kind === "varkw")) out.push(`${use.target} has no parameter ${kw}`);
+  }
+  return out;
 }
 // the level a use needs: the entry's since and its bound parameters' (§6.2);
 // bound null is a bare reference (an import, or the start of a longer one),
