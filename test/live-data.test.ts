@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { checkParams, checkAnswer, datasetText, seabornDatasetUrl, waitForAnswer, writeAnswer, LIVE_MAX_BYTES, LIVE_MAX_POINTS, SEABORN_MAX_BYTES } from "../src/live-data";
 import { hostLiveData, nodeLiveData } from "../src/live-data-node";
 import { INTR, INTR_GRADING } from "../src/runtime/interrupt";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 // src/live-data.ts, the bridge's closed grammar and its wait (design-data-access r3.1 §1; grader's four edges
 // and B6): the parameters' bounds, the answer's, the deadline (an injected clock), a Stop winning over an answer,
@@ -154,12 +156,20 @@ test("the answers' edges (review round 1): C1 controls, the JSON past the buffer
     assert.equal(datasetText(new TextEncoder().encode(`a,"x${c}y"\n`)), null, c.codePointAt(0)!.toString(16));
     assert.deepEqual(checkAnswer({ ok: { text: `a${c}` } }, "seaborn.dataset"), { error: "unavailable" });
   }
-  // (a file within the byte cap whose escapes make its JSON larger than the bridge's buffer: unavailable, on every side)
+  // (a file at the byte cap whose every byte escapes to two in JSON still fits the bridge's buffer, on every side:
+  // pandas reads "x\n" and 4_194_302 quotes as a (1, 1) frame, #5822)
+  for (const fill of ['"', "\\", "\n", "\t", "\r"]) {
+    const t = "x\n" + fill.repeat(SEABORN_MAX_BYTES - 2);
+    assert.equal(new TextEncoder().encode(t).length, SEABORN_MAX_BYTES);
+    assert.ok(datasetText(new TextEncoder().encode(t)) !== null);
+    assert.ok(new TextEncoder().encode(JSON.stringify({ ok: { text: t } })).length <= LIVE_MAX_BYTES);
+    assert.deepEqual(checkAnswer({ ok: { text: t } }, "seaborn.dataset"), { ok: { text: t } }, JSON.stringify(fill));
+    const b = new SharedArrayBuffer(8 + LIVE_MAX_BYTES);
+    assert.ok(writeAnswer(b, { ok: { text: t } }));
+    assert.deepEqual(waitForAnswer(b, intr(), 1000, undefined, undefined, "seaborn.dataset"), { ok: { text: t } });
+  }
   const quotes = "x\n" + '"'.repeat(SEABORN_MAX_BYTES - 2);
-  assert.equal(new TextEncoder().encode(quotes).length, SEABORN_MAX_BYTES);
-  assert.ok(datasetText(new TextEncoder().encode(quotes)) !== null);
-  assert.deepEqual(checkAnswer({ ok: { text: quotes } }, "seaborn.dataset"), { error: "unavailable" });
-  assert.deepEqual(nodeLiveData("seaborn.dataset", { name: "q_" + Math.random().toString(36).slice(2) }, () => new TextEncoder().encode(quotes)), { error: "unavailable" });
+  assert.deepEqual(nodeLiveData("seaborn.dataset", { name: "q_" + Math.random().toString(36).slice(2) }, () => new TextEncoder().encode(quotes)), { ok: { text: quotes } });
   // (FRED's answers never say not_found)
   assert.deepEqual(checkAnswer({ error: "not_found" }), { error: "unavailable" });
   assert.deepEqual(checkAnswer({ error: "not_found" }, "fred.series_observations"), { error: "unavailable" });
@@ -174,4 +184,15 @@ test("the command line keeps every dataset of a session: the first again after s
   assert.equal(n, 18);
   const again = nodeLiveData("seaborn.dataset", { name: `k${tag}_0` }, () => ({ error: "unavailable" }));
   assert.deepEqual(again, { ok: { text: `url\nhttps://raw.githubusercontent.com/mwaskom/seaborn-data/master/k${tag}_0.csv\n` } });
+});
+
+test("every side that takes the worker's buffer by its size takes 8 + LIVE_MAX_BYTES (the desktop engine too, #5822)", () => {
+  // (the plain worker's writer, the runner frame and the desktop engine can't import src/live-data.ts: each keeps
+  // its own copy of the size, and a buffer of another size is dropped there, the call timing out)
+  const ROOT = join(__dirname, "..", "..");
+  for (const [file, name] of [["web/notebook/worker-kernel.js", "LIVE_BUFFER"], ["web/runner/index.html", "LIVE_BYTES"], ["app/engine/serve.mjs", "LIVE_BYTES"], ["web/test-live-data.mjs", "BYTES"]]) {
+    const m = new RegExp(`const ${name} = ([0-9 +*()<]+);`).exec(readFileSync(join(ROOT, file), "utf8"));
+    assert.ok(m, `${file}: ${name}`);
+    assert.equal(Function(`return ${m[1]}`)(), 8 + LIVE_MAX_BYTES, `${file}: ${name} = ${m[1]}`);
+  }
 });

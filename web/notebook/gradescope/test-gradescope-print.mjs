@@ -55,14 +55,43 @@ const notebook = (metadata, name = "Ada Example") => ({ mode: "python", name: "H
   { id: "c4", code: "x = 3\nx + 1", outputs: [], n: null },
 ] });
 const load = (doc) => ev(`(async () => { await sagebrush.notebook.load(${JSON.stringify(doc)}); return true; })()`);
-// (the File menu, opened and closed: each Gradescope entry's label, "hidden" or "none", and whether the template's is
-// under Download)
-const fileItems = () => ev(`(async () => { document.querySelector("#filebtn").click(); await new Promise((r) => setTimeout(r, 50));
-  const v = (f) => { const b = document.querySelector('#filemenu button[data-f="' + f + '"]'); return b ? (b.hidden ? "hidden" : b.textContent.trim()) : "none"; };
-  const r = { gradescope: v("gradescope"), gstemplate: v("gstemplate"), inDownload: !!document.querySelector('#filemenu [data-group="download"] + * [data-f="gstemplate"]') };
-  document.querySelector("#filebtn").click(); return r; })()`);
-// (an entry chosen from the File menu)
-const fromMenu = (f) => ev(`(() => { document.querySelector("#filebtn").click(); document.querySelector('#filemenu button[data-f="${f}"]').click(); return 1; })()`);
+// (where a person's click lands on an element: drawn, scrolled into its menu's view, with an area, and on top at its
+// centre; null when nothing of it can be clicked: hidden by a style, clipped by its group, or covered. #4172, #8430)
+const REACH = `((b) => { if (!b?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null; b.scrollIntoView({ block: "nearest" });
+  const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  return r.width > 0 && r.height > 0 && b.contains(document.elementFromPoint(x, y)) ? { x, y } : null; })`;
+// (a mouse click where the element sel names is drawn, as a person's; false, and nothing clicked, when it can't be)
+const press = async (sel) => {
+  const at = await ev(`${REACH}(document.querySelector(${JSON.stringify(sel)}))`);
+  if (at) { for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 }); await sleep(50); }
+  return !!at;
+};
+// (the File menu, opened and closed, with Download ▸ opened by mouse clicks as a person opens them: each Gradescope
+// entry's label, "hidden" or "none", or "not shown" when it is in the menu but a click can't reach it (a style hiding
+// it, or its group's toggle: #4172), and whether the template's is under Download)
+const fileItems = async () => {
+  const DL = JSON.stringify('#filemenu [data-group="download"]');
+  await press("#filebtn");
+  const closed = await ev(`!!document.querySelector(${DL})?.nextElementSibling.hidden`);
+  if (closed) await press('#filemenu [data-group="download"]');
+  const r = await ev(`(() => { const v = (f) => { const b = document.querySelector('#filemenu button[data-f="' + f + '"]'); return b ? (b.hidden ? "hidden" : !${REACH}(b) ? "not shown" : b.textContent.trim()) : "none"; };
+    return { gradescope: v("gradescope"), gstemplate: v("gstemplate"), inDownload: !!document.querySelector('#filemenu [data-group="download"] + * [data-f="gstemplate"]') }; })()`);
+  // (closed again as they were)
+  await ev(`(() => { const g = document.querySelector(${DL}); if (${closed} && g && !g.nextElementSibling.hidden) g.click(); if (!document.querySelector("#filemenu").hidden) document.querySelector("#filebtn").click(); return 1; })()`);
+  return r;
+};
+// (an entry chosen from the File menu as a person chooses it: the menu and the entry's group opened by mouse clicks,
+// then a click where the entry is drawn; false when one of them can't be reached)
+const fromMenu = async (f) => {
+  const sel = `#filemenu button[data-f="${f}"]`;
+  await press("#filebtn");
+  const g = await ev(`(() => { const box = document.querySelector(${JSON.stringify(sel)})?.closest(".fmgroup"); return box?.hidden ? box.previousElementSibling?.dataset.group ?? null : null; })()`);
+  if (g) await press(`#filemenu [data-group="${g}"]`);
+  const clicked = await press(sel);
+  ok(clicked, `the File menu's data-f="${f}" entry is shown in the opened menu, where a click reaches it`);
+  if (!clicked) await ev(`(() => { if (!document.querySelector("#filemenu").hidden) document.querySelector("#filebtn").click(); return 1; })()`);
+  return clicked;
+};
 // (the dialog, opened from the chunk with a print that waits for the test's PDF)
 const openT = () => ev(`(async () => {
   const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
@@ -310,7 +339,11 @@ try {
   ok(o && o.v === 1 && o.paper === "letter" && JSON.stringify(o.exercises.map((e) => [e.title, e.cell, e.pages])) === JSON.stringify([["Sums", "e1", 2], ["Exercise 2", "e2", 3], ["Exercise 3", "e3", 2]]), `Save outline writes the outline into the notebook's metadata: ${JSON.stringify(o?.exercises)}`);
   t = await ev(`document.querySelector("dialog.gs-tpl").innerText`);
   ok(/Saved in this notebook \(layout 1·[0-9a-f]{6}\)/.test(t), "...and says it is saved, with its layout's name");
+  // (the dialog is modal: closed first, as a person closes it to reach the File menu, then opened again for what follows)
+  await ev(`(() => { [...document.querySelectorAll("dialog.gs-tpl button")].find((b) => b.textContent === "Close")?.click(); return 1; })()`);
   ok((await fileItems()).gradescope === "PDF for Gradescope…", "...and the File menu has PDF for Gradescope… from then on");
+  await openT();
+  await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4`, 20000);
   // (Save outline says "Saved" only once the notebook's store has written it; a tab that may not write saves nothing)
   {
     const noteT = () => ev(`document.querySelector("dialog.gs-tpl").innerText`);
@@ -389,8 +422,9 @@ try {
   await click("Remove outline");
   await until(`!/Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
   ok((await saved()) === "null", "Remove outline takes it out of the notebook's metadata");
-  ok((await fileItems()).gradescope === "hidden", "...and PDF for Gradescope… out of the File menu");
+  // (the modal dialog closed first: the File menu is out of reach under it)
   await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+  ok((await fileItems()).gradescope === "hidden", "...and PDF for Gradescope… out of the File menu");
 
   // reopened while a write is under way, read as the exercises start being measured (in the same task as the opening,
   // before any measuring finishes): Saving…, both buttons held from the start
