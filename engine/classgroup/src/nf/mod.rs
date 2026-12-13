@@ -9,8 +9,7 @@ pub mod cost;
 pub mod factor;
 pub mod grh;
 pub mod mem;
-#[cfg(test)]
-mod miller;
+pub mod miller;
 pub mod order;
 pub mod prime;
 pub mod proof;

@@ -12,10 +12,14 @@ from . import _native
 # default and explicit arguments win.
 _LIMITED = {
     "factor": (("work", "poly.work"),),
-    "bnf": (("rounds", "nf.relation_rounds"),),
-    "bnf_relations": (("rounds", "nf.relation_rounds"),),
+    "miller_bound": (("prime_work", "poly.work"),),
+    "is_prime_proven": (("prime_work", "poly.work"),),
+    "nf_data": (("prime_work", "poly.work"),),
+    "primes_above": (("prime_work", "poly.work"),),
+    "bnf": (("prime_work", "poly.work"), ("rounds", "nf.relation_rounds"),),
+    "bnf_relations": (("prime_work", "poly.work"), ("rounds", "nf.relation_rounds"),),
     "quadratic_class_group": (("rounds", "nf.relation_rounds"),),
-    "bnf_certify": (("norm_max", "nf.certify_norm_max"), ("index_max", "nf.certify_index_max")),
+    "bnf_certify": (("prime_work", "poly.work"), ("norm_max", "nf.certify_norm_max"), ("index_max", "nf.certify_index_max")),
 }
 
 

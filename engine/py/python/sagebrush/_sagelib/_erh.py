@@ -35,3 +35,20 @@ PROVEN_HYPOTHESES = frozenset({"GRH"})
 def unproven(assumes):
     """Return the outstanding assumptions in engine order."""
     return [a for a in assumes if a not in PROVEN_HYPOTHESES]
+
+
+def miller_bound(n):
+    """Return the inclusive last base for Miller's test on positive n.
+
+    Under GRH (see ERH_THEOREM), every composite n has a Miller-Rabin
+    witness at most 2 ln(n)^2. Testing every base from 2 through the exact
+    floor of 2 ln(n)^2, capped at n - 1, therefore suffices to prove primality.
+    E. Bach, Explicit bounds for primality testing and related problems,
+    Math. Comp. 55 (1990). The one implementation is the engine's
+    (engine/classgroup/src/nf/miller.rs), which the primality proofs share.
+    """
+    from _sagebrush_lib._engine import call
+    n = int(n)
+    if n < 1:
+        raise ValueError("miller_bound requires a positive integer")
+    return int(call("miller_bound", n=hex(n)[2:]))

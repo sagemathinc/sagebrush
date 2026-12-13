@@ -315,6 +315,11 @@
   "owner": "real/rational arithmetic",
   "row": "inv-15"
  },
+ "lib/sage_all.py :: is_prime :: positive answer or raises a resource error. Composite is always proven. #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Primality documentation."
+ },
  "lib/sage_all.py :: prime_pi :: if _PRIME_PI_ENGINE_MIN <= n <= _PRIME_PI_ENGINE_MAX and _prime_pi_engine_bytes(n) <= _prime_cells(): #0": {
   "class": "none",
   "owner": "sage layer (prime_pi engine route)",

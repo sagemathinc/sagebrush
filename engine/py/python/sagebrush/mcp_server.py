@@ -283,7 +283,7 @@ TOOLS = [
     {
         "name": "factor",
         "description": "Factor an integer (ECM; any size that ECM can split), e.g. n = \"2^128 + 1\". The result is [[p, e], ...]; "
-        "prime factors above 3.3e24 are probable primes (Baillie-PSW), not proven, and are then listed in assumes.",
+        "prime factors that exceed the primality proof budget are listed in assumes.",
         "inputSchema": {"type": "object", "properties": {"n": {"type": "string", "description": "an integer, or integers with + - * ^ and parentheses, e.g. \"2^128 + 1\" (nothing else is evaluated)"}}, "required": ["n"]},
         "annotations": {"readOnlyHint": True},
     },
@@ -412,7 +412,7 @@ OUTPUT_SCHEMAS = {
             "degree": {"type": "integer"},
             "signature": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2, "description": "[r1, r2] (proven: certified root isolation)"},
             "discriminant": _invariant(_BIG, "the discriminant of the maximal order"),
-            "discriminant_factorization": _invariant(_FACTORIZATION, "its factorization (probable primes above 3.3e24 are assumed prime)"),
+            "discriminant_factorization": _invariant(_FACTORIZATION, "its factorization (unproven probable primes are listed in assumes)"),
             "integral_basis": _invariant(_STRINGS, "a basis of the maximal order, in terms of a, a root of the polynomial"),
             "class_group": _invariant({"type": "object", "properties": {"order": {"type": "integer"}, "invariants": {"type": "array", "items": {"type": "integer"}}}, "required": ["order", "invariants"]},
                                       "the class number and the invariants of the class group, largest first"),
@@ -593,7 +593,9 @@ def _factor_data(n):
     for p, _ in F:
         try:
             ok = is_prime(p, proof=True)
-        except NotImplementedError:
+        except (MemoryError, ValueError) as e:
+            if isinstance(e, ValueError) and not str(e).startswith("is_prime: resource limit exceeded"):
+                raise
             assumes.append("%s is prime (Baillie-PSW)" % p)
             continue
         if not ok:

@@ -28,7 +28,7 @@ pub fn is_probable_prime(n: &BigInt) -> bool {
 }
 
 /// The strong probable-prime test to base a (odd n > a).
-fn strong_prp(n: &BigInt, a: &BigInt) -> bool {
+pub(super) fn strong_prp(n: &BigInt, a: &BigInt) -> bool {
     let nm1: BigInt = n - 1;
     let s = nm1.trailing_zeros().unwrap();
     let d = &nm1 >> s;

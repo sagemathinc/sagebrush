@@ -2239,11 +2239,10 @@ def _nf_element_is_prime(K, a):
 
 
 def is_prime(n, proof=None):
-    """Whether n is prime: proven below 3.3e24 (Miller-Rabin to the first 13
-    prime bases is deterministic there), by BPSW above (no counterexample is
-    known, but it is not a proof).  "Composite" is always proven.  With
-    proof=True, a prime above 3.3e24 is NotImplementedError: no primality
-    proof (ECPP, APR-CL) is implemented yet.
+    """Whether n is prime. Below 3317044064679887385961981 the first
+    13 prime bases suffice. Above that range the default and proof=False
+    use Baillie-PSW. With proof=True, Miller's test under GRH proves a
+    positive answer or raises a resource error. Composite is always proven.
 
     EXAMPLES::
 
@@ -2282,11 +2281,10 @@ def is_prime(n, proof=None):
         return True
     if n < 3317044064679887385961981:
         return all(_sprp(n, a) for a in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41) if a < n)
-    if not (_sprp(n, 2) and _lucas_prp(n)):
-        return False
     if proof:
-        raise NotImplementedError("a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)")
-    return True
+        from _sagebrush_lib._engine import call
+        return call("is_prime_proven", n=hex(n)[2:])
+    return _sprp(n, 2) and _lucas_prp(n)
 
 
 def next_prime(n, proof=None):
@@ -2305,7 +2303,7 @@ def next_prime(n, proof=None):
     while not is_prime(n):
         n += 2
     # (the numbers skipped are proven composite; the answer is proven too
-    # when asked, or NotImplementedError: the systematic review's ASR-F1)
+    # when asked, or a resource error: the systematic review's ASR-F1)
     if proof:
         is_prime(n, proof=True)
     return n
@@ -2754,8 +2752,7 @@ class Factorization(list):
 def factor(n, proof=None, **kwds):
     """The prime factorization of a nonzero integer (or Rational), or of a
     polynomial.  Prime factors above 3.3e24 are primes by BPSW, not proven;
-    with proof=True each must be proven (see is_prime), else
-    NotImplementedError.
+    with proof=True each must be proven (see is_prime).
 
     EXAMPLES::
 
@@ -2810,8 +2807,7 @@ def factor(n, proof=None, **kwds):
             out[p] = out.get(p, 0) + e
     else:
         _factor_into(n, out)
-    # every factor prime (BPSW; proven with proof=True, else
-    # NotImplementedError): a composite is never reported as a prime
+    # every factor prime (BPSW; proven with proof=True): a composite is never reported as a prime
     # factor, whatever produced it (a factor proven composite here would be
     # an engine bug: Arnault's strong pseudoprime to fixed bases)
     for p in out:

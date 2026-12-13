@@ -525,9 +525,16 @@ pub fn maximal_order_assuming(f: &[BigInt]) -> Result<(Order, Vec<(BigInt, u32)>
     let mut o = Order::equation_order(f)?;
     let d = equation_disc(f)?;
     let mut assumed = vec![];
+    let proofs = super::miller::allowance();
     for (p, e) in factor_typed(&d)? {
         if p.bits() > 64 {
-            assumed.push(p.clone());
+            use super::miller::{prove, Error};
+            match prove(&p, &proofs) {
+                Ok(true) => {}
+                Ok(false) => return Err("a discriminant factor failed Miller's test".into()),
+                Err(Error::Limit(_) | Error::Engine(sagebrush_ledger::EngineError::Memory(_))) => assumed.push(p.clone()),
+                Err(e) => return Err(e.into()),
+            }
         }
         if e < 2 {
             continue;
