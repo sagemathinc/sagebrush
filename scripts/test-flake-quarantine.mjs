@@ -13,7 +13,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ESCALATED, HEALTH_TITLE, MAX_NEW, collect, ghWith, issueBody, keyOf, listPrAction, nextList, noSkip, ownerNote, plan, readIssue, skipReason, sourceOf } from "./flake-quarantine.mjs";
+import { ESCALATED, HEALTH_TITLE, MAX_NEW, collect, diffOf, ghWith, issueBody, keyOf, listPrAction, nextList, noSkip, ownerNote, passedIn, plan, readIssue, skipReason, sourceOf } from "./flake-quarantine.mjs";
 
 let checks = 0;
 const eq = (a, b, what = "") => (assert.deepEqual(a, b, what), checks++);
@@ -118,9 +118,14 @@ const TODAY = "2026-12-03";
 // the flakes found in runs, through a stand-in for gh (GitHub's answers, as --paginate --slurp gives them)
 {
   const REPO = "o/r", SINCE = "2026-12-13T00:00:00Z";
-  // (a nextest log naming one failure, completely)
+  // (a nextest log naming one failure, completely; one showing tests passed)
   const rustLog = (name) => ["##[group]Run cargo nextest run", `        FAIL [   1.234s] sagebrush-sym::trace_stop ${name}`, "     Summary [  10.000s] 100 tests run: 99 passed, 1 failed, 0 skipped", "##[error]Process completed with exit code 100."].join("\n");
-  const fake = ({ runs, attempts, trees, logs, prFiles = {}, commitFiles = {} }) => {
+  const rustPass = (...names) => ["##[group]Run cargo nextest run", ...names.map((n) => `        PASS [   0.100s] (1/100) sagebrush-sym::trace_stop ${n}`), "     Summary [  10.000s] 100 tests run: 100 passed, 0 skipped"].join("\n");
+  // (commits: 40 hex digits, as the comparisons check)
+  const S = (n) => String(n).padStart(40, "a"), BASE = S("b");
+  // (GitHub as it is now: compares, BASE...HEAD's files; activity, a branch's pushes; prFiles and commitFiles, a pull
+  // request's files now and a commit's own, which the guard must not read in their place)
+  const fake = ({ runs, attempts, trees, logs, compares = {}, activity = {}, prFiles = {}, commitFiles = {} }) => {
     const calls = [];
     const gh = (args) => {
       const path = args.find((a) => a.startsWith("repos/"));
@@ -131,11 +136,14 @@ const TODAY = "2026-12-03";
       if ((m = /actions\/jobs\/(\d+)\/logs$/.exec(path))) return logs[m[1]] ?? "";
       if ((m = /commits\/(\w+)$/.exec(path))) return JSON.stringify({ commit: { tree: { sha: trees[m[1]] } }, files: commitFiles[m[1]] ?? [] });
       if ((m = /pulls\/(\d+)\/files/.exec(path))) return JSON.stringify([prFiles[m[1]] ?? []]);
+      if ((m = /compare\/(\w+\.\.\.\w+)$/.exec(path))) return JSON.stringify({ files: compares[m[1]] ?? [] });
+      if ((m = /activity\?ref=refs%2Fheads%2F([^&]+)&activity_type=push/.exec(path))) return JSON.stringify(activity[decodeURIComponent(m[1])] ?? []);
       throw new Error(`unexpected gh ${args.join(" ")}`);
     };
     return { gh, calls };
   };
-  const run = (id, head_branch, head_sha, extra = {}) => ({ id, event: "pull_request", status: "completed", head_branch, head_sha, head_repository: { full_name: REPO }, run_attempt: 1, pull_requests: [{ number: id + 1000 }], ...extra });
+  const run = (id, head_branch, head_sha, extra = {}) => ({ id, event: "pull_request", status: "completed", head_branch, head_sha, head_repository: { full_name: REPO }, run_attempt: 1, pull_requests: [{ number: id + 1000, base: { sha: BASE }, head: { sha: head_sha } }], ...extra });
+  const push = (id, branch, head_sha, extra = {}) => ({ ...run(id, branch, head_sha, extra), event: "push", pull_requests: [] });
   const job = (id, name, conclusion) => ({ id, name, conclusion });
   const at = { rustFiles: () => [], read: () => null };
   const quiet = (f) => {
@@ -148,49 +156,50 @@ const TODAY = "2026-12-03";
     }
   };
 
-  // a train's job failing in its first attempt and passing in its second: the failed attempt's tests
+  // a train's job failing in its first attempt and passing in its second: the failed attempt's tests that its second
+  // shows passing
   let g = fake({
-    runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+    runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2 })],
     attempts: { 1: [[job(11, "rust (1/4)", "failure"), job(12, "node", "success")], [job(13, "rust (1/4)", "success"), job(12, "node", "success")]] },
-    trees: { s1: "t1" },
-    logs: { 11: rustLog("a::flaky_one") },
+    trees: { [S(1)]: "t1" },
+    logs: { 11: rustLog("a::flaky_one"), 13: rustPass("a::other", "a::flaky_one") },
   });
   eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [{ test: { suite: "rust", name: "a::flaky_one", binary: "sagebrush-sym::trace_stop", panic: null, sources: undefined, touched: undefined }, run: 1 }], "same run, attempts flip");
-  ok(g.calls.some((c) => c === "repos/o/r/pulls/1001/files?per_page=100"), "the train's diff read, for the guard");
+  ok(g.calls.includes(`repos/o/r/compare/${BASE}...${S(1)}`), "the train's change at the tested revision read, for the guard");
   // (the train's change touching the test: its own bug, not a flake)
   g = fake({
-    runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+    runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2 })],
     attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", "success")]] },
-    trees: { s1: "t1" },
-    logs: { 11: rustLog("a::flaky_one") },
-    prFiles: { 1001: [{ filename: "engine/x/src/a.rs", patch: "@@ -1 +1 @@\n+fn flaky_one() {}" }] },
+    trees: { [S(1)]: "t1" },
+    logs: { 11: rustLog("a::flaky_one"), 13: rustPass("a::flaky_one") },
+    compares: { [`${BASE}...${S(1)}`]: [{ filename: "engine/x/src/a.rs", patch: "@@ -1 +1 @@\n+fn flaky_one() {}", changes: 1 }] },
   });
   eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "touched by the train");
   // (another job's name passing isn't the same job: a matrix entry is its own)
   g = fake({
-    runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+    runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2 })],
     attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (2/4)", "success")]] },
-    trees: { s1: "t1" },
-    logs: { 11: rustLog("a::flaky_one") },
+    trees: { [S(1)]: "t1" },
+    logs: { 11: rustLog("a::flaky_one"), 13: rustPass("a::flaky_one") },
   });
   eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "a different matrix job");
 
   // the stress sweep: runs at different shas with one tree, the job failing in one and passing in others (no guard:
-  // a stress run has no change of its own, so no pull request's files are read)
+  // a stress run has no change of its own, so no change is read)
   g = fake({
-    runs: [run(2, "batch/stress-1", "s2"), run(3, "batch/stress-2", "s3"), run(4, "batch/stress-3", "s4"), run(5, "batch/stress-4", "s5")],
+    runs: [run(2, "batch/stress-1", S(2)), run(3, "batch/stress-2", S(3)), run(4, "batch/stress-3", S(4)), run(5, "batch/stress-4", S(5))],
     attempts: { 2: [[job(21, "node", "failure")]], 3: [[job(31, "node", "success")]], 4: [[job(41, "node", "failure")]], 5: [[job(51, "node", "failure")]] },
-    trees: { s2: "T", s3: "T", s4: "T", s5: "other" },
-    logs: { 21: rustLog("b::sometimes"), 41: rustLog("b::sometimes"), 51: rustLog("b::always") },
+    trees: { [S(2)]: "T", [S(3)]: "T", [S(4)]: "T", [S(5)]: "other" },
+    logs: { 21: rustLog("b::sometimes"), 31: rustPass("b::sometimes", "b::always"), 41: rustLog("b::sometimes"), 51: rustLog("b::always") },
   });
   const found = quiet(() => collect(g.gh, REPO, SINCE, {}, at));
   eq(found.map((f) => [f.test.name, f.run]), [["b::sometimes", 2], ["b::sometimes", 4]], "mixed across one tree; another tree's failure alone isn't");
-  ok(!g.calls.some((c) => /pulls\/\d+\/files/.test(c)), "no guard for stress runs");
+  ok(!g.calls.some((c) => /pulls\/\d+\/files|compare\/|activity/.test(c)), "no guard for stress runs");
   eq(plan({ flakes: found, issues: [], list: [], today: TODAY }).open.map((o) => [o.test.name, o.runs]), [["b::sometimes", [2, 4]]], "one issue, both runs");
 
   // a pull request that isn't a train, a fork's batch/* branch, and a merge group: never read, not even their jobs
   g = fake({
-    runs: [run(6, "fix-thing", "s6", { run_attempt: 2 }), run(7, "batch/x", "s7", { run_attempt: 2, head_repository: { full_name: "fork/r" } }), { ...run(8, "gh-readonly-queue/master/pr-1", "s8", { run_attempt: 2 }), event: "merge_group" }],
+    runs: [run(6, "fix-thing", S(6), { run_attempt: 2 }), run(7, "batch/x", S(7), { run_attempt: 2, head_repository: { full_name: "fork/r" } }), { ...run(8, "gh-readonly-queue/master/pr-1", S(8), { run_attempt: 2 }), event: "merge_group" }],
     attempts: {},
     trees: {},
     logs: {},
@@ -198,28 +207,31 @@ const TODAY = "2026-12-03";
   eq(collect(g.gh, REPO, SINCE, {}, at), [], "non-batch pull requests ignored");
   ok(!g.calls.some((c) => /attempts/.test(c)), "...their jobs never read");
 
-  // a push to master: its head commit's diff is the guard; a push and a pull request at one tree don't compare
+  // a push to master: its whole push is the guard; a push and a pull request at one tree don't compare
+  const webFail = "##[group]Run node scripts/web-tests.mjs run checks.3\nFAILED checks.3: node web/test-frame-ancestors.mjs (exit 1)\n##[error]Process completed with exit code 1.";
+  const webPass = "##[group]Run node scripts/web-tests.mjs run checks.3\nSTART checks.3: node web/test-frame-ancestors.mjs\nweb-tests: ran 1 of 1 (checks.3)";
   g = fake({
-    runs: [{ ...run(9, "master", "s9", { run_attempt: 2 }), event: "push" }, run(10, "batch/stress-9", "s10")],
+    runs: [push(9, "master", S(9), { run_attempt: 2 }), run(10, "batch/stress-9", S(10))],
     attempts: { 9: [[job(91, "web", "failure")], [job(92, "web", "success")]], 10: [[job(101, "rust (1/4)", "success")]] },
-    trees: { s9: "T", s10: "T" },
-    logs: { 91: "##[group]Run node scripts/web-tests.mjs run checks.3\nFAILED checks.3: node web/test-frame-ancestors.mjs (exit 1)\n##[error]Process completed with exit code 1." },
-    commitFiles: { s9: [{ filename: "README.md", patch: "+x" }] },
+    trees: { [S(9)]: "T", [S(10)]: "T" },
+    logs: { 91: webFail, 92: webPass },
+    activity: { master: [{ before: S(8), after: S(9) }] },
+    compares: { [`${S(8)}...${S(9)}`]: [{ filename: "README.md", patch: "+x", changes: 1 }] },
   });
   eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)).map((f) => [f.test.suite, f.test.name, f.run]), [["web", "web/test-frame-ancestors.mjs", 9]], "a push's rerun");
   g = fake({
-    runs: [{ ...run(9, "master", "s9"), event: "push" }, run(10, "batch/stress-9", "s10")],
+    runs: [push(9, "master", S(9)), run(10, "batch/stress-9", S(10))],
     attempts: { 9: [[job(91, "rust (1/4)", "failure")]], 10: [[job(101, "rust (1/4)", "success")]] },
-    trees: { s9: "T", s10: "T" },
-    logs: { 91: rustLog("c::x") },
+    trees: { [S(9)]: "T", [S(10)]: "T" },
+    logs: { 91: rustLog("c::x"), 101: rustPass("c::x") },
   });
   eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "a push and a pull request don't compare");
   // (an incomplete log: nothing)
   g = fake({
-    runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+    runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2 })],
     attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", "success")]] },
-    trees: { s1: "t1" },
-    logs: { 11: "##[group]Run make\n##[error]Process completed with exit code 2." },
+    trees: { [S(1)]: "t1" },
+    logs: { 11: "##[group]Run make\n##[error]Process completed with exit code 2.", 13: rustPass("a::flaky_one") },
   });
   eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "a log naming no test");
 
@@ -227,57 +239,121 @@ const TODAY = "2026-12-03";
   // (a cancelled or skipped job is no pass)
   for (const c of ["cancelled", "skipped"]) {
     g = fake({
-      runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+      runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2 })],
       attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", c)]] },
-      trees: { s1: "t1" },
-      logs: { 11: rustLog("a::flaky_one") },
+      trees: { [S(1)]: "t1" },
+      logs: { 11: rustLog("a::flaky_one"), 13: rustPass("a::flaky_one") },
     });
     eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], `failure and ${c}: no pass`);
   }
+  // (a passing job that didn't run the test: skipped there, quarantined in the gate, or filtered out, is no pass)
+  const skippedHere = [
+    ["rust", rustLog("a::flaky_one"), "quarantine: skipped here (it runs nightly): \"a::flaky_one\" (#5, until 2026-12-20)\n" + rustPass("a::other")],
+    ["web", webFail, "quarantine: skipped (it runs nightly): checks.3: node web/test-frame-ancestors.mjs (#5, until 2026-12-20)\nweb-tests: every suite of checks.3 is quarantined: nothing to run"],
+    ["web", webFail, webPass.replace("START", "STARTED") + "\nFAILED checks.3: node web/test-frame-ancestors.mjs (exit 1)"],
+    ["node", ["##[group]Run node --test", "✖ failing tests:", "test at dist/test/x.test.js:1:1", "✖ flaky (1ms)", "ℹ fail 1", "##[error]Process completed with exit code 1."].join("\n"), "﹣ flaky (0.1ms) # SKIP\n✔ other (1ms)\nℹ pass 1"],
+  ];
+  for (const [suite, fail, pass] of skippedHere) {
+    g = fake({
+      runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2 })],
+      attempts: { 1: [[job(11, "j", "failure")], [job(13, "j", "success")]] },
+      trees: { [S(1)]: "t1" },
+      logs: { 11: fail, 13: pass },
+    });
+    eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], `${suite}: a passing job that skipped the test`);
+  }
+  eq(passedIn("✔ flaky (2ms)", { suite: "node", name: "flaky", file: "dist/test/x.test.js" }), true, "node: shown passed");
+  eq(passedIn("  ✔ flaky", { suite: "node", name: "flaky", file: "dist/test/x.test.js" }), true, "node: a nested test, shown passed");
+  eq(passedIn(rustPass("a::flaky_one").replace("sagebrush-sym::trace_stop", "sagebrush-sym::other"), T("a::flaky_one")), false, "rust: another binary's test of the same name");
   // (runs whose commits can't be read have no tree: each is its own group, never compared with another)
   g = fake({
-    runs: [run(2, "batch/stress-1", "s2"), run(3, "batch/stress-2", "s3")],
+    runs: [run(2, "batch/stress-1", S(2)), run(3, "batch/stress-2", S(3))],
     attempts: { 2: [[job(21, "node", "failure")]], 3: [[job(31, "node", "success")]] },
     trees: {},
-    logs: { 21: rustLog("b::sometimes") },
+    logs: { 21: rustLog("b::sometimes"), 31: rustPass("b::sometimes") },
   });
   eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "two runs without a tree don't compare");
   // (a log naming one failure beside a failed step that names none: incomplete, so nothing)
   g = fake({
-    runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+    runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2 })],
     attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", "success")]] },
-    trees: { s1: "t1" },
-    logs: { 11: rustLog("a::flaky_one") + "\n##[group]Run make check\n##[error]Process completed with exit code 2." },
+    trees: { [S(1)]: "t1" },
+    logs: { 11: rustLog("a::flaky_one") + "\n##[group]Run make check\n##[error]Process completed with exit code 2.", 13: rustPass("a::flaky_one") },
   });
   eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "a log naming only some failures");
   // (a train whose pull request isn't known: its change isn't, so its failures don't count)
   g = fake({
-    runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2, pull_requests: [] })],
+    runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2, pull_requests: [] })],
     attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", "success")]] },
-    trees: { s1: "t1" },
-    logs: { 11: rustLog("a::flaky_one") },
+    trees: { [S(1)]: "t1" },
+    logs: { 11: rustLog("a::flaky_one"), 13: rustPass("a::flaky_one") },
   });
   eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "an unknown change");
-  // (a push's commit listing 300 files, GitHub's limit: not known whole, so nothing; 299 is)
+  // (the train's change is the revision the run tested: one that touched the test then, and was pushed over since
+  // (its files now don't touch it), is still its own bug)
+  g = fake({
+    runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2 })],
+    attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", "success")]] },
+    trees: { [S(1)]: "t1" },
+    logs: { 11: rustLog("a::flaky_one"), 13: rustPass("a::flaky_one") },
+    compares: { [`${BASE}...${S(1)}`]: [{ filename: "engine/x/src/a.rs", patch: "@@ -1 +1 @@\n+fn flaky_one() {}", changes: 1 }] },
+    prFiles: { 1001: [{ filename: "README.md", patch: "+x", changes: 1 }] },
+  });
+  eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "touched at the revision tested, not now");
+  ok(!g.calls.some((c) => /pulls\/\d+\/files/.test(c)), "...the pull request's files now never read");
+  // (a push's change is every commit it pushed: one touching the test before its last is still the push's)
+  const pushTouch = (activity) =>
+    fake({
+      runs: [push(9, "master", S(9), { run_attempt: 2 })],
+      attempts: { 9: [[job(91, "rust (1/4)", "failure")], [job(92, "rust (1/4)", "success")]] },
+      trees: { [S(9)]: "T" },
+      logs: { 91: rustLog("c::x"), 92: rustPass("c::x") },
+      activity,
+      compares: { [`${S(7)}...${S(9)}`]: [{ filename: "engine/x/src/c.rs", patch: "+fn x() {}", changes: 1 }, { filename: "README.md", patch: "+x", changes: 1 }] },
+      commitFiles: { [S(9)]: [{ filename: "README.md", patch: "+x", changes: 1 }] },
+    });
+  g = pushTouch({ master: [{ before: S(7), after: S(9) }] });
+  eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "touched by an earlier commit of the push");
+  // (a push GitHub's activity doesn't list, or a new branch's (before: zeros): its change isn't known)
+  for (const act of [{}, { master: [{ before: S(7), after: S(8) }] }, { master: [{ before: "0".repeat(40), after: S(9) }] }]) {
+    g = pushTouch(act);
+    g = { ...g, gh: ((f) => (args) => (/compare\//.test(args.find((a) => a.startsWith("repos/"))) ? JSON.stringify({ files: [] }) : f(args)))(g.gh) };
+    eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], `a push not known: ${JSON.stringify(act)}`);
+  }
+  // (a change listing 300 files, GitHub's limit: not known whole, so nothing; 299 is)
   for (const [n, want] of [[300, 0], [299, 1]]) {
     g = fake({
-      runs: [{ ...run(9, "master", "s9", { run_attempt: 2 }), event: "push" }],
+      runs: [push(9, "master", S(9), { run_attempt: 2 })],
       attempts: { 9: [[job(91, "rust (1/4)", "failure")], [job(92, "rust (1/4)", "success")]] },
-      trees: { s9: "T" },
-      logs: { 91: rustLog("c::x") },
-      commitFiles: { s9: Array.from({ length: n }, (_, i) => ({ filename: `docs/f${i}.md`, patch: "+x" })) },
+      trees: { [S(9)]: "T" },
+      logs: { 91: rustLog("c::x"), 92: rustPass("c::x") },
+      activity: { master: [{ before: S(8), after: S(9) }] },
+      compares: { [`${S(8)}...${S(9)}`]: Array.from({ length: n }, (_, i) => ({ filename: `docs/f${i}.md`, patch: "+x", changes: 1 })) },
     });
-    eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)).length, want, `a push's commit of ${n} files`);
+    eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)).length, want, `a push of ${n} files`);
   }
+  // (a changed file without its patch (GitHub leaves a large one's out): its lines may name the test, so the change
+  // isn't known; a binary file or a rename alone changes no line)
+  for (const [f, want] of [[{ filename: "engine/x/src/big.rs", changes: 4000 }, 0], [{ filename: "engine/x/src/big.rs" }, 0], [{ filename: "web/logo.png", changes: 0 }, 1]]) {
+    g = fake({
+      runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2 })],
+      attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", "success")]] },
+      trees: { [S(1)]: "t1" },
+      logs: { 11: rustLog("a::flaky_one"), 13: rustPass("a::flaky_one") },
+      compares: { [`${BASE}...${S(1)}`]: [f] },
+    });
+    eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)).length, want, `a file without its patch: ${JSON.stringify(f)}`);
+  }
+  eq(diffOf([{ filename: "a.rs", changes: 3 }]), undefined, "diffOf: a patch missing");
   // (a rename away from the test's file touches it: the old path counts)
   const nodeLog = ["##[group]Run node --test", "✖ failing tests:", "test at dist/test/x.test.js:1:1", "✖ flaky (1ms)", "ℹ fail 1", "##[error]Process completed with exit code 1."].join("\n");
-  for (const [files, want] of [[[{ filename: "test/y.test.ts", previous_filename: "test/x.test.ts" }], 0], [[{ filename: "test/y.test.ts", previous_filename: "test/z.test.ts" }], 1]]) {
+  for (const [files, want] of [[[{ filename: "test/y.test.ts", previous_filename: "test/x.test.ts", changes: 0 }], 0], [[{ filename: "test/y.test.ts", previous_filename: "test/z.test.ts", changes: 0 }], 1]]) {
     g = fake({
-      runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+      runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2 })],
       attempts: { 1: [[job(11, "node (1/2)", "failure")], [job(13, "node (1/2)", "success")]] },
-      trees: { s1: "t1" },
-      logs: { 11: nodeLog },
-      prFiles: { 1001: files },
+      trees: { [S(1)]: "t1" },
+      logs: { 11: nodeLog, 13: "✔ flaky (2ms)\nℹ pass 1" },
+      compares: { [`${BASE}...${S(1)}`]: files },
     });
     eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)).length, want, `renamed from ${files[0].previous_filename}`);
   }

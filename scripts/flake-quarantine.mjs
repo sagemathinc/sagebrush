@@ -23,9 +23,12 @@
 //   - another run of the same event at the same tree (the stress sweep: ten batch/stress-* pull requests whose heads
 //     differ only by empty commits or workflow-only edits, so their head commits' trees are compared, not their shas;
 //     a push's run and a pull request's never compare, since the gate skips the quarantined tests a push runs).
-// The failing tests are parsed from the failed job's own log (scripts/flake-classify.mjs's failingTests), and a run
-// whose change touches the test (a train's pull request's diff, a push's head commit's) doesn't count: a new flaky test
-// is its change's bug.  A stress run's failures are checked against no change (it has none of its own).
+// The failing tests are parsed from the failed job's own log (scripts/flake-classify.mjs's failingTests), and the
+// passing job's log must show each of them run and passed (a job passes with a quarantined test skipped).  A run whose
+// change touches the test (a train's pull request at the revision the run tested, every commit of a push) doesn't
+// count: a new flaky test is its change's bug.  A stress run's failures are checked against no change (it has none of
+// its own).  Whatever isn't known (a log naming only some failures, a change GitHub can't list whole, or without a
+// file's patch) counts for nothing: a test is quarantined only when shown flaky.
 //
 //   node scripts/flake-quarantine.mjs [--hours N] [--dry-run]
 //            the runs created in the last N hours (default 4); --dry-run prints what it would do.
@@ -37,7 +40,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { crateDirs, failingTests, repoAt, resolveSources, touches } from "./flake-classify.mjs";
+import { crateDirs, failingTests, lines, repoAt, resolveSources, touches } from "./flake-classify.mjs";
 import { LIST, MAX_DAYS, UNWIRED, problems } from "./quarantine.mjs";
 
 export const LABEL = "flake-quarantine", ESCALATED = "flake-escalated", DEBT = "tech-debt";
@@ -49,6 +52,7 @@ const PROTECTED = /security|unsafe|records/i;
 // (the body's first line only: a test name quoted further down can't pose as the marker)
 const MARK = /^<!-- flake-quarantine (\{.*?\}) -->/;
 
+const SHA = /^[0-9a-f]{40}$/;
 const day = (iso) => iso.slice(0, 10);
 const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 export const keyOf = (t) => JSON.stringify([t.suite, t.name, t.file ?? null, t.binary ?? null]);
@@ -216,25 +220,50 @@ export function sourceOf(run, repo) {
   return null;
 }
 
-// A change's diff as flake-classify's touches reads it, from GitHub's file list ({filename, previous_filename, patch}):
-// {files, text}.
+// A change's diff as flake-classify's touches reads it, from GitHub's file list ({filename, previous_filename, patch,
+// changes}): {files, text}; undefined when a changed file comes without its patch (GitHub leaves out a large one's), so
+// its changed lines, which may name the test, aren't known (a binary file, or a rename alone, changes no line).
 export function diffOf(files) {
   const names = new Set(), text = [];
   for (const f of files) {
     names.add(f.filename);
     if (f.previous_filename) names.add(f.previous_filename);
+    if (typeof f.patch !== "string" && !(f.changes === 0)) return undefined;
     for (const l of String(f.patch ?? "").split("\n")) if (/^[+-]/.test(l)) text.push(l.slice(1));
   }
   return { files: names, text: text.join("\n") };
+}
+
+// Whether a job's log shows the test run and passed: a job passes with a test it didn't run (a quarantined test or web
+// suite, skipped in the gate; a suite that skips itself), so its success alone proves nothing (the review of #14267).
+//   rust: nextest's PASS line for its binary and name; node: node:test's "✔ NAME" (the spec reporter doesn't say the
+//   file: a test of the same name in another file of the job counts); web: web-tests' START line naming its script,
+//   and no FAILED line naming it.  A whole file's failure names no test, so it is never shown passed.
+export function passedIn(log, t) {
+  const ls = lines(log);
+  if (t.suite === "rust")
+    return ls.some((l) => {
+      const m = /^\s*PASS\s+\[\s*[\d.]+s\]\s+(?:\(\s*\d+\/\d+\)\s+)?(\S+)\s+(\S+)\s*$/.exec(l);
+      return !!m && m[1] === t.binary && m[2] === t.name;
+    });
+  if (t.suite === "node") return !t.wholeFile && ls.some((l) => /^\s*✔ (.+?)(?: \([\d.]+m?s\))?$/.exec(l)?.[1] === t.name);
+  if (t.suite === "web") {
+    const names = (l, re) => re.test(l) && l.split(/\s+/).includes(t.name);
+    return ls.some((l) => names(l, /^START \S+: /)) && !ls.some((l) => names(l, /^FAILED /));
+  }
+  return false;
 }
 
 // The flakes among runs: [{test, run}].  runs: [{id, event, tree, jobs: [{id, name, conclusion}] (every attempt's),
 // diff()}]: diff() is the run's change ({files, text}), null for a stress run (no change of its own), undefined when
 // it isn't known (a run whose failures then don't count).  The runs of one event at one tree are one group (a run
 // without a tree, its own); within a group, a job that failed (in an attempt of a run) and passed (in another attempt
-// of it, or in another run) under the same name: the tests its failed attempt's log names, all of them, are flakes,
-// except one the failed run's change touches.  log(job id) is a job's log.
-export function flakesIn(runs, log, crates = {}, at = repoAt()) {
+// of it, or in another run) under the same name: each test its failed attempt's log names, all of them, that a passed
+// one's log shows passing (passedIn) is a flake, except one the failed run's change touches.  log(job id) is a job's
+// log.
+export function flakesIn(runs, logOf, crates = {}, at = repoAt()) {
+  const logs = new Map();
+  const log = (id) => (logs.has(id) ? logs.get(id) : (logs.set(id, logOf(id)), logs.get(id)));
   const groups = new Map();
   for (const r of runs) {
     const k = r.tree ? `${r.event}\0${r.tree}` : `run\0${r.id}`;
@@ -245,13 +274,13 @@ export function flakesIn(runs, log, crates = {}, at = repoAt()) {
     const byName = new Map();
     for (const r of group)
       for (const j of r.jobs) {
-        const e = byName.get(j.name) ?? { failed: [], passed: false };
+        const e = byName.get(j.name) ?? { failed: [], passed: [] };
         if (j.conclusion === "failure") e.failed.push({ job: j, run: r });
-        else if (j.conclusion === "success") e.passed = true;
+        else if (j.conclusion === "success") e.passed.push(j);
         byName.set(j.name, e);
       }
     for (const [name, e] of byName) {
-      if (!e.passed) continue;
+      if (!e.passed.length) continue;
       for (const { job, run } of e.failed) {
         const { tests, complete } = failingTests(log(job.id), crates);
         if (!complete) {
@@ -268,6 +297,10 @@ export function flakesIn(runs, log, crates = {}, at = repoAt()) {
             console.error(`flake-quarantine: run ${run.id}: ${test.name} failed and passed, but its change touches it: its own bug, not a flake`);
             continue;
           }
+          if (!e.passed.some((j) => passedIn(log(j.id), test))) {
+            console.error(`flake-quarantine: run ${run.id}: ${test.name} failed, and no passing ${name} shows it passed (skipped there, or not run): not a flake`);
+            continue;
+          }
           out.push({ test: { ...test, sources: undefined, touched: undefined }, run: run.id });
         }
       }
@@ -277,8 +310,8 @@ export function flakesIn(runs, log, crates = {}, at = repoAt()) {
 }
 
 // The flakes in ci.yml's trains, stress runs and pushes created since `since` (ISO): [{test, run}], each read from
-// GitHub.  (The GitHub API's lists: a commit's files stop at 300, a pull request's at 3000; a change at the limit isn't
-// known whole, so its run's failures don't count.)
+// GitHub.  (A change GitHub lists 300 files of, its comparison's limit, isn't known whole, so its run's failures don't
+// count.)
 export function collect(gh, repo, since, crates, at = repoAt()) {
   const pages = (path) => json(gh(["api", "--paginate", "--slurp", path])) ?? [];
   const runs = [];
@@ -307,17 +340,45 @@ export function collect(gh, repo, since, crates, at = repoAt()) {
     }
     return commits.get(sha);
   };
+  // (a change between two commits, base...head as GitHub compares them, from their merge base: undefined when it can't
+  // be read, or lists 300 files, GitHub's limit, so it may not be whole)
+  const compare = (base, head) => {
+    if (!SHA.test(base ?? "") || !SHA.test(head ?? "")) return undefined;
+    try {
+      const files = json(gh(["api", `repos/${repo}/compare/${base}...${head}`]))?.files;
+      return Array.isArray(files) && files.length < 300 ? diffOf(files) : undefined;
+    } catch (e) {
+      console.error(`flake-quarantine: ${base}...${head} unreadable: ${String(e.message).split("\n")[0]}`);
+      return undefined;
+    }
+  };
+  // (a branch's pushes, {after: before}, from the repository's activity: a run records only the push's last commit)
+  const pushes = new Map();
+  const pushedBefore = (branch, after) => {
+    if (!pushes.has(branch)) {
+      const m = new Map();
+      try {
+        for (const a of json(gh(["api", `repos/${repo}/activity?ref=${encodeURIComponent(`refs/heads/${branch}`)}&activity_type=push&per_page=100`])) ?? []) m.set(a.after, a.before);
+      } catch (e) {
+        console.error(`flake-quarantine: ${branch}'s pushes unreadable: ${String(e.message).split("\n")[0]}`);
+      }
+      pushes.set(branch, m);
+    }
+    return pushes.get(branch).get(after);
+  };
+  // the run's change: a stress run's, none; a train's, its pull request at the revision the run tested (its base then
+  // to its head then, not the pull request as it is now); a push's, every commit it pushed (before...after, not only
+  // the last; a new branch's push, whose before is zeros, isn't known)
   const diff = (r) => () => {
     const kind = sourceOf(r, repo);
     if (kind === "stress") return null;
     if (kind === "push") {
-      const files = commit(r.head_sha)?.files;
-      return Array.isArray(files) && files.length < 300 ? diffOf(files) : undefined;
+      const before = pushedBefore(r.head_branch, r.head_sha);
+      return before && !/^0+$/.test(before) ? compare(before, r.head_sha) : undefined;
     }
-    const n = r.pull_requests?.[0]?.number;
-    if (!Number.isInteger(n)) return undefined;
-    const files = pages(`repos/${repo}/pulls/${n}/files?per_page=100`).flat();
-    return files.length < 3000 ? diffOf(files) : undefined;
+    // (from the merge base of its base and the head the run tested: what the pull request changes at that revision,
+    // whatever it has been pushed since)
+    return compare(r.pull_requests?.[0]?.base?.sha, r.head_sha);
   };
   const log = (id) => {
     try {
