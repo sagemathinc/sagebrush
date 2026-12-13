@@ -141,3 +141,28 @@ K = QuadraticField(2)
 print(K.units(proof=True, unconditional=True), K.units(proof=False))
 `), "-1 2\n1 4\n-1 1\n-1 6\n-1 3\n-1 8\n-1 39\n-1 6869814\n-1 1\n-1 1\n1 10\n-1 1\n(a + 1,) (a + 1,)\n");
 });
+
+test("explicit units respect the heap allowance, rank and torsion checks", () => {
+  assert.equal(sage(`
+import _capacity
+K = QuadraticField(2)
+K.unit_group()
+saved = _capacity.heap_figure
+_capacity.heap_figure = lambda: 1
+try:
+    K.units()
+except Exception as e:
+    print(type(e).__name__)
+_capacity.heap_figure = saved
+K._data["w_proven"] = False
+try:
+    K.unit_group()
+except Exception as e:
+    print(type(e).__name__)
+print(K.unit_group(proof=False).rank())
+try:
+    NumberField(x**3 - 11, 'a').units()
+except Exception as e:
+    print(type(e).__name__)
+`), "SagebrushMemoryError\nNotImplementedError\n1\nNotImplementedError\n");
+});
