@@ -41,6 +41,7 @@ async function fetchChecked(fetch: Fetch, key: string): Promise<Bytes> {
   return bytes;
 }
 
+// (a trailing "/" splits into an empty last segment, so the segment check alone refuses it; endsWith is kept for clarity)
 function validPath(p: string): boolean {
   return p.length > 0 && !p.startsWith("/") && !p.endsWith("/") && !p.split("/").some((s) => s === "" || s === "." || s === "..");
 }
