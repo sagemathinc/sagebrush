@@ -1,11 +1,17 @@
 // ci: web-runner order=607 runner=bun
 // The stand-in and optional Wasm core against their interface (cloud-core.ts): round trips through a fake
 // bucket, diffs, dedup, and the errors the sync adapter and the fault rows rely on.
-//   bun web/workspace/test-cloud-core-mock.mjs [--both]  (build-cloud-core.mjs first for --both)
+//   bun web/workspace/test-cloud-core-mock.mjs [--both | --mock]  (build-cloud-core.mjs first for --both)
+// With neither flag, both cores run when wasm/sagebrush-cloud-core.wasm is built (ci.yml's cloud-core job builds it),
+// else the stand-in alone; the first line says which ran.
+import { existsSync } from "node:fs";
 import { wasmCore } from "./cloud-core-wasm.ts";
 import { mockCore, sha256 } from "./cloud-core-mock.ts";
 import { CoreError, MIN_KDF, MAX_FILE_BYTES, MAX_STAGED_PACKS, MAX_INDEX_FILES } from "./cloud-core.ts";
 
+const BOTH = process.argv.includes("--both") ||
+  (!process.argv.includes("--mock") && existsSync(new URL("../../wasm/sagebrush-cloud-core.wasm", import.meta.url)));
+console.log(`cores: ${BOTH ? "mockCore and wasmCore" : "mockCore only (no wasm/sagebrush-cloud-core.wasm)"}`);
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
 const enc = new TextEncoder();
@@ -31,7 +37,7 @@ function entries(staged, i) {
   return (new DataView(b.buffer, b.byteOffset).getUint32(b.length - 4, true) - 32) / 37;
 }
 
-for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [mockCore]) {
+for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   const wasm = core === wasmCore;
   console.log(wasm ? "wasmCore" : "mockCore");
   const config = await core.createConfig();
@@ -164,7 +170,7 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
 }
 
 // (Codex rounds on #13525 at 4f2e8e4 and #13552 at ccbdaf4) The same rows on each core.
-for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [mockCore]) {
+for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   const name = core === wasmCore ? "wasmCore" : "mockCore";
   const config = await core.createConfig();
   // KDF parameters that aren't valid scrypt costs are WeakKey on both; a valid one over the memory budget is TooLarge
@@ -214,7 +220,7 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
 }
 
 // A failed load of the Wasm module isn't kept: the next call loads it again.
-if (process.argv.includes("--both")) {
+if (BOTH) {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("offline"); };
   const { wasmCore: again } = await import("./cloud-core-wasm.ts?retry");
