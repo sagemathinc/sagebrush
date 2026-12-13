@@ -1869,7 +1869,11 @@ class _FrameLoc(object):
             if not isinstance(key, tuple):
                 f._pd_enlarge_row(rk, value)
                 return
-            # (df.loc[new_label, columns] = value, ":" too: pandas adds a missing row first, then sets the cells)
+            # (df.loc[new_label, columns] = value, ":" too: pandas adds a missing row first, then sets the cells;
+            # a list-like value at one column label goes into one cell of an object column as one object, and
+            # raises numpy's ValueError for others: refused, before the frame changes)
+            if X.is_scalar_key(ck) and not _is_scalar(value):
+                raise _unsupported("DataFrame.loc[new_label, column] = a list-like value (pandas stores it in one cell)")
             cols, _ = X.loc_positions(f._pd_columns, ck)
             f._pd_enlarge_cells(rk, cols, value)
             return

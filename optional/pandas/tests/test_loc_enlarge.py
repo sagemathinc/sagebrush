@@ -256,3 +256,17 @@ for dt in ("int64", "float64", "bool", "object", "str", "float32", "int8"):
 case("cells-witness", lambda: fz({"a": [1, 2], "b": [1.5, 2.5]}, ALL, True))
 case("cells-witness-q", lambda: fz({"a": [1.5, 2.5]}, ALL, "q"))
 case("cells-row-key-control", lambda: recorded(lambda: fz({"a": [1, 2], "b": [1.5, 2.5]}, "z", True)))
+
+
+# (a list of column keys takes a list-like value one item per key, on an empty frame too; a list-like value at one
+# column key is refused, test_unsupported.py)
+def fe(columns, key, value):
+    d = D(columns=columns)
+    d.loc[key] = value
+    return frame(d)
+
+
+case("cells-keys-empty-control", lambda: recorded(lambda: fe(["a", "b"], (0, ["a", "b"]), [1, 2])))
+case("cells-one-key-list-empty-control", lambda: recorded(lambda: fe(["tags"], (0, ["tags"]), ["blue"])))
+case("cells-one-key-list-object-control", lambda: recorded(lambda: fz(zframes["o"], ("z", ["o"]), ["blue"])))
+case("cells-scalar-key-str-object-control", lambda: recorded(lambda: fz(zframes["o"], ("z", "o"), "blue")))

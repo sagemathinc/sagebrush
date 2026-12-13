@@ -374,6 +374,12 @@
 !! NotImplementedError: pandas: setting a numpy uint64 scalar with enlargement into an empty float64 column is not in Sagebrush's pandas 0.x subset
 == cast.enlarge-empty-nat
 !! NotImplementedError: pandas: setting NaT with enlargement into an empty column is not in Sagebrush's pandas 0.x subset
+== enlarge.cell-list-empty
+!! NotImplementedError: pandas.DataFrame.loc[new_label, column] = a list-like value (pandas stores it in one cell) is not in Sagebrush's pandas 0.x subset
+== enlarge.cell-list-unchanged
+((0, 1), [], [])
+== enlarge.cell-tuple-object
+!! NotImplementedError: pandas.DataFrame.loc[new_label, column] = a list-like value (pandas stores it in one cell) is not in Sagebrush's pandas 0.x subset
 == get_dummies.sparse
 !! NotImplementedError: pandas.get_dummies(sparse=True) is not in Sagebrush's pandas 0.x subset
 == get_dummies.series-list-prefix

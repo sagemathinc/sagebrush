@@ -231,6 +231,12 @@ case("category.compare-categorical", lambda: pd.Series(["u", "x"]) == pd.Categor
 case("category.enlarge", lambda: (lambda f: f.loc.__setitem__(1, ["a"]))(pd.DataFrame({"c": pd.Categorical(["a"])})))
 case("cast.enlarge-empty-numpy-uint64", lambda: (lambda s: s.loc.__setitem__(1, np.uint64(2)))(pd.Series([], dtype="float64")))
 case("cast.enlarge-empty-nat", lambda: (lambda s: s.loc.__setitem__(1, pd.NaT))(pd.Series([], dtype="float64")))
+# (a list-like value at a new row label and one column key: pandas stores it in one cell, as one object, of an
+# object column; refused before the frame changes, which keeps no new row)
+_cell_list = pd.DataFrame(columns=["tags"])
+case("enlarge.cell-list-empty", lambda: _cell_list.loc.__setitem__((0, "tags"), ["blue"]))
+case("enlarge.cell-list-unchanged", lambda: (_cell_list.shape, _cell_list.index.tolist(), _cell_list["tags"].tolist()))
+case("enlarge.cell-tuple-object", lambda: pd.DataFrame({"o": [1, "a"]}).loc.__setitem__(("z", "o"), ("blue", "red")))
 case("get_dummies.sparse", lambda: pd.get_dummies(pd.Series(["a"]), sparse=True))
 case("get_dummies.series-list-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix=["p"]))
 case("get_dummies.series-dict-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix={"a": "p"}))

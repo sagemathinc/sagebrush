@@ -3336,3 +3336,11 @@ np.int64(3)
 ('raised', 'TypeError', "Invalid value 'q' for dtype 'float64'", [('a', 'float64', [1.5, 2.5, nan]), [0, 1, 'z']])
 == cells-row-key-control
 ([('a', 'int64', [1, 2, 1]), ('b', 'float64', [1.5, 2.5, 1.0]), [0, 1, 'z']], [])
+== cells-keys-empty-control
+([('a', 'object', [1]), ('b', 'object', [2]), [0]], [])
+== cells-one-key-list-empty-control
+([('tags', 'object', ['blue']), [0]], [])
+== cells-one-key-list-object-control
+([('o', 'object', [1, 'a', 'blue']), [0, 1, 'z']], [])
+== cells-scalar-key-str-object-control
+([('o', 'object', [1, 'a', 'blue']), [0, 1, 'z']], [])
