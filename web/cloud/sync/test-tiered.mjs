@@ -444,14 +444,19 @@ await section("the verify slot is owned by one attempt", async () => {
   // (released by the server's own state, not a fixed wait: once this call holds the slot and its end has passed. On a
   // loaded machine a fixed 900 ms could end before the call took the slot, which then finished inside it: 200, run
   // 47963710804)
-  for (const end = Date.now() + 20_000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
+  // A call that takes its slot late is waited for to its slot's end; polling that ends without seeing that end fails
+  // the row below rather than releasing the gate early and passing on a 503 it never saw happen (#6217).
+  let witnessed = false;
+  for (let end = Date.now() + 20_000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
     const slot = (await acct.testFiles({ sha256: f.sha256 })).slot;
-    if (slot && slot.attempt !== prior && Date.now() > slot.until + 50) break;
+    if (!slot || slot.attempt === prior) continue;
+    if (Date.now() > slot.until + 50) { witnessed = true; break; }
+    end = Math.max(end, slot.until + 1_000);
   }
   await gate("verify-stream", false);
   const hr = await held;
   t = await acct.testFiles({ sha256: f.sha256, verifyMs: 0 });
-  ok(hr.status === 503 && t.row.position === 0, "a call held past its slot's end stops and records nothing (" + hr.status + ")");
+  ok(witnessed && hr.status === 503 && t.row.position === 0, "a call held past its slot's end stops and records nothing (" + hr.status + (witnessed ? "" : "; polling ended before the slot's end was seen") + ")");
   // a read already pending when the deadline comes is cancelled at it, before the slot ends (a reviewer's r2 note)
   const g2 = fileOf([randomBytes(5 * MiB), randomBytes(5 * MiB)]);
   for (const c of [g2.bytes.subarray(0, 5 * MiB), g2.bytes.subarray(5 * MiB)]) await put(sa, c);
