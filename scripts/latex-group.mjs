@@ -219,10 +219,13 @@ export const LATEX_LAZY = {
 //  wins, the class's [t] the default), a column's own [pos] (inline blocks on one baseline) and overlay (its action), the short form \column<ov>[pos]{width} a group of
 //  its own, widths as TeX reads them: 339,942 / 116,631 measured on the shipped build (+1,772 / +579 over master's
 //  337,641 / 115,897), + 64)
-// (343,305 raw / 117,565 gzip: Dec 9 2026, beamer's metropolis theme (its slides' styles, the title page's subtitle and
-//  rule, \alert's text sized once): 343,241 / 117,501 measured on the shipped build of its merge with master 7052dae8 (after #7878)
-//  + 64 (the cap before: 337,705 / 115,961); the theme's own code is the beamer chunk's)
-export const LATEX_CAPS = { raw: 343305, gzip: 117565 };
+// (341,721 raw / 117,319 gzip: Dec 9 2026, a switch mid-paragraph styling the text after it only (each run's style kept
+//  as it was), a box's or span's text sized once (a table's cells, \mbox, \fbox, \alert and the rest), and tabularx's width shared by its X columns: 341,657 / 117,255 measured on the shipped build over master
+//  13f932ee, + 64 (the cap before: 337,705 / 115,961))
+// (344,689 raw / 118,011 gzip: Dec 13 2026, beamer's metropolis theme (its slides' styles, the title page's subtitle and
+//  rule) on master 39808b26db, which has the line above: 344,625 / 117,947 measured on the shipped build of the merge, + 64; the
+//  theme's own code is the beamer chunk's)
+export const LATEX_CAPS = { raw: 344689, gzip: 118011 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

@@ -64,6 +64,25 @@ frame = pd.DataFrame({"v": [3, 1, 2, 5]})
 frame["b"] = pd.qcut(frame["v"], 2)
 case("frame-column", lambda: frame)
 case("frame-column-dtypes", lambda: frame.dtypes)
+# (astype of qcut's Interval categories: to str, each interval's text with missing values kept; to object, the
+# Intervals; to a number, pandas' error, a missing value's first for an integer)
+case("astype-str", lambda: pd.qcut(pd.Series([0, 1, 2]), 2).astype(str).tolist())
+case("astype-str-missing", lambda: pd.qcut(pd.Series([np.nan, 1., 2., 3.]), 2).astype(str))
+case("astype-str-frame", lambda: pd.DataFrame({"b": pd.qcut(pd.Series([np.nan, 1., 2., 3.]), 2)}).astype(str).dtypes)
+case("astype-object", lambda: pd.qcut(pd.Series([np.nan, 1., 2., 3.]), 2).astype(object).tolist())
+case("astype-float", lambda: pd.qcut(pd.Series([0, 1, 2]), 2).astype(float))
+case("astype-int", lambda: pd.qcut(pd.Series([0, 1, 2]), 2).astype("int8"))
+case("astype-int-missing", lambda: pd.qcut(pd.Series([np.nan, 1., 2., 3.]), 2).astype(int))
+case("astype-categories-str", lambda: pd.qcut(data, 4).categories.astype(str))
+# (to a number, an empty result casts, whatever its categories; values all missing with no categories cast to a
+# float as NaN, to an integer pandas' NaN error; all missing with categories, the cast error)
+case("astype-empty-float", lambda: pd.qcut(pd.Series([0, 1, 2]), 2).iloc[:0].astype(float))
+case("astype-empty-int8", lambda: pd.qcut(pd.Series([0, 1, 2]), 2).iloc[:0].astype("int8"))
+case("astype-empty-qcut-uint8", lambda: pd.qcut(pd.Series([], dtype="float64"), 2, duplicates="drop").astype("uint8"))
+case("astype-no-categories-float32", lambda: pd.qcut(pd.Series([5, 5, 5]), 3, duplicates="drop").astype("float32"))
+case("astype-no-categories-float", lambda: pd.qcut(pd.Series([5, 5, 5]), 3, duplicates="drop").astype(float))
+case("astype-no-categories-int", lambda: pd.qcut(pd.Series([5, 5, 5]), 3, duplicates="drop").astype(int))
+case("astype-all-missing-float", lambda: pd.qcut(pd.Series([np.nan, 0, 1, 2]), 2).iloc[:1].astype(float))
 
 case("labels-false", lambda: pd.qcut(data, 4, labels=False))
 case("labels-false-dtype", lambda: str(pd.qcut(data, 4, labels=False).dtype))
@@ -115,11 +134,59 @@ case("categorical-getitem", lambda: (pd.qcut([1., np.nan, 3.], 2)[1], pd.qcut(da
 case("categorical-slice", lambda: pd.qcut(data, 4)[2:5])
 case("categorical-shape", lambda: pd.qcut(data, 4).shape)
 case("categorical-dtype", lambda: pd.qcut(data, 4).dtype)
+# (an IntervalIndex and a CategoricalDtype of Intervals print as pandas' Index does: padded to one width, wrapped at the
+# display width, truncated past 100 with length=, a long name= on its own line; the dtype's odd '\n, ordered=' line)
+nine = pd.qcut(range(10), 9)
+case("intervalindex-wrap", lambda: nine.categories)
+case("intervalindex-wrap-dtype", lambda: nine.dtype)
+
+
+def named(ix, name):
+    ix = ix.copy()
+    ix.name = name
+    return ix
+
+
+class Shown(str):
+    """Text a case prints as it is (a repr made under an option)."""
+
+    def __repr__(self):
+        return str(self)
+
+
+def narrow(f):
+    with pd.option_context("display.width", 40):
+        return Shown(repr(f()))
+
+
+case("intervalindex-wrap-name", lambda: named(nine.categories, "bins"))
+case("intervalindex-long-name", lambda: named(pd.qcut(range(10), 3).categories, "n" * 60))
+case("intervalindex-truncated", lambda: pd.qcut(range(1000), 101).categories)
+case("intervalindex-truncated-dtype", lambda: pd.qcut(range(1000), 200).dtype)
+case("intervalindex-one-dtype", lambda: pd.qcut(range(10), 1).dtype)
+case("intervalindex-narrow", lambda: narrow(lambda: nine.categories))
+case("intervalindex-narrow-dtype", lambda: narrow(lambda: nine.dtype))
 
 case("dup-raise", lambda: pd.qcut([1, 1, 1, 1, 2, 3], 4))
 case("dup-drop", lambda: pd.qcut([1, 1, 1, 1, 2, 3], 4, duplicates="drop", retbins=True))
 case("dup-two-edges", lambda: pd.qcut([5, 5, 5], 1, retbins=True))
 case("dup-constant-drop", lambda: pd.qcut([5, 5, 5], 3, duplicates="drop", retbins=True))
+# (a Categorical's labels when duplicates='drop' leaves no bins: every value missing, its categories kept; and its
+# codes taken for the binned values only, beside missing values, values outside the bins and a missing label)
+case("dup-drop-categorical-labels", lambda: parts(pd.qcut([3, 3, 3], 2, duplicates="drop", labels=pd.Categorical([], categories=["a", "b"]))))
+case("dup-drop-categorical-labels-ordered", lambda: parts(pd.qcut([3., np.nan, 3.], 2, duplicates="drop",
+                                                                  labels=pd.Categorical([], categories=["a", "b"], ordered=True))))
+case("dup-drop-categorical-labels-series", lambda: pd.qcut(pd.Series([np.nan, np.nan], index=["x", "y"]), 2, duplicates="drop",
+                                                           labels=pd.Categorical([], categories=["a"])))
+case("categorical-labels-missing", lambda: parts(pd.qcut([1., np.nan, 3., 5.], 2, labels=pd.Categorical(["y", "x"], categories=["x", "y", "z"]))))
+case("categorical-labels-outside", lambda: parts(pd.qcut(np.arange(10.), [0.2, 0.8], labels=pd.Categorical(["q"], categories=["p", "q"]))))
+case("categorical-labels-missing-label", lambda: parts(pd.qcut([1, 2, 3, 4], 2, labels=pd.Categorical(["a", np.nan], categories=["a"]))))
+# (labels left when bins remain: the codes taken for every value at once, an unused category kept; and one label with
+# no value binned, the input empty or all missing)
+case("categorical-labels-reordered-retbins", lambda: (lambda r: (parts(r[0]), edges(r)))(pd.qcut(
+    list(range(7)), 2, duplicates="drop", retbins=True, labels=pd.Categorical(["low", "high"], categories=["high", "low", "unused"]))))
+case("categorical-labels-one-empty", lambda: parts(pd.qcut(np.array([], dtype="float64"), 1, labels=pd.Categorical(["only"], categories=["z", "only"]))))
+case("categorical-labels-one-all-nan", lambda: parts(pd.qcut([np.nan, np.nan], 1, labels=pd.Categorical(["only"], categories=["z", "only"]))))
 case("empty-raise", lambda: pd.qcut(np.array([], dtype="float64"), 2))
 case("empty-drop", lambda: pd.qcut([], 2, duplicates="drop", retbins=True))
 case("all-nan-drop", lambda: pd.qcut(pd.Series([np.nan, np.nan]), 2, duplicates="drop"))
@@ -146,6 +213,68 @@ case("bad-strings-q", lambda: pd.qcut(["a", "b"], 0))
 case("bad-scalar", lambda: pd.qcut(5, 2))
 case("bad-str-x", lambda: pd.qcut("abc", 2))
 case("bad-set", lambda: pd.qcut({1, 2, 3}, 2))
+
+# (#4529: a list of bools and numbers is numpy's numeric array; an object Series, array or Index of them is binned
+# as float64, its edges an object Index)
+case("mixed-bool-list", lambda: parts(pd.qcut([False, 1, 2, 3], 2)))
+case("mixed-bool-float-list", lambda: ends(pd.qcut([True, 1.5, 2, 3], 2)))
+case("mixed-list-nan-false", lambda: pd.qcut([False, 1, 2, 3.5, np.nan], 2, labels=False))
+case("mixed-list-retbins", lambda: edges(pd.qcut([True, False, 2, 3], 2, retbins=True)))
+case("mixed-np-scalars", lambda: parts(pd.qcut([np.bool_(False), np.int64(1), np.float32(2), 3], 2)))
+case("object-series", lambda: pd.qcut(pd.Series([False, 1, 2, 3], name="s"), 2))
+case("object-series-retbins", lambda: pd.qcut(pd.Series([False, 1, 2, 3]), 2, retbins=True)[1])
+case("object-ints-retbins", lambda: pd.qcut(pd.Series([1, 2, 3], dtype=object), 2, retbins=True)[1])
+case("object-bools", lambda: pd.qcut(pd.Series([True, False, True, False], dtype=object), 2, retbins=True))
+case("object-array", lambda: pd.qcut(np.array([False, 1, 2.5, 3], dtype=object), 2, retbins=True))
+case("object-index", lambda: pd.qcut(pd.Index([False, 1, 2, 3], dtype=object), 2, retbins=True))
+case("object-dup-drop", lambda: pd.qcut(pd.Series([False, 0, 0, 3]), 4, duplicates="drop", retbins=True))
+case("object-dup-raise", lambda: pd.qcut([False, 0, 0, 3], 4))
+# (#4529: no labels left after the edges collapse, from a Categorical with no values)
+case("labels-empty-categorical", lambda: pd.qcut([3, 3, 3], 2, duplicates="drop",
+                                                 labels=pd.Categorical([], categories=["a", "b"])))
+case("labels-empty-categorical-nan", lambda: parts(pd.qcut([np.nan, np.nan], 2, duplicates="drop",
+                                                           labels=pd.Categorical([], categories=["a", "b"]))))
+case("labels-categorical-nan", lambda: parts(pd.qcut([1, np.nan, 3], 2, labels=pd.Categorical(["b", "a"], categories=["a", "b"]))))
+# (#4529: edges whose rounded labels overflow to inf or underflow to NaN: the distinct labels left are the categories)
+case("huge-floats", lambda: parts(pd.qcut([1e306, 2e306, 3e306], 2)))
+case("huge-floats-drop", lambda: pd.qcut([1e306, 2e306, 3e306], 2, duplicates="drop", retbins=True))
+case("huge-floats-negative", lambda: ends(pd.qcut([-1e306, -2e306, -3e306], 2)))
+case("huge-floats-series", lambda: pd.qcut(pd.Series([1e306, np.nan, 3e306]), 2))
+case("huge-floats-mixed", lambda: ends(pd.qcut([1, 2, 1e306, 2e306, 3e306], 4)))
+case("huge-floats-three", lambda: parts(pd.qcut([1e306, 2e306, 3e306, 4e306], 3)))
+case("huge-floats-labels", lambda: parts(pd.qcut([1e306, 2e306, 3e306], 2, labels=["a", "b"])))
+case("huge-floats-false", lambda: pd.qcut([1e306, 2e306, 3e306], 2, labels=False))
+case("huge-floats-one-bin", lambda: parts(pd.qcut([1e306, 2e306], 1)))
+case("tiny-floats", lambda: parts(pd.qcut([1e-310, 2e-310, 3e-310], 2)))
+case("tiny-floats-series", lambda: pd.qcut(pd.Series([1e-310, 2e-310, 3e-310]), 2))
+case("tiny-floats-negative", lambda: parts(pd.qcut([-1e-310, -2e-310, -3e-310], 2, duplicates="drop")))
+case("tiny-floats-one-bin", lambda: pd.qcut([1e-310, 2e-310], 1))
+case("tiny-floats-mixed", lambda: pd.qcut([0, 1e-310, 2e-310], 2))
+case("tiny-floats-1e-300", lambda: ends(pd.qcut([1e-300, 2e-300, 3e-300], 2)))
+# (#4529: quantiles checked as pandas checks numpy's array of them)
+case("bad-quantile-empty", lambda: pd.qcut([0, 1, 2, 3], []))
+case("bad-quantile-empty-array", lambda: pd.qcut([0, 1, 2, 3], np.array([]), labels=False))
+case("bad-quantile-empty-strs", lambda: pd.qcut(["a", "b"], []))
+case("bad-quantile-empty-duplicates", lambda: pd.qcut([0, 1], [], duplicates="keep"))
+case("bad-quantile-0d", lambda: pd.qcut([0, 1, 2, 3], np.array(0.5)))
+case("bad-quantile-0d-int", lambda: pd.qcut([0, 1, 2, 3], np.array(2)))
+case("bad-quantile-2d", lambda: pd.qcut([0, 1, 2, 3], np.array([[0., 1.]])))
+case("bad-quantile-2d-column", lambda: pd.qcut([0, 1, 2], np.array([[0.], [1.]])))
+case("bad-quantile-nested", lambda: pd.qcut([0, 1, 2], [[0, 1]]))
+case("bad-quantile-strs", lambda: pd.qcut([0, 1, 2, 3], ["0", "1"]))
+case("bad-quantile-str-mixed", lambda: pd.qcut([0, 1, 2], [0, "1"]))
+case("bad-quantile-complex", lambda: pd.qcut([0, 1, 2, 3], [0, 1 + 0j]))
+case("bad-quantile-complex-imag", lambda: pd.qcut([0, 1, 2], [0, 0.5j]))
+case("bad-quantile-complex-range", lambda: pd.qcut([0, 1, 2], [0, 2 + 0j]))
+case("bad-quantile-none", lambda: pd.qcut([0, 1, 2, 3], [0, None]))
+case("bad-quantile-set", lambda: pd.qcut([0, 1, 2], {0, 1}))
+case("bad-quantile-frozenset", lambda: pd.qcut([0, 1, 2], frozenset([0, 1])))
+case("bad-quantile-descending", lambda: pd.qcut([0, 1, 2, 3], [1, 0.5, 0]))
+case("quantile-bools", lambda: parts(pd.qcut([0, 1, 2], np.array([False, True]))))
+case("quantile-range", lambda: parts(pd.qcut([0, 1, 2], range(2))))
+case("quantile-object-array", lambda: parts(pd.qcut([0, 1, 2], np.array([0, 1], dtype=object))))
+case("quantile-big-int", lambda: pd.qcut([0, 1, 2], [0, 10 ** 400]))
+case("quantile-np-int", lambda: parts(pd.qcut([0, 1, 2], np.int64(2))))
 
 # (pickle round trips the classes this change gave a module: a str Series, Series.cat's class, a numpy dtype's class)
 import pickle
@@ -189,3 +318,44 @@ case("str-dtype-bad-na", lambda: pd.StringDtype(na_value=0))
 case("str-dtype-no-args", lambda: (lambda T: (pd.Series(["x"], dtype=T()).tolist(),
                                               isinstance(type("Mixed", (T, __import__("abc").ABC), {})(), T)))(
     type(pd.Series(["x"]).dtype)))
+
+# (PR #10098 review: object columns of numpy bools only, of numpy int64 among bools; empty ones' float64 edges;
+# a boxed column's repeated edges in pandas' message)
+case("object-numpy-bools", lambda: pd.qcut(np.array([np.bool_(False), np.bool_(True)], dtype=object), 2))
+case("object-numpy-bool-ints", lambda: parts(pd.qcut(np.array([np.bool_(False), 1, 2], dtype=object), 2)))
+case("object-numpy-int64", lambda: parts(pd.qcut(np.array([False, np.int64(1), 2], dtype=object), 2)))
+case("object-numpy-float64", lambda: pd.qcut(np.array([False, np.float64(1.5), 2], dtype=object), 2, retbins=True))
+case("object-empty-array", lambda: pd.qcut(np.array([], dtype=object), 2, labels=False, duplicates="drop", retbins=True))
+case("object-empty-series", lambda: pd.qcut(pd.Series([], dtype=object), 2, duplicates="drop", retbins=True))
+case("object-index-dup-raise", lambda: pd.qcut(pd.Index([False, 0, 0, 3], dtype=object), 4))
+# (complex quantiles ordered as numpy orders them, by real then imaginary part, then their real parts; a Python
+# complex in a list fails float())
+case("quantile-complex-array-range", lambda: pd.qcut([0, 1, 2], np.array([0, 1 + 1j])))
+case("quantile-complex-array-low", lambda: pd.qcut([0, 1, 2], np.array([-1j, 1])))
+case("quantile-complex-array-nan-imag", lambda: pd.qcut([0, 1, 2], np.array([complex(0, np.nan), 1])))
+case("quantile-complex-array-nan-imag-inside", lambda: parts(pd.qcut([0, 1, 2], np.array([0, complex(0.5, np.nan)]))))
+case("quantile-complex-array-nan-real", lambda: pd.qcut([0, 1, 2], np.array([0, complex(np.nan, 0)])))
+case("quantile-complex-array-top", lambda: parts(pd.qcut([0, 1, 2], np.array([0, 1 - 1j]))))
+case("quantile-numpy-complex-list", lambda: parts(pd.qcut([0, 1, 2], [0, np.complex128(.5 + .5j), 1])))
+case("quantile-numpy-complex-tuple", lambda: parts(pd.qcut([0, 1, 2], (0, np.complex128(.5), 1))))
+case("bad-quantile-python-complex-list", lambda: pd.qcut([0, 1, 2], [0, np.complex128(.5 + .5j), 1 + 0j]))
+case("bad-quantile-nested-complex", lambda: pd.qcut([0, 1, 2], [[0, 1 + 0j]]))
+case("bad-quantile-2d-complex-range", lambda: pd.qcut([0, 1, 2], np.array([[0], [1 + 1j]])))
+case("bad-quantile-2d-complex", lambda: pd.qcut([0, 1, 2], np.array([[0], [1 + 0j]])))
+case("bad-quantile-2d-empty", lambda: pd.qcut([0, 1, 2], np.array([[]])))
+# (an Index's or Series' quantiles are compared as Python values; an empty str array is empty quantiles)
+case("bad-quantile-index-str", lambda: pd.qcut([0, 1, 2], pd.Index([0, "1"], dtype=object)))
+case("bad-quantile-series-str", lambda: pd.qcut([0, 1, 2], pd.Series([0, "1"], dtype=object)))
+case("bad-quantile-series-strs", lambda: pd.qcut([0, 1, 2], pd.Series(["0", "1"])))
+case("bad-quantile-empty-str-array", lambda: pd.qcut([0, 1, 2], np.array([], dtype=str)))
+case("bad-quantile-empty-str-array-duplicates", lambda: pd.qcut([0, 1, 2], np.array([], dtype=str), duplicates="keep"))
+# (PR #10098 review round 2: a complex64 quantile's parts are float32s, as numpy rounds them; an object array's
+# quantiles are compared as Python values, complex ones failing)
+case("quantile-complex64-list", lambda: pd.qcut([0, 1, 2], [0, np.complex64(.499999999 + .25j), 1], labels=False, retbins=True))
+case("quantile-complex64-tuple", lambda: pd.qcut([0, 1, 2], (0, np.complex64(.499999999), 1), labels=False, retbins=True))
+case("quantile-complex64-top", lambda: pd.qcut([0, 1, 2], [0, np.complex64(1.00000001)], labels=False))
+case("bad-quantile-complex64-python-complex", lambda: pd.qcut([0, 1, 2], [0, np.complex64(.5), 1 + 0j]))
+case("bad-quantile-object-complex", lambda: pd.qcut([0, 1, 2], np.array([0, 2 + 0j], dtype=object)))
+case("bad-quantile-object-complex-inside", lambda: pd.qcut([0, 1, 2], np.array([0, 0.5 + 0j], dtype=object)))
+case("bad-quantile-object-2d-complex", lambda: pd.qcut([0, 1, 2], np.array([[0], [2 + 0j]], dtype=object)))
+case("quantile-object-floats", lambda: pd.qcut([0, 1, 2], np.array([0, 0.5, 1], dtype=object), labels=False))

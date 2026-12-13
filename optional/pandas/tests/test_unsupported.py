@@ -62,14 +62,50 @@ case("c3.series-str-to_numpy-copy", lambda: ss.to_numpy(copy=True))
 case("dtype.string", lambda: pd.Series(["a"], dtype="string"))
 case("dtype.Int64", lambda: pd.Series([1], dtype="Int64"))
 case("value.int-beyond-int64", lambda: pd.Series([2 ** 63]))
+case("value.int-beyond-int64-complex", lambda: pd.Series([2 ** 63 + 1, 1 + 2j]))
 case("value.int64-beyond-2-53", lambda: pd.Series([2 ** 53 + 1]))
 case("value.sum-beyond-2-53", lambda: pd.Series([2 ** 52, 2 ** 52, 1]).sum())
 case("frame.ragged-rows", lambda: pd.DataFrame([[1, 2], [3]]))
+# (complex values with only numbers and missing values: pandas infers complex128, or complex64 from numpy's
+# complex64 with float32; with a str, bool, time or other value it gives object, as Sagebrush does)
+def _enlarged(v):
+    t = pd.Series([1, 2])
+    t.loc[5] = v
+    return t
+case("value.complex-assign", lambda: df.assign(b=1 + 2j))
+case("value.complex-assign-list", lambda: df.assign(b=[1 + 2j, 3 + 4j]))
+case("value.complex-assign-array", lambda: df.assign(b=np.array([1 + 2j, 3 + 4j])))
+case("value.complex-with-missing", lambda: pd.Series([1j, None, float("nan"), 2]))
+case("value.complex64", lambda: pd.Series([np.complex64(1j), np.float32(2)]))
+case("value.complex-rows", lambda: pd.DataFrame([[1j, 2]]))
+case("value.complex-enlarge", lambda: _enlarged(1j))
+def _row_enlarged(v):
+    t = pd.DataFrame({"a": [1], "s": ["x"]})
+    t.loc[5] = v
+    return t
+case("value.complex-enlarge-row", lambda: _row_enlarged(1j))
+def _empty_enlarged(v):
+    t = pd.Series([], dtype=bool)
+    t.loc[0] = v
+    return t
+def _empty_row_enlarged(v):
+    t = pd.DataFrame({"a": pd.Series([], dtype=bool)})
+    t.loc[0] = v
+    return t
+case("value.complex-enlarge-empty", lambda: _empty_enlarged(1j))
+case("value.complex-enlarge-empty-row", lambda: _empty_row_enlarged(1j))
+case("value.complex-nested-dict", lambda: pd.DataFrame({"a": {0: 1j, 1: 2}}))
+case("value.complex-empty-assign", lambda: pd.DataFrame().assign(b=1j))
+case("value.complex-empty-series", lambda: pd.Series(1j, index=[]))
+case("value.complex-empty-frame-dict", lambda: pd.DataFrame({"a": 1j}, index=[]))
+case("value.complex-dict", lambda: pd.Series({"x": 1j, "y": 2}))
+case("value.complex-apply", lambda: s.apply(lambda x: x * 1j))
+case("value.complex-frame-apply", lambda: df.apply(lambda c: c.sum() * 1j))
 
 # names outside the subset
 for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet"]:
     case("name.pd." + name, lambda name=name: getattr(pd, name))
-for name in ["pivot", "merge", "cov", "rank", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
+for name in ["pivot", "merge", "rank", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
     case("name.DataFrame." + name, lambda name=name: getattr(df, name))
 for name in ["str", "rolling", "cumsum", "mode", "rank", "map", "nlargest", "plot", "nunique", "quantile"]:
     case("name.Series." + name, lambda name=name: getattr(s, name))
@@ -117,16 +153,16 @@ case("reshape.info-deep-str", lambda: dfs.info(memory_usage="deep"))
 case("reshape.to_numpy-datetime-to-int", lambda: sdt.to_numpy(dtype="int64"))
 case("reshape.to_numpy-kwargs", lambda: s.to_numpy(foo=1))
 
-# describe and corr's refusals: datetime columns, rank correlations, and the forms outside the subset
+# describe and corr's refusals: datetime columns, a Series' rank correlations, and the forms outside the subset
 case("stats.describe-datetime", lambda: pd.DataFrame({"t": sdt, "a": [1, 2]}).describe())
 case("stats.series-describe-datetime", lambda: sdt.describe())
 case("stats.describe-include-unknown", lambda: df.describe(include=["timedelta"]))
-case("stats.corr-spearman", lambda: df.corr(method="spearman"))
-case("stats.corr-kendall", lambda: df.corr(method="kendall"))
 case("stats.series-corr-spearman", lambda: s.corr(s, method="spearman"))
+case("stats.series-corr-kendall", lambda: s.corr(s, method="kendall"))
 case("stats.corr-datetime", lambda: pd.DataFrame({"t": sdt, "a": [1.0, 2.0]}).corr())
 case("stats.series-corr-frame", lambda: s.corr(df))
-case("stats.series-corr-repeated-labels", lambda: pd.Series([1.0, 2.0], index=[0, 0]).corr(pd.Series([1.0, 2.0])))
+case("stats.series-cov-missing-labels", lambda: pd.Series([1., 3., 5.], index=pd.Index([None, np.nan, "x"], dtype="object"))
+     .cov(pd.Series([2., 5.], index=pd.Index([None, "x"], dtype="object"))))
 
 # groupby's refusals: several keys and lists of functions need a MultiIndex; the methods outside the subset
 gdf = pd.DataFrame({"k": ["a", "a", "b"], "j": [1, 2, 1], "n": [1, 2, 3]})
@@ -460,7 +496,10 @@ case("apply.changing-frame-partial-write-axis1", _partial_write)
 # constructors beyond qcut's
 case("qcut.category", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("category"), 2))
 case("qcut.datetime", lambda: pd.qcut(pd.to_datetime(pd.Series(["2020-01-01", "2020-02-01"])), 2))
-case("qcut.object", lambda: pd.qcut(pd.Series([1, 2.5, True], dtype=object), 2))
+case("qcut.object", lambda: pd.qcut(pd.Series([1, None, True], dtype=object), 2))
+case("qcut.object-float32", lambda: pd.qcut(np.array([False, np.float32(1), np.float32(2)], dtype=object), 2))
+case("qcut.object-uint8", lambda: pd.qcut(np.array([False, np.uint8(254), 256], dtype=object), 2))
+case("qcut.object-mixed-bools", lambda: pd.qcut(np.array([np.bool_(False), True], dtype=object), 2))
 case("qcut.float32", lambda: pd.qcut(np.array([1, 2, 3], dtype="float32"), 2))
 case("qcut.int32-column", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("int32"), 2))
 case("qcut.list-none", lambda: pd.qcut([1.0, None, 3.0], 2))

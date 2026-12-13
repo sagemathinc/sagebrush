@@ -54,6 +54,7 @@ const T = {
   newerBad: (code: string) => `a newer grant didn't verify (${code})`,
   newerTier: "a newer grant, signed by a browser device, can't be checked under your fleet's current rule that widening needs the Sagebrush app",
   unresolved: "its newest grants couldn't be read: not checked",
+  grantDeferred: "its grants are read when you open this host",
   notYet: "not yet in force",
   anchored: (gen: number) => `checked from grant ${gen}; earlier grants no longer count`,
   gen: (gen: number) => `grant ${gen}`,
@@ -171,7 +172,10 @@ type HostView = Readonly<{
   refusedWhat: "cert" | "revocation";
   /** The generation the walk was anchored at, when grants before it no longer count; else null. */
   anchoredAt: number | null;
+  /** A host revoked or gone whose grants aren't read yet (its row, to read them when the host is opened); else null. */
+  deferred: HostRow | null;
 }>;
+type HostDraft = { -readonly [K in keyof HostView]: HostView[K] };
 type Loaded =
   | { kind: "no-fleet" }
   | { kind: "error"; text: string }
@@ -202,18 +206,28 @@ function startOf(text: string): number {
 }
 
 async function verifyHost(ctx: FleetCtx, chain: Chain, h: HostRow): Promise<HostView> {
-  const base = { host: h.host, cert: null, certRefused: null, name: "", fingerprint: "", revoked: false, gone: null, grant: null, grantRefused: null, grantUnresolved: false, ackGen: null, narrowing: false, anchoredAt: null, refusedWhat: "cert" as const };
+  const base = { host: h.host, cert: null, certRefused: null, name: "", fingerprint: "", revoked: false, gone: null, grant: null, grantRefused: null, grantUnresolved: false, ackGen: null, narrowing: false, anchoredAt: null, refusedWhat: "cert" as const, deferred: null };
   let cert: HostCert;
   try { cert = await verifyHostCert(ctx, chain, h.cert); } catch (e) { return { ...base, certRefused: codeOf(e) }; }
   const body = cert.body as { host: string; name: string };
   if (body.host !== h.host) return { ...base, certRefused: "not_granted" };
-  const v: { -readonly [K in keyof HostView]: HostView[K] } = { ...base, cert, name: body.name, fingerprint: await hostFingerprintShown(cert) };
+  const v: HostDraft = { ...base, cert, name: body.name, fingerprint: await hostFingerprintShown(cert) };
   // (a revocation the service names but that doesn't verify: the host is refused, never shown as unrevoked)
   if (h.revocation) {
     try { await verifyHostRevocation(ctx, chain, h.host, h.revocation); v.revoked = true; } catch (e) { return { ...base, certRefused: codeOf(e), refusedWhat: "revocation" }; }
   }
   // (the service's unsigned word that the pairing is gone: it can only mark a host as gone, never vouch for one)
   if (!v.revoked && h.revoked) v.gone = h.expired_ms !== null ? { why: "expired", at: h.expired_ms } : h.stopped_ms !== null ? { why: "stopped", at: h.stopped_ms } : { why: "service", at: null };
+  // (a host revoked, or gone by the service's word, has its grants read only when it is opened: the list reads the
+  //  grants of its live hosts only. The service lists up to 256 rows, at most 64 of them live, and answers a person's
+  //  120 reads a minute, so a list that read every row's grants would leave its live hosts' unread, #5732.)
+  if ((v.revoked || v.gone) && h.grant_gen !== null) { v.deferred = h; return v; }
+  await readGrants(ctx, chain, cert, h, v);
+  return v;
+}
+
+/** The host's grant lineage, verified, and its ack of the current grant, into `v`. */
+async function readGrants(ctx: FleetCtx, chain: Chain, cert: HostCert, h: HostRow, v: HostDraft): Promise<void> {
   // (the host's accepted grants, read whole (oldest first), then verified as the host accepted them, from an ANCHOR: the
   //  newest grant that verifies on its own (against nothing: typically the regrant a device's removal makes, or any
   //  grant a native device signed). From there each next grant is verified against the previous VERIFIED one, so a
@@ -263,7 +277,6 @@ async function verifyHost(ctx: FleetCtx, chain: Chain, h: HostRow): Promise<Host
   if (h.ack && v.grant) {
     try { v.ackGen = ((await verifyGrantAck(ctx, cert, h.ack, v.grant.gen)) as { gen: number }).gen; } catch {}
   }
-  return v;
 }
 
 async function load(): Promise<Loaded> {
@@ -471,6 +484,7 @@ async function deviceView(l: Loaded, ticket: { n: number; key: string }) {
 }
 
 function grantLine(h: HostView): string {
+  if (h.deferred) return T.grantDeferred;
   if (!h.grant) return h.grantRefused ? T.grantBad(h.grantRefused) : h.grantUnresolved ? T.unresolved : V.TEXT.grant.none;
   // (the last VERIFIED grant; a newer one that didn't verify, or couldn't be read, is said after it, and then nothing
   //  is "applied": the host may be on a grant this page couldn't check)
@@ -531,9 +545,18 @@ async function hostsView(l: Loaded, ticket: { n: number; key: string }) {
 
 async function hostView(l: Loaded, id: string, ticket: { n: number; key: string }) {
   if (l.kind !== "ok") return;
-  const h = l.hosts.find((x) => x.host === id && !x.certRefused);
+  let h = l.hosts.find((x) => x.host === id && !x.certRefused);
   const back = el("a", { href: "#hosts", className: "back", textContent: T.back });
   if (!h) return draw(back, note(T.unknownHost));
+  // (a revoked or gone host's grants, read now that it is opened, and kept with the loaded fleet; a read that came back
+  //  unresolved (the service refused it, e.g. its rate limit) isn't kept: the host stays deferred and opening it again
+  //  reads again, as a reload of the list would)
+  if (h.deferred) {
+    const v: HostDraft = { ...h, deferred: null };
+    await readGrants(l.ctx, l.chain, h.cert!, h.deferred, v);
+    if (!v.grantUnresolved) l.hosts[l.hosts.indexOf(h)] = v;
+    h = v;
+  }
   // (the host's report and ops: unverified, read after the verified facts are on screen, and drawn only if the person
   //  is still on this host)
   const [raw, ops] = await Promise.all([src.state(id).catch(() => null), src.ops(id).catch(() => null)]);
