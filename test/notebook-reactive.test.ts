@@ -1421,6 +1421,22 @@ test("plan: a cell that ran and was edited since (its new text pending) comes fi
   assert.deepEqual(await nb.r.plan(["c1"], ["c0"]), ["c0"]);
 });
 
+test("plan: a cell edited to define another name comes first for that name's reader (its new text, not the old)", async () => {
+  const nb = notebook(["a = 1", "print(b)"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.run(["c0"]);
+  nb.set(0, "b = 2");
+  assert.deepEqual(await nb.r.plan(["c1"], ["c0"]), ["c0"]);
+});
+
+test("plan: independent parents come in the page's order, before and after a move", async () => {
+  const nb = notebook(["x = 2", "y = 4", "print(x + y)"]);
+  assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c0", "c1"]);
+  nb.move(1, 0); // y = 4, x = 2, print(x + y)
+  assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c1", "c0"]);
+});
+
 test("plan: a stale ancestor comes first; the cell itself never does", async () => {
   const nb = notebook(["a = 1", "b = a + 1", "c = b + 1"]);
   nb.r.budget = 0;
