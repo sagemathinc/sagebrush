@@ -376,6 +376,8 @@ async function rateProlonged() {
   const timer = await metaGet(w.ws, `sync:${ns}:retry:ops`);
   check((await outbox(w)) === 3 && timer?.at === clock.now() + 30_000, "rate: no record removed; the ops timer set to retry_after and kept in meta: " + J(timer));
   await clock.advance(29_000);
+  // (the sender's turn drained before the negative check: an early resend would have reached the front's log by now)
+  await senderTurn(c);
   check(opsMessages(await ctl("log")).length === 1, "rate: nothing resent before its timer");
   await clock.advance(1_000);
   check(await until(async () => opsMessages(await ctl("log")).length === 2), "rate: resent at its timer (refused again)");
@@ -719,6 +721,7 @@ async function pace() {
   check(await until(async () => c.stats.opsSent === 500 && (await outbox(w)) === 700, 20_000), "pace: 500 ops at once (the bucket's burst), then waits " + J(c.stats));
   await armed(c, "pace");
   await clock.advance(19_000);
+  await senderTurn(c);
   check(c.stats.opsSent === 500, "pace: nothing more for 20 s (25 a second): " + c.stats.opsSent);
   await clock.advance(1_000);
   check(await until(() => c.stats.opsSent === 1000), "pace: 500 more at 20 s: " + c.stats.opsSent);
@@ -1089,6 +1092,7 @@ async function indexThrottled() {
   check(await until(async () => (await pulls()) === 2), "index throttled: a pull at 60 s (refused again: prolonged)");
   await armed(c, "index");
   await clock.advance(30_000);
+  await senderTurn(c);
   check((await pulls()) === 2, "index throttled: nothing during the prolonged wait");
   await clock.advance(30_000);
   check(await until(() => settled(w, c)), "index throttled: then pulled, every echo seen, every record confirmed");
@@ -3580,6 +3584,8 @@ async function s5Details() {
   await until(() => blocks().includes("2 items sync kept aside"));
   for (const r of reads.slice(0, -1)) r.open(result(1));
   await Promise.all(reads.slice(0, -1).map((r) => r.p));
+  // (the panel renders only after its own durable() read: barrier on meta, so a stale render lands before the check)
+  await rawTx(w.ws, ["meta"], () => {});
   check(J(blocks()) === J(["2 items sync kept aside"]), "details: older reads resolved last never render; one block, the newest: " + J(blocks()));
   // (a read across a lifecycle switch: not rendered)
   const n2 = reads.length;
@@ -3607,6 +3613,7 @@ async function s5Details() {
   s.dispose();
   for (const r of reads.slice(n4)) r.open(result(9));
   await Promise.all(reads.slice(n4).map((r) => r.p));
+  await rawTx(w.ws, ["meta"], () => {});
   check(el.innerHTML === before, "details: reads resolved after close change nothing");
   el.remove();
 }
