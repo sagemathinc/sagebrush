@@ -809,8 +809,10 @@ export function createNotebook(root, opts = {}) {
   }
   // (a code cell's outputs as saved: saveOutputs', a run's value (execute_result) with the cell's execution count)
   function cellOutputs(c) {
-    const m = /\[(\d+)\]/.exec(c.n.textContent), n = m ? Number(m[1]) : null;
-    return saveOutputs(c.out, n);
+    const outs = saveOutputs(c.out, countOfCell(c));
+    // Loaded bundles can carry an old count, including after a move. Keep their data and metadata intact.
+    if (c.position != null) for (const o of outs) if (o.output_type === "execute_result") o.execution_count = c.position;
+    return outs;
   }
   const joinText = (t) => (Array.isArray(t) ? t.join("") : t ?? "");
   // (the text the notebook writes into a cell's output in place: a stream is appended to the last <pre> (appendText),
@@ -874,7 +876,8 @@ export function createNotebook(root, opts = {}) {
   const stoppedText = (ms) => `stopped after ${secs(ms)}; the interpreter restarted`;
   const STOPPED_TITLE = "It did not stop when interrupted, so the interpreter was restarted: run the cells you need again";
   function markStale(cell) {
-    if (cell.type !== "code" || (!cell.out.childNodes.length && !/\d/.test(cell.n.textContent))) return;
+    const ran = reactive() ? cell.ms != null : /\d/.test(cell.n.textContent);
+    if (cell.type !== "code" || (!cell.out.childNodes.length && !ran)) return;
     cell.el.classList.add("stale");
     // (the cell the restart stopped keeps saying so, UI-D1D-1)
     if (cell.stoppedAfter != null) {
@@ -1173,7 +1176,7 @@ export function createNotebook(root, opts = {}) {
   function unqueue(cell) {
     if (!cell.el.classList.contains("queued") || cell.el.classList.contains("running") || cell.execs > 0) return;
     settle(cell);
-    if (cell.n.textContent === "[*]") cell.n.textContent = cell.nBefore ?? "[ ]";
+    if (cell.classicPrompt === "[*]") setPrompt(cell, cell.nBefore ?? "[ ]");
   }
   // A code cell's last run time, kept in the document (for the estimates of
   // stale cells, and the time limit's choices, after a reload): two
@@ -1361,7 +1364,7 @@ export function createNotebook(root, opts = {}) {
     // reactive notebook or a remote wave, whose runs the engine plans)
     if (!code.trim() && !reactive() && !viaWave) {
       clear();
-      cell.n.textContent = "[ ]";
+      setPrompt(cell, "[ ]");
       // (its output now none this interpreter computed: graph()'s "not run", as its prompt says)
       kernel?.ran?.delete(cell.id);
       kernel?.ended?.delete(cell.id);
@@ -1379,7 +1382,7 @@ export function createNotebook(root, opts = {}) {
     }
     cell.el.classList.add("queued");
     runBegan(cell);
-    cell.n.textContent = "[*]";
+    setPrompt(cell, "[*]");
     armStop(cell);
     let failed = false;
     let waited = 0, waitFrom = null;
@@ -1440,7 +1443,7 @@ export function createNotebook(root, opts = {}) {
           live.el.classList.remove("cancelled", "error");
           cell = live;
         }
-        cell.n.textContent = `[${kernel ? ++kernel.execCount : ++execCount}]`;
+        setPrompt(cell, `[${kernel ? ++kernel.execCount : ++execCount}]`);
         kernel?.ran?.add(cell.id);
         kernel?.ended?.set(cell.id, ending(info));
         if (reactive()) refreshSkipped();
@@ -1461,7 +1464,7 @@ export function createNotebook(root, opts = {}) {
         if (!info?.interrupted) rememberTime(cell, ms);
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
         // (a fallback runtime says how the run ended: its stderr is also R's messages and Python's warnings, not errors)
-        announce(`Cell ${index(cell) + 1} ${(isFallback() ? info?.error : failed || info?.error) ? "raised an error" : "finished"}`);
+        announce(`Cell ${cell.position ?? index(cell) + 1} ${(isFallback() ? info?.error : failed || info?.error) ? "raised an error" : "finished"}`);
         resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
       },
       stopped(message) {
@@ -1473,7 +1476,7 @@ export function createNotebook(root, opts = {}) {
         const ran = cell.el.classList.contains("running") && cell.t0 != null ? Math.max(0, performance.now() - cell.t0 - waited) : null;
         if (message) clear();
         settle(cell);
-        cell.n.textContent = "[ ]";
+        setPrompt(cell, "[ ]");
         cell.stoppedAfter = ran;
         cell.time.textContent = ran != null ? stoppedText(ran) : "";
         if (ran != null) cell.time.title = STOPPED_TITLE;
@@ -1482,7 +1485,7 @@ export function createNotebook(root, opts = {}) {
       },
       skipped(info) {
         settle(cell);
-        cell.n.textContent = "[ ]";
+        setPrompt(cell, "[ ]");
         // (not sent at all: a remote run that wasn't approved, or changed; the scheduler marks it stale)
         if (info?.notRun) {
           if (info.note) {
@@ -1622,7 +1625,7 @@ export function createNotebook(root, opts = {}) {
     }
     return kernel.reactive;
   }
-  const label = (id) => { const c = cellById(id); return c ? `cell ${index(c) + 1}` : "a deleted cell"; };
+  const label = (id) => { const c = cellById(id); return c ? `cell ${c.position ?? index(c) + 1}` : "a deleted cell"; };
   const labels = (ids) => ids.map(label).join(", ").replace(/, ([^,]*)$/, " and $1");
   const secs = (ms) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`);
   function errorText(e) {
@@ -1655,8 +1658,8 @@ export function createNotebook(root, opts = {}) {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");
       runBegan(cell); // (queued by the reactive scheduler: its run's outputs are coming too)
-      if (cell.n.textContent !== "[*]") cell.nBefore = cell.n.textContent;
-      cell.n.textContent = "[*]";
+      if (cell.classicPrompt !== "[*]") cell.nBefore = cell.classicPrompt;
+      setPrompt(cell, "[*]");
       armStop(cell);
       return;
     }
@@ -1676,14 +1679,14 @@ export function createNotebook(root, opts = {}) {
         cell.time.textContent = stoppedText(cell.stoppedAfter);
         cell.time.title = STOPPED_TITLE;
       }
-      if (cell.n.textContent === "[*]") cell.n.textContent = "[ ]";
+      if (cell.classicPrompt === "[*]") setPrompt(cell, "[ ]");
       return;
     }
     forgetInteracts(cell.out);
     cell.out.textContent = "";
     cell.time.textContent = "";
     freshen(cell);
-    cell.n.textContent = "[ ]";
+    setPrompt(cell, "[ ]");
     if (st.state === "cancelled") {
       cls.remove("error");
       cls.add("cancelled");
@@ -1795,7 +1798,7 @@ export function createNotebook(root, opts = {}) {
   }
   const interrupt = () => kernel?.interrupt(STOP_MESSAGE);
   function clearOutputs() {
-    for (const c of cells()) if (c.type === "code") { forgetInteracts(c.out); c.out.textContent = ""; c.time.textContent = ""; c.n.textContent = "[ ]"; freshen(c); markEdited(c); }
+    for (const c of cells()) if (c.type === "code") { forgetInteracts(c.out); c.out.textContent = ""; c.time.textContent = ""; setPrompt(c, "[ ]"); freshen(c); markEdited(c); }
   }
 
   function autosize(ta) {
@@ -1975,7 +1978,6 @@ export function createNotebook(root, opts = {}) {
     setType(cell, type);
     autosize(cell.ta);
     paint(cell);
-    relabel();
     if (focus) focusInput(cell, "start");
     return cell;
   }
@@ -2281,7 +2283,7 @@ export function createNotebook(root, opts = {}) {
     relabel();
     reactiveSync();
     select(cell);
-    announce(`Moved to position ${index(cell) + 1}`);
+    announce(`Moved to position ${cell.position ?? index(cell) + 1}`);
   });
   cellsEl.addEventListener("dragend", endDrag);
 
@@ -2487,7 +2489,7 @@ export function createNotebook(root, opts = {}) {
     cell.el.classList.toggle("markdown", cell.type === "markdown");
     cell.el.classList.toggle("raw", cell.type === "raw");
     cell.el.classList.remove("rendered");
-    cell.n.textContent = cell.type !== "code" ? "" : "[ ]";
+    setPrompt(cell, cell.type !== "code" ? "" : "[ ]");
     cell.runb.title = cell.type === "markdown" ? "Show the text (Shift+Enter)" : cell.type === "raw" ? "Raw text: not run" : "Run (Shift+Enter)";
     cell.typeSel.value = cell.type;
     if (cell.type !== "code") { forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; }
@@ -2603,14 +2605,34 @@ export function createNotebook(root, opts = {}) {
     if (where === "start") cell.ta.setSelectionRange(0, 0);
   }
 
-  // Accessible names: "Cell 3", "Cell 3 code", ...
+  // Keep the classic prompt across mode switches. In a reactive notebook only a structural edit
+  // changes the number, never a run, a clear, or an execution count coming from another tab.
+  function setPrompt(c, classic) {
+    if (c.type !== "code") classic = "";
+    c.classicPrompt = classic;
+    const text = c.position == null ? classic : `[${c.position}]`;
+    if (c.n.textContent !== text) c.n.textContent = text;
+  }
+  function countOfCell(c) {
+    if (c.position != null) return c.position;
+    const m = /\[(\d+)\]/.exec(c.n.textContent);
+    return m ? Number(m[1]) : null;
+  }
   function relabel() {
+    let n = 0;
+    const numbered = reactive();
     cells().forEach((c, i) => {
-      c.el.setAttribute("aria-label", `Cell ${i + 1}${c.type === "markdown" ? " (Markdown)" : ""}`);
-      c.md.setAttribute("aria-label", `Cell ${i + 1} text`);
-      c.ta.setAttribute("aria-label", `Cell ${i + 1} code`);
-      c.runb.setAttribute("aria-label", `Run cell ${i + 1}`);
-      c.menuBtn.setAttribute("aria-label", `Cell ${i + 1} actions`);
+      // Classic TimeTravel replay can also write the prompt directly.
+      const classic = c.position == null ? c.n.textContent : c.classicPrompt;
+      c.position = numbered && c.type === "code" ? ++n : null;
+      c.n.classList.toggle("position", c.position != null);
+      setPrompt(c, classic);
+      const name = numbered && c.type !== "code" ? (c.type === "raw" ? "Raw cell" : "Markdown cell") : `Cell ${c.position ?? i + 1}`;
+      c.el.setAttribute("aria-label", name + (!numbered && c.type === "markdown" ? " (Markdown)" : ""));
+      c.md.setAttribute("aria-label", `${name} text`);
+      c.ta.setAttribute("aria-label", numbered && c.type !== "code" ? `${name} text` : `${name} code`);
+      c.runb.setAttribute("aria-label", numbered && c.type !== "code" ? `Show ${name}` : `Run cell ${c.position ?? i + 1}`);
+      c.menuBtn.setAttribute("aria-label", `${name} actions`);
     });
   }
   // Move to the next cell, making one at the end.
@@ -2630,7 +2652,7 @@ export function createNotebook(root, opts = {}) {
     cell.el.scrollIntoView({ block: "nearest" });
     relabel();
     reactiveSync();
-    announce(`Moved to position ${index(cell) + 1}`);
+    announce(`Moved to position ${cell.position ?? index(cell) + 1}`);
   }
 
   // ---------------------------------------------------------- the cell menu
@@ -2672,7 +2694,7 @@ export function createNotebook(root, opts = {}) {
       case "down": move(cell, 1); return cell.menuBtn.focus();
       case "type": setType(cell, cell.type === "markdown" ? "code" : "markdown"); schedule(); return focusInput(cell);
       case "split": return split(cell);
-      case "clear": if (cell.type === "markdown") return focusInput(cell); forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; cell.n.textContent = "[ ]"; return cell.ta.focus();
+      case "clear": if (cell.type === "markdown") return focusInput(cell); forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; setPrompt(cell, "[ ]"); return cell.ta.focus();
       case "delete": return remove(cell);
       case "manual": setManual(cell, !cell.metadata?.sagebrush?.manual); return cell.menuBtn.focus();
     }
@@ -2761,7 +2783,10 @@ export function createNotebook(root, opts = {}) {
     }
   }
   const cellType = (c) => (c.type === "markdown" || c.type === "raw" ? c.type : "code");
-  const cellKey = (c) => ({ code: c.code ?? "", outputs: JSON.stringify(c.outputs ?? []), type: cellType(c), metadata: JSON.stringify(c.metadata ?? null), ms: c.ms ?? null });
+  // A move changes execution_count alone. Don't replace or mark a local result stale on that account.
+  const outputKey = (outs = []) => JSON.stringify(reactive() ? outs.map((o) =>
+    o.output_type === "execute_result" ? { ...o, execution_count: null } : o) : outs);
+  const cellKey = (c) => ({ code: c.code ?? "", outputs: outputKey(c.outputs ?? []), type: cellType(c), metadata: JSON.stringify(c.metadata ?? null), ms: c.ms ?? null });
   // (`doc`: the versioned part of that document, exactly: the base a version of what is typed here is merged from
   // (web/notebook/history.js record), so a change the history has and this page doesn't show yet is never recorded
   // back out)
@@ -2800,7 +2825,7 @@ export function createNotebook(root, opts = {}) {
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: c.ta.value }
-            : { id: c.id, code: c.ta.value, outputs: cellOutputs(c), n: (/\[(\d+)\]/.exec(c.n.textContent) || [])[1] ?? null, ...(c.ms != null ? { ms: c.ms } : {}) }),
+            : { id: c.id, code: c.ta.value, outputs: cellOutputs(c), n: countOfCell(c)?.toString() ?? null, ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
       })),
     };
@@ -3019,7 +3044,7 @@ export function createNotebook(root, opts = {}) {
     } else {
       loadOutputs(cell.out, c.outputs);
       cell.ranText = cell.ta.value;
-      if (c.n != null) cell.n.textContent = `[${c.n}]`;
+      if (c.n != null) setPrompt(cell, `[${c.n}]`);
       cell.ms = typeof c.ms === "number" && c.ms >= 0 ? c.ms : null;
       // (and one this interpreter's scheduler left stale while the notebook wasn't shown: a run it stopped then)
       if (opts.staleOnLoad && (!kernel?.ran?.has(cell.id) || kernel?.reactive?.stale?.has(cell.id))) markStale(cell);
@@ -3077,7 +3102,7 @@ export function createNotebook(root, opts = {}) {
       // (fresh only if its interpreter's scheduler hasn't made it stale since: then it shows its output, stale)
       if (kernel.reactive?.stale?.has(id)) markStale(c);
       else freshen(c);
-      c.n.textContent = `[${r.n}]`;
+      setPrompt(c, `[${r.n}]`);
       if (!r.interrupted) rememberTime(c, r.ms);
       c.time.textContent = `${r.ms < 10 ? r.ms.toFixed(1) : Math.round(r.ms)} ms`;
     }
@@ -3138,7 +3163,7 @@ export function createNotebook(root, opts = {}) {
       if (!c) {
         // deleted here and unchanged there: stays deleted (with the merge: unless its input changed there; new outputs
         // alone don't bring a cell back, as in dbMerge3)
-        if (b && b.code === (rc.code ?? "") && (merge || b.outputs === JSON.stringify(rc.outputs ?? []))) { dirty = true; continue; }
+        if (b && b.code === (rc.code ?? "") && (merge || b.outputs === outputKey(rc.outputs ?? []))) { dirty = true; continue; }
         c = addCell(rc.code ?? "", prev ? { after: prev } : { first: true }, false, rc.type, rc.id);
         fill(c, rc);
         prev = c.el;
@@ -3204,7 +3229,7 @@ export function createNotebook(root, opts = {}) {
         c.attachments = rc.attachments ?? null;
         if (textChanged && c.el.classList.contains("rendered")) renderMd(c);
       } else if (c.type === "code" && !c.el.classList.contains("running") && !c.el.classList.contains("queued")) {
-        const lo = JSON.stringify(cellOutputs(c)), ro = JSON.stringify(rc.outputs ?? []);
+        const lo = outputKey(cellOutputs(c)), ro = outputKey(rc.outputs ?? []);
         if (lo !== ro) {
           if (b && b.outputs === ro) { dirty = true; setHostOutputs(c, localMark); } // new output here only: kept, with its mark
           else {
@@ -3215,10 +3240,10 @@ export function createNotebook(root, opts = {}) {
             c.ranText = rc.code ?? "";
             markEdited(c);
             if (opts.staleOnLoad) { markStale(c); kernel?.reactive?.staleFromElsewhere(c.id); }
-            c.n.textContent = rc.n != null ? `[${rc.n}]` : "[ ]";
+            setPrompt(c, rc.n != null ? `[${rc.n}]` : "[ ]");
           }
         } else {
-          c.n.textContent = rc.n != null ? `[${rc.n}]` : "[ ]";
+          setPrompt(c, rc.n != null ? `[${rc.n}]` : "[ ]");
           const mark = baseMark === null ? localMark || remoteMark : localMark !== baseMark ? localMark : remoteMark;
           // (set even when unchanged: the metadata merged above may be the other side's; the same outputs, now marked
           //  otherwise than they were drawn: drawn again as the mark says (redrawAs))
@@ -3372,7 +3397,7 @@ export function createNotebook(root, opts = {}) {
       const state = cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? "error" : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale" : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : unrun ? "not run" : "ok";
       const written = (n) => (r ? r.written(n) : n);
       return {
-        id: c.id, index: index(c), state, edited: cls.contains("edited"),
+        id: c.id, index: index(c), ...(r ? { n: c.position } : {}), state, edited: cls.contains("edited"),
         // (names as written: page-order scoping's xʹ2 is x)
         defines: a ? [...new Set([...a.defs].map(written))] : [], reads: a ? [...new Set([...a.refs].filter((n) => r.graph.definers.has(n)).map(written))] : [],
         ...(a?.mutations?.size ? { mutates: [...new Set([...a.mutations].filter((n) => r.graph.definers.has(n)).map(written))] } : {}),
@@ -3413,7 +3438,7 @@ export function createNotebook(root, opts = {}) {
       }
       return new XMLSerializer().serializeToString(doc);
     };
-    const whole = (c) => JSON.stringify(saveOutputs(c.out).map((o) => (typeof o.data?.["image/svg+xml"] === "string" ? { ...o, data: { ...o.data, "image/svg+xml": ids(o.data["image/svg+xml"]) } } : o)));
+    const whole = (c) => outputKey(saveOutputs(c.out).map((o) => (typeof o.data?.["image/svg+xml"] === "string" ? { ...o, data: { ...o.data, "image/svg+xml": ids(o.data["image/svg+xml"]) } } : o)));
     const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c)]]));
     const ready = new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
     kernel.restart();
@@ -3519,9 +3544,9 @@ export function createNotebook(root, opts = {}) {
     /** A fresh interpreter; the outputs stay, marked stale until their cells run again. */
     restart() { kernel?.restart(); },
     /** Use another interpreter (each notebook its own, on the full page): the outputs shown become stale unless it made them. */
-    setKernel(k, { stale = true } = {}) { if (k === kernel) return; bindKernel(k); if (stale) for (const c of cells()) markStale(c); },
+    setKernel(k, { stale = true } = {}) { if (k === kernel) return; bindKernel(k); relabel(); if (stale) for (const c of cells()) markStale(c); },
     /** The reactive notebook (design/reactive-notebook.md): on or off, and its budget (ms; Infinity: autorun, 0: lazy). */
-    setReactive(on) { reactiveOn = !!on; gateCfg = null; if (on) reactiveLoad(); else for (const c of cells()) { c.el.classList.remove("cancelled", "error"); markEdited(c); } },
+    setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { c.el.classList.remove("cancelled", "error"); markEdited(c); } },
     /** the scheduler (null until the document is loaded, or when off); reactiveOn: whether the notebook is reactive */
     get reactive() { return reactive() ? kernel.reactive ?? null : null; },
     get reactiveOn() { return reactive(); },

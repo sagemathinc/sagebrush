@@ -141,7 +141,7 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwA
   // (a conflict in a cell: both changed it)
   W.edit("a.ipynb", nbText([md, code("c1", "1+1"), code("c2", "plot(sin)")]));
   const p2 = await prepare(W.io, src, pin);
-  ok(p2[0].conflicts.length === 1 && p2[0].conflicts[0].label === "Cell 3" && p2[0].conflicts[0].mine === "plot(sin)" && p2[0].conflicts[0].theirs === "plot(cos)", "both changed one cell: one conflict, the cell named by its place, both codes", p2[0].conflicts);
+  ok(p2[0].conflicts.length === 1 && p2[0].conflicts[0].label === "Cell 2" && p2[0].conflicts[0].mine === "plot(sin)" && p2[0].conflicts[0].theirs === "plot(cos)", "both changed one cell: one conflict, the cell named by its place, both codes", p2[0].conflicts);
   const kept = JSON.parse(p2[0].result({ [p2[0].conflicts[0].id]: "mine" }));
   ok(kept.cells.find((c) => c.id === "c2").source.join("") === "plot(sin)", "Keep mine: the person's cell");
   // (canonical: the same document read and written again is the same text)

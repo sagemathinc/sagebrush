@@ -850,13 +850,13 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     if (doc) {
       const mode = typeof doc.mode === "string" ? doc.mode : "python";
       let failed = false;
-      (doc.cells ?? []).forEach((c: any, i: number) => { if ((c?.type ?? "code") === "code") cellsOut.push({ index: i, status: "skipped", c }); });
+      (doc.cells ?? []).forEach((c: any, i: number) => { if ((c?.type ?? "code") === "code") cellsOut.push({ index: i, n: cellsOut.length + 1, status: "skipped", c }); });
       for (const co of cellsOut) {
         if (phase !== "open" || failed) break;
         const r = await exec(String(co.c.code ?? ""), mode, co.c.id);
         if (phase !== "open") break;
         co.status = r.status === "stopped" ? "skipped" : r.status;
-        const o = r.out.text(), n = enc.encode(JSON.stringify({ index: co.index, status: co.status, out: o, images: r.images })).length;
+        const o = r.out.text(), n = enc.encode(JSON.stringify({ index: co.index, n: co.n, status: co.status, out: o, images: r.images })).length;
         if (n <= resultLeft) { co.out = o; co.images = r.images; resultLeft -= n; } else resultCut++;
         if (saving) ran.set(String(co.c.id ?? co.index), r.saved);
         if (r.status === "error") failed = true;
@@ -998,7 +998,7 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
       const hash = await inputHash([{ view: real, kind: "notebook", sha256: await sha(notebookInputs(doc)) }]);
       await host.hold?.("page");
       const cellsOut: any[] = [];
-      doc.cells.forEach((c, i) => { if ((c.type ?? "code") === "code") cellsOut.push({ index: i, status: "skipped", id: c.id }); });
+      doc.cells.forEach((c, i) => { if ((c.type ?? "code") === "code") cellsOut.push({ index: i, n: cellsOut.length + 1, status: "skipped", id: c.id }); });
       let failed = false, resultLeft = RUN_LIMITS.result, resultCut = 0;
       for (const co of cellsOut) {
         lapsed();
@@ -1009,7 +1009,7 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
         lapsed();
         if (stopped || !r) break;
         co.status = r.status === "stopped" ? "skipped" : r.status;
-        const o = out.text(), n = enc.encode(JSON.stringify({ index: co.index, status: co.status, out: o, images: r.images })).length;
+        const o = out.text(), n = enc.encode(JSON.stringify({ index: co.index, n: co.n, status: co.status, out: o, images: r.images })).length;
         if (n <= resultLeft) { co.out = o; co.images = r.images; resultLeft -= n; } else resultCut++;
         if (r.status !== "ok") failed = true;
       }

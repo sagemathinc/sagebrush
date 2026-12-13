@@ -389,6 +389,12 @@ def unmangled(text, disp):
         text = re.sub(r"\. Did you mean: '_" + re.escape(k) + r"_[^']*'\?", "", text)
     return text
 
+def error_text(e, t, disp, reactive):
+    text = unmangled("".join(traceback.format_exception(type(e), e, t)), disp)
+    if reactive and type(e) is NameError and isinstance(e.name, str) and re.fullmatch(r"Out|In|_i?[0-9]+", disp.get(e.name, e.name)):
+        text += "a reactive notebook has no Out[]/_N: give the value a name (x = ...) and use x\n"
+    return text
+
 def flush():
     for f in (sys.stdout, sys.stderr):
         try:
@@ -424,7 +430,7 @@ async def run(code, key, mangle, above, scoped):
         t = e.__traceback__
         while t is not None and t.tb_frame.f_code.co_filename != "<cell>":
             t = t.tb_next
-        return ["error", unmangled("".join(traceback.format_exception(type(e), e, t)), disp)]
+        return ["error", error_text(e, t, disp, mangle)]
     finally:
         flush()
 

@@ -50,6 +50,16 @@ def value(src, key="k", g=None):
     exec(compile(tree, "<cell>", "exec"), g)
     return eval(compile(ast.Expression(last.value), "<cell>", "eval"), g) if last else None
 
+for name in ("Out", "In", "_1", "_i22", "_i", "Other"):
+    try:
+        value(name)
+    except NameError as e:
+        disp = rename(name)[1]
+        for reactive in (True, False):
+            text = ns["error_text"](e, None, disp, reactive)
+            assert ("a reactive notebook has no Out[]/_N" in text) == (reactive and name not in ("_i", "Other")), text
+    else:
+        raise AssertionError(name)
 out = {}
 out["kwarg"] = value("def f(_x=0, **kw):\n    return _x\nf(_x=42)")
 out["classattr"] = value("class Limits:\n    _default = 42\ngetattr(Limits, '_default', 0)")

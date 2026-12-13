@@ -19,7 +19,7 @@ export interface Cell {
   type?: "code" | "markdown" | "raw";
   code: string;
   outputs?: Output[];
-  /** The execution count, the n of the prompt [n]:. */
+  /** The prompt number. Reactive notebooks use the one-based code position, classic notebooks the run count. */
   n?: number | string | null;
   attachments?: Record<string, Record<string, string>> | null;
   /** A code cell's last run time in ms (estimates of stale cells; the time

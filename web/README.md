@@ -4,7 +4,7 @@ The pyjs compiler and runtime built for browsers: `worker.ts` runs Python
 in a Web Worker (so the page's Stop button can terminate a runaway program),
 and `index.html` is a small notebook UI:
 
-- Shift+Enter, Jupyter-style `[n]`/`[*]` prompts, a running indicator, a
+- Shift+Enter, numbered code cells (Jupyter run counts and `[*]` in classic mode), a running indicator, a
   focus bar; a ⋯ menu per cell (insert above/below, move up/down, clear,
   delete) and Alt+↑/↓ to move cells.
 - A dependency-free syntax highlighter (a transparent textarea over a

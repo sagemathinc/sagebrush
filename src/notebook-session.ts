@@ -451,7 +451,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   // (the Console's exit() and quit(), installed at its first run)
   let quitters = false;
   // Run Python, reporting an exception as a traceback on stderr; false if it raised.
-  function run(src: string, ns: any, mode: string, filename: string, o: { sage?: boolean; transform?: (tree: any) => void } = {}): boolean {
+  function run(src: string, ns: any, mode: string, filename: string, o: { sage?: boolean; transform?: (tree: any) => void } = {}, reactive = false): boolean {
     try {
       R.loader.exec(src, ns, mode, filename, o);
       return true;
@@ -494,6 +494,14 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       try {
         evalue = String(R.str(exc));
       } catch {}
+      // Only a reactive notebook sends the list of cells above (even the first sends []). A private
+      // name such as _i2 may have had its cell prefix added by mangleLocals.
+      const missing = reactive && ty === R.T.NameError ? R.getattr(exc, "name") : null;
+      if (typeof missing === "string" && /^(?:Out|In|(?:_cell_[A-Za-z0-9]+)?_i?\d+)$/.test(missing)) {
+        const hint = "a reactive notebook has no Out[]/_N: give the value a name (x = ...) and use x";
+        text += hint + "\n";
+        evalue = evalue.replace(/\b_cell_[A-Za-z0-9]+(?=_\w)/g, "") + "\n" + hint;
+      }
       tagged({ exception: { ename: typeName(exc), evalue } }, () => R.stderr.write(text));
       return false;
     }
@@ -729,7 +737,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
-        ok = run(ipythonSyntax(code, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
+        ok = run(ipythonSyntax(code, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform }, !m.repl && Array.isArray(m.above));
         if (mangle) shown = ranShown(mangle);
       }
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");

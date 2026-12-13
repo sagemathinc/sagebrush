@@ -51,7 +51,7 @@ const LAST = "[...document.querySelectorAll('.cell')].filter(c => c.querySelecto
 async function run(code, ms) {
   await evWithin(`(() => { const cs = [...document.querySelectorAll('.cell')]; let c = cs.at(-1); if (c.querySelector('textarea').value.trim()) { document.querySelector('#add').click(); c = [...document.querySelectorAll('.cell')].at(-1); } const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); ta.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', shiftKey: true, bubbles: true})); })()`, 10000);
   await sleep(300);
-  await until(`(() => { const c = ${LAST}; return !c.classList.contains('running') && !c.classList.contains('queued') && /\\[\\d+\\]/.test(c.querySelector('.n').textContent); })()`, ms);
+  await until(`(() => { const c = ${LAST}; return !c.classList.contains('running') && !c.classList.contains('queued') && c.querySelector('.time').textContent.endsWith(' ms'); })()`, ms);
   return evWithin(`${LAST}.querySelector('.out').textContent`, 10000);
 }
 

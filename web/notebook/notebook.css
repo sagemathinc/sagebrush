@@ -40,6 +40,9 @@
 .sbnb .cell.markdown .runb::after { content: "Show"; }
 .sbnb .cell.running .runb::after, .sbnb .cell.queued .runb::after { content: "Stop"; }
 .sbnb .cell:hover .n, .sbnb .cell.active .n, .sbnb .cell.running .n, .sbnb .cell.queued .n { visibility: hidden; }
+/* Reactive prompts stay visible above Run and Stop, including on a narrow screen. */
+.sbnb .cell .gutter .n.position { visibility: visible; }
+.sbnb .cell .n.position + .runb { position: relative; top: auto; right: auto; margin: 5px 0 14px; }
 /* one cell's controls at a time: while the mouse is over another cell, the
    active cell's toolbar and run button give way (a running cell keeps its ring) */
 .sbnb .cells:hover .cell.active:not(:hover) .head { visibility: hidden; }

@@ -62,7 +62,7 @@ const put = (code) => ev(`(() => { const cs = [...document.querySelectorAll('.ce
 // run code in a new last cell; the text of its output
 async function runCode(code) {
   await put(code);
-  await until(`(() => /\\[\\d+\\]/.test(${LAST}.querySelector('.n').textContent))()`);
+  await until(`(() => ${LAST}.querySelector('.time').textContent.endsWith(' ms'))()`);
   return ev(`${LAST}.querySelector('.out').textContent`);
 }
 async function runAndStop(code, ms) {

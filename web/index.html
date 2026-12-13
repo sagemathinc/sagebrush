@@ -5267,6 +5267,10 @@ $("#docinsert").onclick = () => {
 // ------------------------------------------------------------ WebMCP
 // Tools for AI agents in the browser (https://developer.chrome.com/docs/ai/webmcp).
 const result = async (box) => ({ content: [{ type: "text", text: nb.outputText(box) || "(no output)" }, ...(await nb.pictures(box))] });
+// Run reports refer to cells by stable id. Supply their current prompt numbers alongside those ids.
+function promptNumbers() {
+  return nb.reactiveOn ? { cell_numbers: Object.fromEntries(cells().filter(c => c.type === "code").map(c => [c.id, c.position])) } : {};
+}
 const tools = [
   {
     name: "search_docs",
@@ -5325,10 +5329,10 @@ const tools = [
   },
   {
     name: "read_notebook",
-    description: "Return the notebook's cells as JSON: code cells with their id and output, and Markdown (text) cells.",
+    description: "Return the notebook's cells as JSON: code cells with id, output and reactive prompt number (n), and Markdown or raw text cells.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
-      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type === "markdown" ? { id: c.id, type: "markdown", text: c.ta.value } : { id: c.id, code: c.ta.value, output: nb.outputText(c.out) })) }) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== "code" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out) })) }) }] };
     },
   },
   {
@@ -5358,12 +5362,12 @@ const tools = [
     },
     async execute({ set, insert, remove, budget_ms }) {
       const r = await nb.applyEdits({ set, insert, remove }, budget_ms !== undefined ? { budget: budget_ms } : {});
-      return { content: [{ type: "text", text: JSON.stringify(r) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ ...r, ...promptNumbers() }) }] };
     },
   },
   {
     name: "notebook_graph",
-    description: "The notebook's dependency graph: for each code cell its id, position, state (ok, stale, error, cancelled, not run, running), whether its code was edited since it ran, the names it defines and reads, the cells it depends on (parents) and that depend on it (children), errors, and its last run time.",
+    description: "The notebook's dependency graph: for each code cell its id, document index (zero-based), reactive prompt number (n), state (ok, stale, error, cancelled, not run, running), whether its code was edited since it ran, the names it defines and reads, the cells it depends on (parents) and that depend on it (children), errors, and its last run time.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
       return { content: [{ type: "text", text: JSON.stringify(nb.graph()) }] };
@@ -5375,7 +5379,7 @@ const tools = [
     inputSchema: { type: "object", properties: {} },
     async execute() {
       const r = await nb.verify();
-      return { content: [{ type: "text", text: JSON.stringify({ same: r.same.length, changed: r.changed, report: r.report }) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ same: r.same.length, changed: r.changed, report: r.report, ...promptNumbers() }) }] };
     },
   },
   {
@@ -5471,7 +5475,7 @@ async function selftest(path) {
     if (kernel.worker instanceof NativeWorker && kernel.worker.native)
       console.log("engine backend: " + (await new Promise((resolve) => { let t = ""; kernel.execute("import sagebrush\nprint(sagebrush.engine_info()['backend'])", { mode: nb.mode }, { start() {}, out(x) { t += x; }, display() {}, interact() {}, clear() {}, done() { resolve(t.trim()); }, stopped(m) { resolve("(stopped) " + (t + (m || "")).trim()); }, skipped() { resolve("(not run)"); } }); })));
     await nb.runAll();
-    await until(() => !cells().some((c) => /\*/.test(c.n.textContent)), 120000);
+    await until(() => !cells().some((c) => c.el.matches(".queued, .running")), 120000);
     const out = cells().map((c) => c.out.textContent).join("\n");
     check("ran it: Sage and the engines", out.includes("274177 * 67280421310721"), JSON.stringify(out.slice(0, 300)));
     check("Python read a file in the notebook's folder", out.includes("from-disk 5,6"));

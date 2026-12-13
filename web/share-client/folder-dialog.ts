@@ -179,9 +179,12 @@ export async function openShareFolder(h: ShareFolderHost): Promise<void> {
       if (r.f.notebook) {
         const doc = await h.readNotebook(r.f.entry);
         const cells: any[] = Array.isArray(doc?.cells) ? doc.cells : [];
+        let n = 0;
         for (let i = 0; i < cells.length && !r.warn; i++) {
+          const type = cells[i]?.type ?? cells[i]?.cell_type;
+          const label = type === "markdown" ? "Markdown cell" : type === "raw" ? "Raw cell" : ++n;
           const hit = findSecret(String(cells[i]?.code ?? cells[i]?.source ?? ""));
-          if (hit) r.warn = secretWarning(r.f.rel, hit, i + 1);
+          if (hit) r.warn = secretWarning(r.f.rel, hit, label);
         }
       } else if (SCANNED.test(r.f.rel)) {
         if ((r.f.entry.size ?? 0) > SCAN_BYTES) { unread.push(r.f.rel); continue; }

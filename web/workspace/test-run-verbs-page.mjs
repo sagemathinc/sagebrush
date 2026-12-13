@@ -99,7 +99,7 @@ try {
     return true; })()`) === true, "a notebook made on main");
   r = await evaluate(`window.__run("workspace.run_notebook", { path: "/rv/nb.ipynb" })`);
   const nb1 = await evaluate(`window.__ws.read("/rv/nb.ipynb").then((x) => JSON.stringify(x.content) === window.__nb0)`);
-  check(r?.ended === "error" && r.saved === "not saved: main" && r.cells?.[0]?.status === "ok" && r.cells[0].out === "2\n" && r.cells[1]?.index === 2 && r.cells[1].status === "error" && nb1 === true,
+  check(r?.ended === "error" && r.saved === "not saved: main" && r.cells?.[0]?.status === "ok" && r.cells[0].out === "2\n" && r.cells[1]?.index === 2 && r.cells[0].n === 1 && r.cells[1].n === 2 && r.cells[1].status === "error" && nb1 === true,
     `run_notebook on main: outputs returned, nothing saved, the notebook unchanged (its write refused: no permission): ${JSON.stringify({ r, nb1 })}`);
   // ---- a notebook in another language: "a MATLAB notebook plotting sin(x^2)", made as workspace_create makes it (its
   //  cells, the mode beside them), runs in MATLAB, its cell's plot counted, and it is a MATLAB notebook (its mode)
