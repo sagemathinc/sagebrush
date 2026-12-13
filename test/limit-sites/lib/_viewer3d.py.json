@@ -4,7 +4,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "3D viewer (@sagebrush-space)",
+  "owner": "3D viewer",
   "reason": "the 3D viewer's source, embedded for Jupyter's HTML: its LIMITS on what an untrusted saved scene may draw (checkScene, counted after expansion) protect the page, which keeps the static picture and says why; no computation is refused"
  }
 }
