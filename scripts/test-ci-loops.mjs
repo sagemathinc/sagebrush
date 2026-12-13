@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const yml = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
@@ -184,10 +184,18 @@ function stripComments(src) {
 }
 const benchFull = readFileSync(join(root, "web", "board", "bench.mjs"), "utf8");
 const benchSource = stripComments(benchFull);
-// a read by a literal name: process.env.X, or process.env["X"] ('X', `X` without a substitution)
+// (its budget code is web/board/bench-budget.mjs's budgetMisses(out, env), handed process.env whole: that one hand-off
+// is the only read not by name in bench.mjs, and the helper's own reads, env.X or env["X"], count as bench.mjs's)
+const budgetPath = join(root, "web", "board", "bench-budget.mjs");
+const budgetSource = stripComments(readFileSync(budgetPath, "utf8"));
+const handOff = /budgetMisses\(\s*out\s*,\s*process\.env\s*\)/g;
+// a read by a literal name: process.env.X, or process.env["X"] ('X', `X` without a substitution); env.X in the helper
 const literalRead = /process\.env(?:\.([A-Za-z_$][\w$]*)|\[\s*(["'`])([A-Za-z_]\w*)\2\s*\])/g;
+const helperRead = /\benv(?:\.([A-Za-z_$][\w$]*)|\[\s*(["'`])([A-Za-z_]\w*)\2\s*\])/g;
 const benchLiteral = [...benchSource.matchAll(literalRead)];
-const benchReads = [...new Set(benchLiteral.map((m) => m[1] ?? m[3]))];
+const handOffs = [...benchSource.matchAll(handOff)].length;
+const helperLiteral = [...budgetSource.matchAll(helperRead)];
+const benchReads = [...new Set([...benchLiteral, ...helperLiteral].map((m) => m[1] ?? m[3]))];
 const browserStep = "browser groups ${{ matrix.groups }}";
 function benchEnvFindings(text) {
   const keys = new Set(stepEnv(text, browserStep));
@@ -197,15 +205,18 @@ checks++;
 // (the board-a group run as the loop runs it, its commands stubbed: a commented-out or skipped benchmark doesn't count)
 if (!run(browser, { env: { WEB_GROUPS: "board-a" } }).ran.some(([, cmd]) => /^node web\/board\/bench\.mjs(?: |$)/.test(cmd))) fail("web-browser: board-a no longer runs node web/board/bench.mjs (update this check)");
 if (!benchReads.includes("BOARD_PAINT_GATE")) fail("web/board/bench.mjs no longer reads BOARD_PAINT_GATE (update this check and its control)");
-if (benchLiteral.length !== [...benchSource.matchAll(/\bprocess\.env\b/g)].length) fail("web/board/bench.mjs reads the environment other than by a literal name (a computed key, a destructuring, an alias): this check can't see it");
+if (handOffs !== 1) fail("web/board/bench.mjs no longer hands process.env to bench-budget.mjs's budgetMisses(out, process.env) once (update this check)");
+if (benchLiteral.length + handOffs !== [...benchSource.matchAll(/\bprocess\.env\b/g)].length) fail("web/board/bench.mjs reads the environment other than by a literal name (a computed key, a destructuring, an alias): this check can't see it");
+if (helperLiteral.length !== [...budgetSource.matchAll(/\benv\b/g)].length - 1) fail("web/board/bench-budget.mjs reads env other than by a literal name (a computed key, a destructuring, an alias): this check can't see it");
 // the gate itself, not only its name: bench.mjs's budget code, from its misses on, over a synthetic 450 ms first paint
 // under CI fails with BOARD_PAINT_GATE=1 and only reports it with BOARD_PAINT_GATE=0
 checks++;
-const budgetAt = benchFull.indexOf("const misses = [];");
-if (budgetAt < 0) fail("web/board/bench.mjs: no `const misses = [];` to start its budget code at (update this check)");
+// (bench.mjs's own lines from its call of budgetMisses on: the misses and the exit code it sets from them)
+const budgetAt = benchFull.indexOf("const misses = budgetMisses(out, process.env);");
+if (budgetAt < 0) fail("web/board/bench.mjs: no `const misses = budgetMisses(out, process.env);` to start its budget code at (update this check)");
 else {
   const budget = join(work, "budget.mjs");
-  writeFileSync(budget, `const out = { firstPaint: 450 };\nlet failed = false;\n${benchFull.slice(budgetAt)}`);
+  writeFileSync(budget, `import { budgetMisses } from ${JSON.stringify(pathToFileURL(budgetPath).href)};\nconst out = { firstPaint: 450 };\nlet failed = false;\n${benchFull.slice(budgetAt)}`);
   for (const [gate, status] of [["1", 1], ["0", 0]]) {
     const r = spawnSync(process.execPath, [budget], { encoding: "utf8", env: { PATH: process.env.PATH, CI: "true", BOARD_PAINT_GATE: gate } });
     if (r.status !== status) fail(`web/board/bench.mjs, a 450 ms first paint under CI with BOARD_PAINT_GATE=${gate}: exit ${r.status}, not ${status}: ${(r.stdout + r.stderr).slice(-400)}`);
