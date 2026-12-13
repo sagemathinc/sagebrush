@@ -1380,7 +1380,7 @@
   {
    "id": "src-1",
    "class": "3",
-   "owner": "python (@sagebrush-python)",
+   "owner": "python",
    "refs": [
     {
      "path": "src/runtime/format.ts",
@@ -1419,7 +1419,7 @@
   {
    "id": "src-2",
    "class": "3",
-   "owner": "python (@sagebrush-python)",
+   "owner": "python",
    "refs": [
     {
      "path": "src/runtime/format.ts",
@@ -1530,7 +1530,7 @@
   {
    "id": "src-6",
    "class": "3",
-   "owner": "python (@sagebrush-python)",
+   "owner": "python",
    "refs": [
     {
      "path": "src/runtime/modules.ts",
@@ -1547,7 +1547,7 @@
   {
    "id": "src-7",
    "class": "2+3",
-   "owner": "python (@sagebrush-python)",
+   "owner": "python",
    "refs": [
     {
      "path": "src/runtime/modules.ts",
