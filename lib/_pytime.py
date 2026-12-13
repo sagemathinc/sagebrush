@@ -159,13 +159,17 @@ class struct_time(tuple):
         if n > 11:
             raise TypeError("time.struct_time() takes an at most 11-sequence (%d-sequence given)" % n)
         extra = list(seq[9:]) + [None] * (11 - n)
-        if dict:
+        if dict is not None:
+            # (a dict, or a subclass of dict, by its stored entries: its own
+            # __len__, __iter__, __contains__ and __getitem__ are not called,
+            # as CPython's C struct sequence reads it)
+            d = type({})
             names = _EXTRA[n - 9:]
-            if any(k not in names for k in dict):
+            if d.__len__(dict) and any(k not in names for k in d.__iter__(dict)):
                 raise TypeError("time.struct_time() got duplicate or unexpected field name(s)")
             for i, name in enumerate(_EXTRA):
-                if name in dict:
-                    extra[i] = dict[name]
+                if d.__contains__(dict, name):
+                    extra[i] = d.__getitem__(dict, name)
         return cls._make(seq[:9], extra[0], extra[1])
 
     @classmethod
@@ -361,8 +365,10 @@ def _tmarg(t, fn):
         v.append(_cint(x))
     if v[0] < _INT_MIN + 1900:
         raise OverflowError("year out of range")
-    tm = {"year": v[0] - 1900, "mon": v[1] - 1, "mday": v[2], "hour": v[3], "min": v[4], "sec": v[5],
-          "wday": _cmod7(_cwrap(v[6] + 1)), "yday": v[7] - 1, "isdst": v[8], "zone": None, "gmtoff": 0}
+    # (tm_mon and tm_yday are mon - 1 and yday - 1 in a C int, wrapping as
+    # CPython's does: month -2**31 is month 2**31 - 1 to mktime)
+    tm = {"year": v[0] - 1900, "mon": _cwrap(v[1] - 1), "mday": v[2], "hour": v[3], "min": v[4], "sec": v[5],
+          "wday": _cmod7(_cwrap(v[6] + 1)), "yday": _cwrap(v[7] - 1), "isdst": v[8], "zone": None, "gmtoff": 0}
     if type(t) is struct_time:
         zone, gmtoff = t._extra
         if zone is not None:
@@ -518,7 +524,8 @@ def _iso(tm):
     else:
         d = week_days(yday - (366 if _leap(year) else 365), wday)
         if d >= 0:
-            year += 1
+            # (in a C int: the ISO year after 2**31 - 1 is -2**31)
+            year = _cwrap(year + 1)
             days = d
     return year, days // 7 + 1
 
@@ -607,6 +614,9 @@ def _number(value, digits, pad, width, space=False):
     body = str(-value if neg else value)
     sign = "-" if neg else ""
     style = pad if pad in ("_", "-", "0", "+") else ("_" if space else "0")
+    if style in ("0", "+") and space:
+        # (a 0 flag on %e %k %l %s: zeros before the sign, as glibc: "0-1")
+        return _fill(sign + body, max(digits, width), "0")
     if style in ("0", "+"):
         return sign + body.zfill(max(digits, width) - len(sign))
     if style == "-":
@@ -669,7 +679,8 @@ def _conversion(c, tm, pad, width, upcase, swapcase):
     if c == "z":
         if tm["isdst"] < 0:
             return ""  # (nothing at all, whatever the width)
-        diff = tm["gmtoff"]
+        # (glibc reads tm_gmtoff into a C int here: 2**32 is +0000)
+        diff = _cwrap(tm["gmtoff"])
         sign = "-" if diff < 0 else "+"
         diff = abs(diff) // 60
         hhmm = str(diff // 60 * 100 + diff % 60)
