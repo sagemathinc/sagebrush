@@ -608,6 +608,10 @@ export class CocalcProjectStore {
     const key = (x) => JSON.stringify([x.name ?? null, x.mode ?? null, (x.cells ?? []).map((c) => [c.type ?? null, c.code ?? ""])]);
     return key(d) !== key(b);
   }
+  /** Whether a reconnect's read of the file would replace anything of this tab's own (#6279): an edit refused here
+   *  (refusedEdited), a document queued behind an earlier save (noteQueued) or a save not answered yet; discardUnsaved
+   *  drops them all, so a flush that hasn't settled leaves them held, never read over. */
+  heldEdits() { return this.refusedEdited() || this.queuedDoc != null || this.pending !== null || this.inflight !== null; }
   /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */
   //  (the queued and last-asked documents too: a later re-attach never brings back what was chosen to be discarded: a SEC
   //  review)

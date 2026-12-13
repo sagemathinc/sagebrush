@@ -252,15 +252,15 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
 }
 {
   // (#7736 review round 1) the retry's reads, as the page's open does them: a refused read, then the file
-  const boot = async ({ shown = () => true, read = null } = {}) => {
+  const boot = async ({ shown = () => true, read = null, flushWait = undefined } = {}) => {
     const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
     f.fail("AUTH_LAPSED", { times: 1 });
     const doc = fakeDoc(true), root = doc.createElement("div");
     const t = { statuses: [], opened: [], locks: [], flushes: 0, typed: null, store: null };
     const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
-    t.e = await finishCocalcEntry(entry, { doc, root, status: (x) => t.statuses.push(x), shown, lockEdits: (on) => t.locks.push(on),
+    t.e = await finishCocalcEntry(entry, { doc, root, status: (x) => t.statuses.push(x), shown, flushWait, lockEdits: (on) => t.locks.push(on),
       open: async (s) => { t.store = s; if (t.opened.length && read) await read(); t.opened.push({ doc: await s.load(), locked: t.locks.at(-1) === true }); },
-      flushEdits: () => { t.flushes++; return t.typed ? t.store.save(t.typed) : undefined; } });
+      flushEdits: () => { t.flushes++; if (t.flush) return t.flush(); return t.typed ? t.store.save(t.typed) : undefined; } });
     t.f = f;
     t.wait = async (c) => { for (let i = 0; i < 40 && !c(); i++) await new Promise((r) => setTimeout(r, 5)); };
     return t;
@@ -319,6 +319,17 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
     await t.wait(() => false);
     ok(t.opened.length === 1 && t.statuses.length === 0 && t.flushes === 0 && t.locks.length === 0 && t.e.store.refusedDoc?.cells[0].code === "# Keep this offline note",
       "#7736 (3): another notebook shown: the file not read, nothing said, the other notebook neither flushed nor locked", { opens: t.opened.length, statuses: t.statuses, flushes: t.flushes, locks: t.locks });
+    t.e.store.close?.();
+  }
+  // (4) the reconnect's flush doesn't settle in time, the newest document still queued behind an earlier save
+  //     (noteQueued): discardUnsaved would drop it, so it is kept, the file not read over it, and said
+  {
+    const t = await boot({ flushWait: 20 });
+    t.flush = () => { t.store.noteQueued(note); return new Promise(() => {}); };
+    t.f.emit("reconnected");
+    await t.wait(() => t.statuses.length);
+    ok(t.opened.length === 1 && t.e.store.queuedDoc?.cells[0].code === "# Keep this offline note" && /^Reconnected, but this notebook wasn't read again/.test(t.statuses[0] ?? "") && t.locks.join() === "true,false",
+      "#7736 (4): a flush that times out with an edit queued: the file not read over it, the edit kept in the store, said, the editor let go", { opens: t.opened.length, statuses: t.statuses, locks: t.locks });
     t.e.store.close?.();
   }
 }

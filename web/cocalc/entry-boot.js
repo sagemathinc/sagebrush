@@ -98,12 +98,12 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
  * @param entry what startCocalcEntry returned; o.open(store, path) the page's own open of a store in its notebook;
  * o.root the trust bar's element; o.doc the document; o.status(text) the page's status line; o.onDownload, o.flushEdits, o.lockEdits,
  * o.onSignedOut the trust bar's (web/cocalc/trust-bar.js); o.shown(store) whether the page's notebook shows the store
- * (default yes); o.createStore(opts) the store (tests); with writes on
+ * (default yes); o.flushWait how long a reconnect waits for o.flushEdits (ms, tests); o.createStore(opts) the store (tests); with writes on
  * (o.writes, ENTRY_WRITES by default): o.notebook the page's notebook (on, snapshot, applyRemote), o.dialogRoot where the
  * "changed on disk" dialog and the offers go (o.root by default), o.kv the drafts' storage (tests)
  * @returns {{files, session, store, bar} | {handedOff: true} | {failed: Error}}
  */
-export async function finishCocalcEntry(entry, { open, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, shown = () => true, createStore = (o) => new CocalcProjectStore(o), writes = ENTRY_WRITES, notebook = null, dialogRoot = root, kv = undefined, confirm = undefined }) {
+export async function finishCocalcEntry(entry, { open, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, shown = () => true, flushWait = RECONNECT_FLUSH_MS, createStore = (o) => new CocalcProjectStore(o), writes = ENTRY_WRITES, notebook = null, dialogRoot = root, kv = undefined, confirm = undefined }) {
   let r;
   try {
     r = await entry.ready;
@@ -148,11 +148,11 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
           if (here) { lock(true); locked = true; }
           if (here && flushEdits) {
             let timer;
-            await Promise.race([Promise.resolve().then(flushEdits).catch(() => {}), new Promise((r) => { timer = setTimeout(r, RECONNECT_FLUSH_MS); })]);
+            await Promise.race([Promise.resolve().then(flushEdits).catch(() => {}), new Promise((r) => { timer = setTimeout(r, flushWait); })]);
             clearTimeout(timer);
           }
           if (store.state !== "refused" || store.closed) return;
-          if (store.refusedEdited()) {
+          if (store.heldEdits()) {
             if (here) status("Reconnected, but this notebook wasn't read again from CoCalc: it has changes made here that would be replaced. Download it to keep them, then open the notebook from CoCalc again.");
             return;
           }
