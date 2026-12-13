@@ -486,12 +486,34 @@ class complex64(complex, complexfloating):
     __slots__ = ()
     __hash__ = complex.__hash__
 
+    def __new__(cls, *args, **kwargs):
+        # (each part rounded to float32, as NumPy stores it: np.complex64(1.1 + 2.2j).real is float32's 1.1)
+        z = complex.__new__(cls, *args, **kwargs)
+        re, im = _f32(z.real), _f32(z.imag)
+        if re == z.real and im == z.imag:
+            return z
+        return complex.__new__(cls, re, im)
+
     def __repr__(self):
-        r = complex.__repr__(self)
+        r = _c64_text(self)
         return "np.complex64(%s)" % (r[1:-1] if r.startswith("(") else r)
 
     def __str__(self):
-        return complex.__repr__(self)
+        return _c64_text(self)
+
+
+def _c64_text(z):
+    """complex's repr of z with each part in float32's shortest digits (NumPy's: 3.0000002+0j, not
+    3.000000238418579+0j): no '.0' on an integral part, and no parentheses for a positive zero real part."""
+    def part(x):
+        s = _np.format_f32(x)
+        return s[:-2] if s.endswith(".0") else s
+    re, im = z.real, z.imag
+    ims = part(im)
+    if re == 0 and _math.copysign(1.0, re) > 0:
+        return ims + "j"
+    sign = "" if ims.startswith("-") else "+"
+    return "(%s%s%sj)" % (part(re), sign, ims)
 
 
 True_ = bool_(True)
