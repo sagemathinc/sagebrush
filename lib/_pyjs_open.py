@@ -56,9 +56,12 @@ class _Mixin:
         _unwritten.pop(id(self), None)
 
     def _write(self, s):
-        # (an empty write changes nothing: not the position, nor whether the file has anything to write)
+        # (a write that comes to no bytes changes nothing: not the position, nor whether the file has anything to
+        # write. Empty, or text its error handler drops entirely ("ignore"), which still counts what it consumed)
         if not len(s):
             return 0
+        if self.encoding is not None and self.errors != "strict" and not s.encode(self.encoding, self.errors):
+            return len(s)
         self._dirty = True
         _unwritten[id(self)] = self
         if self._append:

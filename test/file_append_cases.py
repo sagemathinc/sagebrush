@@ -93,3 +93,11 @@ def empty_write(mode, data):
 for m in ("a", "a+", "ab", "ab+"):
     enc = str.encode if "b" in m else str
     show("append %s: an empty write after seek(0) changes nothing" % m, lambda: empty_write(m, enc))
+def zero_byte_write(mode):
+    p = P("zb" + mode)
+    with open(p, "wb") as w:
+        w.write(b"xy")
+    h = open(p, mode, encoding="ascii", errors="ignore"); h.seek(0); n = h.write("\u00e9"); a = h.tell(); h.flush(); b = h.tell(); h.close()
+    return n, a, b, open(p, "rb").read()
+for m in ("a", "a+"):
+    show("append %s: a write that encodes to no bytes changes nothing" % m, lambda: zero_byte_write(m))
