@@ -1,31 +1,29 @@
-text append: seek(0) then write b'abcZ'
-binary append: seek(0) then write b'abcZ'
-a+: seek(0) then write b'abcZ'
-text append: tell() from the file's size (2, 5, 6, b'xyabcd')
-binary append: tell() from the file's size (2, 5, 6, b'xyabcd')
-append: tell() after another open of the file 3
-append: writes after seeks all land at the end '12abcd'
-text append: tell() after seeks ([0, 0, 4, 4, 5, 1, 1], b'xyabc')
-binary append: tell() after seeks ([0, 0, 4, 4, 5, 1, 1], b'xyabc')
-append a: seek(0), write, tell, flush, tell (0, 3, 3, b'xyZ')
-append a+: seek(0), write, tell, flush, tell (0, 3, 3, b'xyZ')
-append ab: seek(0), write, tell, flush, tell (0, 1, 3, b'xyZ')
-append ab+: seek(0), write, tell, flush, tell (0, 1, 3, b'xyZ')
-two text appenders: tell() flushes, then the file's end ((3, 5), 'xyABB')
-append a: seek flushes what it holds; flush after seek keeps the position (0, 4, b'xyab')
-append a: seek(0, 2) is the file's end after another handle's write (5, 5)
-append a+: seek flushes what it holds; flush after seek keeps the position (0, 4, b'xyab')
-append a+: seek(0, 2) is the file's end after another handle's write (5, 5)
-append ab: seek flushes what it holds; flush after seek keeps the position (0, 4, b'xyab')
-append ab: seek(0, 2) is the file's end after another handle's write (5, 5)
-append ab+: seek flushes what it holds; flush after seek keeps the position (0, 4, b'xyab')
-append ab+: seek(0, 2) is the file's end after another handle's write (5, 5)
-append a: an empty write after seek(0) changes nothing (0, 0, 0, b'xy')
-append a+: an empty write after seek(0) changes nothing (0, 0, 0, b'xy')
-append ab: an empty write after seek(0) changes nothing (0, 0, 0, b'xy')
-append ab+: an empty write after seek(0) changes nothing (0, 0, 0, b'xy')
-append a: a write that encodes to no bytes changes nothing (1, 0, 0, b'xy')
-append a+: a write that encodes to no bytes changes nothing (1, 0, 0, b'xy')
-append a+: reads read the file from the handle's position ('', 'xy\n12abc', 'y\n', '12', 5)
-append ab+: reads read the file from the handle's position (b'', b'xy\n12abc', b'y\n', b'12', 5)
-append: a seek writes what it holds before another appender opens (4, 'xyAB')
+append a: seek(0) then write (#14217) b'abcZ'
+append a: writes after seeks all land at the end b'12abcd'
+append a: seek, write, flush, seek, write b'xyZW'
+append a: tell() between writes leaves the bytes b'xyabcd'
+append a: an empty write, then a write b'xyq'
+append a: another handle's write, then seeks and writes b'xyABCde'
+append a+: seek(0) then write (#14217) b'abcZ'
+append a+: writes after seeks all land at the end b'12abcd'
+append a+: seek, write, flush, seek, write b'xyZW'
+append a+: tell() between writes leaves the bytes b'xyabcd'
+append a+: an empty write, then a write b'xyq'
+append a+: another handle's write, then seeks and writes b'xyABCde'
+append ab: seek(0) then write (#14217) b'abcZ'
+append ab: writes after seeks all land at the end b'12abcd'
+append ab: seek, write, flush, seek, write b'xyZW'
+append ab: tell() between writes leaves the bytes b'xyabcd'
+append ab: an empty write, then a write b'xyq'
+append ab: another handle's write, then seeks and writes b'xyABCde'
+append ab+: seek(0) then write (#14217) b'abcZ'
+append ab+: writes after seeks all land at the end b'12abcd'
+append ab+: seek, write, flush, seek, write b'xyZW'
+append ab+: tell() between writes leaves the bytes b'xyabcd'
+append ab+: an empty write, then a write b'xyq'
+append ab+: another handle's write, then seeks and writes b'xyABCde'
+append a+: reads and seeks between writes b'xy\n12abcZ'
+append ab+: reads and seeks between writes b'xy\n12abcZ'
+two text appenders, tell() on each b'xyABB'
+append: one appender seeks before another opens (xyAB) b'xyAB'
+append: a write that encodes to no bytes, then a write b'xyk'

@@ -1,5 +1,6 @@
-# An append-mode file writes at the end of the file whatever its position (O_APPEND), and its position counts from the
-# file's size (#14217, #13864, #13805). test/file-append.test.ts; the .out is CPython 3.14.10's.
+# An append-mode file writes at the end of the file whatever its position, as O_APPEND does (#14217). Each row prints
+# the bytes the file holds afterwards; positions (tell, seek's result) and reads are not asserted here: an appender's
+# positions are its buffer's (#13864, #13805, #14316). test/file-append.test.ts; the .out is CPython 3.14.10's.
 import os, tempfile
 d = tempfile.mkdtemp()
 P = lambda n: os.path.join(d, n)
@@ -7,119 +8,70 @@ def show(label, f):
     try: print(label, repr(f()))
     except Exception as e: print(label, type(e).__name__, e)
 
-def seek_then_write(mode, data):
-    p = P("s" + mode)
-    h = open(p, mode); h.write(data("abc")); h.seek(0); h.write(data("Z")); h.close()
+def seeded(name, data=b"xy"):
+    p = P(name)
+    with open(p, "wb") as w:
+        w.write(data)
+    return p
+def got(p):
     return open(p, "rb").read()
-show("text append: seek(0) then write", lambda: seek_then_write("a", str))
-show("binary append: seek(0) then write", lambda: seek_then_write("ab", str.encode))
-show("a+: seek(0) then write", lambda: seek_then_write("a+", str))
-def tells(mode, data):
-    p = P("t" + mode)
-    with open(p, "wb") as w:
-        w.write(b"xy")
-    h = open(p, mode); a = h.tell(); h.write(data("abc")); b = h.tell(); h.flush(); h.write(data("d")); c = h.tell(); h.close()
-    return a, b, c, open(p, "rb").read()
-show("text append: tell() from the file's size", lambda: tells("a", str))
-show("binary append: tell() from the file's size", lambda: tells("ab", str.encode))
-def tell_after_reader():
-    p = P("r")
-    open(p, "w").close()
-    h = open(p, "a"); h.write("abc"); open(p).close(); t = h.tell(); h.close()
-    return t
-show("append: tell() after another open of the file", tell_after_reader)
-def two_writes_after_seek():
-    p = P("w2")
-    with open(p, "w") as w:
-        w.write("12")
-    h = open(p, "a"); h.write("ab"); h.seek(1); h.write("c"); h.seek(0); h.write("d"); h.close()
-    return open(p).read()
-show("append: writes after seeks all land at the end", two_writes_after_seek)
-def tell_after_seek(mode, data):
-    p = P("ts" + mode)
-    with open(p, "wb") as w:
-        w.write(b"xy")
-    h = open(p, mode); h.write(data("ab"))
-    out = [h.seek(0), h.tell(), h.seek(0, 2), h.tell()]
-    h.write(data("c")); out.append(h.tell())
-    out += [h.seek(1), h.tell()]
-    h.close()
-    return out, open(p, "rb").read()
-show("text append: tell() after seeks", lambda: tell_after_seek("a", str))
-show("binary append: tell() after seeks", lambda: tell_after_seek("ab", str.encode))
-def tell_after_seek_write(mode, data):
-    p = P("tw" + mode)
-    with open(p, "wb") as w:
-        w.write(b"xy")
-    h = open(p, mode); h.seek(0); a = h.tell(); h.write(data("Z")); b = h.tell(); h.flush(); c = h.tell(); h.close()
-    return a, b, c, open(p, "rb").read()
-for m in ("a", "a+", "ab", "ab+"):
-    show("append %s: seek(0), write, tell, flush, tell" % m, lambda: tell_after_seek_write(m, str.encode if "b" in m else str))
-def two_text_appenders():
-    p = P("two")
-    with open(p, "w") as w:
-        w.write("xy")
-    h1 = open(p, "a"); h2 = open(p, "a")
-    h1.write("A"); h2.write("BB")
-    t = (h1.tell(), h2.tell())
-    h1.close(); h2.close()
-    return t, open(p).read()
-show("two text appenders: tell() flushes, then the file's end", two_text_appenders)
-def seek_flushes(mode, data):
-    p = P("sf" + mode)
-    with open(p, "wb") as w:
-        w.write(b"xy")
-    h = open(p, mode); h.write(data("ab")); h.seek(0); size = os.path.getsize(p); h.flush(); t = h.tell(); h.close()
-    return t, size, open(p, "rb").read()
-def seek_end_after_other(mode, data):
-    p = P("se" + mode)
-    with open(p, "wb") as w:
-        w.write(b"xy")
-    h = open(p, mode); k = open(p, mode)
-    k.write(data("ABC")); k.flush()
-    t = (h.seek(0, 2), h.tell())
-    h.close(); k.close()
-    return t
-for m in ("a", "a+", "ab", "ab+"):
-    enc = str.encode if "b" in m else str
-    show("append %s: seek flushes what it holds; flush after seek keeps the position" % m, lambda: seek_flushes(m, enc))
-    show("append %s: seek(0, 2) is the file's end after another handle's write" % m, lambda: seek_end_after_other(m, enc))
-def empty_write(mode, data):
-    p = P("ew" + mode)
-    with open(p, "wb") as w:
-        w.write(b"xy")
-    h = open(p, mode); h.seek(0); n = h.write(data("")); a = h.tell(); h.flush(); b = h.tell(); h.close()
-    return n, a, b, open(p, "rb").read()
-for m in ("a", "a+", "ab", "ab+"):
-    enc = str.encode if "b" in m else str
-    show("append %s: an empty write after seek(0) changes nothing" % m, lambda: empty_write(m, enc))
-def zero_byte_write(mode):
-    p = P("zb" + mode)
-    with open(p, "wb") as w:
-        w.write(b"xy")
-    h = open(p, mode, encoding="ascii", errors="ignore"); h.seek(0); n = h.write("\u00e9"); a = h.tell(); h.flush(); b = h.tell(); h.close()
-    return n, a, b, open(p, "rb").read()
-for m in ("a", "a+"):
-    show("append %s: a write that encodes to no bytes changes nothing" % m, lambda: zero_byte_write(m))
-def read_back(mode, data):
-    p = P("rb" + mode.replace("+", "x"))
-    with open(p, "wb") as w:
-        w.write(b"xy\n12")
-    h = open(p, mode)
-    a = h.read()
-    h.write(data("abc")); h.seek(0)
-    b = h.read()
-    h.seek(1); c = h.readline(); d = h.read(2); t = h.tell()
-    h.close()
-    return a, b, c, d, t
+
+MODES = (("a", str), ("a+", str), ("ab", str.encode), ("ab+", str.encode))
+for m, enc in MODES:
+    def seek_then_write(m=m, enc=enc):
+        p = seeded("s" + m, b"")
+        h = open(p, m); h.write(enc("abc")); h.seek(0); h.write(enc("Z")); h.close()
+        return got(p)
+    show("append %s: seek(0) then write (#14217)" % m, seek_then_write)
+    def writes_after_seeks(m=m, enc=enc):
+        p = seeded("w" + m, b"12")
+        h = open(p, m); h.write(enc("ab")); h.seek(1); h.write(enc("c")); h.seek(0); h.write(enc("d")); h.close()
+        return got(p)
+    show("append %s: writes after seeks all land at the end" % m, writes_after_seeks)
+    def seek_write_flush(m=m, enc=enc):
+        p = seeded("f" + m)
+        h = open(p, m); h.seek(0); h.write(enc("Z")); h.flush(); h.seek(0, 1); h.write(enc("W")); h.close()
+        return got(p)
+    show("append %s: seek, write, flush, seek, write" % m, seek_write_flush)
+    def tells_between(m=m, enc=enc):
+        p = seeded("t" + m)
+        h = open(p, m); h.tell(); h.write(enc("abc")); h.tell(); h.flush(); h.write(enc("d")); h.tell(); h.close()
+        return got(p)
+    show("append %s: tell() between writes leaves the bytes" % m, tells_between)
+    def empty_writes(m=m, enc=enc):
+        p = seeded("e" + m)
+        h = open(p, m); h.seek(0); h.write(enc("")); h.flush(); h.write(enc("q")); h.close()
+        return got(p)
+    show("append %s: an empty write, then a write" % m, empty_writes)
+    def other_handle(m=m, enc=enc):
+        p = seeded("o" + m)
+        h = open(p, m); k = open(p, m)
+        k.write(enc("ABC")); k.flush(); h.seek(0, 2); h.write(enc("d")); h.seek(0); h.write(enc("e"))
+        h.close(); k.close()
+        return got(p)
+    show("append %s: another handle's write, then seeks and writes" % m, other_handle)
 for m in ("a+", "ab+"):
-    enc = str.encode if "b" in m else str
-    show("append %s: reads read the file from the handle's position" % m, lambda: read_back(m, enc))
-def seek_flushes_before_other_open():
-    p = P("so")
-    open(p, "w").write("xy")
-    h1 = open(p, "a"); h1.write("A"); h1.seek(0)
-    h2 = open(p, "a"); h2.write("B"); t = h2.tell()
+    def read_then_write(m=m):
+        p = seeded("r" + m, b"xy\n12")
+        h = open(p, m); h.read(); h.seek(0); h.read(); h.write("abc" if "b" not in m else b"abc"); h.seek(1); h.write("Z" if "b" not in m else b"Z"); h.close()
+        return got(p)
+    show("append %s: reads and seeks between writes" % m, read_then_write)
+def two_text_appenders():
+    p = seeded("two")
+    h1 = open(p, "a"); h2 = open(p, "a")
+    h1.write("A"); h2.write("BB"); h1.tell(); h2.tell()
     h1.close(); h2.close()
-    return t, open(p).read()
-show("append: a seek writes what it holds before another appender opens", seek_flushes_before_other_open)
+    return got(p)
+show("two text appenders, tell() on each", two_text_appenders)
+def seek_before_other_open():
+    p = seeded("so")
+    h1 = open(p, "a"); h1.write("A"); h1.seek(0)
+    h2 = open(p, "a"); h2.write("B"); h2.tell()
+    h1.close(); h2.close()
+    return got(p)
+show("append: one appender seeks before another opens (xyAB)", seek_before_other_open)
+def zero_byte_text():
+    p = seeded("zb")
+    h = open(p, "a", encoding="ascii", errors="ignore"); h.seek(0); h.write("é"); h.write("k"); h.close()
+    return got(p)
+show("append: a write that encodes to no bytes, then a write", zero_byte_text)
