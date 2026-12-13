@@ -2,16 +2,16 @@
  "engine/poly/src/vanhoeij.rs ::  :: pub const MAX_COLS: usize = 32; #0": {
   "class": "none",
   "note": "stage length: Stage 1's columns, then Stage 2 continues (rank-3 plan r3 4.7)",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs ::  :: pub const ZASSENHAUS_MAX: usize = 8; #0": {
   "class": "none",
   "note": "selector by measurement (plan r3 3.1), never a refusal",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs ::  :: use crate::budget::{big_bytes, limbs, mul_work, poly_bytes, tag, words_bytes, Budget, FResult, Phase, Reservation}; #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: a_fallback_keeps_the_l2_attempts_work :: let b = Budget::new(Limits::CALIBRATED); #0": {
   "class": "none",
@@ -20,19 +20,19 @@
  },
  "engine/poly/src/vanhoeij.rs :: a_huge_precision_is_refused_before_it_wraps :: assert_eq!((e.what, e.kind), (\"memory (overflow)\", crate::Kind::Resource), \"k {k}: {e}\"); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: a_huge_precision_is_refused_before_it_wraps :: for k in [u64::MAX / 2 + 1, u64::MAX] { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: a_huge_precision_is_refused_before_it_wraps :: let b = Budget::unlimited(); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: a_star :: let gamma = maxbits(g).checked_add(cl(n.checked_add(1)?).div_ceil(2))?; #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: a_work_refusal_at_the_caller_never_falls_back :: let b = Budget::new(Limits { work: 0, ..Limits::UNLIMITED }); #0": {
   "class": "none",
@@ -46,23 +46,23 @@
  },
  "engine/poly/src/vanhoeij.rs :: bounds_bytes :: let ebits = (t.unsigned_abs() + tr.unsigned_abs()).checked_mul(n as u64 + 1)?.checked_add(maxbits(g) + clog2(n as u64 + 2) + 2 * clog2(n as u64 + 2) + 2)?; #0": {
   "class": "2",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: cld_bounds :: fn cld_bounds<'b>(b: &'b Budget, g: &[BigInt]) -> FResult<(Vec<BigInt>, Reservation<'b>)> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: cld_columns :: use crate::budget::Limits; #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: cld_columns_bytes :: let nmax = low_n.max(high_n) as u64; #0": {
   "class": "2",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: cld_columns_bytes :: poly_bytes((4 * (r as u64 + 1) + 2) * nmax.max(1) + (r * want.len()) as u64, 2 * pabits + 64) #0": {
   "class": "2",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: every_lll_route_holds_the_ledger_in_both_stages :: assert_eq!((e.what, e.kind), (\"memory\", crate::Kind::Resource), \"{force:?}, stage {stage}: {e}\"); #0": {
   "class": "none",
@@ -96,37 +96,37 @@
  },
  "engine/poly/src/vanhoeij.rs :: factored :: let r = fault::with_hooks(hooks, a0, at_star, || crate::try_factor_with(f, &Budget::unlimited()).map(|x| x.1.len())); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: lattice :: Vec::with_capacity(MAX_COLS) #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: lattice :: a = a.checked_mul(2).ok_or_else(|| b.refuse(\"precision\", u64::MAX, a))?; #0": {
   "class": "2",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: lattice :: fn lattice<'b>(b: &'b Budget, g: &[BigInt], m: &Modular, rest0: &[Held<'b>], a_last: &mut u64) -> FResult<Option<Vec<Held<'b>>>> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: lattice :: if cols.len() >= MAX_COLS { #0": {
   "class": "none",
   "note": "stage length: Stage 1's columns, then Stage 2 continues (rank-3 plan r3 4.7)",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: lattice :: if cols.len() >= MAX_COLS { #2": {
   "class": "none",
   "note": "stage length: Stage 1's columns, then Stage 2 continues (rank-3 plan r3 4.7)",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: lattice :: let (entry, modfs_b, bounds_b, cols_b) = (b.live(), words_bytes(2 * (n as u64 + r as u64 + 1)).unwrap(), bounds_bytes(g).unwrap(), words_bytes(MAX_COLS as u64).unwrap()); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: lattice :: let _cols = b.reserve_as(\"cols\", words_bytes(MAX_COLS as u64))?; #0": {
   "class": "2",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: lattice :: let _w = b.reserve(crate::budget::words_bytes((4 * (clog2(r as u64) + 1) + 8) * (n as u64 + 1)))?; #0": {
   "class": "3",
@@ -136,11 +136,11 @@
  "engine/poly/src/vanhoeij.rs :: lattice :: while want.len() < COLS_PER_PASS && cols.len() + want.len() < MAX_COLS && (used_low + used_high) < n { #0": {
   "class": "none",
   "note": "stage length (Stage 1) and batching width (COLS_PER_PASS)",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: product :: let b = Budget::unlimited(); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: recombine :: found.extend(zassenhaus(b, &g, rest, &pk, &m.possible, usize::MAX)?.found); #0": {
   "class": "3",
@@ -150,175 +150,175 @@
  "engine/poly/src/vanhoeij.rs :: recombine :: if rest.len() <= ZASSENHAUS_MAX { #0": {
   "class": "none",
   "note": "selector by measurement (plan r3 3.1), never a refusal",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: s5_stage2 :: fn s5_stage2(b: &Budget, limit: Option<u64>) -> (FResult<usize>, crate::alloc_spy::Report, fault::Reach) { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: s5_stage2 :: s5_stage2_from(b, limit, None) #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: s5_stage2_from :: b.set_memory_limit(limit.unwrap_or(1 << 30)); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: s5_stage2_from :: fn s5_stage2_from(b: &Budget, limit: Option<u64>, a0: Option<u64>) -> (FResult<usize>, crate::alloc_spy::Report, fault::Reach) { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: s6_lattice :: assert!(lifted.len() > ZASSENHAUS_MAX); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: s6_lattice :: b.set_memory_limit(limit.unwrap_or(1 << 30)); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: s6_lattice :: fn s6_lattice(b: &Budget, limit: Option<u64>) -> (Vec<BigInt>, FResult<Option<usize>>, crate::alloc_spy::Report) { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: s6_tight_memory :: assert_eq!((e.what, e.kind, e.phase), (\"memory\", crate::Kind::Resource, Phase::Lattice), \"{e}\"); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: s6_tight_memory :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: s6_tight_memory :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #1": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: s6_tight_memory :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #2": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: shift :: let b = Budget::unlimited(); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage1_call :: b.set_memory_limit(limit.unwrap_or(u64::MAX)); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage1_call :: fn stage1_call(b: &Budget, f: &[BigInt], limit: Option<u64>) -> FResult<Option<usize>> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage2 :: None => a_last.checked_mul(2).ok_or_else(|| b.refuse(\"precision\", u64::MAX, a_last))?.max(m.k), #0": {
   "class": "2",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage2 :: b.debit(mul_work(rows.len() as u64, maxbits(&q), r as u64, 64))?; #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage2 :: fn stage2<'b>(b: &'b Budget, g: &[BigInt], m: &Modular, rest0: &[Held<'b>], a_last: u64) -> FResult<Vec<Held<'b>>> { #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage2 :: let ebits = rows.iter().map(|x| maxbits(x)).max().unwrap_or(0).max(ubits + pa.bits() + clog2(r as u64) + 1); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage2 :: let ubits = rows.iter().map(|x| maxbits(&x[..r])).max().unwrap_or(0); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage2_direct :: let b = Budget::unlimited(); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage2_reaches_a_fourth_level :: let b = Budget::unlimited(); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage2_tight_memory_over_all_passes :: assert_eq!((e.what, e.kind), (\"memory\", crate::Kind::Resource), \"{e}\"); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage2_tight_memory_over_all_passes :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage2_tight_memory_over_all_passes :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #1": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: stage2_tight_memory_over_all_passes :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #2": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: the_ledger_holds_on_s6 :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: the_proved_precision_bounds_hold_exactly :: assert!(big(p) * big(p) * &bmax * &bmax * &num_bp2 * &q * &q < pow2(2 * st.mu) * &den); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: the_proved_precision_bounds_hold_exactly :: assert!(bmax < pow2(st.beta_b)); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: the_proved_precision_bounds_hold_exactly :: let b = Budget::unlimited(); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: the_proved_precision_bounds_hold_exactly :: let bmax = bounds.iter().max().unwrap().clone(); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: the_proved_precision_bounds_hold_exactly :: let lhs = big(n) * big(p) * big(p) * &bmax * &bmax * big(1 + 2 * s + r) * &num_bp2; #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: the_size_tags_hold_on_s6 :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: the_stage2_ledger_charges_the_retained_shape :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: the_stage2_ledger_charges_the_retained_shape :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #1": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: the_stage2_ledger_charges_the_retained_shape :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #2": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: the_stage2_ledger_holds_on_every_pass :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: vm_guard_rows :: assert_eq!((e.what, e.kind), (\"memory\", crate::Kind::Resource), \"{name}: {e}\"); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: vm_guard_rows :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: vm_guard_rows :: let b = Budget::new(Limits::DEFAULT); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: vm_s7s6_tight_memory :: let b = Budget::new(Limits::UNLIMITED); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: vm_s7s6_tight_memory :: let b = Budget::new(Limits::UNLIMITED); #1": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: vm_s7s6_tight_memory :: let b = Budget::new(Limits::UNLIMITED); #2": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: with :: $held.shrink(rows_bytes(d, w, cap).unwrap_or(0)); #0": {
   "class": "2",
@@ -447,14 +447,14 @@
  },
  "engine/poly/src/vanhoeij.rs :: x_dividing_the_residual_is_an_internal_error :: assert!(m.ends_with(\"please report it; not factored\") && !m.contains(\"resource limit\"), \"{}\", m); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: x_dividing_the_residual_is_an_internal_error :: let (_, fs) = crate::try_factor_with(&x_s4(), &Budget::default()).unwrap(); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  },
  "engine/poly/src/vanhoeij.rs :: x_dividing_the_residual_is_an_internal_error :: let e = fault::with(fault::SKIP_PREPASS, || crate::try_factor_with(&x_s4(), &Budget::default())).unwrap_err(); #0": {
   "class": "none",
-  "owner": "polynomial factorization (@sagebrush-sage2)"
+  "owner": "polynomial factorization"
  }
 }
