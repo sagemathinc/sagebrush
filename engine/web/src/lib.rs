@@ -1162,6 +1162,7 @@ fn assumes(w_proven: bool, certified: bool) -> Value {
     assumes_with(w_proven, certified, &[])
 }
 
+/// Keep GRH in the engine data. See lib/_erh.py for the proof policy.
 /// assumes, and the probable primes the maximal order's maximality assumes
 /// prime (BPSW, above 2^64; the systematic review's NFD-F4).
 fn assumes_with(w_proven: bool, certified: bool, primes: &[sagebrush_bigint::BigInt]) -> Value {

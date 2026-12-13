@@ -1,5 +1,5 @@
 //! The unconditional certificate for the class group, the class number and
-//! the regulator (Sage's proof=True): no GRH, at the price of work about
+//! the regulator (unconditional=True, see lib/_erh.py): no GRH, at a cost about
 //! sqrt|d_K|, so for small discriminants only.
 //!
 //! bnfinit (nf/bnf.rs) finds relations (e_i) = prod_P P^(v_i) over the
