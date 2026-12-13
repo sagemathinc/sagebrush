@@ -156,10 +156,10 @@
   {
    "name": "mpl_toolkits.mplot3d.Axes3D.errorbar",
    "old": "(self, x, y, yerr=, xerr=, fmt=, ecolor=, elinewidth=, capsize=, color=, label=, lolims=, uplims=, xlolims=, xuplims=, errorevery=, **kw=)",
-   "new": "(self, x, y, yerr=, xerr=, fmt=, *args=, ecolor=, elinewidth=, capsize=, barsabove=, lolims=, uplims=, xlolims=, xuplims=, errorevery=, capthick=, elinestyle=, **kw=)",
+   "new": "(self, x, y, z, zerr=, yerr=, xerr=, fmt=, barsabove=, errorevery=, ecolor=, elinewidth=, capsize=, capthick=, xlolims=, xuplims=, ylolims=, yuplims=, zlolims=, zuplims=, axlim_clip=, *, data=, **kwargs=)",
    "upstream": "matplotlib 3.11.1",
-   "reason": "Matplotlib 3.11.1's own errorbar signature (inspect.signature: fmt then keyword-only ecolor, elinewidth, capsize, barsabove, lolims, uplims, xlolims, xuplims, errorevery, capthick, elinestyle; color and label among **kwargs). The recorded order put color and label where matplotlib has barsabove and lolims, so a positional call such as errorbar(x, y, 1, None, '', None, None, 0, False, False, True) drew the wrong one-sided bar (backlog #12944, item 4, a silent wrong plot). The parameters after fmt are still taken positionally in matplotlib's order, with matplotlib's deprecation warning naming ecolor, as matplotlib 3.11.1 takes them; color and label are keywords, as in matplotlib. Every keyword call keeps its meaning.",
-   "pr": 13378
+   "reason": "Matplotlib 3.11.1's own Axes3D.errorbar signature (inspect.signature): x, y, z, then zerr, yerr, xerr, fmt, barsabove, errorevery, ecolor, elinewidth, capsize, capthick, the x, y and z lolims/uplims, axlim_clip, keyword-only data. The 3-D Axes inherited the 2-D signature, so the recorded one read a fourth positional argument as xerr where matplotlib's is zerr. The 3-D Axes still raises NotImplementedError when errorbar is called (3-D lines aren't drawn yet), as it did before; only the signature a call binds to changes, to matplotlib's (#13379).",
+   "pr": 13515
   },
   {
    "name": "mpl_toolkits.mplot3d.axes3d.Axes.errorbar",
@@ -172,10 +172,10 @@
   {
    "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.errorbar",
    "old": "(self, x, y, yerr=, xerr=, fmt=, ecolor=, elinewidth=, capsize=, color=, label=, lolims=, uplims=, xlolims=, xuplims=, errorevery=, **kw=)",
-   "new": "(self, x, y, yerr=, xerr=, fmt=, *args=, ecolor=, elinewidth=, capsize=, barsabove=, lolims=, uplims=, xlolims=, xuplims=, errorevery=, capthick=, elinestyle=, **kw=)",
+   "new": "(self, x, y, z, zerr=, yerr=, xerr=, fmt=, barsabove=, errorevery=, ecolor=, elinewidth=, capsize=, capthick=, xlolims=, xuplims=, ylolims=, yuplims=, zlolims=, zuplims=, axlim_clip=, *, data=, **kwargs=)",
    "upstream": "matplotlib 3.11.1",
-   "reason": "Matplotlib 3.11.1's own errorbar signature (inspect.signature: fmt then keyword-only ecolor, elinewidth, capsize, barsabove, lolims, uplims, xlolims, xuplims, errorevery, capthick, elinestyle; color and label among **kwargs). The recorded order put color and label where matplotlib has barsabove and lolims, so a positional call such as errorbar(x, y, 1, None, '', None, None, 0, False, False, True) drew the wrong one-sided bar (backlog #12944, item 4, a silent wrong plot). The parameters after fmt are still taken positionally in matplotlib's order, with matplotlib's deprecation warning naming ecolor, as matplotlib 3.11.1 takes them; color and label are keywords, as in matplotlib. Every keyword call keeps its meaning.",
-   "pr": 13378
+   "reason": "Matplotlib 3.11.1's own Axes3D.errorbar signature (inspect.signature): x, y, z, then zerr, yerr, xerr, fmt, barsabove, errorevery, ecolor, elinewidth, capsize, capthick, the x, y and z lolims/uplims, axlim_clip, keyword-only data. The 3-D Axes inherited the 2-D signature, so the recorded one read a fourth positional argument as xerr where matplotlib's is zerr. The 3-D Axes still raises NotImplementedError when errorbar is called (3-D lines aren't drawn yet), as it did before; only the signature a call binds to changes, to matplotlib's (#13379).",
+   "pr": 13515
   }
  ]
 }

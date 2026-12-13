@@ -33,7 +33,7 @@ _VIEW_MARGIN = 1 / 48
 
 # (what a 3-D Axes doesn't draw yet: each raises NotImplementedError when called)
 _NOT_3D = ("plot", "scatter", "bar", "barh", "bar3d", "hist", "hist2d", "fill", "fill_between", "fill_betweenx",
-           "contour", "contourf", "imshow", "pcolor", "pcolormesh", "quiver", "streamplot", "errorbar", "step",
+           "contour", "contourf", "imshow", "pcolor", "pcolormesh", "quiver", "streamplot", "step",
            "stem", "stairs", "axhline", "axvline", "axhspan", "axvspan", "axline", "hlines", "vlines", "pie",
            "boxplot", "violinplot", "hexbin", "stackplot", "semilogx", "semilogy", "loglog", "matshow", "spy",
            "text", "annotate", "arrow", "add_patch", "add_line", "add_collection", "tricontour", "tricontourf",
@@ -536,6 +536,13 @@ class Axes3D(Axes):
         art.axes = self
         self._art3d.append(art)
         return art
+
+    def errorbar(self, x, y, z, zerr=None, yerr=None, xerr=None, fmt="", barsabove=False, errorevery=1, ecolor=None,
+                 elinewidth=None, capsize=None, capthick=None, xlolims=False, xuplims=False, ylolims=False,
+                 yuplims=False, zlolims=False, zuplims=False, axlim_clip=False, *, data=None, **kwargs):
+        """Matplotlib 3.11.1's 3-D errorbar signature (z and zerr; a positional fourth argument is zerr, not the 2-D
+        xerr), so a call binds as Matplotlib's; not drawn yet: 3-D lines aren't in Sagebrush, NotImplementedError"""
+        raise NotImplementedError("Axes3D.errorbar: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far")
 
     def plot_surface(self, X, Y, Z, *, norm=None, vmin=None, vmax=None, lightsource=None, axlim_clip=False, **kwargs):
         """A surface over the grid X, Y (2-D arrays, or broadcast to Z's shape) of heights Z, as Matplotlib's: at
