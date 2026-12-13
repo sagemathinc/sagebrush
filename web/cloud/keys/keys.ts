@@ -2,7 +2,7 @@
 // answers GET /healthz itself, so a deploy and its domain can be checked without credentials, serves the signer page
 // (/fleet/: its HTML, script and stylesheet, built into page.gen.ts from ./page/, under a CSP of its own), and forwards the signer
 // routes (./allow.ts, the one table the site's SignerGate also enforces) to the site through its SITE service binding;
-// everything else is 404. Every answer, its own or a forwarded one, carries the signer origin's headers: no framing, no
+// / and /fleet, exactly, redirect to /fleet/ (a sign-in's return lands on one of them); everything else is 404. Every answer, its own or a forwarded one, carries the signer origin's headers: no framing, no
 // referrer, no sniffing, no caching, and a CSP that allows nothing to load. A request for a host other than
 // KEYS_ORIGIN's is refused, so the Worker never answers under a name it wasn't meant to.
 //
@@ -59,9 +59,15 @@ const PAGE: Readonly<Record<string, { type: string; body: string }>> = Object.fr
   "/fleet/fleet.css": { type: "text/css; charset=utf-8", body: PAGE_CSS },
 });
 
+/** The two paths, exactly and with no query, that redirect to the page at /fleet/: the origin's root (where a sign-in
+ * with no return lands) and /fleet without its slash (a return of /fleet). */
+const TO_PAGE: ReadonlySet<string> = new Set(["/", "/fleet"]);
+
 /** The body GET /healthz answers, so a probe can tell this Worker from any other at the same name. */
 export const HEALTH = "sagebrush-keys ok\n";
 
+/** 405 for the routes this Worker answers itself (GET and HEAD only), with the Allow header RFC 9110 §15.5.6 asks for. */
+const notAllowed = () => new Response(null, { status: 405, headers: { ...HEADERS, allow: "GET, HEAD" } });
 const answer = (status: number, body: string | null) => new Response(body, { status, headers: { ...HEADERS, ...(body === null ? {} : { "content-type": "text/plain; charset=utf-8" }) } });
 
 /**
@@ -78,16 +84,20 @@ export async function handleKeys(request: Request, env: KeysEnv): Promise<Respon
   if (!env.KEYS_ORIGIN || url.origin !== env.KEYS_ORIGIN) return answer(421, null);
   if (url.pathname === "/healthz" && url.search === "") {
     if (request.method === "GET" || request.method === "HEAD") return answer(200, request.method === "HEAD" ? null : HEALTH);
-    return answer(405, null);
+    return notAllowed();
   }
   // (exactly the path, with no query at all: a bare "?" is no query to URL, so the raw request URL is asked)
   const page = url.search === "" && !request.url.includes("?") ? PAGE[url.pathname] : undefined;
   if (page) {
-    if (request.method !== "GET" && request.method !== "HEAD") return answer(405, null);
+    if (request.method !== "GET" && request.method !== "HEAD") return notAllowed();
     // (the page's own CSP, and no COOP isolation: the site's hosts page opens /fleet/ and the page answers it through
     //  window.opener (the browser-key binding, its messages checked by exact origin and source), which COOP same-origin
     //  would sever. It still can't be framed: frame-ancestors 'none' and X-Frame-Options DENY stay)
     return new Response(request.method === "HEAD" ? null : page.body, { status: 200, headers: { ...HEADERS, "content-security-policy": PAGE_CSP, "cross-origin-opener-policy": "unsafe-none", "content-type": page.type } });
+  }
+  if (url.search === "" && !request.url.includes("?") && TO_PAGE.has(url.pathname)) {
+    if (request.method !== "GET" && request.method !== "HEAD") return notAllowed();
+    return new Response(null, { status: 302, headers: { ...HEADERS, location: "/fleet/" } });
   }
   if (!signerRoute(request.method, url)) return answer(404, null);
   if (!env.SITE) return answer(503, null);

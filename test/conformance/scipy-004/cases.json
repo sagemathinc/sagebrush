@@ -293,9 +293,9 @@
     "id": "SP004-rs-newton",
     "family": "roots",
     "feature": "callable derivative and initial guess",
-    "setup": "from scipy import optimize as opt\n",
-    "expr": "opt.root_scalar(lambda x: x*x-2, fprime=lambda x: 2*x, x0=1.0, method=\"newton\", xtol=1e-13)",
-    "observe": "root",
+    "setup": "from scipy import optimize as opt\ncalls = [0, 0]\ndef f(x):\n    calls[0] += 1\n    return x*x-2\ndef fprime(x):\n    calls[1] += 1\n    return 2*x\n",
+    "expr": "opt.root_scalar(f, fprime=fprime, x0=1.0, method=\"newton\", xtol=1e-13)",
+    "observe": "root-counted",
     "tolerances": [
       {
         "path": "value.fields.root",
@@ -310,9 +310,9 @@
     "id": "SP004-rs-secant",
     "family": "roots",
     "feature": "second initial guess and method field",
-    "setup": "from scipy import optimize as opt\n",
-    "expr": "opt.root_scalar(lambda x: x*x-2, x0=1.0, x1=2.0, method=\"secant\", xtol=1e-13)",
-    "observe": "root",
+    "setup": "from scipy import optimize as opt\ncalls = [0]\ndef f(x):\n    calls[0] += 1\n    return x*x-2\n",
+    "expr": "opt.root_scalar(f, x0=1.0, x1=2.0, method=\"secant\", xtol=1e-13)",
+    "observe": "root-counted",
     "tolerances": [
       {
         "path": "value.fields.root",
@@ -327,9 +327,9 @@
     "id": "SP004-rs-packed-derivative",
     "family": "roots",
     "feature": "fprime=True packed callback return",
-    "setup": "from scipy import optimize as opt\n",
-    "expr": "opt.root_scalar(lambda x: (x*x-2,2*x), fprime=True, x0=1.0, method=\"newton\", xtol=1e-13)",
-    "observe": "root",
+    "setup": "from scipy import optimize as opt\ncalls = [0]\ndef f(x):\n    calls[0] += 1\n    return (x*x-2, 2*x)\n",
+    "expr": "opt.root_scalar(f, fprime=True, x0=1.0, method=\"newton\", xtol=1e-13)",
+    "observe": "root-counted",
     "tolerances": [
       {
         "path": "value.fields.root",
