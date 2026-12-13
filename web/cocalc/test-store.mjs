@@ -334,6 +334,45 @@ for (const outcome of ["ok", "AUTH_LAPSED"]) {
 }
 // ---- the save path (M2; annex §1.5, §1.7)
 const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: src }] });
+for (const poll of [false, true]) {
+  const t = await open(undefined, { writes: true });
+  t.p.fail.write = [{ land: true, err: { code: "OFFLINE" } }];
+  const doc = docOf("reply lost");
+  t.store.markEdited();
+  const first = t.store.save(doc);
+  await t.c.settle(); await t.c.advance(500);
+  const second = t.store.save(structuredClone(doc));
+  if (poll) await t.store.check();
+  await t.c.advance(500);
+  ok(await first === "saved" && await second === "saved" && t.p.count("write") === 1 && t.store.state === "clean",
+    "lost reply: identical snapshot resubmitted at 500 ms, both saved with one write" + (poll ? " despite a poll" : ""));
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: true });
+  t.p.fail.write = [{ land: true, err: { code: "OFFLINE" } }];
+  t.store.markEdited();
+  const first = t.store.save(docOf("reply lost"));
+  await t.c.settle(); await t.c.advance(500);
+  const second = t.store.save(docOf("reply lost"));
+  t.p.edit(nb("changed outside"));
+  await t.c.advance(500);
+  ok((await first).policy === "ask" && (await second).policy === "ask" && t.p.count("write") === 1 && t.store.state === "diskChanged",
+    "lost reply: a different file still asks on verification");
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: true });
+  const doc = { ...docOf("near limit"), metadata: { padding: "α".repeat(512) } };
+  const size = MAX_NOTEBOOK_BYTES - 64;
+  doc.metadata.padding += "x".repeat(size - Buffer.byteLength(toIpynb(doc)));
+  t.store.markEdited(); await t.store.save(doc);
+  t.p.size = Buffer.byteLength(t.p.text);
+  const reopened = await t.store.load();
+  ok(t.p.size === size && t.p.text === toIpynb(doc) && reopened.cells[0].code === "near limit",
+    "last_saved: 64 bytes below the UTF-8 limit, omit the stamp and reopen");
+  t.store.close();
+}
 // The stamp is part of a real save only. A clock change alone never makes another write.
 {
   const t = await open(undefined, { writes: true });

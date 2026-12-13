@@ -5,6 +5,7 @@
 // tiny fake DOM.  Off by default (ENTRY_WRITES); on, an edit saves to the project, a run under way keeps an outside
 // change from reloading over it and asks instead, and a crashed tab's draft is offered (never a live tab's).
 //   bun web/cocalc/test-entry-writes.mjs
+import { gunzipSync } from "node:zlib";
 import { ENTRY_WRITES, finishCocalcEntry, startCocalcEntry } from "./entry-boot.js";
 import { fakeSession } from "./fake-session.js";
 import { Drafts, draftKey, legacyDraftKey } from "./drafts.js";
@@ -152,6 +153,48 @@ function timeTravel(id) {
   ok(steps.join() === "pushed", "sign-out: notebook pushed before waiting for TimeTravel");
   late.release(); await done;
   ok(steps.join() === "pushed,sealed,cleared" && t.store.closed && !h.listeners.size, "sign-out: seal reaches the project before clearing, then the recorder closes", steps);
+}
+{
+  const t = await openEntry(), h = timeTravel("v1"), save = gated();
+  const items = h.patches();
+  h.patches = () => items;
+  t.store.attachHistory(Promise.resolve(h)); await settle();
+  const r = t.store.recorder;
+  await r.flush();
+  items.push({ ...items[0], time: "v2", wall: 124 });
+  for (const f of h.listeners) f();
+  const write = t.store.files.writeIfUnchanged;
+  t.store.files.writeIfUnchanged = async (...args) => { await save.gate; return write(...args); };
+  t.nb.emit("change");
+  const saving = t.store.save(docOf("v2"));
+  t.store.detachHistory(); await settle();
+  ok(!h.listeners.size && !!t.store.inflight && !r.closed, "switch during save: stop listening but wait for the notebook");
+  save.release(); await saving; await settle(); await r.queue.done;
+  const segments = [...t.w.project.disk].filter(([p]) => p.includes("/seg-"));
+  const bytes = segments[0]?.[1].bytes;
+  const ids = bytes && JSON.parse(gunzipSync(bytes).toString()).envs.map((e) => e.time);
+  ok(r.closed && segments.length === 1 && ids.join() === "v1,v2", "switch during save: seal both versions after the write lands", ids);
+  t.store.close();
+}
+{
+  const t = await openEntry();
+  t.store.attachHistory(Promise.resolve(timeTravel("old"))); await settle();
+  const r = t.store.recorder;
+  t.w.project.fail("DISK_FULL", { verbs: ["create"] });
+  t.store.detachHistory(); await r.queue.done;
+  ok(/disk full/.test(r.notice) && !/disk full|\.local\/share/.test(textOf(t.root)), "switch: the retired recorder's failure leaves the new trust text alone");
+  t.store.close();
+}
+{
+  const t = await openEntry();
+  t.store.attachHistory(Promise.resolve(timeTravel("old"))); await settle();
+  t.store.markEdited();
+  t.w.project.touch(PATH, nbText("outside"));
+  await t.store.check(); t.store.hold();
+  t.w.project.disk.delete(PATH); await t.store.check();
+  await t.store.sealHistory();
+  ok(t.store.state === "held" && t.store.diskSeen()?.missing && !t.w.project.calls.create, "held question: poll sees deletion, seal writes nothing");
+  t.store.close();
 }
 // an edit whose save can't reach the project yet is kept in this browser as a draft (the drafts' session marker written)
 {
