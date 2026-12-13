@@ -10,3 +10,6 @@ for K in [* QuadraticField(-84), QuadraticField(10), NumberField(x^3-11),
     A;
     U;
 end for;
+// Sage 10.10 gives 0.881373587019543. With unlimited work the index prime is proven.
+K := NumberField(x^2-2*(2^89-1)^2);
+Round(10^13 * Regulator(K));
