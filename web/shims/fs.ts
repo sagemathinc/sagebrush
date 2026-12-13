@@ -667,6 +667,9 @@ export const existsSync = (p: string) => {
       throw e;
     }
   }
+  // (asking whether a path is there depends on it, as reading it does: the reactive notebook reruns the cell when a
+  // file appears there, goes or changes (os.path.exists; "drop a clip.mp4 here" then shows it))
+  hooks.read(r, files.get(r)?.origin);
   return files.has(r) || dirs.has(r);
 };
 export function readFileSync(p: string, enc?: any): any {
@@ -679,8 +682,9 @@ export function readFileSync(p: string, enc?: any): any {
     return encoding ? new TextDecoder().decode(data) : data;
   }
   const f = files.get(r);
+  // (read before it is known to be there: a cell whose open() failed reruns when the file appears)
+  hooks.read(r, f?.origin);
   if (!f) dirs.has(r) ? fail("EISDIR", -21, "read", p) : fail("ENOENT", -2, "open", p);
-  hooks.read(r, f!.origin);
   const data = contents(r, f!);
   const encoding = typeof enc === "string" ? enc : enc?.encoding;
   return encoding ? new TextDecoder().decode(data) : data.slice();
