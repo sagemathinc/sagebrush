@@ -119,7 +119,8 @@ test("worker-reply-past-bound", async () => {
     globalThis.location = { href: pathToFileURL(dir + "/").href };
     const got = []; globalThis.postMessage = (m) => got.push(m);
     await import("./worker.ts");
-    const src = "\\documentclass{article}\n\\begin{document}\n" + Array.from({ length: 100 }, (_, k) => "\\sageplot{plot(x^" + k + ")}\n\n").join("") + "\\end{document}\n";
+    // (1.2 MiB of comment lines first: the note's line is read from all of the text sent, not a prefix of it (#13736))
+    const src = "\\documentclass{article}\n" + "% a comment line that the engine skips, here to make the source long\n".repeat(18000) + "\\begin{document}\n" + Array.from({ length: 100 }, (_, k) => "\\sageplot{plot(x^" + k + ")}\n\n").join("") + "\\end{document}\n";
     const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/><!--' + "x".repeat(140000) + "--></svg>";
     const plot = "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64");
     const saved = new Engine().update(src).sageItems.map((it) => ({ key: itemKey(it), s: "ok", src: plot }));

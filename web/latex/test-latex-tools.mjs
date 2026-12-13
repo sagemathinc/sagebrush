@@ -67,9 +67,16 @@ try {
   check(await until(`!!document.querySelector(".tex-preview section.slide img.graphic")`, 15000), "the folder's image shown in the preview");
 
   // ---- latex_check
-  // Wiring smoke: the real worker's result reaches the registered tool. Report fields/formatting
-  // live in test-latex-tools-unit.mjs (each removed assertion has a same-bug mutant).
-  check(JSON.parse((await call("latex_check"))[0].text).file === "/talk.tex", "latex_check: the open workspace document reaches the registered tool");
+  // Wiring: the real worker's result reaches the registered tool, with the workspace's images as the page resolved them
+  // (wave.svg found, missing.png an error at its line) and the format asked for passed on. The report's other fields
+  // and its formatting are test-latex-tools-unit.mjs's (each removed assertion has a same-bug mutant there).
+  const j = JSON.parse((await call("latex_check"))[0].text);
+  check(j.file === "/talk.tex", "latex_check: the open workspace document reaches the registered tool", j.file);
+  const miss = j.problems.find((x) => x.kind === "image" && x.name === "missing.png");
+  check(j.images.some((i) => i.name === "wave.svg" && i.found) && miss?.severity === "error" && miss.line === lineOf(TALK, "{missing.png}") && j.ok === false,
+    "latex_check: the workspace's images as resolved: wave.svg found, missing.png an error at its line", { images: j.images, problems: j.problems });
+  const ct = await call("latex_check", { format: "text" });
+  check(/^\/talk\.tex: beamer, 4 frames; 2 problems\n/.test(ct[0].text) && ct[0].text.includes(`/talk.tex:${lineOf(TALK, "{missing.png}")}: error:`), "latex_check({format: \"text\"}): compiler-style text, through the registered tool", ct[0].text);
   // (an edit, then at once a check: the report is the edited source's)
   const edited = TALK.replace("and \\mystery.", "and \\mystery \\another.");
   await typeInto(edited);
