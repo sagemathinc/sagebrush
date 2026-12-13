@@ -35,6 +35,9 @@ out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "
     pyodide: {
       base: "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/",
       entry: ["pyodide.mjs", "sha384-VR+eYp8LZKGhhQ7Nql3TONJIMizM0VRxz87k6V7IyuQHElicjy7ULmkOuB2LFR3b"],
+      // (the package list: every package's file name and sha256, which Pyodide checks each download against; checked
+      // here and handed to Pyodide as those bytes, so a changed list can't vouch for other packages)
+      lock: ["pyodide-lock.json", "sha384-o8SQQvpVlZnOl04+3dFTJipKxul9GbViVusA379wlOrfHSgxbzt0yPiqCTxOiYES"],
       check: [["pyodide.asm.mjs", "sha384-zZV4ZBUhsbFzcmaHqwfipWI/BS8YH7Duesu1Rrtyx1HRqFAyz+Mt/HRiMtNyWdwU"]],
     },
     webr: {
@@ -459,10 +462,11 @@ def forget(names):
     // (the runs: in order, behind the start, which init begins)
     let begin, pyIntr = null, pyThrough = null, id = null;
     let chain = new Promise((r) => (begin = r));
-    async function start(t0, entry) {
+    async function start(t0, entry, lock) {
       const { loadPyodide } = await import(URL.createObjectURL(new Blob([entry], { type: "text/javascript" })));
       say("starting Python (CPython)");
-      const py = await loadPyodide({ indexURL: PIN.base, env: { MPLBACKEND: "Agg" } });
+      // (the checked package list as its text: Pyodide never fetches its own, and its packages come from the pinned directory)
+      const py = await loadPyodide({ indexURL: PIN.base, packageBaseUrl: PIN.base, lockFileContents: new TextDecoder().decode(lock), env: { MPLBACKEND: "Agg" } });
       if (pyIntr) py.setInterruptBuffer(pyIntr);
       // (each write as it is written, a partial line too: a run's output is that run's, never the next one's)
       const stream = (err) => {
@@ -512,7 +516,7 @@ def forget(names):
       if (msg.op === "init") {
         pyIntr = msg.intr ?? null;
         pyThrough = msg.through ?? null;
-        const started = start(msg.t0, msg.entry);
+        const started = start(msg.t0, msg.entry, msg.lock);
         started.catch((err) => postMessage({ t: "failed", text: String(err?.message ?? err) }));
         begin(started);
         return;
@@ -547,8 +551,8 @@ def forget(names):
     w.onerror = (e) => { e.preventDefault?.(); port.postMessage({ t: "failed", text: `the Python worker failed: ${e.message ?? "unknown error"}` }); };
     // (the runs asked for while the entry is checked wait in the worker's queue, behind its start)
     say(`downloading ${PIN.pyodide.base}`);
-    Promise.all([checked(PIN.pyodide.base + PIN.pyodide.entry[0], PIN.pyodide.entry[1]), ...PIN.pyodide.check.map(([f, h]) => checked(PIN.pyodide.base + f, h))])
-      .then(([entry]) => w.postMessage({ op: "init", intr: pyIntr, through: pyThrough, t0, entry }, [entry]), (err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
+    Promise.all([checked(PIN.pyodide.base + PIN.pyodide.entry[0], PIN.pyodide.entry[1]), checked(PIN.pyodide.base + PIN.pyodide.lock[0], PIN.pyodide.lock[1]), ...PIN.pyodide.check.map(([f, h]) => checked(PIN.pyodide.base + f, h))])
+      .then(([entry, lock]) => w.postMessage({ op: "init", intr: pyIntr, through: pyThrough, t0, entry, lock }, [entry, lock]), (err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
     say(shared ? "Stop interrupts (KeyboardInterrupt)" : "Stop restarts Python (this page isn't cross-origin isolated)");
     return {
       send: (msg) => w.postMessage(msg),
