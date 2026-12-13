@@ -578,7 +578,9 @@ export function _PyPegen_interpolation(p: P, expression: any, debug: any, conver
   l: number, c: number, el: number, ec: number, _a: any): any {
   const conv = conversionValue(debug, conversion, format);
   const [dl, doff, meta] = debugInfo(conversion, format, closing, el, ec);
-  const exprstr = (meta ?? "").replace(/[\s=]+$/u, "");
+  // Interpolation.str is the expression's source text as written (trailing whitespace included); a debug
+  // field drops only its own trailing "=" and the whitespace and line continuations after it, as CPython 3.14 does.
+  const exprstr = debug ? (meta ?? "").replace(/=(?:\s|\\\r?\n)*$/u, "") : (meta ?? "");
   const node = AST._PyAST_Interpolation(expression, exprstr, conv, format ? format.result : null, l, c, el, ec, null);
   if (!debug) return node;
   const text = AST._PyAST_Constant(meta, null, l, c + 1, dl, doff - 1, null);

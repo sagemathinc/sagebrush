@@ -40,6 +40,8 @@ test("tsconfig.web.json: explicit roots only, checkJs and noEmit on, every root 
   assert.equal(cfg.compilerOptions.allowJs, true);
   assert.equal(cfg.compilerOptions.noEmit, true);
   for (const f of cfg.files) assert.ok(existsSync(join(ROOT, f)), `root ${f} exists`);
+  // (the file browser and its project-file actions are checked too: no root imported them, #5364)
+  for (const f of ["web/workspace/browser.ts", "web/workspace/project-files.ts"]) assert.ok(cfg.files.includes(f), `${f} is a root`);
 });
 
 test("the type check passes, within its ceiling, with no escape hatch in its closure", () => {
