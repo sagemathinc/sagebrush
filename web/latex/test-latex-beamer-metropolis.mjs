@@ -158,6 +158,16 @@ const fr = (t, b = "Some words.") => "\\begin{frame}{" + t + "}\n" + b + "\n\\en
   const a7 = html(deck("\\setbeamercolor{alerted text}{fg=blue}\n", fr("A", "Lead \\begingroup\\setbeamercolor{alerted text}{fg=red}\\alert{A}\\endgroup\\alert{B}")));
   check(/style="color:#d00">A<\/span>/.test(a7) && /style="color:#00c">B<\/span>/.test(a7), "\\begingroup ... \\endgroup: red A, blue B", a7.slice(a7.indexOf("slide-body"), a7.indexOf("slide-body") + 260));
 }
+// ---- colours through the boxes the merge with #9144 changed: \alert's text takes the alert's colour, not the text's
+//      around it; an overlay span keeps the text's
+{
+  const h = html(deck(M(""), fr("Colours", "Lead.\n\n{\\color{blue} A \\alert{BBB} C} {\\color{red} D \\uncover<2>{EEE} F} {\\color{red} \\alert{\\only<1->{III}}}")));
+  check(/<span class="alert">BBB<\/span>/.test(h), "\\alert inside \\color{blue}: its text in the alert's colour, no blue span inside it", h.slice(h.indexOf("Lead."), h.indexOf("Lead.") + 500));
+  check(/<span style="color:#d00">D <span class="ov" data-ov="2" data-ovm="uncover">(?:<span style="color:#d00">)?EEE/.test(h), "\\uncover inside \\color{red}: inside the red span (its text red)", h.slice(h.indexOf("D "), h.indexOf("D ") + 200));
+  const g = html(deck(M("") + "\\setbeamercolor{alerted text}{fg=green}\n", fr("Colours", "Lead.\n\n{\\color{blue} A \\alert{GGG} C}")));
+  check(/<span class="alert" style="color:[^"]+">GGG<\/span>/.test(g), "\\setbeamercolor{alerted text}: \\alert inside \\color{blue} in the alerted colour, no blue span inside", g.slice(g.indexOf("Lead."), g.indexOf("Lead.") + 300));
+  check(/<span class="alert"><span class="ov" data-ov="1-" data-ovm="only">III<\/span><\/span>/.test(h), "\\alert{\\only{..}} in red text: the alert's colour, the overlay adding none", h.slice(h.indexOf("III") - 160, h.indexOf("III") + 40));
+}
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: beamer's metropolis theme and colours, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
