@@ -1,0 +1,109 @@
+{
+ "cases": [
+  {
+   "id": "repair-keeps-valid-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a.b.1\" \"a.b\"  \n[1] 2\n"
+  },
+  {
+   "id": "repair-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a.b\"   \"a.b.1\"\n[1] \"a.b.1\" \"a.b.2\" \"a.b\"  \n[1] \"a.b\"   \"a.b.1\"\n"
+  },
+  {
+   "id": "repair-unique-skips-taken",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.2\" \"a.1\"\n[1] \"a.1\" \"a\"   \"a.2\"\n[1] \"X1x.1\" \"X1x\"  \n"
+  },
+  {
+   "id": "nested-strings-as-factors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "zero-column-frame-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 0\ndata frame with 0 columns and 2 rows\n[1] 2 1\n[1] 2 1\n"
+  },
+  {
+   "id": "null-argument-rows",
+   "status": 1,
+   "stderr": "Error in data.frame(NULL, a = 1:2) : \n  arguments imply differing number of rows: 0, 2\nExecution halted\n",
+   "stdout": "[1] 0 0\n"
+  },
+  {
+   "id": "null-argument-rows-after",
+   "status": 1,
+   "stderr": "Error in data.frame(a = 1:2, NULL) : \n  arguments imply differing number of rows: 2, 0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "zero-length-argument-rows",
+   "status": 1,
+   "stderr": "Error in data.frame(a = integer(0), b = 1) : \n  arguments imply differing number of rows: 0, 1\nExecution halted\n",
+   "stdout": "[1] 0 2\n"
+  },
+  {
+   "id": "missing-row-subscript-keeps-automatic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\nx 1 3\ny 2 4\n  a b\nx 1 3\ny 2 4\n  a b\nx 1 3\ny 2 4\n"
+  },
+  {
+   "id": "row-subscript-makes-explicit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n  a b\n1 1 3\n2 2 4\n  a b\n1 1 3\n2 2 4\n  a b\n2 2 3\n1 1 4\n"
+  },
+  {
+   "id": "missing-row-subscript-explicit-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\np 1 3\nq 2 4\n"
+  },
+  {
+   "id": "row-selection-keeps-repeated-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"a\"\n[1] \"a\" \"a\"\n[1] \"a\" \"a\"\n[1] \"a\" \"a\"\n"
+  },
+  {
+   "id": "column-selection-makes-unique",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\"\n[1] \"a\"   \"a.1\"\n[1] \"a\"   \"a.1\"\n[1] \"a\"   \"a.1\"\n[1] \"a\"   \"a.1\"\n"
+  },
+  {
+   "id": "column-selection-unique-distinct",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\"\n[1] \"b\"   \"b.1\"\n[1] \"a\"   \"a.1\"\n"
+  },
+  {
+   "id": "dup-names-both-subscripts-omitted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\"\n[1] \"a\"   \"a.1\"\n[1] \"a\"   \"a.1\"\n[1] \"a\" \"a\"\n[1] \"a\" \"a\"\n"
+  },
+  {
+   "id": "dup-names-one-row-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\"\n[1] 2\n[1] \"a\"   \"a.1\"\n[1] \"a\" \"a\"\n[1] \"a\" \"a\"\n[1] \"a\"   \"a.1\"\n[1] \"a\" \"a\"\n"
+  },
+  {
+   "id": "repair-leading-punctuation",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X.a.1\" \"X.a\"  \n[1] \"X.a\"  \"X_a\"  \"X.1a\" \"X.1\"  \"a.\"  \n"
+  }
+ ],
+ "file": "rill-tests/df/test_13.R",
+ "format": "rill-out",
+ "v": 1
+}

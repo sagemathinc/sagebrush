@@ -1,0 +1,6 @@
+{
+ "engine/classgroup/src/realq.rs :: class_group_real_with :: for round in 0..crate::limits::round_limit() { #0": {
+  "class": "3",
+  "owner": "class group/number fields"
+ }
+}

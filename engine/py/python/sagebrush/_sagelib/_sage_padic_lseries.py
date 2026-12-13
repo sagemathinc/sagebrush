@@ -678,8 +678,11 @@ class pAdicLseriesSupersingular(pAdicLseriesOrdinary):
             [O(alpha^0), O(alpha^-2), O(alpha^-2)]
             sage: s4[1]
             alpha^-2 + O(alpha^0)
-            sage: all((s2[j] - s4[j]).is_zero() for j in range(3))  # sagebrush only
-            True
+            sage: try:  # (their coefficients' fields have different caps: no coercion, as Sage 10.10)
+            ....:     s2[1] - s4[1]
+            ....: except TypeError as e:
+            ....:     print(type(e).__name__)
+            TypeError
 
         Series compare at their common precision.  The coefficient of T^4
         of the n = 3 series is O(alpha^-3), which contains 1 (Sage drops it
@@ -954,7 +957,7 @@ class pAdicLseriesSupersingular(pAdicLseriesOrdinary):
         a1, a2, a3, a4, a6 = [_F(int(x)) if not isinstance(x, _F) else x for x in self._E.a_invariants()]
         Qc = [(a3 * a3 + 4 * a6) / 4, (2 * a4 + a1 * a3) / 2, (a1 * a1 + 4 * a2) / 4, _F(1)]
         N = prec + 1
-        from sagebrush import progress
+        from _sagebrush_lib import progress
         with progress.call("padic_lseries.frobenius") as call:
             rec = _KdProgress(call)
             rec.stage(0, 1)

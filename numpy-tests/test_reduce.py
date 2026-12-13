@@ -71,3 +71,17 @@ for first in [inf, -inf, nan, -0.0]:
 zm2 = np.array([[complex(inf, 1), 1j], [complex(nan, 2), 2]])
 print(np.cumprod(zm2, axis=0), np.cumprod(zm2, axis=1), np.cumsum(zm2, axis=0), np.cumprod(zm2.T, axis=1))
 print(np.cumsum(np.array([-0.0, -0.0])), np.cumsum(np.array([[-0.0], [-0.0]]), axis=0), np.cumprod(np.array([], dtype=complex)), np.cumsum(np.zeros((2, 0)), axis=1))
+# np.average computes in the result dtype (float64 at least for integer or bool values): integer weights never wrap
+print(repr(np.average(np.array([100, 100], dtype=np.int8), weights=np.array([100, 100], dtype=np.int8))))
+print(repr(np.average(np.array([3, 5]), weights=np.array([2**62, 2**62], dtype=np.int64))))
+print(repr(np.average(np.array([2**30, 2**30], dtype=np.int32), weights=np.array([4, 4], dtype=np.int32))))
+print(repr(np.average([1, 1], weights=np.array([2**63, 2**63], dtype=np.uint64))))
+print(repr(np.average(np.array([True, False, True]), weights=np.array([True, True, False]))))
+print(repr(np.average(np.array([1.5, 2.5], dtype=np.float32), weights=np.array([1, 3], dtype=np.float32))))
+print(repr(np.average(np.array([1.5, 2.5], dtype=np.float32), weights=[1, 3])))
+print(repr(np.average(np.arange(6).reshape(2, 3), axis=0, weights=[1, 2], returned=True)))
+for w in ([0, 0], [1, -1]):
+    try:
+        np.average([1, 2], weights=w)
+    except ZeroDivisionError as e:
+        print("ZeroDivisionError", e)

@@ -1,16 +1,25 @@
 # Dragon4's limits and argument checks, the print options' extreme values,
 # nextafter's dtype rules and operator.index (review of python-numpy-printing).
 import operator
+import re
 import warnings
 import numpy as np
 
 fp, fs = np.format_float_positional, np.format_float_scientific
+P = 2 ** 61 - 1
+INV30 = pow(30, P - 2, P)
 
 
 def digest(s):
+    # h = (h * 31 + ord(c) + i) % P over the characters, a run of equal characters at a time (the strings are
+    # mostly runs of 16,000 zeros): L copies of code a from position j add sum_{t<L} (a + j + t) * 31^(L-1-t)
     h = 0
-    for i, c in enumerate(s):
-        h = (h * 31 + ord(c) + i) % (2 ** 61 - 1)
+    for m in re.finditer(r"(.)\1*", s, re.S):
+        j, L, a = m.start(), m.end() - m.start(), ord(m.group(1))
+        rL = pow(31, L, P)
+        g = (rL - 1) * INV30 % P  # sum_{k<L} 31^k
+        s1 = 31 * (1 - L * pow(31, L - 1, P) + (L - 1) * rL) * INV30 * INV30 % P  # sum_{k<L} k * 31^k
+        h = (h * rL + (a + j + L - 1) * g - s1) % P
     return h
 
 

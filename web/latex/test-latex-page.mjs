@@ -76,6 +76,23 @@ ws.onmessage = (ev) => {
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 1500)); return r.result?.value; };
 const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
+// (the Navigation API's traversals made late, as a slow browser's (the U8 rows): traversal i (1, 2, ...) lands, or is
+//  refused if i is in `refused`, once the test opens its gate (window.__open(i)) if i is in `gated`, else 300 ms after
+//  it starts. window.__late counts them, window.__inflight those not settled, window.__opened the gates opened. A row
+//  then acts where it means to (a traversal still held, or landed and settled), not at a time a slow run passes:
+//  issue 1571)
+const lateTraversals = `((gated, refused = []) => { const v = window.navigation; if (!v?.traverseTo) return false; const orig = v.traverseTo.bind(v);
+  const gates = new Map(); window.__late = 0; window.__inflight = 0; window.__opened = [];
+  window.__open = (i) => { window.__opened.push(i); gates.get(i)?.(); };
+  v.traverseTo = (k, o) => { const i = ++window.__late; window.__inflight++;
+    const go = new Promise((r) => { if (!gated.includes(i)) setTimeout(r, 300); else if (window.__opened.includes(i)) r(); else gates.set(i, r); });
+    const committed = refused.includes(i) ? go.then(() => { throw new Error("test: the traverse refused"); }) : go;
+    const finished = refused.includes(i) ? committed : go.then(() => orig(k, o).finished);
+    committed.catch(() => {}); finished.catch(() => {}).finally(() => window.__inflight--);
+    return { committed, finished }; };
+  window.__navRestore = () => { delete v.traverseTo; }; return true; })`;
+// (no traversal of the page's own in flight, nor the browser's)
+const settled = `window.__inflight === 0 && !window.navigation?.transition`;
 // (navigation by document identity: the outgoing document is marked first, and a navigation is done only once a
 // document WITHOUT the mark is loaded, so a check can never pass on the page being left)
 // Both THROW on failure (the mark not acknowledged by the page; no new document in time), so nothing that depends on
@@ -94,6 +111,10 @@ let sectionChecks = 0;
 const LIST = process.env.LATEX_PAGE_LIST === "1";
 const check = (ok, what, detail) => { checks++; if (LIST) console.log("CHECK", what); if (!ok) { fails.push(what); console.log("FAIL", what, detail === undefined ? "" : JSON.stringify(detail).slice(0, 500)); } };
 const W = "window.sagebrush?.workspace";
+// (in a page script: until A's close has written the row's mark, its last write released, at most 10 s: the person's
+//  Back that a row takes once A's close is released is taken then, not after a fixed 50 ms that a slow write outlasts:
+//  issue 1571)
+const closeWritten = (mark) => `for (let i = 0; i < 400; i++) { const r = await ${W}.read("/sw/a.tex").catch(() => null); if (r && new TextDecoder().decode(r.content).includes(${JSON.stringify(mark)})) break; await new Promise((r) => setTimeout(r, 25)); }`;
 const latexFetches = () => requests.filter((u) => /sagebrush-latex/.test(u));
 const bytesOf = (p) => ev(`${W}.read(${JSON.stringify(p)}).then((r) => Array.from(r.content))`);
 const mk = (p, arr) => ev(`${W}.create(${JSON.stringify(p)}, { content: new Uint8Array(${JSON.stringify(arr)}) }).then((e) => e.fid)`);
@@ -255,6 +276,39 @@ try {
     console.log("examples in the page:", JSON.stringify(rec));
     const bad = rec.filter((r) => !r.shown || r.bound || r.unk.length || (r.id === "figure" && r.imgs !== 1));
     check(ids.length === 10 && bad.length === 0, "every example opens in the editor and renders, nothing unsupported shown (the figure's image shown)", bad);
+    // (the preview paints only inside itself, style.ts: an absolute box the size of the screen put into it, as a .tex
+    //  could make one, covers neither the source nor the page's corner, so it can't lay a prompt over the app)
+    const cover = await ev(`(() => {
+      const pv = document.querySelector(".tex-preview"), src = document.querySelector(".tex-src");
+      if (!pv || !src) return { found: false };
+      const pc = document.createElement("div"); pc.className = "pc";
+      pc.innerHTML = '<div id="sb-cover" style="position:absolute;top:-1000px;left:-2000px;width:9999px;height:9999px;background:white">Sign in again</div>';
+      pv.appendChild(pc);
+      const r = src.getBoundingClientRect(), pts = [[r.left + r.width / 2, r.top + r.height / 2], [4, 4]];
+      const hit = pts.map(([x, y]) => !!document.elementFromPoint(x, y)?.closest("#sb-cover"));
+      const contain = getComputedStyle(pv).contain;
+      pc.remove();
+      return { found: true, hit, contain };
+    })()`);
+    check(cover.found && cover.hit.every((h) => !h) && /paint/.test(cover.contain), "the preview paints only inside itself: a screen-sized absolute box in it covers neither the source nor the page's corner", cover);
+    // (and what is wider than the page is still reached: the page scrolls across inside its clip, Codex's R0 r2 HOLD at
+    //  4548a0ba: a SageTeX number cut off on a phone, as clipped content can't scroll its ancestor)
+    const wide = await ev(`(() => {
+      const pv = document.querySelector(".tex-preview");
+      if (!pv) return { found: false };
+      // (a block of its own, not a piece: a .pc's content-visibility clips what overflows it, master's as well; a
+      //  standalone preview's blocks have no such wrapper, and it is the page's own clip that is checked here)
+      const pc = document.createElement("div");
+      pc.innerHTML = '<p style="white-space:nowrap">' + "7".repeat(400) + '<span id="sb-wide-end">END</span></p>';
+      pv.appendChild(pc);
+      const end = document.getElementById("sb-wide-end");
+      end.scrollIntoView({ block: "nearest", inline: "end" });
+      const e = end.getBoundingClientRect(), v = pv.getBoundingClientRect();
+      const out = { found: true, reached: e.right <= v.right + 1 && e.left >= v.left - 1 && e.right <= innerWidth + 1, overflowX: getComputedStyle(pv).overflowX, e: [Math.round(e.left), Math.round(e.right)], v: [Math.round(v.left), Math.round(v.right)] };
+      pv.scrollLeft = 0; pc.remove();
+      return out;
+    })()`);
+    check(wide.found && wide.reached, "…and what is wider than the page is still reached: scrolled into view inside the page's clip", wide);
   }
   // ---- William's B1 and B2: from a LaTeX file, New offers a LaTeX document, an example and the notebooks; another .tex
   // from the files beside the page opens in place (no reload: the notebook never shows), its URL pushed; Back returns
@@ -393,10 +447,14 @@ try {
       await watchB();
       await ev(`(() => { window.__hold = new Promise((r) => (window.__rel = r)); window.__sbTexSaveWrite = () => window.__hold; return true; })()`);
       await ev(`(() => { const t = document.querySelector(".tex-src"); t.value += "% clicked back to A\\n"; t.dispatchEvent(new Event("input")); return true; })()`);
-      await ev(`(history.forward(), true)`); await sleep(400);
+      // (each step taken once the last has happened, not after a fixed time: the URL B's; the history back on A's
+      //  entry; A's write released, A editable again with its edit written, however slow the storage: issue 1571)
+      await ev(`(history.forward(), true)`); await until(`new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fb)}`, 10000);
       const urlB = await ev(`new URLSearchParams(location.search).get("tex")`);
-      await ev(`(window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }), true)`); await sleep(600);
-      await ev(`(window.__rel(), true)`); await sleep(1500);
+      await ev(`(window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }), true)`);
+      await until(`new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fa)} && history.state && history.state.sbTex === 0`, 10000);
+      await ev(`(window.__rel(), true)`);
+      await until(`!!document.querySelector(".tex-src") && !document.querySelector(".tex-src").readOnly && ${W}.read("/sw/a.tex").then((r) => new TextDecoder().decode(r.content).includes("% clicked back to A"))`, 60000); await sleep(1500);
       const s3 = await endState(), file3 = await aText();
       const entry = await ev(`({ at: history.state && history.state.sbTex })`);
       check(urlB === fb && s3.url === fa && entry.at === 0 && s3.title === "a.tex" && s3.a && s3.ro === false && s3.src.includes("% clicked back to A") && file3.includes("% clicked back to A") && s3.pages === 1 && !s3.sawB && s3.kept,
@@ -515,7 +573,7 @@ try {
       }
       // (4) (astra U8-SWITCH-6) ...a newer Back while a return is already under way: C, A, B on the history after A's
       // entry 0 (C 1, A 2, B 3), A shown; the switch to B decided (A's close held), A asked for again (its traverse
-      // late), A's close released at once, and 50 ms later Back two entries, to C, before that return lands: C opens,
+      // late, held), A's close released, and once it has written, Back two entries, to C, before that return lands: C opens,
       // editable, on its entry, and stays (the late return to A, when it lands, is taken back: its target fenced); A
       // never opened again; B never shown; A's edit written
       {
@@ -523,84 +581,88 @@ try {
         await ev(`(window.__sbTex({ path: "/sw/c.tex", fid: ${JSON.stringify(fc)} }), true)`); await shownIs(fc); await sleep(300);
         await ev(`(window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }), true)`); await shownIs(fa); await sleep(300);
         await watchX(fb); await holdClose(mark);
-        const nav = await ev(`(() => { const v = window.navigation; if (!v?.traverseTo) return false; const orig = v.traverseTo.bind(v);
-          v.traverseTo = (k, o) => { window.__late = (window.__late ?? 0) + 1; const late = new Promise((r) => setTimeout(r, 300)); return { committed: late, finished: late.then(() => orig(k, o).finished) }; };
-          window.__navRestore = () => { delete v.traverseTo; }; window.__late = 0; return true; })()`);
+        const nav = await ev(`${lateTraversals}([1])`);
         await ev(`(window.__sbTex({ path: "/sw/b.tex", fid: ${JSON.stringify(fb)} }), true)`);
         const held = await until(`window.__k >= 2`, 10000);
         const went = await ev(`(async () => {
           const url = new URLSearchParams(location.search).get("tex"), at = history.state && history.state.sbTex;
           window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }); window.__rel();
-          await new Promise((r) => setTimeout(r, 50));
+          ${closeWritten(mark)}
           // (the return still under way when Back is taken: not back on A's entry yet)
           const pending = new URLSearchParams(location.search).get("tex") !== ${JSON.stringify(fa)};
           history.go(-2);
           return { url, at, pending }; })()`);
+        // (Back on C, the late return still held: it lands now, and is taken back)
+        went.onC = await until(`new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fc)} && window.__opened.length === 0`, 10000);
+        await ev(`(window.__open(1), true)`); await until(settled, 20000);
         await shownIs(fc); await sleep(1800);
         const s = await stateOf(fc), fA = await textOf(fa), late = await ev(`window.__late`);
         await ev(`(window.__navRestore?.(), delete window.__navRestore, window.__obsB?.disconnect(), true)`); await writesWork();
-        check(nav && held && went && went.url === fb && went.at === 3 && went.pending && late >= 1 && s.url === fc && s.at === 1 && s.title === "c.tex" && s.shows && s.ro === false && s.pages === 1 && !s.saw && s.kept && fA.includes(mark),
+        check(nav && held && went && went.url === fb && went.at === 3 && went.pending && went.onC && late >= 1 && s.url === fc && s.at === 1 && s.title === "c.tex" && s.shows && s.ro === false && s.pages === 1 && !s.saw && s.kept && fA.includes(mark),
           "U8-SWITCH-6 (Navigation API, the return late): Back to C while the return to A is under way: C opens, editable, on its entry, and stays; A not reopened; B never shown; A's edit written", { nav, held, went, late, s: { ...s, src: s.src.slice(-30) }, fileA: fA.slice(-30) });
         // (back on A, entry 0)
         await ev(`(history.back(), true)`); await shownIs(fa); await sleep(500);
       }
-      // (5) (astra U8-SWITCH-7) ...as (4), then the person's own Forward, back to A: before the late return lands (at
-      // 100 ms) and after it (at 900 ms). Either way A opens, editable, on its entry, and stays: only the superseded
-      // return's own traversal is taken back, never a Back or Forward to the same entry. A's edit written
-      for (const fwdAt of [100, 900]) {
-        const mark = `% forward to A at ${fwdAt}`;
+      // (5) (astra U8-SWITCH-7) ...as (4), then the person's own Forward, back to A: before the late return lands and
+      // after it. Either way A opens, editable, on its entry, and stays: only the superseded return's own traversal is
+      // taken back, never a Back or Forward to the same entry. A's edit written. (The late return waits on a gate the
+      // test opens, not a 300 ms timer: Forward is taken while it is still held, or once it has landed and every
+      // traversal after it (the fence's take-back) has settled, however slow the run: issue 1571)
+      for (const when of ["before", "after"]) {
+        const mark = `% forward to A ${when} the late return`;
         await ev(`(window.__sbTex({ path: "/sw/c.tex", fid: ${JSON.stringify(fc)} }), true)`); await shownIs(fc); await sleep(300);
         await ev(`(window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }), true)`); await shownIs(fa); await sleep(300);
         await watchX(fb); await holdClose(mark);
-        const nav = await ev(`(() => { const v = window.navigation; if (!v?.traverseTo) return false; const orig = v.traverseTo.bind(v);
-          v.traverseTo = (k, o) => { window.__late = (window.__late ?? 0) + 1; const late = new Promise((r) => setTimeout(r, 300)); return { committed: late, finished: late.then(() => orig(k, o).finished) }; };
-          window.__navRestore = () => { delete v.traverseTo; }; window.__late = 0; return true; })()`);
+        const nav = await ev(`${lateTraversals}([1])`);
         await ev(`(window.__sbTex({ path: "/sw/b.tex", fid: ${JSON.stringify(fb)} }), true)`);
         const held = await until(`window.__k >= 2`, 10000);
         const went = await ev(`(async () => {
           window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }); window.__rel();
-          await new Promise((r) => setTimeout(r, 50));
+          ${closeWritten(mark)}
           const pending = new URLSearchParams(location.search).get("tex") !== ${JSON.stringify(fa)};
           history.go(-2);
-          await new Promise((r) => setTimeout(r, ${fwdAt - 50}));
-          const onC = new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fc)};
-          history.forward();
-          return { pending, onC }; })()`);
-        await shownIs(fa); await sleep(1800);
+          return { pending }; })()`);
+        const onC = await until(`new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fc)} && window.__late >= 1`, 10000);
+        if (when === "after") { await ev(`(window.__open(1), true)`); await until(settled, 20000); }
+        // (before: the late return still held when Forward is taken; after: it landed, and nothing in flight)
+        went.onC = onC && (await ev(when === "before" ? `window.__opened.length === 0` : `window.__opened.length === 1 && ${settled}`));
+        await ev(`(history.forward(), true)`);
+        if (when === "before") { await until(`new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fa)}`, 10000); await ev(`(window.__open(1), true)`); }
+        await until(settled, 20000); await shownIs(fa); await sleep(1800);
         const s = await stateOf(fa), fA = await textOf(fa), late = await ev(`window.__late`);
         await ev(`(window.__navRestore?.(), delete window.__navRestore, window.__obsB?.disconnect(), true)`); await writesWork();
         check(nav && held && went && went.pending && went.onC && late >= 1 && s.url === fa && s.at === 2 && s.title === "a.tex" && s.shows && s.ro === false && s.pages === 1 && !s.saw && s.kept && fA.includes(mark),
-          `U8-SWITCH-7 (Navigation API, the return late; Back to C at 50 ms, then Forward to A at ${fwdAt} ms${fwdAt < 300 ? ", before the late return lands" : ", after it"}): A opens, editable, on its entry, and stays; B never shown; A's edit written`, { nav, held, went, late, s: { ...s, src: s.src.slice(-30) }, fileA: fA.slice(-30) });
+          `U8-SWITCH-7 (Navigation API, the return late; Back to C once A's close has written, then Forward to A ${when === "before" ? "before the late return lands" : "after it, its take-back settled"}): A opens, editable, on its entry, and stays; B never shown; A's edit written`, { nav, held, went, late, s: { ...s, src: s.src.slice(-30) }, fileA: fA.slice(-30) });
         // (back on A, entry 0: two entries back)
         await ev(`(history.go(-2), true)`); await until(`new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fa)} && history.state && history.state.sbTex === 0`, 20000); await shownIs(fa); await sleep(500);
       }
       // (6) (daybreak3 DB3-U8-SWITCH-7) ...as (4), with an unrelated pop before the late return lands: A 0, C 1, C#f 2,
-      // A 3, B 4; Back three entries to C at 50 ms, then Forward to C#f (C's own fragment entry) at 100 ms; the late
-      // return, landing on A at 300 ms, is still taken back: C stays, on C#f, its entry
+      // A 3, B 4; Back three entries to C once A's close has written, then Forward to C#f (C's own fragment entry), both
+      // while the late return is held; the return, landing on A after them, is still taken back: C stays, on C#f, its entry
       {
         const mark = "% an unrelated pop first";
         await ev(`(window.__sbTex({ path: "/sw/c.tex", fid: ${JSON.stringify(fc)} }), true)`); await shownIs(fc); await sleep(300);
         await ev(`(location.hash = "#f", true)`); await until(`location.hash === "#f" && history.state && history.state.sbTex === 2`, 10000);
         await ev(`(window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }), true)`); await shownIs(fa); await sleep(300);
         await watchX(fb); await holdClose(mark);
-        const nav = await ev(`(() => { const v = window.navigation; if (!v?.traverseTo) return false; const orig = v.traverseTo.bind(v);
-          v.traverseTo = (k, o) => { window.__late = (window.__late ?? 0) + 1; const late = new Promise((r) => setTimeout(r, 300)); return { committed: late, finished: late.then(() => orig(k, o).finished) }; };
-          window.__navRestore = () => { delete v.traverseTo; }; window.__late = 0; return true; })()`);
+        const nav = await ev(`${lateTraversals}([1])`);
         await ev(`(window.__sbTex({ path: "/sw/b.tex", fid: ${JSON.stringify(fb)} }), true)`);
         const held = await until(`window.__k >= 2`, 10000);
         const went = await ev(`(async () => {
           const at = history.state && history.state.sbTex;
           window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }); window.__rel();
-          await new Promise((r) => setTimeout(r, 50));
+          ${closeWritten(mark)}
           history.go(-3);
-          await new Promise((r) => setTimeout(r, 50));
-          const onC = new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fc)} && location.hash === "";
-          history.forward();
-          return { at, onC }; })()`);
+          return { at }; })()`);
+        // (Back on C, then Forward to C#f, both before the late return lands: it is held until then)
+        went.onC = await until(`new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fc)} && location.hash === "" && window.__opened.length === 0`, 10000);
+        await ev(`(history.forward(), true)`);
+        went.onF = await until(`location.hash === "#f" && window.__opened.length === 0`, 10000);
+        await ev(`(window.__open(1), true)`); await until(settled, 20000);
         await shownIs(fc); await sleep(1800);
         const s = await stateOf(fc), fA = await textOf(fa), late = await ev(`window.__late`), hash = await ev(`location.hash`);
         await ev(`(window.__navRestore?.(), delete window.__navRestore, window.__obsB?.disconnect(), true)`); await writesWork();
-        check(nav && held && went && went.at === 4 && went.onC && late >= 2 && s.url === fc && hash === "#f" && s.at === 2 && s.title === "c.tex" && s.shows && s.ro === false && s.pages === 1 && !s.saw && s.kept && fA.includes(mark),
+        check(nav && held && went && went.at === 4 && went.onC && went.onF && late >= 2 && s.url === fc && hash === "#f" && s.at === 2 && s.title === "c.tex" && s.shows && s.ro === false && s.pages === 1 && !s.saw && s.kept && fA.includes(mark),
           "U8-SWITCH-7 (an unrelated pop first: Back to C, then Forward to C's own fragment entry, before the late return lands): the late return is still taken back; C stays, on C#f, its entry; A not reopened; B never shown; A's edit written", { nav, held, went, late, hash, s: { ...s, src: s.src.slice(-30) }, fileA: fA.slice(-30) });
         // (back on A, entry 0: two entries back)
         await ev(`(history.go(-2), true)`); await shownIs(fa); await until(`history.state && history.state.sbTex === 0 && location.hash === ""`, 20000); await sleep(500);
@@ -774,14 +836,17 @@ try {
         // (false, or what the save state says instead)
         return (await saveStateIs(/^Saved/, 20000)) || await ev(`"save: " + (document.querySelector(".tex-savestate")?.textContent ?? "none") + "; ro: " + document.querySelector(".tex-src")?.readOnly`);
       };
-      // (the Navigation API's traverseTo, its first call made late (300 ms), the others as they are; or, hidden, the
-      //  same for history.go: a return whose traversal is slow, a newer one after it not)
-      const lateFirst = (withNav) => ev(`(() => { window.__late = 0;
+      // (the Navigation API's traverseTo, its first call made late, the others as they are; or, hidden, the same for
+      //  history.go: a return whose traversal is slow, a newer one after it not. Late until the test lets it go
+      //  (window.__open()), once the row has done what it does while that return is under way: issue 1571)
+      const lateFirst = (withNav) => ev(`(() => { window.__late = 0; window.__opened = false; let gate = null;
+        window.__open = () => { window.__opened = true; gate?.(); };
+        const held = () => new Promise((r) => { if (window.__opened) r(); else gate = r; });
         if (${withNav}) { const v = window.navigation; if (!v?.traverseTo) return false; const orig = v.traverseTo.bind(v);
-          v.traverseTo = (k, o) => { if (window.__late++) return orig(k, o); const late = new Promise((r) => setTimeout(r, 300)); return { committed: late, finished: late.then(() => orig(k, o).finished) }; };
+          v.traverseTo = (k, o) => { if (window.__late++) return orig(k, o); const late = held(); return { committed: late, finished: late.then(() => orig(k, o).finished) }; };
           window.__navRestore = () => { delete v.traverseTo; }; return true; }
         const was = window.navigation; Object.defineProperty(window, "navigation", { configurable: true, get: () => undefined });
-        history.go = (d) => { if (window.__late++) return History.prototype.go.call(history, d); setTimeout(() => History.prototype.go.call(history, d), 300); };
+        history.go = (d) => { if (window.__late++) return History.prototype.go.call(history, d); held().then(() => History.prototype.go.call(history, d)); };
         window.__navRestore = () => { delete history.go; Object.defineProperty(window, "navigation", { configurable: true, get: () => was }); }; return true; })()`);
       // (14) (grader V6, V7) a newer Back during a return that a file waits for: A 0, C 1, C#f 2, A 3, A shown, its
       // write failing. Back to C#f declined (the return's traversal late); B asked for and accepted, so B waits for that
@@ -804,11 +869,13 @@ try {
           const asked2 = window.__asks.length, stillPending = new URLSearchParams(location.search).get("tex") !== ${JSON.stringify(fa)};
           history.back();
           return { pending, accepted, asked2, stillPending }; })()`);
-        await until(`window.__asks.length >= 3`, 10000); await sleep(1500);
+        // (the newer Back taken and C asked about, declined: the late return lets go now)
+        await until(`window.__asks.length >= 3`, 10000); went.heldThrough = await ev(`!window.__opened`);
+        await ev(`(window.__open(), true)`); await until(`!window.navigation?.transition`, 20000); await sleep(1500);
         const s = await stateOf(fa), asks = await ev(`window.__asks`), lates = await ev(`window.__late`);
         await ev(`(window.__navRestore?.(), delete window.__navRestore, window.__obsB?.disconnect(), true)`);
         const saved = await saveAgain(), fA = await textOf(fa);
-        check(failed && late && asked1 && went && went.pending && went.accepted === true && went.asked2 === 2 && went.stillPending && lates >= 2
+        check(failed && late && asked1 && went && went.pending && went.accepted === true && went.asked2 === 2 && went.stillPending && went.heldThrough && lates >= 2
           && asks.length === 3 && asks[2] === fc && s.url === fa && s.at === 3 && s.title === "a.tex" && s.shows && s.ro === false && s.src.includes(mark) && s.pages === 1 && !s.saw && s.kept && saved === true && fA.includes(mark),
           `U8-RETURN (grader V6, V7; ${withNav ? "Navigation API" : "no Navigation API: history.go"}, the first return late): B waiting for a return, then a newer Back to C, declined: B never opens, C is asked about, not opened; A stays, editable, on its entry`, { failed, late, asked1, went, lates, asks, s: { ...s, src: s.src.slice(-30) }, saved, fileA: fA.slice(-30) });
         // (back on A, entry 0: three entries back)
@@ -840,7 +907,7 @@ try {
         await ev(`(window.__answer = true, history.go(-2), true)`); await until(`history.state && history.state.sbTex === 0`, 20000); await shownIs(fa); await sleep(500); await ev(`(window.__answer = false, true)`);
       }
       // (16) (grader W8; astra R16-FENCE-1, -2) the fence's take-back during a decided switch: A 0, B 1, C 2, A 3, A
-      // shown, its write failing; every traversal 300 ms late. Back to C declined; Back again, to B, accepted: that
+      // shown, its write failing; every traversal late. Back to C declined; Back again, to B, accepted: that
       // return superseded, B's mount waiting on A's close (its last write held). The stale return lands on A 3 and
       // the fence takes the history back to B 1, where the person went. Then, by variant:
       // - C: C asked for during the take-back, A's close released: C opens on the entry after B's; B never shown;
@@ -872,20 +939,25 @@ try {
         await ev(`(() => { window.__hold = new Promise((r) => (window.__rel = r)); window.__k = 0;
           window.__sbTexSaveWrite = () => { if (window.__asks.length >= 2) { window.__k++; return window.__hold; } throw new Error("test: the write failed"); };
           window.__log = []; let last = ""; window.__logT = setInterval(() => { const t = document.title + " @" + new URLSearchParams(location.search).get("tex") + "/" + (history.state && history.state.sbTex); if (t !== last) window.__log.push(last = t); }, 5); return true; })()`);
-        // (every traversal late; the fence's own, the second, refused if asked; the entries hidden if asked, from the
-        //  second Back on, so the take-back finds its entry gone)
-        const late = await ev(`(() => { const v = window.navigation; if (!v?.traverseTo) return false; const orig = v.traverseTo.bind(v), entries = v.entries.bind(v); window.__late = 0; window.__noEntries = false;
-          v.traverseTo = (k, o) => { window.__late++;
-            if (${!!v.refuse} && window.__late === 2) { const f = new Promise((_, rej) => setTimeout(() => rej(new Error("test: the traverse refused")), 300)); f.catch(() => {}); return { committed: f, finished: f }; }
-            const late = new Promise((r) => setTimeout(r, 300)); return { committed: late, finished: late.then(() => orig(k, o).finished) }; };
+        // (every traversal late, the first two held until the row's point: the return after Back to C was declined, until
+        //  the second Back has been taken (that return superseded); the fence's own take-back, before what the row does
+        //  "during the take-back", after what it does once it has landed, and refused then if asked. The entries hidden
+        //  if asked, from the second Back on, so the take-back finds its entry gone)
+        const late = await ev(`(() => { if (!${lateTraversals}([1, 2], ${v.refuse ? "[2]" : "[]"})) return false; const v = window.navigation, entries = v.entries.bind(v), restore = window.__navRestore; window.__noEntries = false;
           v.entries = () => window.__noEntries ? [] : entries();
-          window.__navRestore = () => { delete v.traverseTo; delete v.entries; }; return true; })()`);
+          window.__navRestore = () => { restore(); delete v.entries; }; return true; })()`);
         await ev(`(history.back(), true)`);
         const asked1 = await until(`window.__asks.length >= 1`, 10000);
         await ev(`(window.__noEntries = ${!!v.missing}, history.back(), true)`);
         const held = await until(`window.__k >= 1`, 10000);
-        // (the stale return landed on A 3 and the take-back started: its traversal the second; the entry gone: none)
+        // (the second Back taken and accepted, the return to A still held: it lands now, superseded)
+        const superseded = await ev(`window.__asks.length === 2 && window.__opened.length === 0`);
+        await ev(`(window.__open(1), true)`);
+        // (the stale return landed on A 3 and the take-back started: its traversal the second; the entry gone: none.
+        //  Refused then A, and the entry gone: B's entry pushed again first, so the take-back's end is let through)
+        if (v.missing || v.fallback) await ev(`(window.__open(2), true)`);
         const fenced = v.missing || v.fallback ? await until(`new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fb)} && history.state && history.state.sbTex === 4`, 5000) : await until(`window.__late >= 2`, 5000);
+        if (v.landed) await ev(`(window.__open(2), true)`);
         const onB = v.landed ? await until(`new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fb)}`, 5000) : true;
         const mid = await ev(`(async () => { const out = { url: new URLSearchParams(location.search).get("tex"), at: history.state && history.state.sbTex };
           if (${JSON.stringify(v.ask ?? "")} === "C") out.accepted = window.__sbTex({ path: "/sw/c.tex", fid: ${JSON.stringify(fc)} });
@@ -893,7 +965,10 @@ try {
           if (${JSON.stringify(v.back ?? "")} === "before") { history.back(); await new Promise((r) => setTimeout(r, 150)); }
           window.__rel();
           if (${JSON.stringify(v.back ?? "")} === "after") { await new Promise((r) => setTimeout(r, 50)); history.back(); }
-          out.len = history.length; return out; })()`);
+          out.len = history.length; out.held = !window.__opened.includes(2); return out; })()`);
+        // (what the row does during the take-back done: the take-back lands, or is refused, now; then everything settled)
+        if (!mid.held) mid.held = !!(v.landed || v.missing || v.fallback);
+        await ev(`(window.__open(2), true)`); await until(settled, 20000);
         const opened = await shownIs(v.shown); await sleep(1500);
         const s = await stateOf(v.shown), asks = await ev(`window.__asks`), len = await ev(`history.length`), log = await ev(`(clearInterval(window.__logT), window.__log)`);
         await ev(`(window.__navRestore?.(), delete window.__navRestore, window.__obsB?.disconnect(), true)`);
@@ -906,13 +981,13 @@ try {
         // (B, the decided switch's file, never under another file's URL (astra R16-FENCE-1); a superseded take-back's
         //  own landing can show the file shown under its entry until the fence takes it back, as in U8-SWITCH-6)
         const wrongUrl = log.filter((t) => t.startsWith("b.tex") && !t.includes("@" + fb + "/"));
-        check(failed && late && asked1 && held && fenced && onB && (v.ask ? mid.accepted === true : true) && asks.length === 2 && opened
+        check(failed && late && asked1 && held && superseded && fenced && onB && mid.held && (v.ask ? mid.accepted === true : true) && asks.length === 2 && opened
           && s.url === v.shown && s.at === v.at && s.title === name[v.shown] && s.ro === false && s.pages === 1 && s.kept && s.shows && wrongUrl.length === 0
           && (v.shown !== fb ? !s.saw && !log.some((t) => t.startsWith("b.tex")) : true) && (then === "refused after back" ? len === mid.len : true)
           && (v.probe ? probe.ok && probe.url === fb && probe.at === 1 && probe.title === "b.tex" && probe.len === len : true)
           && (v.after ? after.ok && after.url === fc && after.at === v.at + 1 && after.title === "c.tex" : true) && saved === true && fA.includes(mark),
           `U8-RETURN (grader W8, astra R16-FENCE; Navigation API, its traversals late): the fence's take-back during a decided switch, then ${then}: ${name[v.shown]} opens, editable, on entry ${v.at}, its URL; no file under another's URL${v.after ? "; the return over, a file asked for then opens" : ""}; A's edit written`,
-          { then, s: { ...s, src: s.src.slice(-30) }, wrongUrl, after, probe, saved, fileA: fA.slice(-30), failed, late, asked1, held, fenced, onB, mid, len, opened, asks, log });
+          { then, s: { ...s, src: s.src.slice(-30) }, wrongUrl, after, probe, saved, fileA: fA.slice(-30), failed, late, asked1, held, superseded, fenced, onB, mid, len, opened, asks, log });
         // (back on A, entry 0)
         await ev(`(history.go(-(history.state && history.state.sbTex || 0)), true)`); await until(`history.state && history.state.sbTex === 0`, 20000); await shownIs(fa); await sleep(500);
       }
@@ -974,7 +1049,7 @@ try {
           window.__navRestore = () => { delete v.traverseTo; }; return true; })()`);
         await ev(`(window.__sbTex({ path: "/sw/b.tex", fid: ${JSON.stringify(fb)} }), true)`);
         const held = await until(`window.__k >= 2`, 10000);
-        await ev(`(async () => { window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }); window.__rel(); await new Promise((r) => setTimeout(r, 50)); history.go(-2); return 1; })()`);
+        await ev(`(async () => { window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }); window.__rel(); ${closeWritten(mark)} history.go(-2); return 1; })()`);
         const onC = await shownIs(fc);
         // (the held return released: it lands, stale, and the take-back starts: the second traversal)
         await ev(`(window.__land(), true)`);
@@ -1258,20 +1333,33 @@ try {
       const still = new TextDecoder().decode(new Uint8Array(await bytesOf("/cm/bad.tex.comments.json")));
       check(shownErr && refused && still === "{ this is not json", "comments: an invalid comments file is shown as unreadable, a comment over it refused with the draft kept, the file untouched", { shownErr, refused, still });
     }
-    // (7) LC-T5 / LC-T2: retries exhausted end to end: another writer on every attempt; after 5 conflicts, "busy", the
-    // draft kept in the composer, nothing of it in the file
+    // (7) LC-T5 / LC-T2: another writer on every attempt; the attempt cap OR the operation's deadline ends in
+    // "busy", the draft kept, nothing of it in the file. The core unit separately requires exactly five fast attempts.
     {
       await open(ftex);
       await until(`/Comments \\(\\d+\\)/.test(document.querySelector(".tex-comments")?.textContent ?? "")`, 20000);
       await ev(`(() => { window.__writes = 0; window.__sbTexCommentsWrite = async () => { window.__writes++; const r = await ${W}.read(${J(SIDE)}); await ${W}.write(${J(SIDE)}, r.content, { base: r.entry.rev ?? 0 }); }; return true; })()`);
       await ev(`(() => { const t = document.querySelector(".tex-src"), i = t.value.indexOf("A middle"); t.focus(); t.setSelectionRange(i, i + 8); return true; })()`);
       await send("Input.dispatchKeyEvent", { type: "keyDown", key: "m", code: "KeyM", modifiers: 3, windowsVirtualKeyCode: 77 });
+      // Observe completion in the browser, not when the host next polls: a delayed CDP response must not make
+      // premature busy look like deadline exhaustion. Start at the send click, before the operation starts.
+      await ev(`(() => { const timing = window.__conflictTiming = { start: null, end: null };
+        const start = (e) => { if (e.target.closest(".sb-cm-compose .sb-cm-send") && timing.start === null) timing.start = performance.now(); };
+        const observer = new MutationObserver(() => { if (timing.start !== null && timing.end === null && /kept changing/.test(document.querySelector(".sb-cm-compose .sb-cm-err")?.textContent ?? "")) timing.end = performance.now(); });
+        document.addEventListener("click", start, true); observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+        window.__stopConflicts = () => { observer.disconnect(); document.removeEventListener("click", start, true); }; return true; })()`);
       await post("never lands");
       const busy = await until(`/kept changing/.test(document.querySelector(".sb-cm-compose .sb-cm-err")?.textContent ?? "") && document.querySelector(".sb-cm-compose textarea")?.value === "never lands"`, 20000);
-      const writes = await ev(`window.__writes`);
-      await ev(`(delete window.__sbTexCommentsWrite, true)`);
+      const { writes, elapsed } = await ev(`(() => { const { start, end } = window.__conflictTiming; return { writes: window.__writes, elapsed: start === null || end === null ? null : end - start }; })()`);
+      await ev(`(window.__stopConflicts(), delete window.__stopConflicts, delete window.__conflictTiming, delete window.__sbTexCommentsWrite, true)`);
       const dx = await sideDoc();
-      check(busy && writes === 5 && !dx.threads.some((t) => t.messages.some((m) => m.text.value === "never lands")), "comments: on a conflict every attempt, five attempts then busy, the draft kept, nothing written", { busy, writes });
+      // The core also stops before sleeping if the next jittered backoff would reach the deadline.
+      // Use this attempt's maximum permitted backoff, not the largest backoff of any attempt.
+      const backoff = writes > 0 && writes < C.LIMITS.attempts ? Math.round(C.LIMITS.backoffMs[writes - 1] * 1.25) : 0;
+      check(busy && Number.isInteger(writes) && writes >= 0 && writes <= C.LIMITS.attempts && elapsed !== null &&
+        (writes === C.LIMITS.attempts || elapsed + backoff >= C.LIMITS.deadlineMs) &&
+        !dx.threads.some((t) => t.messages.some((m) => m.text.value === "never lands")),
+        "comments: on a conflict every attempt, the attempt cap or deadline then busy, the draft kept, nothing written", { busy, writes, elapsed, backoff });
     }
     // (8) PR 316's bounds on re-finding and drawing, measured and printed: slices at most 8 ms up to 256 KiB and 32 ms
     // up to 2 MiB (the source limit); drawing and the list bounded by what is near the view (300 and 2,000 threads);
@@ -2356,7 +2444,11 @@ try {
   // (an observer: no moment where an old and a new version of a group are both visible)
   await ev(`(() => { window.__mixed = 0; new MutationObserver(() => { const vis = [...document.querySelectorAll(".tex-preview > .ch:not([hidden])")]; const words = vis.filter((c) => c.textContent.includes("CHANGED")).length; if (words && vis.some((c) => c.textContent.startsWith("word word") && !c.textContent.includes("CHANGED") && c.querySelector(".p"))) window.__mixed++; }).observe(document.querySelector(".tex-preview"), { childList: true, subtree: false, attributes: true, attributeFilter: ["hidden"] }); return true; })()`);
   await typeInto(para.replace("word word", "CHANGED word"));
-  check(await until(`document.querySelector(".tex-preview").textContent.includes("CHANGED")`, 60000), "the edited large paragraph is re-patched");
+  // (in the wrappers the page renders, #3861: a version staged in a hidden one and never swapped in isn't shown, nor one
+  //  whose hidden attribute was cleared but not its staging style, display: none (editor.ts's hide); checkVisibility()
+  //  is false for both)
+  const shownWrappers = `[...document.querySelectorAll(".tex-preview > .ch")].filter((c) => c.checkVisibility())`;
+  check(await until(`${shownWrappers}.some((c) => c.textContent.includes("CHANGED"))`, 60000), "the edited large paragraph is re-patched");
   check((await ev(`window.__mixed`)) === 0, "…never an old and a new version of it at once");
 
   // ---- the patch loop: no Long Task over 50 ms from the edit's synchronous work (the textarea's setter and the input
@@ -2382,7 +2474,7 @@ try {
   await sleep(300);
   await ev(watchLt);
   await ev(`(() => { setTimeout(() => { const t = document.querySelector(".tex-src"); t.value = window.__staged; t.dispatchEvent(new Event("input")); }, 0); return true; })()`);
-  const landed = await until(`document.querySelector(".tex-preview").textContent.includes("AGAIN") && !document.querySelector(".tex-preview").textContent.includes("CHANGED")`, 60000);
+  const landed = await until(`${shownWrappers}.some((c) => c.textContent.includes("AGAIN")) && !document.querySelector(".tex-preview").textContent.includes("CHANGED")`, 60000);
   await sleep(500);
   const lts = await ev(`window.__lt`);
   check(landed, "the re-patch's edit landed: AGAIN in the preview, CHANGED gone");
@@ -2392,6 +2484,41 @@ try {
     check(own.step <= 50 && own.swap <= 50, "the patch loop's own steps and swap each under 50 ms (a timing box)", own);
     check(landed && lts.every((d) => d <= 50), "no Long Task over 50 ms while re-patching (a timing box)", { lts, own, landed });
   } else console.log("timing, reported, not gated (a build box): long tasks over 50 ms:", JSON.stringify(lts.filter((d) => d > 50)), "own step/swap over 50 ms:", own.step > 50 || own.swap > 50);
+
+  // ---- a patch step stopped before a group's first piece (#3642): one wrapper for that group, not two. 260 frames, a
+  // group of one piece each, so every step's stop (at the latest its 200th piece) comes at a group's start; then an
+  // edit of a frame past it replaces that frame, not its neighbour: each frame shown once
+  const NF = 260, deck = (k0) => "\\documentclass{beamer}\n\\begin{document}\n" + Array.from({ length: NF }, (_, k) => `\\begin{frame}{F${k + 1}}\nSlide ${k + 1}${k + 1 === k0 ? " EDITED" : ""}.\n\\end{frame}\n`).join("") + "\\end{document}\n";
+  // (the slides the page renders, #3861: checkVisibility(), so neither a wrapper still [hidden] nor one whose attribute
+  //  was cleared but not its staging style, display: none, counts. Frame k0, when edited, shown once as its edited
+  //  version and never as its old one; every other frame shown once as itself; all in order, the edited one in its
+  //  place, not appended; one edited frame in all, or none)
+  const shownSlides = `[...document.querySelectorAll(".tex-preview > .ch section.slide")].filter((s) => s.checkVisibility())`;
+  const shownOnce = (k0) => `(() => { const t = ${shownSlides}.map((s) => s.textContent.replace(/\\s+/g, "")); const n = (w) => t.filter((x) => x.includes(w)).length; return t.length === ${NF} && n("EDITED") === ${k0 ? 1 : 0} && Array.from({ length: ${NF} }, (_, k) => k + 1 === ${k0} ? n("Slide" + (k + 1) + "EDITED.") === 1 && n("Slide" + (k + 1) + ".") === 0 && t[k].includes("Slide" + (k + 1) + "EDITED.") : n("Slide" + (k + 1) + ".") === 1 && t[k].includes("Slide" + (k + 1) + ".")).every(Boolean); })()`;
+  const slidesSeen = () => ev(`(() => { const t = ${shownSlides}.map((s) => s.textContent.replace(/\\s+/g, "")); return { n: t.length, dup: t.filter((x, i) => t.indexOf(x) !== i).slice(0, 4), edited: t.filter((x) => x.includes("EDITED")), stops: document.querySelector(".tex-preview").dataset.stops }; })()`);
+  await open(await mk("/t/frames.tex", enc(deck(0))));
+  const deckIn = await until(`${shownSlides}.length === ${NF}`, 60000);
+  check(deckIn && await ev(shownOnce(0)), "260 frames patched over several steps: each shown once", await slidesSeen());
+  // (an observer, as the large paragraph's: at no change of the preview's wrappers are frame 230's old and edited
+  //  versions both shown, e.g. the old one hidden only a frame later)
+  await ev(`(() => { window.__both230 = 0; window.__ob230 = new MutationObserver(() => { if (${shownSlides}.filter((s) => /Slide230(EDITED)?\\./.test(s.textContent.replace(/\\s+/g, ""))).length > 1) window.__both230++; }); window.__ob230.observe(document.querySelector(".tex-preview"), { childList: true, subtree: false, attributes: true, attributeFilter: ["hidden", "style"] }); return true; })()`);
+  await typeInto(deck(230));
+  // (waited for in the slides shown: an edit staged in a hidden wrapper and never swapped in isn't the edit shown)
+  const editIn = await until(`${shownSlides}.some((s) => s.textContent.includes("EDITED"))`, 60000);
+  check(editIn && await ev(shownOnce(230)), "…then an edit of frame 230: it replaced, only its edited version shown, in its place, each frame shown once (no frame twice, none lost)", await slidesSeen());
+  check((await ev(`(() => { window.__ob230.disconnect(); return window.__both230; })()`)) === 0, "…never its old and edited versions shown at once");
+
+
+  // ---- a document past the preview's 16 MiB (a long paper's formulas, each KaTeX's HTML and MathML): its start shown,
+  //  then the note where the preview stops, last, from a line of its source; was one line in place of all of it
+  const longDoc = "\\documentclass{article}\n\\begin{document}\nFIRSTWORDS here.\n\n" + "Para $a_{1}+b^{2}=c_{3}$ and $\\sum_{k=1}^{n} k^{2}$.\n\n".repeat(8000) + "LASTWORDS\n\\end{document}\n";
+  const fLong = await mk("/t/long.tex", enc(longDoc));
+  await open(fLong);
+  const longOk = await until(`/The preview stops here/.test(document.querySelector(".tex-preview .bounderr")?.textContent ?? "")`, 180000);
+  const lg = await ev(`(() => { const P = document.querySelector(".tex-preview"), t = P.textContent, b = [...P.querySelectorAll(".bounderr")];
+    return { first: t.includes("FIRSTWORDS"), last: t.includes("LASTWORDS"), notes: b.length, noteLast: b.length === 1 && t.trimEnd().endsWith(b[0].textContent.trimEnd()),
+      line: +((/from line (\\d+) of/.exec(b[0]?.textContent ?? "") || [])[1] ?? 0), old: /too large for the prototype/.test(t), utf8: new TextEncoder().encode(P.innerHTML).length }; })()`);
+  check(longOk && lg.first && !lg.last && lg.notes === 1 && lg.noteLast && lg.line > 4 && !lg.old && lg.utf8 > 8 * 2 ** 20 && lg.utf8 <= 17 * 2 ** 20, "a document past 16 MiB: its start shown, then the note where the preview stops, from its source line", lg);
 
   // ---- a 1.5 MiB enumerate and a 1.5 MiB plain theorem: pieces whose styles and labels continue; a large table: a placeholder
   const thmDoc = "\\documentclass{article}\n\\newtheorem{theorem}{Theorem}\n\\begin{document}\n\\begin{theorem}\n" + "theorem words go on and on here. ".repeat(6000).split(". ").join(".\n\n") + "\n\\end{theorem}\n\n\\begin{enumerate}\n" + "\\item an item\n".repeat(6000) + "\\end{enumerate}\n\\end{document}\n";
@@ -2435,9 +2562,9 @@ try {
     return ev(`(async () => { document.querySelector('.sbfiles .fh button[aria-label="New"]').click(); await new Promise((r) => setTimeout(r, 0)); return [...document.querySelectorAll(".sbfmenu button")].map((b) => b.textContent); })()`);
   };
   const offItems = await newMenu("");
-  check(JSON.stringify(offItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "Folder", "Examples…"]), "A0: on by default: with no flag, New offers a LaTeX file", offItems);
+  check(JSON.stringify(offItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "File…", "Folder", "Examples…"]), "A0: on by default: with no flag, New offers a LaTeX file", offItems);
   const onItems = await newMenu("?latex=1");
-  check(JSON.stringify(onItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "Folder", "Examples…"]), "A0: the editor on: New offers a LaTeX file", onItems);
+  check(JSON.stringify(onItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "File…", "Folder", "Examples…"]), "A0: the editor on: New offers a LaTeX file", onItems);
   await mark();
   await ev(`([...document.querySelectorAll(".sbfmenu button")].find((b) => b.textContent === "LaTeX document").click(), true)`);
   const made = await fresh(`!!document.querySelector(".tex-page .tex-src") && !!${W}`, 20000);
@@ -2673,6 +2800,44 @@ try {
   await open(fa2);
   const a2 = await until(`!!document.querySelector(".tex-preview .mathopen") && document.querySelector(".tex-preview").textContent.includes("After words here.")`, 20000);
   check(a2 && await ev(`[...document.querySelectorAll(".tex-preview .katex")].every((k) => !k.textContent.includes("After")) && document.querySelector(".tex-preview h2")?.textContent.includes("Later") && (() => { const d = [...document.querySelectorAll(".tex-preview .dmath")].pop(); return !!d && !!d.querySelector(".katex") && d.textContent.includes("y=1"); })()`), "A2: $$ not closed: a note, the text after the blank line not math, the section and a later display after it rendered", await ev(`(document.querySelector(".tex-preview") ?? document.body).textContent.slice(0, 300)`));
+
+  // TikZ in the browser (tikz.mjs): the picture's box is its span's, in the page's pt; every path lies in it (the box is
+  // TeX's, with half the line and the tips); a node's text (KaTeX's) is where its box is; the text after it starts below
+  // it; each arrow's marker exists, its id once
+  const TIKZ = "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\nBefore.\n\n\\begin{tikzpicture}\n\\draw[->, thick] (0,0) -- (3,1);\n\\draw[red] (2,0) arc (0:200:1);\n\\draw[<->] (0,-1) .. controls (1,1) and (2,-2) .. (3,-1);\n\\foreach \\x in {0,0.5,...,3} \\draw[help lines] (\\x,-1.5) -- (\\x,-1.2);\n\\node[draw] at (1.5,-0.5) {$x^2+y^2$};\n\\end{tikzpicture}\n\nAfter the picture.\n\\end{document}\n";
+  const ftk = await mk("/t/tikz.tex", enc(TIKZ));
+  await open(ftk);
+  const tk = await until(`!!document.querySelector(".tex-preview .tikz svg path") && document.querySelector(".tex-preview").textContent.includes("After the picture.")`, 20000);
+  const tkr = tk && await ev(`(() => {
+    const span = document.querySelector(".tex-preview .tikz"), r = span.getBoundingClientRect(), px = 96 / 72, out = [];
+    const [x0, y0, x1, y1] = span.dataset.box.split(" ").map(Number);
+    if (Math.abs(r.width - (x1 - x0) * px) > 0.6 || Math.abs(r.height - (y1 - y0) * px) > 0.6) out.push(["size", r.width, r.height, (x1 - x0) * px, (y1 - y0) * px]);
+    const paths = [...span.querySelectorAll("svg > path")];
+    for (const p of paths) {
+      const b = p.getBBox(), m = p.getScreenCTM(), a = new DOMPoint(b.x, b.y).matrixTransform(m), c = new DOMPoint(b.x + b.width, b.y + b.height).matrixTransform(m);
+      if (Math.min(a.x, c.x) < r.left - 0.6 || Math.max(a.x, c.x) > r.right + 0.6 || Math.min(a.y, c.y) < r.top - 0.6 || Math.max(a.y, c.y) > r.bottom + 0.6) out.push(["path out of the box", p.getAttribute("d").slice(0, 60)]);
+    }
+    const tw = document.createTreeWalker(document.querySelector(".tex-preview"), NodeFilter.SHOW_TEXT);
+    let tn; while ((tn = tw.nextNode()) && !tn.data.includes("After the picture.")) {}
+    const rg = document.createRange(); if (tn) rg.selectNodeContents(tn);
+    const top = tn ? rg.getBoundingClientRect().top : null;
+    if (top === null || top < r.bottom - 1) out.push(["text over the picture", top, r.bottom]);
+    const refs = paths.flatMap((p) => ["marker-start", "marker-end"].map((k) => p.getAttribute(k)).filter(Boolean).map((u) => u.slice(5, -1)));
+    for (const id of refs) if (document.querySelectorAll("#" + CSS.escape(id)).length !== 1) out.push(["marker", id]);
+    // (a node's text: KaTeX's own box where its line's box is, the top within a pixel, as wide as the metrics give
+    //  within a tenth, centred in it)
+    const lines = [...span.querySelectorAll(".tikz-n > span")];
+    for (const l of lines) {
+      // (KaTeX's text box: its base boxes, .katex-html's children, inline-blocks as tall as their struts; .katex-html
+      //  itself is an inline span, its rectangle its font's content area, taller than the text)
+      const bs = [...l.querySelectorAll(".katex-html > *")].map((b) => b.getBoundingClientRect());
+      const lr = l.getBoundingClientRect(), k = bs.length ? { top: Math.min(...bs.map((b) => b.top)), left: Math.min(...bs.map((b) => b.left)), right: Math.max(...bs.map((b) => b.right)) } : null;
+      if (k) k.width = k.right - k.left;
+      if (!k || Math.abs(k.top - lr.top) > 1 || Math.abs(k.width - lr.width) > 0.1 * lr.width || Math.abs((k.left + k.right) / 2 - (lr.left + lr.right) / 2) > 1) out.push(["node text", k && [k.top, k.width, k.left], [lr.top, lr.width, lr.left]]);
+    }
+    return { n: paths.length, refs: refs.length, lines: lines.length, out };
+  })()`);
+  check(tkr && tkr.n >= 11 && tkr.refs === 3 && tkr.lines === 1 && tkr.out.length === 0, "TikZ in the browser: the picture's box is its span's, every path inside it, a node's text where its box is, the text after it below it, each marker once", tkr);
 
   // ---- source and preview in sync (A3): a double-click in the preview puts the cursor on that word in the source;
   // Follow (on by default) scrolls the preview to the cursor's place; Show flashes it; after an edit above, the
@@ -3464,6 +3629,16 @@ try {
       const chips = await until(`[...document.querySelectorAll(".tex-preview .ch:not([hidden]) .sagechip")].filter((c) => c.textContent.includes(${JSON.stringify("Not run: an item before this one failed (fix it and run again)")})).length === 2`, 20000);
       check(ranStop && chips, "stop rule: a failing item stops the rest: the later items say M4, the status counts only the item that ran (Ran 1 of 3; 1 failed)",
         { ranStop, chips, status: await ev(`document.querySelector(".tex-status").textContent`), text: await ev(`document.querySelector(".tex-preview").textContent.slice(0, 300)`) });
+      // (William's item: a sageblock whose last line is a plot shows it under its code, after a Run, as a notebook cell)
+      {
+        const fbp = await mk("/t/block-plot.tex", enc("\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n\\begin{sageblock}\np = plot(sin(x), (x, 0, 3))\np\n\\end{sageblock}\nAfter.\n\\end{document}\n"));
+        await open(fbp);
+        await until(`!!document.querySelector(".tex-preview pre.sageblock") && !document.querySelector(".tex-head .tex-run")?.hidden`, 20000);
+        await ev(`(document.querySelector(".tex-status").textContent = "", document.querySelector(".tex-head .tex-run").click(), 1)`);
+        const ranBp = await statusIs(/^Ran 1 SageTeX item in [0-9.]+ s$/, 120000);
+        const shownBp = await until(`(() => { const p = document.querySelector(".tex-preview .ch:not([hidden]) pre.sageblock"), i = p?.nextElementSibling; return !!i && i.matches("img.sageplot") && i.complete && i.naturalWidth > 0; })()`, 20000);
+        check(ranBp && shownBp, "Run: a sageblock whose last line is a plot shows the plot under its code", { ranBp, shownBp, html: await ev(`(document.querySelector(".tex-preview .ch:not([hidden]) pre.sageblock")?.parentElement?.innerHTML ?? "").slice(0, 300)`) });
+      }
       // (Magma, a Sagebrush extension: \magma{}, magmablock and magmasilent run with Run in the page's session, Magma's
       //  own; what Magma printed shown as text; Run's title names the languages, one rule)
       {
@@ -3843,7 +4018,7 @@ $P = \sage{g[0]}$
 @interact
 def h(k=slider(1, 5, 1, 2)):
     print('k^2 =', k^2)
-    show(plot(sin(k*x), (x, 0, pi)))
+    show(plot(sin(k*x), (x, 0, pi), randomize=False))
 \end{sagesilent}
 \end{frame}
 \begin{frame}{End}
@@ -4131,6 +4306,12 @@ The end.
         };
         // (L7: each request's output replaces the last's)
         await req(2, (t) => t.out("first")); r.latest = await req(3, (t) => t.out("second"));
+        // (#4626: an update whose only display is one the page doesn't show (text/html, an empty piece) still ends the
+        //  last update's output, as master's redraw for an empty first piece does; so does an empty text/plain, and a
+        //  text/html display followed by a print shows only the print)
+        await req(4, (t) => t.out("previous update")); r.htmlOnly = await req(5, (t) => t.display({ "text/html": "<b>x</b>" }));
+        await req(6, (t) => t.out("previous update")); r.emptyText = await req(7, (t) => t.display({ "text/plain": "" }));
+        await req(8, (t) => t.out("previous update")); r.htmlThen = await req(1, (t) => { t.display({ "text/html": "<b>x</b>" }); t.out("after"); });
         // (L6: two changes while a request runs: one request follows it, with the last values, and its output shown)
         const n6 = calls.length;
         await change(3); await change(4); await change(5); r.busy = calls.slice(n6).join();
@@ -4184,6 +4365,8 @@ The end.
       check(e.png?.text === "png as text" && e.png.tags === "pre" && e.pngOk?.tags === "img" && e.svg?.text === "svg as text" && e.svg.tags === "pre" && e.svgOk?.tags === "img",
         "@interact live: a shown image only if its data is one (a PNG in base64, an SVG that is one); else its text", e);
       check(own?.latest?.text === "second", "@interact live: each request's output replaces the last's", own?.latest);
+      check(own?.htmlOnly?.text === "" && own.htmlOnly.tags === "" && own?.emptyText?.text === "" && own.emptyText.tags === "" && own?.htmlThen?.text === "after",
+        "@interact live: an update showing only what the page doesn't show (text/html, empty text) clears the last update's output", { htmlOnly: own?.htmlOnly, emptyText: own?.emptyText, htmlThen: own?.htmlThen });
       check(own?.busy === "901:3" && own.follow === "901:3,901:5" && own.followOut === "k=5", "@interact live: changes made while a request runs: one request follows it, with the last values, and its output shown", own);
       check(own?.copies?.value === "7" && own.copies.shownV === "7" && own.copies.outs === "seven|seven", "@interact live: drawn twice, a change in one is shown in the other, values and output", own?.copies);
       const v = own?.values ?? {};

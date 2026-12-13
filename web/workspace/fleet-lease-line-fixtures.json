@@ -1,0 +1,270 @@
+{
+ "$comment": "The lease-key line's cases (fleet-lease-line.mjs): each line with the target audience every caller passes (expect_aud: the fleet's own, required) and the result, ok or the FleetError code. On ok, the parsed aud, id and key. The desktop app's Rust parser and the fleet page test against this file. Keys and ids are fixed, from fixed bytes.",
+ "max_bytes": 200,
+ "cases": [
+  {
+   "name": "a DEV line",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect_aud": "https://dev.sagebrush.space",
+   "expect": "ok",
+   "aud": "https://dev.sagebrush.space",
+   "id": "ceirceirceirceirceirceirce",
+   "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"
+  },
+  {
+   "name": "a PROD line",
+   "line": "sb-lease-key v1 https://sagebrush.space ljnfuws2ljnfuws2ljnfuws2li ed25519 _RckOFqgx1tk-3jNYC-h2ZH96_drE8WO1wLqyDXp9hg",
+   "expect": "ok",
+   "aud": "https://sagebrush.space",
+   "id": "ljnfuws2ljnfuws2ljnfuws2li",
+   "key": "_RckOFqgx1tk-3jNYC-h2ZH96_drE8WO1wLqyDXp9hg",
+   "expect_aud": "https://sagebrush.space"
+  },
+  {
+   "name": "one final LF",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw\n",
+   "expect": "ok",
+   "aud": "https://dev.sagebrush.space",
+   "id": "ceirceirceirceirceirceirce",
+   "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "one final CRLF",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw\r\n",
+   "expect": "ok",
+   "aud": "https://dev.sagebrush.space",
+   "id": "ceirceirceirceirceirceirce",
+   "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a DEV line for the PROD fleet",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect_aud": "https://sagebrush.space",
+   "expect": "bad_audience"
+  },
+  {
+   "name": "a PROD line for the DEV fleet",
+   "line": "sb-lease-key v1 https://sagebrush.space ljnfuws2ljnfuws2ljnfuws2li ed25519 _RckOFqgx1tk-3jNYC-h2ZH96_drE8WO1wLqyDXp9hg",
+   "expect_aud": "https://dev.sagebrush.space",
+   "expect": "bad_audience"
+  },
+  {
+   "name": "201 bytes",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "expect": "limit",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "200 bytes: within the limit, refused for its form",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "200 bytes, then a final LF",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iwxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+   "expect": "limit",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "200 UTF-16 units but 201 UTF-8 bytes",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iwxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé",
+   "expect": "limit",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a non-ASCII character",
+   "line": "sb-lease-key v¹ https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a DEL character",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a DEL in the audience (bad_form, not bad_audience)",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a NUL in the key",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-\u0000VHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "two final LFs",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw\n\n",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a final CR alone",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw\r",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a second line",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw\nx",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a NUL",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce\u0000ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a tab for a space",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce\ted25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "two spaces",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce  ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a leading space",
+   "line": " sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a trailing space",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw ",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "five tokens",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "seven tokens",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw extra",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "another prefix",
+   "line": "sb-service-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "version 2",
+   "line": "sb-lease-key v2 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "an audience with a final slash",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space/ ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_audience",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "an http audience",
+   "line": "sb-lease-key v1 http://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_audience",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "an unknown audience",
+   "line": "sb-lease-key v1 https://fleet.test ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_audience",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "an uppercase id",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space CEIRCEIRCEIRCEIRCEIRCEIRCE ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a 25-character id",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirc ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "an id whose last character carries the 2 pad bits",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceircb ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "Ed25519 capitalized",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce Ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "another algorithm",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce x25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a padded key",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw=",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a 42-character key",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0i",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a canonical 31-byte key",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0g",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a canonical 33-byte key",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iwA",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a key with non-zero pad bits",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0ix",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a key in standard base64 (+)",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 +kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+   "expect": "bad_form",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a small-order key (y = 1)",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "expect": "bad_signature",
+   "expect_aud": "https://dev.sagebrush.space"
+  },
+  {
+   "name": "a non-canonical key (y = p)",
+   "line": "sb-lease-key v1 https://dev.sagebrush.space ceirceirceirceirceirceirce ed25519 7f_______________________________________38",
+   "expect": "bad_signature",
+   "expect_aud": "https://dev.sagebrush.space"
+  }
+ ]
+}

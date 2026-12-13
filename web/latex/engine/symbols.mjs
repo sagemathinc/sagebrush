@@ -1,7 +1,8 @@
 // Text-mode symbols (LaTeX kernel, textcomp, textgreek, gensymb, amssymb text forms) -> Unicode.
 export const TEXT_SYMBOLS = {
-  // kernel
-  "&": "&", "%": "%", "$": "$", "#": "#", "_": "_", "{": "{", "}": "}", " ": " ", "@": "", "/": "", "-": "­",
+  // kernel (\<return> and \<tab>, a backslash ending a line or before a tab, are control spaces, as plain TeX and LaTeX define
+  //  \^^M and \^^I)
+  "&": "&", "%": "%", "$": "$", "#": "#", "_": "_", "{": "{", "}": "}", " ": " ", "\r": " ", "\t": " ", "@": "", "/": "", "-": "­",
   textbackslash: "\\", textasciitilde: "~", textasciicircum: "^", textunderscore: "_", textbar: "|", textless: "<", textgreater: ">",
   textbraceleft: "{", textbraceright: "}", textdollar: "$", textquotedbl: "\"", textquotesingle: "'", textasciigrave: "`",
   textquoteleft: "‘", textquoteright: "’", textquotedblleft: "“", textquotedblright: "”", quotedblbase: "„", quotesinglbase: "‚",
@@ -39,6 +40,8 @@ export const TEXT_SYMBOLS = {
   slash: "/", nobreakspace: " ", textnbsp: " ", enspace: " ", quad: " ", qquad: "  ", thinspace: " ", ",": " ",
   ";": " ", ":": " ", ">": " ", "!": "", negthinspace: "", enskip: " ", dotfill: " … ", hfill: " ", hfil: " ", hss: "",
   textbackslash: "\\", backslash: "\\",
+  // (thebibliography's \newblock, between an entry's parts: a space a little stretchier than a word's)
+  newblock: " ",
 };
 
 // accents (text mode): \' \` \^ \" \~ \= \. \u \v \H \c \d \b \r \t \k -> combining marks

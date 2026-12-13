@@ -2,7 +2,7 @@
 // Locks): a workspace with the journal active and DEV's docsync on, a notebook store per notebook, and doc-sync.ts's
 // DocSync on a minimal account socket to the reference server (hello, welcome, then the document requests).  The
 // harness drives two of these, as two devices of one account.
-import { W, N, H, DS, P, NB, ST } from "./all.js";
+import { W, N, H, DS, P, NB, ST, E, DK } from "./all.js";
 
 const J = JSON.stringify;
 const T = { stores: new Map(), pending: new Map(), req: 0, log: [], warns: [] };
@@ -33,6 +33,57 @@ T.updatedOf = async (id) => { const p = await T.w.pathOf("notebook", id); return
 T.pagesOf = (id) => T.pages.filter((p) => p.doc === id);
 T.touch = async (id, t) => { await T.w.touch(id, t); return T.updatedOf(id); };
 
+/** End-to-end encryption on the wire for this device (doc-seal.ts, opt-in): its DocSync made again, before it connects,
+ * with a fixture key provider over `gens` (each {cekId, keyEpoch, fill}: a content key of 32 bytes of `fill`), the
+ * one at `current` sealing new patches; `find` answers only a generation it lists. */
+T.useKeys = async (account, gens, current) => {
+  const keys = new Map(), at = (cekId, keyEpoch) => `${cekId}\u0000${keyEpoch}`;
+  for (const g of gens) keys.set(at(g.cekId, g.keyEpoch), await E.importCek(new Uint8Array(32).fill(g.fill)));
+  const cur = gens[current];
+  T.ds = new DS.DocSync({
+    retryMs: 200, askMs: 5000, onPage: (p) => { T.pages.push(p); void T.w.touch(p.doc, p.at); },
+    keys: {
+      account,
+      current: async () => ({ cekId: cur.cekId, keyEpoch: cur.keyEpoch, cek: keys.get(at(cur.cekId, cur.keyEpoch)) }),
+      find: async (doc, cekId, keyEpoch) => keys.get(at(cekId, keyEpoch)) ?? null,
+    },
+  });
+  return true;
+};
+/** End-to-end encryption with a page's own key provider (doc-keys.ts): this device's DocSync made again, before it
+ * connects, over fixture epochs (epoch n's secret is 32 bytes of `fills[n]`; an epoch absent from `fills` is one this
+ * device doesn't hold) at the chain this device last verified (T.setChain), and the harness's one declaration store,
+ * shared by every device of the account as the sealed index is (the front's /test/decl). */
+T.useDocKeys = async (account, fills) => {
+  T.chain = { head: "h1", currentEpoch: 1 };
+  const held = new Map();
+  const epochs = {
+    account,
+    chain: async () => ({ ...T.chain }),
+    epochKeys: async (n) => {
+      if (!(String(n) in fills)) return null;
+      if (!held.has(n)) held.set(n, await E.deriveEpochKeys(new Uint8Array(32).fill(fills[n]), account, n));
+      return held.get(n);
+    },
+  };
+  const b64 = (u) => btoa(String.fromCharCode(...u)), unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const ask = async (q) => {
+    const r = await (await fetch("/test/decl", { method: "POST", headers: { "content-type": "application/json" }, body: J(q) })).json();
+    return r ? { ...r, wrappedCek: unb64(r.wrappedCek) } : null;
+  };
+  const declarations = {
+    current: (doc, head) => ask({ op: "current", doc, head }),
+    exact: (doc, cekId, keyEpoch) => ask({ op: "exact", doc, cekId, keyEpoch }),
+    declare: (d) => ask({ op: "declare", d: { ...d, wrappedCek: b64(d.wrappedCek) } }),
+  };
+  T.ds = new DS.DocSync({
+    retryMs: 200, askMs: 5000, onPage: (p) => { T.pages.push(p); void T.w.touch(p.doc, p.at); },
+    keys: DK.docKeys({ epochs, declarations }),
+  });
+  return true;
+};
+/** The chain this device last verified moved: its head, and the account's current epoch at it. */
+T.setChain = (head, currentEpoch) => { T.chain = { head, currentEpoch }; return true; };
 /** The account socket (the front adds this device's session), hello, welcome, then DocSync connected on it. */
 T.connect = async (dev, account) => {
   const owner = await P.accountHash(account);
@@ -50,7 +101,7 @@ T.connect = async (dev, account) => {
     ws.onclose = () => { for (const [, f] of T.pending) f({ t: "error", code: "busy" }); T.pending.clear(); T.ds.disconnected(); };
   });
   await new Promise((ok) => { ws.onopen = ok; });
-  ws.send(J({ t: "hello", v: 2, device: `device-${dev}-0000`, name: dev, index_after: 0 }));
+  ws.send(J({ t: "hello", v: 3, device: `device-${dev}-0000`, name: dev, index_after: 0 }));
   await Promise.race([welcome, new Promise((_, no) => setTimeout(() => no(new Error("no welcome: " + J(T.log))), 10_000))]);
   await T.ds.connected({
     owner,
@@ -59,6 +110,8 @@ T.connect = async (dev, account) => {
   });
   return true;
 };
+/** A message of the harness's own on this device's account socket (case C's clear), and its answer. */
+T.raw = (m) => new Promise((answer) => { const req = ++T.req; T.pending.set(req, answer); T.ws.send(J({ ...m, req })); });
 T.disconnect = async () => { T.ws?.close(); await new Promise((r) => setTimeout(r, 50)); return true; };
 
 /** A notebook's store, loaded (a new notebook made from `cells`, or the one this device has). */
@@ -92,6 +145,22 @@ T.docSync = (on) => { N.DOC_SYNC.on = !!on; return N.DOC_SYNC.on; };
 T.journal = async (id) => { const js = await N.readJournal(T.hdb, id); return { start: js.start, slot: js.slot, lrows: js.lrows, cursor: js.cursor, J: js.J }; };
 T.events = () => T.ds.events.splice(0);
 T.stopped = () => Object.fromEntries(T.ds.stopped);
+/** (case C) This device's pull cursor for `id` dropped from its history (its synced history kept), and the notebook
+ * no longer stopped here: as a device whose cursor was lost. */
+T.dropCursor = async (id) => {
+  const c = (await N.readJournal(T.hdb, id)).cursor;
+  if (!c) return false;
+  const want = J(c);
+  const keys = await new Promise((ok, no) => {
+    const out = [], r = T.hdb.transaction("history").objectStore("history").openCursor();
+    r.onsuccess = () => { const k = r.result; if (!k) return ok(out); if (k.value && J(k.value.v) === want) out.push(k.primaryKey); k.continue(); };
+    r.onerror = () => no(r.error);
+  });
+  if (keys.length !== 1) return false;
+  await new Promise((ok, no) => { const tx = T.hdb.transaction("history", "readwrite"); tx.objectStore("history").delete(keys[0]); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+  T.ds.stopped.delete(id);
+  return !(await N.readJournal(T.hdb, id)).cursor;
+};
 T.close = async (id) => { await T.stores.get(id)?.release(); T.stores.delete(id); return true; };
 
 // ---- sync's local budget (journal-rows.js SYNC_DEBT), lowered for a case and restored
@@ -262,6 +331,9 @@ T.untyped = (how, cid) => {
   T.nb.flush();
   return true;
 };
+/** The same, then the save it caused finished (the notebook's own saved(): every queued save written), for a case
+ * that reads what that save kept, rather than racing it with a fixed wait. */
+T.untypedSaved = async (how, cid) => { T.untyped(how, cid); await T.nb.saved(); return true; };
 /** A stale save (made from a revision the record has passed, from that record's value): its T1 kept and sent like any
  * other, its T2 refused (a conflict): an orphan version, never the document. */
 T.editStale = async (id, cells) => {

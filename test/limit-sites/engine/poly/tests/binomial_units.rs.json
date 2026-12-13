@@ -1,0 +1,22 @@
+{
+ "engine/poly/tests/binomial_units.rs ::  :: use sagebrush_poly::{binomial_testing, reset_binomial_units, try_factor_with, Budget}; #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the word MAX or unlimited in a test or test hook (an accounting meter's u64::MAX allowance, an unlimited budget for the fold passes alone), not a limit: nothing is refused"
+ },
+ "engine/poly/tests/binomial_units.rs :: a_stop_charges_only_finished_steps_and_a_traps_counts_are_reset :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the word MAX or unlimited in a test or test hook (an accounting meter's u64::MAX allowance, an unlimited budget for the fold passes alone), not a limit: nothing is refused"
+ },
+ "engine/poly/tests/binomial_units.rs :: units :: let _ = metered(&mut meter, || sagebrush_interrupt::catch(|| try_factor_with(f, &Budget::default()).map(|x| x.1.len()))); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the word MAX or unlimited in a test or test hook (an accounting meter's u64::MAX allowance, an unlimited budget for the fold passes alone), not a limit: nothing is refused"
+ },
+ "engine/poly/tests/binomial_units.rs :: units :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the word MAX or unlimited in a test or test hook (an accounting meter's u64::MAX allowance, an unlimited budget for the fold passes alone), not a limit: nothing is refused"
+ }
+}

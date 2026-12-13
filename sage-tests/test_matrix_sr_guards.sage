@@ -9,8 +9,8 @@ print('_sage_matrix_sr' in sys.modules)
 matrix(SR, [[x, 1], [1, x]]).rank()
 print('_sage_matrix_sr' in sys.modules)
 import _sage_matrix_sr as S
-import _sage_matrix as M
-CAP = M._MAX_ENTRIES
+import _sage_ffmat as FM
+FM._heap_limit = lambda: 4 * 134348800
 class Stub:
     def __init__(self, m, n):
         # (rows only for a small stub: a large one must be refused before its rows are read)
@@ -53,12 +53,12 @@ print(which(lambda: matrix(SR, 9, 9, lambda i, j: sqrt(2) if i == j else 0).inve
 print(spied('_identity_rows', lambda: matrix(SR, 9, 9, lambda i, j: sqrt(2) if i == j else 0).inverse()))
 print(which(lambda: matrix(SR, 8, 8, lambda i, j: x if i == j else 0).solve_right(matrix(SR, 8, 8, lambda i, j: 1))))
 print(which(lambda: matrix(SR, 8, 8, lambda i, j: x if i == j else 0).solve_right(matrix(SR, 8, 9, lambda i, j: 1))))
-# _shape on the inverse's n x 2n workspace, before the identity: n = 1449 is past the cap, 1448 is within it
+# _shape on the inverse's n x 2n workspace, before the identity: n = 1449 is past the allowance, 1448 is within it
 print(spied('_identity_rows', lambda: S.inverse(Stub(1449, 1449))))
 print(spied('_identity_rows', lambda: S.inverse(Stub(1448, 1448))))
 # solve: _shape(m, n + k), then _shape(n, k), then _sr_guard, all before the workspace (one row; a vector, k = 1)
-print(spied('_echelon', lambda: S.solve_right(Stub(1, CAP), vector([1]))))
-print(spied('_echelon', lambda: S.solve_right(Stub(1, CAP - 1), vector([1]))))
+print(spied('_echelon', lambda: S.solve_right(Stub(1, 4198398), vector([1]))))
+print(spied('_echelon', lambda: S.solve_right(Stub(1, 1399466), vector([1]))))
 print(spied('_echelon', lambda: S.solve_right(Stub(1, 15), vector([1]))))
 print(spied('_echelon', lambda: S.solve_right(Stub(1, 2048), matrix(SR, 1, 2049, 0))))
 # kernels: degree-zero spaces return early; the identity-basis orientations are refused by _shape first

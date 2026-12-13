@@ -12,6 +12,7 @@
 //   5. The execution journal's records (a run's) as they were: the three-way touches versioned records only.
 //   6. No base: refused (thrown), nothing recorded.
 //   7. Equal positions: the cells in one order on every device (position, then id).
+//   9. A Markdown cell's attachment changed, and nothing else: a new version with it (Codex B06); unchanged: none.
 //   bun web/notebook/test-record-base.mjs
 import { MemoryPatchStore } from "patchflow";
 import { NO_VERSIONS, NotebookHistory, exactRecords3, fromRecords, toRecords } from "./history.js";
@@ -239,6 +240,48 @@ async function lagging() {
     }
   }
   check(seen >= 8 && !bad.length, `8. every recorded version names its base (${seen} calls): ${JSON.stringify(bad)}`);
+}
+
+// 9. An edit of a Markdown cell's attachment ONLY (its bytes, its MIME type, its name; the cell's text unchanged): a new
+//    version holding the new attachment; the same attachment again: nothing recorded
+{
+  const md = (att) => ({ mode: "python", cells: [{ id: "m1", type: "markdown", code: "![a](attachment:a.svg)", attachments: att }] });
+  const svg = (fill) => btoa(`<svg xmlns="http://www.w3.org/2000/svg"><rect fill="${fill}" width="1" height="1"/></svg>`);
+  const red = { "a.svg": { "image/svg+xml": svg("red") } };
+  const edits = [
+    ["bytes", { "a.svg": { "image/svg+xml": svg("blue") } }],
+    ["MIME type", { "a.svg": { "image/png": svg("red") } }],
+    ["name", { "b.svg": { "image/svg+xml": svg("red") } }],
+  ];
+  for (const [what, att] of edits) {
+    const { store, a } = await devices();
+    a.record(md(red), NO_VERSIONS);
+    await tick();
+    const before = store.patches.length;
+    // (the seed version holds the red attachment: the edit below is an update of it, not a first version)
+    check(before > 0 && J(fromRecords(a.committed()).cells[0].attachments) === J(red), `9. ${what}: the seed version holds the attachment edited`);
+    a.record(md(att), md(red));
+    await tick();
+    const got = fromRecords(a.committed()).cells[0].attachments;
+    check(J(got) === J(att) && store.patches.length === before + 1, `9. an attachment's ${what} changed, nothing else: one new version, holding the new attachment (${J(got)})`);
+  }
+  const { store, a } = await devices();
+  a.record(md(red), NO_VERSIONS);
+  await tick();
+  const before = store.patches.length;
+  a.record(md(structuredClone(red)), md(red));
+  await tick();
+  check(store.patches.length === before && J(fromRecords(a.committed()).cells[0].attachments) === J(red), "9. the same attachment again: nothing recorded");
+  // (two attachments, the same content in another key order: the same record, nothing recorded)
+  const two = { "x.svg": { "image/svg+xml": svg("red") }, "y.svg": { "image/svg+xml": svg("blue") } };
+  const owt = { "y.svg": { "image/svg+xml": svg("blue") }, "x.svg": { "image/svg+xml": svg("red") } };
+  const d2 = await devices();
+  d2.a.record(md(two), NO_VERSIONS);
+  await tick();
+  const b2 = d2.store.patches.length;
+  d2.a.record(md(owt), md(two));
+  await tick();
+  check(b2 > 0 && d2.store.patches.length === b2, "9. the same attachments in another key order: nothing recorded");
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);

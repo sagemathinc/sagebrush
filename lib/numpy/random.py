@@ -2,29 +2,57 @@
 
 RandomState (and the np.random.seed / rand / randn / randint ... functions)
 is MT19937 with NumPy's legacy algorithms, so a seeded program gives the same
-numbers as NumPy.  default_rng() is PCG64 seeded by NumPy's SeedSequence:
-random(), integers(), uniform(), choice(), permutation() and shuffle() give
-NumPy's numbers; normal() and the other Generator distributions are correctly
-distributed but not NumPy's stream (NumPy uses ziggurat tables for them).
+numbers as NumPy.  default_rng() is PCG64 seeded by NumPy's SeedSequence.
 """
 
+import builtins as _builtins
 import math as _math
+import operator as _operator
+import warnings as _warnings
+from collections.abc import Sequence as _Sequence
 import numpy as _np
+import _numpy as _array_core
 import _nprandom as _r
 
 __all__ = ["seed", "rand", "randn", "random", "random_sample", "ranf", "sample", "randint", "random_integers",
-           "uniform", "normal", "standard_normal", "exponential", "standard_exponential", "poisson",
-           "choice", "shuffle", "permutation", "RandomState", "Generator", "default_rng", "get_state", "set_state"]
+           "uniform", "normal", "standard_normal", "exponential", "standard_exponential", "poisson", "binomial",
+           "gamma", "standard_gamma",
+           "choice", "shuffle", "permutation", "RandomState", "Generator", "default_rng", "get_state", "set_state",
+           "bytes"]
+
+
+def _dim(d):
+    # (one dimension of a shape, as NumPy reads it: through __index__, so a NumPy integer is an int; a bool or a
+    # float is refused)
+    if isinstance(d, (bool, _np.bool_)):
+        raise TypeError("an integer is required")
+    return _nonneg_dim(_operator.index(d))
+
+
+def _nonneg_dim(n):
+    if n < 0:
+        raise ValueError("negative dimensions are not allowed")
+    return n
 
 
 def _size(size):
     if size is None:
         return None
-    return list(size) if isinstance(size, (tuple, list)) else [size]
+    if isinstance(size, (tuple, list)):
+        return [_dim(d) for d in size]
+    # (__index__ read once, as NumPy reads it)
+    if not isinstance(size, (bool, _np.bool_)):
+        try:
+            n = _operator.index(size)
+        except TypeError:
+            n = None
+        if n is not None:
+            return [_nonneg_dim(n)]
+    raise TypeError(f"expected a sequence of integers or a single integer, got '{size}'")
 
 
 def _sz(*args):
-    return list(args) if args else None
+    return [_dim(d) for d in args] if args else None
 
 
 def _scalar_or(x):
@@ -50,6 +78,52 @@ def _poisson(g, lam, size):
         return _r.poisson(g, lam, _size(size))
     lam = _np.broadcast_to(_np.asarray(lam, float), tuple(_size(size)))
     return _np.array([_r.poisson(g, float(v), None) for v in lam.ravel().tolist()], dtype=_np.int64).reshape(lam.shape)
+
+
+def _binomial(g, n, p, size, legacy):
+    """NumPy's binomial draws (random_binomial: inversion, or BTPE when n min(p, 1 - p) > 30), n checked first"""
+    # (a scalar n kept as its Python int: exact past 2**53, as NumPy's int64 n, the draws too)
+    scalar = isinstance(n, int) or not _np.shape(n)
+    if scalar:
+        n = int(n)
+        if n > 2**63 - 1 or n < -2**63:
+            raise OverflowError("Python int too large to convert to C long")
+        if n < 0:
+            raise ValueError("n < 0")
+    elif _np.any(_np.asarray(n) < 0):
+        raise ValueError("n < 0")
+    pa = _np.asarray(p, float)
+    if _np.any(pa < 0) or _np.any(pa > 1) or _np.any(_np.isnan(pa)):
+        raise ValueError("p < 0, p > 1 or p is NaN")
+    size = _bsize(size, p, 0 if scalar else n)  # (NumPy's order: p, then n)
+    if scalar and not _np.shape(p):
+        if size is None or n < 2**53:
+            return _r.binomial(g, n, float(p), _size(size), legacy)
+        # (n past 2**53 with a size: drawn one by one, each exactly, kept only where an int64 array holds it
+        # (they are doubles), else refused, never rounded)
+        shape = tuple(_size(size))
+        return _np.array([_r.binomial(g, n, float(p), None, legacy) for _ in range(_math.prod(shape))],
+                         dtype=_np.int64).reshape(shape)
+    shape = tuple(_size(size))
+    nb = _np.broadcast_to(_np.asarray(n).astype(_np.int64), shape).ravel().tolist()
+    pb = _np.broadcast_to(pa, shape).ravel().tolist()
+    return _np.array([_r.binomial(g, int(a), float(b), None, legacy) for a, b in zip(nb, pb)],
+                     dtype=_np.int64).reshape(shape)
+
+
+def _gamma(g, shape, scale, size):
+    # (NumPy's legacy gamma: shape, then scale, checked; array parameters drawn element by element in C order of
+    # their broadcast shape, each scale * standard_gamma(shape))
+    _nonneg(shape, "shape")
+    _nonneg(scale, "scale")
+    size = _bsize(size, shape, scale)
+    if not _np.shape(shape) and not _np.shape(scale):
+        z = _r.legacy_gamma(g, float(shape), _size(size))
+        return float(scale) * z
+    sh = tuple(_size(size))
+    sv = _np.broadcast_to(_np.asarray(shape, float), sh).ravel().tolist()
+    cv = _np.broadcast_to(_np.asarray(scale, float), sh).ravel().tolist()
+    return _np.array([c * _r.legacy_gamma(g, v, None) for v, c in zip(sv, cv)], dtype=float).reshape(sh)
 
 
 class RandomState:
@@ -119,7 +193,21 @@ class RandomState:
     def poisson(self, lam=1.0, size=None):
         return _poisson(self._g, lam, size)
 
+    def binomial(self, n, p, size=None):
+        """Draws from the binomial distribution of n trials of probability p, as NumPy's (the same numbers for a
+        seed)."""
+        return _binomial(self._g, n, p, size, True)
+
+    def standard_gamma(self, shape, size=None):
+        return _gamma(self._g, shape, 1.0, size)
+
+    def gamma(self, shape, scale=1.0, size=None):
+        return _gamma(self._g, shape, scale, size)
+
     def randint(self, low, high=None, size=None, dtype=int):
+        # (Python ints for the bounds and a non-negative size, the default dtype: the draw at once, as below)
+        if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size >= 0:
+            return _r.bounded(self._g, low, high - 1, [size], False)
         if high is None:
             low, high = 0, low
         if high <= low:
@@ -171,8 +259,29 @@ class RandomState:
             if k > n:
                 raise ValueError("Cannot take a larger sample than population when 'replace=False'")
             if p is not None:
-                raise NotImplementedError("choice(replace=False, p=...)")
-            idx = self.permutation(n)[:k]
+                # (NumPy's legacy draw: rand() for the indices still missing, through the cdf of p with those
+                # already found zeroed, keeping each new index's first occurrence, until there are k)
+                p = _check_p(p, n)
+                if _np.count_nonzero(p > 0) < k:
+                    raise ValueError("Fewer non-zero entries in p than size")
+                n_uniq = 0
+                p = p.copy()
+                found = _np.zeros(k, dtype=_np.int64)
+                while n_uniq < k:
+                    x = self.rand(k - n_uniq)
+                    if n_uniq > 0:
+                        p[found[0:n_uniq]] = 0
+                    cdf = _np.cumsum(p)
+                    cdf /= cdf[-1]
+                    new = _np.searchsorted(cdf, x, side="right")
+                    _, unique_indices = _np.unique(new, return_index=True)
+                    unique_indices.sort()
+                    new = new.take(unique_indices)
+                    found[n_uniq:n_uniq + new.size] = new
+                    n_uniq += new.size
+                idx = found
+            else:
+                idx = self.permutation(n)[:k]
             if shape is not None:
                 idx = idx.reshape(shape)
             else:
@@ -180,7 +289,34 @@ class RandomState:
         return pop[idx] if not isinstance(a, int) or isinstance(idx, _np.ndarray) else idx
 
     def bytes(self, length):
-        return bytes(self.randint(0, 256, length).tolist())
+        # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
+        # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
+        length = _bytes_length(length)
+        q = length - 1
+        n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
+        words = self.randint(0, 4294967296, size=n, dtype=_np.uint32).tolist()
+        return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
+
+
+def _bytes_length(length):
+    # (bytes' length a C long, as NumPy's signature converts it: an int as it is, anything else through its type's
+    # __int__ (a float truncated, a 0-d array's item), never __index__ alone; past a C long, OverflowError)
+    if isinstance(length, int):
+        # (an int subclass by its value, as C's PyLong_AsLong reads it, not its overridden __int__)
+        n = int.__int__(length)
+    elif isinstance(length, _np.ndarray) and length.ndim != 0:
+        raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+    else:
+        f = getattr(type(length), "__int__", None)
+        if f is None:
+            raise TypeError("an integer is required")
+        n = f(length)
+        if not isinstance(n, int):
+            raise TypeError("__int__ returned non-int (type %s)" % type(n).__name__)
+        n = int(n)
+    if not -2 ** 63 <= n < 2 ** 63:
+        raise OverflowError("Python int too large to convert to C long")
+    return n
 
 
 def _cell_seed():
@@ -204,11 +340,36 @@ uniform = _global.uniform
 exponential = _global.exponential
 standard_exponential = _global.standard_exponential
 poisson = _global.poisson
+binomial = _global.binomial
+gamma = _global.gamma
+standard_gamma = _global.standard_gamma
 randint = _global.randint
 random_integers = _global.random_integers
 shuffle = _global.shuffle
 permutation = _global.permutation
 choice = _global.choice
+bytes = _global.bytes
+
+
+def _mtrand_module():
+    # (numpy.random.mtrand, NumPy's legacy module: its RandomState is numpy.random's, and its _rand is the global
+    # RandomState behind numpy.random's legacy functions, which libraries draw from when given no seed, e.g.
+    # networkx's create_random_state; registered in sys.modules so that `import numpy.random.mtrand` finds it too)
+    import sys
+    import types
+    m = types.ModuleType("numpy.random.mtrand")
+    m.__package__ = "numpy.random"
+    m.RandomState = RandomState
+    m._rand = _global
+    for name in ("seed", "get_state", "set_state", "random_sample", "random", "ranf", "sample", "rand", "randn", "bytes",
+                 "standard_normal", "normal", "uniform", "exponential", "standard_exponential", "poisson", "binomial",
+                 "gamma", "standard_gamma", "randint", "random_integers", "shuffle", "permutation", "choice"):
+        setattr(m, name, globals()[name])
+    sys.modules["numpy.random.mtrand"] = m
+    return m
+
+
+mtrand = _mtrand_module()
 
 
 def _osize(size, out):
@@ -233,6 +394,13 @@ def _fill(r, dtype, out):
     return out
 
 
+def _axis(axis, ndim):
+    a = _operator.index(axis)
+    if not -ndim <= a < ndim:
+        raise _np.exceptions.AxisError(axis, ndim)
+    return a % ndim
+
+
 def _nonneg(x, name):
     if _np.any(_np.asarray(x) < 0):
         raise ValueError("%s < 0" % name)
@@ -249,21 +417,308 @@ def _check_p(p, n):
     return p
 
 
-class Generator:
-    """numpy.random.Generator over PCG64 (see the module docstring for which
-    methods reproduce NumPy's stream)."""
+def _seed_entropy(seed):
+    if seed is None and _cell_seed():
+        # Each default_rng() of a reactive cell run gets its own stream.
+        s = _cell_seed()
+        s[2][0] += 1
+        return list(s[1]) + [s[2][0]]
+    if seed is None:
+        import os
+        return int.from_bytes(os.urandom(16), "little")
+    return seed.entropy if isinstance(seed, SeedSequence) else seed
+
+
+class _PCG64:
+    """A PCG64 stream that can be shared by multiple Generators."""
 
     def __init__(self, seed=None):
-        if seed is None and _cell_seed():
-            # (a reactive notebook's cell: each default_rng() of the run its own
-            # stream, from the cell's seed)
-            s = _cell_seed()
-            s[2][0] += 1
-            seed = list(s[1]) + [s[2][0]]
-        elif seed is None:
-            import os
-            seed = int.from_bytes(os.urandom(16), "little")  # 128 bits, as NumPy's SeedSequence
-        self._g = _r.pcg64(list(seed) if isinstance(seed, (list, tuple)) else int(seed))
+        seed = _seed_entropy(seed)
+        if isinstance(seed, (list, tuple, _np.ndarray)):
+            seed = [_operator.index(x) for x in seed]
+        else:
+            seed = int(seed)
+        self._g = _r.pcg64(seed)
+
+    @property
+    def state(self):
+        state, inc, has_uint32, uinteger = _r.pcg_state(self._g)
+        return {"bit_generator": "PCG64", "state": {"state": state, "inc": inc},
+                "has_uint32": has_uint32, "uinteger": uinteger}
+
+    @state.setter
+    def state(self, value):
+        if not isinstance(value, dict):
+            raise TypeError("state must be a dict")
+        if value.get("bit_generator") != "PCG64":
+            raise ValueError("state must be for a PCG64 RNG")
+        # (NumPy splits each 128-bit word as v // 2**64 and v % 2**64, each stored in a uint64 array element, in
+        # the order state, inc, then has_uint32 and uinteger read as a C int and a uint32_t)
+        words = []
+        for key in ("state", "inc"):
+            v = _word_operand(value["state"][key])
+            words += [_u64_word(v // 2**64), _u64_word(v % 2**64)]
+        state, inc = words[0] << 64 | words[1], words[2] << 64 | words[3]
+        has_uint32, uinteger = value["has_uint32"], value["uinteger"]
+        has_uint32 = _c_integer(has_uint32)
+        if not -2**63 <= has_uint32 < 2**63:
+            raise OverflowError("Python int too large to convert to C long")
+        if not -2**31 <= has_uint32 < 2**31:
+            raise OverflowError("value too large to convert to int")
+        uinteger = _c_integer(uinteger)
+        if uinteger < 0:
+            raise OverflowError("can't convert negative value to uint32_t")
+        if uinteger >= 2**64:
+            raise OverflowError("Python int too large to convert to C unsigned long")
+        if uinteger >= 2**32:
+            raise OverflowError("value too large to convert to uint32_t")
+        _r.pcg_set_state(self._g, state, inc, has_uint32, uinteger)
+
+
+def _word_operand(v):
+    # (the operand of NumPy's v // 2**64 and v % 2**64: a NumPy integer can't take 2**64 as an operand, a complex
+    # or string can't floor-divide, a 0-d object array divides its element; an object array with dimensions
+    # divides each element, and the array result can't be stored in a uint64)
+    if isinstance(v, (_np.generic, _np.ndarray)) and _np.asarray(v).dtype.kind in "biu":
+        raise OverflowError("Python int too large to convert to C long")
+    if isinstance(v, _np.complexfloating):
+        raise TypeError(f"unsupported operand type(s) for //: 'numpy.{type(v).__name__}' and 'int'")
+    if isinstance(v, _np.ndarray):
+        if v.dtype.kind in "cSUV":
+            raise TypeError("ufunc 'floor_divide' not supported for the input types, and the inputs could not be "
+                            "safely coerced to any supported types according to the casting rule ''safe''")
+        if v.dtype.kind == "O":
+            if not v.ndim:
+                return v[()]
+            for x in v.flat:
+                x // 2**64
+            raise ValueError("setting an array element with a sequence.")
+    return v
+
+
+def _u64_word(h):
+    # (a value stored in a uint64 array element: an array with dimensions is a sequence; a NumPy float is cast
+    # as C casts it (NaN, infinities and values out of range warn, NaN and values below -2**63 store 2**63, values
+    # from 2**64 store 0, negatives wrap); anything else is converted by int() and must lie in [-2**63, 2**64), a
+    # negative one then refused)
+    if isinstance(h, _np.ndarray):
+        if h.ndim:
+            raise ValueError("setting an array element with a sequence.")
+        h = h[()]
+    if isinstance(h, _np.floating):
+        x = float(h)
+        if x != x or not -2.0**63 <= x < 2.0**64:
+            _warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=3)
+            return 0 if x >= 2.0**64 else 2**63
+        return int(x) % 2**64
+    n = int(h)
+    if not -2**63 <= n < 2**64:
+        raise OverflowError("Python int too large to convert to C long")
+    if n < 0:
+        raise OverflowError(f"Python integer {n} out of bounds for uint64")
+    return n
+
+
+def _c_integer(v):
+    # (Cython's conversion to a C integer: an int as it is (an int subclass's __int__ unused), else the type's
+    # __int__ (a float truncated, a NumPy complex warned and its real part taken, a 0-d array its element); str,
+    # bytes, bytearray, NumPy strings, None, lists and complex have none)
+    if isinstance(v, int):
+        return int.__int__(v)
+    if isinstance(v, _np.ndarray):
+        if v.ndim:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        return _c_integer_of_item(v[()])
+    f = getattr(type(v), "__int__", None)
+    if isinstance(v, _np.str_) and f == getattr(_np.str_, "__int__", None):
+        f = None
+    if isinstance(v, _np.complexfloating):
+        return _c_integer_of_item(v)
+    if f is None:
+        raise TypeError("an integer is required")
+    return _int(v)
+
+
+def _c_integer_of_item(x):
+    # (int() of a value: a NumPy complex warns and drops its imaginary part)
+    if isinstance(x, _np.complexfloating):
+        _warnings.warn("Casting complex values to real discards the imaginary part", _np.exceptions.ComplexWarning,
+                       stacklevel=4)
+        return int(x.real)
+    return _int(x)
+
+
+def _int(x):
+    # (CPython's int() of a str or bytes subclass: the subclass's own __int__ first, else its text parsed)
+    if isinstance(x, (str, _builtins.bytes)) and not isinstance(x, _np.generic):
+        f = getattr(type(x), "__int__", None)
+        if f is None:
+            return int(str.__str__(x) if isinstance(x, str) else _builtins.bytes(x))
+        n = f(x)
+        if not isinstance(n, int):
+            raise TypeError(f"__int__ returned non-int (type {type(n).__name__})")
+        return int.__int__(n)
+    return int(x)
+
+
+def _buffer_array(x):
+    # (a bytearray or a memoryview of bytes, as NumPy converts it: a 1-d array of its bytes)
+    if isinstance(x, (bytearray, memoryview)) and memoryview(x).format in ("B", "b") and memoryview(x).ndim == 1:
+        return _np.frombuffer(x, _np.uint8 if memoryview(x).format == "B" else _np.int8)
+    return x
+
+
+def _count_shape(x):
+    # (a Python number or string is a scalar, whatever its size)
+    return () if isinstance(x, (int, float, complex, str, _builtins.bytes)) else _np.shape(x)
+
+
+def _size_dims(size):
+    # (each dimension read by operator.index, in order: a NumPy float, complex or string names its type as
+    # NumPy's tp_name does, numpy.<name>)
+    # (each __index__ is read once, and a dimension outside a C ssize_t is refused before the next is read)
+    if not (isinstance(size, (list, tuple)) or isinstance(size, _np.ndarray) and size.ndim):
+        return _array_core.shape_dims(size)
+    dims = []
+    for d in size:
+        if isinstance(d, (bool, _np.bool_)):
+            # (a bool dimension is refused where shape_dims reads it; the dimensions before it are not read again)
+            return _array_core.shape_dims(dims + list(size[len(dims):]))
+        if isinstance(d, _np.generic) and not isinstance(d, _np.integer):
+            raise TypeError(f"'numpy.{type(d).__name__}' object cannot be interpreted as an integer")
+        if isinstance(d, _np.ndarray) and d.ndim:
+            raise TypeError("only integer scalar arrays can be converted to a scalar index")
+        n = _operator.index(d)
+        if not -2**63 <= n < 2**63:
+            raise ValueError("Maximum allowed dimension exceeded")
+        dims.append(n)
+    return _array_core.shape_dims(tuple(dims))
+
+
+def _safe_cast(dt, to):
+    # (no string or bytes dtype casts safely to a number)
+    return dt.kind not in "SU" and _np.can_cast(dt, to)
+
+
+def PCG64(seed=None):
+    return _PCG64(seed)
+
+
+def _shuffle_axis(axis, ndim):
+    if isinstance(axis, _np.ndarray) and axis.ndim != 0:
+        raise TypeError("only integer scalar arrays can be converted to a scalar index")
+    if isinstance(axis, float) and not isinstance(axis, _np.float32):
+        raise TypeError("integer argument expected, got float")
+    a = _operator.index(axis)
+    if not -2**63 <= a < 2**63:
+        raise OverflowError("Python int too large to convert to C long")
+    if not -2**31 <= a < 2**31:
+        raise OverflowError("Python int too large to convert to C int")
+    return _axis(a, ndim)
+
+
+def _lascl(cfrom, cto, xs):
+    # LAPACK's dlascl: xs times cto/cfrom, in steps that keep the factor from
+    # overflowing or underflowing (so its rounding is LAPACK's)
+    tiny, big = 2.0 ** -1022, 2.0 ** 1022
+    while True:
+        cfrom1 = cfrom * tiny
+        if cfrom1 == cfrom:
+            mul, done = cto / cfrom, True
+        else:
+            cto1 = cto / big
+            if cto1 == cto:
+                mul, done = cto, True
+            elif abs(cfrom1) > abs(cto) and cto != 0:
+                mul, done, cfrom = tiny, False, cfrom1
+            elif abs(cto1) > abs(cfrom):
+                mul, done, cto = big, False, cto1
+            else:
+                mul, done = cto / cfrom, True
+                if mul == 1:
+                    return xs
+        xs = [x * mul for x in xs]
+        if done:
+            return xs
+
+
+def _mvn_diagonal(cov, method):
+    # NumPy factors cov with LAPACK (eigh: dsyevd, svd: dgesdd), and its eigenvector
+    # order in tied eigenspaces and its singular-vector signs change the seeded output.
+    # For a diagonal cov those reduce to these steps of the reference LAPACK (BSD):
+    # no rotations, its scalings of extreme values, then its selection sorts, which are
+    # not stable, so ties are kept in the order LAPACK leaves them.  Checked against
+    # NumPy 2.5.1's output.
+    # Returns (diag, inverse, singular, sign): x[:, j] = z[:, inverse[j]] * sqrt(singular[j]) * sign[j].
+    for i in range(len(cov)):
+        if _np.any(cov[i, :i]) or method == "svd" and _np.any(cov[i, i + 1:]):
+            raise NotImplementedError(f"multivariate_normal: method={method!r} requires a diagonal covariance")
+    diag = _np.diag(cov).tolist()
+    n = len(diag)
+    order, sign = list(range(n)), [1.0] * n
+    s = [abs(x) for x in diag]
+
+    def swap(d, i, k):
+        d[i], d[k] = d[k], d[i]
+        order[i], order[k] = order[k], order[i]
+
+    def select(d, first):
+        # selection sort that swaps the first strict minimum (maximum) into place
+        for i in range(n - 1):
+            swap(d, i, d.index(first(d[i:]), i))
+
+    anrm = max(s)
+    if not all(_math.isfinite(x) for x in diag):
+        pass  # (refused by the caller when n > 1)
+    elif method == "eigh":
+        # dsyevd: a 1x1 as it is, else scaled into [2**-485, 2**485] and back
+        rmin, rmax = 2.0 ** -485, 2.0 ** 485
+        sigma = None if n == 1 else rmin / anrm if 0 < anrm < rmin else rmax / anrm if anrm > rmax else None
+        w = _lascl(1.0, sigma, diag) if sigma else diag
+        select(list(w), min)  # dsteqr / dstedc
+        if sigma:
+            unscale = 1.0 / sigma
+            s = [abs(x * unscale) for x in w]
+    else:
+        # dgesdd: scaled into [2**-459, 2**459] and back
+        small, large = 2.0 ** -459, 2.0 ** 459
+        scl = small if 0 < anrm < small else large if anrm > large else None
+        a = _lascl(anrm, scl, diag) if scl else diag
+        s = [abs(x) for x in a]
+        if n == 1:
+            sign[0] = -1.0 if a[0] < 0 else 1.0  # dbdsdc puts a 1x1's sign in U (a -0.0 gives +1)
+        elif n <= 25:
+            d = list(s)  # dbdsqr: each last minimum to the end, then an ascending selection sort
+            for e in range(n - 1, 0, -1):
+                swap(d, e - d[e::-1].index(min(d[:e + 1])), e)
+            select(d, min)
+            select([s[i] for i in order], max)  # dbdsdc: descending
+        elif max(s):
+            # dbdsdc's divide and conquer: scaled by the largest, values below its eps raised
+            # to it (with their sign), the last 1x1's sign in U, unscaled, sorted descending
+            top, eps = max(s), 0.9 * 2.0 ** -53
+            b = [_math.copysign(eps, x) if abs(x) < eps else x for x in _lascl(top, 1.0, a)]
+            sign[-1] = _math.copysign(1.0, b[-1])
+            s = _lascl(1.0, top, [abs(x) for x in b])
+            select([s[i] for i in order], max)
+        if scl:
+            s = _lascl(scl, anrm, s)
+    inverse = [0] * n
+    for c, r in enumerate(order):
+        inverse[r] = c
+    return _np.asarray(diag), inverse, _np.asarray(s), _np.asarray(sign)
+
+
+class Generator:
+    """Draw samples from a PCG64 stream."""
+
+    def __init__(self, bit_generator=None):
+        self._bit_generator = bit_generator if isinstance(bit_generator, _PCG64) else PCG64(bit_generator)
+        self._g = self._bit_generator._g
+
+    @property
+    def bit_generator(self):
+        return self._bit_generator
 
     def __repr__(self):
         return "Generator(PCG64)"
@@ -272,18 +727,39 @@ class Generator:
         return _fill(_r.doubles(self._g, _size(_osize(size, out))), dtype, out)
 
     def integers(self, low, high=None, size=None, dtype=_np.int64, endpoint=False):
+        # (the requested dtype's bounds are checked, as NumPy's; the draws are the
+        # int64 algorithm's, so a narrower dtype's stream is not NumPy's)
+        dt = _np.dtype(dtype)
+        if dt.kind not in "biu":
+            raise TypeError("Unsupported dtype %r for integers" % dt)
         if high is None:
             low, high = 0, low
-        hi = int(high) if endpoint else int(high) - 1
-        if hi < int(low):
+        shape = _size(size)
+        if shape is not None and 0 in shape:
+            return _np.zeros(tuple(shape), dt)
+        low, high = int(low), int(high)
+        lo_b, hi_b = (0, 1) if dt.kind == "b" else (int(_np.iinfo(dt).min), int(_np.iinfo(dt).max))
+        if low < lo_b:
+            raise ValueError("low is out of bounds for %s" % dt.name)
+        if high > (hi_b if endpoint else hi_b + 1):
+            raise ValueError("high is out of bounds for %s" % dt.name)
+        hi = high if endpoint else high - 1
+        if hi < low:
             raise ValueError("low >= high" if not endpoint else "low > high")
-        r = _r.bounded(self._g, int(low), hi, _size(size), True)
+        r = _r.bounded(self._g, low, hi, shape, True)
         if isinstance(r, _np.ndarray):
-            return r if _np.dtype(dtype) == _np.int64 else r.astype(dtype)
-        return _np.int64(r)
+            return r if dt == _np.int64 else r.astype(dt)
+        # (dtype=int or dtype=bool, the Python types, give a Python scalar, as NumPy's)
+        return dtype(r) if dtype is int or dtype is bool else dt.type(r)
 
     def uniform(self, low=0.0, high=1.0, size=None):
         size = _bsize(size, low, high)
+        scalar = not _np.shape(low) and not _np.shape(high)
+        rng = _np.asarray(high, float) - _np.asarray(low, float)
+        if not _np.all(_np.isfinite(rng)):
+            raise OverflowError("high - low range exceeds valid bounds" if scalar else "Range exceeds valid bounds")
+        if _np.any(rng < 0):
+            raise ValueError("high - low < 0")
         u = _r.doubles(self._g, _size(size))
         return _np.asarray(low) + (_np.asarray(high) - _np.asarray(low)) * u if size is not None else low + (high - low) * u
 
@@ -309,10 +785,162 @@ class Generator:
     def poisson(self, lam=1.0, size=None):
         return _poisson(self._g, lam, size)
 
+    def binomial(self, n, p, size=None):
+        """Draws from the binomial distribution of n trials of probability p, as NumPy's (the same numbers for a
+        seed: NumPy's algorithm over this generator's stream)."""
+        return _binomial(self._g, n, p, size, False)
+
+    def multivariate_normal(self, mean, cov, size=None, check_valid="warn", tol=1e-8, *, method="svd"):
+        if method not in ("svd", "eigh", "cholesky"):
+            raise ValueError("method must be one of {'eigh', 'svd', 'cholesky'}")
+        mean, cov = _np.asarray(mean), _np.asarray(cov)
+        if mean.dtype.kind == "c" or cov.dtype.kind == "c":
+            raise TypeError("mean and cov must not be complex")
+        if mean.ndim != 1:
+            raise ValueError("mean must be 1 dimensional")
+        if cov.ndim != 2 or cov.shape[0] != cov.shape[1]:
+            raise ValueError("cov must be 2 dimensional and square")
+        n = len(mean)
+        if n != len(cov):
+            raise ValueError("mean and cov must have same length")
+        if isinstance(size, _np.ndarray) and size.ndim == 0:
+            raise IndexError("too many indices for array: array is 0-dimensional, but 1 were indexed")
+        if isinstance(size, _np.generic) and not isinstance(size, (_np.integer, _np.flexible)):
+            raise IndexError("invalid index to scalar variable.")
+        if isinstance(size, bool):
+            raise TypeError("an integer is required")
+        if size is not None and not isinstance(size, (int, _np.integer)):
+            # (NumPy takes any other size as a sequence, size[:]: an object with only __index__ is unsliceable)
+            if not hasattr(type(size), "__getitem__"):
+                raise TypeError(f"'{type(size).__name__}' object is unsliceable")
+            size = list(size[:])
+        shape = (() if size is None else _size_dims(size)) + (n,)
+        if not n:
+            raise ValueError("cannot reshape array of size 0 into shape (0)")
+        _array_core._admit_work(3 * _math.prod(shape) * 8, "multivariate_normal")
+        cov = _np.asarray(cov, float)
+        if method != "cholesky":
+            diag, inverse, singular, sign = _mvn_diagonal(cov, method)
+            if n > 1 and not _np.all(_np.isfinite(diag)):
+                raise NotImplementedError(f"multivariate_normal: method={method!r} requires finite covariance values")
+        z = (_np.empty(shape) if 0 in shape else self.standard_normal(shape)).reshape(-1, n)
+        if method == "cholesky":
+            x = z @ _np.linalg.cholesky(cov).T
+        else:
+            if method == "svd" and _np.isnan(diag[0]):
+                raise _np.linalg.LinAlgError("SVD did not converge")
+            if method == "svd" and _np.isinf(diag[0]):
+                singular = _np.array([_np.nan])
+            if check_valid not in ("warn", "raise", "ignore"):
+                raise ValueError("check_valid must equal 'warn', 'raise', or 'ignore'")
+            if check_valid != "ignore":
+                invalid = (_np.any(diag < -tol) if method == "eigh" else
+                           not _np.allclose(singular, diag, rtol=tol, atol=tol))
+                if invalid:
+                    msg = "covariance is not symmetric positive-semidefinite."
+                    if check_valid == "raise":
+                        raise ValueError(msg)
+                    _warnings.warn(msg, RuntimeWarning, stacklevel=2)
+            x = z[:, inverse] * (_np.sqrt(singular) * sign)
+        if mean.dtype.kind in "SU":
+            raise _np._UFuncTypeError("ufunc 'add' did not contain a loop with signature matching types (%r, dtype('float64')) -> None"
+                                      % (mean.dtype,))
+        return (mean + x).reshape(shape)
+
+    def dirichlet(self, alpha, size=None):
+        n = len(alpha)
+        alpha = _buffer_array(alpha)
+        if isinstance(alpha, _np.ndarray) and alpha.ndim > 1:
+            # (the array's depth is checked before its cast)
+            raise ValueError("object too deep for desired array")
+        if isinstance(alpha, _np.ndarray) and not _safe_cast(alpha.dtype, _np.float64):
+            # (an array is cast to float64 only safely: an object, string or complex array is refused)
+            raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'"
+                            % (alpha.dtype,))
+        alpha = _np.asarray(alpha, float)
+        if alpha.ndim == 0:
+            raise ValueError("object of too small depth for desired array")
+        if alpha.ndim != 1:
+            raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum number of dimension of 1.")
+        if n > alpha.size:
+            raise ValueError("alpha has fewer elements than its reported length")
+        alpha = alpha[:n]
+        _nonneg(alpha, "alpha")
+        if size is not None:
+            # (NumPy's size: operator.index(size), else tuple(size), so a float size is not iterable and a
+            # dict's keys or a range's items are the dimensions)
+            if isinstance(size, _np.generic) and not isinstance(size, (_np.integer, _np.flexible)):
+                raise TypeError(f"'numpy.{type(size).__name__}' object is not iterable")
+            try:
+                if isinstance(size, _np.ndarray) and size.ndim:
+                    raise TypeError("only integer scalar arrays can be converted to a scalar index")
+                size = (_operator.index(size),)
+            except Exception:
+                size = tuple(size)
+        shape = (() if size is None else _size_dims(size)) + (n,)
+        out = _np.zeros(shape)
+        return _r.dirichlet(self._g, alpha, out)
+
+    def hypergeometric(self, ngood, nbad, nsample, size=None):
+        # (a bytearray or memoryview count is a buffer, an array of its items)
+        inputs = tuple(_buffer_array(x) for x in (ngood, nbad, nsample))
+        scalar = not any(_count_shape(x) for x in inputs)
+        counts = []
+        for x in inputs:
+            if isinstance(x, _np.ndarray) and not _safe_cast(x.dtype, _np.int64):
+                raise TypeError("Cannot cast %s from %r to dtype('int64') according to the rule 'safe'"
+                                % ("array data" if x.ndim else "scalar", x.dtype))
+            if type(x) in (str, _builtins.bytes):
+                x = int(x)
+            if scalar or not (isinstance(x, _np.ndarray) or _count_shape(x)):
+                # (a scalar count, kept a Python int beside array counts too)
+                x = _c_integer_of_item(x.item() if isinstance(x, _np.ndarray) else x)
+                if not -2**63 <= x < 2**63:
+                    raise OverflowError("Python int too large to convert to C long")
+            else:
+                x = _np.asarray(x, _np.int64)
+            counts.append(x)
+        if scalar:
+            # (all three converted as arrays first, then each read again as a C integer, through its __int__ (a
+            # string or bytes count, which the array conversion takes, has none), and that second value is drawn
+            # with)
+            counts = [_c_integer(x) for x in inputs]
+        good, bad, sample = counts
+        if _np.any(good >= 10**9) or _np.any(bad >= 10**9):
+            raise ValueError("both ngood and nbad must be less than 1000000000")
+        if _np.any(good + bad < sample):
+            raise ValueError("ngood + nbad < nsample")
+        for n, name in ((good, "ngood"), (bad, "nbad"), (sample, "nsample")):
+            _nonneg(n, name)
+        if not scalar:
+            size = _bsize(size, *counts)
+        elif size is None:
+            return _r.hypergeometric(self._g, *counts)
+        shape = _array_core.shape_dims(size)
+        out = _np.empty(shape, dtype=_np.int64)
+        return _r.hypergeometric_array(self._g, out, *[_np.broadcast_to(x, shape) for x in counts])
+
     def shuffle(self, x, axis=0):
+        if isinstance(x, _np.ndarray):
+            if not x.flags.writeable:
+                raise ValueError("array is read-only")
+            if x.ndim == 0:
+                raise TypeError("len() of unsized object")
+            ax = _shuffle_axis(axis, x.ndim)
+            if x.size == 0:
+                return
+            # (along axis: the same swaps on the view with that axis first)
+            x = _np.swapaxes(x, 0, ax)
+        elif axis != 0:
+            raise NotImplementedError("Axis argument is only supported on ndarray objects")
         n = len(x)
-        js = _r.shuffle_order(self._g, n, False)
-        for i, j in zip(range(n - 1, 0, -1), js):
+        if not isinstance(x, (_np.ndarray, _Sequence)):
+            _warnings.warn(f"you are shuffling a '{type(x).__name__}' object which is not a subclass of 'Sequence'; "
+                           "`shuffle` is not guaranteed to behave correctly. E.g., non-numpy array/tensor objects "
+                           "with view semantics may contain duplicates after shuffling.", UserWarning, stacklevel=2)
+        for i in range(n - 1, 0, -1):
+            # A user sequence may reject an assignment. Draw only for the swap being attempted.
+            j = _r.shuffle_index(self._g, i)
             if isinstance(x, _np.ndarray) and x.ndim > 1:
                 tmp = x[i].copy()
                 x[i] = x[j]
@@ -321,18 +949,95 @@ class Generator:
                 x[i], x[j] = x[j], x[i]
 
     def permutation(self, x, axis=0):
-        arr = _np.arange(x) if isinstance(x, int) else _np.array(x)
-        self.shuffle(arr)
-        return arr
+        if isinstance(x, (int, _np.integer)) and not isinstance(x, _np.bool_):
+            # uint64 and the implicit int64 start/step promote to float64.
+            dt = float if isinstance(x, _np.uint64) else _np.int64
+            arr = _np.arange(x, dtype=dt)
+            self.shuffle(arr)
+            return arr
+        arr = _np.frombuffer(x, dtype=_np.uint8) if isinstance(x, bytearray) else _np.asarray(x)
+        ax = _shuffle_axis(axis, arr.ndim)
+        if arr.ndim == 1:
+            # An empty array has no memory overlap, so NumPy shuffles it as-is.
+            if arr.size:
+                arr = arr.copy()
+            self.shuffle(arr)
+            return arr
+        # (NumPy's draws: a shuffled index along axis, then taken)
+        idx = _np.arange(arr.shape[ax])
+        self.shuffle(idx)
+        return arr.take(idx, axis=ax)
 
     def permuted(self, x, axis=None, out=None):
-        a = _np.array(x).ravel() if axis is None else _np.array(x)
-        self.shuffle(a)
-        return a.reshape(_np.shape(x)) if axis is None else a
+        x = _np.asarray(x)
+        if out is None:
+            # Slowest to fastest, breaking ties in C order.
+            order = sorted(range(x.ndim), key=lambda i: -abs(x.strides[i]))
+            if order == list(range(x.ndim)):
+                out = x.copy()
+            else:
+                inverse = sorted(range(x.ndim), key=order.__getitem__)
+                out = _array_core._own(x.transpose(order).copy().transpose(inverse), True)
+        else:
+            if not isinstance(out, _np.ndarray):
+                raise TypeError("out must be a numpy array")
+            if out.shape != x.shape:
+                raise ValueError("out must have the same shape as x")
+            if not out.flags.writeable:
+                raise ValueError("out is read-only")
+            if out is not x:
+                if out.dtype.kind == "U":
+                    safe = _array_core._can_cast_to_unicode(x, out)
+                else:
+                    safe = out.dtype.kind == "O" or (x.dtype.kind not in "OU" and _np.can_cast(x.dtype, out.dtype))
+                if not safe:
+                    raise TypeError("Cannot cast array data from %r to %r according to the rule 'safe'" % (x.dtype, out.dtype))
+                out[...] = x
+        if axis is None:
+            if out.ndim <= 1:
+                self.shuffle(out)
+                return out
+            if out.size == 0:
+                return out
+            # C order unless out is only F-contiguous, as NumPy's ravel
+            m = out.T if out.flags.f_contiguous and not out.flags.c_contiguous else out
+            flat = m.ravel()
+            self.shuffle(flat)
+            if not m.flags.c_contiguous:
+                m[...] = flat.reshape(m.shape)
+            return out
+        ax = _shuffle_axis(axis, out.ndim)
+        if out.ndim > 32:
+            raise RuntimeError(f"this function only supports up to 32 dimensions but the array has {out.ndim}.")
+        if not out.size or out.shape[ax] <= 1:
+            return out
+        # Shuffle each 1-d slice independently, visiting the slices in C order.
+        m = out.transpose([i for i in range(out.ndim) if i != ax] + [ax])
+        shape = m.shape[:-1]
+        for k in range(_math.prod(shape)):
+            idx = []
+            for d in reversed(shape):
+                k, i = divmod(k, d)
+                idx.append(i)
+            self.shuffle(m[tuple(reversed(idx))])
+        return out
 
     def choice(self, a, size=None, replace=True, p=None, axis=0, shuffle=True):
-        pop = _np.arange(a) if isinstance(a, int) else _np.asarray(a)
-        n = len(pop)
+        pop = _np.asarray(a)
+        drawn = size is None or int(_np.prod(_np.asarray(size))) != 0
+        # (a 0-d a is an integer population size, as NumPy's)
+        whole = pop.ndim == 0
+        if whole:
+            try:
+                n = _operator.index(pop.item())
+            except TypeError:
+                raise ValueError("a must be a sequence or an integer, not %s" % type(a)) from None
+            if n <= 0 and drawn:
+                raise ValueError("a must be a positive integer unless no samples are taken")
+        else:
+            n = pop.shape[axis]
+            if n == 0 and drawn:
+                raise ValueError("a cannot be empty unless no samples are taken")
         if replace:
             if p is not None:
                 p = _check_p(p, n)
@@ -349,10 +1054,22 @@ class Generator:
                 raise NotImplementedError("choice(replace=False, p=...)")
             idx = _np.array(_r.choice_noreplace(self._g, n, k, shuffle), dtype=_np.int64)
             idx = idx.reshape(size) if size is not None else idx[0]
-        return pop[idx]
+        if whole:
+            # (the draws are the population's elements, never made as an array; one draw
+            # is a Python int, as NumPy's)
+            return int(idx) if size is None else _np.asarray(idx, _np.int64)
+        if axis % pop.ndim == 0:
+            return pop[idx]
+        return pop.take(idx, axis=axis % pop.ndim)
 
     def bytes(self, length):
-        return bytes(self.integers(0, 256, length).tolist())
+        # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
+        # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
+        length = _bytes_length(length)
+        q = length - 1
+        n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
+        words = self.integers(0, 4294967296, size=n, dtype=_np.uint32).tolist()
+        return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
 
 
 def default_rng(seed=None):
@@ -363,12 +1080,14 @@ def default_rng(seed=None):
 
 class SeedSequence:
     def __init__(self, entropy=None):
-        self.entropy = entropy
-
-
-def PCG64(seed=None):
-    return seed
+        self.entropy = _seed_entropy(entropy)
 
 
 def MT19937(seed=None):
     return RandomState(seed)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

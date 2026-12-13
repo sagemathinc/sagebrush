@@ -1,0 +1,17 @@
+{
+ "src/board-math.ts ::  :: export const TEX_MAX = 4000; #0": {
+  "class": "1",
+  "owner": "board",
+  "row": "src-18"
+ },
+ "src/board-math.ts :: setup :: const tex = new TeX({ packages: [\"base\", \"ams\", \"newcommand\", \"noundefined\", \"boldsymbol\"], maxMacros: 1000, maxBuffer: 5 * 1024 }); #0": {
+  "class": "1",
+  "owner": "board",
+  "row": "src-18"
+ },
+ "src/board-math.ts :: texSvg :: if (tex.length > TEX_MAX || !tex.trim()) return null; #0": {
+  "class": "1",
+  "owner": "board",
+  "row": "src-18"
+ }
+}

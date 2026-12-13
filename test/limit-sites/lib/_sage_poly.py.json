@@ -1,0 +1,90 @@
+{
+ "lib/_sage_poly.py ::  :: _MAX_DENSE_COEFFS = 1 << 20 #0": {
+  "class": "2",
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ },
+ "lib/_sage_poly.py ::  :: _QQ_ALGEBRAIC_MAX_DEGREE = 16 #0": {
+  "class": "3",
+  "owner": "polynomial coercion",
+  "row": "inv-14"
+ },
+ "lib/_sage_poly.py :: Polynomial._root_power :: raise NotImplementedError(\"a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "univariate polynomials (Sage mode)",
+  "reason": "an unsupported feature, not a cap: Sage's f^(p/q) is the q-th root of f to the p (a ValueError when f is not a q-th power); made here for the constants 0, 1 and -1, refused for any other polynomial (before, the exponent truncated toward zero, a wrong value)"
+ },
+ "lib/_sage_poly.py :: Polynomial.gcd :: raise TypeError(\"unsupported operand for gcd\") #0": {
+  "class": "none",
+  "owner": "univariate polynomials (Sage mode)",
+  "reason": "a TypeError for gcd with an operand that is neither a polynomial nor an exact number (no common parent, as Sage's coercion refuses); refuses nothing for size"
+ },
+ "lib/_sage_poly.py :: PolynomialRing_.__call__ :: (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, \"this conversion\", fixed=True) #0": {
+  "class": "2",
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ },
+ "lib/_sage_poly.py :: PolynomialRing_.__call__ :: Converting this polynomial of degree 2000000 to a dense one needs about 17 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion. #0": {
+  "class": "2",
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ },
+ "lib/_sage_poly.py :: PolynomialRing_.__call__ :: if cs and max(cs) >= _MAX_DENSE_COEFFS: #0": {
+  "class": "2",
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ },
+ "lib/_sage_poly.py :: _admit_resultant :: if limit is None: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "the resultant's admission: about three times Hadamard's bound on its bits, against the memory share of one polynomial computation (_capacity.poly_share, else the engine's 512 MiB default), refused through _memguard before the engine builds the output"
+ },
+ "lib/_sage_poly.py :: _admit_resultant :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "the resultant's admission: about three times Hadamard's bound on its bits, against the memory share of one polynomial computation (_capacity.poly_share, else the engine's 512 MiB default), refused through _memguard before the engine builds the output"
+ },
+ "lib/_sage_poly.py :: _admit_resultant :: limit = _ENGINE_POLY_DEFAULT_BYTES #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "the resultant's admission: about three times Hadamard's bound on its bits, against the memory share of one polynomial computation (_capacity.poly_share, else the engine's 512 MiB default), refused through _memguard before the engine builds the output"
+ },
+ "lib/_sage_poly.py :: _admit_resultant :: limit = _capacity.poly_share() #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "the resultant's admission: about three times Hadamard's bound on its bits, against the memory share of one polynomial computation (_capacity.poly_share, else the engine's 512 MiB default), refused through _memguard before the engine builds the output"
+ },
+ "lib/_sage_poly.py :: _admit_resultant :: need, limit, \"one polynomial computation\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "the resultant's admission: about three times Hadamard's bound on its bits, against the memory share of one polynomial computation (_capacity.poly_share, else the engine's 512 MiB default), refused through _memguard before the engine builds the output"
+ }
+}

@@ -1,0 +1,6 @@
+{
+ "engine/mpoly/src/squarefree.rs :: reverse_lead :: let (i, _) = z.exps.iter().enumerate().max_by_key(|&(_, &w)| pk.key(Order::InvLex, w)).unwrap(); #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
+ }
+}

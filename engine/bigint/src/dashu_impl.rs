@@ -26,6 +26,136 @@ pub struct BigInt(pub IBig);
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct BigUint(pub UBig);
 
+use crate::XgcdFallback;
+
+fn ilimbs(x: &IBig) -> usize {
+    (x.unsigned_abs().bit_len().div_ceil(64)).max(1)
+}
+
+/// dashu's gcd_ext, or from `hgcd::XGCD_THRESHOLD_BITS` bits on (the smaller
+/// operand) the half-gcd's, which gives the same cofactors: on the
+/// magnitudes, each cofactor then taking its operand's sign.
+fn xgcd_ibig(a: &IBig, b: &IBig) -> (UBig, IBig, IBig) {
+    // (the magnitudes' sizes read in place: below the cutoff nothing is copied)
+    if a.bit_len().min(b.bit_len()) < crate::hgcd::XGCD_THRESHOLD_BITS {
+        return a.gcd_ext(b);
+    }
+    let (g, x, y) = crate::hgcd::xgcd(&a.unsigned_abs(), &b.unsigned_abs());
+    let x = if *a < IBig::ZERO { -x } else { x };
+    let y = if *b < IBig::ZERO { -y } else { y };
+    (g, x, y)
+}
+
+/// Whether (g, x, y) is a certified extended gcd of (a, b): x a + y b = g
+/// makes g a multiple of the gcd, and g (positive) dividing a and b makes
+/// it the gcd.
+#[doc(hidden)]
+pub fn xgcd_certified(a: &IBig, b: &IBig, g: &IBig, x: &IBig, y: &IBig) -> bool {
+    x * a + y * b == *g && *g > IBig::ZERO && (a % g).is_zero() && (b % g).is_zero()
+}
+
+/// Whether the backend's answer for the inverse of a (0 < a < m) modulo m
+/// is certified: with g = 1, x a = 1 (mod m); with g > 1 (no inverse), g
+/// dividing a and m.
+#[doc(hidden)]
+pub fn modinv_certified(a: &IBig, m: &IBig, g: &IBig, x: &IBig) -> bool {
+    if g.is_one() {
+        (x * a - IBig::ONE) % m == IBig::ZERO
+    } else {
+        *g > IBig::ONE && (a % g).is_zero() && (m % g).is_zero()
+    }
+}
+
+/// (g, x, y) with x a + y b = g = gcd(a, b) >= 0: the plain extended Euclid
+/// on |a| and |b|, the reference the checked extended gcd falls back to;
+/// each step's sizes into `steps`: the dividend's and divisor's limbs, and
+/// the two coefficients' it updates.
+#[doc(hidden)]
+pub fn xgcd_euclid(a: &IBig, b: &IBig, steps: &mut Vec<[usize; 4]>) -> (IBig, IBig, IBig) {
+    let (mut r0, mut r1) = (IBig::from(a.unsigned_abs()), IBig::from(b.unsigned_abs()));
+    let (mut s0, mut s1, mut t0, mut t1) = (IBig::ONE, IBig::ZERO, IBig::ZERO, IBig::ONE);
+    while !r1.is_zero() {
+        steps.push([ilimbs(&r0), ilimbs(&r1), ilimbs(&s1), ilimbs(&t1)]);
+        let (q, r) = (&r0).div_rem(&r1);
+        let s = &s0 - &q * &s1;
+        let t = &t0 - &q * &t1;
+        (r0, r1, s0, s1, t0, t1) = (r1, r, s1, s, t1, t);
+    }
+    if *a < IBig::ZERO {
+        s0 = -s0;
+    }
+    if *b < IBig::ZERO {
+        t0 = -t0;
+    }
+    (r0, s0, t0)
+}
+
+#[cfg(feature = "test-hooks")]
+thread_local! {
+    static FORCE_FALLBACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The fallbacks taken while recording (tests: the exact charge).
+    static RECORDED: std::cell::RefCell<Option<Vec<XgcdFallback>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Tests: notes a fallback taken, when recording (nothing otherwise).
+fn record(f: &XgcdFallback) {
+    #[cfg(feature = "test-hooks")]
+    RECORDED.with(|r| {
+        if let Some(v) = r.borrow_mut().as_mut() {
+            v.push(f.clone());
+        }
+    });
+    let _ = f;
+}
+
+/// Whether a test forces the fallback (always false without the test hooks).
+fn fallback_forced() -> bool {
+    #[cfg(feature = "test-hooks")]
+    {
+        FORCE_FALLBACK.with(|c| c.get())
+    }
+    #[cfg(not(feature = "test-hooks"))]
+    {
+        false
+    }
+}
+
+/// Tests (feature `test-hooks`): runs `f` with the checked extended gcd
+/// taking its fallback whatever dashu returns (to pin the fallback's
+/// charge), on this thread, then restores it (unwinding too).
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
+pub fn with_xgcd_fallback_forced<T>(f: impl FnOnce() -> T) -> T {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FORCE_FALLBACK.with(|c| c.set(self.0));
+        }
+    }
+    let _reset = Reset(FORCE_FALLBACK.with(|c| c.replace(true)));
+    f()
+}
+
+/// Tests (feature `test-hooks`): [`with_xgcd_fallback_forced`], and every
+/// fallback taken in `f`, in order (to price each site's charge exactly).
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
+pub fn with_xgcd_fallback_recorded<T>(f: impl FnOnce() -> T) -> (T, Vec<XgcdFallback>) {
+    struct Reset(Option<Vec<XgcdFallback>>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            let prev = self.0.take();
+            RECORDED.with(|r| *r.borrow_mut() = prev);
+        }
+    }
+    let prev = RECORDED.with(|r| r.borrow_mut().replace(vec![]));
+    let reset = Reset(prev);
+    let x = with_xgcd_fallback_forced(f);
+    let taken = RECORDED.with(|r| r.borrow_mut().take()).unwrap_or_default();
+    drop(reset);
+    (x, taken)
+}
+
 // ---- formatting and parsing
 
 macro_rules! fmt_via_inner {
@@ -59,16 +189,36 @@ impl fmt::Display for ParseBigIntError {
 }
 impl std::error::Error for ParseBigIntError {}
 
+// num-bigint's text: one '+' before the digits (not "++"), and for a BigInt
+// one '-' instead (not "-+"), then digits, never a leading '_'; dashu's parser
+// takes a sign itself, so "+-1" was -1 and "_1" was 1
+fn parse_ubig(s: &str, radix: u32) -> Option<UBig> {
+    let s = match s.strip_prefix('+') {
+        Some(t) if !t.starts_with('+') => t,
+        _ => s,
+    };
+    if s.starts_with(['_', '+', '-']) {
+        return None;
+    }
+    UBig::from_str_radix(s, radix).ok()
+}
+fn parse_ibig(s: &str, radix: u32) -> Option<IBig> {
+    match s.strip_prefix('-') {
+        Some(t) if !t.starts_with('+') => parse_ubig(t, radix).map(|m| -IBig::from(m)),
+        _ => parse_ubig(s, radix).map(IBig::from),
+    }
+}
+
 impl FromStr for BigInt {
     type Err = ParseBigIntError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        IBig::from_str_radix(s.strip_prefix('+').unwrap_or(s), 10).map(BigInt).map_err(|_| ParseBigIntError)
+        parse_ibig(s, 10).map(BigInt).ok_or(ParseBigIntError)
     }
 }
 impl FromStr for BigUint {
     type Err = ParseBigIntError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        UBig::from_str_radix(s.strip_prefix('+').unwrap_or(s), 10).map(BigUint).map_err(|_| ParseBigIntError)
+        parse_ubig(s, 10).map(BigUint).ok_or(ParseBigIntError)
     }
 }
 
@@ -104,23 +254,89 @@ impl From<BigUint> for BigInt {
 
 // ---- operators
 
-/// Operands with at least this many 64-bit words (on both sides) are
-/// multiplied by the 3-prime NTT (crate::ntt), 1.4-1.9x faster than
-/// dashu's from 256K bits (bench: sagebrush-arith example nttbench).
+/// Operands with at least this many 64-bit words on both sides always go to the 3-prime NTT (crate::ntt):
+/// from here dashu's own route is its slower NTT, or Toom-3 at a size where ours is faster.  (hgcd's shared
+/// transforms of sums of products are gated on it too.)
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
 pub const NTT_MUL_WORDS: usize = 4096;
+
+/// Below this many 64-bit words on the shorter side, a product is never the NTT's.
+#[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
+pub const NTT_MIN_WORDS: usize = 1024;
+
+/// Above this many 64-bit words on the shorter side, dashu's own route is its NTT (its threshold), which ours beats
+/// unless the product is highly unbalanced (see NTT_LONG_RATIO).
+#[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
+pub const NTT_ALWAYS_WORDS: usize = 4000;
+
+/// Between dashu's NTT threshold and NTT_MUL_WORDS, ours only while its padded transform (the power of two at or
+/// above la + lb - 1) has at most 2 NTT_LONG_RATIO times the shorter operand's words: dashu's NTT cuts the longer
+/// operand into pieces and transforms the shorter once, where ours transforms the whole product, and ours loses
+/// once its padding doubles past that.  On this band (4001 to 4095 words) that is la + lb - 1 <= 65536.  Measured,
+/// cold, in fresh processes: ours 0.68 to 0.93 of dashu's time up to 4001 x 61536 (also 4050 x 61487, 4095 x 61442),
+/// 1.29 to 1.40 times one word past each (the transform doubling to 131072 points).
+/// From NTT_MUL_WORDS on, every product is ours, as before.
+#[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
+pub const NTT_LONG_RATIO: usize = 16;
+
+/// Whether a product of `la` by `lb` 64-bit words (not a square: see [`ntt_route_sqr`]) is the 3-prime NTT's
+/// (64-bit targets), chosen from the two lengths alone:
+/// - never below NTT_MIN_WORDS on the shorter side, and always from NTT_MUL_WORDS;
+/// - above NTT_ALWAYS_WORDS (dashu's own NTT), the NTT while its padded transform is at most 2 NTT_LONG_RATIO times
+///   the shorter side;
+/// - from NTT_MIN_WORDS to NTT_ALWAYS_WORDS, by the two routes' cost models, with a margin.  dashu's route there is
+///   Toom-3 on chunks of the shorter operand's length, about 10.2 lo^1.465 ns per chunk; the NTT's cost follows its
+///   transform length n (the power of two at or above la + lb - 1), about 12.5 n log2 n ns.  The NTT is chosen only
+///   when that is at most 0.65 of Toom-3's, so that a first product, whose transform tables are built inside it, is
+///   not slower either (measured cold and warm, in fresh processes).
+/// The constants were fitted on one core of an n2-standard-16 against both routes, timed separately (balanced and
+/// 2:1 to 64:1, short side 1024 to 6000 words).  The model holds the doubling of the transform length just past
+/// each power of two, which is why the choice is not a single threshold.
+#[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
+pub fn ntt_route(la: usize, lb: usize) -> bool {
+    let (lo, hi) = (la.min(lb), la.max(lb));
+    if lo < NTT_MIN_WORDS {
+        return false;
+    }
+    if lo >= NTT_MUL_WORDS {
+        return true;
+    }
+    if lo > NTT_ALWAYS_WORDS {
+        // (the padded transform: a power of two, so on this band at most 65536 points)
+        return (la + lb - 1).checked_next_power_of_two().is_some_and(|n| n <= 2 * NTT_LONG_RATIO * lo);
+    }
+    // (lo <= 4000 and hi < 2^58 on any real input: these are exact enough in f64, and the choice depends on
+    // the lengths only)
+    let n = (la + lb - 1).next_power_of_two() as f64;
+    let ntt = 12.5 * n * n.log2();
+    let toom = 10.2 * (hi as f64 / lo as f64) * (lo as f64).powf(1.465);
+    ntt <= 0.65 * toom
+}
+
+/// Whether the square of an `l`-word integer is the NTT's (64-bit targets): above NTT_ALWAYS_WORDS, where dashu's
+/// own square would be its NTT.  Below, dashu's Toom-3 square: a square takes two transforms per prime where a
+/// product takes three, so building the tables weighs more, and a first square at 3968-4000 words came out about
+/// 1.2 times Toom-3's (warm, 0.8).
+#[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
+pub fn ntt_route_sqr(l: usize) -> bool {
+    l > NTT_ALWAYS_WORDS
+}
 
 /// The wasm32 threshold is in 32-bit Dashu words.  It is kept separate
 /// from the native threshold and is renewed from wasm measurements.
 #[cfg(target_pointer_width = "32")]
 pub const NTT_MUL_WORDS32: usize = 4096;
 
-/// a * b, by the NTT for huge operands (64-bit targets).
+/// a * b, by the NTT for huge operands (64-bit targets); a * a (the same value by reference) by the squaring
+/// kernel (sqr_ubig).
 pub fn mul_ubig(a: &UBig, b: &UBig) -> UBig {
+    if std::ptr::eq(a, b) {
+        return sqr_ubig(a);
+    }
     #[cfg(target_pointer_width = "64")]
     {
         let (x, y) = (a.as_words(), b.as_words());
-        if x.len().min(y.len()) >= NTT_MUL_WORDS {
+        if ntt_route(x.len(), y.len()) {
             // (dashu's Word is u64 on 64-bit targets)
             let (x, y): (&[u64], &[u64]) = (x, y);
             let z = if std::ptr::eq(a, b) { crate::ntt::mul_words(x, x) } else { crate::ntt::mul_words(x, y) };
@@ -142,13 +358,72 @@ pub fn mul_ubig(a: &UBig, b: &UBig) -> UBig {
     a * b
 }
 
-/// a * b for signed integers (see [`mul_ubig`]).
+/// a^2: dashu's squaring kernel, straight (no comparison of equal operands, and a two-word square at two words),
+/// or the NTT's square for huge operands, as mul_ubig multiplies them.
+#[inline(never)]
+pub fn sqr_ubig(a: &UBig) -> UBig {
+    #[cfg(target_pointer_width = "64")]
+    if a.bit_len() <= NTT_ALWAYS_WORDS * 64 {
+        return a.sqr();
+    }
+    #[cfg(target_pointer_width = "32")]
+    if a.bit_len() <= (NTT_MUL_WORDS32 - 1) * 32 {
+        return a.sqr();
+    }
+    #[cfg(target_pointer_width = "64")]
+    {
+        let x: &[u64] = a.as_words();
+        if ntt_route_sqr(x.len()) {
+            return UBig::from_words(&crate::ntt::mul_words(x, x));
+        }
+    }
+    #[cfg(target_pointer_width = "32")]
+    {
+        let x = a.as_words();
+        if x.len() >= NTT_MUL_WORDS32 && crate::ntt32::supports_words(x.len(), x.len()) {
+            return UBig::from_words(&crate::ntt32::mul_words(x, x));
+        }
+    }
+    a.sqr()
+}
+
+/// a^2 for a signed integer (see [`sqr_ubig`]).
+#[inline(never)]
+pub fn sqr_ibig(a: &IBig) -> IBig {
+    // (fewer words than the NTT takes, exactly as mul_ibig counts them, straight to the kernel)
+    #[cfg(target_pointer_width = "64")]
+    if a.bit_len() <= NTT_ALWAYS_WORDS * 64 {
+        return IBig::from(a.sqr());
+    }
+    #[cfg(target_pointer_width = "32")]
+    if a.bit_len() <= (NTT_MUL_WORDS32 - 1) * 32 {
+        return IBig::from(a.sqr());
+    }
+    // (the NTT straight from the magnitude's words, no copy of them; a size it doesn't take is the kernel's)
+    let (_, w) = a.as_sign_words();
+    #[cfg(target_pointer_width = "64")]
+    if ntt_route_sqr(w.len()) {
+        let w: &[u64] = w;
+        return IBig::from(UBig::from_words(&crate::ntt::mul_words(w, w)));
+    }
+    #[cfg(target_pointer_width = "32")]
+    if w.len() >= NTT_MUL_WORDS32 && crate::ntt32::supports_words(w.len(), w.len()) {
+        return IBig::from(UBig::from_words(&crate::ntt32::mul_words(w, w)));
+    }
+    let _ = w;
+    IBig::from(a.sqr())
+}
+
+/// a * b for signed integers (see [`mul_ubig`]); a * a (the same value by reference) by [`sqr_ibig`].
 pub fn mul_ibig(a: &IBig, b: &IBig) -> IBig {
+    if std::ptr::eq(a, b) {
+        return sqr_ibig(a);
+    }
     #[cfg(target_pointer_width = "64")]
     {
         let (sa, wa) = a.as_sign_words();
         let (sb, wb) = b.as_sign_words();
-        if wa.len().min(wb.len()) >= NTT_MUL_WORDS {
+        if ntt_route(wa.len(), wb.len()) {
             let mag = mul_ubig(&UBig::from_words(wa), &UBig::from_words(wb));
             let neg = (sa == dashu_int::Sign::Negative) != (sb == dashu_int::Sign::Negative);
             return IBig::from_parts(if neg { dashu_int::Sign::Negative } else { dashu_int::Sign::Positive }, mag);
@@ -371,48 +646,79 @@ impl Neg for &BigInt {
     }
 }
 
+// The shift amount as a usize, or None past it (on 32-bit wasm: 2^32 and up);
+// a negative amount panics, as num-bigint's.
+fn shift_amount(n: i128) -> Option<usize> {
+    assert!(n >= 0, "shift amount");
+    usize::try_from(n).ok()
+}
+// x >> n for n past usize: every bit is shifted out, leaving the sign (0 or
+// -1, the floor); x << n is 0 for x = 0 and past any allocation otherwise
+trait PastShift: Sized {
+    fn shr_past(&self) -> Self;
+    fn shl_past(&self) -> Self;
+}
+impl PastShift for IBig {
+    fn shr_past(&self) -> IBig {
+        if *self < IBig::ZERO { -IBig::ONE } else { IBig::ZERO }
+    }
+    fn shl_past(&self) -> IBig {
+        assert!(self.is_zero(), "shift amount");
+        IBig::ZERO
+    }
+}
+impl PastShift for UBig {
+    fn shr_past(&self) -> UBig {
+        UBig::ZERO
+    }
+    fn shl_past(&self) -> UBig {
+        assert!(self.is_zero(), "shift amount");
+        UBig::ZERO
+    }
+}
+
 macro_rules! shifts {
     ($t:ident, $($p:ty),*) => {$(
         impl Shl<$p> for $t {
             type Output = $t;
             #[inline]
             fn shl(self, n: $p) -> $t {
-                $t(self.0 << usize::try_from(n).expect("shift amount"))
+                $t(match shift_amount(n as i128) { Some(n) => self.0 << n, None => self.0.shl_past() })
             }
         }
         impl Shl<$p> for &$t {
             type Output = $t;
             #[inline]
             fn shl(self, n: $p) -> $t {
-                $t(&self.0 << usize::try_from(n).expect("shift amount"))
+                $t(match shift_amount(n as i128) { Some(n) => &self.0 << n, None => self.0.shl_past() })
             }
         }
         impl Shr<$p> for $t {
             type Output = $t;
             #[inline]
             fn shr(self, n: $p) -> $t {
-                $t(self.0 >> usize::try_from(n).expect("shift amount"))
+                $t(match shift_amount(n as i128) { Some(n) => self.0 >> n, None => self.0.shr_past() })
             }
         }
         impl Shr<$p> for &$t {
             type Output = $t;
             #[inline]
             fn shr(self, n: $p) -> $t {
-                $t(&self.0 >> usize::try_from(n).expect("shift amount"))
+                $t(match shift_amount(n as i128) { Some(n) => &self.0 >> n, None => self.0.shr_past() })
             }
         }
         impl ShlAssign<$p> for $t {
             #[inline]
             fn shl_assign(&mut self, n: $p) {
                 let a = std::mem::take(&mut self.0);
-                self.0 = a << usize::try_from(n).expect("shift amount");
+                self.0 = match shift_amount(n as i128) { Some(n) => a << n, None => a.shl_past() };
             }
         }
         impl ShrAssign<$p> for $t {
             #[inline]
             fn shr_assign(&mut self, n: $p) {
                 let a = std::mem::take(&mut self.0);
-                self.0 = a >> usize::try_from(n).expect("shift amount");
+                self.0 = match shift_amount(n as i128) { Some(n) => a >> n, None => a.shr_past() };
             }
         }
     )*};
@@ -585,13 +891,13 @@ impl num_traits::One for BigUint {
 impl num_traits::Num for BigInt {
     type FromStrRadixErr = ParseBigIntError;
     fn from_str_radix(s: &str, radix: u32) -> Result<Self, ParseBigIntError> {
-        IBig::from_str_radix(s.strip_prefix('+').unwrap_or(s), radix).map(BigInt).map_err(|_| ParseBigIntError)
+        parse_ibig(s, radix).map(BigInt).ok_or(ParseBigIntError)
     }
 }
 impl num_traits::Num for BigUint {
     type FromStrRadixErr = ParseBigIntError;
     fn from_str_radix(s: &str, radix: u32) -> Result<Self, ParseBigIntError> {
-        UBig::from_str_radix(s.strip_prefix('+').unwrap_or(s), radix).map(BigUint).map_err(|_| ParseBigIntError)
+        parse_ubig(s, radix).map(BigUint).ok_or(ParseBigIntError)
     }
 }
 impl num_traits::Signed for BigInt {
@@ -637,7 +943,9 @@ impl num_traits::ToPrimitive for BigInt {
         Some(self.0.to_f64().value())
     }
     fn to_f32(&self) -> Option<f32> {
-        Some(self.0.to_f64().value() as f32)
+        // (rounded once, from the integer: through f64 it rounded twice,
+        // 2^54 + 2^30 + 1 to 2^54)
+        Some(self.0.to_f32().value())
     }
 }
 impl num_traits::ToPrimitive for BigUint {
@@ -655,6 +963,10 @@ impl num_traits::ToPrimitive for BigUint {
     }
     fn to_f64(&self) -> Option<f64> {
         Some(self.0.to_f64().value())
+    }
+    fn to_f32(&self) -> Option<f32> {
+        // (rounded once: the trait's default goes through f64)
+        Some(self.0.to_f32().value())
     }
 }
 impl num_traits::FromPrimitive for BigInt {
@@ -756,12 +1068,7 @@ impl num_integer::Integer for BigInt {
         self.0.bit(0)
     }
     fn extended_gcd(&self, other: &Self) -> num_integer::ExtendedGcd<Self> {
-        if self.0.is_zero() && other.0.is_zero() {
-            // num-integer's algorithm gives (0, 1, 0)
-            return num_integer::ExtendedGcd { gcd: BigInt(IBig::ZERO), x: BigInt(IBig::ONE), y: BigInt(IBig::ZERO) };
-        }
-        let (g, x, y) = (&self.0).gcd_ext(&other.0);
-        num_integer::ExtendedGcd { gcd: BigInt(IBig::from(g)), x: BigInt(x), y: BigInt(y) }
+        self.extended_gcd_metered(other).0
     }
 }
 
@@ -942,11 +1249,20 @@ impl BigInt {
     }
     /// Bit n of the two's complement representation (num-bigint's semantics).
     pub fn bit(&self, n: u64) -> bool {
+        // (a bit past usize, on 32-bit wasm, is past every value's bits: the
+        // sign's extension; n as usize truncated, so bit(2^32) was bit 0)
+        let Ok(n) = usize::try_from(n) else {
+            return self.0 < IBig::ZERO;
+        };
         if self.0 >= IBig::ZERO {
-            (&self.0).unsigned_abs().bit(n as usize)
+            // (from the words in place: unsigned_abs of a reference copies the
+            // whole number, a full copy of a long one for one bit)
+            let w = self.0.as_sign_words().1;
+            let wb = WORD_BITS as usize;
+            w.get(n / wb).is_some_and(|x| (x >> (n % wb)) & 1 == 1)
         } else {
             // -x = ~(x - 1)
-            !((&self.0).unsigned_abs() - UBig::ONE).bit(n as usize)
+            !((&self.0).unsigned_abs() - UBig::ONE).bit(n)
         }
     }
     /// self^e mod m, in [0, m) for m > 0 and (m, 0] for m < 0 (num-bigint's
@@ -955,6 +1271,10 @@ impl BigInt {
         assert!(e.0 >= IBig::ZERO, "negative exponent");
         assert!(!m.0.is_zero(), "zero modulus");
         let mm = (&m.0).unsigned_abs();
+        // (mod +-1 everything is 0, as num-bigint's; ConstDivisor panics on 1)
+        if mm.is_one() {
+            return BigInt(IBig::ZERO);
+        }
         let ring = dashu_int::fast_div::ConstDivisor::new(mm.clone());
         let base = self.0.clone();
         let eb = (&e.0).unsigned_abs();
@@ -985,8 +1305,43 @@ impl BigInt {
     /// The inverse of self mod m, in [0, m) for m > 0 and (m, 0] for m < 0
     /// (num-bigint's semantics), or None.
     pub fn modinv(&self, m: &BigInt) -> Option<BigInt> {
+        self.modinv_metered(m).0
+    }
+
+    /// [`num_integer::Integer::extended_gcd`], checked: dashu's result is
+    /// certified (x a + y b = g, two products and a compare, and g dividing a
+    /// and b, two exact divisions), and when
+    /// they fail, a plain extended Euclid computes the result, whose operand
+    /// sizes are returned for the caller's meter (the metered sites charge
+    /// the check with the gcd and the fallback when it ran; the work is
+    /// returned, never kept in a global).  A failed check is a debug
+    /// assertion too: dashu's gcd_ext must not be wrong.
+    #[doc(hidden)]
+    pub fn extended_gcd_metered(&self, other: &Self) -> (num_integer::ExtendedGcd<Self>, Option<XgcdFallback>) {
+        if self.0.is_zero() && other.0.is_zero() {
+            // num-integer's algorithm gives (0, 1, 0)
+            return (num_integer::ExtendedGcd { gcd: BigInt(IBig::ZERO), x: BigInt(IBig::ONE), y: BigInt(IBig::ZERO) }, None);
+        }
+        let (g, x, y) = xgcd_ibig(&self.0, &other.0);
+        let g = IBig::from(g);
+        if !fallback_forced() && xgcd_certified(&self.0, &other.0, &g, &x, &y) {
+            return (num_integer::ExtendedGcd { gcd: BigInt(g), x: BigInt(x), y: BigInt(y) }, None);
+        }
+        debug_assert!(fallback_forced(), "dashu's gcd_ext gave wrong Bezout coefficients for {:?}, {:?}", self.0, other.0);
+        let mut f = XgcdFallback::default();
+        let (g, x, y) = xgcd_euclid(&self.0, &other.0, &mut f.steps);
+        record(&f);
+        (num_integer::ExtendedGcd { gcd: BigInt(g), x: BigInt(x), y: BigInt(y) }, Some(f))
+    }
+
+    /// [`BigInt::modinv`], checked as [`BigInt::extended_gcd_metered`]: the
+    /// inverse x is verified (x a = 1 mod m: a product and a reduction), or
+    /// its absence (g > 1 dividing a and m: two exact divisions), and
+    /// recomputed by the plain extended Euclid when that fails.
+    #[doc(hidden)]
+    pub fn modinv_metered(&self, m: &BigInt) -> (Option<BigInt>, Option<XgcdFallback>) {
         if m.0.is_zero() {
-            return None;
+            return (None, None);
         }
         let mm = IBig::from((&m.0).unsigned_abs());
         let a = {
@@ -994,12 +1349,27 @@ impl BigInt {
             if r < IBig::ZERO { r + &mm } else { r }
         };
         if a.is_zero() {
-            return if mm.is_one() { Some(BigInt(IBig::ZERO)) } else { None };
+            return (if mm.is_one() { Some(BigInt(IBig::ZERO)) } else { None }, None);
         }
-        let (g, x, _) = (&a).gcd_ext(&mm);
-        if !g.is_one() {
-            return None;
-        }
+        let (g, x, _) = xgcd_ibig(&a, &mm);
+        let g = IBig::from(g);
+        let mut fallback = None;
+        let x = if !fallback_forced() && modinv_certified(&a, &mm, &g, &x) {
+            if !g.is_one() {
+                return (None, None);
+            }
+            x
+        } else {
+            debug_assert!(fallback_forced(), "dashu's gcd_ext gave a wrong inverse of {:?} mod {:?}", a, mm);
+            let mut f = XgcdFallback::default();
+            let (g, x, _) = xgcd_euclid(&a, &mm, &mut f.steps);
+            record(&f);
+            fallback = Some(f);
+            if !g.is_one() {
+                return (None, fallback);
+            }
+            x
+        };
         let mut x = x % &mm;
         if x < IBig::ZERO {
             x += &mm;
@@ -1007,14 +1377,14 @@ impl BigInt {
         if m.0 < IBig::ZERO && !x.is_zero() {
             x -= &mm;
         }
-        Some(BigInt(x))
+        (Some(BigInt(x)), fallback)
     }
     pub fn to_str_radix(&self, radix: u32) -> String {
         self.0.in_radix(radix as u8).to_string()
     }
     pub fn parse_bytes(buf: &[u8], radix: u32) -> Option<BigInt> {
         let s = std::str::from_utf8(buf).ok()?;
-        IBig::from_str_radix(s.strip_prefix('+').unwrap_or(s), radix).ok().map(BigInt)
+        parse_ibig(s, radix).map(BigInt)
     }
     pub fn from_bytes_le(sign: Sign, bytes: &[u8]) -> BigInt {
         BigInt::from_biguint(sign, BigUint(UBig::from_le_bytes(bytes)))
@@ -1051,10 +1421,13 @@ impl BigUint {
         self.0.trailing_zeros().map(|t| t as u64)
     }
     pub fn bit(&self, n: u64) -> bool {
-        self.0.bit(n as usize)
+        usize::try_from(n).is_ok_and(|n| self.0.bit(n))
     }
     pub fn modpow(&self, e: &BigUint, m: &BigUint) -> BigUint {
         assert!(!m.0.is_zero(), "zero modulus");
+        if m.0.is_one() {
+            return BigUint(UBig::ZERO);
+        }
         let ring = dashu_int::fast_div::ConstDivisor::new(m.0.clone());
         BigUint(ring.reduce(self.0.clone()).pow(&e.0).residue())
     }
@@ -1063,7 +1436,7 @@ impl BigUint {
     }
     pub fn parse_bytes(buf: &[u8], radix: u32) -> Option<BigUint> {
         let s = std::str::from_utf8(buf).ok()?;
-        UBig::from_str_radix(s.strip_prefix('+').unwrap_or(s), radix).ok().map(BigUint)
+        parse_ubig(s, radix).map(BigUint)
     }
     pub fn from_bytes_le(bytes: &[u8]) -> BigUint {
         BigUint(UBig::from_le_bytes(bytes))

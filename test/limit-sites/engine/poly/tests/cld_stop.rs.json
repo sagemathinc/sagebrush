@@ -1,0 +1,22 @@
+{
+ "engine/poly/tests/cld_stop.rs ::  :: use sagebrush_poly::{try_factor_with, Budget}; #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "Stop test rows (A14): a default factoring budget and an unbounded poll chunk as the control for the exact poll count; tests only, no refusal"
+ },
+ "engine/poly/tests/cld_stop.rs :: stop_at :: assert_eq!(try_factor_with(f, &Budget::default()).unwrap().1, vec![(f.to_vec(), 1)]); #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "Stop test rows (A14): a default factoring budget and an unbounded poll chunk as the control for the exact poll count; tests only, no refusal"
+ },
+ "engine/poly/tests/cld_stop.rs :: stop_at :: assert_eq!(try_factor_with(f, &Budget::default()).unwrap().1, vec![(f.to_vec(), 1)]); #1": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "Stop test rows (A14): a default factoring budget and an unbounded poll chunk as the control for the exact poll count; tests only, no refusal"
+ },
+ "engine/poly/tests/cld_stop.rs :: stop_at :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "Stop test rows (A14): a default factoring budget and an unbounded poll chunk as the control for the exact poll count; tests only, no refusal"
+ }
+}

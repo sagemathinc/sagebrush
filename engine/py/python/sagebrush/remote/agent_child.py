@@ -70,11 +70,13 @@ _PROXIES = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY
 _REDACT = re.compile(rb"(sk-[A-Za-z0-9_-]{16,}|[Bb]earer\s+[A-Za-z0-9._~+/=-]{16,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)")
 
 
-def child_env(env=None):
-    """The child's environment: the runner's, minus its own settings and with proxy credentials stripped."""
+def child_env(env=None, allow_endpoint=False):
+    """The child's environment: the runner's, minus its own settings and (unless the runner's --allow-agent-endpoint)
+    every provider endpoint variable, and with proxy credentials stripped."""
+    from sagebrush.remote.agent_runtime import ENDPOINT_VARS
     out = {}
     for k, v in (os.environ if env is None else env).items():
-        if k in _DENY or k.startswith(_DENY_PREFIXES):
+        if k in _DENY or k.startswith(_DENY_PREFIXES) or (k in ENDPOINT_VARS and not allow_endpoint):
             continue
         if k in _PROXIES:
             v = re.sub(r"^([A-Za-z][A-Za-z0-9+.-]*://)[^/@]*@", r"\1", v)
@@ -85,6 +87,9 @@ def child_env(env=None):
 def log_dir():
     base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
     return os.path.join(base, "sagebrush")
+
+
+LAST_LINE = 300
 
 
 class AgentLog:
@@ -98,9 +103,13 @@ class AgentLog:
         os.chmod(self.folder, 0o700)
         # (name: a kind other than the runner's first, from relay.AGENT_NAME's letters only: its own file)
         self.path = os.path.join(self.folder, "agent.log" if name is None else "agent-%s.log" % name)
+        self.last = None  # (the last non-empty line written, redacted, at most LAST_LINE characters: for the terminal)
 
     def write(self, chunk):
         chunk = _REDACT.sub(b"[redacted]", chunk)
+        lines = [x.strip() for x in chunk.decode("utf-8", "replace").splitlines() if x.strip() and not x.startswith("[runner]")]
+        if lines:
+            self.last = lines[-1][:LAST_LINE]
         try:
             size = os.path.getsize(self.path)
         except OSError:
@@ -122,9 +131,9 @@ class AgentChild:
     """One child: its process, its pipes and its pages.  `send_page(text)` is set by whoever attaches a page:
     it delivers one message to that page and returns False if there's no room yet (the pump waits and retries)."""
 
-    def __init__(self, argv, cwd=None, env=None, log=None, grace_ms=AGENT_GRACE_MS, on_exit=None, loop=None):
+    def __init__(self, argv, cwd=None, env=None, log=None, grace_ms=AGENT_GRACE_MS, on_exit=None, loop=None, allow_endpoint=False):
         self.argv, self.cwd = list(argv), cwd
-        self.env = child_env(env)
+        self.env = child_env(env, allow_endpoint)
         self.log = log or AgentLog()
         self.grace_ms = grace_ms
         self.on_exit = on_exit
@@ -148,6 +157,7 @@ class AgentChild:
         self.starting = False     # (between start() and the process existing: a stop then is honoured once it does)
         self.pending_interrupt = False  # (a Stop during that window, delivered once the process exists)
         self.exit_text = None
+        self.stopped_by_runner = False  # (stop(): the runner ended it, so its exit isn't news for the terminal)
         self.stats = {"toPage": 0, "toChild": 0, "dropped": 0, "answeredDetached": 0, "refusedFull": 0, "droppedAtDetach": 0}
 
     async def start(self):
@@ -421,6 +431,7 @@ class AgentChild:
         if self.ended:
             return
         self.ended = True
+        self.stopped_by_runner = True
         self.exit_text = "The agent stopped"
         self._log(("[runner] stopping the agent: %s\n" % why).encode("utf-8"))
         self._end_page(tell)

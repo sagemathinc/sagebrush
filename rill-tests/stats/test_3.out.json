@@ -1,0 +1,211 @@
+{
+ "cases": [
+  {
+   "id": "cor-basics",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1\n[1] 0.7745967\n[1] 1.5\n[1] 1.5\n[1] 0.9745586\n[1] 1\n"
+  },
+  {
+   "id": "cor-types-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] -1\n[1] -2.5\n"
+  },
+  {
+   "id": "cor-extended-precision",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.99999999988292332\"\n[1] \"49777.82159341326\"\n[1] \"-0.20752859327238349\"\n"
+  },
+  {
+   "id": "cor-clamped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n[1] 1\n"
+  },
+  {
+   "id": "cor-spearman-kendall",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.7378648\n[1] 0.6708204\n[1] 1.75\n[1] 12\n[1] 0.6708204\n"
+  },
+  {
+   "id": "cor-spearman-ties",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.8923696\n[1] -0.805823\n"
+  },
+  {
+   "id": "cor-na-use",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] NA\n[1] NA\n[1] NA\n[1] 2\n"
+  },
+  {
+   "id": "cor-all-obs",
+   "status": 1,
+   "stderr": "Error in cor(c(1, NA, 3, 4), 1:4, use = \"all.obs\") : \n  missing observations in cov/cor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-no-pairs",
+   "status": 1,
+   "stderr": "Error in cor(c(NA, NaN), 1:2, use = \"complete.obs\") : \n  no complete element pairs\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-short",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA\n[1] NA\n[1] NA\n[1] NaN\n"
+  },
+  {
+   "id": "cor-zero-sd",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(c(1, 1, 1), 1:3) : the standard deviation is zero\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "cor-incompatible",
+   "status": 1,
+   "stderr": "Error in cor(1:3, 1:4) : incompatible dimensions\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-missing-y",
+   "status": 1,
+   "stderr": "Error in cor(1:3) : supply both 'x' and 'y' or a matrix-like 'x'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cov-null-y",
+   "status": 1,
+   "stderr": "Error in cov(1:3, NULL) : supply both 'x' and 'y' or a matrix-like 'x'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-strings",
+   "status": 1,
+   "stderr": "Error in cor(c(\"a\", \"b\"), 1:2) : 'x' must be numeric\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-list-y",
+   "status": 1,
+   "stderr": "Error in cor(1:3, list(1, 2, 3)) : 'y' must be numeric\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-factor",
+   "status": 1,
+   "stderr": "Error in cor(factor(1:3), 1:3) : 'x' must be numeric\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-bad-use",
+   "status": 1,
+   "stderr": "Error in cor(1:3, 3:1, use = \"foo\") : invalid 'use' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-bad-method",
+   "status": 1,
+   "stderr": "Error in match.arg(method) : \n  'arg' should be one of “pearson”, “kendall”, “spearman”\nCalls: cor -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-rank-empty",
+   "status": 1,
+   "stderr": "Error in cor(numeric(0), numeric(0), method = \"kendall\", use = \"pairwise.complete.obs\") : \n  both 'x' and 'y' must be non-empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "var-two-coerced",
+   "status": 0,
+   "stderr": "Warning message:\nIn var(c(\"1\", \"2\", \"x\"), 1:3, use = \"complete.obs\") :\n  NAs introduced by coercion\n",
+   "stdout": "[1] 0.5\n"
+  },
+  {
+   "id": "var-two-factor",
+   "status": 1,
+   "stderr": "Error in var(factor(1:3), 1:3) : Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "var-one-use",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] 4.5\n[1] 0\n"
+  },
+  {
+   "id": "var-one-use-all-obs",
+   "status": 1,
+   "stderr": "Error in var(c(1, NA, 4), use = \"all.obs\") : \n  missing observations in cov/cor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-underflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN\n[1] 1\n[1] NaN\n"
+  },
+  {
+   "id": "cov-rank-pairwise",
+   "status": 1,
+   "stderr": "Error in cov(1:3, 3:1, method = \"spearman\", use = \"pairwise.complete.obs\") : \n  cannot handle 'pairwise.complete.obs'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cov-kendall-pairwise",
+   "status": 1,
+   "stderr": "Error in cov(1:3, 3:1, method = \"kendall\", use = \"pairwise.complete.obs\") : \n  cannot handle 'pairwise.complete.obs'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-rank-pairwise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1\n[1] NA\n"
+  },
+  {
+   "id": "cor-empty-all-obs",
+   "status": 1,
+   "stderr": "Error in cor(numeric(0), numeric(0), use = \"all.obs\") : 'x' is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cov-empty-all-obs",
+   "status": 1,
+   "stderr": "Error in cov(numeric(0), numeric(0), use = \"all.obs\") : 'x' is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-empty-pairwise",
+   "status": 1,
+   "stderr": "Error in cor(numeric(0), numeric(0), use = \"pairwise.complete.obs\") : \n  'x' is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "var-empty-pairwise",
+   "status": 1,
+   "stderr": "Error in var(numeric(0), use = \"pairwise.complete.obs\") : 'x' is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "var-two-empty-all-obs",
+   "status": 1,
+   "stderr": "Error in var(numeric(0), numeric(0), use = \"all.obs\") : 'x' is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-empty-other-uses",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA\n[1] NA\n[1] NA\n"
+  }
+ ],
+ "file": "rill-tests/stats/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

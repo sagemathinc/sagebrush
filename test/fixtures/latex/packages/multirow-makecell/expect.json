@@ -1,0 +1,16 @@
+{
+ "recall": 0.9474,
+ "stray": 7,
+ "problems": 5,
+ "strayTokens": [
+  "22cmbase\u00d71",
+  "2\u00d71",
+  "makecell\u00d72",
+  "multirow\u00d72",
+  "thead\u00d71"
+ ],
+ "missingTokens": [
+  "base\u00d71"
+ ],
+ "note": "what the preview shows on master (Dec 2 2026), exactly; a change that shows more or less records it here"
+}

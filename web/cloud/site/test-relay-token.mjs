@@ -1,0 +1,120 @@
+// ci: web-sync.11 order=40 runner=bun
+// POST /api/relay/token (web/cloud/site/src/relay-token.ts): who gets a token for the DEV network relay, and that its tokens
+// are exactly what the relay accepts. The relay's check is written out here as the relay does it
+// (account.expiry.signature; expiry at most 15 minutes ahead; HMAC-SHA256 over "account.expiry"), so a drift on either
+// side fails here. The session comes from a stub (core's sessionOf is Miniflare's and D1's, covered by sharing's
+// tests), and the verified email from a stub too (one row checks the D1 read); the static part checks that only the DEV entry (src/dev.ts) has the route, and that production's never imports it.
+//   bun web/cloud/site/test-relay-token.mjs
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { handleRelayToken, inDomain, TTL_S } from "./src/relay-token.ts";
+
+let failures = 0, count = 0;
+const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (detail !== undefined && !c ? "  " + JSON.stringify(detail).slice(0, 200) : "")); if (!c) failures++; };
+
+const SITE = "https://dev.sagebrush.test";
+const ALICE = "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a", BOB = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
+const KEY = randomBytes(32);
+// (example addresses only; the domain under test is example.com, as DEV's config names its own)
+const env = { RELAY_HMAC: KEY.toString("base64"), RELAY_EMAIL_DOMAIN: " Example.COM " };
+const NOW = 1795000000;
+const as = (who, email = "someone@example.com") => ({ sessionOf: async () => (who ? { id: who, session: "s-" + who } : null), emailOf: async () => email, nowS: () => NOW });
+const req = (init = {}, path = "/api/relay/token") => new Request(SITE + path, { method: "POST", headers: { origin: SITE, "sec-fetch-site": "same-origin" }, ...init });
+
+// (the relay's own check: relay-node/server.mjs accountOf)
+function relayAccepts(token, key, nowMs) {
+  const m = /^([A-Za-z0-9_-]{1,64})\.(\d{10})\.([A-Za-z0-9_-]{43})$/.exec(token ?? "");
+  if (!m) return null;
+  const exp = Number(m[2]) * 1000;
+  if (exp < nowMs || exp > nowMs + 15 * 60 * 1000 + 5000) return null;
+  const want = createHmac("sha256", key).update(`${m[1]}.${m[2]}`).digest(), got = Buffer.from(m[3], "base64url");
+  return got.length === want.length && timingSafeEqual(got, want) ? m[1] : null;
+}
+
+// ---- the route exists only where it's configured
+ok((await handleRelayToken(req({}, "/api/other"), env, undefined, as(ALICE))) === null, "another path: not this route (null)");
+ok((await handleRelayToken(req(), { ...env, RELAY_HMAC: undefined }, undefined, as(ALICE))) === null, "RELAY_HMAC unset: no route (null, the site's 404)");
+ok((await handleRelayToken(req(), { ...env, RELAY_EMAIL_DOMAIN: undefined }, undefined, as(ALICE))) === null, "RELAY_EMAIL_DOMAIN unset: no route (null)");
+
+// ---- refusals: method and origin (exact Origin required; Sec-Fetch-Site, where sent, must be same-origin)
+let r = await handleRelayToken(req({ method: "GET" }), env, undefined, as(ALICE));
+ok(r?.status === 405 && r.headers.get("allow") === "POST", "GET: 405, POST only");
+r = await handleRelayToken(req({ headers: { "sec-fetch-site": "same-origin" } }), env, undefined, as(ALICE));
+ok(r?.status === 403, "no Origin: 403");
+r = await handleRelayToken(req({ headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" } }), env, undefined, as(ALICE));
+ok(r?.status === 403, "another site's Origin: 403");
+r = await handleRelayToken(req({ headers: { origin: SITE + ".evil.example", "sec-fetch-site": "same-origin" } }), env, undefined, as(ALICE));
+ok(r?.status === 403, "an Origin that only starts with ours: 403");
+for (const site of ["cross-site", "same-site", "none"]) {
+  r = await handleRelayToken(req({ headers: { origin: SITE, "sec-fetch-site": site } }), env, undefined, as(ALICE));
+  ok(r?.status === 403, `Sec-Fetch-Site ${site} (with our exact Origin): 403`, r?.status);
+}
+r = await handleRelayToken(req({ headers: { origin: SITE } }), env, undefined, as(ALICE));
+ok(r?.status === 200, "no Sec-Fetch-Site (an older browser), with our exact Origin: 200", r?.status);
+r = await handleRelayToken(req(), env, undefined, as(null));
+ok(r?.status === 401, "not signed in: 401");
+
+// ---- refusals: the email rule (a verified address at exactly the domain; the part after the last @)
+for (const [email, what] of [
+  [null, "no verified email (unverified at WorkOS, or a DEV test sign-in)"],
+  ["someone@example.org", "another domain"],
+  ["someone@evil-example.com", "a look-alike: evil-example.com"],
+  ["someone@example.com.evil", "a look-alike: example.com.evil"],
+  ["someone@sub.example.com", "a subdomain"],
+  ["someone@example.com@evil.test", "two @s, the last one elsewhere"],
+  ["someone@else@example.com", "two @s, the last one at the domain"],
+  ["example.com", "no @ at all"],
+  ["@example.com", "nothing before the @"],
+]) {
+  r = await handleRelayToken(req(), env, undefined, as(ALICE, email));
+  ok(r?.status === 403, `${what}: 403`, r?.status);
+}
+r = await handleRelayToken(req(), { ...env, RELAY_EMAIL_DOMAIN: "not a domain" }, undefined, as(ALICE));
+ok(r?.status === 503, "a malformed RELAY_EMAIL_DOMAIN: 503 (misconfigured)", r?.status);
+r = await handleRelayToken(req(), { ...env, RELAY_HMAC: Buffer.alloc(16).toString("base64") }, undefined, as(ALICE));
+ok(r?.status === 503, "a key shorter than 32 bytes: 503 (misconfigured), never a weak token");
+ok(r.headers.get("cache-control") === "no-store", "refusals are never cached");
+
+// ---- a token, for a verified address at the domain
+r = await handleRelayToken(req(), env, undefined, as(ALICE));
+const body = r?.status === 200 ? await r.json() : null;
+ok(r?.status === 200 && r.headers.get("cache-control") === "no-store", "a verified address at the domain: 200, not cached");
+ok(body && body.expires === NOW + TTL_S && TTL_S === 600, "the token lives 10 minutes", body && { expires: body.expires });
+ok(body && body.relay === "wss://relay-dev.sagebrush.cloud/", "the answer names the relay");
+ok(body && relayAccepts(body.token, KEY, NOW * 1000) === ALICE, "the relay accepts it, for that account");
+ok(body && relayAccepts(body.token, KEY, (NOW + TTL_S + 1) * 1000) === null, "the relay refuses it once expired");
+ok(body && relayAccepts(body.token, randomBytes(32), NOW * 1000) === null, "a token signed with another key is refused");
+ok(body && relayAccepts(body.token.replace(ALICE, BOB), KEY, NOW * 1000) === null, "a token with another account put in is refused");
+r = await handleRelayToken(req(), env, undefined, as(BOB, "Someone.Else@EXAMPLE.COM"));
+const upper = r?.status === 200 ? await r.json() : null;
+ok(upper && relayAccepts(upper.token, KEY, NOW * 1000) === BOB, "upper case in the address and the setting: accepted, a token for that account", r?.status);
+ok(inDomain(" someone@EXAMPLE.com ", "example.com") && !inDomain("someone@example.com.", "example.com"), "inDomain: case and spaces don't matter; a trailing dot does");
+
+// ---- the email comes from core's D1: the session's own WorkOS identity
+const seen = [];
+const db = (email) => ({ prepare: (sql) => ({ bind: (...v) => ({ first: async () => { seen.push({ sql, v }); return email === undefined ? null : { email }; } }) }) });
+const real = (who) => ({ sessionOf: async () => (who ? { id: who, session: "hash-of-" + who } : null), nowS: () => NOW });
+r = await handleRelayToken(req(), { ...env, SHARE_DB: db("someone@example.com") }, undefined, real(ALICE));
+ok(r?.status === 200, "core's D1 row with a verified address at the domain: 200", r?.status);
+const q = seen[0];
+ok(q && /JOIN identities i ON i.identity_id = s.identity_id AND i.account_id = s.account_id/.test(q.sql) && /s.token_hash = \?1 AND s.account_id = \?2 AND s.kind = 'workos'/.test(q.sql) && q.v[0] === "hash-of-" + ALICE && q.v[1] === ALICE, "the D1 read is the session's own WorkOS identity (by token hash and account)", q);
+r = await handleRelayToken(req(), { ...env, SHARE_DB: db(null) }, undefined, real(ALICE));
+ok(r?.status === 403, "core's D1 row with no email (unverified): 403", r?.status);
+r = await handleRelayToken(req(), { ...env, SHARE_DB: db(undefined) }, undefined, real(ALICE));
+ok(r?.status === 403, "no WorkOS identity row for the session: 403", r?.status);
+r = await handleRelayToken(req(), env, undefined, real(ALICE));
+ok(r?.status === 403, "no D1 at all: 403", r?.status);
+
+// ---- only DEV has it
+const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+ok(/handleRelayToken/.test(src("./src/dev.ts")), "the DEV entry (src/dev.ts) answers the route");
+for (const p of ["./src/index.ts", "./src/prod.ts"]) ok(!/relay-token/.test(src(p)), `${p.slice(6)} never imports it (production has no route)`);
+const config = src("./cloudflare.config.ts");
+// (production's bindings: the other arm of the config's `dev ? {...} : {...}`, the line that starts with ": {")
+const prodAt = config.search(/\n\s+: \{\n/), prodPart = config.slice(prodAt);
+ok(prodAt > config.indexOf("RELAY_EMAIL_DOMAIN"), "the production arm is found after the DEV one");
+ok(/RELAY_HMAC: bindings\.secret\(\)/.test(config) && /RELAY_EMAIL_DOMAIN: bindings\.text\(/.test(config), "the DEV config binds RELAY_HMAC (a secret) and RELAY_EMAIL_DOMAIN (reviewed text)");
+ok(!/\bRELAY_(HMAC|EMAIL_DOMAIN)\b/.test(prodPart), "the production config binds neither");
+
+console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
+process.exit(failures ? 1 : 0);

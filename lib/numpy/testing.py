@@ -94,3 +94,9 @@ def assert_raises(exc, *args, **kwargs):
 def assert_warns(*a, **k):
     import contextlib
     return contextlib.nullcontext()
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

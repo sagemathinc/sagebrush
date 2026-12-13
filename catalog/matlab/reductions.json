@@ -118,6 +118,42 @@
     ]
   },
   {
+    "name": "fillmissing",
+    "kind": "function",
+    "signature": "F = fillmissing(A, method)\nF = fillmissing(A, 'constant', v)\nF = fillmissing(A, movmethod, window)\nF = fillmissing(___, dim)\nF = fillmissing(___, Name, Value)\n[F, TF] = fillmissing(___)",
+    "summary": "Missing values (NaN) filled: by the previous, next or nearest value, by interpolation, a statistic, a constant or a moving window.",
+    "doc": "Methods: 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip', 'mean', 'median', 'mode', 'constant' with a value (one for all, or one per vector), and 'movmean' or 'movmedian' with a window (a length, or [b f]). The default dimension is the first whose size isn't 1. Name-value arguments: 'EndValues' ('extrap', the default, which fills the leading and trailing missing values by the method; 'previous', 'next', 'nearest', 'none' or a value), 'MaxGap' (interior gaps wider than it, measured between the known values around them, are left), 'SamplePoints' and 'MissingLocations'. TF marks the entries filled.",
+    "examples": [
+      {
+        "code": "fillmissing([1 3 NaN 4 NaN NaN 5], 'previous')",
+        "expected": "\nans =\n\n     1     3     3     4     4     4     5\n\n"
+      },
+      {
+        "code": "fillmissing([1 NaN; NaN 2], 'constant', [100 1000])",
+        "expected": "\nans =\n\n           1        1000\n         100           2\n\n"
+      },
+      {
+        "code": "fillmissing([1 NaN 3 NaN NaN 6], 'linear')",
+        "expected": "\nans =\n\n     1     2     3     4     5     6\n\n"
+      }
+    ],
+    "differs": [
+      "Not supported: 'makima', 'knn', a fill function with a gap window, 'SamplePoints' with a moving window, and tables ('DataVariables', 'ReplaceValues').",
+      "Not yet checked against MATLAB, which leaves these open: 'nearest' breaks a tie toward the next value; 'linear', 'spline' and 'pchip' fill nothing with fewer than two known values; a fill that finds no value (as 'previous' before the first known one) leaves NaN and is not marked in TF.",
+      "Also not yet checked: integer data filled through MissingLocations is filled in double and rounded to its class; MaxGap measures a leading or trailing gap from the end sample, so a single missing value at an end is always filled; the refusals' identifiers and messages are Sagebrush's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rmmissing",
+      "interp1",
+      "movmean",
+      "ismissing"
+    ],
+    "tags": [
+      "data cleaning"
+    ]
+  },
+  {
     "name": "max",
     "kind": "function",
     "signature": "M = max(A)\nM = max(A, [], dim)\nM = max(A, [], vecdim)\nM = max(A, [], 'all')\n[M, I] = max(___)\n[M, I] = max(A, [], 'all', 'linear')\nC = max(A, B)\n___ = max(___, missingflag)",
@@ -296,6 +332,46 @@
     ]
   },
   {
+    "name": "normalize",
+    "kind": "function",
+    "signature": "N = normalize(A)\nN = normalize(A, dim)\nN = normalize(___, method)\nN = normalize(___, method, methodtype)\nN = normalize(___, 'center', centertype, 'scale', scaletype)\n[N, C, S] = normalize(___)",
+    "summary": "Data centered and scaled along a dimension: z-scores by default, or by a norm, a range, a center or a scale.",
+    "doc": "The default dimension is the first whose size isn't 1. NaN values are left out of the statistics and stay NaN. Methods: 'zscore' (mean 0, standard deviation 1; 'robust': median 0, median absolute deviation 1, as MATLAB computes it), 'norm' (p-norm 1; p is 2 by default, any positive number or Inf), 'scale' ('std', 'mad', 'first', 'iqr' or a numeric scale), 'range' (to [a b], [0 1] by default; constant data gives a), 'center' ('mean', 'median' or a numeric center), 'medianiqr' (median 0, interquartile range 1), and 'center' with 'scale'. `N = (A - C) ./ S`. A must be double or single; single data is computed in single.",
+    "examples": [
+      {
+        "code": "normalize(1:5)",
+        "expected": "\nans =\n\n   -1.2649   -0.6325         0    0.6325    1.2649\n\n"
+      },
+      {
+        "code": "normalize(1:5, 'range')",
+        "expected": "\nans =\n\n         0    0.2500    0.5000    0.7500    1.0000\n\n"
+      },
+      {
+        "code": "[N, C, S] = normalize(magic(3))",
+        "expected": "\nN =\n\n    1.1339   -1.0000    0.3780\n   -0.7559         0    0.7559\n   -0.3780    1.0000   -1.1339\n\n\nC =\n\n     5     5     5\n\n\nS =\n\n    2.6458    4.0000    2.6458\n\n"
+      },
+      {
+        "code": "normalize([1 2 10], 'center', 'median', 'scale', 'mad')",
+        "expected": "\nans =\n\n    -1     0     8\n\n"
+      }
+    ],
+    "differs": [
+      "Tables are not supported, so neither are 'DataVariables' and 'ReplaceValues'.",
+      "Median, MAD and interquartile range refuse complex data."
+    ],
+    "status": "partial",
+    "see_also": [
+      "zscore",
+      "rescale",
+      "mean",
+      "std",
+      "median"
+    ],
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
     "name": "prod",
     "kind": "function",
     "signature": "B = prod(A)\nB = prod(A, dim)\nB = prod(A, vecdim)\nB = prod(A, 'all')\nB = prod(___, outtype)\nB = prod(___, nanflag)",
@@ -327,6 +403,70 @@
     ],
     "tags": [
       "reductions"
+    ]
+  },
+  {
+    "name": "rescale",
+    "kind": "function",
+    "signature": "R = rescale(A)\nR = rescale(A, l, u)\nR = rescale(___, 'InputMin', m, 'InputMax', M)",
+    "summary": "Data scaled linearly to the interval [0, 1], or [l, u], by the extrema of the whole array or given ones.",
+    "doc": "`R = l + (A - m) ./ (M - m) .* (u - l)`, where m and M are the minimum and maximum of A's elements (NaN aside) unless 'InputMin' and 'InputMax' give them; elements outside [m, M] are first set to m or M. l, u, m and M may be arrays compatible with A: a row applies by column, a column by row. Constant data gives l, or NaN when [l, u] holds an infinity. single data gives single, all else double.",
+    "examples": [
+      {
+        "code": "rescale([1 2 3 4 5])",
+        "expected": "\nans =\n\n         0    0.2500    0.5000    0.7500    1.0000\n\n"
+      },
+      {
+        "code": "rescale([1 10; 3 20], -1, 1)",
+        "expected": "\nans =\n\n   -1.0000   -0.0526\n   -0.7895    1.0000\n\n"
+      },
+      {
+        "code": "rescale([1 2 3 4 5], 'InputMin', 2, 'InputMax', 4)",
+        "expected": "\nans =\n\n         0         0    0.5000    1.0000    1.0000\n\n"
+      }
+    ],
+    "differs": [
+      "Where [l, u] isn't [0, 1], or the range overflows, results can differ from MATLAB's by about eps * max(|l|, |u|) (at most 1.14 times that in the recorded rows), because MATLAB's exact order of operations isn't recorded."
+    ],
+    "status": "full",
+    "see_also": [
+      "normalize",
+      "min",
+      "max",
+      "bounds"
+    ],
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "rmmissing",
+    "kind": "function",
+    "signature": "R = rmmissing(A)\nR = rmmissing(A, dim)\nR = rmmissing(___, 'MinNumMissing', n)\nR = rmmissing(___, 'MissingLocations', L)\n[R, TF] = rmmissing(___)",
+    "summary": "Missing values (NaN) removed: a vector's entries, or the rows (or the slices along a dimension) that hold them.",
+    "doc": "The default dimension is the first whose size isn't 1: a matrix loses its rows that hold a missing value, `dim` 2 its columns. 'MinNumMissing' removes only the slices with at least that many. 'MissingLocations' gives the missing entries instead of NaN. TF marks the slices removed. Integer, logical and char data have no missing value.",
+    "examples": [
+      {
+        "code": "rmmissing([1 3 NaN 6 NaN])",
+        "expected": "\nans =\n\n     1     3     6\n\n"
+      },
+      {
+        "code": "[R, TF] = rmmissing([1 NaN; NaN 2; 3 4])",
+        "expected": "\nR =\n\n     3     4\n\n\nTF =\n\n  3×1 logical array\n\n   1\n   1\n   0\n\n"
+      }
+    ],
+    "differs": [
+      "Tables are not supported ('DataVariables').",
+      "Not yet checked against MATLAB: a dimension past the array's last is 1, so rmmissing([1 NaN], 3) removes the one slice and gives a 1-by-2-by-0 array; the refusals' identifiers and messages are Sagebrush's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fillmissing",
+      "isnan",
+      "ismissing"
+    ],
+    "tags": [
+      "data cleaning"
     ]
   },
   {
@@ -430,6 +570,317 @@
     "tags": [
       "statistics",
       "reductions"
+    ]
+  },
+  {
+    "name": "zscore",
+    "kind": "function",
+    "signature": "Z = zscore(X)\nZ = zscore(X, flag)\nZ = zscore(X, flag, dim)\nZ = zscore(X, flag, vecdim)\nZ = zscore(X, flag, 'all')\n[Z, mu, sigma] = zscore(___)",
+    "summary": "Standardized scores: each element less the mean, over the standard deviation, along a dimension.",
+    "doc": "`flag` 0 (the default) normalizes the standard deviation by $n - 1$, 1 by $n$. The default dimension is the first whose size isn't 1. A sample of identical values gives zeros, with `sigma` 0. A sample containing NaN gives NaN. `mu` and `sigma` are the mean and standard deviation used.",
+    "examples": [
+      {
+        "code": "zscore([2 4 4 4 5 5 7 9])",
+        "expected": "\nans =\n\n  Columns 1 through 7\n\n   -1.4031   -0.4677   -0.4677   -0.4677         0         0    0.9354\n\n  Column 8\n\n    1.8708\n\n"
+      },
+      {
+        "code": "[Z, mu, sigma] = zscore([1 2; 3 2; 5 2])",
+        "expected": "\nZ =\n\n    -1     0\n     0     0\n     1     0\n\n\nmu =\n\n     3     2\n\n\nsigma =\n\n     2     0\n\n"
+      }
+    ],
+    "differs": [
+      "There is no 'omitnan' option, as in MATLAB: a sample with a NaN gives NaN."
+    ],
+    "status": "full",
+    "upstream": "Statistics and Machine Learning Toolbox",
+    "see_also": [
+      "std",
+      "mean",
+      "normalize"
+    ],
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "movsum",
+    "kind": "function",
+    "signature": "M = movsum(A, k)\nM = movsum(A, [kb kf])\nM = movsum(___, dim)\nM = movsum(___, nanflag)\nM = movsum(___, 'Endpoints', e)",
+    "summary": "Moving sums: the sum of each element's window along a dimension, the window cut at the data's ends by default.",
+    "doc": "The sum of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
+    "examples": [
+      {
+        "code": "movsum([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
+        "expected": "\nans =\n\n    12    18    13     3    -6    -6    -1     6    12     9\n\n"
+      },
+      {
+        "code": "movsum([1 2 3 4], [1 0], 'Endpoints', 'discard')",
+        "expected": "\nans =\n\n     3     5     7\n\n"
+      }
+    ],
+    "differs": [
+      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Checked against MATLAB for movmean and movmedian, not yet for movsum: with 'Endpoints' a value v (or 'fill', NaN), Sagebrush reads the elements past the ends as v, taking part in each window's sum with the data (movmean([4 8 6], 3, 'Endpoints', 0) is [4 6 4.6667]), rather than giving v at the positions whose windows pass an end; the fill values of a window far past the data are taken together, so a sum of them rounds once."
+    ],
+    "status": "partial",
+    "see_also": [
+      "movmean",
+      "movprod",
+      "movmax",
+      "movmin"
+    ],
+    "tags": [
+      "statistics",
+      "data"
+    ]
+  },
+  {
+    "name": "movmean",
+    "kind": "function",
+    "signature": "M = movmean(A, k)\nM = movmean(A, [kb kf])\nM = movmean(___, dim)\nM = movmean(___, nanflag)\nM = movmean(___, 'Endpoints', e)",
+    "summary": "Moving averages: the mean of each element's window along a dimension, the window cut at the data's ends by default.",
+    "doc": "The mean of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
+    "examples": [
+      {
+        "code": "movmean([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
+        "expected": "\nans =\n\n  Columns 1 through 7\n\n    6.0000    6.0000    4.3333    1.0000   -2.0000   -2.0000   -0.3333\n\n  Columns 8 through 10\n\n    2.0000    4.0000    4.5000\n\n"
+      },
+      {
+        "code": "movmean([4 NaN 6 -1], 3, 'omitnan')",
+        "expected": "\nans =\n\n    4.0000    5.0000    2.5000    2.5000\n\n"
+      },
+      {
+        "code": "movmean([4 8 6 -1], 1e9)",
+        "expected": "\nans =\n\n    4.2500    4.2500    4.2500    4.2500\n\n"
+      }
+    ],
+    "differs": [
+      "Not supported: 'SamplePoints', and tables or timetables."
+    ],
+    "status": "partial",
+    "see_also": [
+      "movmedian",
+      "movsum",
+      "fillmissing"
+    ],
+    "tags": [
+      "statistics",
+      "data"
+    ]
+  },
+  {
+    "name": "movprod",
+    "kind": "function",
+    "signature": "M = movprod(A, k)\nM = movprod(A, [kb kf])\nM = movprod(___, dim)\nM = movprod(___, nanflag)\nM = movprod(___, 'Endpoints', e)",
+    "summary": "Moving products: the product of each element's window along a dimension, the window cut at the data's ends by default.",
+    "doc": "The product of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
+    "examples": [
+      {
+        "code": "movprod([1 2 3 4 5], 2)",
+        "expected": "\nans =\n\n     1     2     6    12    20\n\n"
+      }
+    ],
+    "differs": [
+      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Checked against MATLAB for movmean and movmedian, not yet for movprod: with 'Endpoints' a value v (or 'fill', NaN), Sagebrush reads the elements past the ends as v, taking part in each window's product with the data (movmean([4 8 6], 3, 'Endpoints', 0) is [4 6 4.6667]), rather than giving v at the positions whose windows pass an end; the fill values of a window far past the data are taken together, so a sum of them rounds once."
+    ],
+    "status": "partial",
+    "see_also": [
+      "movsum",
+      "movmean",
+      "movmax",
+      "movmin"
+    ],
+    "tags": [
+      "statistics",
+      "data"
+    ]
+  },
+  {
+    "name": "movmax",
+    "kind": "function",
+    "signature": "M = movmax(A, k)\nM = movmax(A, [kb kf])\nM = movmax(___, dim)\nM = movmax(___, nanflag)\nM = movmax(___, 'Endpoints', e)",
+    "summary": "Moving maxima: the largest value in each element's window along a dimension, the window cut at the data's ends by default.",
+    "doc": "The maximum of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
+    "examples": [
+      {
+        "code": "movmax([4 8 6 -1 -2 -3 -1 3 4 5], [2 0])",
+        "expected": "\nans =\n\n     4     8     8     8     6    -1    -1     3     4     5\n\n"
+      }
+    ],
+    "differs": [
+      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Complex data is refused in Sagebrush.",
+      "Checked against MATLAB for movmean and movmedian, not yet for movmax: with 'Endpoints' a value v (or 'fill', NaN), Sagebrush reads the elements past the ends as v, taking part in each window's maximum with the data (movmean([4 8 6], 3, 'Endpoints', 0) is [4 6 4.6667]), rather than giving v at the positions whose windows pass an end; the fill values of a window far past the data are taken together, so a sum of them rounds once."
+    ],
+    "status": "partial",
+    "see_also": [
+      "movsum",
+      "movmean",
+      "movprod",
+      "movmin"
+    ],
+    "tags": [
+      "statistics",
+      "data"
+    ]
+  },
+  {
+    "name": "movmin",
+    "kind": "function",
+    "signature": "M = movmin(A, k)\nM = movmin(A, [kb kf])\nM = movmin(___, dim)\nM = movmin(___, nanflag)\nM = movmin(___, 'Endpoints', e)",
+    "summary": "Moving minima: the smallest value in each element's window along a dimension, the window cut at the data's ends by default.",
+    "doc": "The minimum of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
+    "examples": [
+      {
+        "code": "movmin([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
+        "expected": "\nans =\n\n     4     4    -1    -2    -3    -3    -3    -1     3     4\n\n"
+      }
+    ],
+    "differs": [
+      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Complex data is refused in Sagebrush.",
+      "Checked against MATLAB for movmean and movmedian, not yet for movmin: with 'Endpoints' a value v (or 'fill', NaN), Sagebrush reads the elements past the ends as v, taking part in each window's minimum with the data (movmean([4 8 6], 3, 'Endpoints', 0) is [4 6 4.6667]), rather than giving v at the positions whose windows pass an end; the fill values of a window far past the data are taken together, so a sum of them rounds once."
+    ],
+    "status": "partial",
+    "see_also": [
+      "movsum",
+      "movmean",
+      "movprod",
+      "movmax"
+    ],
+    "tags": [
+      "statistics",
+      "data"
+    ]
+  },
+  {
+    "name": "movmedian",
+    "kind": "function",
+    "signature": "M = movmedian(A, k)\nM = movmedian(A, [kb kf])\nM = movmedian(___, dim)\nM = movmedian(___, nanflag)\nM = movmedian(___, 'Endpoints', e)",
+    "summary": "Moving medians: the median of each element's window along a dimension, the window cut at the data's ends by default.",
+    "doc": "The median of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
+    "examples": [
+      {
+        "code": "movmedian([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
+        "expected": "\nans =\n\n  Columns 1 through 7\n\n    6.0000    6.0000    6.0000   -1.0000   -2.0000   -2.0000   -1.0000\n\n  Columns 8 through 10\n\n    3.0000    4.0000    4.5000\n\n"
+      },
+      {
+        "code": "movmedian([1 2; 3 4; 5 6], 2, 2)",
+        "expected": "\nans =\n\n    1.0000    1.5000\n    3.0000    3.5000\n    5.0000    5.5000\n\n"
+      }
+    ],
+    "differs": [
+      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Complex data is refused, as in MATLAB."
+    ],
+    "status": "partial",
+    "see_also": [
+      "movmean",
+      "median",
+      "fillmissing",
+      "movmax"
+    ],
+    "tags": [
+      "statistics",
+      "data"
+    ]
+  },
+  {
+    "name": "movvar",
+    "kind": "function",
+    "signature": "M = movvar(A, k)\nM = movvar(A, [kb kf])\nM = movvar(A, k, w)\nM = movvar(___, dim)\nM = movvar(___, nanflag)\nM = movvar(___, 'Endpoints', e)",
+    "summary": "Moving variances of each element's window along a dimension, normalized by n - 1 (w 0) or n (w 1); the window cut at the ends.",
+    "doc": "The variance of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result. `w` 0 (the default) normalizes by $n - 1$, 1 by $n$.",
+    "examples": [
+      {
+        "code": "movvar([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
+        "expected": "\nans =\n\n  Columns 1 through 7\n\n    8.0000    4.0000   22.3333   19.0000    1.0000    1.0000    9.3333\n\n  Columns 8 through 10\n\n    7.0000    1.0000    0.5000\n\n"
+      },
+      {
+        "code": "movvar([4 8 6 -1], 3, 1)",
+        "expected": "\nans =\n\n    4.0000    2.6667   14.8889   12.2500\n\n"
+      }
+    ],
+    "differs": [
+      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Checked against MATLAB for movmean and movmedian, not yet for movvar: with 'Endpoints' a value v (or 'fill', NaN), Sagebrush reads the elements past the ends as v, taking part in each window's variance with the data (movmean([4 8 6], 3, 'Endpoints', 0) is [4 6 4.6667]), rather than giving v at the positions whose windows pass an end; the fill values of a window far past the data are taken together, so a sum of them rounds once.",
+      "Values may differ from MATLAB's by rounding of order eps times the window's values (MATLAB's arithmetic for each window isn't documented). A window of equal finite values gives exactly 0, as MATLAB's does."
+    ],
+    "status": "partial",
+    "see_also": [
+      "movsum",
+      "movmean",
+      "movprod",
+      "movmax"
+    ],
+    "tags": [
+      "statistics",
+      "data"
+    ]
+  },
+  {
+    "name": "movstd",
+    "kind": "function",
+    "signature": "M = movstd(A, k)\nM = movstd(A, [kb kf])\nM = movstd(A, k, w)\nM = movstd(___, dim)\nM = movstd(___, nanflag)\nM = movstd(___, 'Endpoints', e)",
+    "summary": "Moving standard deviations of each element's window along a dimension, normalized by n - 1 (w 0) or n (w 1).",
+    "doc": "The standard deviation of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result. `w` 0 (the default) normalizes by $n - 1$, 1 by $n$.",
+    "examples": [
+      {
+        "code": "movstd([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
+        "expected": "\nans =\n\n  Columns 1 through 7\n\n    2.8284    2.0000    4.7258    4.3589    1.0000    1.0000    3.0551\n\n  Columns 8 through 10\n\n    2.6458    1.0000    0.7071\n\n"
+      }
+    ],
+    "differs": [
+      "Not supported: 'SamplePoints', and tables or timetables.",
+      "Checked against MATLAB for movmean and movmedian, not yet for movstd: with 'Endpoints' a value v (or 'fill', NaN), Sagebrush reads the elements past the ends as v, taking part in each window's standard deviation with the data (movmean([4 8 6], 3, 'Endpoints', 0) is [4 6 4.6667]), rather than giving v at the positions whose windows pass an end; the fill values of a window far past the data are taken together, so a sum of them rounds once.",
+      "Values may differ from MATLAB's by rounding of order eps times the window's values (MATLAB's arithmetic for each window isn't documented). A window of equal finite values gives exactly 0, as MATLAB's does."
+    ],
+    "status": "partial",
+    "see_also": [
+      "movsum",
+      "movmean",
+      "movprod",
+      "movmax"
+    ],
+    "tags": [
+      "statistics",
+      "data"
+    ]
+  },
+  {
+    "name": "smoothdata",
+    "kind": "function",
+    "signature": "B = smoothdata(A, method, window)\nB = smoothdata(A, dim, method, window)\nB = smoothdata(___, nanflag)\nB = smoothdata(A, 'sgolay', window, 'Degree', d)\n[B, winsize] = smoothdata(___)",
+    "summary": "Smooths noisy data over a window: moving mean or median, Gaussian weights, local regression (robust or not), or Savitzky-Golay.",
+    "doc": "Along the first dimension whose size isn't 1 (or `dim`). `method` is 'movmean' (the default), 'movmedian', 'gaussian' (weights $e^{-d^2/(2\\sigma^2)}$, $\\sigma$ the window over 5), 'lowess' and 'loess' (local linear and quadratic least squares with tricube weights), 'rlowess' and 'rloess' (the same, refitted 5 times with bisquare weights so outliers lose their weight), or 'sgolay' (unweighted local polynomials, degree 2 or `'Degree'`). A window length `k` centres the window (an even `k` takes one more before); `[kb kf]` takes `kb` elements before and `kf` after. The local fits keep a full window at the data's ends, moved inside it. NaN is left out (`'omitnan'`, the default) or makes the windows that weigh it NaN (`'includenan'`). `winsize` is the window as given.",
+    "examples": [
+      {
+        "code": "smoothdata([4 8 6 -1 -2 -3 -1 3 4 5], 'movmean', 3)",
+        "expected": "\nans =\n\n  Columns 1 through 7\n\n    6.0000    6.0000    4.3333    1.0000   -2.0000   -2.0000   -0.3333\n\n  Columns 8 through 10\n\n    2.0000    4.0000    4.5000\n\n"
+      },
+      {
+        "code": "smoothdata([1 NaN 3 4 5], 'gaussian', 3)",
+        "expected": "\nans =\n\n    1.0000    2.0000    3.1996    4.0000    4.8004\n\n"
+      },
+      {
+        "code": "[B, w] = smoothdata([1 4 2 8 5], 'sgolay', 5)",
+        "expected": "\nB =\n\n    1.0286    3.0857    4.5714    5.4857    5.8286\n\n\nw =\n\n     5\n\n"
+      }
+    ],
+    "differs": [
+      "Not supported yet: the window MATLAB chooses from the data when none is given (smoothdata(A), and 'SmoothingFactor'), whose heuristic MATLAB doesn't document; give the window length.",
+      "Not supported: 'SamplePoints', and tables or timetables."
+    ],
+    "status": "partial",
+    "see_also": [
+      "movmean",
+      "movmedian",
+      "filter"
+    ],
+    "tags": [
+      "data cleaning",
+      "statistics"
     ]
   }
 ]

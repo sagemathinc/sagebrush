@@ -1,0 +1,802 @@
+{
+ "engine/poly/src/lll.rs :: a_basis_reduced_within_a_limit_on_master_still_is :: fn a_basis_reduced_within_a_limit_on_master_still_is() { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_basis_reduced_within_a_limit_on_master_still_is :: let b = Budget::new(Limits { memory: limit, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_basis_reduced_within_a_limit_on_master_still_is :: let e = m.iter().map(|x| crate::maxbits(x)).max().unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_basis_reduced_within_a_limit_on_master_still_is :: let limit = basis_bytes(d, w, e).unwrap() + peak; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_basis_reduced_within_a_limit_on_master_still_is :: let out = reduce(&b, m.clone()).unwrap_or_else(|e| panic!(\"limit {limit}: {e}\")); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_basis_reduced_within_a_limit_on_master_still_is :: let peak = crate::l2::l2_peak_bytes(d, w, rt.cap).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_merged_reservation_moves_its_bytes :: assert_eq!(x.merge(&mut z).unwrap_err().kind, crate::budget::Kind::Internal); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_merged_reservation_moves_its_bytes :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_merged_reservation_moves_its_bytes :: let other = Budget::default(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_stopped_l2_attempt_leaves_nothing_allocated :: assert!(b.work_left() < u64::MAX, \"d {d}: the attempt ran\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_stopped_l2_attempt_leaves_nothing_allocated :: assert_eq!(stopped, if force == Force::Precision { \"precision\" } else { \"bits\" }, \"d {d}, cap {cap}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_stopped_l2_attempt_leaves_nothing_allocated :: for (force, cap) in [(Force::Auto, e), (Force::Precision, e + d as u64 + 64)] { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_stopped_l2_attempt_leaves_nothing_allocated :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_stopped_l2_attempt_leaves_nothing_allocated :: let r = l2_budgeted_typed(&b, m.clone(), cap); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: a_stopped_l2_attempt_leaves_nothing_allocated :: use crate::l2::{l2_budgeted_typed, L2Err, Stop}; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: compact_rows :: let overflow = || b.refuse(\"work (overflow)\", u64::MAX, b.work_left()); #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the compaction's work (the sizes, the rows' limbs, the list) through the engine Budget, debited before it runs; a count past u64 refuses as work first"
+ },
+ "engine/poly/src/lll.rs :: compact_rows :: pub fn compact_rows(b: &Budget, rows: &mut Vec<Vec<BigInt>>) -> FResult<()> { #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the compaction's work (a move per entry and per row) through the engine Budget, debited before it runs; a count past u64 refuses as work first"
+ },
+ "engine/poly/src/lll.rs :: compaction_leaves_no_room_to_spare :: let (h, _, _) = hnf_budgeted(&b, &(0..1000).map(|_| z(&[&[1, 2]])[0].clone()).collect::<Vec<_>>()).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: compaction_leaves_no_room_to_spare :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: compaction_leaves_no_room_to_spare :: let e = m.iter().map(|x| crate::maxbits(x)).max().unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: cut :: let mut exact: Option<(Vec<BigInt>, crate::budget::Reservation<'_>)> = None; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the L^2 route's sizes and the cut's reservations: bounds reserved through the engine Budget before the state is built"
+ },
+ "engine/poly/src/lll.rs :: cut :: let overflow = || b.refuse(\"work (overflow)\", u64::MAX, b.work_left()); #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the cut's work estimate past u64: refused through the Budget's work"
+ },
+ "engine/poly/src/lll.rs :: cut :: pub fn cut(b: &Budget, rows: &[Vec<BigInt>], t: &BigInt, c: u64) -> FResult<(usize, Option<u64>)> { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the L^2 route's sizes and the cut's reservations: bounds reserved through the engine Budget before the state is built"
+ },
+ "engine/poly/src/lll.rs :: cut_agrees_with_the_determinant_cut :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: cut_agrees_with_the_determinant_cut :: let cap = cap_bits(m.len(), e).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: cut_agrees_with_the_determinant_cut :: let r = lll(&Budget::unlimited(), m, cap).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: cut_exact_bytes :: pub cap: u64, #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the L^2 route's sizes and the cut's reservations: bounds reserved through the engine Budget before the state is built"
+ },
+ "engine/poly/src/lll.rs :: debit_at :: fn debit_at(b: &Budget, _site: &'static str, units: Option<u64>) -> FResult<()> { #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a work debit through the engine Budget (recorded in tests), before the step it counts"
+ },
+ "engine/poly/src/lll.rs :: forced :: return Some(L2Route { cap: e, ..r }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a test-only route override (compiled in tests only): makes L^2 stop on its cap; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: forced :: return Some(L2Route { cap: e.checked_sub(1)?, ..r }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a test-only route override (compiled in tests only): makes L^2 stop on its cap; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted :: if crate::maxbits(&a[i]) > *c { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the Hermite stage's entry-size bound: a value passed on to its reservations, or an internal invariant check; refuses nothing as a limit"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted :: let eh = a.iter().map(|x| crate::maxbits(x)).max().unwrap_or(0); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the Hermite stage's entry-size bound: a value passed on to its reservations, or an internal invariant check; refuses nothing as a limit"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted :: let mut c = rows.iter().map(|r| crate::maxbits(r)).max().unwrap_or(0); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the Hermite stage's entry-size bound: a value passed on to its reservations, or an internal invariant check; refuses nothing as a limit"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted :: let need = need.ok_or_else(|| b.refuse(\"memory (overflow)\", u64::MAX, 0))?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the Hermite form's growing bound past u64, refused as memory through the engine Budget before any growth"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted :: let need = q.bits().checked_add(crate::maxbits(&a[piv])).map(|x| x.max(crate::maxbits(&a[i]))).and_then(|x| x.checked_add(1)); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the Hermite stage's entry-size bound: a value passed on to its reservations, or an internal invariant check; refuses nothing as a limit"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted :: let overflow = || b.refuse(\"work (overflow)\", u64::MAX, b.work_left()); #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a work count past u64, refused as work through the engine Budget before the work it would count"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted :: pub fn hnf_budgeted<'a>(b: &'a Budget, rows: &[Vec<BigInt>]) -> FResult<(Vec<Vec<BigInt>>, crate::budget::Reservation<'a>, u64)> { #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "hnf_budgeted's reservations and work debits through the caller's engine Budget: memory reserved before allocating, work debited before each operation (unlimited by default)"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted :: use crate::budget::{Budget, Limits}; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_debits_before_each_step :: assert_eq!(hnf_budgeted(&b, &m).unwrap().0, want); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_debits_before_each_step :: fn hnf_budgeted_debits_before_each_step() { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_debits_before_each_step :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_debits_before_each_step :: let b = Budget::new(Limits { work: u64::MAX - sites.last().unwrap().1 + 10_000, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_debits_before_each_step :: let b = Budget::new(Limits { work: used, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_debits_before_each_step :: let err = hnf_budgeted(&b, &m).map(|_| ()).unwrap_err(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_debits_before_each_step :: let r = hnf_budgeted(&b, &m).map(|x| x.0); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_debits_before_each_step :: let used = u64::MAX - left; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_grows_for_a_carry_past_the_bound :: fn hnf_budgeted_grows_for_a_carry_past_the_bound() { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_grows_for_a_carry_past_the_bound :: let (h, _, c) = hnf_budgeted(&Budget::default(), &m).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_grows_past_a_limb_within_its_reservation :: fn hnf_budgeted_grows_past_a_limb_within_its_reservation() { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_grows_past_a_limb_within_its_reservation :: let (got, peak) = crate::alloc_spy::peak_during(|| hnf_budgeted(&b, &m).map(|x| x.0.len())); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_grows_past_a_limb_within_its_reservation :: let b = Budget::new(Limits { memory: need - 1, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_grows_past_a_limb_within_its_reservation :: let b = Budget::new(Limits { memory: need, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_grows_past_a_limb_within_its_reservation :: let c = hnf_budgeted(&Budget::default(), &m).map(|x| x.2).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_grows_past_a_limb_within_its_reservation :: let e = m.iter().map(|x| crate::maxbits(x)).max().unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_grows_past_a_limb_within_its_reservation :: let err = hnf_budgeted(&b, &m).map(|_| ()).unwrap_err(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_hands_off_what_it_holds :: assert!(c >= 64 + m.iter().map(|x| crate::maxbits(x)).max().unwrap() && c > 2 * eh, \"bound {c}, output {eh} bits\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_hands_off_what_it_holds :: fn hnf_budgeted_hands_off_what_it_holds() { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_hands_off_what_it_holds :: let (h, res, c) = hnf_budgeted(&b, &m).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_hands_off_what_it_holds :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_hands_off_what_it_holds :: let b = Budget::default(); #1": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_hands_off_what_it_holds :: let e = m.iter().map(|x| crate::maxbits(x)).max().unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_hands_off_what_it_holds :: let eh = h.iter().map(|x| crate::maxbits(x)).max().unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_stays_within_its_reservation :: fn hnf_budgeted_stays_within_its_reservation() { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_stays_within_its_reservation :: let (h, res, _) = hnf_budgeted(&b, &m).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_stays_within_its_reservation :: let b = Budget::new(Limits { memory: need - 1, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_stays_within_its_reservation :: let b = Budget::new(Limits { memory: need, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_stays_within_its_reservation :: let c = hnf_budgeted(&Budget::default(), &m).map(|x| x.2).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_stays_within_its_reservation :: let e = m.iter().map(|x| crate::maxbits(x)).max().unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_stays_within_its_reservation :: let eh = h.iter().map(|x| crate::maxbits(x)).max().unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: hnf_budgeted_stays_within_its_reservation :: let err = hnf_budgeted(&b, &m).map(|_| ()).unwrap_err(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: l2_route :: forced(L2Route { cap, state, kept }, e) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the L^2 route's sizes and choice: L^2 only where its whole peak is no larger than the exact LLL's, through the engine Budget's memory"
+ },
+ "engine/poly/src/lll.rs :: l2_route :: let cap = l2_cap(d, e)?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the L^2 route's sizes and the cut's reservations: bounds reserved through the engine Budget before the state is built"
+ },
+ "engine/poly/src/lll.rs :: l2_route :: let cx = cut_exact_bytes(d, w, cap)?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the L^2 route's sizes and the cut's reservations: bounds reserved through the engine Budget before the state is built"
+ },
+ "engine/poly/src/lll.rs :: l2_route :: let kept = rows(d, w, cap)?.checked_add(cut_bytes(d, w, cap)?)?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the L^2 route's sizes and the cut's reservations: bounds reserved through the engine Budget before the state is built"
+ },
+ "engine/poly/src/lll.rs :: l2_route :: let peak = crate::l2::l2_peak_bytes(d, w, cap)?; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/lll.rs :: l2_route :: let state = crate::l2::l2_bytes(d, w, cap)?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the L^2 route's sizes and the cut's reservations: bounds reserved through the engine Budget before the state is built"
+ },
+ "engine/poly/src/lll.rs :: l2_route_admits_its_exact_check_within_the_exact_lll :: let (r, rep) = crate::l2::l2_budgeted_path(&b, m.clone(), rt.cap, crate::l2::ProofPath::Exact); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: l2_route_admits_its_exact_check_within_the_exact_lll :: let b = Budget::new(Limits { memory: h + lx, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: l2_route_plain :: forced(L2Route { cap, state, kept: 0 }, e) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the L^2 route's sizes and choice: L^2 only where its whole peak is no larger than the exact LLL's, through the engine Budget's memory"
+ },
+ "engine/poly/src/lll.rs :: l2_route_plain :: if crate::l2::l2_peak_bytes(d, w, cap)? > lx { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/lll.rs :: l2_route_plain :: let cap = l2_cap(d, e)?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the L^2 route's sizes and choice: L^2 only where its whole peak is no larger than the exact LLL's, through the engine Budget's memory"
+ },
+ "engine/poly/src/lll.rs :: l2_route_plain :: let state = crate::l2::l2_bytes(d, w, cap)?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "the L^2 route's sizes and choice: L^2 only where its whole peak is no larger than the exact LLL's, through the engine Budget's memory"
+ },
+ "engine/poly/src/lll.rs :: l2_stops_are_typed :: assert!(l2_budgeted_typed(&Budget::unlimited(), m, e + 100).is_ok()); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: l2_stops_are_typed :: assert!(matches!(l2_budgeted_typed(&b, m.clone(), e - 1), Err(L2Err::Fallback(Stop::Bits { .. })))); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: l2_stops_are_typed :: let b = Budget::new(Limits { work: 50, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: l2_stops_are_typed :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: l2_stops_are_typed :: let r = l2_budgeted_typed(&b, m.clone(), e + 100); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: l2_stops_are_typed :: match l2_budgeted_typed(&b, m.clone(), e + 100) { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: l2_stops_are_typed :: use crate::l2::{l2_budgeted_typed, L2Err, Stop}; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: lll_refusals_name_the_reduction :: assert!(i.starts_with(crate::budget::LLL_INTERNAL_PREFIX) && i.contains(\"please report it\") && i.ends_with(\"not reduced\"), \"{i}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises reduce's routes, refusals and their wording; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: lll_refusals_name_the_reduction :: assert!(m.starts_with(\"LLL: resource limit exceeded (memory in \") && m.ends_with(\"); not reduced\"), \"{m}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises reduce's routes, refusals and their wording; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: lll_refusals_name_the_reduction :: assert!(r.to_string().starts_with(\"factor: resource limit exceeded\") && r.to_string().ends_with(\"); not factored\")); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises reduce's routes, refusals and their wording; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: lll_refusals_name_the_reduction :: assert_eq!(r.to_string(), r.message(&crate::budget::FACTOR)); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises reduce's routes, refusals and their wording; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: lll_refusals_name_the_reduction :: let b = Budget::new(Limits { memory: 1000, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises reduce's routes, refusals and their wording; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: lll_refusals_name_the_reduction :: let i = b.internal(\"an invariant\").message(&crate::budget::LLL); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises reduce's routes, refusals and their wording; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: lll_refusals_name_the_reduction :: let m = r.message(&crate::budget::LLL); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises reduce's routes, refusals and their wording; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: rank_mod_p :: let overflow = || b.refuse(\"work (overflow)\", u64::MAX, b.work_left()); #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a work count past u64, refused as work through the engine Budget before the work it would count"
+ },
+ "engine/poly/src/lll.rs :: rank_mod_p :: pub fn rank_mod_p(b: &Budget, rows: &[Vec<BigInt>], p: u64) -> FResult<usize> { #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "rank_mod_p's reservations and work debits through the caller's engine Budget: memory reserved before allocating, work debited before each operation (unlimited by default)"
+ },
+ "engine/poly/src/lll.rs :: rank_mod_p_counts_independent_rows :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: rank_mod_p_stays_within_its_reservation :: let b = Budget::new(Limits { memory: need - 1, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: rank_mod_p_stays_within_its_reservation :: let b = Budget::new(Limits { memory: need, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: rank_mod_p_stays_within_its_reservation :: let b = Budget::new(Limits { work, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: rank_residues_of_signed_multi_limb_entries :: assert_eq!(rank_mod_p(&Budget::default(), &m, p), Ok(1)); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: reduce :: let e = rows.iter().map(|x| crate::maxbits(x)).max().unwrap_or(0); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a value passed on: refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: reduce :: pub fn reduce(b: &Budget, rows: Vec<Vec<BigInt>>) -> FResult<Vec<Vec<BigInt>>> { #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "reduce's L^2 attempt and exact fallback within the caller's Budget: memory reserved first, work debited (unlimited by default)"
+ },
+ "engine/poly/src/lll.rs :: reduce_admits_what_the_exact_lll_admits :: assert_eq!(b.peak(), peak, \"d {d}: the Budget's peak\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, refusals and admission; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: reduce_admits_what_the_exact_lll_admits :: assert_eq!(crate::alloc_spy::live(), before, \"d {d}, limit {limit}: allocations left live\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, refusals and admission; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: reduce_admits_what_the_exact_lll_admits :: for (limit, admits) in [(h + lx, true), (peak, true), (peak - 1, false)] { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, refusals and admission; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: reduce_admits_what_the_exact_lll_admits :: let b = Budget::new(Limits { memory: limit, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, refusals and admission; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: reduce_admits_what_the_exact_lll_admits :: let out = r.unwrap_or_else(|e| panic!(\"d {d}, limit {limit}: {e}\")); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, refusals and admission; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: reduce_certifies_every_route :: let b = Budget::new(Limits { work: entries + copy + 10, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: reduce_certifies_every_route :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises reduce's routes, refusals and their wording; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: reduce_held :: Ok(basis_bytes(d, w, basis.iter().map(|x| crate::maxbits(x)).max().unwrap_or(0))) #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a value passed on: refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: reduce_held :: let cap = cap_bits(d, e).ok_or_else(|| b.refuse(\"lll bits (overflow)\", u64::MAX, 0))?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "reduce's reservations and the exact LLL's cap, through the engine Budget's memory before the state is built"
+ },
+ "engine/poly/src/lll.rs :: reduce_held :: let e = rows.iter().map(|x| crate::maxbits(x)).max().unwrap_or(0); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a value passed on: refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: reduce_held :: let mut l = b.reserve(lattice_bytes(d, w, cap))?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "reduce's reservations and the exact LLL's cap, through the engine Budget's memory before the state is built"
+ },
+ "engine/poly/src/lll.rs :: reduce_held :: let mut r = lll(b, rows, cap)?; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a value passed on: refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: reduce_held :: let overflow = || b.refuse(\"work (overflow)\", u64::MAX, b.work_left()); #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a work count past u64, refused as work through the engine Budget before the work it would count"
+ },
+ "engine/poly/src/lll.rs :: reduce_held :: let r = crate::l2::l2_budgeted_typed(b, rows.clone(), rt.cap); #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "reduce's L^2 attempt and exact fallback within the caller's Budget: memory reserved first, work debited (unlimited by default)"
+ },
+ "engine/poly/src/lll.rs :: reduce_held :: pub fn reduce_held<'a>(b: &'a Budget, rows: Vec<Vec<BigInt>>, held: crate::budget::Reservation<'a>) -> FResult<(Vec<Vec<BigInt>>, crate::budget::Reservation<'a>)> { #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "reduce's L^2 attempt and exact fallback within the caller's Budget: memory reserved first, work debited (unlimited by default)"
+ },
+ "engine/poly/src/lll.rs :: shrink_to :: pub fn shrink_to(b: &Budget, r: &mut crate::budget::Reservation<'_>, bytes: Option<u64>) -> FResult<()> { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "an internal error (a reservation asked to grow by shrinking), never a resource limit"
+ },
+ "engine/poly/src/lll.rs :: the_callers_copy_fits_the_input_term :: let bound = crate::l2::l2_input_bytes(d as u64, n as u64, cap).unwrap() as i64; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: the_callers_copy_fits_the_input_term :: let cap = l2_cap(d, e).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: the_route_sizes_fail_closed :: assert_eq!(l2_cap(1, u64::MAX), None); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: the_route_sizes_fail_closed :: assert_eq!(l2_cap(usize::MAX, u64::MAX - 63), None); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: the_route_sizes_fail_closed :: assert_eq!(l2_route(10, 10, u64::MAX - 10, 0, rows), None); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: the_route_sizes_fail_closed :: assert_eq!(l2_route(10, 11, 100, u64::MAX - 10, rows), None); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: the_route_sizes_fail_closed :: assert_eq!(l2_route(usize::MAX, 1, 1, 0, rows), None); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: the_route_sizes_fail_closed :: assert_eq!(r.cap, 256 + 40 + 64); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: the_route_sizes_fail_closed :: const WIDE: &[(usize, usize, u64)] = &[(usize::MAX, usize::MAX, 64)]; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: the_route_sizes_fail_closed :: for &(d, w, c) in [(usize::MAX, 1, 1), (1, 1, u64::MAX), (1 << 20, 1, u64::MAX / 4)].iter().chain(WIDE) { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+ }
+}

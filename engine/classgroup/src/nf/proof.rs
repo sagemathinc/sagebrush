@@ -144,21 +144,21 @@ fn refuse(what: &str, value: &BigInt, limit: u64) -> String {
 }
 
 /// The certificate for the field Q[x]/(f) (f monic, integral).
-pub fn certify(f: &[BigInt], limits: &Limits) -> Result<Proof, String> {
+pub fn certify(f: &[BigInt], limits: &Limits) -> Result<Proof, crate::nf::factor::FactorError> {
     // the discriminant and signature first: the norm bound decides whether
     // to start at all
     let (o0, _, assumed) = maximal_order_assuming(f)?;
     if !assumed.is_empty() {
         let ps: Vec<String> = assumed.iter().map(|p| p.to_string()).collect();
-        return Err(format!("the maximal order assumes {} prime (probable primes, not proven)", ps.join(", ")));
+        return Err(format!("the maximal order assumes {} prime (probable primes, not proven)", ps.join(", ")).into());
     }
     let emb0 = Embeddings::new(&o0)?;
     let (r1, r2) = (emb0.r1, emb0.r2);
     let n = o0.n;
-    let dk = o0.disc();
+    let dk = o0.disc()?;
     let (mbound, kind) = class_norm_bound(r1, r2, &dk).ok_or("the norm bound could not be evaluated")?;
     if mbound > BigInt::from(limits.norm_max) {
-        return Err(refuse(&format!("the {} bound for the norms of ideal class representatives", kind.name()), &mbound, limits.norm_max));
+        return Err(refuse(&format!("the {} bound for the norms of ideal class representatives", kind.name()), &mbound, limits.norm_max).into());
     }
     let mbound = mbound.to_u64().unwrap();
     let mut timing = vec![];
@@ -221,10 +221,10 @@ pub fn certify(f: &[BigInt], limits: &Limits) -> Result<Proof, String> {
             let (qm, qe) = q.upper();
             let bnd = if qe >= 0 { qm << qe as u64 } else { qm >> (-qe) as u64 };
             if bnd > BigInt::from(limits.index_max) {
-                return Err(refuse("the bound on the index of the units found in the unit group (regulator found / Zimmert's lower bound)", &bnd, limits.index_max));
+                return Err(refuse("the bound on the index of the units found in the unit group (regulator found / Zimmert's lower bound)", &bnd, limits.index_max).into());
             }
             if bnd >= BigInt::from(PRIME_MAX) {
-                return Err(refuse("the bound on the index of the units found in the unit group (regulator found / Zimmert's lower bound)", &bnd, PRIME_MAX - 1));
+                return Err(refuse("the bound on the index of the units found in the unit group (regulator found / Zimmert's lower bound)", &bnd, PRIME_MAX - 1).into());
             }
             (bnd.to_u64().unwrap(), u.exps.clone())
         }
@@ -233,7 +233,7 @@ pub fn certify(f: &[BigInt], limits: &Limits) -> Result<Proof, String> {
     let primes_shown = prove_generation(o, &emb, &dk, rel.bound, mbound, &rel.fb)?;
     lap("generation", &mut timing);
     // characters
-    let chars = Chars::new(o, &rel.elems, &zeta, rel.bound);
+    let chars = Chars::new(o, &rel.elems, &zeta, rel.bound)?;
     // step 2: l <= B
     let mut unit_primes = 0;
     if r > 0 {
@@ -248,11 +248,11 @@ pub fn certify(f: &[BigInt], limits: &Limits) -> Result<Proof, String> {
     // step 3: l | h*
     let mut class_primes = vec![];
     if !hstar.is_one() {
-        for (l, _) in crate::api::factor_integer(&hstar)? {
+        for (l, _) in crate::api::factor_integer_typed(&hstar)? {
             sagebrush_interrupt::check();
             let lu = match l.to_u64() {
                 Some(lu) if lu < PRIME_MAX => lu,
-                _ => return Err(refuse("a prime factor of h* (each is checked modulo itself)", &l, PRIME_MAX - 1)),
+                _ => return Err(refuse("a prime factor of h* (each is checked modulo itself)", &l, PRIME_MAX - 1).into()),
             };
             class_saturated(&chars, &dense, c, r, w, lu)?;
             class_primes.push(l);
@@ -280,7 +280,7 @@ fn upper_f64(b: &Ball) -> f64 {
 /// equals what decompose finds (daybreak's AUDIT-A83-3: comparing counts
 /// and norms alone let a duplicate stand in for a missing prime).
 fn check_factor_base(o: &Order, rel: &Relations) -> Result<(), String> {
-    let dk = o.disc();
+    let dk = o.disc()?;
     let key = |q: &PrimeIdeal| (q.p, q.e, q.f, q.basis.clone());
     let mut want = vec![];
     for p in primes_up_to(rel.bound.saturating_sub(1)) {
@@ -430,7 +430,7 @@ fn root_of_unity_generator(o: &Order, emb: &Embeddings, w: u32) -> Option<Vec<Bi
 /// factor-base primes Q (fb: those of norm < bound; in P Q, Q only adds a
 /// factor already in the subgroup), so that there are always fresh
 /// candidates (in degree 2, P alone has few small elements).
-fn prove_generation(o: &Order, emb: &Embeddings, dk: &BigInt, bound: u64, mbound: u64, fb: &[PrimeIdeal]) -> Result<usize, String> {
+fn prove_generation(o: &Order, emb: &Embeddings, dk: &BigInt, bound: u64, mbound: u64, fb: &[PrimeIdeal]) -> Result<usize, crate::nf::factor::FactorError> {
     if mbound < bound {
         return Ok(0);
     }
@@ -492,7 +492,7 @@ fn prove_generation(o: &Order, emb: &Embeddings, dk: &BigInt, bound: u64, mbound
             }
         }
         if !done {
-            return Err(format!("could not show that a prime ideal above {} (norm {}) lies in the subgroup generated by the factor base", p, np));
+            return Err(format!("could not show that a prime ideal above {} (norm {}) lies in the subgroup generated by the factor base", p, np).into());
         }
         shown.insert((p, i));
     }
@@ -523,7 +523,7 @@ fn decompose_cached<'a>(cache: &'a mut HashMap<u64, Vec<PrimeIdeal>>, o: &Order,
 /// norm < bound or is in `shown`, the factorization being complete
 /// (sum over Q | q of v_Q f_Q = v_q(N x) for every prime q).
 #[allow(clippy::too_many_arguments)]
-fn shows(o: &Order, dk: &BigInt, cache: &mut HashMap<u64, Vec<PrimeIdeal>>, x: &[BigInt], np: u64, p: u64, i: usize, bound: u64, shown: &HashSet<(u64, usize)>, primes: &[u64]) -> Result<bool, String> {
+fn shows(o: &Order, dk: &BigInt, cache: &mut HashMap<u64, Vec<PrimeIdeal>>, x: &[BigInt], np: u64, p: u64, i: usize, bound: u64, shown: &HashSet<(u64, usize)>, primes: &[u64]) -> Result<bool, crate::nf::factor::FactorError> {
     let nx = o.norm(x).abs();
     if nx.is_zero() {
         return Ok(false);
@@ -575,7 +575,7 @@ fn shows(o: &Order, dk: &BigInt, cache: &mut HashMap<u64, Vec<PrimeIdeal>>, x: &
             }
         }
         if seen != vq {
-            return Err(format!("the valuations at the primes above {} do not account for the norm", q));
+            return Err(format!("the valuations at the primes above {} do not account for the norm", q).into());
         }
     }
     Ok(true)
@@ -586,10 +586,10 @@ fn shows(o: &Order, dk: &BigInt, cache: &mut HashMap<u64, Vec<PrimeIdeal>>, x: &
 /// prime up to at least max, ascending.  For m below 2^128, trial division
 /// by those primes while p^2 <= the cofactor, which is then 1 or prime;
 /// beyond, the general factorization.
-fn small_factors(m: &BigInt, max: u64, primes: &[u64]) -> Result<Vec<(u64, u32)>, String> {
+fn small_factors(m: &BigInt, max: u64, primes: &[u64]) -> Result<Vec<(u64, u32)>, crate::nf::factor::FactorError> {
     let mut out = vec![];
     let Some(mut t) = m.to_u128() else {
-        for (q, e) in crate::api::factor_integer(m)? {
+        for (q, e) in crate::api::factor_integer_typed(m)? {
             match q.to_u64() {
                 Some(q) if q <= max => out.push((q, e)),
                 _ => return Ok(out),
@@ -774,15 +774,15 @@ struct Chars {
 }
 
 impl Chars {
-    fn new(o: &Order, elems: &[Vec<BigInt>], zeta: &[BigInt], bound: u64) -> Chars {
-        Chars {
+    fn new(o: &Order, elems: &[Vec<BigInt>], zeta: &[BigInt], bound: u64) -> Result<Chars, crate::nf::factor::FactorError> {
+        Ok(Chars {
             f: o.f.clone(),
-            disc_f: Order::equation_order(&o.f).disc(),
+            disc_f: super::order::equation_disc(&o.f)?,
             den: o.den.clone(),
             start: bound.max(3),
             elems: elems.iter().map(|x| vec_mat(x, &o.basis)).collect(),
             zeta: vec_mat(zeta, &o.basis),
-        }
+        })
     }
 
     /// The primes Q for l: (p, a) with p = 1 mod l, from the smallest p
@@ -1035,7 +1035,7 @@ mod tests {
         // field whose Minkowski bound is 2205315
         let d = Limits::default();
         assert_eq!((d.norm_max, d.index_max), (u64::MAX, u64::MAX));
-        let e = certify(&poly(&[3_000_000_000_001, 0, 1]), &Limits::CALIBRATED).unwrap_err();
+        let e = certify(&poly(&[3_000_000_000_001, 0, 1]), &Limits::CALIBRATED).unwrap_err().to_string();
         assert!(e.starts_with(REFUSED) && e.contains("2205315") && e.contains("1000000"), "{}", e);
     }
 
@@ -1090,7 +1090,7 @@ mod tests {
             // units found can span a sublattice of index 2, rightly refused)
             let units = units_near(o, &emb, &rel.elems, &dense, &sel, r, reg).unwrap();
             let zeta = root_of_unity_generator(o, &emb, w).unwrap();
-            let ch = Chars::new(o, &rel.elems, &zeta, rel.bound);
+            let ch = Chars::new(o, &rel.elems, &zeta, rel.bound).unwrap();
             for l in [2u64, 3, 5, 7] {
                 assert!(unit_saturated(&ch, &units.exps, w, l).is_ok(), "{:?} l = {}", f, l);
             }
@@ -1122,7 +1122,7 @@ mod tests {
             let r = emb.r1 + emb.r2 - 1;
             let (h, _) = class_group_of(&dense, &sel, c).unwrap();
             let zeta = root_of_unity_generator(o, &emb, w).unwrap();
-            let ch = Chars::new(o, &rel.elems, &zeta, rel.bound);
+            let ch = Chars::new(o, &rel.elems, &zeta, rel.bound).unwrap();
             if h.is_multiple_of(&BigInt::from(l)) {
                 assert!(class_saturated(&ch, &dense, c, r, w, l).is_ok(), "{:?}", f);
             }
@@ -1146,7 +1146,7 @@ mod tests {
                 let sel2 = crate::linalg::independent_rows(&d2, c).unwrap();
                 let (h2, _) = class_group_of(&d2, &sel2, c).unwrap();
                 assert_eq!(h2, &h * BigInt::from(l), "{:?} column {}", f, col);
-                let ch2 = Chars::new(o, &el, &zeta, rel.bound);
+                let ch2 = Chars::new(o, &el, &zeta, rel.bound).unwrap();
                 assert!(class_saturated(&ch2, &d2, c, r, w, l).is_err(), "{:?}: the index-{} sublattice (column {}) accepted", f, l, col);
                 checked += 1;
             }
@@ -1163,7 +1163,7 @@ mod tests {
         for (f, ok) in [(&[5i64, 0, 1][..], false), (&[6, -1, 1], false), (&[1, 0, 1], true), (&[41, -1, 1], true)] {
             let (o, _) = super::super::order::maximal_order(&poly(f)).unwrap();
             let emb = Embeddings::new(&o).unwrap();
-            let dk = o.disc();
+            let dk = o.disc().unwrap();
             let (m, _) = class_norm_bound(emb.r1, emb.r2, &dk).unwrap();
             let res = prove_generation(&o, &emb, &dk, 2, m.to_u64().unwrap(), &[]);
             assert_eq!(res.is_ok(), ok, "{:?}: {:?}", f, res);
@@ -1181,7 +1181,7 @@ mod tests {
         let r = emb.r1 + emb.r2 - 1;
         let units = units_near(o, &emb, &rel.elems, &dense, &sel, r, reg).unwrap();
         let zeta = root_of_unity_generator(o, &emb, w).unwrap();
-        let ch = Chars::new(o, &rel.elems, &zeta, rel.bound);
+        let ch = Chars::new(o, &rel.elems, &zeta, rel.bound).unwrap();
         for l in [PRIME_MAX, PRIME_MAX + 11, (1u64 << 63) - 25, 1u64 << 63, (1u64 << 63) + 29, u64::MAX - 58] {
             assert!(class_saturated(&ch, &dense, c, r, w, l).is_err(), "class l = {}", l);
             assert!(unit_saturated(&ch, &units.exps, w, l).is_err(), "unit l = {}", l);
@@ -1204,10 +1204,10 @@ mod tests {
         let i = rel.fb.iter().position(|q| q.p == 5).unwrap();
         let j = rel.fb.iter().rposition(|q| q.p == 5).unwrap();
         assert_ne!(i, j);
-        let mut bad = rel.clone();
+        let mut bad = rel.try_clone().unwrap();
         bad.fb[j] = bad.fb[i].clone();
         assert!(check_factor_base(o, &bad).is_err(), "a duplicate prime accepted");
-        let mut bad = rel.clone();
+        let mut bad = rel.try_clone().unwrap();
         bad.elems.pop();
         assert!(check_relations(o, &bad).is_err(), "relations and elements of different numbers accepted");
     }
