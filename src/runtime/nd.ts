@@ -377,6 +377,60 @@ export function ndMatlabSolve(A: Float64Array, n: number, B: Float64Array, r: nu
   return { x, code, col: u32[report / 4 + 1], structure: u32[report / 4 + 4], rcond: rc };
 }
 
+/** X = U^-1 for the upper triangle of the n x n U (row-major), by nd_solve's upper-inverse mode (engine/nd/src/
+ *  trinv.rs): unblocked back substitution in one fixed order, X's strictly lower part 0, row-major. Only U's upper
+ *  triangle is read. null where that triangle has an Inf or NaN or its diagonal a zero (nothing computed). Only
+ *  when useNd(). A RangeError if the module's memory can't hold the operands. */
+let upperInverses = 0;
+/** How many times ndUpperInverse has run the module (nd_solve mode 3) in this session, for the tests (through
+ *  _nplinalg._upper_inverse_calls()): which backend computed an inverse. */
+export function ndUpperInverseCalls(): number {
+  return upperInverses;
+}
+
+/** Whether this session's module has nd_solve's upper-inverse mode (nd_info(4) bit 1). A module built before it (a
+ *  pin that records another source) answers 0, as for any fact it doesn't know: the caller then runs its own loops,
+ *  which give the same bits. Only when useNd(). */
+export function ndHasUpperInverse(): boolean {
+  return (ex!.nd_info(4) & 1) === 1;
+}
+
+// (the multiply-subtracts in one call of ndUpperInverse's, about 10 ms: from the size alone, so the pieces, like the
+// bits, never depend on anything else)
+const UPPER_INVERSE_PIECE = 1 << 24;
+
+/** X = U^-1 for the upper triangle of the n x n U (row-major), by nd_solve's upper-inverse mode (engine/nd/src/
+ *  trinv.rs): unblocked back substitution in one fixed order, X's strictly lower part 0, row-major. Only U's upper
+ *  triangle is read. null where that triangle has an Inf or NaN or its diagonal a zero (nothing returned). The
+ *  columns come in pieces of about UPPER_INVERSE_PIECE operations, each the last columns of a leading block (the
+ *  same bits as in one call), with `between()` after each: the caller's check for Stop, which may throw. Only when
+ *  useNd() and ndHasUpperInverse(). A RangeError if the module's memory can't hold the operands. */
+export function ndUpperInverse(U: Float64Array, n: number, between: () => void): Float64Array | null {
+  // (the layout as ndMatlabSolve's, with no work: U once, then X, n x n, whose columns c0 to c1 - 1 each piece writes
+  // as the last columns of U's leading c1 x c1 block; only U's upper triangle is written)
+  live();
+  const up = (x: number) => Math.ceil(x / 64) * 64;
+  const desc = base, lo = desc + 64;
+  const a = lo, b = up(a + 8 * n * n), ipiv = up(b + 8 * n * n), work = up(ipiv + 4 * n), report = up(work + 8), hi = report + 32;
+  reserve(hi);
+  const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
+  for (let i = 0, p = a / 8; i < n; i++) for (let j = i; j < n; j++) f64[p + i + j * n] = U[i * n + j];
+  for (let c0 = 0; c0 < n; ) {
+    let c1 = c0, ops = 0;
+    while (c1 < n && (c1 === c0 || ops < UPPER_INVERSE_PIECE)) ops += ((c1 + 1) * (c1 + 2)) / 2, c1++;
+    u32.set([a, b + 8 * n * c0, ipiv, work, report, c1, c1 - c0, Math.max(n, 1), Math.max(n, 1), 0, lo, hi, 3], desc / 4);
+    if (ex!.nd_solve(desc) !== 1) throw new Error("the numerics module refused an upper-inverse layout");
+    upperInverses++;
+    if (u32[report / 4] !== 1) return null;
+    c0 = c1;
+    between();
+  }
+  // (rows below each column's diagonal: 0, never read from the module's memory)
+  const x = new Float64Array(n * n), x64 = new Float64Array(mem!.buffer);
+  for (let i = 0, p = b / 8; i < n; i++) for (let j = i; j < n; j++) x[i * n + j] = x64[p + i + j * n];
+  return x;
+}
+
 // The thread pool (threads r2, PR (1)): large matrix products (ndMatmul) run on engine/nd's GEMM, its columns
 // dealt out to the calling thread and up to min(cores - 1, 8) helper threads, with the same bits as on one thread
 // (numerics-core r4.2 §7: every element summed in the same order whatever the thread count). So whether a product
