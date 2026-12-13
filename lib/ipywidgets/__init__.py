@@ -312,25 +312,35 @@ class _Widget:
 _embedded = {}
 
 
-def _leaves(widgets):
+def _leaves(widgets, path=(), boxes=None):
+    """The controls in these widgets, in order, each with the boxes it is in (outermost first: [n, kind, columns],
+    n numbering the boxes as met), so that the page lays them out as the boxes do: an HBox's in a row, a VBox's in a
+    column, a GridBox's in its grid."""
+    boxes = {} if boxes is None else boxes
     out = []
     for w in widgets:
         if isinstance(w, Box):
-            out += _leaves(w.children)
+            n = boxes.setdefault(id(w), len(boxes))
+            out += _leaves(w.children, path + ([n, w._kind, w._columns()],), boxes)
         elif isinstance(w, _Widget) and not isinstance(w, Output):
-            out.append(w)
+            out.append((w, path))
     return out
 
 
 def _show(widgets):
     """Draw these widgets as one group of controls (an interact whose
     function sets their values)."""
-    widgets = list(dict.fromkeys(_leaves(widgets)))
+    # (a widget shown twice: once, where it first is)
+    placed = {}
+    for w, path in _leaves(widgets):
+        placed.setdefault(w, path)
+    widgets = list(placed)
     names, controls = [], {}
     for i, w in enumerate(widgets):
         c = w._page_control()
         if c.label is None:
             c.label = w.description or ""
+        c.box = [list(b) for b in placed[w]]
         names.append(("_w%d" % i, w, c))
         controls["_w%d" % i] = c
     linked = []
@@ -1628,17 +1638,38 @@ class Button(_Widget):
 
 
 class Box(_Widget):
-    """VBox, HBox: widgets drawn together (one group of controls)."""
+    """Widgets drawn together (one group of controls): a Box and an HBox in a row, a VBox in a column, a GridBox in
+    the grid its layout's grid_template_columns says."""
+    _kind = "h"
 
     def __init__(self, children=(), **kw):
         super().__init__(None, "", **kw)
         self.children = tuple(children)
 
+    def _columns(self):
+        # (a GridBox's columns, as CSS grid-template-columns; only its plain forms: numbers, units, repeat(), minmax(),
+        # fr, auto, and nothing that could be anything else on the page)
+        cols = getattr(self.kw.get("layout"), "grid_template_columns", None)
+        if self._kind != "grid" or not isinstance(cols, str):
+            return None
+        cols = cols.strip()
+        ok = len(cols) <= 200 and re.fullmatch(r"[0-9a-z.%(), -]*", cols) and not re.search(r"[a-z]+\(", re.sub(r"\b(?:repeat|minmax|fit-content)\(", "", cols))
+        return cols if ok else None
+
     def __repr__(self):
         return "%s(children=%r)" % (type(self).__name__, self.children)
 
 
-VBox = HBox = GridBox = Box
+class HBox(Box):
+    _kind = "h"
+
+
+class VBox(Box):
+    _kind = "v"
+
+
+class GridBox(Box):
+    _kind = "grid"
 
 
 class Output(_Widget):

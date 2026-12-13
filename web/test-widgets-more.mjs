@@ -91,6 +91,11 @@ try {
   const crossed = await ev(`(() => { const [lo, hi] = ${ctl(1)}.querySelectorAll('.range2 input[type=range]'); const before = hi.value; lo.value = hi.max; lo.dispatchEvent(new Event('input')); const r = { lo: lo.value, hi: hi.value, before }; lo.value = '1.5'; lo.dispatchEvent(new Event('input')); return r; })()`);
   // (put back: the rows below read fr as (1.5, 3.5))
   await until("(() => { const c = sagebrush.notebook.cells()[0].el.classList; return !c.contains('running') && !c.contains('queued'); })()");
+  // (the readout keeps its width as its text grows and shrinks ("0 – 3.5", "1.5 – 3.5"): the track, and the handle not
+  // dragged, never move with it)
+  const steady = await ev(`(() => { const r = ${ctl(1)}.querySelector('.range2'), [lo, hi] = r.querySelectorAll('input'), out = ${ctl(1)}.querySelector('output'); const seen = []; for (const v of ['0', '1.5', '0.1', '2.5', '1.5']) { lo.value = v; lo.dispatchEvent(new Event('input')); seen.push([out.textContent, r.getBoundingClientRect().width, hi.getBoundingClientRect().right]); } return seen; })()`);
+  await until("(() => { const c = sagebrush.notebook.cells()[0].el.classList; return !c.contains('running') && !c.contains('queued'); })()");
+  ok(new Set(steady.map((x) => x[0].length)).size > 1 && new Set(steady.map((x) => x[1])).size === 1 && new Set(steady.map((x) => x[2])).size === 1, "a range's track keeps its width while its readout's text changes length: " + JSON.stringify(steady));
   ok(crossed.lo === crossed.hi && crossed.hi === crossed.before, "a range slider's lower handle stops at the upper one: " + JSON.stringify(crossed));
   const shown = await ev(`(() => { const o = sagebrush.notebook.cells()[1].out; const img = o.querySelector('.interact img.media'); const v = [...o.querySelectorAll('.interact .valid')].map((x) => x.textContent); return { img: img ? img.src.startsWith('data:image/png;base64,') && img.style.width === '20px' : false, v }; })()`);
   ok(shown.img && JSON.stringify(shown.v) === JSON.stringify(["✗ nope", "✓"]), "an Image as a data: picture, Valid as its mark: " + JSON.stringify(shown));
@@ -281,6 +286,26 @@ try {
   }
   const tops = await ev("(() => { __jumpObs.disconnect(); return __tops; })()");
   ok(tops.length > 4 && Math.max(...tops) === Math.min(...tops), "moving a slider whose reader cell reruns moves nothing below it: " + JSON.stringify([...new Set(tops)]));
+  // (its reader, rerun many times a second, keeps its prompt: Stop and the ring only once a run has lasted a second)
+  await ev(`(() => { const el = sagebrush.notebook.cells()[1].el; globalThis.__flash = { running: 0, slow: 0 }; globalThis.__slowObs = new MutationObserver(() => { if (el.classList.contains('running')) __flash.running++; if (el.classList.contains('slow')) __flash.slow++; }); __slowObs.observe(el, { attributes: true, attributeFilter: ['class'] }); return 1; })()`);
+  for (const v of [10, 11, 12, 13]) {
+    await ev(`(() => { ${fire("sagebrush.notebook.cells()[0].out.querySelector('.interact input[type=range]')", String(v), "input")}; return 1; })()`);
+    await until(`/nj = ${v},/.test(sagebrush.notebook.cells()[1].out.textContent)`);
+    await until(idleAll);
+  }
+  const flash = await ev("(__slowObs.disconnect(), __flash)");
+  const promptShown = await ev("getComputedStyle(sagebrush.notebook.cells()[1].el.querySelector('.n')).visibility");
+  ok(flash.running > 0 && flash.slow === 0 && promptShown === "visible", "a reader rerun quickly keeps its prompt, never showing Stop: " + JSON.stringify([flash, promptShown]));
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "sl", code: "import time\ntime.sleep(1.6)\nprint('done')", outputs: [] }, { id: "sl2", code: "1", outputs: [] }])}), 1)`);
+  await ev("(sagebrush.notebook.cells()[1].ta.focus(), 1)");
+  await ev("(sagebrush.notebook.run(sagebrush.notebook.cells()[0]), 1)");
+  await until("sagebrush.notebook.cells()[0].el.classList.contains('running')", 5000);
+  const early = await ev("(() => { const el = sagebrush.notebook.cells()[0].el; return { slow: el.classList.contains('slow'), runb: getComputedStyle(el.querySelector('.runb')).visibility }; })()");
+  await until("sagebrush.notebook.cells()[0].el.classList.contains('slow')", 5000);
+  const later = await ev("(() => { const el = sagebrush.notebook.cells()[0].el; return { runb: getComputedStyle(el.querySelector('.runb')).visibility, n: getComputedStyle(el.querySelector('.n')).visibility }; })()");
+  await until(idleAll);
+  const after = await ev("sagebrush.notebook.cells()[0].el.classList.contains('slow')");
+  ok(!early.slow && early.runb === "hidden" && later.runb === "visible" && later.n === "hidden" && !after, "a run lasting over a second shows Stop in place of its prompt, from its first second, until it ends: " + JSON.stringify([early, later, after]));
   // (a blank cell run outside the reactive notebook clears its output and lets go of its height: no run follows to)
   await ev("sagebrush.notebook.setReactive(false); 1");
   await ev(`(sagebrush.notebook.load(${doc([{ id: "bk", code: "", outputs: [{ output_type: "stream", name: "stdout", text: "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n" }] }])}), 1)`);
@@ -322,6 +347,16 @@ try {
   const forced = await ev(`(() => { const r = ${rangeEl(0)}; const t = getComputedStyle(r.querySelector('.track')), f = getComputedStyle(r.querySelector('.fill')), page = getComputedStyle(r.closest('.sbnb') ?? document.body); return { track: t.backgroundColor, fill: f.backgroundColor, page: page.backgroundColor, adjust: t.forcedColorAdjust }; })()`);
   await send("Emulation.setEmulatedMedia", { features: [] });
   ok(forced.adjust === "none" && forced.track !== forced.fill && forced.track !== "rgba(0, 0, 0, 0)" && forced.fill !== "rgba(0, 0, 0, 0)" && forced.track !== forced.page && forced.fill !== forced.page, "under forced colors a range's track and fill stay visible: " + JSON.stringify(forced));
+  // (boxes: an HBox's controls in a row, a VBox's in a column, a GridBox's in its grid, nested as given; a GridBox's
+  // columns only in their plain forms)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "bx", code: "import ipywidgets as w\nfruit = w.Dropdown(options=['apple', 'banana'], description='fruit')\nsize = w.RadioButtons(options=['small', 'large'], description='size')\nspeed = w.ToggleButtons(options=['slow', 'fast'], description='speed')\ncity = w.Select(options=['Paris', 'Lima'], rows=2, description='city')\ng = [w.ToggleButton(description=str(i)) for i in range(6)]\nbad = w.GridBox([w.Checkbox(description='q')], layout=w.Layout(grid_template_columns='url(x) 1fr'))\nw.VBox([w.HBox([fruit, size, speed, city]), w.VBox([w.IntSlider(description='a'), w.IntSlider(description='b')]), w.GridBox(g, layout=w.Layout(grid_template_columns='repeat(3, 100px)')), bad])", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  const laid = await ev(`(() => { const f = sagebrush.notebook.cells()[0].out.querySelector('.interact .controls'); const box = (sel) => [...f.querySelectorAll(sel)]; const pos = (el) => { const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; }; const outer = f.firstElementChild; const h = box('.box-h')[0], v = box('.box-v'), g = box('.box-grid'); return { outer: outer?.className, h: h ? [...h.children].map(pos) : null, v: v[1] ? [...v[1].children].map((c) => pos(c.querySelector('input'))) : null, grid: g[0] ? [...g[0].children].map(pos) : null, cols: g[0]?.style.gridTemplateColumns, badCols: g[1]?.style.gridTemplateColumns }; })()`);
+  const row = laid.h && laid.h.length === 4 && laid.h.every((p, i) => p[1] === laid.h[0][1] && (i === 0 || p[0] > laid.h[i - 1][0]));
+  const col = laid.v && laid.v.length === 2 && laid.v[1][1] > laid.v[0][1] && laid.v[1][0] === laid.v[0][0];
+  const grid = laid.grid && laid.grid.length === 6 && laid.grid[1][1] === laid.grid[0][1] && laid.grid[2][1] === laid.grid[0][1] && laid.grid[3][1] > laid.grid[0][1] && laid.grid[3][0] === laid.grid[0][0] && laid.grid[1][0] - laid.grid[0][0] === 110;
+  ok(laid.outer === "box box-v" && row && col && grid && laid.cols === "repeat(3, 100px)" && laid.badCols === "", "HBox in a row, VBox in a column, GridBox as its columns say (repeat(3, 100px)), nested; a column spec not plain is dropped: " + JSON.stringify(laid));
   // (destroy: the cells, and what was typed into their controls, are gone)
   await ev(`(sagebrush.notebook.load(${doc([{ id: "x0", code: "import ipywidgets as w\npx = w.Password(description='px')\npx", outputs: [] }])}), 1)`);
   await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");

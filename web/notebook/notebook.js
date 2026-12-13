@@ -321,6 +321,25 @@ export function createNotebook(root, opts = {}) {
   root.classList.add("sbnb");
   root.replaceChildren();
   const cellsEl = root.appendChild(h("div", "cells"));
+  // (a run's marks (the ring, Stop in place of the prompt) only once the cell has been queued or running a second:
+  // .slow, notebook.css. A cell rerun many times a second (a Play's reader, a slider's) keeps its prompt still, where
+  // it flashed between [106] and Stop with each rerun)
+  const SLOW_MS = 1000;
+  const slowTimers = new WeakMap();
+  const runMarked = (el) => el.classList.contains("running") || el.classList.contains("queued");
+  const runWatch = new MutationObserver((list) => {
+    for (const { target: el } of list) {
+      if (!(el instanceof HTMLElement) || !el.classList.contains("cell")) continue;
+      if (runMarked(el)) {
+        if (!slowTimers.has(el) && !el.classList.contains("slow")) slowTimers.set(el, setTimeout(() => { slowTimers.delete(el); if (runMarked(el)) el.classList.add("slow"); }, SLOW_MS));
+      } else {
+        if (slowTimers.has(el)) { clearTimeout(slowTimers.get(el)); slowTimers.delete(el); }
+        // (only when it is there: a remove() always writes the attribute, and would wake this observer again)
+        if (el.classList.contains("slow")) el.classList.remove("slow");
+      }
+    }
+  });
+  runWatch.observe(cellsEl, { subtree: true, attributes: true, attributeFilter: ["class"] });
   const addend = root.appendChild(h("div", "addend"));
   addend.append(h("button", "", { textContent: "+ Code", title: "Add a code cell at the end", onclick: () => addCell("", null, true) }),
     h("button", "", { textContent: "+ Text", title: "Add a Markdown (text) cell at the end", onclick: () => addCell("", null, true, "markdown") }));
@@ -992,7 +1011,28 @@ export function createNotebook(root, opts = {}) {
     const form = el.appendChild(h("div", "controls"));
     // (each control in its own wrapper (display: contents, the grid's cells its own), so that Python's change to the
     //  widget redraws just it: updateInteract)
-    for (const c of Array.isArray(spec.controls) ? spec.controls : []) { const w = form.appendChild(h("div", "ctl")); drawControl(w, c, it); it.ctls[c?.name] = w; }
+    // (laid out by the boxes each is in (ipywidgets' HBox: a row, VBox: a column, GridBox: its grid), outermost first:
+    //  [n, kind, columns]; a box made when its first control is met, inside its parent's)
+    const boxes = new Map();
+    const placeIn = (path) => {
+      let parent = form, key = "";
+      for (const b of Array.isArray(path) ? path.slice(0, 8) : []) {
+        if (!Array.isArray(b) || !Number.isInteger(b[0])) break;
+        key += "/" + b[0];
+        let el = boxes.get(key);
+        if (!el) {
+          const kind = b[1] === "h" || b[1] === "grid" ? b[1] : "v";
+          el = parent.appendChild(h("div", `box box-${kind}`));
+          // (a grid's columns as Python's own check let them through (lib/ipywidgets: units, repeat(), minmax(), fr), and
+          // as CSS takes them, else the default)
+          if (kind === "grid" && typeof b[2] === "string" && /^[0-9a-z.%(), -]{1,200}$/.test(b[2])) el.style.gridTemplateColumns = b[2];
+          boxes.set(key, el);
+        }
+        parent = el;
+      }
+      return parent;
+    };
+    for (const c of Array.isArray(spec.controls) ? spec.controls : []) { const w = placeIn(c?.box).appendChild(h("div", "ctl")); drawControl(w, c, it); it.ctls[c?.name] = w; }
     it.out = el.appendChild(h("div", "iout"));
     it.out.setAttribute("aria-live", "polite");
     box.appendChild(el);
@@ -1069,6 +1109,21 @@ export function createNotebook(root, opts = {}) {
       if (c && typeof c === "object" && typeof c.name === "string") { delete it.values[c.name]; delete it.setters[c.name]; }
     }
   }
+  // The characters a slider's readout needs at most (its font is monospaced): its values' widest, read at every
+  // step (or 2000 of them, evenly, on a finer slider); a range's two and the dash between them.
+  function readoutWidth(c, fmt) {
+    const lo = +c.min, hi = +c.max, step = c.step === "any" || !(+c.step > 0) ? (hi - lo) / 2000 : +c.step;
+    const n = Number.isFinite(lo) && Number.isFinite(hi) && hi >= lo ? Math.floor((hi - lo) / step + 1e-9) : 0;
+    const every = Math.max(1, Math.ceil(n / 2000));
+    let w = 1;
+    const see = (x) => { const s = fmt(x); if (s != null) w = Math.max(w, String(s).length); };
+    see(lo); see(hi);
+    for (let k = 0; k <= n; k += every) see(lo + k * step);
+    // (an arbitrary step's values: up to six significant digits)
+    if (c.step === "any" && !c.labels && !c.ints) w = Math.max(w, 8);
+    // (and one to spare: a range's dash, from a fallback font, is a little wider than a digit)
+    return c.kind === "range" ? 2 * w + 4 : w;
+  }
   function control(form, c, it) {
     const id = `sbnb-ctl${++controlCount}`;
     const set = (v) => { it.values[c.name] = v; changed(it); };
@@ -1138,6 +1193,9 @@ export function createNotebook(root, opts = {}) {
         return inp;
       };
       const show = document.createElement("output");
+      // (the readout as wide as its widest value, so that a value's length never moves the track: else, as the
+      // readout grew and shrank, the track narrowed and widened, and the handle not dragged shifted back and forth)
+      show.style.minWidth = `${readoutWidth(c, fmt)}ch`;
       if (c.kind === "slider") {
         // ▶ steps the slider through its values, rerunning the function for
         // each one as fast as it computes (at most 30 frames a second)
@@ -1195,17 +1253,20 @@ export function createNotebook(root, opts = {}) {
           if (e.button !== 0 || lo.disabled) return;
           e.preventDefault();
           const x = at(e.clientX), dl = Math.abs(x - +lo.value), dh = Math.abs(x - +hi.value);
-          const which = +lo.value === +hi.value ? (x < +lo.value ? lo : x > +hi.value ? hi : null) : dl <= dh ? lo : hi;
+          // (a press on the knob where both handles sit, anywhere within it, waits for the first move to choose: a
+          // press a fraction of a value left of its middle took the lower handle, which then couldn't go right)
+          const r = wrap.getBoundingClientRect(), knob = (thumb() / 2 / Math.max(1, r.width - thumb())) * span();
+          const which = +lo.value === +hi.value ? (dl <= knob ? null : x < +lo.value ? lo : hi) : dl <= dh ? lo : hi;
           drag = { id: e.pointerId, which, x0: e.clientX };
           try { wrap.setPointerCapture(e.pointerId); } catch {}
-          if (which) { which.focus(); moveTo(which, e.clientX); }
+          if (which) { which.focus({ focusVisible: false }); moveTo(which, e.clientX); }
         };
         wrap.onpointermove = (e) => {
           if (!drag || e.pointerId !== drag.id) return;
           if (!drag.which) {
             if (e.clientX === drag.x0) return;
             drag.which = e.clientX < drag.x0 ? lo : hi;
-            drag.which.focus();
+            drag.which.focus({ focusVisible: false });
           }
           moveTo(drag.which, e.clientX);
         };
@@ -4080,6 +4141,7 @@ export function createNotebook(root, opts = {}) {
       // (the images held for showing and exporting let go: their blob: URLs revoked, their bytes dropped)
       imageUrls?.dispose();
       observer.disconnect();
+      runWatch.disconnect();
       sizeObserver?.disconnect();
       removeEventListener("resize", resizeAll);
       removeEventListener("visibilitychange", onHidden);
