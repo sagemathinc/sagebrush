@@ -544,8 +544,9 @@ try {
       ok(all8.test(await out(W)), "the repaired cell runs again");
     }
   }
-  // 14. Retry and Reconnect in the page. test-remote-ui.mjs checks the
-  // Stop guard with injected times. test-remote-wave.mjs holds queued Runs.
+  // 14. Retry and Reconnect in the page, and Stop as a person clicks it: the cell's Stop after its guard (the page's own
+  // clock, which test-remote-ui.mjs's injected times can't see) and the toolbar's Stop with Runs queued (the page's
+  // interrupt path; test-remote-wave.mjs holds the queue itself).
   {
     const lat = 400;
     const acts = () => ev("[...(document.querySelector('#remoteacts')?.children ?? [])].map((b) => b.textContent + (b.disabled ? ' (off)' : '')).join('|')");
@@ -571,6 +572,42 @@ try {
     await clickRun(F);
     await until(`/ran somewhere/.test(sagebrush.notebook.cells()[${F}].el.querySelector('.out')?.textContent ?? '')`, 30000);
     ok(true, "and the cell runs on the remote kernel");
+    // (b) the Run/Stop guard: a click just after the button turned into Stop, and a double click's second click, don't stop;
+    // a deliberate click later does
+    const S = await newCell();
+    await setCode(S, "import time\ntime.sleep(4)\nprint('slept')");
+    const guard = await ev(`(async () => {
+      const c = sagebrush.notebook.cells()[${S}];
+      c.runb.click();
+      for (let i = 0; i < 400 && !(c.el.classList.contains('queued') || c.el.classList.contains('running')); i++) await new Promise((r) => setTimeout(r, 5));
+      const armed = c.stopArmedAt, t = performance.now() - armed;
+      c.runb.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); // (within the guard)
+      await new Promise((r) => setTimeout(r, 450));
+      c.runb.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); // (a double click's second click)
+      await new Promise((r) => setTimeout(r, 200));
+      const busy = c.el.classList.contains('queued') || c.el.classList.contains('running');
+      return { t, busy, armedSame: c.stopArmedAt === armed };
+    })()`);
+    ok(guard.busy && guard.armedSame && guard.t < 400, `a click ${Math.round(guard.t)} ms after the button turned into Stop, and a double click's second click: ignored, the cell still running`);
+    await ev(`(() => { sagebrush.notebook.cells()[${S}].runb.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); return true; })()`);
+    await until(`(() => { const el = sagebrush.notebook.cells()[${S}].el; return !el.classList.contains('running') && !el.classList.contains('queued'); })()`, 30000);
+    ok(!/slept/.test(await out(S)), `a deliberate click after the guard stops it (${JSON.stringify((await out(S)).trim().slice(-60))})`);
+    // (c) three Runs, the first slow, then the toolbar's Stop: the running one is interrupted and says so; the Runs asked
+    // after it are each their own action and run then, as on This browser's interpreter (stopped before it ran is the
+    // remote kernel's own queue: test-remote-kernel.mjs)
+    const Q = [await newCell(), await newCell(), await newCell()];
+    await setCode(Q[0], "import time\ntime.sleep(3)\nprint('first')");
+    await setCode(Q[1], "print('second')");
+    await setCode(Q[2], "print('third')");
+    for (const i of Q) await clickRun(i);
+    await until(`sagebrush.notebook.kernel.gateway.executions.some((x) => x.code.includes("print('first')"))`, 30000);
+    await sleep(300);
+    await ev("document.querySelector('#stop').click(); true");
+    await until(`/third/.test(sagebrush.notebook.cells()[${Q[2]}].el.querySelector('.out')?.textContent ?? '')`, 30000);
+    const qo = [];
+    for (const i of Q) qo.push((await out(i)).trim());
+    ok(/KeyboardInterrupt/.test(qo[0]) && !/first/.test(qo[0]) && qo[1] === "second" && qo[2] === "third",
+      `Stop while the first of three Runs runs: it is interrupted and says KeyboardInterrupt; the two asked after it run, as locally (${JSON.stringify(qo)})`);
     // (d) another tab takes this notebook's kernel: Reconnect (a fresh kernel, without the sheet) and Switch to browser
     const X = await newCell();
     await setCode(X, "kept = 5\nprint('kept set')");
