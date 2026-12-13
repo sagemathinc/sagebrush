@@ -18,7 +18,7 @@
 //   - Everything shown is set as text (textContent); the CSP requires Trusted Types, so an HTML sink would throw.
 //   - It reads nothing from its URL but the #bind mode itself, and talks only to its own origin (connect-src 'self')
 //     and, in bind mode, to its opener by postMessage.
-import { advancePinOnChain, approveHostPair, bindBrowserKey, BIND_LIFE_MS, createFleet, deviceKey, fleetsHere, grantHostEngine, pin, resetDevice, type NewFleet, type PairLookup } from "../../../workspace/fleet-device.ts";
+import { advancePinOnChain, approveHostPair, bindBrowserKey, BIND_LIFE_MS, createFleet, deviceKey, fleetsHere, grantHostEngine, pin, resetUnfinished, type NewFleet, type PairLookup } from "../../../workspace/fleet-device.ts";
 import { fleetCore } from "../../../workspace/fleet/install.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -268,12 +268,12 @@ async function unfinishedScreen(fleets: string[]) {
     if (!armed) { armed = true; reset.textContent = "Click again to reset"; return; }
     reset.disabled = true;
     try {
-      // (checked again at the confirming click: another tab may have signed in to that fleet's account and moved its
-      //  chain since the first (the Codex review, #1))
+      // (checked again at the confirming click: another tab may have signed in to that fleet's account (the server's
+      //  answer), or moved a pin (checked inside the one transaction that deletes, all fleets or none, #6804))
       const f = await getJson<Fleet>("/api/fleet/v1/fleet");
-      const again = await Promise.all(fleets.map((x) => pin(x)));
-      if (f.status !== 404 || again.some((p) => p && (p.seq > 0 || p.forked))) { await main(); say("Not reset: this browser's fleet changed since the first click."); return; }
-      for (const f of fleets) await resetDevice(f);
+      if (f.status !== 404) { await main(); say("Not reset: this browser's fleet changed since the first click."); return; }
+      try { await resetUnfinished(fleets); }
+      catch (e) { await main(); say(`Not reset: ${msg(e)}`); return; }
       say("Reset.");
       await main();
     } catch (e) { say(`Not reset: ${msg(e)}`); reset.disabled = false; }

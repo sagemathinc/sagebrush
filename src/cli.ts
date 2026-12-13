@@ -1272,6 +1272,9 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     // (the prompt's __main__ if no program made one, made as a program's is: a --sage startup that raises ends here)
     if (main === null) code = guarded(() => void (main = mainModule("<stdin>")));
     if (main !== null) {
+      // (the program's module is the prompt's sys.modules['__main__'], as CPython's, also when the program didn't
+      // compile or raised: execModule's cleanup for a failed import removed it)
+      R.dictSet(R.sysModules, "__main__", main);
       // (the prompt speaks the program's language: --magma or --matlab, or that of the file -i ran)
       const mode: ReplMode = isRill(file) ? "r" : isMagma(file) ? "magma" : isMatlab(file) ? "matlab" : "python";
       code = await (promptHost ? promptBack(main, quiet || inspect, mode) : repl(main, quiet || inspect, mode));

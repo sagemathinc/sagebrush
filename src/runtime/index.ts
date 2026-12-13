@@ -192,11 +192,13 @@ function kwKeys(out: any): any[] {
 export function kwMerge(names: any[], values: any[], mapping: any, f?: any): void {
   const seen = kwSeen(names);
   try {
-    if (mapping instanceof Obj.PyDict && Obj.lookupType(Obj.typeOf(mapping), "__iter__") === Obj.lookupType(T.dict, "__iter__")) {
+    if (mapping instanceof Obj.PyDict && Obj.isOwnSlot(Obj.lookupType(Obj.typeOf(mapping), "__iter__"), Obj.lookupType(T.dict, "__iter__"))) {
       for (const [mk, v] of [...mapping.$m]) {
         const key = Obj.dictKeyOf(mapping, mk);
-        if (Obj.dictGet(seen, key) !== undefined) kwTwice(f, key);
-        Obj.dictSet(seen, key, null);
+        // (the hash the dict holds for it, never computed again, as CPython's DICT_MERGE copies a dict's entries)
+        const h = mk !== null && typeof mk === "object" && typeof mk.h === "number" ? mk.h : undefined;
+        if (Obj.dictGet(seen, key, h) !== undefined) kwTwice(f, key);
+        Obj.dictSet(seen, key, null, h);
         names.push(key);
         values.push(v);
       }
@@ -285,12 +287,16 @@ export function dictOf(...kv: any[]): Obj.PyDict {
 // `yield from x`: a JS iterable delegating to x.  Generators delegate
 // natively; anything else gets an adaptor that forwards send() and throw()
 // and turns StopIteration(value) into the result of the `yield from`.
+// (a list or tuple too through its own iterator, as CPython's: send() of a value is that iterator's missing send's
+// AttributeError, throw() CLEANUP_THROW's; the result a StopIteration's stored value, whatever its args became)
 export function yieldFrom(x: any): any {
-  if (Array.isArray(x) && (x as any).$cls === undefined) return x;
   const it = O.iter(x);
   if (it instanceof O.GenIter) return O.delegateTo(it.g);
   const target = it instanceof O.ProtoIter ? it.o : it instanceof O.SlotIter ? it.it : it;
-  const stop = (e: any) => ({ done: true, value: e.args?.length ? e.args[0] : null });
+  const plain = it instanceof O.ListIter && Array.isArray(x) && ((x as any).$cls === undefined);
+  if (plain) return new ListDelegate(it);
+  // (the StopIteration's stored value, as CPython reads its value field: never a subclass's value property)
+  const stop = (e: any) => ({ done: true, value: e.$value ?? null });
   const step = (f: () => any) => {
     try {
       return { done: false, value: f() };
@@ -2285,3 +2291,27 @@ Obj.hooks.callerModule = () => {
   for (const mod of M.sysModules.$m.values()) if (mod !== null && typeof mod === "object" && mod.__file__ === info.filename) return mod.__name__;
   return "__main__";
 };
+
+// `yield from` a plain list or tuple: its own iterator, which never raises, stepped directly by a small adaptor of
+// one shape. A value sent in is that iterator's missing send (AttributeError); an exception thrown in is raised at
+// the yield from, a StopIteration ending the delegation with its stored value (CLEANUP_THROW); a close just ends it
+class ListDelegate {
+  constructor(public it: any) {}
+  [Symbol.iterator]() {
+    return this;
+  }
+  next(v: any) {
+    if (v !== undefined && v !== null) Obj.raise(T.AttributeError, `'${Obj.typeName(this.it)}' object has no attribute 'send'`);
+    const r = this.it.$next();
+    return r === Obj.DONE ? { done: true, value: null } : { done: false, value: r };
+  }
+  throw(e: any) {
+    // (generator.throw's invalid arguments the TypeError they raise, the list iterator having no throw)
+    if (e?.$rawThrow?.invalid) throw Obj.markRaised(T.TypeError(e.$rawThrow.invalid));
+    if (e !== null && typeof e === "object" && Obj.isinstance(e, T.StopIteration)) return { done: true, value: e.$value ?? null };
+    throw e;
+  }
+  return(v: any) {
+    return { done: true, value: v };
+  }
+}
