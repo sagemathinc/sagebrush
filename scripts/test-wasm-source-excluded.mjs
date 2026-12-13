@@ -79,8 +79,59 @@ export function readsOf(file, text, crateDir) {
   }
   return out;
 }
+// The string literals of a Rust source, read the way rustc lexes them (Codex #13115 r2): "...", b"...", c"...", and raw
+// r"...", r#"..."#, br/cr forms. A char literal is skipped whole ('"', '\'', '\u{22}'), so a double quote inside it
+// doesn't start a string and hide the literals after it; a lifetime or label ('a) is a single quote with no closing one;
+// line comments and (nested) block comments are skipped, so an apostrophe or quote in a comment can't desynchronize
+// the scan either. An unterminated literal or comment ends the scan, keeping what was read before it.
+const CHAR_LIT = /'(?:\\(?:u\{[0-9a-fA-F_]{1,8}\}|x[0-9a-fA-F]{2}|[^\n])|[^\\'\n\r])'/uy;
+const RAW_START = /(?:b|c)?r(#*)"/y;
+const STR_START = /(?:b|c)?"/y;
 export function literals(text) {
-  return [...text.matchAll(/r(#*)"([\s\S]*?)"\1|"((?:[^"\\]|\\.)*)"/g)].map((m) => m[2] ?? m[3]);
+  const out = [];
+  const ident = (c) => c !== undefined && /[\p{XID_Continue}]/u.test(c);
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === "/" && text[i + 1] === "/") { const e = text.indexOf("\n", i); i = e < 0 ? text.length : e + 1; continue; }
+    if (ch === "/" && text[i + 1] === "*") {
+      let depth = 1; i += 2;
+      while (i < text.length && depth) {
+        if (text[i] === "/" && text[i + 1] === "*") { depth++; i += 2; } else if (text[i] === "*" && text[i + 1] === "/") { depth--; i += 2; } else i++;
+      }
+      continue;
+    }
+    if (ch === "'") {
+      CHAR_LIT.lastIndex = i;
+      const m = CHAR_LIT.exec(text);
+      i = m ? i + m[0].length : i + 1; // (a char literal whole, else a lifetime or label's quote)
+      continue;
+    }
+    if (!ident(text[i - 1])) {
+      RAW_START.lastIndex = i;
+      const r = RAW_START.exec(text);
+      if (r) {
+        const close = '"' + r[1];
+        const start = i + r[0].length, end = text.indexOf(close, start);
+        if (end < 0) break;
+        out.push(text.slice(start, end));
+        i = end + close.length;
+        continue;
+      }
+      STR_START.lastIndex = i;
+      const s = STR_START.exec(text);
+      if (s) {
+        let j = i + s[0].length;
+        while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+        if (j >= text.length) break;
+        out.push(text.slice(i + s[0].length, j));
+        i = j + 1;
+        continue;
+      }
+    }
+    i++;
+  }
+  return out;
 }
 // A literal that names a piece of an excluded path without resolving into it whole: a parent step (..) and, later, the
 // excluded directory's own name as a path segment ("../../py/fixtures/" in a macro, "{}/../py/x.json" in a format!);
@@ -163,6 +214,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
   ok(piecesOf("engine/nd/build.rs", fmt, ex).length > 0, "planted: a format!-built path in a build.rs is caught");
   ok(piecesOf("engine/nd/build.rs", 'let p = Path::new(&dir).join("..").join("py");', ex).length > 0, "planted: a build.rs joining \"..\" and \"py\" is caught");
   ok(piecesOf("engine/nd/src/lib.rs", 'let s = "copy"; let t = "python"; let u = "../pyx/a";', ex).length === 0, "planted: other words and paths aren't caught");
+  // (Codex #13115 r2: a char literal holding a double quote, before an include_str!, hid it from the scan)
+  const svg = "fn quote(c: char) -> bool { c == '\"' }\nconst PALETTE: &str = include_str!(\"../../py/fixtures/sage_colors.json\");\npub fn parse() {}";
+  ok(readsOf("engine/raster/src/svg.rs", svg, "engine/raster").some((p) => excludedBy(p, ex)), "planted: an include_str! after the char literal '\"' is caught (Codex #13115 r2)");
+  const tricky = [
+    "let a = '\\''; let b = '\\\\'; let c = '\\u{22}'; let d = '\\x22'; let e = b'\"';",
+    "fn f<'a>(x: &'a str) -> &'a str { 'outer: loop { break 'outer x; } }",
+    "// it's a \"comment with an apostrophe and a quote\n/* nested /* it's \" */ still */",
+    'let g = br#"raw " bytes"#; let h = c"cstr"; let i = b"by\\"tes";',
+  ].join("\n");
+  const lits = literals(tricky + '\nconst P: &str = include_str!("../../py/x.json");');
+  ok(lits.at(-1) === "../../py/x.json" && lits.includes('raw " bytes') && lits.includes("cstr") && lits.includes('by\\"tes') && !lits.some((l) => /comment|still/.test(l)),
+    `planted: escaped and quote char literals, lifetimes, labels, comments with quotes, raw/byte/C strings don't hide a later literal (${JSON.stringify(lits)})`);
   ok(packageName("[package]\nname = 'matrix-shared'\n") === "matrix-shared" && packageName('[package]\nname = "a"\n') === "a" && packageName("[workspace]\n") === null, "planted: a manifest's name is read with either quote");
   ok(builtCrate('execFileSync("cargo", ["build", "--release", "-p", "sagebrush-web", "--target"])') === "sagebrush-web" && builtCrate("no cargo here") === null, "planted: builtCrate reads -p NAME");
 }
