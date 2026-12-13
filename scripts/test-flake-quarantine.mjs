@@ -222,6 +222,65 @@ const TODAY = "2026-12-03";
     logs: { 11: "##[group]Run make\n##[error]Process completed with exit code 2." },
   });
   eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "a log naming no test");
+
+  // fail closed: never a test not proven flaky
+  // (a cancelled or skipped job is no pass)
+  for (const c of ["cancelled", "skipped"]) {
+    g = fake({
+      runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+      attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", c)]] },
+      trees: { s1: "t1" },
+      logs: { 11: rustLog("a::flaky_one") },
+    });
+    eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], `failure and ${c}: no pass`);
+  }
+  // (runs whose commits can't be read have no tree: each is its own group, never compared with another)
+  g = fake({
+    runs: [run(2, "batch/stress-1", "s2"), run(3, "batch/stress-2", "s3")],
+    attempts: { 2: [[job(21, "node", "failure")]], 3: [[job(31, "node", "success")]] },
+    trees: {},
+    logs: { 21: rustLog("b::sometimes") },
+  });
+  eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "two runs without a tree don't compare");
+  // (a log naming one failure beside a failed step that names none: incomplete, so nothing)
+  g = fake({
+    runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+    attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", "success")]] },
+    trees: { s1: "t1" },
+    logs: { 11: rustLog("a::flaky_one") + "\n##[group]Run make check\n##[error]Process completed with exit code 2." },
+  });
+  eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "a log naming only some failures");
+  // (a train whose pull request isn't known: its change isn't, so its failures don't count)
+  g = fake({
+    runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2, pull_requests: [] })],
+    attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", "success")]] },
+    trees: { s1: "t1" },
+    logs: { 11: rustLog("a::flaky_one") },
+  });
+  eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "an unknown change");
+  // (a push's commit listing 300 files, GitHub's limit: not known whole, so nothing; 299 is)
+  for (const [n, want] of [[300, 0], [299, 1]]) {
+    g = fake({
+      runs: [{ ...run(9, "master", "s9", { run_attempt: 2 }), event: "push" }],
+      attempts: { 9: [[job(91, "rust (1/4)", "failure")], [job(92, "rust (1/4)", "success")]] },
+      trees: { s9: "T" },
+      logs: { 91: rustLog("c::x") },
+      commitFiles: { s9: Array.from({ length: n }, (_, i) => ({ filename: `docs/f${i}.md`, patch: "+x" })) },
+    });
+    eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)).length, want, `a push's commit of ${n} files`);
+  }
+  // (a rename away from the test's file touches it: the old path counts)
+  const nodeLog = ["##[group]Run node --test", "✖ failing tests:", "test at dist/test/x.test.js:1:1", "✖ flaky (1ms)", "ℹ fail 1", "##[error]Process completed with exit code 1."].join("\n");
+  for (const [files, want] of [[[{ filename: "test/y.test.ts", previous_filename: "test/x.test.ts" }], 0], [[{ filename: "test/y.test.ts", previous_filename: "test/z.test.ts" }], 1]]) {
+    g = fake({
+      runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+      attempts: { 1: [[job(11, "node (1/2)", "failure")], [job(13, "node (1/2)", "success")]] },
+      trees: { s1: "t1" },
+      logs: { 11: nodeLog },
+      prFiles: { 1001: files },
+    });
+    eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)).length, want, `renamed from ${files[0].previous_filename}`);
+  }
 }
 
 // the deadline and the expiry: escalated once, the entry kept; a fixed issue's entry released
