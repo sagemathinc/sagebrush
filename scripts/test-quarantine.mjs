@@ -28,7 +28,7 @@ assert.deepEqual(problems([{ ...node, name: "a sealed token is refused after sig
 n += 3;
 const bad = [
   [{ ...node, owner: "x" }, /unknown key owner/],
-  [{ ...node, suite: "browser", file: undefined }, /suite must be node, rust or web/],
+  [{ ...node, suite: "browser", file: undefined }, /suite must be node, rust, web or python/],
   [{ ...node, suite: "web", file: undefined }, /a web name is its suite's script/],
   [{ ...node, suite: "web", name: "web/x/test-a.mjs" }, /file is for node entries/],
   [{ ...node, suite: "web", name: "../web/test-a.mjs", file: undefined }, /a web name is its suite's script/],
@@ -481,5 +481,41 @@ n += 3;
   const step = ci.slice(ci.indexOf("- name: Magma and MATLAB Node tests"), ci.indexOf("node scripts/test-name-shard.mjs test/matlab.test.ts"));
   assert.match(step, /SB_QUARANTINE: \$\{\{ needs\.changes\.outputs\.long == 'true' && 'off' \|\| 'on' \}\}/, "ci.yml: the case shards' step sets SB_QUARANTINE");
   n++;
+}
+// ---- python: a listed script (engine-cpython's steps run each as `node scripts/quarantine.mjs python -- python3 SCRIPT`)
+// is skipped in the gate and run in the long tier; an unlisted one runs, its exit status passed on; the entry's name
+// is checked; and every python3 script line of those steps goes through the wrapper, with SB_QUARANTINE set
+{
+  const py = { suite: "python", name: "engine/py/test_x.py", issue: 3603, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] };
+  assert.deepEqual(problems([py]), [], "python: an entry for a script");
+  for (const name of ["engine/py/x.mjs", "web/test-a.py", "engine/py/../x.py", "/engine/py/x.py", "engine/py/sub/x.py"])
+    assert.match(problems([{ ...py, name }]).join(""), /a python name is the script/, `python: ${name} refused`);
+  assert.match(problems([{ ...py, file: "dist/test/x.test.js" }]).join(""), /file is for node entries/, "python: no file");
+  n += 7;
+  const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-py-"));
+  try {
+    writeFileSync(join(dir, "q.json"), JSON.stringify([py]));
+    const run = (name, code, env = {}) => spawnSync(process.execPath, [script, "python", "--", "sh", "-c", `exit ${code}`, name],
+      { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: join(dir, "q.json"), ...env } });
+    const skipped = run("engine/py/test_x.py", 3, { SB_QUARANTINE: "on" });
+    assert.equal(skipped.status, 0, "python: a listed script is skipped");
+    assert.match(skipped.stdout, /quarantine: skipped here \(it runs nightly\): engine\/py\/test_x\.py \(#3603/, "python: and says so");
+    assert.equal(run("engine/py/test_x.py", 3, { SB_QUARANTINE: "off" }).status, 3, "python: the long tier runs it, its status passed on");
+    assert.equal(run("engine/py/test_y.py", 4, { SB_QUARANTINE: "on" }).status, 4, "python: an unlisted script runs, its status passed on");
+    assert.equal(run("engine/py/test_y.py", 0, { SB_QUARANTINE: "on" }).status, 0, "python: and a pass is a pass");
+    n += 5;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  for (const step of ["audit regressions, MCP, pairing and modular forms (part a)", "limits, Ctrl-C, bench/core, the binary fields and Sage (part b)"]) {
+    const at = ci.indexOf(`- name: ${step}`);
+    assert.ok(at >= 0, `ci.yml: the ${step} step`);
+    const body = ci.slice(at, ci.indexOf("\n      - ", at + 10));
+    assert.match(body, /SB_QUARANTINE: \$\{\{ needs\.changes\.outputs\.long == 'true' && 'off' \|\| 'on' \}\}/, `ci.yml: ${step}: SB_QUARANTINE set`);
+    const direct = body.split("\n").filter((l) => /(^|\s)python3 (?!-m )\S+\.py\b/.test(l) && !l.includes("quarantine.mjs python -- python3"));
+    assert.deepEqual(direct, [], `ci.yml: ${step}: every script through the wrapper`);
+    n += 3;
+  }
 }
 console.log(`quarantine: ${n} checks pass`);

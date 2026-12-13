@@ -20,6 +20,9 @@
 //                                         a skip pattern to every file of its run, so a skip never shares a run with
 //                                         another file: a test of the same name elsewhere always runs.  Fails when any
 //                                         run fails; never runs CMD without files (node --test would find its own).
+//   node scripts/quarantine.mjs python -- PROGRAM SCRIPT [ARGS...]
+//                                         runs PROGRAM SCRIPT ARGS (python3 engine/py/test_x.py), unless SCRIPT is a
+//                                         python entry: then it says so and succeeds (the whole script skipped)
 //   node scripts/quarantine.mjs nextest   cargo-nextest's arguments, NUL-separated: -E and one filter excluding every
 //                                         rust entry, or nothing
 //
@@ -43,7 +46,7 @@ export const MAX_DAYS = 7;
 // CPU count, since every shard's runner plans all N shards and keeps its own, so runners planning at different slots
 // would leave some files in no shard and others in two (#6572).
 export const SHARD_SLOTS = 4;
-const SUITES = new Set(["node", "rust", "web"]);
+const SUITES = new Set(["node", "rust", "web", "python"]);
 // The security suites and files that never leave the gate whole (SEC review of #14357): a web entry names its whole
 // suite, so none of these suites can be listed until web entries can name one test; a node entry for one flaky test
 // in a protected file may be listed by that test's name, but never the file as a whole.  scripts/test-quarantine.mjs
@@ -65,6 +68,9 @@ const BINARY = /^[A-Za-z0-9_-]+(::[A-Za-z0-9_-]+)?(\/[A-Za-z0-9_-]+)?$/;
 const NODE_FILE = /^(dist\/test|target)\/[A-Za-z0-9._-]+\.test\.js$/;
 // (a web suite's name is its script, as scripts/web-tests.mjs finds it: web/**/test-*.mjs or scripts/test-*.mjs)
 const WEB_SUITE = /^(web(\/[A-Za-z0-9._-]+)*\/|scripts\/)test-[A-Za-z0-9._-]+\.mjs$/;
+// (a python name is the script a CI step runs with `node scripts/quarantine.mjs python -- python3 SCRIPT`: the whole
+//  script skipped, engine/py/test_*.py and the like)
+const PY_SCRIPT = /^(engine\/py|bench\/core|test|sage-tests)\/[A-Za-z0-9_][A-Za-z0-9._-]*\.py$/;
 // The test files CI also runs outside `run` (a script or another workflow calls node --test on them itself, or a runner
 // of its own runs them): a skip there would never apply, so an entry for one is refused.  scripts/test-quarantine.mjs
 // checks this against every node --test in the workflows and their shell scripts.
@@ -87,10 +93,11 @@ export function problems(list) {
     const at = `entry ${i}${e && typeof e.name === "string" ? ` (${e.name})` : ""}`;
     if (!e || typeof e !== "object" || Array.isArray(e)) return out.push(`${at}: not an object`);
     for (const k of Object.keys(e)) if (!KEYS.has(k)) out.push(`${at}: unknown key ${k}`);
-    if (!SUITES.has(e.suite)) out.push(`${at}: suite must be node, rust or web`);
+    if (!SUITES.has(e.suite)) out.push(`${at}: suite must be node, rust, web or python`);
     if (typeof e.name !== "string" || !e.name.trim() || e.name.length > 300 || /[\0\n\r]/.test(e.name)) out.push(`${at}: name must be one line, 1 to 300 characters`);
     else if (e.suite === "rust" && !RUST_NAME.test(e.name)) out.push(`${at}: a rust name is a test path, a::b::c`);
     else if (e.suite === "web" && (!WEB_SUITE.test(e.name) || e.name.split("/").some((seg) => seg === "." || seg === ".."))) out.push(`${at}: a web name is its suite's script, web/**/test-*.mjs or scripts/test-*.mjs`);
+    else if (e.suite === "python" && !PY_SCRIPT.test(e.name)) out.push(`${at}: a python name is the script, engine/py/x.py, bench/core/x.py, test/x.py or sage-tests/x.py`);
     if (e.suite === "node" && !(typeof e.file === "string" && NODE_FILE.test(e.file))) out.push(`${at}: a node entry names its file, dist/test/x.test.js`);
     else if (e.suite === "node" && Object.hasOwn(UNWIRED, e.file)) out.push(`${at}: ${e.file} is also run by ${UNWIRED[e.file]}, which doesn't read the list`);
     if (e.suite !== "node" && "file" in e) out.push(`${at}: file is for node entries`);
@@ -242,6 +249,26 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     if (off) console.error(`quarantine: the long tier, so the ${mine.length} quarantined rust tests run`);
     else for (const e of mine) console.error(`quarantine: skipped here (it runs nightly): "${e.name}" (#${e.issue}, until ${e.expires})`);
     process.stdout.write((off ? [] : nextestArgs(list)).map((a) => `${a}\0`).join(""));
+  } else if (cmd === "python") {
+    // node scripts/quarantine.mjs python -- PROGRAM SCRIPT [ARGS...]: runs it, unless SCRIPT is a listed python entry
+    // (then says so and succeeds), in every run but the long tier's (SB_QUARANTINE=off), where it always runs
+    const args = process.argv.slice(3);
+    if (args[0] !== "--" || args.length < 3) usage();
+    // (the script: the first argument after PROGRAM naming a .py file, as `python3 [-I] engine/py/test_x.py ARGS`)
+    const named = args.slice(2).find((a) => !a.startsWith("-") && a.endsWith(".py"));
+    if (!named) usage();
+    const script = normalize(named);
+    const entry = list.find((e) => e.suite === "python" && e.name === script);
+    if (entry && !off) {
+      console.log(`quarantine: skipped here (it runs nightly): ${script} (#${entry.issue}, until ${entry.expires})`);
+      process.exit(0);
+    }
+    const r = spawnSync(args[1], args.slice(2), { stdio: "inherit" });
+    if (r.error) {
+      console.error(`::error::quarantine.mjs python: ${args[1]}: ${r.error.message}`);
+      process.exit(1);
+    }
+    process.exit(r.status ?? 1);
   } else if (cmd === "run") {
     const args = process.argv.slice(3);
     let shard = null;
@@ -302,6 +329,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 }
 
 function usage() {
-  console.error("usage: node scripts/quarantine.mjs check | nextest | run [--shard K/N] -- CMD... --files FILE...");
+  console.error("usage: node scripts/quarantine.mjs check | nextest | run [--shard K/N] -- CMD... --files FILE... | python -- PROGRAM SCRIPT [ARGS...]");
   process.exit(2);
 }
