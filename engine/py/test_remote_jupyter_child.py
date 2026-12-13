@@ -9,6 +9,7 @@ protocol as the gateway drives it, with this Python's own python3 Jupyter kernel
 - completion from the kernel;
 - SIGINT to the group: the kernel's run is interrupted (KeyboardInterrupt), the child goes on and runs again;
 - the kernel is in the child's process group: the group's kill ends both;
+- a kernel that exited and couldn't be started again: started at a later run, once it can be (#4291);
 - no such kernelspec: ready, then every run says why.
 Skipped, with the reason, when this Python has no jupyter_client or no python3 kernelspec.
 
@@ -381,6 +382,45 @@ def test_kernel_exit_starts_a_new_one():
     out, err, _, done = k.run("print(42)")
     assert out == "42\n" and not done.get("error"), (out, err, done)
     assert "a new one was started" in err, err
+
+
+def test_a_failed_restart_is_tried_again():
+    """#4291: the kernel exits and its new start fails (its argv[0] gone): that run says so, as does each run while it
+    stays gone; once it is back, the next run starts a new kernel, says so, and runs (no AttributeError of a kernel
+    that was never there)."""
+    import tempfile
+    base = tempfile.mkdtemp()
+    try:
+        d = os.path.join(base, "kernels", "toggled")
+        os.makedirs(d)
+        on, off = os.path.join(base, "run.sh"), os.path.join(base, "run.off")
+        with open(on, "w") as f:
+            f.write('#!/bin/sh\nexec "%s" -m ipykernel_launcher "$@"\n' % sys.executable)
+        os.chmod(on, 0o755)
+        json.dump({"argv": [on, "-f", "{connection_file}"], "display_name": "toggled", "language": "python"},
+                  open(os.path.join(d, "kernel.json"), "w"))
+        c = Child("toggled", env=dict(os.environ, JUPYTER_PATH=base))
+        try:
+            assert c.ready["jupyter"] == "toggled", c.ready
+            out, err, _, done = c.run("x = 1\nprint(x)")
+            assert out == "1\n" and not done.get("error"), (out, err, done)
+            os.rename(on, off)
+            c.run("import os\nos._exit(1)")
+            for _ in range(2):
+                out, err, _, done = c.run("print(2)")
+                assert done.get("error") and done["ename"] == "Unavailable", (err, done)
+                assert "couldn't be started" in err and "NoneType" not in err, err
+            os.rename(off, on)
+            out, err, _, done = c.run("print('x' in globals())")
+            assert out == "False\n" and not done.get("error"), (out, err, done)
+            assert "a new Jupyter kernel was started" in err, err
+            out, err, _, done = c.run("print(3)")
+            assert out == "3\n" and err == "" and not done.get("error"), (out, err, done)
+        finally:
+            c.close()
+    finally:
+        import shutil
+        shutil.rmtree(base, ignore_errors=True)
 
 
 def test_big_output_in_pieces():
