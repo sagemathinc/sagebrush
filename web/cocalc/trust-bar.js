@@ -228,7 +228,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     lock(true);
     const attempt = ++attempts, outBefore = outElsewhere;
     status.textContent = "Discarding what isn't saved and signing out…";
-    const d = store?.drafts ?? drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
+    const d = store?.drafts ?? drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "", account: session.account?.account_id });
     // (how far it got, for what the refusal says, #6711: "start" discarded nothing; "discard" may have discarded some;
     //  "discarded" discarded every stored draft)
     let ended = false, stage = "start";
@@ -289,8 +289,10 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     if (reconnecting || gone || signedOut) return undefined;
     reconnecting = true;
     const gen = lapseGen;
-    // (at once, inside the click: reauth opens a popup, which a later call would have blocked)
-    const p = session.reauth();
+    // (at once, inside the click: reauth opens a popup, which a later call would have blocked; one that throws at
+    //  once (a popup blocked) is refused as one that rejects, so the bar says so and Reconnect works again, #5957)
+    let p;
+    try { p = session.reauth(); } catch (e) { p = Promise.reject(e); }
     status.textContent = "Reconnecting in a CoCalc window…";
     return Promise.resolve(p).then(
       () => { if (!gone && !signedOut && gen === lapseGen) { hideLapse(); status.textContent = ""; } },
@@ -339,7 +341,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
         await step(store.clearOrigin());
       } else {
         // (nothing open: the same clearing as store.clearOrigin, over the whole origin's drafts)
-        d = drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
+        d = drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "", account: session.account?.account_id });
         stage = "check";
         if (await step(d.unconfirmed(placement()))) throw unconfirmed();
         stage = "clear";
