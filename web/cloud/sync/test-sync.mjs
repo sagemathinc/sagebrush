@@ -310,7 +310,7 @@ const pid = (t, client) => t.toString(36).padStart(11, "0") + "_" + client;
 // (a call that outlives the tests' 1 s pin (SYNC_TEST_PIN_MS), as one can under load, is refused "busy: this call
 // expired; send again" before anything is stored; as that answer asks, it is sent again, at most 5 times, and any other
 // answer is the answer.  The 4924 clear's loop does the same.  The pin itself stays 1 s, so expiry is still tested)
-const callExpired = (r) => r?.t === "error" && r.code === "busy" && /this call expired; send again/.test(r.detail?.message ?? "");
+const callExpired = (r) => r?.t === "error" && r.code === "busy" && r.detail?.message === "this call expired; send again";
 async function resendExpired(send, tries = 5) {
   let r;
   for (let i = 0; i < tries; i++) {
@@ -356,6 +356,11 @@ async function recountOf(d) {
   // (only that refusal, word for word: another busy answer that also says "expired" is the answer, sent once)
   const d = script([{ t: "error", code: "busy", detail: { message: "this forward expired" } }, { t: "ack" }]);
   ok((await resendExpired(d.send))?.code === "busy" && d.sent() === 1, `resendExpired: a different "expired" message is the answer: sent once (${d.sent()})`);
+  // (#6156: nor that refusal with more text around it)
+  for (const m of ["this call expired; send again after reconnecting", "note: this call expired; send again"]) {
+    const e = script([{ t: "error", code: "busy", detail: { message: m } }, { t: "ack" }]);
+    ok((await resendExpired(e.send))?.code === "busy" && e.sent() === 1, `resendExpired: "${m}" is not that refusal word for word: the answer, sent once (${e.sent()})`);
+  }
   // (#6515: sharedResends' budget is shared: a claim and three clears answered expired every time make 4 + 2 sends, not 30)
   const FWD = { t: "error", code: "busy", detail: { message: "this forward expired; send again" } };
   for (const always of [EXP, FWD]) {
