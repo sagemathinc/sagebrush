@@ -40,7 +40,9 @@ export interface RNames {
 export type OpaqueKind = "session" | "dispatch" | "unknown";
 // An opaque cell's names, when its text still shows them (a for loop, a function definition, a call of a package's
 // function): the graph's read-modify-write rule needs them.  Absent when the text can't show them.
-export type RAnalysis = { opaque: true; why: string; kind?: OpaqueKind; names?: RNames } | { opaque: false; names: RNames };
+export type RAnalysis = { opaque: true; why: string; kind?: OpaqueKind; names?: RNames } | { opaque: false; names: RNames; literal?: true };
+// (literal: every statement binds a name to a literal value, `x <- 5`, `"a" -> s`: the cell calls nothing, not even
+// print; the graph keeps only such cells precise below a cell that may have installed code, src/notebook-graph.ts)
 
 type Kind = "id" | "str" | "num" | "op" | "nl";
 interface Tok {
@@ -242,16 +244,24 @@ export function analyzeR(src: string): RAnalysis {
   }
   // the innermost open bracket at each token ("" at the top)
   const encl: string[] = new Array(N);
+  // (a call's parenthesis whose function isn't a bare name: a string ("assign"(...)), or a call's or an index's result
+  // (get("f")(...), l[[1]](...)): it may call anything)
+  let computedCall = false;
   {
     const stack: string[] = [];
     for (let k = 0; k < N; k++) {
       encl[k] = stack.length ? stack[stack.length - 1] : "";
       if (t[k].kind === "op" && t[k].text === "(") {
-        // (a call's parenthesis follows a name, a ")" or a "]"; another groups an expression: `(x = 1)` assigns)
+        // (a call's parenthesis follows a name, a string, a ")" or a "]"; another groups an expression: `(x = 1)` assigns.
+        // A newline ends an expression at the top or in braces, so a "(" starting a line there groups; inside a call's
+        // parentheses or an index it doesn't.  A control word's parenthesis (function, if, for, while) is neither)
+        const top = stack.length ? stack[stack.length - 1] : "";
         let j = k - 1;
-        while (j >= 0 && t[j].kind === "nl") j--;
-        const call = j >= 0 && ((t[j].kind === "id" && !CONTROL.has(t[j].text)) || (t[j].kind === "op" && (t[j].text === ")" || t[j].text === "]")));
-        stack.push(call ? "(" : "g(");
+        if (top !== "" && top !== "{") while (j >= 0 && t[j].kind === "nl") j--;
+        const control = j >= 0 && t[j].kind === "id" && !t[j].quoted && CONTROL.has(t[j].text);
+        const call = j >= 0 && !control && (t[j].kind === "id" || t[j].kind === "str" || (t[j].kind === "op" && (t[j].text === ")" || t[j].text === "]")));
+        if (call && t[j].kind !== "id") computedCall = true;
+        stack.push(control ? "c(" : call ? "(" : "g(");
       } else if (t[k].kind === "op" && OPEN[t[k].text]) stack.push(t[k].text);
       else if (t[k].kind === "op" && CLOSE[t[k].text]) stack.pop();
     }
@@ -347,6 +357,7 @@ export function analyzeR(src: string): RAnalysis {
       if (called && !qualified) {
         const name = x.text;
         const pkg = p >= 0 && t[p].kind === "op" && (t[p].text === "::" || t[p].text === ":::");
+        if (name === "do.call" || name === "match.fun") flag(`${name}(): a call through a function value`, "unknown");
         if (DISPATCH_CALLS.has(name)) flag(`${name}()`, "dispatch");
         else if (OPAQUE_CALLS.has(name)) flag(`${name}()`, SESSION_CALLS.has(name) ? "session" : name === "data" ? "plain" : "unknown");
         else if (pkg) flag(`a package's function (${name})`);
@@ -481,8 +492,19 @@ export function analyzeR(src: string): RAnalysis {
     }
   }
   for (const [name, n] of plainTargets) if (mentions.get(name) === n) refs.delete(name);
+  if (computedCall) flag("a call of a function that isn't named (a string, or a call's or an index's result)", "unknown");
   const names = { defs, refs, deleted, fnRefs, mutates };
-  if (!reasons.length) return { opaque: false, names };
+  if (!reasons.length) {
+    // (literal: each statement, between newlines and semicolons, is `name <- literal`, `name = literal` or `literal -> name`)
+    const LIT_IDS = new Set(["TRUE", "FALSE", "NULL", "NA", "Inf", "NaN"]);
+    const lit = (x: Tok) => x.kind === "num" || (x.kind === "str" && !x.esc) || (x.kind === "id" && !x.quoted && LIT_IDS.has(x.text));
+    const name = (x: Tok) => x.kind === "id" && !x.quoted && !x.esc && !LIT_IDS.has(x.text);
+    const stmts: Tok[][] = [[]];
+    for (const x of t) { if (x.kind === "nl" || (x.kind === "op" && x.text === ";")) stmts.push([]); else stmts[stmts.length - 1].push(x); }
+    const literal = stmts.every((st) => st.length === 0 || (st.length === 3 && st[1].kind === "op" &&
+      (((st[1].text === "<-" || st[1].text === "=") && name(st[0]) && lit(st[2])) || (st[1].text === "->" && lit(st[0]) && name(st[2])))));
+    return literal && stmts.some((st) => st.length) ? { opaque: false, names, literal: true } : { opaque: false, names };
+  }
   const rank = (k: OpaqueKind | "plain") => (k === "unknown" ? 3 : k === "dispatch" ? 2 : k === "plain" ? 1 : 0);
   const top = reasons.reduce((a, b) => (rank(b.kind) > rank(a.kind) ? b : a));
   return { opaque: true, why: top.why, ...(top.kind !== "plain" ? { kind: top.kind } : {}), names };

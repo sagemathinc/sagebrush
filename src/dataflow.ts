@@ -150,6 +150,8 @@ export interface CellAnalysis {
    * method later cells may dispatch to; absent: it may bind any name
    */
   opaqueKind?: "session" | "dispatch" | "unknown";
+  /** a precise R cell that calls nothing: each statement binds a name to a literal (src/r-names.ts) */
+  rLiteral?: boolean;
 }
 
 const clone = (x: any): any =>
@@ -539,7 +541,7 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     if (!(opts.rNames ?? R_NAMES_DEFAULT)) return { ...none, opaque: true };
     const r = analyzeR(source);
     // (an opaque cell keeps the names its text shows, for the graph's read-modify-write rule)
-    return r.opaque ? { ...none, opaque: true, ...(r.kind ? { opaqueKind: r.kind } : {}), ...(r.names ? { ordered: r.names } : {}) } : { ...none, ordered: r.names };
+    return r.opaque ? { ...none, opaque: true, ...(r.kind ? { opaqueKind: r.kind } : {}), ...(r.names ? { ordered: r.names } : {}) } : { ...none, ordered: r.names, ...(r.literal ? { rLiteral: true } : {}) };
   }
   // (marimo: some frontends send non-breaking spaces)
   source = source.replaceAll(" ", " ");

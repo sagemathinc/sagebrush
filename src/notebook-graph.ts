@@ -153,6 +153,7 @@ export interface AnalysisView {
   readonly opaque?: boolean;
   readonly ordered?: { readonly defs: SetView<string>; readonly refs: SetView<string>; readonly deleted: SetView<string>; readonly fnRefs: SetView<string>; readonly mutates: SetView<string> };
   readonly opaqueKind?: "session" | "dispatch" | "unknown";
+  readonly rLiteral?: boolean;
 }
 const analysisViews = new WeakSet<object>();
 /** A private, read-only copy of an analysis (one already made is itself). */
@@ -171,6 +172,7 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.opaque ? { opaque: true } : {}),
     ...(a.ordered ? { ordered: Object.freeze({ defs: new SetView(a.ordered.defs), refs: new SetView(a.ordered.refs), deleted: new SetView(a.ordered.deleted), fnRefs: new SetView(a.ordered.fnRefs), mutates: new SetView(a.ordered.mutates) }) } : {}),
     ...(a.opaqueKind ? { opaqueKind: a.opaqueKind } : {}),
+    ...(a.rLiteral ? { rLiteral: true } : {}),
   });
   analysisViews.add(v);
   return v;
@@ -387,8 +389,11 @@ export class NotebookGraph {
     // Which R cells count as opaque, beyond those the analysis says are:
     //   - an "unknown" cell anywhere (eval, source, load, <<- in a function ...) may read or change any name, in place,
     //     above it too: every R cell on the page (#12615's rule);
-    //   - after a "dispatch" cell (an S3 method, UseMethod, S4, a backticked or escaped name), every R cell: it may call
-    //     what that defined without naming it;
+    //   - below a tainted cell, every R cell that calls anything: a tainted cell is one the analysis says is opaque (a
+    //     function value anywhere in it makes it so: `function`, `\(`), and it may have installed code (a function, a
+    //     method, an R6 class, a trace, an attached or shadowing binding ...) that a later cell reaches without naming it,
+    //     through an operator, indexing, `$`, a base function, or autoprint's print().  Only a cell that calls nothing
+    //     (each statement binds a name to a literal, `x <- 5`) stays precise below one;
     //   - read-modify-write: a cell reading a name it also binds (x <- x + a, for loops), or a name bound again below it,
     //     needs that name's previous binding: the cell that made it (the nearest definer above) counts as opaque, so it
     //     reruns whenever anything above it changes, before the reader;
@@ -402,10 +407,10 @@ export class NotebookGraph {
     const defsOf = new Map<string, Set<string>>();
     if (rCells.some((id) => an(id)!.opaqueKind === "unknown")) for (const id of rCells) opaqueSet.add(id);
     else if (rCells.length) {
-      let afterDispatch = false;
+      let tainted = false;
       for (const id of rCells) {
-        if (afterDispatch) opaqueSet.add(id);
-        if (an(id)!.opaqueKind === "dispatch") afterDispatch = true;
+        if (tainted && !an(id)!.rLiteral) opaqueSet.add(id);
+        if (an(id)!.opaque) tainted = true;
       }
       const at = new Map(rCells.map((id, k) => [id, k] as const));
       // (each name's binders (defs or removals), in page order, among the R cells)

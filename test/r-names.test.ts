@@ -71,7 +71,6 @@ test("R names: a cell whose text doesn't show all it does is opaque, keeping the
     ["x <- rnorm(1)", ["x"]],
     ["s <- sample(10)", ["s"]],
     ["y <- sapply(v, mean)", ["y"]],
-    ["r <- do.call(nm, list())", ["r"]],
     ["obj$add(1)", ["obj"]],
     ["y <- stats::setNames(v, n)", ["y"]],
     ["d$\nv <- 1", ["d"]],
@@ -99,7 +98,10 @@ test("R names: opaque kinds: session cells, methods dispatched to unnamed, and c
     "`%plus%` <- function(x, y) x + y"]) assert.equal(kind(src), "dispatch", src);
   for (const src of ["source('a.R')", "load('f.RData')", "eval(parse(text = s))", "attach(df)", "f <- function() { k <<- 1 }",
     "f <- function() assign('k', 1)", "dt[, y := 2]", ".GlobalEnv$x <- 1", "assign(nm, 9)", "assign('x', 1, envir = e)",
-    "x <- 'unterminated", "f(1", "environment(f) <- e", "list2env(l, envir = e)"]) assert.equal(kind(src), "unknown", src);
+    "x <- 'unterminated", "f(1", "environment(f) <- e", "list2env(l, envir = e)", "r <- do.call(nm, list())", "g <- match.fun('sum')",
+    "\"assign\"('sum', 1)", "get('assign')('sum', 1)", "l[[1]](2)", "e <- .BaseNamespaceEnv"]) assert.equal(kind(src), "unknown", src);
+  // (a method of a group generic)
+  assert.equal(kind("Ops.foo <- (function(e1, e2) a)"), "dispatch");
   // (a dotted name bound to a value, not a function or another name, is an ordinary name)
   assert.equal(kind("my.data <- c(1, 2)"), "precise");
 });
@@ -108,4 +110,13 @@ test("R names: a `$` or `::` name isn't the builtin of that name", () => {
   // (obj$library(1) is a method call: opaque, but not a session cell; stats::setNames is a package's function)
   assert.equal(kind("obj$library(1)"), "opaque");
   assert.equal(kind("y <- stats::setNames(v, n)"), "opaque");
+});
+
+test("R names: a cell that calls nothing (each statement binds a name to a literal) is marked literal", () => {
+  const lit = (src: string) => { const a = analyzeR(src); return !a.opaque && !!a.literal; };
+  for (const src of ["x <- 5", "s = 'a'", "'a' -> s", "n <- TRUE; m <- NULL\nk <- 1L", "z <- NA"]) assert.ok(lit(src), src);
+  for (const src of ["x <- -1", "x <- y", "x", "x <- c(1)", "x$a <- 1", "x <- 1 + 2", "s <- 'a\\n'", "x <- T"]) assert.ok(!lit(src), src);
+  // (a "(" starting a line at the top groups: (x = 1) binds x; inside a call's parentheses a newline doesn't end the call)
+  assert.ok(analyzeR("b <- c(a)\n(x = a + 1)").names!.defs.has("x"));
+  assert.ok(!analyzeR("y <- f(a\n(x = 1))").names!.defs.has("x"));
 });

@@ -156,7 +156,8 @@ test("R names, explicit pages: opaque cells and named R cells together (the TEST
   // (1) a named cell between an opaque cell and a reader below: the reader still reruns with the opaque cell
   const one = page(["library(m)", "w <- 2", "v"]);
   assert.deepEqual(desc(one, "c0"), ["c0", "c1", "c2"]);
-  assert.deepEqual(desc(one, "c1"), ["c1"]);
+  // (and v, below a tainted cell, may call code it installed (autoprint's print()): it reruns on any change above)
+  assert.deepEqual(desc(one, "c1"), ["c1", "c2"]);
   // (2) a reader above its definer, an opaque cell between: nothing reaches up the page
   const two = page(["v", "library(m)", "v <- 1"]);
   assert.deepEqual(desc(two, "c2"), ["c2"]);
@@ -194,8 +195,10 @@ test("R names fail safe (the TESTS HOLD at 5d10a413): each stale result checked 
   // (session state set when a function is called: the calling cell reruns everything below it)
   assert.ok(reruns(["setd <- function() options(digits = 3)", "setd()", "print(pi)"], 1, 2));
   assert.ok(reruns(["setd <- function() options(digits = 3)", "x <- 1", "setd()", "print(pi)"], 1, 3));
-  // (and still precise where it is provably safe: an unrelated name, with a session cell above)
-  assert.ok(!reruns(["library(stats)", "v <- 1", "w <- 2", "v"], 2, 3));
+  // (below a tainted cell, a cell that calls anything reruns on any change above it; one that only binds literals stays
+  // precise)
+  assert.ok(reruns(["library(stats)", "v <- 1", "w <- 2", "v"], 2, 3));
+  assert.ok(!reruns(["library(stats)", "v <- 1", "w <- 2", "v <- 3"], 2, 3));
 });
 
 test("R names fail safe (the TESTS HOLD at 9e3d3182): each plan includes the cell GNU R shows changing", () => {
@@ -224,4 +227,39 @@ test("R names fail safe (the TESTS HOLD at 9e3d3182): each plan includes the cel
     [["eval(parse(text = 'sum <- function(...) a'))", "a <- 1", "y <- sum(5)", "y"], 1, 2],
   ];
   for (const [codes, edited, cell] of rows) assert.ok(plan(codes, edited).has(`c${cell}`), `${codes.join(" | ")}: c${edited} -> c${cell}`);
+});
+
+test("R names fail safe (the TESTS HOLD at 05a47822): below a tainted cell only cells that call nothing stay precise", () => {
+  // (a tainted cell: opaque, a function value anywhere in it included.  It may have installed code, a method, an R6
+  // class, a trace, a shadowing or attached binding, that a cell below reaches without naming it: through an operator,
+  // indexing, a base function or autoprint.  Each row: the page, the edited cell (a <- 1 to a <- 2), and the cells
+  // GNU R shows changing; each must be in the plan)
+  const plan = (codes: string[], edited: number) =>
+    new NotebookGraph(codes.map((code, i) => ({ id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r", rNames: true }) }))).closure([`c${edited}`]);
+  const rows: [string, string[], number, number[]][] = [
+    ["R6-print-method-noesc", ["library(R6)", "A <- R6Class(\"A\", public = list(print = function(...) print(a)))", "o <- A$new()", "a <- 1", "print(o)"], 3, [4]],
+    ["trace-mean", ["trace(\"mean\", quote(print(a)), print = FALSE)", "a <- 1", "mean(5)"], 1, [2]],
+    ["trace-mean-where", ["suppressMessages(trace(\"mean\", quote(print(a)), print = FALSE))", "a <- 1", "y <- mean(5)", "y"], 1, [2]],
+    ["registerS3method-format", ["registerS3method(\"format\", \"foo\", function(x, ...) paste(\"foo\", a))", "a <- 1", "o <- structure(1, class = \"foo\")", "format(o)"], 1, [3]],
+    [".S3method-format", [".S3method(\"format\", \"foo\", function(x, ...) paste(\"foo\", a))", "a <- 1", "o <- structure(1, class = \"foo\")", "format(o)"], 1, [3]],
+    ["S3-as.character.foo-paren", ["as.character.foo <- (function(x, ...) paste(\"foo\", a))", "a <- 1", "o <- structure(1, class = \"foo\")", "as.character(o)"], 1, [3]],
+    ["S3-as.character.foo-alias-paren", ["f <- function(x, ...) paste(\"foo\", a)", "as.character.foo <- (f)", "a <- 1", "o <- structure(1, class = \"foo\")", "as.character(o)"], 2, [4]],
+    ["S3-is.na.foo-paren", ["is.na.foo <- (function(x) a > 1)", "a <- 1", "o <- structure(1, class = \"foo\")", "is.na(o)"], 1, [3]],
+    ["for-shadow-sum", ["for (sum in list(function(...) a)) NULL", "a <- 1", "y <- sum(5)", "y"], 1, [3]],
+    ["string-call-assign", ["\"assign\"(\"sum\", function(...) a)", "a <- 1", "y <- sum(5)", "y"], 1, [3]],
+    ["get-assign-call", ["get(\"assign\")(\"sum\", function(...) a)", "a <- 1", "y <- sum(5)", "y"], 1, [3]],
+    ["do.call-assign", ["do.call(\"assign\", list(\"sum\", function(...) a))", "a <- 1", "y <- sum(5)", "y"], 1, [3]],
+    ["string-call-source", ["writeLines(\"mean <- function(x, ...) a\", \"m.R\")", "\"source\"(\"m.R\")", "a <- 1", "y <- mean(5)", "y"], 2, [4]],
+    ["string-call-attach", ["\"attach\"(list(sum = function(...) a), name = \"mask2\")", "a <- 1", "y <- sum(5)", "y"], 1, [3]],
+    ["eq-grouping-newline-after-paren", ["a <- 1", "b <- c(a)\n(x = a + 1)", "z <- x * 10", "z"], 0, [1, 3]],
+    ["eq-grouping-newline-after-bracket", ["a <- 1", "v <- c(5, 6)\nb <- v[1]\n(x = a + 1)", "z <- x * 10", "z"], 0, [1, 3]],
+    ["Ops.foo-paren", ["Ops.foo <- (function(e1, e2) a)", "a <- 1", "o <- structure(1, class = \"foo\")", "y <- o + 1", "y"], 1, [4]],
+    ["BaseNamespaceEnv", ["e <- .BaseNamespaceEnv", "a <- 1", "y <- a * 3", "z <- y", "z"], 1, [4]],
+  ];
+  for (const [id, codes, edited, changed] of rows) for (const c of changed) assert.ok(plan(codes, edited).has(`c${c}`), `${id}: c${edited} -> c${c}`);
+  // (for (v in ...) binds v)
+  assert.ok(analyzeCell("for (sum in list(1)) NULL", "c", { mode: "r", rNames: true }).ordered!.defs.has("sum"));
+  // (a cell binding only literals stays precise below a tainted one: the edit reruns its readers, not the rest)
+  const lit = ["f <- function() a", "a <- 1", "b <- 'x'", "n <- TRUE; m = NULL", "5 -> k"];
+  for (let e = 2; e < lit.length; e++) assert.deepEqual([...plan(lit, e)], [`c${e}`], lit[e]);
 });
