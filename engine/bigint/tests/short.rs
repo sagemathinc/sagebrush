@@ -179,3 +179,18 @@ fn native_transform_edges() {
         assert_eq!((&u * &u).0, &u.0 * &u.0);
     }
 }
+
+// FLINT 3.6.0 output, run-length encoded at the first length of each band.
+#[test]
+fn all_ones_transform_rows() {
+    for n in [1536, 3072] {
+        let b = from_limbs(false, &vec![!0; n]);
+        let a = -&b;
+        let mut z = vec![0; 2 * n];
+        z[0] = 1;
+        z[n..].fill(!0);
+        z[n] -= 1;
+        assert_eq!(&a * &b, from_limbs(true, &z));
+        assert_eq!(square(&a), from_limbs(false, &z));
+    }
+}
