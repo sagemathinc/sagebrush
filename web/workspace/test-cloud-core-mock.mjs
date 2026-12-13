@@ -3,7 +3,7 @@
 // bucket, diffs, dedup, and the errors the sync adapter and the fault rows rely on.
 //   bun web/workspace/test-cloud-core-mock.mjs
 import { mockCore, sha256 } from "./cloud-core-mock.ts";
-import { CoreError, MIN_KDF } from "./cloud-core.ts";
+import { CoreError, MIN_KDF, MAX_FILE_BYTES } from "./cloud-core.ts";
 
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
@@ -95,6 +95,63 @@ ok((await kindOf(repo.edit(h2, [{ path: "/abs", bytes: enc.encode("x"), mtime_ms
 ok((await kindOf(repo.edit(h2, [{ path: "a/../b", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "a .. segment is refused");
 ok((await kindOf(repo.edit(h2, [{ path: "d", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "a file over a directory is refused");
 ok((await kindOf(repo.edit(h2, [{ path: "a.txt/x", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "a file under a file is refused");
+
+// (#13530) Each check below fails on one mutant that every check above let through.
+{
+  const repo2 = await mockCore.open(config, keyFile, "correct horse battery staple");
+  const b2 = bucket();
+  const opts = { device: "d", time_ms: 1 };
+  // 1. Dedup against the loaded index: copying a 2.5 MiB file stages no data at all
+  const t1 = await repo2.edit(null, [{ path: "big", bytes: big, mtime_ms: 1 }], b2.fetch, opts);
+  b2.put(t1); await repo2.loadIndex(t1.index, b2.fetch);
+  const g1 = await repo2.snapshot(t1.snapshot, b2.fetch);
+  const t2 = await repo2.edit(g1, [{ path: "copy-of-big", bytes: big, mtime_ms: 2 }], b2.fetch, opts);
+  ok(t2.packs.length === 0 && t2.objects.every((o) => o.role !== "data"), "a copy of a file already in the volume stages no data (dedup against the index)");
+  // 2. In-batch dedup: two identical files in one edit share their chunk
+  const t3 = await repo2.edit(null, [{ path: "x", bytes: enc.encode("same"), mtime_ms: 1 }, { path: "y", bytes: enc.encode("same"), mtime_ms: 1 }], bucket().fetch, opts);
+  ok(t3.packs.length === 1 && t3.objects.filter((o) => o.role === "data").length === 1, "two identical files in one edit stage one chunk");
+  // 3. TooLarge at the limit's edge
+  const fresh2 = await mockCore.open(config, keyFile, "correct horse battery staple");
+  ok((await kindOf(fresh2.edit(null, [{ path: "at", bytes: new Uint8Array(MAX_FILE_BYTES), mtime_ms: 1 }], bucket().fetch, opts))) === null, "a file of exactly MAX_FILE_BYTES is accepted");
+  ok((await kindOf(fresh2.edit(null, [{ path: "over", bytes: new Uint8Array(MAX_FILE_BYTES + 1), mtime_ms: 1 }], bucket().fetch, opts))) === "TooLarge", "a file one byte over MAX_FILE_BYTES is TooLarge");
+}
+// 4. WeakKey on every parameter
+ok((await kindOf(mockCore.createKey("x", { N: MIN_KDF.N, r: MIN_KDF.r - 1, p: MIN_KDF.p }))) === "WeakKey", "r below the floor is WeakKey");
+ok((await kindOf(mockCore.createKey("x", { N: MIN_KDF.N, r: MIN_KDF.r, p: MIN_KDF.p - 1 }))) === "WeakKey", "p below the floor is WeakKey");
+// 5. Every malformed path form
+for (const bad of ["a/./b", "a//b", "a/", ".", ""]) {
+  ok((await kindOf(repo.edit(h2, [{ path: bad, bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", `the path ${JSON.stringify(bad)} is refused`);
+}
+// 6. diff sees mode-only, mtime-only and same-size content changes
+{
+  const r = await mockCore.open(config, keyFile, "correct horse battery staple");
+  const bk = bucket();
+  const o = { device: "d", time_ms: 1 };
+  const step = async (base, changes) => { const st = await r.edit(base, changes, bk.fetch, o); bk.put(st); await r.loadIndex(st.index, bk.fetch); return r.snapshot(st.snapshot, bk.fetch); };
+  const z0 = await step(null, [{ path: "f", bytes: enc.encode("alpha"), mtime_ms: 1, mode: 0o644 }]);
+  const kinds = async (z) => (await r.diff(z0, z, bk.fetch)).map((d) => `${d.path}:${d.kind}`).join();
+  ok((await kinds(await step(z0, [{ path: "f", bytes: enc.encode("alpha"), mtime_ms: 1, mode: 0o600 }]))) === "f:changed", "diff: a mode-only change is a change");
+  ok((await kinds(await step(z0, [{ path: "f", bytes: enc.encode("alpha"), mtime_ms: 2, mode: 0o644 }]))) === "f:changed", "diff: an mtime-only change is a change");
+  ok((await kinds(await step(z0, [{ path: "f", bytes: enc.encode("alphb"), mtime_ms: 1, mode: 0o644 }]))) === "f:changed", "diff: a same-size content change is a change");
+  ok((await kinds(await step(z0, [{ path: "f", bytes: enc.encode("alpha"), mtime_ms: 1, mode: 0o644 }]))) === "", "diff: an identical rewrite is no change");
+}
+// 7. read refuses a node whose size disagrees with its chunks; 8. a well-hashed object that isn't a snapshot
+{
+  const r = await mockCore.open(config, keyFile, "correct horse battery staple");
+  const bk = bucket();
+  const chunk = enc.encode("abc");
+  const cid = await sha256(chunk);
+  bk.m.set(`data/${cid.slice(0, 2)}/${cid}`, chunk);
+  const snapBytes = enc.encode(JSON.stringify({ v: 1, mock: true, time_ms: 1, device: "d", tree: { x: { size: 10, mtime_ms: 1, mode: 0o644, blobs: [cid] } } }));
+  const sid = await sha256(snapBytes);
+  bk.m.set(`snapshots/${sid}`, snapBytes);
+  const z = await r.snapshot(sid, bk.fetch);
+  ok((await kindOf(r.read(z, "x", bk.fetch))) === "CorruptBlob", "a node whose size disagrees with its chunks is CorruptBlob");
+  const notSnap = enc.encode(JSON.stringify({ hello: "world" }));
+  const nid = await sha256(notSnap);
+  bk.m.set(`snapshots/${nid}`, notSnap);
+  ok((await kindOf(r.snapshot(nid, bk.fetch))) === "CorruptBlob", "a well-hashed object that isn't a snapshot is CorruptBlob");
+}
 
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
