@@ -101,3 +101,25 @@ def zero_byte_write(mode):
     return n, a, b, open(p, "rb").read()
 for m in ("a", "a+"):
     show("append %s: a write that encodes to no bytes changes nothing" % m, lambda: zero_byte_write(m))
+def read_back(mode, data):
+    p = P("rb" + mode.replace("+", "x"))
+    with open(p, "wb") as w:
+        w.write(b"xy\n12")
+    h = open(p, mode)
+    a = h.read()
+    h.write(data("abc")); h.seek(0)
+    b = h.read()
+    h.seek(1); c = h.readline(); d = h.read(2); t = h.tell()
+    h.close()
+    return a, b, c, d, t
+for m in ("a+", "ab+"):
+    enc = str.encode if "b" in m else str
+    show("append %s: reads read the file from the handle's position" % m, lambda: read_back(m, enc))
+def seek_flushes_before_other_open():
+    p = P("so")
+    open(p, "w").write("xy")
+    h1 = open(p, "a"); h1.write("A"); h1.seek(0)
+    h2 = open(p, "a"); h2.write("B"); t = h2.tell()
+    h1.close(); h2.close()
+    return t, open(p).read()
+show("append: a seek writes what it holds before another appender opens", seek_flushes_before_other_open)

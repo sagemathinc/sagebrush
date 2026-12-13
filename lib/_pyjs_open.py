@@ -95,6 +95,35 @@ class _Mixin:
     def _atell(self):
         return self._seek_at if self._seek_at is not None else self._apos(super().tell())
 
+    def _aread(self, size, line=False):
+        # (an appender opened for reading too ("a+"): it reads the file itself, from its file position, after writing
+        # what it holds, as CPython's does; the position then moves past what was read)
+        if self._dirty:
+            _Mixin.flush(self)
+        pos = self._atell()
+        try:
+            raw = _fs.read(self.name)[pos:]
+        except OSError:
+            raw = b""
+        if self.encoding is None:
+            if line:
+                i = raw.find(b"\n")
+                raw = raw if i < 0 else raw[:i + 1]
+            if size is not None and size >= 0:
+                raw = raw[:size]
+            self._seek_at = pos + len(raw)
+            return raw
+        text = raw.decode(self.encoding, self.errors)
+        if line:
+            i = text.find("\n")
+            text = text if i < 0 else text[:i + 1]
+        if size is not None and size >= 0:
+            text = text[:size]
+        self._seek_at = pos + len(text.encode(self.encoding, self.errors))
+        if getattr(self, "_readnl", None) is None:
+            text = text.replace("\r\n", "\n").replace("\r", "\n")
+        return text
+
     def _apos(self, pos):
         # (an appender's position as the file's: its size where the buffer starts, then the buffer's bytes before pos)
         v = self.getvalue()[:pos]
@@ -186,10 +215,14 @@ class TextFile(_Mixin, io.StringIO):
 
     def read(self, size=-1):
         self._readcheck()
+        if self._append:
+            return self._aread(size)
         return super().read(size)
 
     def readline(self, size=-1):
         self._readcheck()
+        if self._append:
+            return self._aread(size, True)
         return super().readline(size)
 
     def __next__(self):
@@ -257,16 +290,25 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def read(self, size=-1):
         self._readcheck("read")
+        if self._append:
+            return self._aread(size)
         return super().read(size)
 
     read1 = read
 
     def readinto(self, b):
         self._readcheck("readinto")
+        if self._append:
+            m = memoryview(b).cast("B")
+            data = self._aread(len(m))
+            m[:len(data)] = data
+            return len(data)
         return super().readinto(b)
 
     def readline(self, size=-1):
         self._readcheck("readline")
+        if self._append:
+            return self._aread(size, True)
         return super().readline(size)
 
     def __next__(self):
