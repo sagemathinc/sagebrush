@@ -163,3 +163,17 @@ np_slice("full slice", lambda a: torch.full((3,), 7, out=a), slice(0, 2))
 np_slice("eye slice", lambda a: torch.eye(2, out=a), slice(0, 2))
 np_slice("ones offset slice", lambda a: torch.ones(3, out=a), slice(1, 3))
 np_slice("ones view of whole", lambda a: torch.ones(3, out=a[:2]), slice(0, 4))
+
+# (each tensor keeps the storage of its own from_numpy call, though another tensor wraps the whole array first: the
+# slice's out= is still PyTorch's not-resizable error, the whole array kept; the whole array's tensor may be written)
+for label, part in (("ones slice after whole", slice(0, 2)), ("ones offset slice after whole", slice(1, 3))):
+    n = np.array([2, 3, 99, 100])
+    whole = torch.from_numpy(n)
+    a = torch.from_numpy(n[part])
+    try:
+        torch.ones(3, out=a)
+        print(label, "ok", n.tolist())
+    except Exception as e:
+        print(label, type(e).__name__, e, n.tolist())
+    torch.full((4,), 5, out=whole)
+    print(label, "whole", n.tolist())

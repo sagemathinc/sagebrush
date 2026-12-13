@@ -162,3 +162,7 @@ full slice RuntimeError Trying to resize storage that is not resizable [2, 3, 99
 eye slice RuntimeError Trying to resize storage that is not resizable [2, 3, 99, 100]
 ones offset slice RuntimeError Trying to resize storage that is not resizable [2, 3, 99, 100]
 ones view of whole ok [1, 1, 1, 100]
+ones slice after whole RuntimeError Trying to resize storage that is not resizable [2, 3, 99, 100]
+ones slice after whole whole [5, 5, 5, 5]
+ones offset slice after whole RuntimeError Trying to resize storage that is not resizable [2, 3, 99, 100]
+ones offset slice after whole whole [5, 5, 5, 5]

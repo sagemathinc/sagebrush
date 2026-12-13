@@ -840,11 +840,12 @@ def from_numpy(a):
     # 2 elements, which out= may not grow into n's next elements, as PyTorch's storage of a NumPy array is that
     # array and is not resizable; recorded by the root array and the slice's range in its flat data)
     s = _torch_storage(a) if a.size else None
+    # (a view: the array's later shape changes are its own)
+    v = a.view()
     if s is not None:
         r = a if a.base is None else a.base
-        _torch_np_bounds.append((r, s[1], s[1] + a.size))
-    # (a view: the array's later shape changes are its own)
-    return _torch_wrap(a.view())
+        _torch_np_bounds.append([v, r, s[1], s[1] + a.size])
+    return _torch_wrap(v)
 
 
 def is_tensor(obj):
@@ -865,17 +866,32 @@ def _torch_out_dtype(out, dtype, fn):
     return out.dtype
 
 
-# (the NumPy arrays given to from_numpy: (root array, start, end) in the root's flat data; their tensors' storage)
+# (the NumPy arrays given to from_numpy: [the tensor's array, root array, start, end] in the root's flat data; their
+# tensors' storage)
 _torch_np_bounds = []
 
 
 def _torch_np_limit(o, at):
-    # (the end of the from_numpy storage o's first element (flat index at in o's root) lies in, or None)
+    # (the end of o's from_numpy storage, o's first element being flat index at in o's root, or None: the storage of
+    # the from_numpy call that made o's tensor; for another view, the smallest from_numpy storage its first element
+    # lies in, as two tensors may wrap one array, a slice of it and the whole: n[:2]'s may not grow into n's next
+    # elements though n's tensor may)
+    for e in _torch_np_bounds:
+        if e[0] is o:
+            return e[3]
     r = o if o.base is None else o.base
-    for root, start, end in _torch_np_bounds:
-        if root is r and start <= at < end:
-            return end
-    return None
+    best = None
+    for _, root, start, end in _torch_np_bounds:
+        if root is r and start <= at < end and (best is None or end - start < best[1] - best[0]):
+            best = (start, end)
+    return None if best is None else best[1]
+
+
+def _torch_np_moved(o, new):
+    # (out's tensor now holds new, a view of the same storage: it keeps o's from_numpy storage)
+    for e in _torch_np_bounds:
+        if e[0] is o:
+            e[0] = new
 
 
 def _torch_storage(o):
@@ -914,6 +930,7 @@ def _torch_into(out, shape, a=None):
             # (a result that fits out's storage: contiguous from out's first element, where out's views, its base
             # and its NumPy array see it, as PyTorch keeps the storage)
             o = s[0][s[1]:s[1] + n].reshape(shape)
+            _torch_np_moved(out._torch_a, o)
         elif o.base is None:
             # (a larger one in new data that starts with out's, as PyTorch grows out's storage; views of out taken
             # before keep the old data, where PyTorch's share the grown storage)
