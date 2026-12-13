@@ -822,6 +822,13 @@ export function renameSync(a: string, b: string) {
   // (one request, the page's to do whole or not at all; between the workspace and scratch: refused, as a device boundary)
   if (live(ra) || live(rb)) {
     if (!live(ra) || !live(rb)) fail("EXDEV", -18, "rename", a);
+    // (os.utime's times, each checked first against what the page has at its old path: a change since os.utime, with no
+    // stat between, as shutil.copy2, an append, then the rename, already ended os.utime's mtime; the Codex narrow review
+    // of #10434)
+    // (one gone from the page since keeps none: its entry dropped; any other failure is the rename's)
+    if (ra !== rb) for (const k of [...liveTimes.keys()]) if (k === ra || k.startsWith(ra + "/")) {
+      try { liveStat(k); } catch (e: any) { if (e?.code === "ENOENT" || e?.code === "ENOTDIR") liveTimes.delete(k); else throw e; }
+    }
     ask("rename", { from: ra, to: rb });
     // (os.utime's times go with what was renamed, as a POSIX rename keeps a file's times; anchored again at its next stat,
     // the page's fid and mtime at the new path being its own)

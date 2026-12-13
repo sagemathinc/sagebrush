@@ -268,6 +268,14 @@ const raised = (f) => {
   fileAt("/w/p.txt", enc.encode("p"));
   moveTo("/w/p.txt", "/w/o.txt");
   ok(shim.statSync("/w/o.txt").mtimeMs === 7000, "a file renamed over one os.utime set: its own times, not the one it replaced");
+  // (changed after os.utime and renamed with no stat between, as shutil.copy2, an append, then a rename: the change
+  // ended os.utime's mtime before the rename, so the new name has the page's (the Codex narrow review of #10434))
+  fileAt("/w/draft.txt", enc.encode("template"));
+  shim.utimesMs("/w/draft.txt", 1000, 1000);
+  page.mtimes.set("/w/draft.txt", 5000);
+  moveTo("/w/draft.txt", "/w/report.txt");
+  const sr = shim.statSync("/w/report.txt");
+  ok(sr.mtimeMs === 7000 && sr.atimeMs === 1000, `changed after os.utime, then renamed: the page's mtime (${sr.mtimeMs}), os.utime's access time (${sr.atimeMs})`);
 }
 
 // ---------------------------------------------------------------- chmod and utime: the page's write check first (#5440)
