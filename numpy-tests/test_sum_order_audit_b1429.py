@@ -514,3 +514,60 @@ def masked_order(o):
     s = np.sqrt(np.ones((2, 3)), out=np.zeros((2, 3)), order=o, where=np.ones((2, 3), bool))
     return [strides(b), float(b.sum()), b.tolist(), strides(o2), o2.tolist(), strides(s)]
 show("r3 masked order", lambda: [masked_order(o) for o in ("F", "C")])
+# a.flat = v, NumPy's array_flat_set: v taken F-contiguous where the array is F-contiguous, so that a value of its
+# dtype sharing its memory is copied first unless already F-contiguous; a.flat[...] = v reads such a value live
+def flat_over(dt, mk, sel, val, k=None):
+    a = mk().astype(dt)
+    try:
+        if k is None:
+            sel(a).flat = val(a)
+        else:
+            sel(a).flat[k] = val(a)
+        return a.tolist()
+    except Exception as e:
+        return [type(e).__name__, str(e), a.tolist()]
+SQ, V4, CUBE, COL = (lambda: np.arange(4).reshape(2, 2)), (lambda: np.arange(4)), (lambda: np.arange(8).reshape(2, 2, 2)), (lambda: np.arange(3).reshape(3, 1))
+for dt in ("bool", "uint8", "int32", "int64", "float32", "float64", "complex128"):
+    show(f"r4 flat overlap {dt}", lambda: [
+        flat_over(dt, SQ, lambda a: a.T, lambda a: a), flat_over(dt, SQ, lambda a: a.T, lambda a: a, slice(None)),
+        flat_over(dt, SQ, lambda a: a.T, lambda a: a, ...), flat_over(dt, SQ, lambda a: a.T, lambda a: a.T),
+        flat_over(dt, SQ, lambda a: a.T, lambda a: a[0]), flat_over(dt, SQ, lambda a: a.T, lambda a: a[:, 0]),
+        flat_over(dt, SQ, lambda a: a.T, lambda a: a[:, 0], slice(None)), flat_over(dt, SQ, lambda a: a.T, lambda a: a[::-1]),
+        flat_over(dt, SQ, lambda a: a.T, lambda a: np.broadcast_to(a[0], (2, 2))),
+        flat_over(dt, SQ, lambda a: a.T, lambda a: np.broadcast_to(a[1], (3, 2))),
+        flat_over(dt, SQ, lambda a: a, lambda a: np.broadcast_to(a[:, 1:], (2, 2))),
+        flat_over(dt, SQ, lambda a: a[::-1], lambda a: a), flat_over(dt, SQ, lambda a: a, lambda a: a[::-1]),
+        flat_over(dt, SQ, lambda a: a.T, lambda a: a.astype("float64" if a.dtype.kind in "biu" else "int32")),
+        flat_over(dt, SQ, lambda a: a.T, lambda a: a.tolist()), flat_over(dt, SQ, lambda a: a.T, lambda a: a[1, 1]),
+        flat_over(dt, SQ, lambda a: a.T, lambda a: a[:0]), flat_over(dt, SQ, lambda a: a.T[:, :1], lambda a: a),
+        flat_over(dt, V4, lambda a: a[::-1], lambda a: a), flat_over(dt, V4, lambda a: a[::-1], lambda a: a, slice(None)),
+        flat_over(dt, V4, lambda a: a, lambda a: a[::-1]), flat_over(dt, V4, lambda a: a, lambda a: a[::-1], slice(None)),
+        flat_over(dt, V4, lambda a: a, lambda a: a[::2][::-1]), flat_over(dt, V4, lambda a: a[1:], lambda a: a[:3]),
+        flat_over(dt, V4, lambda a: a[:3], lambda a: a[1:]), flat_over(dt, COL, lambda a: a, lambda a: a[::-1]),
+        flat_over(dt, CUBE, lambda a: a.T, lambda a: a), flat_over(dt, CUBE, lambda a: a.T, lambda a: a, slice(None)),
+        flat_over(dt, CUBE, lambda a: a.transpose(1, 0, 2), lambda a: a), flat_over(dt, CUBE, lambda a: a.T, lambda a: a[0])])
+def flat_ro_attr():
+    a = np.arange(4).reshape(2, 2)
+    a.flags.writeable = False
+    try:
+        a.T.flat = 1
+    except ValueError as e:
+        return [str(e), a.tolist()]
+show("r4 flat attr read-only", flat_ro_attr)
+# a flat iterator's index refused in NumPy's words: more than one index, None, an ellipsis beside an index; an empty
+# tuple or a lone ellipsis assigned to
+def flat_ix(mk, k, set_):
+    a = mk()
+    try:
+        if set_:
+            a.flat[k] = 7
+            return a.tolist()
+        r = a.flat[k]
+        return r.tolist() if hasattr(r, "tolist") else r
+    except Exception as e:
+        return [type(e).__name__, str(e), a.tolist()]
+for set_ in (True, False):
+    show(f"r4 flat index refused {'set' if set_ else 'get'}", lambda: [flat_ix(mk, k, set_)
+        for mk in ((lambda: np.arange(6)), (lambda: np.arange(6).reshape(2, 3)), (lambda: np.arange(6.0).reshape(2, 3).T))
+        for k in ((0, 1), (0, slice(None)), (slice(None), 0), (Ellipsis,), None, (0, Ellipsis), (np.array([0, 1]), np.array([0])),
+                  (0,), (slice(1, 3),), [0, 1], (), (Ellipsis, Ellipsis), (None, 0), (0, None), (np.int64(1),))])

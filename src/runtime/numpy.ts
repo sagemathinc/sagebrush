@@ -3519,6 +3519,23 @@ function flatOf(a: NDArray): NDArray {
   c.isFlat = true;
   return c;
 }
+// (an index a flat iterator refuses, in NumPy's words (its prepare_index over one dimension): None, a tuple of more
+// than one index, or of one with an ellipsis or None; and, assigned to, an empty tuple or one of an ellipsis alone)
+function flatIndexCheck(k: any, set: boolean): void {
+  const only = "only integers, slices (`:`), ellipsis (`...`) and integer or boolean arrays are valid indices";
+  if (k === null) raise(T.IndexError, only);
+  if (!(Array.isArray(k) && (k as any).$t)) return;
+  let used = 0, ell = 0, none = false;
+  for (const x of k) {
+    if (x === Obj.Ellipsis) {
+      if (ell++) raise(T.IndexError, "an index can only have a single ellipsis ('...')");
+    } else if (x === null) none = true;
+    else used++;
+  }
+  if (used > 1) raise(T.IndexError, `too many indices for flat iterator: flat iterator is 1-dimensional, but ${used} were indexed`);
+  if (none || (ell && used)) raise(T.IndexError, only);
+  if (set && used === 0) raise(T.IndexError, "Assigning to a flat iterator with a 0-D index is not supported");
+}
 // (an assignment through an array's .flat (c) at k (null: every element), as NumPy's flatiter assigns (B1429): the
 // value's elements in C order, repeated to fill the positions k selects (the first ones where it has more), each
 // written through its position alone: into c, and, on a copy of a noncontiguous array, into the array (flatOf), so
@@ -3528,8 +3545,10 @@ function flatOf(a: NDArray): NDArray {
 // before an out-of-bounds one kept; a value of the array's dtype read live, another cast first. The positions are read
 // from k itself where it is a slice, an integer array (or list) or a boolean mask of c's length; any other index
 // selects them from a position array. Its working memory (that array, a list value's conversion, the value's cast)
-// admitted before any of it is allocated)
-function flatSet(c: NDArray, k: any, value: any): void {
+// admitted before any of it is allocated). fortran: the assignment to the attribute (a.flat = v) of an F-contiguous
+// array, whose value NumPy's array_flat_set takes F-contiguous (PyArray_FORTRAN_IF): an array of c's dtype that
+// isn't F-contiguous copied before anything is written, so that one sharing the array's memory is read as it was)
+function flatSet(c: NDArray, k: any, value: any, fortran = false): void {
   // (the array read-only, made so after its .flat was taken too: NumPy's words, before anything is written)
   if (c.ro || c.flatOf?.ro || c.flatSrc?.ro) raise(T.ValueError, "underlying array is read-only");
   const n = c.size;
@@ -3640,6 +3659,8 @@ function flatSet(c: NDArray, k: any, value: any): void {
     const dt = other ? null : { b: D.bool, i: D.int64, f: D.float64, c: D.complex128 }[kind]!;
     need += leaves * (dt ? dt.itemsize : 16) + (dt === c.dt ? 0 : leaves * c.dt.itemsize);
   } else if (value instanceof NDArray && value.dt !== c.dt) need += value.size * c.dt.itemsize;
+  const fcopy = fortran && value instanceof NDArray && value.dt === c.dt && !fContig(value);
+  if (fcopy) need += value.size * c.dt.itemsize;
   admitWork(need, "flat assignment");
   const v = asarray(value), w = c.dt.cplx ? 2 : 1;
   if (general) {
@@ -3654,8 +3675,8 @@ function flatSet(c: NDArray, k: any, value: any): void {
   }
   if (count === 0 || v.size === 0) return;
   // (the value: of c's dtype read live, in C order (an array sharing the array's memory seeing the writes before),
-  // else cast first, as NumPy's flatiter casts it)
-  const src = v.dt === c.dt ? v : copy(v, c.dt);
+  // else cast first, as NumPy's flatiter casts it; copied first where fortran asks)
+  const src = v.dt !== c.dt ? copy(v, c.dt) : fcopy ? copy(v) : v;
   const vn = src.size, vnd = src.ndim, vC = src.isC();
   const a = c.flatOf;
   if (a !== null) writable(a);
@@ -7657,17 +7678,28 @@ newBuiltinModule("_numpy", (m) => {
     }
     return flatOf(a);
   }, (a: NDArray, v: any) => {
-    // (a.flat = v: every element, v's repeated as needed, NumPy's flatiter assignment)
+    // (a.flat = v: every element, v's repeated as needed, NumPy's array_flat_set: v taken F-contiguous where the
+    // array is F-contiguous; a read-only array refused in its words)
     if (isO(a) || isS(a)) raise(T.AttributeError, "attribute 'flat' of 'numpy.ndarray' objects is not writable");
-    flatSet(flatOf(a), null, v);
+    if (a.ro) raise(T.ValueError, "array is read-only");
+    flatSet(flatOf(a), null, v, fContig(a));
   });
   Ty.getset(A, "__array_priority__", () => 0);
   M("__len__", (a: NDArray) => (a.ndim === 0 ? raise(T.TypeError, "len() of unsized object") : intOf(a.shape[0])));
-  M("__getitem__", (a: NDArray, k: any) => (isS(a) ? strGetitem(a, k) : isO(a) ? objGetitem(a, k) : getitem(a, k)));
+  M("__getitem__", (a: NDArray, k: any) => {
+    if (isS(a)) return strGetitem(a, k);
+    if (isO(a)) return objGetitem(a, k);
+    if (a.isFlat) flatIndexCheck(k, false);
+    return getitem(a, k);
+  });
   M("__setitem__", (a: NDArray, k: any, v: any) => {
     if (isS(a)) strSetitem(a, k, v);
     else if (isO(a)) objSetitem(a, k, v);
-    else if (a.isFlat) flatSet(a, k, v);
+    else if (a.isFlat) {
+      if (a.ro || a.flatOf?.ro || a.flatSrc?.ro) raise(T.ValueError, "underlying array is read-only");
+      flatIndexCheck(k, true);
+      flatSet(a, k, v);
+    }
     else setitem(a, k, v);
     return null;
   });
