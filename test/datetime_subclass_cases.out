@@ -1,0 +1,34 @@
+sub timestamp 1730615400.0 1704067200.0
+fold 2024-11-03T01:30:00.250000-05:00 0
+replace 2024-03-09T05:06:07.250000-05:00 2024-03-04T05:06:07.250000-05:00 1709546767.25
+naive timestamp 0.25
+time replace 05:02:03.400000+00:00
+helper OwnHelper 2024-11-03T01:30:00-05:00 1
+helper utc OwnHelper 1970-01-01 00:00:00
+TypeError tzinfo argument must be None or of a tzinfo subclass, not type 'NotAZone'
+OSError [Errno 75] Value too large for defined data type
+OverflowError timestamp out of range for platform time_t
+OSError [Errno 75] Value too large for defined data type
+int 2024-11-03T01:30:00-05:00 2024-11-03T01:30:00.500000-05:00
+fold micro 2024-11-03T01:30:00.250000-05:00 1
+getattribute 05:02:03.250000 1970-01-02T00:00:00.250000 1704067200.25
+positional 2024-01-05 00:00:00 05:00:00
+now N
+stamp zone -3600.0 0.0
+fold arg IndexZero Pos 0
+fold arg IndexZero TSub 0
+fold arg bool TypeError Pos.__new__() got an unexpected keyword argument 'fold'
+fold arg bool TSub 1
+fold arg int TypeError Pos.__new__() got an unexpected keyword argument 'fold'
+fold arg int ValueError fold must be either 0 or 1, not 2
+fold arg float TypeError 'float' object cannot be interpreted as an integer
+fold arg float TypeError 'float' object cannot be interpreted as an integer
+time replace 01:02:03.000004 05:02:03.000004 01:09:03.000004 Minute
+count zone 1730615400 2024-11-03T01:30:00-05:00 1 3
+count utc 1730615400 2
+count zone 1730615400.25 2024-11-03T01:30:00.250000-05:00 1 3
+count utc 1730615400.25 2
+count zone 1730611800 2024-11-03T01:30:00-04:00 0 2
+count utc 1730611800 2
+count zone 0 1969-12-31T19:00:00-05:00 0 2
+count utc 0 2

@@ -24,6 +24,7 @@
 //   - this is a push to master, and the checkout is that commit, clean;
 //   - --stamp records something (else: nothing to commit, and no pull request is opened or touched);
 //   - the change is exactly core-api-surface.json and the one CORE_API_LEVEL line of src/pkgset.ts;
+//   - origin/master doesn't already hold exactly these two files (else: current, as when nothing is recorded, #5675);
 //   - the commit's parent is this run's commit.
 // Then, on the one branch the stamp uses and at most one pull request from it, as the pin does: an open stamp pull
 // request with exactly this stamp, queued or pending, is left alone (or queued, if it isn't); an older one is dequeued,
@@ -132,7 +133,7 @@ export function prProblems(git, masterRef = "origin/master") {
   return out;
 }
 
-// Returns { action: "current" | "queued", lines }; throws on any refusal.  (`git`, `gh`, `stamp`: a test's stand-ins)
+// Returns { action: "current" | "queued" | "superseded", lines }; throws on any refusal.  (`git`, `gh`, `stamp`: a test's stand-ins)
 export function stampCommit({ root = ROOT, env = process.env, git = realGit(root), gh = realGh, master = gh === realGh ? masterHead : () => null, stamp }) {
   if (env.GITHUB_EVENT_NAME !== "push" || env.GITHUB_REF !== "refs/heads/master") throw new Error(`core-api-stamp: only on a push to master (this run: ${env.GITHUB_EVENT_NAME ?? "?"} ${env.GITHUB_REF ?? "?"})`);
   const sha = env.GITHUB_SHA ?? "";
@@ -152,6 +153,18 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
   const pkg = git(["diff", "-U0", "--", "src/pkgset.ts"]).split("\n").filter((l) => /^[-+](?![-+])/.test(l));
   if (pkg.length !== 2 || !pkg.every((l) => /^[-+]export const CORE_API_LEVEL = \d+;$/.test(l))) throw new Error(`core-api-stamp: src/pkgset.ts changes more than its CORE_API_LEVEL line: ${pkg.join(" | ")}`);
   const level = /^\+export const CORE_API_LEVEL = (\d+);$/m.exec(pkg.join("\n"))[1];
+  // (master already holds exactly this stamp, both files byte for byte: an older commit's artifact replayed after master
+  //  merged the identical stamp, with master's head unreadable so stillHead() failed open.  Nothing to commit, push or
+  //  open, #5675.  Master's files are fetched by their branch; a fetch that fails reads as not held: on as before)
+  const held = (() => {
+    try {
+      git(["fetch", "-q", "--no-tags", ...(git(["rev-parse", "--is-shallow-repository"]) === "true" ? ["--depth=1"] : []), "origin", "+refs/heads/master:refs/remotes/origin/master"]);
+      return FILES.every((f) => blobOf(git)("refs/remotes/origin/master", f) === git(["hash-object", "--", f]));
+    } catch {
+      return false;
+    }
+  })();
+  if (held) return { action: "current", lines: [`master already holds this stamp (core-api-surface.json and src/pkgset.ts at Core API level ${level}, byte for byte): nothing to stamp`] };
   const title = `Core API level ${level}: the stamp of ${sha.slice(0, 12)} (CI run ${env.GITHUB_RUN_ID ?? "?"})`;
   git(["commit", "-q", "-m", title, "--", ...FILES]);
   if (git(["rev-parse", "HEAD^"]) !== sha) throw new Error("core-api-stamp: the stamp commit's parent isn't this run's commit");
