@@ -88,3 +88,10 @@ for s, v in (((4, 3), np.arange(3.0)), ((2, 3, 4), np.arange(12).reshape(3, 4)),
              ((2, 3), [[5, 6, 7]]), ((3, 2), [1.5, 2])):
     for dt in (None, "i4", "U3", object):
         print(s, dt, desc(np.full(s, v, dtype=dt, order="F")))
+# (#6829's tests hold) an empty array is a fresh one with all-zero strides in any order, as NumPy's: the witness,
+# np.empty((2, 0, 3), order='F'), then each constructor over empty shapes of 1 to 4 dimensions, C and F.
+print(np.empty((2, 0, 3), order="F").strides)
+for make in (np.zeros, lambda s, **k: np.ones(s, dtype="i4", **k), np.empty, lambda s, **k: np.full(s, 7, **k),
+             lambda s, **k: np.full(s, np.arange(s[-1], dtype="i2"), **k)):
+    for s in ((0,), (3, 0), (0, 3), (2, 0, 3), (2, 3, 0), (2, 0, 3, 4), (1, 2, 0, 1)):
+        print(s, [desc(make(s, order=o)) for o in ("C", "F")])
