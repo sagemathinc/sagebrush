@@ -1,15 +1,17 @@
-// ci: none (to become `web-sync.10 order=46 chrome` once VolumeSync's rows are in; for now the plumbing only)
+// ci: web-sync.10 order=46 chrome
 // The cloud drive from two devices at once (plans/cloud-drive-interfaces.md §3; the fault rows gpu3 asked for): two
 // headless Chromiums (cloud-devices.mjs), each its own profile and its own session, on one account's volume, against the
 // REAL /api/cloud/v1 in Miniflare (web/cloud/sync/test-harness.mjs's startCloud, cloud on). Each device reaches the
 // Worker through its own origin (deviceOrigin: its cookie, the Worker's Origin).
 //
-// This first part is the plumbing, before web/workspace/cloud-volume.ts (VolumeSync) exists: raw calls from the pages.
+// First the plumbing, with raw calls from the pages:
 //   - each device's page gets its own token; a volume made on one is read on the other;
 //   - a commit from one device is heard on the other's account socket (volume_head), through its origin;
 //   - two devices committing from one base at once: one 200, one 409 with HEAD, and HEAD is the winner's.
-// The rows (a tab killed mid-push, two tabs from one base, both editing one file, offline then reconnect, a stale
-// HEAD, a corrupt or missing object on read) drive VolumeSync's push()/pull() once it lands, with these same controls.
+// Then the fault rows (cloud-rows.mjs), through VolumeSync (cloud-volume.ts) over a real Workspace folder, with the
+// core's stand-in (cloud-core-mock.ts; CLOUD_CORE= names another core module): a tab killed mid-push, two devices
+// from one base, both editing one file, offline then reconnect, a stale HEAD, a corrupt or missing pack, an unreadable
+// HEAD, and the volume gone. They are skipped only while one of those modules is missing.
 //
 //   CHROME=chromium node web/workspace/test-cloud-two-tabs.mjs
 import { execFileSync } from "node:child_process";
