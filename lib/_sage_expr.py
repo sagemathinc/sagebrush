@@ -485,6 +485,37 @@ def _relop(sym):
 
 # ------------------------------------------------------------------ Expression
 
+def _ring_roots(coeffs, ring):
+    """The roots of the polynomial with these coefficients (constant first) in RR, CC or
+    QQbar, or None when they can't be computed there (the symbolic solve is used then)."""
+    import sage_all as sa
+    from _sage_qqbar import _polynomial_roots
+    try:
+        q = [sa.QQbar(c) for c in coeffs]
+    except (TypeError, ValueError, NotImplementedError, ArithmeticError):
+        q = None
+    if q is not None:
+        re, im = [c.real() for c in q], [c.imag() for c in q]
+        if ring is sa.RR and any(im):
+            raise TypeError("unable to convert a non-real coefficient to a real number")
+        if all(c._is_rational() for c in re + im):
+            re, im = [c._q() for c in re], [c._q() for c in im]
+            if ring is sa.QQbar:
+                return _polynomial_roots(re, ring, im)
+            from _sage_matrix import numeric_roots
+            return numeric_roots(re, ring, im if any(im) else ())
+    if ring is sa.QQbar:
+        return None
+    # (other numeric coefficients, sqrt(2), pi, RR(0.5): as numbers of the field, as Sage)
+    try:
+        cs = [ring(c) for c in coeffs]
+    except (TypeError, ValueError, NotImplementedError, ArithmeticError):
+        if ring is sa.RR:
+            raise TypeError("unable to convert a coefficient to a real number") from None
+        return None
+    return sa.PolynomialRing(ring, "x")(cs).roots()
+
+
 class Expression:
     """An element of Sage's symbolic ring.
 
@@ -1300,17 +1331,13 @@ class Expression:
         if ring is not None and f.is_polynomial(x):
             import sage_all as sa
             if ring is sa.RR or ring is sa.CC or ring is sa.QQbar:
-                # Adding I to a QQ polynomial promotes it to an expression.
-                # Convert its coefficients before solving in the target ring.
-                from _sage_qqbar import _polynomial_roots
-                coeffs = [sa.QQbar(c) for c in f.list(x)]
-                re, im = [c.real() for c in coeffs], [c.imag() for c in coeffs]
-                if ring is sa.RR and any(im):
-                    raise TypeError("unable to convert a non-real coefficient to a real number")
-                if not all(c._is_rational() for c in re + im):
-                    raise NotImplementedError("roots with non-Gaussian algebraic coefficients")
-                out = _polynomial_roots([c._q() for c in re], ring, [c._q() for c in im])
-                return out if multiplicities else [r for r, _ in out]
+                # (a polynomial expression in the target ring, as Sage: RR and CC take the
+                # coefficients rounded to the field, so (x + I/10)^2 has two distinct CC roots, and
+                # sqrt(2) or pi as numbers; QQbar takes Gaussian rational coefficients exactly.
+                # Anything else keeps the symbolic solve below, as before (Codex review of #13442))
+                out = _ring_roots(f.list(x), ring)
+                if out is not None:
+                    return out if multiplicities else [r for r, _ in out]
         out = []
         sols = solve(f == 0, x)
         # roots are values: a family or a solution valid only under

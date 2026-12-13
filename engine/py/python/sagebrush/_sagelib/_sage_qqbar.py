@@ -1925,9 +1925,16 @@ def _polynomial_roots(re, ring, im):
         # Pick the embeddings numerically before constructing exact values.
         parts = a.list(), b.list()
         for f, e in _factor(_primitive(norm.list())):
-            rs, d = _separated_roots(f, 60)
-            for z in rs:
-                take = _norm_member(parts, *z, 10**d)
+            digits = 60
+            while True:
+                # (more digits until each root's factor is decided: a root near the real axis,
+                # x^8*(x + I/2^196), needs more than 60 (Codex review of #13442))
+                rs, d = _separated_roots(f, digits)
+                takes = [_norm_member(parts, *z, 10**d) for z in rs]
+                if None not in takes or digits > 4000:
+                    break
+                digits *= 2
+            for z, take in zip(rs, takes):
                 if take is None:
                     raise ArithmeticError("could not separate conjugate factors")
                 if take:

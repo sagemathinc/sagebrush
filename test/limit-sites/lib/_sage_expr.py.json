@@ -34,11 +34,6 @@
   "owner": "Sage kernel",
   "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so it is refused rather than given as NaN (an unsupported case, not a cap)"
  },
- "lib/_sage_expr.py :: Expression.roots :: raise NotImplementedError(\"roots with non-Gaussian algebraic coefficients\") #0": {
-  "class": "coverage",
-  "owner": "symbolic engine",
-  "reason": "The polynomial norm method requires rational real and imaginary parts for each coefficient."
- },
  "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
   "class": "none",
   "owner": "visualization/display",
@@ -202,6 +197,16 @@
  "lib/_sage_expr.py :: _negative_field_log :: raise NotImplementedError(\"symbolic logarithms of negative RealField elements at this precision are not available\") #0": {
   "class": "coverage",
   "owner": "sage"
+ },
+ "lib/_sage_expr.py :: _ring_roots :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a coefficient the target field can't take falls back to the symbolic solve (or Sage's TypeError over RR); refuses nothing for size"
+ },
+ "lib/_sage_expr.py :: _ring_roots :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #1": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a coefficient the target field can't take falls back to the symbolic solve (or Sage's TypeError over RR); refuses nothing for size"
  },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
