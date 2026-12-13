@@ -18,6 +18,7 @@ Jupyter); on the command line show() writes an SVG file and prints its path.
 """
 
 import math
+import operator
 import os
 import re as _re
 from collections.abc import Sequence as _Sequence
@@ -536,9 +537,23 @@ def _given_data(given, drawn):
     return list(drawn)
 
 
+_NO_Y = object()  # (Line2D's ydata not given)
+
+
 class Line2D:
-    def __init__(self, prim):
-        self._prim = prim
+    """matplotlib.lines.Line2D: what plot returns, or one made directly, Line2D(xdata, ydata, **props), as a legend
+    handle (legend(handles=[...])); color, linestyle, linewidth, marker, markersize, markerfacecolor,
+    markeredgecolor, markeredgewidth, alpha and label as matplotlib's, other properties refused by name."""
+
+    __module__ = "matplotlib.lines"  # (matplotlib's: the class plot's lines are, matplotlib.lines.Line2D)
+
+    def __init__(self, xdata, ydata=_NO_Y, **kw):
+        if isinstance(xdata, _Primitive) and ydata is _NO_Y and not kw:
+            self._prim = xdata  # (a line drawn here: plot's, axhline's...)
+            return
+        if ydata is _NO_Y:
+            raise TypeError("Line2D.__init__() missing 1 required positional argument: 'ydata'")
+        self._prim = _proxy_line(xdata, ydata, kw)
 
     def set_label(self, s):
         if hasattr(self._prim, "_style_spec"):
@@ -593,7 +608,22 @@ class Line2D:
     def get_alpha(self):
         return self._prim.options.get("alpha")
 
+    def get_markerfacecolor(self):
+        """the marker's face color as given, else the line's color, as matplotlib's"""
+        sp = self._spec()
+        return sp["markerfacecolor"] if sp.get("markerfacecolor") is not None else self.get_color()
+
+    def get_markeredgecolor(self):
+        """the marker's edge color as given, else the line's color, as matplotlib's"""
+        sp = self._spec()
+        return sp["markeredgecolor"] if sp.get("markeredgecolor") is not None else self.get_color()
+
+    def get_markeredgewidth(self):
+        sp = self._spec()
+        return sp["markeredgewidth"] if sp.get("markeredgewidth") is not None else float(rcParams["lines.markeredgewidth"])
+
     get_c, get_ls, get_lw, get_ms = get_color, get_linestyle, get_linewidth, get_markersize
+    get_mfc, get_mec, get_mew = get_markerfacecolor, get_markeredgecolor, get_markeredgewidth
 
     def get_xdata(self, orig=True):
         # (the coordinates as given, a NaN or an infinity kept, as matplotlib's: set_xdata's, else the plotted ones;
@@ -602,8 +632,8 @@ class Line2D:
             p = self._prim
             if hasattr(p, "_xgiven"):
                 # (set_xdata's values as given: Decimals, Fractions, integers and booleans too; a step line's
-                # data as given, its vertices drawn as steps)
-                return list(p._xgiven)
+                # data as given, its vertices drawn as steps; an array as an array)
+                return p._xgiven if hasattr(p._xgiven, "dtype") else list(p._xgiven)
             return _given_data(getattr(p, "_xdata", p.xs), p.xs)
         return self._cached("x")[0]
 
@@ -611,7 +641,7 @@ class Line2D:
         if orig:
             p = self._prim
             if hasattr(p, "_ygiven"):
-                return list(p._ygiven)
+                return p._ygiven if hasattr(p._ygiven, "dtype") else list(p._ygiven)
             return _given_data(getattr(p, "_ydata", p.ys), p.ys)
         return self._cached("y")[1]
 
@@ -884,6 +914,123 @@ _LINE2D_PROPS = {"agg_filter", "alpha", "animated", "antialiased", "aa", "clip_b
                  "markevery", "mouseover", "path_effects", "picker", "pickradius", "rasterized", "sketch_params", "snap",
                  "solid_capstyle", "solid_joinstyle", "transform", "url", "visible", "xdata", "ydata", "zorder"}
 _LINE_ALIASES = {"c": "color", "ls": "linestyle", "lw": "linewidth"}
+
+
+# (the Line2D properties a Line2D made directly takes, as matplotlib's keywords and their aliases (an alias wins
+# over its long name, given in either order, as matplotlib's); the rest of _LINE2D_PROPS refused by name, an
+# unknown keyword matplotlib's AttributeError)
+_PROXY_ALIASES = {"c": "color", "ls": "linestyle", "lw": "linewidth", "ms": "markersize", "mfc": "markerfacecolor",
+                  "mec": "markeredgecolor", "mew": "markeredgewidth"}
+_PROXY_PROPS = {"color", "linestyle", "linewidth", "marker", "markersize", "markerfacecolor", "markeredgecolor",
+                "markeredgewidth", "alpha", "label"}
+# (the markers a swatch draws as matplotlib's; the rest of matplotlib's marker styles refused by name, anything else
+# matplotlib's ValueError)
+_PROXY_MARKERS = {",", "o", ".", "s", "_", "|", "+", "x", "^", "v", "<", ">", "D", "d", "*"}
+_MPL_MARKERS = _PROXY_MARKERS | {"1", "2", "3", "4", "8", "p", "P", "h", "H", "X"}
+_NO_MARKER = (None, "", " ", "None", "none")
+
+
+def _resolved_color(c):
+    """a color as matplotlib reads it now: 'C<n>' from the current color cycle, others as given"""
+    import re as _re
+    if isinstance(c, str) and _re.fullmatch(r"C\d+", c):
+        return to_color(_to_rgba(c))
+    return to_color(c)
+
+
+def _proxy_marker(m):
+    if m in _NO_MARKER:
+        return m
+    if isinstance(m, str) and m in _PROXY_MARKERS:
+        return m
+    if (isinstance(m, str) and (m in _MPL_MARKERS or (len(m) > 1 and m.startswith("$") and m.endswith("$")))) \
+            or (isinstance(m, int) and not isinstance(m, bool) and 0 <= m <= 11) or not isinstance(m, (str, int)):
+        raise NotImplementedError("Line2D(marker=%r) is not supported by sagebrush's matplotlib" % (m,))
+    raise ValueError("Unrecognized marker style %r" % (m,))
+
+
+def _proxy_line(xdata, ydata, kw):
+    """the primitive of a Line2D made directly (not added to an Axes, as a legend handle): a line, or markers alone
+    for linestyle 'None', styled as matplotlib's Line2D: color rcParams' lines.color ('C0'), its line style,
+    width, marker, marker size and marker face and edge (rcParams' lines.markerfacecolor and markeredgecolor,
+    'auto' the line's color), label '' unless given"""
+    from numbers import Real
+    import numpy as np
+    long, short = {}, {}
+    for k, v in kw.items():
+        if k not in _LINE2D_PROPS and k not in _PROXY_ALIASES:
+            raise AttributeError("Line2D.set() got an unexpected keyword argument '%s'" % k)
+        name = _PROXY_ALIASES.get(k, k)
+        if name not in _PROXY_PROPS:
+            raise NotImplementedError("Line2D(%s=...) is not supported by sagebrush's matplotlib" % k)
+        (short if k in _PROXY_ALIASES else long)[name] = v
+    o = {**long, **short}
+    for name, d in (("xdata", xdata), ("ydata", ydata)):
+        if not np.iterable(d):
+            raise RuntimeError("%s must be a sequence" % name)
+    xg, yg = list(xdata), list(ydata)
+    xs, ys = _list(xdata, keep_none=True), _list(ydata, keep_none=True)
+    alpha = o.get("alpha")
+    if alpha is not None:
+        if not isinstance(alpha, Real):
+            raise TypeError("alpha must be numeric or None, not %s" % type(alpha))
+        if not 0 <= alpha <= 1:
+            raise ValueError("alpha (%s) is outside 0-1 range" % alpha)
+    cspec = o.get("color")
+    if cspec is None:
+        cspec = rcParams["lines.color"]
+    color = given = _resolved_color(cspec)
+    if alpha is not None:
+        color = _opaque(color)
+    ls = o.get("linestyle")
+    if ls is None:
+        ls = rcParams["lines.linestyle"]
+    lname = {"solid": "-", "dashed": "--", "dashdot": "-.", "dotted": ":"}
+    if isinstance(ls, tuple):
+        raise NotImplementedError("dash patterns (%r) are not supported by sagebrush's matplotlib" % (ls,))
+    if not isinstance(ls, str):
+        raise ValueError("Unrecognized linestyle: %s" % (ls,))
+    if ls not in ("None", "none", " ", "") and lname.get(ls, ls) not in DASHES:
+        raise ValueError("%r is not a valid value for ls." % ls)
+    marker = o.get("marker")
+    if marker is None:
+        marker = rcParams["lines.marker"]
+    marker = _proxy_marker(marker)
+    lw = float(o["linewidth"]) if o.get("linewidth") is not None else float(rcParams["lines.linewidth"])
+    ms = float(o["markersize"]) if o.get("markersize") is not None else float(rcParams["lines.markersize"])
+    mew = float(o["markeredgewidth"]) if o.get("markeredgewidth") is not None else float(rcParams["lines.markeredgewidth"])
+    # (the marker's face and edge: as given, else rcParams', 'auto' the line's color, as matplotlib's)
+    mfc = o.get("markerfacecolor")
+    mfc = rcParams["lines.markerfacecolor"] if mfc is None else mfc
+    mec = o.get("markeredgecolor")
+    mec = rcParams["lines.markeredgecolor"] if mec is None else mec
+    auto = lambda c: isinstance(c, str) and c == "auto"
+    label = o.get("label")
+    # (an 'auto' face or edge is the line's color as it is when drawn (set_color later too): None here, the edge
+    # flagged to be drawn, _graphics._marker_colors)
+    opts = {"color": color, "color_given": given, "alpha": alpha, "label_given": "" if label is None else str(label),
+            "label": None if label is None or str(label).startswith("_") else str(label),
+            "marker_face": None if auto(mfc) else _resolved_color(mfc),
+            "marker_edge": None if auto(mec) else _resolved_color(mec), "marker_edge_auto": True,
+            "marker_edge_width": mew, "swatch_size": ms * PT / 2}
+    has_marker = marker not in _NO_MARKER
+    if ls in ("None", "none", " ", ""):
+        p = Points(xs, ys, marker=marker if has_marker else "o", size=ms * PT / 2, hidden=not has_marker, **opts)
+    else:
+        if has_marker:
+            opts["marker"], opts["markersize"] = marker, ms * PT / 2
+        p = Line(xs, ys, thickness=lw * PT, linestyle=ls, **opts)
+    # (the coordinates as given, an array kept an array, as matplotlib's get_xdata)
+    import copy as _copy
+    p._xgiven, p._ygiven = _copy.copy(xdata), _copy.copy(ydata)  # (copies, as matplotlib's set_xdata takes them)
+    # (the colors as given, read again when a legend takes the line: 'C<n>' from the color cycle then, as
+    # matplotlib resolves them when drawn)
+    p._proxy_colors = (cspec, None if auto(mfc) else mfc, None if auto(mec) else mec)
+    p._style_spec = {"color": cspec, "linestyle": "None" if ls in ("None", "none", " ", "") else lname.get(ls, ls),
+                     "marker": marker if has_marker else "None", "linewidth": lw, "markersize": ms,
+                     "markerfacecolor": None if auto(mfc) else mfc, "markeredgecolor": None if auto(mec) else mec,
+                     "markeredgewidth": o["markeredgewidth"] if o.get("markeredgewidth") is not None else mew}
+    return p
 
 
 def _line_props(kw):
@@ -1177,13 +1324,29 @@ def _snapshot(p):
     if p.kind == "quiver":
         # (a quiver's swatch: its color as of now, the first arrow's once drawn, as matplotlib's legend copies it)
         q.options["color"] = p.swatch
+    if getattr(p, "_proxy_colors", None) is not None:
+        # (a Line2D made directly: the legend's handle is its own artist, a copy of the line's properties as they
+        # are now; the swatch is drawn from the handle's own color specs (its set_color recolors it, the line's
+        # doesn't), 'C<n>' resolved when drawn, as matplotlib's)
+        q._style_spec = dict(p._style_spec)
+        q._proxy_colors = tuple(p._proxy_colors)
+
+        def resolve(q=q):
+            c, mfc, mec = q._proxy_colors
+            c = q._style_spec.get("color", c)
+            given = _resolved_color(c)
+            return {"color_given": given, "color": _opaque(given) if q.options.get("alpha") is not None else given,
+                    "marker_face": None if mfc is None else _resolved_color(mfc),
+                    "marker_edge": None if mec is None else _resolved_color(mec)}
+        q.options["color_resolver"] = resolve
     return q
 
 
 def _handle_artist(p):
-    """the artist for a primitive a legend shows, as its legend_handles lists it: a Line2D for a line, a Rectangle
-    with the shape's face, edge, fill and alpha for a patch, as matplotlib's legend handles"""
-    if p.kind == "line":
+    """the artist for a primitive a legend shows, as its legend_handles lists it: a Line2D for a line (markers
+    alone too, plot's or a Line2D's), a Rectangle with the shape's face, edge, fill and alpha for a patch, as
+    matplotlib's legend handles"""
+    if p.kind == "line" or (p.kind == "points" and hasattr(p, "_style_spec")):
         return Line2D(p)
     if p.kind == "polygon":
         from matplotlib.patches import Rectangle as _PRect
@@ -1234,11 +1397,17 @@ def _given_rgba(c, alpha=None):
         return c
 
 
-def _patch_prim(p, face_default):
+def _patches_mod():
+    import matplotlib.patches
+    return matplotlib.patches
+
+
+def _patch_prim(p, face_default, proxy=False):
     """the filled polygon a matplotlib.patches shape draws, as add_patch draws it: its face (face_default without
-    one), no edge unless one is given or it isn't filled (then black)"""
+    one), no edge unless one is given or it isn't filled (then black).  proxy: a plain Patch, which has no shape,
+    as a legend handle: a unit square no Axes draws"""
     from matplotlib.patches import Rectangle as _PRect
-    vs = p.get_verts()
+    vs = [(0, 0), (1, 0), (1, 1), (0, 1)] if proxy else p.get_verts()
     def css(c):
         # (a color under the patch's alpha: the alpha replaces its own (even one past 1), as matplotlib's: an RGBA
         # sequence (or a one-row array of one) its RGB, a (color, alpha) pair its color)
@@ -1330,7 +1499,19 @@ def _handle_prim(h):
         h = h[0] if h[0] is not None else (h[2][0] if h[2] else None)
     p = getattr(h, "_prim", None)
     if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
-        p = _patch_prim(h, "#1f77b4")
+        # (a plain Patch, a legend proxy with no shape of its own: its swatch alone, as matplotlib's legend draws it)
+        proxy = type(h).get_verts is _patches_mod().Patch.get_verts
+        # (a plain Patch's defaults rcParams' patch.facecolor, and patch.edgecolor when patch.force_edgecolor, and
+        # patch.linewidth, as they were when it was made)
+        rc = getattr(h, "_rc_made", None) or (rcParams["patch.facecolor"], rcParams["patch.edgecolor"],
+                                              rcParams["patch.force_edgecolor"], rcParams["patch.linewidth"])
+        p = _patch_prim(h, _resolved_color(rc[0]) if proxy else "#1f77b4", proxy=proxy)
+        if proxy:
+            lw = float(h._lw) if h._lw is not None else float(rc[3])
+            p.options["linewidth"] = lw
+            if h._edge is None and rc[2]:
+                p.options["edgecolor"] = _resolved_color(rc[1])
+                p.options["thickness"] = lw
     if p is None:
         raise NotImplementedError("legend handles of type %s are not supported by sagebrush's matplotlib" % type(h).__name__)
     return p
@@ -1463,7 +1644,6 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
             i = j
         else:
             i += 1
-
     def root(x0, xp, fp, masked):
         # (np.interp over xp sorted, as matplotlib's _get_diff_root: a masked value (not finite) sorted last, as a
         # masked array's argsort puts it)
@@ -1479,6 +1659,13 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
                 return tl[im1], f1l[im1]
             if badl[im1]:
                 return tl[idx], f1l[idx]
+        # (a complex curve or x reaching np.interp: matplotlib's TypeError, the curves' difference's type named
+        # first; a region's end next to a value not finite never gets there)
+        dd = np.result_type(f1n.dtype, f2n.dtype)
+        cd = dd if dd.kind == "c" else tn.dtype if tn.dtype.kind == "c" else None
+        if cd is not None:
+            raise TypeError("Cannot cast array data from dtype('%s') to dtype('float64') according to the rule "
+                            "'safe'" % cd)
         # (the difference in the curves' own type, as NumPy subtracts them: an unsigned one wraps around, a boolean
         # one is refused)
         dt = np.result_type(f1n.dtype, f2n.dtype)
@@ -1498,9 +1685,12 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
             ya = [v for k in range(m) for v in ((a[k],) if k == 0 else (a[k - 1], a[k]))]
             yb = [v for k in range(m) for v in ((b[k],) if k == 0 else (b[k - 1], b[k]))]
         elif step == "mid":
-            # (the midpoints in x's own type, as NumPy adds them: an unsigned one wraps around, booleans or'ed)
+            # (the midpoints in x's own type, as NumPy adds them: an unsigned one wraps around, booleans or'ed; a
+            # complex sum halved as NumPy multiplies it by 0.5, 0.5 * re - 0 * im, an infinite imaginary part NaN)
             items = tn_r.tolist()
-            mids = [float(_fill_between_add(items[k], items[k + 1], tn_r.dtype)) / 2 for k in range(m - 1)]
+            sums = [_fill_between_add(items[k], items[k + 1], tn_r.dtype) for k in range(m - 1)]
+            mids = [0.5 * complex(v).real - 0.0 * complex(v).imag if tn_r.dtype.kind == "c" else float(v) / 2
+                    for v in sums]
             xs = [ts[0]] + [v for k in range(m - 1) for v in (mids[k],) * 2] + [ts[-1]]
             ya = [v for k in range(m) for v in (a[k], a[k])]
             yb = [v for k in range(m) for v in (b[k], b[k])]
@@ -1549,6 +1739,23 @@ class _Artist:
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
 
 
+class _Annotation(_Artist):
+    """What ax.annotate returns: xy, the point annotated, read when drawn (set it to move the annotation)."""
+
+    @property
+    def xy(self):
+        return self._prim.options["_xy"][0]
+
+    @xy.setter
+    def xy(self, v):
+        from matplotlib._annotations import set_xy
+        set_xy(self._prim, v)
+
+    def set_position(self, xy):
+        from matplotlib._annotations import set_text_position
+        set_text_position(self._prim, xy)
+
+
 class _FillBetween(_Artist):
     """fill_between's FillBetweenPolyCollection: its polygons' paths, as matplotlib's"""
 
@@ -1557,6 +1764,18 @@ class _FillBetween(_Artist):
         from matplotlib.path import Path
         return [Path(list(r) + [r[0]], [Path.MOVETO] + [Path.LINETO] * (len(r) - 1) + [Path.CLOSEPOLY])
                 for r in self._rings]
+
+
+class _EbDefault:
+    """errorbar's default for a parameter after fmt: its value, shown as the value, told apart from the value given"""
+    def __init__(self, value):
+        self.value = value
+
+    def __repr__(self):
+        return repr(self.value)
+
+
+_EB_NONE, _EB_FALSE, _EB_ONE = _EbDefault(None), _EbDefault(False), _EbDefault(1)
 
 
 def _eb_item(v):
@@ -2415,9 +2634,25 @@ class Axes:
             if marker and marker not in ("None", "none", ""):
                 o["marker"] = marker
                 o["markersize"] = ms * PT / 2
+            # (the markers' face and edge colors and edge width as given, as matplotlib's: a face given draws its
+            # edge too, the line's color unless one is given; 'auto' the line's color)
+            # (unless given, rcParams' lines.markerfacecolor and markeredgecolor as the line is made, 'auto' the
+            # line's color)
+            auto = lambda c: c is None or (isinstance(c, str) and c == "auto")
+            mfc = kw.get("markerfacecolor", kw.get("mfc"))
+            mfc = rcParams["lines.markerfacecolor"] if mfc is None else mfc
+            mec = kw.get("markeredgecolor", kw.get("mec"))
+            mec = rcParams["lines.markeredgecolor"] if mec is None else mec
+            mew = kw.get("markeredgewidth", kw.get("mew"))
+            mk = {}
+            if not auto(mfc) or not auto(mec) or mew is not None:
+                mk = {"marker_face": None if auto(mfc) else _resolved_color(mfc),
+                      "marker_edge": None if auto(mec) else _resolved_color(mec), "marker_edge_auto": True,
+                      "marker_edge_width": float(mew) if mew is not None else float(rcParams["lines.markeredgewidth"])}
+                o.update(mk)
             if ls in ("None", "none", " ", ""):
                 p = Points(xs, ys, marker=marker or "o", size=ms * PT / 2, color=color, color_given=given, alpha=kw.get("alpha"),
-                           label=o["label"], label_given=o["label_given"])
+                           label=o["label"], label_given=o["label_given"], **mk)
             else:
                 p = Line(xs, ys, **o)
             # (the style as given, for Line2D's getters, as matplotlib's: the color as given, else the cycle's own
@@ -2430,7 +2665,10 @@ class Axes:
             lname = {"solid": "-", "dashed": "--", "dashdot": "-.", "dotted": ":"}
             p._style_spec = {"color": cspec, "linestyle": "None" if ls in ("None", "none", " ", "") else lname.get(ls, ls),
                              "marker": "None" if marker in (None, "", " ", "none") else marker,
-                             "linewidth": lw, "markersize": ms, "child_label": self._child()}
+                             "linewidth": lw, "markersize": ms, "child_label": self._child(),
+                             "markerfacecolor": None if auto(mfc) else mfc,
+                             "markeredgecolor": None if auto(mec) else mec,
+                             "markeredgewidth": mew}
             out.append(Line2D(self._add(p, scalex, scaley)))
         if not out:
             # (no line made, from no arguments or arrays with no columns: matplotlib's plot still asks each axis it
@@ -3368,8 +3606,9 @@ class Axes:
             out.append(self.add_patch(p))
         return out
 
-    def errorbar(self, x, y, yerr=None, xerr=None, fmt="", ecolor=None, elinewidth=None, capsize=None, color=None,
-                 label=None, lolims=False, uplims=False, xlolims=False, xuplims=False, errorevery=1, **kw):
+    def errorbar(self, x, y, yerr=None, xerr=None, fmt="", *args, ecolor=_EB_NONE, elinewidth=_EB_NONE,
+                 capsize=_EB_NONE, barsabove=_EB_FALSE, lolims=_EB_FALSE, uplims=_EB_FALSE, xlolims=_EB_FALSE,
+                 xuplims=_EB_FALSE, errorevery=_EB_ONE, capthick=_EB_NONE, elinestyle=_EB_NONE, **kw):
         """Error bars as matplotlib's: each of yerr and xerr a scalar, N values (both
         ways) or a (2, N) array of the lower and upper errors, broadcast as NumPy does; fmt '' draws the data
         as a line, 'o' (a marker alone) as markers, 'none' (any case) not at all; caps only with
@@ -3389,6 +3628,33 @@ class Axes:
         """
         import datetime as _dt
         import numpy as np
+        # (matplotlib 3.11.1's signature: the parameters after fmt in this order, keyword-only in 3.12, positional
+        # still taken with its deprecation warning naming the first, before a count or a repeat is refused; color
+        # and label are keywords only. The defaults are markers, so that a keyword given as well is seen even when
+        # its value is the default)
+        who = "errorbar()" if kw.pop("_eb_pyplot", False) else "Axes.errorbar()"
+        names = ("ecolor", "elinewidth", "capsize", "barsabove", "lolims", "uplims", "xlolims", "xuplims",
+                 "errorevery", "capthick", "elinestyle")
+        given = dict(ecolor=ecolor, elinewidth=elinewidth, capsize=capsize, barsabove=barsabove, lolims=lolims,
+                     uplims=uplims, xlolims=xlolims, xuplims=xuplims, errorevery=errorevery, capthick=capthick,
+                     elinestyle=elinestyle)
+        if args:
+            import warnings
+            from matplotlib import MatplotlibDeprecationWarning
+            warnings.warn("Passing the %s parameter of errorbar() positionally is deprecated since Matplotlib 3.10; "
+                          "the parameter will become keyword-only in 3.12." % names[0], MatplotlibDeprecationWarning,
+                          stacklevel=3 if who == "errorbar()" else 2)
+            if len(args) > len(names):
+                lead = 3 if who == "Axes.errorbar()" else 2
+                raise TypeError("%s takes from %d to %d positional arguments but %d were given"
+                                % (who, lead, lead + 3 + len(names), lead + 3 + len(args)))
+            for name, v in zip(names, args):
+                if not isinstance(given[name], _EbDefault):
+                    raise TypeError("%s got multiple values for argument '%s'" % (who, name))
+                given[name] = v
+        (ecolor, elinewidth, capsize, barsabove, lolims, uplims, xlolims, xuplims, errorevery, capthick,
+         elinestyle) = (given[k].value if isinstance(given[k], _EbDefault) else given[k] for k in names)
+        color, label = kw.pop("color", None), kw.pop("label", None)
         # (the arithmetic of matplotlib 3.11.1's Axes.errorbar, ported (matplotlib License, NOTICE.md): x, y and the
         # errors as given (a list's items as Python numbers), the bars' ends dep - err and dep + err, a limit's side
         # at the data, each direction's bars and caps in matplotlib's order)
@@ -3396,6 +3662,10 @@ class Axes:
         yobj, yv = _eb_values(y)
         if len(xv) != len(yv):
             raise ValueError("'x' and 'y' must have the same size")
+        # (matplotlib's plot checks the dimensions, made even with fmt 'none', before the errors are read)
+        sx, sy = _plot_shape(x), _plot_shape(y)
+        if len(sx) > 2 or len(sy) > 2:
+            raise ValueError("x and y can be no greater than 2D, but have shapes %s and %s" % (sx, sy))
         n = len(xv)
         every = _errorevery_mask(n, errorevery)
         xs, ys = [float(v) for v in xv], [float(v) for v in yv]
@@ -3413,12 +3683,17 @@ class Axes:
                 data_prim = Line(xs, ys, color=col, thickness=1.5 * PT, marker=marker, markersize=3, label=label)
             else:
                 data_prim = Points(xs, ys, color=col, marker=marker or "o", size=3.5, label=label)
+        # (barsabove: the bars and caps drawn over the data line, as matplotlib's zorder below them puts it)
+        data = None
+        if barsabove and data_prim is not None:
+            data, data_prim = _Artist(self._add(data_prim), "lines.Line2D"), None
         try:
             self._eb_given = (x, y)
             caps, barlines = self._errorbar_bars(xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims,
                                                  every, ecol, elinewidth, capsize)
         finally:
-            data = None if data_prim is None else _Artist(self._add(data_prim), "lines.Line2D")
+            if data_prim is not None:
+                data = _Artist(self._add(data_prim), "lines.Line2D")
         # (the legend's entry is the ErrorbarContainer's, after the other artists)
         handle = data or (barlines[0] if barlines else None)
         if handle is not None:
@@ -3479,10 +3754,24 @@ class Axes:
                 # (a coordinate of more than one dimension: matplotlib's dep + signs * err broadcast as NumPy
                 # broadcasts it (a column against the (2, n) signs), the two rows its lower and upper ends, each
                 # coordinate raveled)
-                res = (np.atleast_1d(np.asarray(given, dtype=float)) +
-                       np.array([[-(1 - int(l)) for l in lo], [1 - int(u) for u in up]], dtype=float) *
-                       np.array([[float(v) for v in elo], [float(v) for v in ehi]], dtype=float))
-                low, high = res[0].reshape(-1).tolist(), res[1].reshape(-1).tolist()
+                # (in the values' own arithmetic, item by item as above: the broadcast found on index arrays)
+                if isinstance(given, np.ndarray):
+                    gshape = np.atleast_1d(given).shape
+                    gvals = [np.atleast_1d(given).reshape(-1)[k] for k in range(int(np.prod(gshape)))]
+                    if given.dtype.kind == "O":
+                        gvals = [_eb_item(v) if not isinstance(v, np.generic) else v for v in gvals]
+                else:
+                    gshape = _eb_shape(given) or (1,)
+                    gvals = _eb_flat(given)
+                try:
+                    gi, pi = np.broadcast_arrays(np.arange(len(gvals)).reshape(gshape), np.arange(2 * n).reshape(2, n))
+                except ValueError:
+                    raise ValueError("operands could not be broadcast together with shapes %s (2,%d) "
+                                     % (str(tuple(gshape)).replace(" ", ""), n)) from None
+                rows = [(-(1 - int(l)), a) for l, a in zip(lo, elo)] + [(1 - int(u), b) for u, b in zip(up, ehi)]
+                res = [add(gvals[g], *rows[q]) for g, q in zip(gi.reshape(-1).tolist(), pi.reshape(-1).tolist())]
+                half = len(res) // 2
+                low, high = res[:half], res[half:]
                 other = self._eb_given[1 if axis == "x" else 0]
                 indep = np.atleast_1d(np.asarray(other, dtype=float)).reshape(-1).tolist()
                 if len(low) != n or len(indep) != n:
@@ -3736,6 +4025,7 @@ class Axes:
                        horizontal_alignment=kw.get("horizontalalignment", ha),
                        vertical_alignment=kw.get("verticalalignment", va), rotation=rotation, no_bbox=True,
                        coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
+                       zorder=None if kw.get("zorder") is None else float(kw["zorder"]),
                        no_layout=not kw.get("in_layout", True))), "text.Text")
 
     @property
@@ -3747,7 +4037,7 @@ class Axes:
         from matplotlib._annotations import annotation
         size = kw.get("size", kw.get("fontsize", 10))
         size_pt = _size_px(size, 10) / PT
-        return _Artist(self._add(annotation(
+        return _Annotation(self._add(annotation(
             text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt, fontsize=size_pt * PT,
             color=to_color(kw.get("color")), rotation=kw.get("rotation", 0),
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
@@ -5019,6 +5309,8 @@ class _AxesFraction:
 class _AxesArray:
     """What subplots() returns for several axes: indexable like a numpy array."""
 
+    _0d = False
+
     def __init__(self, rows, squeeze_1d, ncols=None):
         self._rows = rows
         self._1d = squeeze_1d
@@ -5029,8 +5321,8 @@ class _AxesArray:
         return [a for r in self._rows for a in r]
 
     def __getitem__(self, i):
-        if isinstance(i, tuple):
-            return self._rows[i[0]][i[1]]
+        if i is Ellipsis or isinstance(i, tuple) or self._0d:
+            return self._getitem_tuple(i if isinstance(i, tuple) else (i,))
         if self._1d:
             return self._flat()[i]
         # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
@@ -5039,12 +5331,70 @@ class _AxesArray:
             return _AxesArray(self._rows[i], False, self._ncols)
         return _AxesArray([self._rows[i]], True)
 
+    def _getitem_tuple(self, key):
+        # (a tuple of ints and slices, one '...' standing for the axes not given, as numpy's: an int drops its axis, a
+        # slice keeps it, so a[:, 0] is a column and a[0, ...] a row; a bare Axes only when every axis has an int and
+        # there is no '...', a 0-d grid with one, a[..., 0, 0].shape == ())
+        shape = self.shape
+        ndim = len(shape)
+        ell = [j for j, k in enumerate(key) if k is Ellipsis]
+        if len(ell) > 1:
+            raise IndexError("an index can only have a single ellipsis ('...')")
+        n = len(key) - len(ell)
+        if n > ndim:
+            raise IndexError("too many indices for array: array is %d-dimensional, but %d were indexed" % (ndim, n))
+        if ell:
+            key = key[:ell[0]] + (slice(None),) * (ndim - n) + key[ell[0] + 1:]
+        key = key + (slice(None),) * (ndim - len(key))
+        # (each index read once, against its axis's size: an int out of bounds is numpy's IndexError even when
+        # another axis is empty, a[:0, 2]; a slice becomes the range of positions it picks)
+        picks = []
+        for axis, (k, size) in enumerate(zip(key, shape)):
+            if isinstance(k, slice):
+                picks.append(range(*k.indices(size)))
+                continue
+            j = operator.index(k)
+            if not -size <= j < size:
+                raise IndexError("index %d is out of bounds for axis %d with size %d" % (j, axis, size))
+            picks.append(j % size)
+        if self._0d:
+            return self if ell else self._rows[0][0]
+        if self._1d:
+            k = picks[0]
+            flat = self._flat()
+            if isinstance(k, range):
+                return _AxesArray([[flat[j] for j in k]], True)
+            return _AxesArray._scalar(flat[k]) if ell else flat[k]
+        r, c = picks
+        if not isinstance(r, range):
+            if not isinstance(c, range):
+                return _AxesArray._scalar(self._rows[r][c]) if ell else self._rows[r][c]
+            return _AxesArray([[self._rows[r][j] for j in c]], True)
+        if not isinstance(c, range):
+            return _AxesArray([[self._rows[i][c] for i in r]], True)
+        return _AxesArray([[self._rows[i][j] for j in c] for i in r], False, len(c))
+
+    @staticmethod
+    def _scalar(ax):
+        # (a 0-d grid holding one Axes: what numpy gives when '...' stands for no axes, a[..., -1, 0])
+        a = _AxesArray([[ax]], True)
+        a._0d = True
+        return a
+
     def __iter__(self):
+        if self._0d:
+            raise TypeError("iteration over a 0-d array")
         if self._1d:
             return iter(self._flat())
         return iter(_AxesArray([r], True) for r in self._rows)
 
+    def __bool__(self):
+        # (a 0-d grid is as true as its Axes, as numpy's; otherwise by its length, as before)
+        return bool(self._rows[0][0]) if self._0d else len(self) > 0
+
     def __len__(self):
+        if self._0d:
+            raise TypeError("len() of unsized object")
         return len(self._flat()) if self._1d else len(self._rows)
 
     @property
@@ -5058,6 +5408,8 @@ class _AxesArray:
 
     @property
     def shape(self):
+        if self._0d:
+            return ()
         return (len(self._flat()),) if self._1d else (len(self._rows), self._ncols)
 
 
@@ -5429,8 +5781,10 @@ class Figure:
         head, rest = svg.split(">", 1)
         vx, vy, vw, vh = (float(v) for v in _re.search(r'viewBox="([^"]*)"', head).group(1).split())
         dpi = float(dpi)
-        # (what is measured: the drawing without the artists made with in_layout=False, as matplotlib's tight box)
-        measured = _re.sub(r'<g data-nolayout="1">.*?<!--/nolayout--></g>', "", svg, flags=_re.S)
+        # (the ink measured without the annotations that declare their box (data-tight), added below, and without
+        # the artists made with in_layout=False, as matplotlib's tight box)
+        measured = _re.sub(r'<g data-tight="[^"]*">.*?<!--/tight--></g>', "", svg, flags=_re.S)
+        measured = _re.sub(r'<g data-nolayout="1">.*?<!--/nolayout--></g>', "", measured, flags=_re.S)
         boxes = _ink_outside(measured, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
         box = _ink_box(measured, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
         if box is not None and box[4] > 100.0 / dpi:
@@ -5439,6 +5793,13 @@ class Figure:
             box = fine or box
         if box is not None:
             boxes.append(box[:4])
+        # (an annotation with an arrow: the box it declares, as matplotlib measures it, not its ink; none for one of
+        # no width or height; one past what a picture could hold left out)
+        for m in _re.finditer(r'<g data-tight="([^"]*)">', svg):
+            if m.group(1) != "none":
+                b = tuple(float(v) for v in m.group(1).split())
+                if max(b[2] - b[0], b[3] - b[1]) < 2 ** 23:
+                    boxes.append(b)
         # (each Axes' box counts, drawn or not, as matplotlib's Axes.get_tightbbox)
         for m in _re.finditer(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', svg):
             x, y, w, h = (float(v) for v in m.group(1).split())
@@ -6297,6 +6658,11 @@ for _name in ("plot", "bar", "barh", "hist", "fill_between", "fill", "errorbar",
               "semilogx", "semilogy", "loglog"):
     globals()[_name] = _forward(_name)
 
+
+
+def errorbar(*args, **kw):
+    # (pyplot's errorbar names itself and counts without the Axes in its errors, as matplotlib's does)
+    return gca().errorbar(*args, _eb_pyplot=True, **kw)
 
 def twinx(ax=None):
     return (ax if ax is not None else gca()).twinx()
