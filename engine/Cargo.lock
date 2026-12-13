@@ -747,6 +747,7 @@ dependencies = [
  "num-integer",
  "num-traits",
  "sagebrush-arith",
+ "sagebrush-ball",
  "sagebrush-bigint",
  "sagebrush-interrupt",
  "sagebrush-par",

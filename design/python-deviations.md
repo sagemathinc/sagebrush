@@ -17,9 +17,11 @@ object in CPython too (`math.nan`, `np.nan`, a NaN stored in a variable), and th
 | `[float("nan")] == [float("nan")]` | `False` | `True` |
 | `len({float("nan"), float("nan")})` | `2` | `1` |
 | `hash(float("nan"))` | the object's identity hash | `0` |
+| `d = {float("nan"): 1, float("nan"): 2}; len(d), d.get(float("nan"))` | `2`, `None` | `1`, `2` |
 
 Ruling: November 29, 2026 (boxing NaNs, so that each has its own identity, stays a possible later project if a real
-workload needs it).  Pinned by `test/python-deviations.test.ts`.
+workload needs it); the dict-key row added December 10, 2026 (audit B1430), with a backlog item for the runtime
+value model.  Pinned by `test/python-deviations.test.ts`.
 
 ## A lone surrogate is never joined into a pair
 
@@ -81,3 +83,102 @@ size, Stop interrupting it.  A limit set with `sys.set_int_max_str_digits(n)` is
 | `int('1' * 4301)` | `ValueError` | the int |
 
 Pinned by `test/python-deviations.test.ts`.
+
+## A dict changed in place while it is iterated
+
+Changing a dict while iterating over it, without changing its size (one key deleted and another added), is
+implementation-defined: the language reference says it "may raise RuntimeError or fail to iterate over all entries".
+CPython's result follows its index table (a compaction can skip a key); Sagebrush's follows insertion order and may
+raise `RuntimeError("dictionary keys changed during iteration")` instead.  Either way the iteration ends, never
+yields a key twice and raises nothing but `RuntimeError`; a change of size raises CPython's `RuntimeError`.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `d = dict.fromkeys(range(5)); it = iter(d); next(it); del d[0]; d[5] = 0; list(it)` | `[2, 3, 4, 5]` | `RuntimeError` |
+| `d = {0: 0}; i = reversed(d.items()); d.popitem(); d[1] = 1; list(i)` | `[(1, 1)]` | `[]` |
+
+Ruling: December 10, 2026 (audit B1430).  Pinned by `test/python-deviations.test.ts` and
+`test/dict_audit_cases.py`.
+
+## Attribute names that look like integers come first in an instance dict
+
+An instance's attributes are a JavaScript object's properties, and JavaScript lists integer-like property names
+(`'0'`, `'2'`) first, in ascending order, before the others in insertion order.  Such names can only be made through
+`vars()`, `setattr()` or `__dict__`, and only their order differs; an order record would cost every attribute
+store.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `v = vars(c); v['2'] = 2; v['1'] = 1; v['b'] = 3; list(v)` | `['2', '1', 'b']` | `['1', '2', 'b']` |
+
+Ruling: December 10, 2026 (audit B1430).  Pinned by `test/python-deviations.test.ts`.
+
+## Assigning `__dict__` shares the dict or refuses
+
+`o.__dict__ = d` makes `d` the instance's attribute dict, as CPython's: afterwards `o.__dict__ is d`, and a change on
+either side shows on the other.  An instance's attributes are a JavaScript object's properties, though, which take str
+keys only and belong to one object.  So a `d` that cannot be shared that way is refused with `NotImplementedError`,
+saying why, and the instance is left as it was: a dict subclass, a dict with a key that is not a plain str, another object's attribute dict, or a dict that has been iterated (an iterator
+over it would not follow the attributes).  A key naming the runtime's own field of the instance's layout (as `'n'`
+on a `bytes` subclass) is refused with setattr's `AttributeError`.  After sharing, storing a non-str key into `d` is a `TypeError`.  A copy is
+never made silently.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `class D(dict): pass; o.__dict__ = D(x=1)` | accepted | `NotImplementedError` (a dict subclass) |
+| `o.__dict__ = {1: 2}` | accepted | `NotImplementedError` (a key that is not a str) |
+| `d = {}; o.__dict__ = d; d[1] = 'one'` | accepted | `TypeError` |
+
+Ruling: December 11, 2026 (audit B1430 P1 #6: "follow CPython ... if the runtime really can't alias, refuse with a
+clear error and a documented difference; a silent copy is the one thing that's not OK").  Pinned by
+`test/python-deviations.test.ts` and `test/dict_audit_cases.py`.
+
+## A variable named `__classdict__` inside an inlined comprehension
+
+`__classdict__` is the name of a class body's implicit class-dictionary cell, and Sagebrush's compiler uses the same
+spelling, so a user variable of that name read from inside an inlined (list, set or dict) comprehension in a class
+body resolves to the user's binding.  Fixing it needs a compiler-level rename; user code essentially never names the
+variable.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `__classdict__ = {'x': 2}` then `class C:` with `x = 1` and `print([(lambda: __classdict__['x'])() for i in (0,)])` | `[1]` | `[2]` |
+| `__classdict__ = 1`, then in `f()`: `__classdict__ = 2` and `class C:` with `print([__classdict__ for i in (0,)])` | `[1]` | `[2]` |
+
+Ruling: December 10, 2026 (audit B1396 P1 #4 and #5; backlog issue #10760).  Pinned by `test/python-deviations.test.ts`.
+
+## Time is POSIX time, also under a leap-second zone
+
+`time` and `datetime` count POSIX seconds, which have no leap seconds, as the Python documentation assumes.  When a
+process starts with `TZ` naming a leap-second-aware zone (a `right/` zone, such as `TZ=right/UTC`), glibc's
+`gmtime` and `localtime` count the leap seconds in that zone's data, so CPython's own conversions there are shifted by
+the leap seconds since 1972 (27 by 2024).  Sagebrush's stay POSIX.
+
+| Input, with `TZ=right/UTC` | CPython | Sagebrush |
+|---|---|---|
+| `datetime.fromtimestamp(1730615400.25, timezone.utc)` | `2024-11-03 06:29:33.250000+00:00` | `2024-11-03 06:30:00.250000+00:00` |
+| `datetime.fromtimestamp(1730613600, ZoneInfo('America/New_York'))` | `01:59:33-04:00`, fold 0 | `01:00:00-05:00`, fold 1 |
+
+Ruling: December 10, 2026 (a property of the host's libc set-up, not of datetime's semantics).  Pinned by
+`test/python-deviations.test.ts`.
+
+## A memoryview never pins a bytearray's size
+
+CPython counts each memoryview of a bytearray (or array) as an export of its buffer until the view is released or
+freed, and refuses to re-size the buffer meanwhile (`BufferError`).  Sagebrush has no reference counting, so a view
+that is merely dropped is never freed; counting it would lock the bytearray for good after a temporary
+`bytes(memoryview(b)[...])`.  Not even a `with memoryview(b) as m:` block counts: a generator suspended inside one and
+then dropped is closed by CPython's reference counting, which Sagebrush can't do deterministically, so its block would
+never end.  A re-size while a view exists is accepted.  The view then reads the bytearray's current contents
+while all of its items still lie in it; once the bytearray has shrunk below the view's last item, every use of the
+view (its length, an item, a slice, an assignment, `tobytes()`) raises `BufferError`, so nothing past the end is read
+or written.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `b = bytearray(b'ab'); v = memoryview(b); del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
+| `b = bytearray(b'ab')`, then inside `with memoryview(b):`, `del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
+| `b = bytearray(b'abcdef'); m = memoryview(b); del b[2:]; m[5]` | `BufferError` at the `del` | `BufferError` at `m[5]` (and at `len(m)`, `m[3] = 65`) |
+| `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
+
+Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
