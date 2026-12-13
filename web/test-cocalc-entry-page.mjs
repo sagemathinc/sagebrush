@@ -130,7 +130,9 @@ try {
   const beforeAutosave = await ev(`(() => {
     const ta = sagebrush.notebook.cells()[0].ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
     if (!document.execCommand("insertText", false, " # kept")) return "no insertText";
-    const before = !sagebrush.notebook.store?.refusedDoc;
+    // (this edit's own autosave not run yet: the document a save refused, if any, doesn't hold it.  One may be there
+    //  already: the run's output, refused on a page the service worker didn't reload first (#8383))
+    const before = !sagebrush.notebook.store?.refusedDoc?.cells?.some((c) => (c.code ?? "").includes("# kept"));
     const b = [...document.querySelectorAll('.sb-trust-bar button')].find((x) => x.textContent === "Sign out of Sagebrush" && !x.hidden);
     if (!b) return "no Sign out button";
     b.click();
