@@ -220,6 +220,20 @@ for (const sealedLate of [null, [], { by: 2, at: date(2) }, { by: writer, at: "2
 
 check(ENTRY_WRITES, false, "write gate off by default");
 check((await Bun.file(new URL("../index.html", import.meta.url)).text()).includes("notebook: nb, historyAfter: ttBtn"), true, "page supplies TimeTravel item");
+{
+  // (only a notebook gets the item: another file opened from the project, with writes on, has none)
+  const project = await fixture();
+  project.session.path = "work/notes.txt";
+  const menu = element("div"), historyAfter = element("button");
+  menu.append(historyAfter);
+  const notebook = { on: () => () => {} };
+  const entry = await finishCocalcEntry({ ready: Promise.resolve(project) }, {
+    doc, root: element("div"), historyAfter, writes: true, notebook, kv: memoryKv(), open: async () => {},
+  });
+  await Bun.sleep(0);
+  check([menu.children.length, project.calls.list ?? 0], [1, 0], "no Project history for a file that isn't a notebook");
+  entry.store?.close?.();
+}
 for (const writes of [undefined, true]) {
   const project = await fixture();
   project.session.path = path;
@@ -274,13 +288,17 @@ for (const writes of [undefined, true]) {
   // (the SEC review condition: verified and pending input are shown apart, never one total beside "intact")
   const rec = (status, chars) => ({ status, segment: "s", v: 1, t0: 1000, untrusted: 0, events: [{ time: 1000, kind: "insertFromPaste", cellId: "a", chars }] });
   const mixed = { manifest: {}, integrity: { state: "intact" }, notices: [], segments: [], versions: [],
-    journal: [rec("verified", 1), rec("pending (not yet sealed)", 3)] };
+    journal: [rec("verified", 1), rec("pending (not yet sealed)", 3), rec("not verified", 7), rec("not checked", 9)] };
   const t = lines(panel(mixed));
   const at = (line) => t.indexOf(line);
   check([at("Verified input") >= 0, at("Input not yet sealed (pending)") > at("Verified input"),
     t.slice(at("Verified input"), at("Input not yet sealed (pending)")).includes("pasted: 1"),
     t.slice(at("Input not yet sealed (pending)")).includes("pasted: 3"), t.includes("pasted: 4")],
   [true, true, true, true, false], "verified and pending input apart, no mixed total");
+  // (altered input is shown, under its own heading, never dropped from the panel; nor input not checked)
+  check([at("Input not verified") >= 0, t.slice(at("Input not verified")).includes("pasted: 7"),
+    at("Input, not checked (no host records)") >= 0, t.slice(at("Input, not checked (no host records)")).includes("pasted: 9"),
+    t.includes("pasted: 20")], [true, true, true, true, false], "not-verified and not-checked input each shown apart");
   const nameless = { ...mixed, journal: [], versions: [{ at: 1000, author: { account_id: "a", name: null }, status: "verified" }] };
   const u = lines(panel(nameless));
   check([u.includes("No input recorded."), u.some((l) => /name not recorded · verified/.test(l)), u.some((l) => /null/.test(l))], [true, true, false], "no input; a version without a name");
