@@ -7,15 +7,18 @@ use dashu_int::{IBig, Sign};
 pub(super) fn add(a: &IBig, b: &IBig, subtract: bool) -> IBig {
     let (sa, x) = a.as_sign_words();
     let (sb, y) = b.as_sign_words();
+    let sb = if subtract { -sb } else { sb };
     if let ([u], [v]) = (x, y) {
-        let s = if subtract { -sb } else { sb };
-        return if sa == s {
+        return if sa == sb {
             IBig::from_parts_const(sa, *u as u128 + *v as u128)
         } else if u >= v {
             IBig::from_parts_const(sa, (u - v) as u128)
         } else {
-            IBig::from_parts_const(s, (v - u) as u128)
+            IBig::from_parts_const(sb, (v - u) as u128)
         };
+    }
+    if x.len() == y.len() && (2..=4).contains(&x.len()) {
+        return add_equal(sa, x, sb, y);
     }
     fallback(a, b, subtract)
 }
@@ -26,6 +29,52 @@ fn fallback(a: &IBig, b: &IBig, subtract: bool) -> IBig {
         a - b
     } else {
         a + b
+    }
+}
+
+#[inline(always)]
+fn pair(x: &[u64]) -> u128 {
+    x[0] as u128 | ((x[1] as u128) << 64)
+}
+
+// Keep the length specializations out of the one-word caller. The
+// operands already have the signs needed for addition or subtraction.
+#[inline(never)]
+fn add_equal(sa: Sign, x: &[u64], sb: Sign, y: &[u64]) -> IBig {
+    match x.len() {
+        2 => sum::<2, 3>(sa, x, sb, y),
+        3 => sum::<3, 4>(sa, x, sb, y),
+        4 => sum::<4, 5>(sa, x, sb, y),
+        _ => unreachable!(),
+    }
+}
+
+#[inline(always)]
+fn sum<const N: usize, const OUT: usize>(sa: Sign, x: &[u64], sb: Sign, y: &[u64]) -> IBig {
+    debug_assert_eq!(OUT, N + 1);
+    let mut z = [0; OUT];
+    let x = &x[..N];
+    let y = &y[..N];
+    if sa == sb {
+        let mut carry = false;
+        for i in 0..N {
+            (z[i], carry) = x[i].carrying_add(y[i], carry);
+        }
+        if N == 2 && !carry {
+            return IBig::from_parts_const(sa, pair(&z));
+        }
+        z[N] = carry as u64;
+        IBig::from_sign_words(sa, &z)
+    } else {
+        let (s, x, y) = if x.iter().rev().cmp(y.iter().rev()).is_lt() { (sb, y, x) } else { (sa, x, y) };
+        let mut borrow = false;
+        for i in 0..N {
+            (z[i], borrow) = x[i].borrowing_sub(y[i], borrow);
+        }
+        if N == 2 {
+            return IBig::from_parts_const(s, pair(&z));
+        }
+        IBig::from_sign_words(s, &z[..N])
     }
 }
 
@@ -71,11 +120,26 @@ pub(super) fn div_rem(a: &IBig, b: &IBig) -> (IBig, IBig) {
     if let ([u], [v]) = (x, y) {
         return (IBig::from_parts_const(sa * sb, (u / v) as u128), IBig::from_parts_const(sa, (u % v) as u128));
     }
-    // EPYC 9B14: reciprocal setup loses at four words and wins at eight.
+    // Keep both results inline. With the top bit of a two-word
+    // divisor set, the quotient magnitude is at most one.
+    if x.len() == 2 {
+        let n = pair(x);
+        if let [d] = y {
+            let d = *d as u128;
+            return (IBig::from_parts_const(sa * sb, n / d), IBig::from_parts_const(sa, n % d));
+        }
+        if y.len() == 2 && y[1] >> 63 != 0 {
+            let d = pair(y);
+            let q = n >= d;
+            return (IBig::from_parts_const(sa * sb, q as u128), IBig::from_parts_const(sa, if q { n - d } else { n }));
+        }
+        return a.div_rem(b);
+    }
     // Size the scratch space by range. Larger dividends stay on dashu.
     if let [d] = y {
         if !d.is_power_of_two() {
             match x.len() {
+                4..=5 => return by_word::<5>(sa, x, sb, *d),
                 6..=16 => return by_word::<16>(sa, x, sb, *d),
                 17..=64 => return by_word::<64>(sa, x, sb, *d),
                 65..=512 => return by_word::<512>(sa, x, sb, *d),
@@ -94,6 +158,7 @@ pub(super) fn div_rem(a: &IBig, b: &IBig) -> (IBig, IBig) {
     // Fixed divisor lengths allow unrolling the multiply-subtract.
     if x.len() > y.len() && x.len() - y.len() <= y.len() {
         match y.len() {
+            2 => return divide::<2>(sa, x, sb, y),
             3 => return divide::<3>(sa, x, sb, y),
             4 => return divide::<4>(sa, x, sb, y),
             5 => return divide::<5>(sa, x, sb, y),
@@ -225,6 +290,15 @@ fn divide<const N: usize>(sa: Sign, x: &[u64], sb: Sign, y: &[u64]) -> (IBig, IB
             *z = (*z >> shift) | carry;
             carry = next;
         }
+    }
+    if N == 2 {
+        // At most four dividend words, so only the quotient can spill.
+        let quotient = if q[2] == 0 {
+            IBig::from_parts_const(sa * sb, pair(&q))
+        } else {
+            IBig::from_sign_words(sa * sb, &q[..3])
+        };
+        return (quotient, IBig::from_parts_const(sa, pair(&u)));
     }
     (IBig::from_sign_words(sa * sb, &q[..=m]), IBig::from_sign_words(sa, &u[..n]))
 }

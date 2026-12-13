@@ -28,6 +28,51 @@ fn signed_rows() {
     );
 }
 
+// FLINT 3.6.0 fmpz. Carry out of the top word, or subtract
+// magnitudes, at each length of the equal-width signed kernel.
+#[test]
+fn short_sums() {
+    for n in 2..=4 {
+        let a = from_limbs(true, &vec![!0; n]);
+        let mut b = vec![0; n];
+        b[0] = 1;
+        b[n - 1] = 1;
+        let b = from_limbs(false, &b);
+        let mut diff = vec![!0; n];
+        diff[0] -= 1;
+        diff[n - 1] -= 1;
+        let mut sum = vec![0; n + 1];
+        sum[n - 1] = 1;
+        sum[n] = 1;
+        assert_eq!(&a + &b, from_limbs(true, &diff));
+        assert_eq!(&a - &b, from_limbs(true, &sum));
+    }
+}
+
+// FLINT 3.6.0 fmpz_tdiv_qr. Include both an inline quotient and a
+// third quotient word after normalizing a two-word divisor.
+#[test]
+fn short_divisions() {
+    let a = from_limbs(true, &[!0; 2]);
+    let d = h("8000000000000003");
+    assert_eq!(a.div_rem(&d), (h("-1fffffffffffffff4"), h("-23")));
+    assert_eq!(
+        a.div_rem(&h("80000000000000000000000000000003")),
+        (h("-1"), h("-7ffffffffffffffffffffffffffffffc"))
+    );
+    let b = from_limbs(true, &[!0; 3]);
+    let c = from_limbs(true, &[!0; 4]);
+    assert_eq!(
+        b.div_rem(&h("10000000000000001")),
+        (h("-ffffffffffffffff0000000000000000"), h("-ffffffffffffffff"))
+    );
+    assert_eq!(c.div_rem(&d), (h("-1fffffffffffffff40000000000000047fffffffffffffe50"), h("-50f")));
+    assert_eq!(
+        c.div_rem(&h("10000000000000003")),
+        (h("-fffffffffffffffd0000000000000008ffffffffffffffe5"), h("-50"))
+    );
+}
+
 #[cfg(not(feature = "num-backend"))]
 #[test]
 fn against_dashu() {
