@@ -428,6 +428,21 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   ok(dialogButtons(t.dialogRoot).length === 4, "this file shown again: the dialog is back with its four choices");
   t.store.close();
 }
+// (#12690) the same switch with no cell active: the notebook says "attached" (no "active" event), and the dialog goes,
+//  then comes back when this file is attached again
+{
+  const t = await openEntry({});
+  t.w.project.touch(PATH, nbText("theirs"));
+  t.nb.emit("change");
+  await t.store.save(docOf("mine")); await settle();
+  ok(dialogButtons(t.dialogRoot).length === 4 && t.store.state === "diskChanged", "a conflict: the dialog is shown");
+  const other = { other: true };
+  t.nb.store = other; t.nb.emit("attached", other);
+  ok(dialogButtons(t.dialogRoot).length === 0 && t.store.state === "diskChanged", "another document attached with no cell active (only \"attached\"): the dialog is put away, the question stays");
+  t.nb.store = t.store; t.nb.emit("attached", t.store);
+  ok(dialogButtons(t.dialogRoot).length === 4, "this file attached again: the dialog is back with its four choices");
+  t.store.close();
+}
 
 // Codex round 2: a poll while typing (before the notebook's save): the dialog asks; nothing is merged or written
 {
@@ -488,6 +503,76 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((x) => x.includes("my copy"));
   ok(copies.length === 1 && /x = 2/.test(new TextDecoder().decode((await t.w.project.files.read(`hw/${copies[0]}`)).bytes)), "the first copy holds x = 2");
   ok(t.nb.doc.cells[0].code === "x = 99" && t.nb.adopted.length === 0 && t.store.state === "diskChanged" && (await kv.get(t.store.drafts.key))?.doc.cells[0].code === "x = 99", "…and the newer x = 99 stays in the editor and the draft; nothing reloaded; the question stands");
+  t.store.close();
+}
+// (#12690) two copy requests in flight that both succeed, landing in either order: each copy holds its own snapshot, and
+// only the one whose snapshot is still what the editor shows when it lands reloads the disk's version; the other keeps
+// the editor as it is
+for (const order of ["second first", "first first", "both at once"]) {
+  const t = await openEntry({});
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  t.nb.doc = docOf("x = 2");
+  await t.store.save(t.nb.doc); await settle();
+  const g1 = gated(), g2 = gated(), create = t.w.project.files.create;
+  let n = 0;
+  t.w.project.files.create = async (...a) => { const k = ++n; await (k === 1 ? g1 : g2).gate; return create(...a); };
+  const first = buttons(t.dialogRoot).find((x) => x.textContent.startsWith("Save as copy")).onclick();   // (x = 2)
+  await settle();
+  // (another notebook, then this one again: the dialog is back with its choices, while the first copy is still out)
+  t.nb.store = { other: true }; t.nb.emit("active", "b1");
+  t.nb.store = t.store; t.nb.emit("active", "c1");
+  t.nb.emit("change"); t.nb.doc = docOf("x = 99");
+  await t.store.save(t.nb.doc).catch(() => {}); await settle();
+  const second = buttons(t.dialogRoot).find((x) => x.textContent.startsWith("Save as copy")).onclick();  // (x = 99)
+  await settle();
+  if (order === "second first") { g2.release(); await second; await settle(); g1.release(); await first; await settle(); }
+  else if (order === "first first") { g1.release(); await first; await settle(); g2.release(); await second; await settle(); }
+  else { g1.release(); g2.release(); await Promise.all([first, second]); await settle(); }
+  const names = (await t.w.project.files.list("hw")).map((x) => x.name).filter((x) => x.includes("my copy"));
+  const texts = await Promise.all(names.map(async (x) => new TextDecoder().decode((await t.w.project.files.read(`hw/${x}`)).bytes)));
+  const held = ["x = 2", "x = 99"].every((v) => texts.some((tx) => tx.includes(v)));
+  // (the x = 99 copy matches the editor when it lands, so it reloads; the x = 2 copy never does)
+  const reloaded = t.nb.adopted.length === 1 && t.nb.adopted[0].cells[0].code === "x = 3" && t.nb.doc.cells[0].code === "x = 3";
+  // (each copy's own status: the x = 2 one says the editor kept newer edits; the x = 99 one doesn't)
+  const pathOf = (v) => names.find((x, i) => texts[i].includes(v));
+  const said = (v) => t.statuses.filter((x) => x.includes(pathOf(v) ?? "\u0000"));
+  const own = said("x = 2").some((x) => /newer edits/.test(x)) && said("x = 99").length > 0 && !said("x = 99").some((x) => /newer edits/.test(x));
+  ok(names.length === 2 && held && reloaded && own, `two copies both succeeding (${order}): each holds its own snapshot (x = 2, x = 99), only the one matching the editor reloads (once, to x = 3), and each says its own outcome`, { names, reloaded: t.nb.adopted.map((d) => d.cells[0].code), own });
+  t.store.close();
+}
+// (#13237) both creates done, their replies held and released together, in both orders: each copy is decided by its own
+// mark (a shared mark would decide each by the other's: statuses reversed, or no reload at all)
+for (const order of ["x = 2 reply first", "x = 99 reply first"]) {
+  const t = await openEntry({});
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  t.nb.doc = docOf("x = 2");
+  await t.store.save(t.nb.doc); await settle();
+  const gates = [gated(), gated()], saveAsCopy = t.store.saveAsCopy.bind(t.store);
+  let n = 0;
+  // (the file is made at once (the store's saveAsCopy done); only its reply to the page waits)
+  t.store.saveAsCopy = async (...a) => { const p = await saveAsCopy(...a); const k = n++; await gates[k].gate; return p; };
+  const first = buttons(t.dialogRoot).find((x) => x.textContent.startsWith("Save as copy")).onclick();   // (x = 2)
+  await settle();
+  t.nb.store = { other: true }; t.nb.emit("active", "b1");
+  t.nb.store = t.store; t.nb.emit("active", "c1");
+  t.nb.emit("change"); t.nb.doc = docOf("x = 99");
+  await t.store.save(t.nb.doc).catch(() => {}); await settle();
+  const second = buttons(t.dialogRoot).find((x) => x.textContent.startsWith("Save as copy")).onclick();  // (x = 99)
+  await settle();
+  // (both replies held: each create done and parked at its gate, before either is released)
+  for (let i = 0; i < 50 && n < 2; i++) await tick(5);
+  const made = (await t.w.project.files.list("hw")).filter((x) => x.name.includes("my copy")).length;
+  if (order === "x = 2 reply first") { gates[0].release(); gates[1].release(); } else { gates[1].release(); gates[0].release(); }
+  await Promise.all([first, second]); await settle();
+  const names = (await t.w.project.files.list("hw")).map((x) => x.name).filter((x) => x.includes("my copy"));
+  const texts = await Promise.all(names.map(async (x) => new TextDecoder().decode((await t.w.project.files.read(`hw/${x}`)).bytes)));
+  const pathOf = (v) => names.find((x, i) => texts[i].includes(v));
+  const said = (v) => t.statuses.filter((x) => x.includes(pathOf(v) ?? "\u0000"));
+  const own = said("x = 2").some((x) => /newer edits/.test(x)) && said("x = 99").length > 0 && !said("x = 99").some((x) => /newer edits/.test(x));
+  const reloaded = t.nb.adopted.length === 1 && t.nb.doc.cells[0].code === "x = 3";
+  ok(n === 2 && made === 2 && own && reloaded, `both copies made, replies released together (${order}): each decided by its own mark, the x = 2 copy says newer edits were kept, the x = 99 copy reloads once`, { made, own, reloaded: t.nb.adopted.map((d) => d.cells[0].code) });
   t.store.close();
 }
 // Codex final re-review: runs are counted against their own document (the event names the store)
@@ -653,6 +738,73 @@ const offerRows = (root) => all(root).filter((x) => x.className === "sb-offer");
   await Promise.all([p1, p2]); await settle();
   ok(buttons(b.root).filter((x) => x.textContent === "Discard").length === 1, "Kept copies clicked twice: the one copy listed once");
   b.off();
+}
+
+// (a Codex review of #13225, data loss) edit A to x = 2, the file changed outside to x = 333 (the question asked), then
+// A -> B -> A: re-attaching A (the notebook calls store.load()) gives back the user's x = 2, the question stays, and
+// Save as copy / Overwrite write x = 2: nothing of the user's is lost
+for (const choice of ["Save as copy", "Overwrite"]) {
+  const t = await openEntry({});
+  t.w.project.touch(PATH, nbText("x = 333"));
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  await t.store.save(t.nb.doc); await settle();
+  const asked = t.store.state === "diskChanged" && dialogButtons(t.dialogRoot).length === 4;
+  const other = { other: true };
+  t.nb.store = other; t.nb.doc = docOf("notebook B"); t.nb.emit("attached", other);
+  // (back to A: the notebook's attach() loads A's store, then says "attached")
+  t.nb.doc = await t.store.load(); t.nb.store = t.store; t.nb.emit("attached", t.store); await settle();
+  const back = t.nb.doc?.cells?.[0]?.code === "x = 2" && t.store.state === "diskChanged" && dialogButtons(t.dialogRoot).length === 4;
+  await click(t.dialogRoot, choice); await tick(20); await settle();
+  let files;
+  if (choice === "Save as copy") {
+    const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
+    const copy = copies.length === 1 ? new TextDecoder().decode((await t.w.project.files.read(`hw/${copies[0]}`)).bytes) : "";
+    files = /x = 2/.test(copy) && /x = 333/.test(await t.disk());
+  } else files = /x = 2/.test(await t.disk()) && !/x = 333/.test(await t.disk());
+  ok(asked && back && files, `A -> B -> A with the question open: A comes back with the user's x = 2, the question stays, and ${choice} writes x = 2 (${choice === "Save as copy" ? "the copy has x = 2, the file keeps x = 333" : "the file has x = 2"})`, { asked, back, files });
+  t.store.close();
+}
+
+// (the same with no question, a write still pending (the 5 s spacing): re-attaching gives back the newest edit, not the
+//  disk's older version)
+{
+  const t = await openEntry({});
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  await t.store.save(t.nb.doc); await settle();
+  t.nb.doc = docOf("x = 3"); t.nb.emit("change");
+  void t.store.save(t.nb.doc); await settle();
+  const pending = t.store.unsynced() && /x = 2/.test(await t.disk());
+  const d = await t.store.load();
+  ok(pending && d?.cells?.[0]?.code === "x = 3", "re-attached with a write still pending: the newest edit (x = 3) comes back, not the disk's x = 2", { pending, got: d?.cells?.[0]?.code });
+  t.store.close();
+}
+
+// (a SEC review) a queued edit, then "discard what isn't saved" (store.discardUnsaved, the trust bar's sign-out and
+// discard), then a re-attach: the disk's version comes back, never the discarded edit
+{
+  const t = await openEntry({});
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  await t.store.save(t.nb.doc); await settle();
+  void t.store.save(docOf("x = 6")).catch(() => {}); await settle();   // (pending: the 5 s spacing)
+  t.store.noteQueued(docOf("x = 7"));                                     // (queued behind it)
+  t.store.discardUnsaved();
+  const d = await t.store.load();
+  ok(d?.cells?.[0]?.code === "x = 2", `queued and pending edits discarded, then re-attached: the disk's version (x = 2) comes back, not a discarded edit (${d?.cells?.[0]?.code})`);
+  t.store.close();
+}
+
+// (the same with the question open: the edit asked about, then discarded; a re-attach reads the disk's version, never
+//  the discarded edit kept as the last asked to save)
+{
+  const t = await openEntry({});
+  t.w.project.touch(PATH, nbText("x = 333"));
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  await t.store.save(t.nb.doc); await settle();
+  const asked = t.store.state === "diskChanged";
+  t.store.discardUnsaved();
+  const d = await t.store.load();
+  ok(asked && d?.cells?.[0]?.code === "x = 333", `the question open, the edit discarded, then re-attached: the disk's x = 333 comes back, not the discarded x = 2 (${d?.cells?.[0]?.code})`);
+  t.store.close();
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);
