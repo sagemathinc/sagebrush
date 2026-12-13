@@ -59,6 +59,26 @@ def _key(p):
         return p
 
 
+# (os.rename/replace moves since the program began, (the file or directory moved, where it went), both as _key; a writer
+# opened before a move follows it at its next write, _follow, as a descriptor follows its file; a move is kept only
+# while a writer is open (_live), so a program that closes its files keeps none)
+_moves = []
+_live = [0]
+# (CPython 3.14's write buffer, io.DEFAULT_BUFFER_SIZE, 128 KiB: open() takes the larger of it and the file system's
+# block size, which is smaller on common file systems)
+_BUFFER = 131072
+
+
+def _moved(src, dst):
+    # (src and dst as _key, resolved by os.rename/replace before the move (dst None: os.remove/unlink, after it),
+    # src/runtime/modules.ts: a file replaced at dst is gone as a removed one is, its writers bound to no path, as a
+    # descriptor of an unlinked file; then the moved file's writers follow it to dst)
+    if _live[0] > 0 and src != dst:
+        if dst is not None:
+            _moves.append((dst, None))
+        _moves.append((src, dst))
+
+
 def _size(p):
     # (the file's size, -1 when it is gone: an appender's early write then counts as lost with it)
     import os
@@ -77,7 +97,7 @@ def _forget(f):
             del _by_path[key]
 
 
-def _flush_path(file, final=False, _u=_unwritten, _p=_by_path):
+def _flush_path(file, under=False, _u=_unwritten, _p=_by_path):
     # (a file dropped without close() is closed at once by CPython's reference counting, so the next open() of its
     # path reads what it wrote: json.dump(x, open(p, "w")) then json.load(open(p)). Without reference counts, the
     # unwritten files of that path are written before it is opened again. A file still held and unflushed is written
@@ -87,22 +107,22 @@ def _flush_path(file, final=False, _u=_unwritten, _p=_by_path):
     # open(F, M).write(S) site and os.remove and rename call this through the runtime before they touch F,
     # src/runtime/index.ts. A write that fails leaves the file unwritten, for a later open or the end of the program,
     # rather than dropping its data)
-    # (before an open, a file is written early (_early), still owed to its own flush() or close(), which write it
-    # again: a reopen for writing that truncated it in between loses nothing, as CPython's buffer would keep it. Before
-    # os.remove or rename, final: flushed for good, and with it every file under F, a directory renamed with its
-    # files, as CPython's descriptors go with them)
+    # (written early (_early), each still owed to its own flush() or close() what CPython's buffer would hold: a
+    # reopen for writing that truncated it in between loses nothing. Before os.remove, unlink, rename or replace,
+    # under: every writer under F too, so a dropped file in a renamed directory reads back under its new name; the
+    # writers then follow the file, _moved)
     if not _u or not isinstance(file, str):
         return
     k = _key(_norm(file))
     files = list(_p.get(k, {}).values())
-    if final:
-        under = k.rstrip("/") + "/"
+    if under:
+        prefix = k.rstrip("/") + "/"
         for path, group in list(_p.items()):
-            if isinstance(path, str) and path.startswith(under):
+            if isinstance(path, str) and path.startswith(prefix):
                 files.extend(group.values())
     for f in files:
         try:
-            f.flush() if final else f._early()
+            f._early()
         except Exception:
             pass
 
@@ -112,17 +132,24 @@ class _Mixin:
         self.name = name
         # (the path as opened, absolute: written there whatever the working directory is by then)
         self._path = _norm(name)
-        # (the file it writes, for _flush_path: resolved once, at open, for a file that may be written)
-        self._key = _key(self._path) if ("r" not in mode or "+" in mode) else self._path
+        # (the file it writes, for _flush_path: resolved once, at open, for a file that may be written; the moves made
+        # before it, which it does not follow)
+        self._writer = "r" not in mode or "+" in mode
+        self._key = _key(self._path) if self._writer else self._path
+        self._gen = len(_moves)
+        if self._writer:
+            _live[0] += 1
         self.mode = mode
         self._append = append
         self._dirty = False
         # (an appender written early: the bytes of its buffer written, and the size of the file just after)
         self._sent = 0
         self._mark = 0
-        # (another writer written early: its flush() or close() lays its content over the file from offset 0, the
-        # bytes beyond it kept, where CPython's buffer lands at its position)
+        # (written early, and owed its own flush() or close(): _owed_data; what CPython's 8 KiB buffer would have
+        # written by now, of all written, _write)
         self._owed = False
+        self._vtotal = 0
+        self._vflushed = 0
 
     def _data(self):
         data = self.getvalue()
@@ -130,53 +157,113 @@ class _Mixin:
             data = data.encode(self.encoding, self.errors)
         return data
 
+    def _follow(self):
+        # (the moves made since it was opened, of its file or a directory above it: its path is where the file went,
+        # as a descriptor's writes go, and a file made at the old name is not touched; None once its file is removed
+        # or replaced, its writes going nowhere, as a descriptor's to an unlinked file)
+        moves = _moves
+        if self._gen == len(moves):
+            return
+        k = self._key
+        for src, dst in moves[self._gen:]:
+            if k is None:
+                break
+            if isinstance(k, str) and (k == src or k.startswith(src.rstrip("/") + "/")):
+                k = None if dst is None else dst + k[len(src):]
+        self._gen = len(moves)
+        if k != self._key:
+            group = _by_path.get(self._key)
+            held = group is not None and id(self) in group
+            _forget(self)
+            self._key = self._path = k
+            if held and k is not None:
+                _by_path.setdefault(k, {})[id(self)] = self
+
+    def _vbytes(self):
+        # (the bytes CPython's buffer would have written already, _vflushed, as a count of the data's bytes)
+        v = self._vflushed
+        if v and self.encoding is not None:
+            v = len(self.getvalue()[:v].encode(self.encoding, self.errors))
+        return v
+
+    def _owed_data(self, data):
+        # (what an owed writer writes at its flush or close: only what CPython's buffer still holds, from its
+        # position (_vbytes), over the file as it is now, the bytes before and beyond kept: another writer's truncation
+        # or data in between stays; None when nothing is held)
+        v = self._vbytes()
+        if v >= len(data):
+            return None
+        try:
+            cur = _fs.read(self._path)
+        except Exception:
+            cur = b""
+        head = cur[:v]
+        if len(head) < v:
+            head = head + b"\0" * (v - len(head))
+        return head + data[v:] + cur[len(data):]
+
     def _early(self):
         # (written before another open of its file, and owed to its own flush() or close() only: still dirty, so
-        # they write it again, but out of _unwritten and _by_path, so neither a later open nor the end of the cell or
-        # program writes it over what another writer put there since; a dropped file is never written again, as
-        # CPython's was closed when dropped. A write after this registers it again. A "w" file is written whole each
-        # time, and its own flush lays it over what is there (_owed); an appender writes only what it has not
-        # written yet, and its whole buffer again if the file shrank since: truncated by a reopen for writing)
+        # they write again what CPython's buffer would still hold (_owed_data), but out of _unwritten and _by_path,
+        # so neither a later open nor the end of the cell or program writes it over what another writer put there
+        # since; a dropped file is never written again, as CPython's was closed when dropped. A write after this
+        # registers it again. An appender writes only what it has not written yet)
+        # (out of the registries only once written: a write that fails leaves it unwritten, for a later open or the
+        # end of the program, as _flush_path says)
+        self._follow()
+        if self._dirty and self._path is not None:
+            data = self._data()
+            if self._append:
+                _fs.write(self._path, data[self._sent:], True)
+                self._sent = len(data)
+                self._mark = _size(self._path)
+            else:
+                out = self._owed_data(data) if self._owed else data
+                if out is not None:
+                    _fs.write(self._path, out, False)
+                self._owed = True
         _unwritten.pop(id(self), None)
         _forget(self)
-        if not self._dirty:
-            return
-        data = self._data()
-        if self._append:
-            _fs.write(self._path, data[self._sent:], True)
-            self._sent = len(data)
-            self._mark = _size(self._path)
-        else:
-            _fs.write(self._path, self._over(data), False)
-            self._owed = True
-
-    def _over(self, data):
-        # (an owed writer's content laid over the file from offset 0, the bytes beyond it kept)
-        if self._owed:
-            try:
-                return data + _fs.read(self._path)[len(data):]
-            except Exception:
-                pass
-        return data
 
     def flush(self):
         if self._dirty:
-            data = self._data()
-            if self._append and self._sent:
-                if _size(self._path) >= self._mark:
-                    data = data[self._sent:]
-            elif self._owed:
-                data = self._over(data)
-                self._owed = False
-            _fs.write(self._path, data, self._append)
+            self._follow()
+            if self._path is not None:
+                data = self._data()
+                if self._append and self._sent:
+                    # (truncated since its early write: what CPython's buffer still holds; else what is not written)
+                    data = data[self._sent:] if _size(self._path) >= self._mark else data[self._vbytes():]
+                    if data:
+                        _fs.write(self._path, data, True)
+                elif self._owed:
+                    out = self._owed_data(data)
+                    if out is not None:
+                        _fs.write(self._path, out, False)
+                else:
+                    _fs.write(self._path, data, self._append)
             if self._append:
                 self._reset()
                 self._sent = 0
+                self._vtotal = 0
+            self._owed = False
+            self._vflushed = self._vtotal
             self._dirty = False
         _unwritten.pop(id(self), None)
         _forget(self)
 
     def _write(self, s):
+        self._follow()
+        # (CPython 3.14's buffer, _BUFFER: a write of at least its size goes through with what it held; one that does
+        # not fit writes what it held and is held itself; _vflushed counts what it would have written, for an owed
+        # writer's close. Measured against CPython 3.14.10: test/file_dropped_cases.py)
+        n = len(s)
+        if n >= _BUFFER:
+            self._vflushed = self._vtotal + n
+        elif self._vtotal - self._vflushed + n > _BUFFER:
+            self._vflushed = self._vtotal
+        self._vtotal += n
+        if self._path is None:
+            return super().write(s)
         self._dirty = True
         _unwritten[id(self)] = self
         _by_path.setdefault(self._key, {})[id(self)] = self
@@ -185,6 +272,10 @@ class _Mixin:
     def close(self):
         if not self.closed:
             self.flush()
+            if self._writer:
+                _live[0] -= 1
+                if not _live[0]:
+                    del _moves[:]
             super().close()
 
     def _r(self):

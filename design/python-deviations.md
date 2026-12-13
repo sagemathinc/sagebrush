@@ -187,33 +187,51 @@ Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviation
 
 CPython's reference counting closes a file object as soon as its last reference goes, so
 `json.dump(x, open(p, "w"))` followed by `json.load(open(p))` reads back what was written. Sagebrush has no reference
-counts, so it cannot tell a dropped file from one still held. Instead, every unclosed file with unwritten data is
-written to the file it was opened as before that file is opened again (by `open()` or an `open(F, M).write(S)`
-statement, under any spelling: `sub/../p`, `./p` and a path through a symlink name one file as the OS resolves them) or
-removed or renamed by `os.remove`, `os.unlink`, `os.rename` or `os.replace`, with the files under a renamed directory
-(and, as before, after each notebook cell and at the end of a program). For a dropped file this is CPython's result. A file still held and never
-flushed is written too, where CPython's buffer (8 KiB) would hold a small write back until `flush()` or `close()`, so
-it lands before the other write instead of over it. Such a file is still owed its own `flush()` or `close()`, which
-lay its content over the file again from offset 0, as CPython's buffer lands at its close, so a reopen for writing in
-between loses nothing; a dropped file is never closed, so it is not written again over a newer write. At the end of a
-program a writer still bound in `__main__` is written the same way, as CPython's finalizer writes it.
+counts, so it cannot tell a dropped file from one still held. It keeps CPython's model of a writer otherwise.
+
+**The invariant (CPython's).** A writer is bound to the file it opened, not to its path:
+
+- `os.rename`/`os.replace` of the file or of a directory above it moves the writer with it.
+- `os.remove` or a replacement unbinds it; its writes then go nowhere, as a descriptor's do to an unlinked file.
+- Its close writes only its own unflushed bytes, those CPython 3.14's 128 KiB buffer still holds, at their own
+  position, over the file as it is then. Another writer's data or truncation in between stays.
+
+Sagebrush keeps that, with one exception, the divergence. Every unclosed file with unwritten data is written before
+its file is opened again by `open()` or an `open(F, M).write(S)` statement, under any spelling. `sub/../p`, `./p` and a
+path through a symlink name one file, as the OS resolves them. For a dropped file this is CPython's result. A file still
+held is written early too, where CPython's buffer would hold it back, so it shows before its close. It still owes its
+close the bytes CPython's buffer would hold, so a reopen for writing in between loses nothing. A dropped file is never
+closed, so it is not written again over a newer write.
+
+Before `os.remove`, `os.unlink`, `os.rename` or `os.replace` touch a path, its writers and those under it are written
+early the same way, so a dropped file reads back under its new name; then they follow the file, or write nowhere once
+it is removed or replaced. At the end of a program, and after each notebook cell, unwritten files are written. A writer written early
+and still bound in `__main__` is written then the same way, as CPython's finalizer would.
 
 | Input | CPython | Sagebrush |
 |---|---|---|
 | `json.dump({"a": 1}, open(p, "w")); json.load(open(p))` | `{'a': 1}` | the same |
 | `f = open(p, "w"); f.write("x"); del f; open(p).read()` | `'x'` | the same |
-| `h = open(p, "w"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
-| `f = open(p, "w"); f.write("AAAA"); open(p, "w").write("B"); f.close()` (f held) | `'AAAA'` | the same |
+| `h = open(p, "w"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` (the divergence) |
 | `h = open(p, "w"); h.write("A"); open(p, "w").close(); h.close()` | `'A'` | the same |
+| `f = open(p, "w"); f.write("A"); open(p, "w").write("BBBB"); f.close()` | `'ABBB'` | the same |
+| `h = open(p, "w"); h.write("old"); open(p).close(); os.replace(tmp, p); h.close()` | the replacement | the same |
+| a held writer in `old/`, `old` renamed to `new` and made again, then a write and close | in `new/`, `old/` kept | the same |
+| a 9 MiB held writer, then `with open(p, "w")` writing `new`, then its close | `'new'` | the same |
 
-Other consequences, all of a file still held (or several dropped at once), where CPython writes through one open file
-descriptor: a held file written early and then truncated, sought or appended to continues from the written state (a
-held appender's `tell()` restarts at 0 after an early write); two dropped appenders of one path are written in the order
-they were written to, not the order they were dropped; a file is written by the path it was opened with, so a write
-made after its directory is renamed goes to the old path (what was written before the rename goes with the file); and
-a writer held to the end of a program outside `__main__`'s names (in a list, an object) whose file a reopen truncated
-is not written again at the end, where CPython's finalizer would write it.
+Every witness from the review rounds of #13680 (TESTS 6a and 6c, the overwrite and `os.remove` programs, Codex's
+renamed-directory, `../` spelling, replacement, failed early write, and large-writer programs) is pinned. Each is
+checked against CPython 3.14.10 in `test/file_dropped_cases.py`, and for end-of-run contents in
+`test/file-dropped.test.ts`.
 
-Ruling: December 12, 2026 (#13676, accepted: CPython's result for a held writer depends on its buffer size, and showing
-the written bytes cannot lose data). Pinned by `test/file-dropped.test.ts` and the divergence test in
-`test/file-once.test.ts` (row 8; rows 1 and 10 now CPython's).
+Other consequences of the divergence:
+- A held file written early and then truncated, sought or appended to continues from the written state.
+- Two dropped appenders of one path are written in the order they were written to, not the order they were dropped.
+- A writer held to the end of a program outside `__main__`'s names (in a list, an object) whose file a reopen truncated
+  is not written again at the end, where CPython's finalizer would write it.
+- The buffer is CPython's for a file system whose block size is at most 128 KiB. CPython's is larger on one with
+  larger blocks.
+
+Ruling: December 12, 2026 (#13676, accepted: CPython's result for a held writer depends on its buffer, and showing the
+written bytes early loses no data). Pinned by `test/file-dropped.test.ts` and the divergence test in
+`test/file-once.test.ts` (row 8).

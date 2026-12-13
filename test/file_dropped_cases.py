@@ -132,3 +132,54 @@ with open(os.path.join(od, "item"), "w") as g:
     g.write("KEEP")
 h.close(); os.chdir(cwd)
 show("held writer in a renamed directory", lambda: (open(os.path.join(P("new"), "item")).read(), open(os.path.join(od, "item")).read()))
+# a write after the directory is renamed follows the file, as a descriptor's; a directory made at the old name kept
+os.mkdir(P("o2")); os.chdir(P("o2"))
+f = open("item", "w"); f.write("item")
+os.rename("../o2", "../n2"); os.mkdir("../o2")
+with open("../o2/item", "w") as k:
+    k.write("KEEP")
+f.write("+more"); f.close(); os.chdir(cwd)
+show("write after the directory is renamed", lambda: (open(os.path.join(P("n2"), "item")).read(), open(os.path.join(P("o2"), "item")).read()))
+os.mkdir(P("o3")); os.chdir(P("o3"))
+f = open("item", "w"); f.write("a")
+os.rename("../o3", "../n3")
+f.write("b"); f.close(); os.chdir(cwd)
+show("write after the directory is renamed, none made again", lambda: (open(os.path.join(P("n3"), "item")).read(), os.path.exists(P("o3"))))
+f = open(P("mv1"), "w"); f.write("a"); f.flush()
+os.replace(P("mv1"), P("mv2"))
+f.write("b"); f.close()
+show("a flushed writer follows its renamed file", lambda: (open(P("mv2")).read(), os.path.exists(P("mv1"))))
+f = open(P("mv3"), "w"); f.write("a"); f.flush()
+os.rename(P("mv3"), P("mv4"))
+f.write("b"); del f
+show("a dropped writer read back under its file's new name", lambda: open(P("mv4")).read())
+# a writer is bound to the file it opened, not its path: os.replace over it leaves its writes to the replaced file
+p8 = P("rp")
+h = open(p8, "w"); h.write("old"); open(p8).close()
+with open(P("rp-tmp"), "w") as t:
+    t.write("NEW DATA")
+os.replace(P("rp-tmp"), p8); h.close()
+show("held writer, its file replaced", lambda: open(p8).read())
+h = open(p8, "w"); h.write("a"); h.flush(); os.remove(p8); h.write("b"); h.close()
+def gone():
+    try:
+        return open(p8).read()
+    except FileNotFoundError as e:
+        return type(e).__name__
+show("held writer, its file removed, then written and closed", gone)
+# its close writes only what CPython's buffer still holds, at its position: a large write went through at once
+# (9 MiB: above CPython's buffer on any file system)
+p9 = P("big")
+h = open(p9, "w"); h.write("x" * (9 << 20)); open(p9).close()
+with open(p9, "w") as g:
+    g.write("new")
+h.close()
+show("large held writer, truncated by a later writer", lambda: open(p9).read())
+# a dropped writer in a renamed directory reads back under the new name; a held writer whose file was renamed writes
+# its buffer at its close over what another writer put there since, as CPython's
+os.mkdir(P("o4")); f = open(os.path.join(P("o4"), "item"), "w"); f.write("dropped"); del f
+os.rename(P("o4"), P("n4"))
+show("dropped writer in a renamed directory, read under the new name", lambda: open(os.path.join(P("n4"), "item")).read())
+h = open(P("rn1"), "w"); h.write("A")
+os.rename(P("rn1"), P("rn2")); open(P("rn2"), "w").write("BBBB"); h.close()
+show("held writer, its file renamed, then rewritten under the new name", lambda: open(P("rn2")).read())

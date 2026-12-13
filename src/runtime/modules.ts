@@ -2463,33 +2463,8 @@ newBuiltinModule("_fs", (m) => {
     }
   };
   fn(m, "exists", (path: string) => quiet(() => fs.existsSync(at(path))));
-  // (open()'s identity of the file a path names, for lib/_pyjs_open.py's writers: the longest existing prefix resolved as
-  // the OS does, symlinks and "..", the rest appended; only compared, never shown. Where it cannot be resolved (the web
-  // build's fs, a path outside the sandbox), the path itself)
-  fn(m, "key", (path: string) => {
-    // (the native realpath, as the OS resolves: fs.realpathSync collapses ".." as text first)
-    const real = fs.realpathSync?.native;
-    if (typeof real !== "function") return path;
-    const P = require("path");
-    let s: string;
-    try {
-      s = at(path);
-    } catch {
-      return path;
-    }
-    const tail: string[] = [];
-    for (;;) {
-      try {
-        const r: string = real(s);
-        return tail.length ? (r.endsWith("/") ? r : r + "/") + tail.reverse().join("/") : r;
-      } catch {
-        const up = P.dirname(s);
-        if (up === s) return path;
-        tail.push(P.basename(s));
-        s = up;
-      }
-    }
-  });
+  // (open()'s identity of the file a path names, for lib/_pyjs_open.py's writers: fileKey)
+  fn(m, "key", (path: string) => fileKey(path));
   // (open()'s "a": whether an existing file may be written, before its first flush writes it; one not there yet is
   // made at that flush, its error raised there)
   fn(m, "may_append", (path: string) => {
@@ -2634,6 +2609,40 @@ const STRERROR: Record<string, string> = {
 // namespace or binding; P3b-2, astra's design review)
 // (writes a path's unclosed files before os.remove/unlink/rename/replace touch it, as CPython's reference counting has
 // already closed a dropped one: index.ts sets it to _pyjs_open._flush_path)
+// (the file a path names, for lib/_pyjs_open.py's writers (_fs.key) and os.rename's move: the longest existing prefix
+// resolved as the OS does, symlinks and "..", the rest appended; only compared, never shown. Where it cannot be
+// resolved (the web build's fs, a path outside the sandbox), the path itself)
+function fileKey(path: string): string {
+  const fs = require("fs");
+  // (the native realpath, as the OS resolves: fs.realpathSync collapses ".." as text first)
+  const real = fs.realpathSync?.native;
+  if (typeof real !== "function") return path;
+  const P = require("path");
+  let s: string;
+  try {
+    s = at(path);
+  } catch {
+    return path;
+  }
+  const tail: string[] = [];
+  for (;;) {
+    try {
+      const r: string = real(s);
+      return tail.length ? (r.endsWith("/") ? r : r + "/") + tail.reverse().join("/") : r;
+    } catch {
+      const up = P.dirname(s);
+      if (up === s) return path;
+      tail.push(P.basename(s));
+      s = up;
+    }
+  }
+}
+// (after os.rename/replace moved a file or a directory, or os.remove/unlink removed a file (dst null): the writers
+// opened at or under it before follow it, or write nowhere, as a descriptor does; index.ts sets it to _pyjs_open._moved)
+let movedPath: (src: string, dst: string | null) => void = () => {};
+export function setMovedPath(fn: (src: string, dst: string | null) => void): void {
+  movedPath = fn;
+}
 let flushPendingPath: (p: string) => void = () => {};
 export function setFlushPendingPath(fn: (p: string) => void): void {
   flushPendingPath = fn;
@@ -2705,13 +2714,17 @@ newBuiltinModule("os", (m) => {
   wrap("remove", (p: any) => {
     const s = pathStr(p);
     flushPendingPath(s);
+    const k = fileKey(s);
     fs.unlinkSync(at(s));
+    movedPath(k, null);
     return null;
   });
   wrap("unlink", (p: any) => {
     const s = pathStr(p);
     flushPendingPath(s);
+    const k = fileKey(s);
     fs.unlinkSync(at(s));
+    movedPath(k, null);
     return null;
   });
   wrap("rmdir", (p: any) => (fs.rmdirSync(at(pathStr(p))), null));
@@ -2720,7 +2733,10 @@ newBuiltinModule("os", (m) => {
     const sa = pathStr(a), sb = pathStr(b);
     flushPendingPath(sa);
     flushPendingPath(sb);
+    // (both resolved before the move, while their directories are where the paths say)
+    const ka = fileKey(sa), kb = fileKey(sb);
     fs.renameSync(at(sa), at(sb));
+    movedPath(ka, kb);
     return null;
   });
   wrap("replace", (a: any, b: any) => {
@@ -2728,7 +2744,10 @@ newBuiltinModule("os", (m) => {
     const sa = pathStr(a), sb = pathStr(b);
     flushPendingPath(sa);
     flushPendingPath(sb);
+    // (both resolved before the move, while their directories are where the paths say)
+    const ka = fileKey(sa), kb = fileKey(sb);
     fs.renameSync(at(sa), at(sb));
+    movedPath(ka, kb);
     return null;
   });
   // (os.stat_result: CPython's ten fields as the tuple, and the nanosecond times as attributes beyond it)

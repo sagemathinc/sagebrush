@@ -23,3 +23,12 @@ held appender closed after a truncating reopen 'A'
 held appender read early, then closed 'ABC'
 dropped writer through '..', then a with block 'new'
 held writer in a renamed directory ('item', 'KEEP')
+write after the directory is renamed ('item+more', 'KEEP')
+write after the directory is renamed, none made again ('ab', False)
+a flushed writer follows its renamed file ('ab', False)
+a dropped writer read back under its file's new name 'ab'
+held writer, its file replaced 'NEW DATA'
+held writer, its file removed, then written and closed 'FileNotFoundError'
+large held writer, truncated by a later writer 'new'
+dropped writer in a renamed directory, read under the new name 'dropped'
+held writer, its file renamed, then rewritten under the new name 'ABBB'

@@ -88,3 +88,76 @@ test("a dropped writer under another spelling is not written again at the end; a
   const read = (...p: string[]) => fs.readFileSync(path.join(d, ...p), "utf8");
   assert.deepEqual([read("p"), read("dest", "q"), read("state.json"), read("b.bin"), read("held")], ["new", "new", "2", "firstsecond", "A"]);
 });
+
+// (Codex check at 2b9dd2e3: an early write that fails, here a refused write, leaves the dropped file's data unwritten,
+// written at the end of the run; it is not dropped. CPython 3.14.10 had closed the file when it was dropped: "dropped")
+test("a dropped file whose early write fails is written at the end", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-fail-"));
+  const p = JSON.stringify(path.join(d, "p"));
+  const src = [
+    "import _pyjs_open, _fs",
+    `f = open(${p}, "w"); f.write("dropped"); del f`,
+    "class Refuse:",
+    "    def __getattr__(self, n): return getattr(_fs, n)",
+    "    def write(self, *a): raise PermissionError(13, 'Permission denied')",
+    "_pyjs_open._fs = Refuse()",
+    `print(repr(open(${p}).read()))`,
+    "_pyjs_open._fs = _fs",
+  ].join("\n");
+  assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), "''");
+  assert.equal(fs.readFileSync(path.join(d, "p"), "utf8"), "dropped");
+});
+
+// (what a run leaves on disk, each case in its own directory: the files listed as path, size and a SHA-256 prefix,
+// test/file_dropped_end_cases.py; the .out is that list from CPython 3.14.10's run)
+const END_CASES = join(ROOT, "test/file_dropped_end_cases.py");
+const END_OUT = join(ROOT, "test/file_dropped_end_cases.out");
+function endState(cmd: string, args: string[]): string {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), crypto = require("node:crypto");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-end-"));
+  execFileSync(cmd, [...args, END_CASES, d], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const out: string[] = [];
+  const walk = (dir: string): void => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else {
+        const b = fs.readFileSync(p);
+        out.push(`${path.relative(d, p)} ${b.length} ${crypto.createHash("sha256").update(b).digest("hex").slice(0, 16)}`);
+      }
+    }
+  };
+  walk(d);
+  fs.rmSync(d, { recursive: true });
+  return out.sort().join("\n") + "\n";
+}
+
+test("what a run leaves on disk is CPython 3.14.10's, for every review witness", () => {
+  assert.equal(endState(process.execPath, [CLI]), readFileSync(END_OUT, "utf8"));
+});
+
+test("file_dropped_end_cases.out is what CPython 3.14.10 leaves", (t) => {
+  let v = "";
+  try {
+    v = execFileSync("python3", ["-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"], { encoding: "utf8" }).trim();
+  } catch {
+    return t.skip("no python3");
+  }
+  if (v !== "3.14.10") return t.skip(`python3 is ${v}, not 3.14.10`);
+  assert.equal(endState("python3", ["-I"]), readFileSync(END_OUT, "utf8"));
+});
+
+// (a write that crosses CPython 3.14's 128 KiB buffer writes what was held, and holds itself: a held writer's close
+// after a truncating reopen writes only that, at its position, leaving a hole. CPython 3.14.10 on a file system with
+// blocks of at most 128 KiB: 140000 bytes, 100000 of them zero, 40000 "B"; not an oracle row, as CPython's buffer
+// grows with larger blocks)
+test("a held writer's close writes only what CPython's buffer still holds, at its position", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-cross-"));
+  const p = JSON.stringify(path.join(d, "p"));
+  const src = `h = open(${p}, "w"); h.write("A" * 100000); open(${p}).close(); h.write("B" * 40000); open(${p}, "w").close(); h.close()`;
+  execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" });
+  const b = fs.readFileSync(path.join(d, "p"));
+  assert.deepEqual([b.length, b.subarray(0, 100000).every((x: number) => x === 0), b.subarray(100000).toString()], [140000, true, "B".repeat(40000)]);
+});

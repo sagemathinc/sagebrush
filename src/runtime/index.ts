@@ -785,17 +785,22 @@ FO.setCanonicalOpen(B.builtins.open);
 // _flush_path, taken once, when that module is loaded; before it is, no file is unwritten)
 {
   let flushPath: any = null;
-  // (final for os.remove and rename: their files are flushed for good, not written early, lib/_pyjs_open.py)
-  const flushPending = (p: string, final = false): void => {
+  // (under for os.remove and rename: the writers under the path too, lib/_pyjs_open.py)
+  const flushPending = (p: string, under = false): void => {
     if (flushPath === null) {
       const m = Obj.dictGet(M.sysModules, "_pyjs_open");
       if (m === undefined || m === null) return;
       flushPath = Obj.getattr(m, "_flush_path");
     }
-    Obj.callObj(flushPath, [p, final]);
+    Obj.callObj(flushPath, [p, under]);
   };
   FO.setFlushPending((p: string) => flushPending(p));
   M.setFlushPendingPath((p: string) => flushPending(p, true));
+  // (after os.rename/replace: _pyjs_open._moved, only once that module is loaded, as no writer exists before)
+  M.setMovedPath((src: string, dst: string | null): void => {
+    const m = Obj.dictGet(M.sysModules, "_pyjs_open");
+    if (m !== undefined && m !== null) Obj.callObj(Obj.getattr(m, "_moved"), [src, dst]);
+  });
 }
 // help(obj), and obj? / obj?? in interactive input: lib/_pyjs_help.py
 B.builtins.help = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importModule("_pyjs_help"), "help"), a), "help");
