@@ -1,7 +1,7 @@
 
 >> Regulator(K);
    ^
-Runtime error: not supported yet: regulator with proof=True: more than ERH
-the maximal order assumes 618970019642690137449562111 is prime (Baillie-PSW)
+Runtime error: not supported yet: regulator with proof=True needs more than ERH.
+The maximal order assumes 618970019642690137449562111 is prime (Baillie-PSW)
 
 true

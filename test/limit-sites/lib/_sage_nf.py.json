@@ -14,7 +14,7 @@
   "owner": "number fields",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
  },
- "lib/_sage_nf.py :: NumberField_absolute._bnf_checked :: raise NotImplementedError(\"%s with proof=True: more than ERH\\nthe maximal order assumes %s\" % (what, \"; \".join(order))) #0": {
+ "lib/_sage_nf.py :: NumberField_absolute._bnf_checked :: raise NotImplementedError(\"%s with proof=True needs more than ERH.\\nThe maximal order assumes %s\" % (what, \"; \".join(order))) #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "A proof requires a certified result and a proven maximal order. ERH does not cover heuristic assumptions."

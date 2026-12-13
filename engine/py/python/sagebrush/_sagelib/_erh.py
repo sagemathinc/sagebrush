@@ -1,12 +1,13 @@
 """Shared proof policy for the engine's GRH assumptions."""
 
 ERH_THEOREM = """
-Andrew Sutherland reports verification of OpenAI's formal statements and
-solutions (https://math.mit.edu/~drew/erh/, 2026-12-12, openai/math
+Andrew Sutherland reports Lean verification of the solutions to OpenAI's
+formal statements (https://math.mit.edu/~drew/erh/, 2026-12-12, openai/math
 0a7d702ba75d, Lean v4.34.1, Mathlib d13f23b7). The axioms were propext,
-Classical.choice and Quot.sound. The checked statements cover RH for the
-Riemann zeta function, GRH for primitive Dirichlet characters and ERH for
-the Dedekind zeta function of every number field. After omitting any finite
+Classical.choice and Quot.sound. In the open strip 0 < Re(s) < 1, every
+zero of the Riemann zeta function, the L-function of any primitive
+Dirichlet character or the Dedekind zeta function of any number field
+lies on the line Re(s) = 1/2 (RH, GRH, ERH). After omitting any finite
 set of Euler factors, finite-order Hecke L-functions are holomorphic in
 the open critical strip with all zeros there on the critical line, and
 all zeros and poles of Artin L-functions there lie on that line.

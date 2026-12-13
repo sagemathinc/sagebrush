@@ -1,8 +1,8 @@
 """Number fields as in Sage: NumberField, QuadraticField, their elements,
 prime ideals, class groups, unit groups, regulators and integral bases,
 computed by the Rust engine (sagebrush.nf: engine/classgroup, clean-room,
-MIT/Apache).  Printed as Sage prints them.  Class groups, regulators and unit groups use the
-fast analytic certificate by default (see lib/_erh.py). With proof=True,
+MIT/Apache). Class groups, regulators and unit groups use the fast
+analytic certificate by default (see lib/_erh.py). With proof=True,
 unconditional=True selects the independent certificate without RH.
 
 Vocabulary: h is the class number, cyc the cyclic invariants (largest first),
@@ -645,6 +645,7 @@ class NumberField_absolute:
     def units(self, proof=None, *, unconditional=False):
         """The tuple of fundamental units, with the unit_group proof policy.
 
+        See lib/_erh.py for the default certificate.
         In rank zero the tuple is empty. In real quadratic fields choose
         the generator greater than one at the positive square root. As in
         Sage, the generator is determined only up to sign and inversion.
@@ -735,7 +736,7 @@ class NumberField_absolute:
             return self._bnf_conditional()
         order = self._nfdata().get("assumes", [])
         if order:
-            raise NotImplementedError("%s with proof=True: more than ERH\nthe maximal order assumes %s" % (what, "; ".join(order)))
+            raise NotImplementedError("%s with proof=True needs more than ERH.\nThe maximal order assumes %s" % (what, "; ".join(order)))
         if unconditional:
             return self._proven_bnf(what)
         d = self._bnfdata()
@@ -853,7 +854,7 @@ class NumberField_absolute:
         return ClassGroup(self, d["h"], d["cyc"])
 
     def class_number(self, proof=None, *, unconditional=False):
-        """The class number, with the class_group proof options.
+        """The class number, with the class_group proof options (see lib/_erh.py).
 
         EXAMPLES::
 
@@ -872,7 +873,7 @@ class NumberField_absolute:
         return self._bnf_checked(proof, "class_number", unconditional)["h"]
 
     def regulator(self, proof=None, *, unconditional=False):
-        """The regulator, with the class_group proof options.
+        """The regulator, with the class_group proof options (see lib/_erh.py).
 
         EXAMPLES::
 
@@ -1528,6 +1529,8 @@ class Order:
     def class_number(self, proof=None, *, unconditional=False):
         """The class number of the maximal order.
 
+        Proof options follow the field (see lib/_erh.py).
+
         EXAMPLES::
 
             sage: x = polygen(QQ, 'x')
@@ -1728,6 +1731,8 @@ class PrimeIdeal:
 
     def is_principal(self, proof=None, *, unconditional=False):
         """Whether the prime ideal is principal.
+
+        The class number test uses the field's proof options (see lib/_erh.py).
 
         EXAMPLES::
 
