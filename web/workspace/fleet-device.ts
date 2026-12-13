@@ -476,3 +476,22 @@ export async function resetDevice(fleet: string): Promise<void> {
   tx.objectStore("pins").delete(fleet);
   await done(tx);
 }
+
+/** The signer page's "unfinished fleet" reset (#6804): every listed fleet's key and pin deleted in ONE transaction, all
+ * or none. Each pin is read inside it, and any one past genesis or marked forked (the server took that fleet, under
+ * some account) refuses the whole reset with nothing deleted: another tab that moves a pin between the page's check
+ * and the delete can't lose that fleet's key, and no reset is ever partial. */
+export async function resetUnfinished(fleets: readonly string[]): Promise<void> {
+  for (const f of fleets) fleetOk(f);
+  const tx = (await open()).transaction(["keys", "pins"], "readwrite");
+  const ks = tx.objectStore("keys"), ps = tx.objectStore("pins");
+  for (const f of fleets) {
+    const p = (await req(ps.get(f))) as PinRecord | undefined;
+    if (p && (p.seq > 0 || p.forked)) {
+      tx.abort();
+      throw new Error("this browser's fleet moved on since it was checked: nothing was reset");
+    }
+  }
+  for (const f of fleets) { ks.delete(f); ps.delete(f); }
+  await done(tx);
+}
