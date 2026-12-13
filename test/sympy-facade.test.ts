@@ -637,6 +637,45 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
   ].join("\n"));
 });
 
+test("sympy: symbols() with escaped literal separators names Symbols that are not Python identifiers, as SymPy 1.14 (#5167)", () => {
+  const out = py(String.raw`
+from sympy import symbols, Symbol, diff
+x = symbols(r"x\:3")
+print(x, x.name, symbols(r"x\,y").name, symbols(r"a\ b").name, symbols(r"x\:3, y"), Symbol("for"))
+print(x == Symbol("x:3"), diff(x**2, x), (x**2).subs(x, 3), (x + 1).free_symbols == {x})
+try:
+    Symbol(3)
+except TypeError as e:
+    print("TypeError", e)
+u, v = symbols("u v")
+w = symbols(r"u\ +\ v")
+print(w, w == u + v, len({w: 0, u + v: 1}), Symbol("1") == 1, 1 == Symbol("1"), u + v == v + u)
+print(symbols(r"-\ name") + Symbol("A"), -u - 2*v - 1)
+for bad in ("", "a\x1fb", "\ud800"):
+    try:
+        Symbol(bad)
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(" is not part")[0])
+for n in ("a\u200db", "a\u200cb", "\u0915\u094d\u200d\u0937"):
+    z = Symbol(n)
+    print(z.name == n, diff(z**2, z) == 2*z, (z + 1).subs(z, 4))
+`);
+  assert.equal(out, [
+    "x:3 x:3 x,y a b (x:3, y) for",
+    "True 2*x:3 9 True",
+    "TypeError name should be a string, not <class 'int'>",
+    "u + v False 2 False False True",
+    "- name + A -u - 2*v - 1",
+    "NotImplementedError Symbol(''): an empty name, or one with a control character or a lone surrogate,",
+    "NotImplementedError Symbol('a\\x1fb'): an empty name, or one with a control character or a lone surrogate,",
+    "NotImplementedError Symbol('\\ud800'): an empty name, or one with a control character or a lone surrogate,",
+    "True True 5",
+    "True True 5",
+    "True True 5",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: sympify of a string (numbers, symbols, + - * / ** ^, parentheses; rational=True) and comparisons of numbers, as SymPy 1.14", () => {
   const out = py(`
 from sympy import sympify, Rational, Float, Integer, Symbol, diff
@@ -774,4 +813,87 @@ for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I
     "sympify of 'I' (a SymPy constant, function or class)", "sympify of 'E' (a SymPy constant, function or class)",
     "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
     "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
+});
+
+test("sympy: nsolve, one equation in one variable from a starting point, as SymPy 1.14 (#4152)", () => {
+  const out = py(`
+from sympy import diff, nsolve, symbols, Rational
+from sympy.abc import X
+fx = 14*107**4.5/(107**4.5 + X**4.5)
+d_fx = diff(fx, X)
+r = nsolve(40*d_fx - (fx.subs(X, X + 40) - fx), 80)
+print(r, type(r).__name__)
+x = symbols('x')
+print(nsolve(x**2 - 2, 1))
+print(nsolve(x**2 - 2, -1))
+print(nsolve(x**3 - x - 1, 1.5))
+print(nsolve(x - Rational(1, 3), 0))
+print(nsolve(x**0.5 - 2, 3))
+print(nsolve(x**2 - 2, x, 1))
+print(nsolve(2.5*x**3.2/(1.5 + x**3.2) - 1, 1))
+for f, x0 in [(x**2 + 1, 1), (x**2 + 1, 0.5), (1/x, 1)]:
+    try:
+        print(nsolve(f, x0))
+    except ValueError as e:
+        m = str(e)
+        print("ValueError", m.split(" (")[0], "|", m.split("\\n")[-1])
+print(nsolve(x**3, 1))
+print(nsolve(x**2 - Rational(1, 10**20), 1))
+print(nsolve(x**4, 1))
+print(nsolve(x**2, 0.5))
+print(nsolve(x - 1e17, 0))
+print(nsolve(x - 1e20, 0))
+for n in (1000, 10000):
+    try:
+        print(nsolve(x**n - 2, 1.01))
+    except ValueError as e:
+        m = str(e)
+        print("ValueError", m.split(" (")[0], "|", m.split("\\n")[-1])
+print(nsolve(x**2 + x - Rational(1, 10**14), 1))
+print(nsolve(x**2 - Rational(1, 10**10), 0.001))
+print(nsolve((x - 1)*(4*x - 5), 1.0))
+print(nsolve((1 - x)**0.5, 1))
+print(nsolve(x, 1))
+print(nsolve((x + 1.0)**2 - 1.0000000000000002, 0))
+for f, x0 in [(1/x, 0), (x - Rational(1, 10**330), 1), (x - 2, 10**309), (x*x + 1, 1j), (x**0.5 - 1, 10), ((x - 2)/10**30, 10**16)]:
+    try:
+        print(nsolve(f, x0))
+    except (ZeroDivisionError, NotImplementedError) as e:
+        print(type(e).__name__)
+`);
+  assert.equal(out, [
+    "84.5805206973553 Float",
+    "1.41421356237310",
+    "-1.41421356237310",
+    "1.32471795724475",
+    "0.333333333333333",
+    "4.00000000000000",
+    "1.41421356237310",
+    "1.00000000000000",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "0.000224835521515931",
+    "5.23819328088735e-7",
+    "0.00267117593442144",
+    "2.89092092791624e-7",
+    "1.00000000000000e+17",
+    "1.00000000000000e+20",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "9.99999999999990e-15",
+    "1.00000000000000e-5",
+    "1.00000000000000",
+    "1.00000000000000",
+    "0",
+    // (the root to 100 bits; SymPy's, 1.11022328932806e-16, has f's cancellation at 53 bits)
+    "1.11022302462515e-16",
+    "ZeroDivisionError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    // (x0 + 1/4 is x0 as a double: SymPy's 2.0 needs finer points (Codex final round))
+    "NotImplementedError",
+  ].join("\n") + "\n");
 });
