@@ -59,6 +59,15 @@ export const PROTECTED = new Set([
   "web/share/test-lti-open.mjs",
   "scripts/test-quarantine.mjs",
   "dist/test/security.test.js",
+  // (engine-cpython's scripts that guard security: the pairing server against its attackers, the workspace tools'
+  //  argument checks and size limits before the page, the chat adapter's tool approvals, and the resource limits
+  //  and memory guards; a python entry is its whole script, so these are never listed)
+  "engine/py/test_pairing.py",
+  "engine/py/test_workspace_tools.py",
+  "engine/py/test_chat.py",
+  "engine/py/test_limits.py",
+  "engine/py/test_memguard.py",
+  "engine/py/test_capacity.py",
 ]);
 const KEYS = new Set(["suite", "name", "file", "binary", "issue", "since", "expires", "evidence"]);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
