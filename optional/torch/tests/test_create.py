@@ -144,3 +144,22 @@ c = torch.zeros(1, dtype=torch.complex64)
 show(lambda: c.__setitem__(0, 1e40))
 print(x, b, c)
 print(torch.ones(2, out=torch.tensor(np.asfortranarray(np.zeros((2, 2))))))
+
+# (out= on a tensor from_numpy made of a slice: its storage is that slice, so a result that doesn't fit is PyTorch's
+# not-resizable error and the whole NumPy array is kept; a view of a whole array's tensor may grow within the array)
+def np_slice(label, fn, part):
+    n = np.array([2, 3, 99, 100])
+    a = torch.from_numpy(n[part])
+    try:
+        fn(a)
+        print(label, "ok", n.tolist())
+    except Exception as e:
+        print(label, type(e).__name__, e, n.tolist())
+
+
+np_slice("ones slice", lambda a: torch.ones(3, out=a), slice(0, 2))
+np_slice("zeros slice", lambda a: torch.zeros(3, out=a), slice(0, 2))
+np_slice("full slice", lambda a: torch.full((3,), 7, out=a), slice(0, 2))
+np_slice("eye slice", lambda a: torch.eye(2, out=a), slice(0, 2))
+np_slice("ones offset slice", lambda a: torch.ones(3, out=a), slice(1, 3))
+np_slice("ones view of whole", lambda a: torch.ones(3, out=a[:2]), slice(0, 4))

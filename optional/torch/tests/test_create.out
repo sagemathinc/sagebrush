@@ -156,3 +156,9 @@ tensor([inf+0.j]) torch.complex64 torch.Size([1])
 RuntimeError value cannot be converted to type c10::complex<float> without overflow
 tensor([127,   2], dtype=torch.int8) tensor([ True, False]) tensor([0.+0.j])
 tensor([1., 1.], dtype=torch.float64)
+ones slice RuntimeError Trying to resize storage that is not resizable [2, 3, 99, 100]
+zeros slice RuntimeError Trying to resize storage that is not resizable [2, 3, 99, 100]
+full slice RuntimeError Trying to resize storage that is not resizable [2, 3, 99, 100]
+eye slice RuntimeError Trying to resize storage that is not resizable [2, 3, 99, 100]
+ones offset slice RuntimeError Trying to resize storage that is not resizable [2, 3, 99, 100]
+ones view of whole ok [1, 1, 1, 100]

@@ -836,6 +836,13 @@ def from_numpy(a):
     if not isinstance(a, np.ndarray):
         raise TypeError("expected np.ndarray (got %s)" % type(a).__name__)
     _torch_check_np(a)
+    # (its storage is the array given, never more of the array that array views: a slice n[:2] of n is a storage of
+    # 2 elements, which out= may not grow into n's next elements, as PyTorch's storage of a NumPy array is that
+    # array and is not resizable; recorded by the root array and the slice's range in its flat data)
+    s = _torch_storage(a) if a.size else None
+    if s is not None:
+        r = a if a.base is None else a.base
+        _torch_np_bounds.append((r, s[1], s[1] + a.size))
     # (a view: the array's later shape changes are its own)
     return _torch_wrap(a.view())
 
@@ -856,6 +863,19 @@ def _torch_out_dtype(out, dtype, fn):
         raise RuntimeError("dtype %s does not match dtype of out parameter (%s)"
                            % (_torch_TYPENAME[dtype._torch_name], _torch_TYPENAME[out.dtype._torch_name]))
     return out.dtype
+
+
+# (the NumPy arrays given to from_numpy: (root array, start, end) in the root's flat data; their tensors' storage)
+_torch_np_bounds = []
+
+
+def _torch_np_limit(o, at):
+    # (the end of the from_numpy storage o's first element (flat index at in o's root) lies in, or None)
+    r = o if o.base is None else o.base
+    for root, start, end in _torch_np_bounds:
+        if root is r and start <= at < end:
+            return end
+    return None
 
 
 def _torch_storage(o):
@@ -886,7 +906,11 @@ def _torch_into(out, shape, a=None):
     if o.shape != shape:
         n = _torch_math.prod(shape)
         s = _torch_storage(o)
-        if s is not None and s[1] + n <= s[0].size:
+        limit = _torch_np_limit(o, s[1]) if s is not None else None
+        if limit is not None and s[1] + n > limit:
+            # (past the NumPy array's own storage, which is not resizable: PyTorch's error, nothing changed)
+            raise RuntimeError("Trying to resize storage that is not resizable")
+        if s is not None and s[1] + n <= (s[0].size if limit is None else limit):
             # (a result that fits out's storage: contiguous from out's first element, where out's views, its base
             # and its NumPy array see it, as PyTorch keeps the storage)
             o = s[0][s[1]:s[1] + n].reshape(shape)

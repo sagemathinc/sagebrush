@@ -31,9 +31,10 @@ try:
     torch.ones(2, out=x[2])
 except NotImplementedError as e:
     print(type(e).__name__, e)
+# (a NumPy array's tensor: its storage is the array, which PyTorch doesn't resize: its RuntimeError, not a refusal)
 n = np.zeros(2)
 try:
     torch.full((3,), 4.0, out=torch.from_numpy(n))
-except NotImplementedError as e:
+except RuntimeError as e:
     print(type(e).__name__, e)
 print(x, n)
