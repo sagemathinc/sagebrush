@@ -337,7 +337,7 @@ export class Images {
   async absorb(d: BoardDoc, budget?: PixelBudget): Promise<boolean> {
     // (every source but an https: address: a data: URL in any case is one,
     // SEC-1D8-1; dataUrl below decides, and what it can't read is dropped)
-    const carried = Object.entries(d.images ?? {}).filter(([, v]) => !!v.src && !/^https:\/\//i.test(v.src));
+    const carried = Object.entries(d.images ?? {}).filter(([, v]) => !!v?.src && !/^https:\/\//i.test(v.src));
     if (!carried.length) return false;
     const rename = new Map<string, string>();
     // (each within the bounds its header gives, and all within the
@@ -375,7 +375,8 @@ export class Images {
     await this.ensure(Object.keys(out.images));
     for (const [name, v] of Object.entries(out.images)) {
       const b = this.blobs.get(name);
-      if (!v.src && b) v.src = await toDataUrl(b);
+      // (an entry that isn't an object, as a file from elsewhere may have: left for canonical to drop)
+      if (v && typeof v === "object" && !v.src && b) v.src = await toDataUrl(b);
     }
     return out;
   }

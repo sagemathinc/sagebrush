@@ -33,6 +33,7 @@ import { notebookFileText, boardFileText } from "./file-bytes";
 import { Images } from "../board/images";
 import { tauri } from "../tauri-ipc";
 import { boardPictureFiles } from "./board-pictures";
+import { ATTACH_ROOT, imageFolder } from "./image-store";
 
 export type DiskStat = { path: string; dir: boolean; size: number; mtime: number; sha256?: string | null };
 /** What the page expects a file to be (disk.rs Expect). */
@@ -197,6 +198,15 @@ async function importAt(ws: any, d: string, alias: Map<string, string>, rev: Map
 }
 
 const enc = new TextEncoder(), dec = new TextDecoder();
+/** The id of the board one of whose picture files (board-pictures.ts: a data file right in its folder) is workspace
+ * path `p`, or (`folder`) whose pictures' folder `p` is; else null. */
+const pictureBoard = (p: string | undefined, folder: boolean): string | null => {
+  const m = p?.startsWith(ATTACH_ROOT + "/board-") ? /^([A-Za-z0-9_-]+)(?:\/([^/]+))?$/.exec(p.slice(ATTACH_ROOT.length + 7)) : null;
+  if (!m || !imageFolder("board", m[1])) return null;
+  return (m[2] === undefined ? folder : kindOf(p!) === "file") ? m[1] : null;
+};
+/** Whether task `t` is one of the files of board `ref`'s pictures (or its folder's move). */
+const ofPictures = (t: Task, ref: string) => t.k === "move" ? pictureBoard(t.from, true) === ref || pictureBoard(t.to, true) === ref : t.k === "write" && !t.board && pictureBoard(t.path, true) === ref;
 export async function sha256Hex(b: Uint8Array): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
@@ -275,7 +285,9 @@ export async function importDisk(ws: any, disk: Disk, now: () => number = () => 
   return { known, alias, skipped, files, bytes, ms: Math.round(now() - t0) };
 }
 
-type Write = { k: "write"; path: string; bytes: Promise<Uint8Array | null>; capture: () => Promise<Uint8Array | null> };
+/** `board`: a board's file written again because its pictures changed (#4362), its contents read when it runs, not
+ * before (one read for many pictures), and only if they aren't what the disk has from here; `at`, its path then. */
+type Write = { k: "write"; path: string; bytes: Promise<Uint8Array | null>; capture: () => Promise<Uint8Array | null>; board?: string; at?: Promise<string | undefined> };
 type Task = Write | { k: "mkdir"; path: string } | { k: "move"; from: string; to: string } | { k: "remove"; path: string } | { k: "pull"; path: "" };
 const touches = (t: Task, p: string) => (t.k === "move" ? within(t.from, p) || within(p, t.from) || within(t.to, p) || within(p, t.to) : !!t.path && (within(t.path, p) || within(p, t.path)));
 const RETRY_MS = [1000, 2000, 5000, 10000, 30000];
@@ -504,7 +516,7 @@ export class DiskMirror {
       for (let i = this.q.length - 1; i >= (this.running && this.started ? 1 : 0); i--) {
         const u = this.q[i];
         if (!touches(u, t.path)) continue;
-        if (u.k === "write" && u.path === t.path) { u.bytes = t.bytes; u.capture = t.capture; this.changed(); return; }
+        if (u.k === "write" && u.path === t.path) { u.bytes = t.bytes; u.capture = t.capture; u.board = undefined; this.changed(); return; }
         break;
       }
     }
@@ -519,6 +531,29 @@ export class DiskMirror {
 
   private op(op: any) {
     if (op.origin === "server" || this.quiet.has(op.path)) return;
+    this.task(op);
+    // (a file of a board's pictures made, changed, moved or removed, or their folder moved (#4362): the board's file,
+    // which embeds them (fileBytes), written again after it; a board's copy makes the board before it copies its
+    // pictures)
+    if (!["create", "adopt", "write", "rename", "remove", "restore"].includes(op.op)) return;
+    const folder = op.op !== "create" && op.op !== "adopt" && op.op !== "write";
+    for (const ref of new Set([pictureBoard(op.path, folder), pictureBoard(op.to, folder)])) if (ref) this.pictures(ref);
+  }
+  /** Board `ref`'s file written again once the tasks before it are done (Write's `board`): one such write waiting
+   * after its pictures' own tasks is that one. */
+  private pictures(ref: string) {
+    for (let i = this.q.length - 1; i >= (this.running && this.started ? 1 : 0); i--) {
+      const u = this.q[i];
+      if (u.k === "write" && u.board === ref) return;
+      if (!ofPictures(u, ref)) break;
+    }
+    const slot: Write = { k: "write", path: "", bytes: Promise.resolve(null), capture: async () => null, board: ref };
+    slot.at = kept(this.ws.pathOf("board", ref).then((p: string | undefined) => { slot.path = p ?? ""; return p; }));
+    this.q.push(slot);
+    this.changed();
+    this.pump();
+  }
+  private task(op: any) {
     const p: string = op.path, to: string | undefined = op.to;
     switch (op.op) {
       case "create":
@@ -680,6 +715,20 @@ export class DiskMirror {
   private async run(t: Task) {
     if (t.k === "pull") return this.pullDisk();
     if (t.k === "mkdir") return this.disk.mkdir(await this.place(t.path));
+    if (t.k === "write" && t.board) {
+      const ref = t.board, was = await t.at!.catch(() => undefined);
+      // (its pictures' own tasks still waiting, or the board moved since (its move waiting): written after them)
+      const p: string | undefined = await this.ws.pathOf("board", ref);
+      if (!p) return;
+      if (p !== was || this.q.slice(1).some((u) => ofPictures(u, ref) || (u.k !== "write" && touches(u, p)))) return this.pictures(ref);
+      let bytes: Uint8Array | null;
+      try { bytes = await fileBytes(this.ws, p); } catch (e) { throw new CaptureError(e); }
+      if (!bytes) return;
+      // (what the disk has from here already: nothing written, so a change another program made there stays theirs)
+      const d = await this.place(p), k = this.known.get(this.redirect.get(d) ?? d);
+      if (k?.sha256 && k.sha256 === (await sha256Hex(bytes))) return;
+      return this.writeAt(d, bytes);
+    }
     if (t.k === "write") {
       let bytes: Uint8Array | null;
       try { bytes = await t.bytes; } catch (e) { throw new CaptureError(e); }
