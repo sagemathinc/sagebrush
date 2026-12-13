@@ -201,6 +201,12 @@ it lands before the other write instead of over it.
 | `h = open(p, "w"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
 | `f = open(p, "w"); f.write("AAAA"); open(p, "w").write("B"); f.close()` (f held) | `'AAAA'` | `'B'` |
 
+Other consequences, all of a file still held (or several dropped at once), where CPython writes through one open file
+descriptor: a held file written early and then truncated, sought or appended to continues from the written state (a
+held appender's `tell()` restarts at 0 after an early write); two dropped appenders of one path are written in the order
+they were written to, not the order they were dropped; and a file is written by the path it was opened with, so a
+renamed working directory (`os.rename` of the directory the program is in) sends a later write to the old path.
+
 Ruling: December 12, 2026 (#13676, accepted: CPython's result for a held writer depends on its buffer size, and showing
 the written bytes cannot lose data). Pinned by `test/file-dropped.test.ts` and the divergence test in
 `test/file-once.test.ts` (row 8).

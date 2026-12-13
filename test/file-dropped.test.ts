@@ -44,3 +44,18 @@ Promise.resolve(c.initParser && c.initParser()).then(() => {
 `;
   assert.equal(execFileSync(process.execPath, ["-e", js], { encoding: "utf8" }).trim(), "{'cell': 1} kept");
 });
+
+// (Codex check at 4abd9a1d: a path through a symlinked directory's ".." is the link target's parent, so a close writes
+// where CPython does, not where the text "link/.." would collapse to; the symlink is made here, os.symlink being absent)
+test("a close through link/.. writes where the OS resolves it", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-link-"));
+  fs.mkdirSync(path.join(d, "dest", "child"), { recursive: true });
+  fs.symlinkSync(path.join(d, "dest", "child"), path.join(d, "link"));
+  fs.writeFileSync(path.join(d, "p"), "original");
+  const src = `with open(${JSON.stringify(d + "/link/../p")}, "w") as f:\n    f.write("X")\n`;
+  execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" });
+  // (the path text keeps its "..": node's path.join would collapse it. CPython 3.14.10: dest/p is "X", p stays
+  // "original")
+  assert.deepEqual([fs.readFileSync(path.join(d, "dest", "p"), "utf8"), fs.readFileSync(path.join(d, "p"), "utf8")], ["X", "original"]);
+});

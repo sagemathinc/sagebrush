@@ -72,3 +72,32 @@ json.dump({"p": 1}, open(p, "w"))
 show("Path.read_text after a dropped writer", lambda: pathlib.Path(p).read_text())
 json.dump({"p": 2}, open(pathlib.Path(p), "w"))
 show("open(Path) after a dropped Path writer", lambda: json.load(open(pathlib.Path(p))))
+# (Codex check at 4abd9a1d: an absolute open still works after the working directory is removed; os.remove resolves a path-like
+# once; a write that fails at an open is kept for a later one)
+q = P("absolute.txt")
+with open(q, "w") as f0:
+    f0.write("other")
+gone = P("cwdgone"); os.mkdir(gone)
+cwd = os.getcwd(); os.chdir(gone); os.rmdir(gone)
+show("absolute open after the working directory is removed", lambda: open(q).read())
+os.chdir(cwd)
+for n in ("first", "second"):
+    with open(P(n), "w") as f0:
+        f0.write(n)
+paths = iter([P("first"), P("second")])
+class PathOnce:
+    def __fspath__(self):
+        return next(paths)
+os.remove(PathOnce())
+show("os.remove resolves a path-like once", lambda: (os.path.exists(P("first")), os.path.exists(P("second"))))
+dd = P("dd"); os.mkdir(dd)
+w = open(os.path.join(dd, "f"), "w"); w.write("kept"); w = None
+os.rename(dd, P("away"))
+def missing():
+    try:
+        return open(os.path.join(dd, "f")).read()
+    except FileNotFoundError as e:
+        return type(e).__name__
+show("open while the directory is away", missing)
+os.rename(P("away"), dd)
+show("the dropped write kept, read after the directory is back", lambda: open(os.path.join(dd, "f")).read())

@@ -2675,11 +2675,35 @@ newBuiltinModule("os", (m) => {
     return null;
   });
   m.makedirs.$sig = { args: ["name", "mode", "exist_ok"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
-  wrap("remove", (p: any) => (flushPendingPath(pathStr(p)), fs.unlinkSync(at(pathStr(p))), null));
-  wrap("unlink", (p: any) => (flushPendingPath(pathStr(p)), fs.unlinkSync(at(pathStr(p))), null));
+  wrap("remove", (p: any) => {
+    const s = pathStr(p);
+    flushPendingPath(s);
+    fs.unlinkSync(at(s));
+    return null;
+  });
+  wrap("unlink", (p: any) => {
+    const s = pathStr(p);
+    flushPendingPath(s);
+    fs.unlinkSync(at(s));
+    return null;
+  });
   wrap("rmdir", (p: any) => (fs.rmdirSync(at(pathStr(p))), null));
-  wrap("rename", (a: any, b: any) => (flushPendingPath(pathStr(a)), flushPendingPath(pathStr(b)), fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
-  wrap("replace", (a: any, b: any) => (flushPendingPath(pathStr(a)), flushPendingPath(pathStr(b)), fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
+  wrap("rename", (a: any, b: any) => {
+    // (each path-like resolved once, as CPython's path_converter does)
+    const sa = pathStr(a), sb = pathStr(b);
+    flushPendingPath(sa);
+    flushPendingPath(sb);
+    fs.renameSync(at(sa), at(sb));
+    return null;
+  });
+  wrap("replace", (a: any, b: any) => {
+    // (each path-like resolved once, as CPython's path_converter does)
+    const sa = pathStr(a), sb = pathStr(b);
+    flushPendingPath(sa);
+    flushPendingPath(sb);
+    fs.renameSync(at(sa), at(sb));
+    return null;
+  });
   // (os.stat_result: CPython's ten fields as the tuple, and the nanosecond times as attributes beyond it)
   // (os.stat_result as CPython's on Linux: ten fields as the tuple, its times whole seconds; the attributes st_atime,
   // st_mtime and st_ctime floats, and the nanosecond times, st_blksize, st_blocks and st_rdev beyond it: 19 fields)

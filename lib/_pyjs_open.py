@@ -11,6 +11,8 @@ import io
 import _fs
 
 _unwritten = {}
+# (the same files by the path they were opened with: path -> {id: file}, so a lookup touches only that path's files)
+_by_path = {}
 
 
 def _flush_all():
@@ -19,38 +21,59 @@ def _flush_all():
             f.flush()
         except Exception:
             _unwritten.pop(id(f), None)
+            _forget(f)
 
 
 def _norm(p):
-    import os
-    return os.path.normpath(os.path.join(os.getcwd(), p))
+    # (absolute by the working directory at open, without collapsing ".." (a symlinked directory's ".." is not its
+    # textual parent), only "." parts and repeated slashes; a missing working directory leaves a relative name as is)
+    if not isinstance(p, str):
+        return p
+    if not p.startswith("/"):
+        import os
+        try:
+            p = os.getcwd() + "/" + p
+        except OSError:
+            return p
+    parts = [x for x in p.split("/") if x not in ("", ".")]
+    return "/" + "/".join(parts)
 
 
-def _flush_path(file, _u=_unwritten):
+def _forget(f):
+    key = getattr(f, "_path", None)
+    group = _by_path.get(key)
+    if group is not None:
+        group.pop(id(f), None)
+        if not group:
+            del _by_path[key]
+
+
+def _flush_path(file, _u=_unwritten, _p=_by_path):
     # (a file dropped without close() is closed at once by CPython's reference counting, so the next open() of its
     # path reads what it wrote: json.dump(x, open(p, "w")) then json.load(open(p)). Without reference counts, the
     # unwritten files of that path are written before it is opened again. A file still held and unflushed is written
     # too, where CPython's buffer would hold it back: the documented divergence, design/python-deviations.md)
-    # (by the absolute path each file recorded when it was opened, so a relative name keeps its directory across a
-    # chdir; _u is the registry itself, bound once: the compiled open(F, M).write(S) site and os.remove/rename call
-    # this through the runtime before they touch F, src/runtime/index.ts)
+    # (by the path each file recorded when it was opened, so a relative name keeps its directory across a chdir;
+    # _u and _p are the registries themselves, bound once: the compiled open(F, M).write(S) site and os.remove and
+    # rename call this through the runtime before they touch F, src/runtime/index.ts. A write that fails leaves the
+    # file unwritten, for a later open or the end of the program, rather than dropping its data)
     if not _u or not isinstance(file, str):
         return
-    key = _norm(file)
-    for f in list(_u.values()):
-        if getattr(f, "_path", None) != key:
-            continue
+    group = _p.get(_norm(file))
+    if not group:
+        return
+    for f in list(group.values()):
         try:
             f.flush()
         except Exception:
-            _u.pop(id(f), None)
+            pass
 
 
 class _Mixin:
     def _setup(self, name, mode, append):
         self.name = name
         # (the path as opened, absolute: written there whatever the working directory is by then)
-        self._path = _norm(name) if isinstance(name, str) else name
+        self._path = _norm(name)
         self.mode = mode
         self._append = append
         self._dirty = False
@@ -65,10 +88,12 @@ class _Mixin:
                 self._reset()
             self._dirty = False
         _unwritten.pop(id(self), None)
+        _forget(self)
 
     def _write(self, s):
         self._dirty = True
         _unwritten[id(self)] = self
+        _by_path.setdefault(self._path, {})[id(self)] = self
         return super().write(s)
 
     def close(self):
