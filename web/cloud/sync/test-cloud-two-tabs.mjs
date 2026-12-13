@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=46 chrome
+// ci: web-sync.10 order=48 chrome
 // The cloud drive from two devices at once (plans/cloud-drive-interfaces.md §3; the fault rows gpu3 asked for): two
 // headless Chromiums (cloud-devices.mjs), each its own profile and its own session, on one account's volume, against the
 // REAL /api/cloud/v1 in Miniflare (web/cloud/sync/test-harness.mjs's startCloud, cloud on). Each device reaches the
