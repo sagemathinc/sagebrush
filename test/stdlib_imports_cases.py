@@ -202,6 +202,7 @@ with warnings.catch_warnings(record=True) as w:
     show("files only package None", lambda: importlib.resources.files(package=None))
     print([(x.category.__name__, str(x.message)) for x in w])
 show("files anchor None", lambda: importlib.resources.files(None))
+show("files signature", lambda: [(n, p.default) for n, p in __import__("inspect").signature(importlib.resources.files).parameters.items()])
 print("== review round 2")
 sys.set_int_max_str_digits(640)
 show("digits cr", lambda: ast.literal_eval("[0,\r" + "1" * 641 + ",\n0]"))

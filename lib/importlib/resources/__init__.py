@@ -125,6 +125,15 @@ def files(anchor=_UNDEFINED, package=_UNDEFINED):
     return _directory(posixpath.dirname(file) if file.startswith("/$pyjs/") else os.path.dirname(file))
 
 
+def _files_signature(anchor=None):
+    """Get a Traversable resource for an anchor."""
+
+
+# (its signature as CPython 3.14's shows it: files is package_to_anchor's wrapper of files(anchor=None), and
+# inspect.signature follows __wrapped__, so anchor's default is None, not the sentinel; the train review of #10956)
+files.__wrapped__ = _files_signature
+
+
 @contextlib.contextmanager
 def _as_path(path):
     yield path
