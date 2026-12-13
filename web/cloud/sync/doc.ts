@@ -1133,7 +1133,9 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     const wait = new Promise<void>((r) => (open = r));
     this.gates.set(a.name, { wait, open });
   }
-  async open(a: { name: string }): Promise<void> {
+  /** (`waiting`: open the request waiting at the gate now, leaving a gate held again for the next one, as #6511's test does) */
+  async open(a: { name: string; waiting?: boolean }): Promise<void> {
+    if (a.waiting) return this.opened.get(a.name)?.open();
     const g = this.gates.get(a.name) ?? this.opened.get(a.name);
     this.gates.delete(a.name);
     g?.open();
