@@ -100,7 +100,7 @@ impl Key {
     }
 
     pub fn wrap(&self, password: &[u8], params: Kdf) -> Result<Vec<u8>> {
-        if params.n < 1 << 15 || params.r < 8 || params.p < 1 {
+        if params.n < 1 << 17 || params.r < 8 || params.p < 1 {
             return Err(WeakKey);
         }
         let salt = random::<64>()?;
@@ -210,14 +210,14 @@ mod tests {
     #[test]
     fn kdf_costs() {
         let (key, _) = Key::create().unwrap();
-        for (n, r, p) in [(16384, 8, 1), (32768, 7, 1), (32768, 8, 0)] {
+        for (n, r, p) in [(65536, 8, 1), (131072, 7, 1), (131072, 8, 0)] {
             assert!(matches!(key.wrap(b"", Kdf { n, r, p }), Err(WeakKey)));
         }
         assert!(matches!(
             key.wrap(
                 b"",
                 Kdf {
-                    n: 32769,
+                    n: 131073,
                     r: 8,
                     p: 1
                 }

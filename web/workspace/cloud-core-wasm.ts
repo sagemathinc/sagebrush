@@ -125,7 +125,7 @@ export const wasmCore: Core = {
     }
   },
   // The pinned fork uses scrypt 0.12 (log N = 17) by default.
-  async createKey(passphrase, kdf = { ...MIN_KDF, N: 2 ** 17 }) {
+  async createKey(passphrase, kdf = MIN_KDF) {
     if (kdf.N < MIN_KDF.N || kdf.r < MIN_KDF.r || kdf.p < MIN_KDF.p) throw new CoreError("WeakKey", "below MIN_KDF");
     if (!creating) throw new CoreError("Unsupported", "create a config first");
     const call = await creating;

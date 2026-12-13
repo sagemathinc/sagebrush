@@ -77,7 +77,7 @@ fn rustic_checks_and_restores_every_snapshot() {
         .wrap(
             password.as_bytes(),
             Kdf {
-                n: 32768,
+                n: 1 << 17,
                 r: 8,
                 p: 1,
             },
