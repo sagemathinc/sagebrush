@@ -226,29 +226,53 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   e.store.close?.();
 }
 {
-  // (#13713) a refused first open shows the "Can't open" placeholder read-only: nothing can be typed there, so nothing is
-  // lost when the file is read again on reconnect; once it's read, the editor is editable again
-  const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
-  f.fail("AUTH_LAPSED", { times: 1 });
-  const doc = fakeDoc(true), root = doc.createElement("div");
-  const opened = [], locks = [];
-  const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
-  const e = await finishCocalcEntry(entry, { doc, root, open: async (store) => { opened.push(await store.load()); }, lockEdits: (on) => locks.push(on) });
-  const lockedAtRefusal = locks.at(-1) === true && /Can't open/.test(opened[0]?.cells?.[0]?.code ?? "");
-  f.emit("reconnected");
-  for (let i = 0; i < 20 && opened.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
-  await new Promise((r) => setTimeout(r, 5));
-  ok(lockedAtRefusal && opened.length === 2 && locks.join() === "true,false", "a refused first open: the placeholder is read-only (nothing can be typed and lost), and editable again once the file is read: " + JSON.stringify(locks));
-  e.store.close?.();
-}
-{
-  // (#13713) an open that succeeds never locks: the page's own read-only state is left alone
-  const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
-  const doc = fakeDoc(true), root = doc.createElement("div"), locks = [];
-  const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
-  const e = await finishCocalcEntry(entry, { doc, root, open: async (store) => { await store.load(); }, lockEdits: (on) => locks.push(on) });
-  ok(locks.length === 0, "an open that succeeds never locks or unlocks the editor", locks);
-  e.store.close?.();
+  // (#13713) a refused open: the placeholder is read again on reconnect only while it's unchanged. Anything typed there,
+  // a rename or a cell added keeps the file from being read over it, and the page says why; the edit lock is never used
+  const run = async (edit, { lapses = 1 } = {}) => {
+    const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+    f.fail("AUTH_LAPSED", { times: lapses });
+    const doc = fakeDoc(true), root = doc.createElement("div");
+    const opened = [], statuses = [], locks = [];
+    const nb = { doc: null, snapshot() { return structuredClone(this.doc); } };
+    const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+    const e = await finishCocalcEntry(entry, { doc, root, notebook: nb, status: (t) => statuses.push(t), lockEdits: (on) => locks.push(on),
+      open: async (store) => { const d = await store.load(); opened.push(d); nb.doc = structuredClone(d); } });
+    const settle = async (n) => { for (let i = 0; i < 20 && opened.length < n; i++) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 5)); };
+    if (lapses > 1) { f.emit("reconnected"); await settle(2); } // (the second read refused too: a second placeholder)
+    edit?.(nb.doc);
+    f.emit("reconnected");
+    await settle(opened.length + 1);
+    e.store.close?.();
+    return { opened, statuses, locks };
+  };
+  const plain = await run(null);
+  ok(plain.opened.length === 2 && plain.opened[1]?.cells?.[0]?.code === "# Lab 1" && plain.locks.length === 0, "an unchanged placeholder: the file is read again on reconnect (the edit lock untouched)", plain.opened.length);
+  for (const [what, edit] of [["a cell typed", (d) => d.cells.push({ id: "n", type: "code", code: "# Keep this offline note" })],
+    ["the notebook renamed", (d) => { d.name = "New work"; }], ["the placeholder's text edited", (d) => { d.cells[0].code += " USER-NOTE"; }]]) {
+    const r = await run(edit);
+    ok(r.opened.length === 1 && r.statuses.some((t) => /wasn't read again from CoCalc: it has changes made here/.test(t)) && r.locks.length === 0, `${what} in the placeholder: not read over on reconnect, and the page says why`, r);
+  }
+  {
+    // (a second refused read with a different placeholder (the file unreadable as a notebook meanwhile), left unchanged:
+    //  once it's fixed, the next reconnect reads it: what's compared is the placeholder shown last, not the first one)
+    const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+    f.fail("AUTH_LAPSED", { times: 1 });
+    const doc = fakeDoc(true), root = doc.createElement("div");
+    const opened = [];
+    const nb = { doc: null, snapshot() { return structuredClone(this.doc); } };
+    const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+    const e = await finishCocalcEntry(entry, { doc, root, notebook: nb, open: async (store) => { const d = await store.load(); opened.push(d); nb.doc = structuredClone(d); } });
+    const wait = async (n) => { for (let i = 0; i < 20 && opened.length < n; i++) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 5)); };
+    f.touch("hw/lab1.ipynb", "{not json");
+    f.emit("reconnected"); await wait(2);
+    const first = opened[0]?.cells?.[0]?.code ?? "", second = opened[1]?.cells?.[0]?.code ?? "";
+    f.touch("hw/lab1.ipynb", NB);
+    f.emit("reconnected"); await wait(3);
+    ok(/Can't open/.test(second) && second !== first && opened.length === 3 && opened[2]?.cells?.[0]?.code === "# Lab 1", "a second, different placeholder left unchanged: read again on the next reconnect", { first, second, n: opened.length });
+    e.store.close?.();
+  }
+  const twice = await run((d) => { d.cells[0].code += " USER-NOTE"; }, { lapses: 2 });
+  ok(twice.opened.length === 2 && /Can't open/.test(twice.opened[1]?.cells?.[0]?.code ?? "") && twice.statuses.some((t) => /changes made here/.test(t)), "a second refused read, then an edit to that placeholder: not read over either", twice.opened.length);
 }
 {
   // (9) a malformed answer (a path that isn't a string): said in the status, never thrown

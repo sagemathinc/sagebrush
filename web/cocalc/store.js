@@ -787,8 +787,8 @@ export class CocalcProjectStore {
   }
 
   refuse(base, why, state = "refused", detail = null) {
-    // (what the page shows now is the placeholder, never a document of the user's: the CoCalc entry keeps it read-only
-    //  (web/cocalc/entry-boot.js), so nothing typed there is lost when the file is read again, #13713)
+    // (what the page shows now is the placeholder, never a document of the user's: the CoCalc entry never reads the file
+    //  again over edits made to it (web/cocalc/entry-boot.js, #13713))
     this.placeholderShown = true;
     // (a file that can't be opened now asks nothing: no Overwrite or Reload of it (the placeholder below is never a
     //  document to write: a Codex review))
