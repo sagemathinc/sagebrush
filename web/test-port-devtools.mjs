@@ -233,19 +233,29 @@ try {
   {
     const root = join(dirname(fileURLToPath(import.meta.url)), "..");
     const files = execFileSync("git", ["-C", root, "ls-files", "-z", "--", "*.mjs", "*.js", "*.ts", "*.cjs"], { encoding: "utf8" }).split("\0").filter(Boolean);
+    // (every line that names the file is a read unless it writes or removes it (the fakes, a fresh profile) or is a
+    //  comment: a read through a variable (`const f = join(profile, "DevToolsActivePort")`, then readFileSync(f)) or
+    //  Bun.file(...).text() is a read too, Codex review of #13276)
+    const reads = (text) => text.split("\n").flatMap((line, i) => line.includes("DevToolsActivePort") && !/^\s*(\/\/|\*|\/\*)/.test(line)
+      && !/writeFileSync|writeFile\(|rmSync|unlinkSync|>\s*"\$/.test(line) ? [i + 1] : []);
+    check(reads(`for (;;) { const p = (await Bun.file(join(profile, "DevToolsActivePort")).text()).split("\\n")[0]; }`).length === 1
+      && reads(`const f = join(profile, "DevToolsActivePort");\nport = readFileSync(f, "utf8");`).length === 1
+      && reads(`writeFileSync(join(d, "DevToolsActivePort"), "1\\n");\n// DevToolsActivePort\nrmSync(join(p, "DevToolsActivePort"), { force: true });`).length === 0,
+      "the guard: a Bun.file read and a read through a variable count; a write, a removal and a comment don't");
     const own = [];
     for (const f of files) {
-      // (the helper itself; this check; and the portable package, sagebrush-portable, which ships apart and imports
-      //  nothing of web/'s tests: its three loops already sleep on every try without a port)
-      if (f === "web/test-port.mjs" || f === "web/test-port-devtools.mjs" || f.includes("/portable/")) continue;
+      // (the helper itself; this check; the portable package, sagebrush-portable, which ships apart and imports nothing
+      //  of web/'s tests: its three loops already sleep on every try without a port; src/, the CLIs' own code, not a
+      //  test (latex-cli's loop sleeps on every try and takes only a nonzero port); and the wasm-blas benchmark
+      //  driver, #13277)
+      if (f === "web/test-port.mjs" || f === "web/test-port-devtools.mjs" || f.includes("/portable/") || f.startsWith("src/")
+        || f === "bench/wasm-blas/driver.mjs") continue;
       let text;
       try { text = readFileSync(join(root, f), "utf8"); } catch { continue; }
       if (!text.includes("DevToolsActivePort")) continue;
-      text.split("\n").forEach((line, i) => {
-        if (line.includes("DevToolsActivePort") && /readFileSync|existsSync|statSync|readFile\(/.test(line)) own.push(`${f}:${i + 1}`);
-      });
+      for (const n of reads(text)) own.push(`${f}:${n}`);
     }
-    check(own.length === 0, "no script polls DevToolsActivePort itself: every one uses devtoolsPort (#13262)", own);
+    check(own.length === 0, "no script reads DevToolsActivePort itself: every one uses devtoolsPort (#13262)", own);
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
