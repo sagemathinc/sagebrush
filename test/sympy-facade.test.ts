@@ -748,7 +748,7 @@ print([(e, diff(F, X).subs(X, e) < 0) for e in solve(F, X)])
 xr = symbols("x", real=True)
 print(xr, symbols("a b", real=True), solve(xr**2 + 1, xr), solve(xr**4 - 1, xr), solve((xr**2 + 1)*(xr**2 + 2)*(xr - 5), xr))
 for bad in (lambda: solve(x**2 + 1, x), lambda: solve(xr**3 - 2, xr), lambda: solve(x*y, x), lambda: solve(1/x - 2, x),
-            lambda: solve(x**2 - 4, x, set=True), lambda: symbols("p", positive=True), lambda: symbols("p", real=False)):
+            lambda: solve(x**2 - 4, x, set=True), lambda: symbols("p", integer=True), lambda: symbols("p", real=False)):
     try:
         print(bad())
     except NotImplementedError as e:
@@ -781,7 +781,7 @@ print(expand(3), expand(0.5), ((x + 1)**2).expand())
     "NotImplementedError sympy.solve of x*y, whose coefficients in x are not all numbers",
     "NotImplementedError sympy.solve of -2 + 1/x, which is not a polynomial in x",
     "NotImplementedError sympy.solve with set=True",
-    "NotImplementedError symbols(..., positive=True)",
+    "NotImplementedError symbols(..., integer=True)",
     "NotImplementedError symbols(..., real=False)",
     "x**2 + 2*x + 1",
     "x**3 + 3*x**2*y + 3*x*y**2 + y**3",
@@ -834,6 +834,41 @@ t(lambda: (type(expand(x)).__name__, solve(x - 2, expand(x)))); t(lambda: (Integ
     "2/(x**2 - x) + 3/(x - 1)",
     "('Symbol', [2])",
     "(3, 0.500000000000000)",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: sqrt and positive symbols refuse complex roots and unsupported assumptions by name (#11829)", () => {
+  const out = py(`
+import sympy as sp
+t = sp.symbols('t', positive=True)
+print(sp.sqrt(t**2))
+r = sp.symbols("r", real=True)
+for f in (lambda: sp.symbols("n", integer=True), lambda: sp.Symbol("s", nonnegative=True),
+          lambda: sp.symbols("x", positive=False), lambda: sp.symbols("x", positive=True, real=False),
+          lambda: sp.sqrt(-1), lambda: sp.sqrt(-t), lambda: sp.sqrt([t]), lambda: sp.sqrt(t, evaluate=False),
+          lambda: sp.sqrt(4*r**6), lambda: sp.diff(sp.sqrt(r**2), r), lambda: sp.solve(t**2 - 2, t)):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        print(e)
+`);
+  const assumptions = " is not part of Sagebrush's sympy, which takes the names, seq, real=True and positive=True";
+  const covered = " is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols(), real=True and positive=True), " +
+    "sqrt, Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots and Matrix (jacobian, subs, NumPy arrays)";
+  assert.equal(out, [
+    "t",
+    "symbols(..., integer=True)" + assumptions,
+    "Symbol(..., nonnegative=True)" + assumptions,
+    "symbols(..., positive=False)" + assumptions,
+    "symbols(..., positive=True, real=False)" + assumptions,
+    "sympy.sqrt of -1 (a complex result)" + covered,
+    "sympy.sqrt of -t (a complex result)" + covered,
+    "sympy.sqrt of [t]" + covered,
+    "sympy.sqrt with evaluate=False" + covered,
+    "sympy.sqrt of 4*r**6 (a grouped product with Abs)" + covered,
+    "sympy.diff of Abs(r)" + covered,
+    "sympy.solve of t**2 - 2, whose roots are not all rational (SymPy gives them with sqrt, I or CRootOf)" + covered,
     "",
   ].join("\n"));
 });

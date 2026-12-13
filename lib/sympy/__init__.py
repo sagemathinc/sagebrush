@@ -1,19 +1,21 @@
 """sympy in Sagebrush: a small subset of SymPy's interface over Sagebrush's
 own symbolic engine.
 
-It covers symbols (sympy.abc's letters and symbols()), exact Rational
-numbers, sympify of a string, comparisons of numbers, arithmetic with integer
-and float powers, diff (partial derivatives too), subs, expand, solve of a
-polynomial in one symbol with rational roots, Matrix with jacobian and subs,
-conversion to NumPy arrays, and SymPy's printed and LaTeX forms of these
+It covers symbols (sympy.abc's letters and symbols(), including real=True
+and positive=True), sqrt, exact Rational numbers, sympify of a string,
+comparisons of numbers, arithmetic with integer and float powers, diff
+(partial derivatives too), subs, expand, solve of a polynomial in one
+symbol with rational roots, Matrix with jacobian and subs, conversion
+to NumPy arrays, and SymPy's printed and LaTeX forms of these
 expressions.  Anything else is not part of it, and raises NotImplementedError
 when called.
 """
 
 import _sage_expr as _E
 
-_COVERED = ("symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, "
-            "subs, expand, solve of a polynomial with rational roots and Matrix (jacobian, subs, NumPy arrays)")
+_COVERED = ("symbols (sympy.abc and symbols(), real=True and positive=True), sqrt, Rational, sympify of a string, "
+            "numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots and "
+            "Matrix (jacobian, subs, NumPy arrays)")
 
 
 def _not_covered(name):
@@ -786,9 +788,11 @@ def _round_rational(f, n, approx=None):
     return Float(x, text=(m if "." in m else m + ".") + "e%d" % int(k))
 
 
-def _wrap(e):
+def _wrap(e, reals=None):
     """A SymPy value for engine expression e: an int or Float when it is a
     number, an Expr otherwise."""
+    if e.is_symbol() and str(e) in _POSITIVE_NAMES:
+        return _symbol(str(e))
     if e.is_numeric():
         try:
             v = e.pyobject()
@@ -807,7 +811,7 @@ def _wrap(e):
             raise _complex_refused(e)
     elif _has_complex(e):
         raise _complex_refused(e)
-    return Expr(e)
+    return Expr(e, reals)
 
 
 def _exact_value(x):
@@ -1220,10 +1224,13 @@ def symbols(names, seq=None, **args):
 class Expr(object):
     """A symbolic expression."""
 
-    __slots__ = ("_e",)
+    __slots__ = ("_e", "_reals")
 
-    def __init__(self, e):
+    def __init__(self, e, reals=None):
         self._e = e
+        # solve and free_symbols retain the real-by-name convention. For roots, keep the real
+        # operands of arithmetic so that making a real r never changes sqrt of a plain r**2.
+        self._reals = reals if reals is not None else _REAL_NAMES.intersection(e._names())
 
     def _bin(self, other, f, name=None):
         if isinstance(other, _Float53):
@@ -1244,7 +1251,10 @@ class Expr(object):
                     return _float53_from(_round53(Fraction(other) * _round53(1 / q)))
                 if not (other == 0 and name == "__truediv__") and not (q == 0 and name == "__rtruediv__"):
                     return _float53_from(_with_float53(name, q, Fraction(other)))
-        return _wrap(f(self._e, o))
+        reals = self._reals
+        if isinstance(other, Expr) and other._reals:
+            reals = reals | other._reals
+        return _wrap(f(self._e, o), reals)
 
     def __add__(self, o):
         return self._bin(o, lambda a, b: a + b, "__add__")
@@ -1259,6 +1269,9 @@ class Expr(object):
         return self._bin(o, lambda a, b: b - a, "__rsub__")
 
     def __mul__(self, o):
+        # The engine keeps separate integer radicals in a product.
+        if isinstance(o, Expr) and _integer_root(self._e) and _integer_root(o._e):
+            return _wrap((self._e.operands()[0] * o._e.operands()[0]).sqrt())
         return self._bin(o, lambda a, b: a * b, "__mul__")
 
     def __rmul__(self, o):
@@ -1271,13 +1284,22 @@ class Expr(object):
         return self._bin(o, lambda a, b: b / a, "__rtruediv__")
 
     def __pow__(self, o):
+        if isinstance(o, Expr) and _kind(o._e) == "num":
+            v = _num(o._e)
+            if isinstance(v, tuple) and v[1] == 2:
+                root = sqrt(self)
+                return root if v[0] == 1 else root ** v[0]
+        if isinstance(o, int) and _kind(self._e) == "abs":
+            b = self._e.operands()[0]
+            if _root_sign(b, self._reals) is not None:
+                return _wrap(_abs_power(b, o), self._reals)
         return self._bin(o, lambda a, b: a ** b)
 
     def __rpow__(self, o):
         return self._bin(o, lambda a, b: b ** a)
 
     def __neg__(self):
-        return _wrap(-self._e)
+        return _wrap(-self._e, self._reals)
 
     def __pos__(self):
         return self
@@ -1376,39 +1398,167 @@ class Expr(object):
 
 
 def _assumptions(args, what):
-    """Whether assumptions args make a real symbol: real=True is the one
-    assumption taken (solve gives such a symbol no complex roots)."""
-    if any(k != "real" or args[k] is not True for k in args):
-        raise NotImplementedError("%s(..., %s) is not part of Sagebrush's sympy, which takes the names, seq and "
-                                  "real=True" % (what, ", ".join("%s=%r" % (k, args[k]) for k in sorted(args))))
+    """A positive symbol is real too. Other assumptions aren't covered."""
+    if any(k not in ("real", "positive") or args[k] is not True for k in args):
+        flags = ", ".join("%s=%r" % (k, args[k]) for k in sorted(args))
+        raise NotImplementedError("%s(..., %s) is not part of Sagebrush's sympy, which takes the names, seq, "
+                                  "real=True and positive=True" % (what, flags))
     return bool(args)
 
 
-_REAL_NAMES = set()  # (the names of the symbols made with real=True)
+_REAL_NAMES = set()
+_POSITIVE_NAMES = {}  # engine name -> public name
 
 
 def _symbol(name):
-    """The Symbol of a name found in an expression (free_symbols, the symbol
-    solve infers), real when a real symbol of that name was made: the engine
-    keys symbols by name, so this is the assumption the name carries."""
+    """Recover the symbol from its engine name for free_symbols and solve."""
+    if name in _POSITIVE_NAMES:
+        return Symbol(_POSITIVE_NAMES[name], positive=True)
     return Symbol(name, real=True) if name in _REAL_NAMES else Symbol(name)
 
 
 class Symbol(Expr):
-    """A symbol; sympy.abc has one for every letter.  Symbol(name,
-    real=True) is a real symbol (but equal to the plain one of its name)."""
+    """A symbol, optionally real or positive."""
 
-    __slots__ = ("name", "_real")
+    __slots__ = ("name", "_real", "_positive")
 
     def __init__(self, name, **assumptions):
         self._real = _assumptions(assumptions, "Symbol")
+        self._positive = assumptions.get("positive", False)
+        _E._check_var_names((name,))
+        self.name = name
+        if self._positive:
+            # The engine keys symbols by name. A suffix impossible in a user identifier keeps a positive
+            # symbol distinct from a plain or real one even inside expressions, subs and solve.
+            name += "!"
+            _POSITIVE_NAMES[name] = self.name
         if self._real:
             _REAL_NAMES.add(name)
         # (the engine's symbol itself: _E.var would also bind the name in the user's globals, as Sage's var does,
         # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3))
-        _E._check_var_names((name,))
-        Expr.__init__(self, _E.Expression(_E._sym_s(name)))
-        self.name = name
+        Expr.__init__(self, _E.Expression(_E._sym_s(name)), {name} if self._real else set())
+
+    @property
+    def is_positive(self):
+        return self._positive or None
+
+    @property
+    def is_real(self):
+        return self._real or None
+
+
+def _integer_root(e):
+    """Is e the square root of a positive integer?"""
+    if _kind(e) != "pow":
+        return False
+    b, x = e.operands()
+    return (b.is_numeric() and isinstance(_num(b), int) and _num(b) > 0
+            and x.is_numeric() and _num(x) == (1, 2))
+
+
+def _root_sign(e, reals):
+    """What the assumptions establish for a real expression: nonnegative
+    (1), nonpositive (-1), either (0), or not known to be real (None)."""
+    k = _kind(e)
+    if k == "num":
+        return _num_sign(e)
+    if k == "sym":
+        name = str(e)
+        return 1 if name in _POSITIVE_NAMES else 0 if name in reals else None
+    if k == "abs":
+        return 1
+    if k == "pow":
+        b, x = e.operands()
+        sign = _root_sign(b, reals)
+        if sign is not None and _kind(x) == "num":
+            n = _num(x)
+            if isinstance(n, int):
+                return 1 if n % 2 == 0 else sign
+            if sign == 1:
+                return 1
+    if k in ("add", "mul"):
+        signs = [_root_sign(f, reals) for f in e.operands()]
+        if None not in signs:
+            if k == "add":
+                return signs[0] if all(s == signs[0] for s in signs) else 0
+            return 0 if 0 in signs else (-1) ** signs.count(-1)
+    return None
+
+
+def _abs_power(b, m):
+    """Abs(b)**m for real b and integer m. Even powers drop the Abs."""
+    if m % 2 == 0:
+        return b ** m
+    if _kind(b) == "add":
+        # Abs(1 - t) is Abs(t - 1): take out a minus when most terms are negative,
+        # breaking a tie with the leading nonconstant term.
+        terms = _ordered_terms(b)
+        coeffs = [_mul_coeff(t) if _kind(t) == "mul" else t for t in terms]
+        negative = [c is not None and c.is_numeric() and _num_sign(c) < 0 for c in coeffs]
+        balance = 2 * sum(negative) - len(terms)
+        leading = 1 if terms[0].is_numeric() else 0
+        if balance > 0 or balance == 0 and negative[leading]:
+            b = -b
+    if m == -1:
+        return 1 / abs(b)
+    return b ** (m - 1) * abs(b)
+
+
+def _sqrt(e, reals):
+    """Principal square root. Only nonnegative factors can come out of
+    the radical independently: sqrt(x*y) needn't be sqrt(x)*sqrt(y)."""
+    k = _kind(e)
+    if _root_sign(e, reals) == -1:
+        raise _not_covered("sqrt of %s (a complex result)" % _show(e))
+    if k == "num":
+        v = _num(e)
+        if isinstance(v, tuple):
+            n, d = v
+            return _E.SR(n * d).sqrt() / d
+    if k == "mul":
+        outside, inside = [], []
+        for f in e.operands():
+            if _kind(f) == "num" and _num_sign(f) < 0:
+                outside.append(_sqrt(-f, reals))
+                inside.append(_E.SR(-1))
+            elif _root_sign(f, reals) == 1:
+                root = _sqrt(f, reals)
+                # SymPy keeps this factor grouped, e.g. 2*(r**2*Abs(r)). The engine flattens it.
+                if _kind(root) == "mul" and any(_kind(a) == "abs" for a in root.operands()):
+                    raise _not_covered("sqrt of %s (a grouped product with Abs)" % _show(e))
+                outside.append(root)
+            else:
+                inside.append(f)
+        return _prod(outside + [_prod(inside).sqrt()])
+    if k == "pow":
+        b, x = e.operands()
+        sign = _root_sign(b, reals)
+        if sign == 1 and _root_sign(x, reals) is not None:
+            return b ** (x / 2)
+        if _kind(x) == "num":
+            n = _num(x)
+            # An inner exponent strictly between -1 and 1 keeps the principal argument in range.
+            if (abs(n[0]) < n[1] if isinstance(n, tuple) else abs(n) < 1):
+                return b ** (x / 2)
+            if sign is not None and isinstance(n, int) and n % 2 == 0:
+                return _abs_power(b, n // 2)
+    return e.sqrt()
+
+
+def sqrt(arg, evaluate=None):
+    """The principal square root, as for an exact exponent of 1/2."""
+    if evaluate is not None and evaluate is not True:
+        raise _not_covered("sqrt with evaluate=%r" % evaluate)
+    e = _engine(arg)
+    if e is None or isinstance(arg, bool):
+        raise _not_covered("sqrt of %r" % (arg,))
+    if isinstance(arg, float):
+        if not _finite(arg) or arg < 0:
+            raise _not_covered("sqrt of %r" % (arg,))
+        import math
+        return Float(math.sqrt(arg))
+    reals = arg._reals if isinstance(arg, Expr) else set()
+    return _wrap(_sqrt(e, reals), reals)
 
 
 # ---------------------------------------------------------------------------
@@ -1836,9 +1986,24 @@ def _sort_key(e):
 
 def _subs1(e, o, n):
     # (a symbol through the engine's own subs, which is SymPy's for one; anything else as SymPy's _subs)
-    if o.is_symbol():
-        return e.subs({o: n})
-    return _sub(e, o, n)
+    r = e.subs({o: n}) if o.is_symbol() else _sub(e, o, n)
+    return _sub_roots(r) if n.variables() else r
+
+
+def _sub_roots(e):
+    """A replacement can give radicals new assumptions, even in a sum or product."""
+    k = _kind(e)
+    if k in ("num", "sym"):
+        return e
+    args = e.operands()
+    new = [_sub_roots(a) for a in args]
+    if k == "pow" and new[1].is_numeric() and _num(new[1]) == (1, 2):
+        return _sqrt(new[0], _REAL_NAMES)
+    if k == "abs" and _root_sign(new[0], _REAL_NAMES) == 1:
+        return new[0]
+    if all(a is b for a, b in zip(args, new)):
+        return e
+    return _sum(new) if k == "add" else _prod(new) if k == "mul" else e.operator()(*new)
 
 
 def _subs_all(e, args):
@@ -1956,7 +2121,7 @@ def diff(f, *symbols):
             return Integer(0)
         if len(vs) != 1:
             raise ValueError("diff of an expression of %d symbols needs the symbol" % len(vs))
-        return _wrap(_E.diff(e, vs[0]))
+        symbols = (_symbol(str(vs[0])),)
     # (each variable with its order, as SymPy reads them: X, X 2, or (X, 2); a number follows only a bare symbol)
     spec = []
     last = None
@@ -1989,8 +2154,10 @@ def diff(f, *symbols):
         for _ in range(n):
             if not e.variables():
                 return Integer(0)
+            if _kind(e) == "abs" and str(v._e) in e._names():
+                raise _not_covered("diff of %s" % _show(e))
             e = _E.diff(e, v._e)
-    return _wrap(e)
+    return _wrap(e, f._reals if isinstance(f, Expr) else None)
 
 
 def _expand(e, inner=False):
@@ -2022,13 +2189,13 @@ def expand(e, **hints):
         raise NotImplementedError("expand(..., %s) is not part of Sagebrush's sympy, which takes the expression alone"
                                   % ", ".join(sorted(hints)))
     e = sympify(e)
-    return _wrap(_expand(e._e)) if isinstance(e, Expr) and not isinstance(e, Symbol) else e
+    return _wrap(_expand(e._e), e._reals) if isinstance(e, Expr) and not isinstance(e, Symbol) else e
 
 
-def _real_roots(cs):
+def _real_roots(cs, positive=False):
     """The number of distinct real roots of the polynomial with Fraction
     coefficients cs (constant first), by Sturm's theorem: the sign changes
-    of its Sturm sequence at -oo less those at +oo."""
+    of its Sturm sequence at -oo (0 for positive roots) less those at +oo."""
     def rem(a, b):
         a = list(a)
         while len(a) >= len(b):
@@ -2049,7 +2216,8 @@ def _real_roots(cs):
     def changes(signs):
         signs = [v for v in signs if v]
         return sum(1 for a, b in zip(signs, signs[1:]) if (a < 0) != (b < 0))
-    return changes([p[-1] * (-1) ** (len(p) - 1) for p in seq]) - changes([p[-1] for p in seq])
+    left = [p[0] for p in seq] if positive else [p[-1] * (-1) ** (len(p) - 1) for p in seq]
+    return changes(left) - changes([p[-1] for p in seq])
 
 
 def solve(f, *symbols, **flags):
@@ -2058,7 +2226,7 @@ def solve(f, *symbols, **flags):
     rational, the distinct roots in increasing order (solve(x**2 - 4, x) is
     [-2, 2]); a float coefficient gives Float roots, as SymPy's.  Other
     roots (SymPy's sqrt, I and CRootOf) are not part of it, except that a
-    symbol made with real=True has no complex roots."""
+    real symbol has only real roots and a positive one only positive roots."""
     as_dict = flags.pop("dict", False)
     if flags:
         raise _not_covered("solve with %s" % ", ".join("%s=%r" % (k, flags[k]) for k in sorted(flags)))
@@ -2080,9 +2248,11 @@ def solve(f, *symbols, **flags):
         x = _symbol(str(vs[0]))
     else:
         x = symbols[0]
-    name = str(x._e)
-    real = x._real if isinstance(x, Symbol) else name in _REAL_NAMES
-    if not any(str(v) == name for v in vs):
+    key = str(x._e)
+    positive = key in _POSITIVE_NAMES
+    name = _POSITIVE_NAMES.get(key, key)
+    real = x._real if isinstance(x, Symbol) else key in _REAL_NAMES
+    if not any(str(v) == key for v in vs):
         # (no solution for a symbol f doesn't contain, as SymPy's: solve(5, x) and solve(x - 1, y) are [])
         return []
     from fractions import Fraction
@@ -2128,8 +2298,10 @@ def solve(f, *symbols, **flags):
     for g, _ in p.factor():
         gs = [Fraction(str(c)) for c in g.list()]
         if len(gs) == 2:
-            roots.append(-gs[0] / gs[1])
-        elif not (real and _real_roots(gs) == 0):
+            root = -gs[0] / gs[1]
+            if not positive or root > 0:
+                roots.append(root)
+        elif not (real and _real_roots(gs, positive) == 0):
             raise _not_covered("solve of %s, whose roots are not all rational (SymPy gives them with sqrt, I or "
                                "CRootOf)" % _show(e))
     roots.sort()
@@ -2206,7 +2378,9 @@ def _factor_key(g):
     and exponent, (X - 1) before (X + 2), (X*Y)**0.5 before (X + 1), 2**(1/3)
     first), then anything without one by its text."""
     k = _expr_sort_key(g)
-    return (1, k) if k is not None else (2, str(g))
+    if k is not None:
+        return (1, k)
+    return (3 if _opname(g) == "abs" else 2, str(g))
 
 
 _KEY_CACHE = {}
@@ -2323,6 +2497,9 @@ def _ordered_terms(e, gen_key=None):
     keyed = [(tuple(m[s][1] if s in m else 0 for s in order), i) for i, m in enumerate(mons)]
     keyed.sort(key=lambda p: p[0], reverse=True)
     out = [terms[i] for _, i in keyed]
+    # Constant radicals are ordered by value, e.g. 1 + sqrt(2) but sqrt(2) + 2.
+    if any(g.is_numeric() for g in gens.values()) and not e.variables():
+        out.sort(key=float)
     if len(out) == 2 and out[1].is_numeric() and _sign(_num(out[1])) > 0 and _single_negative(out[0]):
         out.reverse()
     return out
@@ -2339,6 +2516,14 @@ def _single_negative(t):
 
 
 PREC_ADD, PREC_MUL, PREC_POW, PREC_ATOM = 40, 50, 60, 1000
+
+
+def latex(expr):
+    """The LaTeX form of a scalar expression, without display delimiters."""
+    e = _engine(expr)
+    if e is None:
+        raise _not_covered("latex of %r" % (expr,))
+    return _Printer(True).doprint(e)
 
 
 class _Printer(object):
@@ -2406,8 +2591,11 @@ class _Printer(object):
         if e.is_numeric():
             return self.number(_num(e))
         if e.is_symbol():
-            return str(e)
+            name = str(e)
+            return _POSITIVE_NAMES.get(name, name)
         op = _opname(e)
+        if op == "abs":
+            return ("\\left|{%s}\\right|" if self.latex else "Abs(%s)") % self.expr(e.operands()[0])
         if op == "add":
             return self.add(e)
         if op == "mul":
@@ -2463,6 +2651,8 @@ class _Printer(object):
     def pow_str(self, b, x):
         if isinstance(x, tuple) and x == (1, 2):
             return ("\\sqrt{%s}" if self.latex else "sqrt(%s)") % self.expr(b)
+        if self.latex and isinstance(x, tuple) and x[0] == 1:
+            return "\\sqrt[%d]{%s}" % (x[1], self.expr(b))
         bs = self.paren(b, PREC_POW, strict=True)
         if self.latex:
             if isinstance(x, tuple):
