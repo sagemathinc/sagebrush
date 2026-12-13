@@ -368,7 +368,7 @@
     "name": "IsIrreducible",
     "kind": "function",
     "signature": "(<RngUPolElt> f) -> BoolElt",
-    "summary": "Whether a nonzero polynomial is irreducible over its coefficient ring (a constant never is).",
+    "summary": "Whether a nonzero polynomial is irreducible over its coefficient ring (a constant only when a prime over Z).",
     "examples": [
       {
         "code": "P<x> := PolynomialRing(Integers()); IsIrreducible(x^2 + 1); IsIrreducible(x^2 - 1); IsIrreducible(2*x + 4);",
@@ -380,7 +380,8 @@
       }
     ],
     "differs": [
-      "Over a finite field: a degree of at most 1000 (prime fields below 2^32), and smaller degrees in other fields (degree^3 times the bits of q at most 10^6), are factored; larger ones are refused."
+      "Over a finite field: a degree of at most 1000 (prime fields below 2^32), and smaller degrees in other fields (degree^3 times the bits of q at most 10^6), are factored; larger ones are refused.",
+      "differs from 2.18: constant primes over Z are irreducible (2.18-5 says false)"
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18",
