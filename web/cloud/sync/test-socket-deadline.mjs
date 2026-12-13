@@ -64,9 +64,11 @@ async function setup(extra) {
   };
   return { mf, db, fetchAt, socket, post, hello };
 }
-/** "At once": a revocation's close must come sooner than the D1 recheck interval the S cases use (1.5 s), so a close
- *  that only the recheck would cause fails the row; a close sooner than that returns at once, whatever the box. */
-const AT_ONCE_MS = 1500;
+/** "At once", without a clock: in every row that says so, the socket is silent after the revocation and its session's
+ *  stored end is an hour away, and a D1 recheck runs only on a message the socket sends. So nothing but the revocation
+ *  itself can close it: a close at all is the proof, and a revocation left to a later recheck leaves the socket open,
+ *  which fails the row (whenClosed's bound only ends a failing run; it is no threshold). */
+const atOnce = (...sockets) => Promise.all(sockets.map((s) => s.whenClosed()));
 const op = (dseq, path) => ({ dseq, t: 5000 + dseq, by: "person", kind: "folder", op: "mkdir", path });
 const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).digest("hex");
 const pid = (t, client) => t.toString(36).padStart(11, "0") + "_" + client;
@@ -541,7 +543,7 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
   await sleep(500);
   const left = (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1").bind(X).first()).n;
   ok(r.status === 200 && left === 0, `retried after the 503, signing out everywhere completes: both of the account's sessions end in D1 (${r.status}, ${left} left)`);
-  await Promise.all([a.whenClosed(AT_ONCE_MS), b.whenClosed(AT_ONCE_MS), n.whenClosed(AT_ONCE_MS)]);
+  await atOnce(a, b, n);
   ok(a.closed === 4401 && b.closed === 4401, `both of its sockets are closed as revoked at once, the asking session's and the other one's (${a.closed}, ${b.closed})`);
   ok(n.closed === 4401, `the session signed in during the sign-out is revoked too: its socket is closed at once (${n.closed})`);
   {
@@ -608,7 +610,7 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     const x1 = await wsession(db, X);
     ok((await post(x1, "/api/sync/v1/enable", {})).status === 200, "(S1 sync on)");
     const { r, n, w } = await signedInDuring(X, x1);
-    await n.whenClosed(AT_ONCE_MS);
+    await atOnce(n);
     ok(w?.t === "welcome" && r.status === 200 && n.closed === 4401, `S1 a session signed in between the last round and sharing's delete is revoked after the delete: its socket closed at once (${r.status}, ${n.closed})`);
   }
 
@@ -655,7 +657,7 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     await acct.setFailRevoke({ on: true });
     await gs("logout-everywhere-final", false);
     const r = await pending;
-    await m.whenClosed(AT_ONCE_MS);
+    await atOnce(m);
     ok(r.status === 200 && m.closed === 4401, `S3 a session signed in during a round is revoked by the next round, before the delete: closed at once though every post-delete revoke fails (${r.status}, ${m.closed})`);
     await acct.setFailRevoke({ on: false });
   }
@@ -670,7 +672,7 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     await hello(a, "device-di-aaaa");
     await hello(b, "device-di-bbbb");
     const yes = await fetchAt(SITE, `/__test/disable?account=${X}`, { method: "POST" });
-    await Promise.all([a.whenClosed(AT_ONCE_MS), b.whenClosed(AT_ONCE_MS)]);
+    await atOnce(a, b);
     const st = await db.prepare("SELECT disabled, (SELECT COUNT(*) FROM sessions WHERE account_id = ?1) AS n FROM accounts WHERE account_id = ?1").bind(X).first();
     ok(yes.status === 200 && st.disabled !== null && st.n === 0 && a.closed === 4401 && b.closed === 4401, `D1 a disable revokes every session's socket at once, then disables the account (${yes.status}, ${a.closed}, ${b.closed}, ${JSON.stringify(st)})`);
   }
