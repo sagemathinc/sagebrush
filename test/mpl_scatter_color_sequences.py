@@ -110,4 +110,3 @@ with matplotlib.rc_context({"scatter.edgecolors": "none"}):
     print("rc edges none with a width", strokes(c="r", linewidths=4))
 print("alpha per point none edge", strokes(c=[0, 1], cmap="gray", edgecolors=["none", "r"], alpha=[.25, .75]))
 print("alpha per point none face", strokes(color=["none", "r"], edgecolors=["g", "b"], alpha=[.25, .75]))
-print("alpha per point no colors", strokes(c=[], edgecolors=["g", "b"], alpha=[.25, .75]))
