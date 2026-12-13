@@ -73,3 +73,20 @@ def preflight_library(call, plan):
 def search(sess, call, args):
     return RVector("character", [".GlobalEnv"] + ["package:" + n for n in sess.attached]
                    + ["package:" + n for n in DEFAULT[:-1]] + ["Autoloads", "package:base"])
+
+
+# ---------------------------------------------------------------- the packages Rill provides (design §5.8)
+# (phase D's: their modules are the rill-dplyr group, imported at the first library(), never at Rill's start;
+# dplyr/exports.py names them)
+
+def _phase_d(table, name):
+    from .dplyr import exports
+    return getattr(exports, table)[name]
+
+
+register("dplyr", lambda: _phase_d("PACKAGES", "dplyr"), conflicts=lambda sess: _phase_d("STARTUP", "dplyr")(sess),
+         version="1.2.1")
+register("tibble", lambda: _phase_d("PACKAGES", "tibble"), version="3.3.1")
+register("tidyr", lambda: _phase_d("PACKAGES", "tidyr"), version="1.3.2")
+register("tidyverse", lambda: _phase_d("PACKAGES", "tidyverse"),
+         startup=lambda sess: _phase_d("STARTUP", "tidyverse")(sess), version="2.0.0")
