@@ -145,10 +145,10 @@ function player(fig, svg) {
     range.value = k;
     label.textContent = `${k + 1} / ${frames.length}`;
   };
-  const stopPlay = () => { clearInterval(timer); timer = null; btn.textContent = "▶"; btn.setAttribute("aria-label", "Play"); };
+  const stopPlay = () => { clearInterval(timer); timer = null; btn.textContent = "▶"; btn.classList.remove("pause"); btn.setAttribute("aria-label", "Play"); };
   const play = () => {
     stopPlay();
-    btn.textContent = "❚❚";
+    btn.textContent = ""; btn.classList.add("pause");
     btn.setAttribute("aria-label", "Pause");
     loops = 0;
     timer = setInterval(() => {
@@ -1147,7 +1147,7 @@ export function createNotebook(root, opts = {}) {
         v.appendChild(show).textContent = fmt(c.value);
         const update = (x) => { inp.value = x; show.textContent = fmt(x); inp.setAttribute("aria-valuetext", fmt(x)); };
         let playing = false;
-        const halt = () => { playing = false; playBtn.textContent = "▶"; playBtn.setAttribute("aria-label", `Play ${c.label}`); };
+        const halt = () => { playing = false; playBtn.textContent = "▶"; playBtn.classList.remove("pause"); playBtn.setAttribute("aria-label", `Play ${c.label}`); };
         const step = () => {
           if (!playing || !inp.isConnected || it.gen !== generation()) return halt();
           // (a step of "any": a hundredth of the range per frame)
@@ -1159,15 +1159,37 @@ export function createNotebook(root, opts = {}) {
           it.waiters.push(() => setTimeout(step, Math.max(0, 33 - (performance.now() - t0))));
           set(+x);
         };
-        playBtn.onclick = () => { if (playing) return halt(); playing = true; playBtn.textContent = "❚❚"; playBtn.setAttribute("aria-label", `Pause ${c.label}`); step(); };
+        playBtn.onclick = () => { if (playing) return halt(); playing = true; playBtn.textContent = ""; playBtn.classList.add("pause"); playBtn.setAttribute("aria-label", `Pause ${c.label}`); step(); };
         inp.oninput = () => { halt(); update(inp.value); set(+inp.value); };
         it.setters[c.name] = (x) => { update(x); it.values[c.name] = +x; };
       } else {
-        const lo = v.appendChild(one(c.value[0], "")), hi = v.appendChild(one(c.value[1], "b"));
+        // (one track with two handles, as ipywidgets draws a range: two range inputs laid over each other, each moving
+        // its own end and stopping at the other's, the part between them filled)
+        const wrap = v.appendChild(h("div", "range2"));
+        const fill = wrap.appendChild(h("div", "track")).appendChild(h("div", "fill"));
+        const lo = wrap.appendChild(one(c.value[0], "")), hi = wrap.appendChild(one(c.value[1], "b"));
+        lo.setAttribute("aria-label", c.label + " lower");
         hi.setAttribute("aria-label", c.label + " upper");
         v.appendChild(show).textContent = `${fmt(c.value[0])} – ${fmt(c.value[1])}`;
-        const read = () => { const a = Math.min(+lo.value, +hi.value), b = Math.max(+lo.value, +hi.value); show.textContent = `${fmt(a)} – ${fmt(b)}`; return [a, b]; };
-        lo.oninput = hi.oninput = () => set(read());
+        const span = () => +c.max - +c.min || 1;
+        const paint = () => {
+          const a = (+lo.value - +c.min) / span(), b = (+hi.value - +c.min) / span();
+          fill.style.left = `calc(${a} * (100% - var(--thumb)) + var(--thumb) / 2)`;
+          fill.style.width = `calc(${b - a} * (100% - var(--thumb)))`;
+          // (the lower handle on top when both sit at the far right: else it couldn't be moved back)
+          lo.style.zIndex = a > 0.5 && a === b ? "3" : "";
+        };
+        const read = () => {
+          const a = Math.min(+lo.value, +hi.value), b = Math.max(+lo.value, +hi.value);
+          show.textContent = `${fmt(a)} – ${fmt(b)}`;
+          lo.setAttribute("aria-valuetext", fmt(a));
+          hi.setAttribute("aria-valuetext", fmt(b));
+          paint();
+          return [a, b];
+        };
+        lo.oninput = () => { if (+lo.value > +hi.value) lo.value = hi.value; set(read()); };
+        hi.oninput = () => { if (+hi.value < +lo.value) hi.value = lo.value; set(read()); };
+        paint();
         it.setters[c.name] = (x) => { lo.value = x[0]; hi.value = x[1]; it.values[c.name] = read(); };
       }
     } else if (c.kind === "selector" && c.buttons) {
@@ -1234,7 +1256,7 @@ export function createNotebook(root, opts = {}) {
       let x = +c.value, playing = false, repeat = !!c.repeat, run = 0;
       const draw = () => { show.textContent = String(x); repBtn.setAttribute("aria-pressed", String(repeat)); };
       if (c.show_repeat === false) repBtn.hidden = true;
-      const label = () => { playBtn.textContent = playing ? "❚❚" : "▶"; playBtn.setAttribute("aria-label", `${playing ? "Pause" : "Play"} ${c.label}`); };
+      const label = () => { playBtn.textContent = playing ? "" : "▶"; playBtn.classList.toggle("pause", playing); playBtn.setAttribute("aria-label", `${playing ? "Pause" : "Play"} ${c.label}`); };
       const halt = () => { playing = false; run++; label(); };
       // (each start a run of its own: a pause and a resume within one interval leave one timer, not two)
       const later = (r, t0) => it.waiters.push(() => setTimeout(() => step(r), Math.max(0, every - (performance.now() - t0))));
@@ -1490,7 +1512,13 @@ export function createNotebook(root, opts = {}) {
   }
 
   // ---------------------------------------------------------- running cells
+  // (the whole cell's height, not its output's: an empty output and an empty time line take no room at all)
+  function holdHeight(cell) {
+    const h = cell.el.offsetHeight;
+    if (h > 0) cell.el.style.minHeight = `${h}px`;
+  }
   function settle(cell) {
+    cell.el.style.minHeight = "";
     clearInterval(cell.timer);
     disarmStop(cell);
     cell.el.classList.remove("queued", "running");
@@ -1677,6 +1705,9 @@ export function createNotebook(root, opts = {}) {
     const clear = () => {
       if (cleared) return;
       cleared = true;
+      // (the output's height held while the cell runs again: its new output, usually as tall, fills it in place, and
+      // nothing below moves up and back down, as it did on every slider move; let go when the run ends: settle)
+      holdHeight(cell);
       forgetInteracts(cell.out);
       cell.out.textContent = "";
       setHostOutputs(cell, !!runK?.remote);

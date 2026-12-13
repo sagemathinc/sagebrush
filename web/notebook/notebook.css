@@ -111,6 +111,17 @@
 .sbnb .interact .controls label { color: var(--muted); font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 .sbnb .interact .v { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .sbnb .interact input[type=range] { flex: 1; min-width: 80px; accent-color: var(--accent); }
+/* a range: one track, two handles (two range inputs over each other: only their handles take the pointer) */
+.sbnb .interact .range2 { --thumb: 16px; position: relative; flex: 1; min-width: 80px; height: 22px; }
+.sbnb .interact .range2 .track { position: absolute; left: 0; right: 0; top: 50%; height: 4px; transform: translateY(-50%); border-radius: 2px; background: var(--line); }
+.sbnb .interact .range2 .fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+.sbnb .interact .range2 input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; min-width: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.sbnb .interact .range2 input[type=range]::-webkit-slider-runnable-track { background: none; border: 0; }
+.sbnb .interact .range2 input[type=range]::-moz-range-track { background: none; border: 0; }
+.sbnb .interact .range2 input[type=range]::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; appearance: none; width: var(--thumb); height: var(--thumb); border-radius: 50%; background: var(--accent); border: 2px solid var(--cell, #fff); box-shadow: 0 0 0 1px var(--accent); cursor: pointer; }
+.sbnb .interact .range2 input[type=range]::-moz-range-thumb { pointer-events: auto; width: var(--thumb); height: var(--thumb); border-radius: 50%; background: var(--accent); border: 2px solid var(--cell, #fff); box-shadow: 0 0 0 1px var(--accent); cursor: pointer; }
+.sbnb .interact .range2 input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sbnb .interact .range2 input[type=range]:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sbnb .interact input[type=text] { font: 13px ui-monospace, Menlo, monospace; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--code); color: var(--fg); width: 100%; }
 .sbnb .interact output { font: 13px ui-monospace, Menlo, monospace; min-width: 3.5em; }
 .sbnb .interact .seg { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -134,6 +145,8 @@
 .sbnb .interact .tag button { border: 0; background: none; padding: 0 3px; cursor: pointer; color: var(--muted); }
 .sbnb .interact .tag .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .sbnb .interact button.play { padding: 0 8px; font-size: 12px; min-width: 2.2em; }
+/* pause: two bars drawn to the size of the play triangle beside it (a ❚❚ glyph is far larger in most fonts) */
+.sbnb button.pause::before { content: ""; display: inline-block; vertical-align: -1px; width: 2px; height: 9px; border-left: 3px solid currentColor; border-right: 3px solid currentColor; }
 .sbnb .player { display: flex; gap: 10px; align-items: center; margin-top: 4px; max-width: 640px; font-size: 13px; }
 .sbnb .player button { padding: 1px 10px; min-width: 2.6em; }
 .sbnb .player input[type=range] { flex: 1; accent-color: var(--accent); }

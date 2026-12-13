@@ -83,6 +83,10 @@ try {
     tg: [...${ctl(15)}.querySelectorAll('.tag')].map((t) => t.firstChild.textContent).join(','), up: q(17, 'button.upload')?.textContent, pl: q(18, 'output')?.textContent }; })()`);
   const want = { log: "100", fr: "0.1:1.5 0.1:3.5", ss: "mid", sr: "b – c", bi: "5", sm: "q", cb: true, pw: "password", ta: 3, tb: "false", rb: 2, se: 3, dp: "date", tp: "time", dtp: "datetime-local", tg: "a", up: "up (0)", pl: "0" };
   for (const [k, v] of Object.entries(want)) ok(drawn[k] === v, `${k} drawn: ${JSON.stringify(drawn[k])}`);
+  // (a range slider is one track with two handles, as ipywidgets draws it: its two inputs laid over each other, the
+  // part between them filled)
+  const two = await ev(`(() => { const r = ${ctl(1)}.querySelector('.range2'); if (!r) return null; const [a, b] = [...r.querySelectorAll('input[type=range]')].map((i) => i.getBoundingClientRect()); const f = r.querySelector('.fill').getBoundingClientRect(), t = r.getBoundingClientRect(); return { inputs: r.querySelectorAll('input[type=range]').length, over: Math.abs(a.left - b.left) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.top - b.top) < 1, fillInside: f.left > t.left && f.right < t.right && f.width > 0, outside: ${ctl(1)}.querySelectorAll('input[type=range]').length }; })()`);
+  ok(two && two.inputs === 2 && two.outside === 2 && two.over && two.fillInside, "a range slider is one track with two handles, the part between them filled: " + JSON.stringify(two));
   const shown = await ev(`(() => { const o = sagebrush.notebook.cells()[1].out; const img = o.querySelector('.interact img.media'); const v = [...o.querySelectorAll('.interact .valid')].map((x) => x.textContent); return { img: img ? img.src.startsWith('data:image/png;base64,') && img.style.width === '20px' : false, v }; })()`);
   ok(shown.img && JSON.stringify(shown.v) === JSON.stringify(["✗ nope", "✓"]), "an Image as a data: picture, Valid as its mark: " + JSON.stringify(shown));
   // (the page's own events, as a person's: each sets the widget in Python)
@@ -256,6 +260,21 @@ try {
   await until(idleAll);
   const settled = await ev(`(async () => { const nb = sagebrush.notebook; const key = nb.cells()[0].out.querySelector('.interact').dataset.key; nb.setInteract(key, { k: 2 }); await new Promise((r) => setTimeout(r, 200)); const p = nb.setInteract(key, { k: 3 }); nb.load(${doc([{ id: "h1", code: "5", outputs: [] }])}); return await Promise.race([p.then(() => "settled"), new Promise((r) => setTimeout(() => r("hung"), 15000))]); })()`);
   ok(settled === "settled", "a change queued behind a rerun settles when its interact is forgotten: " + settled);
+  // (a slider whose reader cell reruns as it moves: nothing below moves (the rerun's output is drawn in the place of
+  // the one it replaces; every slider move used to drop it and put it back, the page below jumping up and down))
+  await ev(`(sagebrush.notebook.load(${JSON.stringify({ mode: "python", cells: [{ id: "j0", code: "import ipywidgets as w\nnj = w.IntSlider(value=5, min=0, max=20, description='nj')\nnj" }, { id: "j1", code: "print(f'nj = {nj.value}, squared = {nj.value ** 2}')" }, { id: "j2", type: "markdown", code: "## Below" }] })}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; for (const c of nb.cells()) if (c.type === 'code') await nb.run(c); return true; })()");
+  await until(idleAll);
+  await until("/squared = 25/.test(sagebrush.notebook.cells()[1].out.textContent)");
+  // (the heading's place read after every change to the page, before it is painted)
+  await ev(`(() => { const head = sagebrush.notebook.cells()[2].el; globalThis.__tops = []; globalThis.__jumpObs = new MutationObserver(() => __tops.push(Math.round(head.getBoundingClientRect().top))); __jumpObs.observe(sagebrush.notebook.root, { childList: true, subtree: true, characterData: true, attributes: true }); __tops.push(Math.round(head.getBoundingClientRect().top)); return 1; })()`);
+  for (const v of [6, 7, 8, 9]) {
+    await ev(`(() => { ${fire("sagebrush.notebook.cells()[0].out.querySelector('.interact input[type=range]')", String(v), "input")}; return 1; })()`);
+    await until(`/nj = ${v},/.test(sagebrush.notebook.cells()[1].out.textContent)`);
+    await until(idleAll);
+  }
+  const tops = await ev("(() => { __jumpObs.disconnect(); return __tops; })()");
+  ok(tops.length > 4 && Math.max(...tops) === Math.min(...tops), "moving a slider whose reader cell reruns moves nothing below it: " + JSON.stringify([...new Set(tops)]));
   // (destroy: the cells, and what was typed into their controls, are gone)
   await ev(`(sagebrush.notebook.load(${doc([{ id: "x0", code: "import ipywidgets as w\npx = w.Password(description='px')\npx", outputs: [] }])}), 1)`);
   await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
