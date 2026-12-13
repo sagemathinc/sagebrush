@@ -106,6 +106,12 @@ test("a package uses the packages it requires, at their exact ids, never their p
     const found = lint(src, [], [{ file: "py/fixture.py", line: 1, construct: "import", target, reason: "probe" }]);
     assert.ok(found.some((f: any) => f.construct === "import" && f.hard === true), `${JSON.stringify(src)}: a hard import finding when dep isn't required, declared or not`);
   }
+  // (a package in optional_requires, at its exact id: its public names as a required package's, its private ones hard)
+  const optPkg = (src: string, optional: string[]) => { const p = pkg(src, []); return { ...p, manifest: { ...p.manifest, optional_requires: optional } }; };
+  assert.deepEqual(lintPackage(optPkg("def f():\n    import dep\n    return dep.Thing(1)\n", ["@sagebrush/dep@0.1.0"]), api, [dep]).findings, []);
+  assert.ok(lintPackage(optPkg("import dep._dp_impl\n", ["@sagebrush/dep@0.1.0"]), api, [dep]).findings.some((f: any) => f.hard === true));
+  assert.ok(lintPackage(optPkg("import dep\nx = dep._hidden\n", ["@sagebrush/dep@0.1.0"]), api, [dep]).findings.some((f: any) => f.hard === true));
+  assert.ok(lintPackage(optPkg("import dep\n", ["@sagebrush/dep@0.2.0"]), api, [dep]).findings.some((f: any) => f.construct === "import" && f.hard === true));
   // (its private names, a change to it: findings no declaration waives)
   const declareAll = (line: number, construct: string, target: string) => [{ file: "py/fixture.py", line, construct, target, reason: "probe" }];
   for (const [src, construct, target] of [

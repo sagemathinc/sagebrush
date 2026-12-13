@@ -163,6 +163,30 @@ test("an Inf or NaN in A or B: the module computes nothing, so the older LU runs
   assert.deepEqual(run(code), ["True True True True", "True False", "engine/nd True"]);
 });
 
+// Audit B157 #1 through the public calls: a block sum that overflows before a finite cancellation (h = 2^1023).
+// a @ b on engine/nd's GEMM with h, -h, -h in a row of a (the two -h in the second 256-deep block) is -h, as NumPy's;
+// np.linalg.solve of the identity with A[-1, 0:2] = 1, A[0:2, -1] = h, A[-1, -1] = h, b = A[:, -1] is the last unit
+// vector (the LU's trailing update h - h - h); both were Inf or h before.
+test("audit B157: an overflow before a finite cancellation is exact in a @ b and in solve's LU (engine/nd)", () => {
+  const code = [
+    "import numpy as np",
+    "h = 2.0 ** 1023",
+    "for k in (258, 259, 512):",
+    "    a = np.zeros((256, k)); a[0, 0] = h; a[0, -2:] = -h",
+    "    b = np.zeros((k, 256)); b[:, 0] = 1",
+    "    c = a @ b",
+    "    print(c[0, 0] == -h, int((~np.isfinite(c)).sum()))",
+    "for n in (256, 257):",
+    "    a = np.eye(n); a[-1, 0:2] = 1.0; a[0:2, -1] = h; a[-1, -1] = h",
+    "    x = np.linalg.solve(a, a[:, -1].copy())",
+    "    e = np.zeros(n); e[-1] = 1",
+    "    print(bool((x == e).all()))",
+    "print(np.linalg._kernels()['solve']['path'])",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, ["True 0", "True 0", "True 0", "True", "True", "engine/nd"]);
+});
+
 test("below n = 256 the older LU runs, without loading the module: a session of smaller matrices stays undecided", () => {
   const code = [
     "import numpy as np",

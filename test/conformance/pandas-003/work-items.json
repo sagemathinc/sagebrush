@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "stage": "measured",
+  "area": "pandas",
+  "issue": 4162,
+  "groups": [
+    {
+      "id": "int64-beyond-2**53",
+      "classification": "available qcut; NumPy int64 storage limit (no integer beyond 2**53), not a qcut algorithm gap",
+      "observed": {
+        "args": {
+          "items": [
+            {
+              "type": {
+                "module": "builtins",
+                "name": "str"
+              },
+              "value": "int64 values beyond 2**53 are not supported yet"
+            }
+          ],
+          "length": 1,
+          "type": {
+            "module": "builtins",
+            "name": "tuple"
+          }
+        },
+        "message": "int64 values beyond 2**53 are not supported yet",
+        "type": {
+          "module": "builtins",
+          "name": "NotImplementedError"
+        }
+      },
+      "ids": [
+        "PD310Q-036"
+      ],
+      "acceptance": "Sagebrush's numpy int64 holds integers beyond 2**53 exactly; then remove this KNOWN row"
+    }
+  ],
+  "numerical_or_boxing_findings": []
+}

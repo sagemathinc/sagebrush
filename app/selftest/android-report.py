@@ -68,6 +68,8 @@ DESKTOP_FILES = [
     "a grant the app didn't make reaches nothing",
     "a name outside the notebook's folder is refused",
     "the page has no fs plugin",
+    "the page's policy keeps a slipped-in script from running",
+    "the page has no window.__TAURI__",
     "Share isn't offered in the app",
 ]
 # (none is a prefix of another)

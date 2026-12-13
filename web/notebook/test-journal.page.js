@@ -1313,16 +1313,18 @@ async function clearAgainstTheProof() {
     await noRoom("history", () => st.save({ ...d, cells: [{ id: "a", code: "M" }], baseRev: rec0.rev }));
     await close(st);
     const v = store(w, hdb, id);
-    let open; const gate = new Promise((r) => { open = r; });
-    W.JOURNAL_TX_HOOK.beforeTx = async () => { W.JOURNAL_TX_HOOK.beforeTx = undefined; await gate; };
+    // (the clear is asked for once the load's ingestion has reached its transaction and is held there, not after a fixed
+    // 100 ms, which a slow runner can outlast)
+    let open, reached; const gate = new Promise((r) => { open = r; }), atTx = new Promise((r) => { reached = r; });
+    W.JOURNAL_TX_HOOK.beforeTx = async () => { W.JOURNAL_TX_HOOK.beforeTx = undefined; reached(); await gate; };
     const loading = v.load().then(() => "loaded", (e) => e.message);
-    await sleep(100);
+    const held = await within(atTx, 5000);
     const c = await v.history.clear({ ...d, cells: [{ id: "a", code: "M" }] }).then(() => "cleared", (e) => e.message);
     const recMid = await rawGet(w.main, "notebooks", id);
     open();
     const l = await loading;
     const rec = await rawGet(w.main, "notebooks", id);
-    check(/open for editing/.test(c) && recMid.unjournaled === true && l === "loaded" && (rec.unjournaled !== undefined || (await versions(hdb, id)) > 0), "CORR-229-1: a clear while a marked ingestion is pending is refused, nothing deleted; the invariant holds after: " + J({ c: c.slice(0, 30), mark: rec.unjournaled }));
+    check(held !== "timeout" && /open for editing/.test(c) && recMid.unjournaled === true && l === "loaded" && (rec.unjournaled !== undefined || (await versions(hdb, id)) > 0), "CORR-229-1: a clear while a marked ingestion is pending is refused, nothing deleted; the invariant holds after: " + J({ held: held === "timeout" ? held : "held", c, markMid: recMid.unjournaled, l, mark: rec.unjournaled }));
     await close(v);
   }
   await close(w);

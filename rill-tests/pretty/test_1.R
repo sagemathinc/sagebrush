@@ -1,0 +1,127 @@
+# Rill corpus: pretty(), .pretty() and nclass.Sturges(), as R 4.5.3 gives them (pretty.py); values printed to 17 digits.
+#-- pretty-doc-examples
+pretty(1:15); pretty(1:15, high.u.bias = 2); pretty(1:15, n = 4); pretty(1:15 * 2); pretty(1:20); pretty(1:20, n = 2); pretty(1:20, n = 10)
+#-- pretty-doc-one-value
+pretty(pi); pretty(1001.1001); pretty(1001.1001, shrink.sml = 0.2)
+#-- pretty-doc-shrink
+for (k in -7:3) cat("shrink=", formatC(2^k, width = 9), ":", formatC(pretty(1001.1001, shrink.sml = 2^k), width = 6), "\n")
+#-- pretty-doc-min-n
+for (x in 0:20) cat(x, ":", pretty(x, min.n = 0), "|", pretty(x, min.n = 4), "\n")
+#-- pretty-exact-bits
+for (r in list(c(0, 1), c(0.1, 0.35), c(-0.73, 0.3), c(-1e-8, 1e-7), c(0.023, 0.032), c(-0.35, 0.3), c(-0.1, 0.05)))
+  cat(sprintf("%.17g", pretty(r)), "\n")
+#-- pretty-grid-default
+for (lo in c(-1234.5, -7.25, -0.0031, 0, 0.5, 3, 17.3, 999, 1e5 + 0.5))
+  for (w in c(0.001, 0.37, 1, 6.3, 99, 12345))
+    cat(sprintf("%.17g", pretty(c(lo, lo + w))), "\n")
+#-- pretty-grid-n
+for (n in 0:12) for (r in list(c(0, 9), c(-3.3, 47.1), c(0.0102, 0.0187), c(-5e6, -4.2e6)))
+  cat(n, ":", sprintf("%.17g", pretty(r, n = n)), "\n")
+#-- pretty-grid-biases
+for (h in c(0, 0.5, 0.8, 1.5, 3)) for (f in c(0, 1, 1.7, 2.75, 5)) for (cc in c(1.3, 1.45, 2.5, 2.9, 4, 6.9, 7.2, 8.5))
+  cat(h, f, cc, ":", pretty(c(0, 5 * cc), min.n = 0, high.u.bias = h, u5.bias = f), "\n")
+#-- pretty-axis-settings
+for (r in list(c(0, 1), c(-0.73, 0.3), c(3.7e-7, 3.99e-7), c(1098.45, 1988.66), c(-71.6, -67.2), c(5, 5), c(0, 0), c(-2.5, 1e-9)))
+  for (n in c(3, 5, 7, 10))
+    cat(sprintf("%.17g", pretty(r, n = n, min.n = 1, shrink.sml = 0.25, high.u.bias = 0.8, u5.bias = 1.7, f.min = 1.125, eps.correct = 2)), "\n")
+#-- pretty-axis-bounds-false
+for (r in list(c(0, 1), c(-0.73, 0.3), c(3.7e-7, 3.99e-7), c(1098.45, 1988.66), c(-71.6, -67.2), c(5, 5), c(0, 0))) {
+  q <- .pretty(r, n = 5, min.n = 1, shrink.sml = 0.25, high.u.bias = 0.8, u5.bias = 1.7, f.min = 1.125, eps.correct = 2, bounds = FALSE)
+  cat(sprintf("%.17g", c(q$ns, q$nu, q$n, q$unit)), "\n")
+}
+#-- pretty-eps-correct
+for (ec in 0:2) for (r in list(c(24, 24.6056), c(-8, -7.99999999999998), c(0, 0.00095675), c(-9.12256, -1.12256), c(96, 96.001)))
+  cat(ec, ":", sprintf("%.17g", pretty(r, eps.correct = ec)), "\n")
+#-- pretty-small-ranges
+for (x in c(0, 1e-5, 0.3, 3, 7.7, 10, 11.2, 49.9, 50.1, 190, 1310, 13910, -2259, 9714.74)) for (s in c(0.25, 0.75, 2)) for (m in 0:3)
+  cat(x, s, m, ":", sprintf("%.17g", pretty(c(x, x), n = 5, min.n = m, shrink.sml = s)), "\n")
+#-- pretty-small-threshold
+for (k in c(1, 2, 3, 4, 5, 8, 16)) cat(k, ":", sprintf("%.17g", pretty(c(1, 1 + k * .Machine$double.eps), n = 5)), "\n")
+#-- pretty-min-n-widening
+for (r in list(c(0, 9), c(0.5, 9), c(10, 19), c(-9, 0), c(-9, -0.5), c(-19, -10), c(-4, 5), c(-5, 4), c(0, 0), c(0, 3.1), c(-3.1, 0)))
+  for (mn in 4:6) cat(r, mn, ":", pretty(r, n = 6, min.n = mn, high.u.bias = 50), "\n")
+#-- pretty-near-zero-snap
+for (N in c(9, 13, 50, 1000)) { v <- pretty(c(-0.1 * N / 7, 0.11 * N / 13), n = N); cat(N, sprintf("%.17g", v[abs(v) < 1e-9]), "\n") }
+#-- pretty-negative-zero-end
+for (r in list(c(-46407.53, -3425.94), c(-9.12256, -1.12256), c(-6.5e-6, -1e-6))) for (ec in 0:2) { v <- pretty(r, eps.correct = ec); cat(ec, 1 / v[length(v)], "\n") }
+#-- pretty-x-forms
+pretty(c(1, NA, 3)); pretty(c(TRUE, FALSE)); pretty(factor(1:3)); pretty(c(a = 1, b = 10)); pretty(matrix(1:4, 2)); pretty(c(-Inf, 2, Inf, 8))
+#-- pretty-no-finite
+pretty(numeric(0)); pretty(NA); pretty(c(-Inf, Inf)); pretty(NULL); pretty(numeric(0), n = -1)
+#-- pretty-argument-forms
+pretty(1:10, 3); pretty(x = 1:10, foo = 3); pretty(1:10, n = 2.7); pretty(1:10, n = c(3, 5)); pretty(1:10, min.n = 2.5); pretty(1:10, eps.correct = 1.5); pretty(1:10, n = TRUE); pretty(1:10, n = 0, min.n = 0); pretty(1:10, shrink.sml = c(0.5, -1))
+#-- pretty-n-integer
+typeof(pretty(1L:3L)); names(pretty(c(a = 1, b = 9)))
+#-- pretty-invalid-n
+pretty(1:10, n = -1, min.n = -1)
+#-- pretty-invalid-n-na
+pretty(1:10, n = NA)
+#-- pretty-invalid-n-inf
+pretty(1:10, n = Inf)
+#-- pretty-invalid-n-big
+pretty(1:10, n = 1e10)
+#-- pretty-invalid-n-empty
+pretty(1:10, n = numeric(0))
+#-- pretty-invalid-n-null
+pretty(1:10, n = NULL)
+#-- pretty-invalid-min-n
+pretty(1:10, min.n = -1, high.u.bias = -1)
+#-- pretty-invalid-min-n-above-n
+pretty(1:10, n = 5, min.n = 6)
+#-- pretty-invalid-min-n-inf
+pretty(1:10, min.n = Inf)
+#-- pretty-invalid-shrink
+pretty(1:10, shrink.sml = 0, eps.correct = 5)
+#-- pretty-invalid-shrink-inf
+pretty(1:10, shrink.sml = Inf)
+#-- pretty-invalid-high-u-bias
+pretty(1:10, high.u.bias = -1, u5.bias = -1)
+#-- pretty-invalid-high-u-bias-na
+pretty(1:10, high.u.bias = NA)
+#-- pretty-invalid-u5-bias
+pretty(1:10, u5.bias = Inf)
+#-- pretty-invalid-f-min
+pretty(1:10, eps.correct = 5, f.min = 0)
+#-- pretty-invalid-f-min-na
+pretty(1:10, f.min = NA)
+#-- pretty-invalid-eps-correct
+pretty(1:10, eps.correct = -1)
+#-- pretty-invalid-eps-correct-na
+pretty(1:10, eps.correct = NA)
+#-- pretty-missing-x
+pretty()
+#-- dot-pretty-bounds
+.pretty(c(1, 15)); .pretty(c(1, 15), bounds = FALSE)
+#-- dot-pretty-forms
+.pretty(c(3, 3)); .pretty(c(0, 0)); .pretty(c(NA, 1)); .pretty(c(-1, 1), eps.correct = 2); str(.pretty(c(0.1, 0.35), bounds = FALSE))
+#-- dot-pretty-invalid-n
+.pretty(1:10, n = -1)
+#-- dot-pretty-invalid-bounds
+.pretty(1:3, bounds = NA)
+#-- nclass-sturges
+nclass.Sturges(numeric(0)); nclass.Sturges(1); nclass.Sturges(1:2); nclass.Sturges(1:3); nclass.Sturges(1:100); nclass.Sturges(1:1024); nclass.Sturges(1:1025); nclass.Sturges(c(NA, 1)); nclass.Sturges("a"); nclass.Sturges(list(1, 2, 3)); nclass.Sturges(NULL); typeof(nclass.Sturges(1:10))
+#-- nclass-sturges-breaks
+for (k in c(5, 20, 100, 1000)) { x <- seq(0, 7, length.out = k); cat(k, nclass.Sturges(x), ":", pretty(range(x), nclass.Sturges(x)), "\n") }
+#-- dot-pretty-zero-bound-sign
+for (ec in 0:2) for (n in c(1, 2, 3, 5, 7, 10)) { q <- .pretty(c(-1, 0), n = n, eps.correct = ec); cat(ec, n, 1 / q$u, 1 / q$l, "\n") }
+for (ec in 0:2) { q <- .pretty(c(0, 1), eps.correct = ec); cat(ec, 1 / q$l, "\n") }
+q <- .pretty(c(-3, 0), bounds = FALSE); cat(1 / q$nu, "\n"); v <- pretty(c(-1, 0)); cat(1 / v, "\n")
+#-- dot-pretty-bounds-coerced
+str(.pretty(1:3, bounds = 1)); str(.pretty(1:3, bounds = 0)); str(.pretty(1:3, bounds = "TRUE")); str(.pretty(1:3, bounds = c(FALSE, TRUE)))
+#-- dot-pretty-n-check-before-bounds
+.pretty(1:3, n = -1, bounds = NA)
+#-- dot-pretty-n-truncated
+.pretty(1:3, n = 2147483647.5, min.n = 0)$n
+#-- dot-pretty-min-n-past-n
+.pretty(1:3, min.n = 2147483647.5)
+#-- pretty-eps-correct-past-integer
+pretty(1:3, eps.correct = 2147483648)
+#-- pretty-default-u5-bias-overflow
+pretty(1:3, high.u.bias = 1.2e308)
+#-- pretty-result-type
+typeof(pretty(range(mtcars$mpg), n = 6, min.n = 1)); typeof(pretty(c(1e6, 5e6), n = 3, min.n = 1)); typeof(pretty(c(1, 10), n = 4, min.n = 1)); typeof(pretty(c(-3.5, 7), n = 3, min.n = 1))
+#-- pretty-result-type-grid
+for (r in list(c(10.4, 33.9), c(1, 15), c(0, 9), c(-7, 7), c(-7, 7.5), c(5, 5), c(0.1, 0.35), c(3e9, 4e9), c(1e6, 5e6), c(-20, -3))) for (ec in c(0, 2))
+  cat(r, ec, ":", typeof(pretty(r, eps.correct = ec)), is.integer(pretty(r, n = 3, eps.correct = ec)), "\n")
+#-- pretty-result-type-one-value
+typeof(pretty(5, min.n = 0)); typeof(pretty(0.5, min.n = 0)); typeof(pretty(c(5, 5), n = 0, min.n = 0))

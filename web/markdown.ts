@@ -7,7 +7,7 @@
 // attachments (attachment:name), as in Jupyter.
 import type { PixelBudget } from "./image-size";
 import { Marked, type Tokens } from "marked";
-import { remotePicture, safeHtml, safeImage, safeLink } from "./safe-html";
+import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, remotePicture, safeHtml, safeImage, safeLink } from "./safe-html";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -21,10 +21,17 @@ export interface Options {
   remote?: boolean | "click";
   // the document's pictures' pixels (image-size.ts), counting its data: pictures
   pixels?: PixelBudget;
+  // a cell attachment that refers to a workspace image file: its blob: URL and size once loaded (safe-html.ts)
+  fileImage?: (path: string) => { url: string; w: number; h: number } | null;
+  // the folder of the document those attachments belong to (its owner's, image-store.ts imageFolder): only it is read
+  fileFolder?: string | null;
   // a Jupytext MyST notebook's directives and roles (web/myst, loaded only for one): an extension given render()
   // itself for its bodies, with these same options one level deeper (`depth`), and the inline renderer for titles
   myst?: MystHook;
   depth?: number;
+  // CoCalc's site, on the per-project entry only: a CoCalc notebook's pasted pictures are shown from there (safe-html.ts
+  // SafeOptions.cocalcBlobs)
+  cocalcBlobs?: string | null;
 }
 
 export interface MystHook {
@@ -85,6 +92,10 @@ export function render(src: string, opts: Options = {}): string {
         return `<a href="${esc(href)}"${t.title ? ` title="${esc(t.title)}"` : ""}${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;
       },
       image(t: Tokens.Image) {
+        // (Marked leaves references in an image's address as written, for the browser to read as an attribute value:
+        // read the same way before the check)
+        const href = cocalcBlobSrc(t.href);
+        if (isCocalcBlob(href)) return cocalcBlobMarkup(href, t.text, opts, t.title ? ` title="${esc(t.title)}"` : "");
         const src = safeImage(t.href, opts);
         if (src === null) return esc(t.text);
         if (opts.remote === "click" && /^https?:/i.test(src)) return remotePicture(src, t.text);

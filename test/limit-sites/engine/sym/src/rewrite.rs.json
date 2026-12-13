@@ -1,0 +1,32 @@
+{
+ "engine/sym/src/rewrite.rs :: has_float :: const MAX_REDUCE_TERMS: u64 = 1024; #0": {
+  "class": "2+3",
+  "owner": "symbolic engine",
+  "row": "inv-44"
+ },
+ "engine/sym/src/rewrite.rs :: reduce_product :: \"reduce_trig of a product of {} sine and cosine factors (up to {} terms): past sagebrush's limit of {} terms\", #0": {
+  "class": "2+3",
+  "owner": "symbolic engine",
+  "row": "inv-44"
+ },
+ "engine/sym/src/rewrite.rs :: reduce_product :: if projected > MAX_REDUCE_TERMS { #0": {
+  "class": "2+3",
+  "owner": "symbolic engine",
+  "row": "inv-44"
+ },
+ "engine/sym/src/rewrite.rs :: reduce_waves :: \"reduce_trig of a product of {} sine and cosine factors: past sagebrush's limit of {} terms\", #0": {
+  "class": "2+3",
+  "owner": "symbolic engine",
+  "row": "inv-44"
+ },
+ "engine/sym/src/rewrite.rs :: reduce_waves :: MAX_REDUCE_TERMS #0": {
+  "class": "2+3",
+  "owner": "symbolic engine",
+  "row": "inv-44"
+ },
+ "engine/sym/src/rewrite.rs :: reduce_waves :: if d.len() as u64 > MAX_REDUCE_TERMS { #0": {
+  "class": "2+3",
+  "owner": "symbolic engine",
+  "row": "inv-44"
+ }
+}

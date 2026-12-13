@@ -231,7 +231,9 @@ def contains_all(G, H):
     """Whether every generator of H is in G (H a subgroup of G)."""
     if G is H or isinstance(G, _MSymGroup):
         return True
-    return all(_has(G, g) for g in gens_of(H))
+    # (a generator of G's own is in G: no membership test, which a large degree may not afford)
+    own = {tuple(g) for g in gens_of(G)}
+    return all(tuple(g) in own or _has(G, g) for g in gens_of(H))
 
 
 def _has(G, images):
@@ -381,12 +383,28 @@ def _engine_group(G, what, **extra):
     return _call([what], G.n, gens_of(G), **extra)[what]
 
 
-def stabilizer(G, x):
+def stabilizer(G, x, name="Stabilizer"):
     if isinstance(x, bool) or not isinstance(x, int) or not 1 <= x <= G.n:
-        raise MagmaError("Cannot compute stabilizer of this object", "'Stabilizer'", True, _m._call_pos("Stabilizer"))
+        raise MagmaError("Cannot compute stabilizer of this object", "'%s'" % name, True, _m._call_pos(name))
     _known(G)
     r = _engine_group(G, "stabilizer", point=x - 1)
     return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]))
+
+
+def index(G, H):
+    """Index(G, H): #G / #H for H a subgroup of G, as Magma's; groups of two degrees, or H not in G, Magma's errors,
+    at the call."""
+    if G.n != H.n:
+        raise MagmaError("Could not find a covering group", "'Index'", True, _m._call_pos("Index"))
+    # (a group's index in itself, the one object: 1, no order learned; else G's order is learned first, then H's only
+    # if H is in G, as Magma prints them afterwards)
+    if G is H:
+        return 1
+    _known(G)
+    if not contains_all(G, H):
+        raise MagmaError("Argument is not a subgroup", "'Index'", True, _m._call_pos("Index"))
+    _known(H)
+    return order(G) // order(H)
 
 
 def derived_subgroup(G):

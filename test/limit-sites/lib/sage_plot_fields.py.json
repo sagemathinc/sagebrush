@@ -1,0 +1,37 @@
+{
+ "lib/sage_plot_fields.py ::  :: \"vmax\": \"The maximum value\", #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+ },
+ "lib/sage_plot_fields.py :: matrix_plot :: \"subdivisions\": False, \"vmax\": None, \"vmin\": None} #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+ },
+ "lib/sage_plot_fields.py :: matrix_plot :: hi = float(opts[\"vmax\"]) if opts[\"vmax\"] is not None else (float(finite.max()) if finite.size else 1.0) #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+ },
+ "lib/sage_plot_fields.py :: matrix_plot :: raise NotImplementedError(\"matrix_plot's cmap as a list of colors is not implemented in Sagebrush: use a colormap's name\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "matrix_plot's cmap as a list of colors (a ListedColormap in Sage) is not implemented: an unsupported feature, not a cap"
+ },
+ "lib/sage_plot_fields.py :: matrix_plot :: raise NotImplementedError(\"matrix_plot's norm option is not implemented in Sagebrush: use vmin and vmax\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "matrix_plot's norm option (a normalization function) is not implemented: an unsupported feature, not a cap"
+ },
+ "lib/sage_plot_fields.py :: matrix_plot :: sage: P.get_minmax_data() #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+ },
+ "lib/sage_plot_fields.py :: matrix_plot :: {'xmax': 3.5, 'xmin': -0.5, 'ymax': 2.5, 'ymin': -0.5} #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+ }
+}

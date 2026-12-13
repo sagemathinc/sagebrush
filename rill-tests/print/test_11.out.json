@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "table-print-quote-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na \n1 \n"
+  },
+  {
+   "id": "table-print-max-fits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na \n1 \n"
+  },
+  {
+   "id": "table-print-gap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na \n1 \n"
+  },
+  {
+   "id": "table-print-na-label",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na \n1 \n"
+  },
+  {
+   "id": "table-print-two-way-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n    x y\n  a 1 0\n  b 0 1\n"
+  },
+  {
+   "id": "table-print-max-small-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na b \n1 1 \n"
+  },
+  {
+   "id": "table-print-zero-max-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na \n1 \n"
+  },
+  {
+   "id": "table-print-character-neighbor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\n"
+  }
+ ],
+ "file": "rill-tests/print/test_11.R",
+ "format": "rill-out",
+ "v": 1
+}

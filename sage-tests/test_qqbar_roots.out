@@ -1,0 +1,418 @@
+Algebraic Real Field -8 is_square -> bool(0.000000000000+0.000000000000j)
+Algebraic Real Field -8 sqrt -> Algebraic(0.000000000000+2.828427125000j) Algebraic Fiel
+Algebraic Real Field -8 sqrt all -> ['Algebraic(0.000000000000+2.828427125000j)', 'Algebraic(0.000000000000-2.828427125000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field -8 sqrt extend=False -> ValueError -8 is not a square in AA, being negative. Use extend = True for a square root in QQbar.
+Algebraic Real Field -8 sqrt all extend=False -> [] []
+Algebraic Real Field -8 nth_root -3 -> Algebraic(-0.500000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field -8 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Real Field -8 nth_root -2 -> Algebraic(0.000000000000-0.353553391000j) Algebraic Fiel
+Algebraic Real Field -8 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Real Field -8 nth_root -1 -> Algebraic(-0.125000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field -8 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Real Field -8 nth_root 1 -> Algebraic(-8.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field -8 nth_root 1 all -> ['Algebraic(-8.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Real Field -8 nth_root 2 -> Algebraic(0.000000000000+2.828427125000j) Algebraic Fiel
+Algebraic Real Field -8 nth_root 2 all -> ['Algebraic(0.000000000000+2.828427125000j)', 'Algebraic(0.000000000000-2.828427125000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field -8 nth_root 3 -> Algebraic(-2.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field -8 nth_root 3 all -> ['Algebraic(1.000000000000+1.732050808000j)', 'Algebraic(-2.000000000000+0.000000000000j)', 'Algebraic(1.000000000000-1.732050808000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field -8 nth_root 4 -> Algebraic(1.189207115000+1.189207115000j) Algebraic Fiel
+Algebraic Real Field -8 nth_root 4 all -> ['Algebraic(1.189207115000+1.189207115000j)', 'Algebraic(-1.189207115000+1.189207115000j)', 'Algebraic(-1.189207115000-1.189207115000j)', 'Algebraic(1.189207115000-1.189207115000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field -4 is_square -> bool(0.000000000000+0.000000000000j)
+Algebraic Real Field -4 sqrt -> Algebraic(0.000000000000+2.000000000000j) Algebraic Fiel
+Algebraic Real Field -4 sqrt all -> ['Algebraic(0.000000000000+2.000000000000j)', 'Algebraic(0.000000000000-2.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field -4 sqrt extend=False -> ValueError -4 is not a square in AA, being negative. Use extend = True for a square root in QQbar.
+Algebraic Real Field -4 sqrt all extend=False -> [] []
+Algebraic Real Field -4 nth_root -3 -> Algebraic(-0.629960525000+0.000000000000j) Algebraic Real
+Algebraic Real Field -4 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Real Field -4 nth_root -2 -> Algebraic(0.000000000000-0.500000000000j) Algebraic Fiel
+Algebraic Real Field -4 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Real Field -4 nth_root -1 -> Algebraic(-0.250000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field -4 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Real Field -4 nth_root 1 -> Algebraic(-4.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field -4 nth_root 1 all -> ['Algebraic(-4.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Real Field -4 nth_root 2 -> Algebraic(0.000000000000+2.000000000000j) Algebraic Fiel
+Algebraic Real Field -4 nth_root 2 all -> ['Algebraic(0.000000000000+2.000000000000j)', 'Algebraic(0.000000000000-2.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field -4 nth_root 3 -> Algebraic(-1.587401052000+0.000000000000j) Algebraic Real
+Algebraic Real Field -4 nth_root 3 all -> ['Algebraic(0.793700526000+1.374729637000j)', 'Algebraic(-1.587401052000+0.000000000000j)', 'Algebraic(0.793700526000-1.374729637000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field -4 nth_root 4 -> Algebraic(1.000000000000+1.000000000000j) Algebraic Fiel
+Algebraic Real Field -4 nth_root 4 all -> ['Algebraic(1.000000000000+1.000000000000j)', 'Algebraic(-1.000000000000+1.000000000000j)', 'Algebraic(-1.000000000000-1.000000000000j)', 'Algebraic(1.000000000000-1.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field -1 is_square -> bool(0.000000000000+0.000000000000j)
+Algebraic Real Field -1 sqrt -> Algebraic(0.000000000000+1.000000000000j) Algebraic Fiel
+Algebraic Real Field -1 sqrt all -> ['Algebraic(0.000000000000+1.000000000000j)', 'Algebraic(0.000000000000-1.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field -1 sqrt extend=False -> ValueError -1 is not a square in AA, being negative. Use extend = True for a square root in QQbar.
+Algebraic Real Field -1 sqrt all extend=False -> [] []
+Algebraic Real Field -1 nth_root -3 -> Algebraic(-1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field -1 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Real Field -1 nth_root -2 -> Algebraic(0.000000000000-1.000000000000j) Algebraic Fiel
+Algebraic Real Field -1 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Real Field -1 nth_root -1 -> Algebraic(-1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field -1 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Real Field -1 nth_root 1 -> Algebraic(-1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field -1 nth_root 1 all -> ['Algebraic(-1.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Real Field -1 nth_root 2 -> Algebraic(0.000000000000+1.000000000000j) Algebraic Fiel
+Algebraic Real Field -1 nth_root 2 all -> ['Algebraic(0.000000000000+1.000000000000j)', 'Algebraic(0.000000000000-1.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field -1 nth_root 3 -> Algebraic(-1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field -1 nth_root 3 all -> ['Algebraic(0.500000000000+0.866025404000j)', 'Algebraic(-1.000000000000+0.000000000000j)', 'Algebraic(0.500000000000-0.866025404000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field -1 nth_root 4 -> Algebraic(0.707106781000+0.707106781000j) Algebraic Fiel
+Algebraic Real Field -1 nth_root 4 all -> ['Algebraic(0.707106781000+0.707106781000j)', 'Algebraic(-0.707106781000+0.707106781000j)', 'Algebraic(-0.707106781000-0.707106781000j)', 'Algebraic(0.707106781000-0.707106781000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 0 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Real Field 0 sqrt -> Algebraic(0.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 0 sqrt all -> ['Algebraic(0.000000000000+0.000000000000j)'] ['Algebraic Real']
+Algebraic Real Field 0 sqrt extend=False -> Algebraic(0.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 0 sqrt all extend=False -> ['Algebraic(0.000000000000+0.000000000000j)'] ['Algebraic Real']
+Algebraic Real Field 0 nth_root -3 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 0 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Real Field 0 nth_root -2 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 0 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Real Field 0 nth_root -1 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 0 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Real Field 0 nth_root 1 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 0 nth_root 1 all -> ['Algebraic(0.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Real Field 0 nth_root 2 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 0 nth_root 2 all -> ['Algebraic(0.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 0 nth_root 3 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 0 nth_root 3 all -> ['Algebraic(0.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 0 nth_root 4 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 0 nth_root 4 all -> ['Algebraic(0.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 1 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Real Field 1 sqrt -> Algebraic(1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1 sqrt all -> ['Algebraic(1.000000000000+0.000000000000j)', 'Algebraic(-1.000000000000+0.000000000000j)'] ['Algebraic Real', 'Algebraic Real']
+Algebraic Real Field 1 sqrt extend=False -> Algebraic(1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1 sqrt all extend=False -> ['Algebraic(1.000000000000+0.000000000000j)', 'Algebraic(-1.000000000000+0.000000000000j)'] ['Algebraic Real', 'Algebraic Real']
+Algebraic Real Field 1 nth_root -3 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Real Field 1 nth_root -2 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Real Field 1 nth_root -1 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Real Field 1 nth_root 1 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1 nth_root 1 all -> ['Algebraic(1.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Real Field 1 nth_root 2 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1 nth_root 2 all -> ['Algebraic(1.000000000000+0.000000000000j)', 'Algebraic(-1.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 1 nth_root 3 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1 nth_root 3 all -> ['Algebraic(1.000000000000+0.000000000000j)', 'Algebraic(-0.500000000000+0.866025404000j)', 'Algebraic(-0.500000000000-0.866025404000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 1 nth_root 4 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1 nth_root 4 all -> ['Algebraic(1.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+1.000000000000j)', 'Algebraic(-1.000000000000+0.000000000000j)', 'Algebraic(0.000000000000-1.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 2 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Real Field 2 sqrt -> Algebraic(1.414213562000+0.000000000000j) Algebraic Real
+Algebraic Real Field 2 sqrt all -> ['Algebraic(1.414213562000+0.000000000000j)', 'Algebraic(-1.414213562000+0.000000000000j)'] ['Algebraic Real', 'Algebraic Real']
+Algebraic Real Field 2 sqrt extend=False -> Algebraic(1.414213562000+0.000000000000j) Algebraic Real
+Algebraic Real Field 2 sqrt all extend=False -> ['Algebraic(1.414213562000+0.000000000000j)', 'Algebraic(-1.414213562000+0.000000000000j)'] ['Algebraic Real', 'Algebraic Real']
+Algebraic Real Field 2 nth_root -3 -> Algebraic(0.793700526000+0.000000000000j) Algebraic Real
+Algebraic Real Field 2 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Real Field 2 nth_root -2 -> Algebraic(0.707106781000+0.000000000000j) Algebraic Real
+Algebraic Real Field 2 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Real Field 2 nth_root -1 -> Algebraic(0.500000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 2 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Real Field 2 nth_root 1 -> Algebraic(2.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 2 nth_root 1 all -> ['Algebraic(2.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Real Field 2 nth_root 2 -> Algebraic(1.414213562000+0.000000000000j) Algebraic Real
+Algebraic Real Field 2 nth_root 2 all -> ['Algebraic(1.414213562000+0.000000000000j)', 'Algebraic(-1.414213562000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 2 nth_root 3 -> Algebraic(1.259921050000+0.000000000000j) Algebraic Real
+Algebraic Real Field 2 nth_root 3 all -> ['Algebraic(1.259921050000+0.000000000000j)', 'Algebraic(-0.629960525000+1.091123636000j)', 'Algebraic(-0.629960525000-1.091123636000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 2 nth_root 4 -> Algebraic(1.189207115000+0.000000000000j) Algebraic Real
+Algebraic Real Field 2 nth_root 4 all -> ['Algebraic(1.189207115000+0.000000000000j)', 'Algebraic(0.000000000000+1.189207115000j)', 'Algebraic(-1.189207115000+0.000000000000j)', 'Algebraic(0.000000000000-1.189207115000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 4 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Real Field 4 sqrt -> Algebraic(2.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 4 sqrt all -> ['Algebraic(2.000000000000+0.000000000000j)', 'Algebraic(-2.000000000000+0.000000000000j)'] ['Algebraic Real', 'Algebraic Real']
+Algebraic Real Field 4 sqrt extend=False -> Algebraic(2.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 4 sqrt all extend=False -> ['Algebraic(2.000000000000+0.000000000000j)', 'Algebraic(-2.000000000000+0.000000000000j)'] ['Algebraic Real', 'Algebraic Real']
+Algebraic Real Field 4 nth_root -3 -> Algebraic(0.629960525000+0.000000000000j) Algebraic Real
+Algebraic Real Field 4 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Real Field 4 nth_root -2 -> Algebraic(0.500000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 4 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Real Field 4 nth_root -1 -> Algebraic(0.250000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 4 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Real Field 4 nth_root 1 -> Algebraic(4.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 4 nth_root 1 all -> ['Algebraic(4.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Real Field 4 nth_root 2 -> Algebraic(2.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 4 nth_root 2 all -> ['Algebraic(2.000000000000+0.000000000000j)', 'Algebraic(-2.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 4 nth_root 3 -> Algebraic(1.587401052000+0.000000000000j) Algebraic Real
+Algebraic Real Field 4 nth_root 3 all -> ['Algebraic(1.587401052000+0.000000000000j)', 'Algebraic(-0.793700526000+1.374729637000j)', 'Algebraic(-0.793700526000-1.374729637000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 4 nth_root 4 -> Algebraic(1.414213562000+0.000000000000j) Algebraic Real
+Algebraic Real Field 4 nth_root 4 all -> ['Algebraic(1.414213562000+0.000000000000j)', 'Algebraic(0.000000000000+1.414213562000j)', 'Algebraic(-1.414213562000+0.000000000000j)', 'Algebraic(0.000000000000-1.414213562000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 9 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Real Field 9 sqrt -> Algebraic(3.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 9 sqrt all -> ['Algebraic(3.000000000000+0.000000000000j)', 'Algebraic(-3.000000000000+0.000000000000j)'] ['Algebraic Real', 'Algebraic Real']
+Algebraic Real Field 9 sqrt extend=False -> Algebraic(3.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 9 sqrt all extend=False -> ['Algebraic(3.000000000000+0.000000000000j)', 'Algebraic(-3.000000000000+0.000000000000j)'] ['Algebraic Real', 'Algebraic Real']
+Algebraic Real Field 9 nth_root -3 -> Algebraic(0.480749857000+0.000000000000j) Algebraic Real
+Algebraic Real Field 9 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Real Field 9 nth_root -2 -> Algebraic(0.333333333000+0.000000000000j) Algebraic Real
+Algebraic Real Field 9 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Real Field 9 nth_root -1 -> Algebraic(0.111111111000+0.000000000000j) Algebraic Real
+Algebraic Real Field 9 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Real Field 9 nth_root 1 -> Algebraic(9.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 9 nth_root 1 all -> ['Algebraic(9.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Real Field 9 nth_root 2 -> Algebraic(3.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 9 nth_root 2 all -> ['Algebraic(3.000000000000+0.000000000000j)', 'Algebraic(-3.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 9 nth_root 3 -> Algebraic(2.080083823000+0.000000000000j) Algebraic Real
+Algebraic Real Field 9 nth_root 3 all -> ['Algebraic(2.080083823000+0.000000000000j)', 'Algebraic(-1.040041912000+1.801405433000j)', 'Algebraic(-1.040041912000-1.801405433000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 9 nth_root 4 -> Algebraic(1.732050808000+0.000000000000j) Algebraic Real
+Algebraic Real Field 9 nth_root 4 all -> ['Algebraic(1.732050808000+0.000000000000j)', 'Algebraic(0.000000000000+1.732050808000j)', 'Algebraic(-1.732050808000+0.000000000000j)', 'Algebraic(0.000000000000-1.732050808000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 1/4 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Real Field 1/4 sqrt -> Algebraic(0.500000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1/4 sqrt all -> ['Algebraic(0.500000000000+0.000000000000j)', 'Algebraic(-0.500000000000+0.000000000000j)'] ['Algebraic Real', 'Algebraic Real']
+Algebraic Real Field 1/4 sqrt extend=False -> Algebraic(0.500000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1/4 sqrt all extend=False -> ['Algebraic(0.500000000000+0.000000000000j)', 'Algebraic(-0.500000000000+0.000000000000j)'] ['Algebraic Real', 'Algebraic Real']
+Algebraic Real Field 1/4 nth_root -3 -> Algebraic(1.587401052000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1/4 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Real Field 1/4 nth_root -2 -> Algebraic(2.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1/4 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Real Field 1/4 nth_root -1 -> Algebraic(4.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1/4 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Real Field 1/4 nth_root 1 -> Algebraic(0.250000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1/4 nth_root 1 all -> ['Algebraic(0.250000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Real Field 1/4 nth_root 2 -> Algebraic(0.500000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1/4 nth_root 2 all -> ['Algebraic(0.500000000000+0.000000000000j)', 'Algebraic(-0.500000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 1/4 nth_root 3 -> Algebraic(0.629960525000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1/4 nth_root 3 all -> ['Algebraic(0.629960525000+0.000000000000j)', 'Algebraic(-0.314980262000+0.545561818000j)', 'Algebraic(-0.314980262000-0.545561818000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field 1/4 nth_root 4 -> Algebraic(0.707106781000+0.000000000000j) Algebraic Real
+Algebraic Real Field 1/4 nth_root 4 all -> ['Algebraic(0.707106781000+0.000000000000j)', 'Algebraic(0.000000000000+0.707106781000j)', 'Algebraic(-0.707106781000+0.000000000000j)', 'Algebraic(0.000000000000-0.707106781000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field nth_root 3/2 -> TypeError no conversion of this rational to integer
+Algebraic Real Field nth_root 2.0 -> Algebraic(2.000000000000+0.000000000000j) Algebraic Real
+Algebraic Real Field nth_root 0 -> ZeroDivisionError rational division by zero
+Algebraic Real Field sqrt2 nth_root 2 all -> ['Algebraic(1.189207115000+0.000000000000j)', 'Algebraic(-1.189207115000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Real Field sqrt2 sqrt all -> ['Algebraic(1.189207115000+0.000000000000j)', 'Algebraic(-1.189207115000+0.000000000000j)'] ['Algebraic Real', 'Algebraic Real']
+Algebraic Real Field sqrt2 nth_root 5 all -> ['Algebraic(1.071773463000+0.000000000000j)', 'Algebraic(0.331196214000+1.019317136000j)', 'Algebraic(-0.867082945000+0.629972635000j)', 'Algebraic(-0.867082945000-0.629972635000j)', 'Algebraic(0.331196214000-1.019317136000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -8 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Field -8 sqrt -> Algebraic(0.000000000000+2.828427125000j) Algebraic Fiel
+Algebraic Field -8 sqrt all -> ['Algebraic(0.000000000000+2.828427125000j)', 'Algebraic(0.000000000000-2.828427125000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -8 sqrt extend=False -> Algebraic(0.000000000000+2.828427125000j) Algebraic Fiel
+Algebraic Field -8 sqrt all extend=False -> ['Algebraic(0.000000000000+2.828427125000j)', 'Algebraic(0.000000000000-2.828427125000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -8 nth_root -3 -> Algebraic(0.250000000000-0.433012702000j) Algebraic Fiel
+Algebraic Field -8 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Field -8 nth_root -2 -> Algebraic(0.000000000000-0.353553391000j) Algebraic Fiel
+Algebraic Field -8 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Field -8 nth_root -1 -> Algebraic(-0.125000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field -8 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Field -8 nth_root 1 -> Algebraic(-8.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field -8 nth_root 1 all -> ['Algebraic(-8.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Field -8 nth_root 2 -> Algebraic(0.000000000000+2.828427125000j) Algebraic Fiel
+Algebraic Field -8 nth_root 2 all -> ['Algebraic(0.000000000000+2.828427125000j)', 'Algebraic(0.000000000000-2.828427125000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -8 nth_root 3 -> Algebraic(1.000000000000+1.732050808000j) Algebraic Fiel
+Algebraic Field -8 nth_root 3 all -> ['Algebraic(1.000000000000+1.732050808000j)', 'Algebraic(-2.000000000000+0.000000000000j)', 'Algebraic(1.000000000000-1.732050808000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -8 nth_root 4 -> Algebraic(1.189207115000+1.189207115000j) Algebraic Fiel
+Algebraic Field -8 nth_root 4 all -> ['Algebraic(1.189207115000+1.189207115000j)', 'Algebraic(-1.189207115000+1.189207115000j)', 'Algebraic(-1.189207115000-1.189207115000j)', 'Algebraic(1.189207115000-1.189207115000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -4 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Field -4 sqrt -> Algebraic(0.000000000000+2.000000000000j) Algebraic Fiel
+Algebraic Field -4 sqrt all -> ['Algebraic(0.000000000000+2.000000000000j)', 'Algebraic(0.000000000000-2.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -4 sqrt extend=False -> Algebraic(0.000000000000+2.000000000000j) Algebraic Fiel
+Algebraic Field -4 sqrt all extend=False -> ['Algebraic(0.000000000000+2.000000000000j)', 'Algebraic(0.000000000000-2.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -4 nth_root -3 -> Algebraic(0.314980262000-0.545561818000j) Algebraic Fiel
+Algebraic Field -4 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Field -4 nth_root -2 -> Algebraic(0.000000000000-0.500000000000j) Algebraic Fiel
+Algebraic Field -4 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Field -4 nth_root -1 -> Algebraic(-0.250000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field -4 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Field -4 nth_root 1 -> Algebraic(-4.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field -4 nth_root 1 all -> ['Algebraic(-4.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Field -4 nth_root 2 -> Algebraic(0.000000000000+2.000000000000j) Algebraic Fiel
+Algebraic Field -4 nth_root 2 all -> ['Algebraic(0.000000000000+2.000000000000j)', 'Algebraic(0.000000000000-2.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -4 nth_root 3 -> Algebraic(0.793700526000+1.374729637000j) Algebraic Fiel
+Algebraic Field -4 nth_root 3 all -> ['Algebraic(0.793700526000+1.374729637000j)', 'Algebraic(-1.587401052000+0.000000000000j)', 'Algebraic(0.793700526000-1.374729637000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -4 nth_root 4 -> Algebraic(1.000000000000+1.000000000000j) Algebraic Fiel
+Algebraic Field -4 nth_root 4 all -> ['Algebraic(1.000000000000+1.000000000000j)', 'Algebraic(-1.000000000000+1.000000000000j)', 'Algebraic(-1.000000000000-1.000000000000j)', 'Algebraic(1.000000000000-1.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -1 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Field -1 sqrt -> Algebraic(0.000000000000+1.000000000000j) Algebraic Fiel
+Algebraic Field -1 sqrt all -> ['Algebraic(0.000000000000+1.000000000000j)', 'Algebraic(0.000000000000-1.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -1 sqrt extend=False -> Algebraic(0.000000000000+1.000000000000j) Algebraic Fiel
+Algebraic Field -1 sqrt all extend=False -> ['Algebraic(0.000000000000+1.000000000000j)', 'Algebraic(0.000000000000-1.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -1 nth_root -3 -> Algebraic(0.500000000000-0.866025404000j) Algebraic Fiel
+Algebraic Field -1 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Field -1 nth_root -2 -> Algebraic(0.000000000000-1.000000000000j) Algebraic Fiel
+Algebraic Field -1 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Field -1 nth_root -1 -> Algebraic(-1.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field -1 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Field -1 nth_root 1 -> Algebraic(-1.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field -1 nth_root 1 all -> ['Algebraic(-1.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Field -1 nth_root 2 -> Algebraic(0.000000000000+1.000000000000j) Algebraic Fiel
+Algebraic Field -1 nth_root 2 all -> ['Algebraic(0.000000000000+1.000000000000j)', 'Algebraic(0.000000000000-1.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -1 nth_root 3 -> Algebraic(0.500000000000+0.866025404000j) Algebraic Fiel
+Algebraic Field -1 nth_root 3 all -> ['Algebraic(0.500000000000+0.866025404000j)', 'Algebraic(-1.000000000000+0.000000000000j)', 'Algebraic(0.500000000000-0.866025404000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field -1 nth_root 4 -> Algebraic(0.707106781000+0.707106781000j) Algebraic Fiel
+Algebraic Field -1 nth_root 4 all -> ['Algebraic(0.707106781000+0.707106781000j)', 'Algebraic(-0.707106781000+0.707106781000j)', 'Algebraic(-0.707106781000-0.707106781000j)', 'Algebraic(0.707106781000-0.707106781000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 0 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Field 0 sqrt -> Algebraic(0.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 0 sqrt all -> ['Algebraic(0.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Field 0 sqrt extend=False -> Algebraic(0.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 0 sqrt all extend=False -> ['Algebraic(0.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Field 0 nth_root -3 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 0 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Field 0 nth_root -2 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 0 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Field 0 nth_root -1 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 0 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Field 0 nth_root 1 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 0 nth_root 1 all -> ['Algebraic(0.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Field 0 nth_root 2 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 0 nth_root 2 all -> ['Algebraic(0.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 0 nth_root 3 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 0 nth_root 3 all -> ['Algebraic(0.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 0 nth_root 4 -> Algebraic(0.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 0 nth_root 4 all -> ['Algebraic(0.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 1 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Field 1 sqrt -> Algebraic(1.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1 sqrt all -> ['Algebraic(1.000000000000+0.000000000000j)', 'Algebraic(-1.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 1 sqrt extend=False -> Algebraic(1.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1 sqrt all extend=False -> ['Algebraic(1.000000000000+0.000000000000j)', 'Algebraic(-1.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 1 nth_root -3 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Field 1 nth_root -2 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Field 1 nth_root -1 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Field 1 nth_root 1 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1 nth_root 1 all -> ['Algebraic(1.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Field 1 nth_root 2 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1 nth_root 2 all -> ['Algebraic(1.000000000000+0.000000000000j)', 'Algebraic(-1.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 1 nth_root 3 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1 nth_root 3 all -> ['Algebraic(1.000000000000+0.000000000000j)', 'Algebraic(-0.500000000000+0.866025404000j)', 'Algebraic(-0.500000000000-0.866025404000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 1 nth_root 4 -> Algebraic(1.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1 nth_root 4 all -> ['Algebraic(1.000000000000+0.000000000000j)', 'Algebraic(0.000000000000+1.000000000000j)', 'Algebraic(-1.000000000000+0.000000000000j)', 'Algebraic(0.000000000000-1.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 2 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Field 2 sqrt -> Algebraic(1.414213562000+0.000000000000j) Algebraic Fiel
+Algebraic Field 2 sqrt all -> ['Algebraic(1.414213562000+0.000000000000j)', 'Algebraic(-1.414213562000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 2 sqrt extend=False -> Algebraic(1.414213562000+0.000000000000j) Algebraic Fiel
+Algebraic Field 2 sqrt all extend=False -> ['Algebraic(1.414213562000+0.000000000000j)', 'Algebraic(-1.414213562000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 2 nth_root -3 -> Algebraic(0.793700526000+0.000000000000j) Algebraic Fiel
+Algebraic Field 2 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Field 2 nth_root -2 -> Algebraic(0.707106781000+0.000000000000j) Algebraic Fiel
+Algebraic Field 2 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Field 2 nth_root -1 -> Algebraic(0.500000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 2 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Field 2 nth_root 1 -> Algebraic(2.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 2 nth_root 1 all -> ['Algebraic(2.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Field 2 nth_root 2 -> Algebraic(1.414213562000+0.000000000000j) Algebraic Fiel
+Algebraic Field 2 nth_root 2 all -> ['Algebraic(1.414213562000+0.000000000000j)', 'Algebraic(-1.414213562000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 2 nth_root 3 -> Algebraic(1.259921050000+0.000000000000j) Algebraic Fiel
+Algebraic Field 2 nth_root 3 all -> ['Algebraic(1.259921050000+0.000000000000j)', 'Algebraic(-0.629960525000+1.091123636000j)', 'Algebraic(-0.629960525000-1.091123636000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 2 nth_root 4 -> Algebraic(1.189207115000+0.000000000000j) Algebraic Fiel
+Algebraic Field 2 nth_root 4 all -> ['Algebraic(1.189207115000+0.000000000000j)', 'Algebraic(0.000000000000+1.189207115000j)', 'Algebraic(-1.189207115000+0.000000000000j)', 'Algebraic(0.000000000000-1.189207115000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 4 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Field 4 sqrt -> Algebraic(2.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 4 sqrt all -> ['Algebraic(2.000000000000+0.000000000000j)', 'Algebraic(-2.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 4 sqrt extend=False -> Algebraic(2.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 4 sqrt all extend=False -> ['Algebraic(2.000000000000+0.000000000000j)', 'Algebraic(-2.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 4 nth_root -3 -> Algebraic(0.629960525000+0.000000000000j) Algebraic Fiel
+Algebraic Field 4 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Field 4 nth_root -2 -> Algebraic(0.500000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 4 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Field 4 nth_root -1 -> Algebraic(0.250000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 4 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Field 4 nth_root 1 -> Algebraic(4.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 4 nth_root 1 all -> ['Algebraic(4.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Field 4 nth_root 2 -> Algebraic(2.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 4 nth_root 2 all -> ['Algebraic(2.000000000000+0.000000000000j)', 'Algebraic(-2.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 4 nth_root 3 -> Algebraic(1.587401052000+0.000000000000j) Algebraic Fiel
+Algebraic Field 4 nth_root 3 all -> ['Algebraic(1.587401052000+0.000000000000j)', 'Algebraic(-0.793700526000+1.374729637000j)', 'Algebraic(-0.793700526000-1.374729637000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 4 nth_root 4 -> Algebraic(1.414213562000+0.000000000000j) Algebraic Fiel
+Algebraic Field 4 nth_root 4 all -> ['Algebraic(1.414213562000+0.000000000000j)', 'Algebraic(0.000000000000+1.414213562000j)', 'Algebraic(-1.414213562000+0.000000000000j)', 'Algebraic(0.000000000000-1.414213562000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 9 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Field 9 sqrt -> Algebraic(3.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 9 sqrt all -> ['Algebraic(3.000000000000+0.000000000000j)', 'Algebraic(-3.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 9 sqrt extend=False -> Algebraic(3.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 9 sqrt all extend=False -> ['Algebraic(3.000000000000+0.000000000000j)', 'Algebraic(-3.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 9 nth_root -3 -> Algebraic(0.480749857000+0.000000000000j) Algebraic Fiel
+Algebraic Field 9 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Field 9 nth_root -2 -> Algebraic(0.333333333000+0.000000000000j) Algebraic Fiel
+Algebraic Field 9 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Field 9 nth_root -1 -> Algebraic(0.111111111000+0.000000000000j) Algebraic Fiel
+Algebraic Field 9 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Field 9 nth_root 1 -> Algebraic(9.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 9 nth_root 1 all -> ['Algebraic(9.000000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Field 9 nth_root 2 -> Algebraic(3.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 9 nth_root 2 all -> ['Algebraic(3.000000000000+0.000000000000j)', 'Algebraic(-3.000000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 9 nth_root 3 -> Algebraic(2.080083823000+0.000000000000j) Algebraic Fiel
+Algebraic Field 9 nth_root 3 all -> ['Algebraic(2.080083823000+0.000000000000j)', 'Algebraic(-1.040041912000+1.801405433000j)', 'Algebraic(-1.040041912000-1.801405433000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 9 nth_root 4 -> Algebraic(1.732050808000+0.000000000000j) Algebraic Fiel
+Algebraic Field 9 nth_root 4 all -> ['Algebraic(1.732050808000+0.000000000000j)', 'Algebraic(0.000000000000+1.732050808000j)', 'Algebraic(-1.732050808000+0.000000000000j)', 'Algebraic(0.000000000000-1.732050808000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 1/4 is_square -> bool(1.000000000000+0.000000000000j)
+Algebraic Field 1/4 sqrt -> Algebraic(0.500000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1/4 sqrt all -> ['Algebraic(0.500000000000+0.000000000000j)', 'Algebraic(-0.500000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 1/4 sqrt extend=False -> Algebraic(0.500000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1/4 sqrt all extend=False -> ['Algebraic(0.500000000000+0.000000000000j)', 'Algebraic(-0.500000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 1/4 nth_root -3 -> Algebraic(1.587401052000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1/4 nth_root -3 all -> ValueError n (=-3) must be a positive integer
+Algebraic Field 1/4 nth_root -2 -> Algebraic(2.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1/4 nth_root -2 all -> ValueError n (=-2) must be a positive integer
+Algebraic Field 1/4 nth_root -1 -> Algebraic(4.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1/4 nth_root -1 all -> ValueError n (=-1) must be a positive integer
+Algebraic Field 1/4 nth_root 1 -> Algebraic(0.250000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1/4 nth_root 1 all -> ['Algebraic(0.250000000000+0.000000000000j)'] ['Algebraic Fiel']
+Algebraic Field 1/4 nth_root 2 -> Algebraic(0.500000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1/4 nth_root 2 all -> ['Algebraic(0.500000000000+0.000000000000j)', 'Algebraic(-0.500000000000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 1/4 nth_root 3 -> Algebraic(0.629960525000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1/4 nth_root 3 all -> ['Algebraic(0.629960525000+0.000000000000j)', 'Algebraic(-0.314980262000+0.545561818000j)', 'Algebraic(-0.314980262000-0.545561818000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field 1/4 nth_root 4 -> Algebraic(0.707106781000+0.000000000000j) Algebraic Fiel
+Algebraic Field 1/4 nth_root 4 all -> ['Algebraic(0.707106781000+0.000000000000j)', 'Algebraic(0.000000000000+0.707106781000j)', 'Algebraic(-0.707106781000+0.000000000000j)', 'Algebraic(0.000000000000-0.707106781000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field nth_root 3/2 -> TypeError no conversion of this rational to integer
+Algebraic Field nth_root 2.0 -> Algebraic(2.000000000000+0.000000000000j) Algebraic Fiel
+Algebraic Field nth_root 0 -> ZeroDivisionError rational division by zero
+Algebraic Field sqrt2 nth_root 2 all -> ['Algebraic(1.189207115000+0.000000000000j)', 'Algebraic(-1.189207115000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field sqrt2 sqrt all -> ['Algebraic(1.189207115000+0.000000000000j)', 'Algebraic(-1.189207115000+0.000000000000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+Algebraic Field sqrt2 nth_root 5 all -> ['Algebraic(1.071773463000+0.000000000000j)', 'Algebraic(0.331196214000+1.019317136000j)', 'Algebraic(-0.867082945000+0.629972635000j)', 'Algebraic(-0.867082945000-0.629972635000j)', 'Algebraic(0.331196214000-1.019317136000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+QQbar I nth_root 2 all -> ['Algebraic(0.707106781000+0.707106781000j)', 'Algebraic(-0.707106781000-0.707106781000j)'] ['Algebraic Fiel', 'Algebraic Fiel']
+QQbar 1+I nth_root 3 all -> ['Algebraic(1.084215081000+0.290514556000j)', 'Algebraic(-0.793700526000+0.793700526000j)', 'Algebraic(-0.290514556000-1.084215081000j)'] ['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel']
+QQbar I nth_root -2 all -> ValueError n (=-2) must be a positive integer
+QQbar 1+I nth_root -3 -> Algebraic(0.860542080000-0.230581556000j) Algebraic Fiel
+Algebraic Real Field -8 1 1 True True
+Algebraic Real Field -8 2 2 True True
+Algebraic Real Field -8 3 3 True True
+Algebraic Real Field -8 4 4 True True
+Algebraic Real Field -8 5 5 True True
+Algebraic Real Field -8 sqrt 2 True
+Algebraic Real Field -1 1 1 True True
+Algebraic Real Field -1 2 2 True True
+Algebraic Real Field -1 3 3 True True
+Algebraic Real Field -1 4 4 True True
+Algebraic Real Field -1 5 5 True True
+Algebraic Real Field -1 sqrt 2 True
+Algebraic Real Field 2 1 1 True True
+Algebraic Real Field 2 2 2 True True
+Algebraic Real Field 2 3 3 True True
+Algebraic Real Field 2 4 4 True True
+Algebraic Real Field 2 5 5 True True
+Algebraic Real Field 2 sqrt 2 True
+Algebraic Real Field 9 1 1 True True
+Algebraic Real Field 9 2 2 True True
+Algebraic Real Field 9 3 3 True True
+Algebraic Real Field 9 4 4 True True
+Algebraic Real Field 9 5 5 True True
+Algebraic Real Field 9 sqrt 2 True
+Algebraic Real Field 1/4 1 1 True True
+Algebraic Real Field 1/4 2 2 True True
+Algebraic Real Field 1/4 3 3 True True
+Algebraic Real Field 1/4 4 4 True True
+Algebraic Real Field 1/4 5 5 True True
+Algebraic Real Field 1/4 sqrt 2 True
+Algebraic Field -8 1 1 True True
+Algebraic Field -8 2 2 True True
+Algebraic Field -8 3 3 True True
+Algebraic Field -8 4 4 True True
+Algebraic Field -8 5 5 True True
+Algebraic Field -8 sqrt 2 True
+Algebraic Field -1 1 1 True True
+Algebraic Field -1 2 2 True True
+Algebraic Field -1 3 3 True True
+Algebraic Field -1 4 4 True True
+Algebraic Field -1 5 5 True True
+Algebraic Field -1 sqrt 2 True
+Algebraic Field 2 1 1 True True
+Algebraic Field 2 2 2 True True
+Algebraic Field 2 3 3 True True
+Algebraic Field 2 4 4 True True
+Algebraic Field 2 5 5 True True
+Algebraic Field 2 sqrt 2 True
+Algebraic Field 9 1 1 True True
+Algebraic Field 9 2 2 True True
+Algebraic Field 9 3 3 True True
+Algebraic Field 9 4 4 True True
+Algebraic Field 9 5 5 True True
+Algebraic Field 9 sqrt 2 True
+Algebraic Field 1/4 1 1 True True
+Algebraic Field 1/4 2 2 True True
+Algebraic Field 1/4 3 3 True True
+Algebraic Field 1/4 4 4 True True
+Algebraic Field 1/4 5 5 True True
+Algebraic Field 1/4 sqrt 2 True

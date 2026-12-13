@@ -1,10 +1,11 @@
 """scipy.stats' statistics functions for Sagebrush (scipy.stats imports this
 module at the first call of one of them: its own library chunk in the
-browser, mod-scipy-stats-py): skew, kurtosis, pearsonr, spearmanr, rankdata,
-ttest_ind, levene, jarque_bera, describe and zscore, as SciPy 1.18's: their
-arguments (axis, bias, fisher, nan_policy, alternative, equal_var, center,
-...), their result objects (tuples with named fields: PearsonRResult,
-SignificanceResult, TtestResult, LeveneResult, DescribeResult) and their
+browser, mod-scipy-stats-py): skew, kurtosis, pearsonr, spearmanr, linregress,
+rankdata, ttest_ind, levene, jarque_bera, describe and zscore, as SciPy 1.18's:
+their arguments (axis, bias, fisher, nan_policy, alternative, equal_var,
+center, ...), their result objects (tuples with named fields: PearsonRResult,
+SignificanceResult, LinregressResult, TtestResult, LeveneResult,
+DescribeResult) and their
 values.  The formulas follow SciPy's scipy/stats/_stats_py.py and
 _morestats.py (BSD 3-Clause, see NOTICE.md); the p-values come from
 scipy.stats' distributions, each tail computed directly."""
@@ -16,6 +17,7 @@ import numpy as np
 import scipy.special as _sc
 
 _NAN = float("nan")
+_INF = float("inf")
 _EPS = 2.220446049250313e-16
 
 
@@ -55,9 +57,11 @@ class PearsonRResult(tuple):
         if method is not None:
             raise NotImplementedError("scipy.stats.PearsonRResult.confidence_interval: method= is not supported in Sagebrush")
         r, n = float(self[0]), self._n
-        if n < 4:
-            return ConfidenceInterval(np.float64(_NAN), np.float64(_NAN))
-        z = _math.atanh(r) if abs(r) < 1 else _math.copysign(_math.inf, r)
+        # (three samples or fewer: the whole interval, (-1, 1), for any alternative, as SciPy's)
+        if n <= 3:
+            return ConfidenceInterval(np.float64(-1.0), np.float64(1.0))
+        # (an undefined r stays undefined: atanh(nan) is nan, not an infinity of nan's sign)
+        z = r if r != r else _math.atanh(r) if abs(r) < 1 else _math.copysign(_math.inf, r)
         se = 1 / _math.sqrt(n - 3)
         if self._alternative == "two-sided":
             h = float(_sc.ndtri(0.5 + confidence_level / 2))
@@ -99,16 +103,29 @@ class TtestResult(tuple):
         return "TtestResult(statistic=%r, pvalue=%r, df=%r)" % (self[0], self[1], self._df)
 
     def confidence_interval(self, confidence_level=0.95):
+        """as SciPy's _t_confidence_interval: t's quantiles (one-sided: an infinite one) scaled by the standard error
+        and shifted by the estimate, low = q_low * se + estimate, so that an undefined or zero se leaves an
+        undefined end, not an infinite one"""
         import scipy.stats as st
+        if confidence_level < 0 or confidence_level > 1:
+            raise ValueError("`confidence_level` must be a number between 0 and 1.")
         est, se, df = self._estimate, self._se, self._df
-        if self._alternative == "two-sided":
-            h = st.t.ppf(0.5 + confidence_level / 2, df)
-            lo, hi = est - h * se, est + h * se
-        elif self._alternative == "less":
-            lo, hi = np.float64(-_math.inf), est + st.t.ppf(confidence_level, df) * se
+        inf = np.float64(_math.inf)
+        if self._alternative == "less":
+            q_lo, q_hi = -inf, st.t.ppf(confidence_level, df)
+        elif self._alternative == "greater":
+            q_lo, q_hi = st.t.ppf(1 - confidence_level, df), inf
         else:
-            lo, hi = est - st.t.ppf(confidence_level, df) * se, np.float64(_math.inf)
-        return ConfidenceInterval(np.float64(lo), np.float64(hi))
+            tail = (1 - confidence_level) / 2
+            q_lo, q_hi = st.t.ppf(tail, df), st.t.ppf(1 - tail, df)
+        with np.errstate(invalid="ignore", over="ignore"):
+            lo = np.asarray(q_lo, dtype=float) * se + est
+            hi = np.asarray(q_hi, dtype=float) * se + est
+        # (n-d tests: both bounds arrays of the tests' shape, a one-sided interval's infinite end too)
+        if np.ndim(lo) or np.ndim(hi):
+            shape = np.shape(lo) if np.ndim(lo) else np.shape(hi)
+            return ConfidenceInterval(np.asarray(lo, dtype=float) + np.zeros(shape), np.asarray(hi, dtype=float) + np.zeros(shape))
+        return ConfidenceInterval(np.float64(float(lo)), np.float64(float(hi)))
 
 
 class LeveneResult(tuple):
@@ -157,6 +174,9 @@ def _array(a, axis):
         return a.reshape(-1), ()
     if a.ndim == 0:
         a = a.reshape(1)
+    # (an axis in range, a negative one counted from the end; beyond, SciPy's AxisError, not wrapped)
+    if not -a.ndim <= axis < a.ndim:
+        raise AxisError("`axis` is out of bounds for array of dimension %d" % a.ndim)
     ax = axis % a.ndim
     a = np.moveaxis(a, ax, -1)
     return a, a.shape[:-1]
@@ -170,7 +190,8 @@ def _check_nan_policy(nan_policy):
 def _rows(a, shape, nan_policy):
     """each 1-d slice along the (last) axis, its nans dropped for nan_policy='omit' (a ValueError for 'raise')"""
     _check_nan_policy(nan_policy)
-    flat = a.reshape(-1, a.shape[-1]) if a.ndim > 1 else a.reshape(1, -1)
+    # (the rows' count given, not inferred: an axis of length 0 leaves -1 nothing to infer it from)
+    flat = a.reshape(int(np.prod(a.shape[:-1])), a.shape[-1]) if a.ndim > 1 else a.reshape(1, a.size)
     rows = []
     for r in flat:
         has = np.any(r != r)
@@ -256,8 +277,12 @@ def rankdata(a, method="average", *, axis=None, nan_policy="propagate"):
         arr = arr.reshape(-1)
         res = _rank1(arr.astype(float), method, nan_policy)
         return np.asarray(res, dtype=float)
+    # (an axis beyond the array's: SciPy's IndexError, not wrapped)
+    if not -max(arr.ndim, 1) <= axis < max(arr.ndim, 1):
+        raise IndexError("list index out of range")
     moved = np.moveaxis(np.asarray(arr, dtype=float), axis % max(arr.ndim, 1), -1)
-    flat = moved.reshape(-1, moved.shape[-1])
+    # (the rows' count given, not inferred, so that an empty axis or array ranks to an empty array of its shape)
+    flat = moved.reshape(int(np.prod(moved.shape[:-1])), moved.shape[-1])
     out = np.array([_rank1(r, method, nan_policy) for r in flat], dtype=float).reshape(moved.shape)
     return np.moveaxis(out, -1, axis % max(arr.ndim, 1))
 
@@ -326,18 +351,24 @@ def pearsonr(x, y, *, alternative="two-sided", method=None, axis=0):
         raise ValueError("`x` and `y` must have length at least 2.")
     xm = x - np.mean(x)
     ym = y - np.mean(y)
-    nx, ny = float(np.sqrt(np.sum(xm * xm))), float(np.sqrt(np.sum(ym * ym)))
-    with np.errstate(invalid="ignore", divide="ignore"):
-        if nx == 0 or ny == 0 or not (nx == nx and ny == ny):
+    # (each norm as SciPy forms it, scaled by the largest |deviation| first, so that squaring neither overflows nor
+    # underflows at any scale: max|xm| * sqrt(dot(xm/max, xm/max)))
+    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+        xmax, ymax = float(np.max(np.abs(xm))), float(np.max(np.abs(ym)))
+        if xmax == 0 or ymax == 0 or bool(np.all(x == x[0])) or bool(np.all(y == y[0])):
             r = _NAN
         else:
+            ux, uy = xm / xmax, ym / ymax
+            nx, ny = xmax * float(np.sqrt(np.dot(ux, ux))), ymax * float(np.sqrt(np.dot(uy, uy)))
             r = float(np.dot(xm / nx, ym / ny))
-            r = max(min(r, 1.0), -1.0)
+            r = max(min(r, 1.0), -1.0) if r == r else r
     if r != r:
         return PearsonRResult(np.float64(_NAN), np.float64(_NAN), n, alternative)
     ab = n / 2.0 - 1
     if n == 2:
-        p = 1.0 if alternative == "two-sided" else 0.5
+        # (two samples: r is exactly 1 or -1, and the p-value 1 for every alternative, as SciPy's)
+        r = float(round(r))
+        p = 1.0
     elif alternative == "two-sided":
         p = 2 * float(_sc.betainc(ab, ab, (1 - abs(r)) / 2)) if abs(r) < 1 else 0.0
     elif alternative == "greater":
@@ -353,24 +384,46 @@ def spearmanr(a, b=None, axis=0, nan_policy="propagate", alternative="two-sided"
     """Spearman's rho, Pearson's r of the ranks (rankdata 'average'), and its p-value from t = rho sqrt((n-2)/(1-rho^2))
     on n - 2 degrees of freedom, as SciPy's for two 1-d samples"""
     import scipy.stats as st
-    if b is None:
-        raise NotImplementedError("scipy.stats.spearmanr: a 2-d array of variables is not supported in Sagebrush (give two samples)")
+    if axis is None:
+        # (axis=None: both samples flattened into one pair of variables, as SciPy's; one sample alone is one variable)
+        if b is None:
+            raise ValueError("`spearmanr` needs at least 2 variables to compare")
+    else:
+        if b is None:
+            raise NotImplementedError("scipy.stats.spearmanr: a 2-d array of variables is not supported in Sagebrush (give two samples)")
+        # (two n-d samples: SciPy's matrix of the variables' correlations, which Sagebrush doesn't compute: refused,
+        # never the two flattened into one correlation)
+        if np.ndim(a) > 1 or np.ndim(b) > 1:
+            raise NotImplementedError("scipy.stats.spearmanr: 2-d samples (a matrix of the variables' correlations) are not supported in Sagebrush (give two 1-d samples)")
     _check_nan_policy(nan_policy)
     x = np.asarray(a, dtype=float).reshape(-1)
     y = np.asarray(b, dtype=float).reshape(-1)
     if x.size != y.size:
-        raise ValueError("all the input array dimensions except for the concatenation axis must match exactly")
+        raise ValueError("all the input array dimensions except for the concatenation axis must match exactly, but along "
+                         "dimension 0, the array at index 0 has size %d and the array at index 1 has size %d" % (x.size, y.size))
+    if x.size <= 1:
+        # (an empty pair or a single observation: SciPy's (nan, nan), before it looks at NaNs, under every policy)
+        return SignificanceResult(_NAN, _NAN)
     bad = (x != x) | (y != y)
     if np.any(bad):
         if nan_policy == "raise":
             raise ValueError("The input contains nan values")
+        if nan_policy == "omit" and axis is None:
+            # (SciPy 1.18's own failure here, for any samples: its omit path indexes a shape axis=None has flattened)
+            raise IndexError("tuple index out of range")
         if nan_policy == "propagate":
             # (SciPy's: two Python floats here)
             return SignificanceResult(_NAN, _NAN)
         x, y = x[~bad], y[~bad]
     n = x.size
     rx, ry = rankdata(x), rankdata(y)
-    rho = float(pearsonr(rx, ry)[0]) if n > 1 else _NAN
+    # (rho as SciPy's spearmanr forms it, np.corrcoef of the ranks, not as its pearsonr: the two differ in the last
+    # bits; a constant sample's rho nan)
+    if n > 1 and not (bool(np.all(rx == rx[0])) or bool(np.all(ry == ry[0]))):
+        with np.errstate(invalid="ignore", divide="ignore"):
+            rho = max(min(float(np.corrcoef(rx, ry)[0, 1]), 1.0), -1.0)
+    else:
+        rho = _NAN
     if rho != rho:
         return SignificanceResult(np.float64(_NAN), np.float64(_NAN))
     dof = n - 2
@@ -380,65 +433,360 @@ def spearmanr(a, b=None, axis=0, nan_policy="propagate", alternative="two-sided"
     return SignificanceResult(np.float64(rho), np.float64(p))
 
 
+class LinregressResult(tuple):
+    """(slope, intercept, rvalue, pvalue, stderr), with intercept_stderr: SciPy's LinregressResult, a tuple bunch
+    (_make_tuple_bunch): its fields read-only, intercept_stderr an extra field outside the tuple, _asdict(), and copy
+    and pickle through __getnewargs_ex__"""
+    _fields = ("slope", "intercept", "rvalue", "pvalue", "stderr")
+    _extra_fields = ("intercept_stderr",)
+    _field_defaults = {}
+    _replace = None
+
+    def __new__(cls, slope, intercept, rvalue, pvalue, stderr, **extra_fields):
+        return tuple.__new__(cls, (slope, intercept, rvalue, pvalue, stderr))
+
+    def __init__(self, slope, intercept, rvalue, pvalue, stderr, **extra_fields):
+        for key in self._extra_fields:
+            if key not in extra_fields:
+                raise TypeError("missing keyword argument '%s'" % (key,))
+        for key, val in extra_fields.items():
+            if key not in self._extra_fields:
+                raise TypeError("unexpected keyword argument '%s'" % (key,))
+            self.__dict__[key] = val
+
+    def __setattr__(self, key, val):
+        if key in LinregressResult._fields:
+            raise AttributeError("can't set attribute %r of class %r" % (key, self.__class__.__name__))
+        self.__dict__[key] = val
+
+    slope = property(lambda self: self[0])
+    intercept = property(lambda self: self[1])
+    rvalue = property(lambda self: self[2])
+    pvalue = property(lambda self: self[3])
+    stderr = property(lambda self: self[4])
+    intercept_stderr = property(lambda self: self.__dict__["intercept_stderr"])
+
+    def _asdict(self):
+        out = dict(zip(self._fields, self))
+        out.update(self.__dict__)
+        return out
+
+    def __getnewargs_ex__(self):
+        return tuple(self), dict(self.__dict__)
+
+    def __repr__(self):
+        return "LinregressResult(%s)" % ", ".join("%s=%r" % kv for kv in self._asdict().items())
+
+
+class SmallSampleWarning(RuntimeWarning):
+    """SciPy's warning that a sample is too small for a statistic, whose values are then all NaN
+    (scipy.stats._axis_nan_policy.SmallSampleWarning)"""
+
+
+SmallSampleWarning.__module__ = "scipy.stats._axis_nan_policy"
+
+
+def _flat_items(a):
+    """the elements of a (nested) list or tuple, or of an object array, as Python objects"""
+    if isinstance(a, np.ndarray):
+        return a.reshape(-1).tolist() if a.dtype.kind == "O" else []
+    if isinstance(a, (list, tuple)):
+        out = []
+        for v in a:
+            out.extend(_flat_items(v) if isinstance(v, (list, tuple, np.ndarray)) else [v])
+        return out
+    return [a]
+
+
+def _dot(a, b, f):
+    """a . b in the result type f, as NumPy's dot (BLAS's): below 16 elements a plain sum in order, as BLAS's loop
+    there; from 16, its kernel's lanes, whose order differs between machines: here the correctly rounded sum of the
+    products (float32's multiplied in float64, exactly), which a near-perfect fit's 1 - r^2 needs; an overflow or
+    an infinity of each sign: the plain sum's inf or nan"""
+    if a.size < 16:
+        return f(np.dot(a, b))
+    vals = (np.asarray(a, dtype=float) * np.asarray(b, dtype=float)).tolist()
+    try:
+        return f(_math.fsum(vals))
+    except (OverflowError, ValueError):
+        return f(np.dot(a, b))
+
+
+def linregress(x, y, alternative="two-sided", *, axis=0, nan_policy="propagate", keepdims=False):
+    """The least-squares line through (x, y), with r, the p-value of a zero slope (t on n - 2 degrees of
+    freedom) and the standard errors of the slope and the intercept, as SciPy's for two 1-d samples (broadcast
+    against each other): its formulas in their order, in the samples' floating type (float32 stays float32); its
+    sample checks (a NaN under nan_policy, too small a sample's SmallSampleWarning and NaNs)."""
+    import warnings
+    from decimal import Decimal
+    from fractions import Fraction
+    import scipy.stats as st
+    if nan_policy not in ("propagate", "omit", "raise"):
+        raise ValueError("nan_policy must be one of {'propagate', 'raise', 'omit'}.")
+    xr, yr = np.asarray(x), np.asarray(y)
+    # (keepdims: one dimension of length 1 for each of the larger sample's, as SciPy's)
+    kdims = (1,) * max(xr.ndim, yr.ndim, 1)
+    # (axis=None: each sample raveled on its own, so their sizes may differ; one of them of at most one element is
+    # then too small a sample, as SciPy's)
+    short = False
+    if axis is None:
+        xr, yr = xr.reshape(-1), yr.reshape(-1)
+        short = xr.size != yr.size and min(xr.size, yr.size) <= 1
+    else:
+        if xr.ndim > 1 or yr.ndim > 1:
+            raise NotImplementedError("scipy.stats.linregress: 2-d samples are not supported in Sagebrush")
+        if not isinstance(axis, (int, np.integer)) or isinstance(axis, bool):
+            raise NotImplementedError("scipy.stats.linregress: axis=%r is not supported in Sagebrush" % (axis,))
+        if not -1 <= axis < 1:
+            raise AxisError("source: axis %d is out of bounds for array of dimension 1" % axis)
+    try:
+        shape = (min(xr.size, yr.size),) if short else tuple(np.broadcast_shapes(xr.shape, yr.shape))
+    except ValueError:
+        raise ValueError("Array shapes are incompatible for broadcasting.") from None
+    n = int(np.prod(shape)) if shape else 1
+    # (SciPy's for a sample NumPy makes an object array: a None fails in the mean's sum, a Decimal or a Fraction in
+    # the dtype check; a complex sample in the p-value's stdtr)
+    for raw in (x, y):
+        items = _flat_items(raw)
+        if any(v is None for v in items):
+            if n <= 1:
+                raise AttributeError("'float' object has no attribute 'dtype'")
+            total = items[0]
+            for v in items[1:]:
+                total = total + v
+        if any(isinstance(v, (Decimal, Fraction)) for v in items):
+            raise AttributeError("'numpy.dtypes.ObjectDType' object has no attribute 'dtype'")
+    if xr.dtype.kind in "US":
+        xr = xr.astype(float)
+    if yr.dtype.kind in "US":
+        yr = yr.astype(float)
+    if xr.dtype.kind == "O":
+        xr = xr.astype(float)
+    if yr.dtype.kind == "O":
+        yr = yr.astype(float)
+    dt = np.result_type(xr, yr)
+    if dt.kind == "c":
+        raise TypeError("ufunc 'stdtr' not supported for the input types, and the inputs could not be safely coerced to "
+                        "any supported types according to the casting rule ''safe''")
+    if dt.kind != "f":
+        dt = np.dtype(np.float64)
+    if dt not in (np.dtype(np.float32), np.dtype(np.float64)):
+        raise NotImplementedError("scipy.stats.linregress: %s samples are not supported in Sagebrush (give float32 or "
+                                  "float64)" % dt)
+    f = dt.type
+
+    def result(vals):
+        if keepdims:
+            return LinregressResult(*[np.full(kdims, v, dtype=dt) for v in vals[:5]],
+                                    intercept_stderr=np.full(kdims, vals[5], dtype=dt))
+        return LinregressResult(*[f(v) for v in vals[:5]], intercept_stderr=f(vals[5]))
+
+    if short:
+        xs, ys = xr.astype(dt), yr.astype(dt)
+        nans = bool(np.any(xs != xs) or np.any(ys != ys))
+        if nans and nan_policy == "raise":
+            raise ValueError("The input contains nan values")
+        if nans and nan_policy == "propagate":
+            return result([_NAN] * 6)
+        warnings.warn("One or more sample arguments is too small; all returned values will be NaN. See documentation "
+                      "for sample size requirements.", SmallSampleWarning, stacklevel=2)
+        return result([_NAN] * 6)
+    xs = np.broadcast_to(xr.astype(dt), shape).reshape(-1)
+    ys = np.broadcast_to(yr.astype(dt), shape).reshape(-1)
+    bad = (xs != xs) | (ys != ys)
+    nans = bool(np.any(bad))
+    if nans and nan_policy == "raise":
+        raise ValueError("The input contains nan values")
+    omitted = False
+    if nans and nan_policy == "omit":
+        xs, ys = xs[~bad], ys[~bad]
+        n, nans, omitted = xs.size, False, True
+    # (a NaN under 'propagate': every field NaN, a sample of one too, with no warning)
+    if nans:
+        return result([_NAN] * 6)
+    if n <= 1:
+        warnings.warn(("After omitting NaNs, one or more sample arguments is too small; " if omitted else
+                       "One or more sample arguments is too small; ") +
+                      "all returned values will be NaN. See documentation for sample size requirements.",
+                      SmallSampleWarning, stacklevel=2)
+        return result([_NAN] * 6)
+
+    # (SciPy's formulas, in their order, in the samples' type)
+    TINY = f(1.0e-20)
+    nf = f(n)
+    with np.errstate(all="ignore"):
+        xmean = f(np.mean(xs))
+        ymean = f(np.mean(ys))
+        x_ = (xs - xmean).astype(dt)
+        y_ = (ys - ymean).astype(dt)
+        # (SciPy's _demean: x's deviations all below its mean's rounding)
+        if xmean != 0 and float(np.max(np.abs(x_))) / abs(float(xmean)) < float(np.finfo(dt).eps) * 10:
+            warnings.warn("Precision loss occurred in moment calculation due to catastrophic cancellation. This "
+                          "occurs when the data are nearly identical. Results may be unreliable.",
+                          RuntimeWarning, stacklevel=2)
+        ssxm = _dot(x_, x_, f) / nf
+        ssym = _dot(y_, y_, f) / nf
+        ssxym = _dot(x_, y_, f) / nf
+        if ssxm == 0.0 or ssym == 0.0:
+            r = f(_NAN) if ssxym == 0 else f(0.0)
+        else:
+            r = f(ssxym / f(np.sqrt(f(ssxm * ssym))))
+            if r == r:
+                r = f(min(max(float(r), -1.0), 1.0))
+        slope = f(ssxym / ssxm)
+        intercept = f(ymean - f(slope * xmean))
+        df = n - 2
+        t = f(r * f(np.sqrt(f(f(df) / f(f(f(f(1.0) - r) + TINY) * f(f(f(1.0) + r) + TINY))))))
+        if alternative not in ("two-sided", "less", "greater"):
+            raise ValueError("`alternative` must be 'less', 'greater', or 'two-sided'.")
+        if df <= 0 or t != t:
+            prob = f(_NAN)
+        elif alternative == "two-sided":
+            prob = f(2) * f(st.t.sf(abs(float(t)), df))
+        elif alternative == "greater":
+            prob = f(st.t.sf(float(t), df))
+        else:
+            prob = f(st.t.cdf(float(t), df))
+        slope_stderr = f(np.sqrt(f(f(f(f(f(1) - f(r * r)) * ssym) / ssxm) / f(df))))
+        intercept_stderr = f(slope_stderr * f(np.sqrt(f(ssxm + f(xmean * xmean)))))
+    return result([slope, intercept, r, prob, slope_stderr, intercept_stderr])
+
+
 # ------------------------------------------------------------------ tests
 
 def ttest_ind(a, b, axis=0, equal_var=True, nan_policy="propagate", permutations=None, random_state=None,
               alternative="two-sided", trim=0, method=None, *, keepdims=False):
-    """the t-test of two independent samples' means: pooled variance (equal_var) or Welch's, as SciPy's for 1-d
-    samples; the p-value from t on its degrees of freedom"""
-    import scipy.stats as st
+    """the t-test of two independent samples' means: pooled variance (equal_var) or Welch's, as SciPy's; the p-value
+    from t on its degrees of freedom; along axis, one test a slice (axis=None: the samples flattened)"""
     if permutations is not None or trim or method is not None or keepdims:
         raise NotImplementedError("scipy.stats.ttest_ind: permutations, trim, method and keepdims are not supported in Sagebrush")
-    if axis not in (0, -1, None):
-        raise NotImplementedError("scipy.stats.ttest_ind: axis=%r is not supported in Sagebrush" % (axis,))
     _check_nan_policy(nan_policy)
-    x = np.asarray(a, dtype=float).reshape(-1)
-    y = np.asarray(b, dtype=float).reshape(-1)
+    # (the axis checked first, against the samples' larger dimension, a scalar's counted as 1, as SciPy's)
+    if axis is not None:
+        nd = max(np.ndim(a), np.ndim(b), 1)
+        if not -nd <= axis < nd:
+            raise AxisError("`axis` is out of bounds for array of dimension %d" % nd)
+    if axis is None or (np.ndim(a) <= 1 and np.ndim(b) <= 1):
+        return _ttest_ind_1d(np.asarray(a, dtype=float).reshape(-1), np.asarray(b, dtype=float).reshape(-1),
+                             equal_var, nan_policy, alternative)
+    # (n-d samples: one test a slice along axis, as SciPy's: the samples left-padded with dimensions of length 1 to
+    # the same rank first, then the axis taken, then the other dimensions broadcast against each other)
+    pa, pb = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    pa = pa.reshape((1,) * (nd - pa.ndim) + pa.shape)
+    pb = pb.reshape((1,) * (nd - pb.ndim) + pb.shape)
+    xa, shape_a = _array(pa, axis)
+    xb, shape_b = _array(pb, axis)
+    try:
+        shape = tuple(np.broadcast_shapes(shape_a, shape_b))
+    except ValueError:
+        raise ValueError("Array shapes are incompatible for broadcasting.") from None
+    xa = np.broadcast_to(xa, shape + (xa.shape[-1],))
+    xb = np.broadcast_to(xb, shape + (xb.shape[-1],))
+    ra = xa.reshape(int(np.prod(shape)), xa.shape[-1])
+    rb = xb.reshape(int(np.prod(shape)), xb.shape[-1])
+    res = [_ttest_ind_1d(x, y, equal_var, nan_policy, alternative) for x, y in zip(ra, rb)]
+    def field(get):
+        return np.array([float(get(r_)) for r_ in res], dtype=float).reshape(shape)
+    return TtestResult(field(lambda r_: r_[0]), field(lambda r_: r_[1]), field(lambda r_: r_._df),
+                       field(lambda r_: r_._estimate), field(lambda r_: r_._se), alternative)
+
+
+def _ttest_ind_1d(x, y, equal_var, nan_policy, alternative):
+    import scipy.stats as st
     for v in (x, y):
         if np.any(v != v) and nan_policy == "raise":
             raise ValueError("The input contains nan values")
     if nan_policy == "omit":
         x, y = x[x == x], y[y == y]
     n1, n2 = x.size, y.size
-    m1, m2 = float(np.mean(x)), float(np.mean(y))
-    v1 = float(np.var(x, ddof=1)) if n1 > 1 else _NAN
-    v2 = float(np.var(y, ddof=1)) if n2 > 1 else _NAN
-    if equal_var:
-        df = n1 + n2 - 2.0
-        svar = ((n1 - 1) * v1 + (n2 - 1) * v2) / df
-        se = _math.sqrt(svar * (1.0 / n1 + 1.0 / n2))
-    else:
-        vn1, vn2 = v1 / n1, v2 / n2
-        with np.errstate(divide="ignore", invalid="ignore"):
-            df = (vn1 + vn2) ** 2 / (vn1 * vn1 / (n1 - 1) + vn2 * vn2 / (n2 - 1))
-        se = _math.sqrt(vn1 + vn2)
-    d = m1 - m2
+    nan = np.float64(_NAN)
+    # (an empty sample, or a NaN under nan_policy 'propagate': every result undefined, as SciPy's)
+    if n1 == 0 or n2 == 0 or (nan_policy == "propagate" and (bool(np.any(x != x)) or bool(np.any(y != y)))):
+        if alternative not in ("two-sided", "less", "greater"):
+            raise ValueError("alternative must be 'less', 'greater' or 'two-sided'")
+        return TtestResult(nan, nan, nan, nan, nan, alternative)
+    m1, m2 = np.float64(np.mean(x)), np.float64(np.mean(y))
+    # (SciPy's: the second moment times n/(n-1), NaN for one sample; the arithmetic below IEEE's, in float64)
+    v1 = np.float64(np.var(x, ddof=1)) if n1 > 1 else nan
+    v2 = np.float64(np.var(y, ddof=1)) if n2 > 1 else nan
+    f1, f2 = np.float64(n1), np.float64(n2)
     with np.errstate(divide="ignore", invalid="ignore"):
-        t = d / se if se > 0 else (_NAN if d == 0 else _math.copysign(_math.inf, d))
-    p = float(_alt_p(st.t, t, alternative, df)) if t == t else _NAN
-    return TtestResult(np.float64(t), np.float64(p), np.float64(df), np.float64(d), np.float64(se), alternative)
+        if equal_var:
+            # (a sample of one adds no squared deviations: its (n - 1) v is 0, so the pooled variance is defined)
+            if n1 == 1:
+                v1 = np.float64(0.0)
+            if n2 == 1:
+                v2 = np.float64(0.0)
+            df = f1 + f2 - 2.0
+            svar = ((f1 - 1) * v1 + (f2 - 1) * v2) / df
+            se = np.sqrt(svar * (1.0 / f1 + 1.0 / f2))
+        else:
+            vn1, vn2 = v1 / f1, v2 / f2
+            df = (vn1 + vn2) ** 2 / (vn1 ** 2 / (f1 - 1) + vn2 ** 2 / (f2 - 1))
+            # (an undefined df: both variances zero, where df doesn't matter; SciPy's 1)
+            if df != df:
+                df = np.float64(1.0)
+            se = np.sqrt(vn1 + vn2)
+        d = m1 - m2
+        t = d / se
+    p = np.float64(_alt_p(st.t, float(t), alternative, float(df))) if t == t else nan
+    return TtestResult(np.float64(t), p, np.float64(df), np.float64(d), np.float64(se), alternative)
 
 
 def levene(*samples, center="median", proportiontocut=0.05, axis=0, nan_policy="propagate", keepdims=False):
     """Levene's test for equal variances (center 'median': Brown and Forsythe's, 'mean': Levene's, 'trimmed'), as
     SciPy's: W = (N - k)/(k - 1) sum n_i (Z_i. - Z..)^2 / sum sum (Z_ij - Z_i.)^2, Z_ij = |Y_ij - center_i|; the
-    p-value F's upper tail on (k - 1, N - k)"""
-    import scipy.stats as st
+    p-value F's upper tail on (k - 1, N - k); along axis, one test a slice (axis=None: the samples flattened)"""
     if center not in ("mean", "median", "trimmed"):
         raise ValueError("center must be 'mean', 'median' or 'trimmed'.")
-    if keepdims or axis not in (0, -1):
-        raise NotImplementedError("scipy.stats.levene: axis and keepdims are not supported in Sagebrush")
-    k = len(samples)
-    if k < 2:
+    if len(samples) < 2:
         raise ValueError("Must provide at least two samples.")
-    xs = [np.asarray(s, dtype=float).reshape(-1) for s in samples]
     _check_nan_policy(nan_policy)
+    if axis is not None:
+        nd = max(max(np.ndim(x) for x in samples), 1)
+        if not -nd <= axis < nd:
+            raise AxisError("`axis` is out of bounds for array of dimension %d" % nd)
+    if axis is None or all(np.ndim(x) <= 1 for x in samples):
+        W, p = _levene_1d([np.asarray(x, dtype=float).reshape(-1) for x in samples], center, proportiontocut, nan_policy)
+        if keepdims:
+            # (keepdims: the reduced axis, or every axis for axis=None, kept with length 1)
+            nd = max(max(np.ndim(x) for x in samples), 1)
+            return LeveneResult(np.full((1,) * nd, float(W)), np.full((1,) * nd, float(p)))
+        return LeveneResult(W, p)
+    # (n-d samples: one test a slice along axis, as SciPy's: left-padded to one rank, the axis taken, the other
+    # dimensions broadcast against each other)
+    moved, shapes = [], []
+    for x in samples:
+        px = np.asarray(x, dtype=float)
+        px = px.reshape((1,) * (nd - px.ndim) + px.shape)
+        mx, sh = _array(px, axis)
+        moved.append(mx)
+        shapes.append(sh)
+    try:
+        shape = tuple(np.broadcast_shapes(*shapes))
+    except ValueError:
+        raise ValueError("Array shapes are incompatible for broadcasting.") from None
+    flat = [np.broadcast_to(m, shape + (m.shape[-1],)).reshape(int(np.prod(shape)), m.shape[-1]) for m in moved]
+    res = [_levene_1d([f[i] for f in flat], center, proportiontocut, nan_policy) for i in range(int(np.prod(shape)))]
+    W = np.array([float(r[0]) for r in res], dtype=float).reshape(shape)
+    p = np.array([float(r[1]) for r in res], dtype=float).reshape(shape)
+    if keepdims:
+        W, p = np.expand_dims(W, axis % nd), np.expand_dims(p, axis % nd)
+    return LeveneResult(W, p)
+
+
+def _levene_1d(xs, center, proportiontocut, nan_policy):
+    import scipy.stats as st
+    k = len(xs)
     if any(np.any(x != x) for x in xs):
         if nan_policy == "raise":
             raise ValueError("The input contains nan values")
         if nan_policy == "propagate":
             return LeveneResult(np.float64(_NAN), np.float64(_NAN))
         xs = [x[x == x] for x in xs]
+    # (a sample with no observations, given empty or emptied by nan_policy='omit': no statistic, as SciPy's)
+    if any(x.size == 0 for x in xs):
+        return LeveneResult(np.float64(_NAN), np.float64(_NAN))
     if center == "median":
         cen = [float(np.median(x)) for x in xs]
     elif center == "mean":
@@ -490,18 +838,87 @@ def jarque_bera(x, *, axis=None, nan_policy="propagate", keepdims=False):
 
 def describe(a, axis=0, ddof=1, bias=True, nan_policy="propagate"):
     """(nobs, (min, max), mean, variance (ddof), skewness, kurtosis (Fisher's)), as SciPy's"""
-    arr, shape = _array(a, axis)
+    _check_nan_policy(nan_policy)
+    x = np.asarray(a, dtype=float)
+    nan = bool(np.any(x != x))
+    if nan and nan_policy == "raise":
+        raise ValueError("The input contains nan values")
+    nd = max(x.ndim, 1)
+    if axis is not None and not -nd <= axis < nd:
+        # (SciPy's errors for an axis out of range: NumPy's AxisError on its masked path, else NumPy's IndexError
+        # indexing the shape)
+        if nan and nan_policy == "omit":
+            raise AxisError("axis %d is out of bounds for array of dimension %d" % (axis, nd))
+        raise IndexError("index %d is out of bounds for axis 0 with size %d" % (axis, nd))
+    arr, shape = _array(x, axis)
+    if nan and nan_policy == "omit":
+        return _describe_masked(arr, shape, ddof, bias)
     rows = _rows(arr, shape, nan_policy)
     if any(r.size == 0 for r in rows):
         raise ValueError("The input must not be empty.")
-    n = rows[0].size
+    n = np.int64(rows[0].size)
     mins = _out([float(np.min(r)) for r in rows], shape)
     maxs = _out([float(np.max(r)) for r in rows], shape)
     means = _out([float(np.mean(r)) for r in rows], shape)
-    vars_ = _out([float(np.var(r, ddof=ddof)) for r in rows], shape)
-    sk = skew(arr.reshape(-1) if axis is None else np.moveaxis(arr, -1, 0), axis=0 if axis is not None else 0, bias=bias, nan_policy=nan_policy)
+    vars_ = _out([_var(r, ddof) for r in rows], shape)
+    sk = skew(arr.reshape(-1) if axis is None else np.moveaxis(arr, -1, 0), axis=0, bias=bias, nan_policy=nan_policy)
     ku = kurtosis(arr.reshape(-1) if axis is None else np.moveaxis(arr, -1, 0), axis=0, bias=bias, nan_policy=nan_policy)
-    return DescribeResult(np.int64(n), (mins, maxs), means, vars_, sk, ku)
+    return DescribeResult(n, (mins, maxs), means, vars_, sk, ku)
+
+
+def _var(r, ddof):
+    """SciPy's describe variance: the second central moment times n / (n - ddof), so a ddof of n is inf (nan
+    for a constant slice) and a larger ddof is negative (-0.0 for a constant slice)"""
+    m2 = float(np.mean((r - np.mean(r)) ** 2))
+    if ddof == 0:
+        return m2
+    n = r.size
+    return m2 * (n / (n - ddof) if n != ddof else _INF)
+
+
+def _describe_masked(arr, shape, ddof, bias):
+    """describe of a sample with NaNs under nan_policy='omit', as SciPy's: scipy.stats.mstats.describe of the
+    NaNs masked. Each slice has its own count. A constant slice (m2 at most (1e-15 mean)^2, NumPy's resolution)
+    has skewness 0 and kurtosis -3, corrected (bias=False) only where it isn't constant and n > 2 (skewness) or
+    n > 3 (kurtosis). What SciPy masks (a slice with no values; a variance of count <= ddof) is nan here: Sagebrush
+    has no masked arrays. A scalar result (a 1-d sample, or axis=None) is masked only where count - ddof is 0, as
+    numpy.ma's: below it, the sum of squares divided by count - ddof."""
+    nobs, mins, maxs, means, vars_, sks, kus = [], [], [], [], [], [], []
+    for r in _rows(arr, shape, "omit"):
+        n = r.size
+        nobs.append(n)
+        if n == 0:
+            for out in (mins, maxs, means, vars_, sks, kus):
+                out.append(_NAN)
+            continue
+        mins.append(float(np.min(r)))
+        maxs.append(float(np.max(r)))
+        _, mean, m2, m3, m4 = _moments(r)
+        means.append(mean)
+        if n - ddof > 0:
+            vars_.append(float(np.var(r, ddof=ddof)))
+        elif shape == () and n - ddof < 0:
+            # (a scalar result, as numpy.ma's: masked only where count - ddof is 0; below it, the sum of squares
+            # divided by count - ddof, a negative number (-0.0 for a single value))
+            d = r - mean
+            vars_.append(float(np.sum(d * d)) / (n - ddof))
+        else:
+            vars_.append(_NAN)
+        if m2 <= (1e-15 * mean) ** 2:
+            sks.append(0.0)
+            kus.append(-3.0)
+            continue
+        sk = m3 / m2 ** 1.5
+        ku = m4 / m2 ** 2.0
+        if not bias and n > 2:
+            sk = _math.sqrt((n - 1.0) * n) / (n - 2.0) * m3 / m2 ** 1.5
+        if not bias and n > 3:
+            ku = 1.0 / (n - 2) / (n - 3) * ((n * n - 1.0) * m4 / m2 ** 2.0 - 3 * (n - 1) ** 2.0) + 3.0
+        sks.append(sk)
+        kus.append(ku - 3)
+    n_out = np.array(nobs, dtype=np.int64).reshape(shape)
+    return DescribeResult(n_out[()] if n_out.ndim == 0 else n_out, (_out(mins, shape), _out(maxs, shape)),
+                          _out(means, shape), _out(vars_, shape), _out(sks, shape), _out(kus, shape))
 
 
 def zscore(a, axis=0, ddof=0, nan_policy="propagate"):
@@ -516,6 +933,9 @@ def zscore(a, axis=0, ddof=0, nan_policy="propagate"):
     else:
         mn = np.mean(arr, axis=axis, keepdims=True)
         sd = np.std(arr, axis=axis, ddof=ddof, keepdims=True)
+        # (no degrees of freedom left (count <= ddof): SciPy's std is nan, not NumPy's inf)
+        if (arr.size if axis is None else arr.shape[axis]) - ddof <= 0:
+            sd = np.full_like(sd, _NAN)
     with np.errstate(divide="ignore", invalid="ignore"):
         return (arr - mn) / sd
 

@@ -196,14 +196,42 @@ def _cgroups():
         if kind == "v2":
             lim = _read(b[0] + "/memory.max")
             if lim is not None and lim.strip() != "max":
-                n, used = _int(lim), _int(_read(b[0] + "/memory.current") or "")
+                n, used = _int(lim), _less_cache(b[0] + "/memory.current", b[0], "inactive_file")
                 if n is not None:
                     out.append((a, n, used))
         else:
             n = _int(_read(b[0] + "/memory.limit_in_bytes") or "")
             if n is not None and n < _NO_CEILING:
-                out.append((a, n, _int(_read(b[0] + "/memory.usage_in_bytes") or "")))
+                out.append((a, n, _less_cache(b[0] + "/memory.usage_in_bytes", b[0], "total_inactive_file")))
     return out
+
+
+def _less_cache(usage_path, d, key):
+    """A cgroup's usage less the inactive file pages of its memory.stat (key:
+    inactive_file for v2, total_inactive_file for v1's hierarchical usage),
+    as the engine's ledger measures it (engine/ledger/src/measure.rs, #2770):
+    page cache the kernel reclaims before refusing an allocation is not use;
+    shmem (tmpfs) and active_file stay counted.  The two files are not one
+    snapshot, so the stat is read between two reads of the usage, u1 and u2,
+    and its figure c subtracted only when it fits both: max(u1, u2) - c when
+    c <= min(u1, u2), else max(u1, u2) (a cache that grew or shrank between
+    the reads is never subtracted from a usage it wasn't part of).  The
+    usage as it is when the stat or the key can't be read; None when the
+    usage can't be."""
+    u1 = _int(_read(usage_path) or "")
+    if u1 is None:
+        return None
+    c = None
+    for line in (_read(d + "/memory.stat") or "").splitlines():
+        k, _, v = line.partition(" ")
+        if k == key:
+            c = _int(v)
+            break
+    u2 = _int(_read(usage_path) or "")
+    if u2 is None:
+        return u1 if c is None else None
+    hi = max(u1, u2)
+    return hi - c if c is not None and c <= min(u1, u2) else hi
 
 
 _resource_mod = 0  # (0: not tried yet; None: there is none)
@@ -253,7 +281,7 @@ def _proc_rlimit(name):
     didn't decode.  Read fresh: once per observation (capacity() or
     _machine_total(), both names from that one read, never kept past it, so
     a snapshot over that observation is no older than its own stamp:
-    astra2's H1), else once per call.  C delta plan-c-rlimit-pyjs r1."""
+    the TESTS review's H1), else once per call.  C delta plan-c-rlimit-pyjs r1."""
     if name not in _PROC_LIMIT_ROWS:
         return False
     if _proc_scope:
@@ -668,11 +696,58 @@ def _machine_total():
 
 # ------------------------------------------------------------------ the engine's total
 
+_native_engine = False  # pyjs with the native engine addon (engine.ts: _set_native_engine)
+
+
 def _engine_domain():
     """The domain the Sagebrush engine allocates in: its own WebAssembly
     Memory in pyjs; natively, this process's heap (the engine is linked
-    into the interpreter)."""
-    return "wasm-engine" if hasattr(_sys, "_sagebrush_heap_limit") else "cpython-heap"
+    into the interpreter, or, in pyjs, loaded as the native addon)."""
+    return "wasm-engine" if hasattr(_sys, "_sagebrush_heap_limit") and not _native_engine else "cpython-heap"
+
+
+def _set_native_engine():
+    """pyjs's engine is the native addon from now on (engine.ts, before its
+    first call): its allocations are this process's heap, as the CPython
+    extension's are, never a WebAssembly Memory."""
+    global _native_engine, _engine_snap, _rows_snap
+    _native_engine = True
+    _engine_snap = _rows_snap = None
+
+
+# (engine_total's status -> the ledger's status code, as the CPython package's)
+_TOTAL_STATUS = {"observed": 0, "zero": 1, "nominal": 2}
+# (D0's row names -> the ledger row's usage measure, as the CPython package's)
+_MEASURES = {"RLIMIT_AS": "address_space", "RLIMIT_DATA": "data_segment", "MemAvailable": "physical",
+             "windows job": "windows_job", "physical available": "windows_physical"}
+
+
+def native_total_answer():
+    """The native addon's total source (design N1 r3.3), the same answer the
+    CPython package's _capacity_total gives its extension, as JSON text:
+    {"ok": [bytes, status code, joint, [[kind, path or null, figure], ...]]}
+    or {"error": text}.  A KeyboardInterrupt goes to the caller (engine.ts
+    answers {"interrupted": true})."""
+    import json
+    try:
+        t = engine_total()
+        r = engine_rows()
+        dirs = {name: (kind, d) for kind, name, d in (_cgroup_dirs() or [])}
+        rows = []
+        for row in r["rows"]:
+            src, figure = row["source"], int(row["figure"])
+            if src in dirs:
+                kind, d = dirs[src]
+                rows.append(["cgroup", d + ("/memory.current" if kind == "v2" else "/memory.usage_in_bytes"), figure])
+            elif src in _MEASURES:
+                rows.append([_MEASURES[src], None, figure])
+            else:
+                rows.append(["unknown", None, figure])
+        if not r["complete"]:
+            rows.append(["unknown", None, 0])
+        return json.dumps({"ok": [int(t["bytes"]), _TOTAL_STATUS[t["status"]], bool(t["joint"]), rows]})
+    except Exception as e:
+        return json.dumps({"error": "%s: %s" % (type(e).__name__, e)})
 
 
 def engine_total():

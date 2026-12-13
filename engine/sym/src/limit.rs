@@ -87,6 +87,8 @@ fn re_im(u: &Expr, x: &str, a: &Expr, dir: Dir) -> Option<(Expr, Expr)> {
         let (re, im) = match c {
             crate::num::Num::Exact(re, im) => (qnum(re), qnum(im)),
             crate::num::Num::Float(re, im, _) => (float(re), float(im)),
+            m @ crate::num::Num::Mp(_) => (num(m), zero()),
+            crate::num::Num::Mpc(z) => (num(crate::num::Num::mp(z.re.clone())), num(crate::num::Num::mp(z.im.clone()))),
         };
         p.push(mul(vec![re, r.clone()]));
         q.push(mul(vec![im, r]));
@@ -265,6 +267,113 @@ fn has_infinity(e: &Expr) -> bool {
     e.is_infinite() || e.is_const(Const::Undefined) || e.children().iter().any(has_infinity)
 }
 
+/// A term c*f(u)^2, f sin or cos, as each (c, f, u) it can be read as.
+fn trig_squares(t: &Expr) -> Vec<(Expr, Fun, Expr)> {
+    let factors = match &t.kind {
+        Kind::Mul(m) => m.clone(),
+        _ => vec![t.clone()],
+    };
+    let mut out = vec![];
+    for (i, p) in factors.iter().enumerate() {
+        if let Kind::Pow(b, k) = &p.kind {
+            if let (Kind::Fun(f @ (Fun::Sin | Fun::Cos), a), Some(2)) = (&b.kind, k.as_i64()) {
+                if a.len() == 1 {
+                    let rest: Vec<Expr> = factors.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, q)| q.clone()).collect();
+                    out.push((mul(rest), f.clone(), a[0].clone()));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// An argument defined everywhere: numbers, symbols, finite constants, sums, products, positive integer powers,
+/// sin, cos and exp of such (no division, no log or other function undefined somewhere). The identity is only
+/// applied to a pair whose argument is plain: an argument undefined everywhere, such as 1/0 or log(0) in disguise,
+/// leaves the sum undefined.
+fn plain(u: &Expr) -> bool {
+    match &u.kind {
+        Kind::Num(_) | Kind::Sym(_) => true,
+        Kind::Const(c) => matches!(c, Const::Pi | Const::E | Const::EulerGamma),
+        Kind::Add(v) | Kind::Mul(v) => v.iter().all(plain),
+        // (exp(a) is e^a)
+        Kind::Pow(b, p) if b.is_const(Const::E) => plain(p),
+        Kind::Pow(b, p) => p.as_int().is_some_and(|n| num_traits::Signed::is_positive(&n)) && plain(b),
+        Kind::Fun(Fun::Sin | Fun::Cos, a) => a.iter().all(plain),
+        _ => false,
+    }
+}
+
+/// The terms i, j of a sum that are c*sin(u)^2 and c*cos(u)^2 (the same c and u), and their c, the first such pair
+/// (with u plain and, if x is given, depending on x).
+fn pythagorean_pair(v: &[Expr], x: Option<&str>) -> Option<(usize, usize, Expr)> {
+    let sq: Vec<Vec<(Expr, Fun, Expr)>> = v.iter().map(trig_squares).collect();
+    for (i, si) in sq.iter().enumerate() {
+        for (c, f, u) in si {
+            if *f != Fun::Sin || x.is_some_and(|x| !depends(u, x)) || !plain(u) || divides_by_zero(u) {
+                continue;
+            }
+            for (j, sj) in sq.iter().enumerate() {
+                if j != i && sj.iter().any(|(d, g, w)| *g == Fun::Cos && d == c && w == u) {
+                    return Some((i, j, c.clone()));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// e with c*sin(u)^2 + c*cos(u)^2 replaced by c in every sum, nothing else rewritten or expanded.
+fn pythagoras_pairs(e: &Expr) -> Expr {
+    let e = map(e, &mut |c| pythagoras_pairs(c));
+    let Kind::Add(v) = &e.kind else { return e };
+    let mut v = v.clone();
+    while let Some((i, j, c)) = pythagorean_pair(&v, None) {
+        let (hi, lo) = if i > j { (i, j) } else { (j, i) };
+        v.remove(hi);
+        v.remove(lo);
+        v.push(c);
+    }
+    add(v)
+}
+
+/// The shape the identity sin(u)^2 + cos(u)^2 = 1 is tried on, kept to Sage's: a sum with terms c*sin(u)^2 and
+/// c*cos(u)^2 (u depending on x), of bounded size, no tan, cot, sec or csc depending on x, and an integer power past
+/// a square only of a trigonometric function or a bare symbol, of at most the 16th degree.
+fn identity_rewrite_shape(e: &Expr, v: &[Expr], x: &str) -> bool {
+    const MAX_SIZE: usize = 200;
+    fn trig(b: &Expr) -> bool {
+        matches!(&b.kind, Kind::Fun(Fun::Sin | Fun::Cos | Fun::Tan | Fun::Cot | Fun::Sec | Fun::Csc, _))
+    }
+    fn powers_ok(e: &Expr, x: &str) -> bool {
+        match &e.kind {
+            Kind::Pow(b, p) => {
+                // (the degree as an unsigned magnitude: no overflow at i64::MIN)
+                if let Some(k) = p.as_int().map(|n| num_traits::ToPrimitive::to_u64(&n.magnitude()).unwrap_or(u64::MAX)) {
+                    if k > 2 && !(k <= 16 && (trig(b) || b.as_sym().is_some())) {
+                        return false;
+                    }
+                }
+            }
+            Kind::Fun(Fun::Tan | Fun::Cot | Fun::Sec | Fun::Csc, _) if depends(e, x) => return false,
+            _ => {}
+        }
+        e.children().iter().all(|c| powers_ok(c, x))
+    }
+    crate::simplify::size(e) <= MAX_SIZE && pythagorean_pair(v, Some(x)).is_some() && powers_ok(e, x)
+}
+
+/// A power of something zero, or that the identity makes zero, whose exponent is not known to be a positive number
+/// (so possibly negative: a division by zero).
+fn divides_by_zero(e: &Expr) -> bool {
+    if let Kind::Pow(b, p) = &e.kind {
+        if !p.as_num().is_some_and(|n| n.is_positive()) && (b.is_zero() || pythagoras_pairs(b).is_zero()) {
+            return true;
+        }
+    }
+    e.children().iter().any(divides_by_zero)
+}
+
 fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
     sagebrush_interrupt::check();
 
@@ -342,7 +451,23 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
         Kind::Add(v) => {
             let mut ls = vec![];
             for t in v {
-                ls.push(lim(t, x, a, dir, depth + 1)?);
+                match lim(t, x, a, dir, depth + 1) {
+                    Ok(l) => ls.push(l),
+                    Err(err) => {
+                        // (terms that have no limit apart can have one together: sin(x)^2 + cos(x)^2 is 1, as Sage
+                        // finds; tried once, the pairs c*sin(u)^2 + c*cos(u)^2 replaced by c and nothing expanded,
+                        // before the term's refusal stands; only in Sage's shape, and never when a denominator is, or
+                        // the identity makes it, identically zero: the sum is then undefined)
+                        if !identity_rewrite_shape(e, v, x) || divides_by_zero(e) {
+                            return Err(err);
+                        }
+                        let s = pythagoras_pairs(e);
+                        if s != *e && (has_infinity(e) || !has_infinity(&s)) {
+                            return lim(&s, x, a, dir, depth + 1).map_err(|_| err);
+                        }
+                        return Err(err);
+                    }
+                }
             }
             let s = add(ls);
             if !s.is_const(Const::Undefined) {

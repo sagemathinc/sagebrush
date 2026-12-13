@@ -1,0 +1,446 @@
+{
+ "about": "site-recovery.mjs vectors (notes fleet-key-app-flows-d2 §6.2): key = HKDF-SHA256(ikm = seed, salt = \"sagebrush.site-recovery.v1\\n\" + aud, info = purpose + \"\\n\" + context, 32); public = the Ed25519 (fleet-recovery, e2e-recovery-sign) or X25519 (e2e-recovery-kem) public key of that 32-byte seed. Made with node:crypto, independently of the module.",
+ "vectors": [
+  {
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "code": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "aud": "https://sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "aaaaaaaaaaaaaaaaaaaaaaaaaq",
+   "key": "c0108fc31f0741744274515a62c815298e1d05727e5971bb2ff90dc268e5d78e",
+   "public": "59baf56653b8b4c1fedb6299ef961dc22be8441ddd16ddf9bda11c2a6e4e884c"
+  },
+  {
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "code": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "aud": "https://sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "baaaaaaaaaaaaaaaaaaaaaaaaq",
+   "key": "63429f1f9f48f57c6d796f02b9b31152b6c1713b1d9cd72512638e7f036466ca",
+   "public": "4e0a8e06490d5603727351f3a9f87dc3ea97ac7f7670a8ea8fd5c103e5782758"
+  },
+  {
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "code": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct-0001",
+   "key": "027020ff1ac74df032b828a2fb69b7fda3c91bf6885cb97249a1dee93b879e1e",
+   "public": "3c8018dd0476d1cccf6457c233e4c9fb2afeff7ac14194832e74cf1c7b452168"
+  },
+  {
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "code": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct-0002",
+   "key": "c5726f9a96f221153ba2b00b760c3a1b20f108e9f3eaebfac0caa2ee9f9848df",
+   "public": "c79b5616a79bc57a8e75f5e3ba7faf478e1cc13da9c7120a1ffdf68b5f25fa80"
+  },
+  {
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "code": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-kem",
+   "context": "acct-0001",
+   "key": "6976132a01721b2a81a96bcd8d7c759f3a0031ee08c14049271cebab4e045738",
+   "public": "4a3d6b8e96e98061127d39d730434bd42e621337861e0abb1d834bc4ff154f15"
+  },
+  {
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "code": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-kem",
+   "context": "acct-0002",
+   "key": "4485feb392fcf0d65dd7c9df28579a5b0efc64d41d90c9f96333ef9c8718b332",
+   "public": "df1106d009fadc89a7ad6b283d69c517333b6222f8802a80c307f555b8847c0e"
+  },
+  {
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "code": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "aaaaaaaaaaaaaaaaaaaaaaaaaq",
+   "key": "2d5f6dd445636a40871215757fd928f7a6bae6d9c6cb5a10e9d4f3ccd4572d68",
+   "public": "8f02fba7a2dae243dfd5d094d061774cc73c89126bb8d67f5772976b3e2e3e30"
+  },
+  {
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "code": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "baaaaaaaaaaaaaaaaaaaaaaaaq",
+   "key": "c58c69b92055c77c1681798d31328f6fc334bc3c15918502ad7fd101c623c142",
+   "public": "bdc0231372c6965a55d718fef651d5212188ad038ff91c236c8f025e2b65ac01"
+  },
+  {
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "code": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct-0001",
+   "key": "53185c491790ca5d3d2135bb46f9d15010935f06f7f6242530560961e81c2148",
+   "public": "bd08f424541a354ab7424216df0935a853e6de2364bc0c2dbab49d879d61020e"
+  },
+  {
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "code": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct-0002",
+   "key": "9f5627899bcb992ce130d23d94423f8abd7221b2e8565cfb5dd4aa8f975ba004",
+   "public": "0ebf5b6652f02afe422449b966d2b1ac46f8fbe0dde683baa27f480d4d5358fa"
+  },
+  {
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "code": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "e2e-recovery-kem",
+   "context": "acct-0001",
+   "key": "269081f0e9f439a7e521008d3b90c0058cd8bc703ac146adf5e316febc0c44e7",
+   "public": "66fae9f5086f7657faecfa61ac080c392051b8b3f41848acd32f95f60b79386c"
+  },
+  {
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "code": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "e2e-recovery-kem",
+   "context": "acct-0002",
+   "key": "467799a7a41b916d5b8bd4862d80bfb1a3fcfd00373a31f91380a514b2af7893",
+   "public": "862f7d0a5df2b2a60042a1567937e403f2963ca356dc7cfe2212e2b342547a34"
+  },
+  {
+   "seed": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+   "code": "777p37h37l47r57w6x2ph4xr6dx653pm5pvot2hh43s6jy7c4hqa",
+   "aud": "https://sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "aaaaaaaaaaaaaaaaaaaaaaaaaq",
+   "key": "43f91a8b6caebe4c30cc5e9e0fe8815c60ba223519579d8a55df83bfa3fc712d",
+   "public": "674dbd8d13e7e9559e1c66ecec2f17e7fe55d233a8747affeb59ea9f68a4cbc9"
+  },
+  {
+   "seed": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+   "code": "777p37h37l47r57w6x2ph4xr6dx653pm5pvot2hh43s6jy7c4hqa",
+   "aud": "https://sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "baaaaaaaaaaaaaaaaaaaaaaaaq",
+   "key": "9e4023a8f5c83936e342e2df16ab0a103c47868cdf2087cffa936e3da30b8149",
+   "public": "8d39c684f00898fe98af2234e418ac19b781d160ca378580a249d249b65f5924"
+  },
+  {
+   "seed": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+   "code": "777p37h37l47r57w6x2ph4xr6dx653pm5pvot2hh43s6jy7c4hqa",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct-0001",
+   "key": "7a67a544e03437977145349ad794b2f0d723a68dc4d893e35c81ef161593820e",
+   "public": "bea3640af9d4223be4477c041a8cd778bfe7f34903e1fd541461973424cac773"
+  },
+  {
+   "seed": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+   "code": "777p37h37l47r57w6x2ph4xr6dx653pm5pvot2hh43s6jy7c4hqa",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct-0002",
+   "key": "6118c3c819b037ad03d26d66acc97627ab41c40d7c11f06177861392f518a5c0",
+   "public": "9074b03ba98589efb424d70f02f7a24389ff397fa7e16a77000c568fb831ff35"
+  },
+  {
+   "seed": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+   "code": "777p37h37l47r57w6x2ph4xr6dx653pm5pvot2hh43s6jy7c4hqa",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-kem",
+   "context": "acct-0001",
+   "key": "81e4751a4dd0a56291f9f3ae6a90283d27963a2fa80607ed256d88a6c84f78b1",
+   "public": "8969243faa9ef8869a93a8bc94d633688d766ea8d5a45fad7d1fc8cb1003e547"
+  },
+  {
+   "seed": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+   "code": "777p37h37l47r57w6x2ph4xr6dx653pm5pvot2hh43s6jy7c4hqa",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-kem",
+   "context": "acct-0002",
+   "key": "d69f935a1616b5dbffb2662e04f8c5cb2868733f4d6d7b8d164c88543c179c41",
+   "public": "7948ab4f7a6993194dc6d3d2ecbeec13a34f478216389814dbbad3028091a215"
+  },
+  {
+   "seed": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+   "code": "777p37h37l47r57w6x2ph4xr6dx653pm5pvot2hh43s6jy7c4hqa",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "aaaaaaaaaaaaaaaaaaaaaaaaaq",
+   "key": "36a20b375c25f60e78e10a1244089e72c7511e8889e3697714141aef66250cbc",
+   "public": "a2823570d654bb11f4ad3deff7a1421798114899dabf40df741912720b0ba0ea"
+  },
+  {
+   "seed": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+   "code": "777p37h37l47r57w6x2ph4xr6dx653pm5pvot2hh43s6jy7c4hqa",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "baaaaaaaaaaaaaaaaaaaaaaaaq",
+   "key": "93a676337abc1f9cbc95e3211b8a75a26772e0a649ca5846fcb202237ffbad09",
+   "public": "bc7c8f94f35ac782fe10749e53463e6c4049a7c0c056334bd25f924ff1a031fc"
+  },
+  {
+   "seed": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+   "code": "777p37h37l47r57w6x2ph4xr6dx653pm5pvot2hh43s6jy7c4hqa",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct-0001",
+   "key": "6a2d76d5fbe5660f7db98e056c4063fa2077fed1c57d032294af169b35f25181",
+   "public": "958fc88624a2c2b628a2bc4ab1d3b49d4b3468138a42258fbeac91311ed6be1c"
+  },
+  {
+   "seed": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+   "code": "777p37h37l47r57w6x2ph4xr6dx653pm5pvot2hh43s6jy7c4hqa",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct-0002",
+   "key": "289e11be6d27c7480ba09d41e920c4aaeff8d7bae6c9b1cdddcbce2dece8db98",
+   "public": "507d355749d5ac6bf0911ddca1d1c844b67a2488072bc2a556631960a4299b63"
+  },
+  {
+   "seed": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+   "code": "777p37h37l47r57w6x2ph4xr6dx653pm5pvot2hh43s6jy7c4hqa",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "e2e-recovery-kem",
+   "context": "acct-0001",
+   "key": "6f807a2b79f08334351aca728e60ad7c671c1df8c0c14222e2bfad4f3701fcaa",
+   "public": "1e2ccf8c99444cc1dae75b19eada477ed8a4e0d6405f0e3289f47da8bf5a442a"
+  },
+  {
+   "seed": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+   "code": "777p37h37l47r57w6x2ph4xr6dx653pm5pvot2hh43s6jy7c4hqa",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "e2e-recovery-kem",
+   "context": "acct-0002",
+   "key": "cf87715d8c6941ed3a8b09fe78288359f99f21a15678edcec8891cce89d425f3",
+   "public": "4898fb450502667296831e1a8143a6f86c5b8f0065c08c20a6f563a6a9641f12"
+  },
+  {
+   "seed": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "code": "uws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuwsq",
+   "aud": "https://sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "aaaaaaaaaaaaaaaaaaaaaaaaaq",
+   "key": "ff36008eed40121c6bad373c9a4c6bcfb6db748c8b16302944f79cd7769d0315",
+   "public": "4521e983746be3050aa2e22349e44626045854c6d45b3b8d65a488e6032bde68"
+  },
+  {
+   "seed": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "code": "uws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuwsq",
+   "aud": "https://sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "baaaaaaaaaaaaaaaaaaaaaaaaq",
+   "key": "8ef68ac2d2d963232909c46a22affa1b0e74e7ff5327d6bcb56204c73d4e850f",
+   "public": "0c72657d217a7250d4fc5cd40222c35e8ffb26487f8fc327be2cdeed321a2855"
+  },
+  {
+   "seed": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "code": "uws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuwsq",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct-0001",
+   "key": "5d1166f4944c8e5b4f74efdf5d50488f45161bb5c5f6fc36e2c6fcf7008a065b",
+   "public": "b441a6e3bd22bd849b8ca8000bfc25f012c34cb7c758683bbd4de647fd8fe8ad"
+  },
+  {
+   "seed": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "code": "uws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuwsq",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct-0002",
+   "key": "07d290df26a4c7a669dda980b4b924d78398da1bd92ae1574dc6127d850d9ab1",
+   "public": "0060490f9b1656fbfc6a8410c9b310cff53e9143159a1b7de437c3f3d431f7ed"
+  },
+  {
+   "seed": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "code": "uws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuwsq",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-kem",
+   "context": "acct-0001",
+   "key": "b2fdade869094b86ee0ba8f57633238a3582f21d554569dd78fd16cbdb74b758",
+   "public": "5208df59755005a235aad9e1ec66a9f272442c47be4c26916771ce1c5a747e58"
+  },
+  {
+   "seed": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "code": "uws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuwsq",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-kem",
+   "context": "acct-0002",
+   "key": "0485ae86fa5e5c894ea03cae97ff194bb25a4d800d6c7542d681b9ed3a746583",
+   "public": "37a177b9818bdec682da48841846d99869494f4a1d28a48731e7419d67c70344"
+  },
+  {
+   "seed": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "code": "uws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuwsq",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "aaaaaaaaaaaaaaaaaaaaaaaaaq",
+   "key": "807dc3dcaa7f964497ab9f413172a5daa2b9ba917b5a1effdd55476564d61dec",
+   "public": "88221c4eea7b35e28e3b7bee4daace1eb910c1ead3a567b1aeba62bbbca6342b"
+  },
+  {
+   "seed": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "code": "uws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuwsq",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "baaaaaaaaaaaaaaaaaaaaaaaaq",
+   "key": "a77f99d0a83e5f06e60a5bfce84417d76f1ddc20b2d53f9b3544c0b8e0cc3380",
+   "public": "9e57b3982842db7fb3ea6e3d0a20a5c418a6accb11c2ae626a5bd6775701269f"
+  },
+  {
+   "seed": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "code": "uws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuwsq",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct-0001",
+   "key": "a28a83c08d6552b39feff768639a05fed3aeff6007a5c55fb775444e2408295f",
+   "public": "005844eb4c2d1dcde7a282e3c604623a50a66e2380e80b546d7fa9c269aa65ec"
+  },
+  {
+   "seed": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "code": "uws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuwsq",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct-0002",
+   "key": "2ea836165448b2fadc0b23c02277ce2cfefb782abdf1a08d3cb3544baefcf150",
+   "public": "4a95ac36cc0aa3907125ffe9ef2c3374c3a66531e9f4f9a5e07b089ebec08cfb"
+  },
+  {
+   "seed": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "code": "uws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuwsq",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "e2e-recovery-kem",
+   "context": "acct-0001",
+   "key": "f1cd9582b26459982ad6467208715c237c3d15365ffa0c0f6e75a81b36ffdb10",
+   "public": "1ed61704684c8f8829caa6505ca212cacf4716ebee90d37d391f880269c0c155"
+  },
+  {
+   "seed": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "code": "uws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuws2ljnfuwsq",
+   "aud": "https://dev.sagebrush.space",
+   "purpose": "e2e-recovery-kem",
+   "context": "acct-0002",
+   "key": "f6b0553cc3f30a61a6f791a2ae9e4aa82916fedf9dfbc2f55d5fdba667ef4718",
+   "public": "096d9ac279f1df727d164f823b5ae5fcb8cea17b7febcf3bda086383cd12241f"
+  }
+ ],
+ "refused": [
+  {
+   "what": "an audience with a trailing slash",
+   "aud": "https://dev.sagebrush.space/",
+   "purpose": "fleet-recovery",
+   "context": "aaaaaaaaaaaaaaaaaaaaaaaaaq",
+   "code": "bad_form"
+  },
+  {
+   "what": "an audience in capitals",
+   "aud": "https://DEV.sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "aaaaaaaaaaaaaaaaaaaaaaaaaq",
+   "code": "bad_form"
+  },
+  {
+   "what": "an audience with a port",
+   "aud": "https://sagebrush.space:443",
+   "purpose": "fleet-recovery",
+   "context": "aaaaaaaaaaaaaaaaaaaaaaaaaq",
+   "code": "bad_form"
+  },
+  {
+   "what": "an unknown purpose",
+   "aud": "https://sagebrush.space",
+   "purpose": "fleet-recovery-v2",
+   "context": "aaaaaaaaaaaaaaaaaaaaaaaaaq",
+   "code": "bad_form"
+  },
+  {
+   "what": "an empty context",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "",
+   "code": "bad_form"
+  },
+  {
+   "what": "a context with a newline",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct\nx",
+   "code": "bad_form"
+  },
+  {
+   "what": "a context with a line separator (U+2028)",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct x",
+   "code": "bad_form"
+  },
+  {
+   "what": "a context of 65 characters",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "code": "bad_form"
+  },
+  {
+   "what": "a context with a space",
+   "aud": "https://sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "acct x",
+   "code": "bad_form"
+  }
+ ],
+ "typed": [
+  {
+   "what": "groups of four with hyphens",
+   "typed": "aaaq-eaye-auda-ocaj-bifq-ydio-b4ib-ceqt-cqkr-mfyy-denb-wha5-dypq",
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+  },
+  {
+   "what": "capitals and spaces",
+   "typed": "AAAQ EAYE AUDA OCAJ BIFQ YDIO B4IB CEQT CQKR MFYY DENB WHA5 DYPQ",
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+  },
+  {
+   "what": "groups separated by no-break spaces (U+00A0), as some pastes give",
+   "typed": "aaaq eaye auda ocaj bifq ydio b4ib ceqt cqkr mfyy denb wha5 dypq",
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+  },
+  {
+   "what": "groups separated by thin and narrow no-break spaces (U+2009, U+202F)",
+   "typed": " aaaq eaye auda ocaj bifq ydio b4ib ceqt cqkr mfyy denb wha5 dypq",
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+  },
+  {
+   "what": "one character short",
+   "typed": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dyp",
+   "refused": "recovery_failed"
+  },
+  {
+   "what": "one character long",
+   "typed": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypqa",
+   "refused": "recovery_failed"
+  },
+  {
+   "what": "a character outside base32",
+   "typed": "aaaqeayeau1aocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "refused": "recovery_failed"
+  },
+  {
+   "what": "the last character's spare bits not zero",
+   "typed": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypr",
+   "refused": "recovery_failed"
+  },
+  {
+   "what": "a 26-character fleet id (the old fleet code form)",
+   "typed": "aaaaaaaaaaaaaaaaaaaaaaaaaq",
+   "refused": "recovery_failed"
+  },
+  {
+   "what": "a non-ASCII letter that lower-cases to an ASCII one (U+212A KELVIN SIGN for k)",
+   "typed": "Kaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+   "refused": "recovery_failed"
+  }
+ ]
+}

@@ -1,4 +1,4 @@
-// ci: web-sync.2 order=60 chrome
+// ci: web-sync.2 order=60 chrome solo
 // Public sharing, end to end (its acceptance test): an author, A, signed in, makes a notebook, publishes it, and a
 // stranger, B, signed out, opens the link, runs it and copies it, in headless Chromium against the share API in
 // Miniflare (web/share/serve-dev.mjs) and web/dist.  A, B and a third reader, C, are each a fresh browser context (a

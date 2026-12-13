@@ -1,0 +1,57 @@
+{
+ "engine/arith/tests/nmod_fast_alloc.rs :: the_fast_product_allocates_its_planned_peak :: assert!(Mat::planned_peak(usize::MAX / 2, usize::MAX / 2, 4, &md, n0).is_none()); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: a shape whose counts overflow gets no fast-product plan (so the classical product); refuses nothing itself"
+ },
+ "engine/arith/tests/nmod_fast_alloc.rs :: the_fast_product_allocates_its_planned_peak :: let (wf, pf) = measured(|| with_fast_product(u64::MAX / 4, || metered(&mut mf, || x.mul(&y)))); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an ample allowance for the fast product's extra words (u64::MAX / 4), so that its plan alone decides the route; refuses nothing"
+ },
+ "engine/arith/tests/nmod_fast_alloc.rs :: the_fast_product_allocates_its_planned_peak :: let got = with_fast_product(u64::MAX / 4, || metered(&mut mo, || x.mul(&y))); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an ample allowance for the fast product's extra words (u64::MAX / 4), so that its plan alone decides the route; refuses nothing"
+ },
+ "engine/arith/tests/nmod_fast_alloc.rs :: the_fast_product_allocates_its_planned_peak :: let mut mc = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ },
+ "engine/arith/tests/nmod_fast_alloc.rs :: the_fast_product_allocates_its_planned_peak :: let mut mc = Meter::accounting(u64::MAX); #1": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ },
+ "engine/arith/tests/nmod_fast_alloc.rs :: the_fast_product_allocates_its_planned_peak :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ },
+ "engine/arith/tests/nmod_fast_alloc.rs :: the_fast_product_allocates_its_planned_peak :: let mut meter = Meter::accounting(u64::MAX); #1": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ },
+ "engine/arith/tests/nmod_fast_alloc.rs :: the_fast_product_allocates_its_planned_peak :: let mut mf = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ },
+ "engine/arith/tests/nmod_fast_alloc.rs :: the_fast_product_allocates_its_planned_peak :: let mut mf = Meter::accounting(u64::MAX); #1": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ },
+ "engine/arith/tests/nmod_fast_alloc.rs :: the_fast_product_allocates_its_planned_peak :: let mut mo = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ },
+ "engine/arith/tests/nmod_fast_alloc.rs :: the_fast_product_allocates_its_planned_peak :: with_fast_product(u64::MAX / 4, || metered(&mut mf, || drop(x.mul(&y)))); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an ample allowance for the fast product's extra words (u64::MAX / 4), so that its plan alone decides the route; refuses nothing"
+ }
+}

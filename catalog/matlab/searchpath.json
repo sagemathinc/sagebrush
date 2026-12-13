@@ -116,6 +116,23 @@
     "tags": ["search path", "files"]
   },
   {
+    "name": "mfilename",
+    "kind": "function",
+    "signature": "name = mfilename\np = mfilename('fullpath')\nc = mfilename('class')",
+    "summary": "The name of the file whose code is running: the file that contains the call, never its caller's.",
+    "doc": "`mfilename` gives the file's name without its folder and `.m`; `mfilename('fullpath')` its absolute path without `.m` (the path the file had when it was loaded, whatever `cd` does afterwards). In a local function, a script run by name or a function file, it is that file's own name. `mfilename('class')` is the class's name in a classdef file and in a method file of its @-folder, else an empty char. Code in no file (a command line or a notebook cell) gives an empty char. The usual use is finding files next to the code: `fileparts(mfilename('fullpath'))` is its folder.",
+    "examples": [
+      {
+        "code": "name = mfilename;\nsize(name)",
+        "expected": "\nans =\n\n     0     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": ["which", "fileparts", "addpath"],
+    "tags": ["search path", "files"]
+  },
+  {
     "name": "run",
     "kind": "function",
     "signature": "run(scriptname)",
@@ -153,6 +170,27 @@
     "status": "partial",
     "see_also": ["addpath"],
     "upstream": "GNU Octave",
+    "tags": ["search path", "files"]
+  },
+  {
+    "name": "rehash",
+    "kind": "function",
+    "signature": "rehash\nrehash path",
+    "summary": "Looks the names of functions, scripts and classes up on the search path again, so files written or changed since a name was last looked up are found.",
+    "doc": "A name is looked up on the path when it is first used, and the result is kept, a name that wasn't found included. After a program writes a `.m` file (with `fopen` and `fprintf`), `rehash` makes the next use of its name find it. A function or script whose file changed, and isn't older than the one read, is read again, and its main function's persistent variables are cleared; an unchanged file is kept. A file of your own named rehash.m comes first.",
+    "examples": [
+      {
+        "code": "fid = fopen('hello_rehash.m', 'w'); fprintf(fid, 'disp(''hello'')\\n'); fclose(fid);\nrehash\nhello_rehash\ndelete('hello_rehash.m')",
+        "expected": "hello\n"
+      }
+    ],
+    "differs": [
+      "A class file isn't read again by rehash while its class is loaded, so objects made before keep their class; clear functions reads it again.",
+      "A changed file's main function has its persistent variables cleared; its local and nested functions, and a script's local functions, keep theirs until clear functions.",
+      "rehash toolbox, toolboxreset and toolboxcache are refused (Sagebrush:rehash:UnsupportedOption): there are no toolboxes. pathreset is taken as path."
+    ],
+    "status": "partial",
+    "see_also": ["addpath", "which"],
     "tags": ["search path", "files"]
   }
 ]

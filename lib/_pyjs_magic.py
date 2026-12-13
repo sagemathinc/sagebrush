@@ -13,8 +13,10 @@ Line magics:
     %time STATEMENT           the wall time (Sagebrush cannot measure CPU time)
     %timeit [-n N -r R -p P -q -o] STATEMENT
 Cell magics: %%time (nothing after it on its line), %%timeit [options] [setup].
-Shell commands (!cmd, %system, %pip, ...) are errors: Sagebrush runs in the
-browser and has no shell or package installer.
+Shell commands (!cmd, %system, ...) are errors: Sagebrush runs in the
+browser and has no shell or package installer.  pip install (%pip, !pip or
+`pip install` at a statement's start) installs nothing: read as pip reads its
+line, it says which requirements Sagebrush already has.
 
 %autoreload reloads the changed modules of your files before each cell, as
 importlib.reload does.  A class keeps its identity: the class first loaded
@@ -226,7 +228,7 @@ def _time(line, body=None):
     ns = _user_ns()
     with _Timer():
         out = eval(obj, ns) if is_expr else exec(obj, ns)
-    return out if is_expr and body is None else None
+    return out
 
 
 def _timeit(line, body=None):
@@ -329,16 +331,29 @@ class _Autoreload:
 
 
 def _reload(mod, path):
-    """Run the module's file again in its namespace, as importlib.reload does,
-    then keep its classes (updated) and rebind names bound to its old
-    functions.  Returns notes on what could not be updated."""
+    """Run the module's file in its cleared namespace, restoring the old
+    bindings if execution fails, then keep its classes (updated) and rebind
+    names bound to its old functions.  Returns notes on what could not be
+    updated."""
     with open(path) as fh:
         src = fh.read()
-    old = dict(mod.__dict__)
-    exec(compile(src, path, "exec"), mod.__dict__)
+    code = compile(src, path, "exec")
+    ns = mod.__dict__
+    old = dict(ns)
     notes = []
     functions = {}
     report = _class_report(src)
+    # Keep the import machinery's bindings, including a package's path.
+    ns.clear()
+    ns.update((k, old[k]) for k in _IMPORT_ATTRS if k in old)
+    # (as a fresh module's: None until the source's docstring sets it)
+    ns["__doc__"] = None
+    try:
+        exec(code, ns)
+    except BaseException:
+        # As IPython's superreload, restore prior bindings over the attempted ones.
+        ns.update(old)
+        raise
     for k, before in old.items():
         after = mod.__dict__.get(k, before)
         if after is before:
@@ -365,6 +380,10 @@ def _reload(mod, path):
                 if hit is not None and hit[0] is v:
                     d[k] = hit[1]
     return notes
+
+
+_IMPORT_ATTRS = ("__name__", "__file__", "__package__", "__path__", "__spec__",
+                 "__loader__", "__cached__", "__builtins__")
 
 
 _SKIP_CLASS_ATTRS = {"__dict__", "__weakref__", "__module__", "__qualname__"}
@@ -503,6 +522,480 @@ def _no_install(line):
                      "with the modules it comes with")
 
 
+# (pip install, as %pip, !pip or IPython's automagic `pip install`: pip's own options and requirement syntax, PEP 508
+# and 440, so that Sagebrush answers only what pip would; nothing is installed.  A distribution's name, normalized
+# as PEP 503's (lowercase, runs of - _ . as -) -> the module it is imported as, where they differ)
+_IMPORT_NAMES = {"scikit-learn": "sklearn", "scikit-image": "skimage", "pillow": "PIL", "pyyaml": "yaml",
+                 "beautifulsoup4": "bs4", "python-dateutil": "dateutil", "opencv-python": "cv2", "ipython": "IPython",
+                 "attrs": "attr", "pyzmq": "zmq"}
+
+# (pip install's options, pip 26.3's parser: the ones that take a value, then the flags; aliases share a group)
+_PIP_VALUE = ("abi all-releases build-constraint cache-dir cert client-cert exists-action extra-index-url group "
+              "implementation keyring-provider log|log-file|local-log no-binary only-binary only-final platform prefix "
+              "progress-bar proxy python python-version refresh-package report requirements-from-script "
+              "resume-retries retries root root-user-action src|source|source-dir|source-directory "
+              "timeout|default-timeout trusted-host upgrade-strategy uploaded-prior-to use-deprecated use-feature "
+              "C:config-settings c:constraint e:editable f:find-links i:index-url|pypi-url r:requirement t:target")
+_PIP_FLAG = ("break-system-packages check-build-dependencies compile debug disable-pip-version-check dry-run "
+             "force-reinstall ignore-requires-python isolated no-build-isolation no-cache-dir no-clean no-color "
+             "no-compile no-deps|no-dependencies no-index no-input no-proxy-env no-python-version-warning "
+             "no-require-hashes no-user no-warn-conflicts no-warn-script-location only-deps|only-dependencies pre "
+             "prefer-binary require-hashes require-virtualenv|require-venv use-pep517 user I:ignore-installed "
+             "U:upgrade h:help q:quiet v:verbose")
+# (installing from a file, a folder or elsewhere, constrained by a file, or reinstalling: what Sagebrush can't answer
+# for its own modules)
+_PIP_REFUSED = {"requirement", "constraint", "editable", "group", "requirements-from-script", "target", "force-reinstall",
+                "ignore-installed", "only-deps", "python"}
+
+
+def _pip_table():
+    longs, shorts = {}, {}
+    for spec, takes in ((_PIP_VALUE, True), (_PIP_FLAG, False)):
+        for item in spec.split():
+            short, _, names = item.rpartition(":")
+            names = names.split("|")
+            for n in names:
+                longs[n] = (takes, names[0])
+            if short:
+                shorts[short] = (takes, names[0])
+    return longs, shorts
+
+
+class _PipError(Exception):
+    """pip's own error for a line: said as pip says it, and the cell goes on (pip's exit status is not an error in
+    IPython)."""
+
+
+def _sh_words(line, magic=True):
+    """A pip line's words as the shell gives them to pip: POSIX quoting (quotes, backslashes), a # at a word's start
+    begins a comment.  The line is first expanded as IPython expands it: once for !pip (system's var_expand), twice
+    for %pip (run_line_magic's var_expand, then the magic's own call to system).  What would be evaluated is refused
+    rather than read unexpanded: IPython's {expression} and $name anywhere in the line, the comment included, and the
+    shell's $ and `command` before the comment."""
+    import re
+    import string
+
+    def refuse():
+        raise NotImplementedError("pip in Sagebrush: $name, {expression} and `command` in a pip line are not "
+                                  "expanded, as IPython and the shell would: %s" % line.strip())
+
+    def var_expand(text):
+        # (IPython 9's var_expand with its DollarFormatter: str.format's parser read lazily, as FullEvalFormatter's
+        # vformat reads it, each {field} and each $name / $a.b outside single quotes evaluated as it is reached;
+        # $$name is a literal $name, {{ and }} literal braces.  A field reached before a malformed part is still
+        # evaluated (vformat raises only there, and var_expand then keeps the line as it was), so any field reached
+        # is refused; a line whose parse fails before any field is kept as it is)
+        out = []
+        try:
+            for literal, field, _spec, _conv in string.Formatter().parse(text):
+                txt, cont = "", 0
+                for m in re.finditer(r"(.*?)\$(\$?[\w\.]+)(?=([^']*'[^']*')*[^']*$)", literal):
+                    if not m.group(2).startswith("$"):
+                        refuse()
+                    txt += m.group(1) + m.group(2)
+                    cont = m.end()
+                if field is not None:
+                    refuse()
+                out.append(txt + literal[cont:])
+        except ValueError:
+            return text
+        return "".join(out)
+
+    text = var_expand(line)
+    if magic:
+        text = var_expand(text)
+    try:
+        words, end = _sh_split(text)
+    except (_PipError, UsageError):
+        if re.search(r"[$`]", text):
+            refuse()
+        raise
+    if re.search(r"[$`]", text[:end]):
+        refuse()
+    return words
+
+
+def _sh_split(line):
+    """_sh_words's reading -> (the words, where the comment begins or the line's length)."""
+    words, word, inword, i, n = [], [], False, 0, len(line)
+    while i < n:
+        c = line[i]
+        if c in " \t\r\n":
+            if inword:
+                words.append("".join(word))
+                word, inword = [], False
+        elif c == "#" and not inword:
+            break
+        elif c == "'":
+            j = line.find("'", i + 1)
+            if j < 0:
+                raise _PipError("Syntax error: Unterminated quoted string")
+            word.append(line[i + 1:j])
+            inword, i = True, j
+        elif c == '"':
+            i += 1
+            while i < n and line[i] != '"':
+                if line[i] == "\\" and i + 1 < n and line[i + 1] in '$`"\\\n':
+                    i += 1
+                word.append(line[i])
+                i += 1
+            if i >= n:
+                raise _PipError("Syntax error: Unterminated quoted string")
+            inword = True
+        elif c == "\\":
+            # (a backslash quotes the next character; one at the end stays itself)
+            if i + 1 == n:
+                word.append(c)
+                inword = True
+            elif line[i + 1] != "\n":
+                word.append(line[i + 1])
+                inword = True
+            i += 1
+        elif c in ";&|<>()":
+            raise UsageError("shell commands are not available in Sagebrush: a pip line is pip's words only, not %r "
+                             "and what follows it" % c)
+        else:
+            word.append(c)
+            inword = True
+        i += 1
+    if inword:
+        words.append("".join(word))
+    return words, min(i, n)
+
+
+_PIP_CHOICES = {"upgrade-strategy": "only-if-needed eager", "progress-bar": "auto on off raw",
+                "root-user-action": "warn ignore", "keyring-provider": "auto disabled import subprocess",
+                "exists-action": "s i w b a", "use-deprecated": "legacy-resolver legacy-certs",
+                "use-feature": "fast-deps inprocess-build-deps venv-isolation truststore no-binary-enable-wheel-cache "
+                               "build-constraint"}
+
+
+def _pip_value(name, opt, value):
+    """An option's value checked as pip checks it (its choices, numbers and formats)."""
+    import re
+    if name in _PIP_CHOICES:
+        choices = _PIP_CHOICES[name].split()
+        if value not in choices:
+            raise _PipError("option %s: invalid choice: %r (choose from %s)"
+                            % (opt, value, ", ".join(repr(c) for c in choices)))
+    elif name in ("retries", "resume-retries"):
+        # (optparse's integers: 0x, 0b and a leading 0 give the base)
+        v = value.lower()
+        base = 16 if v[:2] == "0x" else 2 if v[:2] == "0b" else 8 if v[:1] == "0" and v != "0" else 10
+        try:
+            int(value[{16: 2, 2: 2, 8: 1}.get(base, 0):] if base != 10 else value, base)
+        except ValueError:
+            raise _PipError("option %s: invalid integer value: %r" % (opt, value)) from None
+    elif name == "timeout":
+        try:
+            float(value)
+        except ValueError:
+            raise _PipError("option %s: invalid floating-point value: %r" % (opt, value)) from None
+    elif name == "config-settings":
+        if "=" not in value:
+            raise _PipError("Arguments to %s must be of the form KEY=VAL" % opt)
+    elif name == "python-version" and value:
+        parts = value.split(".")
+        if len(parts) > 3:
+            raise _PipError("--python-version error: invalid --python-version value: %r: at most three version "
+                            "parts are allowed" % value)
+        if not all(re.fullmatch(r"\s*[-+]?[0-9]+(?:_[0-9]+)*\s*", p) for p in
+                   (parts if len(parts) > 1 or len(value) < 2 else [value[0], value[1:]])):
+            raise _PipError("--python-version error: invalid --python-version value: %r: each version part must "
+                            "be an integer" % value)
+    elif name in ("no-binary", "only-binary", "all-releases", "only-final", "refresh-package") \
+            and value.startswith("-"):
+        raise _PipError("ERROR: %s option requires 1 argument." % {
+            "no-binary": "--no-binary / --only-binary", "only-binary": "--no-binary / --only-binary",
+            "all-releases": "--all-releases / --only-final", "only-final": "--all-releases / --only-final",
+            "refresh-package": "--refresh-package"}[name])
+    elif name == "uploaded-prior-to" and not re.fullmatch(r"P[0-9]+D", value):
+        import datetime
+        try:
+            datetime.datetime.fromisoformat(value)
+        except ValueError as e:
+            raise _PipError("--uploaded-prior-to error: invalid value: %r: %s. Expected an ISO 8601 datetime string "
+                            "(e.g., '2023-01-01' or '2023-01-01T00:00:00Z') or a duration in days (e.g., 'P3D')"
+                            % (value, e)) from None
+
+
+def _pip_args(words):
+    """pip install's arguments -> its requirements, as pip's option parser (optparse) reads them: an option that
+    takes a value takes it (attached, after = or the next word), short flags combine, a long option may be
+    abbreviated while it is unambiguous, and -- ends the options."""
+    longs, shorts = _pip_table()
+    reqs, i = [], 0
+
+    def use(name, given):
+        if name in _PIP_REFUSED:
+            raise UsageError("pip install %s: Sagebrush installs nothing; it can only say which of its own modules "
+                             "a name is" % given)
+        if name == "help":
+            raise NotImplementedError("pip install %s: pip's help is not available in Sagebrush" % given)
+
+    while i < len(words):
+        w = words[i]
+        i += 1
+        if w == "--":
+            reqs.extend(words[i:])
+            break
+        if w.startswith("--"):
+            opt, eq, value = w[2:].partition("=")
+            if opt in longs:
+                hits = [opt]
+            else:
+                hits = sorted(k for k in longs if k.startswith(opt))
+            if not hits:
+                raise _PipError("no such option: --%s" % opt)
+            if len(hits) > 1:
+                raise _PipError("ambiguous option: --%s (%s?)" % (opt, ", ".join("--" + h for h in hits)))
+            takes, name = longs[hits[0]]
+            use(name, w if not eq else "--" + opt)
+            if takes and not eq:
+                if i >= len(words):
+                    raise _PipError("--%s option requires 1 argument" % hits[0])
+                value = words[i]
+                i += 1
+            elif eq and not takes:
+                raise _PipError("--%s option does not take a value" % hits[0])
+            if takes:
+                _pip_value(name, "--" + hits[0], value)
+        elif w.startswith("-") and w != "-":
+            for k in range(1, len(w)):
+                if w[k] not in shorts:
+                    raise _PipError("no such option: -%s" % w[k])
+                takes, name = shorts[w[k]]
+                use(name, w)
+                if takes:
+                    if k + 1 == len(w):
+                        if i >= len(words):
+                            raise _PipError("-%s option requires 1 argument" % w[k])
+                        i += 1
+                    _pip_value(name, "-" + w[k], w[k + 1:] or words[i - 1])
+                    break
+        else:
+            reqs.append(w)
+    return reqs
+
+
+# (PEP 440's version, its canonical regular expression)
+_VERSION = (r"v?(?:(?P<epoch>[0-9]+)!)?(?P<release>[0-9]+(?:\.[0-9]+)*)"
+            r"(?:[-_.]?(?P<pre_l>alpha|a|beta|b|preview|pre|c|rc)[-_.]?(?P<pre_n>[0-9]+)?)?"
+            r"(?P<post>-(?P<post_n1>[0-9]+)|[-_.]?(?:post|rev|r)[-_.]?(?P<post_n2>[0-9]+)?)?"
+            r"(?P<dev>[-_.]?dev[-_.]?(?P<dev_n>[0-9]+)?)?")
+_LOCAL = r"(?:\+(?P<local>[a-z0-9]+(?:[-_.][a-z0-9]+)*))?"
+
+
+def _strip0(release):
+    rel = list(release)
+    while len(rel) > 1 and rel[-1] == 0:
+        rel.pop()
+    return tuple(rel)
+
+
+class _Version:
+    """A PEP 440 version, ordered as PEP 440 orders them (packaging's ordering)."""
+
+    def __str__(self):
+        """As packaging writes it (its normal form)."""
+        out = ("%d!" % self.epoch if self.epoch else "") + ".".join(map(str, self.release))
+        if self.pre is not None:
+            out += ("a", "b", "rc")[self.pre[0]] + str(self.pre[1])
+        if self.post is not None:
+            out += ".post%d" % self.post
+        if self.dev is not None:
+            out += ".dev%d" % self.dev
+        if self.local is not None:
+            out += "+" + ".".join(str(p[1]) if p[0] else p[2] for p in self.local)
+        return out
+
+    def __init__(self, s):
+        import re
+        m = re.fullmatch(r"\s*" + _VERSION + _LOCAL + r"\s*", s, re.I)
+        if m is None:
+            raise ValueError(s)
+        self.epoch = int(m.group("epoch") or 0)
+        self.release = tuple(int(x) for x in m.group("release").split("."))
+        letter = m.group("pre_l")
+        self.pre = None if letter is None else ({"alpha": 0, "a": 0, "beta": 1, "b": 1}.get(letter.lower(), 2),
+                                                int(m.group("pre_n") or 0))
+        self.post = None if m.group("post") is None else int(m.group("post_n1") or m.group("post_n2") or 0)
+        self.dev = None if m.group("dev") is None else int(m.group("dev_n") or 0)
+        local = m.group("local")
+        self.local = None if local is None else tuple(
+            (1, int(p), "") if p.isdigit() else (0, 0, p.lower()) for p in re.split(r"[-_.]", local))
+
+    def key(self, local=True, **fields):
+        """The ordering key, of this version or of it with some of its parts replaced (pre, post, dev)."""
+        pre, post, dev = (fields.get(k, getattr(self, k)) for k in ("pre", "post", "dev"))
+        pre = (-1, 0, 0) if pre is None and post is None and dev is not None else \
+            (1, 0, 0) if pre is None else (0,) + pre
+        return (self.epoch, _strip0(self.release), pre, (0, 0) if post is None else (1, post),
+                (1, 0) if dev is None else (0, dev), (self.local or ()) if local and not fields else ())
+
+
+def _prefix_match(v, epoch, release):
+    """v == epoch!release.*: v's epoch and release (padded with zeros) begin with these."""
+    rel = v.release + (0,) * max(0, len(release) - len(v.release))
+    return v.epoch == epoch and rel[:len(release)] == release
+
+
+def _satisfies(v, op, text):
+    """Whether version v satisfies the specifier `op text` (PEP 440; an installed pre-release counts, as pip's)."""
+    if op == "===":
+        # (pip 26.3 compares the installed version as packaging writes it: `===1.2` holds for v1.2, `===v1.2` not)
+        return str(v).lower() == text.lower()
+    if text.endswith(".*"):
+        spec = _Version(text[:-2])
+        hit = _prefix_match(v, spec.epoch, spec.release)
+        return hit if op == "==" else not hit
+    spec = _Version(text)
+    if op in ("==", "!="):
+        hit = v.key(spec.local is not None) == spec.key()
+        return hit if op == "==" else not hit
+    if op == "~=":
+        return v.key(False) >= spec.key() and _prefix_match(v, spec.epoch, spec.release[:-1])
+    if op == "<=":
+        return v.key(False) <= spec.key()
+    if op == ">=":
+        return v.key(False) >= spec.key()
+    if op == "<":
+        # (<V allows no pre-release of V unless V is one: nothing from V's earliest pre-release, V.dev0, on)
+        if not v.key() < spec.key():
+            return False
+        return not (spec.pre is None and spec.dev is None and (v.pre is not None or v.dev is not None)
+                    and v.key() >= spec.key(dev=0))
+    # (">": >V allows no post-release of V unless V is one, and no local version of V)
+    if not v.key() > spec.key():
+        return False
+    if spec.post is None and v.post is not None and v.key(post=None, dev=None) == spec.key():
+        return False
+    return not (v.local is not None and v.key(False) == spec.key())
+
+
+def _requirement(req):
+    """A requirement as pip parses it (PEP 508) -> (name, extras, [(op, version)]); None where pip says it is
+    invalid.  A file, a folder, a URL or an environment marker is refused."""
+    import re
+    if "://" in req or re.match(r"(git|hg|svn|bzr)\+", req) or "/" in req or "\\" in req or req.startswith(".") \
+            or re.search(r"\.(whl|zip|tar|tgz|tar\.gz|tar\.bz2|tar\.xz|tbz)$", req, re.I) \
+            or re.match(r"\s*[A-Za-z0-9][A-Za-z0-9._-]*\s*(\[[^\]]*\])?\s*@", req):
+        raise UsageError("pip install %s: Sagebrush installs nothing from a file, a folder or a URL; it can only say "
+                         "which of its own modules a name is" % req)
+    # (a name or an extra: packaging's \b[a-zA-Z0-9][a-zA-Z0-9._-]*\b)
+    ident = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?"
+    m = re.fullmatch(r"\s*(%s)\s*(?:\[\s*(%s(?:\s*,\s*%s)*)?\s*\])?\s*([^;]*?)\s*(;.*)?" % (ident, ident, ident), req, re.S)
+    if m is None:
+        return None
+    name, extras, specs, marker = m.groups()
+    if marker is not None:
+        raise NotImplementedError("pip install %r: environment markers (after ;) are not evaluated in Sagebrush"
+                                  % req)
+    if specs.startswith("(") and specs.endswith(")"):
+        specs = specs[1:-1].strip()
+    out = []
+    if specs:
+        rel = r"[0-9]+(?:\.[0-9]+)*"
+        pieces = specs.split(",")
+        if len(pieces) > 1 and not pieces[-1].strip():
+            pieces.pop()
+        for one in pieces:
+            s = re.fullmatch(r"\s*(===|==|!=|~=|<=|>=|<|>)\s*(\S*)\s*", one)
+            if s is None:
+                return None
+            op, ver = s.groups()
+            ok = op == "===" and re.fullmatch(r"[^\s;)]*", ver) \
+                or op in ("==", "!=") and (re.fullmatch(r"v?(?:[0-9]+!)?%s\.\*" % rel, ver, re.I)
+                                           or re.fullmatch(_VERSION + _LOCAL, ver, re.I)) \
+                or op == "~=" and re.fullmatch(_VERSION, ver, re.I) and "." in re.match(
+                    r"v?(?:[0-9]+!)?(%s)" % rel, ver, re.I).group(1) \
+                or op in ("<=", ">=", "<", ">") and re.fullmatch(_VERSION, ver, re.I)
+            if not ok:
+                return None
+            out.append((op, ver))
+    extras = sorted({e.strip().lower() for e in extras.split(",")}) if extras else []
+    return name, extras, out
+
+
+def _pip(line, magic=True):
+    """pip install REQ... (as %pip, magic, or as !pip): no packages are installed; checking importability may load
+    bundled modules.  A
+    requirement Sagebrush already has (its module imports, at a version its specifiers allow) is said to be
+    satisfied, as pip says it, with where it is and its version; one it hasn't gets an honest line, and the next
+    requirement goes on.  pip's own errors (an option it hasn't, an invalid requirement) are said as pip says them.
+    Installing from a requirements file, a folder or a URL, an uninstall and pip's other commands are refused."""
+    import re
+    try:
+        words = _sh_words(line, magic)
+        if not words or words[0] != "install":
+            if words and words[0] == "uninstall":
+                raise UsageError("Sagebrush can't uninstall packages: the modules it has come with it")
+            _no_install(line)
+        reqs = _pip_args(words[1:])
+        if not reqs:
+            raise _PipError("ERROR: You must give at least one requirement to install (see \"pip help install\")")
+        parsed = []
+        for req in reqs:
+            p = _requirement(req)
+            if p is None:
+                raise _PipError("ERROR: Invalid requirement: %r" % req)
+            parsed.append((req, p))
+    except _PipError as e:
+        print(e, file=sys.stderr)
+        return
+    # (one line a distribution, as pip's: its first spelling; every specifier given for it must hold)
+    seen = {}
+    for req, (name, extras, specs) in parsed:
+        norm = re.sub(r"[-_.]+", "-", name).lower()
+        if norm in seen:
+            seen[norm][2].extend(specs)
+        else:
+            seen[norm] = [req, (name, extras, specs), list(specs)]
+    for norm, (req, (name, extras, first), specs) in seen.items():
+        mods = [_IMPORT_NAMES[norm]] if norm in _IMPORT_NAMES else \
+            list(dict.fromkeys([re.sub(r"[-.]", "_", name), norm.replace("-", "_")]))
+        module, mod = None, mods[-1]
+        for mod in mods:
+            try:
+                module = __import__(mod)
+                break
+            except ModuleNotFoundError as e:
+                if e.name != mod:
+                    print("Sagebrush has %s, but importing it failed: %s: %s" % (mod, type(e).__name__, e),
+                          file=sys.stderr)
+                    break
+            except Exception as e:
+                print("Sagebrush has %s, but importing it failed: %s: %s" % (mod, type(e).__name__, e),
+                      file=sys.stderr)
+                break
+        else:
+            print("Sagebrush can't install %s: Python here comes with its own modules, and nothing is downloaded; "
+                  "%s is not one of them." % (req, mod), file=sys.stderr)
+            continue
+        if module is None:
+            continue
+        shown = name + ("[%s]" % ",".join(extras) if extras else "") + ",".join(sorted(op + v for op, v in first))
+        version = getattr(module, "__version__", None)
+        version = version if isinstance(version, str) else None
+        if specs:
+            try:
+                v = _Version(version) if version is not None else None
+            except ValueError:
+                v = None
+            if v is None:
+                print("Sagebrush has %s, but %s, so whether it is %s can't be said; nothing is downloaded."
+                      % (mod, "not its version" if version is None else "its version %r is not PEP 440's" % version,
+                         shown), file=sys.stderr)
+                continue
+            if not all(_satisfies(v, op, t) for op, t in specs):
+                print("Sagebrush can't install %s: it has %s %s, and nothing is downloaded." % (shown, mod, version),
+                      file=sys.stderr)
+                continue
+        where = getattr(module, "__file__", None)
+        where = where.rsplit("/", 2)[0] if where and where.endswith("/__init__.py") else (where.rsplit("/", 1)[0] if where else "Sagebrush")
+        print("Requirement already satisfied: %s in %s%s" % (shown, where, " (%s)" % version if version else ""))
+
+
 def _estimate(line):
     """%estimate f(args): sagebrush.estimate(f, args) for the outermost call
     only, when its arguments are names or literals (design-estimates-progress
@@ -604,6 +1097,11 @@ _CELL = {"time": _time, "timeit": _timeit}
 
 def run_line_magic(name, line):
     """Run the line magic %name with its argument line (IPython's run_line_magic)."""
+    # (pip, as %pip or !pip, says which requirements Sagebrush already has: lib's _pip)
+    if name in ("pip", "pip3"):
+        return _pip(line)
+    if name == "system" and line.split()[:1] in (["pip"], ["pip3"]):
+        return _pip(line.lstrip()[len(line.split()[0]):], magic=False)
     if name in _NO_SHELL:
         _no_shell(line)
     if name in _NO_INSTALL:

@@ -103,6 +103,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_sprig") return path === "_sprig/plot.py" ? "sprig-plot" : "sprig-more";
   if (PATHLIB_FAMILY.has(top)) return "mod-pathlib";
   if (XML_FAMILY.has(top)) return "mod-xml";
+  // The shim's module path data shares the lazy Sage extras chunk.
+  if (top === "_sage_module_paths") return "sage-more";
   // (a Sage-layer module no start uses, a domain's: a group of its own, mod-sage-<domain>, fetched the first time one
   // of its names is used (Sage mode's session loads a domain then: lib/_sage_lazy.py, lib/_sage_names.py); a module
   // another imports at module level (the index's DEPS) is in that one's group, so the two come in one fetch)

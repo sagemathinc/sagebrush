@@ -1,0 +1,187 @@
+{
+ "lib/_limits.py ::  :: \"ff.conway_work\": (UNLIMITED, 10 ** 6, 653528895), #0": {
+  "class": "3",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: \"ff.embed_max\": (UNLIMITED, 2 ** 8, 2 ** 20), #0": {
+  "class": "3",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: \"ff.root_bits\": (UNLIMITED, 64, 1024), #0": {
+  "class": "3",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: \"ff.work\": (UNLIMITED, 10 ** 5, 10 ** 8), #0": {
+  "class": "3",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: \"matlab.lu_work\": (UNLIMITED, 10 ** 5, 2 ** 62), #0": {
+  "class": "3",
+  "owner": "MATLAB sparse linear algebra + configuration"
+ },
+ "lib/_limits.py ::  :: \"nf.certify_index_max\": (UNLIMITED, 10 ** 3, 2 ** 62), #0": {
+  "class": "3",
+  "owner": "class group/number fields + configuration"
+ },
+ "lib/_limits.py ::  :: \"nf.certify_index_max\": 10 ** 6, \"nf.certify_norm_max\": 10 ** 6, \"nf.relation_rounds\": 60, \"padic.kedlaya_work\": 2 ** 20, \"poly.work\": 2 ** 33, #0": {
+  "class": "3",
+  "owner": "p-adic/L-series + configuration"
+ },
+ "lib/_limits.py ::  :: \"nf.certify_norm_max\": (UNLIMITED, 10 ** 3, 2 ** 62), #0": {
+  "class": "3",
+  "owner": "class group/number fields + configuration"
+ },
+ "lib/_limits.py ::  :: \"nf.relation_rounds\": (UNLIMITED, 1, 10 ** 4), #0": {
+  "class": "3",
+  "owner": "class group/number fields + configuration"
+ },
+ "lib/_limits.py ::  :: \"padic.kedlaya_work\": (UNLIMITED, 0, 2 ** 63 - 1), #0": {
+  "class": "3",
+  "owner": "p-adic/L-series + configuration"
+ },
+ "lib/_limits.py ::  :: \"pandas.decoded_bytes\": (UNLIMITED, 2 ** 20, 2 ** 40), #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "pandas.decoded_bytes"
+   }
+  },
+  "owner": "pandas + configuration",
+  "reason": "pandas.decoded_bytes: the opt-in budget of optional/pandas' read_csv decoded bytes (plan-pandas r7 section E), unlimited by default; a grading context sets a finite value in [1 MiB, 2^40], read through sagebrush.limit."
+ },
+ "lib/_limits.py ::  :: \"poly.work\": (UNLIMITED, 2 ** 20, 2 ** 40), #0": {
+  "class": "3",
+  "owner": "polynomial factorization + configuration"
+ },
+ "lib/_limits.py ::  :: \"sklearn.matrix_cells\": (UNLIMITED, 1, 2 ** 62), #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "sklearn.matrix_cells"
+   }
+  },
+  "owner": "sklearn + configuration",
+  "reason": "sklearn.matrix_cells: opt-in budget of optional/sklearn's allocations sized by a product of counts beyond the input (confusion matrices, StratifiedKFold, Dummy predictions, OneHotEncoder and PolynomialFeatures outputs); unlimited by default, read via sagebrush.limit, MemoryError before allocating."
+ },
+ "lib/_limits.py ::  :: \"sklearn.resample_samples\": (UNLIMITED, 1, 2 ** 62), #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "sklearn.resample_samples"
+   }
+  },
+  "owner": "sklearn + configuration",
+  "reason": "sklearn.resample_samples: the opt-in budget of the samples optional/sklearn's resample draws past the input's own (replace=True with a larger n_samples), unlimited by default, read through sagebrush.limit and refused with MemoryError before allocating."
+ },
+ "lib/_limits.py ::  :: \"unlimited\" may also be given explicitly. An unlimited value resolves to #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: A context that wants limits (grading, an instructor's notebook, shared #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: CPU, run timeouts), and every finite maximum below keeps the budgets under #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: Every key defaults to unlimited (William, Oct 24: no default work, time or #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: FINITE = {\"ff.conway_work\": 653528895, \"ff.embed_max\": 2 ** 20, \"ff.root_bits\": 1024, \"ff.work\": 10 ** 7, #0": {
+  "class": "3",
+  "owner": "configuration"
+ },
+ "lib/_limits.py ::  :: MAX_BYTES = 4096 # the serialized text, in UTF-8 bytes #0": {
+  "class": "1",
+  "owner": "runtime/configuration",
+  "row": "inv-5"
+ },
+ "lib/_limits.py ::  :: MAX_ENTRIES = 16 #0": {
+  "class": "1",
+  "owner": "runtime/configuration",
+  "row": "inv-5"
+ },
+ "lib/_limits.py ::  :: MAX_KEY = 64 # characters of a key (CPython mappings) #0": {
+  "class": "1",
+  "owner": "runtime/configuration",
+  "row": "inv-5"
+ },
+ "lib/_limits.py ::  :: UNLIMITED (float infinity), which the consumers' budgets and bounds compare #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: UNLIMITED = float(\"inf\") #0": {
+  "class": "3",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: UNLIMITED_TEXT = \"unlimited\" #0": {
+  "class": "3",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: and subtract like any number. Memory guards are not limits of this module #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: if getattr(_sys, \"_sagebrush_limits_lock\", False): #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: input-size limit on a user's own computation; interrupting is the control). #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: limits, the Node hosts only set that lock, and this module finalizes at its #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: locked the defaults at startup (sys._sagebrush_limits_lock, below). The #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: reads its budgets from the snapshot; the engine hosts (CLI, browser worker) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: sage: L.validate('{\"ff.work\": \"unlimited\"}') == L.DEFAULTS #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: sage: s[\"ff.work\"], s[\"ff.embed_max\"] is L.UNLIMITED #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: sys._sagebrush_limits is the finalized snapshot. #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py :: Limits.__repr__ :: return \"Limits({%s})\" % \", \".join(\"%r: %s\" % (k, UNLIMITED_TEXT if v == UNLIMITED else \"%d\" % v) for k, v in self._items) #0": {
+  "class": "3",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py :: _check_entries :: if type(v) is str and v == UNLIMITED_TEXT: #0": {
+  "class": "3",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py :: _check_entries :: out[k] = UNLIMITED #0": {
+  "class": "3",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py :: _check_entries :: raise _refuse('%s must be an integer or \"%s\", not %s' % (k, UNLIMITED_TEXT, _shown(v))) #0": {
+  "class": "1",
+  "owner": "runtime/configuration"
+ },
+ "lib/_limits.py :: _from_mapping :: if isinstance(v, str) and str.__str__(v) == UNLIMITED_TEXT: #0": {
+  "class": "3",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py :: _from_mapping :: pairs.append((str(k), UNLIMITED_TEXT)) #0": {
+  "class": "3",
+  "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py :: _from_mapping :: raise _refuse('%s must be an integer or \"%s\", not %s' % (_key_shown(k), UNLIMITED_TEXT, _shown(v))) #0": {
+  "class": "1",
+  "owner": "runtime/configuration"
+ }
+}

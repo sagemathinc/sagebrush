@@ -194,7 +194,7 @@ const ASSIGNMENT = {
     {
       id: "q2", kind: "symbolic", points: 4, attempts: 3, variable: "x",
       params: (r) => ({ a: r.int(2, 5), b: r.int(2, 6) }),
-      prompt: (p) => `Find $\\dfrac{d}{dx}\\left( x^{${p.a}} \\sin(${p.b}x) \\right)$. Type an expression in $x$, such as <code>3*x^2*cos(x)</code>.`,
+      prompt: (p) => `Find $\\dfrac{d}{dx}\\left( x^{${p.a}} \\sin(${p.b}x) \\right)$. Type an expression in $x$, such as \`3*x^2*cos(x)\`.`,
       expected: (p) => `x^${p.a}*sin(${p.b}*x)`, // checked against the derivative of this, in Sage
       check: "derivative",
       hint: "Use the product rule: $(uv)' = u'v + uv'$.",
@@ -315,11 +315,36 @@ const course = new MockCourseService("sagebrush-questions-preview-v1");
 
 // ---------------------------------------------------------------- math text
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-// Prompts are trusted (they are the assignment's); $...$ becomes typeset math.
-function mathHtml(s) {
-  return s.replace(/\$\$([^$]+)\$\$|\$([^$]+)\$/g, (_, d, i) => `<span class="math${d ? " display" : ""}" data-tex="${esc(d ?? i)}"></span>`);
+// Text with math (a prompt, feedback we write): $...$ and $$...$$ become typeset math, `...` becomes code, and everything else is
+// text. It is never parsed as HTML, whoever wrote it (a prompt, Sage's latex() of an answer, another
+// student's stored attempt in the instructor's view): the parts are built as nodes.
+// <math-segments>
+function mathSegments(s) {
+  const out = [], re = /\$\$([^$]+)\$\$|\$([^$]+)\$|`([^`]+)`/g;
+  let at = 0, m;
+  while ((m = re.exec(s))) {
+    if (m.index > at) out.push({ kind: "text", text: s.slice(at, m.index) });
+    out.push(m[3] !== undefined ? { kind: "code", text: m[3] } : { kind: m[1] !== undefined ? "display" : "math", text: m[1] ?? m[2] });
+    at = re.lastIndex;
+  }
+  if (at < s.length) out.push({ kind: "text", text: s.slice(at) });
+  return out;
 }
-function setMath(el, s) { el.innerHTML = mathHtml(s); typeset(el); }
+// </math-segments>
+// setMath takes such text, or a list of parts: a string is text with math as above; {text}, {code} and
+// {tex} are taken as they are, never split (a student's answer, Sage's latex() of it, an error message).
+function setMath(el, s) {
+  const parts = (Array.isArray(s) ? s : [s]).flatMap((x) => typeof x === "string" ? mathSegments(x)
+    : "code" in x ? [{ kind: "code", text: String(x.code) }] : "tex" in x ? [{ kind: "math", text: String(x.tex) }] : [{ kind: "text", text: String(x.text) }]);
+  el.replaceChildren(...parts.map(({ kind, text }) => {
+    if (kind === "text") return document.createTextNode(text);
+    const n = document.createElement(kind === "code" ? "code" : "span");
+    if (kind === "code") n.textContent = text;
+    else n.className = kind === "display" ? "math display" : "math", n.dataset.tex = text;
+    return n;
+  }));
+  typeset(el);
+}
 
 // ---------------------------------------------------------------- the engine
 const kernel = new WorkerKernel({ createWorker: () => new Worker("/sagebrush-worker.js", { type: "module" }) });
@@ -445,7 +470,7 @@ function itemScore(item, student) {
   }
   return course.attempts(student, item.id).some((t) => t.correct) ? item.points : 0;
 }
-function feedback(el, kind, html) { el.className = `fb ${kind}`; el.innerHTML = mathHtml(html); typeset(el); }
+function feedback(el, kind, text) { el.className = `fb ${kind}`; setMath(el, text); }
 
 const paramsFor = (item, student) => item.params(rng(hash32(`${ASSIGNMENT.id}|${item.id}|${student}`)));
 function renderItem(item, n, student) {
@@ -500,9 +525,9 @@ function renderItem(item, n, student) {
       feedback(fb, "wait", kernel.ready ? "Checking with Sage…" : "Starting Sage in this browser (the first time takes a few seconds)…");
       const res = await checkSymbolic(item, p, text);
       button.disabled = false;
-      if (res.verdict === "unparsed") return feedback(fb, "bad", "Sage couldn't read that expression. Use <code>*</code> for products and <code>^</code> for powers. This didn't count as a try.");
-      if (res.verdict === "error") return feedback(fb, "bad", `The check didn't run (${esc(res.detail || "no result")}). This didn't count as a try.`);
-      if (res.tex) setMath(prev, `You entered $${res.tex}$`);
+      if (res.verdict === "unparsed") return feedback(fb, "bad", "Sage couldn't read that expression. Use `*` for products and `^` for powers. This didn't count as a try.");
+      if (res.verdict === "error") return feedback(fb, "bad", ["The check didn't run (", { text: res.detail || "no result" }, "). This didn't count as a try."]);
+      if (res.tex) setMath(prev, ["You entered ", { tex: res.tex }]);
       record(text, res.verdict === "right", "Sage confirms that your answer equals the derivative.", { tex: res.tex });
     };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") button.click(); });
@@ -513,7 +538,7 @@ function renderItem(item, n, student) {
     p.order.forEach((k, i) => {
       const lab = document.createElement("label");
       lab.innerHTML = `<input type="radio" name="${item.id}-${esc(student)}" value="${k}"> ${String.fromCharCode(65 + i)}. `;
-      const span = document.createElement("span"); lab.append(span); setMath(span, `$${choices[k].tex}$`);
+      const span = document.createElement("span"); lab.append(span); setMath(span, [{ tex: choices[k].tex }]);
       list.append(lab);
     });
     ans.querySelector("button").onclick = () => {
@@ -584,7 +609,7 @@ function renderItem(item, n, student) {
   if (isGraded(item)) { finish(); return box; }
   // Restore what this student already did.
   const tries = course.attempts(student, item.id);
-  if (tries.length) feedback(fb, tries.some((t) => t.correct) ? "ok" : "bad", tries.some((t) => t.correct) ? "Correct." : `Last answer: <code>${esc(tries.at(-1).answer)}</code>, not quite.`);
+  if (tries.length) feedback(fb, tries.some((t) => t.correct) ? "ok" : "bad", tries.some((t) => t.correct) ? "Correct." : ["Last answer: ", { code: tries.at(-1).answer }, ", not quite."]);
   finish();
   showFeedbackFigure();
   return box;
@@ -832,7 +857,7 @@ function renderGrader() {
   else tries.forEach((t, i) => {
     const d = document.createElement("div");
     d.className = "row";
-    const shown = item.kind === "choice" ? `$${item.choices(p)[Number(t.answer)].tex}$` : t.tex ? `$${t.tex}$` : `<code>${esc(t.answer)}</code>`;
+    const shown = [item.kind === "choice" ? { tex: item.choices(p)[Number(t.answer)].tex } : t.tex ? { tex: t.tex } : { code: t.answer }];
     d.innerHTML = `<span class="attempts">Try ${i + 1}</span> <span class="v"></span> <span class="chip ${t.correct ? "ok" : "bad"}">${t.correct ? "right" : "wrong"}</span>`;
     setMath(d.querySelector(".v"), shown);
     tl.append(d);

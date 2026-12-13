@@ -1,0 +1,112 @@
+{
+  "behavior": {
+    "stdout": [
+      "shared default [1, 2] True False False",
+      "shared module [1] True True False",
+      "shared once [1] True True False",
+      "shared all [1, 1, 2] False False False",
+      "shared ignore [] False False False",
+      "independent default [('fresh', 1), ('absent', 1), ('fresh', 1), ('absent', 1), ('fresh', 2), ('absent', 2)]",
+      "independent module [('fresh', 1), ('absent', 1), ('fresh', 1), ('absent', 1), ('fresh', 2), ('absent', 2)]",
+      "independent once [('fresh', 1), ('absent', 1), ('fresh', 1), ('fresh', 2)]",
+      "invalidated 2 True",
+      "once version ['a.py', 'b.py']",
+      "frames [('<string>', 77), ('<string>', 81), ('<string>', 84), ('<string>', 74), ('<sys>', 0), ('actual.py', 1), ('<string>', 92)]",
+      "filters ['line', 'empty']",
+      "frame errors TypeError TypeError TypeError TypeError OverflowError",
+      "builtin caller None [('DeprecationWarning', '<string>', 123)]",
+      "builtin caller always [('DeprecationWarning', '<string>', 123)]",
+      "operator.index caller None 3 [('DeprecationWarning', '<string>', 137)]",
+      "operator.index caller always 3 [('DeprecationWarning', '<string>', 137)]",
+      "operator.index caller main error DeprecationWarning []",
+      "c frames warn_explicit lineno None [('DeprecationWarning', '<string>', 154), ('UserWarning', 'a.py', 3)]",
+      "c frames warn stacklevel None [('DeprecationWarning', '<string>', 155), ('UserWarning', '<sys>', 0)]",
+      "c frames operator.call 3 [('DeprecationWarning', '<string>', 156)]",
+      "c frames partial 3 [('DeprecationWarning', '<string>', 157)]",
+      "c frames bootstrap name 3 [('DeprecationWarning', '<importlib _bootstrap probe>', 2)]",
+      "c frames operator.call stacklevel 2 None [('UserWarning', '<string>', 159)]",
+      "c frames partial stacklevel 2 None [('UserWarning', '<string>', 160)]",
+      "identity rebound partial None [('UserWarning', 'direct', '<string>', 191)]",
+      "identity original partial 3 [('DeprecationWarning', '__index__ returned non-int (type IntSub).  The ability to return an instance of a strict subclass of int is deprecated, and may be removed in a future version of Python.', '<string>', 182)]",
+      "identity reimported partial 3 [('DeprecationWarning', '__index__ returned non-int (type IntSub).  The ability to return an instance of a strict subclass of int is deprecated, and may be removed in a future version of Python.', '<string>', 182)]",
+      "identity collision in __main__ UserWarning []",
+      "identity collision in warnings UserWarning []",
+      "tuple subclass prefixes [220]",
+      "unhashable always ['ok', ('TypeError', None)] 1",
+      "unhashable ignore ['ok', ('TypeError', None)] 0",
+      "unhashable error [('UserWarning', (['probe'],)), ('TypeError', None)] 0",
+      "constructed original",
+      "constructed instance",
+      "raw regex TypeError",
+      "normalized [('Custom', 'Custom', 'formatted', False, False), ('UserWarning', 'UserWarning', 'plain', True, False), ('UserWarning', 'UserWarning', 'instance', False, True), ('UserWarning', 'UserWarning', 'value', True, False)]",
+      "error identity True",
+      "context enter False True",
+      "nested filters False",
+      "context nested exit True 1",
+      "hook override ('hook.py', 3, None, None)",
+      "context exit True True",
+      "deprecated callable 3 original True use new use new 17 metadata only",
+      "deprecated class old class 4 5",
+      "deprecated warnings [('FutureWarning', 'use new', 305), ('DeprecationWarning', 'old class', 307), ('DeprecationWarning', 'old class', 309)]",
+      "deprecated bad inputs TypeError TypeError",
+      "simplefilter '' 0 ValueError",
+      "simplefilter 'bogus' 0 ValueError",
+      "simplefilter [] 0 TypeError",
+      "simplefilter 'all' 0 ok",
+      "simplefilter 'always' -1 ValueError",
+      "simplefilter 'always' 1.5 TypeError",
+      "unentered RuntimeError",
+      "reentry RuntimeError",
+      "after exit RuntimeError True"
+    ],
+    "stderr": []
+  },
+  "defaultPolicy": {
+    "stdout": [
+      "startup False",
+      "main filter ('default', None, <class 'DeprecationWarning'>, '__main__', 0)"
+    ],
+    "stderr": [
+      "<string>:11: DeprecationWarning: old",
+      "<string>:11: UserWarning: x.y suffix",
+      "<string>:11: UserWarning: xzy suffix",
+      "policy.py:7: UserWarning: X.Y suffix",
+      "policy.py:8: UserWarning: X.Y suffix",
+      "policy.py:7: UserWarning: X.Y suffix",
+      "policy.py:8: UserWarning: X.Y suffix"
+    ]
+  },
+  "errorPolicy": {
+    "stdout": [
+      "startup True",
+      "main filter ('default', None, <class 'DeprecationWarning'>, '__main__', 0)",
+      "raised DeprecationWarning old",
+      "raised UserWarning x.y suffix",
+      "raised UserWarning xzy suffix",
+      "imported raised DeprecationWarning outside main",
+      "policy pkg.mod 7 UserWarning",
+      "policy pkg.mod 8 UserWarning",
+      "policy pkg.mod.extra 7 UserWarning",
+      "policy pkg.mod.extra 8 UserWarning"
+    ],
+    "stderr": []
+  },
+  "ignorePolicy": {
+    "stdout": [
+      "startup True",
+      "main filter ('default', None, <class 'DeprecationWarning'>, '__main__', 0)"
+    ],
+    "stderr": []
+  },
+  "literalOptions": {
+    "stdout": [
+      "startup True",
+      "main filter ('default', None, <class 'DeprecationWarning'>, '__main__', 0)",
+      "policy pkg.mod 7 UserWarning"
+    ],
+    "stderr": [
+      "<string>:11: DeprecationWarning: old",
+      "<string>:11: UserWarning: xzy suffix"
+    ]
+  }
+}

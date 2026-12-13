@@ -62,11 +62,11 @@ const sinks = [];
 function sink() {
   let end;
   const s = {
-    outs: [], displays: [], terminal: null, terminals: 0, started: false,
+    outs: [], kinds: [], displays: [], results: [], terminal: null, terminals: 0, started: false,
     ended: new Promise((r) => (end = r)),
     start() { s.started = true; },
-    out(t, e) { s.outs.push([t, !!e]); },
-    display(b) { s.displays.push(b); },
+    out(t, e, k) { s.outs.push([t, !!e]); s.kinds.push(k); },
+    display(b, m, r) { s.displays.push(b); s.results.push(!!r); },
     interact() {},
     clear() { s.outs.push(["<clear>", false]); },
     done(ms, x) { s.terminals++; s.terminal ??= ["done", x ?? {}]; end(); },
@@ -190,6 +190,24 @@ const lastRun = (fake) => fake.runs.get([...fake.runs.keys()].pop());
   fake.raw("GET", /^\/caps\/ev4\/events$/, () => new Response(streamOf(["data: ", "x".repeat(EVENT_RAW_MAX - 6), "\n"]), { status: 200 }));
   const e4 = await within(events("/caps/ev4"));
   check(!e4.timeout && !e4.e, "P1A-D2-2 an unfinished event of exactly the raw cap, its separator begun: not refused");
+  // the events cursor is sent exactly, past 2^31 and 2^32 too (a 32-bit conversion turned 2^31 into -2^31 and 2^32
+  // into 0); a cursor that isn't a non-negative safe integer is refused before anything is sent
+  const sentAfter = async (after) => {
+    fake.raw("GET", /^\/caps\/cur\/events$/, () => new Response(streamOf([]), { status: 200 }));
+    const n0 = fake.fetches.length;
+    let err = null;
+    try { for await (const _ of client.events("/caps/cur", after)) {} } catch (e) { err = e; }
+    const url = fake.fetches.slice(n0).find((u) => String(u).includes("/caps/cur/events"));
+    return { q: url ? new URL(String(url)).searchParams.get("after") : null, err };
+  };
+  for (const [after, want] of [[0, "0"], [2 ** 31 - 1, "2147483647"], [2 ** 31, "2147483648"], [2 ** 32, "4294967296"], [2 ** 32 + 1, "4294967297"], [Number.MAX_SAFE_INTEGER, "9007199254740991"], ["2147483648", "2147483648"]]) {
+    const r = await sentAfter(after);
+    check(r.q === want && !r.err, `the events cursor ${typeof after === "string" ? JSON.stringify(after) : after} is sent as after=${want} (got ${r.q})`);
+  }
+  for (const after of [-1, 1.5, 2 ** 53, NaN, "x", "-1", "01", "9007199254740992", null]) {
+    const r = await sentAfter(after);
+    check(r.q === null && r.err instanceof StreamError, `the events cursor ${String(after)} is refused before anything is sent`);
+  }
   // request bodies: each class at its cap is sent, one byte past it is not
   for (const [method, path, cap, what] of [["POST", "/bindings/bx/runs", BODY_MAX.run, "a run"], ["PUT", "/bindings/bx/files/f", BODY_MAX.put, "a file chunk"], ["POST", "/bindings", BODY_MAX.other, "anything else"]]) {
     const n0 = fake.fetches.length;
@@ -325,6 +343,33 @@ const lastRun = (fake) => fake.runs.get([...fake.runs.keys()].pop());
   fake.kernel = async () => ({ events: [{ type: "stream", name: "stdout", text: "1\n" }], outcome: { status: "ok", ms: 1 } });
   const s10 = await run(kernel, "big");
   check(s10.terminal?.[0] === "done" && s10.outs.some(([t, err]) => t === NOTES.tooLarge && err), "an event over its cap: refused unparsed, said so, and the outcome is still reported");
+
+  // (#2577) a run's error and value, as the gateway marks them: given to the sink as a local kernel's are, so the
+  // notebook saves Jupyter's error and execute_result; a malformed kind is dropped and its text still shown
+  fake.kernel = async () => ({
+    events: [
+      { type: "stream", name: "stdout", text: "p\n" },
+      { type: "stream", name: "stdout", text: "2\n", result: true, mark: 4 },
+      { type: "stream", name: "stderr", text: "Traceback\n", exception: { ename: "ValueError", evalue: "bad" }, mark: 5 },
+      { type: "stream", name: "stderr", text: "ValueError: bad\n", exception: { ename: "ValueError", evalue: "bad" }, mark: 5 },
+      { type: "stream", name: "stderr", text: "x\n", exception: { ename: 1, evalue: "bad" }, mark: 6 },
+      { type: "stream", name: "stdout", text: "y\n", result: "yes" },
+      { type: "stream", name: "stdout", text: "z\n", result: true, mark: -1 },
+      { type: "stream", name: "stderr", text: "w\n", exception: { ename: "W", evalue: "x".repeat(4095) + "\u{1F600}!" }, mark: 7 },
+      { type: "display", data: { "text/plain": "V" }, result: true },
+      { type: "display", data: { "text/plain": "D" } },
+    ],
+    outcome: { status: "error", ms: 1, ename: "ValueError" },
+  });
+  const sMarked = await run(kernel, "marked");
+  check(sMarked.terminal?.[0] === "done" && text(sMarked) === "p\n2\nTraceback\nValueError: bad\nx\ny\nz\nw\n", "marked outputs: their text unchanged, in order");
+  check(JSON.stringify(sMarked.kinds) === JSON.stringify([
+    undefined, { result: true, mark: 4 },
+    { exception: { ename: "ValueError", evalue: "bad" }, mark: 5 }, { exception: { ename: "ValueError", evalue: "bad" }, mark: 5 },
+    undefined, undefined, { result: true },
+    { exception: { ename: "W", evalue: "x".repeat(4095) + "\u{1F600}" }, mark: 7 },
+  ]), `marked outputs: the sink is told the error (one mark for its chunks) and the value; a malformed kind is dropped: ${JSON.stringify(sMarked.kinds)}`);
+  check(JSON.stringify(sMarked.results) === "[true,false]", "marked outputs: a value's display says result, a display() doesn't");
 
   fake.kernel = async () => ({ events: [
     { type: "display", data: { "application/vnd.sagebrush.envelope.v1+json": { v: 1 } } },
@@ -818,7 +863,7 @@ check(sinks.every((s) => s.terminals === 1), `every request had exactly one term
   const { runWaveTests } = await import("./test-remote-wave.mjs");
   const ran = await runWaveTests(check);
   console.log(`remote-wave: ${ran} controls ran`);
-  check(ran === 31, `remote-wave: every control ran (${ran} of 31)`);
+  check(ran === 32, `remote-wave: every control ran (${ran} of 32)`);
   // (the loss recovery, plan r8: C2-C9, and C1's seeded loss)
   const { runRecoveryTests } = await import("./test-remote-recovery.mjs");
   const rran = await runRecoveryTests(check);
@@ -836,7 +881,7 @@ check(sinks.every((s) => s.terminals === 1), `every request had exactly one term
   const { runUiTests } = await import("./test-remote-ui.mjs");
   const ran = await runUiTests(check);
   console.log(`remote-ui: ${ran} controls ran`);
-  check(ran === 77, `remote-ui: every control ran (${ran} of 77)`);
+  check(ran === 78, `remote-ui: every control ran (${ran} of 78)`);
 }
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);

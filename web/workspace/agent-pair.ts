@@ -18,6 +18,7 @@ import { editProblem, type NotebookEdit } from "./notebook-edit";
 import { authorize, grantFolders, grantProblem, newGrantId, norm, GRANT_ID, type Grant, type TrashEntry } from "./agent-grant";
 import { BRANCHES, within } from "./paths";
 import { entryUrl } from "./entry-url";
+import { IMAGE_BYTES_MAX, isRaster } from "./image-store";
 import { MADE_CHANNEL, type TexMade, type TexMayRun, type TexMayRunYes } from "./agent-made-tex";
 
 /** What the hello's result says (the agent's own claims, shown as such). Over a runner (`link`), the agent's
@@ -152,6 +153,8 @@ function entryOut(e: any, origin?: string) {
   if (!e) return null;
   const out: Record<string, unknown> = { path: e.path, kind: e.kind, created: e.created, updated: e.updated };
   for (const k of ["mode", "size", "rev"]) if (e[k] !== undefined) out[k] = e[k];
+  // (a board's copy made without some of its pictures: how many, so the agent knows the copy is incomplete)
+  if (typeof e.picturesLeft === "number" && e.picturesLeft > 0) out.picturesLeft = e.picturesLeft;
   if (e.trashed) out.trashed = { from: e.trashed.from, at: e.trashed.at };
   const u = origin && !e.trashed ? entryUrl(e) : null;
   if (u) out.url = origin + u;
@@ -180,17 +183,9 @@ function contentOut(kind: string, c: unknown, what: string) {
   if (u.length > MAX) throw tooBig(u.length, what);
   try { return { text: new TextDecoder("utf-8", { fatal: true }).decode(u) }; } catch { return { base64: b64(u) }; }
 }
-/** An image as an agent with "workspace.image" may see it: at most this many bytes, so its base64 is at most
- * 5,000,000 characters (the agent's own cap, which it checks again). */
-export const IMAGE_BYTES_MAX = 3_750_000;
-/** Whether `u` starts as a PNG, JPEG, GIF or WebP file does: by its bytes alone, never its name. */
-export function isRaster(u: Uint8Array): boolean {
-  const at = (i: number, s: number[]) => s.every((b, j) => u[i + j] === b);
-  return at(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) // PNG
-    || at(0, [0xff, 0xd8, 0xff]) // JPEG
-    || at(0, [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) || at(0, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]) // GIF87a, GIF89a
-    || (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])); // RIFF....WEBP
-}
+// (an image as an agent with "workspace.image" may see it: the rules shared by every place images are kept, at most
+//  IMAGE_BYTES_MAX bytes, so its base64 is at most 5,000,000 characters, the agent's own cap, which it checks again)
+export { IMAGE_BYTES_MAX, isRaster };
 /** A file's contents as bytes, if they are a raster image's; else null (text, a document, other bytes). */
 const imageBytes = (c: unknown): Uint8Array | null => { const u = c instanceof Uint8Array ? c : c instanceof ArrayBuffer ? new Uint8Array(c) : null; return u && isRaster(u) ? u : null; };
 const isImageBytes = (c: unknown) => imageBytes(c) !== null;
@@ -266,6 +261,11 @@ export class AgentPairing {
   /** Whether its grant was remembered (kept in IndexedDB with its session, not in a reload record). */
   get remembers(): boolean { return this.remember; }
   private revoked = false;
+  /** Access is already off; only removal of the remembered local material remains. */
+  cleanup: "revoking" | "pending" | null = null;
+  private cleanupJob: Promise<boolean> | null = null;
+  private cleanupRetry: ReturnType<typeof setTimeout> | null = null;
+  private cleanupWait = 1000;
   // (the page's own requests (Delegate's, tasks-client.ts): who hears their answers)
   private ownAnswers: ((msg: any, bytes: number) => boolean) | null = null;
 
@@ -276,7 +276,7 @@ export class AgentPairing {
 
   constructor(
     readonly port: number,
-    how: { code: string } | { session: string; pairingId: string; agent?: { name: string; client: string } } | { link: AgentLink; computer: string },
+    how: { code: string } | { session: string; pairingId: string; agent: { name: string; client: string } } | { link: AgentLink; computer: string },
     private opts: { verbsFor: (actor: string, host: { owner: () => string | null }) => AgentVerbs; gitBranch?: GitBranch; gitVerbs?: RunVerbs; store: GrantStore; trashEntry: (p: string) => Promise<TrashEntry | null | undefined>; page: { origin: string; path: string }; now?: () => number; WebSocketImpl?: typeof WebSocket; runVerbs?: RunVerbs; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string) => Promise<unknown>; onCreated?: (c: Created, p: AgentPairing) => void; egressTurn?: boolean; reload?: { storage: ReloadStorage | null; scope: ReloadScope; leaving: () => boolean } },
   ) {
     if ("link" in how) { this.link = how.link; this.computer = how.computer; }
@@ -427,6 +427,8 @@ export class AgentPairing {
     if (this.remember && this.grant.expires !== null) {
       const { delegate: _, ...grant } = this.grant;
       await this.opts.store.putAgentGrant(this.pairingId, { grant, session: this.sessionSecret, port: this.port } satisfies Kept);
+      // A delayed keep must not put key material back after Revoke's delete committed.
+      if (this.revoked) await this.revoke();
     }
   }
 
@@ -483,14 +485,18 @@ export class AgentPairing {
    * has superseded, which must not touch what the person has since chosen. */
   drop(why = "superseded") { this.close(1000, why); }
 
-  /** Revoke: the server told ({}), the socket closed, the kept grant and session forgotten, at once. */
-  async revoke(why = "revoked") {
+  /** Access ends at once. True means the local delete committed; false means revoked, with cleanup pending. */
+  async revoke(why = "revoked"): Promise<boolean> {
+    if (this.cleanupJob) return this.cleanupJob;
     const id = this.pairingId;
     this.revoked = true;
     this.lostRecord = null;
     this.dropReload();
     this.grant = null;
     this.verbs = null;
+    this.sessionSecret = undefined;
+    if (this.hello) delete this.hello.session;
+    this.remember = false;
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     if (this.link) {
       // (over a runner: the leg's drain says grant.changed {} and {"unpair":true}, in order, then closes; the pairing
@@ -499,11 +505,45 @@ export class AgentPairing {
       const drained = this.link.disconnect();
       this.end(why);
       await drained;
-      return;
+      return true;
     }
+    this.cleanup = "revoking";
     if (this.sock.readyState === 1) this.send({ jsonrpc: "2.0", method: "grant.changed", params: {} });
     this.close(1000, why);
-    if (id) await this.opts.store.putAgentGrant(id, null);
+    // The closed socket must not retain the hello's session through its open/message closures.
+    this.sock.onopen = null;
+    this.sock.onmessage = null;
+    this.emit();
+    return this.cleanGrant(id);
+  }
+
+  /** Retry local cleanup only: no new connection, grant, or server-side action. */
+  retryCleanup(): Promise<boolean> {
+    if (!this.revoked || !this.cleanup) return Promise.resolve(this.revoked);
+    return this.cleanupJob ?? this.cleanGrant(this.pairingId);
+  }
+
+  private cleanGrant(id: string): Promise<boolean> {
+    if (this.cleanupRetry) { clearTimeout(this.cleanupRetry); this.cleanupRetry = null; }
+    this.cleanup = "revoking";
+    this.emit();
+    const job = (async () => {
+      try {
+        if (id) await this.opts.store.putAgentGrant(id, null);
+        this.cleanup = null;
+        this.cleanupWait = 1000;
+      } catch {
+        // Never call this an active session: the server was revoked and all usable in-memory material dropped.
+        this.cleanup = "pending";
+        this.cleanupRetry = setTimeout(() => { this.cleanupRetry = null; void this.retryCleanup(); }, this.cleanupWait);
+        this.cleanupWait = Math.min(this.cleanupWait * 2, 30000);
+      }
+      this.emit();
+      return this.cleanup === null;
+    })();
+    this.cleanupJob = job;
+    void job.finally(() => { if (this.cleanupJob === job) this.cleanupJob = null; });
+    return job;
   }
 
   private send(m: unknown) { if (this.link) { this.link.send(JSON.stringify(m)); return; } if (this.sock.readyState === 1) this.sock.send(JSON.stringify(m)); }

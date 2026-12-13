@@ -1,0 +1,17 @@
+{
+ "engine/ap/src/quartic.rs :: is_square :: let top = u64::MAX as u128; #0": {
+  "class": "none",
+  "owner": "elliptic curves (engine)",
+  "reason": "u64::MAX and u128::MAX are the largest square root and the type's top value in is_square and its boundary test; they cap nothing"
+ },
+ "engine/ap/src/quartic.rs :: is_square_at_the_top_of_u128 :: assert_eq!(is_square(u128::MAX), None); #0": {
+  "class": "none",
+  "owner": "elliptic curves (engine)",
+  "reason": "u64::MAX and u128::MAX are the largest square root and the type's top value in is_square and its boundary test; they cap nothing"
+ },
+ "engine/ap/src/quartic.rs :: is_square_at_the_top_of_u128 :: if r * r < u128::MAX { #0": {
+  "class": "none",
+  "owner": "elliptic curves (engine)",
+  "reason": "u64::MAX and u128::MAX are the largest square root and the type's top value in is_square and its boundary test; they cap nothing"
+ }
+}

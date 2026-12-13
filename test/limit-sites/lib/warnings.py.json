@@ -1,0 +1,18 @@
+{
+ "lib/warnings.py ::  :: (\"ignore\", None, ResourceWarning, None, 0), #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/warnings.py :: _action :: if not -sys.maxsize - 1 <= line <= sys.maxsize: #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/warnings.py :: _setoption :: raise _OptionError(\"too many fields (max 5): %r\" % option) #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/warnings.py :: warn :: if not -sys.maxsize - 1 <= stacklevel <= sys.maxsize: #0": {
+  "class": "none",
+  "owner": "python"
+ }
+}
