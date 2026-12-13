@@ -444,6 +444,30 @@ await row("H-34: after its first successful write B continues A's chain and empt
   assert.deepEqual(t.io.at(-1), { verb: "writeIfUnchanged", p: a.p, base: sha(a.bytes) });
   checkIds(t, 5);
 });
+await row("H-34: a third writer's higher-seq chain beside the orphan: the late seal continues the orphan's own chain", async () => {
+  const t = await abandoned(), before = t.sealed(), other = "cccccccc";
+  // (another writer's sealed segment, with a higher seq than A's tip, in the same folder)
+  const c = gzipSync(JSON.stringify({ format: "sagebrush-history-segment", v: 1, project_id: t.session.projectId, path,
+    writer: other, seq: 5, prev: null, from: 1700000000009, to: 1700000000009, envs: [envelope(9)] }));
+  await t.files.create(dir + "seg-1700000000009-" + other + "-5.json.gz", c);
+  const b = reopen(t, historyOf(...t.history.patches(), envelope(4)));
+  await b.flush();
+  const late = t.sealed().filter(({ data }) => data.sealedLate);
+  assert.equal(late.length, 1);
+  assert.equal(late[0].p, dir + "seg-1700000000002-" + t.r.writer + "-2.json.gz");
+  assert.deepEqual([late[0].data.writer, late[0].data.seq, late[0].data.prev], [t.r.writer, 2, sha(before[1].bytes)]);
+  assert.ok(t.sealed().every(({ data }) => data.writer !== other || data.seq === 5), "the other writer's chain untouched");
+});
+for (const [label, delta, seals] of [["exactly 10 minutes old: not sealed", 0n, 2], ["1 ns older than 10 minutes: sealed", -1n, 3]]) {
+  await row("H-34: the age cutoff is strict, " + label, async () => {
+    const t = await abandoned();
+    // (the orphan's mtime set exactly, in ns: the fake's own stamps add a tick, so "10 minutes" is otherwise younger)
+    t.disk.get(t.open().p).mtime_ns = BigInt(t.env.now() - 10 * minute) * 1_000_000n + delta;
+    const b = reopen(t, historyOf(...t.history.patches(), envelope(4)));
+    await b.flush();
+    assert.equal(t.sealed().length, seals);
+  });
+}
 for (const age of [9 * minute, 10 * minute, 10 * minute + 1]) {
   await row("H-34: strict age threshold at " + age + " ms, checked once", async () => {
     const t = await abandoned({ age });
