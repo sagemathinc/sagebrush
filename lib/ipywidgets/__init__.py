@@ -78,6 +78,9 @@ def interact(f=None, **controls):
     iid = _interact._next[0] + 1
     last, current, busy, first = {}, {}, [False], [True]
     for n, w in given.items():
+        # interactive gives an unlabelled widget the parameter name. Keep it on later redraws too.
+        if not w.description:
+            w.description = n
         # (the value as the page holds it: a later event with it unchanged is no change, even where the page's form
         # differs from the exact value (a log slider's exponent))
         c = w._control()
@@ -541,120 +544,6 @@ def _respec(c, **extra):
 _NONE = object()
 
 
-class _ListSelection(_Widget):
-    """The base of SelectionRangeSlider and SelectMultiple, which select several of the options (their options'
-    rules are still Sagebrush's own, not yet ipywidgets 8.1.8's _MultipleSelection: #13308)."""
-    """One of the options (a value, a label, or a (label, value) pair each); index and label select it too."""
-    _buttons = False
-    _extra = {}
-    _nonempty = False
-
-    def __init__(self, options=(), value=None, description="", **kw):
-        index, label = kw.pop("index", _NONE), kw.pop("label", _NONE)
-        self._set_options(options)
-        if self._nonempty and not self.values:
-            raise TraitError("options must be nonempty")
-        if value is None:
-            if index is not _NONE:
-                value = self._at(index)
-            elif label is not _NONE:
-                value = self._labelled(label)
-            else:
-                value = self._first()
-        super().__init__(value, description, **kw)
-
-    def _first(self):
-        return self.values[0] if self.values else None
-
-    def _at(self, i):
-        if i is None:
-            return None
-        if not isinstance(i, int) or not 0 <= i < len(self.values):
-            raise TraitError("Invalid selection: index out of bounds")
-        return self.values[i]
-
-    def _labelled(self, label):
-        if label is None:
-            return None
-        if label not in self.labels:
-            raise TraitError("Invalid selection: label not found")
-        return self.values[self.labels.index(label)]
-
-    def _coerce(self, v):
-        if v is None or not self.__dict__.get("values") and not self._nonempty:
-            return v
-        if not any(v is x or v == x for x in self.values):
-            raise TraitError("Invalid selection: value not found")
-        return v
-
-    def _set_options(self, options):
-        if not isinstance(options, (dict, list, tuple)):
-            options = tuple(options)
-        opts = list(options.items()) if isinstance(options, dict) else list(options)
-        object.__setattr__(self, "_options", options)
-        # (a copy: the same list, appended to and given again, is new options)
-        object.__setattr__(self, "_given", list(opts))
-        object.__setattr__(self, "labels", [o[0] if isinstance(o, tuple) else str(o) for o in opts])
-        object.__setattr__(self, "values", [o[1] if isinstance(o, tuple) else o for o in opts])
-
-    @property
-    def options(self):
-        return self._options
-
-    @options.setter
-    def options(self, options):
-        # (an iterator, a generator or a map: taken once, as a tuple, as ipywidgets does)
-        if not isinstance(options, (dict, list, tuple)):
-            options = tuple(options)
-        # (as ipywidgets 8.1: options equal to the ones it has are no change; other options select the first of them,
-        # or nothing if they are empty, unless nothing was selected, which stays so; the control redrawn. A mapping is
-        # kept as given, so the same dict changed and given again is equal to itself: no change, the selection kept)
-        if isinstance(options, dict) and options is self._options:
-            return
-        try:
-            same = (list(options.items()) if isinstance(options, dict) else list(options)) == self._given
-        except Exception:
-            same = False
-        if same:
-            object.__setattr__(self, "_options", options)
-            return
-        selected = self.index is not None
-        self._set_options(options)
-        self.value = self._first() if selected else None
-        if self.__dict__.get("_views"):
-            self._push()
-
-    @property
-    def label(self):
-        i = self.index
-        return None if i is None else self.labels[i]
-
-    @label.setter
-    def label(self, label):
-        self.value = self._labelled(label)
-
-    @property
-    def index(self):
-        for i, x in enumerate(self.values):
-            if self.value is x or self.value == x:
-                return i
-        return None
-
-    @index.setter
-    def index(self, i):
-        self.value = self._at(i)
-
-    def _control(self):
-        c = _interact._Selector(self.values, label=self.description or None, default=self.value, buttons=self._buttons)
-        c.default = self.index
-        c.spec_labels = self.labels
-        if self.index is None:
-            # (nothing selected, as Python has it: none on the page either, and the function gets None)
-            convert = c.convert
-            c.convert = lambda v: None if v is None else convert(v)
-        return _respec(c, **self._extra) if self._extra else c
-
-
 def _same(old, new):
     # (as traitlets decides a change: equal values are none; values that can't be compared are one)
     try:
@@ -683,22 +572,14 @@ def _make_options(x):
     return tuple((str(i), i) for i in xlist)
 
 
-class _Selection(_Widget):
-    """One of the options: ipywidgets 8.1.8's _Selection (widget_selection.py, BSD-3-Clause, Copyright (c) 2015
-    Project Jupyter Contributors), its options, value, index and label kept as its traits keep them, and their
-    observers called as traitlets calls them: options a list of values, of (label, value) pairs or a mapping; options
-    equal to the ones it has are no change (a list is kept as a tuple, so the same list appended to and given again is
-    new options; a mapping is kept as given, so the same dict changed and given again is not); new options select the
-    first, or keep nothing selected; value, index and label each select it. The page holds the index, as ipywidgets'
-    front end syncs it: a choice on the page sets index."""
-    _buttons = False
-    _extra = {}
+class _SelectionBase(_Widget):
+    """Shared options, trait notifications and page indices for single and multiple selections."""
     _nonempty = False
 
     def __init__(self, options=(), value=_NONE, description="", **kw):
-        equals = kw.pop("equals", None)
+        equals = kw.pop("equals", lambda x, y: x == y)
         index, label = kw.pop("index", _NONE), kw.pop("label", _NONE)
-        object.__setattr__(self, "equals", equals or (lambda x, y: x == y))
+        object.__setattr__(self, "equals", equals)
         object.__setattr__(self, "_depth", 0)
         object.__setattr__(self, "_dirty", False)
         options = _exhaust_iterable(options)
@@ -707,42 +588,19 @@ class _Selection(_Widget):
             raise TraitError("options must be nonempty")
         object.__setattr__(self, "_options", options)
         object.__setattr__(self, "_options_full", full)
-        object.__setattr__(self, "_options_labels", tuple(i[0] for i in full))
-        object.__setattr__(self, "_options_values", tuple(i[1] for i in full))
-        # (a selection that can't be empty starts at index 0 with no label or value yet, as its traits' defaults)
-        object.__setattr__(self, "_index", 0 if self._nonempty else None)
-        object.__setattr__(self, "_label", "" if self._nonempty else None)
+        self._read_options()
         _Widget.__init__(self, None, description, **kw)
-        # (the first selected unless an index, a value or a label is given: all three set at once)
-        if index is _NONE and value is _NONE and label is _NONE:
-            if self._nonempty and full[0][1] is None:
-                # (as ipywidgets: a selection that can't be empty takes no None value, its first option's included)
-                raise TraitError("The 'value' trait of a %s instance expected any value, not None" % type(self).__name__)
-            object.__setattr__(self, "_index", 0 if full else None)
-            object.__setattr__(self, "_label", full[0][0] if full else None)
-            self._value = full[0][1] if full else None
-        elif self._nonempty and value is None and index is _NONE:
-            # (as ipywidgets: a selection that can't be empty, made with nothing selected, is an error)
-            raise TraitError("Invalid selection: index out of bounds")
-        # (a trait given to the constructor is always a change, its default never having been set: it propagates)
-        elif index is not _NONE:
-            object.__setattr__(self, "_index", object())
-            self.index = index
-        elif value is not _NONE:
-            self._value = object()
-            self.value = value
-        else:
-            object.__setattr__(self, "_label", object())
-            self.label = label
+        self._init_selection(index, value, label)
         object.__setattr__(self, "_dirty", False)
 
     # ---- as traitlets sets a trait: validated, stored, and if it changed, the widget's own propagation first, then
     # the observers of that name; the control redrawn once, when the outermost change is done
     def _set(self, name, new, propagate):
-        old = self.__dict__.get("_" + name)
+        attr = name if name.startswith("_") else "_" + name
+        old = self.__dict__.get(attr)
         object.__setattr__(self, "_depth", self._depth + 1)
         try:
-            object.__setattr__(self, "_" + name, new)
+            object.__setattr__(self, attr, new)
             if _same(old, new):
                 return
             object.__setattr__(self, "_dirty", True)
@@ -772,17 +630,76 @@ class _Selection(_Widget):
 
     @options.setter
     def options(self, options):
-        options = _exhaust_iterable(options)
-        full = _make_options(options)
-        if self._nonempty and not full:
-            raise TraitError("Option list must be nonempty")
-        object.__setattr__(self, "_options_full", full)
+        # The options trait allows None, which skips cross-validation. Its notification still resets
+        # the selection using the previous options, just as in ipywidgets.
+        if options is not None:
+            options = _exhaust_iterable(options)
+            full = _make_options(options)
+            # Validation updates the cached pairs even when the nonempty check then fails.
+            object.__setattr__(self, "_options_full", full)
+            if self._nonempty and not full:
+                raise TraitError("Option list must be nonempty")
         self._set("options", options, self._propagate_options)
 
-    def _propagate_options(self, options):
+    def _read_options(self):
         full = self._options_full
-        object.__setattr__(self, "_options_labels", tuple(i[0] for i in full))
+        labels = tuple(i[0] for i in full)
+        if "_options_labels" in self.__dict__:
+            self._set("_options_labels", labels, None)
+        else:
+            object.__setattr__(self, "_options_labels", labels)
         object.__setattr__(self, "_options_values", tuple(i[1] for i in full))
+
+    @property
+    def labels(self):
+        return list(self._options_labels)
+
+    @property
+    def values(self):
+        return list(self._options_values)
+
+
+class _Selection(_SelectionBase):
+    """One of the options: ipywidgets 8.1.8's _Selection (widget_selection.py, BSD-3-Clause, Copyright (c) 2015
+    Project Jupyter Contributors), its options, value, index and label kept as its traits keep them, and their
+    observers called as traitlets calls them: options a list of values, of (label, value) pairs or a mapping; options
+    equal to the ones it has are no change (a list is kept as a tuple, so the same list appended to and given again is
+    new options; a mapping is kept as given, so the same dict changed and given again is not); new options select the
+    first, or keep nothing selected; value, index and label each select it. The page holds the index, as ipywidgets'
+    front end syncs it: a choice on the page sets index."""
+    _buttons = False
+    _extra = {}
+
+    def _init_selection(self, index, value, label):
+        full = self._options_full
+        # (a selection that can't be empty starts at index 0 with no label or value yet, as its traits' defaults)
+        object.__setattr__(self, "_index", 0 if self._nonempty else None)
+        object.__setattr__(self, "_label", "" if self._nonempty else None)
+        # (the first selected unless an index, a value or a label is given: all three set at once)
+        if index is _NONE and value is _NONE and label is _NONE:
+            if self._nonempty and full[0][1] is None:
+                # (as ipywidgets: a selection that can't be empty takes no None value, its first option's included)
+                raise TraitError("The 'value' trait of a %s instance expected any value, not None" % type(self).__name__)
+            object.__setattr__(self, "_index", 0 if full else None)
+            object.__setattr__(self, "_label", full[0][0] if full else None)
+            self.value = full[0][1] if full else None
+        elif self._nonempty and value is None and index is _NONE:
+            # (as ipywidgets: a selection that can't be empty, made with nothing selected, is an error)
+            raise TraitError("Invalid selection: index out of bounds")
+        # (a trait given to the constructor is always a change, its default never having been set: it propagates)
+        elif index is not _NONE:
+            object.__setattr__(self, "_index", object())
+            self.index = index
+        elif value is not _NONE:
+            self._value = object()
+            self.value = value
+        else:
+            object.__setattr__(self, "_label", object())
+            self.label = label
+
+    def _propagate_options(self, options):
+        self._read_options()
+        full = self._options_full
         if self._index is None:
             return
         if full:
@@ -797,14 +714,6 @@ class _Selection(_Widget):
                 self.index = 0
         else:
             self.index = None
-
-    @property
-    def labels(self):
-        return list(self._options_labels)
-
-    @property
-    def values(self):
-        return list(self._options_values)
 
     # ---- index
     @property
@@ -921,111 +830,222 @@ class SelectionSlider(_Selection):
         return c
 
 
-class SelectionRangeSlider(_ListSelection):
-    """Two of the options (a tuple), on one slider; index and label are pairs too."""
+class _Undefined:
+    # The old value seen by an observer when a tuple is assigned before its default was read.
+    def __repr__(self):
+        return "traitlets.Undefined"
+
+
+_UNDEFINED = _Undefined()
+
+
+def _with_trait_order(init):
+    # Save the caller's keyword order before Python binds options, value, description and rows.
+    # ipywidgets adds options even when omitted and removes equals before passing traits to HasTraits.
+    from functools import wraps
+
+    @wraps(init)
+    def wrapped(self, *args, **kw):
+        names = dict.fromkeys(("options", "value", "description", "rows")[:len(args)])
+        names.update(kw)
+        names.pop("equals", None)
+        names.pop("model_id", None)
+        names.setdefault("options", ())
+        self._init_names = names
+        init(self, *args, **kw)
+
+    return wrapped
+
+
+class _MultipleSelection(_SelectionBase):
+    """ipywidgets 8.1.8's _MultipleSelection (widget_selection.py, BSD-3-Clause, Project Jupyter Contributors).
+    The three tuples are traits in their own right: a change to one may propagate back to it through another."""
+    _default_index = ()
+
+    def _init_selection(self, index, value, label):
+        # Set the defaults together, without propagating them. In particular a range starts at (0, 0) with
+        # empty value and label. Explicit traits are validated together and always propagate, even (0, 0).
+        # The unsynced tuples acquire their empty defaults on first read. Before that even assigning () is a change.
+        self._index, self._value, self._label = self._default_index, _UNDEFINED, _UNDEFINED
+        # traitlets 5.16.1 HasTraits.__init__: first type-check in keyword order, then cross-validate
+        # and finally notify in the same set order. Even options affects that order on equal values.
+        names = self.__dict__.pop("_init_names")
+        supplied = {"index": index, "value": value, "label": label}
+        given = {}
+        for name in names:
+            if name in supplied:
+                given[name] = self._tuple(name, supplied[name])
+                setattr(self, "_" + name, given[name])
+        traits = {"index", "value", "label", "options", "description", "description_allow_html",
+                  "disabled", "layout", "style", "tabbable", "tooltip"}
+        if self._nonempty:
+            traits.update(("behavior", "continuous_update", "orientation", "readout"))
+        else:
+            traits.add("rows")
+        changed = set(names) & traits
+        for name in changed:
+            if name in given:
+                given[name] = getattr(self, "_validate_" + name)(given[name])
+                setattr(self, "_" + name, given[name])
+        for name in changed:
+            if name in given:
+                getattr(self, "_propagate_" + name)(given[name])
+
+    def _propagate_options(self, options):
+        self._read_options()
+        self.index = self._default_index
+
+    def _tuple(self, name, items):
+        if not isinstance(items, (tuple, list)):
+            raise TraitError("The '%s' trait of a %s instance expected a tuple, not the %s %r." %
+                             (name, type(self).__name__, type(items).__name__, items))
+        if not self._nonempty:  # SelectMultiple's typed tuples, as opposed to the range's untyped Tuple
+            if name == "index":
+                return tuple(self._integer(i) for i in items)
+            if name == "label":
+                return tuple(self._unicode(item) for item in items)
+        return tuple(items)
+
+    def _typed_item(self, name, item, expected):
+        raise TraitError("The '%s' trait of a %s instance contains an %s, not the %s %r." %
+                         (name, type(self).__name__, expected, type(item).__name__, item))
+
+    @property
+    def index(self):
+        return self._index
+
+    def _integer(self, i):
+        if isinstance(i, int):
+            return i
+        from numbers import Number
+        if isinstance(i, Number):
+            try:
+                integer = int(i)
+                if integer == i:
+                    return integer
+            except (ValueError, OverflowError, TypeError):
+                pass
+        self._typed_item("index", i, "Int of a TypedTuple which expected an int")
+
+    def _validate_index(self, indices):
+        if not all(0 <= i < len(self._options_labels) for i in indices):
+            raise TraitError("Invalid selection: index out of bounds")
+        return indices
+
+    @index.setter
+    def index(self, index):
+        self._set("index", self._validate_index(self._tuple("index", index)), self._propagate_index)
+
+    def _propagate_index(self, index):
+        label = tuple(self._options_labels[i] for i in index)
+        value = tuple(self._options_values[i] for i in index)
+        if self.label != label:
+            self.label = label
+        if self.value != value:
+            self.value = value
+
+    @property
+    def value(self):
+        if self._value is _UNDEFINED:
+            self._value = ()
+        return self._value
+
+    def _find_value(self, v):
+        try:
+            return next(x for x in self._options_values if self.equals(x, v))
+        except StopIteration:
+            # As in ipywidgets' findvalue, a missing tuple supplies the format arguments.
+            # Zero or several entries raise TypeError before the normal selection error.
+            raise ValueError("%r not in array" % v) from None
+
+    def _validate_value(self, value):
+        try:
+            return tuple(self._find_value(v) for v in value)
+        except ValueError:
+            raise TraitError("Invalid selection: value not found") from None
+
+    @value.setter
+    def value(self, value):
+        self._set("value", self._validate_value(self._tuple("value", value)), self._propagate_value)
+
+    def _propagate_value(self, value):
+        index = tuple(self._options_values.index(v) for v in value)
+        if self._index != index:
+            self.index = index
+
+    @property
+    def label(self):
+        if self._label is _UNDEFINED:
+            self._label = ()
+        return self._label
+
+    def _validate_label(self, labels):
+        if any(item not in self._options_labels for item in labels):
+            raise TraitError("Invalid selection: label not found")
+        return labels
+
+    def _unicode(self, item):
+        if isinstance(item, str):
+            return item
+        if isinstance(item, bytes):
+            try:
+                return item.decode("ascii")
+            except UnicodeDecodeError as e:
+                cls = type(self).__name__
+                msg = "Could not decode %r for unicode trait 'None' of a %s instance." % (item, cls)
+                raise TraitError("The 'label' trait of a %s instance contains  which expected "
+                                 "<ipywidgets.widgets.trait_types.TypedTuple object at 0x%x>, not the str %r."
+                                 % (cls, id(type(self).label), msg)) from e
+        self._typed_item("label", item, "Unicode of a TypedTuple which expected a unicode string")
+
+    @label.setter
+    def label(self, label):
+        self._set("label", self._validate_label(self._tuple("label", label)), self._propagate_label)
+
+    def _propagate_label(self, label):
+        index = tuple(self._options_labels.index(item) for item in label)
+        if self._index != index:
+            self.index = index
+
+
+class _MultipleSelectionNonempty(_MultipleSelection):
     _nonempty = True
 
-    def __init__(self, options=(), value=None, description="", **kw):
-        # (index (0, 0) unless a value, an index or a label is given)
-        if value is None and "label" not in kw:
-            kw.setdefault("index", (0, 0))
+    @_with_trait_order
+    def __init__(self, options=(), value=_NONE, description="", **kw):
+        if len(options) == 0:
+            raise TraitError("options must be nonempty")
         super().__init__(options, value, description, **kw)
 
-    def _first(self):
-        return (self.values[0], self.values[0]) if self.values else None
 
-    def _at(self, i):
-        if i is None:
-            return None
-        return tuple(_ListSelection._at(self, j) for j in i)
+class SelectionRangeSlider(_MultipleSelectionNonempty):
+    """Two of the options (a tuple), on one slider; index and label are pairs too."""
+    _default_index = (0, 0)
 
-    def _labelled(self, label):
-        if label is None:
-            return None
-        return tuple(_ListSelection._labelled(self, x) for x in label)
-
-    def _coerce(self, v):
-        if v is None:
-            return None
-        a, b = v
-        for x in (a, b):
-            _ListSelection._coerce(self, x)
-        return (a, b)
-
-    @property
-    def index(self):
-        try:
-            return tuple(next(i for i, x in enumerate(self.values) if y is x or y == x) for y in self.value)
-        except (TypeError, StopIteration):
-            return None
-
-    @index.setter
-    def index(self, i):
-        self.value = self._at(i)
-
-    @property
-    def label(self):
-        i = self.index
-        return None if i is None else tuple(self.labels[j] for j in i)
-
-    @label.setter
-    def label(self, label):
-        self.value = self._labelled(label)
+    def _validate_index(self, index):
+        if len(index) != 2:
+            raise TraitError("Invalid selection: index must have two values, but is %r" % (index,))
+        if not all(0 <= i < len(self._options_labels) for i in index):
+            raise TraitError("Invalid selection: index out of bounds: %s" % (index,))
+        return index
 
     def _control(self):
-        values = list(self.values)
-        i = self.index or (0, 0)
-        return _Spec({"kind": "range", "min": 0, "max": max(0, len(values) - 1), "step": 1, "value": sorted(i),
-                      "labels": list(self.labels), "ints": True},
-                     lambda v: (values[int(v[0])], values[int(v[1])]), self.description or None)
+        return _Spec({"kind": "range", "min": 0, "max": len(self._options_labels) - 1, "step": 1,
+                      "value": [int(i) for i in self.index], "labels": self.labels, "ints": True},
+                     lambda v: tuple(int(i) for i in v), self.description or None)
 
 
-class SelectMultiple(_ListSelection):
+class SelectMultiple(_MultipleSelection):
     """Any number of the options (a tuple of them), from a list box showing `rows`; index and label are tuples."""
 
-    def __init__(self, options=(), value=(), description="", rows=5, **kw):
+    @_with_trait_order
+    def __init__(self, options=(), value=_NONE, description="", rows=5, **kw):
         self.rows = rows
-        index, label = kw.pop("index", _NONE), kw.pop("label", _NONE)
-        self._set_options(options)
-        if not value:
-            value = self._at(index) if index is not _NONE else self._labelled(label) if label is not _NONE else ()
-        _Widget.__init__(self, value, description, **kw)
-
-    def _first(self):
-        return ()
-
-    def _at(self, i):
-        return tuple(_ListSelection._at(self, j) for j in (i or ()))
-
-    def _labelled(self, label):
-        return tuple(_ListSelection._labelled(self, x) for x in (label or ()))
-
-    def _coerce(self, v):
-        v = tuple(v) if v is not None else ()
-        for x in v:
-            _ListSelection._coerce(self, x)
-        return v
-
-    @property
-    def index(self):
-        return tuple(i for y in self.value for i, x in enumerate(self.values) if y is x or y == x)
-
-    @index.setter
-    def index(self, i):
-        self.value = self._at(i)
-
-    @property
-    def label(self):
-        return tuple(self.labels[i] for i in self.index)
-
-    @label.setter
-    def label(self, label):
-        self.value = self._labelled(label)
+        super().__init__(options, value, description, **kw)
 
     def _control(self):
-        values = list(self.values)
-        return _Spec({"kind": "multi", "options": list(self.labels), "value": list(self.index), "rows": max(1, int(self.rows))},
-                     lambda v: tuple(values[int(i)] for i in v), self.description or None)
+        return _Spec({"kind": "multi", "options": self.labels, "value": [int(i) for i in self.index], "rows": max(1, int(self.rows))},
+                     lambda v: tuple(int(i) for i in v), self.description or None)
 
 
 class Checkbox(_Widget):
