@@ -46,7 +46,11 @@ try{
  check(!rendered.error&&rendered.module==="scatter3d"&&rendered.colored>10&&rendered.x.join() === "3,4","offline exported board renders edited coordinates as actual colored Plotly pixels",{...rendered,png:!!rendered.png});
  writeFileSync(join(out,"offline-board.png"),Buffer.from(rendered.png.split(",")[1],"base64"));
  await sleep(1000);
- const outgoing=b.events.slice(before).filter(e=>e.method==="Network.requestWillBeSent"&&/^https?:/.test(e.params.request.url)).map(e=>e.params.request.url);
+ // (the exported page's own requests and its workers': not the online board's page, service worker or workers left over
+ // from before the navigation (their documentURL is the test server's), which can still send a request after it; a
+ // fresh profile's browser-level traffic has no page session at all)
+ const serverOrigin=new URL(server.url).origin;
+ const outgoing=b.events.slice(before).filter(e=>e.method==="Network.requestWillBeSent"&&/^https?:/.test(e.params.request.url)&&!String(e.params.documentURL??"").startsWith(serverOrigin)&&e.target_kind!=="browser").map(e=>({url:e.params.request.url,documentURL:e.params.documentURL,target:e.target_kind}));
  check(outgoing.length===0,"offline exported board makes no HTTP or CDN request",outgoing);
  const entry=readFileSync(join(web,"dist/sagebrush-plotly.js"));
  check(entry.length>0&&html.includes('data-sb-engine="sagebrush-plotly.js"'),"renderer comes from the explicit exported artifact");
