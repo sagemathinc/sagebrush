@@ -288,6 +288,9 @@ const fetchAt = (origin, path, init = {}) => {
   const p = dispatch(mf, origin + path, { redirect: "manual", ...init });
   return syncApi(path, init) ? p.then((r) => sniffed("sync", r)) : p;
 };
+// (a read on the user-content domain (files., tightfiles., openfiles.): redirects not followed, so that dispatch() checks
+// the answer is the files Worker's own and sets no cookie (review finding U1); a followed answer isn't checked (#5816))
+const filesAt = (url, init = {}, via = dispatch) => via(mf, url, { redirect: "manual", ...init });
 const signIn = makeSignIn(fetchAt, SITE);
 const post = (session, path, body, extra = {}) => fetchAt(SITE, path, { method: "POST", headers: { cookie: session, origin: SITE, "content-type": "application/json", ...extra }, body: JSON.stringify(body ?? {}) });
 
@@ -316,6 +319,17 @@ async function resendExpired(send, tries = 5) {
   }
   return r;
 }
+// (several sends that share one retry budget (#6515, BH-0a-1's clear roots): each `resend(send)` is sent once, and again
+// while its answer is "busy: this call expired; send again" or "busy: this forward expired; send again", word for word,
+// at most `resends` times in all, across every call, so the sends stay bounded rather than multiplying per call)
+const sendAgain = (r) => r?.t === "error" && r.code === "busy" && typeof r.detail?.message === "string" && /^this (call|forward) expired; send again$/.test(r.detail.message);
+function sharedResends(resends) {
+  return async (send) => {
+    let r = await send();
+    while (resends > 0 && sendAgain(r)) resends--, r = await send();
+    return r;
+  };
+}
 // (a document's recount for rows that read its totals: none (no such document) fails a row naming the call's line, and
 // gives back a recount whose numbers are NaN, so every comparison of them is false; the calls that pass them on skip
 // a missing one)
@@ -342,6 +356,23 @@ async function recountOf(d) {
   // (only that refusal, word for word: another busy answer that also says "expired" is the answer, sent once)
   const d = script([{ t: "error", code: "busy", detail: { message: "this forward expired" } }, { t: "ack" }]);
   ok((await resendExpired(d.send))?.code === "busy" && d.sent() === 1, `resendExpired: a different "expired" message is the answer: sent once (${d.sent()})`);
+  // (#6515: sharedResends' budget is shared: a claim and three clears answered expired every time make 4 + 2 sends, not 30)
+  const FWD = { t: "error", code: "busy", detail: { message: "this forward expired; send again" } };
+  for (const always of [EXP, FWD]) {
+    const resend = sharedResends(2);
+    const e = script([always]);
+    const got = [];
+    for (let i = 0; i < 4; i++) got.push(await resend(e.send));
+    ok(got.every(sendAgain) && e.sent() === 6, `sharedResends: always "${always.detail.message}": 4 sends, 2 resends in all (${e.sent()} sends)`);
+  }
+  const f = script([FWD, { t: "ack" }]);
+  const resendF = sharedResends(2);
+  ok((await resendF(f.send))?.t === "ack" && f.sent() === 2, `sharedResends: an expired forward is sent again until it is answered (${f.sent()} sends)`);
+  // (only those refusals, word for word: another busy, or one that only says "expired", is the answer, sent once)
+  for (const other of [{ t: "error", code: "busy", detail: { message: "this forward expired" } }, { t: "error", code: "busy", detail: { message: "another checkpoint of this document is being registered" } }, { t: "error", code: "invalid", detail: { message: "this forward expired; send again" } }, { t: "error", code: "rate", detail: { message: "too many claims", retry_after: 1000 } }, { t: "error", code: "busy", detail: { message: ["this call expired; send again"] } }]) {
+    const g = script([other, { t: "ack" }]);
+    ok((await sharedResends(2)(g.send)) === other && g.sent() === 1, `sharedResends: ${JSON.stringify(other)} is the answer: sent once (${g.sent()})`);
+  }
 }
 
 function batch(doc, epoch, patches, extra = {}) {
@@ -754,7 +785,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok((await put(sbv, vb, v1)).status === 201, "(B holds the same bytes at the same a1: address: its own)");
   r = await fetchAt(SITE, `/api/sync/v1/blob/${v1}`, { headers: { cookie: sbv, "sec-fetch-site": "same-origin" } });
   const vloc = r.headers.get("location") ?? "";
-  const vgot = r.status === 303 ? Buffer.from(await (await dispatch(mf, vloc)).arrayBuffer()) : null;
+  const vgot = r.status === 303 ? Buffer.from(await (await filesAt(vloc)).arrayBuffer()) : null;
   ok(r.status === 303 && vgot?.equals(vb), "a read at the a1: address: a 303 to a signed URL, and its bytes");
   r = await fetchAt(SITE, `/api/sync/v1/blob/${vh}`, { headers: { cookie: sbv, "sec-fetch-site": "same-origin" } });
   ok(r.status === 404, "…the same 64 hex without its version is another address: nothing there");
@@ -782,20 +813,22 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok(r.status === 403, "a cross-site GET is refused");
   r = await fetchAt(SITE, `/api/sync/v1/blob/${sha(big)}`, { headers: { cookie: await signIn(B), "sec-fetch-site": "same-origin" } });
   ok(r.status === 404, "another account can't read A's blob by its hash");
-  const f = await dispatch(mf, loc);
+  const asked = filesAt(loc, { headers: { range: "bytes=10-19" } }, (m, url, init) => ({ m, url, init }));
+  ok(asked.m === mf && asked.url === loc && asked.init.redirect === "manual" && asked.init.headers.range === "bytes=10-19", "(a signed read here doesn't follow redirects, so dispatch() fails it on a Set-Cookie from the files domain, review finding U1)");
+  const f = await filesAt(loc);
   const body = Buffer.from(await f.arrayBuffer());
   ok(f.status === 200 && body.equals(big) && f.headers.get("content-disposition") === "attachment" && f.headers.get("x-content-type-options") === "nosniff" && f.headers.get("access-control-allow-origin") === SITE && /sandbox/.test(f.headers.get("content-security-policy") ?? ""), "the signed URL serves the bytes as an attachment, nosniff, sandboxed, CORS for the site only");
-  const rg = await dispatch(mf, loc, { headers: { range: "bytes=10-19" } });
+  const rg = await filesAt(loc, { headers: { range: "bytes=10-19" } });
   ok(rg.status === 206 && (await rg.arrayBuffer()).byteLength === 10, "a range of a device's URL");
   const u = new URL(loc);
   u.searchParams.set("sig", "0".repeat(64));
-  ok((await dispatch(mf, u)).status === 403, "a forged signature reads nothing");
+  ok((await filesAt(u)).status === 403, "a forged signature reads nothing");
   const key = u.pathname.slice(3);
   const exp = Date.now() - 1000;
   const old = new URL(loc);
   old.searchParams.set("exp", String(exp));
   old.searchParams.set("sig", createHmac("sha256", URL_KEY).update(`p\n${key}\n${exp}`).digest("hex"));
-  ok((await dispatch(mf, old)).status === 403, "an expired URL reads nothing, though signed");
+  ok((await filesAt(old)).status === 403, "an expired URL reads nothing, though signed");
   // the read budget: 60,000 bytes a day of bytes authorized; 6,000 already
   let n = 1;
   while (n < 20 && (await fetchAt(SITE, `/api/sync/v1/blob/${sha(big)}`, { headers: { cookie: sa, "sec-fetch-site": "same-origin" } })).status === 303) n++;
@@ -901,9 +934,9 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(loc.pathname.startsWith("/p/s/"), "(a signed URL for the files tests)");
   await clearOfMinuteEdge();
   const codes = [];
-  for (let i = 0; i < 3; i++) codes.push((await dispatch(mf, `https://tightfiles.test${loc.pathname}${loc.search}`, { headers: { "cf-connecting-ip": "198.51.100.7" } })).status);
+  for (let i = 0; i < 3; i++) codes.push((await filesAt(`https://tightfiles.test${loc.pathname}${loc.search}`, { headers: { "cf-connecting-ip": "198.51.100.7" } })).status);
   ok(codes[2] === 429, "a reused signed URL is limited per IP at the files Worker, before R2: " + codes.join());
-  ok((await dispatch(mf, `https://openfiles.test${loc.pathname}${loc.search}`)).status === 404, "without the per-IP limit bound, the files Worker serves no signed read");
+  ok((await filesAt(`https://openfiles.test${loc.pathname}${loc.search}`)).status === 404, "without the per-IP limit bound, the files Worker serves no signed read");
   // a malformed plan (the seam's here) is as none: the last good limits stay
   await setPlan(B, { storage_bytes: 1 << 30, max_file_bytes: 50_000 });
   await new Promise((res) => setTimeout(res, 1200));
@@ -937,7 +970,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const cid = "c".repeat(64);
   const grant = (o = {}) => ({ course_key: ck, day: today, exp: Date.now() + 300_000, cid, sha256: sha(blob), etag, key, ...o });
   const seal = async (g) => (await (await dispatch(mf, `${SITE}/__test/seal-blob-token`, { method: "POST", body: JSON.stringify(g) })).json());
-  const read = (token, init = {}) => dispatch(mf, `https://files.test/p/x/${token}`, init);
+  const read = (token, init = {}) => filesAt(`https://files.test/p/x/${token}`, init);
   // an independent reading of the format, with node's crypto: the header in clear, the rest sealed under (course, day)
   const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
   const kOf = (day) => Buffer.from(hkdfSync("sha256", Buffer.from(URL_KEY), Buffer.alloc(32), Buffer.concat([Buffer.from("sync-blob-url-v1|"), Buffer.from(ck, "hex"), Buffer.from("|"), u32(day)]), 32));
@@ -1021,9 +1054,9 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   await clearOfMinuteEdge();
   const codes = [];
   const t3 = (await seal(grant())).token;
-  for (let i = 0; i < 3; i++) codes.push((await dispatch(mf, `https://tightfiles.test/p/x/${t3}`, { headers: { "cf-connecting-ip": "198.51.100.8" } })).status);
+  for (let i = 0; i < 3; i++) codes.push((await filesAt(`https://tightfiles.test/p/x/${t3}`, { headers: { "cf-connecting-ip": "198.51.100.8" } })).status);
   ok(codes[2] === 429, "a token is limited per IP before anything else: " + codes.join());
-  ok((await dispatch(mf, `https://openfiles.test/p/x/${t3}`)).status === 404, "without the per-IP limit bound, no token is redeemed");
+  ok((await filesAt(`https://openfiles.test/p/x/${t3}`)).status === 404, "without the per-IP limit bound, no token is redeemed");
   // the sealer refuses what doesn't fit, issuing nothing
   ok((await seal(grant({ etag: "e".repeat(65) }))).error, "an etag over 64 B isn't sealed");
   ok((await seal(grant({ key: "k".repeat(117), etag: "e".repeat(64) }))).error && (await seal(grant({ key: "k".repeat(116), etag: "e".repeat(64) }))).token, "a key over the plaintext's room isn't sealed; one that fits exactly is");
@@ -5155,17 +5188,30 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(r?.code === "busy" && r.detail?.checkpoint === "required", "BH-0a-1: the cap on again over a tail past it: required: " + JSON.stringify(r?.detail));
 
   // ---- a clear's root (§4): ONE patch (doc.ts:1526); the new epoch's tail is that root's item, counted, never 0
+  // (a large root's forward can outlive the tests' 1 s pin (SYNC_TEST_PIN_MS): "this forward expired; send again" is
+  // sent again, as is an expired call, from ONE budget of 2 resends shared by the claim and the three roots (#6515: per
+  // root, with the socket helper claiming again before each, they multiplied to 30 sends); the roots' client is claimed
+  // once, here, so no clear claims it again.  Each goes by the socket's own ask, not this block's `ask`, whose `rate`
+  // retries would be sends outside the budget (a clear is never answered `rate`; a claim refused `rate` is the answer))
+  const resendRoot = sharedResends(2);
+  // (the claims and clears put on the wire, counted: at most 4 + 2 here, and the valid clear's one send after them)
+  const wire = [];
+  const send0 = s.send;
+  s.send = (m) => ((m.t === "doc_claim" || m.t === "clear") && wire.push(m.t), send0(m));
+  const claimR = await resendRoot(() => s.ask({ t: "doc_claim", doc: dP, epoch: 1, client: "clientR000" }, { wait: 30_000 }));
+  ok(claimR?.t === "ack", "BH-0a-1: (the clear roots' client claimed): " + JSON.stringify(claimR));
   for (const k of [2, 1001, 2000]) {
     // (consecutive cseqs, increasing ids, all parentless: past every other check, to the document's own one-patch rule)
     const patches = Array.from({ length: k }, (_, i) => ({ cseq: 1 + i, id: pid(900_000 + i, "clientR000"), parents: [], size: 1 }));
-    // (a large root's forward can outlive the tests' 1 s pin (SYNC_TEST_PIN_MS): "this forward expired; send again" is retried)
-    for (let i = 0; i < 5; i++) {
-      r = await ask({ t: "clear", doc: dP, expect_head: { epoch: 1, seq: 7 }, root: { patches, body: Buffer.from("r".repeat(k)).toString("base64") } });
-      if (!(r?.code === "busy" && /expired/.test(r.detail?.message ?? ""))) break;
-    }
+    r = await resendRoot(() => s.ask({ t: "clear", doc: dP, expect_head: { epoch: 1, seq: 7 }, fgen: { clientR000: 0 }, root: { patches, body: Buffer.from("r".repeat(k)).toString("base64") }, noClaim: true }));
     ok(r?.t === "error" && ["invalid", "order"].includes(r.code) && (await served(dP, 1)).items?.length === 7, `BH-0a-1: a clear root of ${k} patches is refused before anything changes (the root is one patch, doc.ts:1526): ` + JSON.stringify(r?.t === "error" ? [r.code, r.detail] : r?.t));
   }
-  r = await ask({ t: "clear", doc: dP, expect_head: { epoch: 1, seq: 7 }, root: { patches: [{ cseq: 1, id: pid(900_000, "clientR000"), parents: [], size: 4 }], body: Buffer.from("root").toString("base64") } });
+  const roots = wire.splice(0);
+  ok(roots.filter((t) => t === "doc_claim").length >= 1 && roots.filter((t) => t === "clear").length >= 3 && roots.length <= 6, "BH-0a-1: the claim and the three malformed roots: one budget, at most 6 sends on the wire (#6515): " + JSON.stringify(roots));
+  // (the valid clear: its client claimed above, so it is sent as it is, with no second claim (#6515 review))
+  r = await ask({ t: "clear", doc: dP, expect_head: { epoch: 1, seq: 7 }, fgen: { clientR000: 0 }, root: { patches: [{ cseq: 1, id: pid(900_000, "clientR000"), parents: [], size: 4 }], body: Buffer.from("root").toString("base64") }, noClaim: true });
+  s.send = send0;
+  ok(JSON.stringify(wire) === '["clear"]', "BH-0a-1: the valid clear claims nothing again: one clear on the wire (#6515): " + JSON.stringify(wire));
   ok(r?.t === "ack" && r.batch.head.epoch === 2, "BH-0a-1: (cleared, the cap on)");
   t = await exactTail(dP, 2, "after a clear");
   ok(t.patches === 1 && t.bytes > 0, "BH-0a-1: a clear's root is the new epoch's tail (1 patch, its item's bytes), not 0: " + JSON.stringify(t));
