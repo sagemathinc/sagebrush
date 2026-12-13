@@ -486,12 +486,34 @@ class complex64(complex, complexfloating):
     __slots__ = ()
     __hash__ = complex.__hash__
 
+    def __new__(cls, *args, **kwargs):
+        # (each part rounded to float32, as NumPy stores it: np.complex64(1.1 + 2.2j).real is float32's 1.1)
+        z = complex.__new__(cls, *args, **kwargs)
+        re, im = _f32(z.real), _f32(z.imag)
+        if re == z.real and im == z.imag:
+            return z
+        return complex.__new__(cls, re, im)
+
     def __repr__(self):
-        r = complex.__repr__(self)
+        r = _c64_text(self)
         return "np.complex64(%s)" % (r[1:-1] if r.startswith("(") else r)
 
     def __str__(self):
-        return complex.__repr__(self)
+        return _c64_text(self)
+
+
+def _c64_text(z):
+    """complex's repr of z with each part in float32's shortest digits (NumPy's: 3.0000002+0j, not
+    3.000000238418579+0j): no '.0' on an integral part, and no parentheses for a positive zero real part."""
+    def part(x):
+        s = _np.format_f32(x)
+        return s[:-2] if s.endswith(".0") else s
+    re, im = z.real, z.imag
+    ims = part(im)
+    if re == 0 and _math.copysign(1.0, re) > 0:
+        return ims + "j"
+    sign = "" if ims.startswith("-") else "+"
+    return "(%s%s%sj)" % (part(re), sign, ims)
 
 
 True_ = bool_(True)
@@ -3524,8 +3546,53 @@ def _m_reshape(self, *shape, order="C", copy=None):
     return _reshape(self, shape[0] if len(shape) == 1 else shape, order, copy)
 
 
+def _ravel_order(a, order):
+    # (the axis order NumPy's ravel/flatten read the elements in: 'C' as is; 'F' reversed; 'A' as 'F' for a
+    # Fortran-contiguous array that isn't C-contiguous; 'K' NumPy's nditer memory order; the argument read as
+    # NumPy's order converter reads it: a str or bytes value, a subclass's own methods never consulted, any
+    # other type TypeError naming the type as its C tp_name does)
+    if order is None:
+        return a
+    if isinstance(order, bytes):
+        shown = bytes.__getitem__(order, slice(None))
+        o = bytes.decode(shown, "latin-1")
+    elif isinstance(order, str):
+        shown = o = str.__getitem__(order, slice(None))
+        str.encode(o, "utf-8")
+    else:
+        t = type(order)
+        mod = getattr(t, "__module__", "builtins")
+        raise TypeError("order must be str, not %s" % ("numpy." + t.__name__ if isinstance(mod, str) and mod.split(".")[0] == "numpy" else t.__name__))
+    o = str.upper(o)
+    if o not in ("C", "F", "A", "K"):
+        raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (shown,))
+    if a.ndim <= 1 or o == "C":
+        return a
+    if o == "A":
+        if not (a.flags.f_contiguous and not a.flags.c_contiguous):
+            return a
+        o = "F"
+    if o == "F":
+        return a.transpose()
+    # (NumPy's nditer axis order, npyiter_find_best_axis_ordering: an insertion sort, innermost axis first, by
+    # |stride|, where a zero stride (a broadcast or length-1 axis) is ambiguous and never decides a move)
+    st = [0 if a.shape[i] == 1 else a.strides[i] for i in range(a.ndim)]
+    perm = list(range(a.ndim - 1, -1, -1))
+    for i0 in range(1, len(perm)):
+        ipos, s0 = i0, st[perm[i0]]
+        for i1 in range(i0 - 1, -1, -1):
+            s1 = st[perm[i1]]
+            if s0 != 0 and s1 != 0:
+                if abs(s1) <= abs(s0):
+                    break
+                ipos = i1
+        perm.insert(ipos, perm.pop(i0))
+    return a.transpose(perm[::-1])
+
+
 def ravel(a, order="C"):
-    return _np.ravel(asarray(a))
+    a = asarray(a)
+    return _np.ravel(_ravel_order(a, order))
 
 
 def transpose(a, axes=None):
@@ -5842,11 +5909,15 @@ def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None):
 
 
 def _m_flatten(self, order="C"):
-    return _np.copy(_np.ravel(self))
+    # (one copy: ravel already copies an array whose order isn't contiguous)
+    # (one copy: ravel returns a view only of a C-contiguous array, and copies any other, object arrays included)
+    t = _ravel_order(self, order)
+    r = _np.ravel(t)
+    return _np.copy(r) if t.flags.c_contiguous else r
 
 
 def _m_ravel(self, order="C"):
-    return _np.ravel(self)
+    return _np.ravel(_ravel_order(self, order))
 
 
 def frombuffer(buffer, dtype=float, count=-1, offset=0):
