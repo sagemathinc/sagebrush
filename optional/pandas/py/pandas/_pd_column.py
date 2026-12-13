@@ -17,10 +17,10 @@ and never with a caller's array.
 
 import numpy as np
 
-from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, StringDtype, infer, is_missing, resolve_dtype
+from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, StringDtype, infer, is_missing, refuse_complex, resolve_dtype
 from ._pd_datetime import DT, NAT_INT, from_us, as_us, is_time, to_us
 
-__all__ = ["Column", "column_from", "astype_column"]
+__all__ = ["Column", "column_from", "astype_column", "refuse_complex_column"]
 
 _NUMERIC = ("int64", "float64", "float32", "bool") + SMALL_INTS
 
@@ -220,6 +220,15 @@ def column_from(data, dtype=None):
     if want is None:
         want = infer(values)
     return _cast_list(values, want)
+
+
+def refuse_complex_column(col):
+    """Refuse an object column inferred from a caller's values that pandas
+    makes complex (refuse_complex). Called where a user's data becomes a
+    column, after its length is checked and before anything is changed; not in
+    column_from, which also builds labels, operands and keys that stay object."""
+    if col.dtype == "object":
+        refuse_complex(col._pd_values)
 
 
 def _cast_list(values, want):
