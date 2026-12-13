@@ -2635,52 +2635,56 @@ jobs:
           python3 -m pip install engine/py/dist/*.whl
       - name: audit regressions, MCP, pairing and modular forms (part a)
         if: matrix.part == 'a'
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          python3 engine/py/test_audit.py
-          python3 engine/py/test_certify.py
-          python3 engine/py/test_bench.py
-          python3 engine/py/test_mcp.py
-          python3 engine/py/test_runs.py
-          python3 engine/py/test_runs_sweep.py
-          python3 engine/py/test_workspace_tools.py
-          python3 engine/py/test_latex_comments.py
-          python3 engine/py/test_matrix_checks.py
-          python3 engine/py/test_sage_colors.py
-          python3 engine/py/test_pairing.py
-          python3 engine/py/test_chat.py
-          python3 engine/py/test_sage_names.py
-          python3 engine/py/test_limits.py
-          python3 engine/py/test_engine_errors.py
-          python3 engine/py/test_bernoulli.py
-          python3 engine/py/test_series_ops.py
-          python3 engine/py/test_partitions.py
-          python3 engine/py/test_poly_mul.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_audit.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_certify.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_bench.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_mcp.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_runs.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_runs_sweep.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_workspace_tools.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_latex_comments.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_matrix_checks.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_sage_colors.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_pairing.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_chat.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_sage_names.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_limits.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_engine_errors.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_bernoulli.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_series_ops.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_partitions.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_poly_mul.py
           # (QQ of NumPy integers in the native wheel, audit B1404: NumPy only for this check)
           python3 -m pip install numpy==2.5.1
-          python3 engine/py/test_qq_numpy.py
-          python3 engine/py/test_modular_forms.py
-          python3 engine/py/test_cusp_hecke.py
-          python3 engine/py/test_zz_gcd.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_qq_numpy.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_modular_forms.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_cusp_hecke.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_zz_gcd.py
       - name: limits, Ctrl-C, bench/core, the binary fields and Sage (part b)
         if: matrix.part == 'b'
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          python3 engine/py/test_factor_callback.py
-          python3 engine/py/test_memguard.py
-          python3 engine/py/test_capacity.py
-          python3 engine/py/test_session_ctrl.py
-          python3 engine/py/test_ctrlc_cleanup.py
-          python3 engine/py/test_python_floor.py --wheel
-          python3 engine/py/test_progress.py
-          python3 engine/py/test_kedlaya.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_factor_callback.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_memguard.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_capacity.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_session_ctrl.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_ctrlc_cleanup.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_python_floor.py --wheel
+          node scripts/quarantine.mjs python -- python3 engine/py/test_progress.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_kedlaya.py
           # (bench/core: the reference input generator against the Sage-mode driver, the runner's process handling, and the shard driver)
-          BENCH_CI=1 python3 bench/core/test_expected_inputs.py
-          python3 bench/core/test_runner.py
-          python3 bench/core/test_shard.py
-          python3 engine/py/test_ffmat_echelon.py
-          python3 engine/py/test_ech_bin.py
-          python3 engine/py/test_mul_bin.py
-          python3 test/ff_poly_bin.py
-          python3 sage-tests/run_cpython.py -v
+          BENCH_CI=1 node scripts/quarantine.mjs python -- python3 bench/core/test_expected_inputs.py
+          node scripts/quarantine.mjs python -- python3 bench/core/test_runner.py
+          node scripts/quarantine.mjs python -- python3 bench/core/test_shard.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_ffmat_echelon.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_ech_bin.py
+          node scripts/quarantine.mjs python -- python3 engine/py/test_mul_bin.py
+          node scripts/quarantine.mjs python -- python3 test/ff_poly_bin.py
+          node scripts/quarantine.mjs python -- python3 sage-tests/run_cpython.py -v
 
   # clippy on sagebrush-py (FU-CI-CLIPPY, plan r4e): no workflow ran clippy, so a deny-level lint in Ctrl-C PR B's test
   # code reached a green PR ci unseen. Default and all features (test-hooks, the crate's only feature), every target,
