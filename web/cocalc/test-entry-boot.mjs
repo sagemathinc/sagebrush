@@ -332,6 +332,18 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
       "#7736 (4): a flush that times out with an edit queued: the file not read over it, the edit kept in the store, said, the editor let go", { opens: t.opened.length, statuses: t.statuses, locks: t.locks });
     t.e.store.close?.();
   }
+  // (5) a cell typed under the refusal shown (the document still holds the refusal's own cell, so it is never
+  //     written): kept as the refused edit, the file not read over it, and said
+  {
+    const t = await boot();
+    const shownDoc = JSON.parse(JSON.stringify(t.opened[0].doc));
+    t.typed = { ...shownDoc, cells: [...shownDoc.cells, { id: "c9", type: "code", code: "x = 1  # typed while refused" }] };
+    t.f.emit("reconnected");
+    await t.wait(() => t.statuses.length);
+    ok(t.opened.length === 1 && t.e.store.refusedDoc?.cells?.at(-1)?.code === "x = 1  # typed while refused" && /^Reconnected, but this notebook wasn't read again/.test(t.statuses[0] ?? ""),
+      "#7736 (5): a cell typed under the refusal shown: kept, the file not read over it, and said", { opens: t.opened.length, statuses: t.statuses });
+    t.e.store.close?.();
+  }
 }
 {
   // (9) a malformed answer (a path that isn't a string): said in the status, never thrown

@@ -164,7 +164,12 @@ export class CocalcProjectStore {
    * is sent unless something was edited since the last save, at most one write per 5 s, one on the wire at a time.
    */
   save(doc, opts = null) {
-    if (isPlaceholder(doc)) return Promise.reject(placeholderRefused());
+    if (isPlaceholder(doc)) {
+      // (never written; but in the refused state it is this tab's newest document, the refusal shown with any edit made
+      //  on it, so it is kept as the refused one: a reconnect reads the file over it only if it holds no edit (#6279))
+      if (this.state === "refused" && !(Number.isSafeInteger(opts?.stamp) && opts.stamp < this.newestStamp)) this.refusedDoc = doc;
+      return Promise.reject(placeholderRefused());
+    }
     // (I1: the document's stamp, from the page (stamp()); one without is the newest now)
     const st = Number.isSafeInteger(opts?.stamp) ? opts.stamp : this.stamp();
     if (st < this.newestStamp) return this.older(st);
