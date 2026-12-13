@@ -243,6 +243,11 @@ const BANNED_MODULES = new Set(["importlib", "builtins", "inspect", "ctypes", "g
 const READONLY_SUBMODULES = ["importlib.resources", "importlib.metadata"];
 const readonlyModule = (name) => READONLY_SUBMODULES.some((m) => name === m || name.startsWith(m + "."));
 const bannedModule = (name) => BANNED_MODULES.has(name.split(".")[0]) && !readonlyModule(name);
+// (importlib.metadata's read-only names: a distribution's version, metadata, requirements and files. Its other names
+// reach code: EntryPoint(...).load(), entry_points(), a Distribution's entry_points, and its own import of
+// import_module are a dynamic import and a getattr; engine-review's security review of #11110)
+const METADATA_READONLY = new Set(["version", "metadata", "requires", "files", "packages_distributions", "PackageNotFoundError"]);
+const metadataName = (target) => (target.startsWith("importlib.metadata.") ? target.slice("importlib.metadata.".length).split(".")[0] : null);
 const BANNED_ATTRS = new Set(["__dict__", "__getattribute__", "__setattr__", "__delattr__", "__globals__", "__code__", "__closure__", "__builtins__", "__subclasses__", "__mro__", "__bases__", "_getframe"]);
 
 function nodes(tree, visit) {
@@ -589,6 +594,8 @@ export function lintPackage(pkg, api, others = []) {
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: "any" });
         // (files, or its module, passed or stored is called where its anchor can't be checked)
         if (mayBeFiles(n) || t === "importlib.resources" || mayResolve(n).includes("importlib.resources")) flag(file, n.line, "import", t, `${t} passed, returned or stored: the module files() imports can't be checked`);
+        // (and importlib.metadata itself: its names that reach code can't be checked where it is passed to)
+        else if (t === "importlib.metadata" || mayResolve(n).includes("importlib.metadata")) flag(file, n.line, "import", t, `${t} passed, returned or stored: which of its names are used can't be checked (an entry point's load is a dynamic import)`);
       } else if (n.k === "Attribute") {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: null });
@@ -598,6 +605,11 @@ export function lintPackage(pkg, api, others = []) {
   // core_req: the highest level any use needs (§6.2)
   let level = 1;
   for (const u of uses) {
+    const md = metadataName(u.target);
+    if (md !== null && !METADATA_READONLY.has(md)) {
+      findings.push({ file: u.file, line: u.line, construct: "import", target: u.target, hard: true, message: `${u.target}: importlib.metadata allows only its read-only names (${[...METADATA_READONLY].join(", ")}); ${md} reaches code (an entry point's load is a dynamic import)` });
+      continue;
+    }
     const l = useLevel(api, u);
     if (l === null) {
       // (a reviewed declaration may waive it, as it may the other findings: one exact line and target)

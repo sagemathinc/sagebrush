@@ -83,6 +83,15 @@ test("the contract lint flags reflection, private access and monkeypatching, and
     ["files() with unpacked arguments", "from importlib.resources import files\nx = files(*['json'])\n"],
     ["files passed on", "from importlib.resources import files\ng = files\n"],
     ["importlib.resources passed on", "import importlib.resources as r\ndef f(m):\n    return m.files('x')\nf(r)\n"],
+    // (importlib.metadata's names that reach code: an entry point's load imports a module and takes a name of it
+    // (engine-review's security review of #11110))
+    ["EntryPoint.load", "from importlib.metadata import EntryPoint\nEntryPoint(name='n', value='os:system', group='g').load()\n"],
+    ["EntryPoint through the module", "import importlib.metadata as md\nmd.EntryPoint(name='n', value='os:system', group='g').load()\n"],
+    ["EntryPoints", "from importlib.metadata import EntryPoints\n"],
+    ["entry_points", "from importlib import metadata\nfor e in metadata.entry_points(group='g'):\n    e.load()\n"],
+    ["a distribution's entry points", "from importlib.metadata import distribution\nd = distribution('numpy').entry_points\n"],
+    ["import_module through metadata", "from importlib.metadata import import_module\nm = import_module('os')\n"],
+    ["importlib.metadata passed on", "import importlib.metadata as md\ndef f(m):\n    return m.entry_points()\nf(md)\n"],
   ];
   for (const [what, src] of flagged) {
     const r = lintPackage(pkg({ "py/fixture.py": src }), api);
@@ -96,6 +105,7 @@ test("the contract lint flags reflection, private access and monkeypatching, and
     "import importlib.resources as r\nok = r.files('json').is_dir()\n",
     "from importlib import resources, metadata\nok = resources.files('json').is_dir()\nv = metadata.version('numpy')\n",
     "import importlib.metadata as md\nv = md.version('numpy')\n",
+    "from importlib.metadata import version, PackageNotFoundError\ntry:\n    v = version('numpy')\nexcept PackageNotFoundError:\n    v = None\n",
     "import json\nfrom importlib.resources import files, as_file\na = files(json)\nb = files(__name__)\nc = files()\nd = files(anchor='fixture')\nwith as_file(a / 'x') as p:\n    pass\n",
     "def identity(importlib):\n    return importlib\ndef g():\n    from importlib.resources import files\n    return files('json')\n",
   ];
