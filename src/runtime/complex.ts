@@ -348,7 +348,7 @@ complexType.$kw = (pos: any[], names: string[], values: any[]) => {
   // (a keyword takes complex_new_impl's way, as CPython's: complex(real=x))
   return names.length ? complexParts(b[0], b[1]) : complexCall(b[0], b[1]);
 };
-Ty.subclassable(complexType, PyComplex, ["re", "im"]);
+Ty.subclassable(complexType, PyComplex, ["re", "im"], true);
 {
   const M = (name: string, f: any) => Ty.method(complexType, name, f);
   // (complex with a real operand, as CPython 3.14's mixed-mode arithmetic:
