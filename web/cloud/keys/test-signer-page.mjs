@@ -437,6 +437,10 @@ try {
       const hostsReads = () => P.ev(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length`);
       // (the page's tasks for an answer already read run before this: two turns of its event loop)
       const flush = () => P.ev(`new Promise((r) => setTimeout(() => setTimeout(() => r(true), 0), 0))`);
+      // (a held grant's answer read by the page: its POST's resource entry, then two turns of the page's event loop.  The
+      //  status line can't say it: a newer action owns the line by then)
+      const grantPosts = () => P.ev(`performance.getEntriesByType("resource").filter((e) => /\\/grants$/.test(e.name)).length`);
+      const answered = async (n) => { await P.until(`performance.getEntriesByType("resource").filter((e) => /\\/grants$/.test(e.name)).length > ${n}`, 15000); await flush(); };
       const list = () => P.ev(`({ rows: [...document.querySelectorAll("button")].filter((b) => b.textContent === ${JSON.stringify(TURN)}).length,
         heads: [...document.querySelectorAll("#app h2")].filter((h) => h.textContent === "Machines with notebooks and terminals off").length,
         off: [...document.querySelectorAll("#app p")].map((p) => p.textContent).filter((t) => t.endsWith(": notebooks and terminals are off.")) })`);
@@ -478,9 +482,9 @@ try {
         await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r}`, 15000);
         await flush();
         const mid = await list();
+        const gp = await grantPosts();
         gg.open();
-        await P.until(`/Notebooks and terminals are on/.test(document.getElementById("status").textContent)`, 15000);
-        await flush();
+        await answered(gp);
         const v = await list();
         ok(mid.off.filter((t) => t.startsWith(name + ":")).length === 1 && v.off.every((t) => !t.startsWith(name + ":")) && v.rows === k - 1 && offHosts() === k - 1,
           "P-38/Codex #2: a 'not found''s list read answered while a machine's grant is in flight: the machine's row is kept as it is (not drawn again as off), and gone once it's on", { name, mid, v });
@@ -491,8 +495,9 @@ try {
         await P.click(TURN); await held(gg);
         const gh = S.holdHosts = gate();
         await notFound(); await held(gh);
+        const gp = await grantPosts();
         gg.open();
-        await P.until(`/Notebooks and terminals are on/.test(document.getElementById("status").textContent)`, 15000);
+        await answered(gp);
         const r = await hostsReads();
         gh.open();
         // (the held answer, then the read again)
@@ -512,19 +517,17 @@ try {
         await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r}`, 15000);
         await flush();
         const mid = await list();
+        const gp = await grantPosts();
         gg.open();
-        await P.until(`/notebooks and terminals on|not turned on/.test(document.getElementById("status").textContent)`, 15000);
-        await flush();
+        await answered(gp);
         const v = await list();
-        ok(/with notebooks and terminals on/.test(await P.status()) && [...mid.off, ...v.off].every((t) => !t.startsWith(name + ":")) && v.rows === k - 2,
+        // (the "not found" is the newer action: its line stays, never the approval's late "… on" (P-39))
+        ok(/No machine is waiting/.test(await P.status()) && [...mid.off, ...v.off].every((t) => !t.startsWith(name + ":")) && v.rows === k - 2,
           "P-38c: Approve's grant in flight when a 'not found''s list read answers: the new machine is never drawn as off (no second 'Turn on')", { name, mid, v, st: await P.status() });
       }
       // (the status line follows the person's latest action (the SEC note on #14395): an earlier flow's answer arriving
       //  late never covers it, and a lookup that finds a machine leaves no stale "Turning on…")
       {
-        const grantPosts = () => P.ev(`performance.getEntriesByType("resource").filter((e) => /\\/grants$/.test(e.name)).length`);
-        // (the held grant's answer read by the page: its POST's entry, then two turns of the page's event loop)
-        const answered = async (n) => { await P.until(`performance.getEntriesByType("resource").filter((e) => /\\/grants$/.test(e.name)).length > ${n}`, 15000); await flush(); };
         const refusedLookup = async () => {
           S.tamper = true; S.host = await fakeHost();
           await type("abcd2345"); await P.click("Find the machine");
