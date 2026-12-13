@@ -1637,6 +1637,32 @@ def draw_out(g, name, args, r):
     return one(mode)
 
 
+COMPARISONS = {"equal", "not_equal", "less", "less_equal", "greater", "greater_equal"}
+
+
+def oracle_crash(g, name, args):
+    """Whether where= would make NumPy 2.5.1 itself crash, so there is nothing to compare.
+
+    Observed as a black box on the first nightly (seed 20261213): a comparison
+    ufunc with an integer or bool array operand, a Python int outside that
+    dtype's range (a negative one against an unsigned dtype, 2**70 against any)
+    and a where= mask other than the scalar True segfaults the oracle, with or
+    without out=. In-range ints, float operands and where=True are fine.
+    """
+    if name not in COMPARISONS:
+        return False
+    ints = [litval(a) for a in args if a.get("k") == "lit" and a["t"] == "int"]
+    if not ints:
+        return False
+    for a in args:
+        dt = strong_dt(g.peek(a))[0]
+        if dt and kind(dt) in "biu":
+            lo, hi = INT_RANGE["int64" if kind(dt) == "b" else dt]
+            if any(not lo <= v <= hi for v in ints):
+                return True
+    return False
+
+
 def ufunc_kws(g, name, args):
     call = {"k": "call", "f": "np." + name, "a": args, "kw": []}
     r = g.peek(call)
@@ -1644,7 +1670,7 @@ def ufunc_kws(g, name, args):
     W = WEIGHTS["kw"]
     if g.pct(W["out"]):
         kw.append(["out", draw_out(g, name, args, r)])
-    if g.pct(W["where"]):
+    if g.pct(W["where"]) and not oracle_crash(g, name, args):
         items = r["items"] if r.get("k") == "tup" else [r]
         rsh = items[0].get("sh") if items[0].get("k") == "nd" else []
         kw.append(["where", draw_mask(g, rsh)])
