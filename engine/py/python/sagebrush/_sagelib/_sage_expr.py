@@ -516,6 +516,23 @@ def _ring_poly(f, x, ring):
         return None
 
 
+_TRANSCENDENTAL = ("cp", "ce", "cg")  # pi, e, euler_gamma
+
+
+def _transcendental(c):
+    """Whether the constant c is certainly not an algebraic number: a float, or pi, e or euler_gamma
+    in a sum, product or power with algebraic terms (pi + sqrt(2)); a function's value, cos(pi/7),
+    is not decided here (False)."""
+    import operator as o
+    t = c._s
+    if t.startswith("f") or t in _TRANSCENDENTAL:
+        return True
+    op = c.operator()
+    if op is o.add or op is o.mul or op is o.pow:
+        return any(_transcendental(a) for a in c.operands())
+    return False
+
+
 def _ring_roots(f, x, ring):
     """The roots of the polynomial expression f in x in RR, CC or QQbar, or None when they can't be
     computed there (the symbolic solve is used then)."""
@@ -527,8 +544,11 @@ def _ring_roots(f, x, ring):
     except (TypeError, ValueError, NotImplementedError, ArithmeticError):
         if ring is sa.QQbar:
             # (pi or RR(0.5) is not algebraic: Sage's TypeError, or its ValueError for e, not the
-            # symbolic root (Codex round-2 review of #13442))
-            raise
+            # symbolic root (Codex round-2 review of #13442); a coefficient that may be algebraic but
+            # isn't convertible here, cos(pi/7), keeps the symbolic solve (Codex round-3 review))
+            if any(_transcendental(c) for c in coeffs):
+                raise
+            return None
         q = None
     if q is not None:
         re, im = [c.real() for c in q], [c.imag() for c in q]
@@ -542,16 +562,18 @@ def _ring_roots(f, x, ring):
             return numeric_roots(re, ring, im if any(im) else ())
     if ring is sa.QQbar:
         # (algebraic coefficients, sqrt(2): the exact roots of a linear or quadratic polynomial by the
-        # symbolic solve, as elements of QQbar; a higher degree is refused, as before: the roots of
-        # s^5 - sqrt(2) in nested radicals took minutes to convert)
+        # symbolic solve, as elements of QQbar; a higher degree keeps the symbolic solve, as before
+        # (Codex round-3 review: sqrt(2)*s^3 has the root 0 of multiplicity 3))
         if len(coeffs) > 3:
-            raise NotImplementedError("roots in QQbar of a polynomial of degree above 2 with non-rational "
-                                      "algebraic coefficients")
+            return None
         out = f.roots(x, multiplicities=True)
         if sum(m for _, m in out) != len(coeffs) - 1:
             raise NotImplementedError("roots in QQbar of a polynomial with non-rational algebraic "
                                       "coefficients that the symbolic solve doesn't find")
-        return [(sa.QQbar(r), m) for r, m in out]
+        try:
+            return [(sa.QQbar(r), m) for r, m in out]
+        except (TypeError, ValueError, NotImplementedError, ArithmeticError):
+            return None
     # (other numeric coefficients, sqrt(2), pi, RR(0.5): as numbers of the field, as Sage)
     try:
         p = _ring_poly(f, x, ring)
@@ -1372,6 +1394,9 @@ class Expression:
             ([(-1, 1), (1, 1)], [(-2, 1), (1, 2)])
         """
         x = x if x is not None else self.variables()[0]
+        if isinstance(x, str):
+            # (the variable by name, roots('s', ring=RR): its symbol (Codex round-3 review of #13442))
+            x = next((v for v in self.variables() if str(v) == x), None) or Expression(_sym_s(x))
         f = self.lhs() - self.rhs() if self.is_relational() else self
         if _call("is_zero", f._s)[0] == "1":
             # (the multiplicity loop differentiated 0 forever: CSOL-F12)
