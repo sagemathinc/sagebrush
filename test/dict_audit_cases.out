@@ -72,3 +72,7 @@ str-subclass name through hooks (5, True, False, [True, True, True, True, True])
 str-compatible hash and equality ((1, True, 1), False)
 unhashable name TypeError cannot use 'UnhashableName' as a dict key (unhashable type: 'UnhashableName')
 str-subclass missing name [(True, True), (True, True), (True, True), (True, True)]
+plain missing delete [(None, False), (None, False)]
+str-subclass name through builtin hooks (True, 7, True, 'GenericAlias')
+unhashable str-subclass name to user hooks ((True, True), [('set', True), ('del', True)])
+metaclass hooks forwarding a str-subclass name (2, False, [])

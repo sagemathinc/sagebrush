@@ -831,7 +831,7 @@ export function getattr(o: any, key: any, dflt?: any): any {
       const gf = lookupType(meta, "__getattr__");
       if (own || gf !== undefined) {
         try {
-          return own ? metaHookCall(ga, o, meta, key) : typeGetattr(o, name);
+          return own ? metaHookCall(ga, o, meta, hookKey(ga, key, name)) : typeGetattr(o, name);
         } catch (e) {
           if (!isinstance(e, T.AttributeError)) throw e;
           if (gf === undefined) {
@@ -840,7 +840,7 @@ export function getattr(o: any, key: any, dflt?: any): any {
           }
         }
         try {
-          return metaHookCall(gf, o, meta, key);
+          return metaHookCall(gf, o, meta, hookKey(gf, key, name));
         } catch (e) {
           if (dflt === undefined || !isinstance(e, T.AttributeError)) throw e;
           return dflt;
@@ -851,14 +851,15 @@ export function getattr(o: any, key: any, dflt?: any): any {
   }
   const t = typeOf(o);
   if (t.$customGet) {
-    const ga = dunderOf(lookupType(t, "__getattribute__"));
+    const raw = lookupType(t, "__getattribute__");
+    const ga = dunderOf(raw);
     if (ga !== undefined) {
       try {
-        return ga(o, key);
+        return ga(o, hookKey(raw, key, name));
       } catch (e) {
         if (!isinstance(e, T.AttributeError)) throw e;
         const gf = lookupType(t, "__getattr__");
-        if (gf !== undefined) return callGetattrHook(gf, o, key, dflt);
+        if (gf !== undefined) return callGetattrHook(gf, o, hookKey(gf, key, name), dflt);
         if (dflt !== undefined) return dflt;
         throw e;
       }
@@ -889,6 +890,7 @@ export function getattrOpt(o: any, name: any): any {
 // once. A class as the object: its own __dict__ is its instance dict, read
 // raw)
 export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook = true, key: any = name): any {
+  if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) return getattr(o, name, dflt);
   const d = lookupType(t, name);
   const ownDict = isType(o) ? o.$dict.has(name) : hasInstanceDict(o) && ownAttr(o, name);
@@ -898,7 +900,7 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
     // without building its AttributeError: then __getattr__, as CPython's slot_tp_getattr_hook)
     if (dflt !== undefined && descrMisses(d, o)) {
       const gf = hook ? lookupType(t, "__getattr__") : undefined;
-      return gf !== undefined ? callGetattrHook(gf, o, key, dflt) : dflt;
+      return gf !== undefined ? callGetattrHook(gf, o, hookKey(gf, key, name), dflt) : dflt;
     }
     return hook ? descrGetOrGetattr(d, o, t, key) : descrGet(d, o, t);
   }
@@ -906,7 +908,7 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
   if (typeof o === "function" && o.$attrs !== undefined && o.$attrs.has(name)) return o.$attrs.get(name);
   if (d !== undefined) return hook ? descrGetOrGetattr(d, o, t, key) : descrGet(d, o, t);
   const gf = hook ? lookupType(t, "__getattr__") : undefined;
-  if (gf !== undefined) return callGetattrHook(gf, o, key, dflt);
+  if (gf !== undefined) return callGetattrHook(gf, o, hookKey(gf, key, name), dflt);
   if (t.$name === "module" && hasInstanceDict(o) && typeof o.__name__ === "string") {
     // PEP 562: a module-level __getattr__ answers for missing attributes
     const g = Object.prototype.hasOwnProperty.call(o, "__getattr__") ? o.__getattr__ : undefined;
@@ -1137,7 +1139,7 @@ export function setattr(o: any, key: any, v: any): void {
     if (meta !== T.type) {
       const sa = lookupType(meta, "__setattr__");
       if (sa !== undefined && sa !== typeSetattr) {
-        callSpecial(sa, o, meta, [key, v]);
+        callSpecial(sa, o, meta, [hookKey(sa, key, name), v]);
         return;
       }
     }
@@ -1147,7 +1149,7 @@ export function setattr(o: any, key: any, v: any): void {
   if (t.$customSet) {
     const sa = lookupType(t, "__setattr__");
     if (sa !== undefined && sa !== objectSetattr) {
-      callSpecial(sa, o, t, [key, v]);
+      callSpecial(sa, o, t, [hookKey(sa, key, name), v]);
       return;
     }
   }
@@ -1156,6 +1158,7 @@ export function setattr(o: any, key: any, v: any): void {
 
 export { callDescrHook, callDescrGet };
 export function genericSetattr(o: any, name: string, v: any, t: PyType, key: any = name) {
+  if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (o !== null && implField(o, name)) reservedAttr(o, name);
   const d = lookupType(t, name);
@@ -1206,13 +1209,21 @@ export function noKeywords(f: any): any {
 // Python name to user hooks and to the instance dict on a new store.
 export function attrName(key: any): string {
   if (typeof key === "string") return key;
-  if (key instanceof StrLayout) {
-    // One property per spelling: a custom key must still denote that str.
-    if (primitiveKey(key) === undefined && (keyHash(null, key) !== hooks.hash(key.$v) || !hooks.eq(key, key.$v)))
-      raise(T.TypeError, `attribute name of type '${typeName(key)}' does not match its str value`);
-    return key.$v;
-  }
+  if (key instanceof StrLayout) return key.$v;
   return raise(T.TypeError, `attribute name must be string, not '${typeName(key)}'`);
+}
+// (a str subclass name used by the generic lookup and the instance dict, which hold one property per spelling: its
+// hash and equality must be its spelling's. Checked there only: a user hook receives the name unhashed, as CPython's)
+function attrKeyCheck(key: any): void {
+  if (key instanceof StrLayout && primitiveKey(key) === undefined && (keyHash(null, key) !== hooks.hash(key.$v) || !hooks.eq(key, key.$v)))
+    raise(T.TypeError, `attribute name of type '${typeName(key)}' does not match its str value`);
+}
+// (the name a hook receives: the original object for a hook written in Python, as CPython passes it; its spelling for
+// a builtin one (super's, GenericAlias's), which looks names up by it)
+function hookKey(f: any, key: any, name: string): any {
+  if (key === name) return name;
+  if (typeof f !== "function") return key;
+  return typeOf(f) === T.function ? key : name;
 }
 export const objectSetattr = noKeywords(pyfn(function __setattr__(o: any, name: string, v: any) {
   slotArgs("__setattr__", "object", arguments, 2);
@@ -1224,8 +1235,8 @@ export const objectSetattr = noKeywords(pyfn(function __setattr__(o: any, name: 
 // type.__setattr__ and type.__delattr__ (types.ts puts them on type)
 const typeAttrName = (fn: string, c: any, name: any): string => {
   if (!isType(c)) raise(T.TypeError, `descriptor '${fn}' requires a 'type' object but received a '${typeName(c)}'`);
-  if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
-  return name;
+  // (a str subclass by its spelling, as CPython's type_setattro stores an exact str)
+  return attrName(name);
 };
 const typeReceiver = (fn: string) => (c: any) => {
   if (!isType(c)) raise(T.TypeError, `descriptor '${fn}' requires a 'type' object but received a '${typeName(c)}'`);
@@ -1248,7 +1259,7 @@ export function delattr(o: any, key: any): void {
     if (meta !== T.type) {
       const dl = lookupType(meta, "__delattr__");
       if (dl !== undefined && dl !== typeDelattr) {
-        callSpecial(dl, o, meta, [key]);
+        callSpecial(dl, o, meta, [hookKey(dl, key, name)]);
         return;
       }
     }
@@ -1257,13 +1268,14 @@ export function delattr(o: any, key: any): void {
   const t = typeOf(o);
   const dl = lookupType(t, "__delattr__");
   if (dl !== undefined && dl.$genericDelattr !== true) {
-    callSpecial(dl, o, t, [key]);
+    callSpecial(dl, o, t, [hookKey(dl, key, name)]);
     return;
   }
   genericDelattr(o, name, t, key);
 }
 
 export function genericDelattr(o: any, name: string, t: PyType, key: any = name): void {
+  if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__") && !t.$mro.some((c: any) => c.$dictDescrCleared === true)) {
     detachInstanceDict(o);
@@ -1292,7 +1304,10 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
   // (an object without a __dict__ (a bare object(), None, a slotted instance) says so, as CPython's generic delete)
   // (a builtin function has none either; a Python function has one)
   const noDict = !hasInstanceDict(o) && (typeof o !== "function" || t.$name === "builtin_function_or_method");
-  raiseMissing(`'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'${noDict ? " and no __dict__ for setting new attributes" : ""}`, undefined, name, o, key);
+  // (name and obj set for a str subclass's name only, as CPython 3.14.10's: an exact str's delete leaves them None)
+  const msg = `'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'${noDict ? " and no __dict__ for setting new attributes" : ""}`;
+  if (key === name) raise(T.AttributeError, msg);
+  raiseMissing(msg, undefined, name, o, key);
 }
 
 // ------------------------------------------------------------------ inline caches

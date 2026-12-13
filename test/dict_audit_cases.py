@@ -487,3 +487,43 @@ def missing_name():
         except AttributeError as e: out.append((e.name is key, e.obj is o))
     return out
 show("str-subclass missing name", missing_name)
+def plain_missing_delete():
+    o = P(); out = []
+    for op in (lambda: delattr(o, "absent"), lambda: object.__delattr__(o, "absent")):
+        try: op()
+        except AttributeError as e: out.append((e.name, e.obj is o))
+    return out
+show("plain missing delete", plain_missing_delete)
+class Base7:
+    x = 7
+class Sub7(Base7):
+    pass
+def builtin_hooks():
+    s = super(Sub7, Sub7())
+    return (hasattr(s, KeyStr("x")), getattr(s, KeyStr("x"), None),
+            getattr(list[int], KeyStr("__origin__"), None) is list, getattr(list[int], KeyStr("__class__")).__name__)
+show("str-subclass name through builtin hooks", builtin_hooks)
+class NoHash(str):
+    __hash__ = None
+def unhashed_to_hooks():
+    seen = []
+    class H:
+        def __getattribute__(self, n): return n
+        def __setattr__(self, n, v): seen.append(("set", n is u))
+        def __delattr__(self, n): seen.append(("del", n is u))
+    o = H(); u = NoHash("x")
+    r = (getattr(o, u) is u, hasattr(o, u))
+    setattr(o, u, 1); delattr(o, u)
+    return r, seen
+show("unhashable str-subclass name to user hooks", unhashed_to_hooks)
+def meta_forward():
+    class M(type):
+        def __setattr__(cls, n, v): super().__setattr__(n, v)
+        def __delattr__(cls, n): super().__delattr__(n)
+    class C(metaclass=M):
+        x = 1
+    k = KeyStr("x")
+    setattr(C, k, 2); a = C.x
+    delattr(C, k)
+    return a, hasattr(C, "x"), [type(n).__name__ for n in vars(C) if n == "x"]
+show("metaclass hooks forwarding a str-subclass name", meta_forward)
