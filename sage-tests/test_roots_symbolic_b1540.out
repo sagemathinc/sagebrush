@@ -50,3 +50,17 @@ r3 s-pi QQbar TypeError
 r3 s-pi-sqrt2 QQbar TypeError
 r3 s-0.5 QQbar TypeError
 r3 pi*s^3 QQbar TypeError
+r4 s-log(2) QQbar TypeError
+r4 s-sin(1) QQbar TypeError
+r4 s-cos(1) QQbar TypeError
+r4 s-exp(1) QQbar refused
+r4 log(2)*s QQbar TypeError
+r4 s^3-log(2) QQbar TypeError
+r4 s^2-sin(1) QQbar TypeError
+r4 s-sin(sqrt2*pi) QQbar TypeError
+r4 s-sqrt2^pi QQbar TypeError
+r4 s-log(2)+sqrt2 QQbar TypeError
+r4 s-tan(pi/5) QQbar value [(0.726542528005361, 1)]
+r4 s-2^(1/3)-cos(pi/7) QQbar value [(2.16088991779729, 1)]
+r4 sqrt2 s^3 QQbar [(0, 3)]
+r4 cos(pi/7)*s QQbar [(0, 1)]

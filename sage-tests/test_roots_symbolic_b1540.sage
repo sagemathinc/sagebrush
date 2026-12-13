@@ -63,3 +63,25 @@ show("r3 s-pi QQbar", lambda: (s-pi).roots(ring=QQbar))
 show("r3 s-pi-sqrt2 QQbar", lambda: (s-pi-sqrt(2)).roots(ring=QQbar))
 show("r3 s-0.5 QQbar", lambda: (s-RR(0.5)).roots(ring=QQbar))
 show("r3 pi*s^3 QQbar", lambda: (pi*s**3).roots(ring=QQbar))
+# Codex round-4 review: QQbar refuses a coefficient that isn't provably algebraic (log, sin/cos of a
+# non-pi-rational argument, exp), while sums, products, radicals and trig of rational multiples of pi fall back
+show("r4 s-log(2) QQbar", lambda: (s-log(2)).roots(ring=QQbar))
+show("r4 s-sin(1) QQbar", lambda: (s-sin(1)).roots(ring=QQbar))
+show("r4 s-cos(1) QQbar", lambda: (s-cos(1)).roots(ring=QQbar))
+def _refused(f):
+    try:
+        return f()
+    except (TypeError, ValueError):
+        return "refused"
+# (Sage's ValueError for e against our TypeError is a known difference: compare refusal only)
+show("r4 s-exp(1) QQbar", lambda: _refused(lambda: (s-exp(1)).roots(ring=QQbar)))
+show("r4 log(2)*s QQbar", lambda: (log(2)*s).roots(ring=QQbar))
+show("r4 s^3-log(2) QQbar", lambda: (s**3-log(2)).roots(ring=QQbar))
+show("r4 s^2-sin(1) QQbar", lambda: (s**2-sin(1)).roots(ring=QQbar))
+show("r4 s-sin(sqrt2*pi) QQbar", lambda: (s-sin(sqrt(2)*pi)).roots(ring=QQbar))
+show("r4 s-sqrt2^pi QQbar", lambda: (s-sqrt(2)**pi).roots(ring=QQbar))
+show("r4 s-log(2)+sqrt2 QQbar", lambda: (s-log(2)+sqrt(2)).roots(ring=QQbar))
+show("r4 s-tan(pi/5) QQbar value", lambda: [(RR(r), m) for r, m in (s-tan(pi/5)).roots(ring=QQbar)])
+show("r4 s-2^(1/3)-cos(pi/7) QQbar value", lambda: [(RR(r), m) for r, m in (s-2**(QQ(1)/3)-cos(pi/7)).roots(ring=QQbar)])
+show("r4 sqrt2 s^3 QQbar", lambda: (sqrt(2)*s**3).roots(ring=QQbar))
+show("r4 cos(pi/7)*s QQbar", lambda: (cos(pi/7)*s).roots(ring=QQbar))
