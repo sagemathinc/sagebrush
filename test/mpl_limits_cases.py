@@ -410,5 +410,24 @@ for first in ("a", "b", "svg"):
     r("round sharex, b tight y, %s first" % first, round_shared_order(first, "b", "y"))
 r("round sharex, b read, a tight x", round_shared_order("a", "a", "x", pre="b"))
 r("round sharex, a read, b tight x", round_shared_order("b", "b", "x", pre="a"))
+# (review round 5: autoscale resolves no view of the Axes sharing one, so a loop over subplots, or the rcParam changed
+# before the first read, rounds as matplotlib's lazy views do)
+def round_shared_loop(share, axis, mode=None):
+    def f(ax):
+        fig = ax.figure; fig.clf()
+        a = fig.add_subplot(2, 1, 1); b = fig.add_subplot(2, 1, 2); (b.sharex if share == "x" else b.sharey)(a)
+        a.plot([0, 1], [1, 2]); b.plot([0, 1], [4, 3])
+        if mode is None:
+            for g in (a, b):
+                g.autoscale(axis=axis, tight=True)
+        else:
+            b.autoscale(axis=axis, tight=True); matplotlib.rcParams["axes.autolimit_mode"] = mode
+        out = str(((t(a.get_xlim()), t(a.get_ylim())), (t(b.get_xlim()), t(b.get_ylim()))))
+        matplotlib.rcParams["axes.autolimit_mode"] = "round_numbers"
+        return out
+    return f
+r("round sharex loop, tight x", round_shared_loop("x", "x"))
+r("round sharey loop, tight y", round_shared_loop("y", "y"))
+r("round sharex, b tight y, mode data before read", round_shared_loop("x", "y", "data"))
 matplotlib.rcParams["axes.autolimit_mode"] = "data"
 r("data again", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), None)[-1])

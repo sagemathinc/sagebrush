@@ -508,17 +508,26 @@ def autoscale(ax, enable, axis, tight=None):
     # (reading them resolves no view that matplotlib's autoscale leaves unresolved: an axis not resolved since it was
     # last asked to autoscale stays so, rounded or not with the tight flag set below when it is first read, as
     # matplotlib's lazy autoscale_view)
+    # (nor any of the other Axes it shares an axis with, directly or through others, whose other axis resolving a
+    # shared view resolves too: Axes._round_pin)
+    linked, todo = [], [ax]
+    while todo:
+        g = todo.pop()
+        if any(g is h for h in linked):
+            continue
+        linked.append(g)
+        todo.extend(list(g._group("x")) + list(g._group("y")))
     keys = {a: ("_" + a + "view", "_" + a + "view_round", "_" + a + "resolved") for a in ("x", "y")}
-    unread = {a: {k: ax._opts[k] for k in keys[a] if k in ax._opts} for a in ("x", "y")
-              if not any(g._opts.get("_" + a + "round_pin") is not None for g in ax._group(a))}
+    unread = [(g, a, {k: g._opts[k] for k in keys[a] if k in g._opts}) for g in linked for a in ("x", "y")
+              if not any(h._opts.get("_" + a + "round_pin") is not None for h in g._group(a))]
     views = {a: view(a) for a in ("x", "y")}
-    for a, saved in unread.items():
-        ax._unpin(a)
+    for g, a, saved in unread:
+        g._unpin(a)
         for k in keys[a]:
             if k in saved:
-                ax._opts[k] = saved[k]
+                g._opts[k] = saved[k]
             else:
-                ax._opts.pop(k, None)
+                g._opts.pop(k, None)
     # (tight=True or False: whether the views autoscaled are tight, unrounded in rcParams["axes.autolimit_mode"]
     # "round_numbers", as matplotlib's _tight; None leaves it)
     if tight is not None and enable is not False:
