@@ -2,17 +2,18 @@
 // Ed25519 signature, from fixed inputs. Its inputs are the sb cloud vectors' own (sagebrush-agent cloud/vectors at
 // 5210ed6b29f3: chain-replay.json's account, generation and device A; volume-key-wrap.json's first case), so the CLI
 // pins the same bytes. test-volume-keys.mjs checks the file against this code.
-//   node web/cloud/sync/gen-volume-key-put.mjs > web/workspace/e2e/vectors/volume-key-put.json
-// (kept here, beside its test, not under workspace/: page-side code reaches the fleet core only through its installer)
+//   node test/e2e-vectors/gen-volume-key-put.mjs > web/workspace/e2e/vectors/volume-key-put.json
+// (kept outside web/: page-side code reaches the fleet core only through its installer, and only signer-gate.ts
+//  makes objects with a signer key in web/cloud; this dev script does both)
 import { readFileSync } from "node:fs";
-import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
-import { keyFromSeed, verifyStrict } from "../../workspace/fleet/core/ed25519.mjs";
-import { b64 } from "../../workspace/fleet/core/bytes.mjs";
+import { useCrypto, webCrypto } from "../../web/workspace/fleet/core/index.mjs";
+import { keyFromSeed, verifyStrict } from "../../web/workspace/fleet/core/ed25519.mjs";
+import { b64 } from "../../web/workspace/fleet/core/bytes.mjs";
 import { createHash } from "node:crypto";
-import { volumeKeyPutMessage, VOLUME_KEY_COMMIT_LABEL, VOLUME_KEY_PUT_DOMAIN } from "../../workspace/e2e/volume-key.mjs";
+import { volumeKeyPutMessage, VOLUME_KEY_COMMIT_LABEL, VOLUME_KEY_PUT_DOMAIN } from "../../web/workspace/e2e/volume-key.mjs";
 
 useCrypto(webCrypto());
-const here = new URL("../../workspace/e2e/vectors/", import.meta.url).pathname;
+const here = new URL("../../web/workspace/e2e/vectors/", import.meta.url).pathname;
 const cases = JSON.parse(readFileSync(here + "volume-key-wrap.json", "utf8")).cases;
 const wrap = cases[0];
 // (the commitment: SHA-256(label || field(account) || field(volume) || field(keyId) || MK), base64url)
