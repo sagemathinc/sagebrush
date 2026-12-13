@@ -841,6 +841,7 @@ import "./active.ts";
 import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
+import { FallbackKernel, FALLBACK_MODES, isFallbackMode, routeFallback, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
@@ -861,7 +862,7 @@ import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSe
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
 import { createJournal, fmtEstimate } from "./replay-page.js";
-import { toIpynb, toScript, scriptFile, fromFile, cellId } from "./notebook/ipynb.js";
+import { toIpynb, toScript, scriptFile, fromFile, cellId, LINK_MODES, linkMode } from "./notebook/ipynb.js";
 // (the MyST reader: given to convertCopy, which the board page shares without it)
 import { fromMyst } from "./notebook/myst.js";
 import { bookAccess } from "./workspace/book-cap.ts";
@@ -935,8 +936,27 @@ const MODE_TITLE = {
   magma: "Magma mode: Magma's language, 2^3 is 8 and statements end with ;",
   matlab: "MATLAB mode: MATLAB's language, 2^3 is 8 and [1 2; 3 4] is a matrix",
   r: "R mode: R's language, x <- c(1, 2, 3) and x * 2; a subset so far, and what isn't implemented yet says so",
+  cpython: "Python (CPython): standard Python, run by Pyodide in this browser (a temporary option; it loads when chosen)",
+  gnur: "R (GNU R): standard R, run by webR in this browser (a temporary option; it loads when chosen)",
 };
-function showMode(m) { modeEl.value = m; modeEl.title = MODE_TITLE[modeEl.value] ?? ""; }
+// (the fallback runtimes, prototype (Dec 11 2026): standard CPython (Pyodide) and GNU R (webR), offered in the language
+//  menu with ?fallback-runtimes, once in this browser (kept), or when a notebook already uses one. Only ever chosen
+//  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
+const FALLBACK_ON = (() => { try { const q = new URLSearchParams(location.search); if (q.has("fallback-runtimes")) localStorage.setItem("sagebrush-fallback-runtimes", q.get("fallback-runtimes") === "0" ? "0" : "1"); return localStorage.getItem("sagebrush-fallback-runtimes") === "1"; } catch { return false; } })();
+// (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
+const makeFallback = () => new FallbackKernel({ src: "/fallback/" });
+const offerFallbacks = () => {
+  for (const [m, f] of Object.entries(FALLBACK_MODES)) if (!modeEl.querySelector(`option[value="${m}"]`)) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label }));
+};
+if (FALLBACK_ON) offerFallbacks();
+// (offered while the flag is on, and in a notebook that uses one (it can be switched away from); with the flag off,
+//  gone again from any other notebook's menu)
+function showMode(m) {
+  if (isFallbackMode(m) || FALLBACK_ON) offerFallbacks();
+  else for (const o of [...modeEl.options]) if (isFallbackMode(o.value)) o.remove();
+  modeEl.value = m;
+  modeEl.title = MODE_TITLE[modeEl.value] ?? "";
+}
 const announce = (text) => ($("#announce").textContent = text);
 const newId = () => (crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2));
 
@@ -1457,6 +1477,7 @@ function kernelFor(id) {
   for (const [oid, o] of byUse.slice(MAX_KERNELS)) {
     if (oid === id) continue;
     o.kernel.close();
+    restartFallbacks(o.kernel); // (its fallback runtimes' frames and workers too)
     o.stopRunnerInfo();
     kernels.delete(oid);
     perms.endSession(oid); // (its "once" grants and this session's denials end with it: SESSION934-4)
@@ -1997,6 +2018,9 @@ const readImageFile = async (path) => {
   return r?.content instanceof Uint8Array ? r.content : null;
 };
 const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages() });
+// (every interpreter the page gives the notebook, routed: a fallback language's cells go to its runtime, the rest to
+//  Sagebrush, as before: fallback-kernel.js routeFallback)
+{ const set = nb.setKernel; nb.setKernel = (k, o) => set.call(nb, routeFallback(k, makeFallback), o); }
 // Where this browser's reader was in each notebook (design/view-state.md):
 // the top cell and its offset resist reflow; the fraction is a fallback if
 // that cell was deleted, and the selected cell comes back when it still
@@ -2319,6 +2343,10 @@ async function recompute(plan, what) {
   if (!kernel) return null;
   const ready = new Promise((r) => { const off = kernel.on("ready", () => { off(); r(); }); });
   kernel.restart();
+  // (and the fallback runtimes of the interpreter the notebook runs on (a remote one too): a version recomputes from
+  //  nothing)
+  restartFallbacks(nb.kernel);
+  restartFallbacks(kernel);
   await ready;
   let missing = [];
   const report = await recreating(async () => {
@@ -2539,12 +2567,14 @@ $("#restart").onclick = () => nb.restart();
 // one with code only once they confirm it: its code is written in the old
 // language and won't run in the new one until rewritten.  Nothing else
 // changes it (search, an agent): only opening or receiving a document.
-const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R" };
+const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)" };
+// (the same language on another runtime: Python and Python (CPython), R and R (GNU R); its code still runs as it is)
+const baseLang = (m) => FALLBACK_MODES[m]?.base ?? m;
 const hasCode = () => cells().some((c) => c.type === "code" && c.ta.value.trim());
 modeEl.onchange = (e) => {
   const to = modeEl.value, from = nb.mode;
   if (to === from) return;
-  if (hasCode() && !confirm(`Change this notebook's language from ${LANG_NAME[from] ?? from} to ${LANG_NAME[to] ?? to}?\n\nIts code is written in ${LANG_NAME[from] ?? from}: it won't run as ${LANG_NAME[to] ?? to} until it is rewritten.`)) {
+  if (hasCode() && baseLang(to) !== baseLang(from) && !confirm(`Change this notebook's language from ${LANG_NAME[from] ?? from} to ${LANG_NAME[to] ?? to}?\n\nIts code is written in ${LANG_NAME[from] ?? from}: it won't run as ${LANG_NAME[to] ?? to} until it is rewritten.`)) {
     showMode(from);
     return;
   }
@@ -3963,8 +3993,7 @@ const downloadDialog = createDownloadDialog({
 beforeSwitch.push(async () => downloadDialog.invalidate());
 
 // (a share link's language: its m=, a whole parameter of the fragment, else Python)
-const LINK_MODES = ["python", "sage", "magma", "matlab", "r"];
-const linkMode = (hash) => { const m = /(?:^#?|&)m=([a-z]+)(?=&|$)/.exec(hash)?.[1]; return LINK_MODES.includes(m) ? m : "python"; };
+// (LINK_MODES, linkMode: web/notebook/nbformat.js, where web/test-ipynb.mjs reads them)
 async function fromLink(hash) {
   const z = /z=([\w-]+)/.exec(hash), c = /c=([\w-]+)/.exec(hash);
   if (!z && !c) return null;
@@ -6422,7 +6451,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       try { ttShow(false); ttView?.destroy(); } catch {}
       ttView = null;
       $("#ttview").replaceChildren(); $("#ttinfo").textContent = "";
-      for (const [oid, o] of [...kernels]) { try { o.kernel.close(); o.stopRunnerInfo(); } catch {} kernels.delete(oid); }
+      for (const [oid, o] of [...kernels]) { try { o.kernel.close(); restartFallbacks(o.kernel); o.stopRunnerInfo(); } catch {} kernels.delete(oid); }
       try { consoleKernel?.close?.(); } catch {}
       consoleKernel = null;
       $("#console").hidden = true; $("#term").replaceChildren(); $("#cplot").replaceChildren();
