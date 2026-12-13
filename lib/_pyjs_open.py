@@ -70,14 +70,17 @@ class _Mixin:
         return super().write(s)
 
     def _aseek(self, pos, whence):
-        # (an appender's seek, in the file's positions: from its start, from the current position, or from its end
-        # (its size so far, written and held); the buffer's own position stays where it is)
+        # (an appender's seek, in the file's positions, after writing what it holds, as CPython's seek flushes first:
+        # from its start, from the current position, or from the file's end as it is now, past any other handle's
+        # writes; the buffer's own position stays where it is)
+        if self._dirty:
+            _Mixin.flush(self)
         if whence == 0:
             at = pos
         elif whence == 1:
             at = self._atell() + pos
         else:
-            at = self._apos(len(self.getvalue())) + pos
+            at = _size(self.name) + pos
         if at < 0:
             raise ValueError("negative seek position %d" % at)
         self._seek_at = at

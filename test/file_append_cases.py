@@ -65,3 +65,22 @@ def two_text_appenders():
     h1.close(); h2.close()
     return t, open(p).read()
 show("two text appenders: tell() flushes, then the file's end", two_text_appenders)
+def seek_flushes(mode, data):
+    p = P("sf" + mode)
+    with open(p, "wb") as w:
+        w.write(b"xy")
+    h = open(p, mode); h.write(data("ab")); h.seek(0); size = os.path.getsize(p); h.flush(); t = h.tell(); h.close()
+    return t, size, open(p, "rb").read()
+def seek_end_after_other(mode, data):
+    p = P("se" + mode)
+    with open(p, "wb") as w:
+        w.write(b"xy")
+    h = open(p, mode); k = open(p, mode)
+    k.write(data("ABC")); k.flush()
+    t = (h.seek(0, 2), h.tell())
+    h.close(); k.close()
+    return t
+for m in ("a", "a+", "ab", "ab+"):
+    enc = str.encode if "b" in m else str
+    show("append %s: seek flushes what it holds; flush after seek keeps the position" % m, lambda: seek_flushes(m, enc))
+    show("append %s: seek(0, 2) is the file's end after another handle's write" % m, lambda: seek_end_after_other(m, enc))
