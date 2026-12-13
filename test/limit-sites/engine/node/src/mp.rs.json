@@ -6,7 +6,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/node/src/mp.rs :: mp_reset :: #[napi(namespace = \"mp\", js_name = \"mp_set_max_limbs\")] #0": {
@@ -16,7 +16,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/node/src/mp.rs :: mp_set_max_limbs :: pub fn mp_set_max_limbs(env: Env, n: u32) -> Result<()> { #0": {
@@ -26,7 +26,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/node/src/mp.rs :: mp_set_max_limbs :: sagebrush_mp::nat::set_max_limbs(n as usize); #0": {
@@ -36,7 +36,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  }
 }
