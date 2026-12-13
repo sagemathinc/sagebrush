@@ -2452,8 +2452,15 @@ newBuiltinModule("_fs", (m) => {
   // a terminal's here too; another device's (/dev/null, /dev/zero) by stream_open at its first read, from its real
   // path as found here (path), so that an open() never read to its end or closed holds none, with no reference
   // counting to close it; a descriptor given is the caller's, counted while a file reads it)
-  const ownFds = new Set<number>();
+  // (an own descriptor's owner: the token of the file it was opened for (-1: any), and for a FIFO its identity and
+  // whether its last read was its end. A FIFO a discarded file read to its end is still open, so a later writer
+  // connects to it, not to the next open(), which then waited for another writer (#10952, round 3): the next open() of
+  // that FIFO reads it first, and takes it with what the writer left (the old file, its token stale, at its end),
+  // else closes it and opens anew, waiting for a writer as CPython's open does)
+  const ownFds = new Map<number, { tok: number; fifo: string | null; eof: boolean }>();
   const lentFds = new Map<number, number>();
+  const pending = new Map<number, Uint8Array>();
+  let lastTok = 0;
   const isatty = (fd: number): boolean => { try { return require("tty").isatty(fd); } catch { return false; } };
   fn(m, "open_stream", (path: any) => {
     if (typeof fs.seekFd === "function") return null;
@@ -2469,17 +2476,35 @@ newBuiltinModule("_fs", (m) => {
       if (!(chr || st.isFIFO?.() || st.isSocket?.())) return null;
       lentFds.set(path, (lentFds.get(path) ?? 0) + 1);
       const tty = chr && isatty(path);
-      return tuple([path, chr && !tty, tty, null]);
+      return tuple([path, chr && !tty, tty, null, -1]);
     }
     // (a socket's path is not opened, as before: ENXIO)
     if (!(chr || st.isFIFO?.())) return null;
+    const fifo = chr ? null : `${st.dev}:${st.ino}`;
     try {
       fs.accessSync(at(path), fs.constants.R_OK);
+      for (const [f, e] of ownFds) {
+        if (fifo === null || e.fifo !== fifo || !e.eof) continue;
+        const buf = new Uint8Array(1 << 16), n = fs.readSync(f, buf, 0, buf.length, null);
+        if (n > 0) {
+          const tok = ++lastTok;
+          ownFds.set(f, { tok, fifo, eof: false });
+          pending.set(f, buf.slice(0, n));
+          return tuple([f, false, false, null, tok]);
+        }
+        ownFds.delete(f);
+        pending.delete(f);
+        try { fs.closeSync(f); } catch {}
+      }
       const fd = fs.openSync(at(path), "r");
-      if (!chr || isatty(fd)) return (ownFds.add(fd), tuple([fd, false, chr, null]));
+      if (!chr || isatty(fd)) {
+        const tok = ++lastTok;
+        ownFds.set(fd, { tok, fifo, eof: false });
+        return tuple([fd, false, chr, null, tok]);
+      }
       const real = fs.realpathSync(at(path));
       fs.closeSync(fd);
-      return tuple([null, true, false, real]);
+      return tuple([null, true, false, real, -1]);
     } catch (e: any) {
       return oserr(e, path);
     }
@@ -2487,7 +2512,7 @@ newBuiltinModule("_fs", (m) => {
   fn(m, "stream_open", (path: string) => {
     try {
       const fd = fs.openSync(at(path), "r");
-      ownFds.add(fd);
+      ownFds.set(fd, { tok: -1, fifo: null, eof: false });
       return fd;
     } catch (e: any) {
       return oserr(e, path);
@@ -2497,12 +2522,27 @@ newBuiltinModule("_fs", (m) => {
     if (typeof fd !== "number" || !(ownFds.has(fd) || lentFds.has(fd))) throw markRaised(callObj(T.OSError, [9, "Bad file descriptor"]));
     return fd;
   };
+  // (a file's own descriptor, or none if another open() took it (tok stale): the file is at its end)
+  const stale = (f: number, tok: any): boolean => {
+    const e = ownFds.get(f);
+    return !!e && e.tok !== -1 && Number(tok) !== -1 && e.tok !== Number(tok);
+  };
   // (at most n bytes, as they come: b"" only at the end, None when a non-blocking descriptor has none yet)
-  fn(m, "read_fd", (fd: any, n: any) => {
+  fn(m, "read_fd", (fd: any, n: any, tok: any = -1) => {
     const f = streamFd(fd);
+    if (stale(f, tok)) return new PyBytes(new Uint8Array(0));
     const buf = new Uint8Array(Math.max(0, Math.min(Number(n), 1 << 26)));
+    const left = pending.get(f);
+    if (left) {
+      const out = left.slice(0, buf.length);
+      if (left.length > out.length) pending.set(f, left.slice(out.length));
+      else pending.delete(f);
+      return new PyBytes(out);
+    }
     try {
-      return new PyBytes(buf.slice(0, fs.readSync(f, buf, 0, buf.length, null)));
+      const k = fs.readSync(f, buf, 0, buf.length, null), e = ownFds.get(f);
+      if (e) e.eof = k === 0 && buf.length > 0;
+      return new PyBytes(buf.slice(0, k));
     } catch (e: any) {
       if (e?.$cls !== undefined) throw e;
       if (e?.code === "EAGAIN" || e?.code === "EWOULDBLOCK") return null;
@@ -2511,10 +2551,12 @@ newBuiltinModule("_fs", (m) => {
   });
   // (done with a descriptor: an own one (lent false) closed; a lent one's count down, and closed if close
   // (closefd=True); a file of a descriptor another file owns never closes it for that one (#10952, round 2))
-  fn(m, "close_fd", (fd: any, lent: any, close: any) => {
+  fn(m, "close_fd", (fd: any, lent: any, close: any, tok: any = -1) => {
     const f = streamFd(fd);
     if (!O.truth(lent)) {
+      if (stale(f, tok)) return null;
       ownFds.delete(f);
+      pending.delete(f);
       close = true;
     } else {
       const k = lentFds.get(f)! - 1;

@@ -338,6 +338,17 @@ f.close()
 `, [`printf a > "$1"; echo first done`], `printf b > "$1"; echo second done`);
 });
 
+// (#10952, round 3: a file read to its end and dropped, not closed, keeps its FIFO's descriptor, which a second writer
+// connects to; the next open() of the FIFO takes it, with what that writer sent, and doesn't wait for a third)
+test("a FIFO read to its end by a file dropped unclosed, then a second writer: the next open() reads what it sends", async () => {
+  await bothSteps(`import sys
+print(open(sys.argv[1], "rb").read())
+print("next", flush=True)
+sys.stdin.readline()
+print(open(sys.argv[1], "rb").read())
+`, [`printf a > "$1"; echo first done`], `printf b > "$1"; echo second done`);
+});
+
 test("a device opened through a link: a read after the link is replaced reads the device", async () => {
   await bothSteps(`import os, sys
 link = os.path.join(sys.argv[2], "link")

@@ -249,7 +249,7 @@ class _StreamRaw(io.RawIOBase):
     # _fs.open_stream. A FIFO's or a terminal's descriptor is opened by open() and held to the close, as a descriptor
     # given is; another device's (/dev/null, /dev/zero) is opened from its real path at the first read and closed at
     # its end, so that an open() never closed holds none past its end, with no reference counting to close it (#10952))
-    def __init__(self, name, fd, seekable, tty, closefd, path, lent):
+    def __init__(self, name, fd, seekable, tty, closefd, path, lent, tok=-1):
         self.name = name
         self.mode = "rb"
         self.closefd = closefd
@@ -257,6 +257,7 @@ class _StreamRaw(io.RawIOBase):
         self._lazy = fd is None
         self._path = path
         self._lent = lent
+        self._tok = tok
         self._ended = False
         self._seekable = seekable
         self._tty = tty
@@ -291,14 +292,14 @@ class _StreamRaw(io.RawIOBase):
             return 0
         if self._fd is None:
             self._fd = _fs.stream_open(self._path)
-        data = _fs.read_fd(self._fd, len(m))
+        data = _fs.read_fd(self._fd, len(m), self._tok)
         if data is None:
             return None
         m[: len(data)] = data
         if not data and self._lazy:
             self._ended = True
             fd, self._fd = self._fd, None
-            _fs.close_fd(fd, False, True)
+            _fs.close_fd(fd, False, True, self._tok)
         return len(data)
 
     def seek(self, pos, whence=0):
@@ -325,7 +326,7 @@ class _StreamRaw(io.RawIOBase):
         if not self.closed:
             self.closed = True
             if self._fd is not None:
-                _fs.close_fd(self._fd, self._lent, self.closefd)
+                _fs.close_fd(self._fd, self._lent, self.closefd, self._tok)
 
     def __repr__(self):
         if self.closed:
@@ -341,9 +342,9 @@ _StreamRaw.__module__ = "_io"
 def _stream(s, file, mode, buffering, encoding, errors, newline, closefd):
     # (CPython's open() of it: a BufferedReader, under a TextIOWrapper in text mode, its mode open()'s own; with
     # buffering=0 the raw file itself; a terminal's text line buffered)
-    fd, seekable, tty, path = s
+    fd, seekable, tty, path, tok = s
     lent = isinstance(file, int)
-    raw = _StreamRaw(file, fd, seekable, tty, closefd or not lent, path, lent)
+    raw = _StreamRaw(file, fd, seekable, tty, closefd or not lent, path, lent, tok)
     try:
         binary = "b" in mode
         if buffering == 1 and binary:
