@@ -7,7 +7,10 @@
 // DEV only, behind CLOUD_VOLUMES (web/cloud/sync/cloud-route.ts).  Not here yet (A1's, later): the feed WebSocket and its
 // replay, locator objects and their compaction, the prune lease, purge, and billing beyond recording declared_bytes.
 import { DurableObject } from "cloudflare:workers";
-import { testMode, type SyncEnv } from "../../sync/env.ts";
+import { testMode, type Namespace, type SyncEnv } from "../../sync/env.ts";
+
+/** The account object's one method a commit calls (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
+type VolumeHeadNotice = { volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> };
 
 export const VOLUME = {
   /** a push's lease, renewed while it uploads */
@@ -20,6 +23,8 @@ export const VOLUME = {
   metaMax: 4096,
   /** index files one HEAD names */
   indexMax: 1000,
+  /** a commit's packs at most: the packs this push adds (each checked staged or stored; the base's are not relisted) */
+  packsMax: 1000,
   /** a HEAD's locator, kept as given (no locator objects in this subset) */
   locatorMax: 64 * 1024,
 };
@@ -51,7 +56,7 @@ export interface VolumeEnv extends SyncEnv {
   CLOUD_VOLUMES?: string;
 }
 
-type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; locator: unknown; declared_bytes: number; on_conflict?: string };
+type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; packs: string[]; locator: unknown; declared_bytes: number; on_conflict?: string };
 /** HEAD's JSON (§3); generation 0 has no snapshot yet */
 export type Head = { v: 1; snapshot: string | null; generation: number; device: string; time_ms: number; declared_bytes: number; index: string[]; locator: unknown; sealed_meta: string };
 export type VolErr = { error: { status: 400 | 403 | 404 | 409 | 410; code: string; message: string; head?: { snapshot: string | null; generation: number } } };
@@ -108,6 +113,11 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   async testOpen(a: { name: string }): Promise<void> {
     this.gates.get(a.name)?.open();
     this.gates.delete(a.name);
+  }
+  /** (tests: a push's lease ended now, as if its time ran out) */
+  async testEndLease(a: { push_id: string }): Promise<void> {
+    if (!testMode(this.env)) return;
+    this.sql.exec("UPDATE pushes SET expires = 0 WHERE push_id = ?", a.push_id);
   }
   async testWaiting(a: { name: string }): Promise<boolean> {
     return testMode(this.env) && this.waitingAt.has(a.name);
@@ -207,8 +217,13 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     const o = this.own(a.owner);
     if ("error" in o) return o;
     const vid = o.ok;
-    if (!HEX64.test(a.snapshot ?? "")) return err(400, "invalid", "snapshot");
-    if (!Array.isArray(a.index) || a.index.length > VOLUME.indexMax || !a.index.every((x) => typeof x === "string" && HEX64.test(x)) || new Set(a.index).size !== a.index.length) return err(400, "invalid", "index");
+    if (typeof a.snapshot !== "string" || !HEX64.test(a.snapshot)) return err(400, "invalid", "snapshot");
+    const ids = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length <= max && v.every((x) => typeof x === "string" && HEX64.test(x)) && new Set(v).size === v.length;
+    if (!ids(a.index, VOLUME.indexMax)) return err(400, "invalid", "index");
+    if (!ids(a.packs, VOLUME.packsMax)) return err(400, "invalid", "packs");
+    // (one object, one role: its canonical key is chosen by the role, so a name in two roles would be readable in one only)
+    const roles = [a.snapshot, ...a.index, ...a.packs];
+    if (new Set(roles).size !== roles.length) return err(400, "invalid", "the snapshot, index files and packs name distinct objects");
     if (!Number.isSafeInteger(a.declared_bytes) || a.declared_bytes < 0) return err(400, "invalid", "declared_bytes");
     if (!Number.isSafeInteger(a.base_generation) || a.base_generation < 0) return err(400, "invalid", "base_generation");
     // (force needs the person's confirm or an agent grant, A1's; this subset rejects only)
@@ -231,16 +246,20 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       if (!page.truncated) break;
       cursor = page.cursor;
     }
+    await this.gate("listed");
     for (const [name] of staged) {
       if (!HEX64.test(name)) return err(400, "invalid", "a staged object's name");
       const h = await b.head(prefix + name);
-      const sha = h?.checksums?.sha256 ? hexOf(h.checksums.sha256) : null;
+      if (!h) return err(410, "gone", "a staged object expired during the commit; nothing was committed");
+      const sha = h.checksums?.sha256 ? hexOf(h.checksums.sha256) : null;
       if (sha !== name) return err(400, "invalid", "a staged object isn't the object its name says");
     }
     // (what the commit names: staged now, or already canonical)
     const where = async (id: string, canonical: string) => (staged.has(id) ? "staged" : (await b.head(canonical)) ? "canonical" : null);
     if (!(await where(a.snapshot, keys.snapshot(vid, a.snapshot)))) return err(410, "gone", "the snapshot isn't staged or stored: its staging may have expired; nothing was committed");
     for (const id of a.index) if (!(await where(id, keys.index(vid, id)))) return err(410, "gone", "an index file isn't staged or stored: its staging may have expired; nothing was committed");
+    // (every pack the snapshot's index files name: the commit lists them, since the server can't read the sealed index)
+    for (const id of a.packs) if (!(await where(id, keys.data(vid, id)))) return err(410, "gone", "a pack isn't staged or stored: its staging may have expired; nothing was committed");
 
     // (every staged object to its canonical key, where none is yet: the same name is the same bytes; one at a time, each
     // streamed)
@@ -252,6 +271,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
 
     // (the swap: HEAD as read, or nothing)
     await this.gate("swap");
+    // (the lease again, at the swap: a commit slower than its lease publishes nothing)
+    if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease ended during the commit: nothing was committed");
     const next: Head = { v: 1, snapshot: a.snapshot, generation: a.base_generation + 1, device: a.device, time_ms: Date.now(), declared_bytes: a.declared_bytes, index: a.index, locator, sealed_meta: cur.head.sealed_meta };
     const put = await b.put(keys.head(vid), JSON.stringify(next), { onlyIf: { etagMatches: cur.etag } });
     if (!put) {
@@ -262,8 +283,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     this.set("declared_bytes", String(a.declared_bytes));
     // (the account's sockets are told; a failure to tell is a later pull's, never the commit's)
     try {
-      const ns = this.env.SYNC_ACCOUNT;
-      if (ns) await ns.get(ns.idFromName("acct:" + a.owner)).volumeHead({ vid, generation: next.generation, snapshot: next.snapshot!, device: a.device });
+      const ns = this.env.SYNC_ACCOUNT as Namespace<VolumeHeadNotice> | undefined;
+      if (ns) await ns.get(ns.idFromName("acct:" + a.owner)).volumeHead({ vid, generation: next.generation, snapshot: a.snapshot, device: a.device });
     } catch {}
     return { ok: { generation: next.generation } };
   }
