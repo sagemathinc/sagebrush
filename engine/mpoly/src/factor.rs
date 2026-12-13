@@ -103,7 +103,7 @@ fn smod(f: &ZPoly, m: &BigInt) -> ZPoly {
     }).collect())
 }
 
-fn derivative(f: &ZPoly, j: usize) -> ZPoly {
+pub(crate) fn derivative(f: &ZPoly, j: usize) -> ZPoly {
     build(f.n, terms(f).into_iter().filter(|(e, _)| e[j] > 0).map(|(mut e, c)| {
         let k = e[j];
         e[j] -= 1;

@@ -1,0 +1,22 @@
+{
+ "lib/gzip.py :: GzipFile.__del__ :: ResourceWarning, source=self, stacklevel=2) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/gzip.py, copied unchanged: zlib.MAX_WBITS and a ResourceWarning are its own code, not a Sagebrush limit"
+ },
+ "lib/gzip.py :: GzipFile.__init__ :: -zlib.MAX_WBITS, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/gzip.py, copied unchanged: zlib.MAX_WBITS and a ResourceWarning are its own code, not a Sagebrush limit"
+ },
+ "lib/gzip.py :: _GzipReader.__init__ :: wbits=-zlib.MAX_WBITS) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/gzip.py, copied unchanged: zlib.MAX_WBITS and a ResourceWarning are its own code, not a Sagebrush limit"
+ },
+ "lib/gzip.py :: decompress :: do = zlib.decompressobj(wbits=-zlib.MAX_WBITS) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/gzip.py, copied unchanged: zlib.MAX_WBITS and a ResourceWarning are its own code, not a Sagebrush limit"
+ }
+}

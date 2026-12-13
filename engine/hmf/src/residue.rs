@@ -46,13 +46,16 @@ impl LocalRing {
         Ok(LocalRing { prime, e, a: h.a, b: h.b, c: h.c, card: h.a * h.c, q: prime.norm })
     }
 
-    /// The reduction of x + y w.
+    /// The reduction of x + y w (any x, y: x is reduced modulo A first).
     #[inline]
     pub fn reduce(&self, x: i128, y: i128) -> Res {
-        let c = self.c as i128;
+        let (a, c) = (self.a as i128, self.c as i128);
+        // y = k c + yr with 0 <= yr < c; div_euclid, not (y - yr) / c, which
+        // overflows near i128::MIN
         let yr = y.rem_euclid(c);
-        let k = (y - yr) / c;
-        let xr = (x - (k % self.a as i128) * self.b as i128).rem_euclid(self.a as i128);
+        let k = y.div_euclid(c);
+        // x mod A first: x - k B overflowed for x near i128::MAX; |k mod A| < A and B < A < 2^31
+        let xr = (x.rem_euclid(a) - (k % a) * self.b as i128).rem_euclid(a);
         Res(xr as u64, yr as u64)
     }
     pub fn from_elt(&self, x: Elt) -> Res {
@@ -271,6 +274,35 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn reduce_is_exact_at_the_coordinate_extremes() {
+        // A and A C w lie in the lattice of P^e (A C w = A (B + C w) - B A), so x
+        // may be taken modulo A and y modulo A C first; with those small
+        // coordinates the plain formula cannot overflow
+        let small = |r: &LocalRing, x: i128, y: i128| {
+            let (a, c, b) = (r.a as i128, r.c as i128, r.b as i128);
+            let (x, y) = (x.rem_euclid(a), y.rem_euclid(a * c));
+            let (yr, k) = (y % c, y / c);
+            Res((x - k * b).rem_euclid(a) as u64, yr as u64)
+        };
+        let edges = [i128::MIN, i128::MIN + 1, -(1i128 << 64), -1, 0, 1, 1i128 << 64, i128::MAX - 1, i128::MAX];
+        for p in [2u64, 3, 5, 11, 19] {
+            for pr in primes_above(p) {
+                for e in 1..=3 {
+                    let Ok(r) = LocalRing::new(pr, e) else { continue };
+                    for &x in &edges {
+                        for &y in &edges {
+                            assert_eq!(r.reduce(x, y), small(&r, x, y), "p {} e {} ({}, {})", p, e, x, y);
+                        }
+                    }
+                }
+            }
+        }
+        // the reported witness: (A, B, C) = (11, 3, 1), x = i128::MAX, y = -1
+        let r = primes_above(11).into_iter().map(|pr| LocalRing::new(pr, 1).unwrap()).find(|r| (r.a, r.b, r.c) == (11, 3, 1)).unwrap();
+        assert_eq!(r.reduce(i128::MAX, -1), Res(9, 0));
     }
 
     #[test]

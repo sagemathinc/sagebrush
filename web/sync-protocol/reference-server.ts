@@ -717,9 +717,10 @@ export class ReferenceServer {
     const ops: IndexOp[] = [];
     let bytes = 0;
     for (const r of rows.slice(0, LIMITS.indexPage)) {
-      // (UTF-8 bytes, as the protocol's limits are: a path's characters can be 3 bytes each)
-      const n = enc.encode(JSON.stringify(r)).length;
-      if (ops.length > 0 && bytes + n > LIMITS.indexPageBytes) return { ops, more: true };
+      // (UTF-8 bytes, as the protocol's limits are: a path's characters can be 3 bytes each. The whole index message is
+      // at most indexPageBytes: each op counts its JSON and its comma, and 1 KiB is kept for the message around them)
+      const n = enc.encode(JSON.stringify(r)).length + 1;
+      if (ops.length > 0 && bytes + n > LIMITS.indexPageBytes - 1024) return { ops, more: true };
       bytes += n;
       ops.push(r);
     }

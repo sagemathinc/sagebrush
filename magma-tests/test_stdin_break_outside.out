@@ -1,0 +1,46 @@
+1
+
+>> break;
+   ^
+User error: A 'break' can only be used inside a loop
+2
+
+>> if true then break; end if; end while;
+                ^
+User error: A 'break' can only be used inside a loop
+
+>> if true then break; end if; end while;
+                               ^
+User error: bad syntax
+3
+
+>> continue;
+   ^
+User error: A 'continue' can only be used inside a loop
+4
+
+>> function F(n) if n gt 0 then break; end if; return n; end function;
+                                ^
+User error: A 'break' can only be used inside a loop
+5
+1
+3
+
+>> break x;
+   ^
+User error: A 'break' can only be used inside a loop
+
+>> continue x;
+   ^
+User error: A 'continue' can only be used inside a loop
+
+>> function F(n) break; return n; end function;
+                 ^
+User error: A 'break' can only be used inside a loop
+
+>> print F(3);
+          ^
+Runtime error: Bad argument types
+Argument types given: RngIntElt, RngUPolElt[FldRat]
+
+END

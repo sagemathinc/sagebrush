@@ -17,7 +17,9 @@ a black-box oracle.
 
 from fractions import Fraction as _F
 
-from _sage_padic import _prec_arg, _int_exponent, _exact_number
+from _padic import Padic as _Padic, _vp as _integer_val_unit
+from _sage_padic import (PrecisionError, _prec_arg, _int_exponent, _exact_number,
+                         _prime_power_exponent, _check_padic_memory, pAdicCappedRelativeElement)
 
 
 def _sa():
@@ -474,17 +476,46 @@ class EisensteinExtensionGeneric:
         if isinstance(x, EisensteinExtensionElement):
             if (x._parent._p, x._parent._c1, x._parent._c0) != (self._p, self._c1, self._c0):
                 raise TypeError("no conversion between %r and %r" % (x._parent, self))
+            if x._parent._varname != self._varname:
+                raise NotImplementedError("extension conversion with different polynomial variables")
             y = x._x
             if not self._field and not y.is_zero() and y.v < 0:
                 raise ValueError("element has negative valuation")
+            if self is not x._parent and self is not x._parent.fraction_field() and not y.is_zero():
+                # The constant coefficient sets the absolute precision after
+                # conversion through a different ground ring.
+                y = _convert_extension(self, x._parent, y)
             y = _recap(E, y, cap)
         elif type(x).__name__ == "pAdicCappedRelativeElement":
             if x.parent().prime() != self._p:
                 raise TypeError("no conversion between %r and %r" % (x.parent(), self))
             y = _from_base(E, x, cap)
-            if not self._field and not y.is_zero() and y.v < 0:
+            if not self._field and y.v is not None and y.v < 0:
                 raise ValueError("element has negative valuation")
+        elif isinstance(x, (list, tuple, Polynomial_padic)) or type(x).__name__ == "Polynomial":
+            coeffs = x if isinstance(x, (list, tuple)) else x.list()
+            if len(coeffs) > 2:
+                raise NotImplementedError("extension conversion requires at most two coefficients")
+            y = _Val(None, 0, 0, None)
+            for i, coefficient in enumerate(coeffs):
+                c = _from_base(E, self._base(coefficient), cap)
+                if not c.is_exact_zero():
+                    c = _Val(c.v + i, c.a, c.b, c.r)
+                    # An inexact power-basis coefficient bounds the whole
+                    # element at its original absolute precision in base units.
+                    if isinstance(coefficient, pAdicCappedRelativeElement):
+                        n = coefficient._x.absprec()
+                        c = _add_bigoh(c, 2 * n)
+                    elif type(coefficient).__name__.startswith("IntegerMod"):
+                        n = _prime_power_exponent(coefficient.modulus(), self._p)
+                        c = _add_bigoh(c, 2 * n)
+                y = _add(E, y, c, cap)
+        elif type(x).__name__.startswith("IntegerMod"):
+            n = _prime_power_exponent(x.modulus(), self._p)
+            y = _make(E, _F(int(x.lift())), 0, n, cap)
         else:
+            if _sa()._real_kind(x) is not None:
+                raise TypeError("cannot convert a real to a p-adic extension element")
             if isinstance(x, str):
                 x = _F(x)
             if hasattr(x, "_rational_") and not isinstance(x, (int, _F)):
@@ -572,7 +603,6 @@ def extension(base, modulus, names=None, prec=None, print_mode=None, implementat
         raise NotImplementedError("p-adic extensions by %s are not available in sagebrush yet (monic Eisenstein polynomials of degree 2 only)" % (modulus,))
     if k is not None:
         # (p | c1 and p || c0 must be determined: c0 known modulo p^2)
-        from _padic import PrecisionError
         if k < 1 or modulus._c[0] is None or modulus._c[0].precision_absolute() < 2:
             raise PrecisionError("not enough precision on the coefficients of %s to define an Eisenstein extension" % (modulus,))
     if not _eisenstein(coeffs, p):
@@ -632,6 +662,57 @@ def _from_base(E, x, cap):
         return _Val(2 * y.v, 0, 0, 0)
     q = _F(y.u) * _F(E.p) ** y.v
     return _make(E, q, 0, 2 * (y.v + y.r), min(cap, 2 * y.r))
+
+
+def _convert_extension(P, Q, y):
+    """Convert through the source's finite-precision power basis."""
+    E, p = P._E, P._p
+    j, odd = divmod(y.v, 2)
+    r = min(y.r, P._prec - odd)
+    if r <= 0:
+        return _Val(y.v + r, 0, 0, 0)
+    a, b = y.a, y.b
+    k = Q._prec // 2
+    if r + 2 > 2 * k and (j or odd):
+        # The source's defining coefficients in this conversion are
+        # their representatives modulo the ground ring's cap.
+        c0 = _mod(Q._c0, p, k)
+        if j < 0 and not c0:
+            if not odd:
+                # For an even negative valuation, the power-basis scale is
+                # a power of p. Both parents use the same unit alpha^2 / p,
+                # so the source and destination factors cancel.
+                return _recap(E, y, r)
+            # The constant coefficient has valuation one. Retain its first
+            # nonzero digit so that alpha^2 / p is invertible.
+            c0 = p * _mod(_F(Q._c0, p), p, 1)
+        S = _Ext(p, _mod(Q._c1, p, k), c0)
+        work = r + odd
+        a, b = S.mul(a, b, *_uniformizer_unit_power(S, j, work))
+        if odd:
+            a, b = S.mul_alpha(a, b)
+        a, b = E.mul(a, b, *_uniformizer_unit_power(E, -j, work))
+        if odd:
+            a, b = E.div_alpha(a, b)
+    a, b = E.reduce(a, b, r)
+    return _Val(y.v, a, b, r) if a or b else _Val(y.v + r, 0, 0, 0)
+
+
+def _uniformizer_unit_power(E, n, r):
+    """(alpha^2 / p)^n as a unit pair modulo alpha^r."""
+    a, b = -_F(E.c0, E.p), -_F(E.c1, E.p)
+    if n < 0:
+        a, b = E.inverse(a, b)
+    a, b = E.reduce(a, b, r)
+    x, y = 1, 0
+    n = abs(n)
+    while n:
+        if n & 1:
+            x, y = E.reduce(*E.mul(x, y, a, b), r)
+        n >>= 1
+        if n:
+            a, b = E.reduce(*E.mul(a, b, a, b), r)
+    return x, y
 
 
 def _recap(E, y, cap):
@@ -757,9 +838,7 @@ class EisensteinExtensionElement:
             sage: L(19).precision_relative()
             10
         """
-        if self._x.is_exact_zero():
-            return _sa().infinity
-        return _sa().Integer(self._x.r)
+        return _sa().Integer(self._x.r or 0)
 
     def unit_part(self):
         """alpha^-v times this element.
@@ -771,8 +850,6 @@ class EisensteinExtensionElement:
             1 + O(alpha^10)
         """
         x = self._x
-        if x.is_exact_zero():
-            raise ValueError("unit part of 0 not defined")
         if x.is_zero():
             return self._parent._element(_Val(0, 0, 0, 0))
         return self._parent._element(_Val(0, x.a, x.b, x.r))
@@ -786,17 +863,104 @@ class EisensteinExtensionElement:
             sage: L(19).is_zero(), L(19).is_zero(2), (alpha - alpha).is_zero()
             (False, True, True)
         """
+        x = self._x
         if absprec is None:
-            return self._x.is_zero()
-        return self._x.is_exact_zero() or self._x.v >= absprec
+            return x.is_zero()
+        if x.is_exact_zero():
+            return True
+        n = _prec_arg(absprec)
+        if n is None:
+            raise TypeError("precision must be an integer")
+        if x.is_zero() and n > x.v:
+            raise PrecisionError("not enough precision to determine if element is zero")
+        return x.v >= n
 
     def __bool__(self):
         return not self._x.is_zero()
 
-    def _unsupported(self, *a, **k):
-        raise NotImplementedError("this operation on elements of p-adic extensions is not available in sagebrush yet")
+    def expansion(self, n=None, lift_mode="simple"):
+        """The digits in the uniformizer, with trailing zeros omitted."""
+        P, x = self._parent, self._x
+        p = P._p
+        if lift_mode not in ("simple", "smallest", "teichmuller"):
+            raise ValueError("unknown lift mode")
+        if n is not None:
+            n = _prec_arg(n)
+            if n is None:
+                raise TypeError("digit index must be an integer")
+            if not x.is_exact_zero() and n >= x.absprec():
+                raise PrecisionError("the element is not known to that precision")
+            if x.is_zero() or n < x.v:
+                return _sa().Integer(0)
+        elif x.is_zero():
+            return []
+        padding = 0 if P._field else max(0, x.v)
+        bits = p.bit_length() * (x.r if lift_mode == "teichmuller" else 1)
+        count = x.r if n is None else n - x.v + 1
+        need = (padding * 8 if n is None else 0) + count * (128 + (bits + 7) // 8)
+        _check_padic_memory("A p-adic extension digit expansion", need)
+        a, b = P._E.reduce(x.a, x.b, x.r)
+        out, last = [], 0
+        for i in range(count):
+            r = x.r - i
+            d = a % p
+            if lift_mode == "teichmuller":
+                w = _Padic.teichmuller(p, d, (r + 1) // 2)
+                digit = P(w, r)
+            else:
+                w = d - p if lift_mode == "smallest" and d > p // 2 else d
+                digit = _sa().Integer(w)
+            if n is None:
+                out.append(digit)
+                if w:
+                    last = i + 1
+            a, b = P._E.reduce(*P._E.div_alpha(a - w, b), r - 1)
+        if n is not None:
+            return digit
+        return [_sa().Integer(0)] * padding + out[:last]
 
-    expansion = log = exp = _unsupported
+    def log(self, p_branch=None, pi_branch=None, aprec=None, change_frac=False, algorithm=None):
+        """The p-adic logarithm in this quadratic Eisenstein extension."""
+        P, x = self._parent, self._x
+        if algorithm not in (None, "generic", "binary_splitting"):
+            raise ValueError("unknown logarithm algorithm")
+        if p_branch is not None and pi_branch is not None:
+            raise ValueError("specify only one logarithm branch")
+        if x.is_zero():
+            raise ValueError("logarithm is not defined at zero")
+        if x.v != 0 and p_branch is None and pi_branch is None:
+            raise ValueError("you must specify a branch of the logarithm for non-units")
+        n = _prec_arg(aprec)
+        y = P._element(_log_unit(P, x.a, x.b, x.r))
+        if x.v != 0:
+            F = P.fraction_field()
+            if p_branch is None:
+                branch = F(pi_branch)
+            else:
+                eta = F([-_F(P._c0, P._p), -_F(P._c1, P._p)])
+                branch = (F(p_branch) + eta.log()) / 2
+            y = y + branch * x.v
+            if not P._field and y.valuation() < 0 and not change_frac:
+                raise ValueError("logarithm is not integral")
+        if change_frac:
+            P = P.fraction_field()
+        return P._element(y._x if n is None else _add_bigoh(y._x, n))
+
+    def exp(self, aprec=None, algorithm=None):
+        """The p-adic exponential where v_alpha(x) > 2/(p - 1)."""
+        P, x = self._parent, self._x
+        if algorithm not in (None, "generic", "binary_splitting", "newton"):
+            raise ValueError("unknown exponential algorithm")
+        n = _prec_arg(aprec)
+        A = P._prec if n is None else min(n, P._prec)
+        if not x.is_exact_zero():
+            if x.v * (P._p - 1) <= 2:
+                raise ValueError("Exponential does not converge for that input.")
+            A = min(A, x.absprec())
+            if x.v < A:
+                y = _extension_series(P, x.a, x.b, A, x.v, logarithm=False)
+                return P._element(y)
+        return P(1, A)
 
     def sqrt(self, *a, **k):
         raise NotImplementedError("extending using the sqrt function not yet implemented")
@@ -894,21 +1058,26 @@ class EisensteinExtensionElement:
         P = self._parent
         if isinstance(o, EisensteinExtensionElement):
             Q = o._parent
-            if (Q._p, Q._c1, Q._c0, Q._name) != (P._p, P._c1, P._c0, P._name):
-                raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, Q))
-            R = _ext_pushout(P, Q)
-            return R, self._x, o._x
+            if P is Q or P is Q.fraction_field():
+                return P, self._x, o._x
+            if Q is P.fraction_field():
+                return Q, self._x, o._x
+            raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, Q))
         if type(o).__name__ == "pAdicCappedRelativeElement" and o.parent().prime() == P._p:
             B = o.parent()
             R = P
             if B.is_field() and not P._field:
                 R = P.fraction_field()
-            if B.precision_cap() * 2 > R._prec:
+            if B.precision_cap() * 2 > R._prec and not (P._field and not B._field):
+                if P._k is None:
+                    raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, B))
+                # A defining polynomial with finite precision still fixes
+                # the extension's cap over a more precise ground ring.
                 R = _extension(_pushout_base(R._base, B), P._c1, P._c0, P._name, P._varname, P._k)
             return R, self._x, _from_base(R._E, o, R._prec)
         if isinstance(o, (int, _F)):
             q = _F(o)
-            R = P if (P._field or q.denominator % P._p != 0) else P.fraction_field()
+            R = P.fraction_field() if isinstance(o, _F) else P
             return R, self._x, _make(R._E, q, 0, None, R._prec)
         return None
 
@@ -1016,15 +1185,15 @@ class EisensteinExtensionElement:
         if type(n).__name__ == "pAdicCappedRelativeElement":
             raise NotImplementedError("p-adic exponents are not available in sagebrush yet")
         n = _int_exponent(n)
-        if n < 0:
-            return self._inverse() ** (-n)
         P, x = self._parent, self._x
+        if x.is_zero() and not x.is_exact_zero():
+            return P._element(_Val(n * x.v, 0, 0, 0))
         if n == 0:
             return P.one()
+        if n < 0:
+            return P._element((self._inverse() ** (-n))._x)
         if x.is_exact_zero():
             return self
-        if x.is_zero():
-            return P._element(_Val(n * x.v, 0, 0, 0))
         r = None
         for k in range(1, n + 1):
             if r is not None and k * x.r >= r:
@@ -1059,6 +1228,56 @@ class EisensteinExtensionElement:
     # (unhashable, as in Sage: equality up to precision is not transitive,
     # so no hash agrees with it and with the hash of the integers)
     __hash__ = None
+
+
+def _log_unit(P, a, b, A):
+    p = P._p
+    m = p ** ((A + 1) // 2)
+    w = _Padic.teichmuller(p, a, (A + 1) // 2)
+    wi = pow(w, -1, m)
+    a, b = P._E.reduce(a * wi - 1, b * wi, A)
+    if a == b == 0:
+        return _Val(A, 0, 0, 0)
+    return _extension_series(P, a, b, A, P._E.val(a, b), logarithm=True)
+
+
+def _extension_series(P, a, b, A, s, logarithm):
+    """Sum log(1+z) or exp(z) modulo alpha^A by keeping enough extra
+    digits in each power of z to divide its denominator. For exp the input
+    pair represents the unit of z, and for log it represents z itself."""
+    E, p = P._E, P._p
+    if logarithm:
+        # For k >= 1, 2 floor(log_2 k) <= k/2 + 2. Thus
+        # k*s - 2*v_p(k) >= k*(s - 1/2) - 2.
+        end = -(-2 * (A + 2) // (2 * s - 1))
+        extra = 2 * max(0, end.bit_length() - 1)
+    else:
+        # v_p(k!) <= k/(p - 1).
+        end = -(-A * (p - 1) // (s * (p - 1) - 2))
+        extra = 2 * (end // (p - 1))
+    work = A + extra
+    bits = work * p.bit_length()
+    coeff_bits = max(abs(c.numerator).bit_length() + c.denominator.bit_length()
+                     for c in (E.c0, E.c1))
+    _check_padic_memory("A p-adic extension series", 64 * ((bits + coeff_bits + 7) // 8))
+    if not logarithm:
+        for _ in range(s):
+            a, b = E.reduce(*E.mul_alpha(a, b), work)
+    m = p ** ((A + 1) // 2)
+    za, zb, ta, tb = 1, 0, int(not logarithm), 0
+    fv, fu = 0, 1
+    for k in range(1, end):
+        za, zb = E.reduce(*E.mul(za, zb, a, b), work)
+        kv, ku = _integer_val_unit(k, p)
+        if logarithm:
+            dv, du = kv, -ku if k % 2 == 0 else ku
+        else:
+            fv, fu = fv + kv, fu * ku % m
+            dv, du = fv, fu
+        if k * s - 2 * dv < A:
+            d, inverse = p ** dv, pow(du, -1, m)
+            ta, tb = E.reduce(ta + za // d * inverse, tb + zb // d * inverse, A)
+    return _make(E, ta, tb, A, P._prec)
 
 
 def _is_plus_infinity(n):
@@ -1150,25 +1369,17 @@ def _pushout_base(A, B):
     return _pushout(A, B)
 
 
-def _ext_pushout(P, Q):
-    if P is Q:
-        return P
-    B = _pushout_base(P._base, Q._base)
-    ks = [k for k in (P._k, Q._k) if k is not None]
-    return _extension(B, P._c1, P._c0, P._name, P._varname, min(ks) if ks else None)
-
-
 # ------------------------------------------------------------------ polynomials over Qp and Zp
 
 def _scalar_base(B, o):
     """The base of a polynomial over B combined with the scalar o: the
-    pushout with o's p-adic parent, the fraction field for a rational that
-    is not an integer (as Sage, even for 1/2 over Zp(3)), else B."""
+    pushout with o's p-adic parent, the fraction field for a rational,
+    and B for an integer."""
     if type(o).__name__ == "pAdicCappedRelativeElement":
         if o.parent().prime() != B.prime():
             raise TypeError("no common parent for %r and %r" % (B, o.parent()))
         return _pushout_base(B, o.parent())
-    if not B.is_field() and isinstance(o, (int, _F)) and _F(o).denominator != 1:
+    if not B.is_field() and isinstance(o, _F):
         return B.fraction_field()
     return B
 

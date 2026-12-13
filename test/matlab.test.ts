@@ -260,6 +260,25 @@ test("reactive notebook: a MATLAB cell's definitions and references (src/dataflo
   // (ans is every bare expression's: no cell's to share)
   assert.deepEqual(names("f(y)\n3 + 4\nans"), [[], ["f", "y"]]);
   assert.deepEqual(names("for k = 1:n\n  s = s + k;\nend"), [["k", "s"], ["n", "s"]]);
+  // (audit B1299: names the translation spells another way or passes as text. A variable named like a Python
+  // keyword (_k_lambda), globals and locals too (Codex on #5367), and BaseException when the cell names it, which the
+  // translation's own handlers otherwise read; a string 'BaseException' does not name it)
+  assert.deepEqual(names("lambda = 1;"), [["lambda"], []]);
+  assert.deepEqual(names("y = lambda;"), [["y"], ["lambda"]]);
+  assert.deepEqual(names("disp(globals); y = locals;"), [["y"], ["disp", "globals", "locals"]]);
+  assert.deepEqual(names("globals = 7;"), [["globals"], []]);
+  assert.deepEqual(names("y = BaseException;"), [["y"], ["BaseException"]]);
+  assert.deepEqual(names("msg = 'BaseException';"), [["msg"], []]);
+  // (handles and calls name functions, not this analysis's names: a cell with h = @f and one defining f, or
+  // f calling g, have no edge (Codex on #5367: they made cycles); nor do globals, which every function shares)
+  assert.deepEqual(names("h = @f; y = h(1);"), [["h", "y"], []]);
+  assert.deepEqual(names("function y = g(x)\n  y = f(x);\nend"), [["g"], []]);
+  assert.deepEqual(names("function setg()\n  global g; g = 5;\nend"), [["setg"], []]);
+  // (clear deletes no name here, as before: a guarded read or an untaken clear made wrong orders (Codex round 2 on
+  // #5367); backlog #5472)
+  const del = (src: string) => [...analyzeCell(src, "c", { mode: "matlab" }).deleted].sort();
+  assert.deepEqual(del('x = 7; if false, clear("x"); end;'), []);
+  assert.deepEqual(del("clear x y"), []);
   assert.throws(() => analyzeCell("x = [1 2", "c", { mode: "matlab" }), MatlabSyntaxError);
   // (page-order scoping: test/matlab-page-order.test.ts)
   assert.equal(renameInCell("x = 1", "x", "x_2", { mode: "matlab" }), "x_2 = 1");
@@ -817,7 +836,8 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (ne
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "o = optimset('Display', 'off');",
     "[x,f,e] = fzero(@(x) sqrt(x) - 10, 1, o); disp(mat2str([x f e]));",
-    "[x,f,e] = fzero(@(x) 1./x + 1, 0, o); disp(mat2str([x f e]));",
+    // (an Inf or NaN value at the starting guess is MATLAB's error, as R2026b records it: MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite)
+    "try, fzero(@(x) 1./x + 1, 0, o), catch err, disp([err.identifier ' ' err.message]), end",
     "[x,f,e] = fzero(@(x) x.^2 + 1, 1, o); disp(mat2str([x f e]));",
     "[x,f,e] = fzero(@(x) 1 + 0*x, 1, o); disp(mat2str([x f e]));",
     "[x,f,e] = fzero(@tan, [1 2], o); disp(mat2str([abs(x - pi/2) < 1e-15 abs(f) > 1e14 e]));",
@@ -835,7 +855,7 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (ne
     "x = fzero(@(x) x.^2 + 1, 1);",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "[NaN NaN -4]", "[NaN NaN -3]", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 1]", "[0 0 1 1]",
+    "[NaN NaN -4]", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite Initial function value must be finite and real.", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 1]", "[0 0 1 1]",
     "fzero: the function values at the interval endpoints must differ in sign.",
     "fzero: the interval x0 must be finite.",
     "fzero: x0 must be a real scalar or a two-element real vector.",

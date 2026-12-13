@@ -107,6 +107,11 @@ export async function issueLease(db: D1, d: IssueDecision): Promise<{ ok: true }
     db.prepare(S.read).bind(d.host, d.nonce),
     db.prepare(S.sweep).bind(d.now - LEASE_NONCE_KEEP_MS, LEASE_NONCE_SWEEP),
     db.prepare(S.floor).bind(d.now - LEASE_NONCE_KEEP_MS),
+    // (a gpu-course host's liveness, migration 0019: the handler verified the host's signature before this batch, and
+    //  only a nonce this request reserved, under its own lease_id, refreshes it, whatever the decision; as in
+    //  spendRequestNonce, never an expired row)
+    db.prepare("UPDATE fleet_host_liveness SET seen_ms = ?3 WHERE host = ?1 AND fleet = ?4 AND expired_ms IS NULL AND seen_ms < ?3" +
+      " AND EXISTS (SELECT 1 FROM lease_nonces WHERE host = ?1 AND nonce = ?2 AND lease_id = ?5)").bind(d.host, d.nonce, d.now, d.fleet, d.lease_id),
   ]);
   return readDecision(res[4]?.results, d.lease_id);
 }
@@ -230,11 +235,16 @@ export async function hostGen(db: D1, fleet: string, host: string): Promise<numb
 /**
  * Spend a read's nonce: ONE batch, this host's nonces older than keep_ms pruned, then the insert if absent. True only
  * if the insert wrote its row. (The window is 5 minutes, so a pruned nonce's request is refused before it gets here.)
+ * The same batch refreshes a gpu-course host's liveness (migration 0019): every route spends its nonce only after the
+ * host's signature verified, so only a host-signed request refreshes it, and only one whose nonce is spent now (a
+ * replay's row keeps its older time). An expired row is never refreshed: a quiet host stays revoked.
  */
 export async function spendRequestNonce(db: D1, d: { fleet: string; host: string; nonce: string; now: number }, keepMs: number): Promise<boolean> {
   const res = await db.batch([
     db.prepare("DELETE FROM fleet_request_nonces WHERE fleet = ?1 AND host = ?2 AND created_ms < ?3").bind(d.fleet, d.host, d.now - keepMs),
     db.prepare("INSERT INTO fleet_request_nonces (fleet, host, nonce, created_ms) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING").bind(d.fleet, d.host, d.nonce, d.now),
+    db.prepare("UPDATE fleet_host_liveness SET seen_ms = ?4 WHERE host = ?2 AND fleet = ?1 AND expired_ms IS NULL AND seen_ms < ?4" +
+      " AND EXISTS (SELECT 1 FROM fleet_request_nonces WHERE fleet = ?1 AND host = ?2 AND nonce = ?3 AND created_ms = ?4)").bind(d.fleet, d.host, d.nonce, d.now),
   ]);
   return (res[1]?.meta?.changes ?? 0) === 1;
 }
@@ -281,4 +291,134 @@ export async function chainPage(db: D1, fleet: string, after: number, max: numbe
   if (rows.length === 0) throw new Error("the page's head row");
   const head = rows[0].head;
   return { head, entries: rows.filter((r) => r.seq !== null).map((r) => ({ seq: r.seq as number, bytes: r.bytes as string })) };
+}
+
+// ---- the candidate lists (fleet reachability r2.2 §9 #2; core candidates-service.mjs, migration 0017)
+
+/** A host's newest list, or null. */
+export async function candidatesRow(db: D1, fleet: string, host: string): Promise<{ cert: string; rev: number; bytes: string; not_after_ms: number } | null> {
+  return db.prepare("SELECT cert, rev, bytes, not_after_ms FROM fleet_host_candidates WHERE fleet = ?1 AND host = ?2").bind(fleet, host).first();
+}
+
+/**
+ * The core's candidates.put: ONE statement, and only while the host's current pairing (fleet_host_certs) holds this
+ * certificate, writes the row when none is held, the held one is under another certificate, or the held rev is lower.
+ * When it writes nothing: "same" if these exact bytes are held under this certificate (a re-delivery), else "stale"
+ * (a list at this rev or above, or the host re-paired since the PUT verified).
+ */
+export async function putCandidates(db: D1, d: { fleet: string; host: string; cert: string; rev: number; bytes: string; not_after_ms: number }): Promise<"written" | "same" | "stale"> {
+  const r = await db.prepare("INSERT INTO fleet_host_candidates (fleet, host, cert, rev, bytes, not_after_ms) SELECT ?1, ?2, ?3, ?4, ?5, ?6" +
+    " WHERE EXISTS (SELECT 1 FROM fleet_host_certs WHERE fleet = ?1 AND host = ?2 AND cert = ?3)" +
+    " ON CONFLICT (fleet, host) DO UPDATE SET cert = excluded.cert, rev = excluded.rev, bytes = excluded.bytes, not_after_ms = excluded.not_after_ms" +
+    " WHERE excluded.cert <> fleet_host_candidates.cert OR excluded.rev > fleet_host_candidates.rev")
+    .bind(d.fleet, d.host, d.cert, d.rev, d.bytes, d.not_after_ms).run();
+  if ((r.meta?.changes ?? 0) === 1) return "written";
+  // (one read, so "same" holds at one instant: these exact bytes are held under this certificate AND the host's current
+  //  pairing still holds it; a delayed old-certificate re-delivery after a re-pair is stale, not a success)
+  const same = await db.prepare("SELECT 1 AS ok FROM fleet_host_candidates c JOIN fleet_host_certs h ON h.fleet = c.fleet AND h.host = c.host" +
+    " WHERE c.fleet = ?1 AND c.host = ?2 AND c.cert = ?3 AND h.cert = ?3 AND c.rev = ?4 AND c.bytes = ?5")
+    .bind(d.fleet, d.host, d.cert, d.rev, d.bytes).first<{ ok: number }>();
+  return same ? "same" : "stale";
+}
+
+/**
+ * The core's revokeHost (host-revoke-service.mjs), for a host's own self-revoke: ONE batch. The UPDATE revokes the host's
+ * pairing only when its row still holds the key that authenticated the request (sign_key, base64url) and isn't revoked;
+ * a host id's keys never change (writers.ts pairHost never rebinds an id), so the key names the pairing. The receipt
+ * (migration 0018) records the first such request, idempotently. The read-back answers: "revoked" (this request did
+ * it), "already" (that pairing was revoked before), "stale" (no pairing of this host holds that key).
+ */
+export async function revokeHostSelf(db: D1, d: { fleet: string; host: string; sign_key: string; gen: number; at_ms: number }): Promise<"revoked" | "already" | "stale"> {
+  const res = await db.batch([
+    db.prepare("UPDATE fleet_hosts SET revoked = 1 WHERE host = ?1 AND fleet = ?2 AND sign_key = ?3 AND revoked = 0").bind(d.host, d.fleet, d.sign_key),
+    db.prepare("INSERT OR IGNORE INTO fleet_host_self_revocations (fleet, host, sign_key, gen, at_ms) SELECT ?2, ?1, ?3, ?4, ?5" +
+      " WHERE EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?1 AND fleet = ?2 AND sign_key = ?3 AND revoked = 1)")
+      .bind(d.host, d.fleet, d.sign_key, d.gen, d.at_ms),
+    db.prepare("SELECT revoked FROM fleet_hosts WHERE host = ?1 AND fleet = ?2 AND sign_key = ?3").bind(d.host, d.fleet, d.sign_key),
+  ]);
+  if ((res[0]?.meta?.changes ?? 0) === 1) return "revoked";
+  const row = (res[2]?.results?.[0] ?? null) as { revoked: number } | null;
+  return row && row.revoked === 1 ? "already" : "stale";
+}
+
+// ---- the gpu-course liveness expiry (migration 0019; W3's backstop)
+
+/** A gpu-course host unseen for MORE than this long (ms) is revoked: exactly 24 h is still live. */
+export const LIVENESS_MS = 86_400_000;
+const DUE = "kind = 'gpu-course' AND expired_ms IS NULL AND seen_ms < ?1";
+/** The sweep's check on every fleet request: one search of migration 0019's index (test-fleet-liveness.mjs pins the plan). */
+export const LIVENESS_DUE_SQL = `SELECT 1 AS due FROM fleet_host_liveness WHERE ${DUE} LIMIT 1`;
+
+/**
+ * Mark a host gpu-course, its liveness starting at `at_ms`: P1''s approval calls this for a host its verified attestation
+ * names, and nothing else does (test-fleet-liveness.mjs pins the callers). Only a paired, unrevoked host of `fleet`; a
+ * host already marked keeps its row. True if this call wrote the row.
+ */
+export async function markHostLiveness(db: D1, d: { fleet: string; host: string; at_ms: number }): Promise<boolean> {
+  const r = await db.prepare(MARK_LIVENESS_SQL).bind(d.fleet, d.host, d.at_ms).run();
+  return (r.meta?.changes ?? 0) === 1;
+}
+/** The marker's one statement (?1 fleet, ?2 host, ?3 at_ms): markHostLiveness's, and the attested pairing's (below). */
+const MARK_LIVENESS_SQL = "INSERT INTO fleet_host_liveness (fleet, host, kind, seen_ms) SELECT ?1, ?2, 'gpu-course', ?3" +
+  " WHERE EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?1 AND revoked = 0) ON CONFLICT DO NOTHING";
+
+/**
+ * The statements an attested approve adds to its pairing's own batch (writers.ts pairHost `extra`; pairing.ts approve):
+ * the attestation's row (migration 0020: its single use by jti, and the host's G3 record: mch, inc) and the gpu-course
+ * marker (migration 0019). Each is conditioned on the host's row as this pairing writes it (its id, fleet and keys,
+ * unrevoked), so a pairing that wrote nothing records nothing. A jti already spent fails the batch (its primary key):
+ * the approve, its pairing included, is rolled back.
+ */
+export function attestedPairStmts(db: D1, d: { jti: string; fleet: string; host: string; sign_key: string; fingerprint: string; kid: string; mch: string; inc: string; exp_s: number; at_ms: number }): D1Stmt[] {
+  return [
+    db.prepare("INSERT INTO fleet_pair_attestations (jti, fleet, host, kid, mch, inc, exp_s, at_ms) SELECT ?1, ?2, ?3, ?6, ?7, ?8, ?9, ?10" +
+      " WHERE EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?3 AND fleet = ?2 AND sign_key = ?4 AND fingerprint = ?5 AND revoked = 0)")
+      .bind(d.jti, d.fleet, d.host, d.sign_key, d.fingerprint, d.kid, d.mch, d.inc, d.exp_s, d.at_ms),
+    db.prepare(MARK_LIVENESS_SQL).bind(d.fleet, d.host, d.at_ms),
+  ];
+}
+
+/** Whether an attestation's jti was spent (migration 0020). */
+export async function attestationSpent(db: D1, jti: string): Promise<boolean> {
+  return !!(await db.prepare("SELECT 1 AS x FROM fleet_pair_attestations WHERE jti = ?1").bind(jti).first());
+}
+
+/** A host's attestation record (migration 0020), or null. */
+export async function attestationRow(db: D1, host: string): Promise<{ jti: string; fleet: string; kid: string; mch: string; inc: string; exp_s: number; at_ms: number } | null> {
+  return db.prepare("SELECT jti, fleet, kid, mch, inc, exp_s, at_ms FROM fleet_pair_attestations WHERE host = ?1").bind(host).first();
+}
+
+/**
+ * The sweep, before every fleet request (server.ts handleFleet): every gpu-course host unseen for more than LIVENESS_MS
+ * at `now` is revoked. One indexed read (fleet_host_liveness_due) finds whether any is due; only then ONE batch, under
+ * the same predicate: a due row whose host is already revoked another way (its own stop, the person) is dropped, so
+ * expired_ms never claims a revocation it didn't make; then the rest are revoked (fleet_hosts.revoked = 1, so every
+ * reader of a host's revocation applies unchanged) and their expired_ms recorded. Returns how many rows it expired.
+ * A store fault throws: the caller answers 503.
+ */
+export async function expireQuietHosts(db: D1, now: number): Promise<number> {
+  const cut = now - LIVENESS_MS;
+  if (!(await db.prepare(LIVENESS_DUE_SQL).bind(cut).first())) return 0;
+  const res = await db.batch([
+    db.prepare(`DELETE FROM fleet_host_liveness WHERE ${DUE} AND host IN (SELECT host FROM fleet_hosts WHERE revoked = 1)`).bind(cut),
+    db.prepare(`UPDATE fleet_hosts SET revoked = 1 WHERE revoked = 0 AND host IN (SELECT host FROM fleet_host_liveness WHERE ${DUE})`).bind(cut),
+    db.prepare(`UPDATE fleet_host_liveness SET expired_ms = ?2 WHERE ${DUE}`).bind(cut, now),
+  ]);
+  return res[2]?.meta?.changes ?? 0;
+}
+
+/** A host's liveness row (migration 0019), or null. */
+export async function livenessRow(db: D1, host: string): Promise<{ fleet: string; kind: string; seen_ms: number; expired_ms: number | null } | null> {
+  return db.prepare("SELECT fleet, kind, seen_ms, expired_ms FROM fleet_host_liveness WHERE host = ?1").bind(host).first();
+}
+
+/** The receipt of a host's own revocation (migration 0018), or null. */
+export async function selfRevocationRow(db: D1, fleet: string, host: string): Promise<{ sign_key: string; gen: number; at_ms: number } | null> {
+  return db.prepare("SELECT sign_key, gen, at_ms FROM fleet_host_self_revocations WHERE fleet = ?1 AND host = ?2").bind(fleet, host).first();
+}
+
+/** The certificate a host's current, unrevoked pairing in `fleet` holds, its exact signed text, or null. */
+export async function hostCertBytes(db: D1, fleet: string, host: string): Promise<string | null> {
+  return (await db.prepare("SELECT c.bytes AS bytes FROM fleet_host_certs c JOIN fleet_hosts h ON h.host = c.host AND h.fleet = c.fleet" +
+    " WHERE c.fleet = ?1 AND c.host = ?2 AND h.revoked = 0").bind(fleet, host).first<{ bytes: string }>())?.bytes ?? null;
 }

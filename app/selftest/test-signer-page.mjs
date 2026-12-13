@@ -24,7 +24,7 @@ function page({ probe = { control: null, other: "http://127.0.0.1:9" }, search =
   let pending;
   const window = {
     __SB_SIGNER_PROBE__: probe ?? undefined,
-    __TAURI__: { core: { invoke: () => { w.invokes++; return new Promise((resolve, reject) => { pending = { resolve, reject }; }); } } },
+    __TAURI_INTERNALS__: { invoke: () => { w.invokes++; return new Promise((resolve, reject) => { pending = { resolve, reject }; }); } },
   };
   const location = {
     search, pathname: "/signer/index.html",
@@ -94,7 +94,7 @@ function check({ probe = true, tauri = true, ran = true, search = "" } = {}) {
   const navigations = [];
   const window = {
     ...(probe ? { __SB_SIGNER_PROBE__: { control: null, other: "http://127.0.0.1:9" } } : {}),
-    ...(tauri ? { __TAURI__: { core: { invoke: () => { throw new Error("the check called a command"); } } } } : {}),
+    ...(tauri ? { __TAURI_INTERNALS__: { invoke: () => { throw new Error("the check called a command"); } } } : {}),
     ...(ran ? { __SB_SIGNER_RAN__: true } : {}),
   };
   const location = { search, pathname: "/signer/index.html", replace: (u) => navigations.push(u) };
@@ -114,7 +114,7 @@ function state({ ready = "complete", probe = true, tauri = true, ran = true, pro
   const touched = [];
   const window = {
     ...(probe ? { __SB_SIGNER_PROBE__: { control: null, other: "http://127.0.0.1:9" } } : {}),
-    ...(tauri ? { __TAURI__: { core: { invoke: () => { touched.push("invoke"); } } } } : {}),
+    ...(tauri ? { __TAURI_INTERNALS__: { invoke: () => { touched.push("invoke"); } } } : {}),
     ...(ran ? { __SB_SIGNER_RAN__: true } : {}),
   };
   const location = { protocol, search, pathname: "/signer/index.html", replace: () => touched.push("replace"), assign: () => touched.push("assign") };

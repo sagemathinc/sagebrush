@@ -1,0 +1,22 @@
+{
+ "engine/web/tests/eval_calibrate.rs :: eval_ns_per_unit :: eprintln!(\"worst {:.3} ns/unit: at the cap (zmul::WORK_MAX units) {:.2} s\", worst, worst * (zmul::WORK_MAX as f64) / 1e9); #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "qpoly_eval's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/eval_calibrate.rs :: run :: let (bound, _, limit) = peval::admit_b(&fa, &fv, &d, &plan, r, &qpoly::CAPS).unwrap(); #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "qpoly_eval's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/eval_calibrate.rs :: run :: let led = Words::new(limit); #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "qpoly_eval's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/eval_calibrate.rs :: run :: let mut m = Meter::new(u64::MAX); #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "qpoly_eval's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ }
+}

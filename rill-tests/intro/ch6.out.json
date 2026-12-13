@@ -1,0 +1,97 @@
+{
+ "cases": [
+  {
+   "id": "intro-6-01",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$name\n[1] \"Fred\"\n\n$wife\n[1] \"Mary\"\n\n$no.children\n[1] 3\n\n$child.ages\n[1] 4 7 9\n\n"
+  },
+  {
+   "id": "intro-6-02",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "intro-6-03",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Fred\"\n"
+  },
+  {
+   "id": "intro-6-04",
+   "status": 1,
+   "stderr": "Error: object 'object_1' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "intro-6-05",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$name\n[1] \"Fred\"\n\n$wife\n[1] \"Mary\"\n\n$no.children\n[1] 3\n\n$child.ages\n[1] 4 7 9\n\n[[5]]\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n"
+  },
+  {
+   "id": "intro-6-06",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1\n\n$b\n[1] 2\n\n$c\n[1] 3\n\n"
+  },
+  {
+   "id": "intro-6-07",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   home loot    shot\n1   tas   60 (55,65]\n2    sa   49 (45,55]\n3   qld   40 (35,45]\n4   nsw   61 (55,65]\n5   nsw   64 (55,65]\n6    nt   60 (55,65]\n7    wa   59 (55,65]\n8    wa   54 (45,55]\n9   qld   62 (55,65]\n10  vic   69 (65,75]\n11  nsw   70 (65,75]\n12  vic   42 (35,45]\n13  qld   56 (55,65]\n14  qld   61 (55,65]\n15   sa   61 (55,65]\n16  tas   61 (55,65]\n17   sa   58 (55,65]\n18   nt   51 (45,55]\n19   wa   48 (45,55]\n20  vic   65 (55,65]\n21  qld   49 (45,55]\n22  nsw   49 (45,55]\n23  nsw   41 (35,45]\n24   wa   48 (45,55]\n25   sa   52 (45,55]\n26  act   46 (45,55]\n27  nsw   59 (55,65]\n28  vic   46 (45,55]\n29  vic   58 (55,65]\n30  act   43 (35,45]\n"
+  },
+  {
+   "id": "intro-6-08",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \".GlobalEnv\"        \"lentils\"           \"package:stats\"    \n [4] \"package:graphics\"  \"package:grDevices\" \"package:utils\"    \n [7] \"package:datasets\"  \"package:methods\"   \"Autoloads\"        \n[10] \"package:base\"     \n"
+  },
+  {
+   "id": "intro-6-09",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$u\n[1] 11 13 15\n\n$original\n[1] 1 2 3\n\n"
+  },
+  {
+   "id": "intro-6-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   u v w\n1 11 4 7\n2 13 5 8\n3 15 6 9\n"
+  },
+  {
+   "id": "intro-6-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \".GlobalEnv\"        \"package:stats\"     \"package:graphics\" \n[4] \"package:grDevices\" \"package:utils\"     \"package:datasets\" \n[7] \"package:methods\"   \"Autoloads\"         \"package:base\"     \n"
+  },
+  {
+   "id": "intro-6-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \".GlobalEnv\"        \"any.old.list\"      \"package:stats\"    \n [4] \"package:graphics\"  \"package:grDevices\" \"package:utils\"    \n [7] \"package:datasets\"  \"package:methods\"   \"Autoloads\"        \n[10] \"package:base\"     \n"
+  },
+  {
+   "id": "intro-6-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \".GlobalEnv\"        \"package:stats\"     \"package:graphics\" \n[4] \"package:grDevices\" \"package:utils\"     \"package:datasets\" \n[7] \"package:methods\"   \"Autoloads\"         \"package:base\"     \n"
+  },
+  {
+   "id": "intro-6-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \".GlobalEnv\"        \"lentils\"           \"package:stats\"    \n [4] \"package:graphics\"  \"package:grDevices\" \"package:utils\"    \n [7] \"package:datasets\"  \"package:methods\"   \"Autoloads\"        \n[10] \"package:base\"     \n[1] \"u\" \"v\" \"w\"\n"
+  },
+  {
+   "id": "intro-6-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \".GlobalEnv\"        \"package:stats\"     \"package:graphics\" \n[4] \"package:grDevices\" \"package:utils\"     \"package:datasets\" \n[7] \"package:methods\"   \"Autoloads\"         \"package:base\"     \n"
+  }
+ ],
+ "file": "rill-tests/intro/ch6.R",
+ "format": "rill-out",
+ "v": 1
+}

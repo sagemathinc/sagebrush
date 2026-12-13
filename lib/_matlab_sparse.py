@@ -472,6 +472,9 @@ def assign(S, args, v):
         J = np.arange(n, dtype=_I) if args[1] is COLON else _m._ivec(args[1], n, 1, True)[0]
         tk = (J.reshape((-1, 1)) * m + I.reshape((1, -1))).reshape(-1)
     if vals.size != 1 and vals.size != tk.size:
+        if vals.size == 0 and len(args) == 1:
+            raise _err("In an assignment  A(I) = B, the number of elements in B and I must be the same.",
+                       "MATLAB:index_assign_element_count_mismatch")
         raise _err("Unable to perform assignment because the indices on the left side are not compatible with the size of the right side.", "MATLAB:subsassigndimmismatch")
     # the old nonzeros, where nothing is assigned, and the assigned values (the last one at a place)
     old = _cols(S) * m + S.ir
@@ -511,13 +514,13 @@ def delete(S, args):
             return make(total, 1, k, np.zeros(k.size, dtype=_I), S.pr[keep])
         return make(1, total, np.zeros(k.size, dtype=_I), k, S.pr[keep])
     d = [m, n]
-    which = [k for k in range(2) if not (args[k] is COLON or _m._covers(args[k], d[k]))]
+    which = [k for k, arg in enumerate(args) if arg is not COLON]
+    if len(which) > 1:
+        raise _err("A null assignment can have only one non-colon index.", "MATLAB:badnullassign")
     for k in range(2, len(args)):
         _m._ivec(args[k], 1, k, False)
-    if not which:
+    if not which or which[0] >= 2:
         return zeros(0, n, S)
-    if len(which) > 1:
-        raise _err("A null assignment can have only one non-colon index.", "MATLAB:nullAssignmentNonColonIndex")
     k = which[0]
     R = np.unique(_m._ivec(args[k], d[k], k, False)[0])
     rows, cols = S.ir, _cols(S)
@@ -1080,6 +1083,10 @@ def _reshape_b(nargout, S, *args):
 def _sum_b(nargout, x, *args):
     if type(x) is Sparse:
         d = _dim_arg(x, args)
+        if not args and x.m == 0 and x.n == 0:
+            # (sum of a 0-by-0 matrix is the 1-by-1 0, as dense sum([]) is; down the first
+            # dimension it would be 1-by-0)
+            d = "all"
         if d is not None:
             return x if d not in (1, 2, "all") else sum_(x, d)
     return _SPARSE_OUT_FN["sum"](nargout, x, *args)
@@ -1154,6 +1161,17 @@ def _flip_b(lr):
             return flip(x, lr)
         return _FULL[name](nargout, x)
     return g
+
+
+def _flipdim_b(nargout, x, dim=None):
+    """flip(S, dim): a sparse matrix stays sparse, flipped along its rows or columns (its first non-singleton dimension
+    by default), unchanged along a higher dimension (audit B1363)"""
+    if type(x) is Sparse:
+        d = _m._int_arg(dim) if dim is not None else (2 if x.m == 1 else 1)
+        if d < 1:
+            raise _err("Dimension argument must be a positive integer scalar within indexing range.")
+        return x if d > 2 else flip(x, d == 2)
+    return _FULL["flip"](nargout, x) if dim is None else _FULL["flip"](nargout, x, dim)
 
 
 # built-ins MATLAB keeps sparse, computed on the full matrix: which of their
@@ -1235,7 +1253,7 @@ def _fft_sizes_first(name):
 _SPECIAL = {
     "sum": _sum_b, "any": _anyall_b(False), "all": _anyall_b(True), "mean": _mean_b, "diag": _diag_b,
     "tril": _tri_b(True), "triu": _tri_b(False), "kron": _kron_b, "repmat": _repmat_b, "reshape": _reshape_b,
-    "fliplr": _flip_b(True), "flipud": _flip_b(False),
+    "fliplr": _flip_b(True), "flipud": _flip_b(False), "flip": _flipdim_b,
 }
 
 

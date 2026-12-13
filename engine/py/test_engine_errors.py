@@ -59,6 +59,7 @@ def main():
     except ValueError as e:
         assert "resource limit exceeded" in str(e), e
     memory_refusals()
+    group_order_refusal()
     core_only_refusal()
     print("engine errors: ok")
 
@@ -143,6 +144,22 @@ def memory_refusals():
         raise AssertionError("factored a 1128-bit composite")
     except ValueError as e:
         assert "1024 bits" in str(e), e
+
+
+def group_order_refusal():
+    from sagebrush.sage import SymmetricGroup
+
+    group = SymmetricGroup(2)
+    real = _engine._native.call
+    _engine._native.call = lambda req: json.dumps({"memory": MEMORY})
+    try:
+        group.order()
+        raise AssertionError("no refusal")
+    except _memguard.SagebrushMemoryError as e:
+        assert e.need_bytes == MEMORY["need"]
+    finally:
+        _engine._native.call = real
+    assert group.order() == 2
 
 
 if __name__ == "__main__":

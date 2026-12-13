@@ -1,0 +1,19 @@
+{
+ "cases": [
+  {
+   "id": "df-dollar-ambiguous",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "df-double-bracket-past-end",
+   "status": 1,
+   "stderr": "Error in .subset2(x, i, exact = exact) : subscript out of bounds\nCalls: [[ -> [[.data.frame -> <Anonymous>\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/df/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

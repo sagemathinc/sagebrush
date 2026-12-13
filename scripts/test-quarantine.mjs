@@ -1,0 +1,433 @@
+// ci: checks.3 order=148
+// The flake quarantine's list and wiring (scripts/quarantine.mjs, test/quarantine.json): a malformed entry is refused,
+// one entry each way; the node arguments skip exactly the named test, a name with regex characters included, and its
+// nested form, and nothing else; the nextest filter is exact; the long tier (SB_QUARANTINE=off) skips nothing; and every
+// CI step that runs the node or rust suites reads the list, skips its tests, and turns it off in the long tier.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+import { LIST, SHARD_SLOTS, UNWIRED, WEIGHTS, expired, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const script = fileURLToPath(new URL("./quarantine.mjs", import.meta.url));
+let n = 0;
+
+const node = { suite: "node", name: "ratchet (a) [b] $x", file: "dist/test/conformance-numeric.test.js", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318, 46854173059] };
+const rust = { suite: "rust", name: "nmod::tests::fast_alloc", binary: "sagebrush-nmod", issue: 3601, since: "2026-12-02", expires: "2026-12-04", evidence: [46805063318] };
+
+// ---- the list's form
+assert.deepEqual(problems([node, rust, { ...rust, binary: undefined, name: "a::b" }].map((e) => JSON.parse(JSON.stringify(e)))), []);
+assert.deepEqual(problems([]), []);
+assert.ok(Array.isArray(read(LIST)), "the checked-in list is well formed");
+n += 3;
+const bad = [
+  [{ ...node, owner: "x" }, /unknown key owner/],
+  [{ ...node, suite: "browser", file: undefined }, /suite must be node, rust or web/],
+  [{ ...node, suite: "web", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/x/test-a.mjs" }, /file is for node entries/],
+  [{ ...node, suite: "web", name: "../web/test-a.mjs", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/x/helper.mjs", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/./test-a.mjs", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/x/../test-a.mjs", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, name: "" }, /name must be one line/],
+  [{ ...node, name: "a\nb" }, /name must be one line/],
+  [{ ...node, name: "x".repeat(301) }, /name must be one line/],
+  [{ ...rust, name: "a::b(c)" }, /a rust name is a test path/],
+  [{ ...node, file: undefined }, /a node entry names its file/],
+  [{ ...node, file: "../x.test.js" }, /a node entry names its file/],
+  [{ ...rust, file: "dist/test/x.test.js" }, /file is for node entries/],
+  [{ ...node, binary: "x" }, /binary is a rust entry's/],
+  [{ ...rust, binary: "x y" }, /binary is a rust entry's/],
+  [{ ...node, issue: 0 }, /issue must be/],
+  [{ ...node, issue: "3600" }, /issue must be/],
+  [{ ...node, since: "2026-12-2" }, /must be dates/],
+  [{ ...node, expires: "2026-13-01" }, /must be dates/],
+  // (a date that doesn't exist, which Date.parse rolls over to March 2, and an array of one date)
+  [{ ...node, since: "2026-02-30", expires: "2026-03-03" }, /must be dates/],
+  [{ ...node, since: ["2026-12-02"] }, /must be dates/],
+  [{ ...node, expires: ["2026-12-09"] }, /must be dates/],
+  [{ ...node, expires: "2026-12-10" }, /expires must be 1 to 7 days after since/],
+  [{ ...node, expires: "2026-12-02" }, /expires must be 1 to 7 days after since/],
+  [{ ...node, evidence: [] }, /evidence must list/],
+  [{ ...node, file: "dist/test/magma.test.js" }, /also run by scripts\/test-name-shard\.mjs/],
+  [{ ...node, file: "dist/test/matlab.test.js" }, /also run by scripts\/test-name-shard\.mjs/],
+  [{ ...node, file: "dist/test/local-gateway.test.js" }, /also run by scripts\/native-ci\.sh/],
+  [{ ...node, file: "dist/test/notebook-run.test.js" }, /also run by \.github\/workflows\/delegate-confine\.yml/],
+  [{ ...node, evidence: ["46805063318"] }, /evidence must list/],
+];
+for (const [e, want] of bad) {
+  const got = problems([JSON.parse(JSON.stringify(e))]);
+  assert.equal(got.length, 1, `${want}: ${got.join("; ")}`);
+  assert.match(got[0], want);
+  n++;
+}
+assert.match(problems([node, { ...node }]).join(), /listed twice/);
+// (the same title in another file: a second entry, not a duplicate)
+assert.deepEqual(problems([node, { ...node, file: "dist/test/other.test.js" }]), []);
+n++;
+assert.match(problems({}).join(), /not an array/);
+assert.deepEqual(expired([node, rust], "2026-12-05").map((e) => e.name), [rust.name], "past its expiry: the day after");
+assert.deepEqual(expired([node, rust], "2026-12-04"), [], "on its expiry day: not yet");
+n += 4;
+
+// ---- node: the wrapper runs each file with a quarantined test alone, with its skips, and the rest together: a skip
+// never reaches another file, whatever its tests are called; real node --test runs
+const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`;
+{
+  // (the plan: the rest together first, then each entry's file alone; with no weights a shard is every Nth file from
+  // the Kth, so the shards together run each file exactly once; no run is empty)
+  const files = ["a", "b", "q1", "c", "q2"].map((x) => `dist/test/${x}.test.js`);
+  const list = [{ ...node, file: files[2] }, { ...node, name: "other", file: files[2] }, { ...node, file: files[4] }];
+  assert.deepEqual(plan(list, files), [
+    { files: [files[0], files[1], files[3]], skips: [] },
+    { files: [files[2]], skips: [skipOf(node.name), skipOf("other")] },
+    { files: [files[4]], skips: [skipOf(node.name)] },
+  ]);
+  for (const n of [1, 2, 3, 7]) {
+    const seen = [];
+    for (let k = 1; k <= n; k++) for (const r of plan(list, files, [k, n])) seen.push(...r.files);
+    assert.deepEqual(seen.sort(), [...files].sort(), `${n} shards: each file once`);
+  }
+  assert.deepEqual(plan(list, [files[2]], [2, 2]), [], "an empty shard: no run");
+  assert.deepEqual(plan([], files), [{ files, skips: [] }], "nothing quarantined: one run, as before");
+  assert.deepEqual(plan(list, ["./dist/test/q1.test.js"]), [{ files: ["./dist/test/q1.test.js"], skips: [skipOf(node.name), skipOf("other")] }], "paths compared as the run names them");
+  n += 8;
+}
+
+// ---- the shards packed by recorded seconds (test/node-test-weights.json): each file once, heaviest first into the
+// shard that would finish soonest with it, a file without a weight counting the median, the given order kept within a shard
+{
+  const f = (x) => `dist/test/${x}.test.js`;
+  const files = ["a", "b", "c", "d", "e", "f"].map(f);
+  const weights = { [f("a")]: 10, [f("b")]: 1, [f("c")]: 9, [f("d")]: 2, [f("e")]: 5 };
+  // (greedy: a 10 -> 1; c 9 -> 2; e 5 -> 2 (9 < 10); f, the median 5 -> 1 (10 < 14); d 2 -> 2 (14 < 15); b 1 -> 1 (15 < 16))
+  assert.deepEqual(shardFiles(files, [1, 2], weights), [f("a"), f("b"), f("f")], "shard 1 of 2, packed");
+  assert.deepEqual(shardFiles(files, [2, 2], weights), [f("c"), f("d"), f("e")], "shard 2 of 2, packed");
+  for (const n of [1, 2, 3, 4, 7]) {
+    const seen = [];
+    for (let k = 1; k <= n; k++) seen.push(...shardFiles(files, [k, n], weights));
+    assert.deepEqual(seen.sort(), [...files].sort(), `${n} packed shards: each file once`);
+  }
+  assert.deepEqual(shardFiles(files, [2, 3]), [f("b"), f("e")], "no weights: every Nth file from the Kth, as before");
+  assert.deepEqual(shardFiles(["./dist/test/a.test.js", f("c")], [1, 2], weights), ["./dist/test/a.test.js"], "paths compared as the run names them");
+  // (the committed weights: test files' paths and seconds, and 4 shards of them within 10% of each other)
+  const recorded = JSON.parse(readFileSync(WEIGHTS, "utf8"));
+  const names = Object.keys(recorded);
+  assert.ok(names.length > 100 && names.every((x) => /^(dist\/test|target)\/[a-z0-9_.-]+\.test\.js$/.test(x)), "weights: test files' paths");
+  assert.ok(Object.values(recorded).every((v) => Number.isFinite(v) && v >= 0), "weights: seconds");
+  // (every suite the node-tests step finds in target/, its find there: a refresh that harvests only dist/test/ dropped
+  // target/semantics.test.js, which then weighed the median, #4371; dist/test/ is a build's output, not checked here)
+  const inTarget = readdirSync(join(root, "target"))
+    .filter((x) => x.endsWith(".test.js") && !/^(magma|matlab)\.test\.js$|^sprig/.test(x))
+    .map((x) => `target/${x}`);
+  assert.ok(inTarget.includes("target/semantics.test.js"), "weights: target/'s suites found");
+  assert.deepEqual(inTarget.filter((x) => !Object.hasOwn(recorded, x)), [], "weights: every target/ suite the node-tests step runs has its seconds");
+  const loads = [1, 2, 3, 4].map((k) => shardFiles(names, [k, 4], recorded).reduce((t, x) => t + recorded[x], 0));
+  assert.ok(Math.max(...loads) <= 1.1 * Math.min(...loads), `weights: 4 shards within 10% (${loads.map(Math.round).join(", ")} s)`);
+  // (with node --test's slots: a shard finishes when its files, started in path order in the first free slot, end.
+  // One slot (the default) is the least-loaded packing above; with 2, the same files by least load leave shard 1 a
+  // tail: d 2 and e 4 fill both slots, then z 6 starts at 2 and ends at 8; packed by finish, both shards end at 6)
+  const tail = ["a", "b", "c", "d", "e", "z"].map(f);
+  const tw = { [f("a")]: 2, [f("b")]: 4, [f("c")]: 4, [f("d")]: 2, [f("e")]: 4, [f("z")]: 6 };
+  assert.deepEqual([1, 2].map((k) => shardFiles(tail, [k, 2], tw)), [[f("d"), f("e"), f("z")], [f("a"), f("b"), f("c")]], "one slot: by load");
+  assert.deepEqual([1, 2].map((k) => shardFiles(tail, [k, 2], tw, 2)), [[f("e"), f("z")], [f("a"), f("b"), f("c"), f("d")]], "two slots: by finish");
+  assert.deepEqual([1, 2].map((k) => shardFiles([...tail].reverse(), [k, 2], tw, 2)), [[f("z"), f("e")], [f("d"), f("c"), f("b"), f("a")]], "two slots: path order, not the given order, and the given order kept");
+  for (const slots of [2, 3, 4])
+    for (const n of [1, 2, 3, 4, 7]) {
+      const seen = [];
+      for (let k = 1; k <= n; k++) seen.push(...shardFiles(tail, [k, n], tw, slots));
+      assert.deepEqual(seen.sort(), [...tail].sort(), `${n} shards of ${slots} slots: each file once`);
+    }
+  // (one slot is the least-loaded packing to the bit: fractional seconds summed in another order would tie-break
+  // differently; and any number of slots, past the files, Infinity or a fraction, packs as many as there are files)
+  const frac = ["a", "b", "c", "d", "e"].map(f);
+  const fw = { [f("a")]: 0.4, [f("b")]: 0.4, [f("c")]: 0.2, [f("d")]: 0.1, [f("e")]: 0.2 };
+  assert.deepEqual([1, 2].map((k) => shardFiles(frac, [k, 2], fw, 1)), [[f("a"), f("c"), f("d")], [f("b"), f("e")]], "one slot: by load exactly");
+  for (const slots of [6, 200000, Infinity, 2.5]) {
+    const want = [1, 2].map((k) => shardFiles(tail, [k, 2], tw, slots === 2.5 ? 2 : 6));
+    assert.deepEqual([1, 2].map((k) => shardFiles(tail, [k, 2], tw, slots)), want, `${slots} slots: no crash, as ${slots === 2.5 ? 2 : "the files' count"}`);
+  }
+  // (the committed weights at CI's 4 slots: no shard later than by least load, and within 15% of the best any packing
+  // could do, the larger of a quarter of a shard's share and the heaviest file)
+  const end = (fs) => {
+    const free = [0, 0, 0, 0];
+    for (const x of [...fs].sort()) free[free.indexOf(Math.min(...free))] += recorded[x];
+    return Math.max(...free);
+  };
+  const byLoad = Math.max(...[1, 2, 3, 4].map((k) => end(shardFiles(names, [k, 4], recorded))));
+  const byEnd = Math.max(...[1, 2, 3, 4].map((k) => end(shardFiles(names, [k, 4], recorded, 4))));
+  const best = Math.max(Object.values(recorded).reduce((t, v) => t + v, 0) / 16, ...Object.values(recorded));
+  assert.ok(byEnd <= byLoad && byEnd <= 1.15 * best, `weights: 4 shards of 4 slots end by ${Math.round(byEnd)} s (by load ${Math.round(byLoad)}, best ${Math.round(best)})`);
+  n += 38;
+}
+{
+  const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-"));
+  try {
+    // (the run's files under dist/test/ in this test's own directory, the wrapper run from it: as in CI, paths as the
+    // list names them; an ES module package, so a .js file may import)
+    mkdirSync(join(dir, "dist/test"), { recursive: true });
+    writeFileSync(join(dir, "package.json"), `{"type": "module"}`);
+    const at = (f) => `dist/test/${f.replace(".test.mjs", ".test.js")}`;
+    const put = (f, body) => writeFileSync(join(dir, at(f)), `import test from "node:test";\n${body}\n`);
+    // (the entry's file: the flake, look-alikes, and a nested flake)
+    put("q.test.mjs", `test(${JSON.stringify(node.name)}, () => { throw new Error("the flake"); });
+test(${JSON.stringify(node.name + " more")}, () => {});
+test("x" + ${JSON.stringify(node.name)}, () => {});
+test("outer", async (t) => { await t.test("inner flake", () => { throw new Error("nested"); }); await t.test("inner fine", () => {}); });`);
+    // (another file with the same titles, flat and nested, failing: they must run, and fail the run)
+    put("same.test.mjs", `test(${JSON.stringify(node.name)}, () => { throw new Error("not quarantined here"); });
+test("outer", async (t) => { await t.test("inner flake", () => { throw new Error("not quarantined here"); }); });`);
+    // (and one with a longer title that contains the quarantined one, passing)
+    put("longer.test.mjs", `test(${JSON.stringify("prefix: " + node.name)}, () => {});`);
+    put("other.test.mjs", `test("other", () => {});`);
+    const entries = [{ ...node, file: at("q.test.mjs") }, { ...node, name: "outer inner flake", file: at("q.test.mjs") }];
+    const listFile = join(dir, "list.json");
+    writeFileSync(listFile, JSON.stringify(entries));
+    const wrap = (files, { shard, env = {}, opts = [] } = {}) => {
+      const r = spawnSync(process.execPath, [script, "run", ...(shard ? ["--shard", shard] : []), "--", process.execPath, "--test", "--test-reporter=tap", ...opts, "--files", ...files.map(at)],
+        { cwd: dir, encoding: "utf8", env: { ...process.env, SB_QUARANTINE: "on", SB_QUARANTINE_LIST: listFile, ...env } });
+      return { status: r.status, out: r.stdout, err: r.stderr, ok: [...r.stdout.matchAll(/^\s*ok \d+ - (.*)$/gm)].map((m) => m[1]).filter((t) => !/# SKIP/.test(t)).sort(), bad: [...r.stdout.matchAll(/^\s*not ok \d+ - (.*)$/gm)].map((m) => m[1]).sort() };
+    };
+    const alone = wrap(["q.test.mjs"]);
+    assert.equal(alone.status, 0, alone.out + alone.err);
+    assert.deepEqual(alone.ok, [`${node.name} more`, "inner fine", "outer", `x${node.name}`].sort(), "only the named tests are skipped, a nested one by its full name");
+    assert.match(alone.err, /quarantine: skipped in dist\/test\/q\.test\.js \(it runs nightly\)/);
+    // (Codex's first and third cases: the same titles in another file run and fail it, together or on another shard)
+    const together = wrap(["q.test.mjs", "same.test.mjs", "other.test.mjs"]);
+    assert.equal(together.status, 1, "the other file's same-named tests ran and failed");
+    assert.deepEqual(together.bad.filter((t) => t !== "outer"), [node.name, "inner flake"].sort());
+    assert.ok(together.ok.includes("other"));
+    const s1 = wrap(["q.test.mjs", "same.test.mjs"], { shard: "1/2" }), s2 = wrap(["q.test.mjs", "same.test.mjs"], { shard: "2/2" });
+    assert.equal(s1.status, 0, "shard 1: the entry's file, its flake skipped");
+    assert.equal(s2.status, 1, "shard 2: the other file, its same-named tests run");
+    // (the run's shard weights reach the packer: SB_TEST_WEIGHTS's seconds put the third heaviest file, wa, in shard 3
+    // of 4, where every Nth file would put wc; with any slot count, four distinct weights fill the four shards in turn)
+    for (const x of ["wa", "wb", "wc", "wd"]) put(`${x}.test.mjs`, `test(${JSON.stringify(`weighted ${x}`)}, () => {});`);
+    const weighted = ["wa.test.mjs", "wb.test.mjs", "wc.test.mjs", "wd.test.mjs"], weightsFile = join(dir, "weights.json");
+    writeFileSync(weightsFile, JSON.stringify({ [at("wa.test.mjs")]: 20, [at("wb.test.mjs")]: 10, [at("wc.test.mjs")]: 30, [at("wd.test.mjs")]: 40 }));
+    const packed = wrap(weighted, { shard: "3/4", env: { SB_TEST_WEIGHTS: weightsFile } });
+    assert.equal(packed.status, 0, packed.out + packed.err);
+    assert.deepEqual(packed.ok, ["weighted wa"], "shard 3 of 4 by SB_TEST_WEIGHTS's seconds");
+    // (the contrast, without running a weightless shard: since #6574 a shard that can't read the weights fails, checked
+    // below; with no weights the packer would put wc, the every 4th file from the 3rd, in shard 3, so wa came from them)
+    assert.deepEqual(shardFiles(weighted.map(at), [3, 4]), [at("wc.test.mjs")], "no weights: shard 3 of 4 would be wc, so the weights put wa there");
+    n += 3;
+    // (and with SB_TEST_WEIGHTS unset, as in CI, the committed weights reach it: four of its files, in path order, with
+    // distinct seconds (so one per shard, whatever the slots) whose shard 3 by weight isn't the every-Nth one)
+    const committed = JSON.parse(readFileSync(WEIGHTS, "utf8"));
+    const names = Object.keys(committed).filter((x) => /^dist\/test\/[a-z0-9_.-]+\.test\.js$/.test(x)).sort();
+    let four = null;
+    for (let i = 0; i + 4 <= names.length && !four; i++) {
+      const fs = names.slice(i, i + 4);
+      if (new Set(fs.map((x) => committed[x])).size === 4 && shardFiles(fs, [3, 4], committed)[0] !== fs[2]) four = fs;
+    }
+    assert.ok(four, "the committed weights have four files that weighted packing places apart from every Nth");
+    const base = four.map((x) => x.slice("dist/test/".length).replace(/\.test\.js$/, ".test.mjs"));
+    for (const x of base) put(x, `test(${JSON.stringify(`committed ${x}`)}, () => {});`);
+    const ci = wrap(base, { shard: "3/4", env: { SB_TEST_WEIGHTS: undefined } });
+    assert.equal(ci.status, 0, ci.out + ci.err);
+    assert.deepEqual(ci.ok, [`committed ${base.find((x) => at(x) === shardFiles(four, [3, 4], committed)[0])}`], "shard 3 of 4 by the committed weights");
+    assert.doesNotMatch(ci.err, /no shard weights/);
+    n += 4;
+    // (Codex's second case: a longer title containing the quarantined one runs, and passes)
+    const longer = wrap(["q.test.mjs", "longer.test.mjs"]);
+    assert.equal(longer.status, 0);
+    assert.ok(longer.ok.includes(`prefix: ${node.name}`));
+    // (Codex's case: the same failing title quarantined in two files, one entry each: both files pass, their other
+    // tests run; through the CLI, so the list's own validation is part of it)
+    put("twin.test.mjs", `test(${JSON.stringify(node.name)}, () => { throw new Error("the twin flake"); });\ntest("twin control", () => {});`);
+    const both = [...entries, { ...node, file: at("twin.test.mjs") }];
+    writeFileSync(listFile, JSON.stringify(both));
+    const twins = wrap(["q.test.mjs", "twin.test.mjs"]);
+    writeFileSync(listFile, JSON.stringify(entries));
+    assert.equal(twins.status, 0, twins.out + twins.err);
+    assert.ok(twins.ok.includes("twin control") && twins.ok.includes("inner fine"), "both files' other tests ran");
+    n += 2;
+    // (#6572: each shard's runner plans all the shards and keeps its own, so they plan at SHARD_SLOTS whatever the
+    // runner's --test-concurrency or CPUs: planned at its own, 1 slot's shard 1 (d, e, z) and 2 slots' shard 2 (a, b, c,
+    // d) ran d twice; with 5 shards at CPUs [4, 2, 4, 4, 4], 85 of 623 files ran in none)
+    const sw = { a: 2, b: 4, c: 4, d: 2, e: 4, z: 6 };
+    for (const x of Object.keys(sw)) put(`s${x}.test.mjs`, `test("shard s${x}", () => {});`);
+    const sfiles = Object.keys(sw).map((x) => `s${x}.test.mjs`);
+    writeFileSync(join(dir, "weights.json"), JSON.stringify(Object.fromEntries(sfiles.map((x, i) => [at(x), Object.values(sw)[i]]))));
+    const senv = { SB_TEST_WEIGHTS: join(dir, "weights.json") };
+    const ran = (shard, opts) => {
+      const r = wrap(sfiles, { shard, env: senv, opts });
+      assert.equal(r.status, 0, r.out + r.err);
+      return r.ok;
+    };
+    const one = ran("1/2", ["--test-concurrency=1"]), two = ran("2/2", ["--test-concurrency=2"]);
+    assert.deepEqual([...one, ...two].sort(), sfiles.map((x) => `shard ${x.replace(".test.mjs", "")}`).sort(), "shards at different --test-concurrency: each file once");
+    assert.ok(one.length && two.length, "both shards run files");
+    assert.deepEqual(ran("1/2", ["--test-concurrency=3"]), one, "shard 1's files whatever its --test-concurrency");
+    assert.deepEqual(ran("1/2", []), one, "and with node's default, this machine's CPUs");
+    assert.deepEqual(one, shardFiles(sfiles.map(at), [1, 2], JSON.parse(readFileSync(senv.SB_TEST_WEIGHTS, "utf8")), SHARD_SLOTS).map((x) => `shard ${x.slice("dist/test/".length, -".test.js".length)}`), "planned at SHARD_SLOTS");
+    n += 5;
+    // (the long tier: everything runs, so the flake fails the run)
+    assert.equal(wrap(["q.test.mjs"], { env: { SB_QUARANTINE: "off" } }).status, 1);
+    // (a failing run fails the wrapper even when a later one passes)
+    assert.equal(wrap(["same.test.mjs", "q.test.mjs"]).status, 1);
+    n += 12;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+// ---- nextest: one filter, exact matches, a binary narrowing its entry
+assert.deepEqual(nextestArgs([node]), []);
+assert.deepEqual(nextestArgs([rust, { ...rust, name: "a::b", binary: undefined }]), ["-E", "not ((binary_id(=sagebrush-nmod) & test(=nmod::tests::fast_alloc)) | test(=a::b))"]);
+n += 3;
+
+// ---- the command: NUL-separated arguments; none in the long tier; a malformed list fails the step
+{
+  const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-cli-"));
+  try {
+    const list = join(dir, "q.json");
+    writeFileSync(list, JSON.stringify([node, rust]));
+    const cli = (cmd, env = {}) => spawnSync(process.execPath, [script, cmd], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE: "on", SB_QUARANTINE_LIST: list, ...env } });
+    // (run's arguments: a shard K/N with 1 <= K <= N, then --, the command, --files and the files)
+    for (const args of [["run"], ["run", "--", "--files", "x"], ["run", "node", "--files", "x"], ["run", "--shard", "3/2", "--", "node", "--files", "x"], ["run", "--shard", "0/2", "--", "node", "--files", "x"], ["run", "--", "node", "x"]]) {
+      const r = spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list } });
+      assert.equal(r.status, 2, args.join(" "));
+    }
+    // (no files at all: an error, and the command isn't run (node --test would find test files of its own); a shard with
+    // none of the files: nothing run, a pass)
+    const wrapRun = (args, env = {}) => spawnSync(process.execPath, [script, "run", ...args], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list, ...env } });
+    // (a test file in the command itself, before --files: refused, nothing run)
+    // (anything positional in the command, before --files: a test file, any other file, a directory, a glob: refused,
+    // nothing run; an option whose value names a test file is an option, and runs)
+    for (const extra of ["dist/test/sandbox-env.test.js", "test-extra.js", "dist/test", "dist/test/*.js", "-e"]) {
+      const strayRun = wrapRun(["--", process.execPath, "--test", extra, "--files", "dist/test/security.test.js"]);
+      assert.equal(strayRun.status, 1, extra);
+      assert.match(strayRun.stderr, /the command takes options only/, extra);
+      n++;
+    }
+    assert.equal(wrapRun(["--", process.execPath, "--test-name-pattern=loads fixture.test.js", "--eval=process.exit(0)", "--files", "dist/test/x.test.js"]).status, 0, "an option naming a test file");
+    n++;
+    const none = wrapRun(["--", process.execPath, "--eval=process.exit(0)", "--files"]);
+    assert.equal(none.status, 1);
+    assert.match(none.stderr, /::error::quarantine\.mjs run: no test files given/);
+    assert.equal(wrapRun(["--shard", "2/2", "--", process.execPath, "--eval=process.exit(9)", "--files", "dist/test/only.test.js"]).status, 0, "an empty shard");
+    // (issue #6574: a shard that can't read the weights, or reads no {file: seconds} object, fails and runs nothing,
+    // rather than fall back alone to every Nth file while the others pack by the weights: with a.test.js weighing 1 and
+    // b.test.js 2 at 4 slots, that ran a.test.js in both shards and b.test.js in neither, both passing)
+    const weighed = join(dir, "w.json");
+    writeFileSync(weighed, JSON.stringify({ "a.test.js": 1, "b.test.js": 2 }));
+    const shardOf = (k, wfile) => wrapRun(["--shard", `${k}/2`, "--", process.execPath, "--test-concurrency=4", "--eval=console.log(JSON.stringify(process.argv.slice(1)))", "--files", "a.test.js", "b.test.js"], { SB_TEST_WEIGHTS: wfile });
+    const ran = [1, 2].map((k) => shardOf(k, weighed));
+    assert.ok(ran.every((r) => r.status === 0), ran.map((r) => r.stderr).join(""));
+    assert.deepEqual(ran.flatMap((r) => JSON.parse(r.stdout)).sort(), ["a.test.js", "b.test.js"], "weights read by both shards: each file once");
+    // (and each shard packs by them: b.test.js, the heavier, first into shard 1; every Nth file would swap them)
+    assert.deepEqual(ran.map((r) => JSON.parse(r.stdout)), [["b.test.js"], ["a.test.js"]], "weights read by both shards: packed by them");
+    const badWeights = { missing: join(dir, "missing.json"), "not JSON": join(dir, "bad.json"), null: join(dir, "null.json"), array: join(dir, "array.json"), number: join(dir, "number.json"), string: join(dir, "string.json"), "invalid UTF-8": join(dir, "utf8.json") };
+    writeFileSync(badWeights["not JSON"], "{\"a.test.js\": 1,");
+    writeFileSync(badWeights.null, "null");
+    writeFileSync(badWeights.array, "[1, 2]");
+    writeFileSync(badWeights.number, "3");
+    writeFileSync(badWeights.string, "\"a.test.js\"");
+    // (the issue's weights with the "a" of "a.test.js" replaced by 0xff: decoded leniently, a key naming no file)
+    writeFileSync(badWeights["invalid UTF-8"], Buffer.concat([Buffer.from("{\""), Buffer.from([0xff]), Buffer.from(".test.js\":1,\"b.test.js\":2}")]));
+    for (const [what, wfile] of Object.entries(badWeights)) {
+      for (const k of [1, 2]) {
+        const r = shardOf(k, wfile);
+        assert.equal(r.status, 1, `${what} weights, shard ${k}/2: a failure`);
+        assert.equal(r.stdout, "", `${what} weights, shard ${k}/2: nothing run`);
+        assert.match(r.stderr, new RegExp(`::error::quarantine\\.mjs run: .*shard weights .*shard ${k}/2`), `${what} weights, shard ${k}/2`);
+        n++;
+      }
+    }
+    // (without --shard the weights aren't read: an unreadable file changes nothing)
+    assert.equal(wrapRun(["--", process.execPath, "--eval=process.exit(0)", "--files", "a.test.js"], { SB_TEST_WEIGHTS: badWeights.missing }).status, 0, "no shard, no weights read");
+    n += 2;
+    // (a run killed by a signal, which has no exit status, fails the wrapper)
+    if (process.platform !== "win32") assert.equal(wrapRun(["--", process.execPath, "--eval=process.kill(process.pid, 'SIGKILL')", "--files", "dist/test/x.test.js"]).status, 1, "a signal-killed run");
+    // (and a run that exits 2, not 1, fails it too)
+    assert.equal(wrapRun(["--", process.execPath, "--eval=process.exit(2)", "--files", "dist/test/x.test.js"]).status, 1);
+    n += 5;
+    assert.deepEqual(cli("nextest").stdout.split("\0"), [...nextestArgs([rust]), ""]);
+    assert.equal(cli("nextest", { SB_QUARANTINE: "off" }).stdout, "");
+    // (an entry that expired in the past: reported, and the list still passes)
+    writeFileSync(list, JSON.stringify([node, { ...rust, since: "2026-11-20", expires: "2026-11-25" }]));
+    const checked = cli("check");
+    assert.equal(checked.status, 0);
+    assert.match(checked.stdout, /::warning::quarantine expired: rust "nmod::tests::fast_alloc" \(#3601, expired 2026-11-25\)/);
+    writeFileSync(list, JSON.stringify([{ ...node, issue: 0 }]));
+    for (const cmd of ["run", "nextest", "check"]) {
+      const r = cmd === "run" ? spawnSync(process.execPath, [script, "run", "--", process.execPath, "--eval=0", "--files", "x"], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list } }) : cli(cmd);
+      assert.equal(r.status, 1, cmd);
+      assert.equal(r.stdout, "", cmd);
+      assert.match(r.stderr, /::error::the flake quarantine list is malformed/);
+    }
+    n += 13;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// ---- the workflow: every step that runs node --test does so only through the wrapper, on the files it names (so no
+// file is added after the list is read, or run beside it); nextest reads the list on its own line (a failure stops the
+// step: never in an && list or a process substitution); both are off in the long tier
+{
+  const ci = JSON.parse(execFileSync("bun", ["-e", "console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(process.argv[1]).text())))", join(root, ".github/workflows/ci.yml")], { encoding: "utf8" }));
+  const LONG_OFF = "${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}";
+  const RUNS = /(^|\s)node --test(\s|$)|nextest run/;
+  const steps = Object.entries(ci.jobs).flatMap(([job, j]) => (j.steps ?? []).filter((s) => RUNS.test(s.run ?? "")).map((st) => [job, st]));
+  // (the jobs that run them today; a new one is checked the same way)
+  for (const job of ["node-tests", "sprig", "checks", "windows-smoke", "engine-wasm", "engine-rust"]) assert.ok(steps.some(([j]) => j === job), job);
+  for (const [job, st] of steps) {
+    const lines = st.run.split("\n").map((l) => l.trim());
+    assert.equal(st.env?.SB_QUARANTINE, LONG_OFF, `${job}: off in the long tier`);
+    const runs = lines.map((l, i) => (RUNS.test(l) ? i : -1)).filter((i) => i >= 0);
+    if (/nextest run/.test(st.run)) {
+      const load = lines.indexOf(`node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"`);
+      // (mapfile, or the read loop macOS's bash 3.2 needs, as make test runs this there too; only comments between)
+      const map = lines.findIndex((l) => l === `mapfile -d '' skip < "$RUNNER_TEMP/quarantine"` || l === `skip=(); while IFS= read -r -d '' a; do skip+=("$a"); done < "$RUNNER_TEMP/quarantine"`);
+      assert.equal(runs.length, 1, `${job}: one nextest command`);
+      assert.ok(load >= 0 && map > load && lines.slice(load + 1, map).every((l) => l.startsWith("#")) && runs[0] > map, `${job}: the list read on its own line, before the suites`);
+      assert.match(lines[runs[0]], /"\$\{skip\[@\]\}"$/, `${job}: the skips passed`);
+    } else {
+      // (every node --test in the step is the wrapper's command, with --files last and nothing after the files)
+      for (const i of runs) assert.match(lines[i], /^(SAGEBRUSH_HARDENED=0 )?node scripts\/quarantine\.mjs run (--shard \$\{\{ matrix\.shard \}\}\/([1-9][0-9]*|\$\{\{ strategy\.job-total \}\}) )?-- node --test [^]*--files ("\$\{files\[@\]\}"|(dist\/test\/[a-z0-9-]+\.test\.js ?)+)$/, `${job}: node --test only through the wrapper: ${lines[i]}`);
+      assert.ok(runs.length >= 1);
+      // (node's own sharding would split the wrapper's runs again: the wrapper shards)
+      for (const i of runs) assert.doesNotMatch(lines[i], /--test-shard/, `${job}: the wrapper shards, not node`);
+      // (and no test file in the command part, before --files: it would run outside the plan)
+      // (and the command part is the program and its options only: nothing positional before --files, as run itself requires)
+      for (const i of runs) {
+        const cmd = lines[i].split(" --files ")[0].split(" -- ")[1].split(/\s+/);
+        assert.equal(cmd[0], "node", job);
+        for (const a of cmd.slice(1)) assert.match(a, /^--[a-z-]+(=\S+)?$/, `${job}: only options before --files: ${a}`);
+      }
+    }
+    n += 3;
+  }
+}
+// ---- every node --test that CI runs outside `run`, in any workflow or a shell script under scripts/: it names its test
+// files explicitly (never a directory or a glob), and each is in UNWIRED with that place, so an entry for it is refused
+{
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const places = [
+    ...readdirSync(join(root, ".github/workflows")).filter((f) => /\.ya?ml$/.test(f)).map((f) => `.github/workflows/${f}`),
+    ...readdirSync(join(root, "scripts")).filter((f) => f.endsWith(".sh")).map((f) => `scripts/${f}`),
+  ];
+  const seen = new Set();
+  for (const place of places) {
+    readFileSync(join(root, place), "utf8").split("\n").forEach((line, i) => {
+      if (!/(^|[\s;&|(])node --test(\s|$)/.test(line) || line.includes("quarantine.mjs run") || /^\s*#/.test(line)) return;
+      const files = line.match(/\b(dist\/test|target)\/[A-Za-z0-9._-]+\.test\.js\b/g) ?? [];
+      const others = line.match(/\S+\.test\.m?js\b/g) ?? [];
+      assert.ok(files.length || others.length, `${place}:${i + 1}: node --test with no explicit test file: ${line.trim()}`);
+      for (const f of files) {
+        assert.equal(UNWIRED[f], place, `${place}:${i + 1}: ${f} is run outside the quarantine wrapper; add it to UNWIRED`);
+        seen.add(f);
+      }
+    });
+  }
+  // (and UNWIRED names no file that nothing runs outside the wrapper, the Magma and MATLAB suites aside: their runner is a .mjs)
+  for (const [f, place] of Object.entries(UNWIRED)) if (place.endsWith(".sh") || place.endsWith(".yml")) assert.ok(seen.has(f), `UNWIRED: ${f} is no longer run by ${place}`);
+  n += 2;
+}
+console.log(`quarantine: ${n} checks pass`);

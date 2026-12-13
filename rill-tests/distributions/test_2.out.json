@@ -1,0 +1,307 @@
+{
+ "cases": [
+  {
+   "id": "dist2-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3989423\n[1] 0.05399097 0.24197072 0.39894228 0.24197072 0.05399097\n[1] 0.1209854\n[1] -1.418939\n"
+  },
+  {
+   "id": "dist2-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.001349898 0.024997895 0.500000000 0.841344746 0.975002105 0.998650102\n[1] 0.0668072\n[1] -0.02301291\n[1] -0.02301291\n"
+  },
+  {
+   "id": "dist2-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1.959964 -1.644854  0.000000  1.644854  1.959964\n[1] 119.2233\n[1] 1.281552\n[1] -0.337475\n"
+  },
+  {
+   "id": "dist2-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7.619853e-24\n[1] -804.6084\n[1] -804.6084\n[1] -5e+19\n[1] -7.619853e-24\n"
+  },
+  {
+   "id": "dist2-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -37.0471\n[1] -6.361341\n[1] -447.1979\n[1] 37.0471\n[1] 2.782916e-16\n"
+  },
+  {
+   "id": "dist2-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf  Inf\n[1] Inf\n[1] 0 1\n[1] 0 0\n"
+  },
+  {
+   "id": "dist2-7",
+   "status": 0,
+   "stderr": "Warning message:\nIn qnorm(1.5) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-8",
+   "status": 0,
+   "stderr": "Warning message:\nIn qnorm(c(0.5, -0.1, 0.2)) : NaNs produced\n",
+   "stdout": "[1]  0.0000000        NaN -0.8416212\n"
+  },
+  {
+   "id": "dist2-9",
+   "status": 0,
+   "stderr": "Warning message:\nIn dnorm(1, sd = -1) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf   0\n[1] 0 1 1\n[1] 5\n[1] 0\n[1] 0.5\n[1] Inf\n"
+  },
+  {
+   "id": "dist2-11",
+   "status": 0,
+   "stderr": "Warning message:\nIn pnorm(Inf, Inf) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         a          b \n0.24197072 0.05399097 \n           [,1]         [,2]\n[1,] 0.24197072 0.0044318484\n[2,] 0.05399097 0.0001338302\n        x         y \n0.3989423 0.2419707 \n[1] 0.39894228 0.39894228 0.05399097 0.05399097\n        x         y \n0.2419707 0.1760327 \n"
+  },
+  {
+   "id": "dist2-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.39894228 0.39894228 0.05399097\nnumeric(0)\nnumeric(0)\n"
+  },
+  {
+   "id": "dist2-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]        NA       NaN 0.2419707\n[1] NA\n[1] NaN\n"
+  },
+  {
+   "id": "dist2-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.2419707\n[1] 0.8413447\n[1] 0.1586553\n[1] -1.418939\n"
+  },
+  {
+   "id": "dist2-16",
+   "status": 1,
+   "stderr": "Error in dnorm(\"a\") : Non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dist2-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 1 1 0\n[1] 0.25\n[1] 0\n[1] 0.0 0.3 1.0\n[1] -0.3566749\n[1] 0.0 0.3 1.0\n[1] 12.5\n[1] 0.3678794\n"
+  },
+  {
+   "id": "dist2-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0\n[1] 1\n[1] 0\n"
+  },
+  {
+   "id": "dist2-19",
+   "status": 0,
+   "stderr": "Warning message:\nIn dunif(1, 1, 1) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-20",
+   "status": 0,
+   "stderr": "Warning message:\nIn punif(0.5, 0, Inf) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0000000 1.0000000 0.3678794 0.1353353\n[1] 0.007436257\n[1] -1\n[1] 0.0000000 0.0000000 0.6321206\n[1] 1.92875e-22\n[1] -800\n[1] 1e-20\n[1] 0.0000000 0.6931472       Inf\n[1] 0.3465736\n[1] 46.0517\n"
+  },
+  {
+   "id": "dist2-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n[1] 1\n[1] Inf\n[1] 0\n"
+  },
+  {
+   "id": "dist2-23",
+   "status": 0,
+   "stderr": "Warning message:\nIn dexp(1, -1) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-24",
+   "status": 0,
+   "stderr": "Warning message:\nIn qexp(1.5) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.1586553\n[1] 0.8413447\n[1] 0.8413447\n[1] 0.1586553\n"
+  },
+  {
+   "id": "dist2-26",
+   "status": 0,
+   "stderr": "Warning message:\nIn pnorm(1, lower.tail = \"FALSE\") : NAs introduced by coercion\n",
+   "stdout": "[1] 0.8413447\n"
+  },
+  {
+   "id": "dist2-27",
+   "status": 0,
+   "stderr": "Warning message:\nIn pnorm(1, lower.tail = Inf) : NAs introduced by coercion to integer range\n",
+   "stdout": "[1] 0.8413447\n"
+  },
+  {
+   "id": "dist2-28",
+   "status": 1,
+   "stderr": "Error in dnorm(NULL) : Non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dist2-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0\n[1] -Inf\n[1] 6.422853e-323  0.000000e+00  0.000000e+00\n[1] 0.2419707\n        a         b \n 1.281552 -1.281552 \n"
+  },
+  {
+   "id": "dist2-30",
+   "status": 1,
+   "stderr": "Error in dnorm() : argument \"x\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dist2-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  -1.414214e+08  -1.414214e+12  -1.414214e+60 -1.414214e+154\n[1] 141421356\n[1]  -39.88469 -141.37984\n"
+  },
+  {
+   "id": "dist2-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA\n[1] NA NA\n"
+  },
+  {
+   "id": "dist2-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3520653\n[1] 0.1586553\n[1] -1.043939\n"
+  },
+  {
+   "id": "dist2-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf  Inf\n[1] -Inf  Inf\n"
+  },
+  {
+   "id": "dist2-35",
+   "status": 0,
+   "stderr": "Warning message:\nIn qnorm(0.5, sd = -Inf) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-36",
+   "status": 1,
+   "stderr": "Error in dnorm(factor(c(\"1\", \"2\"))) : \n  Non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dist2-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf\n[1] -Inf\n[1] 743.7469 743.7469 743.7469\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "dist2-38",
+   "status": 0,
+   "stderr": "Warning message:\nIn dexp(1, -Inf) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf\n[1] Inf\n[1] Inf\n        a         b \n     -Inf 0.8646647 \n"
+  },
+  {
+   "id": "dist2-40",
+   "status": 1,
+   "stderr": "Error in dnorm(1, mean = factor(\"1\")) : \n  Non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dist2-41",
+   "status": 1,
+   "stderr": "Error in qunif(0.5, min = factor(\"0\")) : \n  Non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dist2-42",
+   "status": 0,
+   "stderr": "Warning message:\nIn pexp(0.5, -Inf, log.p = TRUE) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-43",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\n",
+   "stdout": " a  b \nNA NA \n"
+  },
+  {
+   "id": "dist2-44",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\nWarning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA\n"
+  },
+  {
+   "id": "dist2-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -6.05000e+307 -1.78605e+308          -Inf\n[1] -5e+15 -5e+19\n"
+  },
+  {
+   "id": "dist2-46",
+   "status": 0,
+   "stderr": "Warning message:\nIn pnorm(0.5, lower.tail = \"0x1p1024\") :\n  NAs introduced by coercion to integer range\n",
+   "stdout": "[1] 0.6914625\n"
+  },
+  {
+   "id": "dist2-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.1586553\n[1] 0.8413447\n[1] 0.2419707\n"
+  },
+  {
+   "id": "dist2-48",
+   "status": 0,
+   "stderr": "Warning message:\nIn pnorm(1, lower.tail = 0+1i) : imaginary parts discarded in coercion\n",
+   "stdout": "[1] 0.1586553\n"
+  },
+  {
+   "id": "dist2-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5987063\n[1] -0.9501885\n[1] 0.5987063\n"
+  },
+  {
+   "id": "dist2-50",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA\n"
+  }
+ ],
+ "file": "rill-tests/distributions/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -1,0 +1,25 @@
+{
+  "tests": [],
+  "differences": [
+    {
+      "what": "Image.Image.save: the PNG file's bytes",
+      "reason": "Sagebrush's PIL writes its own PNG encoding (unfiltered rows, and Sagebrush's zlib writes stored, uncompressed blocks, so compress_level and optimize don't change the size), not Pillow's; the image read back from the file is the same (test_save.py reads both back, and Pillow reads Sagebrush's files to the same pixels)"
+    },
+    {
+      "what": "np.asarray of a mode 1 image: the bytes under the bool array",
+      "reason": "under NumPy, Pillow's array interface hands over its 0/255 bytes as bool, so True is stored as 255; Sagebrush's NumPy stores 1. The values (True, False) are the same; only .view(np.uint8) or .tobytes() of that array show the difference"
+    },
+    {
+      "what": "Image.open reads the whole file at once",
+      "reason": "Pillow reads the header and leaves the pixels and the chunks after the image data for load(); Sagebrush's PIL reads everything when the file is opened, so info holds the text chunks written after the image data from the start, and a damaged file fails at open rather than at first use; the PNG text limits (MAX_TEXT_MEMORY) count the text chunks after the image data at open, where Pillow counts them at load()"
+    },
+    {
+      "what": "Image.open of a file that isn't PNG",
+      "reason": "Sagebrush's PIL names the format Pillow would read from Pillow's own tests of the file's first bytes and refuses it (NotImplementedError); a damaged file that passes a format's test is refused where Pillow raises its plugin's error or UnidentifiedImageError, and files of the formats Pillow knows only by trying to read them (IM, IMT, IPTC, PCD, SPIDER; TGA is checked) raise UnidentifiedImageError"
+    },
+    {
+      "what": "Image.Image.show",
+      "reason": "Pillow opens an external viewer; Sagebrush's PIL shows the image in the notebook (IPython's display)"
+    }
+  ]
+}

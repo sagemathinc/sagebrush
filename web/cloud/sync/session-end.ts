@@ -1,9 +1,10 @@
 // A sync socket's session, as the account and document objects check it (web/cloud/design/sync-server.md §2): the socket keeps
 // the session's end as it last read it, nothing is sent to it at or after that end, and at that end (or every
-// RECHECK_MS of use) D1 is asked again, with the same conditions as every authority read (web/cloud/share/server.ts,
-// sessionKinds).  A message the client sent is its holder's activity: a session with an idle limit is touched then
+// RECHECK_MS of use) D1 is asked again, by the one session lookup every authority read uses (web/cloud/share/server.ts
+// readSession, with the public path's kinds: a socket is never a signer session's).  A message the client sent is its holder's activity: a session with an idle limit is touched then
 // (touchIdle), never by an alarm, a push or the connection itself.
-import { nowSeconds, sessionKinds, touchIdle, type ShareEnv } from "../share/server.ts";
+import { nowSeconds, readSession, touchIdle, type ShareEnv } from "../share/server.ts";
+import { PUBLIC_KINDS } from "../share/signer.ts";
 import { testMode, type SyncEnv } from "../../sync/env.ts";
 
 /** A socket closed because its session's end, as it last knew it, has come: the client connects again, and its new
@@ -22,8 +23,11 @@ export async function sessionEnd(env: SyncEnv, session: string, account: string,
   const db = env.SHARE_DB;
   if (!db) return "gone";
   const t = nowSeconds();
-  // (?2 is now, as sessionKinds' own condition expects)
-  const read = () => db.prepare(`SELECT s.expires, s.idle_s, s.last_used FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?1 AND s.expires > ?2 AND s.account_id = ?3 AND a.deleting IS NULL${sessionKinds(env as unknown as ShareEnv)}`).bind(session, t, account).first<{ expires: number; idle_s: number | null; last_used: number | null }>();
+  // (the session, only as this socket's account's, and unexpired on this check's clock, whatever its kind)
+  const read = async () => {
+    const row = await readSession(env as unknown as ShareEnv, session, PUBLIC_KINDS);
+    return row && row.account_id === account && row.expires > t ? row : null;
+  };
   const out = await (async (): Promise<number | "gone" | "unknown"> => {
     try {
       const row = await read();

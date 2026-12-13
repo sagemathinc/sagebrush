@@ -1,0 +1,426 @@
+-- Power Series Ring in x over Rational Field
+((1+x)^2).sqrt() | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+((1+x)^2).sqrt(prec=1) | 1 | +Infinity
+((1+x)^2).sqrt(prec=2) | 1 + x + O(x^2) | 2
+((1+x)^2).sqrt(prec=3) | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=5) | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=6) | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=7) | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=11) | 1 + x | +Infinity
+(4).sqrt() | 2 | +Infinity
+(4).sqrt(prec=0) | 2 | +Infinity
+(4).sqrt(prec=1) | 2 | +Infinity
+(4).sqrt(prec=2) | 2 | +Infinity
+(4).sqrt(prec=3) | 2 | +Infinity
+(4).sqrt(prec=5) | 2 | +Infinity
+(4).sqrt(prec=6) | 2 | +Infinity
+(4).sqrt(prec=7) | 2 | +Infinity
+(4).sqrt(prec=11) | 2 | +Infinity
+(x^2).sqrt() | x | +Infinity
+(x^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(x^2).sqrt(prec=1) | x | +Infinity
+(x^2).sqrt(prec=2) | x + O(x^3) | 3
+(x^2).sqrt(prec=3) | x | +Infinity
+(x^2).sqrt(prec=5) | x | +Infinity
+(x^2).sqrt(prec=6) | x | +Infinity
+(x^2).sqrt(prec=7) | x | +Infinity
+(x^2).sqrt(prec=11) | x | +Infinity
+((2+3*x^2)^2).sqrt() | 2 + 3*x^2 | +Infinity
+((2+3*x^2)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+((2+3*x^2)^2).sqrt(prec=1) | 2 | +Infinity
+((2+3*x^2)^2).sqrt(prec=2) | 2 | +Infinity
+((2+3*x^2)^2).sqrt(prec=3) | 2 + 3*x^2 + O(x^3) | 3
+((2+3*x^2)^2).sqrt(prec=5) | 2 + 3*x^2 | +Infinity
+((2+3*x^2)^2).sqrt(prec=6) | 2 + 3*x^2 | +Infinity
+((2+3*x^2)^2).sqrt(prec=7) | 2 + 3*x^2 | +Infinity
+((2+3*x^2)^2).sqrt(prec=11) | 2 + 3*x^2 | +Infinity
+(x^4*(1-x)^2).sqrt() | x^2 - x^3 | +Infinity
+(x^4*(1-x)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(x^4*(1-x)^2).sqrt(prec=1) | x^2 | +Infinity
+(x^4*(1-x)^2).sqrt(prec=2) | x^2 - x^3 + O(x^4) | 4
+(x^4*(1-x)^2).sqrt(prec=3) | x^2 - x^3 + O(x^5) | 5
+(x^4*(1-x)^2).sqrt(prec=5) | x^2 - x^3 + O(x^7) | 7
+(x^4*(1-x)^2).sqrt(prec=6) | x^2 - x^3 + O(x^8) | 8
+(x^4*(1-x)^2).sqrt(prec=7) | x^2 - x^3 | +Infinity
+(x^4*(1-x)^2).sqrt(prec=11) | x^2 - x^3 | +Infinity
+(1+x).sqrt() | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + 7/256*x^5 - 21/1024*x^6 + 33/2048*x^7 - 429/32768*x^8 + 715/65536*x^9 - 2431/262144*x^10 + 4199/524288*x^11 - 29393/4194304*x^12 + 52003/8388608*x^13 - 185725/33554432*x^14 + 334305/67108864*x^15 - 9694845/2147483648*x^16 + 17678835/4294967296*x^17 - 64822395/17179869184*x^18 + 119409675/34359738368*x^19 + O(x^20) | 20
+(1+x).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(1+x).sqrt(prec=1) | 1 | +Infinity
+(1+x).sqrt(prec=2) | 1 + 1/2*x + O(x^2) | 2
+(1+x).sqrt(prec=3) | 1 + 1/2*x - 1/8*x^2 + O(x^3) | 3
+(1+x).sqrt(prec=5) | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + O(x^5) | 5
+(1+x).sqrt(prec=6) | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + 7/256*x^5 + O(x^6) | 6
+(1+x).sqrt(prec=7) | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + 7/256*x^5 - 21/1024*x^6 + O(x^7) | 7
+(1+x).sqrt(prec=11) | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + 7/256*x^5 - 21/1024*x^6 + 33/2048*x^7 - 429/32768*x^8 + 715/65536*x^9 - 2431/262144*x^10 + O(x^11) | 11
+(x^2*(1+x)).sqrt() | x + 1/2*x^2 - 1/8*x^3 + 1/16*x^4 - 5/128*x^5 + 7/256*x^6 - 21/1024*x^7 + 33/2048*x^8 - 429/32768*x^9 + 715/65536*x^10 - 2431/262144*x^11 + 4199/524288*x^12 - 29393/4194304*x^13 + 52003/8388608*x^14 - 185725/33554432*x^15 + 334305/67108864*x^16 - 9694845/2147483648*x^17 + 17678835/4294967296*x^18 - 64822395/17179869184*x^19 + 119409675/34359738368*x^20 + O(x^21) | 21
+(x^2*(1+x)).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(x^2*(1+x)).sqrt(prec=1) | x | +Infinity
+(x^2*(1+x)).sqrt(prec=2) | x + 1/2*x^2 + O(x^3) | 3
+(x^2*(1+x)).sqrt(prec=3) | x + 1/2*x^2 - 1/8*x^3 + O(x^4) | 4
+(x^2*(1+x)).sqrt(prec=5) | x + 1/2*x^2 - 1/8*x^3 + 1/16*x^4 - 5/128*x^5 + O(x^6) | 6
+(x^2*(1+x)).sqrt(prec=6) | x + 1/2*x^2 - 1/8*x^3 + 1/16*x^4 - 5/128*x^5 + 7/256*x^6 + O(x^7) | 7
+(x^2*(1+x)).sqrt(prec=7) | x + 1/2*x^2 - 1/8*x^3 + 1/16*x^4 - 5/128*x^5 + 7/256*x^6 - 21/1024*x^7 + O(x^8) | 8
+(x^2*(1+x)).sqrt(prec=11) | x + 1/2*x^2 - 1/8*x^3 + 1/16*x^4 - 5/128*x^5 + 7/256*x^6 - 21/1024*x^7 + 33/2048*x^8 - 429/32768*x^9 + 715/65536*x^10 - 2431/262144*x^11 + O(x^12) | 12
+((1+x)^2+O(x^5)).sqrt() | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=0) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=1) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=2) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=3) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=5) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=6) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=7) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=11) | 1 + x + O(x^5) | 5
+(1+x+O(x^5)).sqrt() | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=0) | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=1) | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=2) | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=3) | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=5) | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=6) | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=7) | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=11) | 1 + 1/2*x - 1/8*x^2 + 1/16*x^3 - 5/128*x^4 + O(x^5) | 5
+(2).sqrt() | ValueError | unable to take the square root of 2
+(2).sqrt(prec=0) | ValueError | unable to take the square root of 2
+(2).sqrt(prec=1) | ValueError | unable to take the square root of 2
+(2).sqrt(prec=2) | ValueError | unable to take the square root of 2
+(2).sqrt(prec=3) | ValueError | unable to take the square root of 2
+(2).sqrt(prec=5) | ValueError | unable to take the square root of 2
+(2).sqrt(prec=6) | ValueError | unable to take the square root of 2
+(2).sqrt(prec=7) | ValueError | unable to take the square root of 2
+(2).sqrt(prec=11) | ValueError | unable to take the square root of 2
+(3).sqrt() | ValueError | unable to take the square root of 3
+(3).sqrt(prec=0) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=1) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=2) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=3) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=5) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=6) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=7) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=11) | ValueError | unable to take the square root of 3
+(x^3).sqrt() | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=0) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=1) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=2) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=3) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=5) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=6) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=7) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=11) | ValueError | power series does not have a square root since it has odd valuation.
+(9*x^2).sqrt() | 3*x | +Infinity
+(9*x^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(9*x^2).sqrt(prec=1) | 3*x | +Infinity
+(9*x^2).sqrt(prec=2) | 3*x + O(x^3) | 3
+(9*x^2).sqrt(prec=3) | 3*x | +Infinity
+(9*x^2).sqrt(prec=5) | 3*x | +Infinity
+(9*x^2).sqrt(prec=6) | 3*x | +Infinity
+(9*x^2).sqrt(prec=7) | 3*x | +Infinity
+(9*x^2).sqrt(prec=11) | 3*x | +Infinity
+((1+x+x^5)^2).sqrt() | 1 + x + x^5 | +Infinity
+((1+x+x^5)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+((1+x+x^5)^2).sqrt(prec=1) | 1 | +Infinity
+((1+x+x^5)^2).sqrt(prec=2) | 1 + x + O(x^2) | 2
+((1+x+x^5)^2).sqrt(prec=3) | 1 + x | +Infinity
+((1+x+x^5)^2).sqrt(prec=5) | 1 + x | +Infinity
+((1+x+x^5)^2).sqrt(prec=6) | 1 + x + x^5 + O(x^6) | 6
+((1+x+x^5)^2).sqrt(prec=7) | 1 + x + x^5 + O(x^7) | 7
+((1+x+x^5)^2).sqrt(prec=11) | 1 + x + x^5 | +Infinity
+((1+x^3)^2).sqrt() | 1 + x^3 | +Infinity
+((1+x^3)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+((1+x^3)^2).sqrt(prec=1) | 1 | +Infinity
+((1+x^3)^2).sqrt(prec=2) | 1 | +Infinity
+((1+x^3)^2).sqrt(prec=3) | 1 | +Infinity
+((1+x^3)^2).sqrt(prec=5) | 1 + x^3 + O(x^5) | 5
+((1+x^3)^2).sqrt(prec=6) | 1 + x^3 + O(x^6) | 6
+((1+x^3)^2).sqrt(prec=7) | 1 + x^3 | +Infinity
+((1+x^3)^2).sqrt(prec=11) | 1 + x^3 | +Infinity
+(x^6*(1+2*x)^2).sqrt() | x^3 + 2*x^4 | +Infinity
+(x^6*(1+2*x)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(x^6*(1+2*x)^2).sqrt(prec=1) | x^3 | +Infinity
+(x^6*(1+2*x)^2).sqrt(prec=2) | x^3 + 2*x^4 + O(x^5) | 5
+(x^6*(1+2*x)^2).sqrt(prec=3) | x^3 + 2*x^4 + O(x^6) | 6
+(x^6*(1+2*x)^2).sqrt(prec=5) | x^3 + 2*x^4 + O(x^8) | 8
+(x^6*(1+2*x)^2).sqrt(prec=6) | x^3 + 2*x^4 + O(x^9) | 9
+(x^6*(1+2*x)^2).sqrt(prec=7) | x^3 + 2*x^4 + O(x^10) | 10
+(x^6*(1+2*x)^2).sqrt(prec=11) | x^3 + 2*x^4 | +Infinity
+-- Power Series Ring in x over Finite Field of size 7
+((1+x)^2).sqrt() | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+((1+x)^2).sqrt(prec=1) | 1 | +Infinity
+((1+x)^2).sqrt(prec=2) | 1 + x + O(x^2) | 2
+((1+x)^2).sqrt(prec=3) | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=5) | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=6) | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=7) | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=11) | 1 + x | +Infinity
+(4).sqrt() | 2 | +Infinity
+(4).sqrt(prec=0) | 2 | +Infinity
+(4).sqrt(prec=1) | 2 | +Infinity
+(4).sqrt(prec=2) | 2 | +Infinity
+(4).sqrt(prec=3) | 2 | +Infinity
+(4).sqrt(prec=5) | 2 | +Infinity
+(4).sqrt(prec=6) | 2 | +Infinity
+(4).sqrt(prec=7) | 2 | +Infinity
+(4).sqrt(prec=11) | 2 | +Infinity
+(x^2).sqrt() | x | +Infinity
+(x^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(x^2).sqrt(prec=1) | x | +Infinity
+(x^2).sqrt(prec=2) | x + O(x^3) | 3
+(x^2).sqrt(prec=3) | x | +Infinity
+(x^2).sqrt(prec=5) | x | +Infinity
+(x^2).sqrt(prec=6) | x | +Infinity
+(x^2).sqrt(prec=7) | x | +Infinity
+(x^2).sqrt(prec=11) | x | +Infinity
+((2+3*x^2)^2).sqrt() | 2 + 3*x^2 | +Infinity
+((2+3*x^2)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+((2+3*x^2)^2).sqrt(prec=1) | 2 | +Infinity
+((2+3*x^2)^2).sqrt(prec=2) | 2 | +Infinity
+((2+3*x^2)^2).sqrt(prec=3) | 2 + 3*x^2 + O(x^3) | 3
+((2+3*x^2)^2).sqrt(prec=5) | 2 + 3*x^2 | +Infinity
+((2+3*x^2)^2).sqrt(prec=6) | 2 + 3*x^2 | +Infinity
+((2+3*x^2)^2).sqrt(prec=7) | 2 + 3*x^2 | +Infinity
+((2+3*x^2)^2).sqrt(prec=11) | 2 + 3*x^2 | +Infinity
+(x^4*(1-x)^2).sqrt() | x^2 + 6*x^3 | +Infinity
+(x^4*(1-x)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(x^4*(1-x)^2).sqrt(prec=1) | x^2 | +Infinity
+(x^4*(1-x)^2).sqrt(prec=2) | x^2 + 6*x^3 + O(x^4) | 4
+(x^4*(1-x)^2).sqrt(prec=3) | x^2 + 6*x^3 + O(x^5) | 5
+(x^4*(1-x)^2).sqrt(prec=5) | x^2 + 6*x^3 + O(x^7) | 7
+(x^4*(1-x)^2).sqrt(prec=6) | x^2 + 6*x^3 + O(x^8) | 8
+(x^4*(1-x)^2).sqrt(prec=7) | x^2 + 6*x^3 | +Infinity
+(x^4*(1-x)^2).sqrt(prec=11) | x^2 + 6*x^3 | +Infinity
+(1+x).sqrt() | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + 3*x^7 + 5*x^8 + 4*x^9 + 5*x^10 + 3*x^11 + 3*x^14 + 5*x^15 + 4*x^16 + 5*x^17 + 3*x^18 + O(x^20) | 20
+(1+x).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(1+x).sqrt(prec=1) | 1 | +Infinity
+(1+x).sqrt(prec=2) | 1 + 4*x + O(x^2) | 2
+(1+x).sqrt(prec=3) | 1 + 4*x + 6*x^2 + O(x^3) | 3
+(1+x).sqrt(prec=5) | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + O(x^5) | 5
+(1+x).sqrt(prec=6) | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + O(x^6) | 6
+(1+x).sqrt(prec=7) | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + O(x^7) | 7
+(1+x).sqrt(prec=11) | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + 3*x^7 + 5*x^8 + 4*x^9 + 5*x^10 + O(x^11) | 11
+(x^2*(1+x)).sqrt() | x + 4*x^2 + 6*x^3 + 4*x^4 + x^5 + 3*x^8 + 5*x^9 + 4*x^10 + 5*x^11 + 3*x^12 + 3*x^15 + 5*x^16 + 4*x^17 + 5*x^18 + 3*x^19 + O(x^21) | 21
+(x^2*(1+x)).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(x^2*(1+x)).sqrt(prec=1) | x | +Infinity
+(x^2*(1+x)).sqrt(prec=2) | x + 4*x^2 + O(x^3) | 3
+(x^2*(1+x)).sqrt(prec=3) | x + 4*x^2 + 6*x^3 + O(x^4) | 4
+(x^2*(1+x)).sqrt(prec=5) | x + 4*x^2 + 6*x^3 + 4*x^4 + x^5 + O(x^6) | 6
+(x^2*(1+x)).sqrt(prec=6) | x + 4*x^2 + 6*x^3 + 4*x^4 + x^5 + O(x^7) | 7
+(x^2*(1+x)).sqrt(prec=7) | x + 4*x^2 + 6*x^3 + 4*x^4 + x^5 + O(x^8) | 8
+(x^2*(1+x)).sqrt(prec=11) | x + 4*x^2 + 6*x^3 + 4*x^4 + x^5 + 3*x^8 + 5*x^9 + 4*x^10 + 5*x^11 + O(x^12) | 12
+((1+x)^2+O(x^5)).sqrt() | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=0) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=1) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=2) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=3) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=5) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=6) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=7) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=11) | 1 + x + O(x^5) | 5
+(1+x+O(x^5)).sqrt() | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=0) | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=1) | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=2) | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=3) | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=5) | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=6) | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=7) | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=11) | 1 + 4*x + 6*x^2 + 4*x^3 + x^4 + O(x^5) | 5
+(2).sqrt() | 3 | +Infinity
+(2).sqrt(prec=0) | 3 | +Infinity
+(2).sqrt(prec=1) | 3 | +Infinity
+(2).sqrt(prec=2) | 3 | +Infinity
+(2).sqrt(prec=3) | 3 | +Infinity
+(2).sqrt(prec=5) | 3 | +Infinity
+(2).sqrt(prec=6) | 3 | +Infinity
+(2).sqrt(prec=7) | 3 | +Infinity
+(2).sqrt(prec=11) | 3 | +Infinity
+(3).sqrt() | ValueError | unable to take the square root of 3
+(3).sqrt(prec=0) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=1) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=2) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=3) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=5) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=6) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=7) | ValueError | unable to take the square root of 3
+(3).sqrt(prec=11) | ValueError | unable to take the square root of 3
+(x^3).sqrt() | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=0) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=1) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=2) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=3) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=5) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=6) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=7) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=11) | ValueError | power series does not have a square root since it has odd valuation.
+(9*x^2).sqrt() | 3*x | +Infinity
+(9*x^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(9*x^2).sqrt(prec=1) | 3*x | +Infinity
+(9*x^2).sqrt(prec=2) | 3*x + O(x^3) | 3
+(9*x^2).sqrt(prec=3) | 3*x | +Infinity
+(9*x^2).sqrt(prec=5) | 3*x | +Infinity
+(9*x^2).sqrt(prec=6) | 3*x | +Infinity
+(9*x^2).sqrt(prec=7) | 3*x | +Infinity
+(9*x^2).sqrt(prec=11) | 3*x | +Infinity
+((1+x+x^5)^2).sqrt() | 1 + x + x^5 | +Infinity
+((1+x+x^5)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+((1+x+x^5)^2).sqrt(prec=1) | 1 | +Infinity
+((1+x+x^5)^2).sqrt(prec=2) | 1 + x + O(x^2) | 2
+((1+x+x^5)^2).sqrt(prec=3) | 1 + x | +Infinity
+((1+x+x^5)^2).sqrt(prec=5) | 1 + x | +Infinity
+((1+x+x^5)^2).sqrt(prec=6) | 1 + x + x^5 + O(x^6) | 6
+((1+x+x^5)^2).sqrt(prec=7) | 1 + x + x^5 + O(x^7) | 7
+((1+x+x^5)^2).sqrt(prec=11) | 1 + x + x^5 | +Infinity
+((1+x^3)^2).sqrt() | 1 + x^3 | +Infinity
+((1+x^3)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+((1+x^3)^2).sqrt(prec=1) | 1 | +Infinity
+((1+x^3)^2).sqrt(prec=2) | 1 | +Infinity
+((1+x^3)^2).sqrt(prec=3) | 1 | +Infinity
+((1+x^3)^2).sqrt(prec=5) | 1 + x^3 + O(x^5) | 5
+((1+x^3)^2).sqrt(prec=6) | 1 + x^3 + O(x^6) | 6
+((1+x^3)^2).sqrt(prec=7) | 1 + x^3 | +Infinity
+((1+x^3)^2).sqrt(prec=11) | 1 + x^3 | +Infinity
+(x^6*(1+2*x)^2).sqrt() | x^3 + 2*x^4 | +Infinity
+(x^6*(1+2*x)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(x^6*(1+2*x)^2).sqrt(prec=1) | x^3 | +Infinity
+(x^6*(1+2*x)^2).sqrt(prec=2) | x^3 + 2*x^4 + O(x^5) | 5
+(x^6*(1+2*x)^2).sqrt(prec=3) | x^3 + 2*x^4 + O(x^6) | 6
+(x^6*(1+2*x)^2).sqrt(prec=5) | x^3 + 2*x^4 + O(x^8) | 8
+(x^6*(1+2*x)^2).sqrt(prec=6) | x^3 + 2*x^4 + O(x^9) | 9
+(x^6*(1+2*x)^2).sqrt(prec=7) | x^3 + 2*x^4 + O(x^10) | 10
+(x^6*(1+2*x)^2).sqrt(prec=11) | x^3 + 2*x^4 | +Infinity
+-- Power Series Ring in x over Finite Field in c of size 3^2
+((1+x)^2).sqrt() | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+((1+x)^2).sqrt(prec=1) | 1 | +Infinity
+((1+x)^2).sqrt(prec=2) | 1 + x + O(x^2) | 2
+((1+x)^2).sqrt(prec=3) | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=5) | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=6) | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=7) | 1 + x | +Infinity
+((1+x)^2).sqrt(prec=11) | 1 + x | +Infinity
+(4).sqrt() | 1 | +Infinity
+(4).sqrt(prec=0) | 1 | +Infinity
+(4).sqrt(prec=1) | 1 | +Infinity
+(4).sqrt(prec=2) | 1 | +Infinity
+(4).sqrt(prec=3) | 1 | +Infinity
+(4).sqrt(prec=5) | 1 | +Infinity
+(4).sqrt(prec=6) | 1 | +Infinity
+(4).sqrt(prec=7) | 1 | +Infinity
+(4).sqrt(prec=11) | 1 | +Infinity
+(x^2).sqrt() | x | +Infinity
+(x^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(x^2).sqrt(prec=1) | x | +Infinity
+(x^2).sqrt(prec=2) | x + O(x^3) | 3
+(x^2).sqrt(prec=3) | x | +Infinity
+(x^2).sqrt(prec=5) | x | +Infinity
+(x^2).sqrt(prec=6) | x | +Infinity
+(x^2).sqrt(prec=7) | x | +Infinity
+(x^2).sqrt(prec=11) | x | +Infinity
+((2+3*x^2)^2).sqrt() | 1 | +Infinity
+((2+3*x^2)^2).sqrt(prec=0) | 1 | +Infinity
+((2+3*x^2)^2).sqrt(prec=1) | 1 | +Infinity
+((2+3*x^2)^2).sqrt(prec=2) | 1 | +Infinity
+((2+3*x^2)^2).sqrt(prec=3) | 1 | +Infinity
+((2+3*x^2)^2).sqrt(prec=5) | 1 | +Infinity
+((2+3*x^2)^2).sqrt(prec=6) | 1 | +Infinity
+((2+3*x^2)^2).sqrt(prec=7) | 1 | +Infinity
+((2+3*x^2)^2).sqrt(prec=11) | 1 | +Infinity
+(x^4*(1-x)^2).sqrt() | x^2 + 2*x^3 | +Infinity
+(x^4*(1-x)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(x^4*(1-x)^2).sqrt(prec=1) | x^2 | +Infinity
+(x^4*(1-x)^2).sqrt(prec=2) | x^2 + 2*x^3 + O(x^4) | 4
+(x^4*(1-x)^2).sqrt(prec=3) | x^2 + 2*x^3 + O(x^5) | 5
+(x^4*(1-x)^2).sqrt(prec=5) | x^2 + 2*x^3 + O(x^7) | 7
+(x^4*(1-x)^2).sqrt(prec=6) | x^2 + 2*x^3 + O(x^8) | 8
+(x^4*(1-x)^2).sqrt(prec=7) | x^2 + 2*x^3 | +Infinity
+(x^4*(1-x)^2).sqrt(prec=11) | x^2 + 2*x^3 | +Infinity
+(1+x).sqrt() | 1 + 2*x + x^2 + x^3 + 2*x^4 + x^5 + x^9 + 2*x^10 + x^11 + x^12 + 2*x^13 + x^14 + O(x^20) | 20
+(1+x).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(1+x).sqrt(prec=1) | 1 | +Infinity
+(1+x).sqrt(prec=2) | 1 + 2*x + O(x^2) | 2
+(1+x).sqrt(prec=3) | 1 + 2*x + x^2 + O(x^3) | 3
+(1+x).sqrt(prec=5) | 1 + 2*x + x^2 + x^3 + 2*x^4 + O(x^5) | 5
+(1+x).sqrt(prec=6) | 1 + 2*x + x^2 + x^3 + 2*x^4 + x^5 + O(x^6) | 6
+(1+x).sqrt(prec=7) | 1 + 2*x + x^2 + x^3 + 2*x^4 + x^5 + O(x^7) | 7
+(1+x).sqrt(prec=11) | 1 + 2*x + x^2 + x^3 + 2*x^4 + x^5 + x^9 + 2*x^10 + O(x^11) | 11
+(x^2*(1+x)).sqrt() | x + 2*x^2 + x^3 + x^4 + 2*x^5 + x^6 + x^10 + 2*x^11 + x^12 + x^13 + 2*x^14 + x^15 + O(x^21) | 21
+(x^2*(1+x)).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(x^2*(1+x)).sqrt(prec=1) | x | +Infinity
+(x^2*(1+x)).sqrt(prec=2) | x + 2*x^2 + O(x^3) | 3
+(x^2*(1+x)).sqrt(prec=3) | x + 2*x^2 + x^3 + O(x^4) | 4
+(x^2*(1+x)).sqrt(prec=5) | x + 2*x^2 + x^3 + x^4 + 2*x^5 + O(x^6) | 6
+(x^2*(1+x)).sqrt(prec=6) | x + 2*x^2 + x^3 + x^4 + 2*x^5 + x^6 + O(x^7) | 7
+(x^2*(1+x)).sqrt(prec=7) | x + 2*x^2 + x^3 + x^4 + 2*x^5 + x^6 + O(x^8) | 8
+(x^2*(1+x)).sqrt(prec=11) | x + 2*x^2 + x^3 + x^4 + 2*x^5 + x^6 + x^10 + 2*x^11 + O(x^12) | 12
+((1+x)^2+O(x^5)).sqrt() | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=0) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=1) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=2) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=3) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=5) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=6) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=7) | 1 + x + O(x^5) | 5
+((1+x)^2+O(x^5)).sqrt(prec=11) | 1 + x + O(x^5) | 5
+(1+x+O(x^5)).sqrt() | 1 + 2*x + x^2 + x^3 + 2*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=0) | 1 + 2*x + x^2 + x^3 + 2*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=1) | 1 + 2*x + x^2 + x^3 + 2*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=2) | 1 + 2*x + x^2 + x^3 + 2*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=3) | 1 + 2*x + x^2 + x^3 + 2*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=5) | 1 + 2*x + x^2 + x^3 + 2*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=6) | 1 + 2*x + x^2 + x^3 + 2*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=7) | 1 + 2*x + x^2 + x^3 + 2*x^4 + O(x^5) | 5
+(1+x+O(x^5)).sqrt(prec=11) | 1 + 2*x + x^2 + x^3 + 2*x^4 + O(x^5) | 5
+(3).sqrt() | 0 | +Infinity
+(3).sqrt(prec=0) | 0 | +Infinity
+(3).sqrt(prec=1) | 0 | +Infinity
+(3).sqrt(prec=2) | 0 | +Infinity
+(3).sqrt(prec=3) | 0 | +Infinity
+(3).sqrt(prec=5) | 0 | +Infinity
+(3).sqrt(prec=6) | 0 | +Infinity
+(3).sqrt(prec=7) | 0 | +Infinity
+(3).sqrt(prec=11) | 0 | +Infinity
+(x^3).sqrt() | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=0) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=1) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=2) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=3) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=5) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=6) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=7) | ValueError | power series does not have a square root since it has odd valuation.
+(x^3).sqrt(prec=11) | ValueError | power series does not have a square root since it has odd valuation.
+(9*x^2).sqrt() | 0 | +Infinity
+(9*x^2).sqrt(prec=0) | 0 | +Infinity
+(9*x^2).sqrt(prec=1) | 0 | +Infinity
+(9*x^2).sqrt(prec=2) | 0 | +Infinity
+(9*x^2).sqrt(prec=3) | 0 | +Infinity
+(9*x^2).sqrt(prec=5) | 0 | +Infinity
+(9*x^2).sqrt(prec=6) | 0 | +Infinity
+(9*x^2).sqrt(prec=7) | 0 | +Infinity
+(9*x^2).sqrt(prec=11) | 0 | +Infinity
+((1+x+x^5)^2).sqrt() | 1 + x + x^5 | +Infinity
+((1+x+x^5)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+((1+x+x^5)^2).sqrt(prec=1) | 1 | +Infinity
+((1+x+x^5)^2).sqrt(prec=2) | 1 + x + O(x^2) | 2
+((1+x+x^5)^2).sqrt(prec=3) | 1 + x | +Infinity
+((1+x+x^5)^2).sqrt(prec=5) | 1 + x | +Infinity
+((1+x+x^5)^2).sqrt(prec=6) | 1 + x + x^5 + O(x^6) | 6
+((1+x+x^5)^2).sqrt(prec=7) | 1 + x + x^5 + O(x^7) | 7
+((1+x+x^5)^2).sqrt(prec=11) | 1 + x + x^5 | +Infinity
+((1+x^3)^2).sqrt() | 1 + x^3 | +Infinity
+((1+x^3)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+((1+x^3)^2).sqrt(prec=1) | 1 | +Infinity
+((1+x^3)^2).sqrt(prec=2) | 1 | +Infinity
+((1+x^3)^2).sqrt(prec=3) | 1 | +Infinity
+((1+x^3)^2).sqrt(prec=5) | 1 + x^3 + O(x^5) | 5
+((1+x^3)^2).sqrt(prec=6) | 1 + x^3 + O(x^6) | 6
+((1+x^3)^2).sqrt(prec=7) | 1 + x^3 | +Infinity
+((1+x^3)^2).sqrt(prec=11) | 1 + x^3 | +Infinity
+(x^6*(1+2*x)^2).sqrt() | x^3 + 2*x^4 | +Infinity
+(x^6*(1+2*x)^2).sqrt(prec=0) | ValueError | N (=0) must be a positive integer
+(x^6*(1+2*x)^2).sqrt(prec=1) | x^3 | +Infinity
+(x^6*(1+2*x)^2).sqrt(prec=2) | x^3 + 2*x^4 + O(x^5) | 5
+(x^6*(1+2*x)^2).sqrt(prec=3) | x^3 + 2*x^4 + O(x^6) | 6
+(x^6*(1+2*x)^2).sqrt(prec=5) | x^3 + 2*x^4 + O(x^8) | 8
+(x^6*(1+2*x)^2).sqrt(prec=6) | x^3 + 2*x^4 + O(x^9) | 9
+(x^6*(1+2*x)^2).sqrt(prec=7) | x^3 + 2*x^4 + O(x^10) | 10
+(x^6*(1+2*x)^2).sqrt(prec=11) | x^3 + 2*x^4 | +Infinity

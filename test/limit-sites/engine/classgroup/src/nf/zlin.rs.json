@@ -1,0 +1,12 @@
+{
+ "engine/classgroup/src/nf/zlin.rs :: hnf :: acc.add(bigmul_units(limbs(&q), usize::try_from(row).unwrap_or(usize::MAX))); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the unit count's saturating size conversion: a length past usize saturates (an accounting figure, never a refusal)"
+ },
+ "engine/classgroup/src/nf/zlin.rs :: hnf :: let rest = usize::try_from(row.saturating_sub(lp as u64)).unwrap_or(usize::MAX); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the unit count's saturating size conversion: a length past usize saturates (an accounting figure, never a refusal)"
+ }
+}

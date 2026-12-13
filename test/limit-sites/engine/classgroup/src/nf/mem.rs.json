@@ -1,0 +1,7 @@
+{
+ "engine/classgroup/src/nf/mem.rs :: max_bits :: pub fn max_bits<'a>(xs: impl IntoIterator<Item = &'a BigInt>) -> u64 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits) and the tests' calls of maximal_order: matched text that refuses nothing"
+ }
+}
