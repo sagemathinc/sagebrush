@@ -12,7 +12,8 @@
 //   G1s  the share page's runner refuses `sagebrush-engine.wasm?leak=SENTINEL`; and, first, the positive mounted
 //        case: Run all reads the mounted data file (its URL answered with bytes)
 //   G4   the mounted data file's URL answers 302 (CDP Fetch interception) to a target the interception would answer
-//        200 "SENTINEL-G4": the approved request is relayed and answered null, and the target is never requested
+//        200 "SENTINEL-G4": the approved request is relayed and answered null, its URL is fetched exactly once (no
+//        retry of the refused redirect), and the target is never requested
 //   G10  the worker posts {mount} of a fresh, ungranted sentinel URL up through the frame, then asks for it: the
 //        mount arrives at the page (witnessed), the request is answered null, and nothing is requested (the
 //        interception would answer it 200 "SENTINEL-G10")
@@ -137,8 +138,9 @@ await T.page("G4 world", ROSTER["G4 world"], async () => {
     const l = await w.b.log();
     const req = l.find((x) => x.kind === "request" && x.url === csv);
     const ans = req && l.find((x) => x.kind === "answer" && x.id === req.id && x.url === csv);
+    // (exactly one upstream attempt: a second 302 for the same refused fetch is a retry, which the broker must not make)
     const toTarget = w.b.requests.filter((r) => r.url === target).length + (icpt.hits.get(target) ?? 0);
-    ok(!!req && !!ans && ans.bytes === null && (icpt.hits.get(csv) ?? 0) >= 1 && toTarget === 0 && !w.out.includes("SENTINEL-G4"),
+    ok(!!req && !!ans && ans.bytes === null && (icpt.hits.get(csv) ?? 0) === 1 && toTarget === 0 && !w.out.includes("SENTINEL-G4"),
       `G4: the mounted URL answering 302: relayed (${req ? "id " + req.id : "NOT SEEN"}), answered ${ans ? (ans.bytes === null ? "null" : ans.bytes + " bytes") : "NEVER"}, the 302 given ${icpt.hits.get(csv) ?? 0} time(s), ${toTarget} request(s) to the redirect's target; the cell: ${JSON.stringify(w.out.trim().split("\n").at(-1)?.slice(0, 100))}`);
   } finally { await end(w); }
 });
