@@ -664,6 +664,16 @@ def _torch_dim(d, n):
     return d % m
 
 
+def _torch_mask_ndim(k):
+    # (the number of axes a boolean mask, an array or a (nested) list of bools, indexes; 0 for any other index)
+    if isinstance(k, list):
+        try:
+            k = np.asarray(k)
+        except Exception:
+            return 0
+    return k.ndim if isinstance(k, np.ndarray) and k.dtype == np.bool_ and k.size else 0
+
+
 def _torch_index(a, key, value=None, assign=False):
     """a[key] as PyTorch indexes: integers (and 0-d integer tensors) select a view, as slices do (numpy would copy
     a scalar out); a negative step is refused; index tensors must be long, int, byte or bool, a byte tensor being a
@@ -717,8 +727,9 @@ def _torch_index(a, key, value=None, assign=False):
                 continue
             if k is None or k is Ellipsis:
                 first.append(k)
-            elif isinstance(k, np.ndarray) and k.dtype == np.bool_:
-                first.extend([slice(None)] * k.ndim)
+            elif isinstance(k, (np.ndarray, list)) and _torch_mask_ndim(k):
+                # (a mask, an array or a list of bools, indexes as many axes as it has: [[True, False], [False, True]])
+                first.extend([slice(None)] * _torch_mask_ndim(k))
             elif type(k) is not _torch_bool:
                 first.append(slice(None))
             rest.append(slice(None) if k is None else k)

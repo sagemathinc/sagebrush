@@ -159,3 +159,10 @@ x = torch.tensor([[[1, 2, 3], [4, 5, 6]]])
 print(x[0, :, (0, 2)].tolist(), x[0, :, [0, 2]].tolist(), x[:, 1, [0, 2]].tolist(), x[0, [1, 0], 2].tolist())
 x[0, :, (0, 2)] = torch.tensor([[10, 11], [12, 13]])
 print(x.tolist())
+
+# (a boolean list mask indexes as many axes as it has, beside an integer: Codex's narrow check on #10458)
+m = [[True, False], [False, True]]
+x = torch.tensor([[[0, 1], [2, 3]], [[4, 5], [6, 7]]])
+print(x[m, 1].tolist(), x[m, None, 1].tolist(), x[None, m, 0].tolist(), x[m, :].tolist())
+x[m, 1] = -1
+print(x.tolist())
