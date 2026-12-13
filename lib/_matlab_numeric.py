@@ -391,10 +391,13 @@ def rcond_(x):
     _square(A, "rcond")
     n = A.shape[0]
     if n == 0:
-        return _math.inf
-    if not np.all(np.isfinite(A)):
-        return _math.nan
-    return _m._rcond_estimate(A)
+        r = _math.inf
+    elif not np.all(np.isfinite(A)):
+        r = _math.nan
+    else:
+        r = _m._rcond_estimate(A)
+    # (C has A's class: a single matrix's estimate is single, audit B1861)
+    return _m._canon(np.array([[r]], dtype=np.float32)) if _m.class_(x) == "single" else r
 
 
 _LINSOLVE_OPTS = ("LT", "UT", "UHESS", "SYM", "POSDEF", "RECT", "TRANSA")
