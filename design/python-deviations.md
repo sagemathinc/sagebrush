@@ -198,5 +198,6 @@ dropped file this is CPython's result. A file still held and never flushed is wr
 | `f = open(p, "w"); f.write("x"); del f; open(p).read()` | `'x'` | the same |
 | `h = open(p, "w"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
 
-Ruling: pending (#13676: a dropped file read back empty was a silent wrong result on ordinary input). Pinned by
-`test/file-dropped.test.ts` and the divergence test in `test/file-once.test.ts`.
+Ruling: December 12, 2026 (#13676, accepted: CPython's result for a held writer depends on its buffer size, and showing
+the written bytes cannot lose data). Pinned by `test/file-dropped.test.ts` and the divergence test in
+`test/file-once.test.ts` (row 8).
