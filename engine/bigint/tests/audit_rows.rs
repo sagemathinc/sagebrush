@@ -54,6 +54,21 @@ fn modpow_modulo_one() {
 }
 
 #[test]
+fn bit_of_long_nonnegative_numbers_from_the_words() {
+    // (bit reads a non-negative number's words in place: the same bits as a
+    // shift, every index across word edges and past the top)
+    let mut x = BigInt::from(1u32);
+    for i in 0..300u32 {
+        x = &x * BigInt::from(3u32) + BigInt::from(i);
+    }
+    for n in 0..(x.bits() + 130) {
+        let want = (&x >> n) % BigInt::from(2u32) == BigInt::from(1u32);
+        assert_eq!(x.bit(n), want, "bit {}", n);
+    }
+    assert!(!BigInt::from(0u32).bit(0) && !BigInt::from(0u32).bit(64));
+}
+
+#[test]
 fn bit_indices_and_shifts_past_32_bits() {
     let b = |x: i64| BigInt::from(x);
     // (bit n of the two's complement: past every bit, the sign)
