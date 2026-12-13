@@ -2137,10 +2137,12 @@ def _subs_pairs(e, args, kinds):
             raise TypeError("subs: cannot substitute %r for %r" % (new, old))
         if _kind(o) == "num" and isinstance(_num(o), float) and not abs(_num(o)) < float("inf"):
             raise _subs_refused("of %s (an infinity or nan)" % _show(o))
-        # (SymPy skips a pair that changes nothing)
-        if not _same(o, n):
-            seq.append((o, n, isinstance(new, float) and not abs(new) < float("inf"),
-                        getattr(old, "_kinds", None) or {}, getattr(new, "_kinds", None) or {}))
+        ko, kn = getattr(old, "_kinds", None) or {}, getattr(new, "_kinds", None) or {}
+        # (SymPy skips a pair that changes nothing; a plain t for a positive or real t changes the symbol, though
+        # the engine's expressions are the same: sympify('t**2 - 4').subs(Symbol('t'), t) is in the positive t,
+        # whose root is 2 (the second review of #13899))
+        if not _same(o, n) or any(ko.get(m) != kn.get(m) for m in o._names()):
+            seq.append((o, n, isinstance(new, float) and not abs(new) < float("inf"), ko, kn))
     orders = [seq]
     if unordered:
         # (SymPy's order for a dict: more nodes first, so (X*Y).subs({X: 2, X*Y: 5}) is 5, then its sort key; a
