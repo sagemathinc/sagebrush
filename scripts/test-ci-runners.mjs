@@ -49,7 +49,10 @@ const P = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR 
 // (a train's pull request, this repository's from a batch/* branch: the PR pool's own label, whatever SB_CI_RUNNER_PR
 //  holds, the coordinator, Dec 12 2026)
 const TR = "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr'";
-const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${TR} || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, "wasm-modules": `\${{ ${MW} || ${TW} && vars.SB_CI_RUNNER || ${TR} || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}` };
+// (web-runner's switch to GitHub's runner on this repository's own pull requests, trains included: #13505, the
+//  coordinator, Dec 13 2026; a fixed label, so the variable can only say yes or no)
+const WH = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_WEB_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'ubuntu-24.04'";
+const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${TR} || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, "web-runner": `\${{ ${WH} || ${T} && vars.SB_CI_RUNNER || ${TR} || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, "wasm-modules": `\${{ ${MW} || ${TW} && vars.SB_CI_RUNNER || ${TR} || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}` };
 
 // ---- an evaluator of exactly these expressions (GitHub's && and || yield an operand, as JavaScript's do)
 function runner(expr, ctx) {
@@ -227,6 +230,15 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_PR: "ubuntu-24.04" } }), train ? "sagebrush-spot-pr" : "ubuntu-24.04", `${name}, ${label}, PR switch GitHub's`);
       assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "ubuntu-24.04", CI_RUNNER: "other" } }), moves ? "sagebrush-ci" : train ? "sagebrush-spot-pr" : own ? "ubuntu-24.04" : hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, all three, PR switch GitHub's`);
       n += 2;
+      // (SB_CI_WEB_HOSTED: web-runner alone, this repository's own pull requests and trains to GitHub's ubuntu-24.04; a fork's,
+      //  a merge group and a push as before; any value but "1" is off)
+      const wh = name === "web-runner" && (own || train);
+      for (const vars of [{}, { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "sagebrush-spot-pr", CI_RUNNER: "other" }]) {
+        const base = runner(on, { ...ev, vars });
+        assert.equal(runner(on, { ...ev, vars: { ...vars, SB_CI_WEB_HOSTED: "1" } }), wh ? "ubuntu-24.04" : base, `${name}, ${label}, web switch on`);
+        assert.equal(runner(on, { ...ev, vars: { ...vars, SB_CI_WEB_HOSTED: "sagebrush-spot" } }), base, `${name}, ${label}, web switch with a label is off`);
+        n += 2;
+      }
     }
   }
   assert.deepEqual(routed.sort(), spec.jobs, `${file}: exactly the named jobs follow the switch`);
