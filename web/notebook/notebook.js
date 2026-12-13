@@ -1069,50 +1069,69 @@ export function createNotebook(root, opts = {}) {
       if (c && typeof c === "object" && typeof c.name === "string") { delete it.values[c.name]; delete it.setters[c.name]; }
     }
   }
-  // HTMLMath's math: in the text of already sanitized HTML, $$...$$, \[...\] (display) and $...$, \(...\) (inline), as
-  // MathJax finds them: a \$ is a dollar, never a delimiter (shown as $ outside math); math may span lines. The text
-  // is read across its text nodes so that pairs match as they do in the source; a pair split by an element (a <br>,
-  // a <b>) is left as text. Math in <code> or <pre> stays text. It becomes the elements web/math.ts typesets
-  // (.math[data-tex], their source as text); never markup made from the text.
-  const MATH_IN_TEXT = /(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$((?:\\\$|[^$])+?)(?<!\\)\$/g;
+  // HTMLMath's math: in the text of already sanitized HTML, $$...$$, \[...\] (display) and $...$, \(...\) (inline). A
+  // dollar after an odd number of backslashes (\$) is a dollar, never a delimiter (shown as $ outside math); math may
+  // span lines of one text. Each text node is read on its own: a pair split by an element (<b>, <br>, a paragraph)
+  // is never joined, deliberately (MathJax joins across <br>; here a dollar in one element can't pair with one in
+  // the next and turn the prose between into math). Math in <code> or <pre> stays text. It becomes the elements
+  // web/math.ts typesets (.math[data-tex], their source as text); never markup made from the text.
+  const EVEN = String.raw`(?<=(?:^|[^\\])(?:\\\\)*)`;
+  const MATH_IN_TEXT = new RegExp(String.raw`${EVEN}\$\$((?:\\[\s\S]|[^\\])+?)${EVEN}\$\$|${EVEN}\\\[([\s\S]+?)\\\]|${EVEN}\\\(([\s\S]+?)\\\)|${EVEN}\$((?:\\[\s\S]|[^$\\])+?)\$`, "g");
+  const DOLLAR = new RegExp(String.raw`${EVEN}\\\$`, "g");
+  // (an opening delimiter left open at the end of a text: what closes it, by kind)
+  const CLOSER = { "$$": "$$", "$": "$", "\\[": "\\]", "\\(": "\\)" };
+  const OPENER = new RegExp(String.raw`${EVEN}(\$\$|\$|\\\[|\\\()`, "g");
+  const closerAt = (s, close, from) => {
+    const re = new RegExp(EVEN + close.replace(/[$\\[\]()]/g, (c) => "\\" + c), "g");
+    re.lastIndex = from;
+    const m = re.exec(s);
+    return m ? m.index + close.length : -1;
+  };
+  // (whether text node b follows text node a with only <br>s between them)
+  const brJoined = (a, b) => {
+    if (!a || a.parentNode !== b.parentNode) return false;
+    let n = b.previousSibling;
+    while (n && n !== a) { if (!(n instanceof HTMLBRElement)) return false; n = n.previousSibling; }
+    return n === a;
+  };
   function markMath(root) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const texts = [];
-    let all = "";
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const code = !!n.parentElement?.closest("code, pre, script, style");
-      // (code's text stands apart: nothing pairs across it)
-      texts.push({ node: n, from: all.length, code });
-      all += code ? "\u0000".repeat(n.nodeValue.length) : n.nodeValue;
-    }
-    const at = (i) => texts.findLast((t) => t.from <= i);
-    const cuts = new Map(); // text node -> [[from, to, tex, display]]
-    for (const m of all.matchAll(MATH_IN_TEXT)) {
-      if (m[0].includes("\u0000")) continue;
-      const a = at(m.index), b = at(m.index + m[0].length - 1);
-      if (a !== b || a.code) continue;
-      const display = m[1] !== undefined || m[2] !== undefined;
-      const tex = (m[1] ?? m[2] ?? m[3] ?? m[4]).trim();
-      if (!cuts.has(a)) cuts.set(a, []);
-      cuts.get(a).push([m.index - a.from, m.index - a.from + m[0].length, tex, display]);
-    }
-    for (const t of texts) {
-      if (t.code) continue;
-      const s = t.node.nodeValue, list = cuts.get(t) ?? [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement?.closest("code, pre, script, style")) texts.push(n);
+    // (which texts follow the one before with only <br>s between: read before any is replaced below)
+    const joined = texts.map((t, i) => i > 0 && brJoined(texts[i - 1], t));
+    let found = false, open = null;
+    for (const [i, node] of texts.entries()) {
+      const s = node.nodeValue;
+      // (a pair cut by a <br> is left as text, deliberately (MathJax would join it): its closer here is text too, never
+      // the opener of new math; cut by any other element, the opener is dropped)
+      let start = 0;
+      if (open && joined[i]) {
+        const k = closerAt(s, open, 0);
+        start = k < 0 ? s.length : k;
+        if (k >= 0) open = null;
+      } else open = null;
+      const list = [];
+      MATH_IN_TEXT.lastIndex = start;
+      for (let m; (m = MATH_IN_TEXT.exec(s)); ) list.push(m);
+      const tail = list.length ? list.at(-1).index + list.at(-1)[0].length : start;
+      if (open === null) { OPENER.lastIndex = tail; const o = OPENER.exec(s); open = o ? CLOSER[o[1]] : null; }
       if (!list.length && !s.includes("\\$")) continue;
+      found ||= list.length > 0;
       const frag = document.createDocumentFragment();
       let pos = 0;
-      for (const [from, to, tex, display] of list) {
-        if (from > pos) frag.append(s.slice(pos, from).replaceAll("\\$", "$"));
-        const el = h(display ? "div" : "span", display ? "math display" : "math", { textContent: s.slice(from, to) });
-        el.dataset.tex = tex;
+      for (const m of list) {
+        if (m.index > pos) frag.append(s.slice(pos, m.index).replace(DOLLAR, () => "$"));
+        const display = m[1] !== undefined || m[2] !== undefined;
+        const el = h(display ? "div" : "span", display ? "math display" : "math", { textContent: m[0] });
+        el.dataset.tex = (m[1] ?? m[2] ?? m[3] ?? m[4]).trim();
         frag.append(el);
-        pos = to;
+        pos = m.index + m[0].length;
       }
-      if (pos < s.length) frag.append(s.slice(pos).replaceAll("\\$", "$"));
-      t.node.replaceWith(frag);
+      if (pos < s.length) frag.append(s.slice(pos).replace(DOLLAR, () => "$"));
+      node.replaceWith(frag);
     }
-    return cuts.size > 0;
+    return found;
   }
   function control(form, c, it) {
     const id = `sbnb-ctl${++controlCount}`;
