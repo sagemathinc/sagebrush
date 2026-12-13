@@ -27,10 +27,10 @@ except ModuleNotFoundError:
         raise RequestException("no network in these tests")
 
     class Session:
-        get = post = _no_network
+        get = post = patch = _no_network
 
     requests.RequestException, requests.ConnectionError, requests.Session = RequestException, ConnectionError, Session
-    requests.get = requests.post = _no_network
+    requests.get = requests.post = requests.patch = _no_network
     sys.modules["requests"] = requests
 import build  # noqa: E402
 import github  # noqa: E402

@@ -103,6 +103,18 @@ class GitHub:
             # (a network failure or an unreadable body: its class only, never its text)
             raise GitHubError(f"{what}: {type(e).__name__}") from None
 
+    def patch(self, path, body):
+        """PATCH one JSON body; the same error handling as get (a fixed text and a status, never a response body).
+        Its one caller is promote.py's fast-forward of refs/heads/master."""
+        what = f"PATCH {path.split('?')[0]}"
+        try:
+            r = self.s.patch(f"{API}{path}", headers=self._h(), json=body, timeout=30)
+            if r.status_code != 200:
+                raise GitHubError(f"{what}: HTTP {r.status_code}")
+            return r.json()
+        except (requests.RequestException, ValueError) as e:
+            raise GitHubError(f"{what}: {type(e).__name__}") from None
+
     def graphql(self, query, **variables):
         try:
             r = self.s.post(f"{API}/graphql", headers=self._h(), json={"query": query, "variables": variables},

@@ -4,5 +4,6 @@
   "app_id": 6066122,
   "installation_id": 189191657,
   "pretest_app_id": 6050750,
-  "kms_key_version": "projects/sagebrush-pretest/locations/us-central1/keyRings/pretest/cryptoKeys/train-landing/cryptoKeyVersions/1"
+  "kms_key_version": "projects/sagebrush-pretest/locations/us-central1/keyRings/pretest/cryptoKeys/train-landing/cryptoKeyVersions/1",
+  "promote": {"live": false, "poll": 300}
 }
