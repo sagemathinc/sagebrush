@@ -42,6 +42,11 @@
       "push refs/heads/master"
     ]
   },
+  "_trains_only": "trains_only: ci.yml jobs that take the PR pool (sagebrush-spot-pr) for a train's pull request only (this repository's, head branch batch/*), and GitHub's runners (or vars.CI_RUNNER) for everything else; never SB_CI_RUNNER or SB_CI_RUNNER_PR. The hook admits them only on a pull_request whose head is this repository's batch/* branch. So trains don't queue behind GitHub's hosted-runner limit (Dec 13 2026: 14 jobs of a train queued 70+ min). The coordinator, Dec 13 2026; needs runner image k.",
+  "trains_only": [
+    "engine-native",
+    "records"
+  ],
   "workflows": {
     ".github/workflows/app.yml": {
       "jobs": [
