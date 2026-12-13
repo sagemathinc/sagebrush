@@ -3553,7 +3553,8 @@ class EllipticCurve_rational_field:
         Rank 1 (analytic rank 1): the non-torsion point of least canonical
         height among the points of naive height at most height_limit (default
         9) on the minimal model.  Rank >= 2 (the rank from Cremona's table or
-        2-descent, or with proof=False the analytic rank): independent points
+        certified 2-descent including GRH, or with proof=False a conditional
+        bound or the analytic rank): independent points
         from the 2-descent and a point search, LLL-reduced for the height
         pairing and saturated at every prime up to a bound on their index
         (the Cremona-Prickett-Siksek height bound and an exhaustive search;
@@ -3582,7 +3583,7 @@ class EllipticCurve_rational_field:
                 lo, hi = self.rank_bounds()
             except NotImplementedError:
                 lo, hi = 0, None
-            if lo == hi and (proof is False or not self._descent_assumes_grh()):
+            if lo == hi and (proof is False or not self.descent_assumptions()):
                 r = lo
             elif self._cremona_entry() is not None:
                 r = _cremona()[0][self._cremona_entry()][1]
@@ -3722,9 +3723,10 @@ class EllipticCurve_rational_field:
         analytic rank when it is 0 or 1 (equal to the rank by Gross-Zagier and
         Kolyvagin), else 2-descent (via 2-isogeny, or general) when its
         bounds meet.  The general 2-descent's upper bound comes from the
-        class group of a cubic field (the quartic search's classes are
-        numerical, and agreeing with it does not certify them), so it
-        assumes GRH, and only proof=False accepts it.  With proof=False, falls back to the numerical analytic
+        class group of a cubic field. A certificate relying only on GRH
+        suffices. Only proof=False accepts further assumptions, including
+        floating-point quartic classes without a cubic cross-check.
+        With proof=False, falls back to the numerical analytic
         rank (assuming the Birch and Swinnerton-Dyer rank conjecture) when
         these do not decide.
 
@@ -3732,7 +3734,7 @@ class EllipticCurve_rational_field:
 
             sage: [EllipticCurve(lab).rank() for lab in ['11a1', '37a1', '389a1']]
             [0, 1, 2]
-            sage: EllipticCurve([0, 0, 1, -7, 6]).rank(proof=False)
+            sage: EllipticCurve([0, 0, 1, -7, 6]).rank(proof=True)
             3
             sage: EllipticCurve([0, 0, 0, -1681, 0]).rank()
             2
@@ -3748,7 +3750,7 @@ class EllipticCurve_rational_field:
         except NotImplementedError:
             lo, hi = 0, None
         if lo == hi:
-            if self._descent_assumes_grh() and proof is not False:
+            if self.descent_assumptions() and proof is not False:
                 raise NotImplementedError("the rank is %d assuming %s (the 2-Selmer group); proof=False accepts it" % (lo, "; ".join(self.descent_assumptions())))
             return lo
         if proof is False:
@@ -3758,17 +3760,10 @@ class EllipticCurve_rational_field:
         bounds = "rank bounds %d <= r <= %d" % (lo, hi) if hi is not None else "no rank bounds"
         raise NotImplementedError("%s: 2-descent does not decide (Sha[2] nontrivial, or generators too large); proof=False uses the analytic rank" % bounds)
 
-    def _descent_assumes_grh(self):
-        """Whether the rank upper bound of the general 2-descent rests on the
-        cubic field's class group (GRH, or more: descent_assumptions)."""
-        d = getattr(self, "_two_descent", None)
-        return bool(d and d.get("grh"))
-
     def descent_assumptions(self):
-        """What the last general 2-descent's rank bounds assume: [] (proven),
-        ['GRH'] for the cubic field's certified class group, and anything
-        more the class group needed (its uncertified stopping rule); a
-        sagebrush extension.
+        """Outstanding assumptions of the last general 2-descent (a
+        sagebrush extension). GRH is proven by project policy. An
+        uncertified estimate or a probable prime remains conditional.
 
         EXAMPLES::
 
@@ -3777,9 +3772,7 @@ class EllipticCurve_rational_field:
             []
         """
         d = getattr(self, "_two_descent", None)
-        if not d or not d.get("grh"):
-            return []
-        return list(d.get("assumes", ["GRH"]))
+        return list(d["assumes"]) if d else []
 
     def two_descent_by_two_isogeny(self, search_bound=60):
         """Descent via 2-isogeny (needs a rational 2-torsion point): (lower, upper)
@@ -3828,7 +3821,7 @@ class EllipticCurve_rational_field:
     def two_descent(self, verbose=False, selmer_only=False, max_candidates=1e10, algorithm=None):
         """General 2-descent (curves without rational 2-torsion).  Returns
         True if the rank was determined (the points found fill the 2-Selmer
-        group).
+        group). Requires a certified Selmer count.
 
         algorithm="quartic": integral binary quartics (Birch and
         Swinnerton-Dyer), found by a search that grows like |Delta|^(1/2)
@@ -3862,13 +3855,15 @@ class EllipticCurve_rational_field:
             2
         """
         lo, hi = self._general_two_descent(max_candidates, algorithm)["rank_bounds"]
+        selmer = self.selmer_rank()
         if verbose:
-            print("2-Selmer rank %d; rank bounds %d <= r <= %d" % (self.selmer_rank(), lo, hi))
+            print("2-Selmer rank %d; rank bounds %d <= r <= %d" % (selmer, lo, hi))
         return lo == hi
 
     def selmer_rank(self):
         """The F_2-dimension of the 2-Selmer group (here for curves without
-        rational 2-torsion, by general 2-descent).
+        rational 2-torsion, by general 2-descent). Requires a certified
+        cubic count, even if the numerical quartic classes agree.
 
         EXAMPLES::
 
@@ -3877,7 +3872,10 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('571a1').selmer_rank()
             2
         """
-        return (self._general_two_descent()["selmer"] - 1).bit_length()
+        d = self._general_two_descent()
+        if d["assumes"]:
+            raise NotImplementedError("the 2-Selmer rank assumes %s" % "; ".join(d["assumes"]))
+        return (d["selmer"] - 1).bit_length()
 
 
     def torsion_order(self):
