@@ -11,6 +11,7 @@ test("every NaN is one object: the shared NaN as CPython's, NaNs computed apart 
   assert.equal(run("import math\nx = float('nan')\nprint([x] == [x], math.nan in [math.nan], x in {x}, sorted([(x, 1), (x, 0)]))"), "True True True [(nan, 0), (nan, 1)]");
   // (the deviation: NaNs computed apart)
   assert.equal(run("x, y = float('nan'), float('nan')\nprint(x is y, [x] == [y], len({x, y}), hash(x))"), "True True 1 0");
+  assert.equal(run("d = {float('nan'): 1, float('nan'): 2}\nprint(len(d), d.get(float('nan')))"), "1 2");
 });
 
 test("a lone surrogate is never joined into a pair: NotImplementedError; lone surrogates alone are CPython's", () => {
@@ -30,6 +31,22 @@ test("a class lives as long as its bases: a deleted subclass stays in its base's
 
 test("no default limit on int and str conversions: 0, and 4301 digits convert both ways; a set limit is CPython's", () => {
   assert.equal(run("import sys\nprint(sys.get_int_max_str_digits(), sys.flags.int_max_str_digits, sys.int_info.default_max_str_digits, len(str(10**4300)), int('1' * 4301) % 7)"), `0 0 0 4301 ${(BigInt("1".repeat(4301)) % 7n).toString()}`);
+});
+
+test("a dict changed in place while it is iterated: Sagebrush's order, a RuntimeError at most; a size change as CPython's", () => {
+  assert.equal(run("d = dict.fromkeys(range(5))\nit = iter(d)\nnext(it)\ndel d[0]\nd[5] = 0\ntry:\n    print(list(it))\nexcept RuntimeError as e:\n    print('RuntimeError', e)"), "RuntimeError dictionary keys changed during iteration");
+  assert.equal(run("d = {0: 0}\ni = reversed(d.items())\nd.popitem()\nd[1] = 1\nprint(list(i))"), "[]");
+  assert.equal(run("d = {1: 1}\ntry:\n    for k in d:\n        d[k + 1] = 0\nexcept RuntimeError as e:\n    print(e)"), "dictionary changed size during iteration");
+});
+
+test("attribute names that look like integers come first in an instance dict", () => {
+  assert.equal(run("class C: pass\nc = C()\nv = vars(c)\nv['2'] = 2\nv['1'] = 1\nv['b'] = 3\nprint(list(v), v.popitem())"), "['1', '2', 'b'] ('b', 3)");
+});
+
+test("assigning __dict__ shares the dict, or refuses one it cannot share; never a copy", () => {
+  assert.equal(run("class C: pass\nc = C()\nd = {'x': 1}\nc.__dict__ = d\nd['y'] = 2\nc.z = 3\nprint(vars(c) is d, c.y, d['z'])"), "True 2 3");
+  assert.equal(run("class C: pass\nclass D(dict): pass\nc = C()\nc.keep = 1\nout = []\nfor v in (D(x=1), {1: 2}):\n    try:\n        c.__dict__ = v\n    except NotImplementedError:\n        out.append('refused')\nprint(out, c.keep)"), "['refused', 'refused'] 1");
+  assert.equal(run("class C: pass\nc = C()\nd = {}\nc.__dict__ = d\ntry:\n    d[1] = 'one'\nexcept TypeError:\n    print('TypeError')"), "TypeError");
 });
 
 test("a variable named __classdict__ inside an inlined comprehension in a class body: the user's binding", () => {
