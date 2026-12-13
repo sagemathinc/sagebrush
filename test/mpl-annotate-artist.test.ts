@@ -358,3 +358,37 @@ for kind, rot, ha, va, s, want in json.loads(${JSON.stringify(JSON.stringify(cas
         print(kind, rot, ha, va, repr(s), got)`]);
   assert.equal(out, "");
 });
+
+test("multialignment and turned text, Codex's cases on #13470: mathtext measured as its symbols, spaces at a line's ends, ma over multialignment, rotation_mode='anchor' kept (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off: the lettering's rows and columns, and each line's columns for
+  // the upright multiline ones. Before: $\alpha$ measured as "alpha" (30 px off), "Q1    " right-aligned past its
+  // spaces, multialignment winning over ma, and an annotation clipped or boxed in rotation_mode="anchor" turned as
+  // the default mode)
+  const cases = [["text", "$\\alpha$\n$\\beta$", {"ma": "right"}, 0, [175, 201, 201, 208, [[201, 208], [201, 208]]]], ["text", "$\\alpha+\\beta$", {"rotation": 90, "va": "top"}, 90, [202, 234, 200, 211]], ["text", "Q1    \nQ2    ", {"ma": "right"}, 0, [174, 201, 201, 217, [[201, 216], [201, 217]]]], ["text", "  Q1\nSales growth", {"ma": "left", "ha": "right"}, 0, [173, 202, 110, 197, [[118, 135], [110, 197]]]], ["text", "Sales growth\nQ1", {"ma": "left", "multialignment": "right"}, 0, [173, 201, 201, 288, [[201, 288], [201, 217]]]], ["annot", "Sales growth\nQ1", {"ma": "left", "multialignment": "right"}, 0, [173, 201, 201, 288, [[201, 288], [201, 217]]]], ["annot", "Sales growth", {"rotation": 135, "rotation_mode": "anchor", "ha": "right", "va": "top", "clip_on": true}, 135, [194, 260, 204, 269]], ["annot", "Sales growth", {"rotation": 135, "rotation_mode": "anchor", "ha": "right", "va": "top", "bbox": {"facecolor": "none", "edgecolor": "none"}}, 135, [194, 260, 204, 269]]];
+  const out = run(["-c", fig + `import io, json
+import numpy as np
+for kind, s, kw, rot, want in json.loads(${JSON.stringify(JSON.stringify(cases))}):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.axis("off")
+    if kind == "text":
+        ax.text(.5, .5, s, **kw)
+    else:
+        ax.annotate(s, (.5, .5), **kw)
+    b = io.BytesIO()
+    f.savefig(b, format="png", dpi=100)
+    plt.close(f)
+    b.seek(0)
+    dark = plt.imread(b)[..., :3].sum(axis=2) < 0.9
+    r, c = np.nonzero(dark)
+    got = [int(r.min()), int(r.max()), int(c.min()), int(c.max())]
+    ok = all(abs(g - w) <= 3 for g, w in zip(got, want[:4]))
+    if len(want) > 4:
+        vals = np.unique(r)
+        cut = vals[np.nonzero(np.diff(vals) > 2)[0][0]]
+        spans = [(c[r <= cut].min(), c[r <= cut].max()), (c[r > cut].min(), c[r > cut].max())]
+        ok = ok and all(abs(int(g) - w) <= 2 for s2, t in zip(spans, want[4]) for g, w in zip(s2, t))
+    if not ok:
+        print(kind, repr(s), kw, got)`]);
+  assert.equal(out, "");
+});

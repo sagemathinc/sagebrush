@@ -1554,12 +1554,15 @@ class Text(Primitive):
             if ma in ("left", "center", "right") and ma != ha:
                 # (multialignment: each line placed by it within the block, which ha places by its widest line, as
                 # matplotlib's)
-                from matplotlib._annotations import line_widths
-                W = max(line_widths(self))
+                # (each line drawn from its own left, its letters after its leading spaces: an SVG text drops spaces
+                # at its ends, which matplotlib's layout counts)
+                from matplotlib._annotations import line_widths, leading_width
+                ws = line_widths(self)
+                W = max(ws)
                 left = {"left": p[0], "right": p[0] - W}.get(ha, p[0] - W / 2)
-                x = {"left": left, "right": left + W}.get(ma, left + W / 2)
-                a = {"left": "start", "right": "end"}.get(ma, "middle")
-                texts = [(x, y, body, b, a) for _, y, body, b, _ in texts]
+                share = {"left": 0.0, "right": 1.0}.get(ma, 0.5)
+                texts = [(left + share * (W - w) + leading_width(self, s), y, body, b, "start")
+                         for s, w, (_, y, body, b, _) in zip(lines, ws, texts)]
         else:
             texts = [(p[0], p[1], rich(self.string), base, anchor)]
         # (background_color: a box behind the text, as wide as its

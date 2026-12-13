@@ -266,7 +266,8 @@ def annotation_svg(t, P, p):
             _fmt(rect[0]), _fmt(rect[1]), _fmt(rect[2] - rect[0]), _fmt(rect[3] - rect[1]),
             ' rx="%s"' % _fmt(b["rounding"]) if b["style"] == "round" else "", _paint_svg(b, True),
             ' transform="rotate(%s %s %s)"' % (_fmt(-rot), _fmt(centre[0]), _fmt(centre[1])) if rot else ""))
-    if rot % 360:
+    if rot % 360 and o.get("rotation_mode") != "anchor":
+        # (rotation_mode="anchor": aligned, then turned about the anchor, drawn as before)
         # (a turned label drawn with its own alignment (each line placed by ha, as matplotlib's multialignment), the
         # whole block moved so that its center is the turned text's center, where its box is: matplotlib turns the
         # text, then aligns the turned box by ha and va. Drawn at q and turned about q, the block's center is q plus
@@ -345,13 +346,39 @@ def line_widths(t):
 
     def units(line):
         n = line.count("$") - line.count("\\$")
-        if n > 0 and n % 2 == 0:  # (mathtext: near enough as its letters)
-            line = re.sub(r"\\mathdefault|\\mathrm|[{}^_$\\]", "", line)
+        if n > 0 and n % 2 == 0:
+            # (mathtext: near enough as the symbols it draws: each \name its symbol (one character), formatting
+            # commands, braces, scripts' marks and spaces (math mode drops them) taking no room)
+            from _graphics import _TEX_SYMBOLS
+            parts = re.split(r"(?<!\\)\$", line)
+            out = []
+            for i, seg in enumerate(parts):
+                if i % 2:
+                    seg = re.sub(r"\\(mathdefault|mathrm|mathit|mathbf|mathsf|mathtt|mathcal|rm|it|bf)\b", "", seg)
+                    seg = re.sub(r"\\([A-Za-z]+)", lambda m: _TEX_SYMBOLS.get(m.group(1), "0"), seg)
+                    seg = re.sub(r"[{}^_\s]", "", seg).replace("\\", "")
+                    # (mathtext's spaces about operators: a medium space (4/18 em) each side of a binary one, a thick
+                    # one (5/18 em) each side of a relation; kept as a count, the line's letters measured without)
+                    space_units[0] += sum(2 * 4 / 18 * UPM for ch in seg[1:] if ch in "+-*±∓×÷⋅∘∪∩")
+                    space_units[0] += sum(2 * 5 / 18 * UPM for ch in seg[1:] if ch in "=<>≤≥≠≈∼≡→←∝∈")
+                out.append(seg)
+            line = "".join(out)
         else:  # (escaped dollars plain dollars, as matplotlib draws them)
             line = line.replace("\\$", "$")
-        u = sum(ADVANCES.get(c, ADVANCES["0"]) for c in line)
+        u = sum(ADVANCES.get(c, ADVANCES["0"]) for c in line) + space_units[0]
         return u + sum(KERN.get(a + b, 0) for a, b in zip(line, line[1:]))
-    return [units(line) * t._px() / UPM for line in t.string.split("\n")]
+    out = []
+    for line in t.string.split("\n"):
+        space_units = [0.0]
+        out.append(units(line) * t._px() / UPM)
+    return out
+
+
+def leading_width(t, line):
+    """the width in pixels of a line's leading spaces, which an SVG text drops: where its letters begin"""
+    from matplotlib._svg_advances import ADVANCES, UPM
+    k = len(line) - len(line.lstrip(" "))
+    return k * ADVANCES.get(" ", ADVANCES["0"]) * t._px() / UPM
 
 
 def _measured_extent(t, p, upright=False):
