@@ -41,8 +41,9 @@ class _Mixin:
     def _write(self, s):
         self._dirty = True
         _unwritten[id(self)] = self
-        if self._append:
-            # (an append-mode file writes at the end whatever its position, as O_APPEND does, #14217)
+        if self._append and len(s):
+            # (an append-mode file writes at the end whatever its position, as O_APPEND does, #14217; an empty write
+            # has nothing to append and leaves the position where it was)
             super().seek(0, 2)
         return super().write(s)
 

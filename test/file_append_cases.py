@@ -1,6 +1,7 @@
 # An append-mode file writes at the end of the file whatever its position, as O_APPEND does (#14217). Each row prints
 # the bytes the file holds afterwards; positions (tell, seek's result) and reads are not asserted here: an appender's
-# positions are its buffer's (#13864, #13805, #14316). test/file-append.test.ts; the .out is CPython 3.14.10's.
+# positions are its buffer's (#13864, #13805, #14316), except that an empty write leaves them, and what an a+ read
+# then sees, as they were (the last rows). test/file-append.test.ts; the .out is CPython 3.14.10's.
 import os, tempfile
 d = tempfile.mkdtemp()
 P = lambda n: os.path.join(d, n)
@@ -75,3 +76,11 @@ def zero_byte_text():
     h = open(p, "a", encoding="ascii", errors="ignore"); h.seek(0); h.write("é"); h.write("k"); h.close()
     return got(p)
 show("append: a write that encodes to no bytes, then a write", zero_byte_text)
+for m in ("a+", "ab+"):
+    def empty_write_pending(m=m):
+        p = seeded("ep" + m, b"")
+        h = open(p, m); h.write("abc" if "b" not in m else b"abc"); h.seek(0); h.write("" if "b" not in m else b"")
+        t, r = h.tell(), h.read()
+        h.close()
+        return t, r, got(p)
+    show("append %s: an empty write after seek(0) leaves the position and what a read sees" % m, empty_write_pending)

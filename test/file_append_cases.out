@@ -27,3 +27,5 @@ append ab+: reads and seeks between writes b'xy\n12abcZ'
 two text appenders, tell() on each b'xyABB'
 append: one appender seeks before another opens (xyAB) b'xyAB'
 append: a write that encodes to no bytes, then a write b'xyk'
+append a+: an empty write after seek(0) leaves the position and what a read sees (0, 'abc', b'abc')
+append ab+: an empty write after seek(0) leaves the position and what a read sees (0, b'abc', b'abc')
