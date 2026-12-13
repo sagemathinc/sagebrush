@@ -6012,15 +6012,19 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const row = ((await acct.testCkHolds()) ?? []).find((h) => h.doc === doc);
   ok(lr?.code === "busy" && row?.state === "settled" && row.cgen !== null && (await acct.testCkPins({ doc })).pins.every((p) => p.sha256 !== E.sha256), "BH-0a-2 guards: the pin continuation after its hold settled (the row settled, not intent): refused; the row stays settled, no pin: " + JSON.stringify({ lr, state: row?.state }));
   // ==== a reviewer's SECURITY/DATA findings on cloud #98 4b642341 (CK-1 to CK-4), each with its witness
-  // (a fresh document of six one-patch batches; returns their ids)
+  // (a fresh document of six one-patch batches; returns their ids.  Its expiry clock is held while they commit
+  // (testFreezeExpiry): what these witnesses test isn't expiry, and a slow box would otherwise let one batch's
+  // forward pass its 1 s pin and leave a gap every later batch is refused for, #13309)
   const mk6 = async (d, base) => {
     const out = [];
+    await stub(d).testFreezeExpiry({ on: true });
     for (let i = 1; i <= 6; i++) {
       const id = pid(base + i, "clientW000");
       const r = await ask(s, batch(d, 1, [[i, id, i > 1 ? [out[i - 2]] : [], "w"]], i === 1 ? { kind: "board" } : {}));
       ok(r?.t === "ack", `BH-0a-2 CK: (${d} batch ${i}): ` + JSON.stringify(r?.t === "ack" ? "ack" : r));
       out.push(id);
     }
+    await stub(d).testFreezeExpiry({ on: false });
     await stub(d).testSnapshotCadence({ batches: 1, bytes: 2 ** 40, everyMs: 0 });
     return out;
   };
