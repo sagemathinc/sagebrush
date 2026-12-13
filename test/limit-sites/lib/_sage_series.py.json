@@ -1,7 +1,7 @@
 {
  "lib/_sage_series.py :: PowerSeriesRing :: raise NotImplementedError(\"multivariate power series rings are not available in sagebrush yet\") #0": {
   "class": "coverage",
-  "owner": "series rings (@sagebrush-sage2)",
+  "owner": "series rings",
   "reason": "multivariate power series rings (PowerSeriesRing(QQ, 'x,y'), (QQ, n, 'x')): Sage builds one, not here yet (L32); not a cap"
  },
  "lib/_sage_series.py :: Series._admit_terms :: if need > limit: #0": {
@@ -36,22 +36,22 @@
  },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, P)) #0": {
   "class": "none",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "a TypeError for a series and an element of another ring with no common parent (Sage's coercion refusal, as probed: another variable, GF(p) with QQ, Laurent and power series' own rules); refuses nothing for size"
  },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, P)) #1": {
   "class": "none",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "a TypeError for a series and an element of another ring with no common parent (Sage's coercion refusal, as probed: another variable, GF(p) with QQ, Laurent and power series' own rules); refuses nothing for size"
  },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, S)) #0": {
   "class": "none",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "a TypeError for a series and an element of another ring with no common parent (Sage's coercion refusal, as probed: another variable, GF(p) with QQ, Laurent and power series' own rules); refuses nothing for size"
  },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, S)) #1": {
   "class": "none",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "a TypeError for a series and an element of another ring with no common parent (Sage's coercion refusal, as probed: another variable, GF(p) with QQ, Laurent and power series' own rules); refuses nothing for size"
  },
  "lib/_sage_series.py :: Series._slice :: raise NotImplementedError(\"slices of Laurent series\") #0": {
@@ -91,12 +91,12 @@
  },
  "lib/_sage_series.py :: _first_counted :: raise NotImplementedError(\"LaurentSeriesRing with a count of 0 is not available in sagebrush yet\") #0": {
   "class": "coverage",
-  "owner": "series rings (@sagebrush-sage2)",
+  "owner": "series rings",
   "reason": "LaurentSeriesRing with a count of 0 (Sage makes a ring that cannot print itself, L39): refused rather than guessed; not a cap"
  },
  "lib/_sage_series.py :: _series_ring_from_list :: raise NotImplementedError(\"multivariate power series rings are not available in sagebrush yet\") #0": {
   "class": "coverage",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "an unsupported case, not a cap: K[['x', 'y']] is a multivariate power series ring in Sage; refused here rather than a ring in x alone (the extra names were dropped before)"
  }
 }

@@ -125,7 +125,7 @@ def annotation(text, xy, xytext, xycoords, textcoords, arrowprops, annotation_cl
         terr, tc, tk, offset = e.args, None, 1, False
     x, y = float(xy[0]) * xk, float(xy[1]) * xk
     if offset:  # (the text placed from xy)
-        o = dict(coords=xc, offset=(float(xytext[0]) * tk, float(xytext[1]) * tk))
+        o = dict(coords=xc, offset=(float(xytext[0]) * tk, float(xytext[1]) * tk), _tk=tk)
         tx, ty = x, y
         terr = terr or xerr
     else:
@@ -162,6 +162,13 @@ def annotation(text, xy, xytext, xycoords, textcoords, arrowprops, annotation_cl
     if later:  # (it raises if drawn: nothing of it is drawn)
         o["later"] = later
         o.pop("arrow", None)
+    o["_xy"] = (xy, xk, xc)  # (the point as given, read again when drawn, as matplotlib's Annotation.xy)
+    if "visible" in kw and not kw["visible"]:  # (numpy.False_ too)
+        o["hidden"] = True
+    if kw.get("clip_on"):
+        o["clip_axes"] = True  # (clip_on=True: the text and its box clipped to the Axes, not the arrow, as matplotlib's)
+    if kw.get("zorder") is not None:
+        o["zorder"] = float(kw["zorder"])
     if terr:
         tx = ty = 0.0  # (no place for the text: it raises first)
     # (an annotation has no clip box: it is drawn wherever it is)
@@ -195,13 +202,18 @@ def _paint(props, what):
     if props.pop("fill", True) is False:
         fc = "none"
     lw = props.pop("linewidth", props.pop("lw", 1.0))
+    if lw is None:  # (a patch's linewidth None: rcParams["patch.linewidth"], as matplotlib's)
+        from matplotlib.pyplot import rcParams
+        lw = float(rcParams.get("patch.linewidth", 1.0))
     ls = props.pop("linestyle", props.pop("ls", "-"))
+    # (no line: no stroke, its width still where the head is placed, as matplotlib's)
+    no_line = isinstance(ls, str) and ls.strip().lower() in ("none", "")
     alpha = props.pop("alpha", None)
     extra = sorted(k for k in props if k not in _IGNORED)
     if extra:
         raise NotImplementedError("%s: not implemented in Sagebrush: %s" % (what, ", ".join(extra)))
     none = lambda c: c is None or (isinstance(c, str) and c.lower() == "none")
-    return {"fc": None if none(fc) else to_color(fc), "ec": None if none(ec) or not lw else to_color(ec),
+    return {"fc": None if none(fc) else to_color(fc), "ec": None if none(ec) or not lw or no_line else to_color(ec),
             "lw": float(lw or 0) * PT, "dash": DASHES.get(ls), "alpha": alpha}
 
 
@@ -241,22 +253,139 @@ def _arrow_options(props, end, size_pt):
 def annotation_svg(t, P, p):
     """A text with its box and arrow: the arrow under the box under the text."""
     o = t.options
-    x0, y0, x1, y1 = t._extent(p)
+    x0, y0, x1, y1 = _measured_extent(t, p)
     out, rect = [], None
     b = o.get("box")
     rot = float(o.get("rotation", 0) or 0)
     if b:
         pad = b["pad"]
-        rect = (x0 - pad, y0 - pad, x1 + pad, y1 + pad)
+        # (the box drawn about the upright text, turned with it by the transform below, about the turned text's
+        # center: matplotlib turns the text, then aligns the turned box by ha and va)
+        rect, centre = _box_rect(t, p, (x0, y0, x1, y1), pad, rot)
         out.append('<rect x="%s" y="%s" width="%s" height="%s"%s%s%s/>' % (
             _fmt(rect[0]), _fmt(rect[1]), _fmt(rect[2] - rect[0]), _fmt(rect[3] - rect[1]),
             ' rx="%s"' % _fmt(b["rounding"]) if b["style"] == "round" else "", _paint_svg(b, True),
-            ' transform="rotate(%s %s %s)"' % (_fmt(-rot), _fmt(p[0]), _fmt(p[1])) if rot else ""))
+            ' transform="rotate(%s %s %s)"' % (_fmt(-rot), _fmt(centre[0]), _fmt(centre[1])) if rot else ""))
+    if rot % 360:
+        # (a turned label drawn with its own alignment (each line placed by ha, as matplotlib's multialignment), the
+        # whole block moved so that its center is the turned text's center, where its box is: matplotlib turns the
+        # text, then aligns the turned box by ha and va. Drawn at q and turned about q, the block's center is q plus
+        # the upright center's offset from the anchor, turned; so q is the anchor moved by the difference)
+        # (vertically the block is drawn centered: a single line's bottom would be drawn at its baseline)
+        keep = o.get("vertical_alignment")
+        o["vertical_alignment"] = "center"
+        try:
+            u0, v0, u1, v1 = _measured_extent(t, p, upright=True)
+            ox, oy = (u0 + u1) / 2 - p[0], (v0 + v1) / 2 - p[1]
+            th = math.radians(-rot)
+            c, sn = math.cos(th), math.sin(th)
+            drawn = (p[0] + c * ox - sn * oy, p[1] + sn * ox + c * oy)
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            out.append(t._svg_at(P, (p[0] + cx - drawn[0], p[1] + cy - drawn[1])))
+        finally:
+            if keep is None:
+                o.pop("vertical_alignment", None)
+            else:
+                o["vertical_alignment"] = keep
+    else:
+        out.append(t._svg_at(P, p))
+    if o.get("clip_axes"):
+        from _graphics import _next_id
+        cid = "sbclip%d" % _next_id()
+        out = ['<clipPath id="%s"><rect x="%s" y="%s" width="%s" height="%s"/></clipPath><g clip-path="url(#%s)">' % (
+            cid, _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), cid)] + out + ["</g>"]
     a = o.get("arrow")
     if a:
-        out.insert(0, _arrow_svg(a, P, (x0, y0, x1, y1), rect, t.string))
-    out.append(t._svg_at(P, p))
+        # (the arrow clipped by the box as drawn: the upright rectangle turned about the anchor, its four corners,
+        # as matplotlib clips it by the bbox patch)
+        arrow = _arrow_svg(a, P, (x0, y0, x1, y1), _box_clip(rect, rot, centre) if b else None, t.string)
+        if arrow:
+            out.insert(0, arrow)
+        # (what a tight export measures of it, as matplotlib's Annotation.get_tightbbox: its text's box (the point,
+        # for no text) and its arrow's path, within the Axes for clip_on=True; none if that has no width or no
+        # height (an empty text's straight arrow), the drawing's ink not measured)
+        # (an empty text: none at all, its arrow too, as matplotlib's null tight box for it)
+        box = (x0, y0, x1, y1) if t.string else (math.nan,) * 4
+        ext = arrow_extents(arrow) if arrow and t.string else None
+        if ext:
+            box = (min(box[0], ext[0]), min(box[1], ext[1]), max(box[2], ext[2]), max(box[3], ext[3]))
+        if o.get("clip_axes"):
+            box = (max(box[0], P.left), max(box[1], P.top), min(box[2], P.left + P.w), min(box[3], P.top + P.h))
+        ok = all(math.isfinite(v) for v in box) and box[2] > box[0] and box[3] > box[1]
+        out = ['<g data-tight="%s">' % (" ".join(_fmt(v) for v in box) if ok else "none")] + out + ["<!--/tight--></g>"]
     return "".join(out)
+
+
+def _box_rect(t, p, turned, pad, rot):
+    """the box of the annotation t (pixels, y down) as drawn before its turn, and the point it turns about: the
+    upright text's size padded, centered on the turned text's center (the turned text and its box share it, whatever
+    ha and va placed it), as matplotlib draws the bbox patch about the text it turned and then aligned"""
+    if not rot % 360:
+        x0, y0, x1, y1 = turned
+        return (x0 - pad, y0 - pad, x1 + pad, y1 + pad), p
+    u0, v0, u1, v1 = _measured_extent(t, p, upright=True)
+    cx, cy = (turned[0] + turned[2]) / 2, (turned[1] + turned[3]) / 2
+    hw, hh = (u1 - u0) / 2 + pad, (v1 - v0) / 2 + pad
+    return (cx - hw, cy - hh, cx + hw, cy + hh), (cx, cy)
+
+
+def _box_clip(rect, rot, p):
+    """what an arrow is clipped by for a box rect (pixels, y down) drawn upright and turned rot degrees about the
+    anchor p: the rectangle itself unturned, else (rect, rot, p)"""
+    if rect is None or not rot % 360:
+        return rect
+    return (rect, rot, p)
+
+
+def _measured_extent(t, p, upright=False):
+    """The text's box at the anchor p, its width as matplotlib's SVG output measures it (DejaVu Sans's unhinted
+    advances and kerning), not the 0.6 em a character estimate: where the arrow leaves the text, and its box."""
+    x0, y0, x1, y1 = t._extent(p)
+    if t.string:
+        from matplotlib._svg_advances import ADVANCES, UPM
+        from matplotlib._text_metrics import KERN
+
+        def units(line):
+            n = line.count("$") - line.count("\\$")
+            if n > 0 and n % 2 == 0:  # (mathtext: near enough as its letters)
+                line = re.sub(r"\\mathdefault|\\mathrm|[{}^_$\\]", "", line)
+            else:  # (escaped dollars plain dollars, as matplotlib draws them)
+                line = line.replace("\\$", "$")
+            u = sum(ADVANCES.get(c, ADVANCES["0"]) for c in line)
+            return u + sum(KERN.get(a + b, 0) for a, b in zip(line, line[1:]))
+        w = max(units(line) for line in t.string.split("\n")) * t._px() / UPM
+        o = t.options
+        rot = float(o.get("rotation", 0) or 0)
+        if rot % 360 and not upright:
+            return _turned_box(t, p, w, rot)
+        x0 = {"left": p[0], "right": p[0] - w}.get(o.get("horizontal_alignment", "center"), p[0] - w / 2)
+        x1 = x0 + w
+    return x0, y0, x1, y1
+
+
+def _turned_box(t, p, w, rot):
+    """the box (x0, y0, x1, y1), pixels, y down, of text w pixels wide turned rot degrees at the anchor p, as
+    matplotlib's Text._get_layout lays it out (its default rotation_mode: the turned box aligned by ha and va), its
+    line heights matplotlib's (matplotlib._tight_layout's metrics)"""
+    from matplotlib._tight_layout import _line_extents
+    k = 100 / 72  # (pixels a point: the canvas is 100 a inch)
+    size = t._px() / k
+    _, a, below, d = _line_extents(t.string, size, 72)
+    o = t.options
+    ha, va = o.get("horizontal_alignment", "center"), o.get("vertical_alignment", "center")
+    width, h = w / k, a + below
+    baseline = h - d
+    th = math.radians(rot)
+    c, sn = math.cos(th), math.sin(th)
+    corners = [(c * x - sn * y, sn * x + c * y) for x, y in ((0.0, -h), (0.0, 0.0), (width, 0.0), (width, -h))]
+    xs, ys = [q[0] for q in corners], [q[1] for q in corners]
+    xmin, xmax, ymin, ymax = min(xs), max(xs), min(ys), max(ys)
+    ox = xmin if ha == "left" else xmax if ha == "right" else (xmin + xmax) / 2
+    oy = (ymin if va == "bottom" else ymax if va == "top" else (ymin + ymax) / 2 if va == "center"
+          else ymin + d if va == "baseline" else ymin + (ymax - ymin) - baseline / 2)
+    X, Y = p[0] / k, -p[1] / k
+    bx0, by0, bx1, by1 = X + xmin - ox, Y + ymin - oy, X + xmax - ox, Y + ymax - oy
+    return bx0 * k, -by1 * k, bx1 * k, -by0 * k
 
 
 def _paint_svg(a, fill):
@@ -307,13 +436,35 @@ def _arrow_paths(a, P, ext, rect, string):
     bez = [(X0, Y0), ((X0 + X1) / 2 + a["rad"] * (Y1 - Y0), (Y0 + Y1) / 2 - a["rad"] * (X1 - X0)), (X1, Y1)]
     if not all(math.isfinite(v) for q in bez for v in q):
         return _no_arrow(a)  # (an infinite or NaN point)
+    if (X0, Y0) == (X1, Y1):
+        # coincident ends: matplotlib's path is one zero-length curve, no head (a "simple" arrow's, every vertex
+        # at the point, nothing to see)
+        line = "M%s %sQ%s %s %s %s" % ((_fmt(X0), _fmt(-Y0)) * 3)
+        if a["style"] == "simple":
+            return '<path d="%sZ"%s stroke-linejoin="round"/>' % (line, _paint_svg(a, True))
+        return '<path d="%s"%s stroke-linejoin="round" stroke-linecap="round"/>' % (line, _paint_svg(a, False))
     # clipped at the text's box (the bbox, or the text padded 2 points), then shrunk
     if rect is None and string:
         q = 2 * PT
         rect = (x0 - q, y0 - q, x1 + q, y1 + q)
     if rect is not None:
-        r = (rect[0], -rect[3], rect[2], -rect[1])
-        bez = _clip(bez, lambda x, y: r[0] <= x <= r[2] and r[1] <= y <= r[3], True)
+        if len(rect) == 3:
+            # (a turned box: (the upright rectangle, the turn in degrees, the anchor it turns about), a point inside
+            # when, turned back about the anchor, it is inside the rectangle; display coordinates, y up)
+            (u0, v0, u1, v1), rot, (px, py) = rect
+            th = math.radians(rot)
+            c, sn = math.cos(th), math.sin(th)
+            r = (u0, -v1, u1, -v0)
+            cx_, cy_ = px, -py
+
+            def inside(x, y):
+                dx, dy = x - cx_, y - cy_
+                ux, uy = cx_ + c * dx + sn * dy, cy_ - sn * dx + c * dy
+                return r[0] <= ux <= r[2] and r[1] <= uy <= r[3]
+            bez = _clip(bez, inside, True)
+        else:
+            r = (rect[0], -rect[3], rect[2], -rect[1])
+            bez = _clip(bez, lambda x, y: r[0] <= x <= r[2] and r[1] <= y <= r[3], True)
     if shrinkA:
         c = bez[0]
         bez = _clip(bez, lambda x, y: (x - c[0]) * (x - c[0]) + (y - c[1]) * (y - c[1]) < shrinkA * shrinkA, True)
@@ -488,3 +639,88 @@ def _clip_parts(bez, inside):
                 break
             s, s_in = m, m_in
     return _split(bez, (t0 + t1) / 2)
+
+
+def set_xy(t, xy):
+    """Annotation.xy = xy: the point annotated (the object given, read when drawn)"""
+    _, xk, xc = t.options["_xy"]
+    t.options["_xy"] = (xy, xk, xc)
+    refresh_xy(t)
+
+
+def refresh_xy(t):
+    """the annotated point read now, as matplotlib reads Annotation.xy when it draws (a list changed since, too):
+    where the text is placed from (offset text coordinates), the arrow's end and the annotation_clip check; a NaN
+    point draws nothing of the annotation (an infinite one goes on, to matplotlib's errors)"""
+    o = t.options
+    xy, xk, xc = o["_xy"]
+    try:
+        x, y = float(xy[0]) * xk, float(xy[1]) * xk
+    except (TypeError, ValueError, IndexError):
+        return  # (a value that isn't a number (a date): as placed when made)
+    # (a NaN point: text placed from it not drawn; text placed on its own drawn, its arrow not (an infinity goes on,
+    # to matplotlib's errors))
+    o["_xy_bad"] = math.isnan(x) or math.isnan(y)
+    if "offset" in o and not o["_xy_bad"]:
+        t.x, t.y = x, y
+    if o.get("only_inside") is not None:
+        o["only_inside"] = (x, y, {"coords": xc})
+    if o.get("arrow"):
+        o["arrow"]["end"] = (x, y, xc)
+
+
+def arrow_extents(paths):
+    """(x0, y0, x1, y1) of an annotation arrow's paths (M, L and Q commands): their points', each quadratic curve's
+    extremes included; None if none is finite."""
+    xs, ys = [], []
+    for d in re.findall(r' d="([^"]*)"', paths):
+        cur = None
+        for cmd, args in re.findall(r'([MLQ])([^MLQZ]*)', d):
+            v = [float(t) for t in re.findall(r'[-+]?(?:[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?|nan|inf)', args)]
+            pts = list(zip(v[0::2], v[1::2]))
+            if cmd == "Q" and cur is not None and len(pts) == 2:
+                (cx, cy), (ex, ey) = pts
+                for a, c, e, out in ((cur[0], cx, ex, xs), (cur[1], cy, ey, ys)):
+                    den = a - 2 * c + e
+                    if den:
+                        t = (a - c) / den
+                        if 0 < t < 1:
+                            out.append((1 - t) ** 2 * a + 2 * t * (1 - t) * c + t * t * e)
+                pts = pts[1:]
+            for px, py in pts:
+                xs.append(px)
+                ys.append(py)
+            if pts:
+                cur = pts[-1]
+    xs = [v for v in xs if math.isfinite(v)]
+    ys = [v for v in ys if math.isfinite(v)]
+    return (min(xs), min(ys), max(xs), max(ys)) if xs and ys else None
+
+
+def arrow_box(t, P, p):
+    """The box (x0, y0, x1, y1) in pixels of the arrow of the annotation t at the anchor p, as drawn; None for none"""
+    a = t.options.get("arrow")
+    if not a:
+        return None
+    x0, y0, x1, y1 = _measured_extent(t, p)
+    b = t.options.get("box")
+    clip = None
+    if b:
+        rot = float(t.options.get("rotation", 0) or 0)
+        rect, centre = _box_rect(t, p, (x0, y0, x1, y1), b["pad"], rot)
+        clip = _box_clip(rect, rot, centre)
+    try:
+        return arrow_extents(_arrow_svg(a, P, (x0, y0, x1, y1), clip, t.string))
+    except (ValueError, ArithmeticError):
+        return None
+
+
+def set_text_position(t, xy):
+    """Annotation.set_position: the text's place, the offset from the point for offset coordinates (matplotlib's
+    xyann), else the place itself"""
+    o = t.options
+    if "offset" in o:
+        k = o.get("_tk", 1)
+        o["offset"] = (float(xy[0]) * k, float(xy[1]) * k)
+    else:
+        t.x, t.y = float(xy[0]), float(xy[1])

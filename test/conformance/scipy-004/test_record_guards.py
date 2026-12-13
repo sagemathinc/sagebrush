@@ -74,8 +74,15 @@ def child(directory, scenario):
 
 
 def assertion_lines(path):
-    # Parse bytes, so the BOM and PEP 263 coding cookie decode as CPython does.
-    tree = ast.parse(path.read_bytes(), filename=path.name)
+    """Line numbers of assert statements; raises SyntaxError for any source CPython would reject.
+
+    ast.parse alone skips the compiler's checks ('return' outside function,
+    'break' outside loop, ...), so the bytes are compiled too. Bytes, not text,
+    so a PEP 263 encoding declaration applies as it does when Python runs the file.
+    """
+    source = path.read_bytes()
+    compile(source, path.name, 'exec', dont_inherit=True)
+    tree = ast.parse(source, filename=path.name)
     return [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)]
 
 
@@ -106,6 +113,28 @@ class RecorderGuards(unittest.TestCase):
             path.write_bytes(b"\xef\xbb\xbf# coding: latin-1\nprint(1)\n")
             with self.assertRaises(SyntaxError):
                 assertion_lines(path)
+
+    def test_assertion_gate_controls(self):
+        rejected = {
+            'return': b'if True:\n    return 42\n', 'yield': b'yield 1\n', 'await': b'await x\n',
+            'nonlocal': b'nonlocal x\n', 'break': b'break\n', 'continue': b'continue\n',
+            'async-for': b'async for x in y:\n    pass\n', 'class-return': b'class C:\n    return 1\n',
+            'duplicate-argument': b'def f(a, a):\n    pass\n',
+            'late-global': b'def f():\n    x = 1\n    global x\n',
+            'late-future': b'x = 1\nfrom __future__ import annotations\n',
+            'parser': b'if True\n    pass\n',
+        }
+        with tempfile.TemporaryDirectory(prefix='assertion-gate-') as private:
+            path = Path(private) / 'record.py'
+            for name, source in rejected.items():
+                with self.subTest(name=name):
+                    path.write_bytes(source)
+                    with self.assertRaises(SyntaxError):
+                        assertion_lines(path)
+            path.write_bytes(b'def f():\n    return 42\n\nassert f() == 42\n')
+            self.assertEqual(assertion_lines(path), [4])
+            path.write_bytes('# -*- coding: latin-1 -*-\nname = "\u00e9"\n'.encode('latin-1'))
+            self.assertEqual(assertion_lines(path), [])
 
     def test_profiles_and_capture_preservation(self):
         invalid = {
