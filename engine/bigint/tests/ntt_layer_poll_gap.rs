@@ -1,10 +1,7 @@
-//! How long a Stop can go unnoticed in a transform: a layer longer than
-//! BLOCK butterflies runs in BLOCK-sized chunks with a poll between them, so
-//! a product of 2^19 points (poly_mul's largest) never runs a whole top
-//! layer of 2^18 butterflies between two polls.  Its own test binary: the
-//! interrupt hooks are global.
+//! Work between polls in a product of 2^19 points (poly_mul's largest).
+//! Its own test binary: the interrupt hooks are global.
 
-use sagebrush_bigint::ntt::mul_words_local;
+use sagebrush_bigint::ntt::{mul_words_local, units};
 use sagebrush_interrupt::hooks;
 
 #[test]
@@ -21,17 +18,35 @@ fn layer_poll_gap_at_two_to_the_19() {
     let b: Vec<u64> = (0..half).map(|_| rng()).collect();
     hooks::reset();
     hooks::trace();
+    hooks::set_probe(|| units()[0]);
     let z = mul_words_local(&a, &b);
     let polls = hooks::total();
-    let gap = hooks::max_gap_ns();
+    let gaps = hooks::probe_gaps();
     let ntt = hooks::traced("ntt");
     hooks::reset();
     assert_eq!(z.len(), 2 * half);
     // per prime and transform, every layer above BLOCK polls once per 2^12
     // butterflies: at least 3 x 3 x (2^18 / 2^12) polls in the top layers
     assert!(polls >= 9 * 64, "{} polls in a product of 2^19 points", polls);
-    eprintln!("product of 2^19 points: {} polls, longest gap {:.3} ms", polls, gap as f64 / 1e6);
-    assert!(gap <= 20_000_000, "{:.2} ms between two polls in a transform", gap as f64 / 1e6);
+    // Each outer chunk polls before BLOCK butterflies. At the recursion
+    // boundary two BLOCK-point leaves run together without polling, each
+    // doing (BLOCK/2) log2(BLOCK) butterflies. The inverse starts with
+    // just that pair. The second forward transform ends with a chunk,
+    // a pair and all n pointwise products before the next poll.
+    const BLOCK: u64 = 4096;
+    const PAIR: u64 = BLOCK * BLOCK.ilog2() as u64;
+    let n = 2 * half as u64;
+    assert_eq!(gaps.len() as u64 + 1, polls);
+    let longest = gaps.iter().copied().max().unwrap();
+    eprintln!("product of 2^19 points: {polls} polls, longest gap {longest} work units");
+    assert!(longest > 0 && longest <= BLOCK + PAIR + n);
+    // A single global bound would hide a missed poll inside a layer.
+    for gap in gaps {
+        assert!(
+            gap <= BLOCK || gap == PAIR || gap == BLOCK + PAIR || gap == BLOCK + PAIR + n,
+            "{gap} work units between polls"
+        );
+    }
 
     // a Stop at the transforms' first, a middle and their last poll stops the
     // product (an unwind; the op-local tables simply drop), and the next
