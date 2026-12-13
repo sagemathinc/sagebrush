@@ -26,7 +26,7 @@
  },
  "src/runtime/numpy.ts :: admitObjects :: export const objBackend = { denseLimit: v8DenseLength(), makeRefs: (n: number): any[] => new Array(n).fill(null) }; #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "the JS engine's dense-array bound for object-array references (V8 FixedArray::kMaxLength, 2**27 in standard builds; elsewhere the engine's RangeError): a backend storage bound, not Sagebrush policy (LIMITS ruling on #1894); admitHeap first; chunking is #2304"
  },
  "src/runtime/numpy.ts :: admitWork :: if (bytes <= ARRAY_LIMITS.bytes) return; #0": {
@@ -71,12 +71,12 @@
  },
  "src/runtime/numpy.ts :: binary :: const beyond64 = big < I64MIN || big > I64MAX; #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
  },
  "src/runtime/numpy.ts :: binary :: const outside = dt.kind !== \"b\" && (dt === D.uint64 ? big < 0n || big > U64MAX : rg ? big < BigInt(rg[0]) || big > BigInt(rg[1]) : beyond64); #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
  },
  "src/runtime/numpy.ts :: bufferNoCopy :: raise(T.NotImplementedError, \"an array sharing a bytearray's or memoryview's memory (copy=False) is not supported yet: Sagebrush's arrays copy a buffer's items\"); #0": {
@@ -386,8 +386,13 @@
  },
  "src/runtime/numpy.ts :: refuse :: if (objBackend.denseLimit !== null && n > objBackend.denseLimit) refuse(); #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "the JS engine's dense-array bound for object-array references (V8 FixedArray::kMaxLength, 2**27 in standard builds; elsewhere the engine's RangeError): a backend storage bound, not Sagebrush policy (LIMITS ruling on #1894); admitHeap first; chunking is #2304"
+ },
+ "src/runtime/numpy.ts :: sageArray :: if (typeof n === \"bigint\" && (n > I64MAX || n < I64MIN)) return null; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text that refuses nothing of a cap: I64MAX/I64MIN, the int64 range, past which Sage's numpy takes an integral Rational as an object (its __array_interface__'s '|O'), not a Sagebrush limit"
  },
  "src/runtime/numpy.ts :: scalarDtype :: const MAX_DIMS = 64; #0": {
   "class": "none",

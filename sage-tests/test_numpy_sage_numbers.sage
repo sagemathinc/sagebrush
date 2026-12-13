@@ -1,8 +1,9 @@
 # Sage's numbers in numpy arrays and operators: Sage's numpy reads a Rational
-# (1/2 in Sage mode), an Integer and an RR element as a number, float64 or
-# int64, and an ndarray operator with a Rational defers to the Rational's own
-# reflected operator and the coercion model; a plain fractions.Fraction or
-# decimal.Decimal stays an object, as in NumPy.
+# (1/2 in Sage mode) as the 0-d array its __array_interface__ makes, int64 for
+# an integer an int64 holds, else float64 (an object past int64), in array
+# creation and in an ndarray's operators; an Integer and an RR element as
+# numbers too; a plain fractions.Fraction or decimal.Decimal stays an object,
+# as in NumPy.
 import numpy as np
 from fractions import Fraction
 from decimal import Decimal
@@ -40,3 +41,22 @@ t('arange + Fraction', lambda: np.arange(3) + Fraction(int(1), int(2)))
 t('arange < Fraction', lambda: np.arange(3) < Fraction(int(1), int(2)))
 t('array of Decimal', lambda: np.array([Decimal('1.5')]))
 t('arange + Decimal', lambda: np.arange(3) + Decimal('1.5'))
+t('float32 arange + 1/2', lambda: np.arange(3, dtype=np.float32) + 1/2)
+t('int8 arange + 3/1', lambda: np.arange(3, dtype=np.int8) + 3/1)
+t('int8 arange < 1/2', lambda: np.arange(3, dtype=np.int8) < 1/2)
+t('arange // (1/2)', lambda: np.arange(3) // (1/2))
+t('arange + (-1/2)', lambda: np.arange(3) + (-1/2))
+t('arange & (3/1)', lambda: np.arange(3) & (3/1))
+t('rational arrays added', lambda: np.array([1/2]) + np.array([1/3]))
+t('rational and None', lambda: np.array([1/2, None]))
+t('rational past int64', lambda: np.array([1/2, QQ(2^70)]))
+t('arange + rational past int64', lambda: np.arange(3) + QQ(2^70))
+t('integral rationals', lambda: np.array([1, 2, 3/1]))
+t('integral rational and half', lambda: np.array([1/2, 3/1]))
+t('0-d rational', lambda: np.array(1/2))
+t('0-d integral rational', lambda: np.array(3/1))
+t('int8 scalar and integral rational', lambda: np.array([np.int8(1), 3/1]))
+t('float32 arange + 3/1', lambda: np.arange(3, dtype=np.float32) + 3/1)
+t('ufunc add', lambda: np.add(np.arange(3), 1/2))
+t('sin of a rational', lambda: np.sin(1/2))
+t('float32 arange < 1/2', lambda: np.arange(3, dtype=np.float32) < 1/2)
