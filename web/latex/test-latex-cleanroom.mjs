@@ -151,6 +151,11 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     ["a step of 2cm/3", String.raw`\draw[step=2cm/3] (0,0) grid (2,2);`, 8],
     ["a step of 1cm/7", String.raw`\draw[step=1cm/7] (0,0) grid (1.5,1.5);`, 22],
     ["a step of 1cm/2.5, pgfmath's quotient", String.raw`\draw[step=1cm/2.5] (2cm,2cm) grid (4cm,4cm);`, 12],
+    // (a step and a corner written as a length over an integer are TeX's \divide of it, alike: Codex's round-6 check)
+    ["a step and corners of 1cm/2", String.raw`\draw[step=1cm/2] (1cm/2,1cm/2) grid (2cm,2cm);`, 8],
+    ["a step of 1cm/2.0", String.raw`\draw[step=1cm/2.0] (-1,-1) grid (1,1);`, 10],
+    ["a step of 0.6cm/3", String.raw`\draw[step=0.6cm/3] (1,1) grid (2,2);`, 12],
+    ["a step of 0.8cm/2, a negative corner of it", String.raw`\draw[step=0.8cm/2] (-0.8cm/2,-1) grid (1,1);`, 9],
   ]) {
     let got = null, err = null;
     try { got = paths(source)?.[0]?.filter((c) => c[0] === "L").length; } catch (e) { err = e.why ?? e.message; }

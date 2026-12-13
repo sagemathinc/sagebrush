@@ -44,12 +44,15 @@ const PT_PER_CM = 72.27 / 2.54;
 const TEX_CM = 1864679 / 65536;
 // (a unitless n times a vector's component v as TeX multiplies a dimension by a decimal: v in sp times n's integer part,
 //  plus v times n's fraction read to 1/65536, truncated: 0.1 of 1cm is 186479sp, 2.5 of it 4661697sp, as TeX Live gives)
-// (a grid's step given as a length over an integer, as TeX divides it: whole sp, truncated: step=1cm/2 is 932339sp, not
-//  932339.99, so that (-1,-1) grid (1,1) has its borders, as TeX Live draws them; the step only, not a length in an
-//  expression, and not another quotient (1cm/2.5 is pgfmath's division, as before))
-function gridStep(v) {
-  const q = v * 65536;
-  return q < 2 ** 30 ? Math.floor(q + 1e-6) / 65536 : v;
+// (a length over an integer, written so (1cm/2, 0.6cm/3, 1cm/2.0), as TeX takes it: the length read to sp as TeX reads
+//  it, then \divide'd, truncated: 1cm/2 is 932339sp; else null. For a grid's step and a coordinate written so, so that a
+//  step and a corner of the same text agree, as TeX Live draws them; a quotient inside an expression stays master's)
+function texDivide(text) {
+  const m = /^\s*\{?\s*([-+]?)\s*(\d*)(?:\.(\d*))?\s*(pt|cm|mm|in|bp|pc)\s*\/\s*(\d+)(?:\.0*)?\s*\}?\s*$/.exec(String(text));
+  if (!m || !(m[2] || m[3]) || Number(m[5]) === 0) return null;
+  const sp = texDimen(m[2], m[3], m[4]);
+  // (a sign before it: \divide truncates toward zero, as Math.trunc)
+  return sp === null ? null : (m[1] === "-" ? -1 : 1) * Math.trunc(sp / Number(m[5])) / 65536;
 }
 function texMul(n, v) {
   const vs = Math.round(Math.abs(v) * 65536), a = Math.abs(n);
@@ -517,7 +520,7 @@ class Picture {
       // (a length, or a vector: x={(1cm,0.3cm)})
       case "x": st.x = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [dim(PT_PER_CM), 0]; return;
       case "y": st.y = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [0, dim(PT_PER_CM)]; return;
-      case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const r = evalMath(val), v0 = Math.abs(r.units ? r.v : texMul(r.v, TEX_CM)), v = /\/\s*\d+\s*$/.test(val) ? gridStep(v0) : v0; st.step = [v, v]; } return; }
+      case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const r = evalMath(val), d = texDivide(val), v = d !== null ? Math.abs(d) : Math.abs(r.units ? r.v : texMul(r.v, TEX_CM)); st.step = [v, v]; } return; }
       case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultTip = TIPS[t]; return; }
       case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = a; return; }
       default:
@@ -552,7 +555,9 @@ class Picture {
     }
     const parts = splitOptions(t);
     if (parts.length !== 2) fail("a coordinate the preview can't read: (" + t + ")");
-    const xs = evalMath(unbrace(parts[0])), ys = evalMath(unbrace(parts[1]));
+    // (a component written as a length over an integer, as TeX divides it: see texDivide)
+    const comp = (t) => { const d = texDivide(t); return d !== null ? { v: d, units: true } : evalMath(unbrace(t)); };
+    const xs = comp(parts[0]), ys = comp(parts[1]);
     const x = xs.units ? [xs.v, 0] : [texMul(xs.v, st.x[0]), texMul(xs.v, st.x[1])];
     const y = ys.units ? [0, ys.v] : [texMul(ys.v, st.y[0]), texMul(ys.v, st.y[1])];
     return checkPt([x[0] + y[0], x[1] + y[1]]);
