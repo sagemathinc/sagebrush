@@ -1,7 +1,10 @@
 // ci: checks.3 order=152
 // The flake quarantine's detector (scripts/flake-quarantine.mjs), its plan without GitHub: a new flake gets one issue
 // and, once the issue exists, an entry expiring 7 days after it opened; a flake seen again adds its run to its issue;
-// a test it can't or mustn't skip gets its issue only; more than MAX_NEW new flakes at once is one health issue; an
+// a test it can't skip gets its issue only, and a security, records or web one an entry like any other, its issue
+// naming its owner; the runs it reads (this repository's batch/* pull requests, pushes to master and track/*) and the
+// flakes it finds in them (a job failing and passing in one run's attempts, or across runs at one tree, in a change
+// that doesn't touch the test); more than MAX_NEW new flakes at once is one health issue; an
 // issue past its deadline, and an expired entry whose issue is open, are escalated once and the entry kept; a fixed
 // issue's entry leaves the list; the list it proposes is well formed; and its workflow runs it only from master's
 // schedule or a dispatch, on GitHub's machines, with the App's key in a master-only environment.
@@ -10,7 +13,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ESCALATED, HEALTH_TITLE, MAX_NEW, ghWith, issueBody, keyOf, listPrAction, nextList, noSkip, plan, readIssue, skipReason } from "./flake-quarantine.mjs";
+import { ESCALATED, HEALTH_TITLE, MAX_NEW, collect, ghWith, issueBody, keyOf, listPrAction, nextList, noSkip, ownerNote, plan, readIssue, skipReason, sourceOf } from "./flake-quarantine.mjs";
 
 let checks = 0;
 const eq = (a, b, what = "") => (assert.deepEqual(a, b, what), checks++);
@@ -34,16 +37,22 @@ const TODAY = "2026-12-03";
   eq(readIssue({ body: "<!-- flake-quarantine {bad} -->" }), null);
 }
 
-// what can't or mustn't be skipped by the bot
+// what can't be skipped by the bot: only the mechanical cases (a security, unsafe-Rust or records test, and a web
+// suite, are skipped like any other since Dec 13 2026, their issue naming their owner)
 {
   eq(noSkip(T("x")), null);
   eq(noSkip({ suite: "node", name: "t", file: "dist/test/x.test.js" }), null);
-  ok(noSkip({ suite: "node", name: "t", file: "dist/test/security.test.js" }).startsWith("a security"), "security");
-  ok(noSkip(T("unsafe_alloc_counts")).startsWith("a security"), "unsafe");
-  ok(noSkip({ suite: "node", name: "records census", file: "dist/test/x.test.js" }).startsWith("a security"), "records");
-  ok(noSkip({ suite: "web", name: "web/x.mjs" }).startsWith("a web suite"), "web");
+  for (const t of [{ suite: "node", name: "t", file: "dist/test/security.test.js" }, T("unsafe_alloc_counts"), { suite: "node", name: "records census", file: "dist/test/x.test.js" }]) {
+    eq(noSkip(t), null, `${t.name}: skipped like any other`);
+    ok(ownerNote(t).startsWith("a security, unsafe-Rust or records test: its owner fixes it"), `${t.name}: its owner named`);
+    ok(issueBody(t, [1], TODAY, URL_, null).includes("- owner: a security, unsafe-Rust or records test"), `${t.name}: in its issue`);
+  }
+  eq(noSkip({ suite: "web", name: "web/test-x.mjs" }), null, "web: skipped like any other");
+  ok(ownerNote({ suite: "web", name: "web/test-x.mjs" }).startsWith("a web suite, quarantined whole"), "web: its owner named");
+  eq(ownerNote(T("x")), null);
   ok(/also run by/.test(noSkip({ suite: "node", name: "t", file: "dist/test/matlab.test.js" })), "a file outside the wrapper");
   ok(/whole file/.test(noSkip({ suite: "node", name: "dist/test/x.test.js", file: "dist/test/x.test.js", wholeFile: true })), "a whole file");
+  ok(/whole file/.test(issueBody({ suite: "node", name: "dist/test/x.test.js", file: "dist/test/x.test.js", wholeFile: true }, [1], TODAY, URL_, skipReason({ suite: "node", name: "dist/test/x.test.js", file: "dist/test/x.test.js", wholeFile: true }))), "its issue says why");
 }
 
 // a new flake: an issue now, its entry on the next run (when the issue's number is known)
@@ -55,10 +64,16 @@ const TODAY = "2026-12-03";
   eq(p2.add, [{ suite: "rust", name: "a", binary: "sagebrush-sym::trace_stop", issue: 40, since: TODAY, expires: "2026-12-10", evidence: [8, 9] }]);
   eq(nextList([], p2).length, 1, "a well-formed list");
   eq(plan({ flakes: [], issues: [issue(40, T("a"), [8], TODAY)], list: nextList([], p2), today: TODAY }).add, [], "listed already");
-  eq(plan({ flakes: [], issues: [issue(41, { suite: "web", name: "web/x.mjs" }, [8], TODAY)], list: [], today: TODAY }).add, [], "a web suite: its issue only");
-  // (a security web suite's name says nothing: the framing and SignerGate census suites, never listed by the bot)
-  for (const name of ["web/test-frame-ancestors.mjs", "web/keys/test-signer-gate-census.mjs"])
-    eq(plan({ flakes: [], issues: [issue(43, { suite: "web", name }, [8], TODAY)], list: [], today: TODAY }).add, [], `${name}: its issue only`);
+  // (a web suite, a security one included: its whole suite listed, scripts/web-tests.mjs having no entry for one test)
+  for (const name of ["web/test-frame-ancestors.mjs", "web/keys/test-signer-gate-census.mjs"]) {
+    const q = plan({ flakes: [], issues: [issue(43, { suite: "web", name }, [8], TODAY)], list: [], today: TODAY });
+    eq(q.add, [{ suite: "web", name, issue: 43, since: TODAY, expires: "2026-12-10", evidence: [8] }], `${name}: listed`);
+    eq(nextList([], q).length, 1, `${name}: well formed`);
+  }
+  // (a security test: listed like any other)
+  const sec = { suite: "node", name: "rejects forged security token", file: "dist/test/x.test.js" };
+  eq(plan({ flakes: [{ test: sec, run: 8 }], issues: [], list: [], today: TODAY }).open.map((o) => o.why), [null], "a security test: no reason to keep it on the gate");
+  eq(plan({ flakes: [], issues: [issue(44, sec, [8], TODAY)], list: [], today: TODAY }).add.map((e) => [e.name, e.issue]), [[sec.name, 44]], "a security test: its entry");
   eq(plan({ flakes: [], issues: [issue(40, T("a"), [8], "2026-11-20")], list: [], today: TODAY }).add, [], "past its 7 days, never listed");
 }
 
@@ -84,6 +99,129 @@ const TODAY = "2026-12-03";
   const p = plan({ flakes, issues: [], list: [], today: TODAY });
   eq([p.open.length, p.health.count], [0, MAX_NEW + 1]);
   eq(plan({ flakes: flakes.slice(1), issues: [], list: [], today: TODAY }).open.length, MAX_NEW, "MAX_NEW is fine");
+  // (a circuit breaker for every kind of test: security ones and web suites count, and nothing is listed)
+  const mixed = [...flakes.slice(2), { test: { suite: "web", name: "web/test-a.mjs" }, run: 7 }, { test: T("unsafe_x"), run: 7 }];
+  const q = plan({ flakes: mixed, issues: [], list: [], today: TODAY });
+  eq([q.open, q.add, q.health.count], [[], [], MAX_NEW + 1]);
+}
+
+// the runs read: ci.yml's trains and stress runs (this repository's batch/* pull requests) and pushes to master and
+// track/*, nothing else
+{
+  const R = (event, head_branch, full_name = "o/r") => ({ event, head_branch, head_repository: { full_name } });
+  eq(
+    [R("pull_request", "batch/auto-1213-a"), R("pull_request", "batch/stress-3"), R("push", "master"), R("push", "track/x"), R("pull_request", "fix-thing"), R("pull_request", "batch/x", "fork/r"), R("push", "batch/x"), R("merge_group", "gh-readonly-queue/master/pr-1"), R("schedule", "master"), R("workflow_dispatch", "master")].map((r) => sourceOf(r, "o/r")),
+    ["train", "stress", "push", "push", null, null, null, null, null, null],
+  );
+}
+
+// the flakes found in runs, through a stand-in for gh (GitHub's answers, as --paginate --slurp gives them)
+{
+  const REPO = "o/r", SINCE = "2026-12-13T00:00:00Z";
+  // (a nextest log naming one failure, completely)
+  const rustLog = (name) => ["##[group]Run cargo nextest run", `        FAIL [   1.234s] sagebrush-sym::trace_stop ${name}`, "     Summary [  10.000s] 100 tests run: 99 passed, 1 failed, 0 skipped", "##[error]Process completed with exit code 100."].join("\n");
+  const fake = ({ runs, attempts, trees, logs, prFiles = {}, commitFiles = {} }) => {
+    const calls = [];
+    const gh = (args) => {
+      const path = args.find((a) => a.startsWith("repos/"));
+      calls.push(path);
+      let m;
+      if ((m = /actions\/workflows\/ci\.yml\/runs\?event=(\w+)&created=>=/.exec(path))) return JSON.stringify([{ workflow_runs: runs.filter((r) => r.event === m[1]) }]);
+      if ((m = /actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs/.exec(path))) return JSON.stringify([{ jobs: attempts[m[1]][m[2] - 1] }]);
+      if ((m = /actions\/jobs\/(\d+)\/logs$/.exec(path))) return logs[m[1]] ?? "";
+      if ((m = /commits\/(\w+)$/.exec(path))) return JSON.stringify({ commit: { tree: { sha: trees[m[1]] } }, files: commitFiles[m[1]] ?? [] });
+      if ((m = /pulls\/(\d+)\/files/.exec(path))) return JSON.stringify([prFiles[m[1]] ?? []]);
+      throw new Error(`unexpected gh ${args.join(" ")}`);
+    };
+    return { gh, calls };
+  };
+  const run = (id, head_branch, head_sha, extra = {}) => ({ id, event: "pull_request", status: "completed", head_branch, head_sha, head_repository: { full_name: REPO }, run_attempt: 1, pull_requests: [{ number: id + 1000 }], ...extra });
+  const job = (id, name, conclusion) => ({ id, name, conclusion });
+  const at = { rustFiles: () => [], read: () => null };
+  const quiet = (f) => {
+    const err = console.error;
+    console.error = () => {};
+    try {
+      return f();
+    } finally {
+      console.error = err;
+    }
+  };
+
+  // a train's job failing in its first attempt and passing in its second: the failed attempt's tests
+  let g = fake({
+    runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+    attempts: { 1: [[job(11, "rust (1/4)", "failure"), job(12, "node", "success")], [job(13, "rust (1/4)", "success"), job(12, "node", "success")]] },
+    trees: { s1: "t1" },
+    logs: { 11: rustLog("a::flaky_one") },
+  });
+  eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [{ test: { suite: "rust", name: "a::flaky_one", binary: "sagebrush-sym::trace_stop", panic: null, sources: undefined, touched: undefined }, run: 1 }], "same run, attempts flip");
+  ok(g.calls.some((c) => c === "repos/o/r/pulls/1001/files?per_page=100"), "the train's diff read, for the guard");
+  // (the train's change touching the test: its own bug, not a flake)
+  g = fake({
+    runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+    attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", "success")]] },
+    trees: { s1: "t1" },
+    logs: { 11: rustLog("a::flaky_one") },
+    prFiles: { 1001: [{ filename: "engine/x/src/a.rs", patch: "@@ -1 +1 @@\n+fn flaky_one() {}" }] },
+  });
+  eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "touched by the train");
+  // (another job's name passing isn't the same job: a matrix entry is its own)
+  g = fake({
+    runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+    attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (2/4)", "success")]] },
+    trees: { s1: "t1" },
+    logs: { 11: rustLog("a::flaky_one") },
+  });
+  eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "a different matrix job");
+
+  // the stress sweep: runs at different shas with one tree, the job failing in one and passing in others (no guard:
+  // a stress run has no change of its own, so no pull request's files are read)
+  g = fake({
+    runs: [run(2, "batch/stress-1", "s2"), run(3, "batch/stress-2", "s3"), run(4, "batch/stress-3", "s4"), run(5, "batch/stress-4", "s5")],
+    attempts: { 2: [[job(21, "node", "failure")]], 3: [[job(31, "node", "success")]], 4: [[job(41, "node", "failure")]], 5: [[job(51, "node", "failure")]] },
+    trees: { s2: "T", s3: "T", s4: "T", s5: "other" },
+    logs: { 21: rustLog("b::sometimes"), 41: rustLog("b::sometimes"), 51: rustLog("b::always") },
+  });
+  const found = quiet(() => collect(g.gh, REPO, SINCE, {}, at));
+  eq(found.map((f) => [f.test.name, f.run]), [["b::sometimes", 2], ["b::sometimes", 4]], "mixed across one tree; another tree's failure alone isn't");
+  ok(!g.calls.some((c) => /pulls\/\d+\/files/.test(c)), "no guard for stress runs");
+  eq(plan({ flakes: found, issues: [], list: [], today: TODAY }).open.map((o) => [o.test.name, o.runs]), [["b::sometimes", [2, 4]]], "one issue, both runs");
+
+  // a pull request that isn't a train, a fork's batch/* branch, and a merge group: never read, not even their jobs
+  g = fake({
+    runs: [run(6, "fix-thing", "s6", { run_attempt: 2 }), run(7, "batch/x", "s7", { run_attempt: 2, head_repository: { full_name: "fork/r" } }), { ...run(8, "gh-readonly-queue/master/pr-1", "s8", { run_attempt: 2 }), event: "merge_group" }],
+    attempts: {},
+    trees: {},
+    logs: {},
+  });
+  eq(collect(g.gh, REPO, SINCE, {}, at), [], "non-batch pull requests ignored");
+  ok(!g.calls.some((c) => /attempts/.test(c)), "...their jobs never read");
+
+  // a push to master: its head commit's diff is the guard; a push and a pull request at one tree don't compare
+  g = fake({
+    runs: [{ ...run(9, "master", "s9", { run_attempt: 2 }), event: "push" }, run(10, "batch/stress-9", "s10")],
+    attempts: { 9: [[job(91, "web", "failure")], [job(92, "web", "success")]], 10: [[job(101, "rust (1/4)", "success")]] },
+    trees: { s9: "T", s10: "T" },
+    logs: { 91: "##[group]Run node scripts/web-tests.mjs run checks.3\nFAILED checks.3: node web/test-frame-ancestors.mjs (exit 1)\n##[error]Process completed with exit code 1." },
+    commitFiles: { s9: [{ filename: "README.md", patch: "+x" }] },
+  });
+  eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)).map((f) => [f.test.suite, f.test.name, f.run]), [["web", "web/test-frame-ancestors.mjs", 9]], "a push's rerun");
+  g = fake({
+    runs: [{ ...run(9, "master", "s9"), event: "push" }, run(10, "batch/stress-9", "s10")],
+    attempts: { 9: [[job(91, "rust (1/4)", "failure")]], 10: [[job(101, "rust (1/4)", "success")]] },
+    trees: { s9: "T", s10: "T" },
+    logs: { 91: rustLog("c::x") },
+  });
+  eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "a push and a pull request don't compare");
+  // (an incomplete log: nothing)
+  g = fake({
+    runs: [run(1, "batch/auto-a", "s1", { run_attempt: 2 })],
+    attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", "success")]] },
+    trees: { s1: "t1" },
+    logs: { 11: "##[group]Run make\n##[error]Process completed with exit code 2." },
+  });
+  eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [], "a log naming no test");
 }
 
 // the deadline and the expiry: escalated once, the entry kept; a fixed issue's entry released
@@ -125,7 +263,9 @@ const TODAY = "2026-12-03";
   const badBin = T("a", { binary: "x y" });
   for (const t of [long, badRust, badBin]) ok(/^its entry would be malformed/.test(skipReason(t)), `refused: ${t.name.slice(0, 20)} ${t.binary ?? ""}`);
   eq(skipReason(T("a")), null);
-  eq(skipReason({ suite: "web", name: "web/x.mjs" }), noSkip({ suite: "web", name: "web/x.mjs" }), "noSkip's reason first");
+  ok(/^its entry would be malformed/.test(skipReason({ suite: "web", name: "web/x.mjs" })), "a web name that isn't a suite's script");
+  const whole = { suite: "node", name: "dist/test/x.test.js", file: "dist/test/x.test.js", wholeFile: true };
+  eq(skipReason(whole), noSkip(whole), "noSkip's reason first");
   const p = plan({ flakes: [], issues: [issue(40, long, [8], TODAY), issue(41, T("b"), [9], TODAY)], list: [], today: TODAY });
   eq(p.add.map((e) => e.issue), [41]);
   eq(nextList([], p).length, 1, "proposed, well formed");
@@ -152,7 +292,7 @@ eq([listPrAction({ queued: true, approved: true }), listPrAction({ queued: true,
   }
   const src = readFileSync(fileURLToPath(new URL("./flake-quarantine.mjs", import.meta.url)), "utf8");
   eq(src.match(/execFileSync\("gh"/g).length, 1, "gh only through ghWith");
-  ok(/collect\(gh, ghWith\(process\.env\.GITHUB_TOKEN, true\), repo/.test(src) && /const gh = ghWith\(process\.env\.GITHUB_TOKEN\);/.test(src), "collect: the workflow's token");
+  ok(/collect\(gh, repo, since/.test(src) &&/const gh = ghWith\(process\.env\.GITHUB_TOKEN\);/.test(src), "collect: the workflow's token");
   eq(src.match(/ghWith\(process\.env\.GH_TOKEN\)/g).length, 1, "the App's token once, in propose");
   ok(src.indexOf("ghWith(process.env.GH_TOKEN)") > src.indexOf("function propose("), "...in propose");
 }
