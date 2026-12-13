@@ -424,7 +424,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the vector max/min fold's signature (isMax picks the fold)"
  },
- "src/runtime/numpy.ts :: ssize :: const dt = x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
+ "src/runtime/numpy.ts :: ssize :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing itself: a dtype argument read by toDtype, whose own NotImplementedError (float16, longdouble, a non-native byte order) is passed on rather than read as float64; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"
@@ -504,10 +504,25 @@
   "owner": "NumPy shim",
   "reason": "string arrays: an operation v1 doesn't have, refused in words (NotImplementedError); not a cap"
  },
+ "src/runtime/numpy.ts :: toDtype :: if (/^[<>=|]?[SV]\\d*$/.test(x)) raise(T.NotImplementedError, `dtype '${x}': ${x.includes(\"S\") ? \"bytes\" : \"void\"} arrays are not supported by sagebrush's numpy yet`); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "an unsupported feature, not a cap: datetime64/timedelta64, bytes ('S') and void ('V') dtypes, which sagebrush's numpy doesn't have, are refused with NotImplementedError, never 'not understood' or computed as another dtype"
+ },
  "src/runtime/numpy.ts :: toDtype :: if (n && !bigEndianOk && x.startsWith(\">\") && D[n] && D[n].itemsize > 1) raise(T.NotImplementedError, `non-native byte order dtype '${x}' is not supported yet`); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
+ },
+ "src/runtime/numpy.ts :: builtinClassSpec :: if (c === T.bytes || c === T.memoryview) raise(T.NotImplementedError, `dtype ${c === T.bytes ? \"bytes ('S')\" : \"memoryview ('V')\"}: ${c === T.bytes ? \"bytes\" : \"void\"} arrays are not supported by sagebrush's numpy yet`); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "an unsupported feature, not a cap: datetime64/timedelta64, bytes ('S') and void ('V') dtypes, which sagebrush's numpy doesn't have, are refused with NotImplementedError, never 'not understood' or computed as another dtype"
+ },
+ "src/runtime/numpy.ts :: toDtype :: raise(T.NotImplementedError, `dtype '${x}': datetime64 and timedelta64 are not supported by sagebrush's numpy yet`); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "an unsupported feature, not a cap: datetime64/timedelta64, bytes ('S') and void ('V') dtypes, which sagebrush's numpy doesn't have, are refused with NotImplementedError, never 'not understood' or computed as another dtype"
  },
  "src/runtime/numpy.ts :: toNum :: if (!(n >= -9223372036854775808 && n < (dt.kind === \"u\" && dt.itemsize >= 4 ? 18446744073709551616 : 9223372036854775808))) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
   "class": "none",
