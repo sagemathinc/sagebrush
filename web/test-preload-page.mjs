@@ -2,11 +2,11 @@
 // Background loading (web/preload.ts) on the notebook page, in headless Chromium against web/dist as built, behind
 // a proxy that records each /lib/ path asked and the bytes served for it. Each case is a first visit (a fresh
 // profile) opening a notebook by ?open=:
-// - a plain Python notebook (no library import): no /lib/ file is fetched;
 // - a notebook importing numpy: exactly sci's two chunk files, each once, at idle, before any Run; nothing runs (no
 //   warm-up message, no execution); its Run then fetches nothing more (no second download of either file);
 // - a Sage notebook: exactly its mode's groups' files (one mode), each once;
-// - Save-Data, a 3G connection, a hidden tab, the tests' off switch: nothing fetched;
+// - Save-Data and the tests' off switch: nothing fetched (a 3G connection, a hidden tab and a plain notebook are
+//   web/test-preload.mjs's rows on the same functions);
 // - a Run while sci.pre is still being fetched (the proxy serves it slowly): it is downloaded once;
 // - a Run while the first of the files (sci.src) is in flight: that one finishes, the next is never asked;
 // - a plain notebook whose only import lines are in a markdown cell: nothing fetched;
@@ -63,14 +63,12 @@ ok(SCI.every((f) => statSync(join(dist, f)).isFile()) && SAGE.length > 0 && SAGE
 
 const NB = (mode, cells) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: mode === "sage" ? { name: "sagemath", language: "sage" } : mode === "python" ? { name: "python3", language: "python" } : { name: mode, language: mode } }, cells: cells.map((c) => (typeof c === "object" ? { cell_type: "markdown", source: c.md, metadata: {} } : { cell_type: "code", source: c, metadata: {}, outputs: [], execution_count: null })) });
 const DOCS = {
-  "plain.ipynb": NB("python", ["print(1)", "x = 2\nprint(x * 3)"]),
   "numpy.ipynb": NB("python", ["import numpy as np\nprint(np.arange(3))"]),
   "numpy2.ipynb": NB("python", ["import numpy as np\nprint(np.arange(3))", "print(1)"]),
   "markdown.ipynb": NB("python", [{ md: "import numpy\n\nfrom scipy import linalg" }, "print(1)"]),
   "sage.ipynb": NB("sage", ["factor(12)"]),
   "pandas.ipynb": NB("python", ["import pandas as pd\nprint(pd.DataFrame({'a': [1, 2]}).shape)"]),
   "pandas-magma.ipynb": NB("magma", ["import pandas"]),
-  "pandas-matlab.ipynb": NB("matlab", ["import pandas"]),
 };
 
 // web/dist behind a recording proxy; /t/<name> serves the notebooks above; `slow`: a path served at 256 KB/s. serve.py
@@ -189,11 +187,8 @@ async function kase(doc, body, { init = "", slow = null, alter = null } = {}) {
 }
 
 try {
-  // 1. a plain Python notebook: nothing
-  await kase("plain.ipynb", async (t, s) => {
-    await sleep(6000);
-    ok(s.asked.length === 0 && (await t.ev("sagebrush.preload.outcome")) === "nothing", "a plain Python notebook: no /lib/ file fetched at idle (outcome nothing): " + JSON.stringify(s.asked));
-  });
+  // (1, a plain Python notebook fetching nothing: intentGroups's "a plain python notebook: no group" in
+  //  web/test-preload.mjs; the page's "nothing" outcome, the same wiring, is case 7's)
 
   // 2. numpy: exactly sci's two files, each once, before any Run; nothing ran; the Run fetches nothing more
   await kase("numpy.ipynb", async (t, s) => {
@@ -216,9 +211,9 @@ try {
   // 4. the skips: Save-Data, 3G, a hidden tab
   const conn = (c) => `Object.defineProperty(Navigator.prototype, "connection", { get: () => (${JSON.stringify(c)}), configurable: true });`;
   for (const [label, init, want] of [
+    // (the page's navigator and document reach preloadBlocked: Save-Data here; a 3G connection and a hidden tab are
+    //  preloadBlocked's own rows in web/test-preload.mjs, through the same call)
     ["Save-Data", conn({ saveData: true, effectiveType: "4g" }), "save-data"],
-    ["a 3G connection", conn({ saveData: false, effectiveType: "3g" }), "slow"],
-    ["a hidden tab", `Object.defineProperty(Document.prototype, "visibilityState", { get: () => "hidden", configurable: true });`, "hidden"],
     // (the tests' switch, window.__sbPreloadOff: set by nothing in the product; the cases above show it is on without it)
     ["the tests' off switch", "window.__sbPreloadOff = true;", "off"],
   ]) await kase("numpy.ipynb", async (t, s) => {
@@ -281,7 +276,8 @@ try {
 
   // 10. an import line in a Magma or a MATLAB notebook (the grader's H6, on a003dea1): not Python, so no package chunk is
   // fetched at idle, nor the set's index
-  for (const [name, mode] of [["pandas-magma.ipynb", "magma"], ["pandas-matlab.ipynb", "matlab"]]) await kase(name, async (t, s) => {
+  // (MATLAB goes through the same mode gate in index.html's `later`; its import scan is intentGroups's "a MATLAB notebook" row)
+  for (const [name, mode] of [["pandas-magma.ipynb", "magma"]]) await kase(name, async (t, s) => {
     for (let i = 0; i < 200 && (await t.ev("sagebrush.preload.outcome")) === null; i++) await sleep(100);
     await sleep(12000);
     const pkg = s.asked.filter((p) => p.startsWith("/pkg/") || p.startsWith("/pkgset/"));
