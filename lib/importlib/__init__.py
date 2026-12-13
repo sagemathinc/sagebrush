@@ -10,7 +10,8 @@ import operation (_pyjs_import.find_and_load), never through
 builtins.__import__ or importlib.__import__, whoever replaced them, and
 returns the module itself, as _bootstrap._gcd_import does. What this runtime can't do is refused, never
 approximated: reload() (a module is not re-executed here), and the
-submodules it does not have (util, machinery, abc, resources) are missing,
+submodules util and resources have what this runtime can do, and the ones it
+does not have (machinery, abc) are missing,
 an ImportError.
 """
 import sys

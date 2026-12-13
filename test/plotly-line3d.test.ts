@@ -98,6 +98,30 @@ print(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
   assert.deepEqual(figures[1].data[0].y, figures[0].data[0].y);
 });
 
+test("integer arrays keep their own typed-array dtype; only int64 is narrowed by range (#4752)", () => {
+  // Plotly 7.1.0 emits i2 and u1 for int16 and uint8 arrays holding [1,2,3], not the narrowest i1.
+  const out = py(`
+import numpy as np
+import plotly.express as px
+for dt in ("int8", "int16", "int32", "uint8", "uint16", "uint32", "int64"):
+    x = np.array([1,2,3], dtype=dt)
+    print(dt, px.line_3d(x=x, y=[1,2,3], z=[1,2,3])._figure()["data"][0]["x"])
+f = px.line_3d(x=np.array([1,2,3,4], dtype="uint8"), y=[1,2,3,4], z=[1,2,3,4], color=["a","b","a","b"])
+print([t["x"] for t in f._figure()["data"]])
+`);
+  assert.equal(out, [
+    "int8 {'dtype': 'i1', 'bdata': 'AQID'}",
+    "int16 {'dtype': 'i2', 'bdata': 'AQACAAMA'}",
+    "int32 {'dtype': 'i4', 'bdata': 'AQAAAAIAAAADAAAA'}",
+    "uint8 {'dtype': 'u1', 'bdata': 'AQID'}",
+    "uint16 {'dtype': 'u2', 'bdata': 'AQACAAMA'}",
+    "uint32 {'dtype': 'u4', 'bdata': 'AQAAAAIAAAADAAAA'}",
+    "int64 {'dtype': 'i1', 'bdata': 'AQID'}",
+    "[{'dtype': 'u1', 'bdata': 'AQM='}, {'dtype': 'u1', 'bdata': 'AgQ='}]",
+    "",
+  ].join("\n"));
+});
+
 test("color groups use positions in a filtered DataFrame and serialize int64 columns", async () => {
   const repo = join(__dirname, "../.."), prefix = join(repo, ".plotly-pandas-fixture-");
   const own = mkdtempSync(prefix);
@@ -243,6 +267,19 @@ print(hasattr(px, "scatter"), hasattr(plotly, "graph_objects"))
 });
 
 
+test("plotly.colors is there right after a fresh `import plotly`, as plotly's lazy submodule; plotly.express is not (#4407)", () => {
+  // (plotly's __init__ loads colors, io, graph_objects, ... on first access; express isn't one of them)
+  const out = py(`
+import sys, plotly
+print("plotly.colors" in sys.modules, hasattr(plotly, "colors"), "plotly.colors" in sys.modules)
+print(plotly.colors is sys.modules["plotly.colors"], plotly.colors.qualitative.Plotly[0])
+from plotly import colors
+print(colors is plotly.colors, hasattr(plotly, "express"), "plotly.express" in sys.modules)
+`);
+  assert.equal(out, "False True True\nTrue #636EFA\nTrue False False\n");
+});
+
+
 test("line_3d figure JSON matches pinned public to_dict observations, with only named defaults omitted", () => {
   const fixture = JSON.parse(readFileSync(join(__dirname, "../../test/fixtures/plotly/line3d-7.1.0.json"), "utf8"));
   assert.equal(fixture.schema_version, 1);
@@ -262,7 +299,8 @@ print(json.dumps([f._figure() for f in figures]))
   assert.equal(observed.length, fixture.results.length);
   for (let i = 0; i < observed.length; i++) {
     const expected = structuredClone(fixture.results[i].to_dict);
-    // These five paths are defaults filled by plotly.py. Every remaining
+    // These four paths are defaults filled by plotly.py (marker.symbol, also
+    // a default, is emitted since update_traces can set markers). Every remaining
     // key, value and binary dtype/bdata container is compared without coercion.
     delete expected.layout.template;
     assert.deepEqual(expected.layout.scene.domain, { x: [0, 1], y: [0, 1] });
@@ -276,7 +314,6 @@ print(json.dumps([f._figure() for f in figures]))
     }
     for (const t of expected.data) {
       assert.deepEqual(t.marker, { symbol: "circle" });
-      delete t.marker;
     }
     const actual = observed[i];
     assert.deepEqual(actual.config, { responsive: true }); // renderer config is outside Figure.to_dict()

@@ -7,7 +7,9 @@ import hashlib
 import os
 import resource
 import shutil
+import stat
 import tempfile
+import time
 import unicodedata
 
 from sagebrush.fs_sync import scan as S
@@ -111,8 +113,12 @@ def test_scan_files_links_specials():
         os.symlink(outside, os.path.join(root, "linkdir"))
         os.mkfifo(os.path.join(root, "pipe"))
         before = snapshot(root)
-        r = S.scan(S.refuse_overlap(root, []))
+        r = S.scan(S.refuse_overlap(root, []), probe=False)
         assert snapshot(root) == before                         # read-only
+        assert all(f.racy for f in r.files.values())            # (no clock: no key may be recorded)
+        r = S.scan(S.refuse_overlap(root, []))
+        files = lambda snap: [e for e in snap[0] if not stat.S_ISDIR(e[1])]
+        assert files(snapshot(root)) == files(before)           # (the clock probe: gone; only a folder's times moved)
         assert {p: f.sha256 for p, f in r.files.items()} == {"a.txt": sha(b"one"), "d/b.bin": sha(b"\x00two"), "d/e/c.md": sha(b"three")}, r.files
         skipped = dict(r.skipped)
         assert skipped == {"link.txt": S.SYMLINK, "linkdir": S.SYMLINK, "pipe": S.SPECIAL}, r.skipped
@@ -744,25 +750,176 @@ def test_listing_fails_partway():
         shutil.rmtree(root)
 
 
+class clock:
+    """scan._now (the filesystem's clock) set to `ns` for the scans inside."""
+
+    def __init__(self, ns):
+        self.ns = ns
+
+    def __enter__(self):
+        self.real = S._now
+        S._now = lambda dfd: self.ns
+
+    def __exit__(self, *exc):
+        S._now = self.real
+
+
+def recorded(r):
+    """{path: (key, sha256)} as the base records a scan's files: no key for a racy one."""
+    return {p: (f.recorded_key, f.sha256) for p, f in r.files.items()}
+
+
 def test_hash_shortcut_and_ctime_guard():
     root = tmp()
     try:
         tree(root, {"a.txt": b"aaaa", "b.txt": b"bbbb"})
-        r1 = S.scan(S.refuse_overlap(root, []))
-        known = {p: (f.key, f.sha256) for p, f in r1.files.items()}
-        r2 = S.scan(S.refuse_overlap(root, []), known=known)
-        assert r2.hashed == 0 and r2.files == r1.files          # a second run of an unchanged folder reads no contents
-        # a same-size edit with its mtime put back (touch -r): ctime still moves, so it is hashed again
+        # (a) files whose timestamps are well before the scan: their keys are recorded, and a second run of the
+        # unchanged folder reads no contents
+        with clock(time.time_ns() + 10 * 10**9):
+            r1 = S.scan(S.refuse_overlap(root, []))
+            assert not any(f.racy for f in r1.files.values())
+            known = recorded(r1)
+            r2 = S.scan(S.refuse_overlap(root, []), known=known)
+        assert r2.hashed == 0 and r2.files == r1.files
+        # a same-size edit with its mtime put back (touch -r), its ctime later than the recorded one: hashed again
         p = os.path.join(root, "a.txt")
         st = os.stat(p)
         with open(p, "r+b") as f:
             f.write(b"AAAA")
         os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
-        r3 = S.scan(S.refuse_overlap(root, []), known=known)
-        assert r3.files["a.txt"].sha256 == sha(b"AAAA") and r3.hashed == 1, (r3.files, r3.hashed)
+        if os.stat(p).st_ctime_ns != st.st_ctime_ns:                # (else the ctime didn't move: see the racy tests)
+            r3 = S.scan(S.refuse_overlap(root, []), known=known)
+            assert r3.files["a.txt"].sha256 == sha(b"AAAA") and r3.hashed == 1, (r3.files, r3.hashed)
         # a known hash with a stale key is never trusted
         known["b.txt"] = ((0, 0, 0, 0, 0), "f" * 64)
         assert S.scan(S.refuse_overlap(root, []), known=known).files["b.txt"].sha256 == sha(b"bbbb")
+    finally:
+        shutil.rmtree(root)
+
+
+def test_racy_files_get_no_key():
+    # (b) files written just before the scan: racy, their recorded key none, so the next scan hashes them
+    root = tmp()
+    try:
+        tree(root, {"a.txt": b"aaaa", "b.txt": b"bbbb"})
+        r1 = S.scan(S.refuse_overlap(root, []))
+        assert all(f.racy and f.recorded_key == (0, 0, 0, 0, 0) for f in r1.files.values())
+        assert all(f.key[3] != 0 for f in r1.files.values())        # (the scan's own key stays exact)
+        r2 = S.scan(S.refuse_overlap(root, []), known=recorded(r1))
+        assert r2.hashed == 2 and r2.files == r1.files
+    finally:
+        shutil.rmtree(root)
+
+
+def test_same_tick_edit_after_the_hash_is_seen():
+    # (c) the bug: a same-size edit just after the scan read the file, its mtime put back, on a filesystem whose
+    # ctime is coarse enough not to move (the key unchanged): the next scan hashes it, whatever the granularity
+    root = tmp()
+    try:
+        tree(root, {"a.txt": b"aaaa"})
+        p = os.path.join(root, "a.txt")
+        r1 = S.scan(S.refuse_overlap(root, []))
+        st = os.stat(p)
+        with open(p, "r+b") as f:
+            f.write(b"AAAA")
+        os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+        r2 = S.scan(S.refuse_overlap(root, []), known=recorded(r1))
+        assert r2.files["a.txt"].sha256 == sha(b"AAAA") and r2.hashed == 1
+        # (and had its key been recorded, as before this rule, a key that didn't move would have hidden the edit)
+        if r2.files["a.txt"].key == r1.files["a.txt"].key:
+            stale = {"a.txt": (r1.files["a.txt"].key, r1.files["a.txt"].sha256)}
+            assert S.scan(S.refuse_overlap(root, []), known=stale).files["a.txt"].sha256 == sha(b"aaaa")
+    finally:
+        shutil.rmtree(root)
+
+
+def test_racy_rule():
+    # (d) the rule, with an injected clock: a key is racy when its later timestamp is within RACY_NS of the read
+    t0 = 1_800_000_000 * 10**9
+    R = S.RACY_NS
+    assert S.racy(t0, 0, t0) and S.racy(0, t0 + 5, t0)               # (at or after the read: a clock behind the disk)
+    assert S.racy(t0 - R, 0, t0) and S.racy(0, t0 - R, t0)           # (the window's edge is in it)
+    assert not S.racy(t0 - R - 1, t0 - R - 1, t0)
+    assert S.racy(t0 - R - 1, t0 - 1, t0)                            # (either timestamp: the later counts)
+    root = tmp()
+    try:
+        tree(root, {"a.txt": b"aaaa"})
+        st = os.stat(os.path.join(root, "a.txt"))
+        last = max(st.st_mtime_ns, st.st_ctime_ns)
+        for now, want in ((last + R, True), (last + R + 1, False)):
+            with clock(now):
+                f = S.scan(S.refuse_overlap(root, [])).files["a.txt"]
+            assert f.racy == want and (f.recorded_key == f.key) == (not want), (now - last, f)
+    finally:
+        shutil.rmtree(root)
+
+
+
+def test_the_clock_is_the_filesystems():
+    # the racy rule's "now" is the folder's filesystem's clock (a probe file's timestamps), never this computer's: a
+    # client clock far ahead of the filesystem's (a server behind it) can't make a fresh key look old
+    root = tmp()
+    try:
+        tree(root, {"a.txt": b"aaaa"})
+        before = os.stat(os.path.join(root, "a.txt"))
+        fd = os.open(root, os.O_RDONLY)
+        try:
+            t = S.fs_now(fd)
+        finally:
+            os.close(fd)
+        tree(root, {"b.txt": b"bbbb"})
+        after = os.stat(os.path.join(root, "b.txt"))
+        assert before.st_mtime_ns <= t <= max(after.st_mtime_ns, after.st_ctime_ns), (before, t, after)
+        assert sorted(os.listdir(root)) == ["a.txt", "b.txt"]          # (the probe removed)
+        from sagebrush.fs_sync import move as M
+        assert all(M._TMP.fullmatch(S._probe_name()) for _ in range(100))  # (and one a crash left is swept)
+        real = time.time_ns
+        time.time_ns = lambda: real() + 3600 * 10**9                    # (this computer an hour ahead)
+        try:
+            r = S.scan(S.refuse_overlap(root, []))
+        finally:
+            time.time_ns = real
+        assert all(f.racy for f in r.files.values()), r.files
+        # (a folder where no probe can be made: no clock, so no key is recorded)
+        os.chmod(root, 0o555)
+        try:
+            if not os.access(root, os.W_OK):                            # (root ignores the mode)
+                fd = os.open(root, os.O_RDONLY)
+                try:
+                    assert S.fs_now(fd) is None
+                finally:
+                    os.close(fd)
+                with clock(None):
+                    assert all(f.racy for f in S.scan(S.refuse_overlap(root, [])).files.values())
+        finally:
+            os.chmod(root, 0o755)
+    finally:
+        shutil.rmtree(root)
+
+
+def test_one_clock_per_filesystem():
+    # one probe per device, in the folder of its first file and before that file is read; a file on another device
+    # than its folder gets no clock (no key); a mount inside LOCAL_DIR is probed in its own folder
+    root = tmp()
+    try:
+        tree(root, {"a.txt": b"a", "d/b.txt": b"b", "d/e/c.txt": b"c"})
+        calls, real = [], S._now
+        S._now = lambda dfd: calls.append(os.fstat(dfd).st_dev) or real(dfd)
+        try:
+            r = S.scan(S.refuse_overlap(root, []))
+        finally:
+            S._now = real
+        assert calls == [os.stat(root).st_dev] and r.hashed == 3, calls     # (one filesystem: one probe)
+        fd = os.open(root, os.O_RDONLY)
+        try:
+            dev = os.fstat(fd).st_dev
+            clocks = {}
+            with clock(123):
+                assert S._clock(clocks, dev, fd) == 123 and S._clock(clocks, dev + 1, fd) is None
+                assert S._clock({}, dev, fd, probe=False) is None
+            assert clocks == {dev: 123, dev + 1: None}
+        finally:
+            os.close(fd)
     finally:
         shutil.rmtree(root)
 

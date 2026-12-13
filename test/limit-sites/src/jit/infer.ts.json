@@ -1,0 +1,27 @@
+{
+ "src/jit/infer.ts :: meet :: if (round >= MAX_ROUNDS) refuse(\"type inference did not settle\"); #0": {
+  "class": "coverage",
+  "owner": "jit phase 1 (design/jit.md)",
+  "reason": "a refusal, never a wrong type: the function runs in the interpreter (its results the same); unreachable with the widening of design/jit.md \u00a73.1, a guard against a contract bug"
+ },
+ "src/jit/infer.ts :: refuse :: export const MAX_TUPLE_DEPTH = 4, MAX_TUPLE_WIDTH = 16, MAX_UNION = 8; #0": {
+  "class": "coverage",
+  "owner": "jit phase 1 (design/jit.md)",
+  "reason": "type-lattice widening bounds (design/jit.md \u00a73.1): past them a value is typed opaque or the function is refused and runs in the interpreter; no computation is refused"
+ },
+ "src/jit/infer.ts :: scalarUnion :: export const MAX_ROUNDS = 1000; #0": {
+  "class": "coverage",
+  "owner": "jit phase 1 (design/jit.md)",
+  "reason": "type-lattice widening bounds (design/jit.md \u00a73.1): past them a value is typed opaque or the function is refused and runs in the interpreter; no computation is refused"
+ },
+ "src/jit/infer.ts :: widen :: if (depth >= MAX_TUPLE_DEPTH || t.els.length > MAX_TUPLE_WIDTH) return OPAQUE; #0": {
+  "class": "coverage",
+  "owner": "jit phase 1 (design/jit.md)",
+  "reason": "type-lattice widening bounds (design/jit.md \u00a73.1): past them a value is typed opaque or the function is refused and runs in the interpreter; no computation is refused"
+ },
+ "src/jit/infer.ts :: widen :: if (t.k === \"union\" && t.members.length > MAX_UNION) return OPAQUE; #0": {
+  "class": "coverage",
+  "owner": "jit phase 1 (design/jit.md)",
+  "reason": "type-lattice widening bounds (design/jit.md \u00a73.1): past them a value is typed opaque or the function is refused and runs in the interpreter; no computation is refused"
+ }
+}

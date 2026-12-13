@@ -4,10 +4,10 @@
 // for scipy.io.loadmat's compressed MATLAB arrays and for base64 data.
 
 import { T, PyBytes, raise, objectType, tuple, typeName, withExport } from "./object";
-import { newBuiltinModule } from "./modules";
+import { newBuiltinModule, importModule } from "./modules";
 import { ARRAY_LIMITS } from "./numpy";
 import * as Ty from "./types";
-import { sig, builtin } from "./object";
+import { sig, builtin, callObj, getattr } from "./object";
 import * as O from "./ops";
 
 let ZlibError: any;
@@ -715,7 +715,7 @@ function step(d: PyDecompress, room: number): Uint8Array {
   return out;
 }
 
-export function decompressCall(d: PyDecompress, data: any, maxLength: any): PyBytes {
+export function decompressCall(d: PyDecompress, data: any, maxLength: any, strict = false): PyBytes {
   const input = bytesOf(data);
   const ml = maxLength === undefined ? 0 : Number(O.index(maxLength));
   if (ml < 0) raise(T.ValueError, "max_length must be non-negative");
@@ -733,9 +733,11 @@ export function decompressCall(d: PyDecompress, data: any, maxLength: any): PyBy
     d.phase = 1;
   } else if (d.phase === 1) d.inf.feed(input);
   else d.pre = cat(d.pre, input.slice());
-  const out = step(d, ml || Infinity);
+  // (strict, _ZlibDecompressor's: a max_length of 0 is no output at all, the header, empty blocks and the trailer still
+  // read; decompressobj's 0 is no bound)
+  const out = step(d, strict ? ml : ml || Infinity);
   // (stopped by max_length: the input it didn't read is the caller's again)
-  if (ml && out.length === ml && d.phase === 1) d.tail = d.inf.takeUnread();
+  if ((ml || strict) && out.length === ml && d.phase === 1) d.tail = d.inf.takeUnread();
   return new PyBytes(out);
 }
 
@@ -763,12 +765,45 @@ newBuiltinModule("zlib", (m) => {
   m.DEFLATED = 8;
   m.Z_DEFAULT_COMPRESSION = -1;
   m.ZLIB_VERSION = "1.3.1";
+  m.ZLIB_RUNTIME_VERSION = "1.3.1";
+  m.DEF_BUF_SIZE = 16384;
+  m.DEF_MEM_LEVEL = 8;
+  // (zlib.h's flush modes, levels and strategies)
+  Object.assign(m, { Z_NO_FLUSH: 0, Z_PARTIAL_FLUSH: 1, Z_SYNC_FLUSH: 2, Z_FULL_FLUSH: 3, Z_FINISH: 4, Z_BLOCK: 5, Z_TREES: 6 });
+  Object.assign(m, { Z_NO_COMPRESSION: 0, Z_BEST_SPEED: 1, Z_BEST_COMPRESSION: 9 });
+  Object.assign(m, { Z_DEFAULT_STRATEGY: 0, Z_FILTERED: 1, Z_HUFFMAN_ONLY: 2, Z_RLE: 3, Z_FIXED: 4 });
+  // (the streaming objects, and compress() with a level or wbits of its own: lib/_zlib_stream.py's, made on first use)
+  const stream = (name: string, args: any[]) => callObj(getattr(importModule("_zlib_stream"), name), args);
   const fn = (name: string, f: any) => {
     f.__name__ = name;
     m[name] = f;
   };
   fn("decompress", (data: any, wbits: any = 15, _bufsize: any = 16384) => new PyBytes(decompress(bytesOf(data), Number(wbits))));
-  fn("compress", (data: any, _level: any = -1, _wbits: any = 15) => new PyBytes(compress(bytesOf(data))));
+  m.compress = builtin(
+    (data: any, level: any = -1, wbits: any = 15) =>
+      // (bytes with the defaults: the stored stream here; any other argument through _zlib_stream's checks (a str
+      // refused, a non-contiguous buffer BufferError), which make the same stream)
+      level === -1 && wbits === 15 && data instanceof PyBytes ? new PyBytes(compress(bytesOf(data))) : stream("compress", [data, level, wbits]),
+    "compress",
+    sig(["data", "level", "wbits"], { posonly: 1 }),
+  );
+  m.compressobj = builtin(
+    (level: any = -1, method: any = 8, wbits: any = 15, memLevel: any = 8, strategy: any = 0, zdict: any = undefined) =>
+      stream("compressobj", zdict === undefined ? [level, method, wbits, memLevel, strategy] : [level, method, wbits, memLevel, strategy, zdict]),
+    "compressobj",
+    sig(["level", "method", "wbits", "memLevel", "strategy", "zdict"]),
+  );
+  // (the class itself, lib/_zlib_stream.py's, read on first use and then kept, as os.supports_follow_symlinks is)
+  Object.defineProperty(m, "_ZlibDecompressor", {
+    enumerable: true,
+    configurable: true,
+    get: () => {
+      const value = getattr(importModule("_zlib_stream"), "_ZlibDecompressor");
+      Object.defineProperty(m, "_ZlibDecompressor", { value, writable: true, enumerable: true, configurable: true });
+      return value;
+    },
+    set: (value: any) => Object.defineProperty(m, "_ZlibDecompressor", { value, writable: true, enumerable: true, configurable: true }),
+  });
   // (Sagebrush's: one gzip member and the offset after it, for readers of
   // multi-member files, which zlib.decompress stops after the first of)
   fn("_gzip_member", (data: any, start: any = 0) => {
@@ -790,6 +825,7 @@ newBuiltinModule("zlib", (m) => {
     if (length !== undefined && Number(O.index(length)) <= 0) raise(T.ValueError, "length must be greater than zero");
     return flushCall(d);
   });
+  Ty.method(D, "_bounded", (d: PyDecompress, data: any, maxLength: any) => decompressCall(d, data, maxLength, true), sig(["self", "data", "max_length"], { posonly: 3 }));
   Ty.method(D, "copy", () => raise(T.NotImplementedError, "zlib: Decompress.copy() is not in Sagebrush's zlib"));
   Ty.getset(D, "unused_data", (d: PyDecompress) => new PyBytes(d.unused.slice()));
   Ty.getset(D, "unconsumed_tail", (d: PyDecompress) => new PyBytes(d.tail.slice()));

@@ -54,7 +54,7 @@ const TIMER_MAX = 2 ** 31 - 1; // (setTimeout's longest delay)
 export const INITIAL = 256 * 1024;
 export const CHUNK = BODY_MAX - 6; // (one frame: the st head and the flags byte)
 // (browser: an agent's browser session (o11 §7), in agent scope; its pages and screenshots take kernel's cap)
-export const CAPS = Object.freeze({ kernel: 4 * 1024 * 1024, browser: 4 * 1024 * 1024, terminal: 1024 * 1024, chat: 1024 * 1024, files: 1024 * 1024, fleet: 1024 * 1024, repokey: 4096 });
+export const CAPS = Object.freeze({ kernel: 4 * 1024 * 1024, browser: 4 * 1024 * 1024, terminal: 1024 * 1024, chat: 1024 * 1024, files: 1024 * 1024, fleet: 1024 * 1024, repokey: 4096, replies: 64 * 1024 });
 export const SENT_PAUSE = 4 * 1024 * 1024; // kept (unacknowledged) bytes past which no more data is sent
 export const SENT_BYTES = 8 * 1024 * 1024; // kept bytes past which the session ends (under the link's cap)
 export const SENT_COUNT = 4096;

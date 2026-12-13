@@ -17,9 +17,10 @@ import { scriptHashes } from "../web/csp.ts";
 /** The packaged output shell's script hash, as web/build.ts leaves it in web/dist-output-shell (never deployed), else none. */
 export function outputShellHashes(file = join(dirname(fileURLToPath(import.meta.url)), "..", "web", "dist-output-shell", "shell-script-hash")): string[] {
   if (!existsSync(file)) return [];
-  const h = readFileSync(file, "utf8").trim();
-  if (!/^'sha256-[A-Za-z0-9+/]{43}='$/.test(h)) throw new Error(`${file}: not a script hash: ${h}`);
-  return [h];
+  // (one hash a line: the shell's script, then the math assets' script that a math frame runs, issue #3601)
+  const hs = readFileSync(file, "utf8").trim().split("\n");
+  for (const h of hs) if (!/^'sha256-[A-Za-z0-9+/]{43}='$/.test(h)) throw new Error(`${file}: not a script hash: ${h}`);
+  return hs;
 }
 
 /** Each page's policy, by its path in DIR ("index.html", "board/index.html"), and "*". */

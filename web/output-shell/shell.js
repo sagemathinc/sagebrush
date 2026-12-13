@@ -52,8 +52,26 @@ function receive(m) {
   if (m.type === "dispose") { gen = -1; committed = false; root.replaceChildren(); port.close(); port = null; }
 }
 
+// (math, issue #3601: KaTeX, which only a math frame's srcdoc has (self.katex), renders the TeX into a node, never
+//  through an HTML string (its styles go through the CSSOM, which the hash-only style-src allows), with its options
+//  pinned (auth's ruling): no trust (\href, \url, \htmlClass, \includegraphics are text), errors drawn not thrown,
+//  bounded macro expansion and sizes. Without KaTeX, or if it throws anyway, the TeX as text)
+export const MATH_OPTIONS = Object.freeze({ displayMode: true, trust: false, throwOnError: false, strict: "ignore", maxExpand: 1000, maxSize: 50 });
+function math(tex) {
+  const el = document.createElement("div");
+  el.className = "math";
+  try {
+    if (typeof self.katex?.render !== "function") throw new Error("no KaTeX here");
+    self.katex.render(tex, el, { ...MATH_OPTIONS });
+    return el;
+  } catch {
+    return Object.assign(document.createElement("pre"), { textContent: tex });
+  }
+}
+
 function draw(o) {
   if (o.kind === "text") return Object.assign(document.createElement("pre"), { textContent: o.body });
+  if (o.kind === "math") return math(o.body);
   if (o.kind === "svg") return safeSvg(o.body) ?? Object.assign(document.createElement("pre"), { textContent: "(a picture that couldn't be shown)" });
   const d = document.createElement("div");
   d.innerHTML = safeHtml(o.body);

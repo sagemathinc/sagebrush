@@ -13,6 +13,7 @@
 // Geometry: the picture's user space is TeX points (1 cm = 72.27/2.54 pt), y up; a path is lines and cubic Béziers in
 // user space, mapped by the current affine transform at the end (an affine map takes a Bézier to a Bézier exactly).
 
+import { expandForeach, plotHandler, plotSamples, smoothCurve } from "./tikz-plot.mjs";
 export const TIKZ_LIMITS = {
   ITEMS: 20000,            // path segments in one picture
   EXPAND: 10000,           // \foreach body expansions in one picture, all loops together
@@ -322,9 +323,8 @@ class Picture {
       if (key === "help lines") { st.draw = colorRgb("gray!50"); st.lw = 0.2; st.doDraw = true; return; }
       if (key === "every picture" || key === "baseline") return;
       if (key === "transform shape") { st.tshape = true; return; }
-      // (plot's handler: smooth, pgf's curveto handler; sharp plot, lines (the default))
-      if (key === "smooth") { st.plotSmooth = true; return; }
-      if (key === "sharp plot") { st.plotSmooth = false; return; }
+      // (SPEC.md §1.2–1.3: keep plot options in order and local to this option state. Prepend to shared history.)
+      if (key === "smooth" || key === "sharp plot" || key === "smooth cycle") { st.plotKeys = { key, val, prev: st.plotKeys }; return; }
       if (SHAPES.has(key)) { st.shape = key; return; }
       if (Object.hasOwn(PLACES, key)) { this.place(st, key, null); return; }
       if (Object.hasOwn(POSITIONS, key)) { st.pos = POSITIONS[key]; return; }
@@ -336,13 +336,9 @@ class Picture {
     }
     const num = () => evalMath(val).v;
     const dim = (unitless = 1) => { const r = evalMath(val); return r.units ? r.v : r.v * unitless; };
-    // (plot's keys, as TikZ's: domain a:b (-5:5), samples (25, at least 2), samples at (a \foreach list), variable (\x),
-    //  tension (0.5): pgf's support points at 0.2775 x tension of the neighbours' difference)
-    if (key === "domain") { const d = /^([^:]+):([^:]+)$/.exec(val); if (!d) fail("a domain the preview can't read: " + val); st.plotDomain = [evalMath(d[1]).v, evalMath(d[2]).v]; st.plotAt = null; return; }
-    if (key === "samples") { st.plotSamples = Math.max(2, num()); st.plotAt = null; return; }
-    if (key === "samples at") { st.plotAt = val; return; }
+    // (plot's keys, kept as written, in order: tikz-plot.mjs reads them; the variable is a macro's name)
+    if (key === "domain" || key === "samples" || key === "samples at" || key === "tension") { st.plotKeys = { key, val, prev: st.plotKeys }; return; }
     if (key === "variable") { const v = /^\\([A-Za-z]+)$/.exec(val.trim()); if (!v) fail("a plot variable the preview can't read: " + val); st.plotVar = v[1]; return; }
-    if (key === "tension") { st.plotTension = num(); return; }
     if (Object.hasOwn(PLACES, key)) { this.place(st, key, val); return; }
     if ((m = /^(above|below|left|right) of$/.exec(key))) { st.anchor = "center"; st.placeShift = null; st.placeOf = { name: nodeName(val), dir: m[1], old: true }; return; }
     if (st.inNode && (key === "rotate" || key === "xscale" || key === "yscale" || key === "rotate around")) fail("a turned or stretched node isn't drawn by the preview yet");
@@ -604,60 +600,72 @@ class Picture {
     let inlined = [];
     const inline = (k) => { while (isWord(toks, k, "node")) { const [spec, j] = this.nodeSpec(toks, k + 4, toks.length, "node"); inlined.push(spec); k = j; } return k; };
     const placeInline = () => { for (const spec of inlined) pending.push({ spec, cur, seg: lastSeg, sg: segs[segs.length - 1], mid: true }); inlined = []; };
-    // (plot, as TikZ's: [options] then coordinates {(a) (b) ...} or a point of the variable, (\x, {f(\x)}), taken at each
-    //  sample of the domain (the value written in for \x as \foreach writes it, so \x^2 at -1 is -1, as pgfmath reads
-    //  -1^2); its first point a move, or a line after --; smooth as pgf's curveto handler, else lines)
+    // (SPEC.md §1.1–1.3: inline points or a function at each sample, joined by lines or a smooth curve)
     const plot = (k, lineFirst) => {
       let ps = st;
       if (toks[k]?.t === "o") { ps = this.options(toks[k].v, { ...st, arrows: { ...st.arrows } }); k++; }
+      const keys = [];
+      for (let opt = ps.plotKeys; opt; opt = opt.prev) keys.push([opt.key, opt.val]);
+      keys.reverse();
       // (the plot's own options transform its points (plot[yshift=1cm]); the path is drawn in the enclosing one's space)
       const local = ps.m === st.m ? null : mul(inverse(st.m), ps.m);
-      const at = (p) => checkPt(local ? apply(local, p) : p);
+      let lastPoint;
+      const at = (p) => { lastPoint = p; return checkPt(local ? apply(local, p) : p); };
       const pts = [];
       if (isWord(toks, k, "coordinates")) {
         k += 11;
         if (toks[k]?.t !== "g") fail("plot coordinates without its {...}");
-        // (+(a,b) relative to the reference point, ++(a,b) moving it, as on a path)
-        let pref = ref, mode = 0;
+        // (cycle-rel-last-then-rel and cycle-relrel-then-rel: both + and ++ use the reference
+        //  from before the plot, or the origin when the plot starts the path)
+        const plotRef = ref ?? [0, 0];
+        let relative = false;
         for (const t of this.lex(toks[k].v)) {
-          if (t.t === "ch" && t.v === "+") { mode = Math.min(2, mode + 1); continue; }
+          if (t.t === "ch" && t.v === "+") { relative = true; continue; }
           if (t.t !== "c") { if (!(t.t === "ch" && /\s/.test(t.v))) fail("plot coordinates with something not a point: " + JSON.stringify(srcOf([t]))); continue; }
-          let p;
-          if (mode) { if (!pref) fail("a relative point with nothing before it"); const v = this.pointOf(t.v, ps, { rel: true }); p = [pref[0] + v[0], pref[1] + v[1]]; }
-          else p = this.pointOf(t.v, ps);
-          if (mode !== 1) pref = p;
-          mode = 0; pts.push(at(p));
+          const p = this.pointOf(t.v, ps, { rel: relative });
+          pts.push(at(relative ? [plotRef[0] + p[0], plotRef[1] + p[1]] : p));
+          relative = false;
         }
         k++;
       } else if (toks[k]?.t === "c") {
-        // (TikZ's samples: \foreach over "start, start + (end - start)/(samples - 1), ..., end", samples at least 2 and not
-        //  rounded, or over samples at; each item written in for the variable as \foreach writes it, so \x^2 at -1 is -1,
-        //  as pgfmath reads -1^2, and samples at={1+2} is 1+2^2 in \x^2)
+        // (the variable's values: tikz-plot.mjs's plotSamples, from the domain, samples and samples at given)
         const v = ps.plotVar ?? "x", text = toks[k].v, re = new RegExp("\\\\" + v + "(?![A-Za-z])", "g");
-        let xs;
-        if (ps.plotAt) xs = expandList(ps.plotAt, TIKZ_LIMITS.ITEMS, "a plot");
-        else {
-          const [a, b] = ps.plotDomain ?? [-5, 5], n = ps.plotSamples ?? 25, d = (b - a) / (n - 1);
-          const A = texNum(toSp(a)), B = texNum(toSp(b));
-          xs = Math.abs(d) < 0.0001 ? [A, B] : expandList(A + "," + texNum(toSp(a + d)) + ",...," + B, TIKZ_LIMITS.ITEMS, "a plot");
+        const xs = plotSamples(keys,
+          { num: (t) => evalMath(t).v, fail, expand: (list) => expandList(list, TIKZ_LIMITS.ITEMS, "a plot") });
+        // (fn-at-sum-square and fn-at-neg-square: the sample is written in as text before applying operators)
+        for (const x of xs) {
+          const expr = text.replace(re, () => x);
+          pts.push(at(this.pointOf(plotMath(expr), ps)));
         }
-        for (const x of xs) pts.push(at(this.pointOf(text.replace(re, () => x), ps)));
         k++;
       } else if (isWord(toks, k, "function") || isWord(toks, k, "file")) fail("plot " + (isWord(toks, k, "file") ? "file" : "function") + " (gnuplot or a data file) isn't drawn by the preview");
       else fail("plot without its points");
       if (!pts.length) return k;
-      if (lineFirst && cur) { line(pts[0]); placeInline(); } else move(pts[0]);
-      if (!ps.plotSmooth) for (const p of pts.slice(1)) line(p);
-      else if (pts.length > 1) {
-        const T = 0.2775 * (ps.plotTension ?? 0.5);
-        let sup = pts[0];
-        for (let q = 1; q < pts.length - 1; q++) {
-          const d = [T * (pts[q + 1][0] - pts[q - 1][0]), T * (pts[q + 1][1] - pts[q - 1][1])];
-          curve(sup, [pts[q][0] - d[0], pts[q][1] - d[1]], pts[q]); sup = [pts[q][0] + d[0], pts[q][1] + d[1]];
-        }
-        const last = pts[pts.length - 1]; curve(sup, last, last);
+      // (lines, or a smooth curve: tikz-plot.mjs's plotHandler and smoothCurve; a closed one is a part of its own, closed)
+      const hd = plotHandler(keys, { num: (t) => evalMath(t).v, fail });
+      const cycle = hd.kind === "smooth cycle";
+      // (cycle2-then-line, line-cycle2-line: two points make no curve, but its second point starts the next line)
+      if (cycle && pts.length < 3) {
+        if (pts.length === 2 && k < toks.length) move(pts[1]);
+        ref = lastPoint;
+        return k;
       }
-      ref = cur;
+      if (hd.kind === "smooth" && pts.length === 1 && !(lineFirst && cur) && k === toks.length) return k;
+      // (the closed curve starts at the second point, as in the coords-*-cycle corpus cases)
+      if (lineFirst && cur && !cycle) { line(pts[0]); placeInline(); } else move(pts[cycle ? 1 : 0]);
+      if (hd.kind === "lines") for (const p of pts.slice(1)) line(p);
+      else {
+        const sc = smoothCurve(pts, hd.tension, hd.kind === "smooth cycle");
+        for (const sg of sc.segments) curve(checkPt(sg.c1), checkPt(sg.c2), checkPt(sg.to));
+        if (sc.close) {
+          segs.push(["Z"]); cur = start; this.count();
+          // (cycle-then-abs and cycle-then-rel: draw from the second point, resolve offsets from the last)
+          if (k < toks.length) move(start);
+        }
+      }
+      // (smooth-rel-last-then-rel: the final input point supplies the next relative offset,
+      //  in the enclosing path's coordinates before applying the plot's local transform)
+      ref = lastPoint;
       return k;
     };
     while (i < toks.length) {
@@ -1264,40 +1272,70 @@ function outside(text, spans) {
   out.push([a, text.length]);
   return out;
 }
-// (a number as TeX prints a dimension's value in pt, as \foreach writes its "..." items: the shortest decimal that reads
-//  back to the same multiple of 2^-16 pt (tex.web's print_scaled), ".0" dropped)
-export function texNum(sp) {
-  let out = sp < 0 ? "-" : "", v = Math.abs(sp);
-  out += Math.floor(v / 65536); let f = v % 65536;
-  if (f === 0) return out === "-0" ? "0" : out;
-  out += "."; f = 10 * f + 5; let delta = 10;
-  do { if (delta > 65536) f = f + 0x8000 - 50000; out += Math.floor(f / 65536); f = 10 * (f % 65536); delta *= 10; } while (f > delta);
-  return out;
-}
-const toSp = (x) => Math.round(x * 65536);
-/** A \foreach list, its "..." ranges expanded as pgffor does: the step is the last two items' difference (1 or -1 with
- * one item before), in TeX's fixed point (2^-16 pt), added again and again while the value hasn't passed the end, each
- * value written as TeX prints it; the items written out kept as written. At most `limit` items. */
+/** A \foreach list's items, its "..." ranges expanded (tikz-plot.mjs's expandForeach): at most `limit` items. */
 function expandList(text, limit = TIKZ_LIMITS.EXPAND, what = "a \\foreach list") {
-  const items = splitOptions(text).map(unbrace);
-  const out = [];
-  const push = (x) => { out.push(x); if (out.length > limit) fail(what + " of more than " + limit + " items"); };
-  for (let k = 0; k < items.length; k++) {
-    if (items[k] === "..." || items[k] === "\\ldots") {
-      if (k === 0 || k + 1 >= items.length) fail("a \\foreach range without its ends");
-      const a = toSp(evalMath(items[k - 1]).v), z = toSp(evalMath(items[k + 1]).v);
-      const step = k >= 2 && /^[-+\d.]+$/.test(items[k - 2]) ? a - toSp(evalMath(items[k - 2]).v) : z >= a ? 65536 : -65536;
-      if (step === 0 || Math.sign(step) !== Math.sign(z - a || step)) fail("a \\foreach range that never ends");
-      // (the number of steps first, from the ends: then a loop can't run on)
-      const n = Math.floor((z - a) / step);
-      if (n > limit) fail(what.replace(" list", " range") + " of more than " + limit + " items");
-      for (let j = 1; j <= n; j++) push(texNum(a + j * step));
-      k++;
-      continue;
+  return expandForeach(splitOptions(text).map(unbrace), { num: (t) => evalMath(t).v, fail, limit, what });
+}
+/** Rewrite sampled expressions for evalMath. In fn-at-sum-radians*, r ends the base of a following
+ *  power and converts the resulting term to degrees. A product before r belongs to that base too. */
+function plotMath(text) {
+  if (!/(?:^|[^A-Za-z])r(?![A-Za-z])|[*/^]\s*(?:\+\s*)*-/.test(text)) return text;
+  const parents = [], edits = new Map(), suffixes = new Set();
+  const newTerm = (start, outer = null) => ({ start, base: start, radians: 0, outer });
+  let term = newTerm(0), needsValue = true, afterProduct = false;
+  const insert = (at, s) => edits.set(at, (edits.get(at) ?? "") + s);
+  const finish = (end) => {
+    for (let t = term; t; t = t.outer) {
+      if (t.radians) {
+        insert(t.start, "deg(");
+        insert(t.base, "(deg(".repeat(t.radians - 1) + "(");
+        insert(end, ")");
+      }
+      if (t.outer) insert(end, ")");
     }
-    push(items[k]);
+  };
+  // A group or function argument has its own terms. Keep signs after an operator and in a number's exponent.
+  for (const { 0: token, index } of text.matchAll(/(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|[a-z]+|\S/gi)) {
+    if (token === "r" && !needsValue) {
+      suffixes.add(index);
+      insert(index, term.radians ? "))" : ")");
+      term.radians++;
+    } else if (token === "(" || token === "{") {
+      parents.push(term);
+      term = newTerm(index + 1);
+      needsValue = true;
+      afterProduct = false;
+    } else if (token === ")" || token === "}") {
+      finish(index);
+      term = parents.pop() ?? newTerm(index + 1);
+      needsValue = false;
+      afterProduct = false;
+    } else if (/^[,:?<>=&|]$/.test(token) || (!needsValue && (token === "+" || token === "-"))) {
+      finish(index);
+      term = newTerm(index + 1);
+      needsValue = true;
+      afterProduct = false;
+    } else {
+      // A minus after *, / or ^ starts an operand that runs to the end of this term.
+      // fn-at-radians-neg-div: the denominator's r converts that operand on its own.
+      if (afterProduct && token === "-") {
+        insert(index, "(");
+        term = newTerm(index, term);
+      }
+      if (!term.radians && (token === "+" || token === "-")) {
+        term.start = index;
+        term.base = index + 1;
+      }
+      afterProduct = /^[*/^]$/.test(token) || (afterProduct && token === "+");
+      needsValue = /^[+*/^!-]$/.test(token);
+    }
   }
-  return out;
+  finish(text.length);
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    out += (edits.get(i) ?? "") + (suffixes.has(i) ? "" : text[i]);
+  }
+  return out + (edits.get(text.length) ?? "");
 }
 function splitSlash(item, n) {
   if (n === 1) return [item];

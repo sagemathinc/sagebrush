@@ -1,50 +1,25 @@
-// The admin calls from cocalc.ai (plan-lti-r5 §17.1).  cocalc.ai authorizes
-// the human for the owner; the tool authenticates cocalc.ai (HMAC with
-// LTI_KEY over method, path, timestamp and body, ≤ 5 min old, a request id
-// kept a day) and enforces owner consistency itself, so a signed request alone
-// can't move anything between owners.
-
+// The tool's admin operations (plan-lti-r5 §17.1), called only over the internal service binding LtiAdmin
+// (worker.ts): Sagebrush's own admin page (web/cloud/site/src/admin/lti.ts) is their one caller, after its own gate (a
+// fresh session of a deployment admin, a re-authentication, a single-use form token, its audit row).  No public route
+// reaches them: /lti/admin/* is gone, with the cocalc.ai-signed calls (LTI_KEY) it once answered.  The tool still
+// keeps each request id a day (a second use is refused), writes its own audit rows, and enforces owner consistency
+// itself, so a call can't move anything between owners.
 import { audit } from "./audit.ts";
 import { contentRead, gateOf, type ContentEnv } from "./content.ts";
 import type { Stmt, WriteResult } from "./gate.ts";
 import { getRegistration, guarded, insertRegistrationStmts, codeSize, deploymentSize, listForOwner, regSize, type Bootstrap, type D1, type OwnerKind } from "./db.ts";
 import { envName, type Env } from "./env.ts";
 import { checkedUrl, matchesPreset, policyDigest, presetHosts, PRESETS, validatePolicy, type Preset } from "./policy.ts";
-import { byteLength, derivedKey, fail, hmacHex, json, LtiError, randomHex, readBounded, same, sha256Hex, testGate } from "./util.ts";
+import { byteLength, derivedKey, fail, json, LtiError, randomHex, sha256Hex, testGate } from "./util.ts";
 
-export const ADMIN_BODY = 8192;
-export const SKEW_MS = 5 * 60_000;
 export const CODE_MS = 24 * 3600_000;
 const DAY = 24 * 3600_000;
 
-type AdminEnv = Env & Required<Pick<Env, "LTI_ORIGIN" | "LTI_DB" | "LTI_AUDIT" | "LTI_KEY" | "LTI_REG">>;
+export type AdminEnv = Env & Required<Pick<Env, "LTI_ORIGIN" | "LTI_DB" | "LTI_AUDIT" | "LTI_REG">>;
 
 const isRef = (v: unknown, max = 64): v is string => typeof v === "string" && v.length >= 1 && v.length <= max && /^[A-Za-z0-9_.:-]+$/.test(v);
 const isOwnerKind = (v: unknown): v is OwnerKind => v === "license" || v === "organization";
 const isHex = (v: unknown, n: number): v is string => typeof v === "string" && v.length === n && /^[0-9a-f]+$/.test(v);
-
-/** Authenticate a cocalc.ai admin call; answers its JSON body.  Replays are refused by request_id. */
-async function authenticated(req: Request, env: AdminEnv): Promise<Record<string, unknown>> {
-  if (req.method !== "POST") throw new LtiError(405, "method");
-  const t = req.headers.get("x-lti-time"), sig = req.headers.get("x-lti-signature");
-  if (!t || !/^\d{13}$/.test(t) || !sig || !/^[0-9a-f]{64}$/.test(sig)) throw new LtiError(401, "signature");
-  if (Math.abs(Date.now() - Number(t)) > SKEW_MS) throw new LtiError(401, "stale");
-  const body = await readBounded(req, ADMIN_BODY);
-  if (body === null) throw new LtiError(413, "too_large");
-  const path = new URL(req.url).pathname;
-  const want = await hmacHex(env.LTI_KEY, `POST\n${path}\n${t}\n${body}`);
-  if (!same(want, sig)) throw new LtiError(401, "signature");
-  let v: unknown;
-  try {
-    v = JSON.parse(body);
-  } catch {
-    throw new LtiError(400, "json");
-  }
-  if (!v || typeof v !== "object" || Array.isArray(v)) throw new LtiError(400, "json");
-  const b = v as Record<string, unknown>;
-  await admitRequest(env, b.request_id);
-  return b;
-}
 
 /** §17.1's replay rule for every admin call: a request id is kept a day, and a second use is refused (409). */
 export async function admitRequest(env: { LTI_DB: D1 }, requestId: unknown): Promise<void> {
@@ -72,7 +47,7 @@ function bootstrapOf(b: Record<string, unknown>, env: AdminEnv): { preset: Prese
   return { preset: b.preset as Preset, bootstrap: { hosts: norm, ...(b.expected_issuer !== undefined ? { expected_issuer: b.expected_issuer as string } : {}) } };
 }
 
-/** POST /lti/admin/codes */
+/** The codes operation */
 async function codes(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
   if (!isRef(b.owner_ref) || !isOwnerKind(b.owner_kind) || !isRef(b.actor_ref)) throw new LtiError(400, "params");
   const { preset, bootstrap } = bootstrapOf(b, env);
@@ -90,14 +65,14 @@ async function codes(b: Record<string, unknown>, env: AdminEnv): Promise<Respons
   return json({ code, url: `${env.LTI_ORIGIN}/lti/register?code=${code}`, expires: now + CODE_MS });
 }
 
-/** POST /lti/admin/registrations: that owner's registrations, and only those. */
+/** The registrations operation: that owner's registrations, and only those. */
 async function registrations(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
   if (!isRef(b.owner_ref)) throw new LtiError(400, "params");
   const rs = await listForOwner(env.LTI_DB, b.owner_ref);
   return json({ registrations: rs.map((r) => ({ rid: r.rid, state: r.state, iss: r.iss, client_id: r.client_id, preset: r.preset, policy: r.policy, policy_version: r.policy_version, policy_digest: r.policy_digest, staff_approved: r.staff_digest !== null && r.staff_digest === r.policy_digest })) });
 }
 
-/** POST /lti/admin/approve: rid's owner, the current version and digest, and a preset match or this digest's staff approval. */
+/** The approve operation: rid's owner, the current version and digest, and a preset match or this digest's staff approval. */
 async function approve(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
   if (!isRef(b.owner_ref) || !isHex(b.rid, 32) || typeof b.policy_version !== "number" || !isHex(b.policy_digest, 64) || !isRef(b.actor_ref)) throw new LtiError(400, "params");
   const r = await getRegistration(env.LTI_DB, b.rid);
@@ -116,7 +91,7 @@ async function approve(b: Record<string, unknown>, env: AdminEnv): Promise<Respo
   return json({ rid: r.rid, state: "approved" });
 }
 
-/** POST /lti/admin/staff-approve: a staff approval for this digest only. */
+/** The staff-approve operation: a staff approval for this digest only. */
 async function staffApprove(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
   if (!isHex(b.rid, 32) || !isHex(b.policy_digest, 64) || !isRef(b.staff_ref)) throw new LtiError(400, "params");
   const r = await getRegistration(env.LTI_DB, b.rid);
@@ -129,7 +104,7 @@ async function staffApprove(b: Record<string, unknown>, env: AdminEnv): Promise<
   return json({ rid: r.rid, staff_digest: b.policy_digest });
 }
 
-/** POST /lti/admin/policy: a staff edit of a registration's policy.  The version goes up, and it is pending again: old approvals no longer match. */
+/** The policy operation: a staff edit of a registration's policy.  The version goes up, and it is pending again: old approvals no longer match. */
 async function editPolicy(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
   if (!isRef(b.owner_ref) || !isHex(b.rid, 32) || !isRef(b.staff_ref)) throw new LtiError(400, "params");
   const r = await getRegistration(env.LTI_DB, b.rid);
@@ -150,7 +125,7 @@ async function editPolicy(b: Record<string, unknown>, env: AdminEnv): Promise<Re
   return json({ rid: r.rid, state: "pending", policy_version: r.policy_version + 1, policy_digest: digest });
 }
 
-/** POST /lti/admin/manual: a manual registration, staff-approved, at version 1 (§7.1, §17.1). */
+/** The manual operation: a manual registration, staff-approved, at version 1 (§7.1, §17.1). */
 async function manual(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
   if (!isRef(b.owner_ref) || !isOwnerKind(b.owner_kind) || !isRef(b.staff_ref)) throw new LtiError(400, "params");
   if (typeof b.client_id !== "string" || b.client_id.length < 1 || b.client_id.length > 255) throw new LtiError(400, "client_id");
@@ -171,7 +146,7 @@ async function manual(b: Record<string, unknown>, env: AdminEnv): Promise<Respon
   return json({ rid, state: "approved", policy_version: 1, policy_digest: digest });
 }
 
-/** POST /lti/admin/revoke */
+/** The revoke operation */
 async function revoke(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
   if (!isRef(b.owner_ref) || !isHex(b.rid, 32) || !isRef(b.actor_ref)) throw new LtiError(400, "params");
   const r = await getRegistration(env.LTI_DB, b.rid);
@@ -185,7 +160,7 @@ const regStub = (env: AdminEnv, rid: string) => env.LTI_REG.get(env.LTI_REG.idFr
 const isId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(v);
 const answer = <T>(r: { ok: true; value: T } | { ok: false; code: string }, status = 409) => (r.ok ? json(r.value) : fail(r.code === "erasure_capacity" ? 503 : r.code === "stale" ? 400 : status, r.code));
 
-/** POST /lti/admin/erase (amendment 1 r6 §4.1): erase_id bound to the current incarnation; issued_at ≤ 25 days old. */
+/** The erase operation (amendment 1 r6 §4.1): erase_id bound to the current incarnation; issued_at ≤ 25 days old. */
 async function erase(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
   if (!isRef(b.owner_ref) || !isHex(b.rid, 32) || typeof b.sub !== "string" || b.sub.length < 1 || b.sub.length > 255 || !isId(b.erase_id) || typeof b.issued_at !== "number" || !isRef(b.actor_ref)) throw new LtiError(400, "params");
   const r = await getRegistration(env.LTI_DB, b.rid);
@@ -196,7 +171,7 @@ async function erase(b: Record<string, unknown>, env: AdminEnv): Promise<Respons
   return answer(await regStub(env, r.rid).startErase(r.rid, { erase_id: b.erase_id, person_int: personInt, issued_at: b.issued_at }));
 }
 
-/** POST /lti/admin/mapping-hold: the restore procedure's first step (§2.4). */
+/** The mapping-hold operation: the restore procedure's first step (§2.4). */
 async function mappingHold(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
   if (!isHex(b.rid, 32) || !isRef(b.staff_ref)) throw new LtiError(400, "params");
   const r = await getRegistration(env.LTI_DB, b.rid);
@@ -206,18 +181,7 @@ async function mappingHold(b: Record<string, unknown>, env: AdminEnv): Promise<R
   return json({ rid: r.rid, hold: true });
 }
 
-/** POST /lti/admin/reported-handles: cocalc.ai's (seq, handle, kind) records, for recovery (§2.4 step 2). */
-async function reportedHandles(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
-  if (!isHex(b.rid, 32) || !isRef(b.staff_ref) || !Array.isArray(b.handles) || b.handles.length > 200) throw new LtiError(400, "params");
-  const hs = b.handles as { seq: unknown; handle: unknown; kind: unknown }[];
-  if (!hs.every((h) => typeof h.seq === "number" && Number.isInteger(h.seq) && h.seq > 0 && isHex(h.handle, 32) && (h.kind === "person" || h.kind === "member" || h.kind === "course"))) throw new LtiError(400, "handles");
-  const r = await getRegistration(env.LTI_DB, b.rid);
-  if (!r) throw new LtiError(404, "registration");
-  await audit(env.LTI_AUDIT, { action: "mapping.reconcile", actor_ref: b.staff_ref, owner_ref: r.owner_ref, rid: r.rid, detail: { count: hs.length } });
-  return answer(await regStub(env, r.rid).reconcile(r.rid, hs as { seq: number; handle: string; kind: "person" | "member" | "course" }[]));
-}
-
-/** POST /lti/admin/lost-handle: an operator's decision for one lost handle; seq, handle and kind must all match. */
+/** The lost-handle operation: an operator's decision for one lost handle; seq, handle and kind must all match. */
 async function lostHandle(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
   if (!isHex(b.rid, 32) || !isRef(b.staff_ref) || typeof b.seq !== "number" || !isHex(b.handle, 32) || !(b.kind === "person" || b.kind === "member" || b.kind === "course") || !(b.decision === "bind" || b.decision === "retire")) throw new LtiError(400, "params");
   const r = await getRegistration(env.LTI_DB, b.rid);
@@ -238,7 +202,7 @@ async function lostHandle(b: Record<string, unknown>, env: AdminEnv): Promise<Re
   return answer(await regStub(env, r.rid).resolveLost(r.rid, { seq: b.seq as number, handle: b.handle as string, kind: b.kind as "person" | "member" | "course", decision: b.decision as "bind" | "retire", person_int: personInt, course }));
 }
 
-/** POST /lti/admin/mapping-release: clears both holds only at or above every witness, with no lost handle unresolved. */
+/** The mapping-release operation: clears both holds only at or above every witness, with no lost handle unresolved. */
 async function mappingRelease(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
   if (!isHex(b.rid, 32) || !isRef(b.staff_ref) || !isHex(b.epoch_id, 32) || typeof b.reported_seq !== "number") throw new LtiError(400, "params");
   const r = await getRegistration(env.LTI_DB, b.rid);
@@ -248,7 +212,7 @@ async function mappingRelease(b: Record<string, unknown>, env: AdminEnv): Promis
 }
 
 /**
- * POST /lti/admin/assignment (amendment 3 r15 §1, §3): create an assignment, or
+ * The assignment operation (amendment 3 r15 §1, §3): create an assignment, or
  * publish a revision of the owner's own from the signed `expected_rev`.  Owner
  * first (404), then the CAS (409 `stale_rev`); the public catalog needs staff,
  * on every revision of an assignment that is or becomes public.  The batch runs
@@ -336,7 +300,7 @@ export async function gatedWrite(env: ContentEnv, kind: "assignment" | "pin", ow
 }
 
 /**
- * POST /lti/admin/content-gate (amendment 3 r15 §2.5's restore runbook, staff only, every step audited):
+ * The content-gate operation (amendment 3 r15 §2.5's restore runbook, staff only, every step audited):
  * `status` (quiet, the newest checkpoints, the unresolved intents), `pause`, `marker` {k}, `recover`,
  * `resume`, and `close-intent` {intent_id}, which closes an unresolved intent only after a HEAD of every
  * one of its keys finds no object.
@@ -377,32 +341,39 @@ function contentEnv(env: AdminEnv): ContentEnv {
 }
 
 const CALLS: Record<string, (b: Record<string, unknown>, env: AdminEnv) => Promise<Response>> = {
-  "/lti/admin/assignment": assignment,
-  "/lti/admin/content-gate": contentGate,
-  "/lti/admin/erase": erase,
-  "/lti/admin/mapping-hold": mappingHold,
-  "/lti/admin/reported-handles": reportedHandles,
-  "/lti/admin/lost-handle": lostHandle,
-  "/lti/admin/mapping-release": mappingRelease,
-  "/lti/admin/codes": codes,
-  "/lti/admin/registrations": registrations,
-  "/lti/admin/approve": approve,
-  "/lti/admin/staff-approve": staffApprove,
-  "/lti/admin/policy": editPolicy,
-  "/lti/admin/manual": manual,
-  "/lti/admin/revoke": revoke,
+  "assignment": assignment,
+  "content-gate": contentGate,
+  "erase": erase,
+  "mapping-hold": mappingHold,
+  "lost-handle": lostHandle,
+  "mapping-release": mappingRelease,
+  "codes": codes,
+  "registrations": registrations,
+  "approve": approve,
+  "staff-approve": staffApprove,
+  "policy": editPolicy,
+  "manual": manual,
+  "revoke": revoke,
 };
 
-export async function handleAdmin(req: Request, env: AdminEnv): Promise<Response> {
-  const path = new URL(req.url).pathname;
-  const call = CALLS[path];
-  if (!call) return fail(404, "not_found");
-  try {
-    const b = await authenticated(req, env);
-    return await call(b, env);
-  } catch (e) {
-    if (e instanceof LtiError) return fail(e.status, e.code);
-    throw e;
-  }
-}
+/** The operations, by name: the LtiAdmin entrypoint's methods (worker.ts).  (reported-handles, cocalc.ai's own handle
+ * records for recovery, is gone with cocalc.ai: lost handles already recorded are still decided one by one.) */
+export const ADMIN_OPS = Object.keys(CALLS);
 
+/** One admin operation, `op` (an ADMIN_OPS name), with its body: the request id first (§17.1's replay rule), then the
+ * operation's own checks.  Answers the operation's status and JSON body. */
+export async function adminOp(env: AdminEnv, op: string, body: unknown): Promise<{ status: number; body: unknown }> {
+  const call = Object.hasOwn(CALLS, op) ? CALLS[op] : undefined;
+  let r: Response;
+  try {
+    if (!call) throw new LtiError(404, "not_found");
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new LtiError(400, "json");
+    const b = body as Record<string, unknown>;
+    await admitRequest(env, b.request_id);
+    r = await call(b, env);
+  } catch (e) {
+    if (!(e instanceof LtiError)) throw e;
+    r = fail(e.status, e.code);
+  }
+  return { status: r.status, body: await r.json() };
+}

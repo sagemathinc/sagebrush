@@ -380,6 +380,39 @@ test("plan, adopt_run: the adopted run's live deploy, for the prior-state check 
     assert.equal(x.deploy.adoption, null);
   }
   assert.match((await plan(w({ records: withV(V2) }), { inputs: person })).deploy.reason, /deployed_version 2222.* isn't 0800eb97-4bd2-4b00-9217-b35d9181a857/);
+  // (an unknown outcome that names its version (recover: the prior version was live, but this run's version existed; run
+  // 48350159035, Dec 9): its one after line may say deployed unknown; cf's version and the record's must both be it)
+  {
+    const unk = (v, extra = {}) => [{ ...fail, payload: { ...fail.payload, outcome: "unknown", step: "post-deploy-checks", ...(v ? { deployed_version: v } : {}), ...extra } }, at, SEEDREC];
+    const lateLog = jobLog({ afters: [`after: ours ${V1}, live ${V2}, deployed unknown (the live version was still ${V2}, not this run's ${V1}, after 20 s of re-reads)`] });
+    const u = await plan(w({ records: unk(V1), log: lateLog }), { inputs: person });
+    assert.equal(u.deploy.action, "deploy", u.deploy.reason);
+    assert.deepEqual([u.deploy.adoption.outcome, u.deploy.adoption.version, u.deploy.adoption.version_from], ["unknown", V1, "record and log"]);
+    assert.match(u.deploy.reason, new RegExp(`adopting run ${RUN}'s live deploy \\(${V1}, its outcome unknown when it ran\\)`));
+    // (its after line deployed true, ours live: the same)
+    assert.equal((await plan(w({ records: unk(V1) }), { inputs: person })).deploy.action, "deploy");
+    for (const [o, re] of [
+      // (no version in the record: never adoptable, whatever the log says)
+      [{ records: unk(null), log: lateLog }, /no failure record of the run after its attempt .*\(unknown without version\)/],
+      // (the record's version isn't the log's)
+      [{ records: unk(V2), log: lateLog }, /its failure record's deployed_version 2222.* isn't 0800eb97/],
+      // (cf deploy reported another version, or none; the after line names no version of ours; two after lines)
+      [{ records: unk(V1), log: jobLog({ afters: [`after: ours ${V1}, live ${V2}, deployed unknown`], cf: V2 }) }, /cf deploy reported 2222.*, not 0800/],
+      [{ records: unk(V1), log: jobLog({ afters: [`after: ours none identified, live ${V2}, deployed unknown`] }) }, /after line doesn't name this run's version/],
+      [{ records: unk(V1), log: jobLog({ afters: [`after: ours ${V1}, live ${V2}, deployed unknown`, `after: ours ${V1}, live ${V1}, deployed true`] }) }, /2 "after:" lines, not one/],
+      [{ records: unk(V1), log: jobLog({ afters: [`after: ours ${V1}, live ${V2}, deployed true`] }) }, /names two versions/],
+      // (the record's deployed unknown: not adoptable)
+      [{ records: unk(V1, { deployed: "unknown" }), log: lateLog }, /no failure record/],
+    ]) {
+      const x = await plan(w(o), { inputs: person });
+      assert.equal(x.deploy.action, "stop", JSON.stringify(o));
+      assert.match(x.deploy.reason, /^adopt_run "47541768323": /);
+      assert.match(x.deploy.reason, re);
+      assert.equal(x.deploy.adoption, null);
+    }
+    // (a rollback-failed record still needs the deployed true after line: the unknown form is only for an unknown outcome)
+    assert.match((await plan(w({ records: withV(V1), log: lateLog }), { inputs: person })).deploy.reason, /can't be identified: the deploy job's log has 0 "after: \.\.\. deployed true" lines/);
+  }
   // (final review, finding 1: the operator applied 0002 and acknowledged it on the adopted run's dispatch (the files at
   // its commit), and the newer candidate removed it: DEV's D1 still has it, so it is gone and the cycle stops)
   const M2 = { name: "web/share/migrations/0002.sql", sha256: "2".repeat(64) };
@@ -468,9 +501,29 @@ test("plan, adopt_run: the adopted run's live deploy, for the prior-state check 
   assert.deepEqual([inputsFrom({ EVENT: "schedule", MODE: "", ADOPT_RUN: "" }).adoptRun, inputsFrom({}).mode], [null, null]);
 });
 
+test("plan, ack_version: a person's exact id reaches the decision (deploy.ack_version) for the prior-state check; padded, never trimmed: stopped; without it, no key", async () => {
+  const V = "7c023c7d-3944-499c-95b5-398637d088a3";
+  const person = { event: "workflow_dispatch", mode: "deploy", ack: null, ackDrift: null, ackSync: null, resume: false };
+  const d = await plan(world(), { inputs: { ...person, ackVersion: V } });
+  assert.deepEqual([d.deploy.action, d.deploy.ack_version], ["deploy", V]);
+  assert.equal("ack_version" in (await plan(world(), { inputs: { ...person, ackVersion: null } })).deploy, false);
+  // (from ACK_VERSION as given: padding reaches the gate, which refuses it; empty is none, as a schedule event's always is)
+  assert.deepEqual([inputsFrom({ ACK_VERSION: ` ${V} ` }).ackVersion, inputsFrom({ ACK_VERSION: "" }).ackVersion, inputsFrom({}).ackVersion], [` ${V} `, null, null]);
+  const padded = await plan(world(), { inputs: { ...person, ackVersion: inputsFrom({ ACK_VERSION: ` ${V} ` }).ackVersion } });
+  assert.equal(padded.deploy.action, "stop");
+  assert.match(padded.deploy.reason, /ack_version isn't a full version id/);
+});
+
 test("plan: decides only for the commit its scripts came from", async () => {
   await assert.rejects(planCycle({ ...fakeApi(world()), git: git(), repo: REPO, nOf, checkoutHead: OLD }), /master moved during this cycle/);
   assert.equal((await planCycle({ ...fakeApi(world()), git: git(), repo: REPO, nOf, checkoutHead: M })).main, M);
+  // (master moves after the first read, while the records and CI are read: the decision is refused, not returned)
+  const api = fakeApi(world());
+  let reads = 0;
+  const get = api.gh.get.bind(api.gh);
+  const gh = Object.assign(Object.create(api.gh), { get: async (path, ...rest) => (path === `/repos/${REPO}/branches/master` && ++reads > 1 ? { commit: { sha: OLD } } : get(path, ...rest)) });
+  await assert.rejects(planCycle({ ...api, gh, git: git(), repo: REPO, nOf, checkoutHead: M }), /master was 33333333 and is 77777777: master moved during this cycle/);
+  assert.equal(reads, 2);
 });
 test("plan CLI: CHECKOUT_HEAD is required", () => {
   const p = fileURLToPath(new URL("./plan.mjs", import.meta.url));

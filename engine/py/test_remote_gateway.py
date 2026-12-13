@@ -1371,6 +1371,10 @@ async def test_output_kind_carried():
     h({"id": 1, "out": "d" * 6000 + "\n", "stream": "stderr", "exception": {"ename": "E" * 100, "evalue": "v" * 5000}, "mark": 0})  # (a traceback holds its evalue)
     h({"id": 1, "display": {"text/plain": "M"}, "result": True})
     h({"id": 1, "display": {"text/plain": "D"}})
+    # (a display's metadata passed on as it came (a JSON object); anything else, or an empty one, left out)
+    h({"id": 1, "display": {"text/html": "<b>H</b>"}, "metadata": {"text/html": {"isolated": True}}, "result": True})
+    h({"id": 1, "display": {"text/plain": "N"}, "metadata": ["not", "an", "object"]})
+    h({"id": 1, "display": {"text/plain": "E"}, "metadata": {}})
     h({"id": 1, "done": True, "ms": 2})
     await settle()
     ev = [{k: v for k, v in e.items() if k != "seq"} for e in events_of(gw, "r1") if e["type"] in ("stream", "display")]
@@ -1384,6 +1388,9 @@ async def test_output_kind_carried():
         {"type": "stream", "name": "stderr", "text": "d" * 6000 + "\n", "exception": {"ename": "E" * 64, "evalue": "v" * G.EVALUE_MAX}},
         {"type": "display", "data": {"text/plain": "M"}, "result": True},
         {"type": "display", "data": {"text/plain": "D"}},
+        {"type": "display", "data": {"text/html": "<b>H</b>"}, "metadata": {"text/html": {"isolated": True}}, "result": True},
+        {"type": "display", "data": {"text/plain": "N"}},
+        {"type": "display", "data": {"text/plain": "E"}},
     ], ev
 
 
@@ -1451,6 +1458,43 @@ async def test_one_evalue_per_mark():
     await settle()
     ev = [e["exception"]["evalue"] for e in gw.binding.runs["r1"].events if e.get("exception")]
     assert len(ev) == 20 and ev[0] == "v" * 4096 and all(v == "" for v in ev[1:]), [len(v) for v in ev]
+
+
+@aio
+async def test_metadata_never_changes_eviction():
+    # (the same displays, with metadata and without: the same events evicted at the same point, the same bundles
+    #  kept; metadata charged to no retention, held within RUN_METADATA_MAX, an event past it going on without it)
+    port = Scripted(auto=False)
+    s, c, gw, p = await bound(port)
+    md = {"note": "m" * 2000}
+    for i, rid in enumerate(("r1", "r2")):
+        p.frame("g.run", {"b": "b1"}, run_body(rid))
+        await settle()
+        for j in range(80):  # (about 4.8 MiB of displays: over the run's 4 MiB, so the oldest go)
+            m = {"id": i + 1, "display": {"text/plain": "%d %s" % (j, "y" * 60000)}}
+            if rid == "r1":
+                m["metadata"] = md
+            port.h.on_message(m)
+        port.h.on_message({"id": i + 1, "done": True, "ms": 1})
+        await settle()
+    r1, r2 = gw.binding.runs["r1"], gw.binding.runs["r2"]
+    assert r1.first_seq == r2.first_seq > 1 and r1.event_bytes == r2.event_bytes, (r1.first_seq, r2.first_seq)
+    assert [e.get("data") for e in r1.events] == [e.get("data") for e in r2.events]
+    assert all(e.get("metadata") == md for e in r1.events if e["type"] == "display"), [e.get("metadata") is not None for e in r1.events]
+    assert r1.meta_bytes == sum(G._charge(e)[2] for e in r1.events) <= G.RUN_METADATA_MAX
+    # (past RUN_METADATA_MAX of retained metadata: later displays without it, their bundles whole)
+    p.frame("g.run", {"b": "b1"}, run_body("r3"))
+    await settle()
+    n = G.RUN_METADATA_MAX // 2000 + 20
+    for j in range(n):
+        port.h.on_message({"id": 3, "display": {"text/plain": str(j)}, "metadata": md})
+    port.h.on_message({"id": 3, "done": True, "ms": 1})
+    await settle()
+    r3 = gw.binding.runs["r3"]
+    shown = [e for e in r3.events if e["type"] == "display"]
+    assert [e["data"] for e in shown] == [{"text/plain": str(j)} for j in range(n)]
+    kept = [e for e in shown if "metadata" in e]
+    assert 0 < len(kept) < n and r3.meta_bytes == sum(G._charge(e)[2] for e in r3.events) <= G.RUN_METADATA_MAX, (len(kept), r3.meta_bytes)
 
 
 @aio

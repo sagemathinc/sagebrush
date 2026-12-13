@@ -1,0 +1,65 @@
+tensor([0.5000, 2.0000]) torch.float32 torch.Size([2])
+tensor([3, 4]) torch.int64 torch.Size([2])
+tensor([False,  True]) torch.bool torch.Size([2])
+tensor([2.0000, 0.2500]) torch.float32 torch.Size([2])
+tensor([[5, 6],
+        [7, 8]]) torch.int64 torch.Size([2, 2])
+tensor(2.5000) torch.float32 torch.Size([])
+tensor(9) torch.int64 torch.Size([])
+tensor(False) torch.bool torch.Size([])
+tensor([]) torch.float32 torch.Size([0])
+tensor([], size=(1, 0)) torch.float32 torch.Size([1, 0])
+tensor([2.-1.j]) torch.complex64 torch.Size([1])
+tensor([[ 1.0000e-01,  2.0000e+01,  3.0050e+02],
+        [ 4.0000e+00, -5.0000e+00,  6.0000e+00]]) torch.float32 torch.Size([2, 3])
+tensor([1.0000e-06, 1.0000e+00]) torch.float32 torch.Size([2])
+tensor([2.0000e+09, 1.0000e+00]) torch.float32 torch.Size([2])
+tensor([   nan,   -inf, 0.5000]) torch.float32 torch.Size([3])
+tensor([0., -0.]) torch.float32 torch.Size([2])
+tensor([9.8765e+08]) torch.float32 torch.Size([1])
+tensor([[[1, 2],
+         [3, 4]],
+
+        [[5, 6],
+         [7, 8]]]) torch.int64 torch.Size([2, 2, 2])
+tensor([  3.0000,  -1.7500, 250.1250]) torch.float32 torch.Size([3])
+tensor(-0.) torch.float32 torch.Size([])
+tensor([0.5000, 1.5000], dtype=torch.float64) torch.float64 torch.Size([2])
+tensor([1, 2], dtype=torch.int32) torch.int32 torch.Size([2])
+tensor([7, 8], dtype=torch.uint8) torch.uint8 torch.Size([2])
+tensor([[ True, False]]) torch.bool torch.Size([1, 2])
+ValueError expected sequence of length 2 at dim 1 (got 1)
+TypeError new(): invalid data type 'str'
+tensor([1., 2.], dtype=torch.float64) torch.float64 torch.Size([2])
+tensor([1, 2], dtype=torch.int32) torch.int32 torch.Size([2])
+tensor([[0., 0., 0.],
+        [0., 0., 0.]]) torch.float32 torch.Size([2, 3])
+tensor([1, 1]) torch.int64 torch.Size([2])
+tensor([[7, 7],
+        [7, 7]]) torch.int64 torch.Size([2, 2])
+tensor([1.5000, 1.5000, 1.5000]) torch.float32 torch.Size([3])
+tensor([[1., 0., 0.],
+        [0., 1., 0.],
+        [0., 0., 1.]]) torch.float32 torch.Size([3, 3])
+tensor([[1., 0., 0.],
+        [0., 1., 0.]], dtype=torch.float64) torch.float64 torch.Size([2, 3])
+tensor([]) torch.float32 torch.Size([0])
+tensor([], size=(0, 3)) torch.float32 torch.Size([0, 3])
+tensor([], dtype=torch.int64) torch.int64 torch.Size([0])
+tensor([[1, 1]]) torch.int64 torch.Size([1, 2])
+tensor([0.], dtype=torch.float64) torch.float64 torch.Size([1])
+tensor([0.0000e+00, 1.0000e+00, 2.0000e+00,  ..., 1.4970e+03, 1.4980e+03,
+        1.4990e+03], dtype=torch.float64) torch.float64 torch.Size([1500])
+tensor([[   0,    1,    2,  ...,   27,   28,   29],
+        [  30,   31,   32,  ...,   57,   58,   59],
+        [  60,   61,   62,  ...,   87,   88,   89],
+        ...,
+        [1110, 1111, 1112,  ..., 1137, 1138, 1139],
+        [1140, 1141, 1142,  ..., 1167, 1168, 1169],
+        [1170, 1171, 1172,  ..., 1197, 1198, 1199]]) torch.int64 torch.Size([40, 30])
+tensor([1., 2.]) torch.float32 torch.Size([2])
+tensor([1., 2.], dtype=torch.float64) torch.float64 torch.Size([2])
+torch.float32 True True True
+True False True 8
+torch.float32 torch.Size([3, 4]) True 6
+device(type='cpu') cpu False

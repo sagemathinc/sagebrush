@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { requestedGaps, timerAccounting, verifyBarrier, verifyBound, verifyMix, verifyRecovery } from "./vm-content-verify.mjs";
 import { dispatch } from "../../miniflare-dispatch.mjs";
 
@@ -36,19 +36,33 @@ const ok = (cond, what) => {
 };
 
 const TOOL = "https://lti.vmtest";
-const LTI_KEY = "lti-vm-key";
 const TOOL_KEY = JSON.stringify({ ...generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "jwk" }), kid: "tool1" });
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const objects = { LTI_REG: { className: "LtiReg", useSQLite: true }, LTI_SHARD: { className: "LtiLaunchShard", useSQLite: true }, LTI_COURSE: { className: "LtiCourse", useSQLite: true }, LTI_FLEET: { className: "LtiFleet", useSQLite: true }, LTI_GATE: { className: "LtiContentGate", useSQLite: true } };
+// (the admin caller: POST /rpc/<method> {args} -> env.ADMIN[method](...args); PUT /rpc/bundle?meta=<json> with the raw
+// bytes -> env.ADMIN.bundle(meta, bytes), handed over only when they are meta.size of them, as Sagebrush's page must)
+const CALLER = `export default {
+  async fetch(req, env) {
+    const u = new URL(req.url), m = u.pathname.slice("/rpc/".length);
+    if (m === "bundle") {
+      const meta = JSON.parse(u.searchParams.get("meta"));
+      return Response.json(await env.ADMIN.bundle(meta, req.body && req.headers.get("content-length") === String(meta?.size) ? req.body : null));
+    }
+    const { args } = await req.json();
+    return Response.json(await env.ADMIN[m](...args));
+  },
+};`;
 const mf = new Miniflare(convertV4MiniflareOptions({
   resourcePersistencePath: join(runDir, `mf-${mode}`),
   workers: [{
     name: "lti", modules: true, script, compatibilityDate: "2026-10-01",
-    bindings: { ENV: "vm-test", LTI_ORIGIN: TOOL, LTI_KEY, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "vm-backup-key", COCALC_ORIGIN: "https://cocalc.vmtest" },
+    bindings: { ENV: "vm-test", LTI_ORIGIN: TOOL, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "vm-backup-key" },
     d1Databases: ["LTI_DB", "LTI_AUDIT", "LTI_CONTENT"], r2Buckets: ["LTI_BUNDLES"], durableObjects: objects, routes: ["lti.vmtest/*"],
     outboundService: () => new Response("not found", { status: 404 }),
     ratelimits: { LTI_PREAUTH: { namespace_id: "2201", simple: { limit: 1000000, period: 60 } } },
-  }],
+  },
+  // Sagebrush's admin page's place: a service binding to the tool's LtiAdmin entrypoint (no /lti/admin/* route answers)
+  { name: "caller", modules: true, script: CALLER, compatibilityDate: "2026-10-01", routes: ["admin-rpc.internal/*"], serviceBindings: { ADMIN: { name: "lti", entrypoint: "LtiAdmin" } } }],
 }));
 function splitSql(sql) {
   const out = [];
@@ -81,11 +95,17 @@ const cgate = async (m, ...args) => j(await tool("/__test/cgate", { method: "POS
 const seam = (op) => cgate("testSeam", op);
 const q = (sql, ...p) => content.prepare(sql).bind(...p).first();
 const sha256hex = (b) => createHash("sha256").update(b).digest("hex");
+// the admin operations: LtiAdmin's methods over the caller's binding, answered as a Response (status, JSON body)
+const rpcAnswer = async (r) => {
+  if (r.status !== 200) throw new Error(`admin rpc ${r.status} ${await r.text()}`);
+  const { status, body } = await r.json();
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+};
+const rpc = async (method, args) => rpcAnswer(await dispatch(mf, `https://admin-rpc.internal/rpc/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ args }) }));
 async function putBundle(owner, body) {
-  const t = Date.now(), buf = Buffer.from(body);
+  const buf = Buffer.from(body);
   const meta = JSON.stringify({ actor_ref: "a", owner_ref: owner, request_id: randomUUID().replace(/-/g, ""), sha256: sha256hex(buf), size: buf.length });
-  const sig = createHmac("sha256", LTI_KEY).update(`PUT\n/lti/admin/bundle\n${t}\n${meta}`).digest("hex");
-  return tool("/lti/admin/bundle", { method: "PUT", headers: { "x-lti-time": String(t), "x-lti-signature": sig, "x-lti-meta": meta }, body: buf });
+  return rpcAnswer(await dispatch(mf, `https://admin-rpc.internal/rpc/bundle?meta=${encodeURIComponent(meta)}`, { method: "PUT", body: buf }));
 }
 const issR = async (kind, owner) => {
   for (let i = 0; ; i++) {
@@ -132,12 +152,8 @@ if (mode === "mix") {
     sha = sha256hex(Buffer.from(body));
     await seam({ seam: { op: "fail_before_send", count: 100_000_000, calls_only: true } });
   }
-  const assignment = (owner, bundle_sha) => {
-    const t = Date.now();
-    const b = JSON.stringify({ request_id: randomUUID().replace(/-/g, ""), owner_ref: owner, actor_ref: "a", title: "T", runtime_policy: "either", max_points: 1, visibility: "institution", bundle_sha });
-    const sig = createHmac("sha256", LTI_KEY).update(`POST\n/lti/admin/assignment\n${t}\n${b}`).digest("hex");
-    return tool("/lti/admin/assignment", { method: "POST", headers: { "content-type": "application/json", "x-lti-time": String(t), "x-lti-signature": sig }, body: b });
-  };
+  const assignment = (owner, bundle_sha) =>
+    rpc("assignment", [{ request_id: randomUUID().replace(/-/g, ""), owner_ref: owner, actor_ref: "a", title: "T", runtime_policy: "either", max_points: 1, visibility: "institution", bundle_sha }]);
   const codes = {}, rts = [];
   let n = 0;
   // (the workload loop itself, measured immediately around it on the monotonic clock: setup never counts, VERIFY-4)

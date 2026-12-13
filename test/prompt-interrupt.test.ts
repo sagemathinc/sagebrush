@@ -347,3 +347,17 @@ test("SAGEBRUSH_NO_WORKER keeps the prompt on the main thread, as before", { ski
   assert.match(r.out, /\n42\n/, r.out);
   assert.equal(r.ended?.code, 3, r.out);
 });
+
+test("MATLAB's prompt: Tab inside a character vector is a tab in it, as MATLAB's Command Window inserts it (audit B1297)", { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
+  const r = await prompt(["--matlab"], [
+    { until: />> $/, ms: 30000 },
+    { send: "disp(length('x \t" },
+    { wait: 500 },
+    { send: "'))\r" },
+    { until: /\n {5}3\n>> $/ },
+    { send: "exit\r" },
+  ]);
+  // (the length counts the tab: 3, not 2)
+  assert.match(r.out, /\n {5}3\n/, r.out);
+  assert.equal(r.ended?.code, 0, r.out);
+});

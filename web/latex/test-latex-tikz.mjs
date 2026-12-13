@@ -321,7 +321,7 @@ section("bounds", () => {
     "a later variable in a value (2)": "\\foreach \\a/\\b in {" + "\\b".repeat(300) + "/" + "red ".repeat(300).trim() + "} {\\draw[\\a](0,0)--(1,1);}",
     "a later variable in a value (3)": "\\foreach \\a/\\b in {\\b/" + "Z".repeat(100) + "} {" + "\\a ".repeat(10000) + "}",
     "picture text read past its total": "\\foreach \\x in {1,...,9999} {%" + "c".repeat(200000) + "\n}",
-    "a range that never ends": "\\foreach \\a in {1,0,...,5} \\draw (0,0) -- (1,0);",
+    "a range that never ends": "\\foreach \\a in {1,1,...,5} \\draw (0,0) -- (1,0);",
     "a grid past its lines": "\\draw[step=0.001] (0,0) grid (10,10);",
     "a grid step of 0": "\\draw[step=0] (0,0) grid (1,1);",
     "a point too far": "\\draw (0,0) -- (1000000,0);",
@@ -453,9 +453,8 @@ section("engine", () => {
   check("marker-ids-unique-after-edits", a.ok && b.ok && b.defs.length >= 6, { a, b });
 });
 
-// ---- plot (Nov 27 2026): pgfmath's stray ) (TeX Live 2025's pgfmath: (2)^2) is 4.0, 1+2)*3 is 9.0, 2*3)+4 is 10.0),
-//      pgf's curveto handler (pgflibraryplothandlers.code.tex: support points at 0.2775 x tension (0.5) of the neighbours'
-//      difference; the first and last support points the ends themselves), the variable's samples, and what isn't drawn
+// ---- plot: pgfmath's stray ), smooth controls (clean-room corpus coords-three-tdefault), the variable's
+//      samples, and what the preview can't draw
 section("plot", () => {
   // (pgfmath's ^ left to right: 2^3^2 is 64, 2)^3^2 too (TeX Live 2025); \foreach's "..." as pgffor's: {0,0.1,...,1}
   //  is ten items, 0.20001 the third, 1 not reached (TeX Live 2025's own list)
