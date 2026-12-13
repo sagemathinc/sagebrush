@@ -14,14 +14,16 @@ import _fs
 _unwritten = {}
 
 
-# (each file's count of truncating opens, by _ident: a writer opened before the latest one is not shown, _show)
+# (each file's truncations, by _ident, as the sizes it was cut to: a writer opened before one shows only what the
+# smallest left, _show)
 _truncs = {}
 
 
-def _cut(k):
-    # (a file truncated, by open(F, "w"), a write statement or a truncate() call: a writer opened before is not shown)
+def _cut(k, size=0):
+    # (a file truncated to size bytes, by open(F, "w") or a write statement (0) or a truncate() call: a writer opened
+    # before shows only its first size bytes, as CPython's dropped writer, written before, is cut to them)
     if k is not None:
-        _truncs[k] = _truncs.get(k, 0) + 1
+        _truncs.setdefault(k, []).append(size)
 
 
 def _truncated(file):
@@ -48,9 +50,9 @@ def _show(file, _u=_unwritten):
     # unwritten: its own flush() or close(), or the end of the cell or program, writes it again as before, so what the
     # files hold afterwards is unchanged. A held file shows too, where CPython's buffer would hold it back: the
     # documented divergence, design/python-deviations.md)
-    # (only a writer of the very file opened, the one it opened, by device and inode; only if the file has not been
-    # opened for writing ("w") since, which CPython's dropped writer would have been written before and truncated by
-    # (_truncs); and only while the file holds what that writer last left there (_disk): a file removed, renamed or
+    # (only a writer of the very file opened, the one it opened, by device and inode; only what the file's truncations
+    # since its open left of it (_truncs: an open for writing, "w", leaves nothing), as CPython's dropped writer would
+    # have been written before and cut by them; and only while the file holds what that writer last left there (_disk): a file removed, renamed or
     # replaced since is not written by a read, nor is another file now at the writer's name, nor a file another writer
     # or statement has written since, whose data is newer than what this one holds)
     if not _u:
@@ -60,7 +62,11 @@ def _show(file, _u=_unwritten):
         return
     cur = None
     for f in list(_u.values()):
-        if f._append or not f._dirty or f._ino != k or _truncs.get(k, 0) != f._trunc or _ident(f.name) != k:
+        if f._append or not f._dirty or f._ino != k or _ident(f.name) != k:
+            continue
+        cuts = _truncs.get(k, ())[f._trunc:]
+        lim = min(cuts) if cuts else None
+        if lim == 0:
             continue
         if cur is None:
             try:
@@ -75,6 +81,8 @@ def _show(file, _u=_unwritten):
             data = f.getvalue()
             if isinstance(data, str):
                 data = data.encode(f.encoding, f.errors)
+            if lim is not None:
+                data = data[:lim]
             _fs.write(f.name, data, False)
         except Exception:
             continue
@@ -233,10 +241,12 @@ class TextFile(_Mixin, io.StringIO):
 
     def truncate(self, size=None):
         self._closed_check()
-        # (CPython's truncate cuts the file itself: an older unclosed writer's data, written when it was dropped, is cut)
+        # (CPython's truncate cuts the file itself to size, or to the position: an older unclosed writer's data, written
+        # when it was dropped, is cut to it)
         if _unwritten and self._ino is not None:
-            _cut(self._ino)
-            self._trunc = _truncs[self._ino]
+            n = size if size is not None else len(self.getvalue()[:super().tell()].encode(self.encoding, self.errors))
+            _cut(self._ino, n)
+            self._trunc = len(_truncs[self._ino])
         return super().truncate(size)
 
     def flush(self):
@@ -305,8 +315,8 @@ class BinaryFile(_Mixin, io.BytesIO):
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")
         if _unwritten and self._ino is not None:
-            _cut(self._ino)
-            self._trunc = _truncs[self._ino]
+            _cut(self._ino, size if size is not None else super().tell())
+            self._trunc = len(_truncs[self._ino])
         return super().truncate(size)
 
     def flush(self):
@@ -357,14 +367,14 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     if binary:
         f = BinaryFile(file, mode, data, append)
         f._disk = data
-        f._trunc = _truncs.get(f._ino, 0)
+        f._trunc = len(_truncs.get(f._ino, ()))
         return f
     text = data.decode(encoding or "utf-8", errors or "strict")
     if newline is None:
         text = text.replace("\r\n", "\n").replace("\r", "\n")
     f = TextFile(file, mode, text, append, encoding, errors)
     f._disk = data
-    f._trunc = _truncs.get(f._ino, 0)
+    f._trunc = len(_truncs.get(f._ino, ()))
     if newline == "" or newline == "\r" or newline == "\r\n":
         # (a line ends at newline, or for "" at any of "\r\n", "\r" and "\n")
         f._readnl = newline

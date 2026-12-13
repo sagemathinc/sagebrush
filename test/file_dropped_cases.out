@@ -18,3 +18,6 @@ dropped writer, then a truncate() by another handle, then read ''
 append open, then read ''
 append open closed, then read 'held'
 dropped binary writer, then a binary truncate(), then read b''
+dropped print writer, then truncate(3), then readlines ['abc']
+dropped binary writer, then truncate(4), then read b'abcd'
+dropped binary writer, then truncate(4) and truncate(2), then read b'ab'

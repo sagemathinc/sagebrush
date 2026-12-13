@@ -94,6 +94,20 @@ p = P("cutb.bin")
 a = open(p, "wb"); a.write(b"old"); a = None
 t = open(p, "rb+"); t.truncate(0); t.close()
 show("dropped binary writer, then a binary truncate(), then read", lambda: open(p, "rb").read())
+# a dropped writer, then another handle truncates the file to a size: what is left of it is what a read sees
+p = P("cut3.txt")
+print("abc", file=open(p, "w"))
+with open(p, "r+") as t:
+    t.truncate(3)
+show("dropped print writer, then truncate(3), then readlines", lambda: open(p).readlines())
+p = P("cut3.bin")
+a = open(p, "wb"); a.write(b"abcdef"); a = None
+t = open(p, "rb+"); t.truncate(4); t.close()
+show("dropped binary writer, then truncate(4), then read", lambda: open(p, "rb").read())
+p = P("cut42.bin")
+a = open(p, "wb"); a.write(b"abcdef"); a = None
+t = open(p, "rb+"); t.truncate(4); t.truncate(2); t.close()
+show("dropped binary writer, then truncate(4) and truncate(2), then read", lambda: open(p, "rb").read())
 # (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
 # "rel.txt" above was opened by a relative name)
 os.chdir(d)
