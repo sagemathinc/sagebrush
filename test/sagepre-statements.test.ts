@@ -31,7 +31,8 @@ const IMAGINARY: [string, string, string][] = [
   // [source, from Python 3.12 on (and this preparser), before 3.12 (the CPython package's)]
   ["print(f'{1j}')", "print(f'{ComplexNumber(0, '1')}')", `print(f'{ComplexNumber(0, "1")}')`],
   ['print(f"{1j=}")', `print(f"{ComplexNumber(0, '1')=}")`, `print(f"{ComplexNumber(0, '1')=}")`],
-  ["f'''{2.5j} {x}'''", "f'''{ComplexNumber(0, '2.5')} {x}'''", `f'''{ComplexNumber(0, "2.5")} {x}'''`],
+  // (a ''' string only ends at three quotes, so 3.10 takes the single ones in its fields: they stay, #5421)
+  ["f'''{2.5j} {x}'''", "f'''{ComplexNumber(0, '2.5')} {x}'''", "f'''{ComplexNumber(0, '2.5')} {x}'''"],
   [`f'{d["a"]} {3j}'`, `f'{d["a"]} {ComplexNumber(0, '3')}'`, `f'{d["a"]} {ComplexNumber(0, "3")}'`],
   ["x = 1__2j", "x = 1__2j", "x = 1__2j"],
   ["x = 1_j", "x = 1_j", "x = 1_j"],

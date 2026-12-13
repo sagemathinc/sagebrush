@@ -166,11 +166,26 @@ class _Stubs(dict):
 
 for _src, _want in [("f'{1j=}'", "ComplexNumber(0, '1')="), ('f"{1j=}"', "ComplexNumber(0, '1')="),
                      ("f'{1.5=}'", "RealNumber('1.5')="), ("f'{ 1j = }'", " ComplexNumber(0, '1') = "),
-                     ("f'{1j=!s}'", "ComplexNumber(0, '1')="), ("f'{1j=:>4}'", "ComplexNumber(0, '1')=")]:
+                     ("f'{1j=!s}'", "ComplexNumber(0, '1')=ComplexNumber(0, '1')"),
+                     ("f'{1j=:>4}'", "ComplexNumber(0, '1')=ComplexNumber(0, '1')"),
+                     # (#5421: a triple-quoted one too, and its non-debug fields)
+                     ("f'''{1j=}'''", "ComplexNumber(0, '1')="), ("f'''{1.5=}'''", "RealNumber('1.5')="),
+                     ("f'''{1j=!s}'''", "ComplexNumber(0, '1')=ComplexNumber(0, '1')"),
+                     ("f'''{1j=:>4}'''", "ComplexNumber(0, '1')=ComplexNumber(0, '1')"),
+                     ("f'''a'\n{ 1j = }'''", "a'\n ComplexNumber(0, '1') = "), ("rf'''{1j=}'''", "ComplexNumber(0, '1')="),
+                     ("f'''{1j}'''", "ComplexNumber(0, '1')")]:
     _got = eval(compile(_pp.preparse(_src), "<f>", "eval"), _Stubs())
     assert _got.startswith(_want), (_src, _pp.preparse(_src), _got)
 _both = eval(compile(_pp.preparse("""(f'{1j=}' == f"{1j=}", f'{1.5=}' == f"{1.5=}")"""), "<f>", "eval"), _Stubs())
 assert _both == (True, True), _both
+_both = eval(compile(_pp.preparse("f'''{1j=}''' == f\"\"\"{1j=}\"\"\" == f'{1j=}'"), "<f>", "eval"), _Stubs())
+assert _both is True, _both
+# (a string in a field is the field's own text: its :, ! and {1.5} neither end the field nor get preparsed)
+for _src, _want in [("f'''{'a:{1.5}'[0]}'''", "a"), ("f\"\"\"{'a:{1.5}'[0]}\"\"\"", "a"),
+                     ("f'''{'a:{1.5}'[0]} {True=}'''", "a True=True"), ("f'''{'}'}'''", "}"),
+                     ("f'{\"a!{1.5}\"[0]}{1j=}'", "aComplexNumber(0, '1')=\"ComplexNumber(0, '1')\"")]:
+    _got = eval(compile(_pp.preparse(_src), "<f>", "eval"), _Stubs(Integer=int))
+    assert _got == _want, (_src, _pp.preparse(_src), _got)
 print("python floor: on %d.%d the preparser's f-string debug fields show Sage's text in either quote" % sys.version_info[:2])
 assert sys.version_info[:2] >= FLOOR
 print("python floor: ok")

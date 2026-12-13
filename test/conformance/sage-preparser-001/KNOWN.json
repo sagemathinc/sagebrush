@@ -182,36 +182,12 @@
         }
       }
     },
-    "fstring-10": {
-      "reason": "Preparse text differs; evaluated observation matches Sage.",
-      "observed": {
-        "id": "fstring-10",
-        "preparse": {
-          "value": "ans = f\"{'!'+str(2^3)}\""
-        },
-        "result": {
-          "value": "!8"
-        }
-      }
-    },
-    "fstring-11": {
-      "reason": "Preparse text differs; evaluated observation matches Sage.",
-      "observed": {
-        "id": "fstring-11",
-        "preparse": {
-          "value": "ans = f\"{'}'+str(1/2)}\""
-        },
-        "result": {
-          "value": "}1/2"
-        }
-      }
-    },
     "fstring-12": {
       "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
       "observed": {
         "id": "fstring-12",
         "preparse": {
-          "value": "ans = f\"{':'+str(1.5)}\""
+          "value": "ans = f\"{':'+str(RealNumber('1.5'))}\""
         },
         "result": {
           "value": ":1.5"
@@ -251,18 +227,6 @@
         },
         "result": {
           "value": "2^3"
-        }
-      }
-    },
-    "fstring-16": {
-      "reason": "Preparse text differs; evaluated observation matches Sage.",
-      "observed": {
-        "id": "fstring-16",
-        "preparse": {
-          "value": "ans = f\"{'{':>Integer(20)}\""
-        },
-        "result": {
-          "value": "                   {"
         }
       }
     },
