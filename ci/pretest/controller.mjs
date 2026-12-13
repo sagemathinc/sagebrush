@@ -5,6 +5,9 @@
 //
 //   node ci/pretest/controller.mjs --prs 3701,3702 --bare DIR --master-checkout DIR --out runs.jsonl
 //       [--shards K] [--vm ci/pretest/vm.mjs] [--repo URL] [--long] [--post --app-id N] [--ledger FILE]
+//   ... --base REF|SHA   each PR merged onto that branch or exact commit instead of master (record only: never posted)
+//   node ci/pretest/controller.mjs --pins LIST.jsonl --bare DIR --master-checkout DIR --out runs.jsonl ...
+//       (a replay: each {"pr", "head", "base"} measured at that head against that base, record only, never posted)
 //
 // With --post, each measured head also gets a neutral `pretest` check run with the measurement (ci/pretest/github.mjs);
 // the line is written first, and a post that fails changes nothing else.
@@ -22,6 +25,7 @@
 // failure, never a red.
 import { spawn, spawnSync } from "node:child_process";
 import { Worker } from "node:worker_threads";
+import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -66,11 +70,56 @@ const git = (dir, args) =>
   });
 
 // ---- M, in the bare repo
-export function fetchPr(bare, repo, pr) {
-  const r = git(bare, ["fetch", "--quiet", "--no-tags", "--force", repo, `refs/heads/master:refs/pretest/master`, `refs/pull/${pr}/head:refs/pretest/pr/${pr}`]);
-  if (r.status !== 0) throw new Error(`fetch of PR ${pr} failed: ${r.stderr.trim()}`);
+export function fetchPr(bare, repo, pr, pin = null, base = "master") {
   const rev = (ref) => git(bare, ["rev-parse", "--verify", `${ref}^{commit}`]).stdout.trim();
-  return { master: rev("refs/pretest/master"), head: rev(`refs/pretest/pr/${pr}`) };
+  // (a replay (--pins): the head and the base GitHub tested, each fetched by its own sha, never the PR's or master's
+  //  current ref; each must come back exactly as named (sec2's conditions on the replay, Dec 10))
+  if (pin) {
+    if (!SHA.test(pin.head) || !SHA.test(pin.base)) throw new Error(`the pin of PR ${pr} isn't two full shas`);
+    const r = git(bare, ["fetch", "--quiet", "--no-tags", "--force", repo, `${pin.base}:refs/pretest/pin/${pr}/base`, `${pin.head}:refs/pretest/pin/${pr}/head`]);
+    if (r.status !== 0) throw new Error(`fetch of PR ${pr}'s pinned head and base failed: ${r.stderr.trim()}`);
+    const got = { master: rev(`refs/pretest/pin/${pr}/base`), head: rev(`refs/pretest/pin/${pr}/head`) };
+    if (got.master !== pin.base || got.head !== pin.head) throw new Error(`PR ${pr}'s pinned shas came back different`);
+    return got;
+  }
+  // (the base: master by default, or --base: another branch (e.g. ci-test-master) or an exact sha; a sha must come back
+  //  as itself (William, Dec 9: "make the master branch a parameter that defaults to master"))
+  const src = baseRefspec(base);
+  const r = git(bare, ["fetch", "--quiet", "--no-tags", "--force", repo, `${src}:refs/pretest/master`, `refs/pull/${pr}/head:refs/pretest/pr/${pr}`]);
+  if (r.status !== 0) throw new Error(`fetch of PR ${pr} failed: ${r.stderr.trim()}`);
+  const got = { master: rev("refs/pretest/master"), head: rev(`refs/pretest/pr/${pr}`) };
+  if (SHA.test(base) && got.master !== base) throw new Error(`the base ${base} came back as ${got.master}`);
+  return got;
+}
+// A base for fetch: a full sha as itself, else a branch name exactly as git itself accepts one (git check-ref-format
+// --branch: feature+ci yes, .hidden no) and not an option or a full ref; anything else is refused (Codex on #9917)
+export function baseRefspec(base) {
+  if (SHA.test(base)) return base;
+  if (typeof base === "string" && base.length <= 200 && !base.startsWith("-") && !base.startsWith("refs/") && base !== "HEAD") {
+    const r = spawnSync("git", ["check-ref-format", "--branch", base], { encoding: "utf8" });
+    if (r.status === 0 && r.stdout.trim() === base) return `refs/heads/${base}`;
+  }
+  throw new Error(`--base ${JSON.stringify(base)} is neither a full sha nor a branch name`);
+}
+// A replay list (--pins FILE): one JSON object a line, {"pr": N, "head": sha, "base": sha, "tree": sha}, each PR once:
+// tree is the tree GitHub actually tested (its merge commit's); the replay's own merge must give exactly that tree, else
+// the line is an error, never a measurement (cx16's receipt 1). Returns the
+// pins by PR, in file order, and the file's sha256, which goes on every line measured from it (the list is frozen
+// before any result: sec2's condition 2)
+export function readPins(path) {
+  const raw = readFileSync(path);
+  const sha256 = createHash("sha256").update(raw).digest("hex");
+  const pins = new Map();
+  for (const [i, l] of raw.toString("utf8").split("\n").entries()) {
+    if (!l.trim()) continue;
+    let o;
+    try { o = JSON.parse(l); } catch { throw new Error(`--pins line ${i + 1} isn't JSON`); }
+    if (!Number.isInteger(o?.pr) || o.pr < 1 || ![o.head, o.base, o.tree].every((x) => SHA.test(String(x)))) throw new Error(`--pins line ${i + 1} isn't {pr, head, base, tree} with full shas`);
+    if (pins.has(o.pr)) throw new Error(`--pins names PR ${o.pr} twice`);
+    pins.set(o.pr, { head: o.head, base: o.base, tree: o.tree });
+  }
+  if (!pins.size) throw new Error("--pins is empty");
+  return { pins, sha256 };
 }
 
 // {tree} for a clean merge, {conflict: true} for a conflicting one; throws on anything else
@@ -489,7 +538,8 @@ const WORKER_DIAG = Symbol("worker diagnostics");
 export const recorded = (line) => ({ ...line, ...(line?.[WORKER_DETAILS] ? { worker_details: line[WORKER_DETAILS] } : {}), ...(line?.[WORKER_DIAG] ? { worker_diag: line[WORKER_DIAG] } : {}) });
 
 // (8 shards (@sagebrush, Dec 8): GitHub's ~440 job-minutes over 8 VMs near its own wall time.  vm.mjs caps workers at
-//  32 (the 128 spot-vCPU quota / 4): a run uses 8, two at once 16, leaving 16 for retries and a deploy's overlap)
+//  32 by default (the 128 spot-vCPU quota / 4; app.json's "workers" overrides it): a run uses 8; a replay runs at most
+//  floor(workers / 8) heads at once)
 export const SHARDS = 8;
 export function parseArgs(argv) {
   const a = { shards: SHARDS, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false, ledger: LEDGER };
@@ -502,8 +552,22 @@ export function parseArgs(argv) {
     else if (k === "--installation-id" && i + 1 < argv.length) a.installationId = argv[++i];
     else if (k === "--kms-key-version" && i + 1 < argv.length) a.kmsKeyVersion = argv[++i];
     else if (k === "--ledger" && i + 1 < argv.length) a.ledger = argv[++i];
-    else if (["--prs", "--bare", "--master-checkout", "--out", "--shards", "--vm", "--repo"].includes(k) && i + 1 < argv.length) a[k.slice(2).replace("-c", "C")] = argv[++i];
+    else if (["--prs", "--bare", "--master-checkout", "--out", "--shards", "--vm", "--repo", "--pins", "--base"].includes(k) && i + 1 < argv.length) a[k.slice(2).replace("-c", "C")] = argv[++i];
     else throw new Error(`unknown argument ${JSON.stringify(k)}`);
+  }
+  // (--base: what each PR is merged onto, master by default; checked now, so a bad one never reaches a fetch)
+  a.base = a.base ?? "master";
+  baseRefspec(a.base);
+  if (a.base !== "master" && a.post) throw new Error("--base other than master is record only: no --post with it");
+  if (a.pins != null && a.base !== "master") throw new Error("--pins names each PR's base: no --base with it");
+  // (--pins: a replay, record only: the PRs are the list's, and nothing is posted (sec2's condition 3))
+  if (a.pins != null) {
+    if (a.prs) throw new Error("--pins names its own PRs: no --prs with it");
+    if (a.post) throw new Error("--pins is record only: no --post with it");
+    const { pins, sha256 } = readPins(a.pins);
+    a.pinned = pins;
+    a.pinsSha256 = sha256;
+    a.prs = [...pins.keys()].join(",");
   }
   for (const k of ["prs", "bare", "masterCheckout", "out"]) if (!a[k]) throw new Error(`--${k.replace("C", "-c")} is required`);
   a.prs = a.prs.split(",").map(Number);
@@ -537,7 +601,9 @@ export const LEDGER = "/var/lib/pretest-ctl/ledger.jsonl";
 export function makeVm(vmModule, a) {
   if (typeof a.ledger !== "string" || !a.ledger.startsWith("/")) throw new Error("--ledger is an absolute path");
   // (on the budget's steady clock, so vm.create's deadline check and the budget agree even after a wall-clock step: sec2)
-  return vmModule.pretestVm({ ledger: a.ledger });
+  // (a replay's pinned worker image: every worker must boot exactly that one, else no VM is made (cx16's receipt 3))
+  // (the workers' cap: app.json's "workers" when set (the service's), else vm.mjs's default)
+  return vmModule.pretestVm({ ledger: a.ledger, ...(a.pinImage ? { pinImage: a.pinImage } : {}), ...(Number.isInteger(a.workers) ? { workers: a.workers } : {}) });
 }
 
 // ---- the §4 preflight (ci/pretest/preflight.mjs, as pretest-controller), run at every start: true only on exit 0
@@ -570,9 +636,10 @@ const PREP_THREAD = `const { parentPort, workerData: w } = require("node:worker_
 import(w.url).then((C) => {
   let got = {};
   try {
-    got = C.fetchPr(w.bare, w.repo, w.pr);
+    got = C.fetchPr(w.bare, w.repo, w.pr, w.pin ?? null, w.base ?? "master");
     if (w.expect && w.expect !== got.head) { parentPort.postMessage({ got, moved: true }); return; }
     const m = C.mergeTree(w.bare, got.master, got.head);
+    if (w.pin && (m.conflict || m.tree !== w.pin.tree)) throw new Error("the replay's merge isn't the tree GitHub tested: not measured");
     const shards = m.conflict ? null : C.planShards(C.masterPlan(w.masterCheckout, w.bare, got.master, w.long), w.shards ?? undefined, { units: true, engineBuild: true });
     parentPort.postMessage({ got, m, shards });
   } catch (e) { parentPort.postMessage({ got, error: String(e && e.message ? e.message : e) }); }
@@ -606,16 +673,18 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
       //  are synchronous, and on this thread they'd hold up another lane's deadlines and cleanup (Codex on #6431))
       const prepared = await prep(async () => {
         if (typeof a.prep === "function") {
-          const r = await prepareInThread({ bare: a.bare, repo: a.repo, masterCheckout: a.masterCheckout, long: a.long === true, shards: a.shards ?? null, pr, expect: a.expect?.get(pr) ?? null });
+          const r = await prepareInThread({ bare: a.bare, repo: a.repo, masterCheckout: a.masterCheckout, long: a.long === true, shards: a.shards ?? null, pr, expect: a.expect?.get(pr) ?? null, pin: a.pinned?.get(pr) ?? null, base: a.base ?? "master" });
           got = r.got ?? {};
           if (r.error) throw new Error(r.error);
           return r.moved ? null : { master: got.master, head: got.head, m: r.m, shards: r.shards };
         }
-        const { master, head } = (got = fetchPr(a.bare, a.repo, pr));
+        const { master, head } = (got = fetchPr(a.bare, a.repo, pr, a.pinned?.get(pr) ?? null, a.base ?? "master"));
         // (a head chosen by the service is measured only if the PR still points at it: else nothing is run or posted,
         //  and the next pass picks up the new head)
         if (a.expect?.has(pr) && a.expect.get(pr) !== head) return null;
         const m = mergeTree(a.bare, master, head);
+        const pin = a.pinned?.get(pr);
+        if (pin && (m.conflict || m.tree !== pin.tree)) throw new Error("the replay's merge isn't the tree GitHub tested: not measured");
         const shards = m.conflict ? null : planShards(masterPlan(a.masterCheckout, a.bare, master, a.long), a.shards, { units: true, engineBuild: true });
         return { master, head, m, shards };
       });
@@ -635,9 +704,13 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
       const chosen = !got.head && a.expect?.has(pr) ? { head: a.expect.get(pr), chosen: true } : {};
       line = { v: 1, run, pr, ...(got.master ? { master: got.master } : {}), ...(got.head ? { head: got.head } : {}), ...chosen, outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
     }
+    // (a replayed line says so, with its list's sha256, so the tally can tell it from a live one)
+    // (set on the line itself: its non-enumerable details stay with it)
+    if (a.pinned) line.replay = { pins_sha256: a.pinsSha256 };
+    if (a.base && a.base !== "master") line.base_ref = a.base;
     appendFileSync(a.out, JSON.stringify(recorded(line)) + "\n");
     wrote++;
-    if (post && line.head && !line.chosen) await post(line);
+    if (post && line.head && !line.chosen && !a.pinned && (a.base ?? "master") === "master") await post(line);
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
     for (const d of detailsOf(line)) log(`PR ${pr}: ${d}`);
     // (a refusal of rights means the project isn't as set up: stop, for a person to look, with GCP's words when it said any)

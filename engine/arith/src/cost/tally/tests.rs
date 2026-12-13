@@ -80,15 +80,16 @@ fn pinned_units_on_fixed_inputs() {
 
 // Families in Family order: MulSchool, MulNtt, Div, DivNewton, Gcd, Move,
 // ModArith, Other.  The products at p = 65537 use one transform prime; the
-// 300 x 200 product transforms at N = 512: 3 (N/2) log N + N = 7424
-// butterflies and pointwise products, 2N = 1024 zero fills, 500 + 499
+// 300 x 200 product uses 499 of 512 frequencies. The two forwards take
+// 2288 and 2232 butterflies, the inverse 2288. With 499 pointwise
+// products that is 7307 units. There are 2N = 1024 zero fills, 500 + 499
 // input and result reductions and 499 CRT reductions = 1498.
 const PINNED: [(&str, [u64; FAMILIES]); 5] = [
-    ("mul 300x200", units_of(&[(MulNtt, 7424), (Move, 1024), (ModArith, 1498)])),
+    ("mul 300x200", units_of(&[(MulNtt, 7307), (Move, 1024), (ModArith, 1498)])),
     ("divrem 300/20", units_of(&[(MulSchool, 5620), (Move, 300), (ModArith, 1)])),
-    ("divrem 300/200", units_of(&[(MulSchool, 5460), (MulNtt, 17408), (Move, 3259), (ModArith, 2915)])),
+    ("divrem 300/200", units_of(&[(MulSchool, 5460), (MulNtt, 12268), (Move, 3259), (ModArith, 2915)])),
     ("gcd 300,200", units_of(&[(MulSchool, 59604), (Move, 500), (ModArith, 202)])),
-    ("powmod 65537", units_of(&[(MulSchool, 7855), (MulNtt, 396032), (Move, 55654), (ModArith, 50818)])),
+    ("powmod 65537", units_of(&[(MulSchool, 7855), (MulNtt, 257864), (Move, 55654), (ModArith, 50818)])),
 ];
 
 /// Regions nest: each charges its own meter with the work in its own span
