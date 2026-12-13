@@ -1554,15 +1554,27 @@ class Text(Primitive):
             if ma in ("left", "center", "right") and ma != ha:
                 # (multialignment: each line placed by it within the block, which ha places by its widest line, as
                 # matplotlib's)
-                # (each line drawn from its own left, its letters after its leading spaces: an SVG text drops spaces
-                # at its ends, which matplotlib's layout counts)
-                from matplotlib._annotations import line_widths, leading_width
+                # (each line drawn from its own left, its spaces kept (as no-break spaces, outside mathtext): an SVG
+                # text drops spaces at its ends and runs of them, which matplotlib's layout counts)
+                from matplotlib._annotations import line_widths
                 ws = line_widths(self)
                 W = max(ws)
                 left = {"left": p[0], "right": p[0] - W}.get(ha, p[0] - W / 2)
                 share = {"left": 0.0, "right": 1.0}.get(ma, 0.5)
-                texts = [(left + share * (W - w) + leading_width(self, s), y, body, b, "start")
-                         for s, w, (_, y, body, b, _) in zip(lines, ws, texts)]
+
+                def kept(s):
+                    import re
+                    parts = re.split(r"(?<!\\)(\$)", s)
+                    inside, out = False, []
+                    for part in parts:
+                        if part == "$":
+                            inside = not inside
+                            out.append(part)
+                        else:
+                            out.append(part if inside else part.replace(" ", "\u00a0"))
+                    return "".join(out) if not inside else s
+                texts = [(left + share * (W - w), y, rich(kept(s)), b, "start")
+                         for s, w, (_, y, _, b, _) in zip(lines, ws, texts)]
         else:
             texts = [(p[0], p[1], rich(self.string), base, anchor)]
         # (background_color: a box behind the text, as wide as its

@@ -392,3 +392,44 @@ for kind, s, kw, rot, want in json.loads(${JSON.stringify(JSON.stringify(cases))
         print(kind, repr(s), kw, got)`]);
   assert.equal(out, "");
 });
+
+test("Codex's second round on #13470: rotation_mode='anchor' with a box and an arrow, mathtext minus and exponents, runs of spaces (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off. An anchor-mode label's red box at rows 183-270, columns 193-280,
+  // and its arrow ending at column 197 beside lettering from 204 (the box and arrow were placed as the default mode's,
+  // 73 and 80 px off); "$R-C-T$" and "$10^{-10}$" under ma="right" (a minus measured as a hyphen, an exponent at full
+  // size); "Q1     Q2" with its five spaces kept (an SVG text collapses them). Lines within 2 px, the drawn "$R-C-T$" (a
+  // little wider than matplotlib's) within 6)
+  const cases = [["2a", "Net income\n$R-C-T$", {"ma": "right"}, [173, 198, 202, 279, [[202, 279], [220, 277]]]], ["2b", "Threshold\n$10^{-10}$", {"ma": "right"}, [170, 199, 200, 268, [[200, 268], [234, 268]]]], ["3", "Quarterly sales\nQ1     Q2", {"ma": "right"}, [174, 201, 201, 305, [[201, 305], [248, 304]]]]];
+  const out = run(["-c", fig + `import io, json
+import numpy as np
+def png(f):
+    fig = plt.figure(figsize=(4, 4), dpi=100)
+    ax = fig.add_axes([.125, .125, .75, .75])
+    ax.axis("off")
+    f(ax)
+    b = io.BytesIO()
+    fig.savefig(b, format="png", dpi=100)
+    plt.close(fig)
+    b.seek(0)
+    return plt.imread(b)[..., :3]
+im = png(lambda ax: ax.annotate("Sales growth", (.5, .5), rotation=135, rotation_mode="anchor", ha="right", va="top", color="white", bbox=dict(facecolor="red", edgecolor="none")))
+r, c = np.nonzero((im[..., 0] > 0.8) & (im[..., 1] < 0.3) & (im[..., 2] < 0.3))
+box = [int(r.min()), int(r.max()), int(c.min()), int(c.max())]
+print("box", all(abs(g - w) <= 2 for g, w in zip(box, [183, 270, 193, 280])))
+im = png(lambda ax: ax.annotate("Sales growth", (.1, .5), xytext=(.5, .5), rotation=135, rotation_mode="anchor", ha="right", va="top", arrowprops=dict(arrowstyle="-", color="blue", shrinkA=0, shrinkB=0, lw=2)))
+blue = (im[..., 2] > 0.7) & (im[..., 0] < 0.3)
+r, c = np.nonzero(blue)
+d = (im.sum(axis=2) < 0.9) & ~blue
+r2, c2 = np.nonzero(d)
+print("arrow", abs(int(c.max()) - 197) <= 2 and abs(int(c2.min()) - 204) <= 2)
+for name, s, kw, want in json.loads(${JSON.stringify(JSON.stringify(cases))}):
+    im = png(lambda ax: ax.text(.5, .5, s, **kw))
+    dark = im.sum(axis=2) < 0.9
+    r, c = np.nonzero(dark)
+    vals = np.unique(r)
+    cut = vals[np.nonzero(np.diff(vals) > 2)[0][0]]
+    spans = [(int(c[r <= cut].min()), int(c[r <= cut].max())), (int(c[r > cut].min()), int(c[r > cut].max()))]
+    tol = 6 if name == "2a" else 3
+    print(name, all(abs(g - w) <= tol for s2, t in zip(spans, want[4]) for g, w in zip(s2, t)), spans)`]);
+  assert.match(out, /^box True\narrow True\n2a True .*\n2b True .*\n3 True .*\n$/);
+});
