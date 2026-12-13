@@ -552,7 +552,8 @@ function iterImpl(x: any, sentinel: any = undefined): any {
   // CPython's: iter(it) is it, type(iter(d)) its type, not a wrapper)
   const it = O.iter(x);
   if (it instanceof O.GenIter && it !== x) return it.g; // (a generator __iter__ returned)
-  return it instanceof O.ProtoIter ? it.o : it;
+  // (a builtin iterator's subclass instance itself, not the SlotIter that steps it: iter(z) is z)
+  return it instanceof O.ProtoIter ? it.o : it instanceof O.SlotIter ? it.it : it;
 }
 
 class CallableIter {
