@@ -1,10 +1,13 @@
 // A PDF's pages, drawn by PDF.js: the lazy chunk sagebrush-pdf.js (web/build.ts), loaded by the Files panel's preview
 // (web/workspace/preview.ts) when a PDF is first opened there, never by a page bundle.
 // Vendor provenance and license: vendor/pdfjs/README.md and LICENSE.
+// (first: what PDF.js calls that an older browser lacks, ./polyfill.ts)
+import "./polyfill";
 import * as lib from "../vendor/pdfjs/pdf.min.mjs";
 
 const pdfjs: any = lib;
-// (the worker is the vendored one, copied beside this chunk by the build as sagebrush-pdf-worker.js)
+// (the worker is the vendored one, copied beside this chunk by the build as sagebrush-pdf-worker.js, after the same
+// polyfill)
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("sagebrush-pdf-worker.js", import.meta.url).href;
 
 // PDF.js's data, beside the chunk (web/build.ts, from web/vendor/pdfjs): the predefined CMaps (a CJK font's text
