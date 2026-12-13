@@ -28,3 +28,11 @@ binary truncate(-1) refused after a dropped writer, then read b'abc'
 truncate() before the first CRLF after a dropped writer, then read b'first'
 3
 truncate() before the first CRLF after a dropped writer, then read b'a\rb'
+'first' 13
+read(5), then truncate(), then read b'first\r\nsecond'
+'fi' 13
+read(2), then truncate(), then read b'first\r\nsecond'
+'first\n' 13
+readline(), then truncate(), then read b'first\r\nsecond'
+'first' 13
+plain read(5), then truncate(), then read b'first\r\nsecond'

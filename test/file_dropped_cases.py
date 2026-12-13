@@ -140,6 +140,20 @@ for text in ("first\r\nsecond", "a\rb\r\nc"):
         t.seek(len(first) if "\r\n" in text[:len(first) + 2] else 3)
         print(t.truncate())
     show("truncate() before the first CRLF after a dropped writer, then read", lambda: open(p, "rb").read())
+# a partial text read, then truncate() with no size: CPython's read-ahead buffer is at the end, so nothing is cut,
+# after a dropped writer or not
+for how in ("read(5)", "read(2)", "readline()", "plain read(5)"):
+    p = P("ra%d" % len(how))
+    if how.startswith("plain"):
+        with open(p, "w") as w:
+            w.write("first\r\nsecond")
+    else:
+        print("first\r\nsecond", end="", file=open(p, "w"))
+        open(p).close()
+    with open(p, "r+") as t:
+        got = t.read(5) if "5" in how else t.read(2) if "2" in how else t.readline()
+        print(repr(got), t.truncate())
+    show("%s, then truncate(), then read" % how, lambda: open(p, "rb").read())
 # (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
 # "rel.txt" above was opened by a relative name)
 os.chdir(d)

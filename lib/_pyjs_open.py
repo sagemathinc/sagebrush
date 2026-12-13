@@ -109,6 +109,7 @@ class _Mixin:
         self._trunc = 0
         self._disk = None
         self._crlf = None
+        self._ahead = False
 
     def flush(self):
         if self._dirty:
@@ -209,12 +210,17 @@ class TextFile(_Mixin, io.StringIO):
         if not self._r():
             raise io.UnsupportedOperation("not readable")
 
+    # (_ahead: read since the last seek, write or truncate. CPython's TextIOWrapper reads its file 8 KiB at a time, so
+    # its buffer's position, where truncate() with no size cuts, is past what was read: the end of a file that size or
+    # smaller. Here the end of the file: more than CPython keeps of a larger one, never less)
     def read(self, size=-1):
         self._readcheck()
+        self._ahead = True
         return super().read(size)
 
     def readline(self, size=-1):
         self._readcheck()
+        self._ahead = True
         return super().readline(size)
 
     def __next__(self):
@@ -230,10 +236,12 @@ class TextFile(_Mixin, io.StringIO):
         self._closed_check()
         if not self._w():
             raise io.UnsupportedOperation("not writable")
+        self._ahead = False
         return self._write(s)
 
     def seek(self, pos, whence=0):
         self._closed_check()
+        self._ahead = False
         return super().seek(pos, whence)
 
     def tell(self):
@@ -248,9 +256,17 @@ class TextFile(_Mixin, io.StringIO):
         # characters than the file has bytes, so its position would cut too much)
         n = size
         pos = super().tell()
+        if size is None and self._ahead:
+            # (after a read: at the end, as CPython's read-ahead buffer is; nothing is cut)
+            pos = len(self.getvalue())
+            n = len(self._disk) if not self._dirty and self._disk is not None else len(self.getvalue().encode(self.encoding, self.errors))
+            super().truncate(pos)
+            self._ahead = False
+            return n
         if n is None and (self._crlf is None or pos <= self._crlf):
             n = len(self.getvalue()[:pos].encode(self.encoding, self.errors))
         r = super().truncate(size)
+        self._ahead = False
         if _unwritten and self._ino is not None and n is not None:
             _cut(self._ino, n)
             self._trunc = len(_truncs[self._ino])
