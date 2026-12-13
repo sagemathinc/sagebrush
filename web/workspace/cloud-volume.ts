@@ -71,13 +71,16 @@ export function conflictName(path: string, device: string, taken: (p: string) =>
 }
 
 /** A Fetch for the core over one volume's objects (keys relative to v/<vid>/). CloudError keeps its status, so a 404
- *  reaches the core as MissingBlob. */
+ *  reaches the core as MissingBlob. A pack may be named in restic's layout, data/<first two hex digits>/<id>: the
+ *  route serves it by its id alone (the fan-out is only how the bucket stores it), so the id is the last segment. */
 export function volumeFetch(client: CloudClient, vid: string): Fetch {
   return (key, range) => {
-    const slash = key.indexOf("/");
-    const kind = key.slice(0, slash), id = key.slice(slash + 1);
-    if (kind !== "data" && kind !== "index" && kind !== "snapshots" && kind !== "keys") return Promise.reject(new CoreError("Unsupported", key));
-    return client.read(vid, kind, id, range ? [range.start, range.end] : undefined);
+    const parts = key.split("/");
+    const kind = parts[0], id = parts[parts.length - 1];
+    const shaped =
+      kind === "data" ? parts.length === 2 || (parts.length === 3 && parts[1] === id.slice(0, 2)) : (kind === "index" || kind === "snapshots" || kind === "keys") && parts.length === 2;
+    if (!shaped) return Promise.reject(new CoreError("Unsupported", key));
+    return client.read(vid, kind as "data" | "index" | "snapshots" | "keys", id, range ? [range.start, range.end] : undefined);
   };
 }
 
