@@ -626,16 +626,25 @@ class Graphics3d:
             # (the SVG only when the bundle or the page has it: a big scene's page, once written, needs none)
             svg = []
 
+            # (each mesh's edge color read once, for both the page's key and its picture: a color object's rgb()
+            # may give another color each time it is read)
+            edges = _svg_edges(self._primitives)
+
             def picture():
                 if not svg:
-                    svg.append(self._svg())
+                    svg.append(_render_svg(self, edges) if edges else self._svg())
                 return svg[0]
 
             def page():
                 # (the scene with "fill": true, the last key, as json.dumps writes it added)
                 return viewer_html(scene[:-1] + ',"fill":true}', picture(), title, standalone=True, full=True)
-            # (the page's picture follows the figure's options (figsize, aspect_ratio, ...): they key its page too)
-            out = jupyter_bundle(scene, picture, title, page, _page_key(self._options))
+            # (the page's picture follows the figure's options (figsize, aspect_ratio, ...): they key its page too,
+            # with the options only the picture reads (a mesh's edge_color, a line's svg=False), which the scene lacks)
+            key = _page_key(self._options)
+            svg_only = _svg_only_key(self._primitives, edges)
+            if svg_only:
+                key += ";svg_only:" + svg_only
+            out = jupyter_bundle(scene, picture, title, page, key)
             out["text/plain"] = repr(self)
             return out
         svg = self._svg()
@@ -787,6 +796,42 @@ def _page_key(options):
         except Exception:
             return type(v).__name__
     return canon(options, frozenset(), 0)
+
+
+def _svg_edges(primitives):
+    """{index: the edge color's hex} of the primitives' edged meshes, as
+    _render_svg resolves them."""
+    out = {}
+    for i, p in enumerate(primitives):
+        if isinstance(p, Mesh):
+            edge = p.options.get("edge_color")
+            if edge:
+                out[i] = _hex3(_rgb(edge))
+    return out
+
+
+def _svg_only_key(primitives, edges=None):
+    """What the SVG picture reads of the primitives and the scene lacks, as
+    _render_svg resolves it now: each edged mesh's edge color (its hex, so a
+    color object whose rgb() changed gives another key) and each line left
+    out of the picture, by the primitive's index, every one of them; "" when
+    there is none. edges: _svg_edges(primitives), when already read.
+
+    EXAMPLES::
+
+        sage: from sage_plot3d import _svg_only_key, Mesh  # sagebrush only
+        sage: _svg_only_key([Mesh([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 1, 2)], edge_color=(0, 0, 1))])  # sagebrush only
+        '0:#00f'
+    """
+    if edges is None:
+        edges = _svg_edges(primitives)
+    out = []
+    for i, p in enumerate(primitives):
+        if i in edges:
+            out.append("%d:%s" % (i, edges[i]))
+        elif isinstance(p, Lines) and p.options.get("svg") is False:
+            out.append("%d:hidden" % i)
+    return ",".join(out)
 
 
 def jupyter_bundle(scene_json, svg, title, page, key=""):
@@ -1056,7 +1101,8 @@ def _norm(a):
     return (a[0] / n, a[1] / n, a[2] / n) if n > 0 else (0.0, 0.0, 0.0)
 
 
-def _render_svg(g):
+def _render_svg(g, edges=None):
+    # (edges: _svg_edges(g._primitives), when already read)
     o = g._options
     fs = o.get("figsize", (5.6, 4.6))
     if isinstance(fs, (int, float)):
@@ -1084,7 +1130,7 @@ def _render_svg(g):
         return (W / 2 + (_dot(d, u) - cx) * k, top + (H - top) / 2 - (_dot(d, w) - cy) * k, _dot(d, e))
 
     items = []  # (depth, svg)
-    for p in g._primitives:
+    for i_, p in enumerate(g._primitives):
         if isinstance(p, Mesh):
             base = p.color()
             op = float(p.options.get("opacity", 1))
@@ -1095,8 +1141,11 @@ def _render_svg(g):
             pv = [proj(d) if d is not None else None for d in dv]
             # (each vertex's "x y" made once, for the polygons around it)
             xy = [_f1(q[0]) + " " + _f1(q[1]) if q is not None else None for q in pv]
-            edge = p.options.get("edge_color")
-            edge = _hex3(_rgb(edge)) if edge else None
+            if edges is not None:
+                edge = edges.get(i_)
+            else:
+                edge = p.options.get("edge_color")
+                edge = _hex3(_rgb(edge)) if edge else None
             for f in faces:
                 a, b, c = dv[f[0]], dv[f[1]], dv[f[2]]
                 n = _norm(_cross((b[0] - a[0], b[1] - a[1], b[2] - a[2]), (c[0] - a[0], c[1] - a[1], c[2] - a[2])))
