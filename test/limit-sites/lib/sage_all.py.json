@@ -56,7 +56,7 @@
  },
  "lib/sage_all.py :: Primes.__getitem__ :: raise NotImplementedError(\"Primes()[a:b] needs 0 <= a <= b (a finite slice)\") #0": {
   "class": "coverage",
-  "owner": "sage2",
+  "owner": "Sage kernel",
   "reason": "Primes()[a:b] of an open-ended or negative slice: an unsupported form (an infinite list), not a cap"
  },
  "lib/sage_all.py :: Rational._sqrt_prec :: if prec > _SQRT_MAX_PREC: #0": {
@@ -126,15 +126,15 @@
  },
  "lib/sage_all.py :: _admit_prime_sieve :: \"of the end, fit its heap\" % (name, start, stop, cap)) #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "lib/sage_all.py :: _admit_prime_sieve :: cap = _prime_cells() #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "lib/sage_all.py :: _admit_prime_sieve :: e.need_bytes, e.limit_bytes, e.capacity = (stop - start) + _math.isqrt(max(stop - 1, 0)), cap, _capacity.capacity() #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "lib/sage_all.py :: _binom_general :: if bits // 8 > limit: #0": {
   "class": "2",
@@ -261,7 +261,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sage2",
+  "owner": "Sage kernel",
   "reason": "Integer(s, base): a base beyond a C long is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
  },
  "lib/sage_all.py :: _load_file :: raise NotImplementedError(\"load() of a Cython file (%s) is not available in Sagebrush\" % ext) #0": {
@@ -294,7 +294,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sage2",
+  "owner": "Sage kernel",
   "reason": "Rational(s, base): a base beyond a C unsigned int is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
  },
  "lib/sage_all.py :: _rational_from_str :: raise OverflowError(\"value too large to convert to unsigned int\") #0": {
@@ -302,7 +302,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sage2",
+  "owner": "Sage kernel",
   "reason": "Rational(s, base): a base beyond a C unsigned int is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
  },
  "lib/sage_all.py :: _simplest_rational :: if p > _SIMPLEST_MAX_PREC: #0": {

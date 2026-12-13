@@ -4,6 +4,8 @@
 (globalThis as { __SAGEBRUSH_SYNC_TEST__?: boolean }).__SAGEBRUSH_SYNC_TEST__ = true;
 import { disableAccount, handleShare, scheduled as shareScheduled, setPlanSeam } from "../share/server.ts";
 import { handleSync, handleSyncFiles, register, stallCancels, syncScheduled, verifyIO, type Env } from "./server.ts";
+import { handleCloud, type CloudEnv } from "./cloud-route.ts";
+export { SyncVolume } from "./volume.ts";
 import { accountHash } from "../../sync-protocol/protocol.ts";
 import { setGate } from "../../sync/env.ts";
 import { sealBlobToken } from "./blob-token.ts";
@@ -156,7 +158,7 @@ export default {
       return Response.json({ ok: true });
     }
     if (url.hostname.endsWith("files.test")) return (await handleSyncFiles(req, env)) ?? new Response("not found", { status: 404 });
-    return (await handleSync(req, env, ctx)) ?? (await handleShare(req, env, ctx)) ?? new Response("not the API", { status: 404 });
+    return (await handleCloud(req, env as unknown as CloudEnv)) ?? (await handleSync(req, env, ctx)) ?? (await handleShare(req, env, ctx)) ?? new Response("not the API", { status: 404 });
   },
   async scheduled(_e: unknown, env: Env) {
     await syncScheduled(env);

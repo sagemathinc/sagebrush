@@ -10,8 +10,10 @@ and integrate, which SciPy has in Cython (_ppoly.pyx), are the same loops in
 numpy, and CubicSpline's tridiagonal solve is LAPACK's dgtsv (as SciPy's
 solve_banded calls it), in its order of operations.  What is not ported (the
 spline kinds of interp1d, make_interp_spline, BSpline, the FITPACK
-routines, n-dimensional interpolation, PPoly.roots and solve) raises
-NotImplementedError, never a plausible answer.  (Under CPython, use SciPy
+routines, n-dimensional interpolation, PPoly.roots and solve) raises an error
+saying it is not in Sagebrush yet (an AttributeError for a missing name,
+so that hasattr() is False; NotImplementedError for a missing option or
+method), never a plausible answer.  (Under CPython, use SciPy
 itself.)
 """
 try:
@@ -26,7 +28,8 @@ import _numpy
 __all__ = ["interp1d", "PPoly", "CubicHermiteSpline", "CubicSpline", "PchipInterpolator",
            "pchip_interpolate"]
 
-# scipy.interpolate's other public names: each raises NotImplementedError
+# scipy.interpolate's other public names: listed by dir(), as SciPy's are, but each a miss (the _not_yet module's
+# AttributeError, which says it is not in Sagebrush yet), so hasattr() answers False rather than raising
 _NOT_YET = ("Akima1DInterpolator", "BPoly", "BSpline", "BarycentricInterpolator", "CloughTocher2DInterpolator",
             "FloaterHormannInterpolator", "InterpolatedUnivariateSpline", "KroghInterpolator",
             "LSQBivariateSpline", "LSQSphereBivariateSpline", "LSQUnivariateSpline", "LinearNDInterpolator",
@@ -45,8 +48,6 @@ def _unsupported(what):
 
 
 def __getattr__(name):
-    if name in _NOT_YET:
-        raise _unsupported(name)
     msg = "module 'scipy.interpolate' has no attribute %r" % name
     raise _missing(msg, name, __name__)
 
