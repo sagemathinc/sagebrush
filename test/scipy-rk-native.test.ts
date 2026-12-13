@@ -6,7 +6,8 @@ import { execFileSync } from "node:child_process";
 // scipy.integrate's explicit Runge-Kutta arithmetic is native (_numpy._rk_*, #4220): the same float
 // operations in the same order as lib/scipy/integrate.py's Python loops, so every result is master's,
 // bit for bit (test/scipy_rk_native_cases.expected is master bca0d763's output), and an input the native
-// code does not take falls back to those loops.
+// code does not take falls back to those loops. The lin50 rows' right-hand side A @ y is a matrix-vector
+// product whose bits are NumPy 2.5.1's dgemv since #9311, so those rows are that product's, not bca0d763's.
 const TEST = __dirname + "/../../test/";
 const run = (f: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + f], { encoding: "utf8" });
 // odeint now uses LSODA. Keep its six historical RK lines frozen, but compare
