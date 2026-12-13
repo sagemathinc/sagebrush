@@ -65,7 +65,16 @@ def imsave(fname, arr, vmin=None, vmax=None, cmap=None, format=None, origin=None
         if a.size == 0:
             raise ValueError("cannot write empty image")
         from _graphics import image_rgba
+        from matplotlib.colors import Colormap as _Colormap
         cm = cmap if cmap is not None else rcParams.get("image.cmap", "viridis")
+        if not isinstance(cm, (str, _Colormap)):
+            # (only a name or a Colormap, as matplotlib's: a list its TypeError, another value its ValueError, before
+            # the destination is touched)
+            try:
+                hash(cm)
+            except TypeError:
+                raise TypeError("cannot use '%s' as a dict key (unhashable type: '%s')" % (type(cm).__name__, type(cm).__name__)) from None
+            raise ValueError("%r is not a valid value for cmap." % (cm,))
         if isinstance(cm, str):
             import matplotlib.pyplot as _plt
             try:
@@ -86,10 +95,23 @@ def imsave(fname, arr, vmin=None, vmax=None, cmap=None, format=None, origin=None
             # (equal limits: every value 0, the colormap's first color, NaN too, as matplotlib's Normalize)
             px = image_rgba(np.zeros(F.shape, dtype=F.dtype), cm, lo, hi)
         elif math.isfinite(lo) and math.isfinite(hi):
-            # (with finite limits, +inf the colormap's "over" color and -inf its "under" one (its top and bottom,
-            # matplotlib's defaults), NaN the transparent "bad" one)
-            F = np.where(F == np.inf, F.dtype.type(hi), np.where(F == -np.inf, F.dtype.type(lo), F))
-            px = image_rgba(F, cm, lo, hi)
+            # (matplotlib's Normalize and lookup, step for step: the limits float64 (process_value reads a scalar
+            # as a one-element list), the data shifted and then scaled in place, each step computed in float64 and
+            # stored back in the data's own type (float32 stays float32); then t N in that type, N itself the last
+            # color, below 0 the under color, above N the over one, NaN the bad one)
+            cmo = _plt_get_cmap(cm) if isinstance(cm, str) else cm
+            with np.errstate(invalid="ignore", over="ignore"):
+                t = (F.astype(float) - lo).astype(F.dtype)
+                t = (t.astype(float) / (hi - lo)).astype(F.dtype)
+                xa = t * F.dtype.type(cmo.N)
+            nan = np.isnan(xa)
+            xa = np.where(nan, 0, xa)
+            xa = np.where(xa == cmo.N, cmo.N - 1, xa)
+            xa = np.where(xa < 0, -1, xa)
+            idx = np.clip(xa, -1, cmo.N).astype(int)
+            px = np.asarray(cmo(idx, bytes=True), dtype=np.uint8)
+            if nan.any():
+                px = np.where(nan[..., None], np.asarray(cmo(np.array([np.nan]), bytes=True), dtype=np.uint8)[0], px)
         else:
             # (an infinite limit: the finite values the colormap's first color, as matplotlib's (x - lo) / inf, the
             # infinities transparent)
@@ -105,6 +127,11 @@ def imsave(fname, arr, vmin=None, vmax=None, cmap=None, format=None, origin=None
             f.write(data)
     else:
         fname.write(data)
+
+
+def _plt_get_cmap(name):
+    import matplotlib.pyplot as _plt
+    return _plt.get_cmap(name)
 
 
 def _png_bytes(px, dpi):
