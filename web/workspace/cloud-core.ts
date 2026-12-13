@@ -5,7 +5,8 @@
 
 export type Bytes = Uint8Array;
 
-/** Fetch an object of the volume by its key relative to v/<vid>/ ("index/<id>", "data/<id>", "snapshots/<id>").
+/** Fetch an object of the volume by its key relative to v/<vid>/, in restic's layout: "index/<id>", "snapshots/<id>",
+ *  and packs at "data/<first two hex digits>/<id>".
  *  The range is INCLUSIVE (`end` is the last byte). A missing object must reject with an error whose `status` is 404. */
 export type Fetch = (key: string, range?: { start: number; end: number }) => Promise<Bytes>;
 

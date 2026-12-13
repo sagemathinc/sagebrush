@@ -41,6 +41,7 @@ const s1 = await repo.edit(null, [
   { path: "d/b.bin", bytes: big, mtime_ms: 2000 },
 ], fetch, { device: "dev-a", time_ms: 10 });
 ok(s1.objects.every((o) => o.key.endsWith(o.sha256)), "every staged object is named by its SHA-256");
+ok(s1.objects.filter((o) => o.role === "data").every((o) => o.key === `data/${o.sha256.slice(0, 2)}/${o.sha256}`), "packs use restic's layout, data/<2 hex>/<id>");
 for (const o of s1.objects) ok((await sha256(o.bytes)) === o.sha256, `${o.role} object hashes to its name`);
 ok(s1.packs.length === 4 && s1.index.length === 1, "4 data chunks (1 + 3 for 2.5 MiB) and one index file");
 ok(new Set([s1.snapshot, ...s1.index, ...s1.packs]).size === 1 + s1.index.length + s1.packs.length, "snapshot, index and packs name different objects");

@@ -19,6 +19,8 @@ export async function sha256(bytes: Bytes): Promise<string> {
   return hex(await crypto.subtle.digest("SHA-256", bytes));
 }
 const json = (v: unknown): Bytes => enc.encode(JSON.stringify(v));
+/** A pack's key in restic's layout: data/<first two hex digits>/<id> (what the route stores and serves). */
+export const packKey = (id: string) => `data/${id.slice(0, 2)}/${id}`;
 
 /** A file's entry in the mock's flat tree. */
 interface Entry { size: number; mtime_ms: number; mode: number; blobs: string[] }
@@ -92,7 +94,7 @@ class MockRepo implements Repo {
     const e = tree[path];
     if (!e) throw new CoreError("MissingBlob", `no file ${path} in snapshot ${snap.id}`);
     const parts: Bytes[] = [];
-    for (const blob of e.blobs) parts.push(await fetchChecked(fetch, `data/${this.index.get(blob) ?? blob}`));
+    for (const blob of e.blobs) parts.push(await fetchChecked(fetch, packKey(this.index.get(blob) ?? blob)));
     const out = new Uint8Array(e.size);
     let at = 0;
     for (const p of parts) { out.set(p, at); at += p.length; }
@@ -140,7 +142,7 @@ class MockRepo implements Repo {
         if (!this.index.has(id) && !(id in newBlobs)) {
           newBlobs[id] = id;
           packs.push(id);
-          objects.push({ key: `data/${id}`, bytes: chunk, sha256: id, role: "data" });
+          objects.push({ key: packKey(id), bytes: chunk, sha256: id, role: "data" });
         }
       }
       tree[c.path] = { size: c.bytes.length, mtime_ms: c.mtime_ms, mode: c.mode ?? 0o644, blobs };
