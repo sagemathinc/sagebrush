@@ -1775,6 +1775,18 @@ try {
     ok(heaviest(cur) === alone && nt.length > 0 && nt.every((s) => s.weight >= 45),
       `node-tests' timeout raised to 120: each shard holding one of its units weighs at least 45 (${nt.map((s) => s.weight)}; heaviest ${heaviest(slow)}, unchanged ${heaviest(cur)})`);
   }
+  {
+    // (Codex's narrow check on #11096: the checked-in snapshot itself records the timeouts its medians ran under, both
+    //  tiers', so a raise in a PR's ci.yml weighs in this guard as it is, not only with a table made here: without them
+    //  node-tests raised to 120 weighed 14.3 a unit and the 8-shard guard passed at 58.7)
+    const untimedJobs = (rec, plan) => plan.jobs.filter((j) => !C.EXCLUDE.includes(j.name) && Number.isFinite(Number(C.DURATIONS.minutes?.[j.name])) && typeof rec?.[j.name] !== "number").map((j) => j.name);
+    const curLongPlan = JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout);
+    const missShort = untimedJobs(C.DURATIONS.timeout_minutes, cur), missLong = untimedJobs(C.DURATIONS.timeout_minutes_long, curLongPlan);
+    ok(missShort.length === 0 && missLong.length === 0, `durations.json records each timed job's timeout, both tiers (missing: ${[...missShort, ...missLong].join(" ") || "none"})`);
+    const slow = { ...cur, jobs: cur.jobs.map((j) => (j.name === "node-tests" ? { ...j, timeout_minutes: 120 } : j)) };
+    const nt = C.planShards(slow, 8, { units: true, engineBuild: true }).filter((s) => s.jobs.some((n) => C.unitJob(n) === "node-tests"));
+    ok(nt.length > 0 && nt.every((s) => s.weight >= 45), `node-tests raised to 120 against the checked-in snapshot: each shard holding one of its units weighs at least 45 (${nt.map((s) => s.weight)})`);
+  }
   // (the long tier's plan, which trains use: its own guard, 80, as it has more jobs (70.6 today); and every shard count
   //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (tests6 on #6177))
   // (long: as masterPlan's, so planShards weighs it against the long tier's recorded timeouts)
