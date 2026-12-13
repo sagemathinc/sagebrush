@@ -94,3 +94,62 @@ fn squares_take_the_ntt_where_products_do() {
         check(n, top);
     }
 }
+
+// (the same on wasm32, whose dashu words have 32 bits: the NTT (ntt32) from 4096 of them, for a signed square as
+// for its product, and the square polls Stop inside it, in phase "bigint.ntt32", every check asking the host
+// (check_coarse: a plain check asks the WebAssembly host only at a tick); a Stop there traps in WebAssembly, so the
+// phase and kind of the polls is what this pins. Run with cargo test --target wasm32-wasip1, under Node's WASI)
+#[cfg(all(target_pointer_width = "32", not(feature = "num-backend")))]
+#[test]
+fn signed_squares_take_the_ntt32_where_products_do() {
+    use sagebrush_bigint::ntt::units;
+    use sagebrush_interrupt::hooks;
+    let ntt = |f: &dyn Fn() -> BigInt| {
+        hooks::reset();
+        let u0 = units();
+        let z = f();
+        let polls = hooks::counts().iter().find(|c| c.0 == "bigint.ntt32").map_or(0, |c| c.1);
+        // (the checks that ask the host, of all the checks made)
+        let host = (hooks::coarse(), hooks::total());
+        hooks::reset();
+        (units()[0].wrapping_sub(u0[0]) > 0, polls, host, z)
+    };
+    // (-((1 << bit) + k))
+    let neg = |bit: usize, k: i64| -> BigInt {
+        let p: BigInt = BigInt::from(1) << bit;
+        -(p + BigInt::from(k))
+    };
+    // (32-bit words: 4095 * 32 = 131040 bits; -((1 << 131040) + 17) is the smallest-top-word value of 4096 words)
+    let cases: [(usize, BigInt); 5] = [
+        (4095, neg(131008, 17)),
+        (4095, neg(131040, -1)),
+        (4096, neg(131040, 17)),
+        (4096, neg(131072, -1)),
+        (4097, neg(131072, 17)),
+    ];
+    for (n, x) in cases {
+        assert_eq!(x.bits().div_ceil(32), n as u64, "{n} words");
+        let copy = x.clone();
+        let (by_square, sq_polls, sq_host, sq) = ntt(&|| &x * &x);
+        let (by_product, pr_polls, pr_host, pr) = ntt(&|| &x * &copy);
+        let (by_fn, fn_polls, fn_host, sf) = ntt(&|| square(&x));
+        let m = x.magnitude();
+        assert_eq!(pr, BigInt::from(m.clone() * m), "{n} words");
+        assert!(pr > BigInt::from(0), "{n} words");
+        assert_eq!(sq, pr, "&x * &x at {n} words");
+        assert_eq!(sf, pr, "square at {n} words");
+        assert_eq!(x.pow(2), pr, "pow(2) at {n} words");
+        assert_eq!(by_square, n >= 4096, "&x * &x at {n} words: the NTT {by_square}");
+        assert_eq!(by_fn, by_square, "square at {n} words");
+        assert_eq!(by_product, by_square, "the product at {n} words");
+        // (Stop: polled inside the NTT exactly when it runs)
+        assert_eq!(sq_polls > 0, n >= 4096, "&x * &x at {n} words: {sq_polls} polls in bigint.ntt32");
+        assert_eq!(fn_polls > 0, n >= 4096, "square at {n} words: {fn_polls} polls in bigint.ntt32");
+        assert_eq!(pr_polls > 0, n >= 4096, "the product at {n} words: {pr_polls} polls in bigint.ntt32");
+        if n >= 4096 {
+            for (what, (coarse, total)) in [("&x * &x", sq_host), ("square", fn_host), ("the product", pr_host)] {
+                assert_eq!(coarse, total, "{what} at {n} words: {coarse} of {total} checks ask the host");
+            }
+        }
+    }
+}
