@@ -76,6 +76,9 @@ function runCorpus(name, write, part, allowDrop) {
     ...process.env,
     OPENBLAS_NUM_THREADS: "1",
     NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR",
+    // (OpenBLAS chooses kernels by CPU as well; on AVX-512 runners its gemm/gemv sum in another order. Haswell's kernels
+    // give every x86-64 host the same last digits. A caller's own setting wins.)
+    OPENBLAS_CORETYPE: process.env.OPENBLAS_CORETYPE ?? "Haswell",
     // Node's CI shards already parallelize across test files.
     SAGEBRUSH_CPUS: process.env.SAGEBRUSH_CORPUS_CPUS ?? "1",
   };
