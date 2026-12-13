@@ -82,6 +82,8 @@ const STARTS: Record<string, string[]> = {
   // but a python session given limits does at its start, and the sage
   // group's fetch would cost it ~0.3 s: kept in core, plan-coldstart-limits)
   py: ["-c", "import json, re, math, fractions, collections, random, itertools, functools, _limits"],
+  // Record ipywidgets here for its precompiled code and the shared _interact in core.
+  // Outside MODE_FAMILIES.sci it gets its own mod-ipywidgets group, fetched on import.
   sci: ["-c", "import numpy, matplotlib.pyplot, scipy.io, k3d, ipywidgets"],
   sage: ["--sage", "-c", "pass"],
   matlab: ["--matlab", "-c", "1;"],

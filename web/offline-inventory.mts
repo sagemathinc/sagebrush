@@ -44,7 +44,8 @@ export type OfflineInventory = {
 // web/lib-chunks.mts MODE_FAMILIES)
 const MODES: { id: string; title: string; prefix: string; exact?: string; needs?: string[]; hidden?: true }[] = [
   { id: "python", title: "Python", prefix: "", exact: "core" },
-  { id: "scientific", title: "Scientific Python (numpy, matplotlib, k3d, ipywidgets)", prefix: "", exact: "sci", needs: ["python", "modules"] },
+  { id: "scientific", title: "Scientific Python (numpy, matplotlib, k3d)", prefix: "", exact: "sci", needs: ["python", "modules"] },
+  { id: "ipywidgets", title: "Python widgets (ipywidgets)", prefix: "", exact: "mod-ipywidgets", needs: ["python", "modules"] },
   { id: "sage", title: "Sage", prefix: "sage", needs: ["python", "modules"] },
   { id: "matlab", title: "MATLAB", prefix: "matlab", needs: ["python", "scientific", "modules"] },
   { id: "magma", title: "Magma", prefix: "magma", needs: ["python", "sage", "modules"] },
@@ -74,10 +75,10 @@ export function itemOfGroup(group: string): string {
   // (a Sage-layer module in a group of its own, such as mod-sage-ffmat or mod-sage-ec-ff (web/lib-chunks.mts groupOf):
   // the Sage item's, so Sage downloaded for offline use has finite-field matrices and curves without "modules")
   if (group.startsWith("mod-sage-")) return "sage";
-  if (group.startsWith("mod-")) return "modules";
   for (const m of MODES) {
     if (m.exact !== undefined ? group === m.exact : group === m.prefix || group.startsWith(m.prefix + "-")) return m.id;
   }
+  if (group.startsWith("mod-")) return "modules";
   throw new Error(`offline inventory: the library group ${JSON.stringify(group)} belongs to no item (web/offline-inventory.mts)`);
 }
 

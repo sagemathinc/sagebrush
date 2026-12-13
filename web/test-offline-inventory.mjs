@@ -27,6 +27,10 @@ const owner = (p) => {
   return hits.map((it) => it.id);
 };
 const owners = LAZY.map(owner);
+const widgets = LAZY.filter((p) => CHUNK.exec(p)?.[1] === "mod-ipywidgets");
+ok(widgets.length === 2 && ["src", "pre"].every((kind) => widgets.some((p) => p.includes("." + kind + "."))) &&
+  widgets.every((p) => owner(p)[0] === "ipywidgets" && !SHELL.includes(p)) && !itemCovers("scientific", "ipywidgets"),
+  "ipywidgets has its own lazy offline download for both files: " + JSON.stringify(widgets));
 ok(owners.every((o) => o.length === 1), `K3: each of the ${LAZY.length} LAZY paths is in exactly one item (${owners.filter((o) => o.length !== 1).length} not)`);
 const files = Object.fromEntries(inv.items.map((it) => [it.id, owners.filter((o) => o[0] === it.id).length]));
 ok(inv.items.every((it) => it.files === files[it.id] && it.files > 0), "K3: each item's file count is its paths' count, and none is empty");
