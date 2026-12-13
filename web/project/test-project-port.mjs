@@ -844,15 +844,28 @@ function session(opts = {}) {
   const commit = q.port.commit.bind(q.port), refs = [];
   q.port.commit = (p, b, base) => { if (b.length >= 1 << 20) refs.push(new WeakRef(b)); return commit(p, b, base); };
   const big = (i) => String(i % 10).repeat(1 << 20);
-  for (let i = 0; i < 8; i++) {
-    await q.writeAll("/course/hw1/big.txt", big(i), 1 << 20);
-    await ck.advance(40);
-  }
-  Bun.gc(true);
+  // (the edits made in a function of their own, so no frame of theirs is left when the bytes are counted)
+  await (async () => {
+    for (let i = 0; i < 8; i++) {
+      await q.writeAll("/course/hw1/big.txt", big(i), 1 << 20);
+      await ck.advance(40);
+    }
+  })();
   await drain();
-  Bun.gc(true);
-  const live = refs.filter((r) => r.deref() !== undefined).length;
-  ok(held === 1 && refs.length >= 8 && live <= 2, `eight edits of a 1 MiB file while its first upload is held: ${live} of ${refs.length} edits' bytes still live (at most the held upload's and the latest)`);
+  // (counted after a full collection, from a fresh task, with the stack below it overwritten first: the collector scans
+  // the native stack conservatively, so a stale slot or register from the loop above can keep one replaced buffer alive
+  // for a round, more often on a loaded runner (#13505). That noise is gone in a later round; bytes really kept by a
+  // queued push stay live in every round (7 or 8 of 8 here), so the bound below isn't loosened)
+  const scrub = (n) => { const a = new Array(64).fill(n); return n > 0 ? scrub(n - 1) + a.length : 0; };
+  let live = refs.length, rounds = 0;
+  while (live > 2 && rounds < 5) {
+    rounds++;
+    await new Promise((r) => setTimeout(r, 0));
+    scrub(200);
+    Bun.gc(true);
+    live = refs.filter((r) => r.deref() !== undefined).length;
+  }
+  ok(held === 1 && refs.length >= 8 && live <= 2, `eight edits of a 1 MiB file while its first upload is held: ${live} of ${refs.length} edits' bytes still live (at most the held upload's and the latest; ${rounds} collection round(s))`);
   release();
   ok((await ck.run(q.port.settle())) === null && q.fs.get("/course/hw1/big.txt") && dec(q.fs.get("/course/hw1/big.txt")) === big(7) && q.port.pendingCount() === 0, "…released: the latest edit saved");
 }
