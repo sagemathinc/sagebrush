@@ -48,10 +48,10 @@ export const depthOf = (cls) => (/^(book|report|scrbook|scrreprt)$/.test(cls) ? 
 //  as pdfLaTeX stops at "File `x.cls' not found" (#5850). A class missing from this list is only a warning, never more;
 //  a name here must be a TeX Live file, or a missing class goes unsaid (review of #10220: ones not in its catalog dropped))
 const TEXLIVE_CLASSES = new Set(("article report book letter slides proc minimal ltxdoc ltxguide ltnews l3doc " +
-  "amsart amsbook amsproc amsdtx amsldoc scrartcl scrreprt scrbook scrlttr2 scrdoc memoir beamer standalone subfiles " +
+  "amsart amsbook amsproc amsdtx amsldoc scrartcl scrreprt scrbook scrlttr2 memoir beamer standalone subfiles " +
   "extarticle extreport extbook extletter extproc artikel1 artikel2 artikel3 rapport1 rapport3 boek boek3 brief " +
-  "elsarticle revtex4-1 revtex4-2 aastex631 IEEEtran IEEEconf acmart llncs mnras aa achemso nature lipics-v2021 " +
-  "oasics-v2021 eptcs aomart tufte-book tufte-handout kaobook elegantbook elegantpaper elegantnote yathesis moderncv " +
+  "elsarticle revtex4-1 revtex4-2 IEEEtran IEEEconf acmart llncs mnras achemso nature " +
+  "aomart tufte-book tufte-handout elegantbook elegantpaper elegantnote yathesis moderncv " +
   "exam examdesign flashcards leaflet octavo novel screenplay combine powerdot prosper seminar ffslides tikzposter " +
   "a0poster sciposter beamerswitch dinbrief isodoc newlfm " +
   "ucthesis uwthesis lni ctexart ctexrep ctexbook ctexbeamer jarticle jbook jreport ujarticle ujbook ujreport " +

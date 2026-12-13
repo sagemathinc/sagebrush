@@ -1549,8 +1549,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // (7: a \documentclass over several lines: said at the line it starts on)
   const multi = cls(run("\\documentclass[\n11pt\n]{fubarnoclass%\n}" + BODY, gone).res);
   check("check-class-multiline", multi.length === 1 && multi[0].line === 1, multi);
-  // (5: names that are not TeX Live files aren't taken for its classes)
-  const notTL = ["kaohandt", "aastex", "svjour3"].filter((c) => cls(run("\\documentclass{" + c + "}" + BODY, new Map([["/ex/" + c + ".cls", { absent: true }]])).res).length !== 1);
+  // (5: names that are not TeX Live files aren't taken for its classes; the final round's seven, absent from TeX Live
+  //  2025's catalog, where pdfLaTeX says "File `aastex631.cls' not found")
+  const notTL = ["kaohandt", "aastex", "svjour3", "aastex631", "aa", "eptcs", "kaobook", "lipics-v2021", "oasics-v2021", "scrdoc"].filter((c) => cls(run("\\documentclass{" + c + "}" + BODY, new Map([["/ex/" + c + ".cls", { absent: true }]])).res).length !== 1);
   check("check-class-not-texlive", notTL.length === 0, notTL);
   // (TeX Live's: nothing said, nothing asked)
   const bad = [];
