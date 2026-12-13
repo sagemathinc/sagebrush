@@ -1343,6 +1343,16 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census, on.node_tests_shards], ["true", off.wasm_build, "true", "true", "[1]"]);
   assert.equal(off.node_tests_shards, "[1,2,3,4,5]");
+  // (a change touching R runs every shard: R's tests, the conf-r-001 module-hash test among them, are spread over all
+  // five, and a shard-1 run let a Rill module change pass alone and fail in each train: #10798, #8234)
+  for (const f of ["lib/_rill/frames.py", "lib/_rill/sub/x.py", "rill-tests/access/test_1.R", "test/conformance/r/conf-r-001/runtime-profile.json", "test/rill-conformance-001.test.ts", "test/rill.test.ts", "test/rill-corpus-run.ts", "test/precompile-rill-docstrings.test.ts"]) {
+    for (const set of [[f], ["src/compile.ts", f]]) {
+      const o = classify(set, "", FAST);
+      assert.deepEqual([o.pr_fast, o.node_tests, o.node_tests_shards], ["true", "true", "[1,2,3,4,5]"], set.join());
+    }
+  }
+  for (const f of ["lib/_rillx.py", "lib/_matlab.py", "test/conformance/python/x.json", "test/rill/x.ts", "web/rill-tests/x.ts"])
+    assert.equal(classify([f], "", FAST).node_tests_shards, "[1]", f);
   // (full-tier paths, engine-cpython's, the LaTeX caps' and the examples' selections all wait for the train)
   assert.equal(off.full, "true");
   for (const k of ["engine_cpython", "engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
