@@ -52,3 +52,9 @@ test("Axes.set_facecolor / get_facecolor: the background drawn, its RGBA read ba
   ].join("\n"));
   assert.equal(out, ["(1.0, 1.0, 1.0, 1.0)", "None (0.0, 0.0, 0.0, 1.0)", "['#000000']", "(0.0, 0.0, 1.0, 0.5)", "ValueError", ""].join("\n"));
 });
+
+test("TESTS review of #13885: float colors outside [0, 1] matplotlib's ValueError (not wrapped), a NaN pixel transparent; with explicit limits +inf the colormap's over color and -inf its under one, NaN transparent", () => {
+  const d = mkdtempSync(join(tmpdir(), "imsave-"));
+  const out = run("import os\nd = " + JSON.stringify(d) + "\nimport numpy as np, matplotlib.image as mpimg\nfor arr in (np.full((2, 2, 3), 1.2), np.full((2, 2, 4), -0.1), np.full((2, 2, 3), np.nan)):\n    try:\n        mpimg.imsave(os.path.join(d, 'x.png'), arr); print('ok', [round(float(v), 4) for v in mpimg.imread(os.path.join(d, 'x.png'))[0, 0]])\n    except Exception as e: print(type(e).__name__, e)\nmpimg.imsave(os.path.join(d, 'y.png'), np.array([[np.inf, -np.inf], [np.nan, 0.5]]), vmin=0, vmax=1)\na = mpimg.imread(os.path.join(d, 'y.png')); print([[round(float(v), 4) for v in a[i, j]] for i in range(2) for j in range(2)])\n");
+  assert.equal(out, "ValueError Floating point image RGB values must be in the [0,1] range\nValueError Floating point image RGB values must be in the [0,1] range\nok [0.0, 0.0, 0.0, 0.0]\n[[0.9922, 0.9059, 0.1412, 1.0], [0.2667, 0.0039, 0.3294, 1.0], [0.0, 0.0, 0.0, 0.0], [0.1255, 0.5647, 0.549, 1.0]]\n");
+});

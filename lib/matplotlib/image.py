@@ -37,9 +37,17 @@ def imsave(fname, arr, vmin=None, vmax=None, cmap=None, format=None, origin=None
         if a.dtype == np.uint8:
             px = a
         else:
-            px = (np.asarray(a, dtype=float) * 255).astype(np.uint8)
+            f = np.asarray(a, dtype=float)
+            # (floats outside [0, 1] matplotlib's ValueError, not wrapped into a byte; a NaN passes its check, as
+            # matplotlib's max/min comparison, and is 0)
+            if f.size and (f.max() > 1 or f.min() < 0):
+                raise ValueError("Floating point image RGB values must be in the [0,1] range")
+            px = (np.nan_to_num(f, nan=0.0) * 255).astype(np.uint8)
         if px.shape[-1] == 3:
             px = np.concatenate([px, np.full(px.shape[:2] + (1,), 255, dtype=np.uint8)], axis=-1)
+        if a.dtype != np.uint8:
+            # (a pixel with a NaN in it transparent, as matplotlib masks it)
+            px = np.where(np.isnan(f).any(axis=-1)[..., None], np.uint8(0), px)
     elif a.ndim == 2:
         from _graphics import image_rgba
         import math
@@ -51,6 +59,9 @@ def imsave(fname, arr, vmin=None, vmax=None, cmap=None, format=None, origin=None
         if not (math.isfinite(lo) and math.isfinite(hi)):
             px = np.zeros(F.shape + (4,), dtype=np.uint8)
         else:
+            # (with finite limits, +inf is the colormap's "over" color and -inf its "under" one (its top and bottom,
+            # matplotlib's defaults), NaN the transparent "bad" one)
+            F = np.where(F == np.inf, max(hi, lo), np.where(F == -np.inf, lo, F))
             px = image_rgba(F, cmap if cmap is not None else rcParams.get("image.cmap", "viridis"), lo, hi)
     else:
         raise ValueError("Third dimension must be 3 or 4")
