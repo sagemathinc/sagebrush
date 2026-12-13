@@ -74,6 +74,13 @@ def _compare_values(values, n, broadcast):
 _HINT = hint("pandas.Series")
 
 
+def _equivalent(xs, ys):
+    # (pandas' Index.equals, as align asks it before joining: the same labels in the same order, a missing label
+    # matching a missing one of any kind (its array_equivalent), so the two are lined up by position)
+    return len(xs) == len(ys) and all(is_missing(y) if is_missing(x) else (not is_missing(y) and x == y)
+                                      for x, y in zip(xs, ys))
+
+
 def _missing_kinds(labels):
     # (the kinds of missing label among labels: None, NaN (any float) and NaT)
     return {"None" if v is None else "NaT" if v is NaT else "NaN" for v in labels if is_missing(v)}
@@ -1143,7 +1150,7 @@ class Series(object):
         if not isinstance(other, Series):
             raise _unsupported("%s of a %s" % (what, type(other).__name__))
         a, b = self._pd_col, other._pd_col
-        if not self._pd_index.equals(other._pd_index):
+        if not self._pd_index.equals(other._pd_index) and not _equivalent(self._pd_index.tolist(), other._pd_index.tolist()):
             # (pandas' inner join: self's labels in order, each with every position of it in other, in order;
             # labels compared by value, so 1.0 finds a RangeIndex's 1, as pandas' common dtype finds it)
             mine, theirs = self._pd_index.tolist(), other._pd_index
@@ -1152,13 +1159,19 @@ class Series(object):
                 # (pandas tells None, NaN and NaT apart in some joins and not in others)
                 raise _unsupported("%s aligning labels None, NaN and NaT of different kinds" % what)
             look = theirs._pd_positions if not isinstance(theirs, RangeIndex) else (lambda lab: Index._pd_positions(theirs, lab))
-            # (an object index looks None, NaN and NaT up as distinct labels; this join, with one kind on each side
-            # (checked above), matches a missing label with the other side's, as pandas' does)
+            # (a missing label, one kind on each side (checked above): pandas joins two unique indexes through a hash
+            # table, where None, NaN and NaT are different keys (a str index's missing label is NaN), and others by
+            # factorizing, where every missing label is the same one)
             gone = [v for v in theirs.tolist() if is_missing(v)][:1]
+            same = not (self._pd_index.is_unique and theirs.is_unique)
             pa, pb = [], []
             for i, lab in enumerate(mine):
+                if is_missing(lab) and gone:
+                    if not same and _missing_kinds([lab]) != _missing_kinds(gone):
+                        continue
+                    lab = gone[0]
                 try:
-                    q = look(gone[0] if gone and is_missing(lab) else lab)
+                    q = look(lab)
                 except KeyError:
                     continue
                 for j in (q if isinstance(q, list) else [q]):
