@@ -11,7 +11,7 @@
     "route": "memguard"
    }
   },
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
  },
  "lib/_matlab.py :: _admit_bytes :: if need > _UNMEASURED_MAX_BYTES: #0": {
@@ -21,7 +21,7 @@
     "route": "memguard"
    }
   },
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
  },
  "lib/_matlab.py :: _admit_bytes :: raise memory_guard(what, need, _UNMEASURED_MAX_BYTES, \"one array\", record=rec, fixed=True) #0": {
@@ -31,22 +31,22 @@
     "route": "memguard"
    }
   },
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
  },
  "lib/_matlab.py :: _colon_plan :: raise _err(\"Maximum variable size allowed by the program is exceeded.\") #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: a colon range with an infinite end point, as MATLAB refuses it with this message; the census matches 'Maximum' in MATLAB's text"
  },
  "lib/_matlab.py :: _cum :: f = (lambda A, ax: np.fmax.accumulate(A, axis=ax)) if name == \"cummax\" else (lambda A, ax: np.fmin.accumulate(A, axis=ax)) #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in the names cummax and cummin and in numpy's fmax; the line picks MATLAB's NaN-omitting accumulation for cummax and cummin, not a limit on a computation"
  },
  "lib/_matlab.py :: _cum :: if name in (\"cummax\", \"cummin\"): #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in the names cummax and cummin and in numpy's fmax; the line picks MATLAB's NaN-omitting accumulation for cummax and cummin, not a limit on a computation"
  },
  "lib/_matlab.py :: _made._report :: \"MATLAB:array:SizeLimitExceeded\") #0": {
@@ -56,7 +56,7 @@
     "route": "memguard"
    }
   },
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing itself: a memory-guard or allocation refusal (MemoryError) of an array of 5 GB or more is reported with MATLAB's array-size-preference identifier and message instead of nomem"
  },
  "lib/_matlab.py :: _made._report :: raise _err(\"Requested %s (%.1fGB) array exceeds maximum array size preference (5.0GB) and might cause MATLAB \" #0": {
@@ -66,27 +66,27 @@
     "route": "memguard"
    }
   },
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing itself: a memory-guard or allocation refusal (MemoryError) of an array of 5 GB or more is reported with MATLAB's array-size-preference identifier and message instead of nomem"
  },
  "lib/_matlab.py :: _mfilename :: raise _err(\"Too many input arguments.\", \"MATLAB:maxrhs\") #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing by size: the census matches 'max' in MATLAB's identifier MATLAB:maxrhs, the error for more input arguments than mfilename takes"
  },
  "lib/_matlab.py :: _oob :: return _err(\"Index exceeds the number of array elements. Index must not exceed %d.\" % n, \"MATLAB:badsubscript\") #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range index message; the line raises MATLAB's error (identifier MATLAB:badsubscript, as MATLAB Online printed it) for an index past the end, not a limit on a computation"
  },
  "lib/_matlab.py :: _oob :: return _err(\"Index in position %d exceeds array bounds. Index must not exceed %d.\" % (pos + 1, n), \"MATLAB:badsubscript\") #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range message for a subscript among several; the line raises MATLAB's error (MATLAB:badsubscript, observed R2026b) for a subscript past its dimension, not a limit"
  },
  "lib/_matlab.py :: _refuse_huge :: raise _err(\"Requested array exceeds the maximum possible variable size.\", \"MATLAB:pmaxsize\") #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' and 'maximum' in MATLAB's own message; the line raises MATLAB:pmaxsize, as MATLAB R2026b does, for an array of 2^48 bytes or more, before anything is allocated"
  },
  "lib/_matlab.py :: _ws_call :: raise _err(\"Too many output arguments.\", \"MATLAB:TooManyOutputs\" if name == \"clearvars\" else \"MATLAB:maxlhs\") #0": {
@@ -96,7 +96,7 @@
  },
  "lib/_matlab.py :: brace :: raise _err(\"Index exceeds the number of array elements. Index must not exceed %d.\" % _numel(obj), \"MATLAB:badsubscript\") #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range index message; the line raises MATLAB's error (identifier MATLAB:badsubscript, as MATLAB Online printed it) for an index past the end, not a limit on a computation"
  },
  "lib/_matlab.py :: clock_n :: raise _err(\"Too many input arguments.\", \"MATLAB:maxrhs\") #0": {
