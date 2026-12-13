@@ -1,19 +1,24 @@
-"""scipy.optimize for Sagebrush: minimize (BFGS, CG, Nelder-Mead), minimize_scalar
-(Brent, bounded, golden), the line searches they use, approx_fprime and the
-Rosenbrock test functions.  (Under CPython, use SciPy itself.)
+"""scipy.optimize for Sagebrush: minimize (BFGS, CG, Nelder-Mead, L-BFGS-B),
+fmin_l_bfgs_b, minimize_scalar (Brent, bounded, golden), the line searches
+they use, Bounds, approx_fprime and the Rosenbrock test functions.  (Under
+CPython, use SciPy itself.)
 
 The algorithms are SciPy 1.18's scipy/optimize (BSD 3-Clause, see NOTICE.md),
 followed line for line so that iterates, nfev, njev and nit are SciPy's:
 _optimize.py, _linesearch.py, _dcsrch.py, _differentiable_functions.py's
-ScalarFunction, _numdiff.py's dense differences and _minimize.py's minimize
-and minimize_scalar.  What is not ported (other methods, bounds and
-constraints, sparse differences) raises NotImplementedError, never a
-plausible answer.
+ScalarFunction, _numdiff.py's dense differences, _minimize.py's minimize
+(with its bounds handling) and minimize_scalar, _constraints.py's Bounds, and
+L-BFGS-B: SciPy 1.18.1's src/lbfgsb.c (L-BFGS-B 3.0 in C) as Python and
+_lbfgsb_py.py's driver, fmin_l_bfgs_b and LbfgsInvHessProduct.  What is not
+ported (other methods, constraints, Nelder-Mead's bounds, sparse
+differences) raises NotImplementedError, never a plausible answer.
 """
 import functools
 import warnings
 from warnings import warn
-from math import sqrt
+from math import sqrt, fsum, nextafter, copysign, isqrt
+from itertools import chain as _lb_chain
+from operator import index as _operator_index
 from collections import namedtuple
 import numpy as np
 from numpy import asarray
@@ -25,8 +30,9 @@ except ImportError:  # (this file under CPython, for scipy-tests' memory trace: 
         pass
 
 __all__ = ["minimize", "minimize_scalar", "OptimizeResult", "OptimizeWarning", "approx_fprime", "line_search",
-           "brent", "golden", "bracket", "fminbound", "fmin", "fmin_bfgs", "fmin_cg", "rosen", "rosen_der",
-           "rosen_hess", "rosen_hess_prod", "BracketError", "LineSearchWarning"]
+           "brent", "golden", "bracket", "fminbound", "fmin", "fmin_bfgs", "fmin_cg", "fmin_l_bfgs_b", "rosen",
+           "rosen_der", "rosen_hess", "rosen_hess_prod", "BracketError", "LineSearchWarning", "LbfgsInvHessProduct",
+           "Bounds"]
 
 
 def _unsupported(what):
@@ -109,7 +115,80 @@ def _check_positive_definite(Hk):
 
 
 class LinearOperator:
-    pass
+    # (scipy.sparse.linalg's LinearOperator, what LbfgsInvHessProduct uses of it: shape, dtype, matvec, matmat, dot,
+    # @ and *; its adjoint and its arithmetic are not here)
+    ndim = 2
+
+    def __init__(self, dtype, shape):
+        if dtype is not None:
+            dtype = np.dtype(dtype)
+        shape = tuple(shape)
+        if not (len(shape) == 2 and all(isinstance(v, (int, np.integer)) and v >= 0 for v in shape)):
+            raise ValueError(f"invalid shape {shape!r} (must be 2-d)")
+        self.dtype = dtype
+        self.shape = shape
+
+    def matvec(self, x):
+        x = np.asanyarray(x)
+        M, N = self.shape
+        if x.shape != (N,) and x.shape != (N, 1):
+            raise ValueError('dimension mismatch')
+        y = np.asarray(self._matvec(x))
+        if x.ndim == 1:
+            y = y.reshape(M)
+        elif x.ndim == 2:
+            y = y.reshape(M, 1)
+        else:
+            raise ValueError('invalid shape returned by user-defined matvec()')
+        return y
+
+    def matmat(self, X):
+        X = np.asanyarray(X)
+        if X.ndim != 2:
+            raise ValueError(f'expected 2-d ndarray or matrix, not {X.ndim}-d')
+        if X.shape[0] != self.shape[1]:
+            raise ValueError(f'dimension mismatch: {self.shape}, {X.shape}')
+        return self._matmat(X)
+
+    def dot(self, x):
+        if isinstance(x, LinearOperator):
+            _unsupported("a product of LinearOperators")
+        elif np.isscalar(x):
+            _unsupported("a LinearOperator times a scalar")
+        x = np.asarray(x)
+        if x.ndim == 1 or (x.ndim == 2 and x.shape[1] == 1):
+            return self.matvec(x)
+        elif x.ndim == 2:
+            return self.matmat(x)
+        raise ValueError(f'expected 1-d or 2-d array or matrix, got {x!r}')
+
+    def __call__(self, x):
+        return self.dot(x)
+
+    def __mul__(self, x):
+        return self.dot(x)
+
+    def __matmul__(self, other):
+        if np.isscalar(other):
+            raise ValueError("Scalar operands are not allowed, use '*' instead")
+        return self.dot(other)
+
+    def rmatvec(self, x):
+        _unsupported("LinearOperator.rmatvec")
+
+    def rmatmat(self, X):
+        _unsupported("LinearOperator.rmatmat")
+
+    def adjoint(self):
+        _unsupported("LinearOperator.adjoint")
+
+    def transpose(self):
+        _unsupported("LinearOperator.transpose")
+
+    def __repr__(self):
+        M, N = self.shape
+        dt = 'unspecified dtype' if self.dtype is None else 'dtype=' + str(self.dtype)
+        return f'<{M}x{N} {self.__class__.__name__} with {dt}>'
 
 
 class sps:
@@ -2354,12 +2433,1652 @@ def _eps_for_method(x0_dtype, f0_dtype, method):
 
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# L-BFGS-B: SciPy 1.18.1's scipy/optimize/src/lbfgsb.c (its C translation of L-BFGS-B 3.0, Zhu, Byrd, Lu, Nocedal and
+# Morales, BSD 3-Clause), function by function in the same arithmetic order: setulb's reverse communication is a
+# generator (_lb_mainlb) that yields where mainlb returns for f and g (FG) or a new iterate (NEW_X).  Its BLAS and LAPACK
+# calls are plain loops in the reference order (ddot, daxpy, dscal and dcopy; dpotrf as dpotf2, dtrtrs as dtrsm), but
+# dnrm2, which OpenBLAS sums in x87 extended precision on x86-64, is the correctly rounded norm.  The arrays are lists
+# of floats: ws and wy (n x m) as m columns, sy, ss and wt (m x m) and wn and snd (2m x 2m) column-major as in the C.
+
+_LB_START, _LB_NEW_X, _LB_RESTART, _LB_FG, _LB_CONVERGENCE, _LB_STOP, _LB_WARNING, _LB_ERROR, _LB_ABNORMAL = range(9)
+_LB_NO_MSG, _LB_FG_START, _LB_FG_LNSRCH, _LB_CONV_GRAD, _LB_CONV_F = 0, 301, 302, 401, 402
+_lb_epsmach = 2.220446049250313e-016
+_lb_inf = float("inf")
+_lb_nan = float("nan")
+
+
+def _lb_div(a, b):
+    # (C's a / b: by zero, an infinity or NaN rather than ZeroDivisionError)
+    if b != 0.0:
+        return a / b
+    if a != a or a == 0.0:
+        return _lb_nan
+    return copysign(_lb_inf, a) * copysign(1.0, b)
+
+
+def _lb_sqrt(a):
+    return sqrt(a) if a >= 0.0 else _lb_nan
+
+
+def _lb_fmax(a, b):
+    # (glibc's fmax and fmin: a NaN argument loses to a number)
+    return a if (a >= b or b != b) else b
+
+
+def _lb_fmin(a, b):
+    return a if (a <= b or b != b) else b
+
+
+def _lb_ddot(nn, x, y):
+    s = 0.0
+    for i in range(nn):
+        s = s + x[i] * y[i]
+    return s
+
+
+def _lb_two_prod(a, b):
+    # (a * b = p + e exactly: Dekker's product, for |a|, |b| well inside the exponent range)
+    p = a * b
+    c = 134217729.0 * a
+    ah = c - (c - a)
+    al = a - ah
+    c = 134217729.0 * b
+    bh = c - (c - b)
+    bl = b - bh
+    return p, ((ah * bh - p) + ah * bl + al * bh) + al * bl
+
+
+def _lb_square_terms(x, nn, scale):
+    # (each (scale x[i])^2 as the exact pair p + e, Dekker's split; scale a power of two)
+    for i in range(nn):
+        a = x[i] * scale
+        p = a * a
+        c = 134217729.0 * a
+        h = c - (c - a)
+        t = a - h
+        yield p
+        yield ((h * h - p) + 2.0 * h * t) + t * t
+
+
+def _lb_dnrm2(nn, x):
+    # (the correctly rounded square root of the exact sum of squares, as OpenBLAS's x87 dnrm2 has it on x86-64: the
+    # squares split exactly (Dekker) and summed by fsum, then the root's last bit decided against the exact sum)
+    big = 0.0
+    for i in range(nn):
+        a = abs(x[i])
+        if a != a:
+            return a
+        if a > big:
+            big = a
+    if big == 0.0 or big == _lb_inf:
+        return big
+    if big > 1e150 or big < 1e-140:
+        return _lb_nrm2_exact(nn, x)
+    return _lb_nrm2_scaled(nn, x, 1.0)
+
+
+def _lb_nrm2_exact(nn, x):
+    # (far from 1, where squares would overflow or lose bits: the sum of squares exactly, an integer over a power of
+    # four, its root to 66 or more bits by isqrt with a sticky bit for any remainder, and that rounded once by int
+    # division, correctly rounded into the subnormals, inf past the largest double, as BLAS's dnrm2 there)
+    # (two passes over x, no list of its ratios beside L-BFGS-B's admitted state)
+    qmax = max(float(x[i]).as_integer_ratio()[1].bit_length() - 1 for i in range(nn))
+    total = 0
+    for i in range(nn):
+        p, d = float(x[i]).as_integer_ratio()
+        total += (p * p) << (2 * (qmax - (d.bit_length() - 1)))
+    t = max(0, (134 - total.bit_length()) // 2 + 1)
+    r = isqrt(total << (2 * t))
+    m = 2 * r + (1 if r * r != total << (2 * t) else 0)
+    try:
+        return m / (1 << (qmax + t + 1))
+    except OverflowError:
+        return _lb_inf
+
+
+def _lb_nrm2_scaled(nn, x, scale):
+    # (the terms generated twice rather than kept in a list: no scratch beside L-BFGS-B's admitted state)
+    s = fsum(_lb_square_terms(x, nn, scale))
+    s_lo = fsum(_lb_chain(_lb_square_terms(x, nn, scale), (-s,)))
+    r = sqrt(s)
+    p, e = _lb_two_prod(r, r)
+    rn = nextafter(r, _lb_inf) if fsum([s, s_lo, -p, -e]) > 0.0 else nextafter(r, 0.0)
+    # (the exact root lies between r and rn: r unless the exact sum is beyond the square of their midpoint,
+    # 4 (s + s_lo) against r^2 + 2 r rn + rn^2)
+    p2, e2 = _lb_two_prod(rn, rn)
+    p3, e3 = _lb_two_prod(r, rn)
+    beyond = fsum([4.0 * s, 4.0 * s_lo, -p, -e, -p2, -e2, -2.0 * p3, -2.0 * e3])
+    if rn > r:
+        return rn if beyond > 0.0 else r
+    return rn if beyond < 0.0 else r
+
+
+def _lb_daxpy(nn, a, x, y):
+    if a == 0.0:
+        return
+    for i in range(nn):
+        y[i] = y[i] + a * x[i]
+
+
+def _lb_dpotrf(a, off, lda, nn):
+    # (dpotrf, upper, as dpotf2: U'U = A, each row of U after its diagonal scaled by the diagonal's reciprocal)
+    for j in range(nn):
+        cj = off + lda * j
+        s = 0.0
+        for k in range(j):
+            s = s + a[cj + k] * a[cj + k]
+        ajj = a[cj + j] - s
+        if not ajj > 0.0:
+            a[cj + j] = ajj
+            return j + 1
+        ajj = sqrt(ajj)
+        a[cj + j] = ajj
+        rinv = 1.0 / ajj
+        for i in range(j + 1, nn):
+            ci = off + lda * i
+            s = 0.0
+            for k in range(j):
+                s = s + a[ci + k] * a[cj + k]
+            a[ci + j] = (a[ci + j] - s) * rinv
+    return 0
+
+
+def _lb_dtrtrs(trans, nn, nrhs, a, lda, b, boff, ldb):
+    # (dtrtrs, upper, non-unit: a zero diagonal is info > 0; then dtrsm's reference loops, U'X = B or UX = B)
+    for i in range(nn):
+        if a[i + lda * i] == 0.0:
+            return i + 1
+    for j in range(nrhs):
+        bj = boff + ldb * j
+        if trans:
+            for i in range(nn):
+                temp = b[bj + i]
+                ci = lda * i
+                for k in range(i):
+                    temp = temp - a[ci + k] * b[bj + k]
+                b[bj + i] = temp / a[ci + i]
+        else:
+            for k in range(nn - 1, -1, -1):
+                if b[bj + k] != 0.0:
+                    ck = lda * k
+                    b[bj + k] = b[bj + k] / a[ck + k]
+                    bk = b[bj + k]
+                    for i in range(k):
+                        b[bj + i] = b[bj + i] - bk * a[ck + i]
+    return 0
+
+
+def _lb_active(n, l, u, nbd, x, iwhere):
+    prjctd = 0
+    cnstnd = 0
+    boxed = 1
+    for i in range(n):
+        if nbd[i] > 0:
+            if nbd[i] <= 2 and x[i] <= l[i]:
+                if x[i] < l[i]:
+                    prjctd = 1
+                    x[i] = l[i]
+            elif nbd[i] >= 2 and x[i] >= u[i]:
+                if x[i] > u[i]:
+                    prjctd = 1
+                    x[i] = u[i]
+    for i in range(n):
+        if nbd[i] != 2:
+            boxed = 0
+        if nbd[i] == 0:
+            iwhere[i] = -1
+        else:
+            cnstnd = 1
+            if nbd[i] == 2 and u[i] - l[i] <= 0.0:
+                iwhere[i] = 3
+            else:
+                iwhere[i] = 0
+    return prjctd, cnstnd, boxed
+
+
+def _lb_bmv(m, sy, wt, col, v, p):
+    if col == 0:
+        return 0
+    p[col] = v[col]
+    for i in range(1, col):
+        i2 = col + i
+        ssum = 0.0
+        for k in range(i):
+            ssum = ssum + sy[i + m * k] * v[k] / sy[k + m * k]
+        p[i2] = v[i2] + ssum
+    info = _lb_dtrtrs(True, col, 1, wt, m, p, col, col)
+    if info != 0:
+        return info
+    for i in range(col):
+        p[i] = v[i] / sqrt(sy[i + m * i])
+    info = _lb_dtrtrs(False, col, 1, wt, m, p, col, col)
+    if info != 0:
+        return info
+    for i in range(col):
+        p[i] = -p[i] / sqrt(sy[i + m * i])
+    for i in range(col):
+        ssum = 0.0
+        for k in range(i + 1, col):
+            ssum = ssum + sy[k + m * i] * p[col + k] / sy[i + m * i]
+        p[i] = p[i] + ssum
+    return 0
+
+
+def _lb_cauchy(n, x, l, u, nbd, g, iorder, iwhere, t, d, xcp, m, wy, ws, sy, wt, theta, col, head, p, c, wbp, v,
+               nseg, sbgnrm):
+    # (returns nseg and info)
+    f1 = 0.0
+    tl = 0.0
+    tu = 0.0
+    if sbgnrm <= 0.0:
+        xcp[:] = x
+        return nseg, 0
+    bnded = 1
+    nfree = n
+    nbreak = -1
+    ibkmin = 0
+    bkmin = 0.0
+    col2 = 2 * col
+    for i in range(col2):
+        p[i] = 0.0
+    for i in range(n):
+        neggi = -g[i]
+        nbdi = nbd[i]
+        if iwhere[i] != 3 and iwhere[i] != -1:
+            if nbdi <= 2:
+                tl = x[i] - l[i]
+            if nbdi >= 2:
+                tu = u[i] - x[i]
+            xlower = nbdi <= 2 and tl <= 0.0
+            xupper = nbdi >= 2 and tu <= 0.0
+            iwhere[i] = 0
+            if xlower:
+                if neggi <= 0.0:
+                    iwhere[i] = 1
+            elif xupper:
+                if neggi >= 0.0:
+                    iwhere[i] = 2
+            else:
+                if abs(neggi) <= 0.0:
+                    iwhere[i] = -3
+        pointr = head
+        if iwhere[i] != 0 and iwhere[i] != -1:
+            d[i] = 0.0
+        else:
+            d[i] = neggi
+            f1 = f1 - neggi * neggi
+            for j in range(col):
+                p[j] = p[j] + wy[pointr][i] * neggi
+                p[col + j] = p[col + j] + ws[pointr][i] * neggi
+                pointr = (pointr + 1) % m
+            if nbdi <= 2 and nbdi != 0 and neggi < 0.0:
+                nbreak += 1
+                iorder[nbreak] = i
+                t[nbreak] = tl / (-neggi)
+                if nbreak == 0 or t[nbreak] < bkmin:
+                    bkmin = t[nbreak]
+                    ibkmin = nbreak
+            elif nbdi >= 2 and neggi > 0.0:
+                nbreak += 1
+                iorder[nbreak] = i
+                t[nbreak] = tu / neggi
+                if nbreak == 0 or t[nbreak] < bkmin:
+                    bkmin = t[nbreak]
+                    ibkmin = nbreak
+            else:
+                nfree -= 1
+                iorder[nfree] = i
+                if abs(neggi) > 0.0:
+                    bnded = 0
+    if theta != 1.0:
+        for j in range(col):
+            p[col + j] = theta * p[col + j]
+    xcp[:] = x
+    if nbreak == -1 and nfree == n:
+        return nseg, 0
+    for j in range(col2):
+        c[j] = 0.0
+    f2 = -theta * f1
+    f2_org = f2
+    if col > 0:
+        info = _lb_bmv(m, sy, wt, col, p, v)
+        if info != 0:
+            return nseg, info
+        f2 = f2 - _lb_ddot(col2, v, p)
+    dtm = _lb_div(-f1, f2)
+    tsum = 0.0
+    nseg = 1
+    nleft = nbreak
+    it = 0
+    tj = 0.0
+    while nbreak > -1:
+        tj0 = tj
+        if it == 0:
+            tj = bkmin
+            ibp = iorder[ibkmin]
+        else:
+            if it == 1:
+                if ibkmin != nbreak:
+                    t[ibkmin] = t[nbreak]
+                    iorder[ibkmin] = iorder[nbreak]
+            _lb_hpsolb(nleft, t, iorder, it - 1)
+            tj = t[nleft]
+            ibp = iorder[nleft]
+        dt = tj - tj0
+        if dtm < dt:
+            if dtm <= 0.0:
+                dtm = 0.0
+            tsum = tsum + dtm
+            _lb_daxpy(n, tsum, d, xcp)
+            if col > 0:
+                _lb_daxpy(col2, dtm, p, c)
+            return nseg, 0
+        tsum = tsum + dt
+        nleft -= 1
+        it += 1
+        dibp = d[ibp]
+        d[ibp] = 0.0
+        if dibp > 0.0:
+            zibp = u[ibp] - x[ibp]
+            xcp[ibp] = u[ibp]
+            iwhere[ibp] = 2
+        else:
+            zibp = l[ibp] - x[ibp]
+            xcp[ibp] = l[ibp]
+            iwhere[ibp] = 1
+        if nleft == -1 and nbreak == n:
+            dtm = dt
+            if col > 0:
+                _lb_daxpy(col2, dtm, p, c)
+            return nseg, 0
+        nseg += 1
+        dibp2 = dibp * dibp
+        f1 = f1 + dt * f2 + dibp2 - theta * dibp * zibp
+        f2 = f2 - theta * dibp2
+        if col > 0:
+            _lb_daxpy(col2, dt, p, c)
+            pointr = head
+            for j in range(col):
+                wbp[j] = wy[pointr][ibp]
+                wbp[col + j] = theta * ws[pointr][ibp]
+                pointr = (pointr + 1) % m
+            info = _lb_bmv(m, sy, wt, col, wbp, v)
+            if info != 0:
+                return nseg, info
+            wmc = _lb_ddot(col2, c, v)
+            wmp = _lb_ddot(col2, p, v)
+            wmw = _lb_ddot(col2, wbp, v)
+            dibp = -dibp
+            _lb_daxpy(col2, dibp, wbp, p)
+            dibp = -dibp
+            f1 = f1 + dibp * wmc
+            f2 = f2 + dibp * 2.0 * wmp - dibp2 * wmw
+        f2 = _lb_fmax(_lb_epsmach * f2_org, f2)
+        if nleft >= 0:
+            dtm = _lb_div(-f1, f2)
+        elif bnded:
+            dtm = 0.0
+            break
+        else:
+            dtm = _lb_div(-f1, f2)
+            break
+    if dtm <= 0.0:
+        dtm = 0.0
+    tsum = tsum + dtm
+    _lb_daxpy(n, tsum, d, xcp)
+    if col > 0:
+        _lb_daxpy(col2, dtm, p, c)
+    return nseg, 0
+
+
+def _lb_cmprlb(n, m, x, g, ws, wy, sy, wt, z, r, wa_p, wa_c, index, theta, col, head, nfree, cnstnd):
+    # (wa_c, the Cauchy step's c (wa[2m:4m] in the C), in; wa_p (wa[0:2m]) out)
+    if not cnstnd and col > 0:
+        for i in range(n):
+            r[i] = -g[i]
+    else:
+        for i in range(nfree):
+            k = index[i]
+            r[i] = -theta * (z[k] - x[k]) - g[k]
+        info = _lb_bmv(m, sy, wt, col, wa_c, wa_p)
+        if info != 0:
+            return -8
+        pointr = head
+        for j in range(col):
+            a1 = wa_p[j]
+            a2 = theta * wa_p[col + j]
+            wyc = wy[pointr]
+            wsc = ws[pointr]
+            for i in range(nfree):
+                k = index[i]
+                r[i] = r[i] + wyc[k] * a1 + wsc[k] * a2
+            pointr = (pointr + 1) % m
+    return 0
+
+
+def _lb_errclb(n, m, factr, l, u, nbd):
+    # (returns task, task_msg, info)
+    task = None
+    task_msg = None
+    info = 0
+    if n <= 0:
+        task, task_msg = _LB_ERROR, 712
+    if m <= 0:
+        task, task_msg = _LB_ERROR, 711
+    if factr < 0:
+        task, task_msg = _LB_ERROR, 702
+    for i in range(n):
+        if nbd[i] < 0 or nbd[i] > 3:
+            task, task_msg, info = _LB_ERROR, 713, -6
+        if nbd[i] == 2:
+            if l[i] > u[i]:
+                task, task_msg, info = _LB_ERROR, 701, -7
+    return task, task_msg, info
+
+
+def _lb_formk(n, nsub, ind, nenter, ileave, indx2, iupdat, updatd, wn, wn1, m, ws, wy, sy, theta, col, head):
+    m2 = 2 * m
+    if updatd:
+        if iupdat > m:
+            for jy in range(m - 1):
+                js = m + jy
+                ln = m - (jy + 1)
+                src = (jy + 1) + m2 * (jy + 1)
+                dst = jy + m2 * jy
+                wn1[dst:dst + ln] = wn1[src:src + ln]
+                src = (js + 1) + m2 * (js + 1)
+                dst = js + m2 * js
+                wn1[dst:dst + ln] = wn1[src:src + ln]
+                ln = m - 1
+                src = (m + 1) + m2 * (jy + 1)
+                dst = m + m2 * jy
+                wn1[dst:dst + ln] = wn1[src:src + ln]
+        pbegin = 0
+        pend = nsub
+        dbegin = nsub
+        dend = n
+        iy = col - 1
+        is_ = m + col - 1
+        ipntr = head + col - 1
+        if ipntr >= m:
+            ipntr -= m
+        jpntr = head
+        wyi = wy[ipntr]
+        wsi = ws[ipntr]
+        for jy in range(col):
+            js = m + jy
+            temp1 = 0.0
+            temp2 = 0.0
+            temp3 = 0.0
+            wyj = wy[jpntr]
+            wsj = ws[jpntr]
+            for k in range(pbegin, pend):
+                k1 = ind[k]
+                temp1 = temp1 + wyi[k1] * wyj[k1]
+            for k in range(dbegin, dend):
+                k1 = ind[k]
+                temp2 = temp2 + wsi[k1] * wsj[k1]
+                temp3 = temp3 + wsi[k1] * wyj[k1]
+            wn1[iy + m2 * jy] = temp1
+            wn1[is_ + m2 * js] = temp2
+            wn1[is_ + m2 * jy] = temp3
+            jpntr = (jpntr + 1) % m
+        jy = col - 1
+        jpntr = head + col - 1
+        if jpntr >= m:
+            jpntr -= m
+        ipntr = head
+        wyj = wy[jpntr]
+        for i in range(col):
+            is_ = m + i
+            temp3 = 0.0
+            wsi = ws[ipntr]
+            for k in range(pbegin, pend):
+                k1 = ind[k]
+                temp3 = temp3 + wsi[k1] * wyj[k1]
+            ipntr = (ipntr + 1) % m
+            wn1[is_ + m2 * jy] = temp3
+        upcl = col - 1
+    else:
+        upcl = col
+    ipntr = head
+    for iy in range(upcl):
+        is_ = m + iy
+        jpntr = head
+        wyi = wy[ipntr]
+        wsi = ws[ipntr]
+        for jy in range(iy + 1):
+            js = m + jy
+            temp1 = 0.0
+            temp2 = 0.0
+            temp3 = 0.0
+            temp4 = 0.0
+            wyj = wy[jpntr]
+            wsj = ws[jpntr]
+            for k in range(nenter):
+                k1 = indx2[k]
+                temp1 = temp1 + wyi[k1] * wyj[k1]
+                temp2 = temp2 + wsi[k1] * wsj[k1]
+            for k in range(ileave, n):
+                k1 = indx2[k]
+                temp3 = temp3 + wyi[k1] * wyj[k1]
+                temp4 = temp4 + wsi[k1] * wsj[k1]
+            wn1[iy + m2 * jy] = wn1[iy + m2 * jy] + temp1 - temp3
+            wn1[is_ + m2 * js] = wn1[is_ + m2 * js] - temp2 + temp4
+            jpntr = (jpntr + 1) % m
+        ipntr = (ipntr + 1) % m
+    ipntr = head
+    for is_ in range(m, m + upcl):
+        jpntr = head
+        wsi = ws[ipntr]
+        for jy in range(upcl):
+            temp1 = 0.0
+            temp3 = 0.0
+            wyj = wy[jpntr]
+            for k in range(nenter):
+                k1 = indx2[k]
+                temp1 = temp1 + wsi[k1] * wyj[k1]
+            for k in range(ileave, n):
+                k1 = indx2[k]
+                temp3 = temp3 + wsi[k1] * wyj[k1]
+            if is_ <= jy + m:
+                wn1[is_ + m2 * jy] = wn1[is_ + m2 * jy] + temp1 - temp3
+            else:
+                wn1[is_ + m2 * jy] = wn1[is_ + m2 * jy] - temp1 + temp3
+            jpntr = (jpntr + 1) % m
+        ipntr = (ipntr + 1) % m
+    for iy in range(col):
+        is_ = col + iy
+        is1 = m + iy
+        for jy in range(iy + 1):
+            js = col + jy
+            js1 = m + jy
+            wn[jy + m2 * iy] = wn1[iy + m2 * jy] / theta
+            wn[js + m2 * is_] = wn1[is1 + m2 * js1] * theta
+        for jy in range(iy):
+            wn[jy + m2 * is_] = -wn1[is1 + m2 * jy]
+        for jy in range(iy, col):
+            wn[jy + m2 * is_] = wn1[is1 + m2 * jy]
+        wn[iy + m2 * iy] = wn[iy + m2 * iy] + sy[iy + m * iy]
+    info = _lb_dpotrf(wn, 0, m2, col)
+    if info != 0:
+        return -1
+    col2 = 2 * col
+    _lb_dtrtrs(True, col, col, wn, m2, wn, m2 * col, m2)
+    for is_ in range(col, col2):
+        for js in range(is_, col2):
+            ci = m2 * is_
+            cj = m2 * js
+            s = 0.0
+            for k in range(col):
+                s = s + wn[ci + k] * wn[cj + k]
+            wn[is_ + m2 * js] = wn[is_ + m2 * js] + s
+    info = _lb_dpotrf(wn, col + m2 * col, m2, col)
+    if info != 0:
+        return -2
+    return 0
+
+
+def _lb_formt(m, wt, sy, ss, col, theta):
+    for j in range(col):
+        wt[m * j] = theta * ss[m * j]
+    for i in range(1, col):
+        for j in range(i, col):
+            k1 = j if i > j else i
+            ddum = 0.0
+            for k in range(k1):
+                ddum = ddum + ((sy[i + m * k] * sy[j + m * k]) / sy[k + m * k])
+            wt[i + m * j] = ddum + theta * ss[i + m * j]
+    info = _lb_dpotrf(wt, 0, m, col)
+    if info != 0:
+        return -3
+    return 0
+
+
+def _lb_freev(n, nfree, idx, idx2, iwhere, updatd, cnstnd, it):
+    # (returns nfree, nenter, ileave, wrk)
+    nenter = 0
+    ileave = n
+    if it > 0 and cnstnd:
+        for i in range(nfree):
+            k = idx[i]
+            if iwhere[k] > 0:
+                ileave -= 1
+                idx2[ileave] = k
+        for i in range(nfree, n):
+            k = idx[i]
+            if iwhere[k] <= 0:
+                idx2[nenter] = k
+                nenter += 1
+    wrk = 1 if (ileave < n or nenter > 0 or updatd) else 0
+    nfree = 0
+    iact = n
+    for i in range(n):
+        if iwhere[i] <= 0:
+            idx[nfree] = i
+            nfree += 1
+        else:
+            iact -= 1
+            idx[iact] = i
+    return nfree, nenter, ileave, wrk
+
+
+def _lb_hpsolb(n, t, iorder, iheap):
+    if iheap == 0:
+        for k in range(2, n + 2):
+            ddum = t[k - 1]
+            indxin = iorder[k - 1]
+            i = k
+            while i > 1:
+                j = i // 2
+                if ddum < t[j - 1]:
+                    t[i - 1] = t[j - 1]
+                    iorder[i - 1] = iorder[j - 1]
+                    i = j
+                else:
+                    break
+            t[i - 1] = ddum
+            iorder[i - 1] = indxin
+    if n > 0:
+        i = 1
+        out = t[0]
+        indxout = iorder[0]
+        ddum = t[n]
+        indxin = iorder[n]
+        while True:
+            j = i + i
+            if j <= n:
+                if t[j] < t[j - 1]:
+                    j += 1
+                if t[j - 1] < ddum:
+                    t[i - 1] = t[j - 1]
+                    iorder[i - 1] = iorder[j - 1]
+                    i = j
+                else:
+                    break
+            else:
+                break
+        t[i - 1] = ddum
+        iorder[i - 1] = indxin
+        t[n] = out
+        iorder[n] = indxout
+
+
+def _lb_lnsrlb(S, n, l, u, nbd, x, g, d, r, t, z):
+    if S.task_msg != _LB_FG_LNSRCH:
+        S.dnorm = _lb_dnrm2(n, d)
+        S.dtd = S.dnorm * S.dnorm
+        stpmx = 1.0e+10
+        if S.cnstnd:
+            if S.iter == 0:
+                stpmx = 1.0
+            else:
+                for i in range(n):
+                    a1 = d[i]
+                    if nbd[i] != 0:
+                        if a1 < 0.0 and nbd[i] <= 2:
+                            a2 = l[i] - x[i]
+                            if a2 >= 0.0:
+                                stpmx = 0.0
+                            elif a1 * stpmx < a2:
+                                stpmx = a2 / a1
+                        elif a1 > 0.0 and nbd[i] >= 2:
+                            a2 = u[i] - x[i]
+                            if a2 <= 0.0:
+                                stpmx = 0.0
+                            elif a1 * stpmx > a2:
+                                stpmx = a2 / a1
+        S.stpmx = stpmx
+        if S.iter == 0 and not S.boxed:
+            S.stp = _lb_fmin(_lb_div(1.0, S.dnorm), stpmx)
+        else:
+            S.stp = 1.0
+        t[:] = x
+        r[:] = g
+        S.fold = S.f
+        S.ifun = 0
+        S.iback = 0
+        S.temp_task = _LB_START
+        S.temp_taskmsg = _LB_NO_MSG
+    S.gd = _lb_ddot(n, g, d)
+    if S.ifun == 0:
+        S.gdold = S.gd
+        if S.gd >= 0.0:
+            S.info = -4
+            return
+    _lb_dcsrch(S, S.f, S.gd, 1e-3, 0.9, 0.1, 0.0, S.stpmx)
+    S.xstep = S.stp * S.dnorm
+    if S.temp_task != _LB_CONVERGENCE and S.temp_task != _LB_WARNING:
+        S.task = _LB_FG
+        S.task_msg = _LB_FG_LNSRCH
+        S.ifun += 1
+        S.nfgv += 1
+        S.iback = S.ifun - 1
+        if S.stp == 1.0:
+            x[:] = z
+        else:
+            stp = S.stp
+            for i in range(n):
+                xi = stp * d[i] + t[i]
+                nb = nbd[i]
+                if nb == 1 or nb == 2:
+                    xi = _lb_fmax(xi, l[i])
+                if nb == 2 or nb == 3:
+                    xi = _lb_fmin(xi, u[i])
+                x[i] = xi
+    else:
+        S.task = _LB_NEW_X
+        S.task_msg = _LB_NO_MSG
+
+
+def _lb_matupd(S, n, m, ws, wy, sy, ss, d, r, rr, dr):
+    iupdat = S.iupdat
+    if iupdat <= m:
+        S.col = iupdat
+        S.itail = (S.head + iupdat - 1) % m
+    else:
+        S.itail = (S.itail + 1) % m
+        S.head = (S.head + 1) % m
+    col = S.col
+    ws[S.itail][:] = d
+    wy[S.itail][:] = r
+    S.theta = rr / dr
+    if iupdat > m:
+        for j in range(1, col):
+            ss[m * (j - 1):m * (j - 1) + j] = ss[1 + m * j:1 + m * j + j]
+            ln = col - j
+            sy[(j - 1) + m * (j - 1):(j - 1) + m * (j - 1) + ln] = sy[j + m * j:j + m * j + ln]
+    pointr = S.head
+    for j in range(col - 1):
+        sy[col - 1 + m * j] = _lb_ddot(n, d, wy[pointr])
+        ss[j + m * (col - 1)] = _lb_ddot(n, ws[pointr], d)
+        pointr = (pointr + 1) % m
+    ss[(col - 1) + m * (col - 1)] = S.dtd if S.stp == 1.0 else S.stp * S.stp * S.dtd
+    sy[(col - 1) + m * (col - 1)] = dr
+
+
+def _lb_projgr(n, l, u, nbd, x, g):
+    sbgnrm = 0.0
+    for i in range(n):
+        gi = g[i]
+        if gi != gi:
+            return gi
+        if nbd[i] != 0:
+            if gi < 0.0:
+                if nbd[i] >= 2:
+                    gi = _lb_fmax(x[i] - u[i], gi)
+            else:
+                if nbd[i] <= 2:
+                    gi = _lb_fmin(x[i] - l[i], gi)
+        # (fmax(sbgnrm, |gi|), neither a NaN)
+        if abs(gi) > sbgnrm:
+            sbgnrm = abs(gi)
+    return sbgnrm
+
+
+def _lb_subsm(n, m, nsub, ind, l, u, nbd, x, d, xp, ws, wy, theta, xx, gg, col, head, iword, wv, wn):
+    # (returns iword and info; x is the Cauchy point z, made the subspace minimizer, d the reduced gradient r)
+    if nsub <= 0:
+        return iword, 0
+    pointr = head
+    for i in range(col):
+        temp1 = 0.0
+        temp2 = 0.0
+        wyc = wy[pointr]
+        wsc = ws[pointr]
+        for j in range(nsub):
+            k = ind[j]
+            temp1 += wyc[k] * d[j]
+            temp2 += wsc[k] * d[j]
+        wv[i] = temp1
+        wv[col + i] = theta * temp2
+        pointr = (pointr + 1) % m
+    m2 = 2 * m
+    col2 = 2 * col
+    info = _lb_dtrtrs(True, col2, 1, wn, m2, wv, 0, m2)
+    if info != 0:
+        return iword, info
+    for i in range(col):
+        wv[i] = -wv[i]
+    info = _lb_dtrtrs(False, col2, 1, wn, m2, wv, 0, m2)
+    if info != 0:
+        return iword, info
+    pointr = head
+    for jy in range(col):
+        js = col + jy
+        wyc = wy[pointr]
+        wsc = ws[pointr]
+        wvj = wv[jy]
+        wvs = wv[js]
+        for i in range(nsub):
+            k = ind[i]
+            d[i] = d[i] + (wyc[k] * wvj / theta) + (wsc[k] * wvs)
+        pointr = (pointr + 1) % m
+    temp = 1.0 / theta
+    for i in range(nsub):
+        d[i] = temp * d[i]
+    iword = 0
+    xp[:] = x
+    for i in range(nsub):
+        k = ind[i]
+        dk = d[i]
+        xk = x[k]
+        if nbd[k] != 0:
+            if nbd[k] == 1:
+                x[k] = _lb_fmax(l[k], xk + dk)
+                if x[k] == l[k]:
+                    iword = 1
+            else:
+                if nbd[k] == 2:
+                    xk = _lb_fmax(l[k], xk + dk)
+                    x[k] = _lb_fmin(u[k], xk)
+                    if x[k] == l[k] or x[k] == u[k]:
+                        iword = 1
+                else:
+                    if nbd[k] == 3:
+                        x[k] = _lb_fmin(u[k], xk + dk)
+                        if x[k] == u[k]:
+                            iword = 1
+        else:
+            x[k] = xk + dk
+    if iword == 0:
+        return iword, 0
+    dd_p = 0.0
+    for i in range(n):
+        dd_p = dd_p + (x[i] - xx[i]) * gg[i]
+    if dd_p > 0.0:
+        x[:] = xp
+    else:
+        return iword, 0
+    alpha = 1.0
+    temp1 = 1.0
+    ibd = 0
+    for i in range(nsub):
+        k = ind[i]
+        dk = d[i]
+        if nbd[k] != 0:
+            if dk < 0.0 and nbd[k] <= 2:
+                temp2 = l[k] - x[k]
+                if temp2 >= 0.0:
+                    temp1 = 0.0
+                elif dk * alpha < temp2:
+                    temp1 = temp2 / dk
+            elif dk > 0.0 and nbd[k] >= 2:
+                temp2 = u[k] - x[k]
+                if temp2 <= 0.0:
+                    temp1 = 0.0
+                elif dk * alpha > temp2:
+                    temp1 = temp2 / dk
+            if temp1 < alpha:
+                alpha = temp1
+                ibd = i
+    if alpha < 1.0:
+        dk = d[ibd]
+        k = ind[ibd]
+        if dk > 0.0:
+            x[k] = u[k]
+            d[ibd] = 0.0
+        elif dk < 0.0:
+            x[k] = l[k]
+            d[ibd] = 0.0
+    for i in range(nsub):
+        k = ind[i]
+        x[k] = x[k] + alpha * d[i]
+    return iword, 0
+
+
+def _lb_dcsrch(S, f, g, ftol, gtol, xtol, stpmin, stpmax):
+    # (lbfgsb.c's dcsrch, MINPACK-2's: its saved state S.ls, the step S.stp, the task S.temp_task and S.temp_taskmsg)
+    xtrapl = 1.1
+    xtrapu = 4.0
+    stp = S.stp
+    if S.temp_task == _LB_START:
+        if stp < stpmin:
+            S.temp_task, S.temp_taskmsg = _LB_ERROR, 706
+        if stp > stpmax:
+            S.temp_task, S.temp_taskmsg = _LB_ERROR, 707
+        if g >= 0.0:
+            S.temp_task, S.temp_taskmsg = _LB_ERROR, 710
+        if ftol < 0.0:
+            S.temp_task, S.temp_taskmsg = _LB_ERROR, 703
+        if gtol < 0.0:
+            S.temp_task, S.temp_taskmsg = _LB_ERROR, 704
+        if xtol < 0.0:
+            S.temp_task, S.temp_taskmsg = _LB_ERROR, 705
+        if stpmin < 0.0:
+            S.temp_task, S.temp_taskmsg = _LB_ERROR, 708
+        if stpmax < stpmin:
+            S.temp_task, S.temp_taskmsg = _LB_ERROR, 709
+        if S.temp_task == _LB_ERROR:
+            return
+        brackt = 0
+        stage = 1
+        finit = f
+        ginit = g
+        gtest = ftol * ginit
+        width = stpmax - stpmin
+        width1 = width / 0.5
+        stx = 0.0
+        fx = finit
+        gx = ginit
+        sty = 0.0
+        fy = finit
+        gy = ginit
+        stmin = 0.0
+        stmax = stp + xtrapu * stp
+        S.temp_task = _LB_FG
+        S.temp_taskmsg = _LB_NO_MSG
+        S.ls = [brackt, stage, ginit, gtest, gx, gy, finit, fx, fy, stx, sty, stmin, stmax, width, width1]
+        return
+    brackt, stage, ginit, gtest, gx, gy, finit, fx, fy, stx, sty, stmin, stmax, width, width1 = S.ls
+    ftest = finit + stp * gtest
+    if stage == 1 and f <= ftest and g >= 0.0:
+        stage = 2
+    if brackt and (stp <= stmin or stp >= stmax):
+        S.temp_task, S.temp_taskmsg = _LB_WARNING, 601
+    if brackt and (stmax - stmin) <= xtol * stmax:
+        S.temp_task, S.temp_taskmsg = _LB_WARNING, 604
+    if stp == stpmax and f <= ftest and g <= gtest:
+        S.temp_task, S.temp_taskmsg = _LB_WARNING, 602
+    if stp == stpmin and (f > ftest or g >= gtest):
+        S.temp_task, S.temp_taskmsg = _LB_WARNING, 603
+    if f <= ftest and abs(g) <= gtol * (-ginit):
+        S.temp_task = _LB_CONVERGENCE
+    if S.temp_task == _LB_WARNING or S.temp_task == _LB_CONVERGENCE:
+        S.ls = [brackt, stage, ginit, gtest, gx, gy, finit, fx, fy, stx, sty, stmin, stmax, width, width1]
+        return
+    if stage == 1 and f <= fx and f > ftest:
+        fm = f - stp * gtest
+        fxm = fx - stx * gtest
+        fym = fy - sty * gtest
+        gm = g - gtest
+        gxm = gx - gtest
+        gym = gy - gtest
+        stx, fxm, gxm, sty, fym, gym, stp, brackt = _lb_dcstep(stx, fxm, gxm, sty, fym, gym, stp, fm, gm, brackt,
+                                                               stmin, stmax)
+        fx = fxm + stx * gtest
+        fy = fym + sty * gtest
+        gx = gxm + gtest
+        gy = gym + gtest
+    else:
+        stx, fx, gx, sty, fy, gy, stp, brackt = _lb_dcstep(stx, fx, gx, sty, fy, gy, stp, f, g, brackt, stmin, stmax)
+    if brackt:
+        if abs(sty - stx) >= 0.66 * width1:
+            stp = stx + 0.5 * (sty - stx)
+        width1 = width
+        width = abs(sty - stx)
+    if brackt:
+        stmin = _lb_fmin(stx, sty)
+        stmax = _lb_fmax(stx, sty)
+    else:
+        stmin = stp + xtrapl * (stp - stx)
+        stmax = stp + xtrapu * (stp - stx)
+    stp = _lb_fmax(stp, stpmin)
+    stp = _lb_fmin(stp, stpmax)
+    if (brackt and (stp <= stmin or stp >= stmax)) or (brackt and stmax - stmin <= xtol * stmax):
+        stp = stx
+    S.stp = stp
+    S.temp_task = _LB_FG
+    S.temp_taskmsg = _LB_NO_MSG
+    S.ls = [brackt, stage, ginit, gtest, gx, gy, finit, fx, fy, stx, sty, stmin, stmax, width, width1]
+
+
+def _lb_dcstep(stx, fx, dx, sty, fy, dy, stp, fp, dp, brackt, stpmin, stpmax):
+    # (lbfgsb.c's dcstep, which differs from _dcsrch.py's in its tie-breaks and its signs)
+    sgnd = dp * _lb_div(dx, abs(dx))
+    if fp > fx:
+        theta = _lb_div(3.0 * (fx - fp), stp - stx) + dx + dp
+        s = _lb_fmax(abs(theta), _lb_fmax(abs(dx), abs(dp)))
+        ts = _lb_div(theta, s)
+        gamma = s * _lb_sqrt(ts * ts - _lb_div(dx, s) * _lb_div(dp, s))
+        if stp < stx:
+            gamma = -gamma
+        p = (gamma - dx) + theta
+        q = ((gamma - dx) + gamma) + dp
+        r = _lb_div(p, q)
+        stpc = stx + r * (stp - stx)
+        stpq = stx + (_lb_div(dx, _lb_div(fx - fp, stp - stx) + dx) / 2.0) * (stp - stx)
+        if abs(stpc - stx) < abs(stpq - stx):
+            stpf = stpc
+        else:
+            stpf = stpc + (stpq - stpc) / 2.0
+        brackt = 1
+    elif sgnd < 0.0:
+        theta = _lb_div(3.0 * (fx - fp), stp - stx) + dx + dp
+        s = _lb_fmax(abs(theta), _lb_fmax(abs(dx), abs(dp)))
+        ts = _lb_div(theta, s)
+        gamma = s * _lb_sqrt(ts * ts - _lb_div(dx, s) * _lb_div(dp, s))
+        if stp > stx:
+            gamma = -gamma
+        p = (gamma - dp) + theta
+        q = ((gamma - dp) + gamma) + dx
+        r = _lb_div(p, q)
+        stpc = stp + r * (stx - stp)
+        stpq = stp + _lb_div(dp, dp - dx) * (stx - stp)
+        if abs(stpc - stp) > abs(stpq - stp):
+            stpf = stpc
+        else:
+            stpf = stpq
+        brackt = 1
+    elif abs(dp) < abs(dx):
+        theta = _lb_div(3.0 * (fx - fp), stp - stx) + dx + dp
+        s = _lb_fmax(abs(theta), _lb_fmax(abs(dx), abs(dp)))
+        ts = _lb_div(theta, s)
+        gamma = s * _lb_sqrt(_lb_fmax(0.0, ts * ts - _lb_div(dx, s) * _lb_div(dp, s)))
+        if stp > stx:
+            gamma = -gamma
+        p = (gamma - dp) + theta
+        q = (gamma + (dx - dp)) + gamma
+        r = _lb_div(p, q)
+        if r < 0.0 and gamma != 0.0:
+            stpc = stp + r * (stx - stp)
+        elif stp > stx:
+            stpc = stpmax
+        else:
+            stpc = stpmin
+        stpq = stp + _lb_div(dp, dp - dx) * (stx - stp)
+        if brackt:
+            if abs(stpc - stp) < abs(stpq - stp):
+                stpf = stpc
+            else:
+                stpf = stpq
+            if stp > stx:
+                stpf = _lb_fmin(stp + 0.66 * (sty - stp), stpf)
+            else:
+                stpf = _lb_fmax(stp + 0.66 * (sty - stp), stpf)
+        else:
+            if abs(stpc - stp) > abs(stpq - stp):
+                stpf = stpc
+            else:
+                stpf = stpq
+            stpf = _lb_fmin(stpmax, stpf)
+            stpf = _lb_fmax(stpmin, stpf)
+    else:
+        if brackt:
+            theta = _lb_div(3.0 * (fp - fy), sty - stp) + dy + dp
+            s = _lb_fmax(abs(theta), _lb_fmax(abs(dy), abs(dp)))
+            ts = _lb_div(theta, s)
+            gamma = s * _lb_sqrt(ts * ts - _lb_div(dy, s) * _lb_div(dp, s))
+            if stp > sty:
+                gamma = -gamma
+            p = (gamma - dp) + theta
+            q = ((gamma - dp) + gamma) + dy
+            r = _lb_div(p, q)
+            stpc = stp + r * (sty - stp)
+            stpf = stpc
+        elif stp > stx:
+            stpf = stpmax
+        else:
+            stpf = stpmin
+    if fp > fx:
+        sty = stp
+        fy = fp
+        dy = dp
+    else:
+        if sgnd < 0.0:
+            sty = stx
+            fy = fx
+            dy = dx
+        stx = stp
+        fx = fp
+        dx = dp
+    stp = stpf
+    return stx, fx, dx, sty, fy, dy, stp, brackt
+
+
+class _LbState:
+    # (mainlb's saved variables, lsave, isave and dsave in the C, and its arrays)
+    pass
+
+
+def _lb_reset(S):
+    # (the C's restart: forget the limited-memory matrix)
+    S.info = 0
+    S.col = 0
+    S.head = 0
+    S.theta = 1.0
+    S.iupdat = 0
+    S.updatd = 0
+
+
+def _lb_mainlb(S):
+    # mainlb as a generator: it yields (S.task FG, S.task_msg FG_START or FG_LNSRCH) where the C returns for f and g at
+    # S.x, which the caller puts in S.f and S.g before resuming it, and (S.task NEW_X) after each iteration; it returns
+    # with S.task CONVERGENCE, ABNORMAL or ERROR.
+    n, m = S.n, S.m
+    x, l, u, nbd, g = S.x, S.l, S.u, S.nbd, S.g
+    ws, wy, sy, ss, wt, wn, snd = S.ws, S.wy, S.sy, S.ss, S.wt, S.wn, S.snd
+    z, r, d, t, xp = S.z, S.r, S.d, S.t, S.xp
+    wa_p, wa_c, wa_wbp, wa_v = S.wa_p, S.wa_c, S.wa_wbp, S.wa_v
+    index, iwhere, indx2 = S.index, S.iwhere, S.indx2
+    pgtol = S.pgtol
+    maxls = S.maxls
+    S.stpmx = 0.0
+    S.col = 0
+    S.head = 0
+    S.theta = 1.0
+    S.iupdat = 0
+    S.updatd = 0
+    S.iback = 0
+    S.itail = 0
+    S.iword = 0
+    S.nact = 0
+    S.ileave = 0
+    S.nenter = 0
+    S.fold = 0.0
+    S.dnorm = 0.0
+    S.gd = 0.0
+    S.sbgnrm = 0.0
+    S.stp = 0.0
+    S.gdold = 0.0
+    S.dtd = 0.0
+    S.iter = 0
+    S.nfgv = 0
+    S.nseg = 0
+    S.nintol = 0
+    S.nskip = 0
+    S.nfree = n
+    S.ifun = 0
+    S.tol = S.factr * _lb_epsmach
+    S.info = 0
+    task, task_msg, info = _lb_errclb(n, m, S.factr, l, u, nbd)
+    if task == _LB_ERROR:
+        S.task, S.task_msg, S.info = task, task_msg, info
+        return
+    S.prjctd, S.cnstnd, S.boxed = _lb_active(n, l, u, nbd, x, iwhere)
+    S.task = _LB_FG
+    S.task_msg = _LB_FG_START
+    yield
+    # (LINE111)
+    S.nfgv = 1
+    S.sbgnrm = _lb_projgr(n, l, u, nbd, x, g)
+    if S.sbgnrm <= pgtol:
+        S.task = _LB_CONVERGENCE
+        S.task_msg = _LB_CONV_GRAD
+        return
+    while True:
+        S.iword = -1
+        if S.cnstnd or S.col == 0:
+            S.nseg, S.info = _lb_cauchy(n, x, l, u, nbd, g, indx2, iwhere, t, d, z, m, wy, ws, sy, wt, S.theta, S.col,
+                                        S.head, wa_p, wa_c, wa_wbp, wa_v, S.nseg, S.sbgnrm)
+            if S.info != 0:
+                _lb_reset(S)
+                continue
+            S.nintol += S.nseg
+            S.nfree, S.nenter, S.ileave, wrk = _lb_freev(n, S.nfree, index, indx2, iwhere, S.updatd, S.cnstnd, S.iter)
+            S.nact = n - S.nfree
+        else:
+            z[:] = x
+            wrk = S.updatd
+            S.nseg = 0
+        if S.nfree != 0 and S.col != 0:
+            if wrk:
+                S.info = _lb_formk(n, S.nfree, index, S.nenter, S.ileave, indx2, S.iupdat, S.updatd, wn, snd, m, ws,
+                                   wy, sy, S.theta, S.col, S.head)
+            if S.info != 0:
+                _lb_reset(S)
+                continue
+            S.info = _lb_cmprlb(n, m, x, g, ws, wy, sy, wt, z, r, wa_p, wa_c, index, S.theta, S.col, S.head, S.nfree,
+                                S.cnstnd)
+            if S.info == 0:
+                S.iword, S.info = _lb_subsm(n, m, S.nfree, index, l, u, nbd, z, r, xp, ws, wy, S.theta, x, g, S.col,
+                                            S.head, S.iword, wa_p, wn)
+            if S.info != 0:
+                _lb_reset(S)
+                continue
+        for i in range(n):
+            d[i] = z[i] - x[i]
+        restart = False
+        while True:
+            # (LINE666)
+            _lb_lnsrlb(S, n, l, u, nbd, x, g, d, r, t, z)
+            if S.info != 0 or S.iback >= maxls:
+                x[:] = t
+                g[:] = r
+                S.f = S.fold
+                if S.col == 0:
+                    if S.info == 0:
+                        S.info = -9
+                        S.nfgv -= 1
+                        S.ifun -= 1
+                        S.iback -= 1
+                    S.task = _LB_ABNORMAL
+                    S.task_msg = _LB_NO_MSG
+                    S.iter += 1
+                    return
+                if S.info == 0:
+                    S.nfgv -= 1
+                _lb_reset(S)
+                S.task = _LB_RESTART
+                S.task_msg = _LB_NO_MSG
+                restart = True
+                break
+            elif S.task == _LB_FG and S.task_msg == _LB_FG_LNSRCH:
+                yield
+            else:
+                S.iter += 1
+                S.sbgnrm = _lb_projgr(n, l, u, nbd, x, g)
+                yield
+                break
+        if restart:
+            continue
+        # (LINE777)
+        if S.sbgnrm <= pgtol:
+            S.task = _LB_CONVERGENCE
+            S.task_msg = _LB_CONV_GRAD
+            return
+        ddum = _lb_fmax(_lb_fmax(abs(S.fold), abs(S.f)), 1.0)
+        if (S.fold - S.f) <= S.tol * ddum:
+            S.task = _LB_CONVERGENCE
+            S.task_msg = _LB_CONV_F
+            if S.iback >= 10:
+                S.info = -5
+            return
+        for i in range(n):
+            r[i] = g[i] - r[i]
+        rr = _lb_dnrm2(n, r)
+        rr = rr * rr
+        stp = S.stp
+        if stp == 1.0:
+            dr = S.gd - S.gdold
+            ddum = -S.gdold
+        else:
+            dr = (S.gd - S.gdold) * stp
+            for i in range(n):
+                d[i] = stp * d[i]
+            ddum = -S.gdold * stp
+        if dr <= _lb_epsmach * ddum:
+            S.nskip += 1
+            S.updatd = 0
+            continue
+        S.updatd = 1
+        S.iupdat += 1
+        _lb_matupd(S, n, m, ws, wy, sy, ss, d, r, rr, dr)
+        S.info = _lb_formt(m, wt, sy, ss, S.col, S.theta)
+        if S.info != 0:
+            _lb_reset(S)
+            continue
+
+
+_lb_status_messages = {0: "START", 1: "NEW_X", 2: "RESTART", 3: "FG", 4: "CONVERGENCE", 5: "STOP", 6: "WARNING",
+                       7: "ERROR", 8: "ABNORMAL"}
+_lb_task_messages = {
+    0: "", 301: "", 302: "",
+    401: "NORM OF PROJECTED GRADIENT <= PGTOL", 402: "RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+    501: "CPU EXCEEDING THE TIME LIMIT", 502: "TOTAL NO. OF F,G EVALUATIONS EXCEEDS LIMIT",
+    503: "PROJECTED GRADIENT IS SUFFICIENTLY SMALL", 504: "TOTAL NO. OF ITERATIONS REACHED LIMIT",
+    505: "CALLBACK REQUESTED HALT",
+    601: "ROUNDING ERRORS PREVENT PROGRESS", 602: "STP = STPMAX", 603: "STP = STPMIN", 604: "XTOL TEST SATISFIED",
+    701: "NO FEASIBLE SOLUTION", 702: "FACTR < 0", 703: "FTOL < 0", 704: "GTOL < 0", 705: "XTOL < 0",
+    706: "STP < STPMIN", 707: "STP > STPMAX", 708: "STPMIN < 0", 709: "STPMAX < STPMIN", 710: "INITIAL G >= 0",
+    711: "M <= 0", 712: "N <= 0", 713: "INVALID NBD",
+}
+
+
+def fmin_l_bfgs_b(func, x0, fprime=None, args=(), approx_grad=0, bounds=None, m=10, factr=1e7, pgtol=1e-5,
+                  epsilon=1e-8, maxfun=15000, maxiter=15000, callback=None, maxls=20):
+    if approx_grad:
+        fun = func
+        jac = None
+    elif fprime is None:
+        fun = MemoizeJac(func)
+        jac = fun.derivative
+    else:
+        fun = func
+        jac = fprime
+    callback = _wrap_callback(callback)
+    opts = {'maxcor': m, 'ftol': factr * np.finfo(float).eps, 'gtol': pgtol, 'eps': epsilon, 'maxfun': maxfun,
+            'maxiter': maxiter, 'callback': callback, 'maxls': maxls}
+    res = _minimize_lbfgsb(fun, x0, args=args, jac=jac, bounds=bounds, **opts)
+    d = {'grad': res['jac'], 'task': res['message'], 'funcalls': res['nfev'], 'nit': res['nit'],
+         'warnflag': res['status']}
+    f = res['fun']
+    x = res['x']
+    return (x, f, d)
+
+
+def _minimize_lbfgsb(fun, x0, args=(), jac=None, bounds=None, maxcor=10, ftol=2.2204460492503131e-09, gtol=1e-5,
+                     eps=1e-8, maxfun=15000, maxiter=15000, callback=None, maxls=20, finite_diff_rel_step=None,
+                     workers=None, _n_whole=None, **unknown_options):
+    _check_unknown_options(unknown_options)
+    # (the scalars as setulb receives them, C ints and doubles: a NumPy integer maxcor is an int, and a float32 gtol
+    # or ftol is compared as a double, not by NEP 50 at float32 with a projected-gradient norm rounded down to it)
+    m = _operator_index(maxcor)
+    pgtol = float(gtol)
+    factr = float(ftol / np.finfo(float).eps)
+    x0 = np.asarray(x0).ravel()
+    n, = x0.shape
+    if m < 0:
+        # (SciPy's own work array is then misshapen; m = 0 is its "ERROR: M <= 0", below)
+        _unsupported("L-BFGS-B with a negative maxcor")
+    # (everything the whole operation keeps at once, admitted before its first array is made, as one amount: the
+    # work arrays, wa's 2mn + 5n + 11m^2 + 8m doubles and iwa's 3n, as lists at 32 bytes an element (a float and its
+    # list slot), with a third m x n for the steps' temporaries; the result's s, y and rho (8 (3mn + m), with
+    # einsum's product); and 1024 bytes for each variable beside them: the lists made from x, g and the bounds each
+    # evaluation, ScalarFunction's copies, a finite-difference gradient's own scratch (approx_derivative's 264 n,
+    # admitted again on its own) and an elementwise function's temporaries (the function's own arrays beyond that
+    # are admitted as it makes them), counted over all of minimize's variables when it removed fixed ones (each
+    # evaluation rebuilds the whole x around the free ones); plus 16 KiB of fixed objects.
+    # scipy-tests/test_optimize_lbfgsb_memory.py traces the true peak against it)
+    _admit(32 * (3 * m * n + 11 * m * m + 8 * m) + 8 * (3 * m * n + m) + 1024 * max(n, _n_whole or 0) + 16384,
+           "L-BFGS-B's working memory")
+    if bounds is None:
+        pass
+    elif len(bounds) != n:
+        raise ValueError('length of x0 != length of bounds')
+    else:
+        bounds = np.array(old_bound_to_new(bounds))
+        if (bounds[0] > bounds[1]).any():
+            raise ValueError("LBFGSB - one of the lower bounds is greater than an upper bound.")
+        x0 = np.clip(x0, bounds[0], bounds[1])
+    sf = _prepare_scalar_function(fun, x0, jac=jac, args=args, epsilon=eps, bounds=bounds,
+                                  finite_diff_rel_step=finite_diff_rel_step, workers=workers)
+    func_and_grad = sf.fun_and_grad
+    nbd = [0] * n
+    low_bnd = [0.0] * n
+    upper_bnd = [0.0] * n
+    bounds_map = {(-np.inf, np.inf): 0, (1, np.inf): 1, (1, 1): 2, (-np.inf, 1): 3}
+    if bounds is not None:
+        for i in range(0, n):
+            L, U = float(bounds[0, i]), float(bounds[1, i])
+            if not np.isinf(L):
+                low_bnd[i] = float(L)
+                L = 1
+            if not np.isinf(U):
+                upper_bnd[i] = float(U)
+                U = 1
+            nbd[i] = bounds_map[L, U]
+    if not maxls > 0:
+        raise ValueError('maxls must be positive.')
+    maxls = _operator_index(maxls)
+    x = np.array(x0, dtype=np.float64)
+    f = np.array(0.0, dtype=np.float64)
+    S = _LbState()
+    S.n, S.m = n, m
+    S.x = [float(v) for v in x.tolist()]
+    S.l, S.u, S.nbd = low_bnd, upper_bnd, nbd
+    S.f = 0.0
+    S.g = [0.0] * n
+    S.factr, S.pgtol, S.maxls = factr, pgtol, maxls
+    S.ws = [[0.0] * n for _ in range(m)]
+    S.wy = [[0.0] * n for _ in range(m)]
+    S.sy = [0.0] * (m * m)
+    S.ss = [0.0] * (m * m)
+    S.wt = [0.0] * (m * m)
+    S.wn = [0.0] * (4 * m * m)
+    S.snd = [0.0] * (4 * m * m)
+    S.z, S.r, S.d, S.t, S.xp = [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n
+    S.wa_p, S.wa_c, S.wa_wbp, S.wa_v = [0.0] * (2 * m), [0.0] * (2 * m), [0.0] * (2 * m), [0.0] * (2 * m)
+    S.index, S.iwhere, S.indx2 = [0] * n, [0] * n, [0] * n
+    S.ls = [0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    S.iupdat = 0
+    n_iterations = 0
+    for _ in _lb_mainlb(S):
+        x[:] = S.x
+        if S.task == _LB_FG:
+            f, g = func_and_grad(x)
+            S.f = float(f)
+            gl = np.asarray(g, dtype=np.float64).ravel().tolist()
+            if len(gl) != n:
+                # (SciPy's setulb reads n values from whatever array it is given)
+                raise ValueError("L-BFGS-B: the gradient has %d components, x has %d" % (len(gl), n))
+            S.g[:] = gl
+        else:
+            n_iterations += 1
+            intermediate_result = OptimizeResult(x=x, fun=f)
+            if _call_callback_maybe_halt(callback, intermediate_result):
+                S.task, S.task_msg = _LB_STOP, 505
+            if n_iterations >= maxiter:
+                S.task, S.task_msg = _LB_STOP, 504
+            elif sf.nfev > maxfun:
+                S.task, S.task_msg = _LB_STOP, 502
+            if S.task == _LB_STOP:
+                break
+    x[:] = S.x
+    g = np.array(S.g, dtype=np.float64)
+    if S.task == _LB_CONVERGENCE:
+        warnflag = 0
+    elif sf.nfev > maxfun or n_iterations >= maxiter:
+        warnflag = 1
+    else:
+        warnflag = 2
+    n_bfgs_updates = S.iupdat
+    n_corrs = min(n_bfgs_updates, maxcor)
+    s = np.array(S.ws[:n_corrs], dtype=np.float64).reshape(n_corrs, n)
+    y = np.array(S.wy[:n_corrs], dtype=np.float64).reshape(n_corrs, n)
+    hess_inv = LbfgsInvHessProduct(s, y)
+    msg = _lb_status_messages[S.task] + ": " + _lb_task_messages[S.task_msg]
+    return OptimizeResult(fun=f, jac=g, nfev=sf.nfev, njev=sf.ngev, nit=n_iterations, status=warnflag, message=msg,
+                          x=x, success=warnflag == 0, hess_inv=hess_inv)
+
+
+class LbfgsInvHessProduct(LinearOperator):
+
+    def __init__(self, sk, yk):
+        if sk.shape != yk.shape or sk.ndim != 2:
+            raise ValueError('sk and yk must have matching shape, (n_corrs, n)')
+        n_corrs, n = sk.shape
+        super().__init__(dtype=np.float64, shape=(n, n))
+        self.sk = sk
+        self.yk = yk
+        self.n_corrs = n_corrs
+        self.rho = 1 / np.einsum('ij,ij->i', sk, yk)
+
+    def _matvec(self, x):
+        s, y, n_corrs, rho = (self.sk, self.yk, self.n_corrs, self.rho)
+        q = np.array(x, dtype=self.dtype, copy=True)
+        if q.ndim == 2 and q.shape[1] == 1:
+            q = q.reshape(-1)
+        alpha = np.empty(n_corrs)
+        for i in range(n_corrs - 1, -1, -1):
+            alpha[i] = rho[i] * np.dot(s[i], q)
+            q = q - alpha[i] * y[i]
+        r = q
+        for i in range(n_corrs):
+            beta = rho[i] * np.dot(y[i], r)
+            r = r + s[i] * (alpha[i] - beta)
+        return r
+
+    def _matmat(self, X):
+        s, y, n_corrs, rho = (self.sk, self.yk, self.n_corrs, self.rho)
+        Q = np.array(X, dtype=self.dtype, copy=True)
+        alpha = np.empty((n_corrs, Q.shape[1]))
+        for i in range(n_corrs - 1, -1, -1):
+            alpha[i] = rho[i] * np.dot(s[i], Q)
+            Q -= alpha[i] * y[i][:, np.newaxis]
+        R = Q
+        for i in range(n_corrs):
+            beta = rho[i] * np.dot(y[i], R)
+            R += s[i][:, np.newaxis] * (alpha[i] - beta)
+        return R
+
+    def todense(self):
+        I_arr = np.eye(*self.shape, dtype=self.dtype)
+        return self._matmat(I_arr)
+
+
+
+
 MINIMIZE_SCALAR_METHODS = ['brent', 'bounded', 'golden']
 
 
 
 
-_PORTED = ('nelder-mead', 'cg', 'bfgs')
+class Bounds:
+    # (scipy/optimize/_constraints.py's)
+
+    def _input_validation(self):
+        if self.lb.size == 0 or self.ub.size == 0:
+            raise ValueError("`lb` and `ub` must be non-empty.")
+        try:
+            res = np.broadcast_arrays(self.lb, self.ub, self.keep_feasible)
+            self.lb, self.ub, self.keep_feasible = res
+        except ValueError:
+            message = "`lb`, `ub`, and `keep_feasible` must be broadcastable."
+            raise ValueError(message)
+
+    def __init__(self, lb=-np.inf, ub=np.inf, keep_feasible=False):
+        if sps.issparse(lb) or sps.issparse(ub):
+            raise ValueError("Lower and upper bounds must be dense arrays.")
+        self.lb = np.atleast_1d(lb)
+        self.ub = np.atleast_1d(ub)
+        if sps.issparse(keep_feasible):
+            raise ValueError("`keep_feasible` must be a dense array.")
+        self.keep_feasible = np.atleast_1d(keep_feasible).astype(bool)
+        self._input_validation()
+
+    def __repr__(self):
+        start = f"{type(self).__name__}({self.lb!r}, {self.ub!r}"
+        if np.any(self.keep_feasible):
+            end = f", keep_feasible={self.keep_feasible!r})"
+        else:
+            end = ")"
+        return start + end
+
+    def residual(self, x):
+        return (x - self.lb, self.ub - x)
+
+
+def _arr_to_scalar(x):
+    return x.item() if isinstance(x, np.ndarray) else x
+
+
+def new_bounds_to_old(lb, ub, n):
+    lb = np.broadcast_to(lb, n)
+    ub = np.broadcast_to(ub, n)
+    lb = [float(x) if x > -np.inf else None for x in lb]
+    ub = [float(x) if x < np.inf else None for x in ub]
+    return list(zip(lb, ub))
+
+
+def old_bound_to_new(bounds):
+    lb, ub = zip(*bounds)
+    lb = np.array([float(_arr_to_scalar(x)) if x is not None else -np.inf for x in lb])
+    ub = np.array([float(_arr_to_scalar(x)) if x is not None else np.inf for x in ub])
+    return (lb, ub)
+
+
+def _validate_bounds(bounds, x0, meth):
+    msg = "An upper bound is less than the corresponding lower bound."
+    if np.any(bounds.ub < bounds.lb):
+        raise ValueError(msg)
+    msg = "The number of bounds is not compatible with the length of `x0`."
+    try:
+        bounds.lb = np.broadcast_to(bounds.lb, x0.shape)
+        bounds.ub = np.broadcast_to(bounds.ub, x0.shape)
+    except Exception as e:
+        raise ValueError(msg) from e
+    return bounds
+
+
+def standardize_bounds(bounds, x0, meth):
+    if meth in {'trust-constr', 'powell', 'nelder-mead', 'cobyla', 'cobyqa', 'new'}:
+        if not isinstance(bounds, Bounds):
+            lb, ub = old_bound_to_new(bounds)
+            bounds = Bounds(lb, ub)
+    elif meth in ('l-bfgs-b', 'tnc', 'slsqp', 'old'):
+        if isinstance(bounds, Bounds):
+            bounds = new_bounds_to_old(bounds.lb, bounds.ub, x0.shape[0])
+    return bounds
+
+
+def standardize_constraints(constraints, x0, meth):
+    # (old-style constraints, dicts, only: the new-style classes are not in Sagebrush's subset)
+    if constraints is None:
+        constraints = []
+    elif isinstance(constraints, dict):
+        constraints = [constraints]
+    else:
+        constraints = list(constraints)
+    for con in constraints:
+        if not isinstance(con, dict):
+            _unsupported("minimize's constraints other than dicts")
+    return constraints
+
+
+def _remove_from_bounds(bounds, i_fixed):
+    lb = bounds.lb[~i_fixed]
+    ub = bounds.ub[~i_fixed]
+    return Bounds(lb, ub)
+
+
+class _Patch_Callback_Equal_Variables:
+
+    def __init__(self, callback, i_fixed, x_fixed):
+        self.callback = callback
+        self.i_fixed = i_fixed
+        self.x_fixed = x_fixed
+
+    def __call__(self, intermediate_result):
+        x_in = intermediate_result.x
+        x_out = np.zeros_like(self.i_fixed, dtype=x_in.dtype)
+        x_out[self.i_fixed] = self.x_fixed
+        x_out[~self.i_fixed] = x_in
+        intermediate_result.x = x_out
+        return self.callback(intermediate_result)
+
+
+class _Remove_From_Func:
+
+    def __init__(self, fun_in, i_fixed, x_fixed, min_dim=None, remove=0):
+        self.fun_in = fun_in
+        self.i_fixed = i_fixed
+        self.x_fixed = x_fixed
+        self.min_dim = min_dim
+        self.remove = remove
+
+    def __call__(self, x_in, *args, **kwargs):
+        x_out = np.zeros_like(self.i_fixed, dtype=x_in.dtype)
+        x_out[self.i_fixed] = self.x_fixed
+        x_out[~self.i_fixed] = x_in
+        y_out = self.fun_in(x_out, *args, **kwargs)
+        y_out = np.array(y_out)
+        if self.min_dim == 1:
+            y_out = np.atleast_1d(y_out)
+        elif self.min_dim == 2:
+            y_out = np.atleast_2d(y_out)
+        if self.remove == 1:
+            y_out = y_out[..., ~self.i_fixed]
+        elif self.remove == 2:
+            y_out = y_out[~self.i_fixed, ~self.i_fixed]
+        return y_out
+
+
+def _add_to_array(x_in, i_fixed, x_fixed):
+    i_free = ~i_fixed
+    if x_in.ndim == 2:
+        i_free = i_free[:, None] @ i_free[None, :]
+    x_out = np.zeros_like(i_free, dtype=x_in.dtype)
+    x_out[~i_free] = x_fixed
+    x_out[i_free] = x_in.ravel()
+    return x_out
+
+
+def _optimize_result_for_equal_bounds(fun, bounds, method, args=(), constraints=()):
+    success = True
+    message = 'All independent variables were fixed by bounds.'
+    x0 = bounds.lb
+    if constraints:
+        _unsupported("minimize's constraints with every variable fixed by its bounds")
+    return OptimizeResult(x=x0, fun=fun(x0, *args), success=success, message=message, nfev=1, njev=0, nhev=0)
+
+
+
+
+_PORTED = ('nelder-mead', 'cg', 'bfgs', 'l-bfgs-b')
+
+
+def _any_constraints(constraints):
+    # (np.any(constraints) as NumPy reads it: None, a dict or a sequence of dicts held as an object array, truthy
+    # when some element is; Sagebrush's np.any doesn't reduce object arrays)
+    if constraints is None:
+        return False
+    if isinstance(constraints, dict):
+        return bool(constraints)
+    if isinstance(constraints, (list, tuple)):
+        return any(bool(c) for c in constraints)
+    return bool(np.any(constraints))
 
 
 def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bounds=None, constraints=(), tol=None,
@@ -2392,10 +4111,12 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
         warn(f'Method {method} does not use Hessian information (hess).', RuntimeWarning, stacklevel=2)
     if meth not in ('newton-cg', 'trust-ncg', 'trust-constr', 'trust-krylov', '_custom') and hessp is not None:
         warn(f'Method {method} does not use Hessian-vector product information (hessp).', RuntimeWarning, stacklevel=2)
-    if meth not in ('cobyla', 'cobyqa', 'slsqp', 'trust-constr', '_custom') and np.any(constraints):
+    if meth not in ('cobyla', 'cobyqa', 'slsqp', 'trust-constr', '_custom') and _any_constraints(constraints):
         warn(f'Method {method} cannot handle constraints.', RuntimeWarning, stacklevel=2)
     if meth not in ('nelder-mead', 'powell', 'l-bfgs-b', 'cobyla', 'cobyqa', 'slsqp', 'tnc', 'trust-constr', '_custom') and bounds is not None:
         warn(f'Method {method} cannot handle bounds.', RuntimeWarning, stacklevel=2)
+    if meth in ('l-bfgs-b', 'tnc', 'cobyla', 'cobyqa', 'slsqp') and options.get('return_all', False):
+        warn(f'Method {method} does not support the return_all option.', RuntimeWarning, stacklevel=2)
     if callable(jac):
         pass
     elif jac is True:
@@ -2414,13 +4135,52 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
         if meth == 'nelder-mead':
             options.setdefault('xatol', tol)
             options.setdefault('fatol', tol)
-        if meth in ('bfgs', 'cg'):
+        if meth == 'l-bfgs-b':
+            options.setdefault('ftol', tol)
+        if meth in ('bfgs', 'cg', 'l-bfgs-b'):
             options.setdefault('gtol', tol)
         if meth == '_custom':
             options.setdefault('tol', tol)
     if meth == '_custom':
         return method(fun, x0, args=args, jac=jac, hess=hess, hessp=hessp, bounds=bounds, constraints=constraints,
                       callback=callback, **options)
+    constraints = standardize_constraints(constraints, x0, meth)
+    remove_vars = False
+    n_whole = None
+    # (only L-BFGS-B reads bounds here: BFGS and CG warn above and ignore them, as before, unread)
+    if bounds is not None and meth == 'l-bfgs-b':
+        bounds = standardize_bounds(bounds, x0, 'new')
+        bounds = _validate_bounds(bounds, x0, meth)
+        if meth in {"tnc", "slsqp", "l-bfgs-b"}:
+            # (L-BFGS-B's finite differences can't step off a variable its bounds fix: such variables are removed)
+            i_fixed = bounds.lb == bounds.ub
+            if np.all(i_fixed):
+                return _optimize_result_for_equal_bounds(fun, bounds, meth, args=args, constraints=constraints)
+            fd_needed = not callable(jac)
+            for con in constraints:
+                if not callable(con.get('jac', None)):
+                    fd_needed = True
+            remove_vars = i_fixed.any() and (fd_needed or meth == "tnc")
+            if remove_vars:
+                n_whole = x0.size
+                x_fixed = bounds.lb[i_fixed]
+                x0 = x0[~i_fixed]
+                bounds = _remove_from_bounds(bounds, i_fixed)
+                fun = _Remove_From_Func(fun, i_fixed, x_fixed)
+                if callable(callback):
+                    sig = wrapped_inspect_signature(callback)
+                    if set(sig.parameters) == {'intermediate_result'}:
+                        callback = _Patch_Callback_Equal_Variables(callback, i_fixed, x_fixed)
+                    else:
+                        callback = _Remove_From_Func(callback, i_fixed, x_fixed)
+                if callable(jac):
+                    jac = _Remove_From_Func(jac, i_fixed, x_fixed, remove=1)
+                constraints = [con.copy() for con in constraints]
+                for con in constraints:
+                    con['fun'] = _Remove_From_Func(con['fun'], i_fixed, x_fixed, min_dim=1, remove=0)
+                    if callable(con.get('jac', None)):
+                        con['jac'] = _Remove_From_Func(con['jac'], i_fixed, x_fixed, min_dim=2, remove=1)
+        bounds = standardize_bounds(bounds, x0, meth)
     if meth == 'nelder-mead' and bounds is not None:
         _unsupported("Nelder-Mead with bounds")
     callback = _wrap_callback(callback, meth)
@@ -2428,8 +4188,15 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
         res = _minimize_neldermead(fun, x0, args, callback, bounds=None, **options)
     elif meth == 'cg':
         res = _minimize_cg(fun, x0, args, jac, callback, **options)
-    else:
+    elif meth == 'bfgs':
         res = _minimize_bfgs(fun, x0, args, jac, callback, **options)
+    else:
+        res = _minimize_lbfgsb(fun, x0, args, jac, bounds, callback=callback, _n_whole=n_whole, **options)
+    if remove_vars:
+        res.x = _add_to_array(res.x, i_fixed, x_fixed)
+        res.jac = _add_to_array(res.jac, i_fixed, np.nan)
+        if "hess_inv" in res:
+            res.hess_inv = None
     if getattr(callback, 'stop_iteration', False):
         res.success = False
         res.status = 99
