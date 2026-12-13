@@ -1,7 +1,7 @@
 {
  "src/runtime/builtins.ts :: roundImpl :: if (!Number.isFinite(r)) raise(T.OverflowError, \"rounded value too large to represent\"); #0": {
   "class": "none",
-  "owner": "sagebrush-python",
+  "owner": "python",
   "reason": "CPython OverflowError for a rounded value outside the binary64 range."
  }
 }
