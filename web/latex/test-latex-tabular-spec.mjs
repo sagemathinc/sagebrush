@@ -77,5 +77,20 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   check(/tsep" style="padding:0;">\.<\/td>/.test(table(doc("\\begin{tabular}{r@ {.}l}12&34\\end{tabular}"))) && rules(table(doc("\\begin{tabular}{*{2} {r|}}A&B\\end{tabular}"))) === 2 && /style="width:60\.00pt;">A<\/td><td class="al-r">B/.test(table(doc("\\begin{tabular}{p {+60pt}r}A&B\\end{tabular}"))), "spaces between the preamble's entries: read as LaTeX reads them", null);
 }
 
+// ---- #13122 final round: a \multicolumn replaces its column's @ material (no % after a count); and the backlog
+// items it listed: spaces around @ text, a short row's separator, spaces in a repeated spec, +2, glue in expressions
+{
+  const pc = table(doc("\\begin{tabular}{lr@{$\\%$}}Yes&60\\\\Responses&\\multicolumn{1}{r}{250}\\end{tabular}"));
+  check(/<td class="al-r">250<\/td><td class="tsep" style="padding:0;"><\/td><\/tr>/.test(pc) && (pc.match(/katex/g) ?? []).length >= 1, "a \\multicolumn over an r@{\\%} column: 250, not 250%", pc.slice(pc.lastIndexOf("<tr>")));
+  const kg = table(doc("\\begin{tabular}{lr@{ kg}}Rice&5\\\\Salt&\\multicolumn{1}{r}{200 g}\\end{tabular}"));
+  check(/>&nbsp;kg<\/td>/.test(kg) && /<td class="al-r">200 g<\/td><td class="tsep" style="padding:0;"><\/td>/.test(kg), "@{ kg}: ' kg' after 5, nothing after the span's 200 g", kg);
+  check(/>&nbsp;to&nbsp;<\/td>/.test(table(doc("\\begin{tabular}{r@{ to }l}9&5\\end{tabular}"))), "@{ to }: 9 to 5, its spaces kept", null);
+  check(/<td class="al-r" style="padding-right:0;">12<\/td><td class="tsep" style="padding:0;">\.<\/td><\/tr>/.test(table(doc("\\begin{tabular}{r@{.}l}12\\\\9&05\\end{tabular}"))), "a short row: its separator still after it (12.)", null);
+  check((table(doc("\\begin{tabular}{*{2}{r@ {.}l}}12&34&56&78\\end{tabular}")).match(/tsep" style="padding:0;">\.</g) ?? []).length === 2, "*{2}{r@ {.}l}: both points", null);
+  check(/<td colspan="2" class="al-c">A<\/td><td class="al-r">B<\/td>/.test(table(doc("\\begin{tabular}{llrl}\\multicolumn{+2}{c}{A}&B\\\\W&X&Y&Z\\end{tabular}"))), "\\multicolumn{+2}: two columns", null);
+  const P = (b) => (/<div class="p">(.*?)<\/div>/.exec(doc(b)) ?? [])[1];
+  check(P("\\parskip=\\glueexpr 6pt plus 2pt minus 1pt\\relax Hello") === "Hello" && P("\\parskip=.5\\glueexpr 4pt\\relax plus 1pt minus 1pt Hello") === "Hello", "glue in a \\glueexpr, and a scaled one's plus and minus: read, not printed", [P("\\parskip=\\glueexpr 6pt plus 2pt minus 1pt\\relax Hello"), P("\\parskip=.5\\glueexpr 4pt\\relax plus 1pt minus 1pt Hello")]);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: a tabular's preamble and \\multicolumn, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

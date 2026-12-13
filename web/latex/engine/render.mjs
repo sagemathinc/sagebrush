@@ -76,6 +76,8 @@ function expandStars(s) {
     const rep = t.slice(e1 + 2, e2).repeat(Math.max(0, Math.min(50, texCount(t.slice(i + 2, e1)) || 0)));
     if (t.length - (e2 + 1 - i) + rep.length > 4000) break;
     t = t.slice(0, i) + rep + t.slice(e2 + 1);
+    // (a repeated part's own spaces are the preamble's too)
+    let u = ""; for (let d = 0, k = 0; k < t.length; k++) { const c = t[k]; if (c === "{") d++; else if (c === "}") d--; if (d > 0 || !/\s/.test(c)) u += c; } t = u;
   }
   return t;
 }
@@ -86,7 +88,7 @@ function braceEnd(s, i) { for (let d = 0, q = i; q < s.length; q++) { if (s[q] =
 function texCount(t) {
   t = String(t).trim();
   const num = (x) => (x[0] === "'" ? parseInt(x.slice(1), 8) : x[0] === '"' ? parseInt(x.slice(1), 16) : parseInt(x, 10));
-  if (!/^\\numexpr/.test(t)) { const m = /^('[0-7]+|"[0-9A-F]+|\d+)/.exec(t); return m ? num(m[1]) : NaN; }
+  if (!/^\\numexpr/.test(t)) { const m = /^([-+]?)\s*('[0-7]+|"[0-9A-F]+|\d+)/.exec(t); return m ? (m[1] === "-" ? -1 : 1) * num(m[2]) : NaN; }
   const src = t.replace(/\\numexpr/g, "(").replace(/\\relax/g, ")");
   if (/[^-+*/()0-9A-F'"\s]/.test(src)) return NaN;
   const tok = src.match(/'[0-7]+|"[0-9A-F]+|\d+|[-+*/()]/g) ?? []; let k = 0;
@@ -1158,12 +1160,17 @@ class Renderer {
     //  room only)
     const atText = (t) => {
       if (/^\s+$/.test(t)) return "&nbsp;";   // (@{ }: a space between the columns)
+      // (spaces around the material are its own: @{ to } is " to ")
+      const lead = /^\s/.test(t) ? "&nbsp;" : "", trail = /\s$/.test(t) && t.trim() ? "&nbsp;" : "";
+      const inner = (() => {
       t = String(t).trim();
       let m;
       if ((m = /^\{([^{}]*)\}$/.exec(t))) t = m[1];
       if ((m = /^\$([^$]*)\$$/.exec(t))) return this.math(m[1], false);
       if ((m = /^\\(textbf|textit|emph)\s*\{([^{}\\$]*)\}$/.exec(t))) return "<span class=\"" + (m[1] === "textbf" ? "b" : "it") + "\">" + esc(m[2]) + "</span>";
       return /[\\{}$]/.test(t) ? "" : esc(t);
+      })();
+      return inner ? lead + inner + trail : "";
     };
     if (n.env === "array") return this.arrayEnv(n, ctx, flow);
     const rows = [{ cells: [[]], top: false }];
@@ -1188,7 +1195,12 @@ class Renderer {
     const spread = tw && (nX || (/\\extracolsep\s*\{\s*\\fill/.test(spec) && !cols.some((c) => c.w)));
     let h = '<table class="tabular' + (borderL === 1 ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
     const rule = (k) => (k > 1 ? "3px double currentColor" : "1px solid currentColor");
-    const sepTd = (sl) => '<td class="tsep" style="padding:0;' + (sl.br ? "border-right:" + rule(sl.br) + ";" : "") + '">' + atText(sl.sep) + "</td>";
+    // (an @ slot's cell; blank (its room only) where a \multicolumn replaced the template it belongs to)
+    const sepTd = (sl, blank) => '<td class="tsep" style="padding:0;' + (sl.br && !blank ? "border-right:" + rule(sl.br) + ";" : "") + '">' + (blank ? "" : atText(sl.sep)) + "</td>";
+    // (the @ material between column k's slot and the next column's (or the end): column k's own, as LaTeX's
+    //  template has it; the leading material, before the first column, the first column's)
+    const sepsAfter = (k, blank) => { let o = ""; for (let q = colAt[k] + 1; q < slots.length && !slots[q].col; q++) if (slots[q].sep !== undefined) o += sepTd(slots[q], blank); return o; };
+    const sepsLead = (blank) => { let o = ""; for (let q = 0; q < slots.length && !slots[q].col; q++) if (slots[q].sep !== undefined) o += sepTd(slots[q], blank); return o; };
     const colAt = cols.map((c) => slots.indexOf(c));
     for (const r of rows) {
       h += "<tr" + (r.top ? ' class="ht"' : "") + (r.bottom ? ' style="border-bottom:1px solid currentColor"' : "") + ">";
@@ -1208,9 +1220,10 @@ class Renderer {
           const pm = /[pmb]\{([^{}]*)\}/.exec(sp);
           mc = { l: (/^\|+/.exec(sp) ?? [""])[0].length, r: (/\|+$/.exec(sp) ?? [""])[0].length, w: pm ? cssDim(pm[1].trim().replace(/^\+\s*/, "")) : null };
         }
-        // (the @ material before this column, each its own cell)
+        // (the row's leading @ material, before its first cell: blank under a \multicolumn there, whose own template
+        //  replaces the first column's)
         const s0 = ci < cols.length ? colAt[ci] : slots.length;
-        for (; at < s0; at++) if (slots[at].sep !== undefined) h += sepTd(slots[at]);
+        if (ci === 0) h += sepsLead(!!mc);
         const lastCol = Math.min(cols.length, ci + span) - 1, s1 = lastCol >= ci ? colAt[lastCol] : s0;
         const col = mc ? {} : cols[ci] || {}, last = slots[s1] || {};
         const w = mc ? mc.w : col.w, br = mc ? mc.r : last.br, bl = mc ? mc.l : ci === 0 && borderL > 1 ? borderL : 0;
@@ -1223,10 +1236,11 @@ class Renderer {
         // (a span takes every slot it covers: its columns and the material between them)
         const cs = Math.max(1, s1 - s0 + 1);
         h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + this.inline(content, cctx) + "</td>";
+        // (the @ material after the cell's last column, its template's: blank under a \multicolumn, whose own spec
+        //  replaces it (an r@{\%} column's \multicolumn{1}{r}{250} is 250, not 250%); there even when the row stops here)
+        if (lastCol >= ci && lastCol < cols.length) h += sepsAfter(lastCol, !!mc);
         ci += span; at = s1 + 1;
       }
-      // (the material after the row's last column, when the row reaches it)
-      if (ci >= cols.length) for (; at < slots.length; at++) if (slots[at].sep !== undefined) h += sepTd(slots[at]);
       h += "</tr>";
     }
     h += "</tbody></table>";
@@ -1789,7 +1803,7 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
     if (reg(k)) return k + 1;
     // (an expression's own \relax, which the expander now passes on, is its end: read with it, so the assignment goes
     //  on after it (\parskip=\dimexpr 2pt\relax plus 1pt), and an inner one's ends only that one)
-    if (cs(k, /^(dimexpr|glueexpr)$/)) { expr0 = true; if (d === 0 && cs(k, /^glueexpr$/)) glue0 = true; const e = expr(k + 1, d + 1); if (e < 0) return e; const r = sp(e); if (cs(r, /^relax$/)) return r + 1; open = true; return e; }
+    if (cs(k, /^(dimexpr|glueexpr)$/)) { expr0 = true; if (d === 0 && !digits && cs(k, /^glueexpr$/)) glue0 = true; const e = expr(k + 1, d + 1); if (e < 0) return e; const r = sp(e); if (cs(r, /^relax$/)) return r + 1; open = true; return e; }
     if (!digits) return -1;
     for (const u of ["filll", "fill", "fil", "true", "pt", "mm", "cm", "in", "em", "ex", "bp", "pc", "sp", "px", "dd", "cc", "mu"]) {
       const e = word(k, u); if (e < 0) continue;
@@ -1807,6 +1821,8 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
       let e;
       if (ch(k) === "(") { e = expr(k + 1, depth + 1); if (e < 0) return -1; e = sp(e); if (ch(e) !== ")") return -1; e++; }
       else { e = amount(k, depth); if (e < 0) return -1; }
+      // (a \glueexpr's terms are glue: their plus and minus parts read with them)
+      for (const kw of ["plus", "minus"]) { const w = word(sp(e), kw); if (w < 0) continue; const e2 = amount(w, depth); if (e2 < 0) break; e = e2; }
       for (let q = sp(e); ch(q) === "*" || ch(q) === "/"; q = sp(e)) { e = num(q + 1); if (e < 0) return -1; }
       const q = sp(e); if (ch(q) === "+" || ch(q) === "-") { k = q + 1; continue; }
       return e;
