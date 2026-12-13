@@ -20,7 +20,10 @@ import { open } from "./envelope.mjs";
 import { bodyValidator } from "./schemas.mjs";
 
 const RANK = { browser: 1, native: 2 };
-const AUTH_MS = 5 * 60_000;
+// (a signed write's sign-in: at most AUTH_MAX_AGE_MS old, 15 minutes, cocalc-ai's default fresh-auth window (William,
+//  Dec 9 2026), and at most AUTH_SKEW_MS, the clock skew, ahead. The service checks it; hosts and apps can't know it)
+const AUTH_MAX_AGE_MS = 15 * 60_000;
+const AUTH_SKEW_MS = 5 * 60_000;
 
 const rawKey = (k) => checkPublicKey(unb64(k.key, 32));
 /** The tier of a signer, from its own enrolled entry; the recovery key counts as native (§2.1). */
@@ -70,7 +73,7 @@ export async function apply(state, bytes, ctx) {
   const env = await open(bytes, { aud: ctx.aud, fleet: ctx.fleet, resolveKey });
   const { body, signer } = env;
   bodyValidator("device-chain")(body);
-  if (ctx.checkAuthTime && !(ctx.now - body.auth_time_ms <= AUTH_MS && body.auth_time_ms <= ctx.now + AUTH_MS)) refuse("stale_auth");
+  if (ctx.checkAuthTime && !(ctx.now - body.auth_time_ms <= AUTH_MAX_AGE_MS && body.auth_time_ms <= ctx.now + AUTH_SKEW_MS)) refuse("stale_auth");
 
   const seq = state ? state.seq + 1 : 0;
   if (state && body.op === "genesis") refuse("bad_form", "one genesis");

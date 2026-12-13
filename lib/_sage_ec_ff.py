@@ -123,6 +123,47 @@ class _Curve:
                 P = self.add(P, P)
         return R
 
+    def miller(self, n, P, X):
+        """f_{n,P}(X) for n >= 1, an affine P and an affine X: f_{n,P} has the
+        divisor n(P) - (nP) - (n - 1)(O) and is normalized at O (its lines
+        y - lam*x - nu and x - c are monic in the uniformizer x/y).  Miller's
+        algorithm, V. S. Miller, "The Weil pairing, and its efficient
+        calculation", J. Cryptology 17 (2004), section 3.  None when a line
+        vanishes at X: then X is a multiple of P."""
+        p = self.p
+        a1, a2, a3, a4, a6 = self.a
+        xq, yq = X
+
+        def step(T, S):
+            # (the line through T and S over the vertical line through T + S,
+            # at X, as (numerator, denominator); and T + S)
+            if T is None or S is None:
+                return 1, 1, self.add(T, S)
+            x1, y1 = T
+            x2, y2 = S
+            if x1 == x2 and (y1 + y2 + a1 * x2 + a3) % p == 0:
+                return (xq - x1) % p, 1, None
+            if x1 == x2:
+                lam = (3 * x1 * x1 + 2 * a2 * x1 + a4 - a1 * y1) * pow(2 * y1 + a1 * x1 + a3, -1, p) % p
+            else:
+                lam = (y2 - y1) * pow(x2 - x1, -1, p) % p
+            U = self.add(T, S)
+            return (yq - y1 - lam * (xq - x1)) % p, (xq - U[0]) % p, U
+
+        num, den = 1, 1
+        T = P
+        for bit in bin(n)[3:]:
+            a, b, T = step(T, T)
+            num, den = num * num * a % p, den * den * b % p
+            if bit == "1":
+                a, b, T = step(T, P)
+                num, den = num * a % p, den * b % p
+            if num == 0 or den == 0:
+                return None
+        if num == 0 or den == 0:
+            return None
+        return num * pow(den, -1, p) % p
+
     def ys(self, x):
         """The y with (x, y) on the curve, ascending."""
         p = self.p
@@ -598,6 +639,114 @@ class EllipticCurvePoint_finite_field:
         return _sa().Integer(_order_from_multiple(C, self._P, N))
 
     additive_order = order
+
+    def _pairing_args(self, Q, n, negative=False):
+        if not isinstance(Q, EllipticCurvePoint_finite_field) or not (Q._E == self._E):
+            raise ValueError("points must both be on the same curve")
+        k = _exact_integer(n)
+        if negative and k is not None and k < 0:
+            return k
+        if k is None or k <= 0:
+            raise ValueError("n must be a positive integer")
+        return k
+
+    def weil_pairing(self, Q, n, algorithm=None):
+        """The Weil pairing e_n(P, Q) of n-torsion points P = self and Q: an
+        n-th root of unity in the base field; 1 when P and Q are linearly
+        dependent.  (algorithm, None, 'pari' or 'sage' as in Sage, picks no
+        other method here: the value is the same, except for a negative n,
+        which pairs as -n, inverted with 'sage' as in Sage 10.10.)
+
+        e_n(P, Q) = (-1)^n f_{n,P}(Q) / f_{n,Q}(P), with f_{n,P} of divisor
+        n(P) - n(O) normalized at O: Proposition 8 of V. S. Miller, "The Weil
+        pairing, and its efficient calculation", J. Cryptology 17 (2004).
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(5), [-1, 0]); P = E(0, 0); Q = E(1, 0)
+            sage: P.weil_pairing(Q, 2), Q.weil_pairing(P, 2), P.weil_pairing(P, 2), P.weil_pairing(E(0), 2)
+            (4, 4, 1, 1)
+            sage: P.weil_pairing(E(2, 1), 2)
+            Traceback (most recent call last):
+            ...
+            ValueError: points must both be n-torsion
+            sage: E = EllipticCurve(GF(7), [0, 2]); P = E(0, 3); Q = E(3, 1)
+            sage: P.weil_pairing(Q, 3), P.weil_pairing(Q, -3), P.weil_pairing(Q, -3, algorithm='sage')
+            (4, 4, 2)
+        """
+        if algorithm not in (None, "pari", "sage"):
+            raise ValueError("unknown algorithm")
+        n = self._pairing_args(Q, n, negative=True)
+        invert = n < 0 and algorithm == "sage"
+        n = abs(n)
+        C = self._E._C
+        if C.mul(n, self._P) is not None or C.mul(n, Q._P) is not None:
+            raise ValueError("points must both be n-torsion")
+        R = self._E._R
+        if self._P is None or Q._P is None or self._P == Q._P:
+            return R(1)
+        fp = C.miller(n, self._P, Q._P)
+        fq = C.miller(n, Q._P, self._P)
+        if fp is None or fq is None:
+            # (a line of the loop vanishes at Q or P: they are dependent)
+            return R(1)
+        p = self._E._p
+        w = (-1) ** n * fp * pow(fq, -1, p) % p
+        return R(pow(w, -1, p) if invert else w)
+
+    def tate_pairing(self, Q, n, k, q=None):
+        """The reduced Tate pairing of the n-torsion point P = self with Q:
+        f_{n,P}(Q)^((q^k - 1)/n), with f_{n,P} of divisor n(P) - n(O)
+        normalized at O, k the embedding degree and q the size of the base
+        field (deduced when None).  When Q is a multiple of P, f_{n,P} is
+        evaluated at the divisor (Q + R) - (R) instead, for a point R off the
+        multiples of P (the same value).  Miller's algorithm, as in
+        weil_pairing.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(5), [-1, 0]); P = E(0, 0); Q = E(1, 0)
+            sage: P.tate_pairing(Q, 2, 1), P.tate_pairing(E(2, 1), 2, 1), P.tate_pairing(P, 2, 1)
+            (1, 4, 1)
+        """
+        n = self._pairing_args(Q, n)
+        k = _exact_integer(k)
+        if k is None or k <= 0:
+            raise ValueError("k must be a positive integer")
+        C = self._E._C
+        if C.mul(n, self._P) is not None:
+            raise ValueError("The point P must be n-torsion")
+        p = self._E._p
+        q = p if q is None else _exact_integer(q)
+        if q is None or q <= 1:
+            raise ValueError("q must be an integer greater than 1")
+        # (the value is in GF(p)^*: the exponent (q^k - 1)/n matters mod p - 1)
+        M = n * (p - 1)
+        t = (pow(q, k, M) - 1) % M
+        if t % n:
+            raise ValueError("n must divide q^k - 1")
+        e = t // n
+        Rg = self._E._R
+        if self._P is None or Q._P is None or e == 0:
+            return Rg(1)
+        f = C.miller(n, self._P, Q._P)
+        if f is None:
+            # (Q is a multiple of P: (Q + R) - (R) is equivalent to (Q) - (O))
+            for S in C.points_from(0):
+                for T in (S, C.neg(S)):
+                    U = C.add(Q._P, T)
+                    if U is None:
+                        continue
+                    a, b = C.miller(n, self._P, U), C.miller(n, self._P, T)
+                    if a is not None and b is not None:
+                        f = a * pow(b, -1, p) % p
+                        break
+                if f is not None:
+                    break
+            if f is None:
+                raise NotImplementedError("the Tate pairing when every point of the curve over GF(%d) is a "
+                                          "multiple of P is not available in Sagebrush yet" % p)
+        return Rg(pow(f, e, p))
 
     def __reduce__(self):
         return (_rebuild_point, (self._E, self._P))
