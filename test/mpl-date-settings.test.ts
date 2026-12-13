@@ -49,7 +49,7 @@ for xs in ([D(1970, 1, 1)], [date(1970, 1, 1)], [datetime(1970, 1, 2, 12)]):
         print("refused")
 # (step's 2-D rows: a date never placed at a subclass's float(), which Sagebrush did (42.0); Matplotlib places
 # D(1970, 1, 2) at 1.0, on its date axis. Drawn, a date is a missing vertex; the processed data refuses it, the data
-# as given keeps it)
+# as given keeps it, the y read back exact: an int (Matplotlib's is NumPy's int64))
 for f in (lambda ax: ax.step([[D(1970, 1, 2)]], [[5]]), lambda ax: ax.step([[1]], [[D(1970, 1, 2)]]), lambda ax: ax.step([[date(1970, 1, 2)]], [[5]])):
     fig, ax = plt.subplots()
     try:
@@ -59,7 +59,7 @@ for f in (lambda ax: ax.step([[D(1970, 1, 2)]], [[5]]), lambda ax: ax.step([[1]]
         print("processed")
     except NotImplementedError:
         print("refused")`]);
-  assert.equal(out, "refused\nrefused\nrefused\ngiven ['D', 'float']\nrefused\nrefused\ngiven ['date', 'float']\nrefused\n");
+  assert.equal(out, "refused\nrefused\nrefused\ngiven ['D', 'int']\nrefused\nrefused\ngiven ['date', 'int']\nrefused\n");
 });
 
 test("rcParams date.epoch as numpy.datetime64 parses it, booleans as validate_bool reads them (messages too), the date keys not drawn", () => {
