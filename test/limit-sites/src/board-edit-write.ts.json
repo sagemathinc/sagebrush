@@ -1,14 +1,14 @@
 {
  "src/board-edit-write.ts :: hashOf :: constructor(readonly max: number) {} #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-write.ts :: recoverAtStart :: const over = slots.used > slots.max; #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-edit-write.ts :: reserve :: if (this.used + n > this.max) return false; #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  }
 }
