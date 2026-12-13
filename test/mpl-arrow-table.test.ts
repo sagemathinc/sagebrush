@@ -117,6 +117,24 @@ a = ax.arrow(0, 0, 1, 0); a.set_edgecolor(None); print(a.get_edgecolor())
     "(0.0, 0.0, 0.0, 1.0)", ""].join("\n"));
 });
 
+test("arrows: a refused set_data leaves the arrow as it was (#4518)", () => {
+  const out = py(pre + `
+fig, ax = plt.subplots()
+for kw in (dict(x=20, dx=np.float32(2)), dict(y=5, dy=np.array([1.])), dict(x=3, width=np.float32(.1)),
+           dict(dx=4, head_width=np.array([.1, .2])), dict(dy=6, head_length=np.complex128(1)), dict(x=np.float32(1))):
+    a = ax.arrow(0, 0, 1, 0); v0 = a.get_xy().tolist()
+    print(tr(lambda: a.set_data(**kw)), a.get_xy().tolist() == v0, end=" ")  # (refusal)
+    a.set_data(y=2); print(tuple(round(float(v), 5) for v in a.get_xy()[0]))
+`);
+  assert.equal(out, [
+    "NotImplementedError: FancyArrow of float32 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of float64 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of float32 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of float64 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of complex128 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of float32 values is not in Sagebrush yet True (1.0045, 2.0)", ""].join("\n"));
+});
+
 test("table pixels: partial edges unfilled, under plotted data, negative widths drawn", () => {
   {
     const out = py(pre + `
@@ -263,4 +281,49 @@ c = C((0, 0), .1, .2, text='x'); c.set_fontsize(10); t[0, 0] = c
 fig.canvas.draw(); print(c.get_fontsize())
 `);
   assert.equal(out, ["9.0", ""].join("\n"));
+});
+
+test("review row: a non-Cell assigned to a table named as Matplotlib names it (#4397)", () => {
+  const out = py(pre + `
+from matplotlib.table import Table
+fig, ax = plt.subplots(); t = Table(ax)
+class D: pass
+class DisplayModule(str):
+    def __format__(self, spec): return "formatted_module"
+class E: pass
+E.__module__ = DisplayModule("display_module")
+for v in ('x', None, 1.5, D(), E()):
+    def f(): t[4, 4] = v
+    print(tr(f))
+`);
+  assert.equal(out, [
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a str",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a None",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a float",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a __main__.D",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a formatted_module.E", ""].join("\n"));
+});
+
+test("review row: a FancyArrow not on an Axes has the IdentityTransform, transData once added (#4393)", () => {
+  const out = py(pre + `
+from matplotlib.patches import FancyArrow
+a = FancyArrow(0, 0, 1, 1); t = a.get_transform()
+print(t, type(t).__name__, (t.transform(a.get_xy()) == a.get_xy()).all())
+fig, ax = plt.subplots(); ax.add_patch(a); print(a.get_transform() is ax.transData)
+print(ax.arrow(0, 0, 1, 0).get_transform() is ax.transData)
+`);
+  assert.equal(out, ["IdentityTransform() IdentityTransform True", "True", "True", ""].join("\n"));
+});
+
+test("review rows: one IdentityTransform per standalone arrow; a detached arrow keeps its Axes' transData (#4393)", () => {
+  const out = py(pre + `
+from matplotlib.patches import FancyArrow
+a = FancyArrow(0, 0, 1, 1); t = a.get_transform(); u = a.get_transform(); print(t is u, t == u)
+fig, ax = plt.subplots(); ax.add_patch(a); print(a.get_transform() is ax.transData)
+fig, ax = plt.subplots(figsize=(2, 2), dpi=100); b = ax.arrow(0, 0, 1, 1); ax.clear(); b.axes = None
+print(b.get_transform() is ax.transData)
+print(tr(lambda: b.get_transform().transform([[0, 0]])))  # (refusal: Matplotlib 3.11.1 maps it to [[25., 22.]])
+`);
+  assert.equal(out, ["True True", "True", "True",
+    "NotImplementedError: transData.transform (display coordinates) is not in Sagebrush yet", ""].join("\n"));
 });
