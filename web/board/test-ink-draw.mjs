@@ -259,6 +259,44 @@ try {
     check(JSON.stringify(after) === JSON.stringify(before), `${what}: its stroke moved past the group's corner, its other items stay: ${JSON.stringify(before)} then ${JSON.stringify(after)}`);
     check(Math.abs(s1[0] - s0[0] - dx) < 0.6 && Math.abs(s1[1] - s0[1] - dy) < 0.6, `${what}: ...and the stroke moves (${dx}, ${dy}): ${JSON.stringify([s0, s1])}`);
   }
+  // any other color: the row's last color button opens the color picker (web/color-picker.ts); the pen follows it as
+  // it changes, Esc puts back the color it opened with, and the color chosen is drawn with and kept
+  await ev(`${B}.load({ title: "Colors", nodes: [] }).then(() => 1)`);
+  await ev(`${B}.editing(true), window.board.setCamera({ x: 0, y: 0, z: 1 }), window.board.render(), 1`);
+  await ev("document.querySelector('.board-toolbar [data-tool=draw]')?.getAttribute('aria-pressed') !== 'true' && document.querySelector('.board-toolbar [data-tool=draw]').click(), 1");
+  await until("!document.querySelector('.ink-row').hidden", 2000);
+  const opened = await ev("JSON.parse(localStorage.getItem('sagebrush-board-pen') ?? '{}').color ?? '#1d241a'");
+  await ev("document.querySelector('.ink-row .ink-x').click(), 1");
+  check(await until("!!document.querySelector('.sbcp[role=dialog]')", 2000), "Another color… opens the color picker");
+  const placed = await ev("(() => { const p = document.querySelector('.sbcp').getBoundingClientRect(), b = document.querySelector('.ink-row .ink-x').getBoundingClientRect(); return p.top >= b.bottom && p.top - b.bottom < 12 && p.right <= innerWidth && p.left >= 0; })()");
+  check(placed, "...just under its button, on the screen");
+  check(await ev("[...document.querySelectorAll('.sbcp-sw .sbcp-s')].slice(0, 6).map((b) => b.dataset.color).join() === '#1d241a,#1d4ed8,#c0392b,#2a6f2f,#d97706,#7c3aed'"), "...the row's colors offered first");
+  // (a drag in the square: the pen's color follows it, the button pressed)
+  const sq = await ev("(() => { const r = document.querySelector('.sbcp-sv').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()");
+  // (past the corner: the knob stays at it, the pointer captured)
+  await drag(line(sq.x + sq.w * 0.2, sq.y + sq.h * 0.8, sq.x + sq.w + 30, sq.y - 30, 8));
+  const dragged = await ev("JSON.parse(localStorage.getItem('sagebrush-board-pen'))");
+  const full = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return Math.max(...v) === 255 && Math.min(...v) === 0; };
+  check(dragged.color !== opened && full(dragged.color) && dragged.custom === dragged.color && await ev("document.querySelector('.ink-row .ink-x').getAttribute('aria-pressed') === 'true'"), "a drag past the square's corner gives the pen its hue at full saturation and brightness, at once: " + JSON.stringify(dragged));
+  // (typed: a CSS name; then Esc puts back the color it opened with)
+  await ev("(() => { const i = document.querySelector('.sbcp-hexf input'); i.focus(); i.value = 'rebeccapurple'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); return 1; })()");
+  check(await ev("JSON.parse(localStorage.getItem('sagebrush-board-pen')).color === '#663399' && document.querySelector('.sbcp-n input').value === '102'"), "a color typed by its CSS name: #663399, red 102");
+  await key("Escape", 27);
+  check(await ev(`!document.querySelector('.sbcp') && JSON.parse(localStorage.getItem('sagebrush-board-pen')).color === ${JSON.stringify(opened)} && document.activeElement === document.querySelector('.ink-row .ink-x')`), "Esc closes it and puts back the color it opened with, the focus on its button: " + await ev("localStorage.getItem('sagebrush-board-pen')"));
+  // (chosen and kept: the hex typed, then a click outside)
+  await ev("document.querySelector('.ink-row .ink-x').click(), 1");
+  await until("!!document.querySelector('.sbcp')", 2000);
+  await ev("(() => { const i = document.querySelector('.sbcp-hexf input'); i.focus(); i.value = '#0a8f6c'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); return 1; })()");
+  const had0 = (await strokes()).length;
+  const away = await toClient(400, 400);
+  await mouse("mousePressed", away.x, away.y); await mouse("mouseReleased", away.x, away.y); await sleep(200);
+  check(await ev("!document.querySelector('.sbcp')") && (await strokes()).length === had0, "a click outside closes it, and draws nothing");
+  const had = (await strokes()).length;
+  const c0 = await toClient(150, 250);
+  await drag(line(c0.x, c0.y, c0.x + 200, c0.y, 10));
+  const drawn = await strokes();
+  check(drawn.length === had + 1 && drawn.at(-1).color === "#0a8f6c", "the pen draws in the color chosen: " + JSON.stringify(drawn.at(-1)?.color));
+  check(await ev("JSON.parse(localStorage.getItem('sagebrush-recent-colors') ?? '[]')[0] === '#0a8f6c'"), "...and it is among the recent colors");
   check(!errors.length, "errors: " + errors.join(" | "));
 } catch (e) {
   fails.push(String(e?.stack ?? e));

@@ -18,6 +18,7 @@ import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
+import { openColorPicker, openPicker, parseColor } from "../color-picker.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
@@ -1361,9 +1362,27 @@ export function createNotebook(root, opts = {}) {
       box.onchange = () => set(box.checked);
       it.setters[c.name] = (x) => { box.checked = !!x; it.values[c.name] = !!x; };
     } else if (c.kind === "color") {
-      const inp = v.appendChild(h("input", "", { type: "color", id, value: c.value }));
-      inp.oninput = () => set(inp.value);
-      it.setters[c.name] = (x) => { inp.value = x; it.values[c.name] = x; };
+      // (the color as text, typed as hex or a CSS name, and its swatch, which opens Sagebrush's color picker
+      // (web/color-picker.ts): the color follows a drag in it, as a slider's value does)
+      const box = v.appendChild(h("span", "colorpick"));
+      const txt = box.appendChild(h("input", "", { type: "text", id, spellcheck: false, autocomplete: "off" }));
+      const swatch = box.appendChild(h("button", "swatch", { type: "button" }));
+      swatch.setAttribute("aria-haspopup", "dialog");
+      let cur = "", picker = null;
+      const show = (x) => {
+        cur = String(x ?? "");
+        txt.value = cur;
+        swatch.style.background = parseColor(cur) ? cur : "transparent";
+        swatch.setAttribute("aria-label", `${c.label}: ${cur}. Choose a color`);
+      };
+      show(c.value);
+      const pick = (x) => { show(x); set(x); };
+      swatch.onclick = () => {
+        if (picker && openPicker() === picker) { picker.close(); picker = null; return; }
+        picker = openColorPicker({ anchor: swatch, value: cur, label: c.label, input: pick });
+      };
+      txt.onchange = () => { const x = txt.value.trim(); if (!parseColor(x)) { txt.value = cur; return; } pick(x); };
+      it.setters[c.name] = (x) => { show(x); it.values[c.name] = x; };
     } else {
       // (a text box: Text, a Textarea (rows), a Password, a Combobox (options suggested))
       const inp = v.appendChild(c.rows ? h("textarea", "", { id, value: c.value, rows: Math.max(1, Math.min(40, +c.rows)), spellcheck: false })

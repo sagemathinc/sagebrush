@@ -96,6 +96,10 @@
 /* (a 2D plot on white in both themes, as the graph view's canvas: its axes and text, currentColor, dark on it;
    William, Oct 27; a 3D plot keeps its own) */
 .sbnb figure.plot:not(.plot3d) > svg { background: #fff; color: #1f2421; --sb-legend-bg: #fff; }
+.sbnb .interact .colorpick { display: inline-flex; align-items: stretch; gap: 0; }
+.sbnb .interact .colorpick input[type=text] { width: 9em; border-top-right-radius: 0; border-bottom-right-radius: 0; font-family: ui-monospace, monospace; }
+.sbnb .interact .colorpick .swatch { width: 34px; min-height: 28px; padding: 0; border-radius: 0 6px 6px 0; border-left: 0; }
+.sbnb .interact .colorpick .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sbnb .interact { margin: 8px 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .sbnb .interact .controls .ctl { display: contents; }
 .sbnb .interact .v > .progress:not(.vertical), .sbnb .interact .v > .html { flex: 1 1 auto; min-width: 0; }

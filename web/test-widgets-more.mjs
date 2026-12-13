@@ -256,6 +256,41 @@ try {
   await until(idleAll);
   const settled = await ev(`(async () => { const nb = sagebrush.notebook; const key = nb.cells()[0].out.querySelector('.interact').dataset.key; nb.setInteract(key, { k: 2 }); await new Promise((r) => setTimeout(r, 200)); const p = nb.setInteract(key, { k: 3 }); nb.load(${doc([{ id: "h1", code: "5", outputs: [] }])}); return await Promise.race([p.then(() => "settled"), new Promise((r) => setTimeout(() => r("hung"), 15000))]); })()`);
   ok(settled === "settled", "a change queued behind a rerun settles when its interact is forgotten: " + settled);
+  // (a ColorPicker: its color as text and a swatch opening Sagebrush's color picker (web/color-picker.ts); the color
+  // follows the picker as it changes, a name typed is taken as typed, Esc puts back the color it opened with)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "cp", code: "import ipywidgets as w\ncpk = w.ColorPicker(value='blue', description='Pick a color')\ncpk", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  const pyColor = () => ev(`new Promise((res) => { let o = ""; sagebrush.kernel.execute('print(cpk.value)', { mode: 'python', repl: true }, { start() {}, out(t) { o += t; }, display() {}, interact() {}, clear() {}, done: () => res(o.trim()), stopped: () => res(o), skipped: () => res(o) }); })`);
+  const cpq = "sagebrush.notebook.cells()[0].out.querySelector('.interact .colorpick')";
+  const drawnColor = await ev(`(() => { const b = ${cpq}; return { text: b.querySelector('input').value, swatch: getComputedStyle(b.querySelector('.swatch')).backgroundColor, label: b.querySelector('.swatch').getAttribute('aria-label') }; })()`);
+  ok(drawnColor.text === "blue" && drawnColor.swatch === "rgb(0, 0, 255)" && /^Pick a color: blue\. Choose a color$/.test(drawnColor.label), "a ColorPicker shows its color as given (a CSS name too) and as a swatch: " + JSON.stringify(drawnColor));
+  await ev(`(${cpq}.querySelector('.swatch').click(), 1)`);
+  await until("!!document.querySelector('.sbcp[role=dialog]')");
+  const parts = await ev("(() => { const p = document.querySelector('.sbcp'); return { sv: !!p.querySelector('.sbcp-sv[role=slider]'), hue: p.querySelector('.sbcp-hue')?.type, hex: p.querySelector('.sbcp-hexf input')?.value, rgb: [...p.querySelectorAll('.sbcp-n input')].map((i) => i.value).join(), swatches: p.querySelectorAll('.sbcp-sw .sbcp-s').length, focus: document.activeElement?.className }; })()");
+  ok(parts.sv && parts.hue === "range" && parts.hex === "#0000ff" && parts.rgb === "0,0,255" && parts.swatches >= 32 && parts.focus === "sbcp-sv", "its swatch opens the picker: a square, a hue strip, hex and R, G, B, a palette, the square focused: " + JSON.stringify(parts));
+  // (keys move the square's knob: Left lowers saturation, and the widget follows)
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 8 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 8 });
+  await sleep(200); await until(idleAll);
+  const darker = await pyColor();
+  ok(darker === "#0000e6", "Shift+Down in the square: 10% darker, in Python at once: " + darker);
+  await ev("(() => { const i = document.querySelector('.sbcp-hexf input'); i.focus(); i.value = '#123456'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); return 1; })()");
+  await sleep(200); await until(idleAll);
+  const typedHex = [await pyColor(), await ev(`${cpq}.querySelector('input').value`)];
+  ok(typedHex[0] === "#123456" && typedHex[1] === "#123456", "a hex typed in the picker sets the widget: " + JSON.stringify(typedHex));
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(200); await until(idleAll);
+  const reverted = [await pyColor(), await ev("!document.querySelector('.sbcp')"), await ev(`document.activeElement === ${cpq}.querySelector('.swatch')`)];
+  ok(reverted[0] === "#0000ff" && reverted[1] && reverted[2], "Esc closes it, puts back the color it opened with, and the focus on the swatch: " + JSON.stringify(reverted));
+  await ev(`(() => { const i = ${cpq}.querySelector('input'); i.value = 'tomato'; i.dispatchEvent(new Event('change')); return 1; })()`);
+  await sleep(200); await until(idleAll);
+  const named = [await pyColor(), await ev(`getComputedStyle(${cpq}.querySelector('.swatch')).backgroundColor`)];
+  await ev(`(() => { const i = ${cpq}.querySelector('input'); i.value = 'not a color'; i.dispatchEvent(new Event('change')); return 1; })()`);
+  await sleep(200); await until(idleAll);
+  const notColor = [await pyColor(), await ev(`${cpq}.querySelector('input').value`)];
+  ok(named[0] === "tomato" && named[1] === "rgb(255, 99, 71)" && notColor[0] === "tomato" && notColor[1] === "tomato", "a CSS name typed is the value, as in Jupyter; text that isn't a color is refused: " + JSON.stringify([named, notColor]));
   // (destroy: the cells, and what was typed into their controls, are gone)
   await ev(`(sagebrush.notebook.load(${doc([{ id: "x0", code: "import ipywidgets as w\npx = w.Password(description='px')\npx", outputs: [] }])}), 1)`);
   await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
