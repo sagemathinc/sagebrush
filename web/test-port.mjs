@@ -122,7 +122,7 @@ export async function devtoolsPort(profile, ms = CHROME_START_MS, { child } = {}
  * port file can be there before the listener takes connections, so a first refusal isn't Chrome's answer.
  * @param {number} port
  * @param {number} [ms]
- * @returns {Promise<any[]>} */
+ * @returns {Promise<Array<{ type?: string, url?: string, webSocketDebuggerUrl?: string }>>} */
 export async function devtoolsTargets(port, ms = 30_000) {
   // (every request and every pause bounded by what is left of `ms`, and an answer that comes after it refused: the
   //  bound is the caller's, never overrun by a slow last request)
