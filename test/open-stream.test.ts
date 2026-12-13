@@ -329,6 +329,30 @@ print("closed")
 `, [`exec 3>"$1"; echo writer connected; exec 3>&-`]);
 });
 
+// (#10952, round 3: a file read to its end and dropped, not closed, holds no descriptor, closed at the end, so a second
+// writer waits for the next open(), which reads what it sends and doesn't wait for a third)
+test("a FIFO read to its end by a file dropped unclosed, then a second writer: the next open() reads what it sends", async () => {
+  await bothSteps(`import sys
+print(open(sys.argv[1], "rb").read())
+print("next", flush=True)
+sys.stdin.readline()
+print(open(sys.argv[1], "rb").read())
+`, [`printf a > "$1"; echo first done`], `printf b > "$1"; echo second done`);
+});
+
+// (#10952, round 6: fileno() of a FIFO file read to its end returns at once, its descriptor reopened without waiting
+// for another writer, where CPython's was never closed)
+test("fileno() of a FIFO read to its end returns at once", async () => {
+  await bothSteps(`import os, sys
+f = open(sys.argv[1], "rb")
+print(f.read())
+print(isinstance(f.fileno(), int))
+f.close()
+print("closed")
+`, [`printf a > "$1"; echo first done`]);
+});
+
+
 test("a device opened through a link: a read after the link is replaced reads the device", async () => {
   await bothSteps(`import os, sys
 link = os.path.join(sys.argv[2], "link")

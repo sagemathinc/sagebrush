@@ -2487,9 +2487,10 @@ newBuiltinModule("_fs", (m) => {
       return oserr(e, path);
     }
   });
-  fn(m, "stream_open", (path: string) => {
+  // (nonblock: a FIFO's reopen after its end, for fileno(), returns at once, with no writer to wait for)
+  fn(m, "stream_open", (path: string, nonblock: any = false) => {
     try {
-      const fd = fs.openSync(at(path), "r");
+      const fd = O.truth(nonblock) ? fs.openSync(at(path), fs.constants.O_RDONLY | fs.constants.O_NONBLOCK) : fs.openSync(at(path), "r");
       ownFds.add(fd);
       return fd;
     } catch (e: any) {

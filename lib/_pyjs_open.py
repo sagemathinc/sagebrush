@@ -319,7 +319,9 @@ class _StreamRaw(io.RawIOBase):
         # (asked for, the descriptor is the program's to use: opened if it isn't yet, and kept to the close)
         self._closed_check()
         if self._fd is None:
-            self._fd = _fs.stream_open(self._path)
+            # (after the end, reopened without waiting: a FIFO's open would wait for another writer, where CPython's
+            # descriptor, never closed, is there at once)
+            self._fd = _fs.stream_open(self._path, self._ended)
         self._lazy = False
         return self._fd
 
