@@ -247,6 +247,10 @@ async function cases() {
     c("W4.registrations", pg.status === 200 && pg.text.includes(rid) && /approved/.test(pg.text), `the owner's registrations: ${pg.status}`);
     // W7.policy-shown: the whole policy staff approve, next to its digest (every field, escaped)
     c("W7.policy-shown", ["auth_endpoint", "https://lms.vmtest/auth", "framing_origins", "jwks_uri", "token_deployment_claim"].every((x) => pg.text.includes(x)) && pg.text.includes("&quot;issuer&quot;"), "the registrations page shows the policy itself");
+    // (and an audience on another origin than the token endpoint is flagged, not left inside the policy dump)
+    r = await act(a, "manual", { owner_ref: "ownerW", owner_kind: "organization", client_id: "client-w", deployments: "dep-1", policy: JSON.stringify({ ...JSON.parse(POLICY("w")), token_aud: "https://other.vmtest/" }) });
+    const wpg = await tokens(a, `/admin/lti/registrations?owner=ownerW`);
+    c("W7.policy-shown", r.status === 200 && /Audience on another origin: https:\/\/other\.vmtest\//.test(wpg.text) && !/Audience on another origin/.test(pg.text), `an audience on another origin is flagged on the registrations page (${r.status})`);
     const none = await tokens(a, `/admin/lti/registrations?owner=nobody`);
     c("W4.registrations", none.status === 200 && /0 registration/.test(none.text), `another owner's: none (${none.status})`);
     // policy: a new version, pending again
