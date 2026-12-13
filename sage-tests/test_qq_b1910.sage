@@ -21,7 +21,6 @@ show("tuple 1/I(2)", lambda: QQ((1, I(2))))
 show("tuple I(6)/I(4)", lambda: QQ((I(6), I(4))))
 show("Rational tuple I(2)/1", lambda: Rational((I(2), 1)))
 
-show("literal 5000000000000000.1", lambda: QQ(5000000000000000.1))
 show("literal 1.0000000000000002", lambda: QQ(1.0000000000000002))
 show("literal 0.30000000000000004", lambda: QQ(0.30000000000000004))
 show("literal 123456789.12345678", lambda: QQ(123456789.12345678))

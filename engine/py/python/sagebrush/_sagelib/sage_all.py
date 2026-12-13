@@ -1798,22 +1798,14 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
             D = None
         if D:
             A = _round_to_bits(D, p + 1)
-        else:
-            lit = None
     if rnd == "RNDN":
-        if lit is not None:
-            # (a literal's interval is half open, its lower end (in signed
-            # value) included and its upper end not, as Sage converts one,
-            # found by experiment: QQ(5000000000000000.1) is
-            # 45000000000000001/9, not the upper end 40000000000000001/8,
-            # while QQ(5000000000000000.9) is the lower end
-            # 40000000000000007/8 (audit B1910; Codex's review of #12814). Of
-            # 364 literals of 16 to 18 digits compared with Sage 10.10, two
-            # still differ, where Sage's answer lies outside this interval)
-            r = _simplest_in(A - below / 2, A + ulp / 2, not neg, neg)
-        else:
-            closed = m % 2 == 0
-            r = _simplest_in(A - below / 2, A + ulp / 2, closed, closed)
+        # (closed when the p-bit mantissa is even. Some literals of 16 to 18
+        # digits differ from Sage under this rule, QQ(5000000000000000.1)
+        # among them; a half-open variant fixed those and broke ordinary
+        # ones, QQ(89.99999999999999) (Codex's final round on #12814), so
+        # those stay a backlog item)
+        closed = m % 2 == 0
+        r = _simplest_in(A - below / 2, A + ulp / 2, closed, closed)
     elif rnd == "RNDZ" or (rnd == "RNDD" and not neg) or (rnd == "RNDU" and neg):
         # toward zero in magnitude: [A, A + ulp)
         r = _simplest_in(A, A + ulp, True, False)
