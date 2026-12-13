@@ -32,7 +32,7 @@
 // and auto-merge turned on with expectedHeadOid = this commit.  Any other failure fails the job; the next push to
 // master stamps again (a stamp is everything still unrecorded, so a later one includes an earlier one's).
 import { execFileSync } from "node:child_process";
-import { leasedPush, masterHead, remoteHead } from "./master-newest.mjs";
+import { landBase, leasedPush, masterHead, openBotPulls, remoteHead } from "./master-newest.mjs";
 import { copyFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -141,6 +141,9 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
   const repo = env.GITHUB_REPOSITORY ?? "";
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error(`core-api-stamp: GITHUB_REPOSITORY isn't owner/name (${repo})`);
   if (git(["status", "--porcelain", "--untracked-files=no"])) throw new Error("core-api-stamp: the checkout has uncommitted changes");
+  // (the pull request's base: master, or next once LAND_BASE says so (scripts/master-newest.mjs landBase), where the
+  // queue's merger lands it: opened, never queued)
+  const base = landBase(env);
   // (still master's head? An older run, its commit no longer the head, touches nothing: the newer run's job does it.
   // The branch head read now is the lease its push holds (scripts/master-newest.mjs, #5763))
   const stillHead = () => { const h = master(repo); return h === null ? null : h === sha; };
@@ -175,6 +178,7 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
   const lines = [`stamp commit ${commit} on ${sha}: Core API level ${level}`];
 
   const enqueue = (pr, oid) => {
+    if (base !== "master") return;
     try {
       gh(["api", "graphql", "-f", "query=mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $oid}) { clientMutationId } }", "-f", `id=${pr.node_id}`, "-f", `oid=${oid}`]);
     } catch (e) {
@@ -182,13 +186,13 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
     }
   };
   const queuedOrPending = (pr) => {
+    if (base !== "master") return true;
     const r = gh(["api", "graphql", "-f", "query=query($id: ID!) { node(id: $id) { ... on PullRequest { autoMergeRequest { enabledAt } mergeQueueEntry { state } } } }", "-f", `id=${pr.node_id}`]);
     const n = r?.data?.node;
     if (n === undefined || n === null || typeof n !== "object") throw new Error(`core-api-stamp: pull request #${pr.number}'s queue state can't be read`);
     return n.autoMergeRequest != null || n.mergeQueueEntry != null;
   };
-  const owner = repo.split("/")[0];
-  const open = gh(["api", `repos/${repo}/pulls?state=open&base=master&head=${owner}:${STAMP_BRANCH}&per_page=10`]);
+  const open = openBotPulls({ gh, repo, head: STAMP_BRANCH, base });
   if (!Array.isArray(open)) throw new Error("core-api-stamp: the stamp pull request list can't be read");
   if (open.length > 1) throw new Error(`core-api-stamp: ${open.length} open pull requests from ${STAMP_BRANCH} (at most one: look)`);
   let pr = open[0] ?? null;
@@ -199,7 +203,7 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
     const pfiles = gh(["api", `repos/${repo}/pulls/${pr.number}/files?per_page=100`]);
     const only = Array.isArray(pfiles) && pfiles.length === FILES.length && FILES.every((f) => pfiles.some((x) => x?.filename === f && x?.status === "modified"));
     if (only && FILES.every((f, i) => git(["rev-parse", `${head}:${f}`]) === blobs[i])) {
-      if (queuedOrPending(pr)) return { action: "current", lines: [`pull request #${pr.number} already has this stamp (${head.slice(0, 12)}), queued: nothing to do`] };
+      if (queuedOrPending(pr)) return { action: "current", lines: [`pull request #${pr.number} already has this stamp (${head.slice(0, 12)}), ${base === "master" ? "queued" : `open into ${base} for the queue's merger`}: nothing to do`] };
       enqueue(pr, head);
       return { action: "queued", lines: [`pull request #${pr.number} had this stamp (${head.slice(0, 12)}) but wasn't queued: queued now`] };
     }
@@ -221,11 +225,11 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
   if (remote !== commit) throw new Error(`core-api-stamp: ${STAMP_BRANCH} reads ${remote || "nothing"} after the push, not the stamp commit ${commit}`);
   const body = `${title}\n\nThe core-api-stamp job's stamp: exactly core-api-surface.json and CORE_API_LEVEL in src/pkgset.ts, recording the Core API additions and widenings merged up to ${sha} at level ${level} (scripts/core-api-surface.mjs --stamp).`;
   pr = pr === null
-    ? gh(["api", "-X", "POST", `repos/${repo}/pulls`, "-f", `head=${STAMP_BRANCH}`, "-f", "base=master", "-f", `title=${title}`, "-f", `body=${body}`])
+    ? gh(["api", "-X", "POST", `repos/${repo}/pulls`, "-f", `head=${STAMP_BRANCH}`, "-f", `base=${base}`, "-f", `title=${title}`, "-f", `body=${body}`])
     : gh(["api", "-X", "PATCH", `repos/${repo}/pulls/${pr.number}`, "-f", `title=${title}`, "-f", `body=${body}`]);
   if (!pr || typeof pr.node_id !== "string" || typeof pr.number !== "number") throw new Error("core-api-stamp: the stamp pull request can't be opened");
   enqueue(pr, commit);
-  lines.push(`pull request #${pr.number}: ${STAMP_BRANCH} at ${commit}, queued when its checks pass`);
+  lines.push(`pull request #${pr.number}: ${STAMP_BRANCH} at ${commit}, ${base === "master" ? "queued when its checks pass" : `into ${base}, landed by the queue's merger`}`);
   return { action: "queued", lines };
 }
 

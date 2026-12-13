@@ -303,6 +303,62 @@ try {
   refused(() => stampCommit({ root: repo, env, git, gh: ghWith([]).gh, stamp: () => (level8(), writeFileSync(join(repo, "src", "pkgset.ts"), "export const CORE_API = 2;\nexport const CORE_API_LEVEL = 8;\n"), "") }), /more than its CORE_API_LEVEL line/, "a pkgset.ts change beyond the level line is refused");
   reset();
   refused(() => stampCommit({ root: repo, env, git, gh: ghWith([{ number: 1 }, { number: 2 }]).gh, stamp: level8 }), /at most one/, "two stamp pull requests are refused");
+  // 7. LAND_BASE (the next cut-over, scripts/master-newest.mjs landBase): the stamp's pull request into next, which the
+  // queue's merger lands, so it is opened but never queued; one still open into master is retargeted to next first;
+  // master or unset is every row above; any other value is refused before anything is written
+  {
+    // (GitHub: the open pull requests per base, a retarget moving one)
+    const ghBases = (byBase, files = [], queued = false) => {
+      const calls = [];
+      const gh = (args) => {
+        calls.push(args.join(" "));
+        const a = args.join(" ");
+        const listed = /\/pulls\?state=open&base=(\w+)&/.exec(a);
+        if (listed) return byBase[listed[1]] ?? [];
+        if (a.includes("/files")) return files;
+        if (a.includes("autoMergeRequest")) return { data: { node: { autoMergeRequest: queued ? {} : null, mergeQueueEntry: null } } };
+        if (a.startsWith("api -X POST")) return { number: 5, node_id: "N5", base: { ref: /-f base=(\w+)/.exec(a)[1] } };
+        if (a.startsWith("api -X PATCH") && / -f base=/.test(a)) {
+          const pr = byBase.master.shift();
+          pr.base = { ref: /-f base=(\w+)/.exec(a)[1] };
+          (byBase[pr.base.ref] ??= []).push(pr);
+          return pr;
+        }
+        if (a.startsWith("api -X PATCH")) return { number: 6, node_id: "N6" };
+        return {};
+      };
+      return { gh, calls };
+    };
+    reset();
+    const bad = ghBases({});
+    refused(() => stampCommit({ root: repo, env: { ...env, LAND_BASE: "main" }, git, gh: bad.gh, stamp: level8 }), /neither master nor next/, "LAND_BASE neither master nor next: refused");
+    ok(bad.calls.length === 0 && git(["rev-parse", "HEAD"]) === sha, "...before any commit or GitHub call");
+    const next = { ...env, LAND_BASE: "next" };
+    reset();
+    const fresh = ghBases({});
+    const r1 = stampCommit({ root: repo, env: next, git, gh: fresh.gh, stamp: level8 });
+    const c1 = git(["rev-parse", "HEAD"]);
+    ok(r1.action === "queued" && branch() === c1 && gitIn(remote)(["rev-parse", "refs/heads/master"]) === sha, "LAND_BASE=next: the stamp pushed to core-api/auto, master untouched");
+    ok(fresh.calls.some((c) => c.startsWith("api -X POST repos/o/r/pulls") && c.includes("-f base=next")) && !fresh.calls.some((c) => c.includes("base=master") && c.startsWith("api -X POST")) && !fresh.calls.some((c) => c.includes("enablePullRequestAutoMerge")), "...one pull request opened into next, never queued (the merger lands it)");
+    reset();
+    // (an older stamp's pull request, at the branch's head: another stamp than this one)
+    const old = { number: 6, node_id: "N6", head: { sha: sha } };
+    const moved = ghBases({ master: [old] });
+    const r2 = stampCommit({ root: repo, env: next, git, gh: moved.gh, stamp: level8 });
+    ok(r2.action === "queued" && old.base?.ref === "next" && moved.calls.some((c) => c === "api -X PATCH repos/o/r/pulls/6 -f base=next") && !moved.calls.some((c) => c.startsWith("api -X POST")) && !moved.calls.some((c) => c.includes("enablePullRequestAutoMerge")), "LAND_BASE=next, the stamp pull request still into master: retargeted to next and updated, not a second one, never queued");
+    const head = git(["rev-parse", "HEAD"]);
+    reset();
+    const files = [{ filename: "core-api-surface.json", status: "modified" }, { filename: "src/pkgset.ts", status: "modified" }];
+    const same = ghBases({ next: [{ number: 5, node_id: "N5", head: { sha: head }, base: { ref: "next" } }] }, files, false);
+    const r3 = stampCommit({ root: repo, env: next, git, gh: same.gh, stamp: level8 });
+    ok(r3.action === "current" && r3.lines.some((l) => /open into next for the queue's merger/.test(l)) && !same.calls.some((c) => c.includes("enablePullRequestAutoMerge")), "LAND_BASE=next, the open pull request already has this stamp: nothing to do, not queued");
+    reset();
+    const m = ghBases({});
+    const r4 = stampCommit({ root: repo, env: { ...env, LAND_BASE: "master" }, git, gh: m.gh, stamp: level8 });
+    ok(r4.action === "queued" && m.calls.some((c) => c.startsWith("api -X POST") && c.includes("-f base=master")) && m.calls.some((c) => c.includes("enablePullRequestAutoMerge")), "LAND_BASE=master: into master and queued, as unset");
+    const job = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8").split(/\n  core-api-stamp:\n/)[1].split(/\n  [a-z][\w-]*:\n/)[0];
+    ok(/LAND_BASE: \$\{\{ vars\.LAND_BASE \|\| 'master' \}\}/.test(job) && job.includes("node scripts/core-api-stamp.mjs --from"), "the core-api-stamp job passes LAND_BASE from the repository variable, master when unset");
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

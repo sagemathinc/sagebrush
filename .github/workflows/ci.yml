@@ -2291,6 +2291,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           SLUG: ${{ steps.app.outputs.app-slug }}
+          # (the pull request's base: master unless the repository variable LAND_BASE is next, the next cut-over)
+          LAND_BASE: ${{ vars.LAND_BASE || 'master' }}
         run: |
           id=$(gh api "/users/${SLUG}[bot]" --jq .id)
           git config user.name "${SLUG}[bot]"
@@ -2404,6 +2406,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           SLUG: ${{ steps.app.outputs.app-slug }}
+          # (the pull request's base: master unless the repository variable LAND_BASE is next, the next cut-over)
+          LAND_BASE: ${{ vars.LAND_BASE || 'master' }}
         run: |
           id=$(gh api "/users/${SLUG}[bot]" --jq .id)
           git config user.name "${SLUG}[bot]"
