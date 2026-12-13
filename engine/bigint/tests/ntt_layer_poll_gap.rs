@@ -21,34 +21,43 @@ fn layer_poll_gap_at_two_to_the_19() {
     hooks::set_probe(|| units()[0]);
     let z = mul_words_local(&a, &b);
     let polls = hooks::total();
+    let coarse = hooks::coarse();
     let gaps = hooks::probe_gaps();
     let ntt = hooks::traced("ntt");
     hooks::reset();
     assert_eq!(z.len(), 2 * half);
+    // every check in the product is a host poll: a fine check in its place
+    // would let a Stop wait out the gap after it
+    assert_eq!(coarse, polls, "{} of {} checks are not polls", polls - coarse, polls);
     // per prime and transform, every layer above BLOCK polls once per 2^12
     // butterflies: at least 3 x 3 x (2^18 / 2^12) polls in the top layers
     assert!(polls >= 9 * 64, "{} polls in a product of 2^19 points", polls);
-    // Each outer chunk polls before at most BLOCK butterflies (a row one
-    // column short ends with BLOCK - 1). At the recursion boundary two
-    // BLOCK-point leaves run together without polling, each doing LEAF =
-    // (BLOCK/2) log2(BLOCK) butterflies. The product has len = n - 1
-    // coefficients, so the transforms are truncated by one point: a
-    // truncated inverse level visits its one-sided column alone, then a
-    // leaf (LEAF + 1) or a leaf pair (PAIR + 1) before its next poll; a
-    // truncated BLOCK-point leaf costs a whole one. The second forward
-    // transform ends with a chunk, a pair and the len pointwise products.
+    // Each outer chunk polls before at most BLOCK butterflies. At the
+    // recursion boundary two BLOCK-point leaves run together without
+    // polling, each doing LEAF = (BLOCK/2) log2(BLOCK) butterflies. The
+    // second forward transform ends with a chunk, a pair and the pointwise
+    // products before the next poll.
     const BLOCK: u64 = 4096;
     const LEAF: u64 = BLOCK / 2 * BLOCK.ilog2() as u64;
     const PAIR: u64 = 2 * LEAF;
-    let len = 2 * half as u64 - 1;
+    // Native: 64-bit words, 2^19 points truncated to the product's
+    // len = 2^19 - 1 coefficients. A truncated inverse level visits its
+    // one-sided column alone, then a leaf (LEAF + 1) or a leaf pair
+    // (PAIR + 1) before its next poll; a row one column short ends with a
+    // BLOCK - 1 chunk; a truncated BLOCK-point leaf costs a whole one.
+    #[cfg(not(target_arch = "wasm32"))]
+    let (pointwise, truncated) = (2 * half as u64 - 1, [LEAF + 1, PAIR + 1]);
+    // wasm32: 32-bit digits, a whole cyclic transform of 2^20 points.
+    #[cfg(target_arch = "wasm32")]
+    let (pointwise, truncated) = (4 * half as u64, [PAIR; 2]);
     assert_eq!(gaps.len() as u64 + 1, polls);
     let longest = gaps.iter().copied().max().unwrap();
     eprintln!("product of 2^19 points: {polls} polls, longest gap {longest} work units");
-    assert_eq!(longest, BLOCK + PAIR + len);
+    assert_eq!(longest, BLOCK + PAIR + pointwise);
     // A single global bound would hide a missed poll inside a layer.
     for gap in gaps {
         assert!(
-            gap <= BLOCK || [LEAF + 1, PAIR, PAIR + 1, BLOCK + PAIR, BLOCK + PAIR + len].contains(&gap),
+            gap <= BLOCK || [PAIR, BLOCK + PAIR, BLOCK + PAIR + pointwise].contains(&gap) || truncated.contains(&gap),
             "{gap} work units between polls"
         );
     }

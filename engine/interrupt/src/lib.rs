@@ -243,7 +243,8 @@ pub mod hooks {
             COARSE.fetch_add(1, Relaxed);
         }
         if TRACING.load(Relaxed) {
-            if let Some(probe) = PROBE.get() {
+            // (the probe samples at coarse checks only: those are the host's polls)
+            if let Some(probe) = PROBE.get().filter(|_| coarse) {
                 let sample = probe();
                 SAMPLES.with_borrow_mut(|v| v.push(sample));
             }
@@ -305,13 +306,13 @@ pub mod hooks {
         tr.iter().enumerate().filter(|x| *x.1 as usize == i + 1).map(|x| x.0 as u64 + 1).collect()
     }
 
-    /// Sample a cumulative work counter at each traced check on this thread.
+    /// Sample a cumulative work counter at each traced coarse check on this thread.
     pub fn set_probe(probe: fn() -> u64) {
         SAMPLES.with_borrow_mut(Vec::clear);
         PROBE.set(Some(probe));
     }
 
-    /// Work between consecutive traced checks on this thread, allowing wraparound.
+    /// Work between consecutive traced coarse checks on this thread, allowing wraparound.
     pub fn probe_gaps() -> Vec<u64> {
         SAMPLES.with_borrow(|v| v.windows(2).map(|w| w[1].wrapping_sub(w[0])).collect())
     }
