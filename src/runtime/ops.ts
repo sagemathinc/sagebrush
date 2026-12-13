@@ -1802,17 +1802,32 @@ function mixLanes(lanes: bigint[], withLen: boolean): bigint {
   if (acc === M64) return 1546275796n;
   return BigInt.asIntN(64, acc);
 }
-// CPython's slice_hash (3.12+): tuplehash's lanes over (start, stop, step), without its length term
+// CPython's slice_hash (3.12+): tuplehash's lanes over (start, stop, step), without its length term. A slice nested
+// in a slice is hashed on an explicit stack, not by recursion, so a deep chain (slice(1, s, 3) thousands deep) still
+// hashes, as in CPython
 export function hashSliceOf(a: any[]): any {
   const P1 = 11400714785074694791n, P2 = 14029467366897019727n, P5 = 2870177450012600261n;
-  let acc = P5;
-  for (const v of a) {
-    acc = (acc + hashLane(v) * P2) & M64;
+  const mix = (acc: bigint, lane: bigint): bigint => {
+    acc = (acc + lane * P2) & M64;
     acc = ((acc << 31n) | (acc >> 33n)) & M64;
-    acc = (acc * P1) & M64;
+    return (acc * P1) & M64;
+  };
+  const stack: { items: any[]; acc: bigint; i: number }[] = [{ items: a, acc: P5, i: 0 }];
+  for (;;) {
+    const f = stack[stack.length - 1];
+    if (f.i < f.items.length) {
+      const v = f.items[f.i];
+      if (v instanceof PySlice) stack.push({ items: [v.start, v.stop, v.step], acc: P5, i: 0 });
+      else { f.acc = mix(f.acc, hashLane(v)); f.i++; }
+      continue;
+    }
+    const h = f.acc === M64 ? 1546275796 : normBig(BigInt.asIntN(64, f.acc));
+    stack.pop();
+    if (stack.length === 0) return h;
+    const p = stack[stack.length - 1];
+    p.acc = mix(p.acc, BigInt.asUintN(64, BigInt(h)));
+    p.i++;
   }
-  if (acc === M64) return 1546275796;
-  return normBig(BigInt.asIntN(64, acc));
 }
 // CPython's frozenset_hash on 64-bit lanes: each element's hash shuffled and xored (order-free), then the size
 // factored in and the bits dispersed
