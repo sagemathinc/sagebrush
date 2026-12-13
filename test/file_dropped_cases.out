@@ -6,3 +6,8 @@ binary b'\x00\x01'
 append twice 'AB'
 relative and absolute spelling 'rel'
 loop files ['000', '111', '222']
+dropped writer then a write statement 's'
+dropped writer then os.remove (False, [])
+reopened after os.remove 'FileNotFoundError'
+dropped writers then os.rename (False, 'moved')
+relative writer, then chdir ('in sub', False)

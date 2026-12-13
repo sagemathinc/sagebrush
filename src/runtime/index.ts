@@ -781,6 +781,21 @@ B.builtins.open = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importM
 B.builtins.open.$kw = (pos: any[], names: string[], values: any[]) => Obj.callKw(Obj.getattr(M.importModule("_pyjs_open"), "open"), pos, names, values);
 // (open(F, M).write(S) with plain operands checks open by this identity: file-once.ts)
 FO.setCanonicalOpen(B.builtins.open);
+// (a path's unclosed files written before the open(F, M).write(S) site or os.remove/rename touch it: _pyjs_open's
+// _flush_path, taken once, when that module is loaded; before it is, no file is unwritten)
+{
+  let flushPath: any = null;
+  const flushPending = (p: string): void => {
+    if (flushPath === null) {
+      const m = Obj.dictGet(M.sysModules, "_pyjs_open");
+      if (m === undefined || m === null) return;
+      flushPath = Obj.getattr(m, "_flush_path");
+    }
+    Obj.callObj(flushPath, [p]);
+  };
+  FO.setFlushPending(flushPending);
+  M.setFlushPendingPath(flushPending);
+}
 // help(obj), and obj? / obj?? in interactive input: lib/_pyjs_help.py
 B.builtins.help = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importModule("_pyjs_help"), "help"), a), "help");
 // Run interactive input (mode "single": expression values are displayed) in

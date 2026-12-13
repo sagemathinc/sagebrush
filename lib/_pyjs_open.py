@@ -26,29 +26,31 @@ def _norm(p):
     return os.path.normpath(os.path.join(os.getcwd(), p))
 
 
-def _flush_path(file):
+def _flush_path(file, _u=_unwritten):
     # (a file dropped without close() is closed at once by CPython's reference counting, so the next open() of its
     # path reads what it wrote: json.dump(x, open(p, "w")) then json.load(open(p)). Without reference counts, the
     # unwritten files of that path are written before it is opened again. A file still held and unflushed is written
     # too, where CPython's buffer would hold it back: the documented divergence, design/python-deviations.md)
-    if not _unwritten or not isinstance(file, str):
+    # (by the absolute path each file recorded when it was opened, so a relative name keeps its directory across a
+    # chdir; _u is the registry itself, bound once: the compiled open(F, M).write(S) site and os.remove/rename call
+    # this through the runtime before they touch F, src/runtime/index.ts)
+    if not _u or not isinstance(file, str):
         return
-    key = None
-    for f in list(_unwritten.values()):
-        if f.name != file:
-            if key is None:
-                key = _norm(file)
-            if not isinstance(f.name, str) or _norm(f.name) != key:
-                continue
+    key = _norm(file)
+    for f in list(_u.values()):
+        if getattr(f, "_path", None) != key:
+            continue
         try:
             f.flush()
         except Exception:
-            _unwritten.pop(id(f), None)
+            _u.pop(id(f), None)
 
 
 class _Mixin:
     def _setup(self, name, mode, append):
         self.name = name
+        # (the path as opened, absolute: written there whatever the working directory is by then)
+        self._path = _norm(name) if isinstance(name, str) else name
         self.mode = mode
         self._append = append
         self._dirty = False
@@ -58,7 +60,7 @@ class _Mixin:
             data = self.getvalue()
             if isinstance(data, str):
                 data = data.encode(self.encoding, self.errors)
-            _fs.write(self.name, data, self._append)
+            _fs.write(self._path, data, self._append)
             if self._append:
                 self._reset()
             self._dirty = False

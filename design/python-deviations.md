@@ -188,15 +188,18 @@ Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviation
 CPython's reference counting closes a file object as soon as its last reference goes, so
 `json.dump(x, open(p, "w"))` followed by `json.load(open(p))` reads back what was written. Sagebrush has no reference
 counts, so it cannot tell a dropped file from one still held. Instead, every unclosed file with unwritten data is
-written before its path is opened again (and, as before, after each notebook cell and at the end of a program). For a
-dropped file this is CPython's result. A file still held and never flushed is written too, where CPython's buffer
-(8 KiB) would hold a small write back until `flush()` or `close()`.
+written to the path it was opened with before that path is opened again (by `open()` or an `open(F, M).write(S)`
+statement) or removed or renamed by `os.remove`, `os.unlink`, `os.rename` or `os.replace` (and, as before, after each
+notebook cell and at the end of a program). For a dropped file this is CPython's result. A file still held and never
+flushed is written too, where CPython's buffer (8 KiB) would hold a small write back until `flush()` or `close()`, so
+it lands before the other write instead of over it.
 
 | Input | CPython | Sagebrush |
 |---|---|---|
 | `json.dump({"a": 1}, open(p, "w")); json.load(open(p))` | `{'a': 1}` | the same |
 | `f = open(p, "w"); f.write("x"); del f; open(p).read()` | `'x'` | the same |
 | `h = open(p, "w"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
+| `f = open(p, "w"); f.write("AAAA"); open(p, "w").write("B"); f.close()` (f held) | `'AAAA'` | `'B'` |
 
 Ruling: December 12, 2026 (#13676, accepted: CPython's result for a held writer depends on its buffer size, and showing
 the written bytes cannot lose data). Pinned by `test/file-dropped.test.ts` and the divergence test in

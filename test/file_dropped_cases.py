@@ -37,3 +37,31 @@ for i in range(3):
     q = open(P("loop%d.txt" % i), "w"); q.write(str(i) * 3)
 q = None
 show("loop files", lambda: [open(P("loop%d.txt" % i)).read() for i in range(3)])
+# (TESTS check at 3d0eb3f2: a dropped writer is written before the compiled open(F, M).write(S) statement opens the
+# same path, so the newer statement's data wins; before os.remove and rename touch its path; and at the path it was
+# opened with, whatever the working directory is later)
+p = P("site.txt")
+w = open(p, "w"); w.write("LONGLONG"); w = None
+open(p, "w").write("s")
+show("dropped writer then a write statement", lambda: open(p).read())
+p = P("gone.txt")
+w = open(p, "w"); w.write("data"); w = None
+os.remove(p)
+show("dropped writer then os.remove", lambda: (os.path.exists(p), sorted(n for n in os.listdir(d) if n == "gone.txt")))
+def reopen_removed():
+    try:
+        return open(p).read()
+    except FileNotFoundError as e:
+        return type(e).__name__
+show("reopened after os.remove", reopen_removed)
+a, b = P("src.txt"), P("dst.txt")
+w = open(a, "w"); w.write("moved"); w = None
+v = open(b, "w"); v.write("stale"); v = None
+os.rename(a, b)
+show("dropped writers then os.rename", lambda: (os.path.exists(a), open(b).read()))
+sub = P("sub"); os.mkdir(sub)
+cwd = os.getcwd(); os.chdir(sub)
+w = open("here.txt", "w"); w.write("in sub"); w = None
+os.chdir(d)
+show("relative writer, then chdir", lambda: (open(os.path.join(sub, "here.txt")).read(), os.path.exists(P("here.txt"))))
+os.chdir(cwd)

@@ -2605,6 +2605,12 @@ const STRERROR: Record<string, string> = {
 // (posix, os's C module in CPython (shutil imports it, reading only posix._fcopyfile through hasattr): the same
 // function objects os has, for exactly these names, those CPython 3.14's posix has; no other name, and no native
 // namespace or binding; P3b-2, astra's design review)
+// (writes a path's unclosed files before os.remove/unlink/rename/replace touch it, as CPython's reference counting has
+// already closed a dropped one: index.ts sets it to _pyjs_open._flush_path)
+let flushPendingPath: (p: string) => void = () => {};
+export function setFlushPendingPath(fn: (p: string) => void): void {
+  flushPendingPath = fn;
+}
 const POSIX_NAMES = ["stat", "lstat", "open", "close", "read", "write", "lseek", "fstat", "chmod", "utime", "access", "listdir", "mkdir", "rmdir", "unlink", "remove", "rename", "replace", "getcwd", "chdir", "fspath", "scandir", "DirEntry", "get_terminal_size", "terminal_size", "stat_result", "uname", "getpid", "system", "cpu_count", "urandom", "F_OK", "R_OK", "W_OK", "X_OK", "O_RDONLY", "O_WRONLY", "O_RDWR", "O_CREAT", "O_EXCL", "O_TRUNC", "O_APPEND", "O_NONBLOCK", "O_DIRECTORY", "O_NOFOLLOW", "O_CLOEXEC"];
 newBuiltinModule("posix", (m) => {
   const os = importModule("os");
@@ -2669,11 +2675,11 @@ newBuiltinModule("os", (m) => {
     return null;
   });
   m.makedirs.$sig = { args: ["name", "mode", "exist_ok"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
-  wrap("remove", (p: any) => (fs.unlinkSync(at(pathStr(p))), null));
-  wrap("unlink", (p: any) => (fs.unlinkSync(at(pathStr(p))), null));
+  wrap("remove", (p: any) => (flushPendingPath(pathStr(p)), fs.unlinkSync(at(pathStr(p))), null));
+  wrap("unlink", (p: any) => (flushPendingPath(pathStr(p)), fs.unlinkSync(at(pathStr(p))), null));
   wrap("rmdir", (p: any) => (fs.rmdirSync(at(pathStr(p))), null));
-  wrap("rename", (a: any, b: any) => (fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
-  wrap("replace", (a: any, b: any) => (fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
+  wrap("rename", (a: any, b: any) => (flushPendingPath(pathStr(a)), flushPendingPath(pathStr(b)), fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
+  wrap("replace", (a: any, b: any) => (flushPendingPath(pathStr(a)), flushPendingPath(pathStr(b)), fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
   // (os.stat_result: CPython's ten fields as the tuple, and the nanosecond times as attributes beyond it)
   // (os.stat_result as CPython's on Linux: ten fields as the tuple, its times whole seconds; the attributes st_atime,
   // st_mtime and st_ctime floats, and the nanosecond times, st_blksize, st_blocks and st_rdev beyond it: 19 fields)
