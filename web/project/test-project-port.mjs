@@ -654,8 +654,8 @@ function session(opts = {}) {
     const rc = await c.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
     ok(rc.error === want && c.port.pendingCount() === 0, `#5597 the root listed (cached), then ${how === "deleted" ? "deleted" : "replaced by a file"}: ${want} at open, nothing pending (${rc.error ?? "opened"})`);
   }
-  // (what a new file in the root costs, as before #5597: the root listed only by the open's own lookups, none at all
-  // just after Python listed it (a new file drops its cached listing); its parent once, fresh)
+  // (what a new file in the root costs, as before #5597: the root listed only by the open's own lookups, once even just
+  // after Python listed it, since an open-for-write's pre-check looks the file up fresh (#12235); its parent once, fresh)
   for (const listMs of [60_000, 0]) {
     const m = mounted((fs) => {
       fs.addFolder("/outer/mount");
@@ -669,7 +669,7 @@ function session(opts = {}) {
       const l = m.listed.slice(before);
       lists.push(r.error ?? `${l.filter((d) => d === "outer/mount").length}+${l.filter((d) => d === "outer").length}`);
     }
-    const want = listMs ? '["0+1","1+1","1+1"]' : '["2+1","2+1","2+1"]';
+    const want = listMs ? '["1+1","1+1","1+1"]' : '["2+1","2+1","2+1"]';
     ok(JSON.stringify(lists) === want, `#5597 a new file in the root, listings cached ${listMs} ms: root+parent listed per open ${JSON.stringify(lists)} (want ${want})`);
   }
 }
