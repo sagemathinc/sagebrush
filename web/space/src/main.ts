@@ -1328,7 +1328,7 @@ async function roomFor(nd, k) {
   if (space.tree) r.tree = space.tree;
   return r;
 }
-async function enterRoom(nd) {
+async function enterRoom(nd, direct = false) {
   const k = enterKind(nd);
   if (!k || entering) return false;
   entering = true;
@@ -1343,7 +1343,8 @@ async function enterRoom(nd) {
     //  space's view of everything)
     const here = xr.presenting ? (() => { const h = homeView(positions); return { pos: h.to.clone(), target: h.toT.clone(), sel: null }; })() : viewNow();
     scopes.push({ space: from, P });
-    history.push({ ...here, leave: true });
+    // (direct entry may precede even the first frame: Back wants the folder's home view, not the initial camera)
+    history.push(direct ? { home: true, leave: true } : { ...here, leave: true });
     future.length = 0;
     pushed = true;
     await load(spaceName, room, false, { room: true });
@@ -1382,6 +1383,11 @@ function leaveRoom() {
   for (const n of Array.isArray(s.space?.nodes) ? s.space.nodes : []) if (n && typeof n === "object") { delete n._in; delete n._out; }
   load(spaceName, s.space, false, { room: true, P: s.P }).catch((e) => { scopes.push(s); fail(e); });
   xr.roomChanged();
+  // (frame the folder as it is now, including any update while inside)
+  if (v?.home) {
+    const h = homeView(positions);
+    return { pos: h.to, target: h.toT, sel: null };
+  }
   return v ?? { pos: camera.position.clone(), target: controls.target.clone(), sel: null };
 }
 function leaveTo(k) {
@@ -1845,7 +1851,7 @@ ui.q.addEventListener("input", search);
 const embedded = new URLSearchParams(location.search).has("embed") && window.parent !== window;
 function embed() {
   root.classList.add("embed");
-  let current = null;
+  let current = null, opening = null;
   addEventListener("message", (e) => {
     const m = e.data;
     if (e.source !== window.parent || e.origin !== location.origin || m?.version !== 1) return;
@@ -1853,18 +1859,25 @@ function embed() {
     if (m.sagebrush !== "space-load") return;
     const name = String(m.name ?? "space");
     const again = name === current;
-    if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`;
+    // (the lengths pass may finish during the notebook read. Keep the latest tree for Back without
+    //  replacing the folder enterRoom is reading from. A different space supersedes this opening.)
+    if (again && opening) { opening.refresh = m.space; return; }
+    if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; }
     current = name;
-    load(name, m.space, again).then(() => {
+    load(name, m.space, again).then(async () => {
       if (!again && typeof m.selected === "string") setTimeout(() => window.space3d.select(m.selected), 300);
       // (enter: a file of the tree whose room is entered at once, the first time the space is sent (a notebook's
       //  Open in 3D); Back then leads out to its folder)
       if (!again && typeof m.enter === "string") {
         const nd = space?.nodes?.find((n) => n.kind === "file" && n.path === m.enter);
-        if (nd) void enterRoom(nd);
-        else ui.status.textContent = "couldn't find " + m.enter + " in this folder";
+        if (!nd) { ui.status.textContent = "couldn't find " + m.enter + " in this folder"; return; }
+        const pending = opening = { refresh: null };
+        await enterRoom(nd, true);
+        if (opening !== pending) return;
+        opening = null;
+        if (pending.refresh) await load(name, pending.refresh, true);
       }
-    }, fail);
+    }).catch(fail);
   });
   window.parent.postMessage({ sagebrush: "space-ready", version: 1 }, location.origin);
 }
