@@ -39,6 +39,24 @@ def imsave(fname, arr, vmin=None, vmax=None, cmap=None, format=None, origin=None
         origin = rcParams.get("image.origin", "upper")
     if origin not in ("upper", "lower"):
         raise ValueError("%r is not a valid value for origin. Supported values are 'upper', 'lower'" % (origin,))
+    # (the colormap checked whatever the array's shape, as matplotlib's: before anything is written)
+    from matplotlib.colors import Colormap as _Colormap
+    cm = cmap if cmap is not None else rcParams.get("image.cmap", "viridis")
+    if not isinstance(cm, (str, _Colormap)):
+        # (only a name or a Colormap, as matplotlib's: a list its TypeError, another value its ValueError, before
+        # the destination is touched)
+        try:
+            hash(cm)
+        except TypeError:
+            raise TypeError("cannot use '%s' as a dict key (unhashable type: '%s')" % (type(cm).__name__, type(cm).__name__)) from None
+        raise ValueError("%r is not a valid value for cmap." % (cm,))
+    if isinstance(cm, str):
+        import matplotlib.pyplot as _plt
+        try:
+            _plt.get_cmap(cm)  # (an unknown name matplotlib's ValueError, never another colormap)
+        except ValueError as e:
+            raise ValueError(str(e).replace("for name.", "for cmap.") + "\nSee `matplotlib.bivar_colormaps()` and "
+                             "`matplotlib.multivar_colormaps()` for bivariate and multivariate colormaps") from None
     a = np.asanyarray(arr)
     if a.ndim == 3 and a.shape[-1] in (3, 4):
         if a.size == 0:
@@ -65,23 +83,6 @@ def imsave(fname, arr, vmin=None, vmax=None, cmap=None, format=None, origin=None
         if a.size == 0:
             raise ValueError("cannot write empty image")
         from _graphics import image_rgba
-        from matplotlib.colors import Colormap as _Colormap
-        cm = cmap if cmap is not None else rcParams.get("image.cmap", "viridis")
-        if not isinstance(cm, (str, _Colormap)):
-            # (only a name or a Colormap, as matplotlib's: a list its TypeError, another value its ValueError, before
-            # the destination is touched)
-            try:
-                hash(cm)
-            except TypeError:
-                raise TypeError("cannot use '%s' as a dict key (unhashable type: '%s')" % (type(cm).__name__, type(cm).__name__)) from None
-            raise ValueError("%r is not a valid value for cmap." % (cm,))
-        if isinstance(cm, str):
-            import matplotlib.pyplot as _plt
-            try:
-                _plt.get_cmap(cm)  # (an unknown name matplotlib's ValueError, never another colormap)
-            except ValueError as e:
-                raise ValueError(str(e).replace("for name.", "for cmap.") + "\nSee `matplotlib.bivar_colormaps()` and "
-                                 "`matplotlib.multivar_colormaps()` for bivariate and multivariate colormaps") from None
         # (float32 data normalized in float32, as matplotlib's Normalize: the colors its rounding picks)
         F = np.asarray(a, dtype=np.float32 if a.dtype == np.float32 else float)
         # (the data's own range as matplotlib's Normalize autoscales it: a NaN in it makes the limits NaN, and a lower
@@ -89,6 +90,9 @@ def imsave(fname, arr, vmin=None, vmax=None, cmap=None, format=None, origin=None
         # transparent "bad" color; equal limits, -inf too, every value 0, the first color)
         lo = float(vmin) if vmin is not None else float(F.min())
         hi = float(vmax) if vmax is not None else float(F.max())
+        if lo > hi:
+            # (reversed limits, given or with the data's own (vmin=2 alone): matplotlib's Normalize refuses them)
+            raise ValueError("minvalue must be less than or equal to maxvalue")
         if math.isnan(lo) or math.isnan(hi) or (lo == -math.inf and hi != lo):
             px = np.zeros(F.shape + (4,), dtype=np.uint8)
         elif lo == hi:
