@@ -6,7 +6,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/mp/src/nat.rs :: max_limbs :: MAX_LIMBS.try_with(|m| m.get()).unwrap_or(0) #0": {
@@ -16,7 +16,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/mp/src/nat.rs :: max_limbs :: pub fn max_limbs() -> usize { #0": {
@@ -26,7 +26,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/mp/src/nat.rs :: room :: if n > max_limbs() { #0": {
@@ -36,7 +36,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/mp/src/nat.rs :: room :: raise(Fail::Limit { limbs: n as u64 }); #0": {
@@ -46,7 +46,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/mp/src/nat.rs :: set_max_limbs :: let _ = MAX_LIMBS.try_with(|m| m.set(n)); #0": {
@@ -56,7 +56,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/mp/src/nat.rs :: set_max_limbs :: pub fn set_max_limbs(n: usize) { #0": {
@@ -66,37 +66,37 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/mp/src/nat.rs :: small_arithmetic :: assert_eq!(n(1 << 64).sub(&n(1)), n(u64::MAX as u128)); #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/src/nat.rs :: small_arithmetic :: assert_eq!(n(u64::MAX as u128).add(&n(1)), n(1 << 64)); #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/src/nat.rs :: the_limb_limit_refuses_before_allocating :: assert!(matches!(r, Err(Fail::Limit { .. }))); #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/src/nat.rs :: the_limb_limit_refuses_before_allocating :: fn the_limb_limit_refuses_before_allocating() { #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/src/nat.rs :: the_limb_limit_refuses_before_allocating :: set_max_limbs(1 << 22); #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/src/nat.rs :: the_limb_limit_refuses_before_allocating :: set_max_limbs(4); #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  }
 }
