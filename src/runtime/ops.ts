@@ -1785,25 +1785,6 @@ function hashTuple(a: any[]): number {
 // An element's hash as a 64-bit lane, exactly as CPython's: what tuples and frozensets mix
 const hashLane = (v: any): bigint => BigInt.asUintN(64, BigInt(hashExact(v)));
 const M64 = (1n << 64n) - 1n;
-// A slice's hash, as CPython 3.14's slice_hash: its start, stop and step mixed as a tuple's items, without the
-// length term (an unhashable one, slice([], 2)'s list, a TypeError). A slice nested in a slice is hashed on an
-// explicit stack, not by recursion: slice(1, s, 3) applied thousands of times still hashes, as in CPython.
-export function hashSliceOf(s: PySlice): any {
-  const stack: { s: PySlice; lanes: bigint[] }[] = [{ s, lanes: [] }];
-  for (;;) {
-    const f = stack[stack.length - 1];
-    if (f.lanes.length < 3) {
-      const v = f.lanes.length === 0 ? f.s.start : f.lanes.length === 1 ? f.s.stop : f.s.step;
-      if (v instanceof PySlice) stack.push({ s: v, lanes: [] });
-      else f.lanes.push(hashLane(v));
-      continue;
-    }
-    const h = mixLanes(f.lanes, false);
-    stack.pop();
-    if (stack.length === 0) return normBig(h);
-    stack[stack.length - 1].lanes.push(BigInt.asUintN(64, h));
-  }
-}
 // CPython's tuplehash (xxHash-based) on 64-bit lanes.
 function hashTupleExact(a: any[]): bigint {
   return mixLanes(a.map(hashLane), true);
