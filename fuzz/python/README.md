@@ -45,7 +45,7 @@ Next, in order: str/bytes, then numbers, then containers, control flow, attribut
 
   `SBGCP=<spot-VM tools directory> fuzz/python/vm.sh NAME files 1-10000 out.jsonl master.cjs [head.cjs]`
 
-  It refuses a NAME that is already in use, creates a 16-vCPU spot VM (about $0.08/h), runs, copies the results back, and deletes the VM it created on any exit; a failed deletion fails the run. It writes `out.jsonl.meta.json` with the seeds, the CPython version and the bundle hashes.
+  It refuses a NAME that is already in use, creates a 16-vCPU spot VM (about $0.08/h) labelled with a token of its own, runs, copies the results back, and on any exit deletes the VM of that name only if it still carries the token (a spot VM preempted and replaced by another run is left alone and named); a failed deletion fails the run. It writes `out.jsonl.meta.json` with the seeds, the CPython version and the bundle hashes.
 - **Directly.** `python3 run.py --domain files --seeds 1-100 --impl ref="python3 -I" --impl master="node master.cjs" [--impl head=...]`. A command word naming a file here is made absolute first, since each program runs in its own directory. Each record holds the files left (SHA-1 prefixes), the output lines, the exit status and the bytes of each file of 64 KiB or less.
 - **Comparing.** One comparison, `compare.py`, is shared by classify, shrink and pin. A read CPython marked HELD never
   counts; every other value, including a handle's own output, is compared by position, so a run cut short by a crash
@@ -53,8 +53,9 @@ Next, in order: str/bytes, then numbers, then containers, control flow, attribut
   nightly mode, pinning) also needs as many values.
 - **The held-writer class** (`held_early`, ruled on December 13): Sagebrush shows a still-held writer's data where
   CPython's buffer holds it back. A read difference is listed as `held_early`, not counted, only when it is the same
-  bytes shown earlier: a read `R(p)` marked FREE, after a read of the same `p` marked HELD, whose value CPython shows for
-  `p` later or is a prefix of `p`'s final contents; and the end state is CPython's (the same files once every handle is
+  bytes shown earlier: a read `R(p)` marked FREE, after a read of the same `p` marked HELD, whose value is nonempty and
+  exactly a value CPython itself shows for `p` at a later `R(p)` (never `''`, never a `tell()`, `seek()` or
+  `truncate()` result or a handle's read); and the end state is CPython's (the same files once every handle is
   closed, the same exit status, as many values). The paths come from the program's `R(p)` calls (`--domain`).
 - **Classifying.**
   - A PR's gate: `python3 classify.py out.jsonl --ref ref --base master --head head`. It exits 1 on a regression: a file left, a counted read or the exit status, where CPython and master agree and the head differs (`held_early` aside). It exits 2, not a gate, when master's or the head's records are all empty or never agree with CPython's (a wrong `--impl` command). Seeds already ruled on go in `--accept`, one per line: the seed, then its class and proof.

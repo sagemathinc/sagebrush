@@ -1,5 +1,6 @@
 #!/bin/bash
-# Run the Python differential fuzzer on a GCP spot VM and bring the results back; the VM is deleted on any exit.
+# Run the Python differential fuzzer on a GCP spot VM and bring the results back; the VM it created is deleted on any
+# exit.
 #
 #   fuzz/python/vm.sh NAME DOMAIN SEEDS OUT.jsonl master.cjs [head.cjs]
 #
@@ -12,34 +13,42 @@ NAME=$1 DOMAIN=$2 SEEDS=$3 OUT=$4 MASTER=$5 HEAD=${6:-}
 GCP=${SBGCP:?set SBGCP to the directory of the spot-VM tools (cheapest.py, sbvm.py)}
 HERE=$(cd "$(dirname "$0")" && pwd)
 PY=/usr/bin/python3
-# (a VM of this name that exists already is someone else's: refuse it, and delete only the VM this run allocated; a
-# failed deletion fails the run)
+# (a VM of this name that exists already is someone else's: refuse it. The VM this run allocates carries a label of
+# its own, purpose=difffuzz-TOKEN, and only a VM of this name still carrying it is deleted: a spot VM preempted and
+# replaced under the same name by another run is left alone and named. A failed deletion fails the run)
 if (cd "$GCP" && $PY sbvm.py show "$NAME" >/dev/null 2>&1 < /dev/null); then echo "a VM named $NAME exists already"; exit 1; fi
+TOKEN=difffuzz-$($PY -c 'import secrets; print(secrets.token_hex(8))')
 OWNED=
 cleanup() {
   rc=$?
   if [ -n "$OWNED" ]; then
-    (cd "$GCP" && $PY sbvm.py delete "$NAME" >/dev/null 2>&1 < /dev/null) || { echo "could not delete VM $NAME"; rc=1; }
+    live=$(cd "$GCP" && $PY sbvm.py show "$NAME" 2>/dev/null < /dev/null | $PY -c 'import json, sys; print(json.load(sys.stdin).get("labels", {}).get("purpose", ""))' 2>/dev/null || true)
+    if [ "$live" = "$TOKEN" ]; then
+      (cd "$GCP" && $PY sbvm.py delete "$NAME" >/dev/null 2>&1 < /dev/null) || { echo "could not delete VM $NAME"; rc=1; }
+    elif [ -n "$live" ]; then
+      echo "VM $NAME is not this run's (purpose $live, this run's $TOKEN): left alone"
+    fi
   fi
   exit $rc
 }
 trap cleanup EXIT
-IP=$(cd "$GCP" && $PY cheapest.py "$NAME" --image sb-base-20261112c --hours 3 --max 0.20 --purpose difffuzz < /dev/null | awk '/^OK /{print $5}')
+IP=$(cd "$GCP" && $PY cheapest.py "$NAME" --image sb-base-20261112c --hours 3 --max 0.20 --purpose "$TOKEN" < /dev/null | awk '/^OK /{print $5}')
 [ -n "$IP" ] || { echo "no VM"; exit 1; }
 OWNED=1
-SSH="ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR user@$IP"
-for i in $(seq 1 30); do $SSH 'test -e /etc/sagebrush-ready' < /dev/null 2>/dev/null && break; sleep 10; done
+# (FUZZ_SSH, FUZZ_SCP, FUZZ_READY_TRIES: for tests of this script with stand-in tools)
+SSH=${FUZZ_SSH:-"ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR user@$IP"}
+for i in $(seq 1 "${FUZZ_READY_TRIES:-30}"); do $SSH 'test -e /etc/sagebrush-ready' < /dev/null 2>/dev/null && break; sleep 10; done
 STAGE=$(mktemp -d)
 cp -r "$HERE" "$STAGE/python"
 cp "$MASTER" "$STAGE/master.cjs"
 [ -z "$HEAD" ] || cp "$HEAD" "$STAGE/head.cjs"
 tar czf "$STAGE.tgz" -C "$STAGE" .
-scp -q -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "$STAGE.tgz" "user@$IP:f.tgz" < /dev/null
+${FUZZ_SCP:-scp} -q -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "$STAGE.tgz" "user@$IP:f.tgz" < /dev/null
 # ($HOME expands on the VM)
 IMPLS='--impl ref="python3 -I" --impl master="node $HOME/f/master.cjs"'
 [ -z "$HEAD" ] || IMPLS="$IMPLS --impl head=\"node \$HOME/f/head.cjs\""
 $SSH "mkdir -p f && tar xzf f.tgz -C f && cd f && python3 python/run.py --domain $DOMAIN --seeds $SEEDS $IMPLS --jobs 14 > out.jsonl" < /dev/null
-scp -q -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "user@$IP:f/out.jsonl" "$OUT" < /dev/null
+${FUZZ_SCP:-scp} -q -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "user@$IP:f/out.jsonl" "$OUT" < /dev/null
 CPY=$($SSH 'python3 -c "import sys; print(sys.version.split()[0])"' < /dev/null)
 python3 - "$OUT.meta.json" "$DOMAIN" "$SEEDS" "$CPY" "$MASTER" "$HEAD" <<'PYEOF'
 import hashlib, json, sys

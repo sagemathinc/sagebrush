@@ -5,7 +5,7 @@
 Each seed's program (gen/<domain>.cjs, run with node) runs once per interpreter in its own empty directory, with stdin
 closed and a 120-second cap. One JSON line per seed: {"s": seed, "<name>": [files, stdout lines, exit status, contents],
 ...}, where files maps each file the program left to a SHA-1 prefix (the status is "TIMEOUT" past the cap), and
-contents holds the bytes of each file of 64 KiB or less, as Latin-1 text (compare.held_early's prefix check). The reference must be first. classify.py reads these lines."""
+contents holds the bytes of each file of 64 KiB or less, as Latin-1 text (compare.contents). The reference must be first. classify.py reads these lines."""
 import argparse, hashlib, json, os, shlex, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 

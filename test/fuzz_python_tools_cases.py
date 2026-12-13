@@ -211,4 +211,49 @@ with tempfile.TemporaryDirectory() as d:
                         "--impl", "ref=%s -I fake.py" % sys.executable], cwd=d, capture_output=True, text=True)
     rec = json.loads(r.stdout)["ref"]
     assert rec[1] == ["ran"] and "made" in rec[0] and rec[3]["made"] == "x", (r.stdout, r.stderr)
+# vm.sh deletes only the VM this run allocated: stand-in VM tools keep the live VM's purpose label in a file. Own VM:
+# deleted. Preempted and replaced under the same name by another run (the live label is another run's): left alone and
+# named. A failed deletion fails the run. A name already in use: refused, nothing allocated
+STUB_SBVM = """import json, os, sys
+st = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state")
+open(os.path.join(os.path.dirname(st), "calls"), "a").write(" ".join(sys.argv[1:]) + "\\n")
+if sys.argv[1] == "show":
+    if not os.path.exists(st):
+        sys.exit(3)
+    print(json.dumps({"labels": {"owner": "sagebrush", "purpose": open(st).read()}}))
+elif sys.argv[1] == "delete":
+    if os.environ.get("STUB_DELFAIL"):
+        sys.exit(1)
+    os.remove(st)
+"""
+STUB_CHEAPEST = """import os, sys
+d = os.path.dirname(os.path.abspath(__file__))
+open(os.path.join(d, "calls"), "a").write("cheapest " + " ".join(sys.argv[1:]) + "\\n")
+purpose = sys.argv[sys.argv.index("--purpose") + 1]
+open(os.path.join(d, "state"), "w").write(os.environ.get("STUB_REPLACED", purpose))
+print("OK n2 zone 0.08 127.0.0.1")
+"""
+
+
+def vm_run(env=(), exists=None):
+    with tempfile.TemporaryDirectory() as d:
+        open(os.path.join(d, "sbvm.py"), "w").write(STUB_SBVM)
+        open(os.path.join(d, "cheapest.py"), "w").write(STUB_CHEAPEST)
+        if exists:
+            open(os.path.join(d, "state"), "w").write(exists)
+        e = dict(os.environ, SBGCP=d, FUZZ_SSH="false", FUZZ_SCP="false", FUZZ_READY_TRIES="0", **dict(env))
+        r = subprocess.run(["bash", os.path.join(HERE, "vm.sh"), "stubvm", "files", "1-2", os.path.join(d, "out.jsonl"), sys.executable],
+                           env=e, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+        calls = open(os.path.join(d, "calls")).read().split("\n") if os.path.exists(os.path.join(d, "calls")) else []
+        return r.returncode, r.stdout, [c.split()[0] for c in calls if c], os.path.exists(os.path.join(d, "state"))
+
+
+rc, out, calls, live = vm_run()
+assert "delete" in calls and not live, (rc, out, calls)
+rc, out, calls, live = vm_run({"STUB_REPLACED": "difffuzz-someoneelse"})
+assert "delete" not in calls and live and "left alone" in out, (rc, out, calls)
+rc, out, calls, live = vm_run({"STUB_DELFAIL": "1"})
+assert rc != 0 and "could not delete" in out, (rc, out, calls)
+rc, out, calls, live = vm_run(exists="difffuzz-theirs")
+assert rc == 1 and "cheapest" not in calls and "delete" not in calls and live, (rc, out, calls)
 print("ok")
