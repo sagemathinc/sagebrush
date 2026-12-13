@@ -129,3 +129,15 @@ for call in [M.Regulator, M.ClassNumber, M.UnitGroup, lambda k: M.ClassGroup(k, 
         print(type(e).__name__)
 `), "True 2\n" + "NotImplementedError\n".repeat(4));
 });
+
+test("units: real quadratic generators up to sign and inversion (Sage 10.10)", () => {
+  assert.equal(sage(`
+for f in [x**2-2, x**2-3, x**2-5, x**2-10, x**2-13, x**2-17, x**2-61,
+          x**2-1066, x**2-20, x**2+6*x+4, 3*x**2-2, x**2-x-1]:
+    K = NumberField(f, 'a')
+    u, = K.units()
+    print(u.norm(), abs(u.trace()))
+K = QuadraticField(2)
+print(K.units(proof=True, unconditional=True), K.units(proof=False))
+`), "-1 2\n1 4\n-1 1\n-1 6\n-1 3\n-1 8\n-1 39\n-1 6869814\n-1 1\n-1 1\n1 10\n-1 1\n(a + 1,) (a + 1,)\n");
+});
