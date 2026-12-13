@@ -1,0 +1,567 @@
+use crate::{
+    Error::*,
+    Fetch, Key, Result,
+    pack::{self, Cache, Index, Kind, MIB, Staged, Writer},
+    valid_id,
+};
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+const VOLUME: &str = "/volume";
+const FILE_LIMIT: usize = 64 * MIB; // cloud-core.ts MAX_FILE_BYTES
+
+fn time(ms: i64) -> Result<String> {
+    Ok(Timestamp::from_millisecond(ms)
+        .map_err(|_| Unsupported)?
+        .to_string())
+}
+fn millis(s: &str) -> Result<i64> {
+    Ok(s.parse::<Timestamp>()
+        .map_err(|_| CorruptBlob)?
+        .as_millisecond())
+}
+fn segment(s: &str) -> bool {
+    !matches!(s, "" | "." | "..") && !s.contains(['/', '\0'])
+}
+fn check(path: &str) -> Result<()> {
+    if path.split('/').all(segment) {
+        Ok(())
+    } else {
+        Err(Unsupported)
+    }
+}
+
+// Tree names are Go quoted strings *inside* JSON strings. As in
+// rustic_core backend/node (MIT OR Apache-2.0), preserve literal slashes
+// of escape sequences. Non-UTF8 filenames can't cross the JS interface.
+fn escape(name: &str) -> String {
+    let s = serde_json::to_string(name).unwrap();
+    s[1..s.len() - 1].to_owned()
+}
+fn unescape(name: &str) -> Result<String> {
+    let mut out = String::new();
+    let mut chars = name.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        out.push(match chars.next().ok_or(CorruptBlob)? {
+            c @ ('\\' | '"' | '\'') => c,
+            'a' => '\x07',
+            'b' => '\x08',
+            'f' => '\x0c',
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            'v' => '\x0b',
+            code @ ('x' | 'u' | 'U') => {
+                let mut n = 0;
+                for _ in 0..match code {
+                    'x' => 2,
+                    'u' => 4,
+                    _ => 8,
+                } {
+                    n = n * 16
+                        + chars
+                            .next()
+                            .and_then(|c| c.to_digit(16))
+                            .ok_or(CorruptBlob)?;
+                }
+                if code == 'x' && n >= 128 {
+                    return Err(Unsupported);
+                }
+                char::from_u32(n).ok_or(CorruptBlob)?
+            }
+            _ => return Err(CorruptBlob),
+        });
+    }
+    if !segment(&out) {
+        return Err(CorruptBlob);
+    }
+    Ok(out)
+}
+
+#[derive(Deserialize)]
+pub struct Change {
+    pub path: String,
+    pub mtime_ms: i64,
+    pub mode: Option<u32>,
+    #[serde(skip)]
+    pub bytes: Option<Vec<u8>>,
+}
+
+#[derive(Deserialize)]
+struct Snapshot {
+    tree: String,
+    time: String,
+    parent: Option<String>,
+    paths: Vec<String>,
+    summary: Option<Summary>,
+}
+#[derive(Deserialize)]
+struct Summary {
+    total_bytes_processed: Option<u64>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Node {
+    name: String,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    size: u64,
+    mode: Option<u32>,
+    mtime: Option<String>,
+    content: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    subtree: Option<String>,
+    // Retain CLI metadata on siblings and on directories we modify.
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+    #[serde(skip)]
+    child: Option<usize>,
+    #[serde(skip)]
+    pending: Option<Vec<u8>>,
+}
+type Tree = BTreeMap<String, Node>;
+#[derive(Deserialize)]
+struct TreeFile {
+    // rustic accepts null for an empty directory, but a missing field is corrupt.
+    #[serde(deserialize_with = "Option::deserialize")]
+    nodes: Option<Vec<Node>>,
+}
+
+impl Node {
+    fn dir(name: &str) -> Self {
+        Self {
+            name: escape(name),
+            kind: "dir".into(),
+            mode: Some((1 << 31) | 0o755),
+            ..Self::default()
+        }
+    }
+    fn view(&self, name: &str) -> Result<Value> {
+        let mut node = json!({"name":name,"type":self.kind,"size":self.size,
+            "mode":self.mode.unwrap_or(0) & 0o7777,
+            "mtime_ms":self.mtime.as_deref().map(millis).transpose()?.unwrap_or(0)});
+        if self.kind == "symlink" {
+            if self.extra.contains_key("linktarget_raw") {
+                return Err(Unsupported);
+            }
+            node["target"] = json!(
+                self.extra
+                    .get("linktarget")
+                    .and_then(Value::as_str)
+                    .ok_or(CorruptBlob)?
+            );
+        }
+        Ok(node)
+    }
+    fn dir_id(&self) -> Result<&str> {
+        if self.kind != "dir" {
+            return Err(Unsupported);
+        }
+        self.subtree.as_deref().ok_or(CorruptBlob)
+    }
+}
+
+pub struct Repo {
+    key: Key,
+    index: Index,
+}
+impl Repo {
+    pub fn new(key: Key) -> Self {
+        Self {
+            key,
+            index: Index::default(),
+        }
+    }
+    pub async fn load_index(&mut self, ids: Vec<String>, fetch: &mut impl Fetch) -> Result<()> {
+        self.index = Index::load(&self.key, fetch, ids).await?;
+        Ok(())
+    }
+    async fn load(&self, id: &str, fetch: &mut impl Fetch) -> Result<Snapshot> {
+        let s: Snapshot = pack::metadata(&self.key, fetch, "snapshots", id).await?;
+        if !valid_id(&s.tree) || s.parent.as_ref().is_some_and(|p| !valid_id(p)) {
+            return Err(CorruptBlob);
+        }
+        if s.paths != [VOLUME] {
+            return Err(Unsupported);
+        }
+        millis(&s.time)?;
+        Ok(s)
+    }
+    pub async fn snapshot(&self, id: &str, fetch: &mut impl Fetch) -> Result<Value> {
+        let s = self.load(id, fetch).await?;
+        let mut out = json!({"id":id,"tree":s.tree,"time_ms":millis(&s.time)?});
+        if let Some(parent) = s.parent {
+            out["parent"] = json!(parent);
+        }
+        Ok(out)
+    }
+
+    async fn tree(&self, id: &str, fetch: &mut impl Fetch, cache: &mut Cache) -> Result<Tree> {
+        let bytes = cache
+            .get(&self.key, &self.index, fetch, Kind::Tree, id)
+            .await?;
+        let file: TreeFile = serde_json::from_slice(&bytes)?;
+        let mut tree = Tree::new();
+        for n in file.nodes.unwrap_or_default() {
+            let name = unescape(&n.name)?;
+            match n.kind.as_str() {
+                "dir" => {
+                    if !n.subtree.as_deref().is_some_and(valid_id) {
+                        return Err(CorruptBlob);
+                    }
+                }
+                "file" | "symlink" => {
+                    if n.subtree.is_some() || n.content.iter().flatten().any(|id| !valid_id(id)) {
+                        return Err(CorruptBlob);
+                    }
+                }
+                _ => return Err(Unsupported),
+            }
+            if tree.insert(name, n).is_some() {
+                return Err(CorruptBlob);
+            }
+        }
+        Ok(tree)
+    }
+    async fn root(&self, s: &Snapshot, fetch: &mut impl Fetch, cache: &mut Cache) -> Result<Tree> {
+        let tree = self.tree(&s.tree, fetch, cache).await?;
+        if tree.len() != 1 || !tree.contains_key("volume") {
+            return Err(CorruptBlob);
+        }
+        tree["volume"].dir_id()?;
+        Ok(tree)
+    }
+    async fn dir(
+        &self,
+        id: &str,
+        path: &str,
+        fetch: &mut impl Fetch,
+        cache: &mut Cache,
+    ) -> Result<Tree> {
+        let s = self.load(id, fetch).await?;
+        let root = self.root(&s, fetch, cache).await?;
+        let mut tree = self.tree(root["volume"].dir_id()?, fetch, cache).await?;
+        if !path.is_empty() {
+            check(path)?;
+            for part in path.split('/') {
+                let Some(n) = tree.get(part) else {
+                    return Ok(Tree::new());
+                };
+                tree = self.tree(n.dir_id()?, fetch, cache).await?;
+            }
+        }
+        Ok(tree)
+    }
+    pub async fn list(&self, id: &str, dir: &str, fetch: &mut impl Fetch) -> Result<Vec<Value>> {
+        let path = dir.strip_suffix('/').unwrap_or(dir);
+        if dir.starts_with('/') {
+            return Err(Unsupported);
+        }
+        self.dir(id, path, fetch, &mut Cache::default())
+            .await?
+            .iter()
+            .map(|(k, n)| n.view(k))
+            .collect()
+    }
+    pub async fn read(&self, id: &str, path: &str, fetch: &mut impl Fetch) -> Result<Vec<u8>> {
+        check(path)?;
+        let mut cache = Cache::default();
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let tree = self.dir(id, dir, fetch, &mut cache).await?;
+        let n = tree.get(name).ok_or(MissingBlob)?;
+        if n.kind != "file" {
+            return Err(Unsupported);
+        }
+        if n.size > FILE_LIMIT as u64 {
+            return Err(TooLarge);
+        }
+        let mut out = Vec::new();
+        for id in n.content.iter().flatten() {
+            let part = cache
+                .get(&self.key, &self.index, fetch, Kind::Data, id)
+                .await?;
+            if out.len() + part.len() > n.size as usize {
+                return Err(CorruptBlob);
+            }
+            out.extend(part);
+        }
+        if out.len() != n.size as usize {
+            return Err(CorruptBlob);
+        }
+        Ok(out)
+    }
+
+    pub async fn diff(
+        &self,
+        base: Option<&str>,
+        head: &str,
+        fetch: &mut impl Fetch,
+    ) -> Result<Vec<Value>> {
+        let mut cache = Cache::default();
+        let mut sides = [None, None];
+        for (slot, id) in sides.iter_mut().zip([base, Some(head)]) {
+            if let Some(id) = id {
+                let s = self.load(id, fetch).await?;
+                *slot = self.root(&s, fetch, &mut cache).await?["volume"]
+                    .subtree
+                    .clone();
+            }
+        }
+        let mut pending = vec![(String::new(), sides)];
+        let mut result = Vec::new();
+        while let Some((prefix, ids)) = pending.pop() {
+            if ids[0] == ids[1] {
+                continue;
+            }
+            let mut pairs: BTreeMap<String, [Option<Node>; 2]> = BTreeMap::new();
+            for (i, id) in ids.into_iter().enumerate() {
+                if let Some(id) = id {
+                    for (name, n) in self.tree(&id, fetch, &mut cache).await? {
+                        pairs.entry(name).or_default()[i] = Some(n);
+                    }
+                }
+            }
+            for (name, pair) in pairs {
+                let path = format!("{prefix}{name}");
+                let mut leaves = [None, None];
+                let mut dirs = [None, None];
+                for (i, n) in pair.into_iter().enumerate() {
+                    if let Some(n) = n {
+                        if n.kind == "dir" {
+                            dirs[i] = n.subtree;
+                        } else {
+                            leaves[i] = Some((n.view(&name)?, n.content));
+                        }
+                    }
+                }
+                if dirs[0] != dirs[1] {
+                    pending.push((format!("{path}/"), dirs));
+                }
+                if leaves[0] == leaves[1] {
+                    continue;
+                }
+                let kind = if leaves[0].is_none() {
+                    "added"
+                } else if leaves[1].is_none() {
+                    "removed"
+                } else {
+                    "changed"
+                };
+                let mut row = json!({"path":path,"kind":kind});
+                if let Some((node, _)) = leaves[1].take() {
+                    row["node"] = node;
+                }
+                result.push(row);
+            }
+        }
+        result.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
+        Ok(result)
+    }
+
+    // Old snapshots without a summary need one walk for the initial total.
+    async fn size(&self, tree: &Tree, fetch: &mut impl Fetch, cache: &mut Cache) -> Result<u64> {
+        let mut stack = vec![tree["volume"].dir_id()?.to_owned()];
+        let mut size = 0u64;
+        while let Some(id) = stack.pop() {
+            for node in self.tree(&id, fetch, cache).await?.into_values() {
+                if let Some(id) = node.subtree {
+                    stack.push(id);
+                } else if node.kind == "file" {
+                    size = size.checked_add(node.size).ok_or(TooLarge)?;
+                }
+            }
+        }
+        Ok(size)
+    }
+
+    pub async fn edit(
+        &self,
+        base: Option<&str>,
+        changes: Vec<Change>,
+        device: &str,
+        ms: i64,
+        fetch: &mut impl Fetch,
+    ) -> Result<Staged> {
+        let mut cache = Cache::default();
+        let (mut root, volume, mut size, original) = if let Some(id) = base {
+            let s = self.load(id, fetch).await?;
+            let root = self.root(&s, fetch, &mut cache).await?;
+            let size = match s.summary.and_then(|x| x.total_bytes_processed) {
+                Some(n) => n,
+                None => self.size(&root, fetch, &mut cache).await?,
+            };
+            let volume = self
+                .tree(root["volume"].dir_id()?, fetch, &mut cache)
+                .await?;
+            (root, volume, size, Some(s.tree))
+        } else {
+            (
+                Tree::from([("volume".into(), Node::dir("volume"))]),
+                Tree::new(),
+                0,
+                None,
+            )
+        };
+        // Parents precede children. Only traverse each changed directory once,
+        // then emit in reverse order. Untouched siblings keep their subtree ids.
+        root.get_mut("volume").unwrap().child = Some(1);
+        struct Branch {
+            parent: usize,
+            name: String,
+            tree: Tree,
+            dirty: bool,
+        }
+        let mut dirs = vec![
+            Branch {
+                parent: 0,
+                name: String::new(),
+                tree: root,
+                dirty: false,
+            },
+            Branch {
+                parent: 0,
+                name: "volume".into(),
+                tree: volume,
+                dirty: base.is_none(),
+            },
+        ];
+        'changes: for c in changes {
+            check(&c.path)?;
+            let mut parts = c.path.split('/');
+            let name = parts.next_back().unwrap();
+            let mut at = 1;
+            for part in parts {
+                if !dirs[at].tree.contains_key(part) {
+                    if c.bytes.is_none() {
+                        continue 'changes;
+                    }
+                    dirs[at].tree.insert(part.into(), Node::dir(part));
+                }
+                let next = dirs.len();
+                let node = dirs[at].tree.get_mut(part).unwrap();
+                if node.kind != "dir" {
+                    return Err(Unsupported);
+                }
+                if let Some(child) = node.child {
+                    at = child;
+                    continue;
+                }
+                let tree = match &node.subtree {
+                    Some(id) => self.tree(id, fetch, &mut cache).await?,
+                    None => Tree::new(),
+                };
+                node.child = Some(next);
+                dirs.push(Branch {
+                    parent: at,
+                    name: part.into(),
+                    tree,
+                    dirty: false,
+                });
+                at = next;
+            }
+            let tree = &mut dirs[at].tree;
+            if let Some(old) = tree.get(name) {
+                if old.kind == "dir" {
+                    if c.bytes.is_none() {
+                        continue;
+                    }
+                    return Err(Unsupported);
+                }
+                if old.kind == "file" {
+                    size = size.checked_sub(old.size).ok_or(CorruptBlob)?;
+                }
+            }
+            if let Some(bytes) = c.bytes {
+                if bytes.len() > FILE_LIMIT {
+                    return Err(TooLarge);
+                }
+                size = size.checked_add(bytes.len() as u64).ok_or(TooLarge)?;
+                tree.insert(
+                    name.into(),
+                    Node {
+                        name: escape(name),
+                        kind: "file".into(),
+                        size: bytes.len() as u64,
+                        mode: Some(c.mode.unwrap_or(0o644)),
+                        mtime: Some(time(c.mtime_ms)?),
+                        pending: Some(bytes),
+                        ..Node::default()
+                    },
+                );
+                dirs[at].dirty = true;
+            } else if tree.remove(name).is_some() {
+                while at > 1 && dirs[at].tree.is_empty() {
+                    let parent = dirs[at].parent;
+                    let name = dirs[at].name.clone();
+                    dirs[parent].tree.remove(&name);
+                    at = parent;
+                }
+                dirs[at].dirty = true;
+            }
+        }
+        let mut writer = Writer::default();
+        for branch in &mut dirs {
+            for node in branch.tree.values_mut() {
+                if let Some(bytes) = node.pending.take() {
+                    node.content = Some(
+                        bytes
+                            .chunks(MIB)
+                            .map(|chunk| writer.push(&self.key, &self.index, Kind::Data, chunk))
+                            .collect::<Result<_>>()?,
+                    );
+                }
+            }
+        }
+        let tree = loop {
+            let Branch {
+                parent,
+                name,
+                tree,
+                dirty,
+            } = dirs.pop().unwrap();
+            if !dirty {
+                if dirs.is_empty() {
+                    break original.ok_or(CorruptBlob)?;
+                }
+                continue;
+            }
+            if dirs.len() > 1
+                && dirs[parent].tree.get(&name).and_then(|n| n.child) != Some(dirs.len())
+            {
+                continue; // detached by a delete
+            }
+            #[derive(Serialize)]
+            struct File {
+                nodes: Vec<Node>,
+            }
+            let mut bytes = serde_json::to_vec(&File {
+                nodes: tree.into_values().collect(),
+            })?;
+            bytes.push(b'\n');
+            let id = writer.push(&self.key, &self.index, Kind::Tree, &bytes)?;
+            if dirs.is_empty() {
+                break id;
+            }
+            dirs[parent].tree.get_mut(&name).unwrap().subtree = Some(id);
+            dirs[parent].dirty = true;
+        };
+        let mut snapshot = json!({"time":time(ms)?,"tree":tree,"paths":[VOLUME],
+            "hostname":device,"username":"","summary":{"total_bytes_processed":size}});
+        if let Some(id) = base {
+            snapshot["parent"] = json!(id);
+        }
+        writer.finish(
+            &self.key,
+            &self.index,
+            &serde_json::to_vec(&snapshot)?,
+            size,
+        )
+    }
+}

@@ -1,7 +1,8 @@
 // ci: web-runner order=607 runner=bun
-// The browser core's stand-in (cloud-core-mock.ts) against its interface (cloud-core.ts): round trips through a fake
+// The stand-in and optional Wasm core against their interface (cloud-core.ts): round trips through a fake
 // bucket, diffs, dedup, and the errors the sync adapter and the fault rows rely on.
-//   bun web/workspace/test-cloud-core-mock.mjs
+//   bun web/workspace/test-cloud-core-mock.mjs [--both]  (build-cloud-core.mjs first for --both)
+import { wasmCore } from "./cloud-core-wasm.ts";
 import { mockCore, sha256 } from "./cloud-core-mock.ts";
 import { CoreError, MIN_KDF, MAX_FILE_BYTES } from "./cloud-core.ts";
 
@@ -23,78 +24,142 @@ function bucket() {
   return { m, fetch, put };
 }
 
-const config = await mockCore.createConfig();
-const keyFile = await mockCore.createKey("correct horse battery staple");
+// Uncompressed entries are 37 bytes and the header has 32 bytes of AEAD overhead.
+// The Wasm writer emits the data pack first, followed by a tree pack.
+function entries(staged, i) {
+  const b = staged.objects.find((o) => o.sha256 === staged.packs[i]).bytes;
+  return (new DataView(b.buffer, b.byteOffset).getUint32(b.length - 4, true) - 32) / 37;
+}
 
-// Keys
-ok((await kindOf(mockCore.open(config, keyFile, "wrong"))) === "BadKey", "the wrong passphrase is BadKey");
-ok((await kindOf(mockCore.createKey("x", { N: 2 ** 14, r: 8, p: 1 }))) === "WeakKey", "a key file below the KDF floor is refused (WeakKey)");
-ok(JSON.parse(dec.decode(keyFile)).N >= MIN_KDF.N, "a written key file is at least the floor");
+for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [mockCore]) {
+  const wasm = core === wasmCore;
+  console.log(wasm ? "wasmCore" : "mockCore");
+  const config = await core.createConfig();
+  if (wasm) {
+    ok(await kindOf(core.createConfig()) === "Unsupported", "a pending config cannot be overwritten");
+    ok(await kindOf(core.createKey("", { ...MIN_KDF, p: 0 })) === "WeakKey", "a refused key leaves the config pending");
+  }
+  const passphrase = crypto.randomUUID();
+  const keyFile = await core.createKey(passphrase);
 
-const repo = await mockCore.open(config, keyFile, "correct horse battery staple");
-const { m, fetch, put } = bucket();
+  // Keys
+  ok((await kindOf(core.open(config, keyFile, "wrong"))) === "BadKey", "the wrong passphrase is BadKey");
+  ok((await kindOf(core.createKey("x", { N: 2 ** 14, r: 8, p: 1 }))) === "WeakKey", "a key file below the KDF floor is refused (WeakKey)");
+  ok(JSON.parse(dec.decode(keyFile)).N >= MIN_KDF.N, "a written key file is at least the floor");
 
-// A first snapshot from nothing
-const big = new Uint8Array(2.5 * 1024 * 1024).map((_, i) => i % 251);
-const s1 = await repo.edit(null, [
-  { path: "a.txt", bytes: enc.encode("alpha"), mtime_ms: 1000 },
-  { path: "d/b.bin", bytes: big, mtime_ms: 2000 },
-], fetch, { device: "dev-a", time_ms: 10 });
-ok(s1.objects.every((o) => o.key.endsWith(o.sha256)), "every staged object is named by its SHA-256");
-ok(s1.objects.filter((o) => o.role === "data").every((o) => o.key === `data/${o.sha256.slice(0, 2)}/${o.sha256}`), "packs use restic's layout, data/<2 hex>/<id>");
-for (const o of s1.objects) ok((await sha256(o.bytes)) === o.sha256, `${o.role} object hashes to its name`);
-ok(s1.packs.length === 4 && s1.index.length === 1, "4 data chunks (1 + 3 for 2.5 MiB) and one index file");
-ok(new Set([s1.snapshot, ...s1.index, ...s1.packs]).size === 1 + s1.index.length + s1.packs.length, "snapshot, index and packs name different objects");
-ok(s1.declared_bytes === 5 + big.length, "declared_bytes is the tree's logical size");
-put(s1);
-await repo.loadIndex(s1.index, fetch);
-const h1 = await repo.snapshot(s1.snapshot, fetch);
-ok(dec.decode(await repo.read(h1, "a.txt", fetch)) === "alpha", "read back a small file");
-const back = await repo.read(h1, "d/b.bin", fetch);
-ok(back.length === big.length && back.every((x, i) => x === big[i]), "read back a 2.5 MiB file across chunks");
-ok(JSON.stringify((await repo.list(h1, "", fetch)).map((n) => [n.name, n.type])) === JSON.stringify([["a.txt", "file"], ["d", "dir"]]), "list the root: a file and an implied directory");
-ok((await repo.diff(null, h1, fetch)).map((d) => d.kind).join() === "added,added", "diff from nothing: everything added");
+  if (wasm) {
+    const { N, r, p } = JSON.parse(dec.decode(keyFile));
+    ok(N === 2 ** 17 && r === 8 && p === 1, "default KDF matches rustic");
+  }
 
-// A second snapshot: change one file, delete none, add one; unchanged chunks aren't uploaded again
-const s2 = await repo.edit(h1, [
-  { path: "a.txt", bytes: enc.encode("alpha2"), mtime_ms: 3000 },
-  { path: "c.txt", bytes: enc.encode("gamma"), mtime_ms: 3000 },
-], fetch, { device: "dev-b", time_ms: 20 });
-ok(s2.packs.length === 2, "only the two new chunks are uploaded (dedup against the loaded index)");
-ok(s2.index.length === 2 && s2.index[0] === s1.index[0], "HEAD's index list keeps the old index file and adds one");
-put(s2);
-await repo.loadIndex(s2.index, fetch);
-const h2 = await repo.snapshot(s2.snapshot, fetch);
-ok(h2.parent === h1.id, "the new snapshot names its parent");
-ok(JSON.stringify(await repo.diff(h1, h2, fetch).then((d) => d.map((x) => [x.path, x.kind]))) === JSON.stringify([["a.txt", "changed"], ["c.txt", "added"]]), "diff: one changed, one added");
-const s3 = await repo.edit(h2, [{ path: "c.txt", bytes: null, mtime_ms: 0 }], fetch, { device: "dev-a", time_ms: 30 });
-ok(s3.packs.length === 0 && s3.objects.length === 1, "a delete uploads only the new snapshot");
-put(s3);
-const h3 = await repo.snapshot(s3.snapshot, fetch);
-ok(JSON.stringify(await repo.diff(h2, h3, fetch).then((d) => d.map((x) => [x.path, x.kind]))) === JSON.stringify([["c.txt", "removed"]]), "diff: removed");
+  const repo = await core.open(config, keyFile, passphrase);
+  const { m, fetch, put } = bucket();
+  if (wasm) {
+    const url = new URL("../../wasm/sagebrush-cloud-core.wasm", import.meta.url);
+    const { instance } = await WebAssembly.instantiate(await (await globalThis.fetch(url)).arrayBuffer(), { env: { random_fill: () => 0 } });
+    const api = instance.exports;
+    ok(api.input(-1) === 0 && api.output(-1) === 0 && api.length(0) === 0, "invalid Wasm buffer lengths and indices are rejected");
+    const cmd = enc.encode(JSON.stringify({ op: "config" }));
+    const ptr = api.input(cmd.length);
+    new Uint8Array(api.memory.buffer, ptr, cmd.length).set(cmd);
+    ok(api.step() === -1, "creation fails closed without randomness");
+    const tooBig = [{ path: "big", bytes: new Uint8Array(MAX_FILE_BYTES + 1), mtime_ms: 0 }];
+    ok(await kindOf(repo.edit(null, tooBig, fetch, { device: "", time_ms: 0 })) === "TooLarge", "file limit before transfer");
+  }
 
-// Errors are never empty answers
-const fresh = await mockCore.open(config, keyFile, "correct horse battery staple");
-ok((await kindOf(fresh.snapshot("0".repeat(64), fetch))) === "MissingBlob", "a missing snapshot is MissingBlob");
-const dataKey = s1.objects.find((o) => o.role === "data").key;
-const good = m.get(dataKey);
-m.set(dataKey, new Uint8Array(good.length));
-await fresh.loadIndex(s1.index, fetch);
-const f1 = await fresh.snapshot(s1.snapshot, fetch);
-ok((await kindOf(fresh.read(f1, "d/b.bin", fetch).then(() => fresh.read(f1, "a.txt", fetch)))) === "CorruptBlob", "a corrupted chunk is CorruptBlob, not wrong bytes");
-m.set(dataKey, good);
-m.delete(dataKey);
-ok((await kindOf(fresh.read(f1, "a.txt", fetch).then(() => fresh.read(f1, "d/b.bin", fetch)))) === "MissingBlob", "a missing chunk is MissingBlob");
-m.set(dataKey, good);
-m.set(`snapshots/${s1.snapshot}`, enc.encode("{}"));
-const other = await mockCore.open(config, keyFile, "correct horse battery staple");
-ok((await kindOf(other.snapshot(s1.snapshot, fetch))) === "CorruptBlob", "a swapped snapshot object is CorruptBlob");
+  // A first snapshot from nothing
+  const big = new Uint8Array(2.5 * 1024 * 1024).map((_, i) => i % 251);
+  const s1 = await repo.edit(null, [
+    { path: "a.txt", bytes: enc.encode("alpha"), mtime_ms: 1000 },
+    { path: "d/b.bin", bytes: big, mtime_ms: 2000 },
+  ], fetch, { device: "dev-a", time_ms: 10 });
+  ok(s1.objects.every((o) => o.key.endsWith(o.sha256)), "every staged object is named by its SHA-256");
+  ok(s1.objects.filter((o) => o.role === "data").every((o) => o.key === `data/${o.sha256.slice(0, 2)}/${o.sha256}`), "packs use restic's layout, data/<2 hex>/<id>");
+  for (const o of s1.objects) ok((await sha256(o.bytes)) === o.sha256, `${o.role} object hashes to its name`);
+  ok((wasm ? s1.packs.length === 2 && entries(s1, 0) === 4 && entries(s1, 1) === 3 : s1.packs.length === 4) && s1.index.length === 1, "4 data chunks (1 + 3 for 2.5 MiB) and one index file");
+  ok(new Set([s1.snapshot, ...s1.index, ...s1.packs]).size === 1 + s1.index.length + s1.packs.length, "snapshot, index and packs name different objects");
+  ok(s1.declared_bytes === 5 + big.length, "declared_bytes is the tree's logical size");
+  put(s1);
+  await repo.loadIndex(s1.index, fetch);
+  const h1 = await repo.snapshot(s1.snapshot, fetch);
+  ok(dec.decode(await repo.read(h1, "a.txt", fetch)) === "alpha", "read back a small file");
+  const back = await repo.read(h1, "d/b.bin", fetch);
+  ok(back.length === big.length && back.every((x, i) => x === big[i]), "read back a 2.5 MiB file across chunks");
+  ok(JSON.stringify((await repo.list(h1, "", fetch)).map((n) => [n.name, n.type])) === JSON.stringify([["a.txt", "file"], ["d", "dir"]]), "list the root: a file and an implied directory");
+  ok((await repo.diff(null, h1, fetch)).map((d) => d.kind).join() === "added,added", "diff from nothing: everything added");
 
-// Edits that can't be expressed are refused, not half-applied
-ok((await kindOf(repo.edit(h2, [{ path: "/abs", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "an absolute path is refused");
-ok((await kindOf(repo.edit(h2, [{ path: "a/../b", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "a .. segment is refused");
-ok((await kindOf(repo.edit(h2, [{ path: "d", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "a file over a directory is refused");
-ok((await kindOf(repo.edit(h2, [{ path: "a.txt/x", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "a file under a file is refused");
+  // A second snapshot: change one file, delete none, add one; unchanged chunks aren't uploaded again
+  const s2 = await repo.edit(h1, [
+    { path: "a.txt", bytes: enc.encode("alpha2"), mtime_ms: 3000 },
+    { path: "c.txt", bytes: enc.encode("gamma"), mtime_ms: 3000 },
+  ], fetch, { device: "dev-b", time_ms: 20 });
+  ok(s2.packs.length === 2 && (!wasm || (entries(s2, 0) === 2 && entries(s2, 1) === 2)), "only the two new chunks are uploaded (dedup against the loaded index)");
+  ok(s2.index.length === 2 && s2.index[0] === s1.index[0], "HEAD's index list keeps the old index file and adds one");
+  put(s2);
+  await repo.loadIndex(s2.index, fetch);
+  const h2 = await repo.snapshot(s2.snapshot, fetch);
+  ok(h2.parent === h1.id, "the new snapshot names its parent");
+  ok(JSON.stringify(await repo.diff(h1, h2, fetch).then((d) => d.map((x) => [x.path, x.kind]))) === JSON.stringify([["a.txt", "changed"], ["c.txt", "added"]]), "diff: one changed, one added");
+  const s3 = await repo.edit(h2, [{ path: "c.txt", bytes: null, mtime_ms: 0 }], fetch, { device: "dev-a", time_ms: 30 });
+  ok(wasm ? s3.packs.length === 1 && entries(s3, 0) === 2 && s3.objects.length === 3
+    : s3.packs.length === 0 && s3.objects.length === 1, "a delete uploads no file data, only changed metadata");
+  put(s3);
+  await repo.loadIndex(s3.index, fetch);
+  const h3 = await repo.snapshot(s3.snapshot, fetch);
+  ok(JSON.stringify(await repo.diff(h2, h3, fetch).then((d) => d.map((x) => [x.path, x.kind]))) === JSON.stringify([["c.txt", "removed"]]), "diff: removed");
+
+  const duplicate = await repo.edit(h3, [{ path: "copy", bytes: big, mtime_ms: 1 }], fetch, { device: "", time_ms: 40 });
+  ok(duplicate.packs.length === (wasm ? 1 : 0) && duplicate.declared_bytes === 6 + big.length * 2,
+    "copy of a loaded file reuses all chunks and counts both files");
+
+  if (wasm) {
+    const changedTag = m.get(`snapshots/${s1.snapshot}`).slice();
+    changedTag[changedTag.length - 1] ^= 1;
+    const renamed = await sha256(changedTag);
+    m.set(`snapshots/${renamed}`, changedTag);
+    ok(await kindOf(repo.snapshot(renamed, fetch)) === "CorruptBlob", "bad MAC despite a matching stored hash");
+    const ivs = [config, ...[s1, s2, s3].flatMap((s) => s.objects.map((o) => o.bytes))].map((b) => b.slice(0, 16).join());
+    ok(new Set(ivs).size === ivs.length, "fresh IVs across config, packs, indexes and snapshots");
+    const failed = await kindOf(repo.loadIndex(["0".repeat(64)], fetch));
+    ok(failed === "MissingBlob" && (await repo.read(h1, "a.txt", fetch)).length === 5, "failed index load is atomic");
+    const [a, b] = await Promise.all([repo.read(h1, "a.txt", fetch), repo.read(h2, "a.txt", fetch)]);
+    ok(dec.decode(a) === "alpha" && dec.decode(b) === "alpha2", "concurrent calls retain independent results");
+    const changes = [
+      { path: "d/b.bin", bytes: null, mtime_ms: 0 },
+      { path: "d", bytes: new Uint8Array(), mtime_ms: -1000, mode: 0o600 },
+    ];
+    const replace = await repo.edit(h3, changes, fetch, { device: "", time_ms: 50 });
+    put(replace);
+    await repo.loadIndex(replace.index, fetch);
+    const h4 = await repo.snapshot(replace.snapshot, fetch);
+    const d = (await repo.list(h4, "", fetch)).find((n) => n.name === "d");
+    ok(d.type === "file" && d.mode === 0o600 && d.mtime_ms === -1000 && (await repo.read(h4, "d", fetch)).length === 0,
+      "delete the last child and replace the directory with an empty file");
+  }
+
+  // Errors are never empty answers
+  const fresh = await core.open(config, keyFile, passphrase);
+  ok((await kindOf(fresh.snapshot("0".repeat(64), fetch))) === "MissingBlob", "a missing snapshot is MissingBlob");
+  const dataKey = s1.objects.find((o) => o.role === "data").key;
+  const good = m.get(dataKey);
+  m.set(dataKey, new Uint8Array(good.length));
+  await fresh.loadIndex(s1.index, fetch);
+  const f1 = await fresh.snapshot(s1.snapshot, fetch);
+  ok((await kindOf(fresh.read(f1, "d/b.bin", fetch).then(() => fresh.read(f1, "a.txt", fetch)))) === "CorruptBlob", "a corrupted chunk is CorruptBlob, not wrong bytes");
+  m.set(dataKey, good);
+  m.delete(dataKey);
+  ok((await kindOf(fresh.read(f1, "a.txt", fetch).then(() => fresh.read(f1, "d/b.bin", fetch)))) === "MissingBlob", "a missing chunk is MissingBlob");
+  m.set(dataKey, good);
+  m.set(`snapshots/${s1.snapshot}`, m.get(`snapshots/${s2.snapshot}`));
+  const other = await core.open(config, keyFile, passphrase);
+  ok((await kindOf(other.snapshot(s1.snapshot, fetch))) === "CorruptBlob", "a swapped snapshot object is CorruptBlob");
+
+  // Edits that can't be expressed are refused, not half-applied
+  ok((await kindOf(repo.edit(h2, [{ path: "/abs", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "an absolute path is refused");
+  ok((await kindOf(repo.edit(h2, [{ path: "a/../b", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "a .. segment is refused");
+  ok((await kindOf(repo.edit(h2, [{ path: "d", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "a file over a directory is refused");
+  ok((await kindOf(repo.edit(h2, [{ path: "a.txt/x", bytes: enc.encode("x"), mtime_ms: 0 }], fetch, { device: "d", time_ms: 1 }))) === "Unsupported", "a file under a file is refused");
+}
 
 // (#13530) Each check below fails on one mutant that every check above let through.
 {
