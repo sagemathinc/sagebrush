@@ -372,7 +372,12 @@ class RangeIndex(Index):
         return self._pd_col
 
     def _pd_positions(self, label):
+        import numpy as np
         r = range(self._pd_start, self._pd_stop, self._pd_step)
+        if isinstance(label, (np.integer, np.floating)):
+            label = label.item()
+        if isinstance(label, float) and label.is_integer():
+            label = int(label)
         if isinstance(label, bool) or not isinstance(label, int):
             raise KeyError(label)
         try:
