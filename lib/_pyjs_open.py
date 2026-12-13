@@ -47,11 +47,10 @@ class _Mixin:
         if self._pend is not None:
             # (a binary appender's write goes to the end of the file whatever its position, as O_APPEND does, #14217;
             # its buffer still shows it where it was written, as CPython's buffered reader and tell() do, until a seek,
-            # truncate or flush writes it: _sync)
+            # truncate or flush writes it: _refresh)
             r = super().write(s)
             if len(s):
                 self._pend.append(bytes(s))
-                self._over = True
             return r
         if self._append and len(s):
             # (a text appender writes at the end whatever its position, as O_APPEND does and as CPython's tell() and
@@ -246,22 +245,29 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def seek(self, pos, whence=0):
         self._closed_check("seek of closed file")
-        self._sync()
+        self._refresh()
         return super().seek(pos, whence)
 
-    def _sync(self):
-        # (a binary appender's writes since a seek, truncate or flush, written now as CPython's buffer is before those:
-        # its buffer becomes what it appended, in order, and its position the end, as O_APPEND leaves it. A write that
-        # began past what the appender held began in the file before it, which the buffer does not hold: that much
-        # leads the buffer (_lead, never written), so the end is as far on)
-        if self._pend is not None and self._over:
-            end = super().tell()
-            data = b"".join(self._pend)
-            self._lead = max(self._lead, end - len(data))
-            io.BytesIO.__init__(self, bytes(self._lead) + data)
-            super().seek(0, 2)
-            self._pend = [data]
-            self._over = False
+    def _refresh(self):
+        # (a binary appender before a seek or truncate, as CPython's buffered file is: its writes are written, at the
+        # file's end, and it then holds the file itself, so a position is the file's offset. After a write, or when it
+        # held nothing of the file yet (opened or flushed since), it is at the end, where O_APPEND left it)
+        if self._pend is None:
+            return
+        moved = bool(self._pend)
+        if moved:
+            _fs.write(self.name, b"".join(self._pend), True)
+            self._pend = []
+            self._dirty = False
+            _unwritten.pop(id(self), None)
+        try:
+            data = _fs.read(self.name)
+        except Exception:
+            return
+        p = super().tell()
+        io.BytesIO.__init__(self, data)
+        super().seek(len(data) if moved or not self._whole else p)
+        self._whole = True
 
     def tell(self):
         self._closed_check(_PLAIN)
@@ -269,19 +275,17 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")
-        self._sync()
+        self._refresh()
+        if self._pend is None or not self._whole:
+            return super().truncate(size)
+        # (an appender's truncate cuts or extends the file itself, at once, as CPython's does; its position stays)
+        p = super().tell()
+        old = self.getvalue()
         r = super().truncate(size)
-        if self._pend is not None:
-            # (what a truncated appender writes is its buffer; a size past its end extends it with zero bytes, as
-            # CPython's truncate extends the file)
-            n = len(self.getvalue())
-            if r > n:
-                p = super().tell()
-                super().seek(n)
-                super().write(bytes(r - n))
-                super().seek(p)
-            self._lead = min(self._lead, r)
-            self._pend = [self.getvalue()[self._lead:]]
+        new = old[:r] + bytes(max(0, r - len(old)))
+        _fs.write(self.name, new, False)
+        io.BytesIO.__init__(self, new)
+        super().seek(p)
         return r
 
     def flush(self):
@@ -298,8 +302,8 @@ class BinaryFile(_Mixin, io.BytesIO):
     def _reset(self):
         io.BytesIO.__init__(self, b"")
         self._pend = []
-        self._over = False
-        self._lead = 0
+        # (_whole: it holds the file itself, since a seek or truncate, _refresh)
+        self._whole = False
 
 
 def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None):
