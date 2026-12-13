@@ -375,7 +375,7 @@ for (const poll of [false, true]) {
 }
 {
   const t = await open(undefined, { writes: true });
-  const stamp = (text) => t.store.stamp(text, t.store.path);
+  const stamp = (text) => t.store.stampHistory(text, t.store.path);
   const source = (n) => JSON.stringify({ metadata: { padding: "α" + "x".repeat(n) } });
   const room = MAX_NOTEBOOK_BYTES - Buffer.byteLength(stamp(source(0)));
   const exact = stamp(source(room));

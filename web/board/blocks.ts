@@ -194,6 +194,16 @@ export class BlockEditor {
   /** The textarea of the block being written, if any. */
   get field(): HTMLTextAreaElement | null { return this.active >= 0 ? this.ta : null; }
 
+  /** Start of the active field in the whole Markdown source. */
+  private offset?: number;
+  get fieldOffset() {
+    if (this.offset === undefined) {
+      this.offset = 0;
+      for (let i = 0; i < this.active; i++) this.offset += this.blocks[i].src.length + this.blocks[i].sep.length;
+    }
+    return this.offset;
+  }
+
   /** Write in it: at the start, the end, or the block at a point of the page (the caret there). */
   focus(at: "start" | "end" | { x: number; y: number } = "end") {
     if (at === "start") return this.activate(0, 0);
@@ -229,6 +239,7 @@ export class BlockEditor {
     if (this.active !== i) {
       i = Math.max(0, Math.min(this.deactivate(i), this.blocks.length - 1));
       this.active = i;
+      this.offset = undefined;
       this.ta.value = this.blocks[i].src;
       this.views[i].replaceWith(this.box);
       this.views[i] = this.box;

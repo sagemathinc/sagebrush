@@ -342,7 +342,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         try {
           const apply = (globalThis as any).__sbTestApplyEdits && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? (globalThis as any).__sbTestApplyEdits : null;
           // (run: false: an edit runs nothing; applyEdits mutates synchronously, its promise settles at once)
-          const r = apply ? apply(comp, pre.edits) : comp.applyEdits(pre.edits, { run: false });
+          const r = apply ? apply(comp, pre.edits) : comp.applyEdits(pre.edits, { run: false, agent: comp.store?.recorder?.input ? ui.agentName() : undefined });
           // (its save asked for at once, in the same synchronous stretch as the change: a hand-over that begins after it
           // waits for this save (its quiesce awaits the notebook's saves), so the change is saved before this pane lets go)
           comp.flush();

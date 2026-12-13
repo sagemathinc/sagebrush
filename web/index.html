@@ -2856,7 +2856,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   }).then(wsTrackCurrent);
   if (kind === "browser") recordOpened({ kind: "notebook", ref: id });
   const ready = startHistory(id);
-  if (ENTRY_WRITES && kind === "cocalc") store.attachHistory(ready.then(() => nbHistory));
+  if (ENTRY_WRITES && kind === "cocalc") store.attachHistory(ready.then(() => nbHistory), $("#cells"));
   presence.open(id);
   return doc;
   } finally {
@@ -5315,7 +5315,7 @@ const tools = [
       }
       const last = cells().at(-1);
       const cell = last && last.type === "code" && last.ta.value.trim() === "" ? last : nb.addCell("");
-      nb.setInput(cell, code);
+      nb.setInput(cell, code, ENTRY_WRITES && "WebMCP");
       await nb.run(cell);
       const r = await result(cell.out);
       if (note) r.content.unshift({ type: "text", text: note });
@@ -5338,7 +5338,7 @@ const tools = [
       const last = cells().at(-1);
       const cell = last && last.ta.value.trim() === "" ? last : nb.addCell("");
       nb.setType(cell, "markdown");
-      nb.setInput(cell, text);
+      nb.setInput(cell, text, ENTRY_WRITES && "WebMCP");
       await nb.renderMd(cell);
       return { content: [{ type: "text", text: cell.md.textContent.slice(0, 2000) }] };
     },
@@ -5356,7 +5356,7 @@ const tools = [
       },
     },
     async execute({ set, insert, remove, budget_ms }) {
-      const r = await nb.applyEdits({ set, insert, remove }, budget_ms !== undefined ? { budget: budget_ms } : {});
+      const r = await nb.applyEdits({ set, insert, remove }, { budget: budget_ms, agent: ENTRY_WRITES && "WebMCP" });
       return { content: [{ type: "text", text: JSON.stringify(r) }] };
     },
   },
