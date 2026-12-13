@@ -229,3 +229,22 @@ for k, v in annotationlib.get_annotations(h, format=annotationlib.Format.STRING)
     print("STRING", k, repr(v))
 print(annotationlib.type_repr(t"{x}"), annotationlib.type_repr(Template("a", Interpolation(1, " "))))
 print(annotationlib.type_repr(Template(Interpolation(1, "1 +"))), annotationlib.annotations_to_string({"a": t"{x!a:3}"}))
+# (the Codex review of #10013 at 9a1d2109) a stringized t-string keeps each expression as written: its escapes, its
+# quotes (the literal's own chosen around them), a format spec's braces, a leading brace, an await
+def round_trip(tmpl):
+    s = annotationlib.type_repr(tmpl)
+    try:
+        v = eval(s)
+        print(repr(s), v.values, [(i.expression, i.format_spec) for i in v.interpolations])
+    except Exception as e:
+        print(repr(s), type(e).__name__)
+round_trip(t"{'\n'}")
+round_trip(t"""{"a"}{'b'}""")
+round_trip(t"{1:{ {2} }}")
+round_trip(Template(Interpolation({}, "{}")))
+round_trip(Template(Interpolation(1, "await f()")))
+round_trip(t"""{x +
+1}""")
+def h2(p: t"{'\n'}", q: t"{1:{ {2} }}", r: t"""{"a"}{'b'}"""):
+    pass
+print(annotationlib.get_annotations(h2, format=annotationlib.Format.STRING))

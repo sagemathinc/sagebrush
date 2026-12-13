@@ -411,8 +411,10 @@ def _template_text(template):
     if literal:
         try:
             for part in template.interpolations:
-                compile(f"({part.expression})", "<annotation>", "eval")
-        except SyntaxError:
+                # (an expression as a coroutine's, so an await is one too: t'{await f()}', as CPython 3.14.10
+                # writes it)
+                compile(f"async def _():\n return ({part.expression})\n", "<annotation>", "exec")
+        except (SyntaxError, ValueError):
             literal = False
     if not literal:
         args = []
@@ -423,18 +425,54 @@ def _template_text(template):
                 fields = (part.value, part.expression, part.conversion, part.format_spec)
                 args.append("Interpolation(" + ", ".join(_constant(f).text for f in fields) + ")")
         return f"Template({', '.join(args)})"
-    body = ""
-    for part in template:
-        if isinstance(part, str):
-            body += part.replace("{", "{{").replace("}", "}}")
+    # (as CPython 3.14.10 writes it: the text escaped as repr() escapes it and its braces doubled; each expression
+    # exactly as written, after a space when it starts with a brace (t'{ {}}', not the escaped brace '{{'); a format
+    # spec's braces doubled (t'{1:{{2}}}'); in the first of ', ", three " and three ' that neither the text nor an
+    # expression holds, a single quote only when no expression spans lines: t"{'\n'}", and t\"\"\"...\"\"\" for an
+    # expression with both quotes; when each is held, in three ' with the text's ' escaped)
+    def pieces(escape_quote=False):
+        out = []
+        for part in template:
+            if isinstance(part, str):
+                text = _escape_text(part)
+                if escape_quote:
+                    text = text.replace("'", "\\'")
+                out.append(text.replace("{", "{{").replace("}", "}}"))
+            else:
+                field = "{" + (" " if part.expression.startswith("{") else "") + part.expression
+                if part.conversion:
+                    field += "!" + part.conversion
+                if part.format_spec:
+                    field += ":" + _escape_text(part.format_spec).replace("{", "{{").replace("}", "}}")
+                out.append(field + "}")
+        return "".join(out)
+
+    held = list(template.strings) + [p.expression for p in template.interpolations] + \
+        [p.format_spec for p in template.interpolations]
+    multiline = any("\n" in p.expression for p in template.interpolations)
+    body = pieces()
+    for quote in ("'", '"', 3 * '"', 3 * "'"):
+        if multiline and len(quote) == 1:
+            continue
+        # (a triple quote not right after a quote of its own kind, which would close it early)
+        if not any(quote in h for h in held) and not body.endswith(quote[0]):
+            return "t" + quote + body + quote
+    return "t" + 3 * "'" + pieces(escape_quote=True) + 3 * "'"
+
+
+
+def _escape_text(text):
+    """A string's text as repr() writes it inside its quotes, no quote escaped: backslashes, line breaks, tabs and
+    unprintable characters escaped, any other character as it is."""
+    out = []
+    for ch in text:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch.isprintable() or ch in "'\"":
+            out.append(ch)
         else:
-            body += "{" + part.expression
-            if part.conversion:
-                body += "!" + part.conversion
-            if part.format_spec:
-                body += ":" + part.format_spec
-            body += "}"
-    return "t" + repr(body)
+            out.append(repr(ch)[1:-1])
+    return "".join(out)
 
 
 _EXTRA_NAME = __import__("re").compile(r"\b__annotationlib_name_\d+__\b")
