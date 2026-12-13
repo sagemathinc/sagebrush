@@ -53,3 +53,24 @@ test("a map of maps on both sides is named in its error in one pass, a long name
   assert.equal(long.status, 0, long.stderr.slice(-400));
   assert.ok(/Bad argument types/.test(long.stdout) && long.stdout.includes("continued"), long.stdout.slice(-400));
 });
+
+test("a coercion map's collection arguments are bounded before any element is made, nested ones together", () => {
+  const { spawnSync } = require("node:child_process");
+  // (a range past the collection bound, alone or as elements of a sequence whose elements' sizes add past it, at
+  // either step and through Inverse: refused in words, in a small heap; one under it is mapped)
+  const src = [
+    "P<x> := PolynomialRing(Integers()); f := Coercion(P, P); r := [1..600000];",
+    "f([1..2000000]);",
+    "[1..2000000] @@ f;",
+    "f([r, r]);",
+    "[r, r] @@ f;",
+    "Inverse(f)([r, r]);",
+    "s := [[1..70001]] @@ f; Degree(s[1]);",
+    '"continued";',
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, ["--max-old-space-size=256", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stderr.slice(-400));
+  const out = r.stdout.replace(/\s+/g, " ");
+  assert.equal(out.match(/a sequence of more than \d+ elements is not supported yet/g)?.length, 5, out.slice(0, 2000));
+  assert.ok(out.includes("70000") && out.includes("continued"), out.slice(-400));
+});
