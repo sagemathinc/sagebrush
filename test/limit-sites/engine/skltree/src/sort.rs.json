@@ -1,97 +1,97 @@
 {
  "engine/skltree/src/sort.rs :: introsort_2way :: fn introsort_2way<T: Value>(values: &mut [T], indices: &mut [usize], mut lo: usize, mut n: usize, mut maxd: i64) { #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: introsort_2way :: if maxd <= 0 { #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: introsort_2way :: introsort_2way(values, indices, lo, pivot_idx, maxd); #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: introsort_2way :: maxd -= 1; #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: introsort_3way :: fn introsort_3way<T: Value>(values: &mut [T], indices: &mut [usize], mut lo: usize, mut n: usize, mut maxd: i64) { #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: introsort_3way :: if maxd <= 0 { #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: introsort_3way :: introsort_3way(values, indices, lo, l, maxd); #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: introsort_3way :: maxd -= 1; #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: sift_down :: if child + 1 < end && values[lo + maxind] < values[lo + child + 1] { #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: sift_down :: if child < end && values[lo + maxind] < values[lo + child] { #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: sift_down :: if maxind == root { #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: sift_down :: let mut maxind = root; #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: sift_down :: maxind = child + 1; #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: sift_down :: maxind = child; #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: sift_down :: root = maxind; #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: sift_down :: swap(values, indices, lo + root, lo + maxind); #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: simultaneous_sort :: introsort_2way(values, indices, 0, n, maxd); #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: simultaneous_sort :: introsort_3way(values, indices, 0, n, maxd); #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  },
  "engine/skltree/src/sort.rs :: simultaneous_sort :: let maxd = 2 * i64::from(usize::BITS - 1 - n.leading_zeros()); #0": {
   "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "owner": "decision-tree kernel",
   "reason": "scikit-learn's introsort port (maxd: its recursion depth before the heapsort fallback; maxind: the heap's largest child), the XorShift's range (RAND_R_MAX, u32::MAX in a test) and a split's threshold value: the reference's own arithmetic, ported line by line; none refuses anything"
  }
 }
