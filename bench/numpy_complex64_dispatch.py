@@ -27,12 +27,12 @@ import numpy as np
 def bits(x):
     return np.asarray(x).tobytes().hex()
 
-def view(description, value):
+def view(description, value, dtype=np.complex64):
     shape, axes, steps = ([int(i) for i in field.split(',')] for field in description.split('/'))
     sizes = [0] * len(shape)
     for i, axis in enumerate(axes):
         sizes[axis] = shape[i] * abs(steps[i])
-    base = np.full(tuple(sizes), value, np.complex64)
+    base = np.full(tuple(sizes), value, dtype)
     return base.transpose(tuple(axes))[tuple(slice(None, None, s) for s in steps)]
 
 def scalars():
@@ -50,12 +50,25 @@ def scalars():
     return [bits(v) for v in r]
 
 def arrays(row):
-    x, y, o = row.split()
+    x, y, o, order, variant = row.split()
     a = view(x, 0.1+0.1j)
     b = view(y, 4097+4097j)
     dst = view(o, 0j)
     r = [bits(a*a), bits(a*b), bits(b*a), bits(np.square(a)), bits(a**2), bits(np.power(a, 2)),
          bits(np.multiply(a,b,out=dst)), bits(np.square(a,out=dst)), bits(np.square(b,out=dst))]
+    mask = np.ones(b.shape, dtype=bool).tolist()
+    r.extend([bits(np.square(a, out=dst, where=mask)), bits(np.multiply(a, b, out=dst, where=mask)),
+              bits(np.multiply(a, b, order=order)), bits(np.square(a, order=order))])
+    wide = view(x, 0.1+0.1j, np.complex128)
+    r.extend([bits(np.multiply(wide, b, dtype=np.complex64)), bits(np.multiply(wide, b, dtype=np.complex64, out=dst)),
+              bits(np.square(wide, dtype=np.complex64, out=dst))])
+    s = np.complex64(4097+4097j if variant == '0' else 0.1+0.1j)
+    t = np.array(s)
+    t[...] **= 2
+    r.append(bits(t))
+    t = np.array(s)
+    t[...] *= s
+    r.append(bits(t))
     a *= b
     r.append(bits(a))
     a = view(x, 0.1+0.1j)
@@ -73,7 +86,7 @@ for row in rows:
 """
 
 SCALARS = "cold-square warm-square s*s s**2 scalar-multiply 0d*0d 0d**2 square-0d computed* computed**2 scalar-out 0d*=s 0d*=0d 0d**=2".split()
-ARRAYS = "self multiply reverse-operands square **2 power multiply-out square-out broadcast-out *= **=2 square-alias".split()
+ARRAYS = "self multiply reverse-operands square **2 power multiply-out square-out broadcast-out list-square list-multiply order-multiply order-square cast cast-out cast-square-out ellipsis-power ellipsis-mul *= **=2 square-alias".split()
 
 
 def generate(rng):
@@ -101,7 +114,9 @@ def run():
     args = parser.parse_args()
     print("NumPy", np.__version__, "seed", args.seed, "views", args.views, flush=True)
     rng = random.Random(args.seed)
-    rows = [""] + [generate(rng) for _ in range(args.views)]
+    # Keep the original layout sequence for a given seed.
+    layouts = [generate(rng) for _ in range(args.views)]
+    rows = [""] + [f"{layout} {rng.choice('CFAK')} {rng.randrange(2)}" for layout in layouts]
     failed = collections.Counter()
     with tempfile.TemporaryDirectory() as tmp:
         script = Path(tmp) / "views.py"
