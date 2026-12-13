@@ -281,6 +281,47 @@ try {
   }
   const tops = await ev("(() => { __jumpObs.disconnect(); return __tops; })()");
   ok(tops.length > 4 && Math.max(...tops) === Math.min(...tops), "moving a slider whose reader cell reruns moves nothing below it: " + JSON.stringify([...new Set(tops)]));
+  // (a blank cell run outside the reactive notebook clears its output and lets go of its height: no run follows to)
+  await ev("sagebrush.notebook.setReactive(false); 1");
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "bk", code: "", outputs: [{ output_type: "stream", name: "stdout", text: "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n" }] }])}), 1)`);
+  const blank = await ev("(async () => { const c = sagebrush.notebook.cells()[0]; const before = c.el.getBoundingClientRect().height; await sagebrush.notebook.run(c); await new Promise((r) => requestAnimationFrame(() => r())); return { before, after: c.el.getBoundingClientRect().height, min: c.el.style.minHeight, out: c.out.textContent }; })()");
+  ok(blank.out === "" && blank.min === "" && blank.after < blank.before / 2, "a blank cell run without reactivity clears its output and its height: " + JSON.stringify(blank));
+  await ev("sagebrush.notebook.setReactive(true); 1");
+  // (the range sliders with a person's mouse: the pointer moves the handle nearer to it, so handles on one value, or
+  // a step apart, can each still be moved; a pair given high first is drawn low first)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "rg", code: "import ipywidgets as w\nr1 = w.IntRangeSlider(min=0, max=100, value=(50, 50), description='r1')\nr2 = w.IntRangeSlider(min=0, max=100, value=(60, 60), description='r2')\nr3 = w.IntRangeSlider(min=0, max=100, value=(99, 100), description='r3')\nr4 = w.SelectionRangeSlider(options=list('abcd'), index=(2, 1), description='r4')\nw.VBox([r1, r2, r3, r4])", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  const rangeEl = (i) => `sagebrush.notebook.cells()[0].out.querySelectorAll('.interact .range2')[${i}]`;
+  // (the viewport x of value v on range i, and its row's middle)
+  const xy = async (i, v) => ev(`(() => { const r = ${rangeEl(i)}; r.scrollIntoView({ block: 'center' }); const b = r.getBoundingClientRect(), t = parseFloat(getComputedStyle(r).getPropertyValue('--thumb')); const lo = r.querySelector('input'); const f = (${v} - +lo.min) / (+lo.max - +lo.min); return { x: b.left + t / 2 + f * (b.width - t), y: b.top + b.height / 2 }; })()`);
+  const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  const drag = async (i, from, to) => {
+    const a = await xy(i, from), b = await xy(i, to);
+    await mouse("mouseMoved", a.x, a.y); await mouse("mousePressed", a.x, a.y);
+    for (let k = 1; k <= 5; k++) await mouse("mouseMoved", a.x + (b.x - a.x) * k / 5, a.y);
+    await mouse("mouseReleased", b.x, b.y);
+    await sleep(150); await until(idleAll);
+  };
+  const handles = (i) => ev(`[...${rangeEl(i)}.querySelectorAll('input')].map((x) => +x.value)`);
+  const reversed = await ev(`(() => { const r = ${rangeEl(3)}; const [lo, hi] = r.querySelectorAll('input'); return { lo: +lo.value, hi: +hi.value, fill: r.querySelector('.fill').getBoundingClientRect().width, shown: r.parentElement.querySelector('output').textContent }; })()`);
+  ok(reversed.lo === 1 && reversed.hi === 2 && reversed.fill > 0 && reversed.shown === "b – c", "a selection range given high first is drawn low first: " + JSON.stringify(reversed));
+  await ev(`(() => { const hi = ${rangeEl(3)}.querySelectorAll('input')[1]; hi.focus(); return 1; })()`);
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  await sleep(150); await until(idleAll);
+  await drag(0, 50, 20);
+  await drag(1, 60, 80);
+  await drag(2, 99, 60);
+  const dragged = { r1: await handles(0), r2: await handles(1), r3: await handles(2), r4: await handles(3) };
+  const pyRanges = await ev(`new Promise((res) => { let o = ""; sagebrush.kernel.execute('print(r1.value, r2.value, r3.value, r4.value, r4.index)', { mode: 'python', repl: true }, { start() {}, out(t) { o += t; }, display() {}, interact() {}, clear() {}, done: () => res(o.trim()), stopped: () => res(o), skipped: () => res(o) }); })`);
+  ok(JSON.stringify(dragged) === JSON.stringify({ r1: [20, 50], r2: [60, 80], r3: [60, 100], r4: [1, 3] }) && pyRanges === "(20, 50) (60, 80) (60, 100) ('b', 'd') (1, 3)",
+    "range handles on one value, or a step apart, each move with the mouse; ArrowRight moves a reversed pair's upper end: " + JSON.stringify([dragged, pyRanges]));
+  // (forced colors (Windows high contrast): the track and its fill are still drawn, in system colors)
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
+  const forced = await ev(`(() => { const r = ${rangeEl(0)}; const t = getComputedStyle(r.querySelector('.track')), f = getComputedStyle(r.querySelector('.fill')), page = getComputedStyle(r.closest('.sbnb') ?? document.body); return { track: t.backgroundColor, fill: f.backgroundColor, page: page.backgroundColor, adjust: t.forcedColorAdjust }; })()`);
+  await send("Emulation.setEmulatedMedia", { features: [] });
+  ok(forced.adjust === "none" && forced.track !== forced.fill && forced.track !== "rgba(0, 0, 0, 0)" && forced.fill !== "rgba(0, 0, 0, 0)" && forced.track !== forced.page && forced.fill !== forced.page, "under forced colors a range's track and fill stay visible: " + JSON.stringify(forced));
   // (destroy: the cells, and what was typed into their controls, are gone)
   await ev(`(sagebrush.notebook.load(${doc([{ id: "x0", code: "import ipywidgets as w\npx = w.Password(description='px')\npx", outputs: [] }])}), 1)`);
   await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");

@@ -1165,20 +1165,51 @@ export function createNotebook(root, opts = {}) {
       } else {
         // (one track with two handles, as ipywidgets draws a range: two range inputs laid over each other, each moving
         // its own end and stopping at the other's, the part between them filled)
+        // (a pair given high first, as Python accepts (SelectionRangeSlider(index=(2, 1))), is drawn low first)
+        const order = (x) => (+x[0] <= +x[1] ? [x[0], x[1]] : [x[1], x[0]]);
+        const v0 = order(c.value);
         const wrap = v.appendChild(h("div", "range2"));
         const fill = wrap.appendChild(h("div", "track")).appendChild(h("div", "fill"));
-        const lo = wrap.appendChild(one(c.value[0], "")), hi = wrap.appendChild(one(c.value[1], "b"));
+        const lo = wrap.appendChild(one(v0[0], "")), hi = wrap.appendChild(one(v0[1], "b"));
         lo.setAttribute("aria-label", c.label + " lower");
         hi.setAttribute("aria-label", c.label + " upper");
-        v.appendChild(show).textContent = `${fmt(c.value[0])} – ${fmt(c.value[1])}`;
+        v.appendChild(show).textContent = `${fmt(v0[0])} – ${fmt(v0[1])}`;
         const span = () => +c.max - +c.min || 1;
         const paint = () => {
           const a = (+lo.value - +c.min) / span(), b = (+hi.value - +c.min) / span();
           fill.style.left = `calc(${a} * (100% - var(--thumb)) + var(--thumb) / 2)`;
           fill.style.width = `calc(${b - a} * (100% - var(--thumb)))`;
-          // (the lower handle on top when both sit at the far right: else it couldn't be moved back)
-          lo.style.zIndex = a > 0.5 && a === b ? "3" : "";
         };
+        // (the pointer is the track's, not a handle's: a press moves the handle nearer to it, so two handles on one
+        // value, or a pixel apart, are each still reachable; on one value, the first move's direction picks: left the
+        // lower, right the upper. The keyboard moves the focused handle, as a range input does.)
+        const thumb = () => parseFloat(getComputedStyle(wrap).getPropertyValue("--thumb")) || 16;
+        const at = (x) => {
+          const r = wrap.getBoundingClientRect(), t = thumb();
+          const f = Math.min(1, Math.max(0, (x - r.left - t / 2) / Math.max(1, r.width - t)));
+          return +c.min + f * (+c.max - +c.min);
+        };
+        let drag = null;
+        const moveTo = (inp, x) => { inp.value = String(at(x)); inp.oninput(); };
+        wrap.onpointerdown = (e) => {
+          if (e.button !== 0 || lo.disabled) return;
+          e.preventDefault();
+          const x = at(e.clientX), dl = Math.abs(x - +lo.value), dh = Math.abs(x - +hi.value);
+          const which = +lo.value === +hi.value ? (x < +lo.value ? lo : x > +hi.value ? hi : null) : dl <= dh ? lo : hi;
+          drag = { id: e.pointerId, which, x0: e.clientX };
+          try { wrap.setPointerCapture(e.pointerId); } catch {}
+          if (which) { which.focus(); moveTo(which, e.clientX); }
+        };
+        wrap.onpointermove = (e) => {
+          if (!drag || e.pointerId !== drag.id) return;
+          if (!drag.which) {
+            if (e.clientX === drag.x0) return;
+            drag.which = e.clientX < drag.x0 ? lo : hi;
+            drag.which.focus();
+          }
+          moveTo(drag.which, e.clientX);
+        };
+        wrap.onpointerup = wrap.onpointercancel = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
         const read = () => {
           const a = Math.min(+lo.value, +hi.value), b = Math.max(+lo.value, +hi.value);
           show.textContent = `${fmt(a)} – ${fmt(b)}`;
@@ -1190,7 +1221,7 @@ export function createNotebook(root, opts = {}) {
         lo.oninput = () => { if (+lo.value > +hi.value) lo.value = hi.value; set(read()); };
         hi.oninput = () => { if (+hi.value < +lo.value) hi.value = lo.value; set(read()); };
         paint();
-        it.setters[c.name] = (x) => { lo.value = x[0]; hi.value = x[1]; it.values[c.name] = read(); };
+        it.setters[c.name] = (x) => { const [a, b] = order(x); lo.value = a; hi.value = b; it.values[c.name] = read(); };
       }
     } else if (c.kind === "selector" && c.buttons) {
       const seg = v.appendChild(h("div", "seg", { id }));
@@ -1728,10 +1759,13 @@ export function createNotebook(root, opts = {}) {
       // (its output now none this interpreter computed: graph()'s "not run", as its prompt says)
       kernel?.ran?.delete(cell.id);
       kernel?.ended?.delete(cell.id);
+      // (no run follows to let go of the held height: let go now)
+      cell.el.style.minHeight = "";
       return Promise.resolve({ ok: true, ms: 0 });
     }
     if (!kernel) {
       clear();
+      cell.el.style.minHeight = "";
       appendText(cell.out, "(no kernel: this notebook cannot run code)\n", true);
       return Promise.resolve({ ok: false, ms: 0, stopped: true });
     }
