@@ -1,7 +1,8 @@
 """Replay measured reference mutations through the normal built Node harness.
 
 Full mode requires the pinned real-reference interpreter, a normal build and Node.
-Reference-only mode requires the pinned interpreter and immutable fixtures.
+Reference-only mode requires the pinned interpreter and immutable fixtures; it never
+writes them, so read-only fixtures are enough.
 Only fixture recorder/KNOWN/provenance files are temporarily changed, with exact
 byte restoration in finally. No target implementation files are modified.
 """
@@ -71,6 +72,15 @@ def run(name, expected_pass, marker):
     require(marker in output, 'missing control diagnostic: ' + name + ': ' + marker)
     summary.append({'name': name, 'exit': process.returncode, 'expected_pass': expected_pass,
                     'marker_verified': marker})
+    return output
+
+
+def newly_exact(output):
+    # The ids the harness reports as exact although KNOWN still exempts them.
+    prefix = 'sympy-002 newly exact (review obsolete KNOWN): '
+    lines = [line.split(prefix, 1)[1] for line in output.splitlines() if prefix in line]
+    require(len(lines) <= 1, 'more than one newly-exact report')
+    return set(lines[0].strip().split(', ')) if lines else set()
 
 
 def reference(name, setup):
@@ -100,11 +110,15 @@ def validate_reference(observed, golden):
     # Incidental oracle metadata is retained in reference()'s raw JSON, not rewritten.
 
 
-def verify_fixture_hashes():
+def verify_fixture_hashes(altered=None):
+    # altered maps a fixture name to substitute bytes, so integrity controls never write fixtures.
     provenance = json.loads(files['provenance.json'])
     for name, field in [('cases.json', 'cases_sha256'), ('record.py', 'recorder_sha256'),
                         ('golden.json', 'golden_sha256')]:
-        require(hashlib.sha256((fixture / name).read_bytes()).hexdigest() == provenance[field], 'fixture hash mismatch: ' + name)
+        data = (altered or {}).get(name)
+        if data is None:
+            data = (fixture / name).read_bytes()
+        require(hashlib.sha256(data).hexdigest() == provenance[field], 'fixture hash mismatch: ' + name)
 
 
 def reference_contract_controls(observed, golden):
@@ -169,21 +183,15 @@ def reference_contract_controls(observed, golden):
 def fixture_hash_controls():
     controls = []
     for name in ['cases.json', 'record.py', 'golden.json']:
-        path = fixture / name
-        original = path.read_bytes()
+        # The altered bytes stay in memory: read-only fixtures must pass this preflight.
         try:
-            path.write_bytes(original + b'\n')
-            try:
-                verify_fixture_hashes()
-            except ValueError as error:
-                require(str(error) == 'fixture hash mismatch: ' + name,
-                        'wrong fixture-integrity rejection: ' + name)
-                controls.append({'name': 'changed-' + name, 'rejected': True})
-            else:
-                raise ValueError('fixture integrity accepted altered bytes: ' + name)
-        finally:
-            path.write_bytes(original)
-        require(path.read_bytes() == original, 'hash-control bytes not restored: ' + name)
+            verify_fixture_hashes({name: (fixture / name).read_bytes() + b'\n'})
+        except ValueError as error:
+            require(str(error) == 'fixture hash mismatch: ' + name,
+                    'wrong fixture-integrity rejection: ' + name)
+            controls.append({'name': 'changed-' + name, 'rejected': True})
+        else:
+            raise ValueError('fixture integrity accepted altered bytes: ' + name)
     verify_fixture_hashes()
     (evidence / 'fixture-hash-controls.json').write_text(json.dumps(controls, indent=2) + '\n')
 
@@ -200,7 +208,11 @@ if args.reference_only:
 
 
 try:
-    run('target-baseline', True, 'cases=36')
+    baseline = run('target-baseline', True, 'cases=36')
+    known = json.loads(files['KNOWN.json'])
+    # The KNOWN controls need a row the target still gets wrong: a newly exact row is
+    # assessed as exact before KNOWN is consulted, so altering its exemption changes nothing.
+    pinned_cases = [i for i in known['cases'] if i not in newly_exact(baseline)] if 'capability-gaps=0' in baseline else []
     original = reference('reference-baseline', '')
     golden = json.loads((fixture / 'golden.json').read_text())
     validate_reference(original, golden)
@@ -217,7 +229,8 @@ try:
         ('solve-wrong-root', "import sympy as sp\n_original_solve = sp.solve\ndef changed(*a, **kw):\n    value = _original_solve(*a, **kw)\n    return [sp.Integer(123456)] if value and not isinstance(value[0], dict) else value\nsp.solve = changed", False),
     ]
     inject(original)
-    run('newly-exact-known', True, 'newly-exact=36 capability-gaps=0')
+    run('newly-exact-known', True, 'newly-exact=%d capability-gaps=0'
+        % (len(original['cases']) if known['capabilities'] else len(known['cases'])))
     restore()
     mapping_setup = "import builtins\n_original_eval = builtins.eval\ndef changed(expression, scope):\n    value = _original_eval(expression, scope)\n    return dict(reversed(list(value.items()))) if isinstance(value, dict) else value\n_original_run_path = runpy.run_path\ndef patched_path(*a, **kw):\n    kw['init_globals'] = {'eval': changed}\n    return _original_run_path(*a, **kw)\nrunpy.run_path = patched_path"
     mapping_permuted = reference('mapping-bindings-permutation', mapping_setup)
@@ -263,9 +276,8 @@ try:
     finally:
         (fixture / 'golden.json').write_bytes(golden_bytes)
     restore()
-    known = json.loads(files['KNOWN.json'])
-    if known['cases']:
-        known_id = next(iter(known['cases']))
+    if pinned_cases:
+        known_id = pinned_cases[0]
         original_known = json.loads(files['KNOWN.json'])
         known['cases'][known_id]['observed'] = {'id': known_id, 'value': {'known_drift': True}}
         (fixture / 'KNOWN.json').write_text(json.dumps(known) + '\n')
@@ -275,7 +287,7 @@ try:
         (fixture / 'KNOWN.json').write_text(json.dumps(original_known) + '\n')
         run('missing-known-exemption', False, 'unexpected mismatch ' + known_id)
         restore()
-    elif known['capabilities']:
+    elif known['capabilities'] and 'capability-gaps=1' in baseline:
         known['capabilities']['sympy']['observed']['exception']['message'] += ' control drift'
         (fixture / 'KNOWN.json').write_text(json.dumps(known) + '\n')
         run('known-drift', False, 'KNOWN capability drift')
@@ -284,6 +296,10 @@ try:
         (fixture / 'KNOWN.json').write_text(json.dumps(known) + '\n')
         run('missing-known-exemption', False, 'unregistered capability gap')
         restore()
+    elif known['cases'] or known['capabilities']:
+        raise ValueError('KNOWN controls refused: no KNOWN case or capability still differs from the reference '
+                         'in target-baseline (newly exact: ' + ', '.join(sorted(newly_exact(baseline))) +
+                         '); remove the obsolete KNOWN entries')
     run('target-restored', True, 'cases=36')
 finally:
     restore()

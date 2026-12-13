@@ -1160,7 +1160,8 @@ class Session:
             raise
         if not args:
             return self._apply_now(f, e, [], konts)
-        if name in UNEVALUATED:
+        # (a package builtin marked unevaluated reads its arguments the same way: dplyr's verbs mask them)
+        if name in UNEVALUATED or getattr(f, "unevaluated", False):
             # (named as written: library(...) forwarding `...` is "library(...)" in R's messages)
             return self._apply_now(f, written, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
         if name in CALLBACK_DOTS or name == "mapply":
@@ -1305,6 +1306,12 @@ class Session:
     def _apply(self, f, e, args):
         self.visible = True
         name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
+        if self.s3_methods:
+            # (a loaded package's method for [, [[, $ or an operator on a value of its class first: dispatch.py)
+            from .dispatch import apply_method
+            v = apply_method(self, name, e, args)
+            if v is not None:
+                return v
         if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
             if name in _ARRAY_OPS:
                 if any(type(v) is RVector and v.attrs and "class" in v.attrs for _, v in args) and \
