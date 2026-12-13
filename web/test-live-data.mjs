@@ -24,7 +24,7 @@ const ok = (c, msg) => {
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const sink = () => ({ start() {}, out() {}, display() {}, interact() {}, clear() {}, done() {}, stopped() {} });
 const KEY = "reader-canary-" + Math.random().toString(36).slice(2);
-const BYTES = 8 + (8 << 20);
+const BYTES = 8 + 2 * (4 << 20) + 64; // src/live-data.ts's 8 + LIVE_MAX_BYTES
 const answerOf = (buffer) => {
   const ctl = new Int32Array(buffer, 0, 2);
   if (Atomics.load(ctl, 0) === 0) return null;
@@ -489,8 +489,6 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
     ["latin", () => new Response(new Uint8Array([0x61, 0xff])), "unavailable"],
     ["ctrl", () => new Response("a\u0000b"), "unavailable"],
     ["nel", () => new Response('a,"x\u0085y"\n'), "unavailable"],
-    // (within the byte cap, but its JSON, the quotes escaped, past the bridge's buffer)
-    ["quotes", () => new Response("x\n" + '"'.repeat((4 << 20) - 2)), "unavailable"],
   ];
   for (const [name, r, want] of cases) {
     reply = r;
@@ -499,6 +497,13 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
     await tick(20);
     ok(answerOf(m.buffer)?.error === want, `${name}: ${want} (${JSON.stringify(answerOf(m.buffer))?.slice(0, 60)})`);
   }
+  // (at the byte cap, every quote escaped in its JSON: still within the bridge's buffer, #5822)
+  const quotes = "x\n" + '"'.repeat((4 << 20) - 2);
+  reply = () => new Response(quotes);
+  const q = dataset(`sns.${n++}`, { name: "quotes" });
+  deliver(q);
+  await tick(20);
+  ok(answerOf(q.buffer)?.ok?.text === quotes, "quotes: a dataset at the byte cap, all escapes, answered");
   // (an error isn't kept: the next ask fetches again)
   reply = () => new Response("a\n1\n");
   const again = dataset(`sns.${n++}`, { name: "missing" });
