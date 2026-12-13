@@ -208,6 +208,16 @@
   "owner": "symbolic engine",
   "reason": "a coefficient the target field can't take falls back to the symbolic solve (or Sage's TypeError over RR); refuses nothing for size"
  },
+ "lib/_sage_expr.py :: _ring_roots :: raise NotImplementedError(\"roots in QQbar of a polynomial of degree above 2 with non-rational \" #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "roots in QQbar with non-rational algebraic coefficients (sqrt(2)) for degree 1 and 2 only: no polynomial ring over QQbar yet, and higher-degree radical roots took minutes to convert; never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _ring_roots :: raise NotImplementedError(\"roots in QQbar of a polynomial with non-rational algebraic \" #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "the symbolic solve found fewer roots than the degree: refused rather than an incomplete list; not a resource cap"
+ },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
   "owner": "Sage kernel",
