@@ -13,7 +13,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, devtoolsTargets } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const site = mkdtempSync(join(tmpdir(), "sb-ws-detect-site-"));
@@ -48,9 +48,8 @@ async function start() {
   rmSync(join(profile, "DevToolsActivePort"), { force: true });
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--enable-logging=stderr", "--v=0", "about:blank"], { stdio: ["ignore", "ignore", openSync(join(profile, `chrome-${++launches}.log`), "w")], detached: true });
   pgid = chrome.pid;
-  if (!port) port = await devtoolsPort(profile);
-  let targets;
-  for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (targets.some((t) => t.type === "page")) break; } catch {} await sleep(100); }
+  if (!port) port = await devtoolsPort(profile, undefined, { child: chrome });
+  const targets = await devtoolsTargets(port);
   const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let n = 0;

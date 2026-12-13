@@ -6,11 +6,12 @@
 // The page is page.ts's own (handlePage), served here with a stub Turnstile and the API recorded.
 //   bun web/cloud/support/test-support-page.mjs     (CHROME=<binary>: else google-chrome where installed, or chromium; test-support.mjs
 //                                              runs it, so CI does)
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
+import { devtoolsPort, devtoolsTargets } from "../../test-port.mjs";
 import { handlePage } from "./page.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -32,10 +33,8 @@ const origin = `http://127.0.0.1:${web.port}`;
 
 const profile = mkdtempSync(join(tmpdir(), "sb-support-page-"));
 const chrome = spawn(process.env.CHROME ?? (["/usr/bin/google-chrome", "/opt/google/chrome/chrome"].some(existsSync) ? "google-chrome" : "chromium"), ["--headless", "--no-sandbox", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
-let port;
-for (let i = 0; i < 300 && !port; i++) { const f = join(profile, "DevToolsActivePort"); if (existsSync(f)) port = Number(readFileSync(f, "utf8").split("\n")[0]); else await sleep(100); }
-let targets;
-for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(100); } }
+const port = await devtoolsPort(profile, 30_000, { child: chrome });
+const targets = await devtoolsTargets(port);
 const sock = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => (sock.onopen = r));
 let n = 0; const waiting = new Map(); const errors = [];

@@ -3,10 +3,11 @@
 // Referrer-Policy (a "no-referrer" page makes a browser send `Origin: null` on its form POSTs, which the same-origin rule
 // refuses: why the pages say "same-origin"), the __Host- cookies it keeps, the forced change, and a sign-out.
 //   CHROME=chromium SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/auth-browser.ts <run dir>
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { devtoolsPort, devtoolsTargets } from "../../../test-port.mjs";
 import { startSyncServer } from "../sync-server";
 import { PortableDiskBucket } from "../r2-disk";
 import { bootstrap } from "../auth/store";
@@ -43,21 +44,8 @@ bootstrap(s.d1.db, ADMIN, (await makeVerifier(normalizeOtp(otp)))!);
 const profile = mkdtempSync(join(tmpdir(), "sb-ab-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
 try {
-  let dport = 0;
-  for (let i = 0; i < 300 && !dport; i++) {
-    try {
-      dport = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
-    } catch {}
-    if (!dport) await Bun.sleep(100);
-  }
-  let targets: { type: string; webSocketDebuggerUrl: string }[] = [];
-  for (let i = 0; i < 300; i++) {
-    try {
-      targets = await (await fetch(`http://127.0.0.1:${dport}/json`)).json();
-      if (targets.some((t) => t.type === "page")) break;
-    } catch {}
-    await Bun.sleep(100);
-  }
+  const dport = await devtoolsPort(profile, 30_000, { child: chrome });
+  const targets = await devtoolsTargets(dport);
   const ws = new WebSocket(targets.find((t) => t.type === "page")!.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let n = 0;

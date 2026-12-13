@@ -15,7 +15,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, devtoolsTargets } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // (the cap's figures; smaller only for a smoke run of the harness itself, never for the measurement)
@@ -77,9 +77,8 @@ async function chromeOn(phase, profile, origin, f) {
   rmSync(join(profile, "DevToolsActivePort"), { force: true });
   const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
   try {
-    const port = await devtoolsPort(profile);
-    let targets;
-    for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (targets.some((t) => t.type === "page")) break; } catch {} await sleep(100); }
+    const port = await devtoolsPort(profile, undefined, { child: chrome });
+    const targets = await devtoolsTargets(port);
     const page = targets?.find((t) => t.type === "page");
     if (!page) throw new Error(`${phase}: Chrome showed no page on its DevTools port ${port}: ${JSON.stringify(targets)?.slice(0, 300)}`);
     const ws = new WebSocket(page.webSocketDebuggerUrl);

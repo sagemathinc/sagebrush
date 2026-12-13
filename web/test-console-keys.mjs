@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { devtoolsPort } from "./test-port.mjs";
+import { devtoolsPort, devtoolsTargets } from "./test-port.mjs";
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 let port = Number(process.env.CDP_PORT) || 0;
 const profile = mkdtempSync(join(tmpdir(), "sb-console-keys-"));
@@ -60,16 +60,16 @@ try {
   // (its process watched from the start: one that can't start (no such executable) or exits early fails here, through
   //  the cleanup, on a fixed CDP_PORT too, where Chrome writes no DevToolsActivePort file to wait for)
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${port}`, "--window-size=1000,700", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-  let startError = null;
-  chrome.on("error", (e) => { startError = e; });
   if (!port) port = await devtoolsPort(profile, 30000, { child: chrome });
   else chrome.stderr.resume();
-  const gone = () => startError ? `Chrome couldn't start (${startError.code ?? startError.message})` : chrome.exitCode !== null || chrome.signalCode !== null ? `Chrome exited (${chrome.exitCode ?? chrome.signalCode})` : null;
-  let targets;
-  for (let i = 0; i < 300 && !targets; i++) {
-    if (gone()) throw new Error(`${gone()} before its DevTools targets (${profile})`);
-    try { targets = await within(fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()), 5000, "the targets"); } catch { await sleep(100); }
-  }
+  const stopped = new Promise((_, reject) => {
+    const failStart = (why) => reject(new Error(`${why} before its DevTools targets (${profile})`));
+    chrome.on("error", (e) => failStart(`Chrome couldn't start (${e.code ?? e.message})`));
+    const exited = () => failStart(`Chrome exited (${chrome.exitCode ?? chrome.signalCode})`);
+    if (chrome.exitCode !== null || chrome.signalCode !== null) exited();
+    else chrome.once("exit", exited);
+  });
+  const targets = await Promise.race([devtoolsTargets(port), stopped]);
   const page = targets?.find((t) => t.type === "page");
   if (!page) throw new Error("no page target from Chrome");
   ws = new WebSocket(page.webSocketDebuggerUrl);
@@ -152,4 +152,6 @@ try {
   }
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
   console.log(process.exitCode ? `FAIL: the Console's copy and paste keys` : `ok: the Console's copy and paste keys, ${checks} checks`);
+  // If Chrome stopped first, don't keep the process alive for devtoolsTargets' remaining retries.
+  if (!ws) process.stdout.write("", () => process.exit(1));
 }
