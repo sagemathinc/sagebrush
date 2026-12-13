@@ -128,6 +128,16 @@ export interface PickerOptions {
 
 export interface Picker { el: HTMLElement; value(): string; set(c: string): void; close(): void }
 
+// (the eyedropper's icon, built as elements: no markup from strings)
+function eyeIcon(): SVGSVGElement {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  for (const [k, v] of [["viewBox", "0 0 24 24"], ["width", "18"], ["height", "18"], ["aria-hidden", "true"]]) svg.setAttribute(k, v);
+  const path = svg.appendChild(document.createElementNS(NS, "path"));
+  for (const [k, v] of [["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "2"], ["stroke-linecap", "round"], ["stroke-linejoin", "round"], ["d", "M14.5 4.5l5 5M17 2.5a2.1 2.1 0 0 1 3 3l-2.5 2.5-3-3zM15 6.5l-9.5 9.5-1 4 4-1L18 9.5"]]) path.setAttribute(k, v);
+  return svg;
+}
+
 let open: Picker | null = null;
 /** The picker open now, if one is. */
 export const openPicker = () => open;
@@ -156,7 +166,7 @@ export function openColorPicker(o: PickerOptions): Picker {
   const row = root.appendChild(el("div", "sbcp-row"));
   const Eye = (globalThis as any).EyeDropper;
   const eye = Eye ? row.appendChild(el("button", "sbcp-eye", { type: "button", title: "Pick a color from the screen" })) : null;
-  if (eye) { eye.setAttribute("aria-label", "Pick a color from the screen"); eye.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.5 4.5l5 5M17 2.5a2.1 2.1 0 0 1 3 3l-2.5 2.5-3-3zM15 6.5l-9.5 9.5-1 4 4-1L18 9.5"/></svg>'; }
+  if (eye) { eye.setAttribute("aria-label", "Pick a color from the screen"); eye.append(eyeIcon()); }
   const preview = row.appendChild(el("div", "sbcp-preview"));
   const was = preview.appendChild(el("button", "sbcp-was", { type: "button", title: "The color before: click to put it back" }));
   was.setAttribute("aria-label", `Put back ${start}`);
