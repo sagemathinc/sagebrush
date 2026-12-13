@@ -6103,6 +6103,8 @@ def _str1(v, indent, col, tail):
         raise MagmaError("printing a tuple or record holding a matrix over a finite field is not supported yet")
     if isinstance(v, _MOrder):
         return v._str(col, indent, tail), True
+    if type(v) is _MNumberField and _SPRINT[0] is None:
+        return _defining_poly_str(v, col, indent, tail), True
     if isinstance(v, MTuple) and not _making_string() and not _IN_REC[0] and _SPRINT[0] is None and _order_tuple(v):
         return _order_tuple_str(v, col, indent, tail), True
     if getattr(v, "_magma_nowrap", False):
@@ -6353,8 +6355,7 @@ def _flow(chunks, first_col, cont, indent=None):
     indent = cont if indent is None else indent
     out, c = [], first_col
     for chunk in chunks:
-        # (a chunk may carry its own continuation column, a third element: a maximal order's polynomial,
-        # _MOrder._pieces)
+        # (a chunk may carry its own continuation column, a third element: see _defining_poly_str)
         text, space = chunk[0], chunk[1]
         cc = chunk[2] if len(chunk) > 2 else cont
         # (the first chunk of a value printf writes after its own text is
@@ -12281,14 +12282,27 @@ class _MNumberField(_snf.NumberField_absolute):
                 raise MagmaError("Arguments are not compatible\nLHS: %s\nRHS: %s" % (_type_of(self), _type_of(x)), "'!'", False)
             raise MagmaError("coercion of a %s into this number field is not supported yet" % _type_of(x), "'!'", False)
 
-    def __repr__(self):
+    def _parts(self):
         kind = "Quadratic Field" if self._quadratic else "Number Field"
-        return "%s with defining polynomial %s over the Rational Field" % (kind, _snf._repr_poly(self._uf, self._fvar()))
+        return kind + " with defining polynomial", _snf._repr_poly(self._uf, self._fvar()), "over the Rational Field"
+
+    def __repr__(self):
+        return "%s %s %s" % self._parts()
 
     def _maximal_order(self):
         if self._order is None:
             self._order = _MOrder(self)
         return self._order
+
+
+def _defining_poly_str(v, col, indent, tail):
+    """Only terms after the first continue four spaces deeper in a field or
+    order description. Under printf's %o they keep the base indentation."""
+    head, f, rest = v._parts()
+    first = f.split(" ")[0]
+    plus = 0 if _SPRINT[0] is not None else 4
+    pieces = [(head + " " + first, indent), (f[len(first):], indent + plus), (" " + rest + tail, indent)]
+    return _flow(_cont_words(pieces), col, indent, indent)
 
 
 class _MOrder:
@@ -12313,25 +12327,15 @@ class _MOrder:
     def __repr__(self):
         return "%s %s %s" % self._parts()
 
-    def _pieces(self, indent, plus):
-        """The order's text in pieces with the column a line broken in each
-        continues at (_cont_words): the polynomial's terms after its first
-        `plus` more in, as a polynomial is; the description, the first term
-        and what follows at the indentation (Magma 2.18-5)."""
-        head, f, rest = self._parts()
-        first = f.split(" ")[0]
-        return [(head + " " + first, indent), (f[len(first):], indent + plus), (" " + rest, indent)]
-
     def _str(self, col, indent, tail):
         """Laid out as Magma prints a maximal equation order past WIDTH
-        columns (_pieces); under printf's %o without the polynomial's 4."""
+        columns (_defining_poly_str); under printf's %o without the polynomial's 4."""
         if _making_string() or _IN_REC[0] or (not self._is_equation_order() and _SPRINT[0] is not None):
             return repr(self) + tail
         if not self._is_equation_order() and _SPRINT[0] is None:
             # (an order of index > 1: its polynomial written where it falls, _order_tuple_str)
             return _order_tuple_str(self, col, indent, tail)
-        plus = 0 if _SPRINT[0] is not None else 4
-        return _flow(_cont_words(self._pieces(indent, plus) + [(tail, indent)]), col, indent, indent)
+        return _defining_poly_str(self, col, indent, tail)
 
     def _magma_degree(self):
         return self.K.degree()
