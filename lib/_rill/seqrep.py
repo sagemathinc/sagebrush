@@ -383,8 +383,12 @@ def _first_count(sess, v, what, call):
 
 
 def _names(v):
+    if not v.attrs:
+        return None
+    # (imported only for a value with attributes: a first import inside an operation is held memory its
+    # reservation doesn't count, as rep(1L, n) would otherwise load the dates module)
     from .dates import one_extent_names
-    return one_extent_names(v) if v.attrs else None
+    return one_extent_names(v)
 
 
 def _keep_factor(out, x, names, after_names=("class", "levels")):
