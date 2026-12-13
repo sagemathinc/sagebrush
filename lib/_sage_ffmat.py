@@ -663,6 +663,21 @@ def _vector_pushout(R, S):
     return qb.QQbar  # (AA and QQbar)
 
 
+def _solve_pushout(R, S):
+    """_vector_pushout, with Sage's lattice of prefix finite fields (the
+    ones GF made with no name): GF(4) into GF(16), and GF(4) with GF(8) in
+    GF(64), as _sage_ff._ff_pair meets their elements."""
+    if isinstance(R, _ff.FiniteField_ext) and isinstance(S, _ff.FiniteField_ext):
+        if _ff._ff_embeds(S, R):
+            return R
+        if _ff._ff_embeds(R, S):
+            return S
+        if R._p == S._p and R._prefix is not None and R._prefix == S._prefix:
+            return _ff.GF(R._p ** (R._n * S._n // _gcd(R._n, S._n)), prefix=R._prefix)
+        return None
+    return _vector_pushout(R, S)
+
+
 def _matrix_divide(A, B):
     """A / B for a matrix B (A a matrix or a vector): X with X*B = A, as
     Sage's B.solve_left(A), over the ring where A and B meet (Sage's
@@ -2608,12 +2623,67 @@ class FFMatrix:
 
             sage: A = matrix(GF(7), [[1, 2, 3], [2, 4, 6]]); A.solve_right(vector(GF(7), [1, 2]))
             (1, 0, 0)
+
+        Over the ring where self and the right-hand side meet: one over ZZ
+        or a subfield is admitted, one over a ring with no common parent
+        (QQ, another GF(p)) is Sage's TypeError, not converted entry by
+        entry (1/2 was solved as 2 over GF(3))::
+
+            sage: matrix(GF(3), [[1]]).solve_right(matrix(ZZ, [[2]]))
+            [2]
+            sage: matrix(GF(3), [[1]]).solve_right(vector(GF(9, 'a'), [GF(9, 'a').gen()]))
+            (a)
+            sage: matrix(GF(3), [[1]]).solve_right(matrix(QQ, [[1/2]]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Rational Field'
+            sage: matrix(GF(3), [[1]]).solve_right(vector(QQ, [1/2]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Rational Field'
+            sage: matrix(GF(3), [[1]]).solve_right(matrix(GF(5), [[2]]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Finite Field of size 5'
+
+        Prefix fields meet in their lattice (GF(4) in GF(16), GF(4) and
+        GF(8) in GF(64)); an empty solve keeps its shape; a wrong size is
+        Sage's ValueError before the rings are met::
+
+            sage: matrix(GF(16), [[1]]).solve_right(vector(GF(4), [GF(4).gen()]))
+            (z4^2 + z4)
+            sage: matrix(GF(4), [[1]]).solve_right(vector(GF(8), [GF(8).gen()]))
+            (z6^5 + z6^4 + z6^2 + 1)
+            sage: X = matrix(GF(3), 0, 2).solve_right(matrix(GF(9, 'a'), 0, 1)); X.dimensions(), X.base_ring()
+            ((2, 1), Finite Field in a of size 3^2)
+            sage: identity_matrix(GF(3), 2).solve_right(vector(QQ, [1]))
+            Traceback (most recent call last):
+            ...
+            ValueError: number of rows of self must equal degree of right-hand side
+            sage: identity_matrix(GF(3), 2).solve_right(matrix(QQ, [[1]]))
+            Traceback (most recent call last):
+            ...
+            ValueError: number of rows of self must equal number of rows of right-hand side
+
+        A numerical, algebraic or symbolic right-hand side is solved over
+        self's field (CDF has no solver here, and a lower precision would
+        make a nearly singular system singular)::
+
+            sage: matrix(RDF, [[1]]).solve_right(vector(CDF, [2]))  # sagebrush only (Sage: over CDF)
+            (2.0)
+            sage: matrix(AA, [[1]]).solve_right(vector(SR, [2]))  # sagebrush only (Sage: over SR)
+            (2)
         """
         from _sage_matrix import Matrix
-        if isinstance(b, Matrix):
-            # (over ZZ or QQ: its rows checked, then admitted, then converted: as Sage's coercion)
-            if b.nrows() != self.nrows():
-                raise ValueError("number of rows of self must equal number of rows of right-hand side")
+        if isinstance(b, (Matrix, FFMatrix)) and b.nrows() != self.nrows():
+            # (the size first, as Sage: before the rings' meeting)
+            raise ValueError("number of rows of self must equal number of rows of right-hand side")
+        R = self._solve_ring(b, self.nrows(), "rows")
+        if R is not self._base:
+            return FFMatrix(R, self._rows, self._ncols).solve_right(b)
+        if isinstance(b, (Matrix, FFMatrix)) and b.base_ring() is not self._base:
+            # (over ZZ, or a ring that coerces into this one: admitted, then
+            # converted)
             b = FFMatrix(self._base, b._rows, b.ncols())
         # (the right-hand side's size first, as Sage: zip dropped equations,
         # so a short b was solved as if the missing entries did not exist)
@@ -2701,12 +2771,66 @@ class FFMatrix:
 
             sage: A = matrix(GF(7), [[1, 2], [3, 4]]); A.solve_left(vector(GF(7), [1, 0])) * A
             (1, 0)
+            sage: A.solve_left(matrix(ZZ, [[1, 0]]))
+            [5 1]
+            sage: A.solve_left(vector(QQ, [1/2, 0]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
+            sage: A.solve_left(matrix(QQ, [[1/2, 0]]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
+            sage: A.solve_left(vector(QQ, [1]))
+            Traceback (most recent call last):
+            ...
+            ValueError: number of columns of self must equal degree of right-hand side
+            sage: matrix(GF(16), [[1]]).solve_left(matrix(GF(4), [[GF(4).gen()]]))
+            [z4^2 + z4]
+            sage: matrix(GF(3), 2, 0).solve_left(matrix(GF(9, 'a'), 1, 0)).dimensions()
+            (1, 2)
+            sage: R = RealField(100); B = matrix(R, [[1, 1], [1, 1 + R(2)^-30]])
+            sage: B.solve_left(vector(RealField(24), [1, 1]))  # sagebrush only (Sage: at 24 bits)
+            (1.0000000000000000000000000000, 0.00000000000000000000000000000)
         """
-        if isinstance(b, FFMatrix):
+        from _sage_matrix import Matrix
+        if isinstance(b, (FFMatrix, Matrix)):
             if b.ncols() != self.ncols():
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")
             return self.transpose().solve_right(b.transpose()).transpose()
+        R = self._solve_ring(b, self.ncols(), "columns")
+        if R is not self._base:
+            return FFMatrix(R, self._rows, self._ncols).solve_left(b)
         return self.transpose().solve_right(_rhs_entries(b, self.ncols(), "columns"))
+
+    def _solve_ring(self, b, n, what):
+        """The ring where self and the right-hand side b of solve_right or
+        solve_left meet, as Sage's coercion finds it (_solve_pushout);
+        Sage's TypeError where there is none, before any entry is read (a
+        right-hand side over QQ, or over another GF(p), was converted into
+        this field entry by entry: 1/2 solved as 2 over GF(3)), but after a
+        vector's degree is checked against n, as Sage.  A larger ring only
+        for a matrix over GF(q) or Z/n (GF(3) with GF(9), GF(4) with GF(8)
+        in GF(64)); self's own ring for a b without one (a list), for a
+        numerical, algebraic or symbolic meeting (solved over self's ring,
+        as before: CDF has no solver here, and a lower precision changes
+        what is singular), and for rings whose meeting sagebrush does not
+        model (converted, as before)."""
+        par = getattr(b, "base_ring", None)
+        if not callable(par):
+            return self._base
+        S = par()
+        if S is self._base:
+            return S
+        if not hasattr(b, "nrows") and hasattr(b, "__len__") and len(b) != n:
+            raise ValueError("number of %s of self must equal degree of right-hand side" % what)
+        try:
+            R = _solve_pushout(self._base, S)
+        except NotImplementedError:
+            return self._base
+        if R is None:
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self._base, S))
+        return R if _mod_ring(self._base) and _mod_ring(R) and R != self._base else self._base
 
     def __truediv__(self, o):
         from _sage_matrix import Matrix
