@@ -142,3 +142,51 @@ for _lab, _g in (("func complex", lambda y, t: np.array([-y[0] + 0j])), ("func c
         print(_lab, np.round(_r[-1], 6).tolist(), [w.category.__name__ for w in _ws])
     except TypeError as e:
         print(_lab, "TypeError", e)
+# integer options are a C long, then (ixpr, mxstep, mxhnil, mxordn, mxords) a C int: OverflowError outside the long
+# range before any callback, otherwise the low 32 bits, signed; workspace sizes wrap as C ints too (#5036)
+for _kw in (dict(mxstep=2**32 + 1), dict(mxstep=-2**32 + 1), dict(mxstep=2**31), dict(mxstep=2**63 - 1),
+            dict(mxstep=-2**63), dict(mxstep=np.int64(2**32 + 1)), dict(mxhnil=2**63 - 1), dict(ixpr=2**32),
+            dict(ixpr=2**31 - 1), dict(mxordn=2**32 + 1), dict(mxordn=2**31), dict(mxordn=2**32 - 30),
+            dict(mxordn=2**31 - 25), dict(mxordn=2**31 - 24), dict(mxords=2**31), dict(mxords=-2**31 - 1),
+            dict(col_deriv=2**32), dict(mxstep=2**63), dict(mxstep=-2**63 - 1), dict(mxstep=np.uint64(2**63)),
+            dict(mxhnil=2**64 + 1), dict(ixpr=2**63), dict(mxordn=2**63), dict(mxords=-2**63 - 1),
+            dict(col_deriv=2**63), dict(mxordn=2**31, mxstep=2**63),
+            dict(mxstep=2**63, args=5), dict(mxordn=2**31 - 24, mxords=2**31 - 27),
+            dict(mxordn=2**31 - 24, mxords=2**31 - 28), dict(mxordn=2**31 - 1, mxords=2**31 - 1),
+            dict(mxordn=2**31 - 24, mxords=2**31 - 27, args=5), dict(mxordn=2**31 - 24, mxords=2**31 - 27, rtol=[1, 2])):
+    _calls = []
+    try:
+        with warnings.catch_warnings(record=True) as _w:
+            warnings.simplefilter("always")
+            _r, _info = odeint(lambda y, t: _calls.append(t) or -y, [1.0], [0.0, 1.0], full_output=True, **_kw)
+        print("int option", _kw, _info["message"], _info["nst"].tolist(), np.round(_r[-1], 6).tolist(),
+              [str(x.message)[:30] for x in _w])
+    except Exception as e:
+        print("int option", _kw, type(e).__name__, e, len(_calls))
+_r = odeint(lambda y, t: -y, [1.0], [0.0, 1.0], full_output=2**32)
+print("full_output 2**32", type(_r).__name__, len(_r))
+try:
+    odeint(lambda y, t: -y, [1.0], [0.0, 1.0], full_output=-2**63 - 1)
+except OverflowError as e:
+    print("full_output -2**63-1", e)
+# both workspace sizes wrapped negative: MemoryError before any callback, even with one output time; with two
+# equations the sizes wrap negative at mxordn=2**30, and back to small positive (illegal input) at 2**31-1 (#5036)
+for _y0, _t, _kw in (([1.0], [0.0], dict(mxordn=2**31 - 24, mxords=2**31 - 27)),
+                     ([1.0, 1.0], [0.0, 1.0], dict(mxordn=2**30, mxords=2**30)),
+                     ([1.0, 1.0], [0.0, 1.0], dict(mxordn=2**31 - 1, mxords=2**31 - 1))):
+    _calls = []
+    try:
+        with warnings.catch_warnings(record=True) as _w:
+            warnings.simplefilter("always")
+            _r, _info = odeint(lambda y, t: _calls.append(t) or -y, _y0, _t, full_output=True, **_kw)
+        print("workspace", len(_y0), len(_t), _kw, _info["message"], [str(x.message)[:30] for x in _w])
+    except MemoryError as e:
+        print("workspace", len(_y0), len(_t), _kw, "MemoryError", repr(e), len(_calls))
+# col_deriv is a C long, not narrowed to 32 bits: 2**32 still says the Jacobian is column-major, so it is
+# transposed (an asymmetric Jacobian; narrowed to 0 the step and Jacobian counts differ)
+for _cd in (0, 1, 2**32, 2**32 + 1, -2**32, 2**63 - 1):
+    _jcalls = []
+    _r, _info = odeint(lambda y, t: [-1000 * y[0] + y[1], -y[1]], [1.0, 1.0], [0.0, 1.0],
+                       Dfun=lambda y, t: _jcalls.append(t) or [[-1000.0, 0.0], [1.0, -1.0]], col_deriv=_cd,
+                       full_output=True)
+    print("col_deriv", _cd, _info["message"], _info["nst"].tolist(), _info["nje"].tolist(), len(_jcalls))
