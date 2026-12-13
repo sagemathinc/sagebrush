@@ -18,8 +18,9 @@ import { join } from "node:path";
 // measured 23 944 / 8 676 (+144 / +89), and with its review's fixes (another file's slot checked on a fresh stat, a
 // slot kept through a failed read, room made before a fetch) 24 059 / 8 712 (+115 / +36), and its second review's
 // (the file read last tracked, a failed fresh stat falling back to the cached one, room made for a fresh size)
-// 24 304 / 8 820 (+245 / +108); the ceilings at that measurement + 64)
-const LIMIT_RAW = 24368, LIMIT_GZIP = 8884;
+// 24 304 / 8 820 (+245 / +108); on its merge with master (Dec 13 2026; master's #12231 and #12235, 23 931 / 8 655)
+// 24 422 / 8 885 (bun 1.4.5, Node's zlib at level 9); the ceilings at that measurement + 64)
+const LIMIT_RAW = 24486, LIMIT_GZIP = 8949;
 // (the reviewed inputs: the bridge, its file channel's handler (file-channel.ts, shared with a notebook's project
 // port), the command line's reader, the file channel and a prompt's two requests' wire format; loader.ts and host.ts
 // by type only)
