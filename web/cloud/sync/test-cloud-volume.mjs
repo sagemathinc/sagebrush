@@ -311,6 +311,37 @@ try {
     ok((await mountCloud(made.vid, { core: mockCore, client: client2, files: memFiles(), device: "dev-n", askPassphrase: ask([]) })) === null, "cancelled: null, nothing mounted");
   }
 
+  // ---- a pull that fails partway (one pack corrupted): no removal applied, every local file kept, the base not moved
+  {
+    const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
+    const fa = memFiles(), fb = memFiles();
+    const va = await VolumeSync.create(client1, mockCore, pass);
+    const sa = new VolumeSync(fa, { vid: va, client: client1, repo: await VolumeSync.open(client1, mockCore, va, pass), device: "dev-a", store: memStore() });
+    const storeB = memStore();
+    const sb = new VolumeSync(fb, { vid: va, client: client2, repo: await VolumeSync.open(client2, mockCore, va, pass), device: "dev-b", store: storeB });
+    fa.put("aa-gone.txt", "removed on a later");
+    await sa.sync();
+    await sb.sync();
+    ok(fb.text("aa-gone.txt") === "removed on a later", "(b has the file a will remove)");
+    const baseBefore = storeB.get(`sagebrush-cloud-volume:${va}:dev-b`);
+    const before = new Set((await bucket.list({ prefix: `v/${va}/data/` })).objects.map((o) => o.key));
+    fa.put("bad.txt", "this pack gets corrupted");
+    fa.files.delete("aa-gone.txt");
+    await sa.sync();
+    let bad = null;
+    for (const o of (await bucket.list({ prefix: `v/${va}/data/` })).objects) {
+      if (before.has(o.key)) continue;
+      if ((await (await bucket.get(o.key)).text()).includes("this pack gets corrupted")) bad = o.key;
+    }
+    ok(bad !== null, "(the new pack found)");
+    await bucket.put(bad, "not the bytes its name says");
+    for (let i = 1; i <= 2; i++) {
+      const rb = await sb.sync();
+      ok(rb.state === "error" && /CorruptBlob/.test(rb.message) && fb.text("aa-gone.txt") === "removed on a later" && fb.trash.length === 0 && storeB.get(`sagebrush-cloud-volume:${va}:dev-b`) === baseBefore,
+        `pull ${i} fails partway: error, the remote removal NOT applied, nothing to Trash, the base unchanged: ` + JSON.stringify(rb) + " " + fb.names());
+    }
+  }
+
   // ---- conflict names
   const none = () => false;
   ok(conflictName("a/notes.txt", "dev-a", none) === "a/notes (conflict, dev-a).txt", "conflict name keeps the extension");

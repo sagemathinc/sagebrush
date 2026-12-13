@@ -11,8 +11,10 @@
 //   4. edit(head, our changes) -> staged objects; upload them under a push's lease; commit at HEAD's generation;
 //   5. a 409 (HEAD moved) starts again at 1; a 410 (a staged object gone) uploads the same objects again once.
 //
-// What it never does (the security review's ruling, A0 §1b): treat an error as an empty volume. A HEAD or tree that can't be read
-// applies nothing and deletes nothing; a volume that answers 404 or 410 stops here as "volume-missing", every local
+// What it never does (the security review's ruling, A0 §1b): treat an error as an empty volume. On any error, no remote
+// removal is applied, every local file is kept and the base doesn't move: a pull that fails partway may already have
+// written some files, but each only once its own bytes were read and checked, and removals come after all of them, so
+// the next sync converges. A volume that answers 404 or 410 stops here as "volume-missing", every local
 // file kept, and is recreated only when the person confirms (not this week). A remote removal moves the local file to
 // Trash (Files.remove), never deletes it outright; a remote write over a file changed since it was listed keeps both.
 
@@ -231,7 +233,7 @@ export class VolumeSync {
   private async attempt(): Promise<SyncState | "moved" | "more"> {
     const { client, repo, device } = this.o;
     this.tell({ state: "pulling" });
-    // (any error from here on applies nothing more and deletes nothing: it propagates to once())
+    // (any error from here on removes nothing and leaves the base where it was: it propagates to once())
     const head = await client.head(this.vid);
     await repo.loadIndex(head.index, this.fetch);
     const headSnap: Snapshot | null = head.snapshot ? await repo.snapshot(head.snapshot, this.fetch) : null;
@@ -251,7 +253,10 @@ export class VolumeSync {
       const baseSnap = base?.snapshot ? await repo.snapshot(base.snapshot, this.fetch) : null;
       const diff = await repo.diff(baseSnap, headSnap, this.fetch);
       const taken = (p: string) => local.has(p) || ours.has(p);
-      for (const d of diff) {
+      // (written and changed files first, each once its own bytes are read and checked; removals only after all of
+      // them: a pull that fails partway has written only correct files, removed nothing, and not moved the base)
+      const ordered = [...diff.filter((d) => d.kind !== "removed"), ...diff.filter((d) => d.kind === "removed")];
+      for (const d of ordered) {
         const p = d.path;
         if (d.kind === "removed") {
           delete agreed[p];
