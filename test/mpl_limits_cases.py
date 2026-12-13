@@ -380,5 +380,13 @@ def round_empty_mode(ax):
     matplotlib.rcParams["axes.autolimit_mode"] = "round_numbers"
     return out
 r("round autoscale empty, mode changed", round_empty_mode)
+# (review round 3: autoscale of one axis with tight=True reads both views first, as Sagebrush resolves them; the
+# other axis, not read before, still rounds as matplotlib's lazy view does, with the tight flag set, so not rounded)
+r("round tight x, y not read", lambda ax: (ax.plot([0, 1], [1, 2]), ax.autoscale(axis="x", tight=True), None)[-1])
+r("round tight y, x not read", lambda ax: (ax.plot([0, 1], [1, 2]), ax.autoscale(axis="y", tight=True), None)[-1])
+r("round tight x, y read before", lambda ax: (ax.plot([0, 1], [1, 2]), ax.get_ylim(),
+                                              ax.autoscale(axis="x", tight=True), None)[-1])
+r("round tight y, x read before", lambda ax: (ax.plot([0, 1], [1, 2]), ax.get_xlim(),
+                                              ax.autoscale(axis="y", tight=True), None)[-1])
 matplotlib.rcParams["axes.autolimit_mode"] = "data"
 r("data again", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), None)[-1])

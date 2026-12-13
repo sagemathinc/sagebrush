@@ -505,7 +505,20 @@ def autoscale(ax, enable, axis, tight=None):
             # (a view that can't be resolved, its limits rounded out past the doubles: autoscaling again starts it
             # over, in its direction, as matplotlib's autoscale asks for a view without resolving the one before)
             return (1.0, 0.0) if ax._opts.get(a + "invert") else (0.0, 1.0)
+    # (reading them resolves no view that matplotlib's autoscale leaves unresolved: an axis not resolved since it was
+    # last asked to autoscale stays so, rounded or not with the tight flag set below when it is first read, as
+    # matplotlib's lazy autoscale_view)
+    keys = {a: ("_" + a + "view", "_" + a + "view_round", "_" + a + "resolved") for a in ("x", "y")}
+    unread = {a: {k: ax._opts[k] for k in keys[a] if k in ax._opts} for a in ("x", "y")
+              if not any(g._opts.get("_" + a + "round_pin") is not None for g in ax._group(a))}
     views = {a: view(a) for a in ("x", "y")}
+    for a, saved in unread.items():
+        ax._unpin(a)
+        for k in keys[a]:
+            if k in saved:
+                ax._opts[k] = saved[k]
+            else:
+                ax._opts.pop(k, None)
     # (tight=True or False: whether the views autoscaled are tight, unrounded in rcParams["axes.autolimit_mode"]
     # "round_numbers", as matplotlib's _tight; None leaves it)
     if tight is not None and enable is not False:
