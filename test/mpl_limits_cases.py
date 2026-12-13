@@ -388,5 +388,27 @@ r("round tight x, y read before", lambda ax: (ax.plot([0, 1], [1, 2]), ax.get_yl
                                               ax.autoscale(axis="x", tight=True), None)[-1])
 r("round tight y, x read before", lambda ax: (ax.plot([0, 1], [1, 2]), ax.get_xlim(),
                                               ax.autoscale(axis="y", tight=True), None)[-1])
+# (review round 4: a shared view resolves with the tight flag of the Axes that reads or draws it first, and setting
+# it on the others resolves their other axis too, as matplotlib's lazy autoscale_view and Axis._set_lim)
+def round_shared_order(first, caller, axis, pre=None):
+    def f(ax):
+        fig = ax.figure; fig.clf()
+        a = fig.add_subplot(2, 1, 1); b = fig.add_subplot(2, 1, 2); b.sharex(a)
+        a.plot([0, 1], [1, 2]); b.plot([0, 1], [4, 3]); axes = {"a": a, "b": b}
+        if pre:
+            axes[pre].get_xlim()
+        axes[caller].autoscale(axis=axis, tight=True)
+        if first == "svg":
+            import io
+            fig.savefig(io.BytesIO(), format="svg"); first_ = "a"
+        else:
+            first_ = first
+        got = {k: (t(axes[k].get_xlim()), t(axes[k].get_ylim())) for k in (first_, "b" if first_ == "a" else "a")}
+        return str((got["a"], got["b"]))
+    return f
+for first in ("a", "b", "svg"):
+    r("round sharex, b tight y, %s first" % first, round_shared_order(first, "b", "y"))
+r("round sharex, b read, a tight x", round_shared_order("a", "a", "x", pre="b"))
+r("round sharex, a read, b tight x", round_shared_order("b", "b", "x", pre="a"))
 matplotlib.rcParams["axes.autolimit_mode"] = "data"
 r("data again", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), None)[-1])

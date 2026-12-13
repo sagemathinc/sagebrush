@@ -4197,8 +4197,8 @@ class Axes:
         those it had when the view was first resolved since it was last asked to autoscale, as matplotlib autoscales
         the view once, lazily, so that a later change of the rcParam, the figure's size, the tight flag (autoscale of
         the other axis with tight=True) or the ticks (set_xticks) keeps it; a shared axis's from the Axes the others
-        joined, whose locator matplotlib's shared axes use, tight as the Axes whose margins it autoscales with (the
-        one that last asked), one for all of them"""
+        joined, whose locator matplotlib's shared axes use, tight as the Axes that first resolves it (read or drawn
+        first), as matplotlib's _unstale_viewLim autoscales the shared view with that Axes' _tight, one for all"""
         group = self._group(a)
         root = self
         while root._share_lead[a] is not None and root._share_lead[a] is not root:
@@ -4207,11 +4207,15 @@ class Axes:
         pin = root._opts.get(key)
         if pin is None:
             bins = root._tick_bins(root._opts.get("tick_size", root._style["_sizes"]["tick_size"]))
-            src = self.__dict__.get("_mfrom_" + a)
-            src = src if src is not None and src in group else self
             pin = root._opts[key] = (rcParams.get("axes.autolimit_mode", "data"), bins.get(a),
-                                     bool(src._opts.get("_tight")),
+                                     bool(self._opts.get("_tight")),
                                      any(g._opts.get(a + "ticks") is not None for g in group))
+            # (the shared view set on the other Axes resolves their other axis too, each with its own tight flag, as
+            # matplotlib's Axis._set_lim reaching each sibling's viewLim, which autoscales its stale views)
+            o = "y" if a == "x" else "x"
+            for g in group:
+                if g is not self:
+                    g._round_pin(o)
         return pin
 
     def _rounds(self, a):
