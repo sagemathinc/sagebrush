@@ -76,6 +76,16 @@ fn flint_boundary_rows() {
     swap.d.swap(1, 8);
     assert_eq!(flint(&swap).det(), BigInt::from(-1));
     check_system(&swap, &zmat::det_rhs(7));
+    // Also pin the signed determinant behind the modular batch test.
+    let mut border = ZMat::identity(6);
+    for i in 0..5 {
+        border.d[i * 6 + 5] = BigInt::from(-1);
+        border.d[30 + i] = BigInt::from(-1);
+    }
+    border.d[35] = BigInt::from(0);
+    assert_eq!(flint(&border).det(), BigInt::from(-5));
+    check_system(&border, &zmat::det_rhs(6));
+
     let large = ZMat::identity(12).scale(&BigInt::from(4095));
     check_system(&large, &zmat::det_rhs(12));
 
