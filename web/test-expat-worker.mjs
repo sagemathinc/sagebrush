@@ -46,7 +46,9 @@ const FILES = [
   ["/xt/plot.svg", readFileSync(svg, "utf8")],
 ];
 const API = T("expat_api_cases.py");
-const wantApi = execFileSync("python3", ["-c", API], { cwd: tmp, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: tmp, ...(process.env.LD_LIBRARY_PATH ? { LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH } : {}) } });
+// (CPython 3.14.10's own output, recorded in test/expat_api_cases.out (test/expat.test.ts checks its provenance when the
+// machine's python3 is that oracle): never the machine's python3, whose expat may be another one)
+const wantApi = T("expat_api_cases.out");
 const serve = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "inherit"] });
 const port = await new Promise((r) => serve.stdout.once("data", (d) => r(Number(String(d).trim().split(/\s+/).pop()))));
 const profile = join(tmp, "profile");

@@ -66,7 +66,8 @@ export function artifactStamp(dir) {
 
 /** Cloudflare's API for the one Worker: its active version, a rollback to a version, its secret names.  `worker` is the
  * site's unless named: keys-dev.mjs reads the keys Worker's versions (activeVersion, ownedBy) the same way, and never
- * calls anything else; every call here for the site passes no name. */
+ * calls anything else; dev-rollback.mjs (a person's dispatch, Dec 9 2026) reads and rolls back either Worker by name
+ * (activeVersion, rollbackTo); every call here for the site passes no name. */
 export function cfApi({ token, account, fetchImpl = fetch, worker = WORKER }) {
   if (worker !== WORKER && worker !== "sagebrush-keys-dev") throw new Error(`not a Worker this deploy reads: ${worker}`);
   if (!token || !/^[0-9a-f]{32}$/.test(account ?? "")) throw new Error("CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (32 hex) are needed");
@@ -197,7 +198,11 @@ export function reportedVersion(log) {
  * the cf CLI uploads with a classic PUT, and the deployment Cloudflare makes then may or may not carry this run's
  * message, so the message is a cross-check, never the proof: a deployment carrying it must be that same version.
  */
-export async function after({ priorState, cf, message, deployLog }) {
+// (Dec 9 2026: cf's live-version read can lag the deploy it just made. Run 48350159035 deployed and served its release,
+//  but read the prior version live at once, recorded unknown and halted DEV with nothing wrong. So when this run's own
+//  version is identified and the live one isn't it, the live version is read again every pollMs, up to waitMs (as
+//  verify re-reads the site) before anything is recorded; an identified version is never guessed, only re-read)
+export async function after({ priorState, cf, message, deployLog, waitMs = VERIFY_WAIT_MS, pollMs = VERIFY_POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() }) {
   let live = null, annotated = null;
   const why = [];
   let ours = reportedVersion(deployLog);
@@ -208,6 +213,14 @@ export async function after({ priorState, cf, message, deployLog }) {
   if (ours && annotated && annotated !== ours) { why.push(`the deployment carrying this run's message is ${annotated}, not the ${ours} its cf deploy reported`); ours = null; }
   try { live = await cf.activeVersion(); } catch (e) { why.push(`the live version can't be read: ${e.message}`); }
   if (ours && ours === priorState.version) { why.push("the version this run reported is the prior one"); ours = null; }
+  if (ours && live !== ours) {
+    const start = now();
+    while (live !== ours && now() - start + pollMs <= waitMs) {
+      await sleep(pollMs);
+      try { live = await cf.activeVersion(); } catch (e) { live = null; }
+    }
+    if (live !== ours) why.push(`the live version was still ${live ?? "unreadable"}, not this run's ${ours}, after ${Math.round((now() - start) / 1000)} s of re-reads`);
+  }
   const deployed = ours && live === ours ? "true" : "unknown";
   return { deployed, ours, live, message, annotated, ...(why.length ? { reason: why.join("; ") } : {}) };
 }
