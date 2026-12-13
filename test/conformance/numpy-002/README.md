@@ -31,7 +31,9 @@ rescaling, the observer records raw returned column norms aligned to that
 same eigenpair order. These norms use rtol 1e-12/atol 2e-14, so a length
 regression cannot be hidden by canonicalization. It also records the exact
 result type name and reads the actual eigenvalues/eigenvectors named fields;
-a plain tuple therefore fails. Legacy numerical fields remain unchanged.
+a plain tuple therefore fails. It also unpacks (`w, v = result`) and indexes
+the result and records that it is a 2-tuple whose items are those same
+fields, so a non-tuple class with only the two attributes fails too. Legacy numerical fields remain unchanged.
 Canonicalization removes representation freedom only after this capture; it does not recompute or validate eig using
 target NumPy. Canonicalization uses scalar Python operations, unchanged in both
 runtimes. Only matrices with distinct eigenvalues, a singleton and an empty
