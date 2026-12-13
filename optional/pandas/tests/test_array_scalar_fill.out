@@ -1,0 +1,18 @@
+mixed np32 <U32 [['1', '0.10000000149011612'], ['2', '3.5']]
+write mixed np32 abcdefghijklmnopqrstuvwx
+mixed np64 <U32 [['1', '0.10000000149011612'], ['2', '3.5']]
+write mixed np64 abcdefghijklmnopqrstuvwx
+mixed npint <U21 [['1', '0.10000000149011612'], ['2', '3']]
+write mixed npint abcdefghijklmnopqrstu
+mixed npbool <U19 [['1', '0.10000000149011612'], ['2', 'True']]
+write mixed npbool abcdefghijklmnopqrs
+mixed bytes <U19 [['1', '0.10000000149011612'], ['2', 'fill']]
+write mixed bytes abcdefghijklmnopqrs
+mixed float <U19 [['1', '0.10000000149011612'], ['2', '3.5']]
+write mixed float abcdefghijklmnopqrs
+mixed none <U19 [['1', '0.10000000149011612'], ['2', 'None']]
+write mixed none abcdefghijklmnopqrs
+consolidated-none float32 <U32 [['0.1', 'nan'], ['2.0', '2.5']]
+write-consolidated float32 abcdefghijklmnopqrstuvwx
+consolidated-none float64 <U32 [['0.1', 'nan'], ['2.0', '2.5']]
+write-consolidated float64 abcdefghijklmnopqrstuvwx
