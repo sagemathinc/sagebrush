@@ -82,7 +82,9 @@ test("MATLAB page-order scoping: refused where the workspace is reached by name,
   const shadow = [{ id: "a", code: "if false, x=1; end;", defines: true, reads: false }, { id: "s", code: "strcmp=@(name) name;", defines: false, reads: false },
     { id: "b", code: "x=2;", defines: true, reads: false }, { id: "c", code: "n=strcmp('x'); fprintf('%d %d\\n', exist(n,'var'), x);", defines: false, reads: true }];
   assert.equal(renameRedefinitions(shadow, "x", new Set(["x"]), "matlab", S), null);
-  assert.notEqual(renameRedefinitions(shadow.filter((c) => c.id !== "s"), "x", new Set(["x"]), "matlab", S), null);
+  // (without the shadow, exist(n, 'var') still names a variable through a computed argument, which master's audit B1378
+  // rule refuses whatever computed it: the cell is left to a rename by hand, failing safe)
+  assert.equal(renameRedefinitions(shadow.filter((c) => c.id !== "s"), "x", new Set(["x"]), "matlab", S), null);
   const c3 = "fprintf('%d %d %d\\n', exist('z','var'), isfield(struct(x=3), 'x'), x);";
   assert.deepEqual([...renameRedefinitions([{ id: "a", code: "z=1; x=1;", defines: true, reads: false }, { id: "b", code: "x=2;", defines: true, reads: false }, { id: "c", code: c3, defines: false, reads: true }], "x", new Set(["x"]), "matlab", S)!], [["b", `x${S}2=2;`], ["c", c3.replace("), x)", `), x${S}2)`)]]);
   // (the cells' renames together, in page order, as the notebook asks for them)

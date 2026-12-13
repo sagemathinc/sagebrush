@@ -1510,14 +1510,14 @@ export function renameRedefinitions(
   if (cells.some((c, i) => renameUnsafe(c.code, name, mode, i >= renamedFrom, taken))) return null;
   // (MATLAB: a cell after the second definition that lists the workspace or reaches it by a computed name sees the
   // renamed spellings, even one that never names it: refused, Codex round 1 on #9253)
-  if (mode === "matlab" && cells.some((c, i) => i >= renamedFrom && (matlabReachesWorkspace(c.code) || matlabNamesInWorkspace(c.code, name)))) return null;
+  // (MATLAB: a cell that makes isfield, strcmp and the like its own: their string arguments may reach a variable by
+  // name in any cell, the Codex review of #7560 round 2)
+  const rebound = mode === "matlab" && cells.some((c) => matlabRebindsFieldOnly(c.code));
+  if (mode === "matlab" && cells.some((c, i) => i >= renamedFrom && (matlabReachesWorkspace(c.code) || matlabNamesInWorkspace(c.code, name, rebound)))) return null;
   // (Sage: a notebook that binds its own var (a def, an assignment, an import, read in its tree): its calls are not
   // Sage's, and cannot be told apart, B1303-12; a cell that only reads the name but calls var('x') rebinds it, B1303
   // review 6)
   if (mode === "sage" && cells.some((c, i) => bindsVar(c.code) || (i >= renamedFrom && !c.defines && varCalls(c.code, name).length > 0))) return null;
-  // (MATLAB: a cell that makes isfield, strcmp and the like its own: their string arguments may reach a variable by
-  // name in any cell, the Codex review of #7560 round 2)
-  const rebound = mode === "matlab" && cells.some((c) => matlabRebindsFieldOnly(c.code));
   const out = new Map<string, string>();
   let current = name, k = 1, seen = false;
   const fresh = () => {
