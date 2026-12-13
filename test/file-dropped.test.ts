@@ -59,3 +59,32 @@ test("a close through link/.. writes where the OS resolves it", () => {
   // "original")
   assert.deepEqual([fs.readFileSync(path.join(d, "dest", "p"), "utf8"), fs.readFileSync(path.join(d, "p"), "utf8")], ["X", "original"]);
 });
+
+// (Codex check at 67dbb68c: two spellings of one file, "s/../p" or through a symlinked directory's "..", are one
+// file's writers. A dropped writer is written before the other spelling is opened, and not again at the end of the
+// run over the newer write. CPython 3.14.10 after the run: "new", "new", "2", "firstsecond", and a writer held to the
+// end "A")
+test("a dropped writer under another spelling is not written again at the end; a held one is", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-spell-"));
+  fs.mkdirSync(path.join(d, "s"));
+  fs.mkdirSync(path.join(d, "dest", "child"), { recursive: true });
+  fs.symlinkSync(path.join(d, "dest", "child"), path.join(d, "link"));
+  const q = (s: string) => JSON.stringify(s);
+  const src = [
+    `f = open(${q(d + "/s/../p")}, "w"); f.write("old"); del f`,
+    `with open(${q(d + "/p")}, "w") as g: g.write("new")`,
+    `f = open(${q(d + "/link/../q")}, "w"); f.write("old"); del f`,
+    `with open(${q(d + "/dest/q")}, "w") as g: g.write("new")`,
+    // (Codex's forms: "../" from a subdirectory against the absolute name, json and binary append)
+    `import json, os; os.chdir(${q(d + "/s")})`,
+    `json.dump(1, open("../state.json", "w")); json.dump(2, open(${q(d + "/state.json")}, "w")); open(${q(d + "/state.json")}).read()`,
+    `f = open("../b.bin", "wb"); f.write(b"first"); del f`,
+    `g = open(${q(d + "/b.bin")}, "ab"); g.write(b"second"); del g; open(${q(d + "/b.bin")}, "rb").read()`,
+    // (a writer still held at the end, its file truncated by a reopen: written at the end, as CPython's finalizer)
+    `h = open(${q(d + "/held")}, "w"); h.write("A"); open(${q(d + "/held")}, "w").close()`,
+  ].join("\n");
+  execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" });
+  const read = (...p: string[]) => fs.readFileSync(path.join(d, ...p), "utf8");
+  assert.deepEqual([read("p"), read("dest", "q"), read("state.json"), read("b.bin"), read("held")], ["new", "new", "2", "firstsecond", "A"]);
+});

@@ -644,8 +644,8 @@ test("the divergences kept, as documented (README): pyjs's results beside CPytho
   const out = py(`
 f = None
 M = "w"
-# a held file is written before a write statement opens its path, as a dropped one is (CPython: 'ABBB', the held
-# buffer written over the statement's data at its close)
+# a held file is written before a write statement opens its path, as a dropped one is, and its close lays it over the
+# statement's data from offset 0 (CPython: 'ABBB', the same: the held buffer written at its close)
 F = P("whole"); f = open(F, "w"); f.write("A"); open(F, M).write("BBBB"); f.close()
 print(1, repr(open(F).read()))
 # a file released by rebinding is written before the append statement (CPython: 'AB', the same)
@@ -663,7 +663,7 @@ F = P("held"); h = open(F, "w"); h.write("x"); print(8, repr(open(F).read())); h
 # a held appender is written before an append statement to its path (CPython: 'BA')
 F = P("held-a"); open(F, "w").close(); g = open(F, "a"); g.write("A"); open(F, "a").write("B"); g.close()
 print(9, repr(open(F).read()))
-# a held writer then a write statement to its path (CPython: 'AAAA', the held buffer written at its close)
+# a held writer then a write statement to its path: its close writes it again (CPython: 'AAAA', the same)
 F = P("held-o"); f = open(F, "w"); f.write("AAAA"); open(F, "w").write("B"); f.close()
 print(10, repr(open(F).read()))
 _pyjs_open._flush_all()
@@ -692,5 +692,5 @@ try:
 except FileNotFoundError:
     print(6, "refused")
 `);
-  assert.deepEqual(out.split("\n"), ["1 'BBBB'", "2 'AB'", "3 1 'x'", "4 'x'", "8 'x'", "9 'AB'", "10 'B'", "5 'x' 'x'", "7 installed by S", "6 opened"]);
+  assert.deepEqual(out.split("\n"), ["1 'ABBB'", "2 'AB'", "3 1 'x'", "4 'x'", "8 'x'", "9 'AB'", "10 'AAAA'", "5 'x' 'x'", "7 installed by S", "6 opened"]);
 });

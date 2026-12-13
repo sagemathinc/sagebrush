@@ -785,16 +785,17 @@ FO.setCanonicalOpen(B.builtins.open);
 // _flush_path, taken once, when that module is loaded; before it is, no file is unwritten)
 {
   let flushPath: any = null;
-  const flushPending = (p: string): void => {
+  // (final for os.remove and rename: their files are flushed for good, not written early, lib/_pyjs_open.py)
+  const flushPending = (p: string, final = false): void => {
     if (flushPath === null) {
       const m = Obj.dictGet(M.sysModules, "_pyjs_open");
       if (m === undefined || m === null) return;
       flushPath = Obj.getattr(m, "_flush_path");
     }
-    Obj.callObj(flushPath, [p]);
+    Obj.callObj(flushPath, [p, final]);
   };
-  FO.setFlushPending(flushPending);
-  M.setFlushPendingPath(flushPending);
+  FO.setFlushPending((p: string) => flushPending(p));
+  M.setFlushPendingPath((p: string) => flushPending(p, true));
 }
 // help(obj), and obj? / obj?? in interactive input: lib/_pyjs_help.py
 B.builtins.help = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importModule("_pyjs_help"), "help"), a), "help");

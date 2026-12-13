@@ -17,3 +17,9 @@ absolute open after the working directory is removed 'other'
 os.remove resolves a path-like once (False, True)
 open while the directory is away 'FileNotFoundError'
 the dropped write kept, read after the directory is back 'kept'
+held writer closed after a truncating reopen 'A'
+held writer closed after a failed statement write 'A'
+held appender closed after a truncating reopen 'A'
+held appender read early, then closed 'ABC'
+dropped writer through '..', then a with block 'new'
+held writer in a renamed directory ('item', 'KEEP')

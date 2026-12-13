@@ -2463,6 +2463,33 @@ newBuiltinModule("_fs", (m) => {
     }
   };
   fn(m, "exists", (path: string) => quiet(() => fs.existsSync(at(path))));
+  // (open()'s identity of the file a path names, for lib/_pyjs_open.py's writers: the longest existing prefix resolved as
+  // the OS does, symlinks and "..", the rest appended; only compared, never shown. Where it cannot be resolved (the web
+  // build's fs, a path outside the sandbox), the path itself)
+  fn(m, "key", (path: string) => {
+    // (the native realpath, as the OS resolves: fs.realpathSync collapses ".." as text first)
+    const real = fs.realpathSync?.native;
+    if (typeof real !== "function") return path;
+    const P = require("path");
+    let s: string;
+    try {
+      s = at(path);
+    } catch {
+      return path;
+    }
+    const tail: string[] = [];
+    for (;;) {
+      try {
+        const r: string = real(s);
+        return tail.length ? (r.endsWith("/") ? r : r + "/") + tail.reverse().join("/") : r;
+      } catch {
+        const up = P.dirname(s);
+        if (up === s) return path;
+        tail.push(P.basename(s));
+        s = up;
+      }
+    }
+  });
   // (open()'s "a": whether an existing file may be written, before its first flush writes it; one not there yet is
   // made at that flush, its error raised there)
   fn(m, "may_append", (path: string) => {

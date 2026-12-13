@@ -101,3 +101,34 @@ def missing():
 show("open while the directory is away", missing)
 os.rename(P("away"), dd)
 show("the dropped write kept, read after the directory is back", lambda: open(os.path.join(dd, "f")).read())
+# a held writer closed after another open truncated its file: its close writes what it holds, as CPython's buffer
+p6 = P("held.txt")
+h = open(p6, "w"); h.write("A"); open(p6, "w").close(); h.close()
+show("held writer closed after a truncating reopen", lambda: open(p6).read())
+h = open(p6, "w"); h.write("A")
+try:
+    open(p6, "w").write(1 / 0)
+except ZeroDivisionError:
+    pass
+h.close()
+show("held writer closed after a failed statement write", lambda: open(p6).read())
+p7 = P("held-a.txt")
+h = open(p7, "a"); h.write("A"); open(p7, "w").close(); h.close()
+show("held appender closed after a truncating reopen", lambda: open(p7).read())
+h = open(p7, "a"); h.write("B"); open(p7).close(); h.write("C"); h.close()
+show("held appender read early, then closed", lambda: open(p7).read())
+# a dropped writer named through "..", then the plain name written: the newer write stays
+os.mkdir(P("s11"))
+f = open(os.path.join(d, "s11", "..", "p11"), "w"); f.write("old"); del f
+with open(P("p11"), "w") as g:
+    g.write("new")
+show("dropped writer through '..', then a with block", lambda: open(P("p11")).read())
+# a writer held inside a directory that is renamed: its data goes with the file, the recreated directory kept
+od = P("old"); os.mkdir(od)
+cwd = os.getcwd(); os.chdir(od)
+h = open("item", "w"); h.write("item")
+os.rename(od, P("new")); os.mkdir(od)
+with open(os.path.join(od, "item"), "w") as g:
+    g.write("KEEP")
+h.close(); os.chdir(cwd)
+show("held writer in a renamed directory", lambda: (open(os.path.join(P("new"), "item")).read(), open(os.path.join(od, "item")).read()))
