@@ -335,4 +335,14 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn sign_bit_at_exact_digit_boundary() {
+        // bound = 1013 + 1012 + 4 + 1 = 2030 = 58 * 35: no spare sign-extension bit, and the
+        // central coefficient uses bit 2028.
+        let a = vec![(BigInt::from(1) << 1013usize) - 1; 16];
+        let b = vec![(BigInt::from(1) << 1012usize) - 1; 16];
+        for rhs in [b.clone(), b.iter().map(|x| -x).collect()] {
+            assert_eq!(mul(&a, &rhs, 2030).unwrap(), mul_classical(&a, &rhs));
+        }
+    }
 }
