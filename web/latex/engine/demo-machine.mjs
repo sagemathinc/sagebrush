@@ -477,32 +477,40 @@ export class Machine extends CoreMachine {
     }
     P.prim("sb@eot", function () { this.mark({ k: "eot" }); });
     // \@startsection{name}{level}{indent}{beforeskip}{afterskip}{style}, as a class or a preamble defines a heading with
-    // it (\renewcommand{\paragraph}{\@startsection{paragraph}{4}\z@{..}{-.5em}{\bfseries}}): the heading it names (else
-    // the level's), its counter stepped, its style set on the title; an afterskip not above zero (-.5em, \z@) a run-in
-    // heading, as LaTeX's \@startsection tests it, else one of its own
+    // it (\renewcommand{\paragraph}{\@startsection{paragraph}{4}\z@{..}{-.5em}{\bfseries}}): a heading at its level, a
+    // standard name's the renderer's own (its numbering), another's numbered by its own counter (\newcounter{hsec}), its
+    // arabic value; numbered only to secnumdepth, and only then its counter stepped, as LaTeX's \@sect; the style set
+    // on the title as LaTeX does, before it as a group (\textit takes all of it); its afterskip, expanded, not above
+    // zero (-.5em, \z@, a macro for one) a run-in heading, else one of its own
     P.prim("@startsection", function () {
       const name = this.toks2str(this.readArgRaw()).trim(), level = parseInt(this.toks2str(this.readArgRaw()), 10);
       this.readArgRaw(); this.readArgRaw();
-      const after = this.toks2str(this.readArgRaw()).replace(/\s+/g, ""), style = this.readArgRaw();
+      const afterToks = this.readArgRaw(), style = this.readArgRaw();
+      this.pushList([mkChar(CAT.BGROUP, 123)].concat(afterToks, [mkChar(CAT.EGROUP, 125)]));
+      const after = this.toks2str(this.readGroupExpanded()).replace(/\s+/g, "");
       const LEVELS = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
-      const nm = LEVELS.includes(name) ? name : LEVELS[level] ?? "paragraph";
+      const own = LEVELS.includes(name), nm = own ? name : LEVELS[level] ?? "paragraph";
       const lead = /^[+]*(\d*\.?\d*)/.exec(after)[1];
-      const runin = after.startsWith("-") || (after.startsWith("\\") ? /^\\z@(?![A-Za-z@])/.test(after) : !/[1-9]/.test(lead));
+      const runin = after.startsWith("-") || (after.startsWith("\\") ? false : !/[1-9]/.test(lead));
       const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
       const o = this.readOptRaw(), arg = this.readArgShortRaw();
-      if (!star && this.counterReg(name) >= 0) this.stepCounterRef(name);
-      this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin });
-      this.pushList([mkChar(CAT.BGROUP, 123)].concat(style, arg, [mkChar(CAT.EGROUP, 125), this.csTok("sb@eot")]));
+      const dr = this.counterReg("secnumdepth"), depth = dr >= 0 ? this.regGet(dr) : 3, cr = this.counterReg(name);
+      const numbered = !star && Number.isFinite(level) && level <= depth && cr >= 0;
+      if (numbered) this.stepCounterRef(name);
+      this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin }, own ? {} : { num: numbered ? String(this.regGet(cr)) : "" }));
+      const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
+      this.pushList([B].concat(style, [B], arg, [E, E, this.csTok("sb@eot")]));
     });
     // \@plus and \@minus, the kernel's words for glue (0pt \@plus 1pt), and \z@, its zero
     P.xprim("@plus", function () { this.pushList(this.str2toks("plus")); });
     P.xprim("@minus", function () { this.pushList(this.str2toks("minus")); });
     P.xprim("z@", function () { this.pushList(this.str2toks("0pt")); });
-    // \g@addto@macro\cs{tokens}: the tokens added to the end of a macro without parameters, globally (the kernel's); an
-    // undefined one starts empty; anything else (a primitive, a macro with parameters) left as it was. Bounded as
-    // \AtBeginDocument's hook is.
+    // \g@addto@macro\cs{tokens} (or {\cs}{tokens}): the tokens added to the end of a macro without parameters, globally
+    // (the kernel's); an undefined one starts empty; anything else (a primitive, a macro with parameters) left as it
+    // was. Bounded as \AtBeginDocument's hook is.
     P.prim("g@addto@macro", function () {
-      const cs = this.nextRaw(); const a = this.readArgRaw(); if (cs === null || !isCs(cs)) return;
+      const c = this.readArgRaw(), a = this.readArgRaw(); const cs = c.length === 1 ? c[0] : null;
+      if (cs === null || !isCs(cs)) return;
       const nm = this.intern.name(cs), m = this.getS("m:" + nm);
       const plain = m === undefined || (m.type === "macro" && !m.pre.length && !m.delims.length) || (m.type === "lmacro" && m.n === 0);
       if (!plain) return;
@@ -513,33 +521,50 @@ export class Machine extends CoreMachine {
       const { type, vh, ...rest } = m ?? { type: "macro", pre: [], delims: [], long: true, prot: false }; void vh;
       this.defineMacro(nm, meaning(type, Object.assign({}, rest, { body: old.concat(a) })), true);
     });
-    // \@for\x:=list\do{body}: the body once for each comma-separated item of the list (a macro there read for its
-    // items, as the kernel expands it once), \x defined as the item; an empty list, no run
+    // \@for\x:=list\do{body}, as the kernel's: the list one group: its braces off; its first token expanded once (a
+    // macro holding the list, with its arguments: \lst,c is \lst's items and c); the body run for each comma-separated
+    // item, \x defined as the item (one group: its braces off; spaces kept), and \x then \@nil, as the kernel leaves it;
+    // an empty list, no run. The body kept once, as a macro of the loop's own, each run one call of it: a large body
+    // costs its size once
     P.prim("@for", function () {
       const cs = this.nextRaw(); if (cs === null || !isCs(cs)) return;
-      const list = [];
+      const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
+      // (one group alone: its inside)
+      const strip = (l) => { if (l.length < 2 || !isB(l[0]) || !isE(l[l.length - 1])) return l; for (let k = 1, d = 1; k < l.length - 1; k++) { if (isB(l[k])) d++; else if (isE(l[k]) && --d === 0) return l; } return l.slice(1, -1); };
+      let l = [];
       for (let t = this.nextRaw(), d = 0; ; t = this.nextRaw()) {
         if (t === null) throw new BoundError("E-RUNAWAY-DEF");
         if (d === 0 && isCs(t) && this.intern.name(t) === "do") break;
-        if (!isCs(t) && catOf(t) === CAT.BGROUP) d++; else if (!isCs(t) && catOf(t) === CAT.EGROUP) d--;
-        list.push(t);
+        if (isB(t)) d++; else if (isE(t)) d--;
+        l.push(t); this.charge(1);
       }
       const body = this.readArgRaw();
-      // (":=" first; then the list, one macro without parameters expanded once)
-      let l = list.slice(list[0] === mkChar(CAT.OTHER, 58) && list[1] === mkChar(CAT.OTHER, 61) ? 2 : 0);
-      while (l[0] === SPACE_TOK) l = l.slice(1);
-      if (l.length === 1 && isCs(l[0])) { const m = this.getS("m:" + this.intern.name(l[0])); if (m && (m.type === "macro" ? !m.pre.length && !m.delims.length : m.type === "lmacro" && m.n === 0)) l = m.body; }
+      if (l[0] === mkChar(CAT.OTHER, 58) && l[1] === mkChar(CAT.OTHER, 61)) l = l.slice(2);
+      l = strip(l);
+      if (l.length && isCs(l[0])) {
+        const end = this.csTok("sb@forend");
+        this.pushList(l.concat([end])); this.nextXOnce();
+        l = [];
+        for (let t = this.nextRaw(); t !== end; t = this.nextRaw()) { if (t === null) throw new BoundError("E-RUNAWAY-DEF"); l.push(t); this.charge(1); }
+      }
       if (!l.length) return;
       const items = [[]];
       for (let k = 0, d = 0; k < l.length; k++) {
         const t = l[k];
-        if (!isCs(t) && catOf(t) === CAT.BGROUP) d++; else if (!isCs(t) && catOf(t) === CAT.EGROUP) d--;
+        if (isB(t)) d++; else if (isE(t)) d--;
         if (d === 0 && t === mkChar(CAT.OTHER, 44)) { items.push([]); continue; }
         items[items.length - 1].push(t);
       }
+      const n = this.getS("sb:forn") ?? 0; this.setS("sb:forn", n + 1, true);
+      const bodyCs = this.csTok("sb@for@" + n);
+      this.defineMacro("sb@for@" + n, meaning("macro", { pre: [], delims: [], body, long: true, prot: false }), false);
+      const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125), def = this.csTok("def");
+      let size = 6; for (const it of items) size += it.length + 5;
+      if (size > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
+      this.charge(size); this.reserve(size * 4);
       const out = [];
-      for (const it of items) out.push(this.csTok("def"), cs, mkChar(CAT.BGROUP, 123), ...it, mkChar(CAT.EGROUP, 125), ...body);
-      this.charge(out.length);
+      for (const it of items) { out.push(def, cs, B); for (const t of strip(it)) out.push(t); out.push(E, bodyCs); }
+      out.push(def, cs, B, this.csTok("@nil"), E);
       this.pushList(out);
     });
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering

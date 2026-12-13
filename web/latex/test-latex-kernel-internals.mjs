@@ -8,6 +8,7 @@
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
 import { setKatex } from "./engine/render.mjs";
+import { safePreviewHtml } from "../safe-preview.ts";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 let checks = 0;
@@ -17,6 +18,10 @@ const doc = (pre, body) => new Engine({}).update("\\documentclass{article}\n" + 
 const text = (h) => h.replace(/<annotation[\s\S]*?<\/annotation>/g, "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 // (what the page shows that a reader would take for TeX: a backslash, or the internals' names)
 const leaks = (h) => /\\|@startsection|@plus|@minus|z@/.test(text(h));
+// (what the page shows: the preview's HTML after the page's own sanitizer, safe-preview.ts, which keeps only its ids)
+const page = (pre, body) => safePreviewHtml(doc("\\usepackage{hyperref}\\makeatletter" + pre + "\\makeatother", "\\makeatletter " + body + "\\makeatother"));
+const ids = (h) => (h.match(/ id="h[tl]-[^"]*"/g) ?? []).map((x) => x.slice(5, -1));
+const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice(8, -1));
 
 // ---- \@startsection: a \paragraph made by it, run in (negative afterskip), its style on the title
 {
@@ -80,14 +85,65 @@ const leaks = (h) => /\\|@startsection|@plus|@minus|z@/.test(text(h));
   const h = doc("\\usepackage{needspace}", "One.\n\n\\Needspace{20\\baselineskip}\nTwo. \\needspace{3\\baselineskip}Three. \\Needspace*{2\\baselineskip}Four. {\\fontencoding{OT1}\\selectfont Five.}");
   check(text(h) === "One.Two. Three. Four. Five.", "\\Needspace, \\needspace, \\Needspace*, \\fontencoding: silent", text(h));
 }
-// ---- \hyperlink to \hypertarget's and \MakeLinkTarget*'s targets; \MakeLinkTarget{counter} silent
+// ---- \hyperlink to \hypertarget's and \MakeLinkTarget*'s targets, on the page (after its sanitizer); \MakeLinkTarget{counter}
+//      silent (Codex #13718 round 1, items 2 to 5)
 {
-  const h = doc("\\usepackage{hyperref}", "See \\hyperlink{fig.one}{the drawing}. \\MakeLinkTarget*{fig.one}Drawn. \\hypertarget{t:2}{Here}. \\hyperlink{t:2}{back} \\MakeLinkTarget[p]{section}End.");
-  check(/<a class="ref" href="#ht-fig\.one">the drawing<\/a>/.test(h) && /<span id="ht-fig\.one"><\/span>Drawn\./.test(h), "\\hyperlink{fig.one} to \\MakeLinkTarget*{fig.one}", h.slice(h.indexOf("See"), h.indexOf("See") + 300));
-  check(/<span id="ht-t:2"><\/span>Here/.test(h) && /href="#ht-t:2">back<\/a>/.test(h), "\\hypertarget{t:2}{Here} and a link to it", text(h));
+  const h = page("", "See \\hyperlink{fig.one}{the drawing}. \\MakeLinkTarget*{fig.one}Drawn. \\hypertarget{t:2}{Here}. \\hyperlink{t:2}{back} \\MakeLinkTarget[p]{section}End.");
+  check(JSON.stringify(ids(h)) === '["ht-fig_2e_one","ht-t_3a_2"]' && JSON.stringify(hrefs(h)) === '["ht-fig_2e_one","ht-t_3a_2"]', "\\hyperlink{fig.one} and {t:2}: their targets' ids kept on the page, each link to its own", { ids: ids(h), hrefs: hrefs(h) });
+  check(/<span id="ht-fig_2e_one"><\/span>Drawn\./.test(h) && /<span id="ht-t_3a_2"><\/span>Here/.test(h), "the targets where they were set", h.slice(0, 400));
   check(text(h) === "See the drawing. Drawn. Here. back End.", "the text only: no names printed", text(h));
-  const d = doc("", "\\hypertarget{a b}{X}\\hypertarget{a b}{Y}\\hyperlink{a\"b}{Z}");
-  check((d.match(/id="ht-a_20b"/g) ?? []).length === 1 && /href="#ht-a_22b"/.test(d), "a name's other characters as codes; a second target of a name not a second id", d.slice(0, 400));
+  const d = page("", "\\hypertarget{a b}{X}\\hypertarget{a b}{Y}\\hypertarget{a_20b}{W}\\hyperlink{a\"b}{Z}");
+  check(JSON.stringify(ids(d)) === '["ht-a_20_b","ht-a_5f_20b"]' && JSON.stringify(hrefs(d)) === '["ht-a_22_b"]', "names' other characters as codes, _ too (a b and a_20b two names); a second target of a name not a second id", ids(d));
+  // (a target in a heading: the contents' copy of the title without it, the link to the heading)
+  const t = page("", "\\tableofcontents\\newpage\\section[Short]{\\hypertarget{foo}{Heading}}Body. \\hyperlink{foo}{Go}");
+  check(JSON.stringify(ids(t)) === '["ht-foo"]' && /<h2[^>]*>(?:(?!<\/h2>)[\s\S])*<span id="ht-foo">/.test(t), "\\hypertarget in a \\section: one target, in the heading, not the contents", t.slice(0, 600));
+  // (a saved box never used: its target not the name's)
+  const b = page("", "\\newsavebox{\\mybox}\\sbox{\\mybox}{\\hypertarget{foo}{Hidden}}\\hypertarget{foo}{Here}. \\hyperlink{foo}{Go}");
+  check(/<span id="ht-foo"><\/span>Here/.test(b) && ids(b).length === 1, "a target in an unused saved box: the shown one keeps the name", b.slice(0, 400));
+  // (long names: distinct, never cut to one)
+  const L = page("\\edef\\prefix{" + "a".repeat(200) + "}", "\\hypertarget{\\prefix X}{One}\\newpage\\hypertarget{\\prefix Y}{Two}\\hyperlink{\\prefix Y}{Go}");
+  const [i1, i2] = ids(L);
+  check(ids(L).length === 2 && i1 !== i2 && hrefs(L)[0] === i2 && /^hl-[\w-]+$/.test(i2), "two 201-character names: two ids, the link to the second", { ids: ids(L), hrefs: hrefs(L) });
+}
+// ---- the glue scanner: a kern takes no stretch, a skip one plus and one minus, a scaled register a dimension
+//      (Codex #13718 round 1, items 1 and 10)
+{
+  check(text(doc("", "Pay 5\\kern0pt plus2 dollars.")) === "Pay 5 plus2 dollars.", "Pay 5\\kern0pt plus2 dollars.: plus2 kept", text(doc("", "Pay 5\\kern0pt plus2 dollars.")));
+  const two = text(doc("", "A.\\vskip 2pt plus 1pt plus3 points."));
+  check(/^A\.\s*plus3 points\.$/.test(two), "\\vskip 2pt plus 1pt plus3 points.: the second plus kept", two);
+  for (const [src, what] of [["A.\\makeatletter\\vskip\\z@\\@plus .5\\baselineskip\\@minus .25\\baselineskip\\makeatother\\par B.", "\\vskip\\z@\\@plus .5\\baselineskip\\@minus .25\\baselineskip"],
+    ["A.\\vskip 0pt plus .5\\baselineskip minus .25\\baselineskip\\par B.", "\\vskip 0pt plus .5\\baselineskip minus .25\\baselineskip"],
+    ["A.\\vskip 1fil\\par B.", "no unit fil in a skip's own amount: 1fil kept"]]) {
+    const t = text(doc("", src));
+    check(what.startsWith("no unit") ? /fil/.test(t) : /^A\.\s*B\.$/.test(t), what, t);
+  }
+}
+// ---- \@startsection: a heading counted by its own counter; numbered only to secnumdepth; its afterskip expanded;
+//      its style given the whole title (Codex #13718 round 1, items 6 to 9)
+{
+  const c = text(doc("\\makeatletter\\newcounter{hsec}\\def\\hsecmark#1{}\\def\\hsec{\\@startsection{hsec}{1}{0pt}{1ex}{1ex}{}}\\makeatother", "\\section{One}\\hsec{Two}\\label{h}\\section{Three} Ref: \\ref{h}"));
+  check(c.replace(/\s/g, "") === "1One1Two2ThreeRef:1", "a counter of its own (hsec): 1 One, 1 Two, 2 Three, Ref: 1", c);
+  const d = doc("\\makeatletter\\def\\p{\\@startsection{paragraph}{4}{0pt}{1ex}{-1em}{}}\\makeatother", "\\p{A} Body.\\setcounter{secnumdepth}{4}\\p{B} Body.");
+  check(/0\.0\.0\.1 B/.test(text(d)) && !/0\.0\.0\.2/.test(text(d)), "past secnumdepth not counted: B is 0.0.0.1", text(d));
+  for (const [after, what] of [["\\gap", "a macro for -1em"], ["\\z@ plus 1pt", "\\z@ plus 1pt"]]) {
+    const r = doc("\\makeatletter\\def\\gap{-1em}\\def\\p{\\@startsection{paragraph}{4}{0pt}{1ex}{" + after + "}{}}\\makeatother", "\\p{Title} Body.");
+    check(/<span class="runin"[^>]*>Title<\/span>\s*Body\./.test(r), "afterskip " + what + ": run in", r);
+  }
+  const it = doc("\\makeatletter\\def\\f{\\@startsection{section}{1}{0pt}{1ex}{1ex}{\\textit}}\\makeatother", "\\f{Test title} Body.");
+  check(/<span class="it">Test title<\/span><\/h2>/.test(it), "style \\textit: the whole title in italics", it);
+}
+// ---- \g@addto@macro with a braced macro; \@for as the kernel's: the list's first token expanded once, braces of a
+//      lone group off, spaces kept, \x then \@nil; a large body run, not a crash (Codex #13718 round 1, items 11 to 15)
+{
+  check(text(doc("\\makeatletter\\def\\foo{A}\\g@addto@macro{\\foo}{B}\\makeatother", "\\foo.")) === "AB.", "\\g@addto@macro{\\foo}{B}: AB.", null);
+  const f = (body) => text(doc("", "\\makeatletter " + body + "\\makeatother"));
+  for (const [body, want] of [["\\def\\lst{a,b}\\@for\\x:=\\lst,c\\do{[\\x]}", "[a][b][c]"], ["\\def\\lst#1{#1,b}\\@for\\x:=\\lst{a}\\do{[\\x]}", "[a][b]"],
+    ["\\@for\\x:={a,b},{c,d}\\do{\\@for\\y:=\\x\\do{[\\y]}}", "[a][b][c][d]"], ["\\@for\\x:={a,b}\\do{[\\x]}", "[a][b]"],
+    ["\\@for\\x:= a, b,c\\do{[\\x]}", "[ a][ b][c]"], ["\\def\\endtest{\\@nil}\\@for\\x:=a,b\\do{[\\x]}\\ifx\\x\\endtest End\\else Other\\fi", "[a][b]End"],
+    ["\\@for\\x:=a,b\\do{\\@gobble{" + ("x".repeat(99) + "\n").repeat(10500) + "}[\\x]}", "[a][b]"]]) {
+    const got = f(body);
+    check(got === want, "\\@for: " + (body.length > 90 ? body.slice(0, 40) + "... (a 1 MB body)" : body) + " gives " + want, got.slice(0, 200));
+  }
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the kernel's internals in a preamble, ${checks} checks`);

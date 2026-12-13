@@ -107,7 +107,7 @@ export function buildTree(events, items = []) {
       case "c": if (st.length > 1 && top().t === "g") st.pop(); break;
       case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "ee": { let i = st.length - 1; while (i > 0 && !(st[i].t === "e" && st[i].env === e.env)) i--; if (i > 0) st.length = i; break; }
-      case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, kids: [] }; top().kids.push(n); st.push(n); break; }
+      case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
       case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v }); break;
@@ -382,8 +382,17 @@ const MATH_ENVS = new Set(["equation", "equation*", "align", "align*", "gather",
 const LIST_ENVS = new Set(["itemize", "enumerate", "description", "list", "compactitem", "compactenum", "inparaenum", "asparaenum"]);
 // (a counter stepped as TeX's \advance by 1 does it, on a 32-bit register: 2147483647 steps to -2147483648)
 const step = (v) => (v + 1) | 0;
-// (a hyperref target name as an id: ht- and its characters, any outside A-Z a-z 0-9 . : - as _ and its code)
-const htId = (name) => "ht-" + String(name).trim().slice(0, 200).replace(/[^A-Za-z0-9.:-]/g, (c) => "_" + c.codePointAt(0).toString(16));
+// (a hyperref target name as an id: ht- and its letters, digits and hyphens, any other character as _ and its code and
+//  _, so distinct names never share one and the page's sanitizer keeps it (safe-preview.ts); a long name, hl-: its
+//  start and two hashes of all of it. noHt: a copy of a title (the contents, \nameref) without its targets, the
+//  heading's own the one linked to)
+const fnv = (s, h) => { for (let k = 0; k < s.length; k++) h = Math.imul(h ^ s.charCodeAt(k), 16777619) >>> 0; return h.toString(36); };
+const htId = (name) => {
+  const n = String(name).trim(), e = n.replace(/[^A-Za-z0-9-]/gu, (c) => "_" + c.codePointAt(0).toString(16) + "_");
+  return e.length <= 160 ? "ht-" + e : "hl-" + e.slice(0, 100) + "-" + fnv(n, 2166136261) + "-" + fnv(n, 0x2545f491);
+};
+const HT_SPAN = /<span id="h[tl]-[\w-]+"><\/span>/g;
+const noHt = (h) => (h.includes('<span id="h') ? h.replace(HT_SPAN, "") : h);
 const SEC_LEVEL = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4, subparagraph: 5 };
 const NOOP = new Set(["relax", "protect", "makeatletter", "makeatother", "sloppy", "fussy", "nobreak", "allowbreak", "frenchspacing", "nonfrenchspacing",
   "ignorespaces", "leavevmode", "null", "vfill", "vfil", "nopagebreak", "nolinebreak", "indent",
@@ -461,7 +470,9 @@ class Renderer {
     this.secnumdepth = 3;
   }
   nid(p) { return p + "-" + (++this.idn); }
-  htTarget(name) { const id = htId(name); if ((this.htIds ??= new Set()).has(id)) return ""; this.htIds.add(id); return '<span id="' + id + '"></span>'; }
+  // (a target: every one written, the page keeping the first of each name that is shown (render, below), so one in a
+  //  saved box never used takes no name)
+  htTarget(name) { return '<span id="' + htId(name) + '"></span>'; }
   setTarget(text, id, kind) { this.target = { text: String(text), id, kind }; }
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
   label(key) { if (!this.labels.has(key)) this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); }
@@ -756,7 +767,11 @@ class Renderer {
     const names = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
     let num = "";
     if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); num = roman(this.ctr.part).toUpperCase(); } }
-    else if (!n.star) {
+    // (a heading \@startsection numbers by a counter of its own: that number, the renderer's counters untouched)
+    else if (n.num !== undefined) num = n.num;
+    // (a numbered heading only to secnumdepth, as LaTeX's \@sect: past it, its counter not stepped either, so a
+    //  \paragraph before \setcounter{secnumdepth}{4} doesn't count for the one after)
+    else if (!n.star && level <= this.secnumdepth) {
       this.ctr[n.cmd] = step(this.ctr[n.cmd]);
       for (let l = level + 1; l < names.length; l++) this.ctr[names[l]] = 0;
       if (n.cmd === "chapter") { this.ctr.equation = 0; this.ctr.figure = 0; this.ctr.table = 0; this.ctr.footnote = 0; }
@@ -770,14 +785,14 @@ class Renderer {
     //  numbered one's, as in TeX)
     if (num) this.setTarget(num, id, n.cmd);
     const title = this.inline(n.kids, ctx);
-    this.labelName = title;
+    this.labelName = noHt(title);
     // (an unstarred part says "Part" with its numeral, which TeX leaves empty at 0 or less)
     if (n.cmd === "part") flow.block('<h1 class="part" id="' + id + '">' + (!n.star ? '<div class="partnum">Part ' + num + "</div>" : "") + title + "</h1>");
     else if (n.cmd === "chapter") flow.block('<h1 class="chapter" id="' + id + '">' + (num ? '<div class="chapnum">' + (this.appendix ? "Appendix " : "Chapter ") + esc(num) + "</div>" : "") + title + "</h1>");
     // (a run-in heading: \paragraph's, and any \@startsection's with an afterskip not above zero)
     else if (n.runin ?? level >= 4) { flow.par(); flow.html('<span class="runin" id="' + id + '">' + (num ? esc(num) + " " : "") + title + "</span> ", ctx.st); }
     else flow.block("<h" + (level + 1) + ' id="' + id + '">' + (num ? '<span class="secnum">' + esc(num) + "</span>" : "") + title + "</h" + (level + 1) + ">");
-    if (level <= 2 && (num || n.cmd === "chapter" || n.cmd === "part")) this.toc.push({ level, num, title, id });
+    if (level <= 2 && (num || n.cmd === "chapter" || n.cmd === "part")) this.toc.push({ level, num, title: noHt(title), id });
     flow.noindent = true;
   }
   footnote(n, ctx, flow) {
@@ -806,7 +821,7 @@ class Renderer {
     const id = this.nid(fl);
     this.setTarget(num, id, fl);
     const text = this.inline(n.kids, ctx);
-    this.labelName = text;
+    this.labelName = noHt(text);
     flow.block('<div class="caption" id="' + id + '"><span class="capnum">' + (fl === "table" ? "Table " : "Figure ") + esc(num) + ":</span> " + text + "</div>");
   }
 
@@ -1576,7 +1591,7 @@ const CMDS = {
   vspace: function (nodes, i, ctx, flow) { const [, j0] = this.star(nodes, i); const [a, j] = this.arg(nodes, j0); const h = cssDim(this.str(a)); this.unknownLength(a, h); flow.block('<div class="vsp" style="height:' + (h && !h.startsWith("-") ? h : "0") + '"></div>'); return j; },
   vskip: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i); flow.block('<div class="vsp" style="height:' + (cssDim(d) || "0") + '"></div>'); return j; },
   hskip: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i); flow.html('<span class="hsp" style="width:' + (cssDim(d) || "0") + '"></span>', ctx.st); return j; },
-  kern: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i); flow.html('<span class="hsp" style="width:' + (cssDim(d) || "0") + '"></span>', ctx.st); return j; },
+  kern: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i, false); flow.html('<span class="hsp" style="width:' + (cssDim(d) || "0") + '"></span>', ctx.st); return j; },
   bigskip: function (nodes, i, ctx, flow) { flow.block('<div class="vsp" style="height:1em"></div>'); return i; },
   medskip: function (nodes, i, ctx, flow) { flow.block('<div class="vsp" style="height:.5em"></div>'); return i; },
   smallskip: function (nodes, i, ctx, flow) { flow.block('<div class="vsp" style="height:.25em"></div>'); return i; },
@@ -1720,18 +1735,6 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
 };
 // (a length register given as an amount, \kern\parindent or \hspace{\parindent}: the preview doesn't keep registers'
 //  values, so the register is said, as it was before such registers went quiet in the text, and the space is none)
-Renderer.prototype.registerAmount = function (nodes, i) {
-  // (signed, scaled or not: \kern-\parindent, \kern.5\parindent; .5pt is no register, read as a dimen)
-  const ch = (k) => { const n = nodes[k]; return n && n.t === "x" && !isCs(n.v) ? String.fromCodePoint(codeOf(n.v)) : ""; };
-  const sp = (k) => { while (k < nodes.length && this.isSp(nodes[k])) k++; return k; };
-  let j = sp(i + 1);
-  while (ch(j) === "-" || ch(j) === "+") j = sp(j + 1);
-  while (/[0-9.,]/.test(ch(j))) j++;
-  j = sp(j);
-  const n = nodes[j];
-  if (n && n.t === "x" && isCs(n.v) && LENGTHS.has(this.I.name(n.v))) { this.problem("command", this.I.name(n.v)); return j; }
-  return -1;
-};
 // (\hspace{\parindent}, \vspace{-\baselineskip}: an amount the preview can't size, a register other than the widths
 //  cssDim knows, said; a written amount it can't read stays as before)
 Renderer.prototype.unknownLength = function (a, css) {
@@ -1739,24 +1742,37 @@ Renderer.prototype.unknownLength = function (a, css) {
   const m = /^\s*[-+]?\s*(?:[0-9.]+\s*)?\\([A-Za-z]+)\s*$/.exec(this.str(a));
   if (m && LENGTHS.has(m[1])) this.problem("command", m[1]);
 };
-Renderer.prototype.dimen = function (nodes, i) {   // a TeX <dimen> written as characters: "1.5em plus 1pt minus .5pt"
-  const reg = this.registerAmount(nodes, i); if (reg >= 0) return ["", reg];
-  // (the characters after it, spaces included, up to the next control sequence or group: the dimension read from
-  //  their start as TeX reads it (a number, a unit, then "plus" and "minus" parts), and no further, so a word right
-  //  after it is text: \vskip\z@ B, whose \z@ is 0pt with the space after the control word gone, is 0pt then B
-  //  (#13720), and \z@\@plus 1pt (0ptplus 1pt) is glue)
-  let s = ""; const at = [];
-  for (let q = i + 1; q < nodes.length && s.length < 160; q++) {
-    const n = nodes[q]; if (n.t !== "x" || isCs(n.v)) break;
-    const ch = catOf(n.v) === CAT.SPACE ? " " : String.fromCodePoint(codeOf(n.v));
-    if (!/[-+0-9.a-zA-Z ]/.test(ch)) break;
-    s += ch; at.push(q);
+// (a TeX <dimen>, or with glue a <glue>, read from the nodes after i as TeX reads it: a sign, a number and a unit (true
+//  allowed; fil, fill, filll in a stretch or shrink), or a number and a length register (.5\baselineskip), then for glue
+//  one "plus" part and one "minus" part, in that order. It ends where the dimension ends, so what follows is text:
+//  \vskip\z@ B (#13720), \kern0pt plus2 (a kern takes no stretch) and a second plus after a skip's are all text, and
+//  \z@\@plus .5\baselineskip\@minus .25\baselineskip is one glue. -> [css amount or "", index of its last node]; a
+//  register as the amount itself: said (the preview can't size it), its amount "")
+Renderer.prototype.dimen = function (nodes, i, glue = true) {
+  const ch = (k) => { const n = nodes[k]; return n && n.t === "x" && !isCs(n.v) && catOf(n.v) !== CAT.SPACE ? String.fromCodePoint(codeOf(n.v)) : ""; };
+  const sp = (k) => { while (k < nodes.length && this.isSp(nodes[k])) k++; return k; };
+  const reg = (k) => { const n = nodes[k]; return n && n.t === "x" && isCs(n.v) && LENGTHS.has(this.I.name(n.v)) ? this.I.name(n.v) : null; };
+  const kw = (k, w) => { k = sp(k); for (const c of w) { if (ch(k).toLowerCase() !== c) return -1; k++; } return k; };
+  const UNITS = ["pt", "pc", "in", "bp", "cm", "mm", "dd", "cc", "sp", "em", "ex", "mu", "px"], FIL = ["filll", "fill", "fil"];
+  // (one amount from k: {end: the index after it, css, reg}, or null)
+  const one = (k, fil) => {
+    k = sp(k); let neg = false;
+    while (ch(k) === "-" || ch(k) === "+") { if (ch(k) === "-") neg = !neg; k = sp(k + 1); }
+    let num = ""; while (/[0-9.,]/.test(ch(k)) && num.length < 40) { num += ch(k) === "," ? "." : ch(k); k++; }
+    const r = reg(sp(k));
+    if (r) return { end: sp(k) + 1, css: "", reg: r };
+    if (!/\d/.test(num)) return null;
+    const t = kw(k, "true"); if (t >= 0) k = t;
+    for (const u of fil ? FIL.concat(UNITS) : UNITS) { const e = kw(k, u); if (e >= 0) return { end: e, css: (neg ? "-" : "") + num + u, reg: null }; }
+    return null;
+  };
+  const d = one(i + 1, false); if (!d) return ["", i];
+  if (d.reg) this.problem("command", d.reg);
+  let last = d.end - 1;
+  if (glue) {
+    for (const part of ["plus", "minus"]) { const k = kw(last + 1, part); const s = k >= 0 ? one(k, true) : null; if (s) last = s.end - 1; }
   }
-  const NUM = "[-+ ]*(?:\\d+\\.?\\d*|\\.\\d+)", UNIT = "(?:true *)?(?:pt|mm|cm|in|em|ex|bp|pc|sp|px|dd|cc|mu|fil+)";
-  const m = new RegExp("^ *(" + NUM + ") *(" + UNIT + ")?(?: *(?:plus|minus) *" + NUM + " *(?:" + UNIT + ")?){0,2}", "i").exec(s);
-  if (!m) return ["", i];
-  const dim = (m[1] + (m[2] ?? "")).replace(/ /g, ""), last = at[m[0].trimEnd().length - 1];
-  return [dim, last];
+  return [/fil/.test(d.css) ? "" : d.css, last];
 };
 Renderer.prototype.charCode = function (s) {
   s = s.trim(); let m;
@@ -1879,6 +1895,9 @@ class PicParser {
 export function render(events, intern, opts) {
   const R = new Renderer(opts);
   const chunks = R.run(events, intern);
+  // (hyperref's targets: the first of each name in the page kept, later ones dropped, as a link goes to one place)
+  const seen = new Set();
+  for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
   return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
