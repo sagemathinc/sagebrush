@@ -96,7 +96,7 @@ export function problems(list) {
     if (e.suite !== "node" && "file" in e) out.push(`${at}: file is for node entries`);
     // (a security suite or file never leaves the gate whole; one flaky test inside a protected node file may, by its
     //  name, like any other; the quarantine's own test never, not one test of it)
-    const wholeFile = typeof e.file === "string" && (e.name === e.file || e.name.endsWith("/" + e.file));
+    const wholeFile = typeof e.file === "string" && typeof e.name === "string" && (e.name === e.file || e.name.endsWith("/" + e.file));
     if (e.name === "scripts/test-quarantine.mjs" || e.file === "scripts/test-quarantine.mjs") out.push(`${at}: scripts/test-quarantine.mjs checks the quarantine itself and never leaves the gate, not one test of it`);
     else if (PROTECTED.has(e.name) || (typeof e.file === "string" && PROTECTED.has(e.file) && wholeFile)) out.push(`${at}: ${PROTECTED.has(e.name) ? e.name : e.file} guards security and never leaves the gate whole: a flaky test in it is listed by its own name, or fixed`);
     if ("binary" in e && (e.suite !== "rust" || typeof e.binary !== "string" || !BINARY.test(e.binary))) out.push(`${at}: binary is a rust entry's nextest binary id`);
@@ -212,9 +212,15 @@ export function read(file = LIST, env = process.env) {
       console.error(`quarantine: the base's list ${sha ? `at ${sha}` : "(no base sha in the event)"} can't be read: nothing is skipped`);
       return [];
     }
-    const list = JSON.parse(text);
+    // (a base whose list is malformed skips nothing and doesn't fail the run: the change's own list is what its check
+    //  validates, so a change fixing a bad list can still land)
+    let list;
+    try { list = JSON.parse(text); } catch { list = null; }
     const bad = problems(list);
-    if (bad.length) throw new Error(`test/quarantine.json at ${sha}:\n${bad.join("\n")}`);
+    if (bad.length) {
+      console.error(`quarantine: the base's list at ${sha} is malformed (${bad[0]}): nothing is skipped`);
+      return [];
+    }
     return list;
   }
   const list = JSON.parse(readFileSync(file, "utf8"));
@@ -228,7 +234,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const file = process.env.SB_QUARANTINE_LIST || LIST;
   let list;
   try {
-    list = read(file);
+    // (check validates the change's OWN list, the working tree's, whatever the event: a bad list fails before it
+    //  merges; the skips (run, nextest, the web suites) use the base's in a pull request or merge group)
+    list = read(file, cmd === "check" ? {} : process.env);
   } catch (err) {
     console.error(`::error::the flake quarantine list is malformed: ${err.message}`);
     process.exit(1);
