@@ -393,22 +393,53 @@ test("web-tests run: a quarantined web suite is skipped in a pull request's, a m
 
 // (the four ways the gate's skip could go wrong unseen: the checked-in list unread, a name matched by its basename, a
 // parallel target dispatched before the skip, and a malformed list accepted outside the gate)
-test("web-tests run: a merge group reads the checked-in list itself, with no override", () => {
+test("web-tests run: a pull request's and a merge group's run read the list at their base commit, never their own tree's", () => {
+  const entry = (name: string) => ({ suite: "web", name, issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] });
   const dir = repo({
     "web/test-1.mjs": suite("// ci: web order=10"),
     "web/test-2.mjs": suite("// ci: web order=20"),
     ".github/workflows/ci.yml": workflow("web"),
-    "test/quarantine.json": JSON.stringify([{ suite: "web", name: "web/test-2.mjs", issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }]),
+    "test/quarantine.json": JSON.stringify([entry("web/test-2.mjs")]),
   });
   // (the script and the list module copied beside the list, as in a checkout: the list is the one next to them)
   mkdirSync(join(dir, "scripts"));
   for (const f of ["web-tests.mjs", "quarantine.mjs"]) writeFileSync(join(dir, "scripts", f), readFileSync(join(__dirname, "..", "..", "scripts", f)));
-  const env: NodeJS.ProcessEnv = { ...process.env, GITHUB_EVENT_NAME: "merge_group", SB_QUARANTINE: "" };
-  delete env.SB_QUARANTINE_LIST;
-  const r = spawnSync(process.execPath, [join(dir, "scripts", "web-tests.mjs"), "run", "web"], { cwd: dir, encoding: "utf8", env });
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]), ["test-1.mjs"]);
-  assert.match(r.stdout, /quarantine: skipped \(it runs nightly\): web: node web\/test-2\.mjs/);
+  const git = (...args: string[]) => {
+    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  const base = git("rev-parse", "HEAD");
+  // (the change's own tree: it lists test-1 too, and drops test-2)
+  writeFileSync(join(dir, "test/quarantine.json"), JSON.stringify([entry("web/test-1.mjs")]));
+  const run = (env: NodeJS.ProcessEnv) => {
+    rmSync(join(dir, "log.txt"), { force: true });
+    const e: NodeJS.ProcessEnv = { ...process.env, SB_QUARANTINE: "", ...env };
+    delete e.SB_QUARANTINE_LIST;
+    const r = spawnSync(process.execPath, [join(dir, "scripts", "web-tests.mjs"), "run", "web"], { cwd: dir, encoding: "utf8", env: e });
+    assert.equal(r.status, 0, r.stderr);
+    return { ...r, log: readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]) };
+  };
+  const payload = (name: string, body: unknown) => {
+    writeFileSync(join(dir, name), JSON.stringify(body));
+    return join(dir, name);
+  };
+  const pr = payload("pr.json", { pull_request: { base: { sha: base } } });
+  const mg = payload("mg.json", { merge_group: { base_sha: base } });
+  for (const [event, path] of [["pull_request", pr], ["merge_group", mg]]) {
+    const r = run({ GITHUB_EVENT_NAME: event, GITHUB_EVENT_PATH: path });
+    assert.deepEqual(r.log, ["test-1.mjs"], `${event}: the base's list (test-2 skipped), not the tree's (test-1 run)`);
+    assert.match(r.stdout, /quarantine: skipped \(it runs nightly\): web: node web\/test-2\.mjs/);
+  }
+  // (a push reads its own tree's list)
+  assert.deepEqual(run({ GITHUB_EVENT_NAME: "push", GITHUB_EVENT_PATH: pr }).log, ["test-2.mjs"], "push: the tree's list");
+  // (no base sha, or a base that can't be read: nothing skipped, never the tree's list)
+  for (const path of [payload("none.json", {}), payload("bad.json", { pull_request: { base: { sha: "0".repeat(40) } } })]) {
+    const r = run({ GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: path });
+    assert.deepEqual(r.log.sort(), ["test-1.mjs", "test-2.mjs"], `${path}: nothing skipped`);
+  }
 });
 
 test("web-tests run: a listed suite is matched by its whole path, never its basename", () => {

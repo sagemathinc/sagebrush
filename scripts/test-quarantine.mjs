@@ -23,6 +23,8 @@ const rust = { suite: "rust", name: "nmod::tests::fast_alloc", binary: "sagebrus
 assert.deepEqual(problems([node, rust, { ...rust, binary: undefined, name: "a::b" }].map((e) => JSON.parse(JSON.stringify(e)))), []);
 assert.deepEqual(problems([]), []);
 assert.ok(Array.isArray(read(LIST)), "the checked-in list is well formed");
+// (one flaky test inside a protected node file is listed by its own name, like any other)
+assert.deepEqual(problems([{ ...node, name: "a sealed token is refused after sign-out", file: "dist/test/security.test.js" }]), [], "a per-test entry in a protected node file is accepted");
 n += 3;
 const bad = [
   [{ ...node, owner: "x" }, /unknown key owner/],
@@ -56,6 +58,11 @@ const bad = [
   [{ ...node, file: "dist/test/local-gateway.test.js" }, /also run by scripts\/native-ci\.sh/],
   [{ ...node, file: "dist/test/notebook-run.test.js" }, /also run by \.github\/workflows\/delegate-confine\.yml/],
   [{ ...node, evidence: ["46805063318"] }, /evidence must list/],
+  // (the security suites never leave the gate, SEC review of #14357: a web entry for one, or a node entry for
+  // security.test.js, fails the list)
+  [{ suite: "web", name: "web/cloud/keys/test-signer-page.mjs", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] }, /guards security and never leaves the gate/],
+  [{ suite: "web", name: "scripts/test-quarantine.mjs", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] }, /checks the quarantine itself/],
+  [{ ...node, name: "dist/test/security.test.js", file: "dist/test/security.test.js" }, /guards security and never leaves the gate whole/],
 ];
 for (const [e, want] of bad) {
   const got = problems([JSON.parse(JSON.stringify(e))]);

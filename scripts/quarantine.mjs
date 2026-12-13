@@ -31,7 +31,7 @@
 // scripts/web-tests.mjs in a pull request's or merge group's run); file is a node test's file (dist/test/x.test.js), binary a rust test's
 // nextest binary id, which narrows the filter to it; issue is the issue tracking it; since and expires are dates
 // (YYYY-MM-DD), expires at most 7 days after since; evidence is the failed runs' ids.
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { normalize } from "node:path/posix";
 import { fileURLToPath } from "node:url";
@@ -44,6 +44,19 @@ export const MAX_DAYS = 7;
 // would leave some files in no shard and others in two (#6572).
 export const SHARD_SLOTS = 4;
 const SUITES = new Set(["node", "rust", "web"]);
+// The security suites and files that never leave the gate whole (SEC review of #14357): a web entry names its whole
+// suite, so none of these suites can be listed until web entries can name one test; a node entry for one flaky test
+// in a protected file may be listed by that test's name, but never the file as a whole.  scripts/test-quarantine.mjs
+// is refused entirely, any entry naming it.
+export const PROTECTED = new Set([
+  "web/test-app-sri.mjs",
+  "web/cloud/keys/test-signer-page.mjs",
+  "web/cloud/share/test-signer-sessions.mjs",
+  "web/cloud/lti/test-lti.mjs",
+  "web/share/test-lti-open.mjs",
+  "scripts/test-quarantine.mjs",
+  "dist/test/security.test.js",
+]);
 const KEYS = new Set(["suite", "name", "file", "binary", "issue", "since", "expires", "evidence"]);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // (a rust test's path, and a nextest binary id: nothing a filter expression would read as syntax)
@@ -81,6 +94,11 @@ export function problems(list) {
     if (e.suite === "node" && !(typeof e.file === "string" && NODE_FILE.test(e.file))) out.push(`${at}: a node entry names its file, dist/test/x.test.js`);
     else if (e.suite === "node" && Object.hasOwn(UNWIRED, e.file)) out.push(`${at}: ${e.file} is also run by ${UNWIRED[e.file]}, which doesn't read the list`);
     if (e.suite !== "node" && "file" in e) out.push(`${at}: file is for node entries`);
+    // (a security suite or file never leaves the gate whole; one flaky test inside a protected node file may, by its
+    //  name, like any other; the quarantine's own test never, not one test of it)
+    const wholeFile = typeof e.file === "string" && (e.name === e.file || e.name.endsWith("/" + e.file));
+    if (e.name === "scripts/test-quarantine.mjs" || e.file === "scripts/test-quarantine.mjs") out.push(`${at}: scripts/test-quarantine.mjs checks the quarantine itself and never leaves the gate, not one test of it`);
+    else if (PROTECTED.has(e.name) || (typeof e.file === "string" && PROTECTED.has(e.file) && wholeFile)) out.push(`${at}: ${PROTECTED.has(e.name) ? e.name : e.file} guards security and never leaves the gate whole: a flaky test in it is listed by its own name, or fixed`);
     if ("binary" in e && (e.suite !== "rust" || typeof e.binary !== "string" || !BINARY.test(e.binary))) out.push(`${at}: binary is a rust entry's nextest binary id`);
     if (!Number.isInteger(e.issue) || e.issue <= 0) out.push(`${at}: issue must be the tracking issue's number`);
     const dates = isDate(e.since) && isDate(e.expires);
@@ -158,7 +176,47 @@ export function nextestArgs(list) {
   return terms.length ? ["-E", `not (${terms.join(" | ")})`] : [];
 }
 
-export function read(file = LIST) {
+// The list a run uses.  In a pull request's and a merge group's run, the one at its base commit, never the one in its
+// own tree, so a change can't loosen its own gate (SEC review of #14357): the base sha from the event's payload
+// (pull_request.base.sha, merge_group.base_sha), read with git show (fetched first if the checkout lacks it).  When
+// the base's list can't be read, or the base has none, nothing is skipped: the run is as strict as without a
+// quarantine.  Any other run (a push, the nightly, a run here) reads FILE, the working tree's.
+export const BASE_EVENTS = new Set(["pull_request", "merge_group"]);
+export function baseSha(env = process.env) {
+  if (!BASE_EVENTS.has(env.GITHUB_EVENT_NAME) || !env.GITHUB_EVENT_PATH) return null;
+  try {
+    const ev = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
+    const sha = env.GITHUB_EVENT_NAME === "pull_request" ? ev?.pull_request?.base?.sha : ev?.merge_group?.base_sha;
+    return typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha) ? sha : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function atBase(sha, cwd) {
+  const show = () => execFileSync("git", ["show", `${sha}:test/quarantine.json`], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    return show();
+  } catch {}
+  try {
+    execFileSync("git", ["fetch", "--no-tags", "--depth=1", "origin", sha], { cwd, stdio: "ignore", timeout: 120_000 });
+    return show();
+  } catch {
+    return null;
+  }
+}
+export function read(file = LIST, env = process.env) {
+  if (BASE_EVENTS.has(env.GITHUB_EVENT_NAME) && file === LIST) {
+    const sha = baseSha(env);
+    const text = sha ? atBase(sha, fileURLToPath(new URL("..", import.meta.url))) : null;
+    if (text === null) {
+      console.error(`quarantine: the base's list ${sha ? `at ${sha}` : "(no base sha in the event)"} can't be read: nothing is skipped`);
+      return [];
+    }
+    const list = JSON.parse(text);
+    const bad = problems(list);
+    if (bad.length) throw new Error(`test/quarantine.json at ${sha}:\n${bad.join("\n")}`);
+    return list;
+  }
   const list = JSON.parse(readFileSync(file, "utf8"));
   const bad = problems(list);
   if (bad.length) throw new Error(`${file}:\n${bad.join("\n")}`);

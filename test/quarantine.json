@@ -671,19 +671,6 @@
   },
   {
     "suite": "web",
-    "name": "scripts/test-quarantine.mjs",
-    "issue": 14397,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      48793096416,
-      48793252287,
-      48793898476,
-      48793154636
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/agents/pilot/chat/test-chat.mjs",
     "issue": 14394,
     "since": "2026-12-13",
@@ -751,29 +738,6 @@
   },
   {
     "suite": "web",
-    "name": "web/cloud/keys/test-signer-page.mjs",
-    "issue": 14395,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      48891641695,
-      48817384776,
-      48806101966,
-      48570832824
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/lti/test-lti.mjs",
-    "issue": 14395,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      48017557450
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/cloud/remote/test-relay-engine.mjs",
     "issue": 14395,
     "since": "2026-12-13",
@@ -793,16 +757,6 @@
     "expires": "2026-12-20",
     "evidence": [
       49075691154
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/share/test-signer-sessions.mjs",
-    "issue": 14395,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      48968181843
     ]
   },
   {
@@ -960,17 +914,6 @@
   },
   {
     "suite": "web",
-    "name": "web/share/test-lti-open.mjs",
-    "issue": 14395,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      48954777843,
-      48936952584
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/share/test-share-talk-publish.mjs",
     "issue": 14395,
     "since": "2026-12-13",
@@ -1019,17 +962,6 @@
     "expires": "2026-12-20",
     "evidence": [
       47993275884
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/test-app-sri.mjs",
-    "issue": 14396,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      48936952584,
-      47618071331
     ]
   },
   {
