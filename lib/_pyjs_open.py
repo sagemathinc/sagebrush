@@ -246,18 +246,19 @@ class BinaryFile(_Mixin, io.BytesIO):
 class _StreamRaw(io.RawIOBase):
     # (a FIFO's or a character device's host descriptor, read as the bytes come, as CPython's FileIO: open() reads
     # it whole at open no more, which waited for the writer to close, or for ever (#6547); src/runtime/modules.ts's
-    # _fs.open_stream. A FIFO's or a terminal's descriptor is opened by open() and held to the close, as a descriptor
-    # given is; another device's (/dev/null, /dev/zero) is opened from its real path at the first read and closed at
-    # its end, so that an open() never closed holds none past its end, with no reference counting to close it (#10952))
-    def __init__(self, name, fd, seekable, tty, closefd, path, lent, tok=-1):
+    # _fs.open_stream. A terminal's descriptor is opened by open() and held to the close, as a descriptor given is; a
+    # FIFO's is opened by open() and closed at its end; another device's (/dev/null, /dev/zero, from its real path) is
+    # opened at the first read and closed at its end, so that an open() read to its end holds none, with no reference
+    # counting to close it (#14002))
+    def __init__(self, name, fd, seekable, tty, closefd, path, lent):
         self.name = name
         self.mode = "rb"
         self.closefd = closefd
         self._fd = fd
-        self._lazy = fd is None
+        # (closed at its end: a device's opened at the first read, a FIFO's opened by open() (path given with it))
+        self._lazy = fd is None or path is not None
         self._path = path
         self._lent = lent
-        self._tok = tok
         self._ended = False
         self._seekable = seekable
         self._tty = tty
@@ -292,14 +293,14 @@ class _StreamRaw(io.RawIOBase):
             return 0
         if self._fd is None:
             self._fd = _fs.stream_open(self._path)
-        data = _fs.read_fd(self._fd, len(m), self._tok)
+        data = _fs.read_fd(self._fd, len(m))
         if data is None:
             return None
         m[: len(data)] = data
         if not data and self._lazy:
             self._ended = True
             fd, self._fd = self._fd, None
-            _fs.close_fd(fd, False, True, self._tok)
+            _fs.close_fd(fd, False, True)
         return len(data)
 
     def seek(self, pos, whence=0):
@@ -326,7 +327,7 @@ class _StreamRaw(io.RawIOBase):
         if not self.closed:
             self.closed = True
             if self._fd is not None:
-                _fs.close_fd(self._fd, self._lent, self.closefd, self._tok)
+                _fs.close_fd(self._fd, self._lent, self.closefd)
 
     def __repr__(self):
         if self.closed:
@@ -342,9 +343,9 @@ _StreamRaw.__module__ = "_io"
 def _stream(s, file, mode, buffering, encoding, errors, newline, closefd):
     # (CPython's open() of it: a BufferedReader, under a TextIOWrapper in text mode, its mode open()'s own; with
     # buffering=0 the raw file itself; a terminal's text line buffered)
-    fd, seekable, tty, path, tok = s
+    fd, seekable, tty, path = s
     lent = isinstance(file, int)
-    raw = _StreamRaw(file, fd, seekable, tty, closefd or not lent, path, lent, tok)
+    raw = _StreamRaw(file, fd, seekable, tty, closefd or not lent, path, lent)
     try:
         binary = "b" in mode
         if buffering == 1 and binary:
