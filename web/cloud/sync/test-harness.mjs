@@ -145,7 +145,8 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
  * - `socket(cookie)`: a raw account socket in Node (makeSocket's), if wanted;
  * - `stop()`.
  */
-export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 } = {}) {
+// (cloud: true adds the cloud volumes' bindings, web/cloud/sync/cloud-route.ts: the bucket, the volume objects, the flag)
+export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0, cloud = false } = {}) {
   if (!Array.isArray(accounts) || accounts.length === 0) throw new Error("startCloud: name the accounts to allowlist");
   const require = createRequire(join(here, "../../site/package.json"));
   const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
@@ -159,10 +160,10 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 
         script: buildEntry(),
         compatibilityDate: "2026-10-01",
         d1Databases: ["SHARE_DB"],
-        r2Buckets: ["SHARE_BUCKET"],
+        r2Buckets: cloud ? ["SHARE_BUCKET", "CLOUD_BUCKET"] : ["SHARE_BUCKET"],
         name: "sync",
-        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(",") },
-        durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
+        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(","), ...(cloud ? { CLOUD_VOLUMES: "1", SYNC_URL_KEY: "cloud-url-key", SYNC_TEST_PIN_MS: "60000" } : {}) },
+        durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true }, ...(cloud ? { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true } } : {}) },
         ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } } },
       },
     ],
@@ -179,6 +180,7 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 
   return {
     url,
     mf,
+    fetchAt,
     signIn: (account_id) => signIn(account_id, url),
     enable: (cookie) => fetchAt(url, "/api/sync/v1/enable", { method: "POST", headers: { cookie, origin: url, "content-type": "application/json" }, body: "{}" }),
     socket: makeSocket(fetchAt, url, (id) => id.slice(id.indexOf("_") + 1)),
