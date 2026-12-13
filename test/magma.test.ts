@@ -1934,6 +1934,29 @@ test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive 
   }
 });
 
+test("ConjugacyClasses of a cyclic group: a list within the collection allowance must also fit the free heap", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  // Above the 1 MiB heap check threshold, below the 4 MiB collection allowance.
+  // Vary only the reported heap use: the list fits exactly, then the heap is one byte short.
+  const need = 160 * (4096 + 24 * 160);
+  const py = [
+    "import sys, _capacity, _magma as m",
+    "m._COLLECT_MAX, m._COLLECT_COST = 4096, 1024",
+    "G = m.CyclicGroup(160)",
+    `for free in [${need}, ${need - 1}]:`,
+    "    sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
+    "    try:",
+    "        print(len(m.ConjugacyClasses(G)))",
+    "    except m.MagmaError as e:",
+    "        print(e.what, e.need_bytes, e.limit_bytes)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [cli, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, `160\nA list of 160 conjugacy classes of a cyclic group of order 160 ${need} ${need - 1}\n`);
+});
+
 test("ConjugacyClasses in a 96 MiB heap: small lists after two large ones are admitted by the collection allowance alone, with no forced collection near the heap's limit", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
