@@ -177,3 +177,21 @@ for label, part in (("ones slice after whole", slice(0, 2)), ("ones offset slice
         print(label, type(e).__name__, e, n.tolist())
     torch.full((4,), 5, out=whole)
     print(label, "whole", n.tolist())
+
+# (a view keeps the storage of the tensor it views, whatever other tensors wrap the array; a strided array's storage
+# runs from its first element to its last: Codex's narrow check on #10457)
+def np_case(label, regs, fn):
+    n = np.array([2, 3, 4, 99])
+    ts = [torch.from_numpy(n[p]) for p in regs]
+    try:
+        fn(ts)
+        print(label, "ok", n.tolist())
+    except Exception as e:
+        print(label, type(e).__name__, e, n.tolist())
+
+
+np_case("view of a slice beside an overlapping slice", (slice(0, 3), slice(2, None)), lambda ts: torch.ones(2, out=ts[0][2:]))
+np_case("view of the whole beside a slice", (slice(None), slice(0, 2)), lambda ts: torch.ones(3, out=ts[0][:1]))
+np_case("a slice registered before the whole", (slice(0, 2), slice(None)), lambda ts: torch.ones(3, out=ts[1]))
+np_case("a strided slice", (slice(None, None, 2),), lambda ts: torch.ones(3, out=ts[0]))
+np_case("a strided slice past its last element", (slice(None, None, 2),), lambda ts: torch.ones(4, out=ts[0]))

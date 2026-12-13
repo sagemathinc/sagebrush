@@ -166,3 +166,8 @@ ones slice after whole RuntimeError Trying to resize storage that is not resizab
 ones slice after whole whole [5, 5, 5, 5]
 ones offset slice after whole RuntimeError Trying to resize storage that is not resizable [2, 3, 99, 100]
 ones offset slice after whole whole [5, 5, 5, 5]
+view of a slice beside an overlapping slice RuntimeError Trying to resize storage that is not resizable [2, 3, 4, 99]
+view of the whole beside a slice ok [1, 1, 1, 99]
+a slice registered before the whole ok [1, 1, 1, 99]
+a strided slice ok [1, 1, 1, 99]
+a strided slice past its last element RuntimeError Trying to resize storage that is not resizable [2, 3, 4, 99]

@@ -11,7 +11,8 @@ from torch._torch_str import get_printoptions, set_printoptions, tensor_repr as 
 
 __version__ = "2.15.0+sagebrush"
 # (Python's, before torch.bool, torch.int, torch.float, torch.any and torch.max shadow them)
-_torch_bool, _torch_int, _torch_float, _torch_any, _torch_max, _torch_min, _torch_abs = bool, int, float, any, max, min, abs
+_torch_bool, _torch_int, _torch_float, _torch_any, _torch_max, _torch_min, _torch_abs, _torch_sum = (
+    bool, int, float, any, max, min, abs, sum)
 
 
 def _torch_refuse(what):
@@ -329,6 +330,8 @@ def _torch_cast(v, d):
 
 class Tensor:
     __array_priority__ = 1000
+    # (for a tensor from_numpy made, and its views: (root array, start, end) of its storage in the root's flat data)
+    _torch_np = None
 
     def __new__(cls, *args):
         # (the legacy constructor: Tensor() empty, Tensor(tensor) the same tensor's data, Tensor(size) or
@@ -336,7 +339,7 @@ class Tensor:
         if not args:
             return zeros(0)
         if len(args) == 1 and isinstance(args[0], Tensor):
-            return _torch_wrap(args[0]._torch_a)
+            return _torch_view_of(args[0], args[0]._torch_a)
         if len(args) == 1 and isinstance(args[0], Size):
             return zeros(args[0])
         if len(args) == 1 and not isinstance(args[0], _torch_int):
@@ -389,7 +392,7 @@ class Tensor:
         return self
 
     def detach(self):
-        return _torch_wrap(self._torch_a)
+        return _torch_view_of(self, self._torch_a)
 
     def element_size(self):
         return self._torch_a.itemsize
@@ -434,7 +437,7 @@ class Tensor:
         return iter([self[i] for i in range(self._torch_a.shape[0])])
 
     def __getitem__(self, key):
-        return _torch_wrap(_torch_index(self._torch_a, key))
+        return _torch_view_of(self, _torch_index(self._torch_a, key))
 
     def __setitem__(self, key, value):
         d = self.dtype
@@ -771,6 +774,13 @@ def _torch_wrap(a):
     return t
 
 
+def _torch_view_of(src, a):
+    # (a tensor of a, sharing src's storage when a views it: a from_numpy storage's bound goes with it)
+    t = _torch_wrap(a)
+    t._torch_np = src._torch_np
+    return t
+
+
 def _torch_size(size, fn):
     if len(size) == 1 and isinstance(size[0], (list, tuple)):
         size = size[0]
@@ -841,11 +851,12 @@ def from_numpy(a):
     # array and is not resizable; recorded by the root array and the slice's range in its flat data)
     s = _torch_storage(a) if a.size else None
     # (a view: the array's later shape changes are its own)
-    v = a.view()
+    t = _torch_wrap(a.view())
     if s is not None:
+        # (the storage runs from the first element to the last, strides included: n[::2] of 4 elements spans 3)
         r = a if a.base is None else a.base
-        _torch_np_bounds.append([v, r, s[1], s[1] + a.size])
-    return _torch_wrap(v)
+        t._torch_np = (r, s[1], s[1] + 1 + _torch_sum((d - 1) * (st // a.itemsize) for d, st in zip(a.shape, a.strides)))
+    return t
 
 
 def is_tensor(obj):
@@ -864,34 +875,6 @@ def _torch_out_dtype(out, dtype, fn):
         raise RuntimeError("dtype %s does not match dtype of out parameter (%s)"
                            % (_torch_TYPENAME[dtype._torch_name], _torch_TYPENAME[out.dtype._torch_name]))
     return out.dtype
-
-
-# (the NumPy arrays given to from_numpy: [the tensor's array, root array, start, end] in the root's flat data; their
-# tensors' storage)
-_torch_np_bounds = []
-
-
-def _torch_np_limit(o, at):
-    # (the end of o's from_numpy storage, o's first element being flat index at in o's root, or None: the storage of
-    # the from_numpy call that made o's tensor; for another view, the smallest from_numpy storage its first element
-    # lies in, as two tensors may wrap one array, a slice of it and the whole: n[:2]'s may not grow into n's next
-    # elements though n's tensor may)
-    for e in _torch_np_bounds:
-        if e[0] is o:
-            return e[3]
-    r = o if o.base is None else o.base
-    best = None
-    for _, root, start, end in _torch_np_bounds:
-        if root is r and start <= at < end and (best is None or end - start < best[1] - best[0]):
-            best = (start, end)
-    return None if best is None else best[1]
-
-
-def _torch_np_moved(o, new):
-    # (out's tensor now holds new, a view of the same storage: it keeps o's from_numpy storage)
-    for e in _torch_np_bounds:
-        if e[0] is o:
-            e[0] = new
 
 
 def _torch_storage(o):
@@ -922,7 +905,10 @@ def _torch_into(out, shape, a=None):
     if o.shape != shape:
         n = _torch_math.prod(shape)
         s = _torch_storage(o)
-        limit = _torch_np_limit(o, s[1]) if s is not None else None
+        # (out's from_numpy storage, made by from_numpy for out or the tensor out views, if o still lies in it)
+        b = out._torch_np
+        limit = b[2] if b is not None and s is not None and (o if o.base is None else o.base) is b[0] \
+            and b[1] <= s[1] < b[2] else None
         if limit is not None and s[1] + n > limit:
             # (past the NumPy array's own storage, which is not resizable: PyTorch's error, nothing changed)
             raise RuntimeError("Trying to resize storage that is not resizable")
@@ -930,7 +916,6 @@ def _torch_into(out, shape, a=None):
             # (a result that fits out's storage: contiguous from out's first element, where out's views, its base
             # and its NumPy array see it, as PyTorch keeps the storage)
             o = s[0][s[1]:s[1] + n].reshape(shape)
-            _torch_np_moved(out._torch_a, o)
         elif o.base is None:
             # (a larger one in new data that starts with out's, as PyTorch grows out's storage; views of out taken
             # before keep the old data, where PyTorch's share the grown storage)
