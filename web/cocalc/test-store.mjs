@@ -3,6 +3,7 @@
 // is a row of the document-layer annex's test matrix (S-xx), so a store that reloads over unsaved work, polls at the
 // wrong rate, or writes in M1 fails here.
 //   bun web/cocalc/test-store.mjs
+import { toIpynb } from "../notebook/ipynb.js";
 import { Drafts, SESSION_MARKER } from "./drafts.js";
 import { CocalcProjectStore, CHECK_HIDDEN_MS, CHECK_VISIBLE_MS, MAX_NOTEBOOK_BYTES, MIN_WRITE_GAP_MS as MIN_GAP } from "./store.js";
 
@@ -82,7 +83,7 @@ function session({ write = true } = {}) {
 }
 async function open(text = nb("x = 1"), o = {}) {
   const p = project(text, o), c = clock(), s = session(o);
-  const store = new CocalcProjectStore({ files: p.files, session: s, path: "hw/lab1.ipynb", env: c.env });
+  const store = new CocalcProjectStore({ files: p.files, session: s, path: "hw/lab1.ipynb", env: c.env, writes: o.writes });
   const states = [], docs = [];
   store.onState((st) => states.push(st));
   store.subscribe((d) => docs.push(d));
@@ -333,6 +334,57 @@ for (const outcome of ["ok", "AUTH_LAPSED"]) {
 }
 // ---- the save path (M2; annex §1.5, §1.7)
 const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: src }] });
+// The stamp is part of a real save only. A clock change alone never makes another write.
+{
+  const t = await open(undefined, { writes: true });
+  t.s.projectId = "p";
+  t.s.account = { account_id: "a", name: "A", extra: "private" };
+  const doc = { ...docOf("edited"), metadata: { sagebrush: { keep: 17 }, other: 3 } };
+  await t.store.save(doc);
+  ok(t.p.count("write") === 0 && !JSON.parse(t.p.text).metadata.sagebrush, "last_saved: no edit, no stamp or write");
+  t.c.now = Date.parse("2026-11-30T15:01:02.987Z");
+  t.store.markEdited(); await t.store.save(doc);
+  const md = JSON.parse(t.p.text).metadata, stamp = md.sagebrush?.last_saved;
+  ok(t.p.count("write") === 1 && JSON.stringify(stamp) === JSON.stringify({
+    at: "2026-11-30T15:01:02Z", by: { name: "A" }, history: { project_id: "p", path: "hw/lab1.ipynb" },
+  }), "last_saved: same write, UTC seconds, the account's name only (no account id) and project path");
+  ok(md.sagebrush?.keep === 17 && md.other === 3 && !doc.metadata.sagebrush.last_saved, "last_saved: existing metadata kept and editor snapshot untouched");
+  t.c.now += MIN_GAP;
+  await t.store.save(doc);
+  t.store.markEdited(); await t.store.save(doc);
+  ok(t.p.count("write") === 1, "last_saved: a later unchanged save does not restamp even after a change event");
+  t.store.markEdited(); await t.store.save(docOf("another"));
+  ok(t.p.count("write") === 2 && JSON.parse(t.p.text).metadata.sagebrush?.last_saved?.at === "2026-11-30T15:01:07Z", "last_saved: the next edit gets a new stamp");
+  t.store.close();
+}
+// Save as copy writes the notebook, stamped with the copy's own path (a store method named like another one would not)
+{
+  const t = await open(undefined, { writes: true });
+  t.s.projectId = "p"; t.s.account = { account_id: "a", name: "A" };
+  const made = [];
+  t.p.files.create = async (path, bytes) => { made.push({ path, text: new TextDecoder().decode(bytes) }); };
+  const path = await t.store.saveAsCopy(docOf("copied"));
+  const copy = JSON.parse(made[0]?.text ?? "null");
+  ok(made.length === 1 && made[0].path === path && copy?.cells?.[0]?.source?.join?.("") === "copied" &&
+    copy.metadata.sagebrush?.last_saved?.history?.path === path, "last_saved: Save as copy writes the notebook, stamped with the copy's path", made[0]?.text?.slice(0, 40));
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: false }), doc = docOf("edited");
+  t.s.projectId = "p"; t.s.account = { account_id: "a", name: "A" };
+  t.store.markEdited(); await t.store.save(doc);
+  ok(t.p.text === toIpynb(doc) && !JSON.parse(t.p.text).metadata.sagebrush?.last_saved, "last_saved: writes flag off, original bytes");
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: true });
+  t.p.fail.write = [{ land: true, err: { code: "OFFLINE" } }];
+  t.store.markEdited(); const saved = t.store.save(docOf("reply lost"));
+  await t.c.settle(); await t.c.advance(MIN_GAP);
+  ok((await saved) === "saved" && t.p.count("write") === 1 && JSON.parse(t.p.text).metadata.sagebrush?.last_saved?.at === "1970-01-01T00:00:00Z", "last_saved: retry recognizes exact stamped bytes");
+  t.store.close();
+}
+
 // S-02 / D2: a save with nothing edited sends nothing
 {
   const t = await open();
