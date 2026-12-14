@@ -24,6 +24,9 @@ BOUNDS = {(op, dtype): row["bound"]
           for dtype in ([row["dtype"]] if isinstance(row["dtype"], str) else row["dtype"])}
 STMT = re.compile(r"s(\d+)\.")
 FINAL = re.compile(r"final\.([^.[]+)\.")
+# One array element: a statement's result, its snapshot of a written variable, or a final variable.
+ELEMENT = re.compile(r"(?:s(\d+)\.(?:result|writes\.([^.[]+))|final\.([^.[]+))"
+                     r"((?:\.items\[\d+\])?)\.bits\[(\d+)\](?:\[[01]\])?$")
 
 
 def flatten(obs):
@@ -89,12 +92,45 @@ def owner(info, path):
     return None
 
 
+def element(info, path):
+    """(element key, last statement that can have written it) for an array element path.
+
+    None when the path is not an element or the info has no element model.
+    """
+    m = ELEMENT.match(path)
+    if not m or not all("elems" in st for st in info.values()):
+        return None
+    sid, snap, var, item, k = m.groups()
+    name = snap or var
+    if name:
+        made = [i for i, st in info.items() if st["target"] == name]
+        elems = info[made[0]]["elems"].get(item.lstrip(".")) if made else None
+    else:
+        elems = info.get(int(sid), {}).get("elems", {}).get(item.lstrip("."))
+    if elems is None or int(k) >= len(elems):
+        return None
+    return elems[int(k)], (int(sid) if sid is not None else None)
+
+
+def writer(info, path):
+    """The statement whose computation produced this element's value (by element, not
+    by variable): masked-out and pass-through elements belong to an earlier writer."""
+    found = element(info, path)
+    if found is None:
+        return owner(info, path)
+    key, limit = found
+    for sid in sorted(info, reverse=True):
+        if (limit is None or sid <= limit) and key in info[sid]["wrote"]:
+            return sid
+    return None
+
+
 def operation(info, path):
     return info.get(owner(info, path), {}).get("op", "<process>")
 
 
 def tolerance_op(info, path):
-    stmt = info.get(owner(info, path), {})
+    stmt = info.get(writer(info, path), {})
     if stmt.get("op", "").split(".")[-1] in {
         "reduce", "accumulate", "reduceat", "sum", "prod", "min", "max", "mean",
         "std", "var", "argmin", "argmax", "cumsum", "cumprod", "any", "all", "ptp",
@@ -218,7 +254,9 @@ def refusals(info, n, s, absent):
 
 
 def field_class(p, info, n, s):
-    sid = owner(info, p)
+    # An element is classed by the statement that wrote it, not by a later one that left it alone.
+    sid = (writer(info, p) if element(info, p) else None)
+    sid = owner(info, p) if sid is None else sid
     a, b = stmt(n, sid), stmt(s, sid)
     if p.startswith(("process.", "fatal.", "observer_errors[", "order.")):
         return "crash"
@@ -262,8 +300,14 @@ def differences(info, n, s, absent=()):
             continue
         if equal(info, p, left, right):
             continue
-        sid = owner(info, p)
-        if sid in skipped:
+        found = element(info, p) if p.startswith("final.") else None
+        if found is not None:
+            # A refused (or skipped) statement hides only the elements it would have written.
+            if any(found[0] in info[k]["touched"] for k in skipped):
+                continue
+        elif p.startswith("final.") and all("elems" in st for st in info.values()):
+            pass  # A refusal never changes another variable's metadata.
+        elif owner(info, p) in skipped:
             continue
         if p.startswith("final.alias[") and missing.intersection(p[12:-1].split(",")):
             continue

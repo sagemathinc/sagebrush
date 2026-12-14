@@ -6,6 +6,7 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compare as c
 from calibrate import measure
 from fz_cases import power_case
@@ -13,6 +14,9 @@ from fz_common import read
 from fz_oracle import eligible, theta
 from shrink import fixpoint, predicate
 from triage import spikes
+import gen
+from gen import clit, flit, lit
+from test_gen import aug, build, call, program, var
 
 
 def info(op="sin", target="a", writes=()):
@@ -102,6 +106,9 @@ class Numeric(unittest.TestCase):
         self.assertIsNone(c.ulps(n, s, "float32", "s0.result.v"))
         x, y = [obs({"t": "numpy.complex64", "v": [v, n]}) for v in (n, s)]
         self.assertEqual(compare(x, y, "exp")["class"], "silent wrong")
+        # Codex fd7: a float32 scalar holding the unrounded double exp(0.7).
+        y = obs({"t": "numpy.float32", "v": "0x1.01c2a5dedb440p+1"})
+        self.assertEqual(compare(obs({"t": "numpy.float32", "v": n}), y, "exp")["class"], "silent wrong")
         # A rounded float32 one ulp away is still within the tolerance.
         self.assertEqual(c.ulps(n, "0x1.01c2a80000000p+1", "float32", "s0.result.v"), 1)
 
@@ -245,6 +252,95 @@ class Classes(unittest.TestCase):
         self.assertEqual(changed["drift"], [r["signature"]])
         self.assertEqual(c.signature("crash", ["b", "a", "b"], ["x", "y"], r["first"]),
                          c.signature("crash", ["a", "b"], ["y", "x"], changed["first"]))
+
+
+def f32(x):
+    return struct.pack("<f", x).hex()
+
+
+def run(results, final, errors=None):
+    """An observation of a whole program: statement results and final variables."""
+    stmts = {str(i): ok(r) for i, r in enumerate(results)}
+    stmts.update({str(i): e for i, e in (errors or {}).items()})
+    return {"stmts": stmts, "final": {"vars": final, "alias": {}}}
+
+
+class Elements(unittest.TestCase):
+    """Tolerance and refusals follow the elements each statement writes (gen's model)."""
+
+    def test_masked_out_elements_are_exact(self):
+        # Codex fd6: exp(..., out=o, where=[True, False]) leaves o[1] = 1 + 2**-52 alone.
+        info = gen.stmt_info(program(
+            ("build.C", build("float64", [flit(0.), flit(1. + 2 ** -52)])),
+            ("build.C", build("float32", [flit(0.), flit(0.)])),
+            ("exp", call("exp", var("v1"), out=var("v0"),
+                         where={"k": "list", "v": [lit("bool", True), lit("bool", False)]}))))
+        o = array(hex64(0.), hex64(1. + 2 ** -52))
+        z = array("00000000", "00000000", dtype="float32")
+        for written, kept, expected in [(hex64(1.), hex64(1.), "silent wrong"),
+                                        (hex64(1. + 2 ** -52), hex64(1. + 2 ** -52), "match")]:
+            n = run([o, z, array(hex64(1.), hex64(1. + 2 ** -52))],
+                    {"v0": array(hex64(1.), hex64(1. + 2 ** -52)), "v1": z})
+            s = run([o, z, array(written, kept)], {"v0": array(written, kept), "v1": z})
+            r = compare(n, s, info)
+            self.assertEqual("match" if r["class"] == "match" else "silent wrong", expected, r)
+
+    def test_tolerance_follows_the_writer(self):
+        # Codex 68-3: a -= 0.3, then sin(a, out=a, where=False); the value is the subtraction's.
+        info = gen.stmt_info(program(
+            ("build.C", build("complex64", [clit(0.5, 0.)])),
+            ("-=", aug("v0", "-=", flit(0.3))),
+            ("sin", call("sin", var("v0"), out=var("v0"), where=lit("bool", False)))))
+        a, b = f32(0.19999998807907104), f32(0.20000000298023224)
+        x = array([a, "00000000"], dtype="complex64")
+        y = array([b, "00000000"], dtype="complex64")
+        start = array([f32(0.5), "00000000"], dtype="complex64")
+        n = run([start, None, x], {"v0": x})
+        s = run([start, None, y], {"v0": y})
+        for o in (n, s):
+            o["stmts"]["1"] = {"status": "ok", "warnings": []}
+        self.assertNotEqual(compare(n, s, info)["class"], "match")
+
+    def test_refusal_hides_only_its_writes(self):
+        # Codex fd3 and 68-4: a refused no-write call must not hide the earlier lost write.
+        refused = {"status": "error", "warnings": [], "exc": {
+            "type": "AttributeError", "mro": ["AttributeError", "Exception"],
+            "msg": "module 'numpy' has no attribute 'fmod'"}}
+        for where, expected in [([["where", lit("bool", False)]], "data loss"), ([], "refusal")]:
+            node = call("fmod", var("v0"), lit("int", 10), out=var("v0"))
+            node["kw"] += where
+            info = gen.stmt_info(program(("build.C", build("int16", [lit("int", 1), lit("int", 2)])),
+                                         ("+=", aug("v0", "+=", lit("int", 1))), ("fmod", node)))
+            done = {"status": "ok", "warnings": []}
+            n = run([array(1, 2, dtype="int16"), None, array(2, 3, dtype="int16")],
+                    {"v0": array(2, 3, dtype="int16"), "v2": array(2, 3, dtype="int16")})
+            s = run([array(1, 2, dtype="int16")], {"v0": array(1, 2, dtype="int16")}, {2: refused})
+            n["stmts"]["1"] = s["stmts"]["1"] = done
+            self.assertEqual(compare(n, s, info, absent=("fmod",))["class"], expected, where)
+
+    def test_exact_powers(self):
+        # numeric-review: x**2 is correctly rounded, so one ulp off is wrong; x**3 is not.
+        x = hex64(2.25)
+        y = hex64(struct.unpack("<d", struct.pack("<q", struct.unpack("<q", struct.pack("<d", 2.25))[0] + 1))[0])
+        for e, expected in [(lit("int", 2), "silent wrong"), (lit("int", 3), "match")]:
+            info = gen.stmt_info(program(("build.C", build("float64", [flit(1.5)])),
+                                         ("**", {"k": "bin", "op": "**", "l": var("v0"), "r": e})))
+            start = array(hex64(1.5))
+            r = compare(run([start, array(x)], {}), run([start, array(y)], {}), info)
+            self.assertEqual(r["class"], expected, e)
+
+    def test_augmented_snapshot(self):
+        # Codex 68-2: a later statement erases the difference; the snapshot keeps it.
+        info = gen.stmt_info(program(("build.C", build("complex64", [clit(0.1, 0.)])),
+                                     ("-=", aug("v0", "-=", flit(0.1))),
+                                     ("*=", aug("v0", "*=", lit("int", 0)))))
+        zero = array(["00000000", "00000000"], dtype="complex64")
+        n, s = [run([array([f32(0.1), "00000000"], dtype="complex64")], {"v0": zero}) for _ in "ns"]
+        for o, v in [(n, zero), (s, array([f32(1.4901161415892261e-09), "00000000"], dtype="complex64"))]:
+            o["stmts"]["1"] = {"status": "ok", "warnings": [], "writes": {"v0": v}}
+            o["stmts"]["2"] = {"status": "ok", "warnings": [], "writes": {"v0": zero}}
+        r = compare(n, s, info)
+        self.assertEqual((r["class"], r["first"]["path"]), ("silent wrong", "s1.writes.v0.bits[0][0]"))
 
 
 class Algorithms(unittest.TestCase):

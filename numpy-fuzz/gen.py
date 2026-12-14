@@ -141,7 +141,7 @@ TWO_OUT = {"divmod", "modf", "frexp"}
 # The v0 rows of design section 3.2 and the section 3.1 layout builders, by
 # area: the 104 numpy functions v0 draws (the census checks each is drawn).
 V0_FUNCTIONS = {
-    "constructors": "array asarray zeros ones full empty zeros_like ones_like full_like empty_like "
+    "constructors": "array asarray asanyarray zeros ones full empty zeros_like ones_like full_like empty_like "
                     "arange linspace logspace eye identity mgrid ogrid fromiter",
     "ufunc.arith": "add subtract multiply divide true_divide floor_divide remainder fmod divmod "
                    "power float_power negative positive absolute sign reciprocal",
@@ -160,7 +160,7 @@ V0_FUNCTIONS = {k: v.split() for k, v in V0_FUNCTIONS.items()}
 # Sagebrush but listed in catalog/python/missing.txt, and not in Sagebrush at
 # all. Everything else in V0_FUNCTIONS has a catalog entry. (numpy.spacing and
 # numpy.nextafter were cataloged after the design's Dec 13 count.)
-UNCATALOGED = set("""empty_like true_divide remainder float_power negative positive absolute
+UNCATALOGED = set("""asanyarray empty_like true_divide remainder float_power negative positive absolute
 reciprocal equal not_equal less less_equal greater greater_equal fmin logical_or logical_xor signbit
 bitwise_and bitwise_or bitwise_xor invert left_shift right_shift exp2 arcsinh arccosh arctanh
 deg2rad rad2deg copysign logaddexp conjugate asfortranarray ndarray generic""".split())
@@ -175,7 +175,7 @@ OPERATORS = {"+": "add", "-": "subtract", "*": "multiply", "/": "divide", "//": 
              ">": "greater", ">=": "greater_equal"}
 UNARY_OPERATORS = {"-x": "negative", "+x": "positive", "abs": "absolute", "~x": "invert"}
 INPLACE = {s + "=": u for s, u in OPERATORS.items()
-           if s not in ("@", "==", "!=", "<", "<=", ">", ">=")}
+           if s not in ("==", "!=", "<", "<=", ">", ">=")}
 # the ufunc an operator computes (/ is true_divide, which numpy.divide stands for)
 OP_UFUNC = dict(OPERATORS, **UNARY_OPERATORS, **INPLACE)
 OP_UFUNC["/"] = OP_UFUNC["/="] = "true_divide"
@@ -611,7 +611,7 @@ def list_type(e):
 class Ctx:
     """What one statement reads, writes and tags while it is inferred."""
 
-    def __init__(self, env, sid):
+    def __init__(self, env, sid, static=None):
         self.env = env
         self.sid = sid
         self.reads = []
@@ -620,6 +620,9 @@ class Ctx:
         self.ins = []
         self.undefined = False
         self.anon = 0
+        self.masked = []  # (out type, where= mask or None if not fixed by the AST)
+        self.fresh_mask = True  # a fresh ufunc result's where= mask (True: no mask)
+        self.static = static  # node -> (dtype, shape, value nodes) or None
 
     def own(self):
         self.anon += 1
@@ -763,9 +766,66 @@ def result_order(kws, ins):
     return "C"
 
 
+def mask_values(node, cx):
+    """(shape, flat bools) of a where= mask the AST fixes, or None. No mask is True."""
+    if node is None:
+        return [], [True]
+    k = node.get("k")
+    if k == "var":
+        st = cx.static(node) if cx.static else None
+        if st is None:
+            return None
+        vals = [litval(x) for x in st[2]]
+        if any(v is None or isinstance(v, (str, bytes)) for v in vals):
+            return None
+        return list(st[1]), [bool(v) for v in vals]
+    if k not in ("lit", "nps", "list", "tuple"):
+        return None
+    value = litval(node)
+    shape, x = [], value
+    while isinstance(x, (list, tuple)):
+        shape.append(len(x))
+        if not x:
+            break
+        x = x[0]
+    flat = []
+
+    def walk(y, depth):
+        if depth == len(shape):
+            flat.append(y)
+        elif isinstance(y, (list, tuple)) and len(y) == shape[depth]:
+            for z in y:
+                walk(z, depth + 1)
+        else:
+            flat.append(None)
+    walk(value, 0)
+    if any(v is None or isinstance(v, (str, bytes)) for v in flat):
+        return None
+    return shape, [bool(v) for v in flat]
+
+
+def mask_at(mask, sh):
+    """The mask broadcast to shape sh as a flat C-order list, or None if unknown."""
+    if mask is None:
+        return None
+    msh, flat = mask
+    if broadcast(msh, sh) != list(sh):
+        return None
+    off = len(sh) - len(msh)
+    out = []
+    for k in range(size(sh)):
+        idx = unravel(k, sh)
+        j = 0
+        for a, ms in enumerate(msh):
+            j = j * ms + (idx[off + a] if ms != 1 else 0)
+        out.append(flat[j] if flat else True)
+    return out
+
+
 def infer_ufunc(name, args, kwnodes, cx):
     """kwnodes: {name: node} for out, where, casting, order, dtype, signature."""
     kw = {}
+    mask = mask_values(kwnodes.get("where"), cx)
     for key, node in kwnodes.items():
         if key == "out":
             kw["out"] = infer(node, cx)
@@ -807,6 +867,7 @@ def infer_ufunc(name, args, kwnodes, cx):
         for o in outs:
             if o.get("k") == "nd":
                 cx.outs.append(o)
+                cx.masked.append((o, mask))
                 for i in args:
                     if i.get("k") == "nd" and i["own"] == o["own"] and set(i["pos"]) & set(o["pos"]) \
                             and (i["sh"], i["pos"]) != (o["sh"], o["pos"]):
@@ -818,9 +879,12 @@ def infer_ufunc(name, args, kwnodes, cx):
         return kw["out"]
     if out_dt is None or shape is None:
         return {"k": "err"}
-    if "where" in kw and not shape:
+    if "where" in kw and not shape and not (mask and all(mask[1])):
+        # A false (or unknown) mask leaves the scalar result unwritten; a True one defines it.
         cx.undefined = True
         return {"k": "undef"}
+    if "where" in kw:
+        cx.fresh_mask = mask
     if not shape:
         one = {"k": "np", "dt": out_dt}
     else:
@@ -888,9 +952,9 @@ def infer_call(e, cx):
     name = f[3:] if f.startswith("np.") else f
     dt = dt_of(kws.get("dtype"))
     order = kwlit(e, "order", "K")
-    if name in ("array", "asarray"):
+    if name in ("array", "asarray", "asanyarray"):
         src = args[0] if args else UNKNOWN
-        copy = kwlit(e, "copy", True) if name == "array" else None
+        copy = kwlit(e, "copy", True if name == "array" else None)
         ndmin = kwlit(e, "ndmin", 0) if name == "array" else 0
         if src.get("k") in ("?", "err", "undef", "iter", "dtype", "tup"):
             return {"k": "err"} if src.get("k") == "err" else UNKNOWN
@@ -898,10 +962,11 @@ def infer_call(e, cx):
         out_dt = dt or base
         sh = list(shape_of(src) or [])
         sh = [1] * max(0, (ndmin or 0) - len(sh)) + sh
-        if src.get("k") == "nd" and copy is not True and out_dt == src["dt"] and len(sh) == len(src["sh"]):
+        if src.get("k") == "nd" and copy is not True and out_dt == src["dt"]:
             if order in ("K", "A") or (order == "C" and contiguous(src, "C")) or \
                     (order == "F" and contiguous(src, "F")):
-                return src
+                # ndmin prepends length-1 axes: still a view of the same elements.
+                return src if len(sh) == len(src["sh"]) else dict(src, sh=sh)
             if copy is False:
                 return {"k": "err"}
         if src.get("k") == "nd" and copy is False and out_dt != src["dt"]:
@@ -1007,9 +1072,55 @@ def aliases(env, written):
     return out
 
 
-def analyze_stmt(stmt, env, made):
+def _keys(t):
+    return ["%s#%d" % (t["own"], p) for p in t["pos"]]
+
+
+def element_sets(stmt, t, cx):
+    """The statement's result elements and the buffer elements it writes.
+
+    elems: {"" or "items[i]": element keys} of the result. wrote: the elements
+    the operation certainly computes (where= mask True). touched: every element
+    it may write (a mask the AST does not fix counts as all True).
+    """
+    elems = {}
+    if isinstance(t, dict) and t.get("k") == "nd":
+        elems[""] = _keys(t)
+    elif isinstance(t, dict) and t.get("k") == "tup":
+        for i, x in enumerate(t["items"]):
+            if isinstance(x, dict) and x.get("k") == "nd":
+                elems["items[%d]" % i] = _keys(x)
+    wrote, touched = [], []
+    if stmt["node"]["s"] == "aug":
+        for o in cx.outs:
+            wrote += _keys(o)
+            touched += _keys(o)
+        return elems, wrote, touched
+    for o, mask in cx.masked:
+        flags = mask_at(mask, o["sh"])
+        keys = _keys(o)
+        if flags is None:
+            touched += keys  # an unknown mask may write any element, and certainly writes none
+        else:
+            wrote += [k for k, f in zip(keys, flags) if f]
+            touched += [k for k, f in zip(keys, flags) if f]
+    fresh = "anon:%d:" % stmt["id"]
+    for x in ([t] if t.get("k") == "nd" else t.get("items", []) if t.get("k") == "tup" else []):
+        if isinstance(x, dict) and x.get("k") == "nd" and x["own"].startswith(fresh) \
+                and not any(x is o for o, _ in cx.masked):
+            keys = _keys(x)
+            if cx.fresh_mask is True:
+                wrote += keys
+            else:
+                flags = mask_at(cx.fresh_mask, x["sh"])
+                wrote += [k for k, f in zip(keys, flags or []) if f]
+            touched += keys
+    return elems, wrote, touched
+
+
+def analyze_stmt(stmt, env, made, static=None):
     """Infer one statement against env: its type, deps, writes and tags."""
-    cx = Ctx(env, stmt["id"])
+    cx = Ctx(env, stmt["id"], static)
     node = stmt["node"]
     if node["s"] == "assign":
         t = infer(node["e"], cx)
@@ -1021,7 +1132,10 @@ def analyze_stmt(stmt, env, made):
         cx.outs.append(tt) if tt.get("k") == "nd" else None
         if tt.get("k") == "nd":
             sub = Ctx(env, stmt["id"])
-            infer_ufunc(name, [tt, rhs], {"out": target}, sub)
+            if name == "matmul":
+                infer_matmul([tt, rhs], sub)
+            else:
+                infer_ufunc(name, [tt, rhs], {"out": target}, sub)
             cx.tags |= sub.tags
         t = None
     tags = set(cx.tags)
@@ -1034,8 +1148,10 @@ def analyze_stmt(stmt, env, made):
         tags.add("exotic-3plus")
     deps = sorted({made[n] for n in cx.reads if n in made})
     writes = aliases(env, [o for o in cx.outs if o.get("k") == "nd"])
+    elems, wrote, touched = element_sets(stmt, t or {}, cx)
     return {"type": t, "deps": deps, "writes": sorted(writes, key=_vkey), "tags": sorted(tags),
-            "reads": sorted(cx.reads, key=_vkey), "undefined": cx.undefined}
+            "reads": sorted(cx.reads, key=_vkey), "undefined": cx.undefined,
+            "elems": elems, "wrote": wrote, "touched": touched}
 
 
 def _vkey(name):
@@ -1045,8 +1161,8 @@ def _vkey(name):
 def analyze(ast):
     """Replay the AST through the type model: {sid: info}."""
     env, made, infos = {}, {}, {}
-    for st in ast["stmts"]:
-        info = analyze_stmt(st, env, made)
+    for i, st in enumerate(ast["stmts"]):
+        info = analyze_stmt(st, env, made, lambda n, i=i: _static(ast, i, n))
         infos[st["id"]] = info
         if st["target"]:
             env[st["target"]] = info["type"] or UNKNOWN
@@ -1088,7 +1204,7 @@ class Gen:
             node = {"s": "assign", "e": node}
         sid = len(self.ast["stmts"])
         stmt = {"id": sid, "op": op, "target": "v%d" % sid if target else None, "node": node}
-        info = analyze_stmt(stmt, self.env, self.made)
+        info = analyze_stmt(stmt, self.env, self.made, lambda n: _static(self.ast, sid, n))
         stmt.update(deps=info["deps"], writes=info["writes"], tags=info["tags"])
         self.ast["stmts"].append(stmt)
         if target:
@@ -1426,7 +1542,7 @@ def any_value(g):
 def draw_ctor(g, entry):
     name = entry["name"]
     kw = []
-    if name in ("array", "asarray"):
+    if name in ("array", "asarray", "asanyarray"):
         c = g.rng.randrange(100)
         if c < 55:
             src = any_value(g)
@@ -1442,11 +1558,10 @@ def draw_ctor(g, entry):
             kw.append(["dtype", dt_node(g, draw_dtype_name(g))])
         if g.pct(20):
             kw.append(["order", lit("str", g.pick(WEIGHTS["order"]))])
-        if name == "array":
-            if g.pct(25):
-                kw.append(["copy", g.choice([lit("bool", True), lit("bool", False), lit("none", None)])])
-            if g.pct(15):
-                kw.append(["ndmin", lit("int", g.choice([0, 1, 2, 3]))])
+        if g.pct(25):
+            kw.append(["copy", g.choice([lit("bool", True), lit("bool", False), lit("none", None)])])
+        if name == "array" and g.pct(15):
+            kw.append(["ndmin", lit("int", g.choice([0, 1, 2, 3]))])
         return {"s": "assign", "e": {"k": "call", "f": "np." + name, "a": [src], "kw": kw}}
     if name in ("zeros", "ones", "empty", "full"):
         sh = g.shape()
@@ -1711,6 +1826,20 @@ def draw_operator(g, entry):
     if sym in UNARY_OPERATORS:
         x = g.operand(ufunc, None, first=True)
         return {"s": "assign", "e": {"k": "un", "op": sym, "x": x}}
+    if sym == "@=":
+        loose = g.pct(8)
+        v = g.want(lambda t: t["w"] and 1 <= len(t["sh"]) <= 3 and g.fits("matmul", t["dt"]),
+                   lambda: g.new_array(g.dtype(["int64", "float64", "float32", "complex128", "int8"]),
+                                       g.shape(g.choice([1, 2, 2]))))
+        if v is None:
+            return None
+        t = g.env[v]
+        k = t["sh"][-1]
+        dt = g.dtype(["int64", "float64", "complex128", "bool"]) if loose else t["dt"]
+        b = g.want(lambda u: u["sh"] == [k, k] and u["dt"] == dt, lambda: g.new_array(dt, [k, k]))
+        if b is None:
+            return None
+        return {"s": "aug", "t": v, "op": sym, "e": {"k": "var", "n": b}}
     if sym in INPLACE:
         loose = g.pct(8)
         v = g.want(lambda t: t["w"] and (g.fits(ufunc, t["dt"]) or loose),
@@ -1789,7 +1918,7 @@ def _registry():
         if fn in ("empty", "empty_like"):
             undefined = "every element, except with dtype=object (NumPy fills None)"
         reg.append(_entry(fn, "constructors", catalog_form(fn), draw_ctor, ("float16", "object"),
-                          undefined, view=fn in ("array", "asarray"),
+                          undefined, view=fn in ("array", "asarray", "asanyarray"),
                           tol="power" if fn == "logspace" else None))
     reg.append(_entry("astype", "constructors", ndarray, draw_ctor, ("casting-unsafe",), view=True))
     for area in ("ufunc.arith", "ufunc.compare", "ufunc.bits", "ufunc.float"):
@@ -1855,13 +1984,41 @@ def ast_tags(ast):
     return sorted(tags)
 
 
+# NumPy computes x**2, x**0.5 and x**-1 as square, sqrt and reciprocal: correctly
+# rounded, so the provisional power tolerance must not cover them.
+EXACT_POWERS = (2, 0.5, -1)
+
+
+def _exponent(node):
+    if node["s"] == "aug":
+        return node["e"]
+    e = node["e"]
+    if e.get("k") == "bin":
+        return e["r"]
+    if e.get("k") == "call" and len(e.get("a", [])) > 1:
+        return e["a"][1]
+    return None
+
+
+def tolerance(st, entry):
+    tol = entry.get("tolerance_op")
+    if tol == "power" and st["op"] != "logspace":
+        x = _exponent(st["node"])
+        v = litval(x) if x is not None else None
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v in EXACT_POWERS:
+            return None
+    return tol
+
+
 def stmt_info(ast):
     infos = analyze(ast)
     out = {}
     for st in ast["stmts"]:
         entry = BY_NAME.get(st["op"], {})
-        out[st["id"]] = {"op": st["op"], "target": st["target"], "writes": infos[st["id"]]["writes"],
-                         "tolerance_op": entry.get("tolerance_op")}
+        info = infos[st["id"]]
+        out[st["id"]] = {"op": st["op"], "target": st["target"], "writes": info["writes"],
+                         "tolerance_op": tolerance(st, entry), "elems": info["elems"],
+                         "wrote": info["wrote"], "touched": info["touched"]}
     return out
 
 
@@ -2041,7 +2198,8 @@ def render_stmt(st, info):
     lines = ["# s%d: %s" % (sid, st["op"]), "if _O.go(%d, %s):" % (sid, deps), "    try:"]
     if node["s"] == "aug":
         lines.append("        %s %s %s" % (node["t"], node["op"], rx(node["e"])))
-        tail = "_O.done(%s, 1)" % inputs
+        written = "{" + ", ".join("%r: %s" % (v, v) for v in st["writes"]) + "}"
+        tail = "_O.done(%s, 1, %s)" % (inputs, written)
     else:
         e = node["e"]
         v = st["target"]
@@ -2288,9 +2446,13 @@ def _exotic_sites(ast):
 def _static(ast, i, e):
     """(dtype, shape, values) of a builder expression whose values the AST fixes."""
     if e.get("k") == "var":
-        for st in ast["stmts"][:i]:
+        for j, st in enumerate(ast["stmts"][:i]):
             if st["target"] == e["n"] and st["node"]["s"] == "assign":
-                return _static(ast, ast["stmts"].index(st), st["node"]["e"])
+                # A later write (augmented assignment, out=, a write through an alias)
+                # changed the values the builder made.
+                if any(e["n"] in later.get("writes", ()) for later in ast["stmts"][j + 1:i]):
+                    return None
+                return _static(ast, j, st["node"]["e"])
         return None
     if e.get("k") != "build":
         return None
