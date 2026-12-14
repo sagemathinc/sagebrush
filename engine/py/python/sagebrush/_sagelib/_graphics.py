@@ -1133,13 +1133,19 @@ class Polygon(Primitive):
         # painted twice, never cancelled by the other's winding)
         return "".join(self._svg_ring(P, xs, ys) for xs, ys in self.rings())
 
-    def _svg_ring(self, P, xs, ys):
-        o = self.options
+    def _svg_ring(self, P, xs, ys, o=None, close=True):
+        if o is None:
+            o = self.options
+            if o.get("open") and to_color(o.get("edgecolor")):
+                # (an open outline (matplotlib's Polygon(closed=False)): the face filled as closed, the edge stroked
+                # without its closing segment)
+                face = "" if not o.get("fill", True) else self._svg_ring(P, xs, ys, dict(o, edgecolor=None))
+                return face + self._svg_ring(P, xs, ys, dict(o, fill=False), close=False)
         pts = [P.map(x, y) for x, y in zip(xs, ys)]
         pts = [p for p in pts if p is not None]
         if len(pts) < 2:
             return ""
-        d = "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + "Z"
+        d = "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + ("Z" if close else "")
         fill = to_color(o.get("color"), "#1f77b4") if o.get("fill", True) else "none"
         edge = to_color(o.get("edgecolor"))
         a = o.get("alpha")

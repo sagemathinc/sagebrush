@@ -1435,6 +1435,10 @@ def _patch_prim(p, face_default, proxy=False):
     face = css(p._face) if p._face is not None else face_default
     rc_edge = getattr(p, "_edge_rc", None if p._fill else "black")
     edge = css(p._edge) if p._edge is not None else (css(rc_edge) if rc_edge is not None else None)
+    # (the outline's linestyle: 'none' draws none, a dashed one dashed, as matplotlib's; solid otherwise)
+    ls = getattr(p, "_ls", None)
+    if isinstance(ls, str) and ls in ("none", "None", " ", ""):
+        edge = None
     lab = p._label
     # (a patch's label is '' when not set, so a legend of explicit handles shows it with no text, as matplotlib's)
     opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label_given": "" if lab is None else lab,
@@ -1442,8 +1446,13 @@ def _patch_prim(p, face_default, proxy=False):
             "label": None if lab is None or str(lab).startswith("_") else str(lab),
             # (a rectangle counts as its box for loc='best', another shape as its outline, as matplotlib's)
             "box_patch": isinstance(p, _PRect), "lw_rc": getattr(p, "_lw_rc", None)}
+    if not getattr(p, "_closed", True) and not proxy:
+        # (an open Polygon's outline not closed back to its start, as matplotlib's: its face filled as closed)
+        opts["open"] = True
     if edge is not None:
         opts["edgecolor"] = edge
+        if isinstance(ls, str) and ls in ("--", "dashed", ":", "dotted", "-.", "dashdot"):
+            opts["linestyle"] = ls
         # (a negative width drawn as its size, as matplotlib's renderers draw it)
         opts["thickness"] = abs(p.get_linewidth())
         if p._alpha is not None:

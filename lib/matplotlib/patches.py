@@ -77,6 +77,8 @@ class Patch:
         _check_alpha(alpha)
         self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
+        # (the outline's linestyle, as drawn: 'none' no outline, '--' dashed, as matplotlib's)
+        self._ls = linestyle if linestyle is not None else ls
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
         self.axes = None
         # (rcParams' patch defaults as the patch is made, matplotlib's: a plain Patch's legend swatch takes them)

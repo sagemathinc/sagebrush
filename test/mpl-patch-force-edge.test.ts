@@ -127,3 +127,39 @@ print(r.get_linewidth(), h.get_linewidth(), (h.set_edgecolor('blue'), h.get_line
     "C00 (0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1)",
     "4.0 4.0 4.0", ""].join("\n"));
 });
+
+test("review round 3: a patch's linestyle on its outline ('none' none, '--' dashed), an open Polygon's outline not closed (#6957)", () => {
+  // (Matplotlib 3.11.1, read off its PNG: the top edge of a rectangle drawn (any red pixel) and unbroken (every
+  // column red); the diagonal an open triangle would close through the centre)
+  const out = py(`
+import io, warnings
+import matplotlib; matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle, Polygon
+warnings.simplefilter('ignore')
+def png(fig):
+    b = io.BytesIO(); fig.savefig(b, format='png', dpi=100); plt.close(fig); b.seek(0)
+    return plt.imread(b)
+def ax01():
+    fig = plt.figure(figsize=(4, 4)); ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+    return fig, ax
+def rect(**kw):
+    fig, ax = ax01(); ax.add_patch(Rectangle((.2, .2), .6, .6, fc='white', lw=4, **kw)); im = png(fig)
+    h, w = im.shape[:2]; row = int(round(.2 * h))
+    line = [any(im[r][c][0] > .8 and im[r][c][1] < .3 for r in range(row - 3, row + 4)) for c in range(int(.3 * w), int(.7 * w))]
+    return bool(any(line)), bool(all(line))
+def poly(style, closed, **kw):
+    with plt.style.context(style):
+        fig, ax = ax01(); ax.add_patch(Polygon([(.2, .2), (.8, .2), (.8, .8)], closed=closed, lw=4, **kw)); im = png(fig)
+    h, w = im.shape[:2]
+    return bool(any(max(im[r][c][:3]) < .3 for r in range(h // 2 - 20, h // 2 + 20) for c in range(w // 2 - 20, w // 2 + 20)))
+with matplotlib.rc_context({'patch.force_edgecolor': True, 'patch.edgecolor': 'red'}):
+    print('forced', rect(), rect(linestyle='none'), rect(ls='--'))
+print('given', rect(ec='red', ls='none'), rect(ec='red', ls='--'))
+print('open', poly('classic', False, fc='none'), poly('classic', True, fc='none'), poly('default', False, fc='none', ec='k'))
+`);
+  assert.equal(out, [
+    "forced (True, True) (False, False) (True, False)",
+    "given (False, False) (True, False)",
+    "open False True False", ""].join("\n"));
+});
