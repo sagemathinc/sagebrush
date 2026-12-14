@@ -22,7 +22,7 @@ Version 0 draws constructors, ufuncs and operators. The observer records array v
 
 ## NaN signs
 
-The observer keeps the sign of every NaN. The comparator counts a NaN-sign difference only where NumPy defines that sign. Every other NaN-sign difference is counted under the `nan-sign-unspecified` noise rule. It is never dropped, so the noise-jump alarm still sees it.
+The observer keeps the sign of every NaN. The comparator counts a NaN-sign difference only where NumPy defines that sign. Every other NaN-sign difference is counted under the `nan-sign-unspecified` noise rule. It is never dropped, so the noise-jump alarm still sees it. The `head` gate applies the same rule: such a field matches NumPy, and the gate counts `head`'s under `noise` instead of failing it.
 
 The sign is **defined** for:
 
@@ -36,6 +36,8 @@ The sign is **unspecified** for a NaN that an invalid operation makes fresh. For
 The rule works on the element model, one result element at a time. If an op is in the `defined` table of `noise.json`, each element takes the taint of the operand elements it gets its sign from: all of them, the first (`x1`), the second (`x2`, for `copysign` and the fill value of `full` and `full_like`, positional or `fill_value=`), or none (`absolute`). `maximum` and `minimum` take the first operand's element where NumPy shows it is a NaN or cannot tell, and the second's elsewhere. Operands are followed through nested expressions: a literal is untainted, and a nested unlisted op takes the taint of what it reads (element by element when it is a ufunc or operator). Operand elements are broadcast to the result by NumPy's rules, so each result element reads only the operand elements it is computed from. Views (`x.T`, `x[::-1]`, strides, `swapaxes`, `moveaxis`, `broadcast_to`, nested) are followed element by element through gen's element keys. An operand that cannot be mapped onto the result is not excused. An element NumPy shows to be finite carries no taint, and neither does a written element that holds a number in both engines. `sign` is real-only by its computation dtype, not by its `out=` storage. Any other op taints the elements that hold a NaN in either engine after it. A statement that raised in either engine still counts as the writer of its elements, so it takes the taint of everything it reads or writes.
 
 An element a statement writes takes that statement's taint and drops its old one, and an element that `where=` leaves alone keeps its taint. For a mask the AST does not fix, NumPy's values decide: an element that changed was written, and a fresh element has no other writer. An element that stays unresolved is tainted only when both candidate writers are, because a missed sign bug costs more than noise. This loses only sign checks, never value checks.
+
+TODO: v0's registry draws no data-movement op beyond those listed. When it gains `where`, `concatenate`, `take`, `copy` or indexing, add each to the `defined` table with `"from": "all"` after probing it with `nan_sign_probe.py`. NumPy 2.5.1 keeps the NaN sign through all of them, so until they are listed their sign bugs are counted as noise.
 
 The table lives only in `noise.json`. `nan_sign_probe.py` derives the evidence from NumPy as a black box. It covers scalars, 0-d arrays, contiguous, strided and vector-loop arrays, every floating dtype, both signs and several quiet payloads. Run it in the oracle environment:
 

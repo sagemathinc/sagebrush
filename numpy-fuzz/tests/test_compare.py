@@ -144,7 +144,8 @@ class Numeric(unittest.TestCase):
         h = copy.deepcopy(m)
         h["final"]["vars"]["a"]["bits"][1] = 3
         d = {0: info("linspace", "x"), 1: info("add", None, ["a"])}
-        self.assertEqual(c.gate(d, n, m, h), {"fail": ["final.a.bits[1]"], "changed": [], "fix": []})
+        self.assertEqual(c.gate(d, n, m, h), {"fail": ["final.a.bits[1]"], "changed": [], "fix": [],
+                                                  "noise": {}})
         self.assertEqual(c.gate(d, n, h, n)["fix"], ["s0.result.items[1].t", "final.a.bits[1]"])
         h["final"]["alias"]["a,x"] = False
         m["final"]["vars"]["a"]["bits"][1] = 1
@@ -393,17 +394,108 @@ RULE = "nan-sign-unspecified"
 class NaNSign(unittest.TestCase):
     """NaN signs count only where NumPy defines them (README.md, NaN signs)."""
 
-    def check(self, stmts, numpy, sagebrush, final=()):
+    @staticmethod
+    def observe(bits, final=(), dtype="float64"):
+        results = [array(*b, dtype=dtype) if b is not None else None for b in bits]
+        obs = run(results, {"v%d" % i: results[i] for i in final})
+        for i, r in enumerate(results):
+            if r is None:
+                obs["stmts"][str(i)] = {"status": "ok", "warnings": []}
+        return obs
+
+    def check(self, stmts, numpy, sagebrush, final=(), dtype="float64"):
         """stmts: (op, node); numpy, sagebrush: each statement's result bits (None: no result)."""
         info = gen.stmt_info(program(*stmts))
-        def observe(bits):
-            results = [array(*b) if b is not None else None for b in bits]
-            obs = run(results, {"v%d" % i: results[i] for i in final})
-            for i, r in enumerate(results):
-                if r is None:
-                    obs["stmts"][str(i)] = {"status": "ok", "warnings": []}
-            return obs
-        return compare(observe(numpy), observe(sagebrush), info)
+        return compare(self.observe(numpy, final, dtype), self.observe(sagebrush, final, dtype), info)
+
+    # log(-1.) makes a fresh NaN, so v1 is tainted; v2 is a literal NaN, untainted.
+    TAINTED = [("build.C", build("float64", [flit(-1.)])), ("log", call("log", var("v0"))),
+               ("build.C", build("float64", [flit(math.nan)]))]
+
+    def flip(self, stmts, results):
+        """NumPy gives results (one element per statement); Sagebrush flips the last NaN."""
+        numpy = [[x] for x in results]
+        sagebrush = copy.deepcopy(numpy)
+        sagebrush[-1] = ["-nan" if results[-1] == "nan" else "nan"]
+        r = self.check(stmts, numpy, sagebrush)
+        return r["class"], r["noise"]
+
+    def test_copysign_takes_the_sign_from_x2_only(self):
+        # copysign(tainted, literal nan): the sign comes from x2 alone, so a flip is a finding.
+        stmts = self.TAINTED + [("copysign", call("copysign", var("v1"), var("v2")))]
+        self.assertEqual(self.flip(stmts, [NEG, "nan", "nan", "nan"]), ("silent wrong", {}))
+        # copysign(literal nan, tainted): the sign is the fresh NaN's, unspecified.
+        stmts = self.TAINTED + [("copysign", call("copysign", var("v2"), var("v1")))]
+        self.assertEqual(self.flip(stmts, [NEG, "nan", "nan", "nan"]), ("noise", {RULE: 1}))
+
+    def test_absolute_takes_no_taint(self):
+        # absolute of a fresh NaN is +nan in NumPy 2.5.1 (always +): -nan is a finding.
+        for f in ("absolute", "abs"):
+            stmts = self.TAINTED[:2] + [(f, call(f, var("v1")))]
+            self.assertEqual(self.flip(stmts, [NEG, "nan", "nan"]), ("silent wrong", {}), f)
+
+    def test_sign_is_defined_on_real_dtypes_only(self):
+        # sign(complex(nan, 0.)) of a literal is nan+nanj in NumPy 2.5.1: its NaN sign is
+        # unspecified.
+        stmts = [("build.C", build("complex128", [clit(math.nan, 0.)])),
+                 ("sign", call("sign", var("v0")))]
+        numpy = [[["nan", hex64(0.)]], [["nan", "nan"]]]
+        sagebrush = [[["nan", hex64(0.)]], [["-nan", "nan"]]]
+        r = self.check(stmts, numpy, sagebrush, dtype="complex128")
+        self.assertEqual((r["class"], r["noise"]), ("noise", {RULE: 1}))
+
+    def test_out_keeps_the_taint_of_what_it_writes_into(self):
+        # negative(literal, out=v1, where=[False]): v1 keeps log's fresh NaN, and so does v3,
+        # the out array; a later untainted write never clears that taint.
+        mask = {"k": "list", "v": [lit("bool", False)]}
+        stmts = self.TAINTED + [("negative", call("negative", var("v2"), out=var("v1"), where=mask))]
+        for v in ("v1", "v3"):
+            tail = [("negative", call("negative", var(v)))]
+            self.assertEqual(self.flip(stmts + tail, [NEG, "nan", "nan", "nan", "-nan"]),
+                             ("noise", {RULE: 1}), v)
+
+    def test_raised_in_one_engine_keeps_the_taint(self):
+        # v1 = log(-1.); v1 += 1. raises in Sagebrush only, so v1 still holds the fresh NaN:
+        # its sign is unspecified (the raise itself is the finding).
+        stmts = self.TAINTED[:2] + [("+=", aug("v1", "+=", flit(1.)))]
+        info = gen.stmt_info(program(*stmts))
+        failed = {"status": "error", "warnings": [], "exc": {"type": "TypeError", "msg": "no",
+                                                             "mro": ["TypeError", "Exception"]}}
+        n = run([array(NEG), array("nan"), None], {"v1": array("nan")})
+        n["stmts"]["2"] = {"status": "ok", "warnings": []}
+        s = run([array(NEG), array("nan"), None], {"v1": array("-nan")}, {2: failed})
+        r = compare(n, s, info)
+        self.assertEqual((r["class"], r["noise"]), ("error vs value", {RULE: 1}))
+
+    def gate(self, stmts, numpy, master, head, final=()):
+        info = gen.stmt_info(program(*stmts))
+        return c.gate(info, *(self.observe(bits, final) for bits in (numpy, master, head)))
+
+    # The per-PR gate, with master matching NumPy: log10(-1.) makes a fresh NaN.
+    FRESH = [("build.C", build("float64", [flit(-1.)])), ("log10", call("log10", var("v0")))]
+
+    def test_gate_fresh_nan_sign_is_noise(self):
+        numpy = [[NEG], ["nan"]]
+        r = self.gate(self.FRESH, numpy, numpy, [[NEG], ["-nan"]], final=[1])
+        self.assertEqual(r, {"fail": [], "changed": [], "fix": [], "noise": {RULE: 2}})
+        # A master that only flipped that sign already matched NumPy: no fix to claim.
+        r = self.gate(self.FRESH, numpy, [[NEG], ["-nan"]], numpy, final=[1])
+        self.assertEqual(r, {"fail": [], "changed": [], "fix": [], "noise": {}})
+
+    def test_gate_defined_nan_sign_fails(self):
+        # np.negative(nan) is -nan: NumPy defines that sign, so head's flip is a regression.
+        literal = [("build.C", build("float64", [flit(math.nan)])),
+                   ("negative", call("negative", var("v0")))]
+        numpy = [["nan"], ["-nan"]]
+        r = self.gate(literal, numpy, numpy, [["nan"], ["nan"]], final=[1])
+        self.assertEqual(r, {"fail": ["s1.result.bits[0]", "final.v1.bits[0]"], "changed": [],
+                             "fix": [], "noise": {}})
+
+    def test_gate_value_fails(self):
+        numpy = [[NEG], ["nan"]]
+        r = self.gate(self.FRESH, numpy, numpy, [[NEG], [hex64(1.)]], final=[1])
+        self.assertEqual(r, {"fail": ["s1.result.bits[0]", "final.v1.bits[0]"], "changed": [],
+                             "fix": [], "noise": {}})
 
     def test_fresh_nan_sign_is_noise(self):
         # NumPy 2.5.1: log10(-1.) is nan and log1p(-3.) is -nan; the other sign is no finding,
@@ -498,10 +590,17 @@ class NaNSignWriters(unittest.TestCase):
         return compare(n, s, info), (info, n, s)
 
     def assert_found(self, stmts, numpy, sagebrush, path):
-        r, _ = self.run_case(stmts, numpy, sagebrush)
+        r, (info, n, s) = self.run_case(stmts, numpy, sagebrush)
         self.assertNotEqual(r["class"], "noise")
         self.assertEqual(r["first"]["path"], path)
+        # #14784: the per-PR gate, master matching NumPy, fails head on the same field.
+        self.assertIn(path, c.gate(info, n, n, s)["fail"])
         return r
+
+    def assert_noise(self, stmts, numpy, sagebrush, msg=None):
+        r, (info, n, s) = self.run_case(stmts, numpy, sagebrush)
+        self.assertEqual(r["class"], "noise", msg)
+        self.assertEqual(c.gate(info, n, n, s)["fail"], [], msg)
 
     NAN = ("build.C", build("float64", [flit(math.nan)]))
     NEGATED = ("negative", call("negative", var("v0")))      # v1: a defined -nan
@@ -519,9 +618,9 @@ class NaNSignWriters(unittest.TestCase):
         self.assert_found(stmts, n, s, "s3.result.bits[0][0]")
         # complex input: sign's NaN is unspecified there
         stmts[1] = ("build.C", build("complex128", [clit(math.nan, 0.)]))
-        n = [["nan"], array(["nan", z], dtype="complex128"), out(z), out("-nan")]
-        r, _ = self.run_case(stmts, n, n[:3] + [out("nan")])
-        self.assertEqual(r["class"], "noise")
+        nans = array(["nan", "nan"], dtype="complex128")
+        n = [["nan"], array(["nan", z], dtype="complex128"), out(z), nans]
+        self.assert_noise(stmts, n, n[:3] + [array(["-nan", "nan"], dtype="complex128")])
 
     def test_complete_replacement_and_no_write(self):
         # #14763-2, #14784-4: positive(-nan, out=b) replaces b's tainted NaN; a where=False
@@ -539,9 +638,8 @@ class NaNSignWriters(unittest.TestCase):
         # a mask-free arithmetic write still taints: add(-nan, 0.) into b
         added = replaced[:3] + [("add", call("add", var("v1"), flit(0.), out=var("v2"))),
                                 replaced[4]]
-        r, _ = self.run_case(added, n[:2] + [["nan"], ["-nan"], ["-nan"]],
-                             n[:2] + [["nan"], ["-nan"], ["nan"]])
-        self.assertEqual(r["class"], "noise")
+        self.assert_noise(added, n[:2] + [["nan"], ["-nan"], ["-nan"]],
+                          n[:2] + [["nan"], ["-nan"], ["nan"]])
 
     def test_computed_mask_resolved_from_numpy(self):
         # #14763-3, #14784-5: where=isnan(b) is True, so sign(-nan) wrote b.
@@ -557,8 +655,7 @@ class NaNSignWriters(unittest.TestCase):
             stmts = [("build.C", build("float64", [flit(-1.)])), ("less", call("less", var("v0"), flit(0.))),
                      ("log10", call("log10", var("v0"), where=var("v1"), **kw))]
             n = [[NEG], true, ["nan"]]
-            r, _ = self.run_case(stmts, n, n[:2] + [["-nan"]])
-            self.assertEqual(r["class"], "noise", out)
+            self.assert_noise(stmts, n, n[:2] + [["-nan"]], out)
 
     def test_full_like_takes_the_fill_sign(self):
         # #14763-4, #14784-3: full_like(tainted, nan) holds the literal NaN.
@@ -577,19 +674,16 @@ class NaNSignWriters(unittest.TestCase):
             # a NaN-free first operand: the tainted second NaN is the result
             stmts[1] = ("build.C", build("float64", [flit(1.)]))
             n = [["nan"], [hex64(1.)], ["nan"], ["nan"]]
-            r, _ = self.run_case(stmts, n, n[:3] + [["-nan"]])
-            self.assertEqual(r["class"], "noise", f)
+            self.assert_noise(stmts, n, n[:3] + [["-nan"]], f)
 
 
 class NaNSignPerElement(unittest.TestCase):
     """Codex round 2 on #14763 and #14784: the NaN source and the taint are per element."""
+    # #14784: assert_found and assert_noise also run the per-PR gate, master matching NumPy.
     run_case, assert_found = NaNSignWriters.run_case, NaNSignWriters.assert_found
+    assert_noise = NaNSignWriters.assert_noise
     NAN, SQUARED = NaNSignWriters.NAN, NaNSignWriters.SQUARED
     NAN2 = ("build.C", build("float64", [flit(math.nan)]))
-
-    def assert_noise(self, stmts, numpy, sagebrush, msg=None):
-        r, _ = self.run_case(stmts, numpy, sagebrush)
-        self.assertEqual(r["class"], "noise", msg)
 
     def test_extrema_pick_the_nan_source_per_element(self):
         # maximum([nan, 1.] tainted, -[1., nan]) is [nan, -nan]: element 1's sign is -[1., nan]'s.
