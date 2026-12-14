@@ -81,8 +81,8 @@ test("a read never writes over newer data, nor makes a renamed file's name again
 // (a seed of the TESTS generator: a text handle's read-ahead bookkeeping (lib/_pyjs_open.py _read_ahead) decoded the
 // file's bytes from offset 0 for every 8 KiB chunk, and encoded a written buffer whole for every readline(): reading a
 // file line by line was quadratic, 200,000 lines over two minutes where master takes 0.25 s. Pinned as work, not time:
-// the bytes _chars, _piece (the counter's decoding) and _enc go over in a 1 MiB file read line by line stay within
-// a few times its size)
+// the bytes _chars, _piece (the counter's decoding) and _enc go over in a 1 MiB file read line by line (from disk:
+// twice, with a seek(0) between, as counting the lines first does) stay within a few times its size)
 test("a text handle read line by line goes over its bytes a bounded number of times", () => {
   const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-work-"));
@@ -109,14 +109,14 @@ test("a text handle read line by line goes over its bytes a bounded number of ti
     "    res.append(('buffer', e, n, W[0] <= 8 * N))",
     "    with open('d', 'w', encoding=e, newline='') as w: w.write(body)",
     "    W[0] = 0",
-    "    f = open('d', 'r+', encoding=e); n = sum(1 for _ in f); f.close()",
+    "    f = open('d', 'r+', encoding=e); n = sum(1 for _ in f); f.seek(0); n += sum(1 for _ in f); f.close()",
     "    res.append(('disk', e, n, W[0] <= 8 * N))",
     "W[0] = 0",
     "h = open('q', 'a+'); h.write('\\r' * N); h.seek(0); h.readline(); h.close()",
     "res.append(('a+ readline', W[0] <= 4 * N))",
     "print(res)",
   ].join("\n");
-  const rows = ["utf-8", "utf-16", "utf-8-sig"].flatMap((e) => [`('buffer', '${e}', 87381, True)`, `('disk', '${e}', 87381, True)`]);
+  const rows = ["utf-8", "utf-16", "utf-8-sig"].flatMap((e) => [`('buffer', '${e}', 87381, True)`, `('disk', '${e}', 174762, True)`]);
   assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), `[${rows.join(", ")}, ('a+ readline', True)]`);
 });
 

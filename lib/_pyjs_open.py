@@ -282,10 +282,14 @@ class TextFile(_Mixin, io.StringIO):
         data, final = bytes(src[:b]), b >= len(src)
         t = None
         if not final:
-            # (a multibyte character cut by the chunk's end is decoded with the next chunk)
+            # (a multibyte character cut by the chunk's end is decoded with the next chunk. utf-8-sig with its mark:
+            # the bytes after it as utf-8, so an error's offset is the data's, not counted from after the mark)
+            enc = self.encoding
+            if str(enc).lower().replace("_", "-") in ("utf-8-sig", "utf8-sig") and data[:3] == b"\xef\xbb\xbf":
+                enc, data = "utf-8", data[3:]
             for k in range(4):
                 try:
-                    t = data[:len(data) - k].decode(self.encoding)
+                    t = data[:len(data) - k].decode(enc)
                     break
                 except UnicodeDecodeError as e:
                     if e.end < len(data) - k:
@@ -335,16 +339,20 @@ class TextFile(_Mixin, io.StringIO):
 
         piece = self._piece
 
-        st = {"b": 0, "carry": b"", "first": True, "n": 0, "crlf": 0, "last": "", "slow": False}
-        # (utf-8-sig after its mark: _chars finds a cut character's error offset counted from after the mark, so it
-        # decodes the bytes with "replace", the cut character one U+FFFD; counted the same here)
+        st = {"slow": False}
+        # (utf-8-sig with its mark: counted from after it, as utf-8)
         sig = e in ("utf-8-sig", "utf8-sig") and bytes(src[:3]) == b"\xef\xbb\xbf"
-        if sig:
-            st["b"], st["first"] = 3, False
+
+        def start():
+            st.update(b=3 if sig else 0, carry=b"", first=not sig, n=0, crlf=0, last="")
+        start()
 
         def at(b):
-            if st["slow"] or b < st["b"] or (sig and b <= 3):
+            if st["slow"] or (sig and b <= 3):
                 return f._chars(src, b)
+            if b < st["b"]:
+                # (a position before the last one, after a seek back: counted again from the start, once, then on)
+                start()
             final = b >= len(src)
             try:
                 if st["first"]:
@@ -363,15 +371,15 @@ class TextFile(_Mixin, io.StringIO):
                 st["n"] += len(t)
                 st["last"] = t[-1]
             st["b"], st["carry"] = b, carry
-            if sig and carry and not final:
-                # (the text then ends in U+FFFD: no "\r" held back)
-                return st["n"] + len(carry.decode("utf-8", "replace")) - (st["crlf"] if f._nlnone else 0)
             held = 1 if (f._nlnone or f._nlempty) and not final and st["last"] == "\r" else 0
             return st["n"] - held - (st["crlf"] if f._nlnone else 0)
         return at
 
     def _byte_at(self, src, c):
-        # (the byte offset of character position c: the fewest bytes decoding to c characters; past the end, beyond it)
+        # (the byte offset of character position c: the fewest bytes decoding to c characters; past the end, beyond it.
+        # The start is offset 0 without decoding anything)
+        if c <= 0:
+            return 0
         total = self._chars(src, len(src))
         if c >= total:
             return len(src) + (c - total)

@@ -514,3 +514,37 @@ for mode in ("w", "w+", "wb"):
 # (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
 # "rel.txt" above was opened by a relative name)
 os.chdir(d)
+# (TESTS rows: a truncate at tell() after a partial read of non-ASCII text, then at the end; a buffer overwritten after
+# a read, then read and truncated again (no stale counts); a read again after a seek back, over CRLF across 8 KiB
+# chunks; utf-8-sig's mark counted with the first chunk. Positions are not printed: they are characters here,
+# design/python-deviations.md)
+def t1_cut_at_tell():
+    p = P("t1")
+    open(p, "wb").write(("é" * 50).encode())
+    h = open(p, "r+", encoding="utf-8")
+    h.read(10); a = h.truncate(h.tell()); h.seek(0, 2); b = h.truncate(); h.write("Z"); h.close()
+    return len(open(p, "rb").read())
+show("r+ utf-8 'é'*50: read(10), truncate(tell()), seek(0, 2), truncate(), write", t1_cut_at_tell)
+def s_overwritten():
+    p = P("s1")
+    h = open(p, "w+", encoding="utf-8")
+    h.write("a" * 30000); h.seek(0); h.read(20000); h.seek(0); h.write("é" * 9000); h.seek(0); h.read(12000)
+    r = h.truncate(); h.close()
+    return r, len(open(p, "rb").read())
+show("w+ 'a'*30000: read(20000), seek(0), write('é'*9000), seek(0), read(12000), truncate()", s_overwritten)
+def seek_back_crlf(nl):
+    p = P("sb")
+    open(p, "wb").write(b"x" * 8191 + b"\r\n" + b"y" * 9000 + b"\r\nend")
+    h = open(p, "r+", newline=nl)
+    h.read(9000); h.seek(0); h.read(9000); h.truncate(); h.write("Z"); h.close()
+    b = open(p, "rb").read()
+    return len(b), b[-4:]
+# (newline="" only: with newline=None an r+ writer writes back its translated buffer, "\r\n" as "\n", as on master)
+show("r+ newline='' CRLF at 8191: read(9000), seek(0), read(9000), truncate(), write", lambda: seek_back_crlf(""))
+def sig_first_chunk():
+    p = P("sg")
+    with open(p, "w+", encoding="utf-8-sig") as t:
+        t.write("é" * 8190 + "\r\nyy\r\nzz"); open(p, "rb").read(); t.flush(); t.seek(0); t.read(8192); r = t.truncate()
+    b = open(p, "rb").read()
+    return r, len(b), b[-6:]
+show("w+ utf-8-sig 'é'*8190 + CRLF lines: shown, flush, seek(0), read(8192), truncate()", sig_first_chunk)

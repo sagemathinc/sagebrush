@@ -161,3 +161,7 @@ w+: shown, overwritten, truncate(2), rename, close b'AA'
 w+: shown, replaced, truncate(2): the name's file b'other'
 wb: shown, overwritten, truncate(2), rename, close b'AA'
 wb: shown, replaced, truncate(2): the name's file b'other'
+r+ utf-8 'é'*50: read(10), truncate(tell()), seek(0, 2), truncate(), write 21
+w+ 'a'*30000: read(20000), seek(0), write('é'*9000), seek(0), read(12000), truncate() (24000, 24000)
+r+ newline='' CRLF at 8191: read(9000), seek(0), read(9000), truncate(), write (9001, b'yyyZ')
+w+ utf-8-sig 'é'*8190 + CRLF lines: shown, flush, seek(0), read(8192), truncate() (16391, 16391, b'yy\r\nzz')
