@@ -1,6 +1,7 @@
 // The conversation pane's own rules (classes pc-*), added once to the page by mountChat. The turn, tool, prompt and
 // diff rules are the Agents page's (the shell's chat.css); these lay out the pane and draw what it adds.
 export const CSS = `
+.quote-ref { border: 1px dashed var(--line, #e2dfd6); border-radius: 6px; padding: 0 5px; color: var(--muted, #6b6458); font-size: 12px; white-space: nowrap; }
 .pc { display: flex; flex-direction: column; min-height: 0; flex: 1; position: relative; }
 .pc-stream { flex: 1; overflow: auto; padding: 12px 14px; min-height: 0; }
 .pc-empty { color: var(--muted, #6b6458); padding: 24px 4px; }

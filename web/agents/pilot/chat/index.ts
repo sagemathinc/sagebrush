@@ -16,6 +16,7 @@ import { timeagoHtml } from "../timeago";
 import { mountReader, readerItems, READER_CSS } from "./reader";
 import { makeEditor, md as renderMd, sendKeyHint, EDITOR_CSS } from "../editor";
 import { questionCard, QUESTION_CSS, type Questions } from "../questions";
+import { mdWithQuotes, quoteChipsHtml } from "../quote-refs";
 
 /** The backend's surface the pane uses: the stub's (Mock), and, where the backend has them (mock/ via the shell's
  *  adapter), steering into a running turn, a message's delivery state and the page's signed ops recorded. */
@@ -33,7 +34,8 @@ type MsgState = { state?: "queued" | "delivered" | "acked"; waitReason?: string 
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // (Markdown as Sagebrush renders it, pictures the person attached included)
-const md = (s: string) => renderMd(s);
+// (a quote token in a message is shown as unverified: this page can't ask the CoCalc hub; quote-refs.ts)
+const md = (s: string) => mdWithQuotes(renderMd, s);
 const PERM_WORD: Record<Permissions, string> = { ask: "asks before every change", edits: "may edit files, asks before commands", trusted: "trusted: may edit and run" };
 const WIDER: Record<Permissions, Permissions | null> = { ask: "edits", edits: "trusted", trusted: null };
 
@@ -288,7 +290,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     div.className = `pc-msg ${inbound ? "in" : "out"}${open ? " open" : ""}${ms.state === "queued" ? " waiting" : ""}`;
     const name = peer ? `<button type="button" class="pc-who" data-agent="${esc(peer.id)}" title="Open ${esc(other)}'s chat">${esc(other)}</button>` : `<b>${esc(other)}</b>`;
     div.innerHTML = `<div class="pc-line"><span class="pc-dir" title="${inbound ? "from" : "to"}">${inbound ? "⇠" : "⇢"}</span>${name}
-        <button type="button" class="pc-subj" aria-expanded="${open}">${esc(first)}${long && !open ? " …" : ""}</button>${ms.state === "queued" ? `<span class="pc-state q">waiting</span>` : ""}${timeagoHtml(m.t)}</div>
+        <button type="button" class="pc-subj" aria-expanded="${open}">${quoteChipsHtml(esc(first))}${long && !open ? " …" : ""}</button>${ms.state === "queued" ? `<span class="pc-state q">waiting</span>` : ""}${timeagoHtml(m.t)}</div>
       ${open ? `${long ? `<div class="pc-msg-body">${md(m.text)}</div>` : ""}<dl class="pc-meta">
         <dt>${inbound ? "From" : "To"}</dt><dd>${esc(other)}${peer ? ` · ${esc(peer.provider)} agent on ${esc(host?.name ?? "?")}` : ""}</dd>
         <dt>Route</dt><dd>${m.via === "local" ? "local bus (same host)" : "relay (across hosts)"}</dd>
