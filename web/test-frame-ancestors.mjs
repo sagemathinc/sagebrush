@@ -334,12 +334,24 @@ async function atlasLacking(server) {
 // publish ("Preview page lacks head/body", as /fallback/ did) or get a script its policy refuses
 {
   const { UNINJECTED_DIRS } = await import(join(here, "..", "scripts", "preview", "prepare.mjs"));
+  // (the routes in csp.ts's headersFor routed to a runtime policy: every "/x/*" in the whole `const runner = ...;`
+  //  statement, however many lines it spans, and every one whose ternary picks fallbackPolicy, framePolicy or
+  //  runnerPolicy, whitespace and newlines allowed)
+  const runtimeRoutes = (src) => {
+    const body = src.slice(src.indexOf("export function headersFor"));
+    const decl = /const runner\s*=([\s\S]*?);/.exec(body)?.[1] ?? "";
+    return new Set([
+      ...[...decl.matchAll(/"\/([a-z0-9-]+)\/\*"/g)].map((m) => m[1]),
+      ...[...body.matchAll(/"\/([a-z0-9-]+)\/\*"\s*\?\s*(?:\(h: string\[\]\)\s*=>\s*)?(?:fallbackPolicy|framePolicy|runnerPolicy)\b/g)].map((m) => m[1]),
+    ]);
+  };
   const src = readFileSync(join(here, "csp.ts"), "utf8");
-  const runnerLine = src.split("\n").find((l) => /const runner = /.test(l)) ?? "";
-  const routed = new Set([
-    ...[...runnerLine.matchAll(/"\/([a-z0-9-]+)\/\*"/g)].map((m) => m[1]),
-    ...[...src.matchAll(/"\/([a-z0-9-]+)\/\*" \? (?:\(h: string\[\]\) => )?(?:fallbackPolicy|framePolicy|runnerPolicy)\b/g)].map((m) => m[1]),
-  ]);
+  const routed = runtimeRoutes(src);
+  // (the reader itself: a runtime route added on a line of its own in the runner condition, or a new ternary arm, is seen)
+  const multiline = src.replace(/(const runner\s*=[^;]*?)(;)/, '$1 ||\n      g.patterns[0] === "/lab/*"$2');
+  ok(multiline !== src && runtimeRoutes(multiline).has("lab"), "checker: a runtime route added on its own line of the runner condition is read");
+  const arm = src.replace('g.patterns[0] === "/fallback/*" ? fallbackPolicy', 'g.patterns[0] === "/lab2/*"\n        ? runnerPolicy : g.patterns[0] === "/fallback/*" ? fallbackPolicy');
+  ok(arm !== src && runtimeRoutes(arm).has("lab2"), "checker: a runtime route added as its own ternary arm, across lines, is read");
   ok(routed.size >= 4, `csp.ts's runtime routes read from its source: ${[...routed].sort().join(", ")}`);
   ok(JSON.stringify([...routed].sort()) === JSON.stringify([...UNINJECTED_DIRS].sort()), `the preview's uninjected dirs (${[...UNINJECTED_DIRS].sort().join(", ")}) are csp.ts's runtime routes`);
   // (and it is what prepare does: a page with no <head>/<body> in each of them is published as built; elsewhere refused)
