@@ -1580,7 +1580,7 @@ def _parse(R, s, base=10):
 
 
 def _simplest_real(x):
-    """Use the stored significand even for values outside the double range."""
+    """Search at the field's precision, even outside the double range."""
     v = x if isinstance(x, RealNumberMP) else x._as_mp()
     if v._special:
         raise ValueError("cannot convert NaN or infinity to rational number")
@@ -1590,12 +1590,14 @@ def _simplest_real(x):
     # the power of two, as for conversion to a p-adic in sage_all.
     import _capacity
     p = v._R._prec
-    need = 48 * ((p + abs(v._e) + 7) // 8)
+    # Directed underflow can leave a one-bit significand after rescaling.
+    m, e = v._normal()
+    need = 48 * ((p + abs(e) + 7) // 8)
     allowance = _capacity.heap_figure() // 4
     if need > allowance:
         import _memguard
         raise _memguard.memory_guard("simplest_rational", need, allowance, "one number")
-    return _sa()._simplest_dyadic(v._m, v._e, p, v._R._rnd, _lit_of(x))
+    return _sa()._simplest_dyadic(m, e, p, v._R._rnd, _lit_of(x))
 
 
 class RealNumberMP:

@@ -1798,10 +1798,10 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
             e += 1
         else:
             break
-    return _simplest_dyadic(int(-m if neg else m), e, p, rnd, lit)
+    return _simplest_dyadic(int(-m if neg else m), e, p, rnd, lit, conversion=True)
 
 
-def _simplest_dyadic(m, e, p, rnd, lit):
+def _simplest_dyadic(m, e, p, rnd, lit, conversion=False):
     """Search the rounding interval of m * 2^e, m a nonzero p-bit significand."""
     neg = m < 0
     m = abs(m)
@@ -1830,6 +1830,11 @@ def _simplest_dyadic(m, e, p, rnd, lit):
                 # A shift upward in signed order puts the lower endpoint
                 # at x itself, a shift downward at its neighbour.
                 closed = (centre > A) != neg
+                if not conversion:
+                    # The shifted centre is halfway to one neighbour.
+                    # Use that side's spacing at both ends, even at a
+                    # power of two. Leave QQ conversion unchanged.
+                    below = ulp = below if centre < A else ulp
             A = centre
     if rnd == "RNDN":
         r = _simplest_in(A - below / 2, A + ulp / 2, closed, closed)
