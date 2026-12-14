@@ -571,6 +571,7 @@ from fractions import Fraction
 print(Rational(Fraction(2, 3)), Rational(Rational(1, 2), Rational(3, 5)), Rational(Rational(5, 3), 2), Rational(1, Rational(6, 5)), Rational(Fraction(1, 2), Fraction(3, 5)))
 t = symbols("t")
 print((t + Rational(1, 2))**2, Rational(1, 3)*t)
+print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rational(2, None)).__name__)
 `);
   assert.equal(out, [
     "x (x,) (x, y) (x, y, z) [x, y]",
@@ -588,6 +589,7 @@ print((t + Rational(1, 2))**2, Rational(1, 3)*t)
     "3/10 1 Integer",
     "2/3 5/6 5/6 5/6 5/6",
     "(t + 1/2)**2 t/3",
+    "2 1/3 1/2 Integer",
     "",
   ].join("\n"));
 });

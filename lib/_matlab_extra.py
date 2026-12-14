@@ -137,10 +137,12 @@ def fwrite_(nargout, fid, A, precision=None, skip=None, machinefmt=None):
     if type(A) is Char or type(A) is Str:
         vals = [float(b) for b in _text(A).encode("utf-8")] if type(A) is Str else [float(ord(c)) for c in "".join(_text(A))]
         if type(A) is Char:
-            # (a char array's characters in column order)
-            vals = [float(v) for v in _farr(A).T.reshape(-1)]
+            # (a char array's characters in column order: its storage's own order, as every array here is stored
+            # transposed)
+            vals = [float(v) for v in _farr(A).reshape(-1)]
     else:
-        vals = [float(v) for v in _farr(A, "fwrite").T.reshape(-1)]
+        # (column order: the storage's own order (the transpose of MATLAB's), as fread reads it back)
+        vals = [float(v) for v in _farr(A, "fwrite").reshape(-1)]
     raw = h.fh.raw
     for v in vals:
         if code in "fd":

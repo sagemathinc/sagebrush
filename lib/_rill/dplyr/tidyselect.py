@@ -15,6 +15,7 @@ import re
 
 from ..eval import NotSupported, RError
 from ..fmt import deparse
+from ..rregex import translate
 from ..values import Lang, RVector, Sym
 
 
@@ -59,63 +60,6 @@ def _location(e, k, n):
         raise SelectError("Can't select columns past the end.\n\u2139 Location %d doesn't exist.\n\u2139 There %s only "
                           "%d column%s." % (k, "is" if n == 1 else "are", n, "" if n == 1 else "s"))
     return k
-
-
-# (POSIX character classes in a bracket expression, as ASCII ranges: matches() takes an extended regular
-# expression, R's default regex, where [[:digit:]] is a digit; Python's re has no such classes)
-_POSIX = {"alpha": "a-zA-Z", "digit": "0-9", "alnum": "a-zA-Z0-9", "upper": "A-Z", "lower": "a-z",
-          "space": " \\t\\n\\r\\f\\v", "blank": " \\t", "xdigit": "0-9A-Fa-f",
-          "punct": "!-/:-@\\[-`{-~", "cntrl": "\\x00-\\x1f\\x7f", "print": " -~", "graph": "!-~"}
-
-
-def _posix_classes(p, names):
-    """Pattern p as Python's re reads R's extended regular expressions: bracket expressions' POSIX classes as
-    ranges, a backslash inside brackets as itself, $ as the end of the name.  Refused: a class Rill doesn't map, an
-    equivalence class or collating element, and a class used where a column's name isn't ASCII (R's classes take
-    the locale's letters)."""
-    out, i, used = [], 0, False
-    while i < len(p):
-        c = p[i]
-        if c == "\\":
-            out.append(p[i:i + 2])
-            i += 2
-            continue
-        if c != "[":
-            # ($ is the end of the name, never before a final newline as Python's is)
-            out.append("\\Z" if c == "$" else c)
-            i += 1
-            continue
-        # (a bracket expression: "]" first, or after "^", is a literal)
-        j = i + 1
-        body = ["["]
-        if j < len(p) and p[j] == "^":
-            body.append("^")
-            j += 1
-        if j < len(p) and p[j] == "]":
-            body.append("\\]")
-            j += 1
-        while j < len(p) and p[j] != "]":
-            if p.startswith("[:", j):
-                k = p.find(":]", j + 2)
-                cls = p[j + 2:k] if k >= 0 else None
-                if cls not in _POSIX:
-                    raise NotSupported("matches() with this character class")
-                body.append(_POSIX[cls])
-                used = True
-                j = k + 2
-            elif p.startswith("[=", j) or p.startswith("[.", j):
-                raise NotSupported("matches() with this bracket expression")
-            else:
-                # (a backslash is itself inside brackets, R 4.5.3: "[\\.]" matches "." or "\\")
-                body.append("\\" + p[j] if p[j] in "[\\" else p[j])
-                j += 1
-        if j >= len(p):
-            raise NotSupported("matches() with an unclosed bracket")
-        out.append("".join(body) + "]")
-        i = j + 1
-    if used and any(not col.isascii() for col in names):
-        raise NotSupported("matches() with a character class on names that aren't ASCII")
-    return "".join(out)
 
 
 def positions(sess, e, names):
@@ -190,7 +134,7 @@ def positions(sess, e, names):
             q = p.lower() if ignore and name != "matches" else p
             if name == "matches":
                 try:
-                    rx = re.compile(_posix_classes(p, names), re.DOTALL | (re.IGNORECASE if ignore else 0))
+                    rx = re.compile(translate(p, names, "matches()"), re.DOTALL | (re.IGNORECASE if ignore else 0))
                 except re.error:
                     raise NotSupported("matches() with a pattern Rill can't compile as a regular expression")
             for i, col in enumerate(names):

@@ -95,6 +95,13 @@ class Reservation:
 NOUNS = {"logical": "logical values", "integer": "integers", "double": "numbers", "complex": "complex numbers",
          "character": "strings", "list": "list elements"}
 
+# a packed vector's bytes per element (packed.py): an int32 value or string code, a double's 8 bytes and its NA-mask
+# byte; R's message and noun are the type's own
+for _t, _b in (("logical", 4), ("integer", 4), ("double", 9), ("character", 4)):
+    ELEMENT_BYTES["packed " + _t] = _b
+    R_ELEMENT_BYTES["packed " + _t] = R_ELEMENT_BYTES[_t]
+    NOUNS["packed " + _t] = NOUNS[_t]
+
 
 def reserve(n, type, *temporaries, extra_bytes=0):
     """A reservation for an operation's whole peak: its n-element result of `type`, and each temporary

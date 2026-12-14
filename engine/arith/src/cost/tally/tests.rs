@@ -485,3 +485,77 @@ fn a_local_saturates() {
     // (not flushed: the tally is wrapping, and these counts would wrap it)
     std::mem::forget(l);
 }
+
+/// The record of a region's publishes: a poll's value, then the end's,
+/// which counts the work after the last poll (so a missing final publish
+/// shows).
+#[cfg(feature = "test-hooks")]
+#[test]
+fn the_record_holds_the_polls_and_the_end() {
+    let p = Progress::new();
+    let mut m = acct();
+    let ((), seen) = with_publishes_recorded(|| {
+        metered_with(&mut m, Some(p.clone()), || {
+            tally(Family::AddSub, 1);
+            publish_progress();
+            tally(Family::AddSub, 2);
+        })
+    });
+    let totals: Vec<_> = seen.iter().map(|u| u.get(Family::AddSub)).collect();
+    assert_eq!(totals, [1, 3], "a poll's value, then the end's");
+    assert_eq!((p.units().get(Family::AddSub), m.units().get(Family::AddSub)), (3, 3));
+}
+
+/// Recorders nest: the inner one's values are the outer one's too, in
+/// place.
+#[cfg(feature = "test-hooks")]
+#[test]
+fn nested_records_are_kept_whole() {
+    let p = Progress::new();
+    let mut m = acct();
+    let (inner, outer) = with_publishes_recorded(|| {
+        metered_with(&mut m, Some(p.clone()), || {
+            tally(Family::AddSub, 1);
+            publish_progress();
+            let ((), inner) = with_publishes_recorded(|| {
+                tally(Family::AddSub, 2);
+                publish_progress();
+            });
+            tally(Family::AddSub, 4);
+            inner
+        })
+    });
+    let totals = |v: &[Units]| v.iter().map(|u| u.get(Family::AddSub)).collect::<Vec<_>>();
+    assert_eq!(totals(&inner), [3]);
+    assert_eq!(totals(&outer), [1, 3, 7]);
+}
+
+/// A region run from a thread-local destructor, after this thread's record
+/// is gone, still publishes and charges (the record is skipped, nothing
+/// aborts).
+#[cfg(feature = "test-hooks")]
+#[test]
+fn a_publish_at_thread_teardown_is_kept() {
+    struct Late(Arc<Progress>, Arc<Mutex<u64>>);
+    impl Drop for Late {
+        fn drop(&mut self) {
+            let mut m = acct();
+            metered_with(&mut m, Some(self.0.clone()), || tally(Family::AddSub, 1));
+            *self.1.lock().unwrap() = m.units().get(Family::AddSub);
+        }
+    }
+    thread_local! { static LATE: RefCell<Option<Late>> = const { RefCell::new(None) }; }
+    let (cell, charged) = (Progress::new(), Arc::new(Mutex::new(0)));
+    let (c, ch) = (cell.clone(), charged.clone());
+    std::thread::spawn(move || {
+        // the region's thread-local first, then the late destructor's, then
+        // the record's (destroyed in the reverse order: the record first)
+        metered(&mut acct(), || ());
+        LATE.with(|l| *l.borrow_mut() = Some(Late(c, ch)));
+        let ((), seen) = with_publishes_recorded(|| metered_with(&mut acct(), Some(Progress::new()), || tally(Family::AddSub, 1)));
+        assert_eq!(seen.len(), 1);
+    })
+    .join()
+    .expect("the worker exits cleanly");
+    assert_eq!((cell.units().get(Family::AddSub), *charged.lock().unwrap()), (1, 1));
+}

@@ -188,6 +188,36 @@ knitr's exact output text (the `##` prefixes, code fences, figure markup) is rec
 - `library()` and `require()` force each argument only when R does. They run as evaluator callbacks, never as a nested evaluation.
 - R's default packages are attached from the start. `library()` of one of R's other base packages (`tools`, `grid` and the rest) is refused, not given R's missing-package error. `install.packages` explains that Rill provides base, stats, graphics, utils, datasets, ggplot2 and dplyr built in.
 
+### 5.9 Environments (R-80 item 1)
+
+Rill's environments (the best-80% plan's R item 1, part 1): new.env, local, assign, get, get0, mget, exists' and
+ls' and rm's envir, delayedAssign, list2env, as.environment, as.list and eapply of an environment, parent.env,
+parent.frame, environmentName, is.environment, globalenv, emptyenv, baseenv, topenv, nargs, and $ and [[ on an
+environment, as R 4.5.3 gives them (rill-tests/env/test_3.R).  Recorded from R as a black box.
+
+An environment is an REnv: the global one has no frame; new.env() and the others make an eval.EnvFrame, in a
+closure frame's shape, so lookup, <- and <<- inside local() and closures made there walk it as they walk a
+function's frame.  base's environment and the empty one are values.SpecialFrame singletons: names can be looked up
+through them here (the empty one has none), but no code is evaluated in an environment whose parents end at one.
+
+The order of an environment's names, which as.list(), eapply(), names() and ls(sorted = FALSE) give:
+- A function's frame and an environment that isn't hashed (new.env(hash = FALSE), and list2env() of 100 elements or
+  fewer) list the newest binding first; a function's formals come last, in their order.
+- A hashed environment (new.env(), the global environment) lists its hash table's chains in order, each newest
+  first.  A name's chain is its PJW hash, over its bytes read as signed chars, modulo the table's size (29 unless
+  new.env(size =) says).  Each new binding counts one; when the count passes 0.85 of the size, the table grows to
+  floor(1.2 * size) + 1 and every chain, in order, is put again at the front of its new chain; the count is then
+  the number of chains in use.  rm() lowers the count when it empties a chain.  This was fitted from env.profile()
+  and checked against R on random names, insertions and removals; Rill replays it from the bindings' order, so
+  after rm() has taken a binding out of a hashed environment the order is refused.
+
+Refused, among others: the search path (attach(), pos and where other than the current or the global
+environment; part 2), environments that aren't new.env()'s, the global one, base's, the empty one or a
+function's, printing an environment R prints by its address, and code evaluated in an environment whose parents
+end at base or the empty environment.
+
+Memory (design section 8.5): every result that holds one element per binding is reserved before it is built.
+
 ## 6. Lazy loading and size (daybreak2)
 
 ### 6.1 Final group routing, from A1's first `_rill` file

@@ -542,6 +542,9 @@ def _values(v):
     return out
 
 
+_TYPED_INT = {"int8": "i1", "int16": "i2", "int32": "i4", "uint8": "u1", "uint16": "u2", "uint32": "u4"}
+
+
 def _json_column(values, dtype=None):
     """Plotly's public typed-array JSON representation, observed through to_dict().
 
@@ -561,6 +564,10 @@ def _json_column(values, dtype=None):
         return values
     if dtype in ("float32", "float64"):
         code = "f4" if dtype == "float32" else "f8"
+    elif dtype in _TYPED_INT and all(isinstance(v, int) for v in values):
+        # Plotly keeps an integer array's own width when plotly.js has a typed
+        # array for it; only int64/uint64 and plain lists are narrowed by range.
+        code = _TYPED_INT[dtype]
     elif all(isinstance(v, int) for v in values):
         lo, hi = min(values), max(values)
         code = next((c for c, low, high in (("i1", -128, 127), ("i2", -32768, 32767),
@@ -571,7 +578,7 @@ def _json_column(values, dtype=None):
         code = "f8"
     else:
         return values
-    fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u4": "I"}[code]
+    fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u1": "B", "u2": "H", "u4": "I"}[code]
     return dict(dtype=code, bdata=base64.b64encode(struct.pack("<" + fmt * len(values), *values)).decode("ascii"))
 
 

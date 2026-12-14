@@ -752,3 +752,55 @@ test("complex median's sort passes are one-dimensional (argsort's radix path), a
     rmSync(d, { recursive: true, force: true });
   }
 });
+
+test("rng's settings: State is the generator's state, a 625-by-1 uint32 column that restores it; isosurface's struct lists vertices first (plans80 T1 #12)", () => {
+  // (rng's page shows "State: [625×1 uint32]"; a copy of that struct, State changed by nothing but copying, restores
+  // the stream; a State of another size is refused)
+  const out = lines(run([
+    "rng('default'); s = rng; disp(s)",
+    "rng(2); s = rng; a = rand(1, 3); t = struct('Type', s.Type, 'Seed', s.Seed, 'State', s.State); rng(1); rng(t); b = rand(1, 3); disp(isequal(a, b))",
+    "try, rng(struct('Type', 'twister', 'Seed', 0, 'State', 99)), catch, disp('refused'), end",
+    // (the review's rows: the degenerate all-zero state, a complex State and another generator's settings are refused)
+    "s = rng; s.State = zeros(625, 1, 'uint32'); try, rng(s), catch e, disp(e.message), end",
+    "s = rng; s.State = complex(double(s.State)); try, rng(s), catch, disp('refused'), end",
+    "s = rng; s.Type = 'philox'; try, rng(s), catch, disp('refused'), end",
+    "[x, y, z] = meshgrid(-2:2); v = x.^2 + y.^2 + z.^2; s = isosurface(x, y, z, v, 2); disp(strjoin(fieldnames(s)', ' '))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["Type: 'twister'", "Seed: 0", "State: [625×1 uint32]", "1", "refused", "rng: the settings' State is the degenerate all-zero state, which no generator can be in.", "refused", "refused", "vertices faces"], out.join("\n"));
+});
+
+test("who and whos -file list a MAT-file's variables, not the workspace's; properties of an MException lists its five (plans80 T1 #7)", () => {
+  // (-file was dropped and the file name taken for a variable pattern, so nothing printed)
+  const out = lines(run([
+    "a = 1; b = [1 2 3]; save('t.mat', 'a', 'b'); clear a b; z = 5;",
+    "who('-file', 't.mat')",
+    "whos('-file', 't.mat', 'b')",
+    "v = who('-file', 't.mat'); disp(v')",
+    "s = whos('-file', 't.mat'); disp({s.name})",
+    "p = properties(MException('Msg:ID', 'MsgText')); disp(p')",
+    // (the Codex review's rows: -regexp filters, in the workspace and a file; whos's nine fields; a stored complex
+    // value with a zero imaginary part stays complex, 16 bytes)
+    "alpha = 1; beta = 2; save('r.mat', 'alpha', 'beta'); disp(who('-file', 'r.mat', '-regexp', '^a')'), disp(who('-regexp', '^be')')",
+    "f = fopen('r.mat'); b = fread(f, Inf, '*uint8'); fclose(f); g = fopen('-prefix.mat', 'w'); fwrite(g, b, 'uint8'); fclose(g); gamma = 3; save('matlab.mat', 'gamma'); disp(who('-file', '-prefix.mat')')",
+    "sp = sparse([1 0; 0 2]); z = complex(1, 0); save('u.mat', 'sp', 'z'); S = whos('-file', 'u.mat'); disp(strjoin(fieldnames(S)', ' ')), disp([S.sparse S.complex S.bytes])",
+    // (Codex round 2: a loaded complex(1,1) still works in det and inv; a stored complex single stays complex, 8 bytes;
+    // MATLAB's word anchors in -regexp; a function's local that only shares a global's name is not global, and its
+    // persistent is persistent)
+    "w = complex(1, 1); save('c.mat', 'w'); L = load('c.mat'); disp([det(L.w) inv(L.w)])",
+    "zs = complex(single(1), single(0)); save('s.mat', 'zs'); W = whos('-file', 's.mat'); disp(W.class), disp([W.bytes W.complex])",
+    "disp(who('-file', 'r.mat', '-regexp', '\\<alpha\\>')')",
+    // (and in the base workspace, a global declared elsewhere (another script run here, an earlier cell) stays global)
+    "f = fopen('declg.m', 'w'); fprintf(f, 'global hh\\nhh = 2;\\n'); fclose(f); run('declg.m'); H = whos('hh'); disp(H.('global'))",
+    "global gg", "gg = 3;", "disp(probe())",
+    "function r = probe()", "  gg = 7;", "  persistent pp", "  pp = 1;", "  S = whos('gg'); T = whos('pp');", "  r = [S.('global') T.('persistent')];", "end",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "Your variables are:", "a  b",
+    "Name      Size            Bytes  Class     Attributes", "b         1x3                24  double",
+    "{'a'}    {'b'}", "{'a'}    {'b'}",
+    "{'identifier'}    {'message'}    {'cause'}    {'stack'}    {'Correction'}",
+    "{'alpha'}", "{'beta'}", "{'alpha'}    {'beta'}",
+    "name size bytes class global sparse complex nesting persistent", "1     0     0     1    56    16",
+    "1.0000 + 1.0000i   0.5000 - 0.5000i", "single", "8     1", "{'alpha'}", "1", "0   1",
+  ], out.join("\n"));
+});

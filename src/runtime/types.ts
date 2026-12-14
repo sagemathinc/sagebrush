@@ -3622,14 +3622,30 @@ export class PyBigRange {
   }
 }
 class BigRangeIter {
+  n = 0;
   constructor(public cur: bigint, public left: bigint, public step: bigint) {}
   $next(): any {
     if (this.left <= 0n) return DONE;
+    if ((++this.n & 65535) === 0) O.pollInterrupt();
     const v = this.cur;
     this.cur += this.step;
     this.left--;
     return O.normBig(v);
   }
+}
+// (CPython's iterator over a range past a C long: longrange_iterator)
+class LongRangeIter extends BigRangeIter {}
+const LONG_HI = 9223372036854775807n, LONG_LO = -9223372036854775808n;
+const fitsLong = (v: bigint) => v >= LONG_LO && v <= LONG_HI;
+// (CPython's range_iter and range_reverse: a range_iterator when start, stop, step, the length and the last
+// step taken all fit in a C long, else a longrange_iterator)
+function bigRangeIter(r: PyBigRange, reverse: boolean): BigRangeIter {
+  const { start, stop, step } = r, n = r.length;
+  let small = fitsLong(start) && fitsLong(stop) && fitsLong(step) && n <= LONG_HI;
+  if (small && !reverse && n > 0n) small = step > 0n ? stop <= LONG_HI - (step - 1n) : stop >= LONG_LO + (-1n - step);
+  if (small && reverse) small = step !== LONG_LO && (step > 0n ? start >= LONG_LO + step : start <= LONG_HI + step);
+  const Cls = small ? BigRangeIter : LongRangeIter;
+  return reverse ? new Cls(start + (n - 1n) * step, n, -step) : new Cls(start, n, step);
 }
 const rangeArg = (v: any) => O.index(v);
 // (a range's slice, as CPython's compute_slice: exact, from the slice's
@@ -3638,22 +3654,55 @@ function rangeSlice(start: bigint, step: bigint, n: bigint, k: O.PySlice): any {
   const [a, b, st] = O.sliceLongIndices(k, n);
   return makeRange(O.normBig(start + a * step), O.normBig(start + b * step), O.normBig(st * step));
 }
+// (CPython's range_contains/index/count: an exact int or a bool by arithmetic; anything else, an int subclass too,
+// by searching the range's items for one equal to it, _PySequence_IterSearch)
+const rangeExactInt = (x: any) => typeof x === "boolean" || (typeof x === "number" && isInt(x)) || typeof x === "bigint";
+const rangeSearch = (r: any, x: any, mode: "contains" | "index" | "count"): any => {
+  const it = O.iter(r);
+  let i = 0, n = 0;
+  for (let v = it.$next(); v !== DONE; v = it.$next(), i++) {
+    if ((i & 65535) === 65535) O.pollInterrupt();
+    if (v === x || O.truth(O.eq(v, x))) {
+      if (mode === "contains") return true;
+      if (mode === "index") return i;
+      n++;
+    }
+  }
+  if (mode === "contains") return false;
+  // (the search's own message, as CPython's _PySequence_IterSearch)
+  if (mode === "index") raise(T.ValueError, "sequence.index(x): x not in sequence");
+  return n;
+};
+// (CPython's range_hash: hash((len, None, None)) when empty, hash((len, start, None)) for one item, else
+// hash((len, start, step)): equal ranges hash alike)
+const rangeHash = (n: any, start: any, step: any) =>
+  O.hashTupleOf(Number(n) === 0 ? [n, null, null] : Number(n) === 1 ? [n, start, null] : [n, start, step]);
+// (whether a range's span, stop - start, is past the doubles' exact integers)
+function rangeSpanWide(a: any, b: any): boolean {
+  if (typeof a === "bigint" || typeof b === "bigint") {
+    const v = BigInt(b) - BigInt(a);
+    return v > 9007199254740991n || v < -9007199254740991n;
+  }
+  return Math.abs(b - a) > 9007199254740991;
+}
 export function makeRange(a: any, b: any = undefined, c: any = undefined): any {
   const args = b === undefined ? [0, rangeArg(a), 1] : [rangeArg(a), rangeArg(b), c === undefined ? 1 : rangeArg(c)];
   if (Number(args[2]) === 0) raise(T.ValueError, "range() arg 3 must not be zero");
-  if (args.some((x) => typeof x === "bigint")) return new PyBigRange(BigInt(args[0]), BigInt(args[1]), BigInt(args[2]));
+  // (the BigInt form when an argument, or the span from start to stop, is past the doubles' exact integers: a
+  // length or an index computed in doubles there would round)
+  if (args.some((x) => typeof x === "bigint") || rangeSpanWide(args[0], args[1])) return new PyBigRange(BigInt(args[0]), BigInt(args[1]), BigInt(args[2]));
   return new PyRange(args[0] as number, args[1] as number, args[2] as number);
 }
 const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
-  __iter__: (r) => new BigRangeIter(r.start, r.length, r.step),
-  __reversed__: (r) => new BigRangeIter(r.start + (r.length - 1n) * r.step, r.length, -r.step),
+  __iter__: (r) => bigRangeIter(r, false),
+  __reversed__: (r) => bigRangeIter(r, true),
   __len__: (r) => {
     const n = r.length;
     if (n > 9223372036854775807n) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
     return O.normBig(n);
   },
   __contains__: (r, x) => {
-    if (!O.isPyInt(x)) return O.truth(O.eq(x, x)) && false;
+    if (!rangeExactInt(x)) return rangeSearch(r, x, "contains");
     const v = BigInt(x);
     const inside = r.step > 0n ? v >= r.start && v < r.stop : v <= r.start && v > r.stop;
     return inside && (v - r.start) % r.step === 0n;
@@ -3667,12 +3716,14 @@ const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
     return r.at(i);
   },
   index: (r, x) => {
+    if (!rangeExactInt(x)) return rangeSearch(r, x, "index");
     if (!bigRangeMethods.__contains__(r, x)) raise(T.ValueError, `${repr(x)} is not in range`);
     return O.normBig((BigInt(x) - r.start) / r.step);
   },
-  count: (r, x) => (bigRangeMethods.__contains__(r, x) ? 1 : 0),
+  count: (r, x) => (rangeExactInt(x) ? (bigRangeMethods.__contains__(r, x) ? 1 : 0) : rangeSearch(r, x, "count")),
+  __bool__: (r) => r.length !== 0n,
   __repr__: (r) => (r.step === 1n ? `range(${r.start}, ${r.stop})` : `range(${r.start}, ${r.stop}, ${r.step})`),
-  __hash__: (r) => O.hashAny(tuple([O.normBig(r.length), O.normBig(r.start), O.normBig(r.step)])),
+  __hash__: (r) => rangeHash(O.normBig(r.length), O.normBig(r.start), O.normBig(r.step)),
 };
 const range = builtinType("range", [object], makeRange);
 bindClass(PyRange, range);
@@ -3686,8 +3737,10 @@ method(range, "__reversed__", (r: PyRange) => {
   return new O.RangeIter(r.start + (n - 1) * r.step, r.start - r.step, -r.step);
 });
 method(range, "__len__", (r: PyRange) => r.length);
+method(range, "__bool__", (r: PyRange) => r.length !== 0);
 method(range, "__contains__", (r: PyRange, x: any) => {
-  if (!(typeof x === "number" && isInt(x))) return O.contains(O.toArray(new O.RangeIter(r.start, r.stop, r.step)), x);
+  if (!rangeExactInt(x)) return rangeSearch(r, x, "contains");
+  x = Number(x);
   const inside = r.step > 0 ? x >= r.start && x < r.stop : x <= r.start && x > r.stop;
   return inside && (x - r.start) % r.step === 0;
 });
@@ -3696,10 +3749,11 @@ method(range, "__getitem__", (r: PyRange, k: any) => {
   return r.start + O.seqIndex(k, r.length, "range object") * r.step;
 });
 method(range, "index", (r: PyRange, x: any) => {
+  if (!rangeExactInt(x)) return rangeSearch(r, x, "index");
   if (!O.truth(range.$dict.get("__contains__")(r, x))) raise(T.ValueError, `${repr(x)} is not in range`);
-  return (x - r.start) / r.step;
+  return (Number(x) - r.start) / r.step;
 });
-method(range, "count", (r: PyRange, x: any) => (O.truth(range.$dict.get("__contains__")(r, x)) ? 1 : 0));
+method(range, "count", (r: PyRange, x: any) => (rangeExactInt(x) ? (O.truth(range.$dict.get("__contains__")(r, x)) ? 1 : 0) : rangeSearch(r, x, "count")));
 method(range, "__repr__", (r: PyRange) => (r.step === 1 ? `range(${r.start}, ${r.stop})` : `range(${r.start}, ${r.stop}, ${r.step})`));
 method(range, "__eq__", (r: PyRange, o: any) => {
   if (!(o instanceof PyRange)) return NotImplemented;
@@ -3707,7 +3761,7 @@ method(range, "__eq__", (r: PyRange, o: any) => {
   if (n !== o.length) return false;
   return n === 0 || (r.start === o.start && (n === 1 || r.step === o.step));
 });
-method(range, "__hash__", (r: PyRange) => O.hashAny(tuple([r.length, r.start, r.step])));
+method(range, "__hash__", (r: PyRange) => rangeHash(r.length, r.start, r.step));
 
 const sliceType = builtinType("slice", [object], (a: any, b: any = undefined, c: any = undefined) => (b === undefined ? new O.PySlice(null, a, null) : new O.PySlice(a, b, c ?? null)));
 bindClass(O.PySlice, sliceType);
@@ -4091,9 +4145,9 @@ function iteratorType(name: string, jsClass: any, call?: (...a: any[]) => any): 
   return iteratorClass;
 }
 iteratorType("list_iterator", O.ListIter);
-iteratorType("range_iterator", O.RangeIter);
-// A range too long for doubles has its own Python iterator type.
-iteratorType("longrange_iterator", BigRangeIter);
+// (a range too long for doubles iterates as a range_iterator while it fits in a C long, as CPython's)
+bindClass(BigRangeIter, iteratorType("range_iterator", O.RangeIter));
+iteratorType("longrange_iterator", LongRangeIter);
 iteratorType("str_ascii_iterator", O.StrIter);
 iteratorType("dict_keyiterator", O.DictIter);
 iteratorType("dict_valueiterator", O.DictValueIter);
@@ -5017,15 +5071,23 @@ method(type, "mro", (c: any) => mroImplementation(c).filter((x: any) => !x.$hidd
 // Types whose instances are runtime JS objects: a subclass instance is the
 // base type's object re-prototyped onto the subclass.
 // `fields`: the layout's own implementation property names (not Python attributes).
-export function subclassable(P: PyType, jsClass: any, fields: string[] = []) {
+export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false) {
   P.$jsBase = jsClass;
   if (fields.length) P.$impl = new Set(fields);
-  // (a subclass's instance is the base type's object, re-prototyped)
-  const adopt = (cls: any, o: any) => {
-    if (cls !== P) Object.setPrototypeOf(o, cls.$ctor!.prototype);
+  // (a subclass's instance is the base type's object, re-prototyped; for a value type (copyReturnedArg: complex),
+  // when the base call handed back one of its own arguments, as complex(z) gives z itself, a copy of it, so the
+  // caller's object keeps its type and value. An iterator type's argument handed back is kept as it is: a reversed
+  // subclass whose __reversed__ returns itself stays that one iterator, as CPython's)
+  const adopt = (cls: any, o: any, args: any[]) => {
+    if (cls === P) return o;
+    // (every own property, non-enumerable and Symbol-keyed ones too, so no hidden slot or cache is dropped; the copy
+    // is a plain object, right for these bases: an Array-backed base, if one ever joins, needs Array.from plus its $
+    // fields instead)
+    if (copyReturnedArg && args.includes(o)) o = Object.create(Object.getPrototypeOf(o), Object.getOwnPropertyDescriptors(o));
+    Object.setPrototypeOf(o, cls.$ctor!.prototype);
     return o;
   };
-  allocator(P, (cls: any, ...args: any[]) => adopt(cls, P(...args)), (pos, names, values) => adopt(pos[0], callKw(P, pos.slice(1), names, values)));
+  allocator(P, (cls: any, ...args: any[]) => adopt(cls, P(...args), args), (pos, names, values) => adopt(pos[0], callKw(P, pos.slice(1), names, values), [...pos.slice(1), ...values]));
 }
 subclassable(bytesType, PyBytes, ["a", "n"]);
 subclassable(bytearray, PyByteArray, ["a", "n"]);
@@ -5200,7 +5262,17 @@ for (const [bt, Cls] of [[T.bytes, PyBytes], [T.bytearray, PyByteArray]] as cons
 // Big ranges share the range type: each method dispatches on the class.
 for (const [name, bf] of Object.entries(bigRangeMethods)) {
   const f = T.range.$dict.get(name);
-  method(T.range, name, (r: any, ...a: any[]) => (r instanceof PyBigRange ? bf(r, ...a) : f(r, ...a)));
+  // (an argument count checked first, for both forms, with CPython's messages: its methods' and its slot
+  // wrappers')
+  const k = bf.length - 1;
+  const arity = (n: number) =>
+    name === "index" || name === "count" ? `range.${name}() takes exactly one argument (${n} given)`
+      : name === "__reversed__" ? `range.__reversed__() takes no arguments (${n} given)`
+      : `expected ${k} argument${k === 1 ? "" : "s"}, got ${n}`;
+  method(T.range, name, (r: any, ...a: any[]) => {
+    if (a.length !== k) raise(T.TypeError, arity(a.length));
+    return r instanceof PyBigRange ? bf(r, ...a) : f(r, ...a);
+  });
 }
 {
   const eq = T.range.$dict.get("__eq__");
