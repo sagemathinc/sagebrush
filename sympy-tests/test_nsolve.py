@@ -57,3 +57,8 @@ except ValueError as e:
 for nm in [r"α\:3", r"x\:3", "β", "x_é"]:
     y = symbols(nm)
     print(nm, nsolve(y - 2, 0), nsolve(y**2 - 2, y, 1))
+# a symbol renamed after it was made: its token is the one in the expression (Codex review of #14288)
+from sympy import Symbol
+z = Symbol("z")
+z.name = "α"
+print(nsolve(z - 2, z, 0), nsolve(z**2 - 2, 1))
