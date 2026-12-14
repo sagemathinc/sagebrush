@@ -200,8 +200,7 @@ def valuation(n, p):
         sage: ZZ(0).valuation(2)
         +Infinity
     """
-    sa = _sa()
-    return sa.oo if (sa._valuation_base(p) and n == 0) else sa.valuation(n, p)
+    return _sa().valuation(n, p)
 
 
 # ------------------------------------------------------------------ arithmetic functions

@@ -2212,6 +2212,10 @@ def _integer_class(sa, methods):
                 return sa._QQ(int(other), int(self))
             return NotImplemented
 
+        def __invert__(self):
+            # (Sage's ~n is the inverse 1/n, not Python's bitwise complement)
+            return sa._intdiv(1, int(self))
+
         def __pow__(self, other, mod=None):
             if mod is None and isinstance(other, int) and other < 0:
                 return sa._QQ(1, int(self) ** -int(other))
