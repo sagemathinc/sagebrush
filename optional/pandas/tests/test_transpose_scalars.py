@@ -32,3 +32,10 @@ x = np.float32(2 ** 24)
 for a in ([x, "s"], pd.Categorical([x, "s"])):
     v = pd.DataFrame({"a": a, "b": [True, False]}).T.iloc[0, 0]
     print("stored", type(v).__name__, v is x, float(v + 1))
+# (a categorical's labels come out as its categories' astype(object) gives them: Python scalars for bool and numeric
+# categories, the stored items for object ones)
+show("bool categories-int", pd.DataFrame({"paid": pd.Categorical([True, True, False]), "qty": [1, 2, 3]}).T)
+print("paid sum", repr(pd.DataFrame({"paid": pd.Categorical([True, True, False]), "qty": [1, 2, 3]}).T.loc["paid"].sum()))
+show("int categories-bool", pd.DataFrame({"c": pd.Categorical([1, 2, 1]), "b": [True, False, True]}).T)
+show("int8 categories-str", pd.DataFrame({"c": pd.Categorical(np.array([1, 2, 1], dtype=np.int8)), "s": ["a", "b", "c"]}).T)
+show("str categories-int", pd.DataFrame({"c": pd.Categorical(["x", "y", "x"]), "n": [1, 2, 3]}).T)

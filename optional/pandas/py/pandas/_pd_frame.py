@@ -90,11 +90,14 @@ def _row_values(cols, i, dtype, python=False):
     if dtype == "object" and python:
         # (python: an object row as DataFrame.T makes it, through astype(object) of each column: Python scalars
         # (int, float, bool), not NumPy's; a row read by iloc keeps NumPy's, as pandas' fast_xs does)
-        # (only the values of numeric and bool columns: an object column's items stay as they are, NumPy scalars too)
+        # (only the values of numeric and bool columns, a categorical's by its categories' dtype: an object column's
+        # items, and an object categorical's labels, stay as they are, NumPy scalars too)
+        from . import _pd_category as CT
         out = []
         for c in cols:
             v = c.value(i)
-            numeric = c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"
+            d = c._pd_dtype.categories._pd_column().dtype if isinstance(c, CT.CatColumn) else c.dtype
+            numeric = d in INTS or d in FLOATS or d == "bool"
             out.append(v.item() if numeric and isinstance(v, (np.integer, np.floating, np.bool_, np.complexfloating)) else v)
         return out
     return [c.value(i) for c in cols]

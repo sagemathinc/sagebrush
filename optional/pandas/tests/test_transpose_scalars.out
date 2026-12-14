@@ -60,3 +60,28 @@ object of NumPy scalars-bool ['object', 'object']
   rows [['float32', 'bool'], ['bool', 'bool']]
 stored float32 True 16777216.0
 stored float32 True 16777216.0
+bool categories-int ['object', 'object', 'object']
+  col 0 ['bool', 'int'] ['True', '1']
+  col 1 ['bool', 'int'] ['True', '2']
+  col 2 ['bool', 'int'] ['False', '3']
+  iloc[0, 0] bool True
+  rows [['bool', 'bool', 'bool'], ['int', 'int', 'int']]
+paid sum 2
+int categories-bool ['object', 'object', 'object']
+  col 0 ['int', 'bool'] ['1', 'True']
+  col 1 ['int', 'bool'] ['2', 'False']
+  col 2 ['int', 'bool'] ['1', 'True']
+  iloc[0, 0] int 1
+  rows [['int', 'int', 'int'], ['bool', 'bool', 'bool']]
+int8 categories-str ['object', 'object', 'object']
+  col 0 ['int', 'str'] ['1', "'a'"]
+  col 1 ['int', 'str'] ['2', "'b'"]
+  col 2 ['int', 'str'] ['1', "'c'"]
+  iloc[0, 0] int 1
+  rows [['int', 'int', 'int'], ['str', 'str', 'str']]
+str categories-int ['object', 'object', 'object']
+  col 0 ['str', 'int'] ["'x'", '1']
+  col 1 ['str', 'int'] ["'y'", '2']
+  col 2 ['str', 'int'] ["'x'", '3']
+  iloc[0, 0] str 'x'
+  rows [['str', 'str', 'str'], ['int', 'int', 'int']]
