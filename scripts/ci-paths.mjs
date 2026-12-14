@@ -666,13 +666,18 @@ outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_requ
 if (event === "pull_request") outputs.census = true;
 outputs.pr_light = prLight;
 outputs.pr_fast = prFast;
-// (node-tests' shards: all five, or under PR CI fast the first alone, still 1 of 5 by the packed weights, so a fast
-// shard is the same files as shard 1 of a full run)
-outputs.node_tests_shards = JSON.stringify(prFast ? [1] : [1, 2, 3, 4, 5]);
-// (under PR CI fast, plus the shards holding the tests its paths can trip, test/node-test-paths.json: shard 1 alone let
-// #7659 and #11098 board trains untested against the shard-3 tests they broke (the queue's 17:30Z analysis, Dec 14
-// 2026; the coordinator's ruling).  A mapping or weights file that can't be read selects every shard, never fewer)
-if (prFast) {
+// (node-tests' shards: all five, or under PR CI fast the first alone (unless the change touches R, below), still 1 of
+// 5 by the packed weights, so a fast shard is the same files as shard 1 of a full run)
+// A fast pull request touching R (Rill's modules, its recorded R outputs, the R conformance profile, Rill's tests and their data, src/rill.ts, the R gates or the R catalog) runs
+// all five: R's tests are spread over every shard by weight (the conf-r-001 module-hash test sat in shard 2), so a
+// shard-1 run left a Rill module change green alone and red in every train it joined (#10798, #8234, Dec 13 2026).
+export const RILL_SHARD_PATHS = [/^lib\/_rill\//, /^rill-tests\//, /^test\/conformance\/r\//, /^test\/(?:precompile-)?rill[^/]*$/,
+  /^src\/rill\.ts$/, /^scripts\/rill-/, /^catalog\/rill\//];
+outputs.node_tests_shards = JSON.stringify(prFast && !matches(RILL_SHARD_PATHS) ? [1] : [1, 2, 3, 4, 5]);
+// (under PR CI fast without R, plus the shards holding the tests its paths can trip, test/node-test-paths.json: shard 1
+// alone let #7659 and #11098 board trains untested against the shard-3 tests they broke (the queue's 17:30Z analysis,
+// Dec 14 2026; the coordinator's ruling).  A mapping or weights file that can't be read selects every shard, never fewer)
+if (prFast && !matches(RILL_SHARD_PATHS)) {
   let extra;
   try { extra = pathShards(files); } catch { extra = [1, 2, 3, 4, 5]; }
   outputs.node_tests_shards = JSON.stringify([...new Set([1, ...extra])].sort((a, b) => a - b));
