@@ -317,7 +317,17 @@ ok(reopened === later && await ev(`${nodes}[0].ranAt`) === savedAt, "saved outpu
 const squares = `{format:"sagebrush-space", version:1, textures:{}, nodes:[
   {id:"x", kind:"code", lang:"sage", text:"x = 7", groundPosition:[0,0]},
   {id:"square", kind:"code", lang:"sage", text:"print(x^2)", output:"49", ranAt:1, groundPosition:[10,0]}]}`;
-await ev(`space3d.load(${squares})`);
+// space3d.load does nothing while the page is still reopening its own file
+// after a reload. Wait for that, then for the drawer to show the new space.
+const drawer = `${el("overlay")}.querySelector(".editor textarea")`;
+const ready = async (name) =>
+  ok(await until(`!${el("edit")}.disabled && ${el("edit")}.textContent !== "loading…"`, 30000), "ready to open " + name);
+const open = async (data, name) => {
+  await ready(name);
+  await ev(`space3d.load(${data}, "${name}")`);
+  ok(await until(`space3d.space.nodes[0]?.text === "x = 7" && space3d.select("x") && ${drawer}?.value === "x = 7"`, 30000), name + " drawer shows x");
+};
+await open(squares, "space");
 await copy("Squares");
 await ev('space3d.select("x")');
 await fill(`${el("overlay")}.querySelector(".editor textarea")`, "x = 8");
@@ -358,8 +368,7 @@ ok(await until("!space3d.unsaved") && await ev(`(async () => {
 
 // Run before making the copy so the new file has no local result to mask stale bytes.
 for (const edit of ["Title", "Position"]) {
-  await ev(`space3d.load(${squares}, "${edit}")`);
-  await ev('space3d.select("x")');
+  await open(squares, edit);
   await fill(`${el("overlay")}.querySelector(".editor textarea")`, "x = 8");
   await click("runall");
   const board = `${nodes}[1]`;
@@ -413,8 +422,7 @@ for (const edit of ["Title", "Position"]) {
 // across a save, then a delete or a code edit, must not bring that one back.
 for (const way of ["Delete", "Code"]) {
   const name = "Undo" + way, board = `${nodes}[1]`;
-  await ev(`space3d.load(${squares}, "${name}")`);
-  await ev('space3d.select("x")');
+  await open(squares, name);
   await fill(`${el("overlay")}.querySelector(".editor textarea")`, "x = 8");
   await click("runall");
   ok(await until(`${board}.output === "64" && ${el("runall")}.textContent === "Run all"`, 30000), way + " ran both programs");
@@ -462,8 +470,7 @@ for (const way of ["Delete", "Code"]) {
 // Typing a program back is a fresh edit, not undo: its old run stays gone.
 {
   const name = "Retyped", board = `${nodes}[1]`;
-  await ev(`space3d.load(${squares}, "${name}")`);
-  await ev('space3d.select("x")');
+  await open(squares, name);
   await fill(`${el("overlay")}.querySelector(".editor textarea")`, "x = 8");
   const program = async (text) => {
     await click("edit");
@@ -492,7 +499,90 @@ for (const way of ["Delete", "Code"]) {
     "retyped reload shows no run", await ev(`${board}`));
 }
 
+const fileNode = (name, i) => ev(`(async () => {
+  const ws = await (await import("/sagebrush-share-copy.js")).openWorkspace();
+  const r = await ws.readUpTo("/${name}.space.json", 1<<20);
+  return JSON.parse(new TextDecoder().decode(r.content)).nodes[${i}];
+})()`);
+const runAll = async (expect, message) => {
+  await click("runall");
+  ok(await until(`${expect} && ${el("runall")}.textContent === "Run all"`, 30000), message);
+};
+const retitle = async (i, title) => {
+  await click("edit");
+  await choose("n" + i);
+  await click("text");
+  await fill(el("name"), title);
+  await click("apply");
+};
+await ev("window.confirm = () => true");
+
+// The page API may pass the same objects to a second load. Runs seen before
+// that reopen stay with it.
+{
+  const board = `${nodes}[1]`;
+  await ready("Same");
+  await ev(`window.F = ${squares}; space3d.load(F, "Same")`);
+  ok(await until(`space3d.select("x") && ${drawer}?.value === "x = 7"`, 30000), "Same drawer shows x");
+  await fill(drawer, "x = 8");
+  await runAll(`${board}.output === "64"`, "Same ran both programs");
+  for (let k = 0; k < 2; k++) {
+    await retitle(1, "Squared");
+    await click("undo");
+    await click("edit");
+  }
+  // Without the local copies of those runs, which a reopen may recover on purpose.
+  await ev(`Object.keys(localStorage).filter(k => k.startsWith("space3d:edit:Same:")).forEach(k => localStorage.removeItem(k));
+    space3d.load(F, "Same")`);
+  ok(await until(`${nodes}[0].text === "x = 7"`, 30000), "Same reopened");
+  await retitle(0, "Input");
+  await click("edit");
+  ok(await ev(`${board}.output === "49" && ${board}.ranAt === 1`), "a reopen shows only its own run");
+  await copy("Same");
+  const saved = await fileNode("Same", 1);
+  ok(saved.output === "49" && saved.ranAt === 1, "a reopen saves only its own run", saved);
+}
+
+// A drawer edit is history too: undoing it shows the run made before it.
+{
+  const board = `${nodes}[1]`;
+  await open(squares, "Drawer");
+  await fill(drawer, "x = 8");
+  await runAll(`${board}.output === "64"`, "Drawer ran both programs");
+  const at = await ev(`${board}.ranAt`);
+  ok(await until(`space3d.select("x") && ${drawer}?.value === "x = 8"`, 30000), "drawer back on x");
+  await fill(drawer, "x = 9");
+  await click("edit");
+  await click("undo");
+  ok(await ev(`${nodes}[0].text === "x = 8" && ${board}.output === "64" && ${board}.ranAt === ${at}`), "undoing a drawer edit keeps 64");
+  await click("edit");
+  await copy("Drawer");
+  const saved = await fileNode("Drawer", 1);
+  ok(saved.output === "64" && saved.ranAt === at, "undoing a drawer edit saves 64", saved);
+}
+
+// A rename, a new run and an undo show the newest reading, not the one from before the rename.
+{
+  const board = `${nodes}[0]`;
+  await ready("Ticks");
+  await ev(`space3d.load({format:"sagebrush-space", version:1, textures:{}, nodes:[
+    {id:"clock", kind:"code", lang:"sage", text:${JSON.stringify(clock)}}]}, "Ticks")`);
+  ok(await until(`space3d.select("clock") && ${drawer}?.value === ${JSON.stringify(clock)}`, 30000), "Ticks drawer shows the clock");
+  await runAll(`Number(${board}.output) > 0`, "first reading");
+  const first = await ev(`${board}.ranAt`);
+  await retitle(0, "Ticking");
+  await click("edit");
+  await runAll(`${board}.ranAt > ${first}`, "second reading");
+  const second = await ev(`[${board}.output, ${board}.ranAt]`);
+  await click("edit");
+  await click("undo");
+  ok(await ev(`!${board}.title && ${board}.output === ${JSON.stringify(second[0])} && ${board}.ranAt === ${second[1]}`),
+    "undo after a rename and a new run shows the newest reading", await ev(board));
+  await click("edit");
+}
+
 // Compare the same local result with a newer file and with an older, undated space.
+await ready("Times");
 await ev(`window.confirm = () => true;
   for (const id of ["newer", "legacy", "tie", "mode"]) localStorage.setItem("space3d:edit:Times:" + id,
     JSON.stringify({at:2, base:"print(x)", lang:id === "mode" ? "python" : "sage", output:"8"}));

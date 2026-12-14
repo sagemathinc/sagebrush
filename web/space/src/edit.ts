@@ -157,7 +157,7 @@ export function editSpace(root: HTMLElement, view) {
   // history node, so undo and redo bring back what was on screen for that
   // revision, even after a save rewrote a later one. A fresh edit makes new
   // nodes: it keeps only the run on screen, for the same object id and program.
-  const runs = new WeakMap<object, any>();
+  let runs = new WeakMap<object, any>();
   function record() {
     doc.nodes.forEach((n, i) => {
       const shown = view.nodes[i];
@@ -585,6 +585,8 @@ export function editSpace(root: HTMLElement, view) {
       if (active) mode(false);
       if (dialog.open) dismiss();
       pictures.clear();
+      // The page API may pass the same objects again; runs never cross a reopen.
+      runs = new WeakMap();
       doc = clean = data.textures == null ? { ...data, [programs]: defaults(view.display(data).nodes) } : { ...data };
       file = path; write = writer;
       index = edge = -1;
