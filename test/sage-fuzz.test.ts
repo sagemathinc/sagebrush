@@ -73,6 +73,16 @@ assert actionable("Error vs value", one)
 known = Statement("fields.arccosh", "arccosh(1/2).n()", ())
 assert classify(known, "NaN | RR", "1.04719755119660*I | CC") == "Known difference"
 assert classify(known, "NaN | RR", "0 | CC") == "Silent wrong (value)"
+from registry import Value
+uses = Statement("poly.derivative", "({}).derivative()", (Value("ZZ['x']", "v1"),))
+assert classify(uses, "4*x + 1 | ZZ['x']", "ERR AttributeError", False,
+                {"v1": "2*x^2 + x | ZZ['x']"}, {"v1": "ERR TypeError"}) == "Cascade"
+assert classify(uses, "4*x + 1 | ZZ['x']", "ERR AttributeError", False,
+                {"v1": "ERR TypeError"}, {"v1": "ERR TypeError"}) == "Crash/hang"
+assert not actionable("Cascade", one)
+fac = ("1 | <class 'sage.structure.factorization_integer.IntegerFactorization'>", "1 | <class 'sage_all.Factorization'>")
+assert classify(s, *fac) == "Class name" and not actionable("Class name", fac[0])
+assert classify(s, "(0, 0) | <class 'tuple'>", "(0, 0) | <class 'list'>") == "Silent wrong (parent)"
 assert signature("A", p, one, "ERR X") == signature("A", p, "3 | Integer Ring", "ERR X")
 assert signature("A", p, one, "ERR X") != signature("B", p, one, "ERR X")
 assert parse(["noise", "v1 | ERR ValueError"], {"v1": s}) == {"v1": "ERR ValueError"}

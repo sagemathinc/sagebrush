@@ -38,11 +38,36 @@ def adjacent(a, b):
     return u != v and math.isfinite(u) and math.isfinite(v) and math.nextafter(u, v) == v
 
 
-def classify(s, ref, got, refused=False):
+LABEL = re.compile(r"v\d+")
+PYCLASS = re.compile(r"<class '([\w.]+)'>")
+
+
+def cascade(s, refs, gots):
+    """True when an operand is an earlier label that failed on Sagebrush but not in Sage: the
+    difference follows from that failure, which has its own case."""
+    for a in s.args:
+        for j in LABEL.findall(a.text):
+            g, r = gots.get(j, ""), refs.get(j, "")
+            if g.startswith("ERR ") and not r.startswith("ERR "):
+                return True
+    return False
+
+
+def same_but_class_name(a, b):
+    """Both values print alike and both parents are Python classes (not Sage parents) that
+    differ only by module path or name, e.g. IntegerFactorization vs Factorization."""
+    x, y = PYCLASS.fullmatch(a), PYCLASS.fullmatch(b)
+    return bool(x and y) and not ({x.group(1), y.group(1)} & {"tuple", "list", "dict", "int", "float",
+                                                              "complex", "bool", "str", "NoneType"})
+
+
+def classify(s, ref, got, refused=False, refs=None, gots=None):
     if ref == got:
         return None
     if refused:
         return "Refusal"
+    if refs is not None and cascade(s, refs, gots):
+        return "Cascade"
     for rule in KNOWN:
         if "expr" in rule and all(re.fullmatch(rule[k], v) for k, v in
                                   [("expr", s.expr), ("sage", ref), ("brush", got)]):
@@ -59,6 +84,8 @@ def classify(s, ref, got, refused=False):
         return "Error vs value"
     a, b = (v.rsplit(" | ", 1)[0] for v in (ref, got))
     if a == b:
+        if same_but_class_name(ref.rsplit(" | ", 1)[-1], got.rsplit(" | ", 1)[-1]):
+            return "Class name"
         return "Silent wrong (parent)"
     if adjacent(a, b):
         return "Silent wrong (last digit)"
@@ -73,7 +100,7 @@ def signature(group, program, ref, got):
 
 
 def actionable(group, ref):
-    return group not in ("Refusal", "Known difference", "Exception type") and not (
+    return group not in ("Refusal", "Known difference", "Exception type", "Cascade", "Class name") and not (
         group == "Error vs value" and ref.startswith("ERR "))
 
 
@@ -89,13 +116,13 @@ def route(op, group):
 
 def reduce_case(row, program, k):
     ref, got = row["sage"], row["brush"]
-    group = classify(program[k], ref[k], got[k], k in row["refused"])
+    group = classify(program[k], ref[k], got[k], k in row["refused"], ref, got)
     steps = shrink(program, k)
     best = program
     accept = None
     while (p := next_candidate(steps, accept)):
         r, b, flags = yield p
-        accept = (k in b and classify(p[k], r[k], b[k], k in flags) == group
+        accept = (k in b and classify(p[k], r[k], b[k], k in flags, r, b) == group
                   and r[k].startswith("ERR ") == ref[k].startswith("ERR ")
                   and (group != "Crash/hang" or b[k] == got[k])
                   and all(b.get(j) == r[j] or (b.get(j), r[j]) == (got.get(j), ref.get(j))
