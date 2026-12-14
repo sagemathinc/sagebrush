@@ -694,11 +694,18 @@ def _copy_flag(copy):
     return copy
 
 
+def _ndmin(n):
+    # (ndmin as NumPy reads it: an integer, a NumPy one too, by __index__; a float refused in NumPy's words)
+    if isinstance(n, float):
+        raise TypeError("integer argument expected, got float")
+    return _operator.index(n)
+
+
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
     # (copy=None: object itself where it is an array of the dtype asked for, laid out as the order asks; copy=False:
     # that, or NumPy 2's ValueError; ndmin: a view of it with axes in front; subok has nothing to keep, as there are
     # no ndarray subclasses here)
-    return _np.array(object, dtype, _copy_flag(copy), ndmin, _copy_order(order))
+    return _np.array(object, dtype, _copy_flag(copy), _ndmin(ndmin) if ndmin.__class__ is not int else ndmin, _copy_order(order))
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):

@@ -1267,7 +1267,8 @@ function isArrayLike(v: any): boolean {
 }
 // (objOK: the caller takes an object array the method returns, at the top only; elsewhere it is refused)
 // (method: __array__ already looked up by the caller, so it is looked up once, as NumPy's)
-function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, method: any = undefined): any {
+// (strOK: a string array from the method is the result, for np.array's copy=False; else STRS is thrown)
+function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, method: any = undefined, strOK = false): any {
   // (a method already found: x has the protocol, a list or tuple subclass too; not looked up again)
   if (method === undefined && isSeq(x) && !protocolSeq(x)) {
     const items = seqItems(x);
@@ -1301,7 +1302,10 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
       legacy = true;
     }
   }
-  if (r instanceof StrArray) throw STRS;
+  if (r instanceof StrArray) {
+    if (strOK) return r;
+    throw STRS;
+  }
   if (objOK && r instanceof ObjArray) return legacy && O.truth(copyKw) ? objCopy(r) : r;
   if (!(r instanceof NDArray)) raise(T.ValueError, "object __array__ method not producing an array");
   // (a method that can't promise a copy: np.array's copy=True copies its result)
@@ -1369,14 +1373,15 @@ function flatDtype(x: any): DType | null | undefined {
 
 // (strOK: the caller takes a string array, which is returned for data with
 // strings in it or a string dtype; any other caller gets none: refused)
-export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK = false): NDArray {
+// (method: x's __array__, where the caller has looked it up already (np.array's copy=False), so not looked up again)
+export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK = false, method: any = undefined): NDArray {
   const shape: number[] & { leaf?: number } = [];
   const kinds = { dt: null as DType | null };
   const given = dtype !== null && dtype !== undefined;
   if (x instanceof ObjArray) objRefuse();
   // (an object dtype for an object with the protocol, at the top: its array, the dtype passed to the method as
   // NumPy's, as an object array; sympy's Matrix([X, 1]) gives a (2, 1) one, not itself as one element)
-  const am = given && objSpec(dtype) && strOK ? arrayMethod(x) : undefined;
+  const am = given && objSpec(dtype) && strOK ? (method ?? arrayMethod(x)) : undefined;
   if (am !== undefined && (!isSeq(x) || (Obj.typeOf(x) !== T.list && Obj.typeOf(x) !== T.tuple))) {
     let y: any;
     try {
@@ -4660,48 +4665,144 @@ function copyK(a: NDArray): NDArray {
   return copyLaid(a, iterAxisOrder(a.ndim, [a.strides.map((x, i) => (a.shape[i] === 1 ? 0 : x))]));
 }
 // A copy of a in dtype dt, laid out as NumPy's np.array and astype lay out theirs for order F, C and A (F for an array
-// that is F-contiguous and not C-contiguous, else C). K is C here, as before: NumPy keeps a's own axis order, but a
-// copy that isn't C-contiguous would have a read-only .flat here, where the C copy's is writeable
+// that is F-contiguous and not C-contiguous, else C). K is C here, as before: NumPy keeps a's own axis order (#14643)
 function copyOrder(a: NDArray, dt: DType, order: string): NDArray {
   if (order === "A") order = fContig(a) && !cContig(a) ? "F" : "C";
   if (a.ndim < 2 || a.size === 0 || order !== "F") return copy(a, dt);
-  const out = empty(a.shape, dt), st = new Array(a.ndim);
-  let s = 1;
-  for (let ax = 0; ax < a.ndim; ax++) {
-    st[ax] = s;
-    s *= a.shape[ax];
-  }
-  out.strides = st;
+  const out = empty(a.shape, dt);
+  out.strides = fStrides(a.shape);
   assign(out, a);
   return out;
 }
+// (a fresh array's strides in F order: the first axis's 1, each next one the product of the extents before it)
+function fStrides(shape: number[]): number[] {
+  const st = new Array(shape.length);
+  let s = 1;
+  for (let ax = 0; ax < shape.length; ax++) {
+    st[ax] = s;
+    s *= shape[ax];
+  }
+  return keepExact(st, shape, true, false);
+}
+// (a string or object array's copy laid out as the order asks, as copyOrder lays a number array's: F made as the C
+// copy of its transpose, read back with the axes reversed, a fresh array of its own)
+function seqCopyOrder<X extends StrArray | ObjArray>(a: X, order: string): X {
+  const cp = (x: any): any => (isS(x) ? strCopy(x) : objCopy(x as ObjArray));
+  if (order === "A") order = fContig(N(a as any)) && !cContig(N(a as any)) ? "F" : "C";
+  if (a.ndim < 2 || a.size === 0 || order !== "F") return cp(a);
+  const t = new NDArray(N(a as any).dt, a.data as any, a.shape.slice().reverse(), a.strides.slice().reverse(), a.offset);
+  const c: X = cp(isS(a) ? strView(t) : objView(t));
+  c.shape = c.shape.reverse();
+  c.strides = c.strides.reverse();
+  return c;
+}
+// (whether a's layout satisfies the order without a copy: C C-contiguous, F F-contiguous, K and A any; astype's A
+// needs either)
+function fitsOrder(a: NDArray, order: string, astypeA = false): boolean {
+  return order === "C" ? cContig(a) : order === "F" ? fContig(a) : order === "A" && astypeA ? cContig(a) || fContig(a) : true;
+}
+// (a new view of all of a: NumPy's result where the dtype asked for is equivalent to a's but another descriptor,
+// np.dtype('U2') for a '<U2' array, 'q' for an int64 one; NumPy returns a itself only for its own descriptor)
+function sameView(a: NDArray): NDArray {
+  return viewOf(new NDArray(a.dt, a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
+}
+// (a dtype argument naming int64 as NumPy's longlong: another descriptor than an int64 array's own, np.longlong and
+// np.dtype('q') included there; only the character code is told apart here)
+const longlongSpec = (x: any): boolean => typeof x === "string" && /^[<=]?q$/.test(x);
 // np.array's and astype's copy= as NumPy 2's: True always a copy, None one only where needed, False never (np.array
 // refuses where one is needed)
 type CopyMode = "always" | "ifneeded" | "never";
 const copyMode = (c: any): CopyMode => (c === null || c === undefined ? "ifneeded" : O.truth(c) ? "always" : "never");
 // (np.array's result for an array: the array itself where its dtype is the one asked for and its layout satisfies the
-// order (C: C-contiguous; F: F-contiguous; K and A: any), unless a copy is asked for; else a copy, laid out as
+// order, unless a copy is asked for (a view of it for an equivalent descriptor, sameView); else a copy, laid out as
 // copyOrder lays it, or NumPy's error for copy=False: its own words when the dtype given is the array's and only the
 // order needs the copy)
 function arrayOf(a: NDArray, dtype: any, mode: CopyMode, order: string): NDArray {
   const dt = dtype === null ? a.dt : toDtype(dtype);
   const same = dt === a.dt;
-  if (mode !== "always" && same && (order === "C" ? cContig(a) : order === "F" ? fContig(a) : true)) return a;
+  if (mode !== "always" && same && fitsOrder(a, order)) return longlongSpec(dtype) ? sameView(a) : a;
   if (mode === "never") raise(T.ValueError, same && dtype !== null ? "Unable to avoid copy while creating a new array." : NO_COPY_ERROR);
   return copyOrder(a, dt, order);
 }
+// (the same for a string array: its own dtype (None, its dtype object, an unsized string one) itself, a string dtype of
+// its size named another way a view of it, as NumPy's; any other dtype a new array, refused for copy=False)
+function strArrayOf(a: StrArray, dtype: any, mode: CopyMode, order: string): any {
+  const sd = dtype === null ? null : strSpec(dtype);
+  const own = dtype === null || dtype === a.dt || (sd !== null && sd.n === 0);
+  if (!own && (sd === null || sd.n !== a.dt.n)) return (converting(mode, dtype), strAstype(a, dtype));
+  if (mode !== "always" && fitsOrder(N(a), order)) return own ? a : strView(sameView(N(a)));
+  if (mode === "never") raise(T.ValueError, dtype !== null ? "Unable to avoid copy while creating a new array." : NO_COPY_ERROR);
+  return seqCopyOrder(a, order);
+}
+// (and for an object array: None or the object dtype itself, any other a new array)
+function objArrayOf(a: ObjArray, dtype: any, mode: CopyMode, order: string): any {
+  if (dtype !== null && !objSpec(dtype)) return (converting(mode, dtype), objAstype(a, dtype));
+  if (mode !== "always" && fitsOrder(NO(a), order)) return a;
+  if (mode === "never") raise(T.ValueError, dtype !== null ? "Unable to avoid copy while creating a new array." : NO_COPY_ERROR);
+  return seqCopyOrder(a, order);
+}
 // (a string or object array to another dtype, or a numeric one to a string or object dtype: a new array, refused for
-// copy=False)
-function converting(mode: CopyMode): void {
-  if (mode === "never") raise(T.ValueError, NO_COPY_ERROR);
+// copy=False, after the dtype is read, so that one not understood is that TypeError first, as NumPy's)
+function converting(mode: CopyMode, dtype: any = null): void {
+  if (mode !== "never") return;
+  if (dtype !== null && !objSpec(dtype) && strSpec(dtype) === null) toDtype(dtype);
+  raise(T.ValueError, NO_COPY_ERROR);
+}
+// (np.array's copy=False of anything but an array. Python data is always copied: it is converted first, so that its
+// own errors (a dtype not understood, a ragged list) come first, as NumPy's, then refused. An object with __array__,
+// looked up once, as NumPy's: the method asked for no copy, and its result held to the dtype and order as an array's
+// is (arrayOf), never converted or copied after)
+function noCopyOf(obj: any, dtype: any, order: string): any {
+  const m = arrayMethod(obj);
+  if (m === undefined) {
+    fromPy(obj, dtype, undefined, true);
+    return raise(T.ValueError, NO_COPY_ERROR);
+  }
+  if (dtype !== null && (objSpec(dtype) || strSpec(dtype) !== null)) return fromPy(obj, dtype, false, true, m);
+  let y: any;
+  try {
+    y = viaArrayProtocol(obj, dtype === null ? null : toDtype(dtype), false, dtype === null, m, dtype === null);
+  } catch (e) {
+    // (a string array from the method with a number dtype asked for: as before)
+    if (e !== STRS) throw e;
+    return fromPy(obj, dtype, false, true);
+  }
+  return y instanceof ObjArray ? objArrayOf(y, dtype, "never", order) : y instanceof StrArray ? strArrayOf(y, dtype, "never", order) : arrayOf(y, dtype, "never", order);
 }
 // (np.array's ndmin: n length-1 axes in front, a view, as NumPy's; their stride the itemsize for order F, a 0-d array
-// or one F-contiguous and not C-contiguous, else the first axis's extent)
+// or one F-contiguous and not C-contiguous, else the first axis's extent; every stride kept exact, a size-0 array's
+// past 2**53 too)
 function prependAxes(a: any, n: number, order: string): any {
   const x = a as NDArray;
-  const s = order === "F" || x.ndim === 0 || (fContig(x) && !cContig(x)) ? 1 : x.strides[0] * x.shape[0];
-  const v = viewOf(new NDArray(x.dt, x.data, [...new Array(n).fill(1), ...x.shape], [...new Array(n).fill(s), ...x.strides], x.offset, x.base ?? x), x);
+  const ex = exStrides(x);
+  let st: number[];
+  if (ex === null) st = [...new Array(n).fill(order === "F" || x.ndim === 0 || (fContig(x) && !cContig(x)) ? 1 : x.strides[0] * x.shape[0]), ...keepStrides(x.strides)];
+  else {
+    const s = order === "F" || x.ndim === 0 || (fContig(x) && !cContig(x)) ? 1n : ex[0] * BigInt(x.shape[0]);
+    st = fromExact([...new Array(n).fill(s), ...ex]);
+  }
+  const v = viewOf(new NDArray(x.dt, x.data, [...new Array(n).fill(1), ...x.shape], st, x.offset, x.base ?? x), x);
   return isS(a) ? strView(v) : isO(a) ? objView(v) : v;
+}
+
+// (.flat's copy c of a non-C-contiguous array a, item-assigned with key k: the elements written back to a, in C order;
+// one element for an int key, else all of them)
+function flatWriteBack(c: any, a: any, k: any): void {
+  const w = !isS(a) && !isO(a) && a.dt.cplx ? 2 : 1, ad = a.data, cd = c.data, n = c.size;
+  if (typeof k === "number" && Number.isInteger(k) && k >= -n && k < n) {
+    let r = k < 0 ? k + n : k, p = a.offset;
+    for (let d = a.ndim - 1; d >= 0; d--) {
+      p += (r % a.shape[d]) * a.strides[d];
+      r = Math.floor(r / a.shape[d]);
+    }
+    const q = c.offset + (k < 0 ? k + n : k) * c.strides[0];
+    for (let j = 0; j < w; j++) ad[w * p + j] = cd[w * q + j];
+    return;
+  }
+  const s0 = c.strides[0], o = c.offset;
+  loop1(a.shape, a.strides, a.offset, (p, i) => {
+    for (let j = 0; j < w; j++) ad[w * p + j] = cd[w * (o + i * s0) + j];
+  });
 }
 
 // ------------------------------------------------------------------ einsum's sums of products
@@ -5811,7 +5912,8 @@ const strLike = (x: any): boolean => typeof x === "string" || (x instanceof Obj.
 // is not one: toDtype refuses it)
 function strSpec(x: any): StrDType | null {
   if (x === null || x === undefined || x instanceof DType) return null;
-  if (x instanceof StrDType) return x;
+  // (the arrays' own descriptor for one np.dtype made: an array's dtype is always one of strDtype's)
+  if (x instanceof StrDType) return strDtype(x.n);
   if (x === T.str || (strScalar !== null && x === strScalar)) return strDtype(0);
   if (typeof x !== "string") return null;
   if (x === "str" || x === "str_" || x === "unicode") return strDtype(0);
@@ -6814,7 +6916,14 @@ newBuiltinModule("_numpy", (m) => {
   });
 
   // dtype
-  const DT = Ty.builtinTypeFor("dtype", DType, "numpy", (x: any) => (objSpec(x) ? OBJ_DT : strSpec(x) ?? toDtype(x)));
+  // (np.dtype of a string dtype named any other way than by a dtype itself: a new descriptor, as NumPy's, equal to the
+  // arrays' own but not one of them, so that np.array(a, dtype=np.dtype('U2'), copy=None) is a view of a, not a)
+  const DT = Ty.builtinTypeFor("dtype", DType, "numpy", (x: any) => {
+    if (objSpec(x)) return OBJ_DT;
+    if (x instanceof StrDType) return x;
+    const sd = strSpec(x);
+    return sd !== null ? new StrDType(sd.n) : toDtype(x);
+  });
   Ty.bindClass(StrDType, DT);
   Ty.bindClass(ObjDType, DT);
   const DM = (name: string, f: any) => Ty.method(DT, name, f);
@@ -6962,32 +7071,36 @@ newBuiltinModule("_numpy", (m) => {
   FM("__eq__", (f: FlagsObj, g: any) => (g instanceof FlagsObj ? f.num === g.num : Obj.NotImplemented));
   Ty.getset(A, "real", (a: NDArray) => (isO(a) ? objRefuse() : realPart(a)), (a: NDArray, v: any) => (isS(a) ? strRefuse() : isO(a) ? objRefuse() : assign(realPart(a), asarray(v))));
   Ty.getset(A, "imag", (a: NDArray) => imagPart(a), (a: NDArray, v: any) => assign(imagPart(a), asarray(v)));
-  // (a noncontiguous array's .flat is a copy: read-only, so that a write
-  // raises instead of being silently lost)
+  // (a noncontiguous array's .flat is a copy, read-only but to its own item assignment, which writes the elements
+  // assigned back to the array in C order, as NumPy's flatiter writes through any layout (#14643): f.flat[i] = v of an
+  // F-ordered or transposed array. A read of it is the array's elements when it was made)
+  const flatCopy = (a: any, c: any): any => {
+    c.ro = true;
+    if (!a.ro) c.flatOf = a;
+    return c;
+  };
   Ty.getset(A, "flat", (a: NDArray) => {
     // (NumPy's flat iterator is one of its legacy iterators, which take at most 32 dimensions)
     if (a.ndim > 32) raise(T.RuntimeError, `this function only supports up to 32 dimensions but the array has ${a.ndim}.`);
-    if (isO(a)) {
-      if (a.isC()) return objReshape(a, [a.size]);
-      const c = objReshape(objCopy(a), [a.size]);
-      c.ro = true;
-      return c;
-    }
-    if (isS(a)) {
-      if (a.isC()) return strReshape(a, [a.size]);
-      const c = strReshape(strCopy(a), [a.size]);
-      c.ro = true;
-      return c;
-    }
-    if (a.isC()) return ravel(a);
-    const c = ravel(copy(a));
-    c.ro = true;
-    return c;
+    if (isO(a)) return a.isC() ? objReshape(a, [a.size]) : flatCopy(a, objReshape(objCopy(a), [a.size]));
+    if (isS(a)) return a.isC() ? strReshape(a, [a.size]) : flatCopy(a, strReshape(strCopy(a), [a.size]));
+    return a.isC() ? ravel(a) : flatCopy(a, ravel(copy(a)));
   });
   Ty.getset(A, "__array_priority__", () => 0);
   M("__len__", (a: NDArray) => (a.ndim === 0 ? raise(T.TypeError, "len() of unsized object") : intOf(a.shape[0])));
   M("__getitem__", (a: NDArray, k: any) => (isS(a) ? strGetitem(a, k) : isO(a) ? objGetitem(a, k) : getitem(a, k)));
-  M("__setitem__", (a: NDArray, k: any, v: any) => (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null));
+  M("__setitem__", (a: NDArray, k: any, v: any) => {
+    const of: any = (a as any).flatOf;
+    if (of === undefined || of.ro) return (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null);
+    a.ro = false;
+    try {
+      isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v);
+    } finally {
+      a.ro = true;
+    }
+    flatWriteBack(a, of, k);
+    return null;
+  });
   M("__iter__", (a: NDArray) => {
     if (a.ndim === 0) raise(T.TypeError, "iteration over a 0-d array");
     const items = new Array(a.shape[0]);
@@ -7161,23 +7274,22 @@ newBuiltinModule("_numpy", (m) => {
     if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
     const mode = copyMode(copyFlag), ord = String(order);
     let r: any;
-    if (obj instanceof ObjArray) r = dtype === null || objSpec(dtype) ? (mode === "always" ? objCopy(obj) : obj) : (converting(mode), objAstype(obj, dtype));
+    if (obj instanceof ObjArray) r = objArrayOf(obj, dtype, mode, ord);
     else if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) r = (converting(mode), toObj(obj));
-    else if (obj instanceof StrArray) {
-      // (no dtype, its own dtype object or an unsized string one: the array itself; its size named, a view of it, as
-      // NumPy's)
-      const sd = dtype === null ? null : strSpec(dtype);
-      if (dtype === null || dtype === obj.dt || (sd !== null && sd.n === 0)) r = mode === "always" ? strCopy(obj) : obj;
-      else if (sd !== null && sd.n === obj.dt.n) r = mode === "always" ? strCopy(obj) : strView(viewOf(new NDArray(N(obj).dt, obj.data, obj.shape.slice(), keepStrides(obj.strides), obj.offset, N(obj).base ?? N(obj)), N(obj)));
-      else r = (converting(mode), strAstype(obj, dtype));
-    } else if (obj instanceof NDArray && dtype !== null && strSpec(dtype) !== null) r = (converting(mode), numToStr(obj, strSpec(dtype)!));
+    else if (obj instanceof StrArray) r = strArrayOf(obj, dtype, mode, ord);
+    else if (obj instanceof NDArray && dtype !== null && strSpec(dtype) !== null) r = (converting(mode), numToStr(obj, strSpec(dtype)!));
     else if (obj instanceof NDArray) r = arrayOf(obj, dtype, mode, ord);
+    else if (mode === "never") r = noCopyOf(obj, dtype, ord);
     else {
-      // (Python data is always copied: copy=False refused, as NumPy's, but for an object with __array__, whose
-      // method is asked for no copy)
-      if (mode === "never" && arrayMethod(obj) === undefined) raise(T.ValueError, NO_COPY_ERROR);
-      r = fromPy(obj, dtype, copyFlag, true);
-      if (ord === "F" && r instanceof NDArray && !fContig(r)) r = copyOrder(r, r.dt, "F");
+      // (copy=None: __array__ called without copy=, as NumPy's; copy=True passed)
+      r = fromPy(obj, dtype, mode === "ifneeded" ? undefined : copyFlag, true);
+      // (order C or F asked of __array__'s result or of the data: a copy so laid out where it isn't, and Python data
+      // in F order with F's strides on every axis, a length-1 one too, as NumPy's)
+      if (r instanceof NDArray && r.ndim >= 2) {
+        const plain = Obj.typeOf(obj) === T.list || Obj.typeOf(obj) === T.tuple;
+        if (ord === "F" && (!fContig(r) || (plain && r.size > 0 && r.strides.some((v, i) => v !== fStrides(r.shape)[i])))) r = copyOrder(r, r.dt, "F");
+        else if (ord === "C" && !cContig(r)) r = copy(r);
+      }
     }
     if (r.ndim < Number(ndmin)) r = prependAxes(r, Number(ndmin) - r.ndim, ord);
     return r;
@@ -7186,7 +7298,7 @@ newBuiltinModule("_numpy", (m) => {
     if (obj instanceof ObjArray) return dtype === null || objSpec(dtype) ? obj : objAstype(obj, dtype);
     if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) return toObj(obj);
     // (with a dtype, a new array, as NumPy's for a string array)
-    if (obj instanceof StrArray) return dtype === null ? obj : strAstype(obj, dtype);
+    if (obj instanceof StrArray) return strArrayOf(obj, dtype, "ifneeded", "K");
     if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : arrayOf(obj, dtype, "ifneeded", "K");
     return fromPy(obj, dtype, undefined, true);
   });
@@ -7615,18 +7727,21 @@ newBuiltinModule("_numpy", (m) => {
   // (copy false: the array itself where its dtype is the one asked for and its layout satisfies the order (K: any; A:
   // C- or F-contiguous; C; F), as NumPy's; else a copy laid out as the order asks, as copyOrder lays it)
   fn("astype", (a: any, dtype: any, order: any = "K", copyFlag: any = true) => {
-    const keep = !O.truth(copyFlag);
-    if (a instanceof ObjArray) return keep && objSpec(dtype) ? a : objAstype(a, dtype);
+    const keep = !O.truth(copyFlag), o = String(order);
+    if (a instanceof ObjArray) {
+      if (!objSpec(dtype)) return objAstype(a, dtype);
+      return keep && fitsOrder(NO(a), o, true) ? a : seqCopyOrder(a, o);
+    }
     if ((a instanceof NDArray || a instanceof StrArray) && objSpec(dtype)) return toObj(a);
     if (a instanceof StrArray) {
       const n = strSpec(dtype)?.n;
-      return keep && (n === 0 || n === a.dt.n) ? a : strAstype(a, dtype);
+      if (n !== 0 && n !== a.dt.n) return strAstype(a, dtype);
+      return keep && fitsOrder(N(a), o, true) ? a : seqCopyOrder(a, o);
     }
     const sd = strSpec(dtype);
     if (sd !== null) return numToStr(asarray(a), sd);
-    const x = asarray(a), dt = toDtype(dtype), o = String(order);
-    const fits = o === "C" ? cContig(x) : o === "F" ? fContig(x) : o === "A" ? cContig(x) || fContig(x) : true;
-    return keep && dt === x.dt && fits ? x : copyOrder(x, dt, o);
+    const x = asarray(a), dt = toDtype(dtype);
+    return keep && dt === x.dt && fitsOrder(x, o, true) ? x : copyOrder(x, dt, o);
   });
   fn("nonzero", (a: any) => tuple(nonzero(asarray(a))));
   // (c: the result C-contiguous, as NumPy's dot of more than two dimensions allocates it, its sums not gemv's; d:

@@ -29,8 +29,7 @@ def shares(a, r):
 
 def desc(a, r, kish):
     # (a copy's layout shown where Sagebrush lays it out as NumPy does: order C, F and A, and K of a C-contiguous
-    # input; K's copy of another is C-contiguous here, where NumPy keeps the input's axis order, as a copy that isn't
-    # C-contiguous would have a read-only .flat)
+    # input; K's copy of another is C-contiguous here, where NumPy keeps the input's axis order (#14643))
     s = "is=%s share=%s dt=%s own=%s shape=%s" % (r is a, shares(a, r), r.dtype, r.flags.owndata, r.shape)
     if r is a or shares(a, r) or not kish or not isinstance(a, np.ndarray) or a.flags.c_contiguous:
         s += " C=%s F=%s strides=%s" % (r.flags.c_contiguous, r.flags.f_contiguous, r.strides)
@@ -162,3 +161,148 @@ for name, a in ins.items():
                     print("ndmin-order", name, o, c, dt, r.strides, r.flags.c_contiguous, r.flags.f_contiguous)
                 except Exception as e:
                     print("ndmin-order", name, o, c, dt, type(e).__name__, e)
+
+
+def show(f, env=None):
+    try:
+        print(f, "->", repr(eval(f, globals(), env or {})))
+    except Exception as e:
+        print(f, "->", type(e).__name__, str(e).splitlines()[0])
+
+
+# (.flat item assignment writes through any layout, in C order: an F-ordered copy, astype's F and A ones, a transposed
+# view, a reversed one, string and object ones; an int, a slice, an index list, a mask, an augmented assignment)
+def flat_write(tag, mk, key, val, base=None):
+    r = mk()
+    try:
+        r.flat[key] = val
+        print("flat-write", tag, "->", r.tolist(), None if base is None else base.tolist())
+    except Exception as e:
+        print("flat-write", tag, "->", type(e).__name__, e)
+
+
+m = np.array([[1, 2], [3, 4]])
+flat_write("array F", lambda: np.array(m, order="F"), 1, 9)
+flat_write("asarray F", lambda: np.asarray(m, order="F", dtype=float), -1, 9)
+flat_write("astype F", lambda: m.astype(float, order="F"), 1, 9)
+flat_write("astype A of T", lambda: m.T.astype(float, order="A"), 1, 9)
+flat_write("complex F", lambda: np.array(m, dtype=complex, order="F"), 2, 1j)
+base = np.arange(6.0).reshape(2, 3)
+flat_write("T int", lambda: base.T, 1, -1, base)
+flat_write("T slice", lambda: base.T, slice(2, 5), [7, 8, 9], base)
+flat_write("T list", lambda: base.T, [0, 5], -2, base)
+flat_write("T mask", lambda: base.T, np.array([True, False, True, False, False, True]), 0, base)
+flat_write("rev", lambda: base[:, ::-1], 0, 50, base)
+flat_write("str T", lambda: np.array([["a", "b"], ["c", "d"]]).T, 1, "z")
+flat_write("obj T", lambda: np.array([[1, "b"], [None, 2]], dtype=object).T, 1, "z")
+ro = np.arange(4.0).reshape(2, 2).T; ro.flags.writeable = False
+try:
+    ro.flat[0] = 1
+except ValueError:
+    print("flat-write read-only refused", ro.tolist())
+b = np.arange(6.0).reshape(2, 3)
+try:
+    b.T.flat[1] += 100
+    print("flat-iadd", b.tolist())
+except ValueError as e:
+    print("flat-iadd", e)
+
+# (string and object arrays: kept only where their layout satisfies the order, as number arrays are; their copies laid
+# out as the order asks, F too)
+for dt in [str, object]:
+    sa = np.array(["a", "b"], dtype=dt)[::-1]
+    sm = np.array([["a", "b"], ["c", "d"]], dtype=dt)
+    for f in ["(lambda b: (b is sa, sa.tolist()))(sa.astype(sa.dtype, order='A', copy=False))", "np.array(sa, order='C', copy=False)",
+              "np.array(sa, order='C', copy=None) is sa", "np.array(sm, order='F', copy=None) is sm", "np.array(sm, order='F', copy=False)",
+              "np.array(sm, order='F', copy=True).strides", "np.array(sm, order='F', copy=None).strides", "sm.astype(sm.dtype, order='F').strides",
+              "np.array(sm.T, order='C', copy=None).strides", "np.array(sm.T, order='A', copy=True).strides", "np.array(sm.T, copy=False) is sm.base",
+              "np.array(sm.T, order='F', copy=False).base is sm", "np.asarray(sm.T, order='C').flags.c_contiguous", "sm.T.astype(sm.dtype, order='C', copy=False).strides",
+              "(lambda r: (r.flags.owndata, r.base is None))(np.array(sm, order='F'))", "np.array(sm, dtype='bogus', copy=False)"]:
+        show(f, {"sa": sa, "sm": sm})
+
+# (an equivalent dtype that is another descriptor: a new view, so the input's flags are its own; the array's own
+# descriptor, an unsized string one or str: the array itself)
+for a, dt in [(np.arange(2), "q"), (np.array(["ab"]), np.dtype("U2")), (np.array(["ab"]), "U2")]:
+    r = np.array(a, dtype=dt, copy=None); r.flags.writeable = False
+    print("equivalent", a.dtype, dt, r is a, r.base is a, a.flags.writeable)
+s = np.array(["ab"])
+for f in ["np.asarray(s, s.dtype) is s", "np.asanyarray(s, str) is s", "np.asarray(s, 'U2').base is s", "np.asarray(s, 'U') is s",
+          "np.dtype('U2') is np.dtype('U2')", "np.dtype('U2') == s.dtype", "np.dtype(s.dtype) is s.dtype", "np.array(s, dtype=np.dtype(str), copy=None) is s",
+          "np.array(s, dtype=np.dtype('U2'), copy=True).base is None", "s.astype(np.dtype('U2'), copy=False) is s", "np.array(np.arange(2), dtype='i8', copy=None).base"]:
+    show(f, {"s": s})
+
+# (ndmin keeps exact strides, a size-0 array's past 2**53 too; ndmin an integer as NumPy reads it)
+show("np.array(np.zeros(0, 'i1').reshape(0, 100000001, 100000001), copy=False, ndmin=4).strides")
+for nd in ["1.5", "2.0", "np.int64(2)", "True", "-1", "'2'", "None", "np.float64(2.0)", "65"]:
+    show("np.array([1], ndmin=%s).shape" % nd)
+
+# (copy=False's checks after the input's own: a dtype not understood, a ragged list, an order not understood)
+for f in ["np.array([1], dtype='bogus', copy=False)", "np.asarray([[1], [2, 3]], copy=False)", "np.array([[1], [2, 3]], copy=False)",
+          "np.array(np.array(['a']), dtype='bogus', copy=False)", "np.array(np.array([None]), dtype='bogus', copy=False)",
+          "np.array(np.arange(2), dtype='bogus', copy=False)", "np.array([1], dtype=object, copy=False)", "np.array(['a'], dtype='U3', copy=False)",
+          "np.array(3, copy=False)", "np.array([1], order='Z', copy=False)"]:
+    show(f)
+
+
+# (__array__: called with copy= only for copy True or False, never None, as NumPy's; looked up once; its result held
+# to copy=False's dtype and order)
+def proto(ret, legacy=False):
+    log = []
+    if legacy:
+        def arr(self, dtype=None):
+            log.append(("dtype", dtype is not None)); return ret
+    else:
+        def arr(self, *args, **kw):
+            log.append(sorted(kw)); return ret
+    return type("P", (), {"__array__": arr})(), log
+
+
+for lab, call in [("array", lambda p: np.array(p)), ("array None", lambda p: np.array(p, copy=None)), ("array False", lambda p: np.array(p, copy=False)),
+                  ("asarray", lambda p: np.asarray(p)), ("asarray C", lambda p: np.asarray(p, order="C")), ("asarray F", lambda p: np.asarray(p, order="F")),
+                  ("asarray True", lambda p: np.asarray(p, copy=True)), ("asarray False", lambda p: np.asarray(p, copy=False)),
+                  ("asanyarray C", lambda p: np.asanyarray(p, order="C")), ("asarray F False", lambda p: np.asarray(p, order="F", copy=False)),
+                  ("asarray C False T", lambda p: np.asarray(p, order="C", copy=False)), ("asarray float False", lambda p: np.asarray(p, dtype=float, copy=False)),
+                  ("asarray i8 False", lambda p: np.asarray(p, dtype="i8", copy=False)), ("asarray C T", lambda p: np.asarray(p, order="C"))]:
+    for kind in ["C", "T"]:
+        keep = np.arange(4).reshape(2, 2)
+        if kind == "T":
+            keep = keep.T
+        p, log = proto(keep)
+        try:
+            r = call(p)
+            print("proto", lab, kind, r.dtype, r.strides, r is keep, log)
+        except Exception as e:
+            print("proto", lab, kind, type(e).__name__, str(e).splitlines()[0], log)
+keep = np.arange(3)
+p, log = proto(keep, legacy=True)
+try:
+    print("proto legacy None", np.array(p, copy=None) is keep, log)
+except TypeError as e:
+    print("proto legacy None", type(e).__name__, log)
+show("np.asarray(type('P', (), {'__array__': lambda self, **kw: np.array(['copy' in kw])})(), order='C').tolist()")
+
+n = [0]
+
+
+def counted(ret):
+    def get(self):
+        n[0] += 1
+        return lambda dtype=None, copy=None: ret(dtype)
+    return type("Q", (), {"__array__": property(get)})()
+
+
+for lab, call in [("obj False", lambda: np.array(counted(lambda d: np.array([0], dtype=d)), dtype=object, copy=False)),
+                  ("None False", lambda: np.array(counted(lambda d: np.array([0], dtype=d)), copy=False)),
+                  ("float False", lambda: np.array(counted(lambda d: np.array([0.0], dtype=d)), dtype=float, copy=False)),
+                  ("str False", lambda: np.array(counted(lambda d: np.array(["a"])), copy=False)),
+                  ("obj None", lambda: np.array(counted(lambda d: np.array([0], dtype=d)), dtype=object, copy=None))]:
+    n[0] = 0
+    try:
+        print("lookups", lab, call().tolist(), n[0])
+    except Exception as e:
+        print("lookups", lab, type(e).__name__, e, n[0])
+
+# (order F of Python data: F's strides on every axis, a length-1 one too)
+for shp in [(1, 2), (2, 1), (2, 1, 1), (3, 1, 2), (1, 1, 3), (2, 3)]:
+    x = np.arange(int(np.prod(shp)), dtype=float).reshape(shp).tolist()
+    print("py-F", shp, np.asarray(x, order="F").strides, np.array(tuple(x), order="F").strides)
