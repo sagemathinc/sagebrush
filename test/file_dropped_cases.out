@@ -107,6 +107,9 @@ w+ utf-8-sig: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'\xe
 w+ utf-8-sig: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
 a+ utf-8-sig: write 'abcdef', seek(0), read(1), truncate() ('a', 9, b'\xef\xbb\xbfabcdef')
 a+ utf-8-sig: write '', seek(0), read(), truncate() ('', 3, b'\xef\xbb\xbf')
+a+ utf-8: write, flush, cut by another open, seek(0), read(), truncate() ('', 0, b'')
+a+ utf-16: write, flush, cut by another open, seek(0), read(), truncate() ('', 0, b'')
+a+ utf-8-sig: write, flush, cut by another open, seek(0), read(), truncate() ('', 0, b'')
 w: shown, overwritten, truncate(2), rename, close b'AA'
 w: shown, replaced, truncate(2): the name's file b'other'
 w+: shown, overwritten, truncate(2), rename, close b'AA'

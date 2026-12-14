@@ -148,7 +148,9 @@ class _Mixin:
             self._disk = None if self._append else data
             self._srcb = self._disk
             if self._append:
+                # (what it wrote is the file's now, a byte-order mark too: its emptied buffer encodes to nothing)
                 self._reset()
+                self._wcut = False
             self._dirty = False
         _unwritten.pop(id(self), None)
 

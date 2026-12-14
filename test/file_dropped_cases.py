@@ -304,6 +304,21 @@ for enc in ("utf-8", "latin-1", "utf-16", "utf-8-sig"):
         show("%s %s: read, seek(0), truncate(), write, seek(0), truncate(), close" % (mode, enc), lambda: cut_to_empty(mode, enc))
     show("a+ %s: write 'abcdef', seek(0), read(1), truncate()" % enc, lambda: appender_bom(enc, "abcdef", 1))
     show("a+ %s: write '', seek(0), read(), truncate()" % enc, lambda: appender_bom(enc, "", -1))
+# an appender's flushed write is the file's, its byte-order mark too: cut by another open, the appender's truncate()
+# gives the empty file's 0
+def appender_flushed_bom(enc):
+    p = P("af")
+    open(p, "wb").write("abc".encode(enc))
+    h = open(p, "a+", encoding=enc)
+    h.write("def"); h.flush()
+    open(p, "w").close()
+    h.seek(0)
+    got = h.read()
+    t = h.truncate()
+    h.close()
+    return got, t, open(p, "rb").read()
+for enc in ("utf-8", "utf-16", "utf-8-sig"):
+    show("a+ %s: write, flush, cut by another open, seek(0), read(), truncate()" % enc, lambda: appender_flushed_bom(enc))
 for mode in ("w", "w+", "wb"):
     show("%s: shown, overwritten, truncate(2), rename, close" % mode, lambda: shown_overwritten(mode))
     show("%s: shown, replaced, truncate(2): the name's file" % mode, lambda: shown_replaced(mode))
