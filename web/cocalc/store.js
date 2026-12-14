@@ -99,11 +99,32 @@ export class CocalcProjectStore {
     //  switching test)
     // (each showing of this file is a visit: a check's read begun on an earlier one never stands for this one, I2)
     this.visit = (this.visit ?? 0) + 1;
-    if (this.loading) return this.loading.then((d) => structuredClone(d));
+    if (this.loading) return this.loading.then((d) => this.shown(d));
     const p = this.loadOnce();
     this.loading = p;
     p.then(() => { if (this.loading === p) this.loading = null; }, () => { if (this.loading === p) this.loading = null; });
-    return p.then((d) => structuredClone(d));
+    return p.then((d) => this.shown(d));
+  }
+  // (a copy of what was read, for the page to show. A one-shot `loadGuard` (set by the CoCalc entry before a reconnect's
+  //  read, web/cocalc/entry-boot.js) runs after the read and before anything is taken from it: when it answers with a
+  //  document (the placeholder, edited here meanwhile), that is what the load gives. The store stays refused, nothing of
+  //  what was read is kept, and the page's edits are its refused document: the page attaches it again (it detached the
+  //  notebook for the read), and sign-out asks before dropping it (#13713; a Codex review: a refused load left the editor
+  //  detached, its later edits untracked))
+  kept() {
+    const guard = this.loadGuard;
+    this.loadGuard = null;
+    const doc = guard?.();
+    if (!doc) return null;
+    this.refusedDoc = structuredClone(doc);
+    return doc;
+  }
+  shown(d) {
+    // (only while nothing read was taken (refused again, or the file gone): a store that took the read never gives the
+    //  page's document in its place, or its next save would write that over the file)
+    if (this.state === "refused" || this.state === "missing") return structuredClone(this.kept() ?? d);
+    this.loadGuard = null;
+    return structuredClone(d);
   }
   async loadOnce() {
     const base = this.name.replace(/\.ipynb$/i, "");
@@ -138,12 +159,15 @@ export class CocalcProjectStore {
       const text = decode(r.bytes);
       let doc;
       try { doc = fromFile(this.name, text); } catch (e) { return this.refuse(base, "it can't be read as a notebook: open it in CoCalc", "refused", e?.message ? String(e.message) : null); }
+      // (the page's own document kept instead: nothing read is taken, the store stays as it was (refused))
+      if (this.state === "refused" && this.placeholderShown) { const keep = this.kept(); if (keep) return keep; }
       this.diskText = text; this.diskKey = versionKey(r.version); this.diskSha = r.sha256 ?? null; this.readPlacement = this.placement();
       this.observed(r.sha256, true, at);
       this.hostChanged = false;
       this.setState(this.session?.caps?.write === false ? "readOnly" : "clean");
       this.start();
       this.opened = true;
+      this.placeholderShown = false;
       // (what the page shows, as the store knows it: a re-attach with the question open and nothing saved since shows
       //  this, never the disk's version read over it, nor a placeholder)
       this.lastDoc = doc;
@@ -803,6 +827,9 @@ export class CocalcProjectStore {
   }
 
   refuse(base, why, state = "refused", detail = null) {
+    // (what the page shows now is the placeholder, never a document of the user's: the CoCalc entry never reads the file
+    //  again over edits made to it (web/cocalc/entry-boot.js, #13713))
+    this.placeholderShown = true;
     // (a file that can't be opened now asks nothing: no Overwrite or Reload of it (the placeholder below is never a
     //  document to write: a Codex review))
     this.asking = null; this.askProblem = null; this.lastDisk = null;
