@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evaluate, growthLimit, producerProblems, recordProblems, strictParse, measureFiles,
   examplesFiles, testedTransition, gateInputs, TOOLCHAIN, MAX_DEPTH, overCap, sha256,
-  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch } from "./size-measure.mjs";
+  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, latexFiles } from "./size-measure.mjs";
 
 // (the runner's own event never reaches these cases: on a push to track/*, GITHUB_REF made an event without a ref, like
 // the push case below, a change into a track, which then needed origin/master in the case's scratch repository)
@@ -44,6 +44,40 @@ for (const b of ["examples/welcome", "cli/pyjs.cjs", "engine/sagebrush-worker.js
   assert.equal(limitOf(b, 0), 50000, b);
   assert.equal(compare({ [b]: 1000 }, { [b]: 1000 + 50001 }).ok, false, b);
   assert.match(compare({ [b]: 1000 }, { [b]: 1000 + 50001 }).problems[0], /both 2% and 50,000 B/);
+}
+// (the LaTeX group, #14607: 1% of its base, no 50,000 B floor; a new group (no base row) is reported, not failed; its lazy
+//  chunks keep the general limit)
+assert.deepEqual(LATEX_BUNDLES, ["latex/group", "latex/group.gzip"]);
+assert.equal(latexLimit(348352), 3483);
+assert.equal(latexLimit(119569), 1195);
+assert.equal(latexLimit(0), 0);
+for (const b of LATEX_BUNDLES) for (const [base, delta, ok] of [[348352, 3483, true], [348352, 3484, false], [119569, 1195, true], [119569, 1196, false], [100, 1, true], [100, 2, false], [348352, -5000, true]]) {
+  const r = compare({ [b]: base }, { [b]: base + delta });
+  assert.equal(r.ok, ok, b + " " + base + "/" + delta);
+  if (!ok) assert.match(r.problems[0], /the LaTeX group's limit, 1% of its base/);
+}
+assert.equal(compare({}, { "latex/group": 348352, "latex/group.gzip": 119569 }).ok, true, "a first LaTeX row is new, not a failure");
+for (const b of ["latex/sagebrush-latex-bib", "latex/groupx"]) assert.equal(limitOf(b, 1000), 50000, b);
+{
+  const dir = mkdtempSync(join(tmpdir(), "size-latex-"));
+  try {
+    assert.deepEqual(latexFiles(dir), { files: {}, extra: {} }, "no web/dist: no LaTeX rows");
+    const dist = join(dir, "web", "dist");
+    mkdirSync(join(dist, "engine"), { recursive: true });
+    writeFileSync(join(dist, "other.js"), "x".repeat(500));
+    assert.deepEqual(latexFiles(dir), { files: {}, extra: {} }, "a build without the LaTeX editor: no LaTeX rows");
+    writeFileSync(join(dist, "sagebrush-latex.js"), "a".repeat(300));
+    writeFileSync(join(dist, "sagebrush-latex-worker.js"), "b".repeat(200));
+    writeFileSync(join(dist, "sagebrush-latex.css"), "c".repeat(50));
+    writeFileSync(join(dist, "sagebrush-latex-bib.js"), "d".repeat(70));
+    const r = latexFiles(dir);
+    assert.deepEqual(Object.keys(r.files).sort(), ["latex/group", "latex/sagebrush-latex-bib"]);
+    assert.deepEqual(r.files["latex/group"].map((f) => f.slice(dist.length + 1)).sort(), ["sagebrush-latex-worker.js", "sagebrush-latex.js"], "the group's JS only: not its CSS, a lazy chunk or another file");
+    assert.ok(Number.isSafeInteger(r.extra["latex/group.gzip"]) && r.extra["latex/group.gzip"] > 0 && r.extra["latex/group.gzip"] < 500);
+    const m = measureFiles(r.files, dir, { VERSION: "0.0.0", BUILD_ID: "id" }, r.extra, {});
+    assert.equal(m.sizes["latex/group"], 500);
+    assert.equal(m.sizes["latex/sagebrush-latex-bib"], 70);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 // (a gallery change and a code change in one PR: the code bundle still fails at its own limit)
 assert.equal(compare({ "examples/corpus": 100, "cli/pyjs.cjs": 1000 }, { "examples/corpus": 200100, "cli/pyjs.cjs": 52000 }).ok, false);

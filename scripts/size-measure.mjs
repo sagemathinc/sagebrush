@@ -6,8 +6,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { latexGroup, LATEX_LAZY } from "./latex-group.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 const root = join(dirname(SELF), "..");
@@ -242,7 +243,30 @@ export function buildFiles(rootDir) {
   }
   for (const f of ["pyjs.cjs", "lib.gen.js", "packages.gen.js"]) files[`cli/${f}`] = [join(rootDir, "build", "cli", f)];
   Object.assign(files, examplesFiles(rootDir));
-  return { files, extra: {} };
+  const latex = latexFiles(rootDir);
+  Object.assign(files, latex.files);
+  return { files, extra: latex.extra };
+}
+
+// The LaTeX editor's group and its lazy chunks (#14607), as scripts/latex-group.mjs reads them from web/dist: the
+// group's JS as one row (latex/group, raw bytes) and its gzip as another (latex/group.gzip, the sum of each file's own
+// zlib level 9), and each lazy chunk present as its own row (latex/sagebrush-latex-<name>). Measured on the base and
+// the merge by the same job, so the gate compares like with like; a build without the LaTeX editor has none of them.
+export function latexFiles(rootDir) {
+  const web = join(rootDir, "web"), dist = join(web, "dist");
+  if (!existsSync(dist)) return { files: {}, extra: {} };
+  const all = new Map();
+  (function walk(d) {
+    for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p); else if (e.isFile()) all.set(relative(web, p).split(sep).join("/"), p);
+    }
+  })(dist);
+  const g = latexGroup(all);
+  if (!g.js.length) return { files: {}, extra: {} };
+  const files = { "latex/group": g.js.map((n) => all.get(n)) };
+  for (const n of Object.values(LATEX_LAZY)) if (all.has(n)) files["latex/" + n.slice("dist/".length).replace(/\.js$/, "")] = [all.get(n)];
+  return { files, extra: { "latex/group.gzip": g.gzip } };
 }
 
 export async function measure(rootDir) {
@@ -298,7 +322,12 @@ export const growthLimit = (base) => Math.max(Math.floor(base / 50), ABSOLUTE_AL
 // the gallery into its installer (app/build-examples.ts), which this gate doesn't measure.
 export const CONTENT_BUNDLES = ["examples/corpus", "site/examples", "examples/index.json"];
 export const CONTENT_ALLOWANCE = 256_000; // decimal KB, not KiB
-export const limitOf = (bundle, base) => (CONTENT_BUNDLES.includes(bundle) ? CONTENT_ALLOWANCE : growthLimit(base));
+// The LaTeX editor's group (#14607): loaded whenever a LaTeX document is opened, so its own per-change limit, 1% of the
+// base with no 50,000 B floor (about 3.5 KB raw and 1.2 KB gzip at 348 KB / 120 KB). Its lazy chunks keep the general
+// limit and their own caps in scripts/latex-group.mjs. scripts/latex-group.mjs's LATEX_CAPS stays as a long-term ceiling.
+export const LATEX_BUNDLES = ["latex/group", "latex/group.gzip"];
+export const latexLimit = (base) => Math.floor(base / 100);
+export const limitOf = (bundle, base) => (CONTENT_BUNDLES.includes(bundle) ? CONTENT_ALLOWANCE : LATEX_BUNDLES.includes(bundle) ? latexLimit(base) : growthLimit(base));
 const fmt = (n) => n > 0 ? "+" + n : String(n);
 
 // side: a change into a track that merges master in (testedTransition's side) is also compared with that master
@@ -336,7 +365,7 @@ export function evaluate({ mode = "transition", merge, base, side }) {
           continue;
         }
       }
-      if (Object.hasOwn(N.sizes, bundle) && delta > limit) problems.push(bundle + ": growth " + fmt(delta) + " exceeds " + limit + " bytes " + (CONTENT_BUNDLES.includes(bundle) ? "(the examples content limit, 256,000 B)" : "(both 2% and 50,000 B)"));
+      if (Object.hasOwn(N.sizes, bundle) && delta > limit) problems.push(bundle + ": growth " + fmt(delta) + " exceeds " + limit + " bytes " + (CONTENT_BUNDLES.includes(bundle) ? "(the examples content limit, 256,000 B)" : LATEX_BUNDLES.includes(bundle) ? "(the LaTeX group's limit, 1% of its base: a smaller change, or a size review's size-accepted)" : "(both 2% and 50,000 B)"));
     }
   }
   return { ok: problems.length === 0, problems, notes, rows };
