@@ -19,10 +19,10 @@ class _PeakPropertyWarning(RuntimeWarning):
     """Calculated property of a peak has unexpected value."""
 
 
-# (SciPy's class is scipy.signal._peak_finding.PeakPropertyWarning, which
-# scipy.signal itself doesn't export: warnings name it so)
+# (SciPy's class is scipy.signal._peak_finding_utils.PeakPropertyWarning,
+# which scipy.signal itself doesn't export: warnings name it so)
 _PeakPropertyWarning.__name__ = _PeakPropertyWarning.__qualname__ = "PeakPropertyWarning"
-_PeakPropertyWarning.__module__ = "scipy.signal._peak_finding"
+_PeakPropertyWarning.__module__ = "scipy.signal._peak_finding_utils"
 
 _INTP_MIN = -2 ** 63
 
@@ -51,12 +51,43 @@ def _arg_wlen_as_expected(value):
         # (no window: the whole signal)
         value = -1
     elif 1 < value:
-        if isinstance(value, float):
+        # (SciPy rounds up a Python float or a float64, then converts as
+        # np.intp does: a float32, a 0-d array, a Fraction or Decimal truncate)
+        if isinstance(value, float) and (not isinstance(value, np.generic) or isinstance(value, np.float64)):
             value = _math.ceil(value)
-        value = _intp(value)
+        value = _np_intp(value)
     else:
         raise ValueError(f"`wlen` must be larger than 1, was {value}")
     return value
+
+
+def _scalar(value):
+    """A 0-d array's scalar (an array of more dimensions is not one)."""
+    if isinstance(value, np.ndarray):
+        if value.ndim != 0:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        value = value[()]
+    return value
+
+
+def _np_intp(value):
+    """np.intp(value): a NumPy float out of range (or not finite) becomes the
+    smallest intp with NumPy's cast warning, a NumPy unsigned integer wraps."""
+    value = _scalar(value)
+    if isinstance(value, np.complexfloating):
+        _warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
+                       stacklevel=4)
+        value = value.real
+    if isinstance(value, np.unsignedinteger):
+        value = int(value)
+        return value - 2 ** 64 if 2 ** 63 <= value else value
+    if isinstance(value, np.floating):
+        f = float(value)
+        if not (_math.isfinite(f) and _INTP_MIN <= _math.trunc(f) < 2 ** 63):
+            _warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
+            return _INTP_MIN
+        return _math.trunc(f)
+    return _intp(value)
 
 
 def _intp(value):
@@ -68,6 +99,11 @@ def _intp(value):
 
 def _real(value):
     """A float argument of SciPy's compiled peak functions (a C double)."""
+    value = _scalar(value)
+    if isinstance(value, np.complexfloating):
+        _warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
+                       stacklevel=4)
+        value = value.real
     if isinstance(value, (str, bytes)) or not (hasattr(value, "__float__") or hasattr(value, "__index__")):
         raise TypeError("must be real number, not %s" % type(value).__name__)
     return float(value)
@@ -79,22 +115,44 @@ _C_NAMES = {"float64": "double", "float32": "float", "int64": "long", "int32": "
             "int8": "signed char", "uint64": "unsigned long", "uint32": "unsigned int",
             "uint16": "unsigned short", "uint8": "unsigned char", "bool": "bool",
             "complex128": "complex double", "complex64": "complex float"}
+# (and a buffer's struct format characters: the C type each names)
+_FORMAT_NAMES = {"b": "signed char", "B": "unsigned char", "h": "short", "H": "unsigned short", "i": "int",
+                 "I": "unsigned int", "l": "long", "L": "unsigned long", "q": "long long",
+                 "Q": "unsigned long long", "f": "float", "d": "double", "c": "char", "?": "bool"}
 
 
-def _buffer(value, dtype, cname):
-    if not isinstance(value, np.ndarray):
-        raise TypeError("a bytes-like object is required, not '%s'" % type(value).__name__)
-    if value.ndim != 1:
-        raise ValueError("Buffer has wrong number of dimensions (expected 1, got %d)" % value.ndim)
-    name = value.dtype.name
-    if name == "float16":
-        raise ValueError("Does not understand character buffer dtype format string ('e')")
-    if value.dtype != dtype:
-        got = "Python object" if name == "object" else "'%s'" % _C_NAMES.get(name, name)
-        raise ValueError("Buffer dtype mismatch, expected 'const %s' but got %s" % (cname, got))
-    if not value.flags.c_contiguous:
-        raise ValueError("ndarray is not C-contiguous")
-    return value
+def _buffer(value, argname, dtype, cname):
+    """prominence_data's arrays as SciPy takes them, a 1-D C-contiguous
+    buffer of float64 (prominences) or intp (bases): an ndarray, an
+    array.array, a memoryview, bytes.  Returns the values as a list."""
+    if value is None:
+        raise TypeError("Argument '%s' must not be None" % argname)
+    if isinstance(value, np.ndarray):
+        if not value.flags.c_contiguous:
+            raise ValueError("ndarray is not C-contiguous")
+        if value.ndim != 1:
+            raise ValueError("Buffer has wrong number of dimensions (expected 1, got %d)" % value.ndim)
+        name = value.dtype.name
+        if name == "float16":
+            raise ValueError("Does not understand character buffer dtype format string ('e')")
+        if value.dtype != dtype:
+            got = "Python object" if name == "object" else "'%s'" % _C_NAMES.get(name, name)
+            raise ValueError("Buffer dtype mismatch, expected 'const %s' but got %s" % (cname, got))
+        return value.tolist()
+    try:
+        view = memoryview(value)
+    except TypeError:
+        raise TypeError("a bytes-like object is required, not '%s'" % type(value).__name__) from None
+    if not view.c_contiguous:
+        raise BufferError("memoryview: underlying buffer is not C-contiguous")
+    if view.ndim != 1:
+        raise ValueError("Buffer has wrong number of dimensions (expected 1, got %d)" % view.ndim)
+    fmt = view.format.lstrip("@")
+    if fmt not in _FORMAT_NAMES:
+        raise ValueError("Does not understand character buffer dtype format string ('%s')" % fmt)
+    if fmt not in (("d",) if dtype is np.float64 else ("l", "q")):
+        raise ValueError("Buffer dtype mismatch, expected 'const %s' but got '%s'" % (cname, _FORMAT_NAMES[fmt]))
+    return view.tolist()
 
 
 def _local_maxima_1d(x):
@@ -231,19 +289,18 @@ def _peak_widths(x, peaks, rel_height, *prominence_data):
     rel_height = _real(rel_height)
     if len(prominence_data) != 3:
         raise TypeError("_peak_widths() takes exactly 6 positional arguments (%d given)" % (3 + len(prominence_data)))
-    prominences = _buffer(prominence_data[0], np.float64, "float64_t")
-    left_bases = _buffer(prominence_data[1], np.intp, "intp_t")
-    right_bases = _buffer(prominence_data[2], np.intp, "intp_t")
+    prominences = _buffer(prominence_data[0], "prominences", np.float64, "float64_t")
+    left_bases = _buffer(prominence_data[1], "left_bases", np.intp, "intp_t")
+    right_bases = _buffer(prominence_data[2], "right_bases", np.intp, "intp_t")
     if rel_height < 0:
         raise ValueError("`rel_height` must be greater or equal to 0.0")
-    if not (peaks.shape[0] == prominences.shape[0] == left_bases.shape[0] == right_bases.shape[0]):
+    if not (peaks.shape[0] == len(prominences) == len(left_bases) == len(right_bases)):
         raise ValueError("arrays in `prominence_data` must have the same shape as `peaks`")
     xs = x.tolist()
     n = len(xs)
     widths, width_heights, left_ips, right_ips = [], [], [], []
     show_warning = False
-    for peak, prominence, i_min, i_max in zip(peaks.tolist(), prominences.tolist(), left_bases.tolist(),
-                                              right_bases.tolist()):
+    for peak, prominence, i_min, i_max in zip(peaks.tolist(), prominences, left_bases, right_bases):
         if not 0 <= i_min <= peak <= i_max < n:
             raise ValueError(f"prominence data is invalid for peak {peak}")
         height = xs[peak] - prominence * rel_height

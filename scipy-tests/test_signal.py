@@ -2,6 +2,9 @@
 # Every value printed (to the last bit: tolist()), the properties' keys in
 # their order and dtypes, the warnings and the errors must be SciPy's.
 import warnings
+from array import array
+from decimal import Decimal
+from fractions import Fraction
 import numpy as np
 import scipy.signal
 from scipy.signal import find_peaks, peak_prominences, peak_widths
@@ -26,7 +29,7 @@ def show(name, f):
             out = "!! %s: %s" % (type(e).__name__, e)
     print(name, out)
     for w in ws:
-        print("  warning", w.category.__name__, w.category.__mro__[1].__name__, w.message)
+        print("  warning", w.category.__module__, w.category.__name__, w.category.__mro__[1].__name__, w.message)
 
 
 # The issue's repro (#4795)
@@ -187,3 +190,98 @@ show("widths-data-int32-bases", lambda: peak_widths(q, [1, 4], prominence_data=(
                                                                                  np.array([0, 0], np.int32),
                                                                                  np.array([2, 6]))))
 show("widths-data-two", lambda: peak_widths(q, [1, 4], prominence_data=(np.array([1.0, 1.0]), np.array([0, 0]))))
+
+# wlen as SciPy converts it: a Python float or float64 rounded up, any other
+# number (a float32, a 0-d array, a Fraction, a Decimal) truncated as np.intp
+# does; a NumPy float out of range warns and means no window, a NumPy unsigned
+# integer wraps
+y = [0, 1, 3, 1, 0]
+show("wlen-f32-3.5", lambda: find_peaks(y, prominence=2.5, wlen=np.float32(3.5)))
+show("prom-wlen-f32-3.5", lambda: peak_prominences(y, [2], wlen=np.float32(3.5)))
+show("prom-wlen-f64-3.5", lambda: peak_prominences(y, [2], wlen=np.float64(3.5)))
+show("prom-wlen-f32-2.5", lambda: peak_prominences(y, [2], wlen=np.float32(2.5)))
+show("prom-wlen-f32-1.5", lambda: peak_prominences(y, [2], wlen=np.float32(1.5)))
+show("prom-wlen-arr0", lambda: peak_prominences(y, [2], wlen=np.array(3.5)))
+show("prom-wlen-arr0-int", lambda: peak_prominences(y, [2], wlen=np.array(5)))
+show("prom-wlen-fraction", lambda: peak_prominences(y, [2], wlen=Fraction(7, 2)))
+show("prom-wlen-decimal", lambda: peak_prominences(y, [2], wlen=Decimal("3.5")))
+show("prom-wlen-int32", lambda: peak_prominences(y, [2], wlen=np.int32(3)))
+show("widths-wlen-f32", lambda: peak_widths(q, [1, 4, 7], wlen=np.float32(3.5)))
+show("prom-wlen-f32-inf", lambda: peak_prominences(y, [2], wlen=np.float32(np.inf)))
+show("prom-wlen-f32-1e30", lambda: peak_prominences(y, [2], wlen=np.float32(1e30)))
+show("prom-wlen-f32-2^63", lambda: peak_prominences(y, [2], wlen=np.float32(2.0 ** 63)))
+show("prom-wlen-arr0-inf", lambda: peak_prominences(y, [2], wlen=np.array(np.inf)))
+show("prom-wlen-f32-nan", lambda: peak_prominences(y, [2], wlen=np.float32(np.nan)))
+show("prom-wlen-u64-2^63", lambda: peak_prominences(y, [2], wlen=np.uint64(2 ** 63)))
+show("prom-wlen-u64-max", lambda: peak_prominences(y, [2], wlen=np.uint64(2 ** 64 - 1)))
+show("prom-wlen-u64-5", lambda: peak_prominences(y, [2], wlen=np.uint64(5)))
+show("prom-wlen-f64-inf", lambda: peak_prominences(y, [2], wlen=np.float64(np.inf)))
+show("prom-wlen-f64-1e30", lambda: peak_prominences(y, [2], wlen=1e30))
+show("prom-wlen-2^63", lambda: peak_prominences(y, [2], wlen=2 ** 63))
+show("fp-wlen-f32-inf", lambda: find_peaks(q, prominence=0, wlen=np.float32(np.inf)))
+show("fp-wlen-u64-2^63", lambda: find_peaks(q, width=0, wlen=np.uint64(2 ** 63)))
+
+# A scalar argument given as an array: a 0-d one is its value, any other an error
+z = np.array([2])
+show("distance-array", lambda: find_peaks([0, 2, 0], distance=z))
+show("distance-array-2d", lambda: find_peaks([0, 2, 0, 3, 0, 1, 0], distance=np.array([[2]])))
+show("distance-array-0d", lambda: find_peaks([0, 2, 0, 3, 0, 1, 0], distance=np.array(2)))
+show("distance-array-0d-f32", lambda: find_peaks([0, 2, 0, 3, 0, 1, 0], distance=np.array(np.float32(2.5))))
+show("distance-f32", lambda: find_peaks([0, 2, 0, 3, 0, 1, 0], distance=np.float32(2.5)))
+show("distance-fraction", lambda: find_peaks([0, 2, 0, 3, 0, 1, 0], distance=Fraction(5, 2)))
+show("distance-u64-2^63", lambda: find_peaks([0, 2, 0, 3, 0, 1, 0], distance=np.uint64(2 ** 63)))
+show("prom-wlen-array", lambda: peak_prominences([0, 2, 0], [1], wlen=z))
+show("prom-wlen-array-2d", lambda: peak_prominences(y, [2], wlen=np.array([[5]])))
+show("fp-wlen-array", lambda: find_peaks(q, prominence=0, wlen=z))
+show("widths-rel-array", lambda: peak_widths([0, 2, 0], [1], rel_height=z))
+show("widths-rel-array-negative", lambda: peak_widths([0, 2, 0], [1], rel_height=np.array([-1.0])))
+show("widths-rel-array-empty", lambda: peak_widths([0, 2, 0], [1], rel_height=np.array([])))
+show("widths-rel-array-0d", lambda: peak_widths([0, 2, 0], [1], rel_height=np.array(0.25)))
+show("fp-rel-array", lambda: find_peaks([0, 2, 0], width=0, rel_height=z))
+show("widths-rel-list", lambda: peak_widths([0, 2, 0], [1], rel_height=[0.5]))
+show("widths-rel-fraction", lambda: peak_widths([0, 2, 0], [1], rel_height=Fraction(1, 4)))
+
+# prominence_data: any 1-D C-contiguous buffer of float64 (prominences) or
+# intp (bases), an ndarray, an array.array, a memoryview, bytes; SciPy's
+# errors for the rest
+L, R = np.array([0]), np.array([2])
+show("data-array-d", lambda: peak_widths([0, 2, 0], [1], prominence_data=(array("d", [2.0]), L, R)))
+show("data-memoryview", lambda: peak_widths([0, 2, 0], [1], prominence_data=(memoryview(array("d", [2.0])), L, R)))
+show("data-memoryview-cast", lambda: peak_widths([0, 2, 0], [1], prominence_data=(memoryview(bytes(8)).cast("d"), L, R)))
+show("data-arrays", lambda: peak_widths(q, [1, 4], prominence_data=(array("d", [1.0, 1.0]), array("l", [0, 0]),
+                                                                    array("q", [2, 6]))))
+show("data-arrays-empty", lambda: peak_widths(q, [], prominence_data=(array("d"), array("l"), array("l"))))
+show("data-arrays-short", lambda: peak_widths(q, [1, 4], prominence_data=(array("d", [1.0]), array("l", [0, 0]),
+                                                                          array("l", [2, 6]))))
+show("data-arrays-invalid", lambda: peak_widths(q, [1], prominence_data=(array("d", [1.0]), array("l", [2]),
+                                                                         array("l", [2]))))
+show("data-list-of-buffers", lambda: peak_widths([0, 2, 0], [1], prominence_data=[array("d", [2.0]), L, R]))
+show("data-bytes", lambda: peak_widths([0, 2, 0], [1], prominence_data=(b"x", L, R)))
+show("data-bytearray", lambda: peak_widths([0, 2, 0], [1], prominence_data=(bytearray(8), L, R)))
+show("data-array-f", lambda: peak_widths([0, 2, 0], [1], prominence_data=(array("f", [2.0]), L, R)))
+show("data-array-l", lambda: peak_widths([0, 2, 0], [1], prominence_data=(array("l", [2]), L, R)))
+show("data-array-q", lambda: peak_widths([0, 2, 0], [1], prominence_data=(array("q", [2]), L, R)))
+show("data-memoryview-strided", lambda: peak_widths([0, 2, 0], [1, 1], prominence_data=(
+    memoryview(array("d", [2.0, 9.0, 2.0]))[::2], np.array([0, 0]), np.array([2, 2]))))
+show("data-tuple", lambda: peak_widths([0, 2, 0], [1], prominence_data=((2.0,), L, R)))
+show("data-str", lambda: peak_widths([0, 2, 0], [1], prominence_data=("a", L, R)))
+show("data-none", lambda: peak_widths([0, 2, 0], [1], prominence_data=(None, L, R)))
+show("data-strided-ints", lambda: peak_widths([0, 2, 0], [1, 1], prominence_data=(np.array([1, 2, 3, 4])[::2],
+                                                                                   np.array([0, 0]), np.array([2, 2]))))
+show("data-strided-2d", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.ones((2, 2))[:, :1], L, R)))
+show("data-fortran", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.asfortranarray([2.0]), L, R)))
+show("data-left-array-i", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), array("i", [0]), R)))
+show("data-left-array-L", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), array("L", [0]), R)))
+show("data-left-array-d", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), array("d", [0.0]), R)))
+show("data-left-bytes", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), bytes(8), R)))
+show("data-left-memoryview-q", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]),
+                                                                                    memoryview(bytes(8)).cast("q"), R)))
+show("data-left-none", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), None, R)))
+show("data-right-list", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), L, [2])))
+
+# The warning's class, as SciPy names it
+with warnings.catch_warnings(record=True) as ws:
+    warnings.simplefilter("always")
+    peak_prominences([1, 0, 1], [1])
+c = ws[0].category
+print("warning-class", c.__module__, c.__qualname__, c.__name__, c.__doc__, c.__mro__[1].__name__)

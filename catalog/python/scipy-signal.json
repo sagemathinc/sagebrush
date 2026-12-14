@@ -14,7 +14,9 @@
         "expected": "(array([ 4,  7, 10]), {'prominences': array([3., 5., 3.]), 'left_bases': array([0, 6, 9]), 'right_bases': array([ 6, 11, 11])})\n"
       }
     ],
-    "differs": [],
+    "differs": [
+      "With distance, of equal peaks closer than distance the later is kept; SciPy 1.18.1's choice between them follows NumPy's unstable sort, which differs by CPU, and may be an earlier one (#11663)."
+    ],
     "status": "full",
     "upstream_version": "SciPy 1.18.1"
   },
