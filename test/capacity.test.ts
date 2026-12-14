@@ -481,9 +481,14 @@ test("the heap figure from --max-old-space-size: the percentage's forms and roun
     assert.equal(got, want, what);
     if (want !== auto) assert.equal(hsl, run("", [`--max-old-space-size=${want / MiB}`])[1], `${what}: Node's own old space`);
   }
-  // (a size V8 takes but past the whole heap is clamped to it: Node's heap_size_limit, not 2**44 - 1 MiB)
-  const [big, bigHsl] = run("", ["--max-old-space-size=9223372036854775807"]);
-  assert.equal(big, bigHsl, "--max-old-space-size=9223372036854775807");
+  // (a size V8 takes but past the whole heap is clamped to it: Node's heap_size_limit, not 2**44 - 1 MiB.  On a host
+  // of 512 MiB or less Node itself cannot start with that size ("GC during deserialization"), so the row is checked
+  // only where a plain Node starts with it)
+  const BIG = "--max-old-space-size=9223372036854775807";
+  if (spawnSync(process.execPath, [BIG, "-e", "0"], { env: { ...process.env, NODE_OPTIONS: "" } }).status === 0) {
+    const [big, bigHsl] = run("", [BIG]);
+    assert.equal(big, bigHsl, BIG);
+  }
 });
 
 // oldSpaceFlag on made-up processes: a process memory constraint, where there is one, is what the percentage is of;
