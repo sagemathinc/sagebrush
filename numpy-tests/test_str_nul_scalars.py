@@ -405,5 +405,9 @@ for f in (
     lambda: oc == [(1, "x")],
     lambda: oc == ([1, "x"], [b"1", None]),
     lambda: oc < [[2, "y"]],
+    # (a list of an object array's rows is an object array of them, as np.full's list fill reads it)
+    lambda: np.asarray([orow]),
+    lambda: np.array([orow, orow]),
+    lambda: np.array([orow, [3, "z"]]),
 ):
     t(lambda: tl(f()))
