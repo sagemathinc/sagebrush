@@ -35,9 +35,11 @@ f.show()
   }
 });
 
-test("mixed missing coordinates emit strict JSON nulls without losing the remaining segment", () => {
+test("mixed missing coordinates emit strict JSON without losing the remaining segment: a float64 typed array with NaN gaps, as plotly 7.1.0's", () => {
   // Node's parser rejects the bare NaN/Infinity literals accepted by Python's
-  // default json.loads. Parse the actual public MIME string here.
+  // default json.loads. Parse the actual public MIME string here. (A list of numbers with a missing value is a
+  // float64 column, as plotly express's DataFrame makes it: the gaps are NaN inside its typed array, which Plotly.js
+  // draws as gaps; each expected x below is plotly 7.1.0's to_json.)
   const figures = py(`
 import plotly.express as px
 for missing in (None, float("nan"), float("inf"), float("-inf")):
@@ -45,8 +47,10 @@ for missing in (None, float("nan"), float("inf"), float("-inf")):
     print(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
 `).trim().split("\n").map(line => JSON.parse(line));
   assert.equal(figures.length, 4);
-  for (const figure of figures) {
-    assert.deepEqual(figure.data[0].x, [0, null, null, 3, 4]);
+  const xs = ["AAAAAAAAAAAAAAAAAAD4fwAAAAAAAPh/AAAAAAAACEAAAAAAAAAQQA==", "AAAAAAAAAAAAAAAAAAD4fwAAAAAAAPh/AAAAAAAACEAAAAAAAAAQQA==",
+    "AAAAAAAAAAAAAAAAAAD4fwAAAAAAAPB/AAAAAAAACEAAAAAAAAAQQA==", "AAAAAAAAAAAAAAAAAAD4fwAAAAAAAPD/AAAAAAAACEAAAAAAAAAQQA=="];
+  for (const [i, figure] of figures.entries()) {
+    assert.deepEqual(figure.data[0].x, { dtype: "f8", bdata: xs[i] });
     assert.equal(figure.data[0].type, "scatter3d");
     assert.equal(figure.data[0].mode, "lines");
     // The existing finite coordinates retain their binary representation.

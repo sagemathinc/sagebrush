@@ -211,6 +211,10 @@ def _update(obj, values, overwrite=False):
         _set(holder, name, values[key], overwrite, path, node)
 
 
+# (the properties plotly express doesn't set when it makes a trace: set later, they follow its "type" in to_dict)
+_LATE = ("opacity", "visible", "connectgaps")
+
+
 class _Trace:
     """One line of a figure: its points, name and color (plotly's scatter3d trace, in brief)."""
     type = "scatter3d"
@@ -222,6 +226,11 @@ class _Trace:
             cached = getattr(self, "_json_coords", None)
             if cached is not None:
                 cached[("x", "y", "z").index(name)] = None
+        # (a property set after the trace was made comes after its "type" in to_dict, in the order first set, as
+        # plotly's trace keeps its properties in the order they were set)
+        order = self.__dict__.get("_order")
+        if order is not None and name in _LATE and value is not None and name not in order:
+            order.append(name)
         object.__setattr__(self, name, value)
 
     def __init__(self, x, y, z, name, color, json_coords=None):
@@ -236,11 +245,17 @@ class _Trace:
         self.hovertemplate = self.opacity = self.visible = self.connectgaps = None
         self._json_coords = list(json_coords) if json_coords is not None else [None, None, None]
         self._json_snapshot = tuple(repr(v) for v in (x, y, z))
+        self._order = []
 
     def update(self, dict1=None, overwrite=False, **kwargs):
         """plotly's trace update: dict1's properties, then the keywords' (line_width is line.width).  With
         overwrite, as plotly's batch applies them, a whole line or marker (line=...) is replaced first, from
         either, and the paths into it (line_width) are set after, in whatever order they were given."""
+        # (a property first set by this call takes its place after the others in name order, as plotly's)
+        for k in sorted(set(dict1 or ()) | set(kwargs)):
+            v = (kwargs if k in kwargs else dict1)[k]
+            if k in _LATE and v is not None and k not in self._order:
+                self._order.append(k)
         if not overwrite:
             _update(self, dict1, False)
             _update(self, kwargs, False)
@@ -383,9 +398,10 @@ class Figure:
         from plotly._template_plotly import PLOTLY
         f = self._figure()
         data = []
-        for t in f["data"]:
-            data.append({k: t[k] for k in sorted(t) if k != "type"})
+        for t, trace in zip(f["data"], self.data):
+            data.append({k: t[k] for k in sorted(t) if k != "type" and k not in _LATE})
             data[-1]["type"] = t["type"]
+            data[-1].update((k, t[k]) for k in trace._order if k in t)
         lay = f["layout"]
         scene = {"domain": {"x": [0.0, 1.0], "y": [0.0, 1.0]}}
         scene.update(lay["scene"])
@@ -393,7 +409,7 @@ class Figure:
         legend = dict(lay.get("legend", {}))
         legend["tracegroupgap"] = 0
         layout["legend"] = legend
-        if "title" in lay:
+        if lay.get("title", {}).get("text"):  # (an empty title is none, as plotly express's: the top margin then)
             layout["title"] = lay["title"]
         else:
             layout["margin"] = {"t": 60}  # (plotly express's room at the top for an untitled figure)
@@ -414,8 +430,11 @@ class Figure:
         return write_json(self, *args, **kwargs)
 
     def show(self, renderer=None, **kwargs):
-        """Display the figure through the notebook's Plotly JSON renderer."""
+        """Display the figure through the notebook's Plotly JSON renderer (whichever renderer is named; one plotly
+        doesn't name is plotly's ValueError)."""
         import builtins
+        from plotly.io import _check_renderer
+        _check_renderer(renderer)
         display = getattr(builtins, "__pyjs_display__", None)
         if display is not None:
             if display(self) is False:
@@ -829,12 +848,17 @@ _TYPED_INT = {"int8": "i1", "int16": "i2", "int32": "i4", "uint8": "u1", "uint16
 
 
 def _list_dtype(values):
-    """The dtype plotly express's DataFrame gives a list of numbers: float64 when any is a float (so every group split
-    from it keeps f8, as plotly's), else none (its integers narrowed by range, group by group)."""
-    if values and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values) and \
-            any(isinstance(v, float) for v in values):
-        return "float64"
-    return ""
+    """The dtype plotly express's DataFrame gives a list of numbers, as pandas: float64 when any is a float or missing
+    (None, then NaN), so every group split from it keeps f8; none for integers only (narrowed by range, group by
+    group) or with an integer past 64 bits (an object column, its values exact)."""
+    nums = [v for v in values if v is not None]
+    if not nums or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in nums):
+        return ""
+    if not any(isinstance(v, float) for v in nums) and len(nums) == len(values):
+        return ""  # (integers only: narrowed by range, group by group)
+    if any(isinstance(v, int) and not -2 ** 63 <= v < 2 ** 64 for v in nums):
+        return "object"  # (an integer past 64 bits: pandas keeps an object column, each value exact, a plain list)
+    return "float64"  # (a missing value is NaN in it)
 
 
 def _json_column(values, dtype=None):
@@ -851,6 +875,14 @@ def _json_column(values, dtype=None):
         return _json_ndarray(values)
     dtype = str(dtype if dtype is not None else getattr(values, "dtype", ""))
     values = values.tolist() if hasattr(values, "tolist") else list(values)
+    if dtype == "object":
+        return [_json_value(v) for v in values]  # (an object column: its values as they are, a plain array)
+    if dtype == "float64" and values and all(v is None or (isinstance(v, (int, float)) and not isinstance(v, bool))
+                                             for v in values):
+        # (a float64 column made from a list, as pandas makes it: a missing value NaN, kept with any infinity in the
+        # typed array, as plotly writes a float64 array)
+        floats = [float("nan") if v is None else float(v) for v in values]
+        return dict(dtype="f8", bdata=base64.b64encode(struct.pack("<%dd" % len(floats), *floats)).decode("ascii"))
     # JSON has no NaN or infinity literals. Missing values remain explicit gaps,
     # including a column that mixes None with a non-finite floating-point value.
     values = [None if isinstance(v, float) and not math.isfinite(v) else v for v in values]

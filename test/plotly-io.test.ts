@@ -14,3 +14,8 @@ test("Figure.to_dict and plotly.io.to_json / write_json: plotly 7.1.0's output, 
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io.py")], { encoding: "utf8" });
   assert.equal(out, readFileSync(join(fixtures, "plotly-io-7.1.0.txt"), "utf8"));
 });
+
+test("Codex review: grouped columns as pandas makes them, strict JSON, dates and arrays, key order, uids, figure recognition, engines, files and renderer names, as plotly 7.1.0's", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io-review.py")], { encoding: "utf8" });
+  assert.equal(out, readFileSync(join(fixtures, "plotly-io-review-7.1.0.txt"), "utf8"));
+});
