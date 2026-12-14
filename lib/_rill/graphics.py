@@ -148,8 +148,12 @@ def _lim(v, what, which=None):
 _PALETTE = ("#000000", "#DF536B", "#61D04F", "#2297E6", "#28E2E5", "#CD0BBC", "#F5C710", "#9E9E9E")
 
 
+# colour 0: the background colour (?par, ?col2rgb), which is transparent on R's devices by default: drawn as nothing
+_BACKGROUND = "transparent"
+
+
 def _colour(v, fn, call_text, frames):
-    """col as a CSS colour (one for every point), or None for R's default (the page's ink)."""
+    """col as a CSS colour (one for every point), None for R's default (the page's ink), or _BACKGROUND (0)."""
     if v is MISSING or v is NULL:
         return None
     if not isinstance(v, RVector) or len(v.data) != 1 or v.data[0] is None:
@@ -161,7 +165,7 @@ def _colour(v, fn, call_text, frames):
         k = int(c)
         if k < 0:
             raise _error("numerical color values must be >= 0, found %d" % k, call_text, frames)
-        return None if k == 0 else _PALETTE[(k - 1) % 8]
+        return _BACKGROUND if k == 0 else _PALETTE[(k - 1) % 8]
     if v.type != "character":
         raise NotSupported("%s(col =) of this kind of value" % fn)
     s = c.strip()
@@ -577,6 +581,9 @@ def _render(page):
     x0, x1, y0, y1 = page.usr
     prims = []
     for item in page.items:
+        if item[-1]["col"] == _BACKGROUND:
+            # (in the background colour: invisible, so the page is the one without it, as R's)
+            continue
         if item[0] == "xy":
             _, pairs, t, style = item
             prims.extend(_xy_prims(G, pairs, t, style, page.usr))
