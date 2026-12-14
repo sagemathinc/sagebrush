@@ -27,7 +27,8 @@ from _graphics import Primitive as _Primitive, _fmt as _svg_num
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, AxLine, Image, Quiver, render_svg, render_frame,
                        show as _show, save_svg, TAB10, to_color as _css, colormap, describe_svg, mpl_ticks, DASHES,
                        LEGEND_LOCS as _LEGEND_LOCS, pixel_size as _pixel_size)
-from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, Colormap as _Colormap
+from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, Colormap as _Colormap, \
+    _named_changed
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
 from matplotlib import style
@@ -59,7 +60,7 @@ def to_color(c, default=None):
     if isinstance(c, str) and c.lower() == "none":
         return "none"
     rgba = _to_rgba(c)
-    if isinstance(c, str):
+    if isinstance(c, str) and not _named_changed(c):  # (a name given another color in the map: its numbers)
         css = _css(c, default)
         if isinstance(css, str) and (css.startswith("#") or css.lower() in _CSS4_COLORS):
             return css
@@ -5606,96 +5607,221 @@ class _AxesFraction:
     _axes_fraction = True
 
 
+def _axes_bool(k):
+    # (Python's bool or numpy's, by identity: a class of the user's is an index as any other; numpy not imported, no
+    # key can be its bool)
+    import sys
+    np_bool = getattr(sys.modules.get("numpy"), "bool_", None)
+    return type(k) is bool or (np_bool is not None and type(k) is np_bool)
+
+
+def _axes_key(k):
+    # (one entry of an index into a subplots array, read once, as numpy reads it: ('i', n) an integer (an int subclass by
+    # its value), ('s', slice), ('b', flag) a bool (Python's or numpy's: a 0-d mask, never the row 0 or 1), ('n',) None,
+    # numpy.newaxis, and ('e',) '...'. A list, tuple or array inside the index is numpy's fancy indexing, refused here)
+    if k is Ellipsis:
+        return ("e",)
+    if k is None:
+        return ("n",)
+    if isinstance(k, slice):
+        return ("s", k)
+    if _axes_bool(k):
+        return ("b", bool(k))
+    if isinstance(k, int):
+        return ("i", int.__index__(k))
+    if isinstance(k, (list, tuple)) or getattr(k, "ndim", 0):
+        raise TypeError("sagebrush: a subplots array is indexed only by integers, slices, booleans, '...' and None "
+                        "here, not by %r (numpy's fancy indexing isn't supported)" % (k,))
+    if hasattr(type(k), "__index__"):
+        return ("i", operator.index(k))
+    raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean "
+                     "arrays are valid indices")
+
+
+def _axes_value(v, depth):
+    # (the shape and items, in order, of what is assigned to depth axes of a subplots array, as numpy reads it into an
+    # object array: an axes array or numpy array as it is, a list or tuple of equal-shaped ones an axis more, down to
+    # depth axes; anything else, a list deeper down too, one item)
+    import sys
+    if isinstance(v, _AxesArray):
+        return v.shape, v._flat()
+    nd = getattr(sys.modules.get("numpy"), "ndarray", None)
+    if nd is not None and isinstance(v, nd):
+        return tuple(v.shape), list(v.flat)
+    if not depth or not isinstance(v, (list, tuple)):
+        return (), [v]
+    parts = [_axes_value(x, depth - 1) for x in v]
+    if parts and all(p[0] == parts[0][0] for p in parts):
+        return (len(v),) + parts[0][0], [x for p in parts for x in p[1]]
+    return (len(v),), list(v)
+
+
+def _shape_str(shape):
+    # (a shape as numpy's messages write it: (3,), (2,3))
+    return "(%s)" % (",".join(str(d) for d in shape) + ("," if len(shape) == 1 else ""))
+
+
 class _AxesArray:
     """What subplots() returns for several axes: indexable like a numpy array."""
 
-    _0d = False
-
     def __init__(self, rows, squeeze_1d, ncols=None):
-        self._rows = rows
-        self._1d = squeeze_1d
-        # (kept apart from the rows: a grid sliced down to no rows still has its columns, a[:0].shape == (0, ncols))
-        self._ncols = len(rows[0]) if ncols is None and rows else (ncols or 0)
+        # (a grid of rows, or with squeeze_1d one axis of the rows' Axes in order; ncols kept apart from the rows: a
+        # grid with no rows still has its columns)
+        ncols = len(rows[0]) if ncols is None and rows else (ncols or 0)
+        shape = (sum(len(r) for r in rows),) if squeeze_1d else (len(rows), ncols)
+        self._init(shape, [(r, c) for r in rows for c in range(len(r))])
 
-    def _flat(self):
-        return [a for r in self._rows for a in r]
+    def _init(self, shape, cells):
+        # (each item a place (list, position) in the lists it shares, in numpy's C order: indexed by integers, slices,
+        # '...' and None the array is a view as numpy's, s = a[:, 0]; s[1] = x sets a[1, 0])
+        self._shape = shape
+        self._cells = cells
 
-    def __getitem__(self, i):
-        if i is Ellipsis or isinstance(i, tuple) or self._0d:
-            return self._getitem_tuple(i if isinstance(i, tuple) else (i,))
-        if self._1d:
-            return self._flat()[i]
-        # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
-        # has shape (1,); a slice of rows is a grid)
-        if isinstance(i, slice):
-            return _AxesArray(self._rows[i], False, self._ncols)
-        return _AxesArray([self._rows[i]], True)
-
-    def _getitem_tuple(self, key):
-        # (a tuple of ints and slices, one '...' standing for the axes not given, as numpy's: an int drops its axis, a
-        # slice keeps it, so a[:, 0] is a column and a[0, ...] a row; a bare Axes only when every axis has an int and
-        # there is no '...', a 0-d grid with one, a[..., 0, 0].shape == ())
-        shape = self.shape
-        ndim = len(shape)
-        ell = [j for j, k in enumerate(key) if k is Ellipsis]
-        if len(ell) > 1:
-            raise IndexError("an index can only have a single ellipsis ('...')")
-        n = len(key) - len(ell)
-        if n > ndim:
-            raise IndexError("too many indices for array: array is %d-dimensional, but %d were indexed" % (ndim, n))
-        if ell:
-            key = key[:ell[0]] + (slice(None),) * (ndim - n) + key[ell[0] + 1:]
-        key = key + (slice(None),) * (ndim - len(key))
-        # (each index read once, against its axis's size: an int out of bounds is numpy's IndexError even when
-        # another axis is empty, a[:0, 2]; a slice becomes the range of positions it picks)
-        picks = []
-        for axis, (k, size) in enumerate(zip(key, shape)):
-            if isinstance(k, slice):
-                picks.append(range(*k.indices(size)))
-                continue
-            j = operator.index(k)
-            if not -size <= j < size:
-                raise IndexError("index %d is out of bounds for axis %d with size %d" % (j, axis, size))
-            picks.append(j % size)
-        if self._0d:
-            return self if ell else self._rows[0][0]
-        if self._1d:
-            k = picks[0]
-            flat = self._flat()
-            if isinstance(k, range):
-                return _AxesArray([[flat[j] for j in k]], True)
-            return _AxesArray._scalar(flat[k]) if ell else flat[k]
-        r, c = picks
-        if not isinstance(r, range):
-            if not isinstance(c, range):
-                return _AxesArray._scalar(self._rows[r][c]) if ell else self._rows[r][c]
-            return _AxesArray([[self._rows[r][j] for j in c]], True)
-        if not isinstance(c, range):
-            return _AxesArray([[self._rows[i][c] for i in r]], True)
-        return _AxesArray([[self._rows[i][j] for j in c] for i in r], False, len(c))
-
-    @staticmethod
-    def _scalar(ax):
-        # (a 0-d grid holding one Axes: what numpy gives when '...' stands for no axes, a[..., -1, 0])
-        a = _AxesArray([[ax]], True)
-        a._0d = True
+    @classmethod
+    def _of(cls, shape, cells):
+        a = cls.__new__(cls)
+        a._init(shape, cells)
         return a
 
+    def _flat(self):
+        return [r[c] for r, c in self._cells]
+
+    def _select(self, key):
+        # (numpy's indexing of this array by key: the shape of the result and its places in this array's lists, whether
+        # it is a single item (integers on every axis, no '...') and whether numpy's result is a copy (a bool in the
+        # key, numpy's advanced indexing; ints, slices, '...' and None give a view))
+        ks = [_axes_key(k) for k in (key if isinstance(key, tuple) else (key,))]
+        shape = self._shape
+        ndim = len(shape)
+        ell = [j for j, k in enumerate(ks) if k[0] == "e"]
+        if len(ell) > 1:
+            raise IndexError("an index can only have a single ellipsis ('...')")
+        n = sum(k[0] in "is" for k in ks)
+        if n > ndim:
+            raise IndexError("too many indices for array: array is %d-dimensional, but %d were indexed" % (ndim, n))
+        fill = [("s", slice(None))] * (ndim - n)
+        ks = ks[:ell[0]] + fill + ks[ell[0] + 1:] if ell else ks + fill
+        # (each entry against its axis: an int out of bounds is numpy's IndexError even when another axis is empty,
+        # a[:0, 2]; a slice becomes the range of positions it picks)
+        picks, axis = [], 0
+        for k in ks:
+            if k[0] in "is":
+                size = shape[axis]
+                if k[0] == "s":
+                    picks.append(range(*k[1].indices(size)))
+                else:
+                    j = k[1]
+                    if not -size <= j < size:
+                        raise IndexError("index %d is out of bounds for axis %d with size %d" % (j, axis, size))
+                    picks.append(j % size)
+                axis += 1
+            else:
+                picks.append(None)
+        bools = [k[1] for k in ks if k[0] == "b"]
+        # (the result's axes: a slice's, one for each None; with a bool, the ints and bools are numpy's advanced
+        # indices, one axis as long as all the bools are True (1) or not (0), where the first of them is when they are
+        # side by side, else first)
+        adv = [j for j, k in enumerate(ks) if bools and k[0] in "ib"]
+        together = adv and adv == list(range(adv[0], adv[-1] + 1))
+        axes = [] if not adv or together else [("a", None)]
+        for j, k in enumerate(ks):
+            if k[0] == "s":
+                axes.append(("s", j))
+            elif k[0] == "n":
+                axes.append(("n", None))
+            elif together and j == adv[0]:
+                axes.append(("a", None))
+        dims = [len(picks[j]) if t == "s" else (int(all(bools)) if t == "a" else 1) for t, j in axes]
+        # (the result's places: from the item the ints pick, a slice's axis stepping by its stride in this array)
+        strides, s = [], 1
+        for size in reversed(shape):
+            strides.insert(0, s)
+            s *= size
+        stride_of, base, a = {}, 0, 0
+        for j, k in enumerate(ks):
+            if k[0] in "is":
+                stride_of[j] = strides[a]
+                if k[0] == "i":
+                    base += picks[j] * strides[a]
+                a += 1
+        cells = []
+
+        def walk(d, pos):
+            if d == len(axes):
+                cells.append(self._cells[pos])
+                return
+            t, j = axes[d]
+            if t == "s":
+                for p in picks[j]:
+                    walk(d + 1, pos + p * stride_of[j])
+            else:
+                for _ in range(dims[d]):
+                    walk(d + 1, pos)
+
+        walk(0, base)
+        single = not dims and not ell and not bools and all(k[0] == "i" for k in ks)
+        return tuple(dims), cells, single, bool(bools)
+
+    def __getitem__(self, i):
+        shape, cells, single, copy = self._select(i)
+        if single:
+            r, c = cells[0]
+            return r[c]
+        if copy:
+            vals = [r[c] for r, c in cells]
+            cells = [(vals, k) for k in range(len(vals))]
+        return _AxesArray._of(shape, cells)
+
+    def __setitem__(self, i, v):
+        # (as numpy's: one item, a 0-d one too, takes v as it is; several take v broadcast to their shape, an Axes to all
+        # of them, a list or tuple of Axes along the last axis)
+        shape, cells, _, _ = self._select(i)
+        if not shape:
+            r, c = cells[0]
+            r[c] = v
+            return
+        keys = i if isinstance(i, tuple) else (i,)
+        # (a 0-d array's bool is a mask of the whole array, numpy's boolean assignment: v read as numpy.asarray reads it)
+        mask = not self._shape and len(keys) == 1 and _axes_bool(keys[0])
+        given, vals = _axes_value(v, 32 if mask else len(shape))
+        if mask and len(given) > 1:
+            raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has %d "
+                            "dimensions" % len(given))
+        if mask and len(vals) not in (1, len(cells)):
+            raise ValueError("NumPy boolean array indexing assignment cannot assign %d input values to the %d output "
+                             "values where the mask is true" % (len(vals), len(cells)))
+        extra = max(0, len(given) - len(shape))
+        vshape, lead = given[extra:], max(0, len(shape) - len(given))
+        if any(d != 1 for d in given[:extra]) or any(d not in (1, shape[lead + j]) for j, d in enumerate(vshape)):
+            raise ValueError("could not broadcast input array from shape %s into shape %s"
+                             % (_shape_str(given), _shape_str(shape)))
+        vstrides, s = [], 1
+        for d in reversed(vshape):
+            vstrides.insert(0, 0 if d == 1 else s)
+            s *= d
+        # (all of v read before any of it is set: s[:] = s[::-1] reverses, as numpy's)
+        for k, (r, c) in enumerate(cells):
+            pos, rest = 0, k
+            for j in range(len(shape) - 1, lead - 1, -1):
+                rest, q = divmod(rest, shape[j])
+                pos += q * vstrides[j - lead]
+            r[c] = vals[pos]
+
     def __iter__(self):
-        if self._0d:
+        if not self._shape:
             raise TypeError("iteration over a 0-d array")
-        if self._1d:
+        if len(self._shape) == 1:
             return iter(self._flat())
-        return iter(_AxesArray([r], True) for r in self._rows)
+        return iter([self[k] for k in range(self._shape[0])])
 
     def __bool__(self):
         # (a 0-d grid is as true as its Axes, as numpy's; otherwise by its length, as before)
-        return bool(self._rows[0][0]) if self._0d else len(self) > 0
+        return bool(self._cells[0][0][self._cells[0][1]]) if not self._shape else len(self) > 0
 
     def __len__(self):
-        if self._0d:
+        if not self._shape:
             raise TypeError("len() of unsized object")
-        return len(self._flat()) if self._1d else len(self._rows)
+        return self._shape[0]
 
     @property
     def flat(self):
@@ -5708,9 +5834,7 @@ class _AxesArray:
 
     @property
     def shape(self):
-        if self._0d:
-            return ()
-        return (len(self._flat()),) if self._1d else (len(self._rows), self._ncols)
+        return self._shape
 
 
 class Figure:
