@@ -560,20 +560,19 @@ newBuiltinModule("sys", (m) => {
     try {
       const v8 = (globalThis as any).process?.getBuiltinModule?.("node:v8");
       if (!v8) return null;
-      const used = () => v8.getHeapStatistics().used_heap_size;
       const band = 0.75 * heapLimit();
       if (nearLimit) {
-        const now = used();
+        const now = v8.getHeapStatistics().used_heap_size;
         if (typeof now === "number" && now >= band) return Math.floor(now);
         nearLimit = false;
       }
       // (Node only, and only where the collections ran: gc.ts)
       if (!fullGc()) return null;
-      let n = used();
+      let n = v8.getHeapStatistics().used_heap_size;
       if (typeof n === "number" && n >= band) nearLimit = true;
       else {
         if (!fullGc()) return null;
-        n = used();
+        n = v8.getHeapStatistics().used_heap_size;
       }
       return typeof n === "number" && n > 0 ? Math.floor(n) : null;
     } catch {

@@ -1913,10 +1913,10 @@ test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive 
   const run = (src: string) => spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"],
     { input: src, encoding: "utf8", timeout: WALL(300000) });
   // (five lists kept alive at once.  At 800 points one list is charged 800 * (2 * 2048 + 24 * 800) bytes, about
-  // 15.7 MiB: under the collection allowance for any load heap heap-budget.json admits (at its ceiling the
-  // allowance is 20 MiB), and the five together exhaust the heap unless the heap free now is checked for each.
-  // 1100 points, charged 31.99 MiB, was admitted only while Magma mode's load heap rounded up to 64 MiB, and a
-  // little more loaded code refused it (#14398).)
+  // 17.8 MiB: under the collection allowance for any load heap heap-budget.json admits (at its ceiling the
+  // allowance is 20 MiB), while the five together are charged more than the heap has free, so the heap-free check
+  // refuses at least one.  1100 points, charged 31.99 MiB, was admitted only while Magma mode's load heap rounded
+  // up to 64 MiB, and a little more loaded code refused it (#14398).)
   const lists = ["A", "B", "C", "D", "E"].map((v) => `${v} := ConjugacyClasses(G); #${v};`).join(" ");
   for (const n of [400, 800, 1800]) {
     const r = run(`G := CyclicGroup(${n}); ${lists} print "done";\n`);
