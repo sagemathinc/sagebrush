@@ -1,4 +1,4 @@
-// ci: none (the export's unit rows, first part: becomes web-runner runner=bun once its first PR lands)
+// ci: web-runner order=607 runner=bun
 // "Export all current files (.zip)" without a browser (web/workspace/export): the export's own code, run as the panel
 // runs it (export/testing-export.mjs: preflight, write, the handoff), its worker (worker.ts) a real bun Worker over an
 // OPFS stand-in that fails as Chromium's does (export/testing-opfs.mjs), on a workspace in memory made as the real one
