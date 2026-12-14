@@ -519,10 +519,20 @@ export class Reactive {
     return this.run([], { remove: ids });
   }
 
-  /** Run every cell, in graph order, whatever the budget. */
-  runAll(opts: { consent?: unknown } = {}): Promise<RunReport> {
-    return this.serial(() => this.mutateAndRun(this.host.cells().map((c) => c.id), [], Infinity, true, opts.consent));
+  /** Run every cell, in graph order, whatever the budget.  `stopAtFailure`: a person's Run all, which stops below an
+   *  opaque (R) cell that raises, as Jupyter's does (execute); verify() recomputes every cell, so it doesn't. */
+  runAll(opts: { consent?: unknown; stopAtFailure?: boolean } = {}): Promise<RunReport> {
+    return this.serial(async () => {
+      this.stopAtFailure = !!opts.stopAtFailure;
+      try {
+        return await this.mutateAndRun(this.host.cells().map((c) => c.id), [], Infinity, true, opts.consent);
+      } finally {
+        this.stopAtFailure = false;
+      }
+    });
   }
+  // (the action in progress is a Run all that stops at a failed opaque cell: runAll)
+  private stopAtFailure = false;
 
   /**
    * Cells moved (or deleted elsewhere): the order of ties changes, and with
@@ -971,9 +981,10 @@ export class Reactive {
     // (cells run in this action on input from a stale opaque cell above: a requested cell runs, as asked, but what it
     // invalidates must not rerun automatically on that partial input, so the staleness carries on through it)
     const tainted = new Set<string>();
-    // (Run all (`all`): an opaque cell (R) that raised in it: the cells it makes rerun aren't run on after it, as
-    // Jupyter's Run all stops at a cell that fails; they wait, stale, their outputs and counts kept, and so do the cells
-    // they make rerun. Any other action runs them all the same: a failure above doesn't stop them)
+    // (a person's Run all (stopAtFailure): an opaque cell (R) that raised in it: the cells it makes rerun aren't run on
+    // after it, as Jupyter's Run all stops at a cell that fails; they wait, stale, their outputs and counts kept, and so
+    // do the cells they make rerun. Any other action (verify()'s recompute included) runs them all the same: a failure
+    // above doesn't stop them)
     const raisedOpaque = new Set<string>();
     // the budget: in graph order, each automatic cell runs if its last time
     // still fits in what is left (a cell never run counts as 0); one that does
@@ -1094,7 +1105,7 @@ export class Reactive {
       this.host.status(id, { state: "done", ok: r.ok, ms: r.ms });
       if (!r.ok) {
         failed.push(id);
-        if (all && this.graph.invalidates(id).size) raisedOpaque.add(id);
+        if (this.stopAtFailure && this.graph.invalidates(id).size) raisedOpaque.add(id);
         this.cancelDescendants(id, { by: id, why: "exception" }, blockedBy, order);
       }
     }

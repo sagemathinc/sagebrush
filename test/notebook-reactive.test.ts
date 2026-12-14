@@ -1301,7 +1301,7 @@ test("R: running a cell doesn't run a stale manual cell above it (the cells abov
   assert.equal(failing.shown.get("c2"), "[1] 2");
 });
 
-test("R: Run all stops at a cell that fails, as Jupyter's does: the cells below it wait, stale, with what they showed", async () => {
+test("R: a person's Run all stops at a cell that fails, as Jupyter's does: the cells below it wait, stale, with what they showed; verify()'s recompute doesn't stop", async () => {
   const nb = rNotebook(["y <- 2", "y", "z <- 3", "z"]);
   nb.r.budget = Infinity;
   await nb.r.load();
@@ -1310,7 +1310,7 @@ test("R: Run all stops at a cell that fails, as Jupyter's does: the cells below 
   // (the first cell now fails: Run all runs it, and nothing after it; a Run of it alone runs the cells below all the same)
   nb.set(0, "undefined_name");
   nb.log.length = 0;
-  const all = await nb.r.runAll();
+  const all = await nb.r.runAll({ stopAtFailure: true });
   assert.deepEqual(nb.log, ["c0"]);
   assert.deepEqual(all.ran, ["c0"]);
   assert.deepEqual(all.failed, ["c0"]);
@@ -1320,6 +1320,9 @@ test("R: Run all stops at a cell that fails, as Jupyter's does: the cells below 
   nb.log.length = 0;
   const one = await nb.r.run(["c0"]);
   assert.deepEqual(one.ran, ["c0", "c1", "c2", "c3"]);
+  // (and a recompute of every cell (verify()'s, runAll without stopAtFailure) runs them all, past the failure)
+  const every = await nb.r.runAll();
+  assert.deepEqual(every.ran, ["c0", "c1", "c2", "c3"]);
 });
 
 test("R: a cell left stale by the budget keeps the cells below it stale too (they would read its old values), and an R action is never a wave", async () => {

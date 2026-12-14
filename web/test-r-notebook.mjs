@@ -237,11 +237,14 @@ try {
   await set(["total <- sum(seq_len(3000000L))", 'exists("from_first")']);
   await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[1]).then(() => 1)", 120000);
   ok((await out(1)) === "[1] TRUE\n", "…in its interpreter: " + J(await out(1)));
-  await set(['s <- sum(seq_len(3000000L)); stop("boom")']);
+  // (a run of a few seconds: the notebook is left while it runs, and it ends while another notebook is shown)
+  await set(['s <- 0; for (i in 1:50000) s <- s + i; stop("boom")']);
   void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)", 120000).catch(() => {});
   await sleep(300);
+  ok(await ev(`sagebrush.notebook.cells()[0].el.classList.contains("running")`), "the R cell is running when its notebook is left");
   await fileNew();
-  await sleep(3000);
+  ok(await until(`!document.querySelector("#cells .cell.running")`, 30000) && (await ev("sagebrush.kernel.ready")), "…and another notebook is shown");
+  await sleep(12000);
   await ev(`sagebrush.open(${J(nbA)})`);
   ok(await until(`localStorage.getItem('sagebrush-current') === ${J(nbA)} && sagebrush.notebook.cells()[0].out.textContent.includes("Error: boom")`, 30000), "an R error that ended while its notebook was away shows when it's back");
   ok(await failed(0), "…and its cell is marked failed");
@@ -278,7 +281,48 @@ try {
     ok(await until(`localStorage.getItem('sagebrush-current') === ${J(nbK)} && sagebrush.notebook.cells()[0].out.textContent.includes("Error: boom")`, 30000), `${how}: the notebook reopened`);
     ok((await kept()) === "[2][1] 42\n|[3][1] 43\n", "…keeps the outputs and counts of the cells Run all didn't reach: " + J(await kept()));
     ok(await failed(0), "…and the failed cell's mark: " + J(await ev("sagebrush.notebook.graph()[0].state")));
+    // (the same, the notebook left while the failing cell runs: the cells it skips are saved with their counts)
+    await set(["value <- 42", "value", "value + 1"]);
+    await runAllR();
+    const shownBefore = await kept();
+    ok(/^\[\d+\]\[1\] 42\n\|\[\d+\]\[1\] 43\n$/.test(shownBefore), `${how}: Run all again: ` + J(shownBefore));
+    await set(['s <- sum(seq_len(5000000L)); stop("boom")', "value", "value + 1"]);
+    void ev("sagebrush.notebook.runAll().then(() => 1)", 120000).catch(() => {});
+    await sleep(300);
+    await fileNew();
+    await sleep(4000);
+    await ev(`sagebrush.open(${J(nbK)})`);
+    ok(await until(`localStorage.getItem('sagebrush-current') === ${J(nbK)} && sagebrush.notebook.cells()[0].out.textContent.includes("Error: boom")`, 30000), `${how}: left during Run all, the notebook reopened`);
+    ok((await kept()) === shownBefore, "…keeps the outputs and counts of the cells Run all didn't reach: " + J(await kept()));
+    await fileNew();
+    await ev(`sagebrush.open(${J(nbK)})`);
+    ok(await until(`localStorage.getItem('sagebrush-current') === ${J(nbK)} && sagebrush.notebook.cells().length === 3`, 30000) && (await kept()) === shownBefore, "…and again after another reopen: " + J(await kept()));
   }
+  // (with the reactive notebook off, a cell emptied since its run, after the failed one, isn't cleared: Run all didn't
+  // reach it)
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('r'); sagebrush.notebook.setReactive(false); 1");
+  const nbE = await cur();
+  await set(["value <- 42", "value"]);
+  await runAllR();
+  await set(['stop("boom")', ""]);
+  await runAllR();
+  ok((await kept()) === "[2][1] 42\n", "an emptied cell after the failed one keeps its output and count: " + J(await kept()));
+  await fileNew();
+  await ev(`sagebrush.open(${J(nbE)})`);
+  ok(await until(`localStorage.getItem('sagebrush-current') === ${J(nbE)} && sagebrush.notebook.cells()[0].out.textContent.includes("Error: boom")`, 30000) && (await kept()) === "[2][1] 42\n", "…after a reopen too: " + J(await kept()));
+  await set(["value <- 1", ""]);
+  await runAllR();
+  ok((await kept()) === "[ ]", "…and is cleared when Run all reaches it: " + J(await kept()));
+  // (reactive: verify() recomputes every cell, past a failed one, as Run all doesn't)
+  await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "rv1", code: "x <- 7" }, { id: "rv2", code: "x" }] })}), 1)`);
+  await ev("sagebrush.notebook.setBudget(Infinity, { save: false }); sagebrush.notebook.setReactive(true); 1");
+  await runAllR();
+  ok(await until(`sagebrush.notebook.cells()[1].out.textContent === "[1] 7\\n"`), "reactive: x is 7: " + J(await out(1)));
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[0], 'stop("boom")'), 1)`);
+  await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)", 120000);
+  const rv = await ev("sagebrush.notebook.verify().then((r) => r.changed.map((c) => [c.before.trim(), c.after.trim()]))", 120000);
+  ok(J(rv) === J([["[1] 7", "Error: object 'x' not found"]]), "reactive: verify() recomputes the cell after the failed one: " + J(rv));
   // (R in Markdown: ```r and ```R fences are highlighted as R in any notebook, an unlabelled fence in an R notebook; the
   // rendered code is escaped text, the source exactly)
   const fenceSrc = 'x <- c(1L, 2L) # "<b>&amp;"';
