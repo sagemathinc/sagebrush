@@ -13,9 +13,10 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box and read i
 - Each of these returns NULL, invisibly.
 
 Where the figure goes: a session shows figures only when its host asked for them (host_shows_figures, which the R
-notebook and the Jupyter kernel call when they start a session): the page drawn by a cell is shown once, at the end
-of that cell (show_figure), as an SVG in the notebook's display protocol.  Without that, as under Rscript, nothing
-is drawn or printed (R writes Rplots.pdf; Rill writes no file).
+notebook, the Jupyter kernel and the command line call when they start a session): the page drawn by a cell is
+shown once, at the end of that cell (show_figure), as an SVG in the notebook's display protocol; a program run by
+the command line is one cell, each page it replaces shown when replaced, as SVG files (sagebrush --figures DIR keeps
+them; Rscript writes Rplots.pdf).  Without that, nothing is drawn or printed.
 """
 
 import math
@@ -53,6 +54,7 @@ class Page:
     def __init__(self, usr, xlab, ylab, main):
         self.usr, self.xlab, self.ylab, self.main = usr, xlab, ylab, main
         self.items = []
+        self.bare = False  # (a page whose plot() failed in plot.xy: started, with no axes, box or labels drawn)
 
 
 def _page(sess):
@@ -146,8 +148,12 @@ def _lim(v, what, which=None):
 _PALETTE = ("#000000", "#DF536B", "#61D04F", "#2297E6", "#28E2E5", "#CD0BBC", "#F5C710", "#9E9E9E")
 
 
+# colour 0: the background colour (?par, ?col2rgb), which is transparent on R's devices by default: drawn as nothing
+_BACKGROUND = "transparent"
+
+
 def _colour(v, fn, call_text, frames):
-    """col as a CSS colour (one for every point), or None for R's default (the page's ink)."""
+    """col as a CSS colour (one for every point), None for R's default (the page's ink), or _BACKGROUND (0)."""
     if v is MISSING or v is NULL:
         return None
     if not isinstance(v, RVector) or len(v.data) != 1 or v.data[0] is None:
@@ -159,7 +165,7 @@ def _colour(v, fn, call_text, frames):
         k = int(c)
         if k < 0:
             raise _error("numerical color values must be >= 0, found %d" % k, call_text, frames)
-        return None if k == 0 else _PALETTE[(k - 1) % 8]
+        return _BACKGROUND if k == 0 else _PALETTE[(k - 1) % 8]
     if v.type != "character":
         raise NotSupported("%s(col =) of this kind of value" % fn)
     s = c.strip()
@@ -417,9 +423,6 @@ def plot(sess, call, args):
             # (R 4.5.3 labels a Date axis with calendar dates, and its plot method for difftime isn't fitted)
             raise NotSupported("plot() of dates or time differences")
     xs, ys, has_y = _xy(sess, call, args, "plot", "plot.xy(xy, type, ...)", frames)
-    t = _type(args, "p", "plot", "plot.xy(xy, type, ...)", frames)
-    style = _style(args, "plot", "plot.xy(xy, type, ...)", frames)
-    _check_marker_lwd(style, t, "plot")
     sig = _plot_sig()
     xlab, ylab = _string1(_arg(args, "xlab"), "plot(xlab =)"), _string1(_arg(args, "ylab"), "plot(ylab =)")
     if xlab is None:
@@ -430,6 +433,16 @@ def plot(sess, call, args):
     usr = (_window(_lim(_arg(args, "xlim"), "plot(xlim =)", "x"), xs, "x") +
            _window(_lim(_arg(args, "ylim"), "plot(ylim =)", "y"), ys, "y"))
     page = Page(usr, xlab, ylab, _string1(_arg(args, "main"), "plot(main =)"))
+    # (R starts the new page before plot.xy checks the type and style (R 4.5.3, a black box: an error there leaves
+    #  the new page current, bare, so a later points() draws on it): an R error from those checks does the same)
+    try:
+        t = _type(args, "p", "plot", "plot.xy(xy, type, ...)", frames)
+        style = _style(args, "plot", "plot.xy(xy, type, ...)", frames)
+    except RError:
+        page.bare = True
+        _new_page(sess, page)
+        raise
+    _check_marker_lwd(style, t, "plot")
     _new_page(sess, page)
     if t != "n":
         page.items.append(("xy", pairs, t, style))
@@ -568,16 +581,24 @@ def _render(page):
     x0, x1, y0, y1 = page.usr
     prims = []
     for item in page.items:
+        if item[-1]["col"] == _BACKGROUND:
+            # (in the background colour: invisible, so the page is the one without it, as R's)
+            continue
         if item[0] == "xy":
             _, pairs, t, style = item
             prims.extend(_xy_prims(G, pairs, t, style, page.usr))
         else:
             _, line, style = item
             prims.append(_line_prim(G, line, style, page.usr))
-    xt, yt = _ticks(x0, x1), _ticks(y0, y1)
-    opts = dict(xlabel=page.xlab, ylabel=page.ylab, xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=True, legend=False,
-                xticks=xt, xticklabels=_tick_labels(xt), yticks=yt, yticklabels=_tick_labels(yt), margins=0)
-    if page.main is not None:
+    if page.bare:
+        opts = dict(xlabel="", ylabel="", xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=False, legend=False,
+                    xticks=[], xticklabels=[], yticks=[], yticklabels=[], margins=0)
+    else:
+        xt, yt = _ticks(x0, x1), _ticks(y0, y1)
+        opts = dict(xlabel=page.xlab, ylabel=page.ylab, xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=True,
+                    legend=False, xticks=xt, xticklabels=_tick_labels(xt), yticks=yt, yticklabels=_tick_labels(yt),
+                    margins=0)
+    if page.main is not None and not page.bare:
         opts["title"] = page.main
     # (R's titles and labels are plain text: "$x$" keeps its dollars)
     opts["markup"] = _Literal()

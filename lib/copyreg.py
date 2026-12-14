@@ -31,11 +31,9 @@ def pickle_complex(c):
 
 pickle(complex, pickle_complex, complex)
 
-def _typing_union_unavailable():
-    raise NotImplementedError("pickle reducers backed by typing.Union are unavailable")
-
 def pickle_union(obj):
-    _typing_union_unavailable()
+    import typing, operator
+    return operator.getitem, (typing.Union, obj.__args__)
 
 pickle(type(int | str), pickle_union)
 

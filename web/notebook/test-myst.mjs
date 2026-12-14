@@ -270,7 +270,7 @@ async function browser() {
       await t("read _toc.yml", () => c.read("_toc.yml", 65536));
       return out;
     })()`);
-    const want = { "read /elsewhere/secret.md": "absolute", "read ../elsewhere/secret.md": "dot-segment", "read a/../../elsewhere/secret.md": "dot-segment", "read https://x/y.md": "scheme", "read //h/x.md": "authority", "read file:x.md": "scheme", "read a\u0000.md": "control", "read fold.md": "kind", "read notes.txt": "extension", "read none.md": "missing", "open /elsewhere/secret": "(absolute)", "open ../elsewhere/secret": "(dot-segment)", "open https://x/y": "(scheme)", "open notes.txt": "(extension)", "open fold": "(kind)" };
+    const want = { "read /elsewhere/secret.md": "absolute", "read ../elsewhere/secret.md": "dot-segment", "read a/../../elsewhere/secret.md": "dot-segment", "read https://x/y.md": "scheme", "read //h/x.md": "authority", "read file:x.md": "scheme", "read a\u0000.md": "control", "read fold.md": "kind", "read notes.txt": "extension", "read none.md": "missing", "open /elsewhere/secret": "(absolute)", "open ../elsewhere/secret": "(dot-segment)", "open https://x/y": "(scheme)", "open notes.txt": "(missing)", "open fold": "(kind)" };
     for (const [what, r, reads] of direct) {
       if (what === "read _toc.yml") { C(r?.bytes === tx("_toc.yml").length && reads === 1, `the capability's own read of _toc.yml: ${JSON.stringify(r)}, ${reads} read`); continue; }
       const code = what.startsWith("read x") ? "length" : what.startsWith("read d/") ? "segments" : want[what];

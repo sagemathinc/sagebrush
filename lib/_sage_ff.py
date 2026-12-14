@@ -141,6 +141,16 @@ def _no_coercion(op, a, b):
     raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, _parent_name(a), _parent_name(b)))
 
 
+
+def _is_symbolic(x):
+    """Whether x is Sagebrush's own symbolic Expression (_sage_expr's), not a user's class of that name (by type(),
+    which a class can't misreport, as it can its __class__)."""
+    try:
+        from _sage_expr import Expression
+    except ImportError:
+        return False
+    return issubclass(type(x), Expression)
+
 class IntegerModRing_:
     """The ring Z/nZ: Integers(n), IntegerModRing(n), Zmod(n); GF(p) is the
     prime field (printed as a finite field).
@@ -423,6 +433,15 @@ class IntegerModRing_:
             if all(v == 0 for v in x._c[1:]):
                 return self(x._c[0] if x._c else _F(0))
             raise TypeError("Unable to coerce %r to a rational" % (x,))
+        if tn == "Expression" and _is_symbolic(x):
+            # (a symbolic constant converts by its value, as in Sage: GF(3)(SR(1/2)) is 2, never int()'s
+            # truncation to 0; a non-numeric one, SR(pi), is Sage's TypeError; a user's own class of that name
+            # converts as any other object, by its _integer_ even if it has a pyobject())
+            try:
+                v = x.pyobject()
+            except TypeError:
+                raise TypeError("unable to convert %r to an element of %r" % (x, self))
+            return self(v)
         if hasattr(x, "lift") and not isinstance(x, (list, tuple)):
             return self(x.lift())
         if isinstance(x, float) or type(x).__name__ in ("RealNumberMP", "_RealLiteralMP"):
@@ -2307,8 +2326,19 @@ class FiniteField_ext:
             return self._make([int(x)])
         if isinstance(x, _F):
             return self._make([int(self._prime_field(x))])
+        if type(x).__name__ in ("Vector", "FFVector") and hasattr(x, "base_ring"):
+            # (a vector is its coordinates over the prime field: Sage's
+            # conversion takes one of GF(p)^n only, not a vector over ZZ or
+            # of another length; audit B1903 #10)
+            if x.base_ring() is not self._prime_field or len(x) != self._n:
+                raise TypeError("unable to convert %r to %r" % (x, self))
+            return self._reduce([int(c) for c in x])
         if isinstance(x, (list, tuple)):
             return self._reduce([int(GF(self._p)(c)) for c in x])
+        if type(x).__name__ == "Expression" and _is_symbolic(x):
+            # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
+            # look like a polynomial, and SR(1/2) became 2)
+            raise TypeError("unable to convert %r to %r" % (x, self))
         if isinstance(x, Polynomial_ff) or (hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, str)):
             return self._reduce([int(GF(self._p)(c)) for c in x.list()])
         if isinstance(x, str):
@@ -2428,12 +2458,21 @@ class FiniteField_ext:
         return self._small_gen
 
     def __iter__(self):
-        """0, then the powers of the generator (Sage's order), or all
-        polynomials when the modulus is not primitive."""
+        """0, then the powers of the generator (Sage's order below 2^16
+        elements, its givaro fields), or all polynomials in the order of
+        to_integer (Sage's generic order, its fields of 2^16 elements or more,
+        and here a modulus that is not primitive).
+
+        EXAMPLES::
+
+            sage: from itertools import islice
+            sage: [x.to_integer() for x in islice(GF(2^16, 'b'), 4)]
+            [0, 1, 2, 3]
+        """
         yield self.zero()
-        if self._primitive is None:
+        if self._primitive is None and self._q < 2 ** 16:
             self.multiplicative_generator()
-        if self._primitive:
+        if self._primitive and self._q < 2 ** 16:
             g = self.gen()
             x = g
             for _ in range(self._q - 1):
@@ -2759,8 +2798,6 @@ class FiniteFieldElement:
         p = self._parent._p
         return _Integer(sum(c * p ** i for i, c in enumerate(self._c)))
 
-    integer_representation = to_integer
-
     def frobenius(self, k=1):
         """self^(p^k).
 
@@ -2768,12 +2805,12 @@ class FiniteFieldElement:
 
             sage: k.<a> = GF(9); a.frobenius(), a^3
             (2*a + 1, 2*a + 1)
+            sage: F.<b> = GF(16); b.frobenius(2147483644), b.frobenius(-1)
+            (b, b^2 + 1)
         """
-        k = int(k)
-        if k < 0:
-            # x -> x^(p^k) is an automorphism of GF(p^n) of order n: a negative
-            # k is k mod n (the inverse Frobenius for k = -1)
-            k %= self._parent.degree()
+        # x -> x^(p^k) is an automorphism of GF(p^n) of order n: k is k mod n
+        # (the inverse Frobenius for k = -1), before p^k is computed
+        k = int(k) % self._parent.degree()
         return self ** (self._parent._p ** k)
 
     def _conjugates(self):
@@ -3018,6 +3055,14 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         sage: F.<z> = GF(3^4); z^80
         1
 
+    A list of integers is the coefficients, each reduced mod p. Known
+    difference from Sage, by ruling (audit B1903): Sage's NTL fields
+    GF(2^n), n >= 16, pack the entries as bits, so there GF(2^16)([2]) is
+    the generator; here it is 0, as in Sage's smaller fields::
+
+        sage: N = GF(2^16, 'b'); N([2]), N([2, 1]), GF(4, 'a')([2])  # sagebrush only
+        (0, b, 0)
+
     A given modulus must be irreducible of the right degree (it is made
     monic)::
 
@@ -3205,12 +3250,38 @@ def _ff_over(self, base=None, names=None, **kwds):
         (z2 + 2) + (3*z2 + 1)*z4
         sage: z.trace(), z.norm(), (z^10).minpoly()
         (z2 + 2, z2, x^2 + 3*z2*x + 4*z2 + 4)
+
+    A generator other than the field's own is refused (its coordinates were
+    silently those over the field's generator)::
+
+        sage: A.<z> = GF(4); A.over(GF(2), gen=z + 1, names='v')  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a generator of Finite Field in z of size 2^2 over Finite Field of size 2 other than z is not supported yet
+        sage: A.over(GF(2), gen=z, names='v')(z + 1).vector()
+        (1, 1)
     """
     S = _ffsub()
     p = S.pnq(self)[0]
     F = GF(p) if base is None else base
     if not (F is self or (_is_finite_field(F) and _ff_embeds(F, self))):
         raise ValueError("No coercion map from %r to %r" % (F, self))
+    # (the extension is computed in the basis of the powers of self.gen():
+    # another generator, Sage's gen= or gens=, is refused, not ignored;
+    # audit B1903 #2)
+    for key, given in (("gen", kwds.get("gen")), ("gens", kwds.get("gens"))):
+        if given is None:
+            continue
+        if key == "gens":
+            given = list(given) if isinstance(given, (list, tuple)) else [given]
+            ok = len(given) == 1
+            given = given[0] if ok else None
+        try:
+            ok = given is not None and self(given) == self.gen()
+        except (TypeError, ValueError, ZeroDivisionError):
+            ok = False
+        if not ok:
+            raise NotImplementedError("a generator of %r over %r other than %r is not supported yet" % (self, F, self.gen()))
     name = _gf_name(0, names) or _gf_name(0, kwds.get("name"))
     if name is not None:
         name = _ff_var_name(name)

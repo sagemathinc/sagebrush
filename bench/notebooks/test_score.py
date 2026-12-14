@@ -707,7 +707,7 @@ class Browser(unittest.TestCase):
                     ("missing-package", "nosuchmodule_for_the_test"),
                     ("wrong-output", None),
                     ("permission", "writes a file"),
-                    ("error", "SyntaxError: '(' was never closed"),
+                    ("error", "_IncompleteInputError: incomplete input"),
                     ("ok", None),
                 # (a run with no cell rows is all not-run: why is the record's harness_error, the page runner's word)
                 ], (extra, r.get("harness_error"), r.get("cls"), r.get("detail"), p.stderr[-2000:]))

@@ -7,7 +7,7 @@
 //   - an entry in test/quarantine.json (scripts/quarantine.mjs: skipped in the gate, run in the long tier), expiring 7
 //     days after its issue opened, through one pull request from QUARANTINE_BRANCH that changes only that file, opened
 //     by the pins App so CI runs on it; it is queued by a person after its review, never by this script.  A test it
-//     can't skip (a web suite, a file CI runs outside the wrapper, a failure of a whole file) or must not skip (a
+//     can't skip (a file CI runs outside the wrapper, a failure of a whole file) or must not skip (a web suite, a
 //     security, unsafe-Rust or records test) gets its issue only, which says why;
 //   - when an entry expires with its issue still open, the issue is escalated, and the entry left as it is: the test
 //     isn't put back on the gate, and the entry isn't renewed, without a person deciding; an entry whose issue was
@@ -49,7 +49,10 @@ const code = (s) => "`" + String(s).replace(/[`\r\n]/g, "'").slice(0, 300) + "`"
 // Why a test can't, or mustn't, be skipped automatically; null when it can.
 export function noSkip(t) {
   if (PROTECTED.test(`${t.name} ${t.file ?? ""} ${t.binary ?? ""}`)) return "a security, unsafe-Rust or records test: a person decides";
-  if (t.suite === "web") return "a web suite: scripts/web-tests.mjs doesn't read the quarantine list yet";
+  // (a web suite's name doesn't say whether it is a security or records suite: test-frame-ancestors.mjs and
+  // test-signer-gate-census.mjs are, and PROTECTED misses them; scripts/web-tests.mjs skips a listed one, but only a
+  // person lists it)
+  if (t.suite === "web") return "a web suite: its name doesn't say whether it guards security or records, so a person decides";
   if (t.wholeFile) return "the whole file failed, not one test";
   if (t.suite === "node" && Object.hasOwn(UNWIRED, t.file)) return `${t.file} is also run by ${UNWIRED[t.file]}, which doesn't read the list`;
   if (t.suite !== "node" && t.suite !== "rust") return `a ${t.suite} test`;

@@ -4,6 +4,7 @@ Stacks of matrices (..., M, N) are handled one matrix at a time.
 """
 
 import math as _math
+import operator as _operator
 import numpy as _np
 import _nplinalg as _L
 
@@ -198,9 +199,35 @@ def _inv(a):
     return _stacked(_L.inv, a, empty=lambda m, n, dt: ((n, n), dt))
 
 
+_scalar_types = None
+
+
+def _numpy_scalar_types():
+    # (NumPy's own scalar classes, the generic subclasses the numpy module itself exposes)
+    global _scalar_types
+    if _scalar_types is None:
+        _scalar_types = tuple(c for c in vars(_np).values() if isinstance(c, type) and issubclass(c, _np.generic))
+    return _scalar_types
+
+
 def matrix_power(a, n):
     a = _np.asarray(a)
     _square(a)
+    # (as NumPy's: the exponent through operator.index, anything else its TypeError; an array of one or more
+    # dimensions is no index there, even with one integer element; by its real type, so an object that only
+    # claims an array's class, with its own __index__, is taken through the index protocol)
+    if issubclass(type(n), _np.ndarray) and n.ndim != 0:
+        raise TypeError("exponent must be an integer") from TypeError("only integer scalar arrays can be converted to a scalar index")
+    try:
+        n = _operator.index(n)
+    except TypeError as e:
+        # (one of NumPy's own scalar types named as its C type names it, with its module: not a subclass of one,
+        # nor another class of the module; found by identity, so no other class's name or metadata is read; the
+        # message changed in place, so the cause keeps its frames and stays the exception's context)
+        t = type(n)
+        if issubclass(t, _np.generic) and any(t is c for c in _numpy_scalar_types()) and not hasattr(t, "__index__"):
+            e.args = ("'numpy.%s' object cannot be interpreted as an integer" % t.__name__,)
+        raise TypeError("exponent must be an integer") from e
     if n == 0:
         return _np.broadcast_to(_np.eye(a.shape[-1], dtype=a.dtype), a.shape).copy()
     if n < 0:
@@ -314,8 +341,13 @@ def _eigvals(a, balance=True):
 def eig(a):
     """Eigenvalues and right eigenvectors, complex (as NumPy 2.5 returns
     them, also when they are real)."""
+    # (converted once, as NumPy's)
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        from numpy._linalg_complex import ceig
+        return EigResult(*ceig(a))
     # (complex64 for float32, as NumPy's)
-    t = _np.complex64 if _np.asarray(a).dtype == _np.float32 else _np.complex128
+    t = _np.complex64 if a.dtype == _np.float32 else _np.complex128
     w, v = _eig(a)
     return EigResult(_np.asarray(w).astype(t), _np.asarray(v).astype(t))
 
@@ -747,3 +779,9 @@ def tensorinv(a, ind=2):
     for s in oshape:
         n *= s
     return inv(a.reshape(n, -1)).reshape(ishape + oshape)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

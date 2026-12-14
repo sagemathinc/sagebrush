@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { analyzeCell, ImportStarError, mangleLocals } from "../src/dataflow";
+import { analysisFromWire, analysisToWire } from "../src/analysis-wire";
+import { NotebookGraph } from "../src/notebook-graph";
 import { parse } from "../pyparse/src/index";
 
 // src/dataflow.ts against marimo itself: test/dataflow-oracle.json is what
@@ -41,9 +43,21 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   // a function at the top level called before the definition below it), so
   // it is a reference.  On marimo's oracle: the same definitions and
   // deletions, and the same references plus some of names the cell defines.
-  let n = 0, bare = 0, unevaluated = 0;
+  let n = 0, bare = 0, unevaluated = 0, unbound = 0;
   // (an annotation alone, `x: int`, binds nothing: marimo counts it as a
   // definition, we do not, REACT-44C5-1)
+  // (a name a function binds, there its own: `del x` there deletes no global, as marimo has it)
+  const fnBound = (code: string) => {
+    const names = new Set<string>();
+    const scan = (n: any, inFn: boolean): void => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) return n.forEach((x) => scan(x, inFn));
+      if (n._type === "Name" && inFn && (n.ctx?._type === "Store" || n.ctx?._type === "Del")) names.add(n.id);
+      for (const k of Object.keys(n)) if (k !== "_type") scan(n[k], inFn || (n._type === "FunctionDef" && k === "body"));
+    };
+    scan(parse(code, "exec"), false);
+    return names;
+  };
   const annotated = (code: string) => new Set<string>((parse(code, "exec") as any).body.filter((st: any) => st._type === "AnnAssign" && !st.value && st.target._type === "Name").map((st: any) => st.target.id));
   for (const c of oracle.cases) {
     if (c.error) continue;
@@ -51,13 +65,14 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
     const missing = (c.defs ?? []).filter((d) => !a.defs.has(d));
     const only = missing.length ? missing.filter((d) => annotated(c.code).has(d)) : [];
     if (only.length) bare++;
-    assert.deepEqual([sorted(a.defs), sorted(a.deleted)], [(c.defs ?? []).filter((d) => !only.includes(d)), c.deleted], c.code);
+    const local = (c.deleted ?? []).filter((d) => !a.deleted.has(d) && fnBound(c.code).has(d));
+    assert.deepEqual([sorted(a.defs), sorted(a.deleted)], [(c.defs ?? []).filter((d) => !only.includes(d)), (c.deleted ?? []).filter((d) => !local.includes(d))], c.code);
     const extra = sorted(a.refs).filter((r) => !(c.refs ?? []).includes(r));
     // (marimo counts names in annotations Python never evaluates, in a
     // function or of a target that is not a simple name: we do not, REACT-3A97-1)
     const lost = (c.refs ?? []).filter((r) => !a.refs.has(r));
+    // (nor a function's own name read before it is bound there, CPython's UnboundLocalError: marimo counts it)
     if (lost.length) {
-      unevaluated++;
       const inAnnotations = new Set<string>();
       const scan = (n: any, inAnn: boolean): void => {
         if (!n || typeof n !== "object") return;
@@ -66,7 +81,10 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
         for (const k of Object.keys(n)) if (k !== "_type") scan(n[k], inAnn || (n._type === "AnnAssign" && k === "annotation"));
       };
       scan(parse(c.code, "exec"), false);
-      assert.deepEqual(lost.filter((r) => !inAnnotations.has(r)), [], c.code);
+      const inFunctions = fnBound(c.code);
+      if (lost.some((r) => inAnnotations.has(r))) unevaluated++;
+      else unbound++;
+      assert.deepEqual(lost.filter((r) => !inAnnotations.has(r) && !inFunctions.has(r)), [], c.code);
     }
     assert.deepEqual(extra.filter((r) => !a.defs.has(r)), [], c.code);
     if (extra.length) n++;
@@ -74,6 +92,7 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.equal(n, 23);
   assert.equal(bare, 22);
   assert.equal(unevaluated, 2);
+  assert.equal(unbound, 2);
   // a class's names are not seen from the bodies inside it; defaults and the
   // first iterable are evaluated in it; `del` in a class body; `x += 1`
   const refs = (code: string) => sorted(analyzeCell(code).refs);
@@ -90,6 +109,72 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs("def f():\n    def g():\n        return x\n    x = 0"), []);
   assert.deepEqual(refs("def g():\n    global h\n    h = 1"), []);
   assert.deepEqual([...(analyzeCell("try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass").unbinds ?? [])], ["x"]);
+  // (a handler's name in a class body is not seen from the functions, lambdas, comprehensions and classes inside it,
+  // which read the global; nor from a function declaring it `global`, #5483)
+  const cls = "class C:\n    try: raise ValueError\n    except ValueError as x:\n";
+  assert.deepEqual(refs(cls + "        def method(self): return x\ny = C().method()"), ["ValueError", "x"]);
+  assert.deepEqual(refs(cls + "        f = lambda: x"), ["ValueError", "x"]);
+  assert.deepEqual(refs(cls + "        ys = [x for i in range(2)]"), ["ValueError", "range", "x"]);
+  assert.deepEqual(refs(cls + "        class D:\n            z = x"), ["ValueError", "x"]);
+  // (a name the method binds anywhere is its own, even read before the binding: CPython's UnboundLocalError, not the
+  // global; review of #10111)
+  assert.deepEqual(refs(cls + "        def m(self):\n            x += 1"), ["ValueError"]);
+  const loop = "        def m(self):\n            for i in (0, 1):\n";
+  assert.deepEqual(refs(cls + loop + "                if i: x += 1\n                else: x = 6\n            return x"), ["ValueError"]);
+  assert.deepEqual(refs(cls + loop + "                if i: del x\n                x = i\n            return x"), ["ValueError"]);
+  assert.deepEqual(refs("def f():\n    for i in (0, 1):\n        if i: return y\n        y = 1"), []);
+  assert.deepEqual(refs("def f():\n    [y := 1 for _ in range(3)]\n    return y"), ["range"]);
+  assert.deepEqual(refs("def f():\n    return [y for y in range(3)], y"), ["range", "y"]);
+  // (... and a `_`-name it binds stays its own, not renamed to the cell's)
+  const tree = parse("class C:\n    try: raise ValueError\n    except ValueError as _x:\n" + loop + "                if i: return _x\n                _x = 12", "exec");
+  mangleLocals(tree, "c");
+  const ids: string[] = [];
+  const walk = (n: any): void => {
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (!n || typeof n !== "object") return;
+    if (n._type === "Name" && n.id.endsWith("_x")) ids.push(`${n.id}:${n.ctx._type}`);
+    for (const k of Object.keys(n)) if (k !== "_type") walk(n[k]);
+  };
+  walk(tree);
+  assert.deepEqual(ids, ["_x:Load", "_x:Store"]);
+  // (`global x` then `x += 1`: a read of the global, not only the statement's)
+  assert.deepEqual(refs(cls + "        def m(self):\n            global x\n            x += 1\nC().m()"), ["ValueError", "x"]);
+  assert.deepEqual(refs("def m():\n    global x\n    x += 1"), ["x"]);
+  assert.deepEqual(refs("def m():\n    global x\n    x = 1"), []);
+  // (`__class__` in a function inside a class is the class (CPython's implicit cell); in the class's own body, a
+  // comprehension there, a nested class's body or a default, the global)
+  assert.deepEqual(refs("class C:\n    try: raise ValueError\n    except ValueError as __class__:\n        def m(self): return __class__.__name__"), ["ValueError"]);
+  assert.deepEqual(refs("class C:\n    f = lambda: __class__"), []);
+  assert.deepEqual(refs("class C:\n    y = [__class__ for _ in (1,)]"), ["__class__"]);
+  assert.deepEqual(refs("class C:\n    class D:\n        z = __class__"), ["__class__"]);
+  assert.deepEqual(refs("class C:\n    def m(self, p=__class__): return p"), ["__class__"]);
+  // (a class body that binds a name anywhere looks it up in the class, then the module: never in the functions
+  // around it, not even one binding it as its own, as a handler's name or as `__class__`; review 2 of #10111)
+  const inF = (body: string, after = "") => `def f():\n    class C:\n${body}${after}\n    return C.z\nprint(f())`;
+  assert.deepEqual(refs(inF("        z = x\n        x = 2", "\n    try: raise ValueError\n    except ValueError as x: pass")), ["ValueError", "print", "x"]);
+  assert.deepEqual(refs("def f():\n    x = 1\n    class C:\n        z = x\n        x = 2\n    return C.z"), ["x"]);
+  assert.deepEqual(refs("def f():\n    try: raise ValueError\n    except ValueError as x:\n        class C:\n            z = x\n            x = 2\n        return C.z"), ["ValueError", "x"]);
+  assert.deepEqual(refs("class C:\n    def m(self):\n        class D:\n            z = __class__\n            __class__ = 1\n        return D.z"), ["__class__"]);
+  // (not when it does not bind it there, or binds it before the read, or reads it in a comprehension)
+  assert.deepEqual(refs("def f():\n    x = 1\n    class C:\n        z = x\n    return C.z"), []);
+  assert.deepEqual(refs("def f():\n    x = 1\n    class C:\n        x = 2\n        z = x\n    return C.z"), []);
+  assert.deepEqual(refs("def f():\n    x = 1\n    class C:\n        z = [x for i in (1,)]\n        x = 2\n    return C.z"), []);
+  // (an output name, `_`, and a `_`-name: the notebook's and the cell's, renamed as at the top level)
+  assert.deepEqual(sorted(analyzeCell(inF("        z = _\n        _ = 1", "\n    _ = 2")).outputs ?? new Set()), ["_"]);
+  const tree2 = parse("_x = 7\ndef m():\n    class D:\n        z = _x\n        _x = 1\n    _x = 2\n    return D.z", "exec");
+  mangleLocals(tree2, "c");
+  ids.length = 0;
+  walk(tree2);
+  assert.deepEqual(ids, ["_cell_c_x:Store", "_cell_c_x:Load", "_x:Store", "_x:Store"]);
+  assert.deepEqual(refs(cls + "        y = x"), ["ValueError"]);
+  assert.deepEqual(refs(cls + "        ys = [i for i in x]"), ["ValueError"]);
+  assert.deepEqual(refs(cls + "        def m(self, p=x): return p"), ["ValueError"]);
+  assert.deepEqual(refs("try: raise ValueError\nexcept ValueError as x:\n    def f(): return x"), ["ValueError"]);
+  assert.deepEqual(refs("def g():\n    try: raise ValueError\n    except ValueError as x:\n        def h(): return x\n        return h()"), ["ValueError"]);
+  assert.deepEqual(refs("def g():\n    try: raise ValueError\n    except ValueError as x:\n        def h():\n            global x\n            return x\n        return h()"), ["ValueError", "x"]);
+  assert.deepEqual(refs("try: raise ValueError\nexcept ValueError as x:\n    class C:\n        try: raise KeyError\n        except KeyError as x:\n            def m(self): return x"), ["KeyError", "ValueError"]);
+  // (marimo's own analysis, strict, still drops every read of an open handler's name)
+  assert.deepEqual(sorted(analyzeCell(cls + "        def method(self): return x", "c", { strict: true }).refs), ["ValueError"]);
 });
 
 test("marimo's documented examples", () => {
@@ -108,6 +193,22 @@ test("marimo's documented examples", () => {
   // a capture defined later in the cell is not a reference
   assert.deepEqual(a("def f():\n    print(x)\nx = 0"), { defs: ["f", "x"], refs: ["print"], deleted: [] });
   assert.throws(() => analyzeCell("from m import *"), ImportStarError);
+});
+
+test("Sage var() and f(t) = ...: an assigned var() defines its names; a read before the injection stays a read (audit B1299)", () => {
+  const sa = (code: string) => {
+    const r = analyzeCell(code, "c", { mode: "sage" });
+    return { defs: [...r.defs].sort(), refs: [...r.refs].sort() };
+  };
+  // (an assignment of var()'s value defines the variable too, as running it does)
+  assert.deepEqual(sa('a = var("u")'), { defs: ["a", "u"], refs: ["var"] });
+  // (f(t) = t^2 is preparsed to __tmp__ = var("t"); f = ...: t is defined, and not a reference)
+  assert.deepEqual(sa("f(t) = t^2").defs, ["__tmp__", "f", "t"]);
+  assert.ok(!sa("f(t) = t^2").refs.includes("t"));
+  // (a read before the cell's own var() is the earlier provider's: a reference)
+  assert.deepEqual(sa('a = u\nvar("u")'), { defs: ["a", "u"], refs: ["u", "var"] });
+  // (a read after it is the cell's own)
+  assert.deepEqual(sa('var("u")\na = u'), { defs: ["a", "u"], refs: ["var"] });
 });
 
 test("Sage var(): names of any script define; a private one with keywords is the cell's own", () => {
@@ -188,3 +289,88 @@ test("a cell's outputs: the output names it reads without binding them (_, __, _
   assert.ok(!a.refs.has("_") && !a.refs.has("__"));
 });
 
+
+test("an analysis crosses to the page (the analyzer worker's messages) with every field: unbinds, mayShow (B1301 #6)", () => {
+  for (const code of ["x = 5", "try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass", "v.append(1)\nimport numpy as np\n_", "x", "del y"]) {
+    const a = analyzeCell(code);
+    // (as the worker posts it and the page reads it: structured clone; JSON as the strictest such channel)
+    assert.deepEqual(analysisFromWire(JSON.parse(JSON.stringify(analysisToWire(a)))), a, code);
+  }
+  // (#6: a cell that only unbinds x, through the worker, still does)
+  const w = analysisFromWire(JSON.parse(JSON.stringify(analysisToWire(analyzeCell("try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass")))));
+  assert.deepEqual([...(w.unbinds ?? [])], ["x"]);
+  // (Sage var()'s soft definitions, injects, cross too: the page's graph reads them, Codex #5436)
+  const sv = analyzeCell("a = var('u')", "c", { mode: "sage" });
+  assert.deepEqual(analysisFromWire(JSON.parse(JSON.stringify(analysisToWire(sv)))), sv);
+  assert.deepEqual([...(sv.injects ?? [])], ["u"]);
+});
+
+// ---- Codex's round 1 on #5436 (audit B1299): var()'s names are soft definitions, reads before its call references
+test("Sage var(): a name var() binds yields to an ordinary definition and to other var()s: no multiple definition (Codex #5436 1, 2)", () => {
+  const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
+  for (const cells of [
+    ["u = 7", "a = var('u')", "print(a, u)"],
+    ["f(t) = t^2", "g(t) = t + 1", "print(t, f(3), g(3))"],
+    ["u = 7", "a = u\nvar('u v')\nprint(a, u, v)"],
+    ["vals = [u for u in [1, 2]]\nvar('u')\nb = u\nprint(vals, b)", "var('u', domain='real')\nprint('done')"],
+  ]) assert.deepEqual([...g(cells).errors.keys()], [], JSON.stringify(cells));
+  // (one var() alone still defines: a reader in another cell runs after it)
+  assert.ok(g(["a = var('u')", "print(u)"]).parents("c1").has("c0"));
+});
+
+test("Sage var(): which reads are references: before or in the var() statement, as Python scopes them (Codex #5436 2, 3, 5, 9)", () => {
+  const refs = (code: string) => [...analyzeCell(code, "c", { mode: "sage" }).refs].sort();
+  assert.ok(!refs("vals = [u for u in [1, 2]]\nvar('u')\nb = u").includes("u"));
+  assert.ok(refs("a = var('u', domain=u)\nprint(a)").includes("u"));
+  assert.ok(refs("u += [1]\na = var('u')").includes("u"));
+  assert.ok(!refs("var('u')\nb = u").includes("u"));
+  // (linear: 3000 var() statements, each read after)
+  const big = Array.from({ length: 3000 }, (_, i) => `var('u${i}')\na${i} = u${i}`).join("\n");
+  const t = Date.now();
+  const a = analyzeCell(big, "c", { mode: "sage" });
+  assert.ok(Date.now() - t < 2000, `${Date.now() - t} ms`);
+  assert.equal(a.defs.size, 6000);
+  assert.deepEqual([...a.refs], ["var"]);
+});
+
+test("Sage var(): a shadowed var binds nothing; annotated assignments and lists of names bind (Codex #5436 4, 6)", () => {
+  const defs = (code: string) => [...analyzeCell(code, "c", { mode: "sage" }).defs].sort();
+  assert.deepEqual(defs("var = str.upper\na = var('u')"), ["a", "var"]);
+  assert.deepEqual(defs("a: object = var('u')"), ["a", "u"]);
+  assert.deepEqual(defs("a = var(['u', 'v'])"), ["a", "u", "v"]);
+});
+
+test("Sage var(): an assigned private var() binds the cell's own name too (Codex #5436 8)", () => {
+  const tree: any = parse("a = var('_u')", "exec");
+  mangleLocals(tree, "abc", { sage: true });
+  const st = tree.body[0];
+  assert.equal(st._type, "Assign");
+  assert.deepEqual(st.targets.map((t: any) => t.id), ["a", "_cell_abc_u"]);
+  assert.equal(st.value.func.attr, "var");
+});
+
+// ---- Codex's final round on #5436
+test("Sage var(): a reader takes the nearest definition above it, ordinary or var(): no false cycle, the rebinding kept (Codex #5436 final 1, 6)", () => {
+  const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
+  const a = g(["var('u')", "v = u", "a = var('u'); print(v)"]);
+  assert.deepEqual([...a.errors.keys()], []);
+  assert.deepEqual([...a.parents("c1")], ["c0"]);
+  const b = g(["u = 7", "a = var('u')", "print(u)"]);
+  assert.deepEqual([...b.errors.keys()], []);
+  assert.ok(b.parents("c2").has("c1"), JSON.stringify([...b.parents("c2")]));
+});
+
+test("Sage var(): var is shadowed only from the statement that binds it on, in the analysis and the private rewrite (Codex #5436 final 2, 3)", () => {
+  assert.ok(analyzeCell("var('u'); var = str.upper", "c", { mode: "sage" }).defs.has("u"));
+  assert.ok(!analyzeCell("var = str.upper\na = var('u')", "c", { mode: "sage" }).defs.has("u"));
+  const tree: any = parse("var = str.upper\na = var('_u')", "exec");
+  mangleLocals(tree, "abc", { sage: true });
+  assert.equal(tree.body[1].value.func._type, "Name");
+});
+
+test("Sage var(): an annotated private var() keeps its annotation (Codex #5436 final 5)", () => {
+  const tree: any = parse("a: str = var('_u')", "exec");
+  mangleLocals(tree, "abc", { sage: true });
+  assert.ok(tree.body.some((st: any) => st._type === "AnnAssign" && st.target.id === "a" && st.annotation.id === "str"), JSON.stringify(tree.body.map((s: any) => s._type)));
+  assert.ok(tree.body.some((st: any) => st._type === "Assign" && st.targets.some((t: any) => t.id === "_cell_abc_u")));
+});

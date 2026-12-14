@@ -194,6 +194,52 @@ def _arrangement_poly(counts, k):
 
 # --------------------------------------------------------------- counting
 
+# number_of_partitions(n) from the engine from this n on (its series_euler
+# and zpoly_divrem, each admitting its own memory and refusing past its fixed
+# caps): measured through the engine's JSON calls against the quadratic loop
+# below (TIMING in the PR).
+_ENGINE_PARTITIONS_MIN = 256
+
+
+def _partitions_engine(n):
+    """p(n) from the engine, or None when an op refuses past its fixed caps
+    (a ValueError: the loop answers instead).  1 / E(q) mod q^(n+1), E the
+    Euler product prod_(m>=1) (1 - q^m): with rev = q^n E(1/q) (monic, E(0) =
+    1), q^(2n) = Q rev + R, deg R < n, and Q reversed is 1 / E mod q^(n+1), so
+    p(n) is Q's constant term.  A memory refusal (SagebrushMemoryError) is
+    raised, not retried."""
+    from _sagebrush_lib._engine import call
+    try:
+        e = call("series_euler", n=n + 1)
+        coeffs = e.split(",") if e else []
+        coeffs += ["0"] * (n + 1 - len(coeffs))
+        rev = ",".join(reversed(coeffs))
+        q = call("zpoly_divrem", a="0," * (2 * n) + "1", b=rev)["q"]
+    except MemoryError:
+        raise
+    except ValueError:
+        return None
+    first = q.split(",", 1)[0] if q else "0"
+    return int(first, 16)
+
+
+# number_of_partitions(n) by the Hardy-Ramanujan-Rademacher formula (the
+# engine's partitions_p, certified: every term's error proven, the integer
+# the only one within 1/2 of the sum) for these n: from the crossover with
+# the Euler-product route above (measured through the JSON calls: 0.64 ms
+# against 0.78 ms at n = 300, 0.82 against 0.70 at 350), to the engine's
+# largest (partitions_hrr::N_MAX).  Decided from n alone: an engine error is
+# raised, never sent to another route.
+_ENGINE_HRR_MIN = 350
+_ENGINE_HRR_MAX = 50000000000
+
+
+def _partitions_hrr(n):
+    """p(n) from the engine's partitions_p (hexadecimal)."""
+    from _sagebrush_lib._engine import call
+    return int(call("partitions_p", n=n), 16)
+
+
 def number_of_partitions(n):
     """The number of partitions of n.
 
@@ -201,10 +247,24 @@ def number_of_partitions(n):
 
         sage: number_of_partitions(10), number_of_partitions(100)
         (42, 190569292)
+
+    From n = 256 on, the engine's (the reciprocal of Euler's product), and
+    from n = 350 the Hardy-Ramanujan-Rademacher formula, certified::
+
+        sage: number_of_partitions(256), number_of_partitions(1000) % 10^9
+        (365749566870782, 149727991)
+        sage: number_of_partitions(10^7) % 10^9
+        677288980
     """
     n = int(_Z(n))
     if n < 0:
         raise ValueError("n (=%d) must be a nonnegative integer" % n)
+    if _ENGINE_HRR_MIN <= n <= _ENGINE_HRR_MAX:
+        return _Z(_partitions_hrr(n))
+    if n >= _ENGINE_PARTITIONS_MIN:
+        v = _partitions_engine(n)
+        if v is not None:
+            return _Z(v)
     p = [1] + [0] * n
     for k in range(1, n + 1):
         for m in range(k, n + 1):
@@ -297,6 +357,7 @@ class Partition:
         return repr(self._p)
 
     def __eq__(self, other):
+        # (a list of the same parts, as in Sage; a tuple never, B71-F7)
         if isinstance(other, Partition):
             return self._p == other._p
         if isinstance(other, list):
@@ -337,7 +398,31 @@ class Partition:
         return [_Z(v) for v in self._p]
 
 
+# (bytes of one level of an enumeration stack: the level's iterator and its
+# entries in the parallel lists and the result.  Measured in pyjs as peak
+# memory at depths 10^5 and 3 * 10^5: about 150 to 270 for compositions and
+# 550 for partitions, so 600)
+_STACK_LEVEL_BYTES = 600
+
+
+def _admit_depth(depth, what):
+    """Refuse an enumeration stack past a quarter of the memory figure,
+    checked every 1024 levels: its depth follows the integer n
+    (Compositions(n) is n levels deep before its first element), not an
+    input's size."""
+    if depth & 1023 == 0:
+        import _capacity
+        need = (depth + 1024) * _STACK_LEVEL_BYTES
+        limit = _capacity.heap_figure() // 4
+        if need > limit:
+            import _memguard
+            raise _memguard.memory_guard(what, need, limit, "one enumeration")
+
+
 def _partitions(n, maxp, length=None, minp=1):
+    """The partitions of n with parts in [minp, maxp] (and length parts),
+    in decreasing lexicographic order, by an explicit stack (one level per
+    part: recursion stopped near a thousand parts, B71-F20)."""
     if n == 0:
         if length is None or length == 0:
             yield []
@@ -368,6 +453,7 @@ def _partitions(n, maxp, length=None, minp=1):
             remaining -= k
             parts.append(k)
             stack.append((remaining, slots, options(remaining, k, slots)))
+            _admit_depth(len(stack), "The partitions of %d (a stack %d parts deep)" % (n, len(stack)))
 
 
 class Partitions:
@@ -468,6 +554,9 @@ class Compositions:
     def __iter__(self):
         # Each composition is specified by the cuts between consecutive units.
         # Start with every cut and clear cuts in the order of increasing parts.
+        # (n parts at once: admitted against the memory figure before they
+        # are made, as a stack n levels deep)
+        _admit_depth(self._n & ~1023, "The compositions of %d (%d parts)" % (self._n, self._n))
         parts = [1] * self._n
         while True:
             yield [_Z(v) for v in parts]
@@ -719,7 +808,7 @@ class Subsets:
         self._k = None if k is None else _nonneg(k, "k")
 
     def __repr__(self):
-        return "Subsets of %s" % self._set + ("" if self._k is None else " of size %d" % self._k)
+        return "Subsets of {" + ", ".join(repr(v) for v in self._elts) + "}" + ("" if self._k is None else " of size %d" % self._k)
 
     def __iter__(self):
         sizes = range(len(self._elts) + 1) if self._k is None else [self._k]
@@ -836,6 +925,7 @@ class Permutation:
         return repr(self._l)
 
     def __eq__(self, other):
+        # (a list of the same images, as in Sage; a tuple never, B71-F7)
         if isinstance(other, Permutation):
             return self._l == other._l
         if isinstance(other, list):

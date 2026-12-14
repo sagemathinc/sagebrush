@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, chr_, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, chr_, has_class, lgl, sym
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -38,13 +38,18 @@ UNCALLED_JUMP_CALLS = frozenset(("round", "signif", "rep"))
 # order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
 # missing (outer(1, 2, ) multiplies)
 _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
-FORMAL_ORDER = {"outer", "%o%"} | _T_F_DISTRIBUTIONS
-EMPTY_ARGS = {"[", "outer", "%o%", "list"} | _T_F_DISTRIBUTIONS
+# (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
+# x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
+FORMAL_ORDER = {"outer", "%o%", "array", "matrix"} | _T_F_DISTRIBUTIONS
+EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply"}
 LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
+# builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
+# package by its symbol; packages.py)
+UNEVALUATED = {"library", "require", "suppressPackageStartupMessages"}
 UNFORCED = object()
 EMPTY_DOT = object()
 
@@ -106,12 +111,17 @@ class _ErrorCondition:
 
 
 class Callback:
-    """A builtin's suspended work, yielding calls to the evaluator's trampoline."""
-    __slots__ = ("steps", "preserve_visibility")
+    """A builtin's suspended work, yielding calls to the evaluator's trampoline.  frame_call: for a builtin that is a
+    closure in R (library, require), the call of the innermost frame what its yields evaluate run under: a stop() or
+    a call-less warning in them names it; frame_names, its frames on an error's "Calls:" line (frame_call's own
+    function's name by default)."""
+    __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names")
 
-    def __init__(self, steps, preserve_visibility=False):
+    def __init__(self, steps, preserve_visibility=False, frame_call=None, frame_names=None):
         self.steps = steps
         self.preserve_visibility = preserve_visibility
+        self.frame_call = frame_call
+        self.frame_names = frame_names
 
     @staticmethod
     def call(target, args):
@@ -145,6 +155,8 @@ class RError(Exception):
         # (the R functions on the stack when it was raised, outermost first: R's "Calls:" line)
         self.frames = None
         self.contextualized = False
+        # (options(scipen) when the evaluator first saw it: R writes "Error in <call> :" before on.exit runs)
+        self.scipen = None
 
 
 class NotSupported(Exception):
@@ -194,6 +206,11 @@ class Session:
         self.values = base.VALUES
         self.preflight = base.PREFLIGHT
         self.formals = base.FORMALS
+        # (packages.py: the packages library() attached, newest first; the loaded ones' exports; their S3 methods)
+        self.attached = []
+        self.namespaces = {}
+        self.s3_methods = {}
+        self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
         self.warnings = []      # (call or None, message), printed after the statement
@@ -215,6 +232,8 @@ class Session:
         if call is None and self.scopes:
             from .withdata import warning_call
             call = warning_call(self)
+        if call is None:
+            call = self._callback_call()
         # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
         # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
@@ -576,6 +595,10 @@ class Session:
                 return "eval", candidate, None
             if candidate is MISSING:
                 raise _missing_error(name)
+        # (an attached package's function comes before base's, and before base's special forms: packages.py)
+        target = self.attached_function(name)
+        if target is not None:
+            return self._invoke(target, call, konts)
         if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch"):
             return self._closure_special(name, call, konts)
         return self._enter_builtin(name, call, konts)
@@ -809,6 +832,7 @@ class Session:
 
     def _call_context(self, err, konts):
         err.contextualized = True
+        err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
         if err.call is None and self.frame is not None:
@@ -820,6 +844,8 @@ class Session:
                 if frame.via_recall:
                     frames.append("Recall")
                 frames.append(getattr(frame.call.fn, "name", "<Anonymous>"))
+            elif k[0] == "callback" and k[1].frame_call is not None:
+                frames.extend(k[1].frame_names or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),))
         if frames:
             err.frames = frames + list(err.frames or ())
 
@@ -857,6 +883,9 @@ class Session:
                 if owner is None:
                     break
                 frame = owner.parent
+            target = self.attached_function(name)
+            if target is not None:
+                return target
             self.function(name, Lang(sym("match.fun"), [(None, sym("FUN"))]))
             return RBuiltin(name)
         raise NotSupported("a callback specified by this kind of value")
@@ -874,7 +903,25 @@ class Session:
         return None
 
     def stop_call(self):
-        return self.frame.call if self.frame is not None else None
+        return self._callback_call() or (self.frame.call if self.frame is not None else None)
+
+    def _callback_call(self):
+        """The frame call of a closure-in-R builtin's callback running innermost, above any closure: or None."""
+        for k in reversed(self.stacks[-1] if self.stacks else ()):
+            if k[0] in ("closure", "closure_exit"):
+                return None
+            if k[0] == "callback" and k[1].frame_call is not None:
+                return k[1].frame_call
+        return None
+
+    def attached_function(self, name):
+        """The newest attached package's function `name` (packages.py), or None."""
+        if self.attached:
+            for m in self.values.maps[:-1]:
+                v = m.get(name)
+                if isinstance(v, (RClosure, RBuiltin)):
+                    return v
+        return None
 
     # ---------------------------------------------------------------- replacement
 
@@ -946,6 +993,13 @@ class Session:
                 return None, st
             st["cur"] = st["steps"].pop(0)
             k = st["cur"][1]
+            if st["cur"][0] == "set" and st["levels"][k].fn.name == "[" and has_class(st["objs"][k], "Date") and \
+                    (st["new"] is NULL or (isinstance(st["new"], (RVector, RList)) and not st["new"].data)) and \
+                    not any(name in ("x", "value") for name, _ in st["levels"][k].args[1:]):
+                # (`[<-.Date` returns x for a value of length zero before its subscripts are forced, R 4.5.3:
+                # d[stop("e")] <- numeric(0) and d[2] <- list() leave d)
+                st["new"], st["cur"] = st["objs"][k], None
+                continue
             st["pending"] = list(range(1, len(st["levels"][k].args)))
             st["args"] = []
 
@@ -1081,6 +1135,7 @@ class Session:
         # do.call must not bypass the guard, nor local functions named with hit it.
         if name == "with" and self.frame is not None:
             raise NotSupported("with() called inside a user closure")
+        written = e
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
             e = Lang(e.fn, args)
@@ -1115,6 +1170,10 @@ class Session:
             raise
         if not args:
             return self._apply_now(f, e, [], konts)
+        # (a package builtin marked unevaluated reads its arguments the same way: dplyr's verbs mask them)
+        if name in UNEVALUATED or getattr(f, "unevaluated", False):
+            # (named as written: library(...) forwarding `...` is "library(...)" in R's messages)
+            return self._apply_now(f, written, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
         if name in CALLBACK_DOTS or name == "mapply":
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.
@@ -1256,11 +1315,33 @@ class Session:
 
     def _apply(self, f, e, args):
         self.visible = True
+        name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
+        if self.s3_methods:
+            # (a loaded package's method for [, [[, $ or an operator on a value of its class first: dispatch.py)
+            from .dispatch import apply_method
+            v = apply_method(self, name, e, args)
+            if v is not None:
+                return v
+        if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
+            if name in _ARRAY_OPS:
+                if any(type(v) is RVector and v.attrs and "class" in v.attrs for _, v in args) and \
+                        any(_is_plain_array(v) and v.type == "complex" for _, v in args):
+                    # (an operator on a classed value and a complex array gives a complex Date, which the Date
+                    # functions don't take yet; refused, never a host error)
+                    raise NotSupported("%s() of a classed value and an array" % name)
+            elif any(k != "na.rm" and (has_class(v, "Date") or has_class(v, "difftime")) for k, v in args):
+                # (max() and min() of a Date and an array give the day numbers, not a Date; refused.  A Date given
+                # as na.rm is its control, not a value: max(d == d, na.rm = as.Date(1)) is 1)
+                raise NotSupported("%s() of a Date and an array" % name)
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
                 _table_checked(self, f, e, v)
-                break
+            elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2 \
+                    and "class" not in v.attrs:
+                # (every argument is checked: a table first doesn't let a later array through.  A classed value
+                # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
+                _array_checked(self, f, e)
         before = len(self.warnings)
         try:
             return f(self, e, args)
@@ -1440,6 +1521,26 @@ def _table_checked(sess, f, e, v):
         return
     if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
         raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
+
+
+_ARRAY_OPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|"))
+_ARRAY_GUARDED = _ARRAY_OPS
+
+
+def _is_plain_array(v):
+    """An array of one dimension or of three and more without a class."""
+    return (type(v) is RVector and bool(v.attrs) and "dim" in v.attrs and len(v.attrs["dim"].data) != 2
+            and "class" not in v.attrs)
+
+
+def _array_checked(sess, f, e):
+    """An array of one dimension or of three and more reaches only the builtins whose results on one have been
+    checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim."""
+    from .base import ARRAY_BUILTINS
+    name = e.fn.name if isinstance(e.fn, Sym) else None
+    # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
+    if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
+        raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
 
 
 def _dollar_name(a):

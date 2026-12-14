@@ -221,6 +221,11 @@ open(os.path.join(d, "pkg", "__init__.py"), "w").close()
 with open(os.path.join(d, "pkg", "twice.py"), "w") as fh:
     fh.write("import sys\ndef g(): return sys._getframe(0).f_globals['__name__'], sys._getframemodulename()\n")
 sys.path.insert(0, os.path.join(d, "pkg"))
+# (the path finders cache each directory's listing until its mtime changes; pkg/ was made after `import frame_mod`
+#  listed d, possibly within the same timestamp tick on a fast machine, so the caches are refreshed, as the
+#  importlib docs ask after creating modules at run time)
+import importlib
+importlib.invalidate_caches()
 import twice, pkg.twice
 t("one file, two modules", lambda: (twice.g(), pkg.twice.g(), twice.g(), twice.g.__globals__ is pkg.twice.g.__globals__))
 

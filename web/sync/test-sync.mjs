@@ -79,11 +79,17 @@ const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"; // on the seamless Worker only
 
 let failures = 0;
 let count = 0;
+// (the last answer a socket's ask() got, printed with a failure by its shape only: its type, code, req and field names,
+//  never a value, as an answer can hold a ticket or a session: a merge-group run failed every row of one block with no
+//  clue what the server said, Dec 6)
+let lastAnswer;
+const shapeOf = (m) => (m === null || typeof m !== "object" ? { value: m === null ? null : typeof m } : { t: m.t, code: m.code ?? m.error?.code, req: m.req, fields: Object.keys(m).sort() });
 function ok(cond, what) {
   count++;
   if (!cond) {
     failures++;
     console.log("FAIL", what);
+    if (lastAnswer !== undefined) console.log("  (last answer, shape only:", JSON.stringify(shapeOf(lastAnswer)) + ")");
   }
 }
 
@@ -222,6 +228,9 @@ for (const m of readdirSync(mig).filter((f) => f.endsWith(".sql")).sort())
   for (const s of readFileSync(join(mig, m), "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(s).run();
 
 const fetchAt = (origin, path, init = {}) => dispatch(mf, origin + path, { redirect: "manual", ...init });
+// (a read on the user-content domain (files., tightfiles., openfiles.): redirects not followed, so that dispatch() checks
+// the answer is the files Worker's own and sets no cookie (review finding U1); a followed answer isn't checked (#5816))
+const filesAt = (url, init = {}, via = dispatch) => via(mf, url, { redirect: "manual", ...init });
 async function signIn(account_id, origin = SITE) {
   const r = await fetchAt(origin, "/auth/dev", { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id }) });
   return r.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
@@ -268,7 +277,7 @@ async function socket(session, origin = SITE, path = "/api/sync/v1/account") {
     async ask(m) {
       const r = ++req;
       s.send({ ...m, req: r });
-      return s.next((x) => x.req === r);
+      return (lastAnswer = await s.next((x) => x.req === r));
     },
   };
   return s;
@@ -625,7 +634,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok((await put(sbv, vb, v1)).status === 201, "(B holds the same bytes at the same a1: address: its own)");
   r = await fetchAt(SITE, `/api/sync/v1/blob/${v1}`, { headers: { cookie: sbv, "sec-fetch-site": "same-origin" } });
   const vloc = r.headers.get("location") ?? "";
-  const vgot = r.status === 303 ? Buffer.from(await (await dispatch(mf, vloc)).arrayBuffer()) : null;
+  const vgot = r.status === 303 ? Buffer.from(await (await filesAt(vloc)).arrayBuffer()) : null;
   ok(r.status === 303 && vgot?.equals(vb), "a read at the a1: address: a 303 to a signed URL, and its bytes");
   r = await fetchAt(SITE, `/api/sync/v1/blob/${vh}`, { headers: { cookie: sbv, "sec-fetch-site": "same-origin" } });
   ok(r.status === 404, "…the same 64 hex without its version is another address: nothing there");
@@ -648,20 +657,22 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok(r.status === 403, "a cross-site GET is refused");
   r = await fetchAt(SITE, `/api/sync/v1/blob/${sha(big)}`, { headers: { cookie: await signIn(B), "sec-fetch-site": "same-origin" } });
   ok(r.status === 404, "another account can't read A's blob by its hash");
-  const f = await dispatch(mf, loc);
+  const asked = filesAt(loc, { headers: { range: "bytes=10-19" } }, (m, url, init) => ({ m, url, init }));
+  ok(asked.m === mf && asked.url === loc && asked.init.redirect === "manual" && asked.init.headers.range === "bytes=10-19", "(a signed read here doesn't follow redirects, so dispatch() fails it on a Set-Cookie from the files domain, review finding U1)");
+  const f = await filesAt(loc);
   const body = Buffer.from(await f.arrayBuffer());
   ok(f.status === 200 && body.equals(big) && f.headers.get("content-disposition") === "attachment" && f.headers.get("x-content-type-options") === "nosniff" && f.headers.get("access-control-allow-origin") === SITE && /sandbox/.test(f.headers.get("content-security-policy") ?? ""), "the signed URL serves the bytes as an attachment, nosniff, sandboxed, CORS for the site only");
-  const rg = await dispatch(mf, loc, { headers: { range: "bytes=10-19" } });
+  const rg = await filesAt(loc, { headers: { range: "bytes=10-19" } });
   ok(rg.status === 206 && (await rg.arrayBuffer()).byteLength === 10, "a range of a device's URL");
   const u = new URL(loc);
   u.searchParams.set("sig", "0".repeat(64));
-  ok((await dispatch(mf, u)).status === 403, "a forged signature reads nothing");
+  ok((await filesAt(u)).status === 403, "a forged signature reads nothing");
   const key = u.pathname.slice(3);
   const exp = Date.now() - 1000;
   const old = new URL(loc);
   old.searchParams.set("exp", String(exp));
   old.searchParams.set("sig", createHmac("sha256", URL_KEY).update(`p\n${key}\n${exp}`).digest("hex"));
-  ok((await dispatch(mf, old)).status === 403, "an expired URL reads nothing, though signed");
+  ok((await filesAt(old)).status === 403, "an expired URL reads nothing, though signed");
   // the read budget: 60,000 bytes a day of bytes authorized; 6,000 already
   let n = 1;
   while (n < 20 && (await fetchAt(SITE, `/api/sync/v1/blob/${sha(big)}`, { headers: { cookie: sa, "sec-fetch-site": "same-origin" } })).status === 303) n++;
@@ -763,9 +774,9 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok(loc.pathname.startsWith("/p/s/"), "(a signed URL for the files tests)");
   await clearOfMinuteEdge();
   const codes = [];
-  for (let i = 0; i < 3; i++) codes.push((await dispatch(mf, `https://tightfiles.test${loc.pathname}${loc.search}`, { headers: { "cf-connecting-ip": "198.51.100.7" } })).status);
+  for (let i = 0; i < 3; i++) codes.push((await filesAt(`https://tightfiles.test${loc.pathname}${loc.search}`, { headers: { "cf-connecting-ip": "198.51.100.7" } })).status);
   ok(codes[2] === 429, "a reused signed URL is limited per IP at the files Worker, before R2: " + codes.join());
-  ok((await dispatch(mf, `https://openfiles.test${loc.pathname}${loc.search}`)).status === 404, "without the per-IP limit bound, the files Worker serves no signed read");
+  ok((await filesAt(`https://openfiles.test${loc.pathname}${loc.search}`)).status === 404, "without the per-IP limit bound, the files Worker serves no signed read");
   // a malformed plan from CoCalc is an outage: the last good limits stay
   fake.limits.set(B, { storage_bytes: 1 << 30, max_file_bytes: 50_000 });
   await new Promise((res) => setTimeout(res, 1200));

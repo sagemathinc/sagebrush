@@ -1,0 +1,7 @@
+inputs/
+drivers/*.sage.py
+results/*/parts/
+results/*/logs/
+# The engines' answers (merged from parts/): made again by running, not in git.
+results/*/*.json
+!results/*/checks.json

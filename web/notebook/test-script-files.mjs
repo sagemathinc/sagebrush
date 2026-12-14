@@ -1,0 +1,113 @@
+// ci: web-runner order=372 runner=bun
+// A notebook as a script and back (ipynb.js fromFile, toScript, scriptFile), by its mode: the file each mode downloads
+// as (its extension and type) is the one that opens again in that mode, and the workspace offers to open it as a
+// notebook (paths.ts openableAs).  R: a .R or .r script opens in R ("# %%" cells, as jupytext writes R), and an R
+// notebook downloads as .R, never as Python's .py.
+//   bun web/notebook/test-script-files.mjs
+import { fromFile, toScript, scriptFile, toIpynb } from "./ipynb.js";
+import { openableAs } from "../workspace/paths.ts";
+
+let checks = 0;
+const fails = [];
+const check = (ok, what) => { checks++; if (!ok) fails.push(what); };
+const J = JSON.stringify;
+
+// (an R script: two cells, the second after a Markdown cell)
+const R = "x <- 2L\n\n# %% [markdown]\n# The next value\n\n# %%\nprint(x+1L)\n";
+for (const name of ["a.R", "a.r"]) {
+  const d = fromFile(name, R, "python");
+  check(d.mode === "r", `${name} opens in R, not the page's mode: ${d.mode}`);
+  check(J(d.cells.map((c) => [c.type ?? "code", c.code])) === J([["code", "x <- 2L"], ["markdown", "The next value"], ["code", "print(x+1L)"]]), `${name}: its cells: ${J(d.cells)}`);
+  check(openableAs(name) === "notebook", `the workspace opens ${name} as a notebook: ${openableAs(name)}`);
+}
+// (each mode's script file: opened again, the same mode and cells)
+const cells = [{ id: "a", code: "1 + 1" }, { id: "b", type: "markdown", code: "Notes" }];
+for (const mode of ["python", "sage", "matlab", "magma", "r"]) {
+  const f = scriptFile(mode);
+  const back = fromFile("nb" + f.ext, toScript({ mode, cells }), "python");
+  check(back.mode === mode && J(back.cells.map((c) => [c.type ?? "code", c.code])) === J([["code", "1 + 1"], ["markdown", "Notes"]]), `a ${mode} notebook's script (${f.ext}) opens again in ${mode}: ${back.mode} ${J(back.cells)}`);
+  check(openableAs("nb" + f.ext) === "notebook", `the workspace opens ${f.ext} as a notebook`);
+}
+// (as jupytext 1.18.1 reads R:percent: Windows line ends; "// %%" in R is code, not a marker; its "# ---" header is
+// metadata, not a cell; a cell a marker starts is kept even if empty)
+const kinds = (d) => J(d.cells.map((c) => [c.type ?? "code", c.code]));
+const three = J([["code", "x <- 2L"], ["markdown", "Notes"], ["code", "print(x+1L)"]]);
+check(kinds(fromFile("w.R", "# %%\r\nx <- 2L\r\n\r\n# %% [markdown]\r\n# Notes\r\n\r\n# %%\r\nprint(x+1L)\r\n", "python")) === three, "a .R with Windows line ends: its three cells");
+const str = { mode: "r", cells: [{ id: "a", code: 's <- "first\n// %%\nlast"' }, { id: "b", code: "print(s)" }] };
+check(kinds(fromFile("s.R", toScript(str), "python")) === J([["code", 's <- "first\n// %%\nlast"'], ["code", "print(s)"]]), "an R string holding \"// %%\": the cell kept whole, downloaded and opened again");
+const header = "# ---\n# jupyter:\n#   jupytext:\n#     text_representation:\n#       extension: .R\n#       format_name: percent\n#       format_version: '1.3'\n#       jupytext_version: 1.18.1\n#   kernelspec:\n#     display_name: R\n#     language: R\n#     name: ir\n# ---\n\n";
+check(kinds(fromFile("h.R", header + "# %%\nx <- 2L\n\n# %% [markdown]\n# Notes\n\n# %%\nprint(x+1L)\n", "python")) === three, "jupytext's header is not a cell");
+// (a "# ---" block that isn't jupytext's (a licence banner, no "jupyter:") is the script's own: kept, and downloaded again)
+const banner = "# ---\n# SPDX-License-Identifier: MIT\n# ---\nprint(3)\n";
+const lic = fromFile("license.py", banner, "python");
+check(kinds(lic) === J([["code", "# ---\n# SPDX-License-Identifier: MIT\n# ---\nprint(3)"]]), "a licence banner in \"# ---\" lines is kept: " + kinds(lic));
+check(toScript(lic) === "# %%\n" + banner, "...and downloaded again: " + J(toScript(lic)));
+const empties = { mode: "r", cells: [{ id: "a", code: "x <- 2L" }, { id: "b", code: "" }, { id: "c", type: "markdown", code: "" }, { id: "d", type: "raw", code: "" }, { id: "e", code: "print(x)" }] };
+check(kinds(fromFile("e.R", toScript(empties), "python")) === J([["code", "x <- 2L"], ["code", ""], ["markdown", ""], ["raw", ""], ["code", "print(x)"]]), "empty cells kept, downloaded and opened again: " + kinds(fromFile("e.R", toScript(empties), "python")));
+check(kinds(fromFile("f.R", "# %%\n\n# %%\nx\n", "python")) === J([["code", ""], ["code", "x"]]), "an empty first cell is kept");
+// (a Markdown or raw line "%%" or "%% ..." (or " %%") is not a marker: downloaded and opened again, the same cells, in
+// every mode; jupytext 1.18.1 loses such a line)
+const pct = [{ id: "a", type: "markdown", code: "%%\n# Results\n \\%% kept\n %%\n%%time\n%%[x]" }, { id: "b", type: "raw", code: "%% raw" }, { id: "c", code: "print(3L)" }];
+for (const mode of ["python", "sage", "matlab", "magma", "r"]) {
+  const back = fromFile("p" + scriptFile(mode).ext, toScript({ mode, cells: pct }), "python");
+  check(back.mode === mode && kinds(back) === J([["markdown", "%%\n# Results\n \\%% kept\n %%\n%%time\n%%[x]"], ["raw", "%% raw"], ["code", "print(3L)"]]), `a ${mode} Markdown line "%%": its cells kept: ${kinds(back)}`);
+}
+// (...written as jupytext 1.18.1 writes and reads what it keeps: "%%time" and "\\%%time" as they are, "%%" with one more space)
+check(toScript({ mode: "python", cells: [{ id: "a", type: "markdown", code: "\\%%time\n%%time\n%%\n %%" }] }) === "# %% [markdown]\n# \\%%time\n# %%time\n#  %%\n#   %%\n", "Markdown \"%%\" lines written: " + J(toScript({ mode: "python", cells: [{ id: "a", type: "markdown", code: "\\%%time\n%%time\n%%\n %%" }] })));
+check(kinds(fromFile("t.py", "# %% [raw]\n# \\%%time\n", "python")) === J([["raw", "\\%%time"]]), "a raw \"\\%%time\" line, as jupytext reads it: " + kinds(fromFile("t.py", "# %% [raw]\n# \\%%time\n", "python")));
+check(kinds(fromFile("t.py", "# %% [markdown]\n# a\n# %%time\n# b\n", "python")) === J([["markdown", "a\n%%time\nb"]]), "\"# %%time\" in a Markdown cell is its text (jupytext): " + kinds(fromFile("t.py", "# %% [markdown]\n# a\n# %%time\n# b\n", "python")));
+// (...and what master read stays as it was: an indented "%%[demo]" keeps its indent; "%%[x]" is written as it is (jupytext
+// reads it back); a "# %%Setup" marker after a blank line still starts a cell)
+const indent = "# %% [markdown]\n# Example\n#\n#     %%[demo]\n";
+check(kinds(fromFile("i.py", indent, "python")) === J([["markdown", "Example\n\n    %%[demo]"]]), "an indented Markdown \"%%[demo]\" keeps its four spaces: " + kinds(fromFile("i.py", indent, "python")));
+check(toScript({ mode: "python", cells: [{ id: "a", type: "raw", code: "%%[x]" }] }) === "# %% [raw]\n# %%[x]\n", "a raw \"%%[x]\" written as it is: " + J(toScript({ mode: "python", cells: [{ id: "a", type: "raw", code: "%%[x]" }] })));
+const titled = "# %%Setup [markdown]\n# Notes\n\n# %%Run\nprint(3)\n";
+check(kinds(fromFile("t.py", titled, "python")) === J([["markdown", "Notes"], ["code", "print(3)"]]), "titled markers \"# %%Setup\", \"# %%Run\" still start cells: " + kinds(fromFile("t.py", titled, "python")));
+// (#6136, as jupytext 1.18.1 reads it: a "#!" first line is the notebook's metadata ("executable"), not a cell, before
+// or without the header; downloaded again, it comes first)
+const body = "# %%\nx <- 2L\n\n# %% [markdown]\n# Notes\n\n# %%\nprint(x+1L)\n";
+const ir = "# ---\n# jupyter:\n#   kernelspec:\n#     display_name: R\n#     language: R\n#     name: ir\n# ---\n\n";
+for (const [name, text, x] of [
+  ["sh.R", "#!/usr/bin/env Rscript\n" + ir + body, "/usr/bin/env Rscript"],
+  ["sh2.R", "#!/usr/bin/env Rscript\n" + body, "/usr/bin/env Rscript"],
+  ["sh.py", "#!/usr/bin/env python\n" + ir + body, "/usr/bin/env python"],
+  ["sh.sage", "#!/usr/bin/env sage\n" + body, "/usr/bin/env sage"],
+  ["w.R", ("#!/usr/bin/env Rscript\n" + ir + body).replace(/\n/g, "\r\n"), "/usr/bin/env Rscript"],
+]) {
+  // (a header after it is the first cell's text, kept whole, as before: Codex on #10612)
+  const d = fromFile(name, text, "python"), head = text.includes("# jupyter:") ? [["code", ir.trim()]] : [];
+  const want = J([...head, ...JSON.parse(three)]);
+  check(kinds(d) === want && J(d.metadata) === J({ jupytext: { executable: x } }), `${name}: the "#!" line is metadata, not a cell: ${kinds(d)} ${J(d.metadata)}`);
+  check(toScript(d).startsWith("#!" + x + "\n# %%\n" + (head.length ? ir.trim() + "\n\n# %%\n" : "") + "x <- 2L\n") && kinds(fromFile(name, toScript(d), "python")) === want, `${name}: downloaded again, its "#!" line first: ${J(toScript(d))}`);
+}
+// (Codex's narrow check on #10612: an Rscript "#!" line and a jupytext header with formats and a kernelspec of its own:
+// the header's settings are kept, in the script downloaded and in the notebook (as its first cell's text), not dropped)
+const custom = "# ---\n# jupyter:\n#   jupytext:\n#     formats: ipynb,R:percent\n#   kernelspec:\n#     display_name: R custom\n#     language: R\n#     name: ir-custom\n# ---\n\n";
+const rc = fromFile("rc.R", "#!/usr/bin/env Rscript\n" + custom + body, "python");
+check(rc.cells[0].code === custom.trim() && toScript(rc).includes("formats: ipynb,R:percent") && toScript(rc).includes("name: ir-custom")
+  && toIpynb(rc).includes("ir-custom") && toIpynb(rc).includes("ipynb,R:percent"), `formats and kernelspec after a "#!" line kept: ${J(rc.cells[0].code)}`);
+// (a file without one has no metadata, as before; in MATLAB, "%" comments, no "#!" line is written; nor an executable
+// of two lines)
+check(fromFile("p.R", body, "python").metadata === undefined, "no \"#!\" line: no metadata");
+check(toScript({ mode: "matlab", metadata: { jupytext: { executable: "/usr/bin/env octave" } }, cells }).startsWith("%%\n1 + 1"), "MATLAB's script writes no \"#!\" line");
+check(toScript({ mode: "python", metadata: { jupytext: { executable: "/usr/bin/env python\nx = 2" } }, cells: [{ id: "a", code: "x = 1" }] }) === "# %%\nx = 1\n", "an executable of two lines is not written");
+// (review of #6136: a coding line is never metadata and never written: the script is written in UTF-8, whatever a
+// line declared.  After a "#!" line it is the first cell's comment, as before, downloaded on the third line, where
+// Python ignores it; a notebook's jupytext "encoding" (a coding comment, "utf-8", a "# %%" marker) is not written, so
+// it can't be code, a wrong declaration, or a cell of its own)
+for (const c of ["# coding: latin-1", "# coding: latin-1 (previously coding: utf-8)", "# -*- coding: utf-8 -*-"]) {
+  const d = fromFile("l.py", `#!/usr/bin/env python3\n${c}\nprint('café')\n`, "python");
+  check(J(d.metadata) === J({ jupytext: { executable: "/usr/bin/env python3" } }) && kinds(d) === J([["code", `${c}\nprint('café')`]]), `${J(c)} is the cell's: ${kinds(d)} ${J(d.metadata)}`);
+  check(toScript(d) === `#!/usr/bin/env python3\n# %%\n${c}\nprint('café')\n`, `...downloaded after the marker: ${J(toScript(d))}`);
+}
+for (const encoding of ["utf-8", "# coding: latin-1", "# -*- coding: utf-8 -*-", "# %% Decoding: utf-8 [markdown]"]) {
+  const s = toScript({ mode: "python", metadata: { jupytext: { encoding } }, cells: [{ id: "a", code: "# Notes" }, { id: "b", code: "x = 1" }] });
+  check(s === "# %%\n# Notes\n\n# %%\nx = 1\n" && kinds(fromFile("e.py", s, "python")) === J([["code", "# Notes"], ["code", "x = 1"]]), `a notebook's encoding ${J(encoding)} is not written: ${J(s)}`);
+}
+const dec = fromFile("d.py", "# %% Decoding: utf-8 [markdown]\n# Notes\n\n# %%\nx = 1\n", "python");
+check(kinds(dec) === J([["markdown", "Notes"], ["code", "x = 1"]]) && dec.metadata === undefined, "a marker titled \"Decoding: utf-8\" is a marker: " + kinds(dec));
+check(J(scriptFile("r")) === J({ ext: ".R", type: "text/plain" }), `an R notebook downloads as .R, text/plain: ${J(scriptFile("r"))}`);
+check(J(scriptFile("python")) === J({ ext: ".py", type: "text/x-python" }) && J(scriptFile("sage")) === J({ ext: ".sage", type: "text/x-python" }) && J(scriptFile("matlab")) === J({ ext: ".m", type: "text/plain" }), "the other modes' files as before");
+
+console.log(fails.length ? `FAIL ${fails.length} of ${checks}:\n  ` + fails.join("\n  ") : `ok: script files, ${checks} checks`);
+if (fails.length) process.exit(1);

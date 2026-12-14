@@ -16,6 +16,7 @@
 // It must be imported before src/compile.ts, which reads __PYJS_LIB__ and
 // __SAGEBRUSH_PACKAGES__ when it is loaded.
 import { sha256Hex } from "../src/runtime/sha256";
+import { retrySync } from "./fetch-retry";
 import type { LibManifest } from "./lib-chunks.mts";
 
 declare const __SB_LIB__: LibManifest;
@@ -92,11 +93,14 @@ const ITEM_NAMES: Record<string, string> = { python: "Python library", scientifi
 
 // (a synchronous fetch ends within this, a stalled connection's included: the import that needed it then fails, naming
 // the chunk, and nothing of the group is installed, so the next use tries again; a worker's synchronous request may
-// have a timeout, a page's may not)
+// have a timeout, a page's may not).  A dropped connection, a 5xx or 429 is tried twice more first (web/fetch-retry.ts)
 export const SYNC_FETCH_MS = 60_000;
 function fetchSync(url: string): Uint8Array {
   // (in the runner, which has no network, the page fetches it: web/runner)
   if (typeof g.__SAGEBRUSH_FETCH_SYNC__ === "function") return g.__SAGEBRUSH_FETCH_SYNC__(url);
+  return retrySync(() => fetchOnce(url));
+}
+function fetchOnce(url: string): Uint8Array {
   const x = new XMLHttpRequest();
   x.open("GET", url, false);
   x.responseType = "arraybuffer";
@@ -104,7 +108,7 @@ function fetchSync(url: string): Uint8Array {
   try {
     x.send();
   } catch (e: any) {
-    if (e?.name === "TimeoutError") throw new Error(`no answer within ${SYNC_FETCH_MS / 1000} s`);
+    if (e?.name === "TimeoutError") throw Object.assign(new Error(`no answer within ${SYNC_FETCH_MS / 1000} s`), { timeout: true });
     throw e;
   }
   if (x.status !== 200) throw Object.assign(new Error(`HTTP ${x.status}`), { status: x.status });

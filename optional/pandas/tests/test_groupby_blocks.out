@@ -14,3 +14,5 @@
 ['float64', 'float64']
 == blocks.added-f32-std
 ['float64', 'float64']
+== str-dtype.no-na-value
+('str', True, ['x', nan])

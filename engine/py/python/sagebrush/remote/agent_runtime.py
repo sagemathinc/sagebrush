@@ -36,26 +36,27 @@ from . import runtime
 _LOCK = threading.Lock()  # (one ensure at a time in this process; the state folder's lock file, between runners)
 
 AGENT = {
-    "version": "0.8.18",
-    "url": "https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.18.tgz",
-    "sha256": "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237",
+    "version": "0.8.21",
+    "url": "https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.21.tgz",
+    "sha256": "5092ce21b74745cae52bc7b2999d939830120687efc46f99f6032d767ab84d4d",
 }
-NODE_VERSION = "24.21.0"
-# (nodejs.org/dist/v24.21.0/SHASUMS256.txt)
+NODE_VERSION = "24.22.3"
+# (nodejs.org/dist/v24.22.3/SHASUMS256.txt, its release-key signature checked; picks up the Node 24.22.1 and 24.22.3
+#  security releases)
 NODE = {
-    "linux-x64-gnu": ("node-v24.21.0-linux-x64", "fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6"),
-    "linux-arm64-gnu": ("node-v24.21.0-linux-arm64", "6ad1325edbdb5649c379b75a237147a666c95d4f9ae8d340fef2d1575d289ad2"),
-    "darwin-arm64": ("node-v24.21.0-darwin-arm64", "6239d4cf92d864487ec8cd3615038f7b67e7f58b77b21cd2f09ea9fbd68065fe"),
-    "darwin-x64": ("node-v24.21.0-darwin-x64", "0ae5a24c24bb7d015cd816c5036b3f90f2945aa872fcf54e58da054753b3a299"),
+    "linux-x64-gnu": ("node-v24.22.3-linux-x64", "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb"),
+    "linux-arm64-gnu": ("node-v24.22.3-linux-arm64", "6e51a2ada00f0011cc266f65d98922b403d7ad88f809ca2aa615a5fe1ce6e86c"),
+    "darwin-arm64": ("node-v24.22.3-darwin-arm64", "1d64136c8a43d648d1b3bad10797a4c995b1ca032d2bde8799de43b37f058fe5"),
+    "darwin-x64": ("node-v24.22.3-darwin-x64", "4daeec962855c1a6e66cda398a25037319dc1bbd4a0939188b3547afbbfb6490"),
 }
 # (each platform's tree, as ensure() builds it from the pins above, is a pure function of those bytes: the SHA-256 of
 # its MANIFEST.json, computed once at release by building all four on Linux (nothing runs), is pinned here; verify()
 # checks it before trusting the manifest's file list, so a tree is checked against something outside itself)
 TREE_PINS = {
-    "linux-x64-gnu": "cfda345569b8b953469ce595b7e070ebd442f9ccd132a3ae12fef5651fe7eddb",
-    "linux-arm64-gnu": "498e9c9cc85bf52fd15517cc454adfce704668719dd55dbc165341185402168e",
-    "darwin-arm64": "92ef8b90c16d0b842644825e501b4ecf1fd949459b723659553f86f0b0dae97c",
-    "darwin-x64": "b6bcfe617af3c85deca8b6a3324ee135e22dd22e1543653e3a217acf99124eaf",
+    "linux-x64-gnu": "54904deb7f3a1265480dcb0f55c2553fcfc4c8ac654f35c8e0276d703dcbff02",
+    "linux-arm64-gnu": "c3a8af4e392456d570073cfb2d797e9486a7a56246a92d599c377e9daddde6b3",
+    "darwin-arm64": "d6d5d9282d15376093559c051e5e71731c63e04324e7f2cd60891d1d195da01e",
+    "darwin-x64": "6f8f27b32d0a3e51f061826a6977f52015190a154603b0de6b7e0dc7f10e9eb4",
 }
 NODE_ORIGIN = "https://nodejs.org"
 AGENT_ORIGIN = "https://agents.sagebrush.cloud"
@@ -70,7 +71,7 @@ _NPM_PLATFORM = {
 }
 LIMITS = {
     "fileBytes": runtime.LIMITS["fileBytes"],  # (one download; the largest, the SDK's Claude Code package, is ~175 MB)
-    "packages": 512,                           # (the shrinkwrap's entries; 0.8.18 has 113)
+    "packages": 512,                           # (the shrinkwrap's entries; 0.8.21 has 113)
     "files": 50000,                            # (files in the whole tree)
     "treeBytes": 2 * 1024 * 1024 * 1024,       # (the unpacked tree)
 }
@@ -521,6 +522,19 @@ def claude_signed_in(env=None, system=None):
 
 _CHECK = object()
 
+# (the variables that send a provider's traffic, and so the person's key or sign-in, to another endpoint: the agent
+#  never runs with any of them set. The runner refuses to start with one in its terminal (endpoint_refusals), and the
+#  agent's child never sees one (agent_child.child_env strips them). sec2's secret-destination audit, Dec 11 2026)
+ENDPOINT_VARS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL",
+                 "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+                 "OPENAI_BASE_URL", "OPENAI_API_BASE")
+
+
+def endpoint_refusals(env=None):
+    """The endpoint variables set (non-empty) in env, in ENDPOINT_VARS order: the runner won't start with any."""
+    env = os.environ if env is None else env
+    return [k for k in ENDPOINT_VARS if env.get(k)]
+
 
 def preflight(cmd=None, env=None, which=None, signed_in=_CHECK):
     """What the agent will need here and isn't, each as (problem, the one command or step that fixes it). cmd: the
@@ -532,9 +546,7 @@ def preflight(cmd=None, env=None, which=None, signed_in=_CHECK):
         out.append(("The agent's command `%s` isn't installed on this computer (it isn't on PATH)." % cmd[0],
                     "Start the runner without --agent-cmd to use the built-in agent, which needs no Node: "
                     "sagebrush remote --serve-agents"))
-    if env.get("ANTHROPIC_BASE_URL"):
-        out.append(("ANTHROPIC_BASE_URL is set in this terminal, and the agent won't run Claude against another endpoint.",
-                    "unset ANTHROPIC_BASE_URL   (then start the runner again)"))
+    # (an endpoint variable isn't a warning here: the runner refuses to start with one, endpoint_refusals)
     if env.get("ANTHROPIC_API_KEY"):
         # (an API key: the agent reaches Claude with it through its own pinned Claude Code, so no `claude` on PATH and
         # no sign-in are needed; a person's subscription sign-in stays the usual way)

@@ -29,6 +29,9 @@
 //   - Output names (setShown): a cell reading `_`, `__` or `___` runs after
 //     the 1st, 2nd or 3rd nearest cell above it (page order) that showed a
 //     value in its last run: the value the name has in a reactive notebook.
+//     And, in order() only (no edge: nothing cancelled or brought in by it),
+//     after the cells above it in the same run not run yet (markRan) that may
+//     show one (their analysis's mayShow): the first run of a notebook.
 //   - A cycle error goes to every cell in a strongly connected component:
 //     every cell on a cycle.  marimo records, for each edge added, one path
 //     closing a cycle, and so misses some cells (in 70 of the oracle's 3,198
@@ -145,6 +148,11 @@ export interface AnalysisView {
   readonly imports?: MapView<string, string>;
   readonly unbinds?: SetView<string>;
   readonly outputs?: SetView<string>;
+  readonly mayShow?: boolean;
+  readonly injects?: SetView<string>;
+  readonly opaque?: boolean;
+  readonly ordered?: { readonly defs: SetView<string>; readonly refs: SetView<string>; readonly deleted: SetView<string>; readonly fnRefs: SetView<string> };
+  readonly opaqueKind?: "session" | "dispatch";
 }
 const analysisViews = new WeakSet<object>();
 /** A private, read-only copy of an analysis (one already made is itself). */
@@ -158,12 +166,19 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.imports ? { imports: new MapView<string, string>(a.imports) } : {}),
     ...(a.unbinds ? { unbinds: new SetView(a.unbinds) } : {}),
     ...(a.outputs ? { outputs: new SetView(a.outputs) } : {}),
+    ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
+    ...(a.injects ? { injects: new SetView(a.injects) } : {}),
+    ...(a.opaque ? { opaque: true } : {}),
+    ...(a.ordered ? { ordered: Object.freeze({ defs: new SetView(a.ordered.defs), refs: new SetView(a.ordered.refs), deleted: new SetView(a.ordered.deleted), fnRefs: new SetView(a.ordered.fnRefs) }) } : {}),
+    ...(a.opaqueKind ? { opaqueKind: a.opaqueKind } : {}),
   });
   analysisViews.add(v);
   return v;
 }
 /** An error, copied and frozen (with its list of cells). */
 export const frozenError = (e: CellError): CellError => Object.freeze("cells" in e ? { ...e, cells: Object.freeze([...e.cells]) as string[] } : { ...e });
+// R's hidden state, as src/r-names.ts names it (kept here so the graph needs no import of the analyzer)
+const R_RNG = ".Random.seed", R_SESSION = ".SessionState";
 // Lists by key, each frozen, in a view.
 const listsView = (m: Map<string, string[]>) => new MapView<string, string[]>([...m].map(([k, l]) => [k, Object.freeze(l) as string[]] as const));
 
@@ -189,6 +204,9 @@ export class NotebookGraph {
   // (each is replaced, never written, and only in build(): the views have no mutators, their lists are frozen)
   private parentsOf = new Map<string, SetView<string>>();
   private childrenOf = new Map<string, SetView<string>>();
+  // (an opaque cell's invalidation edges: the cells below it it makes rerun or stale, not ones that depend on it)
+  private invalidatesOf = new Map<string, SetView<string>>();
+  private invalidatedByOf = new Map<string, SetView<string>>();
   private errorsOf = new MapView<string, CellError[]>();
   private definersOf = new MapView<string, string[]>();
   private updaters = new MapView<string, string[]>();
@@ -198,6 +216,8 @@ export class NotebookGraph {
   private files = new Map<string, { reads: string[]; writes: string[] }>();
   /** the cells that showed a value in their last run (setShown) */
   private shown: ReadonlySet<string> = new Set<string>();
+  // (the cells that have run: order())
+  private ranCells = new Set<string>();
   // each reader of an output name: the cells its names come from ("_=c0 ___=c2", one empty when there's none)
   private providers: ReadonlyMap<string, string> = new Map<string, string>();
   // (from the last build(): the cells in page order, and the places of those reading an output name)
@@ -317,8 +337,30 @@ export class NotebookGraph {
       childrenOf.get(p)!.add(c);
       parentsOf.get(c)!.add(p);
     };
+    // (ours: a name only Sage's var() or function() binds in a cell (its analysis's injects) is a soft definition:
+    // with at most one ordinary definition beside it, nothing conflicts, and each reader takes the name from the
+    // nearest definer above it on the page, as running the cells in page order rebinds it each time (none above:
+    // from the ordinary one, else from all); beside two ordinary ones, it yields to them)
+    const soft = (d: string, name: string) => !!this.nodes.get(d)!.analysis?.injects?.has(name);
+    const page = new Map(ids.map((id, i) => [id, i]));
+    const nearest = new Set<string>();
+    if (!this.strict) for (const [name, ds] of definers) {
+      if (!ds.some((d) => soft(d, name))) continue;
+      const hard = ds.filter((d) => !soft(d, name));
+      if (hard.length > 1) definers.set(name, hard);
+      else nearest.add(name);
+    }
     for (const [name, ds] of definers) {
       const rs = readers.get(name);
+      if (nearest.has(name)) {
+        for (const r of rs ?? []) {
+          let best: string | undefined;
+          for (const d of ds) if (d !== r && page.get(d)! < page.get(r)! && (best === undefined || page.get(d)! > page.get(best)!)) best = d;
+          const hard = ds.filter((d) => !soft(d, name) && d !== r);
+          for (const d of best !== undefined ? [best] : hard.length ? hard : ds) edge(d, r);
+        }
+        continue;
+      }
       // (ours: the same import in several cells defines the same thing)
       const what = ds.map((d) => this.nodes.get(d)!.analysis?.imports?.get(name));
       const sameImport = !this.strict && what[0] !== undefined && what.every((w) => w === what[0]);
@@ -341,6 +383,103 @@ export class NotebookGraph {
       for (const [name, us] of updatersOf) {
         for (let i = 0; i + 1 < us.length; i++) edge(us[i], us[i + 1]);
         for (const r of readers.get(name) ?? []) if (!us.includes(r)) for (const u of us) edge(u, r);
+      }
+    }
+    // R cells (ours; src/r-names.ts), failing safe: a cell is skipped on a rerun only when that is provably safe.  A pass
+    // in page order first decides which named R cells must count as opaque too, and what each named cell uses:
+    //   - a function reads the names in its body when it is called: a cell that mentions a name bound, above it, to a
+    //     function, or to anything made from one (g <- f, a list of them), uses what that reads, followed to the end
+    //     (f calls g, defined later, which reads a); every name a cell defines inherits those; one it removes, none.
+    //     An opaque cell keeps what is known (it may add bindings, but the functions above still read what they read);
+    //   - after an opaque cell that may bind names (source, load, eval: no kind), a cell that names anything not bound
+    //     since by a named cell may be calling something it bound, whose reads are unknown: it counts as opaque;
+    //   - after a cell defining a method (an S3 method, UseMethod, S4: kind "dispatch"), every later cell may dispatch
+    //     to it, unnamed: it counts as opaque.  (A "session" cell, library or set.seed, binds nothing later cells read.)
+    //   - hidden state (src/r-names.ts): a cell that reads RNG state, itself or through a function it calls, draws from
+    //     it and so binds it too; one that calls a function setting session state (SESSION) counts as opaque.
+    const opaqueSet = new Set(ids.filter((id) => this.nodes.get(id)!.analysis?.opaque));
+    const usesOf = new Map<string, Set<string>>();
+    const defsOf = new Map<string, Set<string>>();
+    {
+      const reads = new Map<string, Set<string>>();
+      const known = new Set<string>();
+      let afterBinder = false, afterDispatch = false;
+      const closure = (names: Iterable<string>) => {
+        const out = new Set<string>(), todo = [...names];
+        while (todo.length) for (const r of reads.get(todo.pop()!) ?? []) if (!out.has(r)) { out.add(r); todo.push(r); }
+        return out;
+      };
+      for (const id of ids) {
+        const a = this.nodes.get(id)!.analysis;
+        if (a?.opaque) {
+          if (a.opaqueKind !== "session") { afterBinder = true; known.clear(); }
+          if (a.opaqueKind === "dispatch") afterDispatch = true;
+          continue;
+        }
+        const o = a?.ordered;
+        if (!o) continue;
+        if (afterDispatch || (afterBinder && [...o.refs].some((m) => !known.has(m) && !o.defs.has(m)))) { opaqueSet.add(id); continue; }
+        const via = new Set<string>(o.fnRefs);
+        for (const r of closure([...o.refs, ...o.fnRefs])) via.add(r);
+        // (the session marker in what it calls: setting session state when called)
+        const callsSession = [...o.refs].some((m) => reads.get(m)?.has(R_SESSION)) || closure(o.refs).has(R_SESSION);
+        if (callsSession) { opaqueSet.add(id); continue; }
+        usesOf.set(id, new Set([...o.refs, ...o.defs, ...o.deleted, ...via]));
+        const draws = o.refs.has(R_RNG) || [...o.refs].some((m) => reads.get(m)?.has(R_RNG) || closure([m]).has(R_RNG));
+        defsOf.set(id, draws ? new Set([...o.defs, R_RNG]) : new Set(o.defs));
+        for (const d of o.deleted) { reads.delete(d); known.delete(d); }
+        for (const d of o.defs) { if (via.size) reads.set(d, via); else reads.delete(d); known.add(d); }
+      }
+    }
+    // Opaque cells: what an opaque cell defines and reads can't be known, so when it runs every cell below it on the page
+    // reruns, or goes stale; nothing below it keeps a result from before it ran.  These are invalidation edges, kept
+    // apart from the dependency edges: they count for what reruns (closure), but a cell below is not waiting on the
+    // opaque one, so they are not its parents for ordering, for its stale ancestors run first, or for being blocked by
+    // a failure above it.  So they close no cycle.  Each opaque cell's go to the cells below it down to the next opaque
+    // one, which goes on below: O(n) edges, and a cell between two gets none of its own.
+    const invalidates = new Map<string, Set<string>>();
+    const opaque = ids.filter((id) => opaqueSet.has(id));
+    for (let k = 0; k < opaque.length; k++) {
+      const end = k + 1 < opaque.length ? page.get(opaque[k + 1])! : ids.length - 1;
+      const below = new Set<string>();
+      for (let j = page.get(opaque[k])! + 1; j <= end; j++) below.add(ids[j]);
+      invalidates.set(opaque[k], below);
+    }
+    // Named R cells: R binds names in one environment, in the order cells run, so a cell that defines (or removes) a
+    // name invalidates the cells below that use it, down to and including the next that defines or removes it (which,
+    // rerun, invalidates those below it in turn), and the next opaque cell below (which reads, and may bind, anything).
+    // Edges per name between its definers: about as many as its uses.
+    const ordered = ids.filter((id) => !opaqueSet.has(id) && this.nodes.get(id)!.analysis?.ordered);
+    if (ordered.length) {
+      const users = new Map<string, number[]>();
+      for (const id of ordered) {
+        const at = page.get(id)!;
+        for (const name of usesOf.get(id)!) {
+          const l = users.get(name) ?? [];
+          if (l[l.length - 1] !== at) l.push(at);
+          users.set(name, l);
+        }
+      }
+      // (the next opaque cell below each position)
+      const nextOpaque = new Array<number>(ids.length + 1).fill(-1);
+      for (let j = ids.length - 1; j >= 0; j--) nextOpaque[j] = j + 1 < ids.length && opaqueSet.has(ids[j + 1]) ? j + 1 : nextOpaque[j + 1];
+      for (const id of ordered) {
+        const o = this.nodes.get(id)!.analysis!.ordered!;
+        const at = page.get(id)!;
+        const stop = nextOpaque[at] < 0 ? ids.length : nextOpaque[at];
+        const below = invalidates.get(id) ?? new Set<string>();
+        for (const name of new Set([...defsOf.get(id)!, ...o.deleted])) {
+          const l = users.get(name)!;
+          let lo = 0, hi = l.length;
+          while (lo < hi) { const m = (lo + hi) >> 1; if (l[m] <= at) lo = m + 1; else hi = m; }
+          for (let k = lo; k < l.length && l[k] < stop; k++) {
+            below.add(ids[l[k]]);
+            const u = this.nodes.get(ids[l[k]])!.analysis!.ordered!;
+            if (defsOf.get(ids[l[k]])!.has(name) || u.deleted.has(name)) break;
+          }
+        }
+        if (stop < ids.length) below.add(ids[stop]);
+        if (below.size) invalidates.set(id, below);
       }
     }
     for (const scc of this.components((v) => childrenOf.get(v)!)) {
@@ -384,6 +523,10 @@ export class NotebookGraph {
     // published: read-only views, the lists frozen
     this.parentsOf = new Map(ids.map((id) => [id, new SetView(parentsOf.get(id)!)]));
     this.childrenOf = new Map(ids.map((id) => [id, new SetView(childrenOf.get(id)!)]));
+    this.invalidatesOf = new Map([...invalidates].map(([id, b]) => [id, new SetView(b)]));
+    const by = new Map<string, Set<string>>();
+    for (const [o, below] of invalidates) for (const d of below) { if (!by.has(d)) by.set(d, new Set()); by.get(d)!.add(o); }
+    this.invalidatedByOf = new Map([...by].map(([id, b]) => [id, new SetView(b)]));
     this.errorsOf = new MapView<string, CellError[]>([...errorsOf].map(([id, es]) => [id, Object.freeze(es.map(frozenError)) as CellError[]] as const));
     this.definersOf = listsView(definers);
     this.updaters = listsView(updatersOf);
@@ -481,14 +624,18 @@ export class NotebookGraph {
     return out;
   }
 
-  /** The given cells and their descendants (or ancestors). */
-  closure(ids: Iterable<string>, { children = true, inclusive = true } = {}): Set<string> {
+  /**
+   * The given cells and their descendants (or ancestors).  Descendants follow an opaque cell's invalidation edges too,
+   * unless `invalidation` is false (what a failure blocks: only the cells that depend on it); ancestors never do.
+   */
+  closure(ids: Iterable<string>, { children = true, inclusive = true, invalidation = true } = {}): Set<string> {
     const start = [...ids];
     const seen = new Set(start), out = new Set(inclusive ? start : []);
     const queue = [...start];
     while (queue.length) {
       const id = queue.shift()!;
-      for (const r of children ? this.children(id) : this.parents(id)) {
+      const next = children ? (invalidation ? [...this.children(id), ...this.invalidates(id)] : this.children(id)) : this.parents(id);
+      for (const r of next) {
         if (seen.has(r)) continue;
         seen.add(r);
         out.add(r);
@@ -496,6 +643,16 @@ export class NotebookGraph {
       }
     }
     return out;
+  }
+
+  /** the cells an opaque cell makes rerun or stale directly (read-only; none for another cell) */
+  invalidates(id: string): SetView<string> {
+    return this.invalidatesOf.get(id) ?? NONE;
+  }
+
+  /** the opaque cells that make this cell rerun or stale directly (the reverse of `invalidates`) */
+  invalidatedBy(id: string): SetView<string> {
+    return this.invalidatedByOf.get(id) ?? NONE;
   }
 
   /**
@@ -507,6 +664,25 @@ export class NotebookGraph {
     const page = new Map(this.ids.map((id, i) => [id, i]));
     const degree = new Map<string, number>();
     for (const id of set) degree.set(id, [...this.parents(id)].filter((p) => set.has(p)).length);
+    // (an output names' reader waits, in this order only, for the cells above it here not run yet that may show a
+    //  value, except its own descendants: holds counts them, holding lists the readers each holds)
+    const holds = new Map<string, number>(), holding = new Map<string, string[]>();
+    // (none when strict: marimo has no output names)
+    const may = this.strict ? [] : [...set].filter((id) => !this.ranCells.has(id) && this.nodes.get(id)?.analysis?.mayShow).sort((a, b) => page.get(a)! - page.get(b)!);
+    if (may.length) {
+      for (const r of set) {
+        if (!this.nodes.get(r)?.analysis?.outputs?.size) continue;
+        let below: Set<string> | null = null;
+        for (const h of may) {
+          if (page.get(h)! >= page.get(r)!) break;
+          below ??= this.closure([r]);
+          if (below.has(h)) continue;
+          holds.set(r, (holds.get(r) ?? 0) + 1);
+          (holding.get(h) ?? holding.set(h, []).get(h)!).push(r);
+        }
+      }
+    }
+    const ready = (id: string) => degree.get(id) === 0 && !holds.get(id);
     // a binary heap on page position
     const heap: string[] = [];
     const less = (a: string, b: string) => page.get(a)! < page.get(b)!;
@@ -537,19 +713,41 @@ export class NotebookGraph {
       }
       return top;
     };
-    for (const id of set) if (degree.get(id) === 0) pushHeap(id);
-    const out: string[] = [];
-    while (heap.length) {
-      const id = popHeap();
-      out.push(id);
-      for (const c of this.children(id)) {
-        if (!set.has(c)) continue;
-        const d = degree.get(c)! - 1;
-        degree.set(c, d);
-        if (d === 0) pushHeap(c);
+    for (const id of set) if (ready(id)) pushHeap(id);
+    const out: string[] = [], placed = new Set<string>();
+    for (;;) {
+      while (heap.length) {
+        const id = popHeap();
+        out.push(id);
+        placed.add(id);
+        for (const c of this.children(id)) {
+          if (!set.has(c)) continue;
+          degree.set(c, degree.get(c)! - 1);
+          if (ready(c)) pushHeap(c);
+        }
+        for (const r of holding.get(id) ?? []) {
+          holds.set(r, holds.get(r)! - 1);
+          if (ready(r)) pushHeap(r);
+        }
       }
+      // (holds that, with the edges, close a circle: the first such reader on the page goes)
+      let next: string | undefined;
+      for (const id of set) if (!placed.has(id) && degree.get(id) === 0 && (next === undefined || page.get(id)! < page.get(next)!)) next = id;
+      if (next === undefined) break;
+      holds.set(next, 0);
+      pushHeap(next);
     }
     return out;
+  }
+
+  /** That a cell has run (its showing a value is known now: order()'s holds no longer wait for it). */
+  markRan(id: string): void {
+    this.ranCells.add(id);
+  }
+
+  /** That a cell's code changed: whether it shows a value is unknown again, as before it first ran. */
+  forgetRan(id: string): void {
+    this.ranCells.delete(id);
   }
 }
 

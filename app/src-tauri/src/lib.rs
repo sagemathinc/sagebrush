@@ -255,6 +255,18 @@ impl PageCsp {
     fn other(&self) -> &str {
         self.0.get("*").map(String::as_str).unwrap_or(FALLBACK_PAGE_CSP)
     }
+    /// The policy a response of type `mime` at `path` carries: a page its own; a document that isn't HTML but could
+    /// still run script if a window were sent to it (SVG, XML), the policy that runs nothing; anything else none.
+    fn for_response(&self, path: &str, mime: &str) -> Option<&str> {
+        let m = mime.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+        if m == "text/html" {
+            Some(self.of(path))
+        } else if m == "image/svg+xml" || m == "application/xml" || m == "text/xml" || m == "application/xhtml+xml" || m.ends_with("+xml") {
+            Some(FALLBACK_PAGE_CSP)
+        } else {
+            None
+        }
+    }
     /// The navigation self-test's launch (SAGEBRUSH_APP_PERSIST=nav:<origin>, app/selftest/run.mjs): the other local
     /// server's frame is what that test loads, to show the window's navigation guard and the exact-origin capability
     /// refusing it, so every page's frame-src admits that one origin, only when it is exactly http://127.0.0.1:<port>.
@@ -316,8 +328,8 @@ fn serve_page(app: &tauri::AppHandle, listener: std::net::TcpListener, files: st
             let mut headers = vec![("Content-Type", asset.mime_type.clone())];
             // (every page its policy: the site's, with Tauri's IPC and the page's own inline scripts by hash, so a
             // script a sanitizer let slip into the page never runs; a worker's script has its own response, and policy)
-            if asset.mime_type.starts_with("text/html") {
-                headers.push(("Content-Security-Policy", csp.of(&path).to_string()));
+            if let Some(policy) = csp.for_response(&path, &asset.mime_type) {
+                headers.push(("Content-Security-Policy", policy.to_string()));
             }
             headers.push(("Cache-Control", "no-cache".into()));
             headers.push(("Cross-Origin-Opener-Policy", "same-origin".into()));
@@ -822,6 +834,20 @@ mod tests {
             assert_eq!(none.other(), super::FALLBACK_PAGE_CSP);
         }
         assert!(!super::FALLBACK_PAGE_CSP.contains("script-src") && super::FALLBACK_PAGE_CSP.starts_with("default-src 'none'"));
+    }
+
+    #[test]
+    fn a_page_its_policy_a_script_capable_document_the_one_that_runs_nothing_anything_else_none() {
+        let csp = super::PageCsp::from_json(br#"{"*": "base", "index.html": "notebook"}"#);
+        assert_eq!(csp.for_response("/", "text/html"), Some("notebook"));
+        assert_eq!(csp.for_response("/index.html", "text/html; charset=utf-8"), Some("notebook"));
+        assert_eq!(csp.for_response("/other.html", "TEXT/HTML"), Some("base"));
+        for m in ["image/svg+xml", "application/xml", "text/xml", "application/xhtml+xml", "application/rss+xml", "image/svg+xml; charset=utf-8"] {
+            assert_eq!(csp.for_response("/x", m), Some(super::FALLBACK_PAGE_CSP), "{m}");
+        }
+        for m in ["text/javascript", "application/wasm", "image/png", "text/css", "application/json", "font/woff2"] {
+            assert_eq!(csp.for_response("/x", m), None, "{m}");
+        }
     }
 
     #[test]

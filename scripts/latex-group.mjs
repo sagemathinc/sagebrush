@@ -203,7 +203,30 @@ export const LATEX_LAZY = {
 // (323,236 raw / 110,196 gzip: Dec 4 2026, acmart's and IEEEtran's title block with no date, as their \maketitle:
 //  323,172 / 110,132 measured on the shipped build of its merge with master after #2308, with bun 1.4.4 and node
 //  24.21.0 (+73 / +28 over master's 323,099 / 110,104), + 64)
-export const LATEX_CAPS = { raw: 323236, gzip: 110196 };
+// (326,312 raw / 111,555 gzip: Dec 7 2026, TikZ's plots, \foreach ranges and \the of a dimension rewritten clean-room
+//  from TeX Live's output (bench/latex/cleanroom): 326,248 / 111,491 measured on its shipped build, with bun 1.4.4 and
+//  node 24.21.0 (+3,065 / +1,364 over master 1cee5119's 323,183 / 110,127), + 64)
+// (334,589 raw / 114,562 gzip: Dec 7 2026, the preview's last pass before the page (R0, the LaTeX preview's markup
+//  checked once more as its own: safe-preview.ts with the rules it shares with the site's sanitizer, safe-markup.ts and
+//  safe-svg-values.js; its caches bounded in what they hold), at both places the preview is put into the page, and the
+//  preview's paint contained, with its review's fixes (multicols' columns and MathML's sizes kept, its caches holding
+//  copies of their own; the page scrolling across inside its clip, released in print): 334,525 / 114,498 measured on
+//  the shipped build at 4548a0ba plus that CSS, with bun 1.4.4 and node 24.21.0 (+11,353 / +4,366 over master's
+//  323,172 / 110,132), + 64)
+// (337,705 raw / 115,961 gzip: Dec 7 2026, R0 above on its merge with master 9e09a708, after the clean-room TikZ
+//  (#5731): 337,641 / 115,897 measured on the shipped build (+11,342 / +4,371 over master's 326,299 / 111,526), + 64)
+// (340,006 raw / 116,695 gzip: Dec 9 2026, beamer's columns as a talk writes them: [t], [T], [b], [c] read (the last
+//  wins, the class's [t] the default), a column's own [pos] (inline blocks on one baseline) and overlay (its action), the short form \column<ov>[pos]{width} a group of
+//  its own, widths as TeX reads them: 339,942 / 116,631 measured on the shipped build (+1,772 / +579 over master's
+//  337,641 / 115,897), + 64)
+// (341,721 raw / 117,319 gzip: Dec 9 2026, a switch mid-paragraph styling the text after it only (each run's style kept
+//  as it was), a box's or span's text sized once (a table's cells, \mbox, \fbox, \alert and the rest), and tabularx's width shared by its X columns: 341,657 / 117,255 measured on the shipped build over master
+//  13f932ee, + 64 (the cap before: 337,705 / 115,961))
+// (345,220 raw / 118,816 gzip: Dec 14 2026, a tabular's preamble and \\multicolumn as LaTeX2e's (#13122) on master: 345,156 / 118,752 measured on the shipped build of
+//  its merge with master, + 64)
+// (348,416 raw / 119,633 gzip: Dec 14 2026, beamer's metropolis theme (#9143) on master: 348,352 / 119,569 measured on the shipped build of
+//  its merge with master, + 64)
+export const LATEX_CAPS = { raw: 348416, gzip: 119633 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -214,7 +237,10 @@ export const LATEX_LAZY_CAPS = {
   //  a comments file or someone comments in it. 16 KiB gzip, was 14: Oct 31, for the shared pass
   //  in the comments' core, measured 35,707 / 14,289 at master 7ff6d103 -> 39,564 / 15,774 at its head; it holds only
   //  with the pass's measured benefit on VM3)
-  COMMENTS_DOC: { label: "the LaTeX document comments' chunk", raw: 40 * 1024, gzip: 16 * 1024 },
+  //  41,864 / 16,405: Dec 10, audit B1312's fixes in the core (a write's own registers checked before it is called
+  //  saved, the pairs found from the suffix's side, a long span found by its tail, the merge's unknown fields and one
+  //  message order): 41,800 / 16,341 measured on the shipped build, + 64; lazy)
+  COMMENTS_DOC: { label: "the LaTeX document comments' chunk", raw: 41864, gzip: 16405 },
   // (the agent pairing: web/workspace/agent-ui.ts, the shared module, through web/latex/agent.ts, fetched only to connect
   //  an agent (the Agent button, a ?pair= link, a remembered one). 44 KiB / 15.5 KiB: 2026-11-04, for the
   //  pairing's growth (30.3K -> 43.6K); split notebook-edit and reload/restore behind options with the git-proto
@@ -309,7 +335,10 @@ export const LATEX_LAZY_CAPS = {
   // (71,735 / 24,521: Nov 28 2026, notebook images (#1962) merged with master: image-store.ts's helpers and its
   //  owner-folder check, which this chunk carries; measured by CI on the shipped build of the merge 1e35108e (bun 1.4.4):
   //  71,671 / 24,457, + 64; to be read again on the build where the workspace loads the image store lazily)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71735, gzip: 24521 },
+  // (71,819 / 24,544: Dec 4 2026, board pictures as workspace files (#1964) merged with master f3dfe3e5: the board-pictures
+  //  helpers the agent pairing's copy carries; measured on a fresh build of the merge with bun 1.4.4 and node 24.21.0:
+  //  71,755 / 24,480, + 64)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71819, gzip: 24544 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
@@ -338,7 +367,9 @@ export const LATEX_LAZY_CAPS = {
   //  8 KiB / 3.5 KiB: Nov 4, beamer's furniture (6,107 / 2,681) plus
   //  the fixes its review required (7,566 / 3,312), about 7.6% room
   //  on each; lazy: no growth for other documents)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 8 * 1024, gzip: 3.5 * 1024 },
+  //  12,371 / 5,125: Dec 9, the metropolis theme, \setbeamercolor, the title frame and standout frames (12,307 / 5,061
+  //  measured, + 64; lazy: a document without slides never pays for it)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 12371, gzip: 5125 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
@@ -352,7 +383,9 @@ export const LATEX_LAZY_CAPS = {
   // (12,558 / 4,611: Dec 3 2026, 12,494 / 4,547 measured on its merge with master with a crossref'd parent cited as
   //  listed and unclosed fields read in one pass, + 64)
   // (12,712 / 4,670: Dec 3 2026, 12,648 / 4,606 measured with \nocite{*} where it comes, + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 12712, gzip: 4670 },
+  // (13,818 / 5,601: Dec 7 2026, 13,754 / 5,537 measured on the merge with master, with the plain style rewritten
+  //  clean-room from TeX Live's output (bench/latex/cleanroom) and the review's fixes, + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 13818, gzip: 5601 },
   // (Run's code: web/latex/run-core.mjs, fetched on the first Run (first-use code: the editor opens without it). Out of
   //  the group so save-as-you-type (eager by nature) fits under the group's cap without a raise (Nov 7:
   //  a lazy split, not a raise). 12 KiB / 5.25 KiB: Nov 7, on 11,330 / 4,804 measured at master
@@ -380,7 +413,9 @@ export const LATEX_LAZY_CAPS = {
   //  function again in the Run's session), 8,413 / 3,332 measured
   // (9,453 / 3,805: a labels slider's label kept for a value put back, Nov 12: 9,389 / 3,741 measured
   //  on master 0d492019 with it, + 64; before, 9 KiB / 3.75 KiB)
-  INTERACT: { label: "the LaTeX interact chunk", raw: 9453, gzip: 3805 },
+  // (9,687 / 3,931: Dec 3 2026, R0: a live interact's output kept as whole pieces, never cut through a tag (keepOuts):
+  //  9,623 / 3,867 measured on master 7fda3a5e with it, + 64)
+  INTERACT: { label: "the LaTeX interact chunk", raw: 9687, gzip: 3931 },
   // (where you were in a .tex (design/view-state.md): view.ts with view-state.ts, fetched as a file opens; a lazy
   //  split, Nov 10 (the eager group at its cap): 3,314 / 1,608 measured on master a5484fc8,
   //  + 64 B each)

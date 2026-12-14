@@ -1,4 +1,14 @@
 {
+ "engine/classgroup/src/nf/order.rs ::  :: use super::mem::{big, bigs, lg, max_bits, poll, rat, scratch, vec, zmat, Held}; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits) and the tests' calls of maximal_order: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/order.rs :: equation_disc :: let hb = max_bits(&f[..n]).max(1); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits, and the bound's terms) and the tests' new call forms: matched text that refuses nothing"
+ },
  "engine/classgroup/src/nf/order.rs :: maximal_order :: pub fn maximal_order(f: &[BigInt]) -> Result<(Order, Vec<(BigInt, u32)>), FactorError> { #0": {
   "class": "none",
   "owner": "class group/number fields",
@@ -8,5 +18,30 @@
   "class": "none",
   "owner": "class group/number fields",
   "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/order.rs :: new :: let bi = max_bits(&basis[i]); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits, and the bound's terms) and the tests' new call forms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/order.rs :: new :: let hb = max_bits(&f[..n]); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits, and the bound's terms) and the tests' new call forms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/order.rs :: new :: let pb = product_bits(bi, max_bits(&basis[j]), n, hb); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits, and the bound's terms) and the tests' new call forms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/order.rs :: new :: tbits = tbits.max(max_bits(&c)); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits, and the bound's terms) and the tests' new call forms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/order.rs :: sub_order :: let pb = max_bits(rows.iter().flatten()) + max_bits(self.basis.iter().flatten()) + lg(n) + 1; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits, and the bound's terms) and the tests' new call forms: matched text that refuses nothing"
  }
 }

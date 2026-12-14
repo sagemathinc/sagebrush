@@ -13,7 +13,7 @@
 // result".  The files may hold anything else (console noise); only `sb-result {json}` lines count, the last one, and
 // only for the PR and head that were launched there.  Every value shown is checked against its form, so a line can't
 // put links or markup in the table.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -100,7 +100,16 @@ export function table({ master, prs, results, control = null }) {
   return lines.join("\n") + "\n";
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// (whether node was started with this file: node's own import.meta.main where it has one (24.2+); ctl-1 runs ci/pretest
+//  through /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
+const isMain = () => {
+  if (typeof import.meta.main === "boolean") return import.meta.main;
+  // (an older node: its entry's URL is argv[1] as given under --preserve-symlinks-main, else argv[1]'s real path; only
+  //  that one is compared, so the entry and a copy of it imported by its other path are never both main)
+  const keep = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].includes("--preserve-symlinks-main");
+  try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }
+};
+if (isMain()) {
   const argv = process.argv.slice(2);
   const at = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
   const master = at("--master"), prsFile = at("--prs"), controlFile = at("--control");

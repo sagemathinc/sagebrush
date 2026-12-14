@@ -27,7 +27,7 @@ export interface EngineParts {
   module(): Promise<any>;
   worker(mod: any): any;
   analyzer(): Worker;
-  assets(): { assetBase?: string; assetUrl?: (name: string) => string | undefined };
+  assets(): { assetBase?: string; assetUrl?: (name: string) => string | undefined; loadAsset?: (name: string) => Promise<string> };
   /** whether its worker is meant to be the runner (before one is made: capability.ts's gate reads it then) */
   confined?: boolean;
 }

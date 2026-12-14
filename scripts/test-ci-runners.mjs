@@ -8,12 +8,16 @@
 // - with SB_CI_RUNNER_PR set (a second label, its own pool and budget: William, Dec 1 2026; the coordinator's
 //   approval, Dec 3 2026), the same jobs of a pull request whose head is this repository's take it; a fork's, a deleted fork's,
 //   and pull_request_target never do;
+// - a train's pull request (this repository's, its head branch batch/*) always takes the PR pool's literal label,
+//   sagebrush-spot-pr, whatever SB_CI_RUNNER_PR holds (the coordinator, Dec 12 2026), so that variable can send ordinary
+//   pull requests to GitHub's runners; a fork's batch/* branch, pull_request_target and a push never do;
 // - no named job holds a secret, an environment, an OIDC token or a write permission; the jobs not named (wasm-publish,
 //   wasm-pins, macOS, Windows) don't move; no other workflow names the variable;
 // - with SB_CI_RUNNER unset, every job runs where it ran before (vars.CI_RUNNER, else GitHub's).
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -35,14 +39,17 @@ assert.match(spec._pull_request, /^pull_request: this repository's own pull requ
 assert.deepEqual(spec.jobs, [...new Set(spec.jobs)].sort(), "the jobs, sorted, once each");
 n += 5;
 
-const T = "vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master'))";
-const TW = "vars.SB_CI_RUNNER != '' && github.event_name == 'merge_group'";
+const T = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master'))";
+const TW = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && github.event_name == 'merge_group'";
 // (wasm-modules: GitHub's runner on this repository's master push before either variable is read, design/wasm-artifacts.md
 // section 13: that push's modules are the ones published and pinned)
 const MW = "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && 'ubuntu-24.04'";
 // (this repository's own pull request, under the second label; a fork's head repository isn't this one)
-const P = "vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR";
-const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, "wasm-modules": `\${{ ${MW} || ${TW} && vars.SB_CI_RUNNER || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}` };
+const P = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR";
+// (a train's pull request, this repository's from a batch/* branch: the PR pool's own label, whatever SB_CI_RUNNER_PR
+//  holds, the coordinator, Dec 12 2026)
+const TR = "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr'";
+const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${TR} || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, "wasm-modules": `\${{ ${MW} || ${TW} && vars.SB_CI_RUNNER || ${TR} || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}` };
 
 // ---- an evaluator of exactly these expressions (GitHub's && and || yield an operand, as JavaScript's do)
 function runner(expr, ctx) {
@@ -52,13 +59,13 @@ function runner(expr, ctx) {
   const strings = [];
   e = e.replace(/'((?:[^']|'')*)'/g, (_, s) => `__S${strings.push(s.replace(/''/g, "'")) - 1}__`);
   e = e.replace(/vars\.([A-Z_]+)/g, (_, k) => `v[${JSON.stringify(k)}]`).replace(/github\.event\.pull_request\.head\.repo\.full_name\b/g, "c.head_repo")
-    .replace(/github\.(event_name|ref|repository)\b/g, (_, k) => `c.${k}`).replace(/\bstartsWith\(/g, "sw(");
-  if (/\b(?!v\b|c\b|sw\b)[A-Za-z_]\w*\s*[.(]/.test(e.replace(/\bc\.(event_name|ref|repository|head_repo)\b/g, ""))) throw new Error(`an expression this evaluator doesn't model: ${expr}`);
+    .replace(/github\.(event_name|ref|repository|head_ref)\b/g, (_, k) => `c.${k}`).replace(/\bstartsWith\(/g, "sw(");
+  if (/\b(?!v\b|c\b|sw\b)[A-Za-z_]\w*\s*[.(]/.test(e.replace(/\bc\.(event_name|ref|repository|head_repo|head_ref)\b/g, ""))) throw new Error(`an expression this evaluator doesn't model: ${expr}`);
   e = e.replace(/__S(\d+)__/g, (_, i) => JSON.stringify(strings[Number(i)]));
   const sw = (a, b) => String(a ?? "").toLowerCase().startsWith(String(b).toLowerCase());
   // (GitHub's == compares strings case-insensitively: a head repository differing only in case is the same one)
   e = e.replace(/(c\.head_repo) == (c\.repository)/g, "String($1 ?? '').toLowerCase() == String($2).toLowerCase()");
-  return Function("c", "v", "sw", `return (${e});`)({ repository: "sagemathinc/sagebrush", head_repo: null, ...ctx }, { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", CI_RUNNER: "", ...ctx.vars }, sw);
+  return Function("c", "v", "sw", `return (${e});`)({ repository: "sagemathinc/sagebrush", head_repo: null, head_ref: "", ...ctx }, { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", CI_RUNNER: "", ...ctx.vars }, sw);
 }
 const EVENTS = {
   "merge_group": [{ event_name: "merge_group", ref: "refs/heads/gh-readonly-queue/master/pr-1-abc" }, "trusted"],
@@ -66,13 +73,22 @@ const EVENTS = {
   "push track": [{ event_name: "push", ref: "refs/heads/track/math" }, "hosted"],
   "push other branch": [{ event_name: "push", ref: "refs/heads/feature" }, "hosted"],
   "push tag": [{ event_name: "push", ref: "refs/tags/app-v0.9.0" }, "hosted"],
-  "pull_request (this repository)": [{ event_name: "pull_request", ref: "refs/pull/1/merge", head_repo: "sagemathinc/sagebrush" }, "own"],
-  "pull_request into a track": [{ event_name: "pull_request", ref: "refs/pull/2/merge", head_repo: "sagemathinc/sagebrush" }, "own"],
-  "pull_request (this repository, its name in other case)": [{ event_name: "pull_request", ref: "refs/pull/6/merge", head_repo: "SageMathInc/Sagebrush" }, "own"],
-  "pull_request from a fork": [{ event_name: "pull_request", ref: "refs/pull/3/merge", head_repo: "someone/sagebrush" }, "hosted"],
-  "pull_request from a lookalike fork": [{ event_name: "pull_request", ref: "refs/pull/4/merge", head_repo: "sagemathinc/sagebrush-x" }, "hosted"],
-  "pull_request from a deleted fork": [{ event_name: "pull_request", ref: "refs/pull/5/merge", head_repo: null }, "hosted"],
-  "pull_request_target (this repository)": [{ event_name: "pull_request_target", ref: "refs/heads/master", head_repo: "sagemathinc/sagebrush" }, "hosted"],
+  "push to a batch/ branch": [{ event_name: "push", ref: "refs/heads/batch/x" }, "hosted"],
+  "pull_request (this repository)": [{ event_name: "pull_request", ref: "refs/pull/1/merge", head_repo: "sagemathinc/sagebrush", head_ref: "lane/x" }, "own"],
+  "pull_request into a track": [{ event_name: "pull_request", ref: "refs/pull/2/merge", head_repo: "sagemathinc/sagebrush", head_ref: "lane/y" }, "own"],
+  "pull_request (this repository, its name in other case)": [{ event_name: "pull_request", ref: "refs/pull/6/merge", head_repo: "SageMathInc/Sagebrush", head_ref: "lane/x" }, "own"],
+  "pull_request (this repository, a batchy/ branch)": [{ event_name: "pull_request", ref: "refs/pull/8/merge", head_repo: "sagemathinc/sagebrush", head_ref: "batchy/x" }, "own"],
+  "pull_request (this repository, an x/batch/ branch)": [{ event_name: "pull_request", ref: "refs/pull/9/merge", head_repo: "sagemathinc/sagebrush", head_ref: "x/batch/y" }, "own"],
+  "pull_request (this repository, a train's batch/ branch)": [{ event_name: "pull_request", ref: "refs/pull/10/merge", head_repo: "sagemathinc/sagebrush", head_ref: "batch/auto-1212-0744" }, "train"],
+  "pull_request (this repository, a track train's batch/ branch)": [{ event_name: "pull_request", ref: "refs/pull/11/merge", head_repo: "sagemathinc/sagebrush", head_ref: "batch/train-r-6" }, "train"],
+  "pull_request from a fork": [{ event_name: "pull_request", ref: "refs/pull/3/merge", head_repo: "someone/sagebrush", head_ref: "feature" }, "hosted"],
+  "pull_request from a lookalike fork": [{ event_name: "pull_request", ref: "refs/pull/4/merge", head_repo: "sagemathinc/sagebrush-x", head_ref: "feature" }, "hosted"],
+  "pull_request from a deleted fork": [{ event_name: "pull_request", ref: "refs/pull/5/merge", head_repo: null, head_ref: "feature" }, "hosted"],
+  "pull_request from a fork, a batch/ branch": [{ event_name: "pull_request", ref: "refs/pull/12/merge", head_repo: "someone/sagebrush", head_ref: "batch/auto-1212-0744" }, "hosted"],
+  "pull_request from a lookalike fork, a batch/ branch": [{ event_name: "pull_request", ref: "refs/pull/13/merge", head_repo: "sagemathinc/sagebrush-x", head_ref: "batch/x" }, "hosted"],
+  "pull_request from a deleted fork, a batch/ branch": [{ event_name: "pull_request", ref: "refs/pull/14/merge", head_repo: null, head_ref: "batch/x" }, "hosted"],
+  "pull_request_target (this repository)": [{ event_name: "pull_request_target", ref: "refs/heads/master", head_repo: "sagemathinc/sagebrush", head_ref: "lane/x" }, "hosted"],
+  "pull_request_target (this repository, a batch/ branch)": [{ event_name: "pull_request_target", ref: "refs/heads/master", head_repo: "sagemathinc/sagebrush", head_ref: "batch/x" }, "hosted"],
   "schedule": [{ event_name: "schedule", ref: "refs/heads/master" }, "hosted"],
   "workflow_dispatch on master": [{ event_name: "workflow_dispatch", ref: "refs/heads/master" }, "hosted"],
   "workflow_run": [{ event_name: "workflow_run", ref: "refs/heads/master" }, "hosted"],
@@ -93,7 +109,7 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     assert.deepEqual(sec.jobs, [...new Set(sec.jobs)].sort(), `${wf}: its jobs, sorted, once each`);
     assert.ok(!/SB_CI_RUNNER(?!_APP|_PR)/.test(text), `${wf} names no runner variable but SB_CI_RUNNER_APP and SB_CI_RUNNER_PR`);
     const w2 = parse(join(dir, file));
-    const APP = `\${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || ${P} || 'ubuntu-latest' }}`;
+    const APP = `\${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || ${TR} || ${P} || 'ubuntu-latest' }}`;
     const routed2 = [];
     for (const [name, job] of Object.entries(w2.jobs)) {
       const on = String(job["runs-on"] ?? "");
@@ -145,18 +161,25 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       }
       n += 1;
       // (a merge group under SB_CI_RUNNER_APP; this repository's own pull request under SB_CI_RUNNER_PR, a fork's never;
-      //  each switch alone moves only its own events)
+      //  each switch alone moves only its own events; a train's pull request takes the PR pool's label whatever the
+      //  switches say)
       for (const [label, [ev, kind]] of Object.entries(EVENTS)) {
         const mg = ev.event_name === "merge_group" ? "sagebrush-spot" : null, pr = kind === "own" ? "sagebrush-spot-pr" : null;
-        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_APP: "sagebrush-spot", SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "sagebrush-spot-pr" } }), mg ?? pr ?? "ubuntu-latest", `${wf} ${name}, ${label}, both switches on`);
-        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_APP: "sagebrush-spot", SB_CI_RUNNER: "x" } }), mg ?? "ubuntu-latest", `${wf} ${name}, ${label}, only SB_CI_RUNNER_APP`);
-        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "sagebrush-spot-pr" } }), pr ?? "ubuntu-latest", `${wf} ${name}, ${label}, only SB_CI_RUNNER_PR`);
-        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "x" } }), "ubuntu-latest", `${wf} ${name}, ${label}, both off`);
-        n += 4;
+        const train = kind === "train" ? "sagebrush-spot-pr" : null;
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_APP: "sagebrush-spot", SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "sagebrush-spot-pr" } }), mg ?? train ?? pr ?? "ubuntu-latest", `${wf} ${name}, ${label}, both switches on`);
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_APP: "sagebrush-spot", SB_CI_RUNNER: "x" } }), mg ?? train ?? "ubuntu-latest", `${wf} ${name}, ${label}, only SB_CI_RUNNER_APP`);
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "sagebrush-spot-pr" } }), train ?? pr ?? "ubuntu-latest", `${wf} ${name}, ${label}, only SB_CI_RUNNER_PR`);
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "x" } }), train ?? "ubuntu-latest", `${wf} ${name}, ${label}, both off`);
+        // (SB_CI_RUNNER_PR set to GitHub's label: ordinary own pull requests go there, a train's stays on the pool)
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "ubuntu-24.04" } }), train ?? (pr && "ubuntu-24.04") ?? "ubuntu-latest", `${wf} ${name}, ${label}, SB_CI_RUNNER_PR GitHub's`);
+        n += 5;
       }
     }
     assert.deepEqual(routed2.sort(), sec.jobs, `${wf}: exactly the listed jobs follow SB_CI_RUNNER_APP`);
-    const top = w2.permissions ?? {};
+    // (the workflow keeps an explicit top-level permissions map, read-only: losing the block would hand its jobs the
+    // repository's default token, which may write; read-all/write-all strings aren't a map, #3724)
+    const top = w2.permissions;
+    assert.ok(top !== null && typeof top === "object" && !Array.isArray(top), `${wf}: an explicit top-level permissions map (read-only), got ${JSON.stringify(top)}`);
     for (const [scope, level] of Object.entries(top)) assert.ok(level === "read" && scope !== "id-token", `${wf} top-level ${scope}: ${level}`);
     n += 4;
     continue;
@@ -182,18 +205,27 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     for (const [scope, level] of Object.entries(job.permissions ?? {})) assert.ok(level === "read" && scope !== "id-token", `${file} ${name}: ${scope}: ${level}`);
     assert.equal(on, RULE[name] ?? RULE.default, `${file} ${name}: its runs-on is the rule, exactly`);
     const notFor = spec.not_for[name] ?? [];
-    for (const [label, [ev, kind]] of Object.entries(EVENTS)) {
-      const moves = kind === "trusted" || (kind === "master" && !notFor.includes("push refs/heads/master"));
+    for (const [label, [ev0, kind]] of Object.entries(EVENTS)) for (const repository of ["sagemathinc/sagebrush", "someone/sagebrush"]) {
+      const ev = { ...ev0, repository };
+      // (a fork running this workflow: every event, either switch set, its own CI_RUNNER or GitHub's, never a spot route)
+      const fork = repository !== "sagemathinc/sagebrush";
+      const moves = !fork && (kind === "trusted" || (kind === "master" && !notFor.includes("push refs/heads/master")));
       // (a job not for master's push stays on GitHub's runner there, whatever CI_RUNNER says)
-      const hosted = kind === "master" && notFor.includes("push refs/heads/master");
-      const own = kind === "own";
-      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "sagebrush-ci" } }), moves ? "sagebrush-ci" : "ubuntu-24.04", `${name}, ${label}, switch on`);
-      assert.equal(runner(on, { ...ev }), "ubuntu-24.04", `${name}, ${label}, switch off`);
-      assert.equal(runner(on, { ...ev, vars: { CI_RUNNER: "other" } }), hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, CI_RUNNER alone`);
-      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "sagebrush-ci", CI_RUNNER: "other" } }), moves ? "sagebrush-ci" : hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, both`);
+      const hosted = !fork && kind === "master" && notFor.includes("push refs/heads/master");
+      const own = !fork && kind === "own";
+      // (a train's pull request, this repository's from a batch/* branch: the PR pool's label whatever the variables say;
+      //  in a fork, the same pull request is no train)
+      const train = !fork && kind === "train";
+      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "sagebrush-ci" } }), moves ? "sagebrush-ci" : train ? "sagebrush-spot-pr" : "ubuntu-24.04", `${name}, ${label}, switch on`);
+      assert.equal(runner(on, { ...ev }), train ? "sagebrush-spot-pr" : "ubuntu-24.04", `${name}, ${label}, switch off`);
+      assert.equal(runner(on, { ...ev, vars: { CI_RUNNER: "other" } }), train ? "sagebrush-spot-pr" : hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, CI_RUNNER alone`);
+      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "sagebrush-ci", CI_RUNNER: "other" } }), moves ? "sagebrush-ci" : train ? "sagebrush-spot-pr" : hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, both`);
       // (the pull-request switch: only this repository's own pull requests take its label; nothing else changes)
-      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_PR: "sagebrush-spot-pr" } }), own ? "sagebrush-spot-pr" : "ubuntu-24.04", `${name}, ${label}, PR switch on`);
-      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "sagebrush-spot-pr", CI_RUNNER: "other" } }), moves ? "sagebrush-ci" : own ? "sagebrush-spot-pr" : hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, all three`);
+      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_PR: "sagebrush-spot-pr" } }), own || train ? "sagebrush-spot-pr" : "ubuntu-24.04", `${name}, ${label}, PR switch on`);
+      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "sagebrush-spot-pr", CI_RUNNER: "other" } }), moves ? "sagebrush-ci" : own || train ? "sagebrush-spot-pr" : hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, all three`);
+      // (SB_CI_RUNNER_PR set to GitHub's label: ordinary own pull requests go there, a train's stays on the pool)
+      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_PR: "ubuntu-24.04" } }), train ? "sagebrush-spot-pr" : "ubuntu-24.04", `${name}, ${label}, PR switch GitHub's`);
+      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "ubuntu-24.04", CI_RUNNER: "other" } }), moves ? "sagebrush-ci" : train ? "sagebrush-spot-pr" : own ? "ubuntu-24.04" : hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, all three, PR switch GitHub's`);
       n += 2;
     }
   }
@@ -223,14 +255,131 @@ assert.equal(ci.jobs["engine-native"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu
 // (export-controls and lookalike-controls run only on the nightly schedule and long dispatches, which GitHub's runners
 // keep: moving them would change nothing a merge group runs, and a merge-group canary couldn't test them)
 const Q7_HOSTED = ["checks", "export-controls", "lookalike-controls", "web-browser"];
+const NEWEST = ["newest-publish", "newest-pins", "newest-stamp"];
 for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
 }
-assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && spec.jobs.length === Object.keys(ci.jobs).length - 10 - Q7_HOSTED.length);
+assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && NEWEST.every((j) => !spec.jobs.includes(j)) && spec.jobs.length === Object.keys(ci.jobs).length - 11 - NEWEST.length - Q7_HOSTED.length);
 // (master's Core API stamp, as wasm-modules and wasm-pins on master's push: GitHub's runner, never the pool)
 for (const name of ["core-api-surface", "core-api-stamp"]) assert.equal(ci.jobs[name]["runs-on"], "ubuntu-24.04", `${name}: GitHub's runner`);
-n += 10 + Q7_HOSTED.length;
+// (newest-wins on master, #5763: each shared-group stage needs a newest-* guard (GitHub's runner, contents: read, no
+// secret) and runs only when it says newest; a non-push event is always newest.  newest-publish and newest-stamp say
+// newest when master's head is this commit; newest-pins when it has this commit's wasm source (Dec 9 2026, below))
+assert.deepEqual(ci.permissions, { contents: "read" }, "ci.yml: the workflow's explicit contents: read");
+n++;
+for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surface"]], ["newest-pins", ["wasm-pins"]], ["newest-stamp", ["core-api-stamp"]]]) {
+  const g = ci.jobs[guard];
+  assert.equal(g["runs-on"], "ubuntu-24.04", `${guard}: GitHub's runner`);
+  assert.equal(g.permissions, undefined, `${guard}: no token override (the workflow's contents: read)`);
+  assert.ok(!/secrets\./.test(JSON.stringify(g)) && !g.environment, `${guard}: no secret, no environment`);
+  assert.match(g.steps.at(-1).run, /if \[ "\$EVENT" != push \]; then echo "newest=true"/);
+  assert.match(g.steps.at(-1).run, /if ! \[\[ "\$now" =~ \^\[0-9a-f\]\{40\}\$ \]\]; then echo "newest=true" >> "\$GITHUB_OUTPUT"; echo "::warning::/);
+  if (guard === "newest-pins") assert.match(g.steps.at(-1).run, /elif node scripts\/master-newest\.mjs same-source "\$now" "\$GITHUB_SHA"; then echo "newest=true" >> "\$GITHUB_OUTPUT"\n\s*else echo "newest=false"/);
+  else assert.match(g.steps.at(-1).run, /if \[ "\$now" = "\$GITHUB_SHA" \]; then echo "newest=true" >> "\$GITHUB_OUTPUT"\n\s*else echo "newest=false"/);
+  for (const j of jobs) {
+    assert.ok([].concat(ci.jobs[j].needs).includes(guard), `${j} needs ${guard}`);
+    assert.match(String(ci.jobs[j].if), new RegExp(`needs\\.${guard}\\.outputs\\.newest == 'true'`), `${j} runs only when ${guard} says newest`);
+    // (#5763 round 2: the job's group is its run's own, never cancelling: no other run's job can cancel or replace it)
+    assert.equal(String(ci.jobs[j].concurrency?.group), `${j}-\${{ github.run_id }}`, `${j}: its run's own group`);
+    assert.equal(String(ci.jobs[j].concurrency?.["cancel-in-progress"]), "false", `${j}: never cancelling`);
+  }
+  // (the guard's script, run against a fake gh: newest only when the head reads as another commit; a failed or odd
+  // lookup, as a 503, is newest (publish, as master did); a non-push event is newest)
+  if (guard !== "newest-pins") {
+    const script = g.steps.at(-1).run;
+    const d = mkdtempSync(join(tmpdir(), "newest-guard-"));
+    try {
+      mkdirSync(join(d, "bin"));
+      for (const [what, ghScript, event, want] of [
+        ["the head is this commit", `echo ${"a".repeat(40)}`, "push", "newest=true"],
+        ["the head is another commit", `echo ${"b".repeat(40)}`, "push", "newest=false"],
+        ["a 503 on the lookup", "echo 'HTTP 503: Service Unavailable' >&2; exit 1", "push", "newest=true"],
+        ["an odd answer", "echo null", "push", "newest=true"],
+        ["a dispatch", "exit 1", "workflow_dispatch", "newest=true"],
+      ]) {
+        writeFileSync(join(d, "bin/gh"), `#!/bin/bash\n${ghScript}\n`, { mode: 0o755 });
+        const out = join(d, "out");
+        writeFileSync(out, "");
+        const r = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: `${join(d, "bin")}:${process.env.PATH}`, EVENT: event, GITHUB_SHA: "a".repeat(40), GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: out } });
+        assert.equal(r.status, 0, `${guard}, ${what}: ${r.stderr}`);
+        assert.equal(readFileSync(out, "utf8").trim(), want, `${guard}, ${what}`);
+        n++;
+      }
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }
+  n += 4;
+}
+// (newest-pins: this run's commit checked out (the pinned checkout, no credential kept) and node, before the guard; no
+// other step.  Its script, run in a scratch repository whose origin is a local bare one, against a fake gh: newest when
+// master's head is this commit or another with this commit's wasm source (fetched from origin when missing here), not
+// when the head has another source or can't be fetched; a failed or odd lookup is newest (as master did); a non-push
+// event is newest)
+{
+  const g = ci.jobs["newest-pins"];
+  assert.equal(g.steps.length, 3, "newest-pins: checkout, node, the guard");
+  assert.equal(g.steps[0].uses, "actions/checkout@11d5960a326750d5838078e36cf38b85af677262", "newest-pins: the pinned checkout");
+  assert.deepEqual(g.steps[0].with, { ref: "${{ github.sha }}", "fetch-depth": 1, "persist-credentials": false }, "newest-pins: this run's commit, no credential kept");
+  assert.equal(g.steps[1].uses, "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", "newest-pins: the pinned setup-node");
+  assert.deepEqual(g.steps[1].with, { "node-version": 24 });
+  assert.deepEqual(Object.keys(g.steps[2].env).sort(), ["EVENT", "GH_TOKEN"]);
+  assert.equal(g.steps[2].env.GH_TOKEN, "${{ github.token }}", "newest-pins: the workflow's own token");
+  assert.equal(g.steps[2].id, "head");
+  n += 7;
+  const script = g.steps[2].run.replace("node scripts/master-newest.mjs", `node ${JSON.stringify(join(root, "scripts", "master-newest.mjs"))}`);
+  assert.notEqual(script, g.steps[2].run);
+  const d = mkdtempSync(join(tmpdir(), "newest-pins-"));
+  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  try {
+    const R = join(d, "origin.git"), W = join(d, "work"), C = join(d, "checkout");
+    const g0 = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env }).trim();
+    execFileSync("git", ["init", "-q", "--bare", "-b", "master", R]);
+    mkdirSync(join(W, "engine"), { recursive: true });
+    mkdirSync(join(W, "wasm"));
+    g0(W, "init", "-q", "-b", "master");
+    const commit = (file, text, msg) => { writeFileSync(join(W, file), text); g0(W, "add", "-A"); g0(W, "commit", "-qm", msg); g0(W, "push", "-q", R, "HEAD:refs/heads/master"); return g0(W, "rev-parse", "HEAD"); };
+    const sha = commit("engine/lib.rs", "fn f() {}\n", "this run's commit");
+    const sameSrc = commit("README.md", "outside the source\n", "a merge outside the wasm source");
+    const pin = commit("wasm/pins.json", "{}\n", "a pin commit");
+    const otherSrc = commit("engine/lib.rs", "fn f() { 1; }\n", "a merge that changes the wasm source");
+    // (the checkout: this run's commit, one deep, as actions/checkout leaves it: the later commits aren't here)
+    // (fetched by its sha, as GitHub allows and actions/checkout does)
+    g0(R, "config", "uploadpack.allowAnySHA1InWant", "true");
+    mkdirSync(C);
+    g0(C, "init", "-q");
+    g0(C, "remote", "add", "origin", `file://${R}`);
+    g0(C, "fetch", "-q", "--no-tags", "--depth=1", "origin", sha);
+    g0(C, "checkout", "-q", "--detach", sha);
+    assert.ok(g0(C, "cat-file", "-t", sha) === "commit" && spawnSync("git", ["-C", C, "cat-file", "-e", `${sameSrc}^{commit}`]).status !== 0, "newest-pins: the scratch checkout lacks master's later commits");
+    mkdirSync(join(d, "bin"));
+    for (const [what, ghScript, event, want] of [
+      ["the head is this commit", `echo ${sha}`, "push", "newest=true"],
+      ["the head is another commit with this source (fetched)", `echo ${sameSrc}`, "push", "newest=true"],
+      ["the head is a pin commit on this source", `echo ${pin}`, "push", "newest=true"],
+      ["the head has another source", `echo ${otherSrc}`, "push", "newest=false"],
+      ["the head can't be fetched", `echo ${"b".repeat(40)}`, "push", "newest=false"],
+      ["a 503 on the lookup", "echo 'HTTP 503: Service Unavailable' >&2; exit 1", "push", "newest=true"],
+      ["an odd answer", "echo null", "push", "newest=true"],
+      ["a dispatch", "exit 1", "workflow_dispatch", "newest=true"],
+    ]) {
+      writeFileSync(join(d, "bin/gh"), `#!/bin/bash\n${ghScript}\n`, { mode: 0o755 });
+      const out = join(d, "out");
+      writeFileSync(out, "");
+      const r = spawnSync("bash", ["-e", "-c", script], { cwd: C, encoding: "utf8", env: { ...env, PATH: `${join(d, "bin")}:${process.env.PATH}`, EVENT: event, GITHUB_SHA: sha, GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: out } });
+      assert.equal(r.status, 0, `newest-pins, ${what}: ${r.stderr}`);
+      assert.equal(readFileSync(out, "utf8").trim(), want, `newest-pins, ${what}`);
+      if (what === "a 503 on the lookup") assert.match(r.stdout, /::warning::master's head can't be read/);
+      n++;
+    }
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+}
+// (nightly-red writes an issue: GitHub's runner, never the pool)
+assert.equal(ci.jobs["nightly-red"]["runs-on"], "ubuntu-24.04");
+n += 11 + Q7_HOSTED.length;
 // (the pinned bytes are what master's push builds, publishes and commits, so that push never moves those three jobs to
 // the pool, whatever the variables: design/wasm-artifacts.md section 13; the SEC review of #2473, P2)
 const masterPush = { event_name: "push", ref: "refs/heads/master" };
@@ -243,6 +392,29 @@ for (const name of ["wasm-modules", "wasm-publish", "wasm-pins"]) {
 // (a fork's master push, which publishes nothing, still follows CI_RUNNER, as every job of a fork does)
 assert.equal(runner(String(ci.jobs["wasm-modules"]["runs-on"]), { ...masterPush, repository: "someone/sagebrush", vars: { CI_RUNNER: "fork-runner" } }), "fork-runner");
 n++;
+// (the coordinator's invariant, Dec 12 2026: no batch/* path resolves to a hosted label.  For every routed job of
+//  ci.yml and app.yml, every pull request of this repository whose head branch starts with batch/, and every
+//  combination of the four runner variables, each empty, a self-hosted label or one of GitHub's: never GitHub's runner)
+{
+  const appWf = parse(join(dir, "app.yml"));
+  const routedJobs = [
+    ...spec.jobs.map((name) => [`ci.yml ${name}`, String(ci.jobs[name]["runs-on"])]),
+    ...spec.workflows[".github/workflows/app.yml"].jobs.map((name) => [`app.yml ${name}`, String(appWf.jobs[name]["runs-on"])]),
+  ];
+  assert.ok(routedJobs.length > spec.jobs.length && routedJobs.every(([, on]) => on.includes("startsWith(github.head_ref, 'batch/')")), "every routed job has the train clause");
+  const trains = ["batch/auto-1212-0744", "batch/auto-1212-0744-fast", "batch/train-r-6", "batch/x"].flatMap((head_ref) =>
+    ["sagemathinc/sagebrush", "SageMathInc/Sagebrush"].map((head_repo) => ({ event_name: "pull_request", ref: "refs/pull/1/merge", head_repo, head_ref })));
+  const VALUES = ["", "sagebrush-spot", "ubuntu-24.04", "ubuntu-latest"];
+  for (const [what, on] of routedJobs) for (const ev of trains) {
+    for (const a of VALUES) for (const b of VALUES) for (const c of VALUES) for (const d of VALUES) {
+      const vars = { SB_CI_RUNNER: a, SB_CI_RUNNER_PR: b, SB_CI_RUNNER_APP: c, CI_RUNNER: d };
+      const got = runner(on, { ...ev, vars });
+      assert.ok(!/^(ubuntu|windows|macos)-/.test(got), `${what}, ${ev.head_ref} (${ev.head_repo}), ${JSON.stringify(vars)}: a train on GitHub's ${got}`);
+      assert.equal(got, "sagebrush-spot-pr", `${what}, ${ev.head_ref}: the PR pool`);
+    }
+    n++;
+  }
+}
 // (the Rust toolchain: every dtolnay/rust-toolchain step in ci.yml names engine/rust-toolchain.toml's channel, so none
 //  installs an unpinned "stable" (the runners hold only that toolchain, read-only); and no Swatinem/rust-cache step
 //  restores a cached ${CARGO_HOME}/bin onto PATH, SEC Nov 28 2026)
@@ -282,7 +454,7 @@ const G = { ci: String(ci.concurrency.group), app: String(app.concurrency.group)
 const GROUP_EVENTS = [
   [{ event_name: "pull_request", ref: "refs/pull/7/merge", pr: 7 }, { ci: "ci-7-pr", app: "app-7" }],
   [{ event_name: "merge_group", ref: "refs/heads/gh-readonly-queue/master/pr-7-abc" }, { ci: "ci-refs/heads/gh-readonly-queue/master/pr-7-abc-merge_group", app: "app-refs/heads/gh-readonly-queue/master/pr-7-abc" }],
-  [{ event_name: "push", ref: "refs/heads/master" }, { ci: "ci-refs/heads/master-push", app: "app-refs/heads/master" }],
+  [{ event_name: "push", ref: "refs/heads/master", run_id: 4343 }, { ci: "ci-master-push-4343", app: "app-refs/heads/master" }],
   [{ event_name: "push", ref: "refs/heads/feature" }, { ci: "ci-refs/heads/feature-push", app: "app-refs/heads/feature" }],
   [{ event_name: "push", ref: "refs/tags/app-v0.9.0" }, { ci: "ci-refs/tags/app-v0.9.0-push", app: "app-refs/tags/app-v0.9.0" }],
   [{ event_name: "schedule", ref: "refs/heads/master" }, { ci: "ci-refs/heads/master-schedule", app: "app-refs/heads/master" }],
@@ -293,9 +465,10 @@ for (const [ctx, want] of GROUP_EVENTS) {
   for (const w of ["ci", "app"]) {
     assert.equal(group(G[w], ctx), want[w], `${w}: the group of ${JSON.stringify(ctx)}`);
     // (only a track push's group depends on its run; only a dispatch's on its commit, in ci.yml)
-    const track = ctx.event_name === "push" && ctx.ref.startsWith("refs/heads/track/");
+    // (and in ci.yml a master push's: under batch merging every batch's run must finish, Dec 7)
+    const track = ctx.event_name === "push" && (ctx.ref.startsWith("refs/heads/track/") || (w === "ci" && ctx.ref === "refs/heads/master"));
     const other = group(G[w], { ...ctx, run_id: 9999, sha: "b".repeat(40) });
-    if (track) assert.notEqual(other, want[w], `${w}: two track pushes never share a group`);
+    if (track) assert.notEqual(other, want[w], `${w}: two track (or ci.yml master) pushes never share a group`);
     else assert.equal(other === want[w], !(w === "ci" && ctx.event_name === "workflow_dispatch"), `${w}: ${ctx.event_name} groups as before`);
     n += 2;
   }
@@ -311,6 +484,16 @@ for (const w of ["ci", "app"]) {
     }
   }
   assert.ok(group(G[w], { event_name: "push", ref: "refs/heads/track/r" }).startsWith(`${w}-track-push-`));
+  // (no other event, nor a branch named like it, joins a master push's group in ci.yml)
+  if (w === "ci") {
+    const mp = group(G.ci, { event_name: "push", ref: "refs/heads/master", run_id: 1 });
+    assert.equal(mp, "ci-master-push-1");
+    for (const event_name of ["workflow_dispatch", "push", "schedule", "merge_group"]) for (const ref of ["refs/heads/master-push-1", "refs/heads/track/master-push-1", "refs/heads/master"]) {
+      if (event_name === "push" && ref === "refs/heads/master") continue;
+      assert.notEqual(group(G.ci, { event_name, ref, run_id: 1 }), mp, `ci: ${event_name} on ${ref} never joins a master push's group`);
+      n++;
+    }
+  }
   n += 2;
 }
 // (cancel-in-progress is unchanged: never on master or a track)
@@ -326,7 +509,8 @@ n += 2;
 const gate = (job, { outputs, results = {} }) => {
   // (a job name with a hyphen, needs.wasm-modules, read as needs["wasm-modules"])
   const expr = ci.jobs[job].if.replace(/^\$\{\{|\}\}$/g, "").replace(/needs\.([a-z0-9]+(?:-[a-z0-9]+)+)/g, 'needs["$1"]');
-  const needs = { changes: { result: "success", outputs: { ...outputs } } };
+  // (an output the changes job doesn't set is "" on GitHub, as plan_skip is with path-aware CI off)
+  const needs = { changes: { result: "success", outputs: { plan_skip: "", ...outputs } } };
   for (const [k, v] of Object.entries(results)) needs[k] = { result: v };
   // (the expression syntax these gates use: GitHub's ==/!=, &&, ||, !, and three functions; strings compared as strings)
   const f = new Function("needs", "github", "vars", "cancelled", "contains", "fromJSON", `return (${expr});`);
@@ -339,7 +523,10 @@ assert.equal(gate("node-tests", { outputs: docsOnly, results: skipped }), true, 
 assert.equal(gate("node-tests", { outputs: { ...docsOnly, node_tests: "false", node: "true" }, results: skipped }), false, "node-tests: node_tests alone decides");
 assert.equal(gate("node-tests", { outputs: docsOnly, results: { ...skipped, "engine-wasm": "success" } }), true, "node-tests: after engine-wasm where it ran");
 assert.equal(gate("node-tests", { outputs: docsOnly, results: { ...skipped, "engine-wasm": "failure" } }), false, "node-tests: not after a failed engine-wasm");
-n += 4;
+// (path-aware CI, live: a mapped pull request's plan that skips node-tests skips it; another job's name doesn't)
+assert.equal(gate("node-tests", { outputs: { ...docsOnly, plan_skip: ",web-sync,node-tests,sprig," }, results: skipped }), false, "node-tests: skipped by a plan naming it");
+assert.equal(gate("node-tests", { outputs: { ...docsOnly, plan_skip: ",web-sync,node-tests-x,sprig," }, results: skipped }), true, "node-tests: a longer name isn't it");
+n += 6;
 // (the shared producer's upload, which node-tests and every other reader install where it ran: kept as long as GitHub
 // lets a failed job be re-run alone, 30 days)
 const produced = ci.jobs["wasm-modules"].steps.find((s) => String(s.uses ?? "").startsWith("actions/upload-artifact@"));

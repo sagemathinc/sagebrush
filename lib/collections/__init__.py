@@ -608,6 +608,10 @@ class OrderedDict(dict):
 
 
 class defaultdict(dict):
+    # (on the class too, as CPython's member is: hasattr(type(d), "default_factory") tells a defaultdict, as
+    # dataclasses.asdict asks; each instance's own shadows it)
+    default_factory = None
+
     def __init__(self, default_factory=None, *args, **kwargs):
         if default_factory is not None and not callable(default_factory):
             raise TypeError("first argument must be callable or None")

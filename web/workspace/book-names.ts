@@ -17,12 +17,13 @@ export function badChapterName(name: string): string | null {
   return null;
 }
 
-/** A chapter's file name from its TOC entry: as jupyter-book reads it, "<name>.md" without an extension; null for one
- * with another extension (listed, never read). */
+/** A chapter's file name from its TOC entry: as jupyter-book reads it, "<name>.md" for a name without a source
+ * suffix (a dotted stem, "release.v1", is a name: its file "release.v1.md"); as given for an .md; null for another
+ * source kind (.ipynb, .rst: listed, never read). */
 export function chapterFile(name: string): string | null {
-  const last = name.slice(name.lastIndexOf("/") + 1);
-  if (!last.includes(".")) return name + ".md";
-  return /\.md$/i.test(last) ? name : null;
+  if (/\.md$/i.test(name)) return name;
+  if (/\.(?:ipynb|rst)$/i.test(name)) return null;
+  return name + ".md";
 }
 
 /** A chapter name resolved to a path in the book's folder, or the reason it isn't (D2 → D3 → D4); `open`: a chapter
@@ -43,4 +44,19 @@ export function resolveIn(root: string, name: string, open: boolean): { path: st
 /** D4, the folder's containment, on a resolved path: its own interface (no name that passes D2 resolves outside). */
 export function insideOf(root: string, p: string): { path: string } | { refused: string } {
   return within(p, root) && p !== root ? { path: p } : { refused: "outside" };
+}
+
+/** The book a notebook at `path` is a chapter of: the nearest folder holding a _toc.yml (`hasToc`), its own or one
+ * above it, as near as a chapter name's segments reach; its name there (as the TOC names it, with its folders), or
+ * null; null at once when `hasToc` answers null (the document it was asked for isn't open any more). */
+export async function bookFolderOf(path: string, hasToc: (folder: string) => Promise<boolean | null>): Promise<{ root: string; self: string } | null> {
+  let folder = path.slice(0, Math.max(1, path.lastIndexOf("/")));
+  for (let k = 0; k < 8; k++) {
+    const has = await hasToc(folder);
+    if (has === null) return null;
+    if (has) return { root: folder, self: path.slice(folder === "/" ? 1 : folder.length + 1) };
+    if (folder === "/") return null;
+    folder = folder.slice(0, Math.max(1, folder.lastIndexOf("/")));
+  }
+  return null;
 }

@@ -351,14 +351,14 @@
       }
     },
     "generator-comment": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
       "observed": {
         "id": "generator-comment",
         "preparse": {
-          "value": "R = QQ[] # generator; (t,) = R._first_ngens(1)\nans = t**Integer(2)"
+          "value": "R = QQ[('t',)]; (t,) = R._first_ngens(1)# generator\nans = t**Integer(2)"
         },
         "result": {
-          "error": "SyntaxError"
+          "value": "t^2"
         }
       }
     },
@@ -367,7 +367,7 @@
       "observed": {
         "id": "generator-prior-statement",
         "preparse": {
-          "value": "a = Integer(2); R.<t> = QQ[]\nans = a*t"
+          "value": "a = Integer(2); R = QQ[('t',)]; (t,) = R._first_ngens(1)\nans = a*t"
         },
         "result": {
           "value": "2*t"
@@ -379,7 +379,7 @@
       "observed": {
         "id": "generator-unicode",
         "preparse": {
-          "value": "R.<α> = QQ[]\nans = α**Integer(2)"
+          "value": "R = QQ[('α',)]; (α,) = R._first_ngens(1)\nans = α**Integer(2)"
         },
         "result": {
           "value": "α^2"
