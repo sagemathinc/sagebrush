@@ -15,8 +15,32 @@ fi
 # now; otherwise leave the runner's list as it is, so apt doesn't spend each
 # step waiting on a mirror that is gone.
 codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-}")
-if ! curl -fsS --connect-timeout 5 --max-time 10 -o /dev/null \
-    http://mirrors.edge.kernel.org/ubuntu/dists/$codename/InRelease; then
+answers() {
+  curl -fsS --connect-timeout 5 --max-time 10 -o /dev/null \
+    http://mirrors.edge.kernel.org/ubuntu/dists/$codename/InRelease
+}
+# --drop-if-down: between tries of a failed apt-get install. kernel.org's mirror
+# can also stop answering after it was put first (Dec 1: install failed with
+# "Cannot initiate the connection to mirrors.edge.kernel.org"). If it doesn't
+# answer now, take it out of the list, so the next try uses the others.
+if [ "${1:-}" = --drop-if-down ]; then
+  if answers; then
+    echo "kernel.org's Ubuntu mirror answers: apt mirrors left as they are"
+    exit 0
+  fi
+  rest=$(grep -v -e 'mirrors\.edge\.kernel\.org' "$f" || true)
+  # (only a line naming a mirror counts: a list left with nothing but comments or blank lines is no list, and
+  #  apt would fetch nothing from it)
+  if ! printf '%s\n' "$rest" | grep -q -v -e '^[[:space:]]*#' -e '^[[:space:]]*$'; then
+    echo "no other mirror listed: apt mirrors left as they are"
+    exit 0
+  fi
+  printf '%s\n' "$rest" | sudo tee "$f" > /dev/null
+  echo "kernel.org's Ubuntu mirror doesn't answer: dropped; apt mirrors:"
+  cat "$f"
+  exit 0
+fi
+if ! answers; then
   echo "kernel.org's Ubuntu mirror doesn't answer: apt mirrors left as they are"
   cat "$f"
   exit 0
