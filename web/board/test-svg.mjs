@@ -192,6 +192,16 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   ];
   const wideInk = boardSvg({ nodes: ink }), wideCut = cutNotes(cleanDoc({ nodes: ink }), 0).map((n) => n.id);
   check(JSON.stringify(wideInk.overflow) === JSON.stringify(["yenC7", "yenS6"]) && JSON.stringify(wideCut) === JSON.stringify(["yenC7", "yenS6"]), "monospace CJK drawn whole not said to be cut; fullwidth yen signs past a circle's ends said (#6233): " + JSON.stringify({ overflow: wideInk.overflow, check: wideCut }));
+  // (the fullwidth signs' range at both its ends, as Chrome draws them: eight cent signs (U+FFE0) and eight won signs
+  //  (U+FFE6) on a 110 circle's code line, past its round ends; and seven yen signs of inline code on the first or the
+  //  last of four lines in a 140 circle, their line's box inside the round end but their glyphs past it, all said to be
+  //  cut, by the export and by board check)
+  const ends = [
+    { id: "centC8", shape: "circle", w: 110, h: 110, text: "```\n" + "￠".repeat(8) + "\n```" }, { id: "wonC8", shape: "circle", w: 110, h: 110, text: "```\n" + "￦".repeat(8) + "\n```" },
+    { id: "yenTop7", shape: "circle", w: 140, h: 140, text: "`" + "￥".repeat(7) + "`\n\nx\n\nx\n\nx" }, { id: "yenLow7", shape: "circle", w: 140, h: 140, text: "x\n\nx\n\nx\n\n`" + "￥".repeat(7) + "`" },
+  ];
+  const endsInk = boardSvg({ nodes: ends }), endsCut = cutNotes(cleanDoc({ nodes: ends }), 0).map((n) => n.id), endsIds = ["centC8", "wonC8", "yenTop7", "yenLow7"];
+  check(JSON.stringify(endsInk.overflow) === JSON.stringify(endsIds) && JSON.stringify(endsCut) === JSON.stringify(endsIds), "fullwidth cent and won signs past a circle's round ends, and inline yen signs past one high or low in a circle, said to be cut (#6233): " + JSON.stringify({ overflow: endsInk.overflow, check: endsCut }));
   // (the PR's review, as Chrome draws them: nine fullwidth yen signs in a square's code, and six of inline code in a
   //  110 circle's table cell, cut and said to be; seven CJK of inline code in that cell, wrapped a full em each (#6262),
   //  text after a formula drawn from where the measure puts it, a dakuten (a combining mark), trailing blanks, and six
