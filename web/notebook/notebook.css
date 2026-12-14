@@ -216,7 +216,8 @@
 
 /* Plotly.toImage supplies a static PNG for printing; its interactive DOM is never printed. */
 .sbnb sb-plotly-output { display: block; width: 100%; }
-.sbnb .sb-plotly-static { display: none; max-width: 100%; }
+/* (the static copy is for print and export: hidden on screen, including over figure.plot img's display: block) */
+.sbnb .sb-plotly-static, .sbnb figure.plot .sb-plotly-static { display: none; max-width: 100%; }
 @media print {
   .sbnb .sb-plotly-live { display: none !important; }
   .sbnb .sb-plotly-static { display: block !important; }
