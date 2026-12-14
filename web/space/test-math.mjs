@@ -210,6 +210,10 @@ await ev("localStorage.clear(); window.oldPage = true");
 await send("Page.addScriptToEvaluateOnNewDocument", { source: 'Object.defineProperty(navigator, "xr", { value: { isSessionSupported: async () => true } })' });
 await send("Page.reload");
 ok(await until("!window.oldPage && space3d.xr.open && " + ready, 30000), "fresh viewer with headset panel");
+// (the page's cache off first: the test server sends no Cache-Control, so about an hour after a build Chrome would
+//  serve the module from its heuristic cache and the request would never be paused)
+await send("Network.enable");
+await send("Network.setCacheDisabled", { cacheDisabled: true });
 await send("Fetch.enable", { patterns: [{ urlPattern: "*/sagebrush-notebook.js" }] });
 await ev("window.confirm = () => true");
 const addNote = 'q(".close").click(); click("edit"); click("add"); click("note"); click("edit"); space3d.select(space3d.space.nodes[0].id)';
