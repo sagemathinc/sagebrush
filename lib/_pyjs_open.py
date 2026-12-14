@@ -52,7 +52,7 @@ def _enc(f, data):
     return data
 
 
-def _show(file, _u=_unwritten):
+def _show(file, encoding=None, errors=None, _u=_unwritten):
     # (a file dropped without close() is closed at once by CPython's reference counting, so json.dump(x, open(p, "w"))
     # then json.load(open(p)) reads x. Without reference counts, before a file is opened for reading, each unclosed
     # writer that would write it (not an appender) writes what it holds there, as its flush() would, but stays
@@ -90,6 +90,10 @@ def _show(file, _u=_unwritten):
             data = _enc(f, f.getvalue())
             if lim is not None:
                 data = data[:lim]
+            # (nor one the reader could not decode: CPython's held writer leaves the file as it was, and its open()
+            # decodes nothing; here the open would raise)
+            if encoding is not False:
+                data.decode(encoding or "utf-8", errors or "strict")
             _fs.write(f.name, data, False)
         except Exception:
             continue
@@ -553,7 +557,7 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     # (opened for reading: an unclosed file that would write it shows what it holds first, _show; open(f, "w").write(s)
     # with plain operands writes and closes at once, src/emit.ts's fileOnceCall)
     if "r" in mode and "+" not in mode:
-        _show(file)
+        _show(file, False if binary else encoding, errors)
     if "x" in mode and _fs.exists(file):
         raise FileExistsError(17, "File exists", file)
     if "r" in mode:

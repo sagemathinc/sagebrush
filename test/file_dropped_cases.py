@@ -334,6 +334,21 @@ for label, mode, data, k, fl, sh in (
         ("a+ 10000 x, read(8192)", "a+", "x" * 10000, 8192, False, False),
         ("a+ CRLF lines, read(1)", "a+", "ab\r\n" * 5000, 1, False, False)):
     show("written %s: truncate(), what the file keeps" % label, lambda: written_ahead(mode, data, k, fl, sh))
+# a held writer in another encoding: a reader that could not decode what it holds opens the file as it is
+def held_undecodable(enc, renc):
+    p = P("hu")
+    h = open(p, "w+", encoding=enc)
+    h.write("caf\u00e9 \u00fc\n")
+    try:
+        g = open(p, "r", encoding=renc)
+        got = g.read()
+        g.close()
+    except Exception as e:
+        got = type(e).__name__
+    h.close()
+    return got, open(p, "rb").read()
+for enc, renc in (("latin-1", "utf-8"), ("utf-16", "utf-8"), ("latin-1", "ascii")):
+    show("w+ %s writer held, %s reader" % (enc, renc), lambda: held_undecodable(enc, renc))
 # an appender's flushed write is the file's, its byte-order mark too: cut by another open, the appender's truncate()
 # gives the empty file's 0
 def appender_flushed_bom(enc):
