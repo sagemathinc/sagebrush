@@ -85,3 +85,27 @@ for label, f in [("sum f32 overflow", lambda: np.float64(1e300).sum(dtype=np.flo
         print(label, "-> raises")
     finally:
         np.seterr(**old)
+
+
+# (np.errstate(over='call') with no handler registered: NumPy raises a NameError on the float32 overflow, Sagebrush
+# refuses by name; either raises, never a silent inf. An ordinary sum under 'call' is either 10 or refused)
+for label, f in [("call: sum f32 overflow", lambda: np.float64(1e300).sum(dtype=np.float32)),
+                 ("call: mean f32 overflow", lambda: np.float64(1e300).mean(dtype=np.float32)),
+                 ("call: prod f32 overflow", lambda: np.float64(1e300).prod(dtype=np.float32))]:
+    try:
+        with np.errstate(over="call"):
+            r = f()
+        print(label, "-> no error", show(r))
+    except (NameError, NotImplementedError):
+        print(label, "-> raises")
+try:
+    with np.errstate(over="call"):
+        r = np.int64(10).sum()
+    print("call: ordinary sum ->", "int64 10 or refused" if show(r) == "int64 10" else show(r))
+except NotImplementedError:
+    print("call: ordinary sum -> int64 10 or refused")
+
+# (a NumPy integer ddof is taken as its int: a float32's std and var stay float32, as NumPy's)
+for d in [np.int64(0), np.int8(1), np.uint8(0), np.int32(0)]:
+    for v in [np.float32(1.5), np.float64(2.5), np.int64(7)]:
+        print(type(v).__name__, "ddof", type(d).__name__, int(d), show(v.var(ddof=d)), show(v.std(ddof=d)))
