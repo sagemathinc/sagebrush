@@ -109,7 +109,8 @@ class _Mixin:
         self._trunc = 0
         self._disk = None
         self._crlf = None
-        self._ahead = False
+        self._ahead = None
+        self._nlnone = True
 
     def flush(self):
         if self._dirty:
@@ -210,18 +211,94 @@ class TextFile(_Mixin, io.StringIO):
         if not self._r():
             raise io.UnsupportedOperation("not readable")
 
-    # (_ahead: read since the last seek, write or truncate. CPython's TextIOWrapper reads its file 8 KiB at a time, so
-    # its buffer's position, where truncate() with no size cuts, is past what was read: the end of a file that size or
-    # smaller. Here the end of the file: more than CPython keeps of a larger one, never less)
+    # (_ahead: CPython's TextIOWrapper's read-ahead since the last seek or write, [bytes consumed from the file,
+    # decoded characters not yet returned]; None before any. It reads max(8192, characters still needed) bytes at a time
+    # (readline 8192), until it has the characters or the file ends, and truncate() with no size cuts at the bytes
+    # consumed: a file of 8 KiB or less whole after any read, a larger one at its first 8192 bytes after read(1))
+    def _src(self):
+        # (the file's bytes as this handle knows them)
+        if not self._dirty and self._disk is not None:
+            return self._disk
+        return self.getvalue().encode(self.encoding, self.errors)
+
+    def _chars(self, src, b):
+        # (the characters CPython has decoded from the first b bytes: newlines translated, a final "\r" held back
+        # until the next chunk says whether "\n" follows)
+        data, final = bytes(src[:b]), b >= len(src)
+        t = None
+        if not final:
+            # (a multibyte character cut by the chunk's end is decoded with the next chunk)
+            for k in range(4):
+                try:
+                    t = data[:len(data) - k].decode(self.encoding)
+                    break
+                except UnicodeDecodeError as e:
+                    if e.end < len(data) - k:
+                        break
+                except LookupError:
+                    break
+        if t is None:
+            t = data.decode(self.encoding, "replace")
+        if self._nlnone:
+            if b < len(src) and t.endswith("\r"):
+                t = t[:-1]
+            return len(t) - t.count("\r\n")
+        return len(t)
+
+    def _byte_at(self, src, c):
+        # (the byte offset of character position c: the fewest bytes decoding to c characters; past the end, beyond it)
+        total = self._chars(src, len(src))
+        if c >= total:
+            return len(src) + (c - total)
+        lo, hi = 0, len(src)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if self._chars(src, mid) >= c:
+                hi = mid
+            else:
+                lo = mid + 1
+        return lo
+
+    def _read_ahead(self, got, chunk=None):
+        # (got characters were returned: CPython's chunked reads to deliver them)
+        src = self._src()
+        st = self._ahead or [self._byte_at(src, super().tell() - got), 0]
+        need = got
+        take = min(st[1], need)
+        need -= take
+        st[1] -= take
+        while need > 0 and st[0] < len(src):
+            prev = st[0]
+            st[0] = min(len(src), prev + (chunk or max(8192, need)))
+            new = self._chars(src, st[0]) - self._chars(src, prev)
+            take = min(new, need)
+            need -= take
+            st[1] += new - take
+        self._ahead = st
+
     def read(self, size=-1):
         self._readcheck()
-        self._ahead = True
-        return super().read(size)
+        r = super().read(size)
+        if size is None or size < 0:
+            # (to the end: everything consumed, or the position if a seek put it past the end)
+            src = self._src()
+            self._ahead = [max(len(src), self._byte_at(src, super().tell())), 0]
+        elif size:
+            self._read_ahead(len(r))
+            if not r:
+                # (at or past the end: the read consumed nothing; the position is where the seek put it)
+                src = self._src()
+                self._ahead = [max(self._ahead[0], self._byte_at(src, super().tell())), 0]
+        return r
 
     def readline(self, size=-1):
         self._readcheck()
-        self._ahead = True
-        return super().readline(size)
+        r = super().readline(size)
+        self._read_ahead(len(r), 8192)
+        if not r:
+            src = self._src()
+            self._ahead = [max(self._ahead[0], self._byte_at(src, super().tell())), 0]
+        return r
 
     def __next__(self):
         line = self.readline()
@@ -236,12 +313,12 @@ class TextFile(_Mixin, io.StringIO):
         self._closed_check()
         if not self._w():
             raise io.UnsupportedOperation("not writable")
-        self._ahead = False
+        self._ahead = None
         return self._write(s)
 
     def seek(self, pos, whence=0):
         self._closed_check()
-        self._ahead = False
+        self._ahead = None
         return super().seek(pos, whence)
 
     def tell(self):
@@ -256,17 +333,28 @@ class TextFile(_Mixin, io.StringIO):
         # characters than the file has bytes, so its position would cut too much)
         n = size
         pos = super().tell()
-        if size is None and self._ahead:
-            # (after a read: at the end, as CPython's read-ahead buffer is; nothing is cut)
-            pos = len(self.getvalue())
-            n = len(self._disk) if not self._dirty and self._disk is not None else len(self.getvalue().encode(self.encoding, self.errors))
-            super().truncate(pos)
-            self._ahead = False
+        if size is None and self._ahead is not None:
+            # (after a read: at the bytes the read-ahead consumed, _read_ahead; past the end, zero bytes are added)
+            src = self._src()
+            n = self._ahead[0]
+            text = self.getvalue()
+            c = self._chars(src, n) if n <= len(src) else len(text) + (n - len(src))
+            p = super().tell()
+            if c <= len(text):
+                super().truncate(c)
+            else:
+                super().seek(len(text))
+                super().write("\0" * (c - len(text)))
+                super().seek(p)
+            self._ahead = None
+            if _unwritten and self._ino is not None:
+                _cut(self._ino, n)
+                self._trunc = len(_truncs[self._ino])
             return n
         if n is None and (self._crlf is None or pos <= self._crlf):
             n = len(self.getvalue()[:pos].encode(self.encoding, self.errors))
         r = super().truncate(size)
-        self._ahead = False
+        self._ahead = None
         if _unwritten and self._ino is not None and n is not None:
             _cut(self._ino, n)
             self._trunc = len(_truncs[self._ino])
@@ -403,6 +491,7 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     f = TextFile(file, mode, text, append, encoding, errors)
     f._disk = data
     f._crlf = crlf if crlf >= 0 else None
+    f._nlnone = newline is None
     f._trunc = len(_truncs.get(f._ino, ()))
     if newline == "" or newline == "\r" or newline == "\r\n":
         # (a line ends at newline, or for "" at any of "\r\n", "\r" and "\n")

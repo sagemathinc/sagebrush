@@ -154,6 +154,47 @@ for how in ("read(5)", "read(2)", "readline()", "plain read(5)"):
         got = t.read(5) if "5" in how else t.read(2) if "2" in how else t.readline()
         print(repr(got), t.truncate())
     show("%s, then truncate(), then read" % how, lambda: open(p, "rb").read())
+# truncate() with no size after a text read cuts where CPython's read-ahead stopped: max(8192, characters still
+# needed) bytes at a time (readline 8192), until it has them or the file ends; read(0) reads nothing; a seek starts
+# over; past the end the file grows. Files at and around 8 KiB and larger, CRLF and UTF-8
+def ahead(data, ops, mode="r+"):
+    p = P("ra")
+    with open(p, "wb") as w:
+        w.write(data)
+    f = open(p, mode) if mode != "w+" else None
+    if f is None:
+        f = open(p, "w+")
+        f.write(data.decode())
+        f.seek(0)
+    got = []
+    for op in ops:
+        if op == "L":
+            got.append(len(f.readline()))
+        elif op == "A":
+            got.append(len(f.read()))
+        elif isinstance(op, tuple):
+            f.seek(op[1])
+        else:
+            got.append(len(f.read(op)))
+    t = f.truncate()
+    f.close()
+    # (the position truncate() cut at; what reaches the disk is #14252's)
+    return got, t
+for n in (8191, 8192, 8193, 10000, 20000):
+    for k in (0, 1, 8192, 8193, 10000, 16384):
+        if k <= n:
+            show("%d bytes: read(%d), truncate()" % (n, k), lambda: ahead(b"x" * n, [k]))
+show("w+ 10000 bytes written, seek(0), read(8192), truncate()", lambda: ahead(b"x" * 10000, [8192], "w+"))
+show("20000 bytes: read(1), read(9000)", lambda: ahead(b"x" * 20000, [1, 9000]))
+show("20000 bytes: read(8192), read(1)", lambda: ahead(b"x" * 20000, [8192, 1]))
+show("20000 bytes: read(1), seek(0), truncate() (a seek starts over)", lambda: ahead(b"x" * 20000, [1, ("s", 0)]))
+show("20000 bytes: seek(100), read(1)", lambda: ahead(b"x" * 20000, [("s", 100), 1]))
+show("lines: readline() twice", lambda: ahead(b"ab\n" * 5000, ["L", "L"]))
+show("a 20001-byte line: readline()", lambda: ahead(b"a" * 20000 + b"\n", ["L"]))
+show("10 bytes: seek(20), read(2) (past the end: grows)", lambda: ahead(b"x" * 10, [("s", 20), 2]))
+show("CRLF 15000 bytes: read(5), read(9000) apart", lambda: (ahead(b"a\r\n" * 5000, [5]), ahead(b"a\r\n" * 5000, [9000])))
+show("UTF-8 12000 bytes: read(5), read(5000) apart", lambda: (ahead("\u00e9".encode() * 6000, [5]), ahead("\u00e9".encode() * 6000, [5000])))
+show("20000 bytes: read()", lambda: ahead(b"x" * 20000, ["A"]))
 # (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
 # "rel.txt" above was opened by a relative name)
 os.chdir(d)
