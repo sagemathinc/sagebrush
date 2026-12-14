@@ -145,10 +145,10 @@ function player(fig, svg) {
     range.value = k;
     label.textContent = `${k + 1} / ${frames.length}`;
   };
-  const stopPlay = () => { clearInterval(timer); timer = null; btn.textContent = "▶"; btn.setAttribute("aria-label", "Play"); };
+  const stopPlay = () => { clearInterval(timer); timer = null; btn.textContent = "▶"; btn.classList.remove("pause"); btn.setAttribute("aria-label", "Play"); };
   const play = () => {
     stopPlay();
-    btn.textContent = "❚❚";
+    btn.textContent = ""; btn.classList.add("pause");
     btn.setAttribute("aria-label", "Pause");
     loops = 0;
     timer = setInterval(() => {
@@ -321,6 +321,25 @@ export function createNotebook(root, opts = {}) {
   root.classList.add("sbnb");
   root.replaceChildren();
   const cellsEl = root.appendChild(h("div", "cells"));
+  // (a run's marks (the ring, Stop in place of the prompt) only once the cell has been queued or running a second:
+  // .slow, notebook.css. A cell rerun many times a second (a Play's reader, a slider's) keeps its prompt still, where
+  // it flashed between [106] and Stop with each rerun)
+  const SLOW_MS = 1000;
+  const slowTimers = new WeakMap();
+  const runMarked = (el) => el.classList.contains("running") || el.classList.contains("queued");
+  const runWatch = new MutationObserver((list) => {
+    for (const { target: el } of list) {
+      if (!(el instanceof HTMLElement) || !el.classList.contains("cell")) continue;
+      if (runMarked(el)) {
+        if (!slowTimers.has(el) && !el.classList.contains("slow")) slowTimers.set(el, setTimeout(() => { slowTimers.delete(el); if (runMarked(el)) el.classList.add("slow"); }, SLOW_MS));
+      } else {
+        if (slowTimers.has(el)) { clearTimeout(slowTimers.get(el)); slowTimers.delete(el); }
+        // (only when it is there: a remove() always writes the attribute, and would wake this observer again)
+        if (el.classList.contains("slow")) el.classList.remove("slow");
+      }
+    }
+  });
+  runWatch.observe(cellsEl, { subtree: true, attributes: true, attributeFilter: ["class"] });
   const addend = root.appendChild(h("div", "addend"));
   addend.append(h("button", "", { textContent: "+ Code", title: "Add a code cell at the end", onclick: () => addCell("", null, true) }),
     h("button", "", { textContent: "+ Text", title: "Add a Markdown (text) cell at the end", onclick: () => addCell("", null, true, "markdown") }));
@@ -992,7 +1011,28 @@ export function createNotebook(root, opts = {}) {
     const form = el.appendChild(h("div", "controls"));
     // (each control in its own wrapper (display: contents, the grid's cells its own), so that Python's change to the
     //  widget redraws just it: updateInteract)
-    for (const c of Array.isArray(spec.controls) ? spec.controls : []) { const w = form.appendChild(h("div", "ctl")); drawControl(w, c, it); it.ctls[c?.name] = w; }
+    // (laid out by the boxes each is in (ipywidgets' HBox: a row, VBox: a column, GridBox: its grid), outermost first:
+    //  [n, kind, columns]; a box made when its first control is met, inside its parent's)
+    const boxes = new Map();
+    const placeIn = (path) => {
+      let parent = form, key = "";
+      for (const b of Array.isArray(path) ? path.slice(0, 8) : []) {
+        if (!Array.isArray(b) || !Number.isInteger(b[0])) break;
+        key += "/" + b[0];
+        let el = boxes.get(key);
+        if (!el) {
+          const kind = b[1] === "h" || b[1] === "grid" ? b[1] : "v";
+          el = parent.appendChild(h("div", `box box-${kind}`));
+          // (a grid's columns as Python's own check let them through (lib/ipywidgets: units, repeat(), minmax(), fr), and
+          // as CSS takes them, else the default)
+          if (kind === "grid" && typeof b[2] === "string" && /^[0-9a-z.%(), -]{1,200}$/.test(b[2])) el.style.gridTemplateColumns = b[2];
+          boxes.set(key, el);
+        }
+        parent = el;
+      }
+      return parent;
+    };
+    for (const c of Array.isArray(spec.controls) ? spec.controls : []) { const w = placeIn(c?.box).appendChild(h("div", "ctl")); drawControl(w, c, it); it.ctls[c?.name] = w; }
     it.out = el.appendChild(h("div", "iout"));
     it.out.setAttribute("aria-live", "polite");
     box.appendChild(el);
@@ -1069,6 +1109,21 @@ export function createNotebook(root, opts = {}) {
       if (c && typeof c === "object" && typeof c.name === "string") { delete it.values[c.name]; delete it.setters[c.name]; }
     }
   }
+  // The characters a slider's readout needs at most (its font is monospaced): its values' widest, read at every
+  // step (or 2000 of them, evenly, on a finer slider); a range's two and the dash between them.
+  function readoutWidth(c, fmt) {
+    const lo = +c.min, hi = +c.max, step = c.step === "any" || !(+c.step > 0) ? (hi - lo) / 2000 : +c.step;
+    const n = Number.isFinite(lo) && Number.isFinite(hi) && hi >= lo ? Math.floor((hi - lo) / step + 1e-9) : 0;
+    const every = Math.max(1, Math.ceil(n / 2000));
+    let w = 1;
+    const see = (x) => { const s = fmt(x); if (s != null) w = Math.max(w, String(s).length); };
+    see(lo); see(hi);
+    for (let k = 0; k <= n; k += every) see(lo + k * step);
+    // (an arbitrary step's values: up to six significant digits)
+    if (c.step === "any" && !c.labels && !c.ints) w = Math.max(w, 8);
+    // (and one to spare: a range's dash, from a fallback font, is a little wider than a digit)
+    return c.kind === "range" ? 2 * w + 4 : w;
+  }
   function control(form, c, it) {
     const id = `sbnb-ctl${++controlCount}`;
     const set = (v) => { it.values[c.name] = v; changed(it); };
@@ -1138,6 +1193,9 @@ export function createNotebook(root, opts = {}) {
         return inp;
       };
       const show = document.createElement("output");
+      // (the readout as wide as its widest value, so that a value's length never moves the track: else, as the
+      // readout grew and shrank, the track narrowed and widened, and the handle not dragged shifted back and forth)
+      show.style.minWidth = `${readoutWidth(c, fmt)}ch`;
       if (c.kind === "slider") {
         // ▶ steps the slider through its values, rerunning the function for
         // each one as fast as it computes (at most 30 frames a second)
@@ -1147,7 +1205,7 @@ export function createNotebook(root, opts = {}) {
         v.appendChild(show).textContent = fmt(c.value);
         const update = (x) => { inp.value = x; show.textContent = fmt(x); inp.setAttribute("aria-valuetext", fmt(x)); };
         let playing = false;
-        const halt = () => { playing = false; playBtn.textContent = "▶"; playBtn.setAttribute("aria-label", `Play ${c.label}`); };
+        const halt = () => { playing = false; playBtn.textContent = "▶"; playBtn.classList.remove("pause"); playBtn.setAttribute("aria-label", `Play ${c.label}`); };
         const step = () => {
           if (!playing || !inp.isConnected || it.gen !== generation()) return halt();
           // (a step of "any": a hundredth of the range per frame)
@@ -1159,16 +1217,72 @@ export function createNotebook(root, opts = {}) {
           it.waiters.push(() => setTimeout(step, Math.max(0, 33 - (performance.now() - t0))));
           set(+x);
         };
-        playBtn.onclick = () => { if (playing) return halt(); playing = true; playBtn.textContent = "❚❚"; playBtn.setAttribute("aria-label", `Pause ${c.label}`); step(); };
+        playBtn.onclick = () => { if (playing) return halt(); playing = true; playBtn.textContent = ""; playBtn.classList.add("pause"); playBtn.setAttribute("aria-label", `Pause ${c.label}`); step(); };
         inp.oninput = () => { halt(); update(inp.value); set(+inp.value); };
         it.setters[c.name] = (x) => { update(x); it.values[c.name] = +x; };
       } else {
-        const lo = v.appendChild(one(c.value[0], "")), hi = v.appendChild(one(c.value[1], "b"));
+        // (one track with two handles, as ipywidgets draws a range: two range inputs laid over each other, each moving
+        // its own end and stopping at the other's, the part between them filled)
+        // (a pair given high first, as Python accepts (SelectionRangeSlider(index=(2, 1))), is drawn low first)
+        const order = (x) => (+x[0] <= +x[1] ? [x[0], x[1]] : [x[1], x[0]]);
+        const v0 = order(c.value);
+        const wrap = v.appendChild(h("div", "range2"));
+        const fill = wrap.appendChild(h("div", "track")).appendChild(h("div", "fill"));
+        const lo = wrap.appendChild(one(v0[0], "")), hi = wrap.appendChild(one(v0[1], "b"));
+        lo.setAttribute("aria-label", c.label + " lower");
         hi.setAttribute("aria-label", c.label + " upper");
-        v.appendChild(show).textContent = `${fmt(c.value[0])} – ${fmt(c.value[1])}`;
-        const read = () => { const a = Math.min(+lo.value, +hi.value), b = Math.max(+lo.value, +hi.value); show.textContent = `${fmt(a)} – ${fmt(b)}`; return [a, b]; };
-        lo.oninput = hi.oninput = () => set(read());
-        it.setters[c.name] = (x) => { lo.value = x[0]; hi.value = x[1]; it.values[c.name] = read(); };
+        v.appendChild(show).textContent = `${fmt(v0[0])} – ${fmt(v0[1])}`;
+        const span = () => +c.max - +c.min || 1;
+        const paint = () => {
+          const a = (+lo.value - +c.min) / span(), b = (+hi.value - +c.min) / span();
+          fill.style.left = `calc(${a} * (100% - var(--thumb)) + var(--thumb) / 2)`;
+          fill.style.width = `calc(${b - a} * (100% - var(--thumb)))`;
+        };
+        // (the pointer is the track's, not a handle's: a press moves the handle nearer to it, so two handles on one
+        // value, or a pixel apart, are each still reachable; on one value, the first move's direction picks: left the
+        // lower, right the upper. The keyboard moves the focused handle, as a range input does.)
+        const thumb = () => parseFloat(getComputedStyle(wrap).getPropertyValue("--thumb")) || 16;
+        const at = (x) => {
+          const r = wrap.getBoundingClientRect(), t = thumb();
+          const f = Math.min(1, Math.max(0, (x - r.left - t / 2) / Math.max(1, r.width - t)));
+          return +c.min + f * (+c.max - +c.min);
+        };
+        let drag = null;
+        const moveTo = (inp, x) => { inp.value = String(at(x)); inp.oninput(); };
+        wrap.onpointerdown = (e) => {
+          if (e.button !== 0 || lo.disabled) return;
+          e.preventDefault();
+          const x = at(e.clientX), dl = Math.abs(x - +lo.value), dh = Math.abs(x - +hi.value);
+          // (a press on the knob where both handles sit, anywhere within it, waits for the first move to choose: a
+          // press a fraction of a value left of its middle took the lower handle, which then couldn't go right)
+          const r = wrap.getBoundingClientRect(), knob = (thumb() / 2 / Math.max(1, r.width - thumb())) * span();
+          const which = +lo.value === +hi.value ? (dl <= knob ? null : x < +lo.value ? lo : hi) : dl <= dh ? lo : hi;
+          drag = { id: e.pointerId, which, x0: e.clientX };
+          try { wrap.setPointerCapture(e.pointerId); } catch {}
+          if (which) { which.focus({ focusVisible: false }); moveTo(which, e.clientX); }
+        };
+        wrap.onpointermove = (e) => {
+          if (!drag || e.pointerId !== drag.id) return;
+          if (!drag.which) {
+            if (e.clientX === drag.x0) return;
+            drag.which = e.clientX < drag.x0 ? lo : hi;
+            drag.which.focus({ focusVisible: false });
+          }
+          moveTo(drag.which, e.clientX);
+        };
+        wrap.onpointerup = wrap.onpointercancel = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+        const read = () => {
+          const a = Math.min(+lo.value, +hi.value), b = Math.max(+lo.value, +hi.value);
+          show.textContent = `${fmt(a)} – ${fmt(b)}`;
+          lo.setAttribute("aria-valuetext", fmt(a));
+          hi.setAttribute("aria-valuetext", fmt(b));
+          paint();
+          return [a, b];
+        };
+        lo.oninput = () => { if (+lo.value > +hi.value) lo.value = hi.value; set(read()); };
+        hi.oninput = () => { if (+hi.value < +lo.value) hi.value = lo.value; set(read()); };
+        paint();
+        it.setters[c.name] = (x) => { const [a, b] = order(x); lo.value = a; hi.value = b; it.values[c.name] = read(); };
       }
     } else if (c.kind === "selector" && c.buttons) {
       const seg = v.appendChild(h("div", "seg", { id }));
@@ -1234,7 +1348,7 @@ export function createNotebook(root, opts = {}) {
       let x = +c.value, playing = false, repeat = !!c.repeat, run = 0;
       const draw = () => { show.textContent = String(x); repBtn.setAttribute("aria-pressed", String(repeat)); };
       if (c.show_repeat === false) repBtn.hidden = true;
-      const label = () => { playBtn.textContent = playing ? "❚❚" : "▶"; playBtn.setAttribute("aria-label", `${playing ? "Pause" : "Play"} ${c.label}`); };
+      const label = () => { playBtn.textContent = playing ? "" : "▶"; playBtn.classList.toggle("pause", playing); playBtn.setAttribute("aria-label", `${playing ? "Pause" : "Play"} ${c.label}`); };
       const halt = () => { playing = false; run++; label(); };
       // (each start a run of its own: a pause and a resume within one interval leave one timer, not two)
       const later = (r, t0) => it.waiters.push(() => setTimeout(() => step(r), Math.max(0, every - (performance.now() - t0))));
@@ -1490,7 +1604,14 @@ export function createNotebook(root, opts = {}) {
   }
 
   // ---------------------------------------------------------- running cells
+  // (the whole cell's height, not its output's: an empty output and an empty time line take no room at all)
+  function holdHeight(cell) {
+    // (its exact height, fractions of a pixel too: offsetHeight rounds, and the page below moved by the remainder)
+    const h = cell.el.getBoundingClientRect().height;
+    if (h > 0) cell.el.style.minHeight = `${h}px`;
+  }
   function settle(cell) {
+    cell.el.style.minHeight = "";
     clearInterval(cell.timer);
     disarmStop(cell);
     cell.el.classList.remove("queued", "running");
@@ -1677,6 +1798,9 @@ export function createNotebook(root, opts = {}) {
     const clear = () => {
       if (cleared) return;
       cleared = true;
+      // (the output's height held while the cell runs again: its new output, usually as tall, fills it in place, and
+      // nothing below moves up and back down, as it did on every slider move; let go when the run ends: settle)
+      holdHeight(cell);
       forgetInteracts(cell.out);
       cell.out.textContent = "";
       setHostOutputs(cell, !!runK?.remote);
@@ -1696,10 +1820,13 @@ export function createNotebook(root, opts = {}) {
       // (its output now none this interpreter computed: graph()'s "not run", as its prompt says)
       kernel?.ran?.delete(cell.id);
       kernel?.ended?.delete(cell.id);
+      // (no run follows to let go of the held height: let go now)
+      cell.el.style.minHeight = "";
       return Promise.resolve({ ok: true, ms: 0 });
     }
     if (!kernel) {
       clear();
+      cell.el.style.minHeight = "";
       appendText(cell.out, "(no kernel: this notebook cannot run code)\n", true);
       return Promise.resolve({ ok: false, ms: 0, stopped: true });
     }
@@ -4014,6 +4141,7 @@ export function createNotebook(root, opts = {}) {
       // (the images held for showing and exporting let go: their blob: URLs revoked, their bytes dropped)
       imageUrls?.dispose();
       observer.disconnect();
+      runWatch.disconnect();
       sizeObserver?.disconnect();
       removeEventListener("resize", resizeAll);
       removeEventListener("visibilitychange", onHidden);

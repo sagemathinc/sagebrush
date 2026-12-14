@@ -8,7 +8,7 @@
 // - One live command worker per host, at most 16 waiting, their stdin held under a refundable reservation.
 // - The worker: a plain module worker for the person's own Terminal (the Console's policy); a shell with limited
 //   access is refused, never given a plain worker.  Only the messages a command needs are accepted.
-// - Reads: one replaceable slot of the file read last, filled atomically, re-admitted at every use.  Writes: a check
+// - Reads: bounded slots of the files read last (#5377), filled atomically, re-admitted at every use.  Writes: a check
 //   before the body moves that charges nothing, then the commit in its own turn of the queue, checked again and charged
 //   once.  A write already past its locked admission when the command is cancelled finishes (D8); nothing later does.
 // - A command's end is accepted only when its channel is idle and its file work has drained; it settles once, its
