@@ -1456,7 +1456,7 @@ class Expr(object):
                     # multiplied, (X**0.5)**0.5 is X**0.25; (X**1.5)**0.5 and (X**2)**2.0 stay.  Where the exponent or
                     # the product is past a float's normal range, which SymPy's Float holds, the power stays a power:
                     # (X**1e-200)**1e-200 is no X**0.0)
-                    return _wrap(b ** _E.SR(f * x))
+                    return _wrap(b ** _E.SR(f * x), self._kinds)
         elif isinstance(x, float) and _finite(x) and x != 0 and _kind(self._e) == "mul":
             c = _mul_coeff(self._e)
             v = None if c is None else _num(c)
@@ -1471,7 +1471,7 @@ class Expr(object):
                                  not isinstance(v, float))
                 if r is not None:
                     rest = _prod([f for f in self._e.operands() if _kind(f) != "num"])
-                    return r * _wrap(-rest if _sign(v) < 0 else rest) ** x
+                    return r * _wrap(-rest if _sign(v) < 0 else rest, self._kinds) ** x
         return self._bin(o, lambda a, b: a ** b)
 
     def __rpow__(self, o):
@@ -2775,6 +2775,11 @@ def nsolve(*args, **kwargs):
         if len(fs) != 1:
             raise ValueError("nsolve: expected a one-dimensional and numerical function")
         x = next(iter(fs))
+    elif isinstance(x, Expr) and x not in f.free_symbols and any(str(s) == str(x) for s in f.free_symbols):
+        # (a symbol of the variable's name but other assumptions is SymPy's different symbol, so f does
+        # not depend on x: SymPy's TypeError, not the other symbol's root (Codex review of #13899))
+        raise TypeError("nsolve: %s is not a variable of %s (a symbol of that name with other assumptions is)"
+                        % (x, f))
     if isinstance(x0, complex) or getattr(x0, "is_real", True) is False:
         raise NotImplementedError("nsolve from a complex starting point is not part of Sagebrush's sympy, which covers %s"
                                   % _COVERED)
