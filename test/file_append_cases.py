@@ -455,3 +455,19 @@ def truncate_keeps_position():
     h = open(p, "ab+"); h.seek(3); r = h.truncate(); t = h.tell(); h.close()
     return r, t, got(p)
 show("append ab+: seek(3), truncate(), tell()", truncate_keeps_position)
+def other_writer_after_seek():
+    # (after a seek its read buffer is empty, as CPython's: a read reads the file as it is then, another appender's
+    # bytes since included, so the truncate after it keeps them; a new file and an existing empty one, Codex 12)
+    out = []
+    for new in (True, False):
+        for how in ((0,), (0, 2)):
+            p = P("ow%d%d" % (new, len(how)))
+            if not new:
+                open(p, "wb").close()
+            h = open(p, "ab+"); h.seek(*how)
+            with open(p, "ab") as g:
+                g.write(b"abc")
+            r = h.read(); t = h.truncate(); h.close()
+            out.append((r, t, got(p)))
+    return out
+show("append ab+: seek, another appender writes, read(), truncate()", other_writer_after_seek)

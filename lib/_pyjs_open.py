@@ -374,18 +374,18 @@ class BinaryFile(_Mixin, io.BytesIO):
         wrote = self._write_pending()
         if wrote and self._rbuf:
             self._skew = self._at - p
-        elif (wrote or not self._whole) and self._same():
+        elif (wrote or not self._whole or not self._rbuf) and self._same():
             # (it reads the file itself: from where O_APPEND left it after a write, or, holding none of the file yet,
-            # from where it was opened or last flushed)
-            try:
-                data = _fs.read(self.name)
-            except Exception:
-                data = None
+            # from where it was opened or last flushed. Holding the file since a seek or truncate but no read buffer,
+            # as CPython's buffer is then empty, it reads the file as it is now, from its position: another writer's
+            # bytes since are read, not missed)
+            data = self._file_now()
             if data is not None:
+                pos = self._at if (wrote or not self._whole) else p
                 io.BytesIO.__init__(self, data)
                 self._whole = True
                 self._skew = 0
-                super().seek(self._at)
+                super().seek(pos)
         self._rbuf = True
 
     def _file_now(self):

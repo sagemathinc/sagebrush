@@ -67,3 +67,4 @@ append a+: write, tell, truncate(1), write (3, 1, b'aZ')
 append a+: write, read/readline/tell, a 'w' writer, close [b'X', b'X', b'X']
 append a+: utf-16 and utf-8-sig, write, tell/read/readline, write [b'\xff\xfea\x00b\x00', b'\xff\xfea\x00b\x00', b'\xff\xfea\x00b\x00', b'\xef\xbb\xbfab', b'\xef\xbb\xbfab', b'\xef\xbb\xbfab']
 append ab+: seek(3), truncate(), tell() (3, 3, b'hel')
+append ab+: seek, another appender writes, read(), truncate() [(b'abc', 3, b'abc'), (b'abc', 3, b'abc'), (b'abc', 3, b'abc'), (b'abc', 3, b'abc')]
