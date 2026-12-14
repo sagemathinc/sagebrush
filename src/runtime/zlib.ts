@@ -3,7 +3,7 @@
 // no compression), crc32 and adler32; base64 and hex for binascii.  Enough
 // for scipy.io.loadmat's compressed MATLAB arrays and for base64 data.
 
-import { T, PyBytes, raise, objectType, tuple, typeName, withExport } from "./object";
+import { T, PyBytes, raise, objectType, tuple, typeName, typeOf, withExport } from "./object";
 import { newBuiltinModule, importModule } from "./modules";
 import { ARRAY_LIMITS } from "./numpy";
 import * as Ty from "./types";
@@ -781,9 +781,10 @@ newBuiltinModule("zlib", (m) => {
   fn("decompress", (data: any, wbits: any = 15, _bufsize: any = 16384) => new PyBytes(decompress(bytesOf(data), Number(wbits))));
   m.compress = builtin(
     (data: any, level: any = -1, wbits: any = 15) =>
-      // (bytes with the defaults: the stored stream here; any other argument through _zlib_stream's checks (a str
-      // refused, a non-contiguous buffer BufferError), which make the same stream)
-      level === -1 && wbits === 15 && data instanceof PyBytes ? new PyBytes(compress(bytesOf(data))) : stream("compress", [data, level, wbits]),
+      // (bytes with the defaults: the stored stream here; any other argument, a bytes subclass too (its own __buffer__,
+      // PEP 688), through _zlib_stream's checks (a str refused, a non-contiguous buffer BufferError), which make the
+      // same stream)
+      level === -1 && wbits === 15 && typeOf(data) === T.bytes ? new PyBytes(compress(bytesOf(data))) : stream("compress", [data, level, wbits]),
     "compress",
     sig(["data", "level", "wbits"], { posonly: 1 }),
   );

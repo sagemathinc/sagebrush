@@ -9,11 +9,6 @@
   "owner": "python",
   "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
  },
- "lib/_zlib_stream.py :: Compress.__init__ :: raise NotImplementedError(\"zlib: compressobj(zdict=) is not in Sagebrush's zlib\") #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "zlib's compressobj(zdict=) and Compress.copy(): not in Sagebrush's zlib yet, refused with NotImplementedError as decompressobj(zdict=) and Decompress.copy() are (backlog of #6369)"
- },
  "lib/_zlib_stream.py :: Compress.compress :: del self._pending[:_STORED_MAX] #0": {
   "class": "none",
   "owner": "python",
@@ -48,6 +43,11 @@
   "class": "none",
   "owner": "python",
   "reason": "_ZlibDecompressor's max_length bound (0 strict, as zlib's), as CPython's: not a Sagebrush limit"
+ },
+ "lib/_zlib_stream.py :: _int :: raise OverflowError(\"Python int too large to convert to C int\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's int arguments as CPython's C int converter takes them: past a C int an OverflowError, CPython's own, not a Sagebrush limit"
  },
  "lib/_zlib_stream.py :: _stored :: size = min(_STORED_MAX, n - start) #0": {
   "class": "none",
