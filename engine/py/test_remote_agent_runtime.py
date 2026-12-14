@@ -194,7 +194,7 @@ def test_a_build_and_what_it_holds():
 def test_the_real_pins_are_the_reviewed_ones():
     # (the wheel's own pins: the reviewed agent release and Node 24.22.3's official, release-key-signed SHA-256s; and a
     # tree digest for every platform with a Node pin)
-    assert REAL["AGENT"]["sha256"] == "5092ce21b74745cae52bc7b2999d939830120687efc46f99f6032d767ab84d4d"
+    assert REAL["AGENT"]["sha256"] == "b61d2cd65da153094bb8248ae4171aa72a832c0670dc61a3930538f2426369da"
     assert REAL["NODE"]["linux-x64-gnu"][1] == "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb"
     assert set(REAL["TREE_PINS"]) == set(REAL["NODE"]) == set(T.runtime.PLATFORMS)
 
@@ -240,8 +240,19 @@ def test_resolved_hosts():
 
 def test_shrinkwrap_entries_refused():
     for edit, words in ((lambda s: s["packages"]["node_modules/ws"].update(hasInstallScript=True), "install script"),
-                        (lambda s: s["packages"]["node_modules/ws"].update(link=True), "linked or dev"),
-                        (lambda s: s["packages"]["node_modules/ws"].update(dev=True), "linked or dev"),
+                        (lambda s: s["packages"]["node_modules/ws"].update(link=True), "linked package"),
+                        (lambda s: s["packages"]["node_modules/ws"].update(link=True, dev=True), "linked package"),
+                        (lambda s: s["packages"]["node_modules/ws"].update(devOptional=True), "dev-and-optional"),
+                        (lambda s: s["packages"]["node_modules/ws"].update(dev="true"), "dev entry this runner doesn't read"),
+                        (lambda s: s["packages"]["node_modules/ws"].update(dev=False), "dev entry this runner doesn't read"),
+                        (lambda s: s["packages"]["node_modules/ws"].update(dev=True, optional=True), "dev entry this runner doesn't read"),
+                        # (a runtime package, or the agent itself, needing a dev entry: refused at install, never left to fail at run time)
+                        (lambda s: (s["packages"].__setitem__("node_modules/devonly", {"version": "1.0.0", "dev": True}),
+                                    s["packages"]["node_modules/ws"].__setitem__("dependencies", {"devonly": "1.0.0"})), "needs a development-only one: node_modules/ws needs node_modules/devonly"),
+                        (lambda s: (s["packages"].__setitem__("node_modules/devonly", {"version": "1.0.0", "dev": True}),
+                                    s["packages"][""].__setitem__("dependencies", {"devonly": "1.0.0"})), "needs a development-only one: the agent needs node_modules/devonly"),
+                        (lambda s: (s["packages"].__setitem__("node_modules/ws/node_modules/devonly", {"version": "1.0.0", "dev": True}),
+                                    s["packages"]["node_modules/ws"].__setitem__("optionalDependencies", {"devonly": "1.0.0"})), "node_modules/ws needs node_modules/ws/node_modules/devonly"),
                         (lambda s: s["packages"].__setitem__("node_modules/../x", s["packages"]["node_modules/ws"]), "path that isn't allowed"),
                         (lambda s: s["packages"].__setitem__("node_modules/Upper", s["packages"]["node_modules/ws"]), "path that isn't allowed"),
                         (lambda s: s["packages"].__setitem__("node_modules/.hidden", s["packages"]["node_modules/ws"]), "path that isn't allowed"),
@@ -249,6 +260,21 @@ def test_shrinkwrap_entries_refused():
         rel = Release(edit)
         rel.install_pins()
         refused(lambda: ensure(rel), words)
+
+
+
+def test_shrinkwrap_dev_entries_skipped():
+    # (a dev entry, the agent's own development dependency, is never fetched or installed, as npm installs a dependency:
+    #  even one that names another host, an install script or a bad integrity, any of which is refused when installed)
+    def dev(s):
+        s["packages"]["node_modules/devonly"] = {"version": "1.0.0", "dev": True, "hasInstallScript": True,
+                                                 "resolved": "https://registry.evil.example/devonly/-/devonly-1.0.0.tgz", "integrity": "sha512-AAAA"}
+    rel = Release(dev)
+    pinned(rel)
+    inst = ensure(rel)
+    assert not any("devonly" in u for u in rel.gets), rel.gets
+    mods = sorted(os.listdir(os.path.join(inst.root, "package", "node_modules")))
+    assert mods == ["sdk-linux-x64", "ws", "zod"], mods  # (the runtime packages, as without the dev entry; devonly isn't there)
 
 
 # ---- unpacking
