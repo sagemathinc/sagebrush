@@ -207,3 +207,19 @@ for i in range(100):
 print("hold int64 key timing", s, time.perf_counter() - t0 < 0.2)
 for k, vals in ROWS.items():
     print(k, "|", "; ".join(vals))
+
+# (#14831: a write through a kept .flat takes the array's writeable flag as it is now; #14832: a sequence into one
+# item through a C-ordered array's .flat refused as through any other; #14839: an ndmin no C int holds refused)
+for src in ["a = np.arange(4); f = a.flat; a.flags.writeable = False; f[0] = 9",
+            "a = np.arange(4).reshape(2, 2).T; f = a.flat; a.flags.writeable = False; f[1:3] = 9",
+            "a = np.arange(4); a.flags.writeable = False; f = a.flat; a.flags.writeable = True; f[0] = 9",
+            "a = np.arange(4); a.flat[0] = [7]", "a = np.arange(4); a.flat[0] = np.array([7])", "a = np.arange(4); a.flat[0] = (7,)",
+            "a = np.array(['a', 'b']); a.flat[0] = ['x']", "a = np.arange(4.); a.flat[[0]] = [7]",
+            "a = np.array([1], ndmin=-(2**32))", "a = np.array([1], ndmin=2**31)", "a = np.array([1], ndmin=2**63)", "a = np.array([1], ndmin=-1)"]:
+    ns = dict(np=np)
+    try:
+        exec(src, ns)
+        out = ns["a"].tolist()
+    except Exception as e:
+        out = type(e).__name__ + " " + str(e)
+    print("backlog", src, "|", out)

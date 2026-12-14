@@ -7337,15 +7337,20 @@ newBuiltinModule("_numpy", (m) => {
     if (isKeptFlat(v) && !isO(a)) v = flatArg(v);
     const of: any = (a as any).flatOf;
     if (of === undefined) return (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null);
+    // (the array as it is now: read-only, the write refused in NumPy's words, else taken, whatever the array was when
+    // its .flat was made (#14831))
+    if (of.ro) raise(T.ValueError, "underlying array is read-only");
     k = flatSetKey(k);
     if (k === FLAT_NONE) return null;
-    if ((a as any).flatC) return (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null);
-    k = flatKey(a.size, k);
-    const items = flatItems(a.size, k);
-    flatRefreshAt(a, of, items);
-    if (of.ro) return (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null);
+    const cOrder = (a as any).flatC;
+    let items: number[] | null = null;
+    if (!cOrder) {
+      k = flatKey(a.size, k);
+      items = flatItems(a.size, k);
+      flatRefreshAt(a, of, items);
+    }
     // (a sequence or an array of 1 or more axes into one item of a number or string array: NumPy's flatiter refuses
-    // it, as a bool array takes it by its truth and an object array as the item)
+    // it, of any layout (#14832), as a bool array takes it by its truth and an object array as the item)
     if (!isO(a) && a.dt !== D.bool) {
       const t = Obj.typeOf(v);
       if ((t === T.list || t === T.tuple || ((v instanceof NDArray || v instanceof StrArray || v instanceof ObjArray) && (v as any).ndim > 0))) {
@@ -7353,7 +7358,9 @@ newBuiltinModule("_numpy", (m) => {
         if (!(r instanceof NDArray || r instanceof StrArray)) raise(T.ValueError, "Error setting single item of array.");
       }
     }
+    // (a C-ordered array's .flat, a view of it, writes it directly)
     a.ro = false;
+    if (cOrder) return (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null);
     try {
       isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v);
     } finally {
@@ -7543,7 +7550,11 @@ newBuiltinModule("_numpy", (m) => {
   // the dtype asked for, laid out as the order asks, is itself unless copy=True, as NumPy 2's; a string or object
   // array of its own dtype too)
   fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order: any = "K") => {
-    // (ndmin checked first, as NumPy's: before any conversion or protocol call)
+    // (ndmin checked first, as NumPy's: before any conversion or protocol call; one no C int holds refused, #14839)
+    if ((typeof ndmin === "number" && Number.isInteger(ndmin)) || typeof ndmin === "bigint") {
+      const b = BigInt(ndmin);
+      if (b < -(2n ** 31n) || b >= 2n ** 31n) raise(T.OverflowError, `Python int too large to convert to C ${b < -(2n ** 63n) || b >= 2n ** 63n ? "long" : "int"}`);
+    }
     if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
     const mode = copyMode(copyFlag), ord = String(order);
     let r: any;
