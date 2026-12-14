@@ -13,10 +13,11 @@ test("Sage fuzz: 50 deterministic programs cover the registry", { timeout: 900_0
   }
   const data = generate();
   assert.equal(generate(), data);
-  const { programs, drawn, ops } = JSON.parse(data);
+  const { programs, drawn, ops, fixtures } = JSON.parse(data);
   assert.equal(programs.length, 50);
   assert.deepEqual(ops.filter(op => !drawn.includes(op)), []);
   assert.ok(drawn.some(op => op.startsWith("fixture.")));
+  assert.ok(new Set(fixtures).size > 2, "exercise multiple source fixtures");
   const dir = mkdtempSync(join(tmpdir(), "sage-fuzz-"));
   try {
     const file = join(dir, "case.sage");
@@ -88,6 +89,20 @@ try:
         q = task.send((row["brush"], row["sage"], []))
 except StopIteration as stop:
     assert stop.value["program"] == render({"v0": s})
+
+# A timeout in a shared trial file retries each CLI expression independently
+# while charging just one oracle request per reduction.
+import triage
+requests = []
+def oracle(p):
+    requests.append(p)
+    return dict.fromkeys(p, one)
+def brush(p, tree):
+    return ({"v0": "ERR Timeout"} if len(p) > 1 else dict.fromkeys(p, one)), []
+triage.brush = brush
+trials = [(None, {"v0": s}), (None, {"v4": s})]
+assert all(a == b for a, b, _ in triage.evaluate(trials, oracle, None))
+assert len(requests) == 2
 `;
   const p = spawnSync("python3", ["-c", checks], { encoding: "utf8", cwd: "sage-fuzz" });
   assert.equal(p.status, 0, p.stderr);

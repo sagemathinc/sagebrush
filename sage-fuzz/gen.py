@@ -38,36 +38,51 @@ def render(program, cli=False):
     return header + "".join(f"{k} = show('{k}', lambda: {s.expr})\n" for k, s in program.items())
 
 
-# Take self-contained print arguments from the fixture corpus. Never replay fixture
+# Take self-contained expressions from the fixture corpus. Never replay fixture
 # setup, loops, I/O or arbitrary Python. Keep whole expressions and fixture order.
 NAMES = set(OPS["exact"] + OPS["fields"]) | {"RR", "CC", "RDF", "CDF", "GF", "Zmod", "float", "int"}
-ALLOWED = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Call, ast.Name, ast.Load, ast.Constant,
+ALLOWED = (ast.BinOp, ast.UnaryOp, ast.Call, ast.Name, ast.Load, ast.Constant, ast.Attribute, ast.Tuple, ast.List,
            ast.USub, ast.UAdd, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod, ast.FloorDiv)
+
+
+def expressions(line):
+    # Parse one line at a time to skip Sage-only syntax elsewhere in the fixture.
+    try:
+        tree = ast.parse(line.strip())
+    except SyntaxError:
+        return
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            yield node.value
+        elif isinstance(node, ast.Lambda):
+            yield node.body
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "print":
+            yield from node.args
+
+
+def eligible(expr):
+    if not isinstance(expr, (ast.BinOp, ast.Call)):
+        return False
+    nodes = list(ast.walk(expr))
+    if not all(isinstance(n, ALLOWED) for n in nodes):
+        return False
+    if any(n.id not in NAMES for n in nodes if isinstance(n, ast.Name)):
+        return False
+    if any(n.attr not in NAMES for n in nodes if isinstance(n, ast.Attribute)):
+        return False
+    nums = [n.value for n in nodes if isinstance(n, ast.Constant)]
+    return bool(nums) and all(type(x) is int and x <= 100 for x in nums)
 
 
 @cache
 def corpus():
     groups = []
     for path in sorted((ROOT / "sage-tests").glob("*.sage")):
-        rows = []
-        for line in path.read_text().splitlines():
-            if not line.strip().startswith("print("):
-                continue
-            try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore", SyntaxWarning)
-                    args = ast.parse(line.strip(), mode="eval").body.args
-            except (AttributeError, SyntaxError):
-                continue
-            for a in args:
-                nodes = list(ast.walk(a))
-                if not isinstance(a, (ast.BinOp, ast.Call)) or not all(isinstance(n, ALLOWED) for n in nodes):
-                    continue
-                if any(n.id not in NAMES for n in nodes if isinstance(n, ast.Name)):
-                    continue
-                nums = [n.value for n in nodes if isinstance(n, ast.Constant)]
-                if nums and all(type(x) is int and x <= 100 for x in nums):
-                    rows.append(ast.unparse(a))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            rows = [ast.unparse(a) for line in path.read_text().splitlines()
+                    if any(tag in line for tag in ("print(", "lambda", "="))
+                    for a in expressions(line) if eligible(a)]
         if len(rows) >= 5:
             groups.append((path.name, rows))
     return groups
@@ -85,7 +100,10 @@ def mutate(r):
         args = [Value("ZZ", n) for n in chunks[1::2]]
         if i == changed:
             j = r.randrange(len(args))
-            args[j] = literal("ZZ", r)
+            other = literal("ZZ", r)
+            while other.text == f"ZZ({args[j].text})":
+                other = literal("ZZ", r)
+            args[j] = other
         op = re.match(r"\w+(?=\()", expr)
         program[f"v{i}"] = Statement("fixture." + (op[0] if op else "arithmetic"),
                                      "{}".join(chunks[::2]), tuple(args))
@@ -111,6 +129,7 @@ if __name__ == "__main__":
     if sys.argv[1] == "--test":
         rows = [generate(i) for i in range(100, 150)]
         print(json.dumps({"programs": [render(p) for _, p, _ in rows],
+                          "fixtures": [name for _, _, name in rows if name],
                           "drawn": sorted({s.op for _, p, _ in rows for s in p.values()}),
                           "ops": [f"{a}.{o}" for a in OPS for o in OPS[a]]}))
     else:

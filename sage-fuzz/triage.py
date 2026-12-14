@@ -6,8 +6,8 @@ import re
 import threading
 import time
 from collections import Counter, defaultdict, deque
-from contextlib import ExitStack
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import ExitStack
 from decimal import Decimal, localcontext
 from pathlib import Path
 
@@ -117,21 +117,26 @@ def next_candidate(steps, accept):
 def evaluate(jobs, run, head):
     # Independent, single-expression trials can share a generated program. There
     # is still one CLI invocation per file. Never combine programs with bindings.
-    if len(jobs) == 1:
-        p = jobs[0][1]
-        ref = run(p)
-        got, flags = brush(p, head or ROOT)
-        if head and brush(p)[0] != ref:
-            got = {}
-        return [(ref, got, flags)]
-    p = {f"v{i}": next(iter(q.values())) for i, (_, q) in enumerate(jobs)}
     refs = [run(q) for _, q in jobs]
+
+    def separately():
+        answers = []
+        for (_, q), ref in zip(jobs, refs):
+            got, flags = brush(q, head or ROOT)
+            if head and brush(q)[0] != ref:
+                got = {}
+            answers.append((ref, got, flags))
+        return answers
+
+    if len(jobs) == 1:
+        return separately()
+    p = {f"v{i}": next(iter(q.values())) for i, (_, q) in enumerate(jobs)}
     got, flags = brush(p, head or ROOT)
     base = brush(p)[0] if head else None
     answers = []
     if len(got) != len(p) or any(v in ("ERR EnginePanic", "ERR Timeout") for v in got.values()):
         # Do not attribute the cost of other expressions to a single trial.
-        return [evaluate([job], run, head)[0] for job in jobs]
+        return separately()
     for name, ref in zip(p, refs):
         k, = ref
         ok = name in got and (base is None or base.get(name) == ref[k])
