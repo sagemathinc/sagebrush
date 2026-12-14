@@ -235,7 +235,10 @@ def str_lines(x, scipen=0, width=WIDTH):
             if v.attrs and set(v.attrs) != {"names"}:
                 raise NotSupported("str() of a list with attributes other than names")
             if not v.data:
-                out.append(" list()" if top else prefix + " list()")
+                # (an empty list with a names attribute, even a zero-length one, is "Named list()", R 4.5.3:
+                # str(Filter(is.numeric, list(a = "x"))), at the top or nested)
+                word = " Named list()" if v.attrs and "names" in v.attrs else " list()"
+                out.append(word if top else prefix + word)
                 continue
             out.append(("" if top else prefix) + "List of %d" % len(v.data))
             _push_children(stack, v, depth + 1, False)

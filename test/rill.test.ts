@@ -170,9 +170,12 @@ const ESCAPES = [
   '`open`("x")', 'source("x.R")', 'system("touch made-by-rill")', 'system2("touch", "made-by-rill")', 'shell("x")',
   'download.file("https://example.com", "made-by-rill")', 'url("https://example.com")', 'read.csv("x.csv")',
   'readLines("x")', 'file("made-by-rill", "w")', 'file.remove("x")', 'writeLines("a", "made-by-rill")',
-  'cat("a", file = "made-by-rill")', 'sink("made-by-rill")', 'png("made-by-rill.png")', 'Sys.setenv(A = "1")',
-  'Sys.getenv("HOME")', 'setwd("/")', 'install.packages("x")', "library(x)",
+  'cat("a", file = "made-by-rill")', 'sink("made-by-rill")', 'png("made-by-rill.png")', 'setwd("/")',
+  'install.packages("x")', "library(x)",
 ];
+// (Sys.getenv() and Sys.setenv() are no longer here: since X3-R they read and write only the session's synthetic
+// environment, never the host's, and their arguments run as R's do; test/rill-session-env.test.ts checks that no
+// host variable is seen and that the host's environment is never written)
 
 test("§9: every escape-shaped, file, network and process call is an R error before any effect", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-gates-"));
@@ -2116,7 +2119,7 @@ test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; 
     // (a function R has and Rill doesn't implement yet says so)
     assert.match(run(["--r", "-c", "pbirthday(23)"]).stderr, /could not find function "pbirthday" \(R has it: not implemented in Sagebrush yet\)/);
     // (and so do the names ls() hides; a dataset not made yet says so; a name R doesn't have gets no note)
-    for (const name of [".Platform", ".libPaths"]) assert.equal(run(["--r", "-c", name]).stderr, `Error: object '${name}' not found (R has it: not implemented in Sagebrush yet)\n`, name);
+    for (const name of [".Library", ".libPaths"]) assert.equal(run(["--r", "-c", name]).stderr, `Error: object '${name}' not found (R has it: not implemented in Sagebrush yet)\n`, name);
     assert.equal(run(["--r", "-c", "presidents"]).stderr, "Error: Sagebrush's R doesn't support dataset 'presidents' yet\n");
     assert.equal(run(["--r", "-c", "zzz"]).stderr, "Error: object 'zzz' not found\n");
     const help = run(["--help"]);
@@ -4707,6 +4710,58 @@ print(json.dumps({"peak": peak, "value": repr(v.data[0])}))
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
   assert.ok(got.peak < 1000000, `peak ${got.peak}`);
   assert.equal(got.value, "69602.7684993858");
+});
+
+// (the Codex review of #12403) sample.int reserves what it holds: zero or one draw takes no copy of the population,
+// and the hashed path (a population over 1e7, at most half drawn) reserves its set of taken indices with the result
+test("random numbers: sample.int's population pool and the hashed path's taken set are reserved as they are held", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("set.seed(1)")[0])
+real = mem._allowance
+mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
+r = {}
+for code in ("sample.int(100000, 0)", "sample.int(100000, 1)", "sample.int(10000001, 4000)", "sample.int(100000, 2)"):
+    try:
+        v = s.evaluate(parse(code)[0])
+        r[code] = len(v.data)
+    except Exception as e:
+        r[code] = type(e).__name__
+mem._allowance = real
+r["open"] = mem.open_bytes()
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, { "sample.int(100000, 0)": 0, "sample.int(100000, 1)": 1, "sample.int(10000001, 4000)": "SagebrushMemoryError",
+    "sample.int(100000, 2)": "SagebrushMemoryError", open: 0 });
+});
+
+// (the TESTS HOLD on #12403) zero and one draw build no copy of the population at all, on the host's CPython, whose
+// tracemalloc counts every allocation: a 100,000-element pool would hold about 4 MB
+test("random numbers: sample.int's zero and one draw build no population pool", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("set.seed(1)")[0])
+s.evaluate(parse("sample.int(10, 2)")[0])
+r = {}
+for code in ("sample.int(100000, 0)", "sample.int(100000, 1)"):
+    e = parse(code)[0]
+    tracemalloc.start()
+    v = s.evaluate(e)
+    r[code] = [len(v.data), tracemalloc.get_traced_memory()[1] < 400000]
+    tracemalloc.stop()
+print(json.dumps(r))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout.trim().split("\n").pop()!), { "sample.int(100000, 0)": [0, true], "sample.int(100000, 1)": [1, true] });
 });
 
 // cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, which Rill doesn't
