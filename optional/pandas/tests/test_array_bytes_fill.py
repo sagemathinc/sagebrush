@@ -17,8 +17,10 @@ class Raising(bytes):
         calls.append('raise')
         raise RuntimeError('override must not run')
 
-for kind in ('mixed-full','mixed-empty','mixed-missing'):
-    if kind=='mixed-missing':
+for kind in ('mixed-full','mixed-empty','mixed-missing','separate-missing'):
+    if kind=='separate-missing':
+        f=pd.DataFrame({'x':[1.,2.]});f['y']=[np.nan,2.5]
+    elif kind=='mixed-missing':
         f=pd.DataFrame({'x':[1.,2.],'y':pd.Series([np.nan,2.5],dtype='float32')})
     else:
         f=pd.DataFrame({'x':[1,2],'y':pd.Series([1.5,2.5],dtype='float32')})
