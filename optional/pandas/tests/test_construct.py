@@ -49,6 +49,19 @@ case("frame.dicts-columns", lambda: pd.DataFrame([{"a": 1}], columns=["a", "b"])
 case("frame.dict-columns-name", lambda: pd.DataFrame({"u": [2, 5], "v": [1, 4]}, index=pd.Index(["y", "x"], name="rows"), columns=pd.Index(["v", "u"], name="cols")))
 case("frame.dict-columns-name-attr", lambda: pd.DataFrame({"u": [2, 5]}, columns=pd.Index(["u", "w"], name="cols")).columns)
 case("frame.dicts-columns-name", lambda: pd.DataFrame([{"u": 1}], columns=pd.Index(["u", "w"], name="cols")).columns)
+
+
+def _set_col(df, key):
+    df[key] = [99]
+    return df.columns, df.iloc[0].tolist()
+
+
+case("frame.dict-rangeindex-float-key", lambda: pd.DataFrame({0: [10], 1: [20]}, columns=pd.RangeIndex(2, name="fields"))[1.0].tolist())
+case("frame.dict-rangeindex-float-set", lambda: _set_col(pd.DataFrame({0: [10], 1: [20]}, columns=pd.RangeIndex(2, name="fields")), 1.0))
+case("frame.dicts-rangeindex-np-key", lambda: pd.DataFrame([{0: 10, 1: 20}], columns=pd.RangeIndex(2, name="fields"))[np.int64(1)].tolist())
+case("frame.dicts-rangeindex-np-set", lambda: _set_col(pd.DataFrame([{0: 10, 1: 20}], columns=pd.RangeIndex(2, name="fields")), np.int64(1)))
+case("frame.rangeindex-key-misses", lambda: [k in pd.RangeIndex(2) for k in (1.5, True, np.float64(1.0), np.int64(2))])
+
 case("frame.ndarray", lambda: pd.DataFrame(np.arange(6).reshape(2, 3)))
 case("frame.ndarray-labels", lambda: pd.DataFrame(np.arange(6.0).reshape(2, 3), columns=list("xyz"), index=["r", "s"]))
 case("frame.series", lambda: pd.DataFrame(pd.Series([1, 2], name="q")))
