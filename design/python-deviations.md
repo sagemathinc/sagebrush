@@ -213,3 +213,17 @@ this. A model of a writer's lifetime (writing early before a write, following re
 producing data loss without a refcount-timed close; that is the lifetime design, #14002, with #14006 and #13865. A
 differential fuzzer over CPython, this change and master (test/file-fuzz.test.ts) pins that the files a program leaves
 are master's. Pinned by `test/file-dropped.test.ts` and the divergence test in `test/file-once.test.ts` (row 8).
+
+## Text-file positions are characters
+
+CPython's text files give `tell()` an opaque cookie, which is the byte offset for a stateless encoding. Sagebrush's
+`tell()`, `seek()` and `truncate(size)` count positions in the text's characters, after newline translation.
+
+These are the same for ASCII text without `"\r\n"`. In other text they differ: `'café'` is at 4 here and at 5 in
+CPython, and a `"\r\n"` read as `"\n"` is one position here and two in CPython. A position `tell()` gave is still the
+same place when it is passed back to `seek()` or `truncate()`, so saving a position and returning to it cuts nothing
+written before it.
+
+`truncate(size)` with a size counted by hand in bytes cuts at that many characters instead.
+
+This was so on master already. `test/file_dropped_cases.py` pins the round trip in four encodings.

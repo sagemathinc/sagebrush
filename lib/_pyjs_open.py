@@ -424,23 +424,27 @@ class TextFile(_Mixin, io.StringIO):
             return len(_enc(self, self.getvalue()))
         # (anything else cuts: a byte-order mark written before goes with it, _enc)
         self._wcut = False
+        cpos = None
         if size is not None and not self._append:
-            # (a size is the file's bytes: the buffer is cut where those bytes end, not at as many characters)
+            # (a size is a position as this handle's tell() gives it, its buffer's characters: the buffer is cut there,
+            # and the file where those characters end, zero bytes added past it; so truncate(tell()) cuts nothing
+            # written before)
             try:
-                n = size.__index__()
+                cpos = size.__index__()
             except AttributeError:
                 return super().truncate(size)
-            if n < 0:
+            if cpos < 0:
                 return super().truncate(size)
-        if (size is None and self._ahead is not None) or (size is not None and not self._append):
+        if (size is None and self._ahead is not None) or cpos is not None:
             # (after a read: at the bytes the read-ahead consumed, _read_ahead, cut in the buffer where those bytes end;
             # past the end, zero bytes are added)
             src = self._src()
-            if size is None:
-                n = self._ahead[0]
             text = self.getvalue()
-            # (a size is where the file ends: its last bytes are final, a "\r" there is not held back for a "\n")
-            c = self._buf_at(src[:n] if size is not None else src, n) if n <= len(src) else len(text) + (n - len(src))
+            if cpos is not None:
+                c, n = cpos, self._pos_b(src, cpos)
+            else:
+                n = self._ahead[0]
+                c = self._buf_at(src, n) if n <= len(src) else len(text) + (n - len(src))
             p = super().tell()
             if c <= len(text):
                 super().truncate(c)
@@ -454,7 +458,7 @@ class TextFile(_Mixin, io.StringIO):
                 _cut(self._ino, n)
                 self._trunc = len(_truncs[self._ino])
             self._reshow(n)
-            return n
+            return cpos if cpos is not None else n
         if n is None and (self._crlf is None or pos <= self._crlf):
             n = len(_enc(self, self.getvalue()[:pos]))
         r = super().truncate(size)
