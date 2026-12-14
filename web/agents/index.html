@@ -235,8 +235,8 @@
   .composer { max-width: 760px; margin: 0 auto; border: 1px solid #d5d1c4; background: var(--card); border-radius: 14px; box-shadow: 0 1px 6px #0000000d; padding: 8px 10px 8px 12px; }
   .composer:focus-within { border-color: #b5b0a0; }
   #editor { max-height: 40vh; overflow-y: auto; min-height: 28px; }
-  .composer .row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
-  .composer .hint { font-size: 12px; color: var(--muted); margin-right: auto; }
+  .composer .row { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+  .composer .hint { font-size: 12px; color: var(--muted); margin-right: auto; flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   /* (the keys, once there's something to send: the empty prompt shows none, #1806; the place is kept, nothing moves) */
   .composer:not(.has-text) .hint { visibility: hidden; }
   .composer .hint kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--side); }
