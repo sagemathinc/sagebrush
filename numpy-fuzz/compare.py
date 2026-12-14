@@ -6,6 +6,8 @@ import re
 import struct
 from pathlib import Path
 
+import gen
+
 ROOT = Path(__file__).resolve().parent
 ABSENT = "<absent>"
 PRIORITY = ("crash", "data loss", "silent wrong", "error vs value",
@@ -22,6 +24,10 @@ BOUNDS = {(op, dtype): row["bound"]
           for row in json.loads((ROOT / "tolerance.json").read_text())
           for op in row["ops"]
           for dtype in ([row["dtype"]] if isinstance(row["dtype"], str) else row["dtype"])}
+# The sign of a NaN counts only where NumPy defines it (README.md, NaN signs).
+NAN_RULE = "nan-sign-unspecified"
+NAN_DEFINED = json.loads((ROOT / "noise.json").read_text()).get(NAN_RULE, {}).get("defined", {})
+NANS = ("nan", "-nan")
 STMT = re.compile(r"s(\d+)\.")
 FINAL = re.compile(r"final\.([^.[]+)\.")
 # One array element: a statement's result, its snapshot of a written variable, or a final variable.
@@ -187,6 +193,298 @@ def equal(info, path, left, right):
     return False
 
 
+def element_values(info, obs):
+    """{element key: {sid: [field values]}} from one observation: the element's value after each
+    statement that snapshots it (sid None: the final state)."""
+    vals = {}
+    for p, v in flatten(obs)[0].items():
+        found = element(info, p)
+        if found is not None:
+            vals.setdefault(found[0], {}).setdefault(found[1], []).append(v)
+    return vals
+
+
+def _call_parts(e):
+    """(op name, positional operands, {keyword: node}) of a call-like expression node, or None."""
+    k = e.get("k")
+    if k == "call":
+        return e["f"].removeprefix("np."), e["a"], dict(map(tuple, e.get("kw", [])))
+    if k == "meth":
+        return e["m"], [e["o"]] + e["a"], dict(map(tuple, e.get("kw", [])))
+    if k == "un":
+        return e["op"], [e["x"]], {}
+    if k == "bin":
+        return e["op"], [e["l"], e["r"]], {}
+    return None
+
+
+def _flat(v):
+    if isinstance(v, (list, tuple)):
+        return [y for x in v for y in _flat(x)]
+    return [v]
+
+
+def _broadcast(xs, src, dst):
+    """xs, the elements of an operand of shape src in C order, broadcast to the result shape
+    dst (NumPy's rules): one value per result element, or None when the shapes do not say.
+    Without shapes, equal counts are aligned (broadcasting only adds unit axes) and a single
+    element broadcasts."""
+    size = math.prod(dst) if dst is not None else None
+    if src is not None and dst is not None and len(src) <= len(dst) and len(xs) == math.prod(src):
+        pad = [1] * (len(dst) - len(src)) + list(src)
+        if all(p in (1, d) for p, d in zip(pad, dst)):
+            out = []
+            for i in range(size):
+                j, stride, rest = 0, 1, i
+                for p, d in zip(reversed(pad), reversed(dst)):
+                    rest, at = divmod(rest, d)
+                    j += (at if p != 1 else 0) * stride
+                    stride *= p
+                out.append(xs[j])
+            return out
+    if size is not None and len(xs) == size:
+        return list(xs)
+    if len(xs) == 1 and size is not None:
+        return xs * size
+    return None
+
+
+def _elementwise(op):
+    """A ufunc or an operator that computes one: each result element reads only the operand
+    elements broadcast to it."""
+    return op in gen.UFUNC_TABLE or gen.OP_UFUNC.get(op, "matmul") in gen.UFUNC_TABLE
+
+
+def nan_taint(info, n, s):
+    """Where a NaN's sign is one NumPy leaves unspecified: {"stmt": {sid: tainted},
+    "elem": {element key: [(sid, tainted after sid)]}}.
+
+    Taint is computed per element of the statement's result. A listed op (noise.json,
+    nan-sign-unspecified) passes on, element by element, the taint of the operands it takes the
+    sign from; maximum and minimum take the first operand's where NumPy shows it holds a NaN
+    (or cannot tell), else the second's. Operands are evaluated through nested expressions: a
+    literal is untainted, a nested unlisted op is tainted. Any other op taints the elements
+    where either engine shows a NaN after it: it may have made the NaN fresh (log(-1)) or
+    carried one through arithmetic, and neither IEEE 754 nor NumPy defines that sign. A
+    statement that did not complete in both engines still counts as the writer of its
+    elements, which then hold whatever its variables held: it takes the taint of everything it
+    reads or writes.
+
+    An element a statement writes takes that taint and loses its old one; an element it leaves
+    alone (where=False) keeps its old one. A mask the AST does not fix is resolved from NumPy's
+    values: an element that changed was written, and a fresh element has no other writer. An
+    unresolved element is tainted only when both candidate writers are: a missed sign bug
+    costs more than noise.
+    """
+    nan_stmts = set()
+    for obs in (n, s):
+        for p, v in flatten(obs)[0].items():
+            m = STMT.match(p)
+            if m and v in NANS:
+                nan_stmts.add(int(m[1]))
+    model = bool(info) and all("elems" in st for st in info.values())
+    vals = element_values(info, n) if model else {}
+    svals = element_values(info, s) if model else {}
+    made = {}
+    for sid in sorted(info):
+        if info[sid]["target"] and info[sid]["target"] not in made:
+            made[info[sid]["target"]] = sid
+    cur, hist, var, taint = {}, {}, {}, {}
+
+    def keys(name):
+        sid = made.get(name)
+        return info[sid]["elems"].get("", []) if model and sid is not None else []
+
+    def tainted(name):
+        ks = keys(name)
+        return any(cur.get(k, False) for k in ks) if ks else var.get(name, False)
+
+    def before(k, sid):
+        seen = [i for i in vals.get(k, {}) if i is not None and i < sid]
+        return vals[k][max(seen)] if seen else None
+
+    def names(e):
+        found = []
+        gen._walk(e, lambda x, _: found.append(x["n"]) if x.get("k") == "var" else None)
+        return found
+
+    views = {}  # id(node) -> (element keys, shape) of the current statement's operand views
+
+    def shape_of(name):
+        sid = made.get(name)
+        return info[sid].get("shape") if sid is not None else None
+
+    def finite(vs):
+        return vs is not None and not set(vs) & set(NANS)
+
+    def leaf(name, shape, sid, fn):
+        """fn(key) for each element of the variable, broadcast to shape; None if unknown."""
+        ks = keys(name)
+        if not ks:
+            return None
+        return _broadcast([fn(k) for k in ks], shape_of(name), shape)
+
+    def etaint(e, shape, sid, rule=None):
+        """Per-element taint of an expression's value at the result shape. An element NumPy
+        shows to be finite carries none; a nested op takes the taint of what it reads."""
+        size = math.prod(shape)
+        if not isinstance(e, dict):
+            return [False] * size
+
+        def fn(x):
+            return cur.get(x, False) and not finite(before(x, sid))
+        if id(e) in views:
+            # a variable or a view of one (x.T, x[::-1].T, ...): element by element, through
+            # gen's element keys. A view that does not map onto the result is not excused.
+            ks, sh = views[id(e)]
+            got = _broadcast([fn(x) for x in ks], sh, shape)
+            return got if got is not None else [False] * size
+        k = e.get("k")
+        if k == "var":
+            ks = keys(e["n"])
+            if not ks:
+                return [var.get(e["n"], False)] * size
+            got = leaf(e["n"], shape, sid, fn)
+            return got if got is not None else [False] * size
+        if k in ("lit", "nps", "dt"):
+            return [False] * size
+        if k == "build" and e.get("b") in ("F", "broadcast") and "src" in e:
+            return etaint(e["src"], shape, sid)  # a copy in the same logical order
+        parts = _call_parts(e)
+        if parts is None:  # lists, literal builds, views gen cannot map: not excused
+            return [False] * size
+        op, args, kw = parts
+        rule = rule or NAN_DEFINED.get(op)
+        if rule is None:
+            # A nested op outside the table: the taint of what it reads, never more than the
+            # statement's operands carry. One that is not elementwise spreads it to every element.
+            got = [etaint(a, shape, sid) for a in args]
+            per = [any(x) for x in zip(*got)] if got else [False] * size
+            return per if _elementwise(op) else [any(per)] * size
+        frm = rule["from"]
+        if frm == "none":
+            return [False] * size
+        if frm == "all":
+            got = [etaint(a, shape, sid) for a in args]
+            return [any(x) for x in zip(*got)] if got else [False] * size
+        if frm == "x1":
+            return etaint(args[0], shape, sid) if args else [False] * size
+        if frm == "x2":
+            fill = args[1] if len(args) > 1 else kw.get("fill_value")
+            return etaint(fill, shape, sid)
+        # first_nan: maximum and minimum return the first NaN
+        if len(args) < 2:
+            return etaint(args[0], shape, sid) if args else [False] * size
+        t1, t2, first = etaint(args[0], shape, sid), etaint(args[1], shape, sid), enan(args[0], shape, sid)
+        return [a if f is not False else b for a, b, f in zip(t1, t2, first)]
+
+    def enan(e, shape, sid):
+        """Per element: True when NumPy's value of the expression is a NaN, None if unknown."""
+        size = math.prod(shape)
+        unknown = [None] * size
+        if not isinstance(e, dict):
+            return unknown
+        def fn(x):
+            v = before(x, sid)
+            return None if v is None else bool(set(v) & set(NANS))
+        if id(e) in views:
+            ks, sh = views[id(e)]
+            return _broadcast([fn(x) for x in ks], sh, shape) or unknown
+        k = e.get("k")
+        if k == "var":
+            return leaf(e["n"], shape, sid, fn) or unknown
+        if k in ("lit", "nps", "list", "tuple"):
+            v = gen.litval(e)
+            if v is None:
+                return unknown
+            flat = [isinstance(x, (float, complex)) and x != x for x in _flat(v)]
+            return _broadcast(flat, None, shape) or unknown
+        parts = _call_parts(e)
+        if parts and parts[0] in ("array", "asarray", "asanyarray", "astype", "negative", "-x",
+                                  "positive", "+x", "conjugate") and parts[1]:
+            return enan(parts[1][0], shape, sid)
+        return unknown
+
+    for sid in sorted(info):
+        st = info[sid]
+        rule = NAN_DEFINED.get(st["op"])
+        ops = st.get("operands")
+        failed = any(stmt(o, sid).get("status", "ok") != "ok" for o in (n, s))
+        result = info[sid].get("elems", {}).get("", []) if model else []
+        shape = st.get("shape")
+        if shape is None or math.prod(shape) != max(len(result), 1):
+            shape = [len(result)] if result else []
+        node = st.get("node") or {}
+        per = None  # per-element taint of the result, aligned with result
+        undefined = rule is None or ops is None or \
+            (rule.get("real_only") and str(st.get("loop_dt") or "").startswith("complex"))
+        if failed:
+            t = sid in nan_stmts or any(tainted(v) for names_ in ops or [] for v in names_) \
+                or any(tainted(w) for w in st["writes"])
+        elif undefined:
+            t = sid in nan_stmts
+        elif node.get("s") == "assign":
+            views.clear()
+            table = st.get("views") or {}
+
+            def note(x, path):
+                key = "/".join(map(str, path))
+                # a variable or a view built from one; a call's type can be its out= array,
+                # whose old elements are not what the call computes
+                if key in table and x.get("k") in ("var", "build"):
+                    views[id(x)] = table[key]
+            gen._walk(node, note)
+            per = etaint(node["e"], shape, sid, rule)
+            t = any(per)
+        else:
+            frm = rule["from"]
+            src = {"all": ops, "x1": ops[:1], "x2": ops[1:2], "none": []}.get(frm, ops)
+            t = any(tainted(v) for names_ in src for v in names_)
+        taint[sid] = t
+        if model:
+            index = {k: i for i, k in enumerate(result)}
+            wrote = set(st["wrote"])
+            for k in dict.fromkeys(st["wrote"] + st["touched"]):
+                after = vals.get(k, {}).get(sid)
+                safter = svals.get(k, {}).get(sid)
+                tk = per[index[k]] if per is not None and k in index else t
+                if finite(after) and finite(safter):
+                    tk = False  # both engines hold a number here: no NaN sign to excuse
+                if failed:
+                    new = cur.get(k, False) or t
+                elif k in wrote:
+                    new = tk
+                else:
+                    old = before(k, sid)
+                    if k not in cur or (old is not None and after is not None and old != after):
+                        new = tk
+                    else:
+                        new = cur[k] and tk
+                cur[k] = new
+                hist.setdefault(k, []).append((sid, new))
+        for w in st["writes"]:
+            var[w] = var.get(w, False) or t
+        if st["target"]:
+            # An out= result is the out array: it keeps the elements a mask left alone.
+            var[st["target"]] = t or any(var[w] for w in st["writes"])
+    return {"stmt": taint, "elem": hist}
+
+
+def nan_sign_noise(info, path, a, b, taint):
+    """A NaN-sign difference whose element was written where the sign is unspecified."""
+    if {a, b} != set(NANS):
+        return False
+    found = element(info, path)
+    if found is not None and found[0] in taint["elem"]:
+        key, limit = found
+        last = [t for sid, t in taint["elem"][key] if limit is None or sid <= limit]
+        return bool(last) and last[-1]
+    if found is not None:
+        return False
+    sid = writer(info, path)
+    return sid is not None and taint["stmt"].get(sid, False)
+
+
 def gate(info, n, m, h):
     n, m, h = map(flatten, (n, m, h))
     result = {"fail": [], "changed": [], "fix": []}
@@ -312,6 +610,7 @@ def evidence(obs, state):
 def differences(info, n, s, absent=()):
     skipped, missing, gaps = refusals(info, n, s, absent)
     left, right = flatten(n), flatten(s)
+    taint = nan_taint(info, n, s)
     diffs = []
     for p in sorted(left[0].keys() | right[0].keys(), key=order):
         if p == "id":
@@ -331,8 +630,11 @@ def differences(info, n, s, absent=()):
             continue
         if (m := FINAL.match(p)) and m[1] in missing and p not in right[0]:
             continue
-        diffs.append({"path": p, "numpy": left[0].get(p, ABSENT),
-                      "sagebrush": right[0].get(p, ABSENT), "class": field_class(p, info, n, s, skipped)})
+        d = {"path": p, "numpy": left[0].get(p, ABSENT), "sagebrush": right[0].get(p, ABSENT),
+             "class": field_class(p, info, n, s, skipped)}
+        if nan_sign_noise(info, p, d["numpy"], d["sagebrush"], taint):
+            d["noise"] = NAN_RULE  # counted, never dropped: the noise-jump alarm watches it
+        diffs.append(d)
     return diffs, gaps
 
 
@@ -345,12 +647,13 @@ def classify(info, ops, tags, diffs, gaps, known, noise, actual=None):
     remaining, seen, drift, counts = [], set(), set(), {}
     covered = {}
     actual_fields = flatten(actual)[0] if known and actual is not None else None
-    overall = min((d["class"] for d in diffs if d["path"] not in noise),
+    overall = min((d["class"] for d in diffs if d["path"] not in noise and "noise" not in d),
                   key=PRIORITY.index, default=None)
     for d in diffs:
         p = d["path"]
-        if p in noise:
-            counts[noise[p]] = counts.get(noise[p], 0) + 1
+        rule = noise.get(p, d.get("noise"))
+        if rule:
+            counts[rule] = counts.get(rule, 0) + 1
             continue
         if not known:
             remaining.append(d)
