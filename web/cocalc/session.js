@@ -338,6 +338,7 @@ export async function openSession(o) {
   };
   const conflict = (r) => { if (r?.ok === false) throw fault("CONFLICT", undefined, { version: r.conflict?.version ?? null }); return r; };
   const files = {
+    projectId,
     read: (path) => call("read", [path]),
     versions: (paths) => call("versions", [paths]),
     async writeIfUnchanged(path, bytes, baseSha) { const r = conflict(await call("writeIfUnchanged", [path, bytes, baseSha])); return { version: r.version, sha256: r.sha256 }; },
