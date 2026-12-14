@@ -699,6 +699,78 @@ class NaNSignPerElement(unittest.TestCase):
                 self.assert_found(stmts, n, n[:2] + [[other]], "s2.result.bits[0]")
 
 
+class NaNSignDifferential(unittest.TestCase):
+    """Programs from the old-gate (3fc7aa3f) vs new-gate differential, seed 9 of the small-program
+    sweep. The old gate caught these fields; the new one excuses them. Each is a NaN of
+    unspecified sign, made by an op outside the defined table, so excusing it is right. A NaN
+    whose sign comes only through defined ops is still caught."""
+    run_case, assert_found = NaNSignWriters.run_case, NaNSignWriters.assert_found
+    assert_noise = NaNSignPerElement.assert_noise
+
+    def flip(self, results, at):
+        """A copy of results with the NaN signs at (statement, element) pairs flipped."""
+        out = copy.deepcopy(results)
+        for i, k in at:
+            out[i][k] = "-nan" if out[i][k] == "nan" else "nan"
+        return out
+
+    def test_keyword_fill_value_of_arithmetic_is_excused(self):
+        # 9-1535: full_like(v1, fill_value=add(v0, v0)); add(nan, nan)'s sign is unspecified,
+        # and so is the fill's. (#15175: the old gate ignored the keyword.)
+        stmts = [("build.C", build("float64", [flit(math.nan), flit(2.)])),
+                 ("build.C", build("float64", [flit(math.nan), flit(math.nan)])),
+                 ("add", call("add", var("v0"), var("v0"))),
+                 ("full_like", call("full_like", var("v1"), fill_value=var("v2")))]
+        n = [["nan", hex64(2.)], ["nan", "nan"], ["nan", hex64(4.)], ["nan", hex64(4.)]]
+        self.assert_noise(stmts, n, self.flip(n, [(2, 0), (3, 0)]))
+        # 9-2117: the fill is log1p(nan), a NaN log1p carries with an unspecified sign.
+        stmts = [("build.C", build("float64", [flit(math.nan), flit(math.nan)])),
+                 ("log1p", call("log1p", var("v0"))),
+                 ("full_like", call("full_like", var("v0"), fill_value=var("v1")))]
+        n = [["nan", "nan"], ["nan", "nan"], ["nan", "nan"]]
+        self.assert_noise(stmts, n, self.flip(n, [(1, 0), (1, 1), (2, 0), (2, 1)]))
+
+    def test_computed_mask_write_of_an_unlisted_op_is_excused(self):
+        # 9-543: square(v0, out=v1, where=isnan(v0)) writes square(nan) into v1[3]; square is
+        # outside the table, so that sign is unspecified. (#14808: the old gate blamed the
+        # literal that held v1[3] before.) v1[0..2] keep the literal NaNs: still checked.
+        stmts = [("build.C", dict(build("float64", [flit(2.), flit(-1.), flit(1.), flit(math.nan)]), sh=[2, 2])),
+                 ("build.C", dict(build("float64", [flit(math.nan)] * 3 + [flit(-1.)]), sh=[2, 2])),
+                 ("isnan", call("isnan", var("v0"))),
+                 ("square", call("square", var("v0"), out=var("v1"), where=var("v2")))]
+        b = lambda *x: array(*x, dtype="bool")
+        n = [[hex64(2.), hex64(-1.), hex64(1.), "nan"], ["nan", "nan", "nan", hex64(-1.)],
+             b("00", "00", "00", "01"), ["nan", "nan", "nan", "nan"]]
+        self.assert_noise(stmts, n, self.flip(n, [(3, 3)]))
+        self.assert_found(stmts, n, self.flip(n, [(3, 0)]), "s3.result.bits[0]")
+        # 9-733: log1p(log10([0., 1.]), out=v1, where=isfinite(v0)): log1p(-inf) is a fresh NaN.
+        stmts = [("build.C", build("float64", [flit(0.), flit(1.)])),
+                 ("build.C", build("float64", [flit(1.), flit(-1.)])),
+                 ("isfinite", call("isfinite", var("v0"))),
+                 ("log10", call("log10", var("v0"))),
+                 ("log1p", call("log1p", var("v3"), out=var("v1"), where=var("v2")))]
+        n = [[hex64(0.), hex64(1.)], [hex64(1.), hex64(-1.)], b("01", "01"),
+             [hex64(-math.inf), hex64(0.)], ["nan", hex64(0.)]]
+        self.assert_noise(stmts, n, self.flip(n, [(4, 0)]))
+        # 9-250: add(negative(minimum(v0, v0)), v1, out=v0, where=isnan(v0)): v0[0] is
+        # -nan + nan, an arithmetic NaN of unspecified sign.
+        stmts = [("build.C", build("float64", [flit(math.nan), flit(2.)])),
+                 ("build.C", build("float64", [flit(math.nan), flit(-1.)])),
+                 ("minimum", call("minimum", var("v0"), var("v0"))),
+                 ("isnan", call("isnan", var("v0"))),
+                 ("add", call("add", call("negative", var("v2")), var("v1"), out=var("v0"), where=var("v3")))]
+        n = [["nan", hex64(2.)], ["nan", hex64(-1.)], ["nan", hex64(2.)], b("01", "00"),
+             ["-nan", hex64(2.)]]
+        self.assert_noise(stmts, n, self.flip(n, [(4, 0)]))
+
+    def test_defined_sign_is_still_caught(self):
+        # negative of a literal NaN is -nan: a defined sign, a finding in compare and the gate.
+        stmts = [("build.C", build("float64", [flit(math.nan)])), ("negative", call("negative", var("v0")))]
+        n = [["nan"], ["-nan"]]
+        r = self.assert_found(stmts, n, self.flip(n, [(1, 0)]), "s1.result.bits[0]")
+        self.assertEqual(r["class"], "silent wrong")
+
+
 class Algorithms(unittest.TestCase):
     def test_branches(self):
         branches = {"negative_real_axis": "copysign(pi, imag)"}
