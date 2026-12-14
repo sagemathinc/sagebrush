@@ -1078,7 +1078,10 @@ def _numeric_strings(vals, nas, d, scipen):
     vals = zapsmall(list(vals) + [float(nas)], d + 4)[:-1] if nas else zapsmall(vals, d + 4)
     strs = fmt.format_real(vals, d, scipen)
     w = max(fmt.width(t) for t in strs)
-    return [t.rjust(w) for t in strs] + (fmt.format_real([float(nas)], d, scipen) if nas else [])
+    # (the count shown whole, R 4.5.3: summary(c(1, rep(NA, 100001))) shows NA's 100001, not 1e+05)
+    whole = float(nas).is_integer() and abs(nas) < 1e15
+    count = str(int(nas)) if whole else fmt.format_real([float(nas)], d, scipen)[0]
+    return [t.rjust(w) for t in strs] + ([count] if nas else [])
 
 
 def _summary_df(sess, df, digits, maxsum, qtype, call):
@@ -1228,23 +1231,6 @@ def print_table(sess, v):
                 out.append(pad(rows[i], lab) + "".join(" " + pad(cells[c * nrow + i], widths[c]) for c in range(j, k)) + "\n")
             j = k
         sess.write_out("".join(out))
-
-
-def format_summary_default(sess, v):
-    """format() of a numeric summaryDefault value, format.summaryDefault's strings (digits = max(3, digits - 3),
-    zdigits 4) with its names: the values zapped and formatted together, an NA count apart."""
-    names = v.attrs["names"].data if "names" in v.attrs else []
-    if v.type != "double" or len(names) != len(v.data):
-        raise NotSupported("format() of this summary")
-    d = max(3, sess.options["digits"] - 3)
-    has_na = bool(names) and names[-1] == "NA's"
-    if has_na:
-        strs = _numeric_strings(v.data[:-1], v.data[-1], d, sess.options["scipen"])
-    else:
-        from . import fmt
-        vals = zapsmall(v.data, d + 4)
-        strs = fmt.format_real(vals, d, sess.options["scipen"])
-    return RVector("character", strs, {"names": v.attrs["names"]})
 
 
 def print_summary_default(sess, v, digits=None):

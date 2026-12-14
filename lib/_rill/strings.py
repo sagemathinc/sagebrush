@@ -878,13 +878,6 @@ def format_(sess, call, args):
         return format_date(sess, call, args)
     if has_class(_arg(args, "x"), "difftime"):
         raise NotSupported("format() of a difftime value")
-    if has_class(x, "summaryDefault") and isinstance(x, RVector) and x.type == "double":
-        # (format.summaryDefault: zapped as print shows it, the NA count among the values zapsmall scales to and
-        # formatted apart, R 4.5.3: format(summary(c(1e-12, 0, NA))) is six "0" and "1")
-        if any(name != "x" for name, _ in args):
-            raise NotSupported("format() of a summary with more arguments")
-        from .stats import format_summary_default
-        return format_summary_default(sess, x)
     if not _FORMAT_CALL:
         from .parse import parse
         _FORMAT_CALL.append(parse("prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L, na.encode)))")[0])

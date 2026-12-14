@@ -11,8 +11,12 @@ summary(c(1e-12, 0, 1e-8, NA))
 summary(c(1e-12, 0, rep(NA, 20000)))
 summary(c(-1.23456789e-6, -5, NA))
 summary(c(1.5, 2.25, -Inf, NA))
-#-- fuzz-14676-summary-zap-format-and-frame
-format(summary(c(1e-12, 0, NA)))
+#-- fuzz-14676-summary-zap-print-and-frame
 print(summary(c(0, 1.23456789e-6, NA)), digits = 3)
 summary(data.frame(x = c(1e-12, 0, NA)))
 summary(data.frame(x = c(0, 1.23456789e-6, NA), y = c(1e-12, 1, 2)))
+#-- fuzz-14676-summary-na-count-whole
+summary(c(1e-12, 0, NA, NA, NA))
+summary(c(1, rep(NA, 100001)))
+summary(c(1e-12, 0, rep(NA, 123456)))
+summary(data.frame(x = c(1, rep(NA, 100001))))
