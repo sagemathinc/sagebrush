@@ -83,6 +83,8 @@ assert not actionable("Cascade", one)
 fac = ("1 | <class 'sage.structure.factorization_integer.IntegerFactorization'>", "1 | <class 'sage_all.Factorization'>")
 assert classify(s, *fac) == "Class name" and not actionable("Class name", fac[0])
 assert classify(s, "(0, 0) | <class 'tuple'>", "(0, 0) | <class 'list'>") == "Silent wrong (parent)"
+assert classify(s, "{1} | <class 'set'>", "{1} | <class 'frozenset'>") == "Silent wrong (parent)"
+assert classify(s, "b'a' | <class 'bytes'>", "b'a' | <class 'bytearray'>") == "Silent wrong (parent)"
 assert signature("A", p, one, "ERR X") == signature("A", p, "3 | Integer Ring", "ERR X")
 assert signature("A", p, one, "ERR X") != signature("B", p, one, "ERR X")
 assert parse(["noise", "v1 | ERR ValueError"], {"v1": s}) == {"v1": "ERR ValueError"}

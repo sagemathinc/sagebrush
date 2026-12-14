@@ -56,9 +56,11 @@ def cascade(s, refs, gots):
 def same_but_class_name(a, b):
     """Both values print alike and both parents are Python classes (not Sage parents) that
     differ only by module path or name, e.g. IntegerFactorization vs Factorization."""
+    # Only dotted class paths (library classes such as sage.structure...Factorization or
+    # sage_all.Factorization) qualify; builtins (tuple, list, set, frozenset, bytes, ...) are real
+    # parent differences.
     x, y = PYCLASS.fullmatch(a), PYCLASS.fullmatch(b)
-    return bool(x and y) and not ({x.group(1), y.group(1)} & {"tuple", "list", "dict", "int", "float",
-                                                              "complex", "bool", "str", "NoneType"})
+    return bool(x and y) and "." in x.group(1) and "." in y.group(1)
 
 
 def classify(s, ref, got, refused=False, refs=None, gots=None):
