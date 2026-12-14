@@ -75,6 +75,7 @@
     ],
     "differs": [
       "The generalized problem (b, type), subset_by_index, subset_by_value and driver are refused (NotImplementedError).",
+      "Complex (Hermitian) matrices are refused (NotImplementedError).",
       "Eigenvectors can differ from SciPy's in sign (SciPy's default LAPACK driver is another one), and eigenvalues in their last bits.",
       "float32 input is computed in float64 and returned as float32."
     ],
@@ -102,6 +103,7 @@
     ],
     "differs": [
       "The generalized problem (b, type), subset_by_index, subset_by_value and driver are refused (NotImplementedError).",
+      "Complex (Hermitian) matrices are refused (NotImplementedError).",
       "Eigenvalues can differ from SciPy's in their last bits.",
       "float32 input is computed in float64 and returned as float32."
     ],
@@ -168,7 +170,7 @@
       "assume_a's 'tridiagonal' and 'banded' are refused (NotImplementedError), and the other structures for a stack of matrices.",
       "Complex matrices are refused (NotImplementedError).",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
-      "float32 input is computed in float64 and returned as float32."
+      "A float32 system (a and b both single precision) is computed in float64 and returned as float32; with a float64 or int64 b the result is float64, as SciPy's."
     ],
     "status": "partial",
     "see_also": [
@@ -249,7 +251,7 @@
     "differs": [
       "lapack_driver 'gelsy' and 'gelss' are refused (NotImplementedError); only a matrix a and a vector or matrix b, not empty.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
-      "float32 input is computed in float64 and returned as float32."
+      "A float32 system (a and b both single precision) is computed in float64 and returned as float32; with a float64 or int64 b the result is float64, as SciPy's."
     ],
     "status": "partial",
     "see_also": [
@@ -347,15 +349,15 @@
     "kind": "function",
     "signature": "(a, permute_l=False, overwrite_a=False, check_finite=True, p_indices=False)",
     "summary": "The LU factorization with partial pivoting a = p @ l @ u, as (p, l, u).",
-    "doc": "l is unit lower triangular and u upper triangular; for an m x n matrix, l is m x k and u k x n with k = min(m, n). `permute_l=True` returns (p @ l, u); `p_indices=True` returns p as row indices, with `a[p] == l @ u`.",
+    "doc": "l is unit lower triangular and u upper triangular; for an m x n matrix, l is m x k and u k x n with k = min(m, n). `permute_l=True` returns (p @ l, u); `p_indices=True` returns p as row indices, with `a == l[p] @ u`.",
     "examples": [
       {
         "code": "from scipy import linalg\np, l, u = linalg.lu([[1.0, 2.0], [3.0, 4.0]])\np",
         "expected": "array([[0., 1.],\n       [1., 0.]])\n"
       },
       {
-        "code": "from scipy import linalg\nlinalg.lu([[1.0, 2.0], [3.0, 4.0]], p_indices=True)[0]",
-        "expected": "array([1, 0], dtype=int32)\n"
+        "code": "from scipy import linalg\nlinalg.lu(np.eye(3)[[2, 0, 1]], p_indices=True)[0]",
+        "expected": "array([2, 0, 1], dtype=int32)\n"
       }
     ],
     "differs": [
@@ -405,7 +407,7 @@
     "kind": "function",
     "signature": "(lu_and_piv, b, trans=0, overwrite_b=False, check_finite=True)",
     "summary": "The solution of a @ x = b (or a.T @ x = b) from lu_factor's factorization of a.",
-    "doc": "`trans=0` solves `a @ x = b`, `trans=1` or 2 solves `a.T @ x = b`.",
+    "doc": "`trans=0` solves `a @ x = b`, `trans=1` or 2 solves `a.T @ x = b`. A b of 3 or more dimensions is a stack of (n, k) right-hand sides, its last two axes.",
     "examples": [
       {
         "code": "from scipy import linalg\nf = linalg.lu_factor([[3.0, 1.0], [1.0, 2.0]])\nlinalg.lu_solve(f, [9.0, 8.0])",

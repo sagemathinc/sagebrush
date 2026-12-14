@@ -147,6 +147,56 @@ for meth in ("brentq", "brenth", "bisect", "ridder"):
     row(meth + "-huge", lambda meth=meth: check(meth + "-huge", [globals()[meth](lambda x: x - 1e300, 0, 1e308)],
                                                  2 * EPS4, 4e-12))
 
+# (review HOLD: signs compared, not products, which underflow for tiny values; Ridders' zero square root; Brent's
+# strict convergence test; SciPy's argument parsing; NumPy complex scalars read by their real part with a warning)
+SIGN_CASES = [
+    ("const-tiny", lambda x: 1e-200),
+    ("const-negtiny", lambda x: -1e-200),
+    ("tiny-lin", lambda x: 1e-200 * (x - 0.3)),
+    ("tiny-lin-rev", lambda x: -1e-200 * (x - 0.3)),
+    ("sub-cubic", lambda x: 1e-310 * (x - 0.3) ** 3),
+    ("ninf-a", lambda x: -math.inf if x == 0 else x - 0.3),
+    ("pinf-b", lambda x: math.inf if x == 1 else x - 0.3),
+    ("huge-a", lambda x: -1e300 if x == 0 else 1e-100 * x - 3e-101),
+]
+for meth in ("brentq", "brenth", "bisect", "ridder"):
+    for name, f in SIGN_CASES:
+        def sc(meth=meth, name=name, f=f):
+            x, r = globals()[meth](f, 0, 1, full_output=True)
+            if meth in ("bisect", "ridder"):
+                print(meth, name, r.iterations, r.function_calls, r.converged, r.flag)
+            else:
+                # (Brent's steps are its own arithmetic, not SciPy's: the counts can differ; on the flat triple
+                # root any point where f underflows to 0 is a root)
+                print(meth, name, r.converged, r.flag, f(x) == 0 if name == "sub-cubic" else "")
+            if not (name == "sub-cubic" and meth in ("brentq", "brenth")):
+                check("%s-%s" % (meth, name), [x], 2 * EPS4, 4e-12)
+        row("%s-%s" % (meth, name), sc)
+    F = globals().get(meth)
+    for xt, mi in [(1, 1), (1, 0), (1, 2), (0.5, 1), (2, 1), (0.1, 2)]:
+        show("%s-xtol%g-maxiter%d" % (meth, xt, mi), lambda F=F, xt=xt, mi=mi: F(lambda x: x - 0.3, 0, 1, xtol=xt, maxiter=mi))
+        show("%s-xtol%g-maxiter%d-nodisp" % (meth, xt, mi), lambda F=F, xt=xt, mi=mi: (lambda x, r: (x, r.iterations, r.function_calls, r.flag))(
+            *F(lambda x: x - 0.3, 0, 1, xtol=xt, maxiter=mi, disp=False, full_output=True)))
+    for kw in [dict(disp=None), dict(full_output=None), dict(disp="x"), dict(full_output=2.5), dict(disp=np.float64(0)),
+               dict(full_output=np.bool_(True)), dict(disp=0), dict(disp=2), dict(maxiter=True), dict(xtol=np.array([0.1])),
+               dict(rtol=np.array([1e-10])), dict(xtol=np.array(0.1)), dict(maxiter=-1.5), dict(maxiter=2.0), dict(maxiter=None)]:
+        show("%s-arg-%s" % (meth, sorted(kw)[0]) + "-" + repr(list(kw.values())[0]), lambda F=F, kw=kw: F(lambda x: x - 0.3, 0, 1, **kw))
+    show(meth + "-a-10e500", lambda F=F: F(lambda x: x - 0.3, 10 ** 500, 1))
+    show(meth + "-b-neg10e500", lambda F=F: F(lambda x: x - 0.3, 0, -10 ** 500))
+
+    def cw(fn):
+        import warnings
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            v = fn()
+        return v, [x.category.__name__ for x in w]
+    show(meth + "-a-complex128", lambda F=F: cw(lambda: F(lambda x: x - 0.3, np.complex128(0), 1)))
+    show(meth + "-a-complex128j", lambda F=F: cw(lambda: F(lambda x: x - 0.3, np.complex128(1j), 1)))
+    show(meth + "-a-0d-complex", lambda F=F: cw(lambda: F(lambda x: x - 0.3, np.array(0j), 1)))
+    show(meth + "-value-complex128", lambda F=F: cw(lambda: F(lambda x: np.complex128(x - 0.3), 0, 1)))
+    show(meth + "-value-complex128j", lambda F=F: cw(lambda: F(lambda x: np.complex128(x - 0.3 + 1j), 0, 1)))
+    show(meth + "-value-complex", lambda F=F: cw(lambda: F(lambda x: complex(x - 0.3), 0, 1)))
+
 # RootResults
 show("rr-repr", lambda: RootResults(root=1.0, iterations=2, function_calls=3, flag=0, method="brentq"))
 for fl in (0, -1, -2, -3, 1, -4):
@@ -281,6 +331,19 @@ ck("lstsq-line", lambda: linalg.lstsq(np.c_[np.ones(5), np.arange(5.0)], np.arra
 ck("lstsq-line-residues", lambda: [linalg.lstsq(np.c_[np.ones(5), np.arange(5.0)], np.array([1.0, 3, 2, 5, 4]))[1]],
    1e-14)
 show("lstsq-mismatch", lambda: linalg.lstsq(np.eye(3), np.array([1.0, 2.0])))
+# (the precision is a's and b's common type's: a float64 b keeps a float32 system in double; the default cutoff is
+# that precision's epsilon; a negative cond is refused)
+E32 = np.eye(2, dtype=np.float32)
+show("solve-f32-f64b", lambda: linalg.solve(E32, [16777217, 1]))
+show("solve-f32-f32b", lambda: linalg.solve(E32, np.array([3, 1], np.float32)))
+show("solve-f32-intb", lambda: linalg.solve(E32, np.array([3, 1])))
+show("lstsq-f32-f64b", lambda: linalg.lstsq(E32, np.array([1e60, 1.0])))
+show("lstsq-f32-f32b", lambda: linalg.lstsq(E32, np.array([3, 1], np.float32)))
+show("lstsq-f32-rank", lambda: linalg.lstsq(np.diag(np.array([1.0, 1e-8], np.float32)), np.ones(2, np.float32)))
+show("lstsq-f32-rank-1e-6", lambda: linalg.lstsq(np.diag(np.array([1.0, 1e-6], np.float32)), np.ones(2, np.float32)))
+show("lstsq-f32-cond", lambda: linalg.lstsq(np.diag(np.array([1.0, 1e-8], np.float32)), np.ones(2, np.float32), cond=1e-10))
+for _c in (-1, -1e-300, 0, -0.0):
+    show("lstsq-cond-%r" % _c, lambda c=_c: linalg.lstsq(np.eye(2), np.ones(2), cond=c))
 
 # (singular vectors up to their signs)
 ck("svd-A2", lambda: np.concatenate([np.abs(x).ravel() for x in linalg.svd(A2)]), 1e-14, 1e-15)
@@ -306,6 +369,34 @@ show("lu-permute-l", lambda: linalg.lu(A2, permute_l=True))
 show("lu-p-indices", lambda: (lambda p, l, u: (p.tolist(), p.dtype.name, l.tolist(), u.tolist()))(
     *linalg.lu(A2, p_indices=True)))
 show("lu-B3", lambda: linalg.lu(B3))
+
+
+# (p_indices: SciPy's p puts l's rows in a's order, a == l[p] @ u; these pivot orders are 3- and 4-cycles and
+# longer, not their own inverses, so the inverse permutation cannot pass. p printed exactly, the residual checked)
+def lu_p_row(name, a, tol):
+    def f():
+        a_ = np.asarray(a)
+        p, l, u = linalg.lu(a_, p_indices=True)
+        lp = np.take_along_axis(l, p[..., :, None].astype(np.intp), axis=-2)
+        print(name, p.tolist(), p.dtype.name, p.shape, l.shape, u.shape,
+              bool(np.abs(lp @ u - a_).max() <= tol * max(1.0, float(np.abs(a_).max()))))
+        check(name + "-lu", np.concatenate([l.ravel(), u.ravel()]), 100 * tol, 10 * tol)
+    row(name, f)
+
+
+_rp = np.random.default_rng(5)
+lu_p_row("lu-p-cycle3", [[1.0, 2, 3], [7, 1, 2], [4, 9, 0]], 1e-14)
+lu_p_row("lu-p-square4", np.round(_rp.standard_normal((4, 4)), 3), 1e-14)
+lu_p_row("lu-p-tall", np.round(_rp.standard_normal((5, 3)), 3), 1e-14)
+lu_p_row("lu-p-wide", np.round(_rp.standard_normal((3, 5)), 3), 1e-14)
+lu_p_row("lu-p-singular", [[1.0, 2, 3], [4, 5, 6], [7, 8, 9]], 1e-14)
+lu_p_row("lu-p-int", [[1, 2, 3], [7, 1, 2], [4, 9, 0]], 1e-14)
+lu_p_row("lu-p-float32", np.round(_rp.standard_normal((4, 4)), 3).astype(np.float32), 1e-6)
+lu_p_row("lu-p-batch", np.round(_rp.standard_normal((2, 3, 4, 4)), 3), 1e-14)
+lu_p_row("lu-p-batch-tall", np.round(_rp.standard_normal((2, 4, 3)), 3), 1e-14)
+lu_p_row("lu-p-G6", G6, 1e-13)
+lu_p_row("lu-p-1x1", [[2.0]], 1e-15)
+lu_p_row("lu-p-batch-1x1", [[[2.0]], [[3.0]]], 1e-15)
 show("lu-singular", lambda: linalg.lu([[1.0, 2.0], [2.0, 4.0]]))
 show("lu-zero", lambda: linalg.lu([[0.0, 0.0], [0.0, 0.0]]))
 show("lu-wide", lambda: linalg.lu([[1.0, 2, 3], [4, 5, 6]]))
@@ -316,6 +407,12 @@ row("lu-G6", lambda: (lambda p, l, u: check("lu-G6", np.concatenate([p.ravel(), 
 show("lu-1d", lambda: linalg.lu([1.0, 2.0]))
 show("lu-nan", lambda: linalg.lu([[1.0, np.nan], [0.0, 1.0]]))
 show("lu_factor", lambda: linalg.lu_factor(A2))
+# (b of 3 or more dimensions: a stack of (n, k) right-hand sides, its last two axes)
+for _s in [(2, 2, 1), (3, 2, 1), (3, 2, 4), (2, 3, 4), (1, 1, 2, 3), (2, 2, 2)]:
+    for _t in (0, 1):
+        show("lu_solve-stack-%s-%d" % ("x".join(map(str, _s)), _t), lambda s=_s, t=_t: linalg.lu_solve(
+            linalg.lu_factor(np.array(A2)), np.arange(1, 1 + int(np.prod(s)), dtype=float).reshape(s), trans=t).round(12))
+show("lu_solve-stack-diag", lambda: linalg.lu_solve(linalg.lu_factor(np.diag([2.0, 4.0])), np.ones((2, 2, 1)))[:, :, 0])
 show("lu_factor-B3", lambda: linalg.lu_factor(B3))
 show("lu_factor-singular", lambda: linalg.lu_factor([[1.0, 2.0], [2.0, 4.0]]))
 show("lu_solve", lambda: linalg.lu_solve(linalg.lu_factor(A2), [1.0, 2.0]))

@@ -77,6 +77,12 @@ def _single(a):
     return a.dtype in (np.float32, np.float16, np.complex64) or a.dtype.kind == "b"
 
 
+def _single_pair(a, b):
+    """whether SciPy solves a @ x = b in single precision: when a's and b's common type is single (a float64 or
+    int64 b keeps a float32 a's system in double)"""
+    return _single(np.empty(0, dtype=np.result_type(a.dtype, b.dtype)))
+
+
 def _work(a):
     """a in float64, or complex128 for a complex a"""
     return a.astype(np.complex128 if a.dtype.kind == "c" else np.float64)
@@ -255,7 +261,7 @@ def solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=
         if m.dtype.kind == "c":
             raise _unsupported("transposed=True for a complex matrix")
         m = np.swapaxes(m, -1, -2)
-    single = _single(a1) and (_single(b1) or b1.dtype.kind in "iu")
+    single = _single_pair(a1, b1)
     if a1.shape[-1] == 0:
         dt = np.result_type(_work(a1), _work(b1))
         return np.zeros(b1.shape, dtype=dt)
@@ -341,8 +347,11 @@ def lstsq(a, b, cond=None, overwrite_a=False, overwrite_b=False, check_finite=Tr
         raise ValueError("Shape mismatch: a and b should have the same number of rows (%d != %d)." % (m, b1.shape[0]))
     if m == 0 or n == 0 or (b1.ndim == 2 and b1.shape[1] == 0):
         raise _unsupported("lstsq of an empty matrix")
-    rcond = cond if cond is not None and cond >= 0 else np.finfo(np.float64).eps
-    single = _single(a1)
+    if cond is not None and cond < 0:
+        raise ValueError("Expected rcond >= 0.")
+    single = _single_pair(a1, b1)
+    # (the default cutoff is the machine epsilon of the precision SciPy solves in)
+    rcond = cond if cond is not None else np.finfo(np.float32 if single else np.float64).eps
     x, res, rank, s = np.linalg.lstsq(_work(a1), _work(b1), rcond=rcond)
     if m > n:
         shape = () if b1.ndim == 1 else (b1.shape[1],)
@@ -439,7 +448,7 @@ def lu(a, permute_l=False, overwrite_a=False, check_finite=True, p_indices=False
     """The LU factorization with partial pivoting a = p @ l @ u, as (p, l, u):
     l unit lower triangular (m x k), u upper triangular (k x n), k =
     min(m, n); (pl, u) with pl = p @ l for permute_l=True, and p as row
-    indices (a[p] = l @ u) for p_indices=True."""
+    indices (a = l[p] @ u) for p_indices=True."""
     a = _lu_checks(a, check_finite)
     if a.ndim < 2:
         raise ValueError("The input array must be at least two-dimensional.")
@@ -466,7 +475,9 @@ def lu(a, permute_l=False, overwrite_a=False, check_finite=True, p_indices=False
         pl = np.take_along_axis(L, inv_perm[..., :, None], axis=-2)
         return _back(pl, single), _back(U, single)
     if p_indices:
-        return perms, _back(L, single), _back(U, single)
+        # (SciPy's indices put l's rows in a's order, a == l[p] @ u: the inverse of perm; int64 for 1 x 1, as SciPy)
+        p = np.argsort(perms, axis=-1).astype(np.int64 if M == N == 1 else np.int32)
+        return p, _back(L, single), _back(U, single)
     # (p[perm[i], i] = 1: row i of l @ u is a's row perm[i])
     eye = np.eye(M)
     Pm = np.array([eye[p].T for p in P]).reshape(lead + (M, M))
@@ -508,12 +519,15 @@ def lu_solve(lu_and_piv, b, trans=0, overwrite_b=False, check_finite=True):
     if lu_.ndim != 2 or lu_.shape[0] != lu_.shape[1]:
         raise _unsupported("lu_solve with factors that are not of a square matrix")
     n = lu_.shape[0]
-    if b1.shape[:1] != (n,):
-        raise ValueError("Shapes of lu %s and b %s are incompatible" % (lu_.shape, b1.shape))
+    # (b of 3 or more dimensions is a stack of (n, k) right-hand sides, its last two axes, as SciPy's)
+    core = b1.shape[-2:] if b1.ndim > 2 else b1.shape
+    if core[:1] != (n,):
+        raise ValueError("Shapes of lu %s and b %s are incompatible" % (lu_.shape, core))
     if lu_.dtype.kind == "c" or b1.dtype.kind == "c":
         raise _unsupported("lu_solve with complex factors or right-hand sides")
     f = lu_.astype(np.float64)
-    x = b1.astype(np.float64).reshape(n, -1).copy()
+    moved = np.moveaxis(b1, -2, 0) if b1.ndim > 2 else b1
+    x = moved.astype(np.float64).reshape(n, -1).copy()
     piv = [int(p) for p in np.asarray(piv).tolist()]
     L = np.tril(f, -1) + np.eye(n)
     U = np.triu(f)
@@ -530,7 +544,8 @@ def lu_solve(lu_and_piv, b, trans=0, overwrite_b=False, check_finite=True):
             p = piv[i]
             if p != i:
                 x[[i, p]] = x[[p, i]]
-    return _back(x.reshape(b1.shape), _single(lu_) and _single(b1))
+    x = np.moveaxis(x.reshape(moved.shape), 0, -2) if b1.ndim > 2 else x.reshape(b1.shape)
+    return _back(x, _single(lu_) and _single(b1))
 
 
 def _tri_solve(T, x, lower):

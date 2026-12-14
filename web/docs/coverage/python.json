@@ -228,14 +228,31 @@
       "id": "optimization",
       "title": "Optimization and root finding (scipy.optimize)",
       "catalog": {
-        "files": [],
+        "files": [
+          "scipy-optimize.json"
+        ],
         "tags": []
       },
       "suites": [
         "scipy-tests/test_optimize.py",
-        "scipy-tests/test_optimize_memory.py"
+        "scipy-tests/test_optimize_memory.py",
+        "scipy-tests/test_roots_linalg.py"
       ],
       "search": "scipy.optimize"
+    },
+    {
+      "id": "scipy-linear-algebra",
+      "title": "Linear algebra (scipy.linalg)",
+      "catalog": {
+        "files": [
+          "scipy-linalg.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "scipy-tests/test_roots_linalg.py"
+      ],
+      "search": "scipy.linalg"
     },
     {
       "id": "special-functions",

@@ -4282,16 +4282,51 @@ class RootResults(OptimizeResult):
         self.method = method
 
 
+def _root_complex_real(v):
+    # (a NumPy complex scalar read as a double: its real part, with NumPy's ComplexWarning, as SciPy reads it)
+    warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning, stacklevel=4)
+    return float(v.real)
+
+
 def _root_real(v):
-    # (an endpoint as SciPy's C layer reads a double: anything float() takes except text and complex numbers; the rest
-    # (None, a list, an array of more than one element) is its RuntimeError)
-    if v is None or isinstance(v, (str, bytes, list, tuple, dict, complex, np.complexfloating)) or (
-            isinstance(v, np.ndarray) and v.ndim):
+    # (an endpoint, xtol or rtol as SciPy's C layer reads a double: anything float() takes except text and Python
+    # complex numbers, a NumPy complex scalar by its real part; the rest (None, a list, an array of more than one
+    # element, an int too large for a double) is its RuntimeError)
+    if isinstance(v, np.complexfloating):
+        return _root_complex_real(v)
+    if v is None or isinstance(v, (str, bytes, list, tuple, dict, complex)) or (
+            isinstance(v, np.ndarray) and (v.ndim or v.dtype.kind == "c")):
         raise RuntimeError("Unable to parse arguments")
     try:
         return float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise RuntimeError("Unable to parse arguments") from None
+
+
+def _root_flag(v):
+    # (full_output and disp as SciPy's C layer reads an int: a Python int or bool, or an object with __index__; not
+    # None, a float or NumPy's bool)
+    if isinstance(v, np.bool_):
+        raise RuntimeError("Unable to parse arguments")
+    try:
+        return _operator_index(v)
+    except TypeError:
+        raise RuntimeError("Unable to parse arguments") from None
+
+
+def _sgn(v):
+    # (the sign of a function value, -1, 0 or 1: signs are compared, never products, which underflow to 0 for values
+    # like 1e-200)
+    return (v > 0) - (v < 0)
+
+
+def _ieee_div(p, q):
+    # (p / q as C divides doubles: by zero, an infinity of the quotient's sign, or NaN for 0/0)
+    if q == 0:
+        if p == 0 or p != p:
+            return float("nan")
+        return copysign(float("inf"), p) * copysign(1.0, q)
+    return p / q
 
 
 def _root_value(v):
@@ -4300,25 +4335,28 @@ def _root_value(v):
         return v
     if isinstance(v, np.ndarray) and v.ndim:
         raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
-    if v is None or isinstance(v, (complex, np.complexfloating, str, bytes, list, tuple, dict)):
+    if isinstance(v, np.complexfloating):
+        return _root_complex_real(v)
+    if v is None or isinstance(v, (complex, str, bytes, list, tuple, dict)):
         raise TypeError("must be real number, not %s" % type(v).__name__)
     return float(v)
 
 
-def _root_setup(f, a, b, args, xtol, rtol, maxiter):
+def _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp):
     if xtol <= 0:
         raise ValueError("xtol too small (%g <= 0)" % xtol)
     if rtol < _ROOT_RTOL:
         raise ValueError("rtol too small (%g < %g)" % (rtol, _ROOT_RTOL))
+    maxiter = _operator_index(maxiter)
     if maxiter < 0:
         raise ValueError("maxiter must be >= 0")
-    maxiter = _operator_index(maxiter)
     if maxiter > 2147483647:
         raise RuntimeError("Unable to parse arguments")
     if not isinstance(args, tuple):
         args = (args,)
     a, b = _root_real(a), _root_real(b)
-    xtol, rtol = float(xtol), float(rtol)
+    xtol, rtol = _root_real(xtol), _root_real(rtol)
+    _root_flag(full_output), _root_flag(disp)
     counter = [0]
 
     def g(x):
@@ -4344,7 +4382,7 @@ def _brent_zero(f, a, b, xtol, rtol, maxiter, hyperbolic):
     # small enough. The tolerance is (xtol + rtol*|b|)/2 on half the bracket, so the bracket ends within
     # xtol + rtol*|b|.  Returns (root, iterations, flag).
     fa, fb = f(a), f(b)
-    if fa * fb > 0:
+    if _sgn(fa) * _sgn(fb) > 0:
         raise ValueError("f(a) and f(b) must have different signs")
     if fa == 0:
         return a, 0, _ECONVERGED
@@ -4363,7 +4401,7 @@ def _brent_zero(f, a, b, xtol, rtol, maxiter, hyperbolic):
             fa, fb, fc = fb, fc, fb
         tol = (xtol + rtol * abs(b)) / 2
         m = 0.5 * (c - b)
-        if fb == 0 or abs(m) <= tol:
+        if fb == 0 or abs(m) < tol:
             return b, it, _ECONVERGED
         if abs(e) < tol or abs(fa) <= abs(fb):
             d = e = m
@@ -4397,7 +4435,7 @@ def _brent_zero(f, a, b, xtol, rtol, maxiter, hyperbolic):
 
 def _bisect(f, a, b, xtol, rtol, maxiter):
     fa, fb = f(a), f(b)
-    if fa * fb > 0:
+    if _sgn(fa) * _sgn(fb) > 0:
         raise ValueError("f(a) and f(b) must have different signs")
     if fa == 0:
         return a, 0, _ECONVERGED
@@ -4410,7 +4448,7 @@ def _bisect(f, a, b, xtol, rtol, maxiter):
         dm *= 0.5
         xm = a + dm
         fm = f(xm)
-        if fm * fa >= 0:
+        if _sgn(fm) * _sgn(fa) >= 0:
             a = xm
         if fm == 0 or abs(dm) < xtol + rtol * abs(xm):
             return xm, it, _ECONVERGED
@@ -4421,7 +4459,7 @@ def _ridder(f, a, b, xtol, rtol, maxiter):
     # Ridders: through the ends and the midpoint, f times an exponential is a straight line; its zero is the next
     # point, kept half a tolerance inside the bracket; the bracket is then the smallest that still changes sign
     fa, fb = f(a), f(b)
-    if fa * fb > 0:
+    if _sgn(fa) * _sgn(fb) > 0:
         raise ValueError("f(a) and f(b) must have different signs")
     if fa == 0:
         return a, 0, _ECONVERGED
@@ -4437,15 +4475,17 @@ def _ridder(f, a, b, xtol, rtol, maxiter):
         if fm == 0:
             return xm, it, _ECONVERGED
         r = fm / fa
-        dn = (1.0 if fb > fa else -1.0) * (1.0 if fa > 0 else -1.0) * dm * r / sqrt(r * r - fb / fa)
+        # (a zero square root, when fm/fa and fb/fa underflow or fa is infinite, divides as C does: a NaN or
+        # infinite step, kept inside the bracket below)
+        dn = _ieee_div((1.0 if fb > fa else -1.0) * (1.0 if fa > 0 else -1.0) * dm * r, sqrt(r * r - fb / fa))
         lim = abs(dm) - 0.5 * (xtol + rtol * abs(x))
         step = abs(dn) if abs(dn) < lim else lim
         # (a NaN step, from an infinite value, goes the whole way toward a, as SciPy's does)
         x = xm - (-step if dn < 0 else step)
         fx = f(x)
-        if fx * fm < 0:
+        if _sgn(fx) * _sgn(fm) < 0:
             a, fa, b, fb = x, fx, xm, fm
-        elif fx * fa < 0:
+        elif _sgn(fx) * _sgn(fa) < 0:
             b, fb = x, fx
         else:
             a, fa = x, fx
@@ -4458,7 +4498,7 @@ def brentq(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
     """A root of f in [a, b], where f(a) and f(b) differ in sign: Brent's
     method (secant and inverse quadratic interpolation, safeguarded by
     bisection).  The root is within xtol + rtol*|root| of a sign change of f."""
-    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter)
+    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _brent_zero(g, a, b, xtol, rtol, maxiter, False)
     return _root_finish(x, it, n, flag, "brentq", full_output, disp)
 
@@ -4467,7 +4507,7 @@ def brenth(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
     """A root of f in [a, b], where f(a) and f(b) differ in sign: Brent's
     method with hyperbolic extrapolation in place of inverse quadratic
     interpolation."""
-    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter)
+    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _brent_zero(g, a, b, xtol, rtol, maxiter, True)
     return _root_finish(x, it, n, flag, "brenth", full_output, disp)
 
@@ -4475,7 +4515,7 @@ def brenth(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
 def bisect(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_output=False, disp=True):
     """A root of f in [a, b], where f(a) and f(b) differ in sign, by
     bisection."""
-    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter)
+    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _bisect(g, a, b, xtol, rtol, maxiter)
     return _root_finish(x, it, n, flag, "bisect", full_output, disp)
 
@@ -4483,7 +4523,7 @@ def bisect(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
 def ridder(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_output=False, disp=True):
     """A root of f in [a, b], where f(a) and f(b) differ in sign: Ridders'
     method."""
-    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter)
+    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _ridder(g, a, b, xtol, rtol, maxiter)
     return _root_finish(x, it, n, flag, "ridder", full_output, disp)
 
