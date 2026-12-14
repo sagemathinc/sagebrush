@@ -4890,6 +4890,10 @@ def matmul(*args, out=_NoValue, **kw):
         if out is not _NoValue:
             raise TypeError("cannot specify 'out' as both a positional and keyword argument")
         out = args[2]
+        # (a tuple is out='s form only: a positional one is refused before anything is written, as NumPy's
+        # TypeError)
+        if isinstance(out, tuple):
+            raise TypeError("return arrays must be of ArrayType")
     elif out is _NoValue:
         out = None
     a, b = asarray(args[0]), asarray(args[1])
@@ -4984,12 +4988,50 @@ def _matmul_into(a, b, out, inplace=False):
     if _builtins.any(d != 1 for d in loop[:pad]):
         raise ValueError("output operand requires a reduction along dimension -1, but the reduction is not enabled. "
                          "The dimension size of 1 does not match the expected output shape.")
-    return _out(_np.matmul(a, b), out, "matmul")
+    r = asarray(_np.matmul(a, b))
+    # (the loop's floating-point errors under np.errstate, reported before out is written, so a FloatingPointError
+    # leaves out and its views as they were, as NumPy's buffered a @= a does: an overflow where every operand is finite
+    # and the product is not, an invalid value where it is a NaN (inf - inf of two overflows). With an operand not
+    # finite nothing is reported, as before; underflow is not detected)
+    if r.dtype.kind in "fc" and r.size and (_err["over"] != "ignore" or _err["invalid"] != "ignore"):
+        fin = isfinite(r)
+        if not fin.all() and isfinite(a).all() and isfinite(b).all():
+            _fp_report("matmul", over=True, invalid=bool(isnan(r).any()))
+    return _out(r, out, "matmul")
 
 
-def _imatmul(self, other):
-    # (a @= b: matmul into a itself, a kept and written in place, as NumPy's ndarray.__imatmul__, #14708)
-    return _matmul_into(self, asarray(other), self, True)
+def _imatmul_operand(self, other):
+    """a @= other's other as NumPy's ndarray.__imatmul__ takes it, before converting it: NotImplemented (Python then
+    tries a @ other, rebinding a, the original untouched) for an operand not an ndarray whose __array_priority__ is
+    higher than a's, unless its type sets __array_ufunc__; refused, in NumPy's words, for one whose type sets
+    __array_ufunc__ = None (Codex review of da4d4aac); else other as an array"""
+    if isinstance(other, ndarray):
+        return other
+    t = type(other)
+    au = getattr(t, "__array_ufunc__", _NoValue)
+    if au is None:
+        raise TypeError("operand '%s' does not support ufuncs (__array_ufunc__=None)" % t.__name__)
+    if au is _NoValue and t not in (_builtins.int, _builtins.float, _builtins.complex, _builtins.bool, list, tuple):
+        try:
+            p = _builtins.float(getattr(other, "__array_priority__"))
+        except Exception:
+            p = None
+        if p is not None and p > _builtins.float(getattr(self, "__array_priority__", 0.0)):
+            return NotImplemented
+    return asarray(other)
+
+
+def _imatmul(self, *args, **kw):
+    # (a @= b: matmul into a itself, a kept and written in place, as NumPy's ndarray.__imatmul__, #14708; its
+    # operand positional only, as the C slot's wrapper takes it)
+    if kw:
+        raise TypeError("wrapper __imatmul__() takes no keyword arguments")
+    if len(args) != 1:
+        raise TypeError("expected 1 argument, got %d" % len(args))
+    other = _imatmul_operand(self, args[0])
+    if other is NotImplemented:
+        return other
+    return _matmul_into(self, other, self, True)
 
 
 def vdot(a, b):

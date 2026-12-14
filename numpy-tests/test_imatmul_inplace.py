@@ -208,3 +208,93 @@ for sa, sb in [((2, 2), (2, 2)), ((3, 2), (2, 2)), ((2, 4), (4, 4)), ((2, 3, 3),
             if not ok:
                 print("differs:", sa, sb, np.dtype(dt).name, lay, a.tolist(), want.tolist())
 print("agreed:", count)
+
+print("== Codex review of da4d4aac: an operand of higher __array_priority__ is deferred to, a rebinding a @ b")
+
+
+class Reflected(list):
+    __array_priority__ = 100
+
+    def __rmatmul__(self, left):
+        return left @ np.asarray(self)
+
+
+def rebound(x, a=None):
+    # (a @= x: a's values, the original's, and whether a was kept)
+    a = v = np.array([[2]]) if a is None else a
+    a @= x
+    return (a.tolist(), v.tolist(), a is v)
+
+
+show("priority 100, __rmatmul__", lambda: rebound(Reflected([[3]])))
+show("priority 0.5", lambda: rebound(type("P", (Reflected,), {"__array_priority__": 0.5})([[3]])))
+show("priority 0: written in place", lambda: rebound(type("P", (Reflected,), {"__array_priority__": 0})([[3]])))
+show("priority -1: written in place", lambda: rebound(type("P", (Reflected,), {"__array_priority__": -1})([[3]])))
+show("priority a str: written in place", lambda: rebound(type("P", (Reflected,), {"__array_priority__": "x"})([[3]])))
+ro = np.array([[2]])
+ro.setflags(write=False)
+show("priority 100, read-only a: deferred first", lambda: rebound(Reflected([[3]]), ro))
+
+
+class NoUfunc(list):
+    __array_ufunc__ = None
+
+
+show("__array_ufunc__ = None", lambda: rebound(NoUfunc([[3]])))
+show("__array_ufunc__ = None, priority 100, __rmatmul__",
+     lambda: rebound(type("N", (Reflected,), {"__array_ufunc__": None})([[3]])))
+show("__array_ufunc__ = None, mismatched shape", lambda: rebound(NoUfunc([1, 2, 3])))
+ro = np.array([[2]])
+ro.setflags(write=False)
+show("__array_ufunc__ = None, read-only a", lambda: rebound(NoUfunc([[3]]), ro))
+inst = list.__new__(type("I", (list,), {}))
+inst.extend([[3]])
+inst.__array_ufunc__ = None
+show("__array_ufunc__ = None on the instance only: written in place", lambda: rebound(inst))
+
+print("== Codex review of da4d4aac: a positional out tuple refused, nothing written")
+o = np.zeros((1, 1), np.int64)
+show("matmul(x, y, (o,))", lambda: np.matmul([[2]], [[2]], (o,)))
+print("     o after:", o.tolist())
+show("matmul(x, y, (None,))", lambda: np.matmul([[2]], [[2]], (None,)))
+show("matmul(x, y, (o, o))", lambda: np.matmul([[2]], [[2]], (o, o)))
+show("matmul(x, y, None)", lambda: np.matmul([[2]], [[2]], None).tolist())
+show("matmul(x, y, out=(o,))", lambda: (np.matmul([[2]], [[2]], out=(o,)) is o, o.tolist()))
+
+print("== Codex review of da4d4aac: floating-point errors under errstate, raised before a is written")
+
+
+def fpe(f, a, **state):
+    v = a
+    with np.errstate(**state):
+        show("  ", lambda: f(a))
+    print("     a after:", v.tolist())
+
+
+fpe(lambda a: a.__imatmul__(a), np.array([[1e200]]), over="raise")
+fpe(lambda a: a.__imatmul__(np.array([[1e200]])), np.array([[1e200]]), over="raise")
+fpe(lambda a: a.__imatmul__(a.T), np.array([[1e200, 1.0], [1.0, 1.0]]), over="raise")
+fpe(lambda a: a.__imatmul__(a), np.array([[3e38]], np.float32), over="raise")
+fpe(lambda a: a.__imatmul__(a), np.array([[1e200 + 1e200j]]), over="raise")
+fpe(lambda a: a.__imatmul__(a), np.array([[1e200 + 1e200j]]), over="ignore", invalid="raise")
+fpe(lambda a: a.__imatmul__(np.full((2, 2), 1e200)),
+    np.array([[1e200, -1e200]]), over="ignore", invalid="raise")
+fpe(lambda a: np.matmul(a, a, out=a), np.array([[1e200]]), over="raise")
+fpe(lambda a: a.__imatmul__(a), np.array([[1e200]]), over="ignore")
+fpe(lambda a: a.__imatmul__(a), np.array([[1e100]]), over="raise")
+fpe(lambda a: a.__imatmul__(np.array([[2.0]])), np.array([[np.inf]]), all="raise")
+fpe(lambda a: a.__imatmul__(a), np.array([[2 ** 62]]), all="raise")
+import warnings
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    a = v = np.array([[1e200]])
+    a @= a
+    print("warned:", [str(w.message) for w in caught], a is v, v.tolist())
+
+print("== Codex review of da4d4aac: __imatmul__'s operand positional only")
+a = np.array([[2]])
+show("a.__imatmul__(other=a)", lambda: a.__imatmul__(other=a))
+show("a.__imatmul__(a, x=1)", lambda: a.__imatmul__(a, x=1))
+show("a.__imatmul__()", lambda: a.__imatmul__())
+show("a.__imatmul__(a, a)", lambda: a.__imatmul__(a, a))
+print("     a after:", a.tolist())
