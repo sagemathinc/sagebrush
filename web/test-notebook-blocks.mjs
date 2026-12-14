@@ -183,12 +183,31 @@ try {
   // is typed, and its highlighted copy is where the field is, so nothing of the text is cut off (the cell's first
   // block too, which the page's first-child margin had moved down)
   const HEADS = "# Welcome to Sagebrush\n\n## Second heading gjpq\n\n### Third heading gjpq\n\nA paragraph.";
+  // (what is cut off is ink, not the font's box: each glyph of the copy, measured in its own element's font on a canvas
+  //  and placed by its own box on its own line, against every clipping box above it. A font's ascent and descent (its
+  //  box) differ from font to font and may overhang a line box where no glyph does, so the check holds with whatever
+  //  fonts the machine has: Noto, macOS's, CI's. A wrapped line or a span in another size is measured where it is. The
+  //  canvas gives a glyph's ink in whole pixels, rounded out, hence 1 px of slack. The field must not have scrolled: its
+  //  text would then be off its copy)
   const fits = `(() => { const ta = document.activeElement, box = ta.closest('.mb-edit'), pre = box.querySelector('pre');
-    const rg = document.createRange(); rg.selectNodeContents(pre); const t = rg.getBoundingClientRect(), f = ta.getBoundingClientRect(), p = pre.getBoundingClientRect();
+    const f = ta.getBoundingClientRect(), p = pre.getBoundingClientRect();
     let top = -Infinity, bottom = Infinity;
     for (let e = pre; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { const r = e.getBoundingClientRect(); top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom); } }
-    const m = { kind: box.className, scroll: ta.scrollHeight, client: ta.clientHeight, text: [t.top, t.bottom].map(Math.round), clip: [top, bottom].map(Math.round), field: Math.round(f.top), copy: Math.round(p.top) };
-    return { ok: ta.scrollHeight <= ta.clientHeight && t.top >= top - 0.5 && t.bottom <= bottom + 0.5 && Math.abs(p.top - f.top) <= 0.5, m }; })()`;
+    const ctx = document.createElement('canvas').getContext('2d'), rg = document.createRange(), ink = [Infinity, -Infinity], cut = [];
+    const walk = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      ctx.font = getComputedStyle(n.parentElement).font;
+      for (let i = 0; i < n.data.length; i++) {
+        if (/\\s/.test(n.data[i])) continue;
+        rg.setStart(n, i); rg.setEnd(n, i + 1);
+        const r = rg.getBoundingClientRect(), mt = ctx.measureText(n.data[i]), base = r.top + mt.fontBoundingBoxAscent;
+        const g = [base - mt.actualBoundingBoxAscent, base + mt.actualBoundingBoxDescent];
+        ink[0] = Math.min(ink[0], g[0]); ink[1] = Math.max(ink[1], g[1]);
+        if (g[0] < top - 1 || g[1] > bottom + 1) cut.push(n.data[i]);
+      }
+    }
+    const m = { kind: box.className, scroll: [ta.scrollTop, ta.scrollHeight, ta.clientHeight], ink: ink.map((v) => Math.round(v * 10) / 10), clip: [top, bottom].map(Math.round), cut: cut.join(''), field: Math.round(f.top), copy: Math.round(p.top) };
+    return { ok: ta.scrollTop === 0 && ink[0] <= ink[1] && !cut.length && Math.abs(p.top - f.top) <= 0.5, m }; })()`;
   await ev(`${NB}.setInput(${C(1)}, ${JSON.stringify(HEADS)}), ${NB}.renderMd(${C(1)})`);
   for (const lv of [1, 2, 3]) {
     await ev(`${NB}.renderMd(${C(1)})`);
