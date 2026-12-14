@@ -406,9 +406,11 @@ def units(body):
 
 
 def dataflow(body):
-    """Per unit: (names it binds, earlier names it reads), from the AST."""
+    """Per unit: (names it binds, earlier names it reads, whether it does file I/O), from the AST."""
     return [({stmt["bind"]} if "bind" in stmt else set(),
-             {n["var"] for n in walk(stmt["expr"]) if "var" in n}) for stmt in body]
+             {n["var"] for n in walk(stmt["expr"]) if "var" in n},
+             any(REGISTRY[n["op"]]["area"] == "File I/O" for n in walk(stmt["expr"]) if n.get("op") in REGISTRY))
+            for stmt in body]
 
 
 def render(body):

@@ -102,7 +102,7 @@ def downstream(view, flow):
     # both, so it can match while binding its name on R's side only: taint
     # passes through any statement that reads a tainted name.
     tainted = set()
-    for stmt, (binds, reads) in zip(view, flow):
+    for stmt, (binds, reads, _) in zip(view, flow):
         upstream = bool(reads & tainted)
         if stmt["cls"] != "Match" and upstream:
             stmt["cls"], stmt["action"] = "Dependent", "count"
@@ -126,19 +126,25 @@ def compare(ref, out, ops, flow=None):
         view.append(dict(index=i, op=op, cls=cls, action=action(cls, a)))
     if flow is not None and ref:
         downstream(view, flow)
-    refused = any(s["cls"] == "Refusal" for s in view)
+    # Only a refused statement that does file I/O can explain a missing file.
+    file_refused = any(s["cls"] == "Refusal" and (flow[s["index"] - 1][2] if flow is not None
+                                                  else REGISTRY.get(s["op"], {}).get("area") == "File I/O")
+                       for s in view)
     first = next((s["index"] for s in view if s["cls"] != "Match"), None) if ref else None
     expected = set(range(1, len(ops) + 1))
     if ref and (crashed(ref) or ref["status"] or left.keys() != expected):
         cls = "Oracle failure"
     elif crashed(out) or out["status"] or right.keys() != expected:
         cls = "Crash"
-    elif ref and (difference := file_difference(ref["files"], out["files"])):
-        # A file missing because a statement was refused is a coverage gap.
-        # Changed content and extra files are bugs whatever else was refused.
-        missing_only = all(name not in out["files"] for name, data in ref["files"].items()
-                           if out["files"].get(name) != data) and not (out["files"].keys() - ref["files"].keys())
-        cls = "Refusal" if refused and missing_only else difference
+    elif ref and (difference := file_difference(ref["files"], out["files"])) and not (
+            # A file missing because a file-writing statement was refused is a
+            # coverage gap; the statements still decide the program's class, so
+            # an independent wrong result is still reported. Changed content
+            # and extra files are bugs whatever else was refused.
+            file_refused and not (out["files"].keys() - ref["files"].keys())
+            and all(name not in out["files"] for name, data in ref["files"].items()
+                    if out["files"].get(name) != data)):
+        cls = difference
     elif ref and first:
         cls = primary(view)["cls"]
     else:
@@ -182,6 +188,35 @@ def group_signature(row, name):
             i = stmt["index"]
             return signature(cls, [stmt["op"]], statements(ref)[i], statements(out)[i])
     return signature(cls, row["ops"], ref, out)
+
+
+def reportable(original, name):
+    """Every reportable difference of one engine's run: (signature, class, row, action).
+
+    Program-level classes (Crash, file bugs) give one entry; each statement that
+    is a bug or backlog gives its own, so a known difference never hides an
+    independent one in the same program."""
+    cls = original["diff"][name]
+    shrunk = original.get("shrunk", {}).get(name)
+    found = []
+    if "statements" not in original or cls in ("Crash", *FILE_BUGS):
+        if decision(original, name) != "count":
+            row = shrunk or original
+            found.append((group_signature(row, name), cls, row, decision(original, name)))
+        if "statements" not in original:
+            return found
+    left = statements(original["reference"]) if original["reference"] else {}
+    right = statements(original["engines"][name])
+    lead = primary(original["statements"][name])
+    for stmt in original["statements"][name]:
+        i = stmt["index"]
+        if stmt["action"] == "count" or i not in left or i not in right:
+            continue
+        if shrunk and lead and i == lead["index"] and cls not in ("Crash", *FILE_BUGS):
+            found.append((group_signature(shrunk, name), stmt["cls"], shrunk, stmt["action"]))
+        else:
+            found.append((signature(stmt["cls"], [stmt["op"]], left[i], right[i]), stmt["cls"], original, stmt["action"]))
+    return found
 
 
 def refusal_op(ops, text):
@@ -260,11 +295,8 @@ def triage(results, dest, known, cost):
                             completed[name] += 1
                 elif cls == "Refusal":  # old, unwrapped results
                     refusals[name, refusal_op(original["ops"], original["engines"][name]["stderr"])] += 1
-                if decision(original, name) == "count":
-                    continue
-                row = original.get("shrunk", {}).get(name, original)
-                sig = group_signature(row, name)
-                groups.setdefault(sig, (row, name, cls, []))[3].append(row["seed"])
+                for sig, kind, row, act in reportable(original, name):
+                    groups.setdefault(sig, (row, name, kind, [], act))[3].append(original["seed"])
     lines = ["# Differential run", "", f"Programs {programs} · master matches and track differs {regressions}",
              "", "## Outcomes", ""]
     lines.extend(f"- {name} · {cls} · {n}" for (name, cls), n in sorted(counts.items()))
@@ -280,8 +312,7 @@ def triage(results, dest, known, cost):
             lines.append(f"- {name} · {n} runs · startup {timings[name, 'startup']/n:.4f} · "
                          f"execution {timings[name, 'execution']/n:.4f}")
     lines += ["", "## Signatures", ""]
-    for sig, (row, name, cls, seeds) in sorted(groups.items()):
-        status = decision(row, name)
+    for sig, (row, name, cls, seeds, status) in sorted(groups.items()):
         if sig in known:
             status = "seen again"
         elif status == "bug":

@@ -156,7 +156,7 @@ def run(blocks, files=None):
     return dict(status=0, stdout=out, stderr=err, normalized=normalize(err), files=files or {}, timeout=False)
 # 1: v0 <- xor(...) refused on Rill; 2: guarded v1 <- v0 (prints nothing on both, binds on R only);
 # 3: guarded v1 + 1 (R prints, Rill skips); 4: unrelated 1 + 1 differs (a real silent wrong).
-flow = [({"v0"}, set()), ({"v1"}, {"v0"}), (set(), {"v1"}), (set(), set())]
+flow = [({"v0"}, set(), True), ({"v1"}, {"v0"}, False), (set(), {"v1"}, False), (set(), set(), False)]
 ops = ["xor", "assign", "+", "+"]
 ref = run(["", "", "[1] 2", "[1] 2"])
 rill = run(["\n#1 ERROR simpleError", "", "", "[1] 3"])
@@ -165,12 +165,44 @@ assert [v["cls"] for v in view] == ["Refusal", "Match", "Dependent", "Silent wro
 assert view[2]["action"] == "count" and view[3]["action"] == "bug" and cls == "Silent wrong"
 # Without the dataflow, the guarded skip would be reported as a bug of "+".
 assert [v["cls"] for v in compare(ref, rill, ops)[2]][2] == "Silent wrong"
-# A file R wrote is missing because Rill refused the writer: Refusal, not Data loss.
+# A file R wrote is missing because Rill refused the writer (statement 1 does
+# file I/O): Refusal, not Data loss.
 ref_f = run(["", "[1] 2", "", ""], {"a.txt": {"size": 2, "sha256": "x"}})
 rill_f = run(["\n#1 ERROR simpleError", "[1] 2", "", ""])
 assert compare(ref_f, rill_f, ops, flow)[0] == "Refusal"
+# ...but an independent wrong result in the same program is still the program's class (Codex, #14680).
+rill_fw = run(["\n#1 ERROR simpleError", "[1] 2", "", "[1] 3"])
+assert compare(ref_f, rill_fw, ops, flow)[0] == "Silent wrong"
+# A refusal that does no file I/O doesn't excuse a missing file.
+nofile = [(b, r, False) for b, r, _ in flow]
+assert compare(ref_f, rill_f, ops, nofile)[0] == "Data loss"
 ref_ok = run(["", "[1] 2", "", ""], {"a.txt": {"size": 2, "sha256": "x"}})
 assert compare(ref_ok, run(["", "[1] 2", "", ""]), ops, flow)[0] == "Data loss"
+`);
+});
+
+test("Rill fuzz reports each independent statement difference, so a known one never hides a new one", () => {
+  python("-c", String.raw`
+import json, tempfile
+from pathlib import Path
+from triage import compare, normalize, reportable, triage
+def run(blocks):
+    out = "".join("\n#%d BEGIN\n%s\n#%d END\n" % (i, b, i) for i, b in enumerate(blocks, 1))
+    err = "".join("\n#%d BEGIN\n\n#%d END\n" % (i, i) for i in range(1, len(blocks) + 1))
+    return dict(status=0, stdout=out, stderr=err, normalized=normalize(err), files={}, timeout=False)
+ops = ["%%", "/"]
+ref, out = run(["[1] 2", "[1] 2.5"]), run(["[1] -1", "[1] 2"])
+cls, first, view = compare(ref, out, ops, [(set(), set(), False)] * 2)
+row = dict(seed=7, source="-7L %% 3L\n5L / 2L\n", ops=ops, body=None, reference=dict(ref, provenance=None),
+           engines={"track": out}, diff={"track": cls}, first_difference={"track": first},
+           statements={"track": view}, commits={}, maps_checked=False)
+found = reportable(row, "track")
+assert [f[1] for f in found] == ["Silent wrong", "Silent wrong"] and len({f[0] for f in found}) == 2, found
+d = Path(tempfile.mkdtemp())
+(d / "r.jsonl").write_text(json.dumps(row) + "\n")
+triage(d / "r.jsonl", d / "out", {found[0][0]}, None)
+drafts = sorted(p.stem for p in (d / "out" / "issues").glob("*.md"))
+assert drafts == [found[1][0]], drafts
 `);
 });
 
