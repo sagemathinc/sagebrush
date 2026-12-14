@@ -103,6 +103,10 @@ class Patch:
         self._face_default = None
         self._rc_face()
         self.axes = None
+        # (rcParams' patch defaults as the patch is made, matplotlib's: a plain Patch's legend swatch takes them)
+        from matplotlib import rcParams as _rc
+        self._rc_made = (_rc["patch.facecolor"], _rc["patch.edgecolor"], _rc["patch.force_edgecolor"],
+                         _rc["patch.linewidth"])
 
     def _rc_face(self):
         # (matplotlib's patch.facecolor, read as RGBA when the patch is made without a face, and again when its face
@@ -479,6 +483,10 @@ class FancyArrow(Polygon):
         # (add_patch's: the shape drawn read again from the vertices each time it is drawn, so an edit of get_xy()'s
         # array in place is drawn, as matplotlib draws the path it holds; its data limits stay the arrow's when it
         # was added, as matplotlib's dataLim)
+        if self.__dict__.get("_transform") is None:
+            # (the Axes' transData set as the artist's transform when first added, kept once the arrow leaves it, as
+            # matplotlib's _set_artist_props)
+            self._transform = self.axes.transData
         pr = self._drawn()
         b = pr.bbox()
         pr.bbox = lambda: b
@@ -509,17 +517,27 @@ class FancyArrow(Polygon):
         return self._path
 
     def get_transform(self):
-        if self.axes is None:
-            raise NotImplementedError("the transform of a FancyArrow not on an Axes is not in Sagebrush yet")
-        return self.axes.transData
+        # (matplotlib's: the patch's own transform (a Polygon's, the identity) then the artist's: the transData of the
+        # Axes it was added to, kept after it is detached; never added, one IdentityTransform, the same each time)
+        t = self.__dict__.get("_transform")
+        if t is not None:
+            return t
+        if self.axes is not None:
+            return self.axes.transData
+        t = self.__dict__.get("_identity")
+        if t is None:
+            from matplotlib.transforms import IdentityTransform
+            t = self._identity = IdentityTransform()
+        return t
 
     def set_data(self, *, x=None, y=None, dx=None, dy=None, width=None, head_width=None, head_length=None):
         """Change x, y, dx, dy, width, head_width or head_length (None: kept)."""
+        # (checked before any is set: a refused call leaves the arrow as it was)
+        _plain(x, y, dx, dy, width, head_width, head_length)
         for k, v in (("_x", x), ("_y", y), ("_dx", dx), ("_dy", dy), ("_width", width),
                      ("_head_width", head_width), ("_head_length", head_length)):
             if v is not None:
                 setattr(self, k, v)
-        _plain(x, y, dx, dy, width, head_width, head_length)
         self._make()
         pr = self._drawn()
         if pr is not None:

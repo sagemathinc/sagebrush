@@ -4,7 +4,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts ::  :: export const BODY_MAX = Object.freeze({ run: 2.25 * MiB, other: 64 * 1024 }); #0": {
@@ -12,7 +12,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts ::  :: export const GATEWAY_LIMITS = Object.freeze({ #0": {
@@ -20,7 +20,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts ::  :: export const RESPONSE_MAX = MiB; #0": {
@@ -28,12 +28,12 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts ::  :: import { sessionLimits, setSessionLimits } from \"./limits\"; #0": {
   "class": "none",
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway text that refuses nothing: a statistic (the payload charge's peak) or the stats' initial values, an import, or the session limits handed to its Worker."
  },
  "src/local-gateway.ts ::  :: jtiMax: 64, #0": {
@@ -41,7 +41,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts ::  :: proofMax: 4096, #0": {
@@ -49,7 +49,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts ::  :: segmentMax: 1024, // a proof's decoded header or claims #0": {
@@ -57,12 +57,12 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: FAULT_OUTCOME :: queuedPayloadBytes: 0, maxQueuedPayloadBytes: 0, rawBodyRefs: 0, recordBytes: 0, staleOutputs: 0, #0": {
   "class": "none",
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway text that refuses nothing: a statistic (the payload charge's peak) or the stats' initial values, an import, or the session limits handed to its Worker."
  },
  "src/local-gateway.ts :: answer :: if (Buffer.byteLength(body, \"utf8\") > RESPONSE_MAX) { status = 502; body = JSON.stringify({ error: \"answer-too-large\" }); } #0": {
@@ -70,7 +70,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: cellCodeTooLarge :: for (const e of w.entries) if (typeof e.code === \"string\" && Buffer.byteLength(e.code, \"utf8\") > GATEWAY_LIMITS.cellCode) return \"an entry's code over its size limit\"; #0": {
@@ -78,12 +78,12 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: charge :: this.stats.maxQueuedPayloadBytes = Math.max(this.stats.maxQueuedPayloadBytes, this.stats.queuedPayloadBytes); #0": {
   "class": "none",
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway text that refuses nothing: a statistic (the payload charge's peak) or the stats' initial values, an import, or the session limits handed to its Worker."
  },
  "src/local-gateway.ts :: emit :: else if (run.errorMarks.size < GATEWAY_LIMITS.eventsPerRun) run.errorMarks.add(e.mark); #0": {
@@ -91,7 +91,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway: a run's output kinds (#2577) are not charged to its event retention, so eviction is the base's; their bytes stay within the run's charged bytes plus one error's evalue and 1 KiB, and one evalue per mark is kept, over that the kind is dropped and the text kept."
  },
  "src/local-gateway.ts :: emit :: if (b.eventBytes <= GATEWAY_LIMITS.bindingEventBytes) break; #0": {
@@ -99,7 +99,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: emit :: while (r.events.length && b.eventBytes > GATEWAY_LIMITS.bindingEventBytes) this.dropOldest(b, r); #0": {
@@ -107,7 +107,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: emit :: while (run.events.length > GATEWAY_LIMITS.eventsPerRun || run.eventBytes > GATEWAY_LIMITS.runEventBytes) this.dropOldest(b, run); #0": {
@@ -115,7 +115,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: frame :: if (id.length - 1 > GATEWAY_LIMITS.frameIdDigits) return c.close(1002, \"a frame id is at most 15 digits\"); #0": {
@@ -123,7 +123,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: frame :: if (req.bytes > (rpc === \"g.run\" ? BODY_MAX.run : BODY_MAX.other)) { this.dropRaw(req, msg); return c.close(1002, \"a body over its limit\"); } #0": {
@@ -131,7 +131,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: frame :: if (s.open.size >= GATEWAY_LIMITS.openIds) return c.close(1002, \"too many open requests\"); #0": {
@@ -139,7 +139,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: nativeSessions :: const EVALUE_MAX = 4096; // (engine/py/python/sagebrush/remote/child.py's: an error's evalue as a stream event carries it) #0": {
@@ -147,7 +147,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway: a run's error kind on its stream events (#2577) keeps ename to 64 and evalue to 4096 characters, as the remote child clips them, so each traceback chunk's event stays within its frame; only that metadata is trimmed, never the text."
  },
  "src/local-gateway.ts :: numberProblem :: if (v > Number.MAX_SAFE_INTEGER) return \"range\"; #0": {
@@ -155,7 +155,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: outputKind :: const KIND_SLACK = 6 * (EVALUE_MAX + 64) + 1024; #0": {
@@ -163,7 +163,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway: a run's output kinds (#2577) are not charged to its event retention, so eviction is the base's; their bytes stay within the run's charged bytes plus one error's evalue and 1 KiB, and one evalue per mark is kept, over that the kind is dropped and the text kept."
  },
  "src/local-gateway.ts :: outputKind :: if (x && typeof x === \"object\" && typeof x.ename === \"string\" && typeof x.evalue === \"string\") k = { exception: { ename: clipPoints(x.ename, 64), evalue: clipPoints(x.evalue, EVALUE_MAX) } }; #0": {
@@ -171,7 +171,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway: a run's error kind on its stream events (#2577) keeps ename to 64 and evalue to 4096 characters, as the remote child clips them, so each traceback chunk's event stays within its frame; only that metadata is trimmed, never the text."
  },
  "src/local-gateway.ts :: postRun :: if (b.runs.size >= GATEWAY_LIMITS.runs) { this.unreserve(req); return this.answer(req, 429, { error: \"limit\", reason: \"runs\" }); } #0": {
@@ -179,7 +179,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: refused :: for (const [j, at] of s.jtis) if (t - at > GATEWAY_LIMITS.jtiMs) s.jtis.delete(j); #0": {
@@ -187,7 +187,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: refused :: if (claims.iat < now - GATEWAY_LIMITS.iatPast) return this.refused(\"iat-past\"); #0": {
@@ -195,7 +195,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: refused :: if (claims.iat > now + GATEWAY_LIMITS.iatFuture) return this.refused(\"iat-future\"); #0": {
@@ -203,7 +203,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: refused :: if (claims.jti.length < GATEWAY_LIMITS.jtiMin) return this.refused(\"jti-min\"); #0": {
@@ -211,7 +211,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: refused :: if (claims.jti.length > GATEWAY_LIMITS.jtiMax) return this.refused(\"jti-max\"); #0": {
@@ -219,7 +219,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: refused :: if (hb.length > GATEWAY_LIMITS.segmentMax || cb.length > GATEWAY_LIMITS.segmentMax) return this.refused(\"segment-size\"); #0": {
@@ -227,7 +227,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: refused :: if (proof.length > GATEWAY_LIMITS.proofMax) return this.refused(\"proof-size\"); #0": {
@@ -235,7 +235,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: refused :: if (s.jtis.size >= GATEWAY_LIMITS.jtis) { #0": {
@@ -243,7 +243,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: refused :: return { status: 503, error: \"limit\", headers: { \"retry-after\": \"1\" } }; #0": {
@@ -251,7 +251,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: rotateNonce :: if (t - this.nonceAt >= GATEWAY_LIMITS.nonceMs) { #0": {
@@ -259,27 +259,27 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: send :: const lim = m.$limits; #0": {
   "class": "none",
-  "owner": "sagebrush-macapp",
+  "owner": "Mac app",
   "reason": "Native session host (processPort/sessionHost): the gateway's selected session limits sent to the child and set before its Worker starts; a first message that isn't them ends that host. Refuses nothing of the computation."
  },
  "src/local-gateway.ts :: send :: if (!m || typeof m !== \"object\" || !(\"$limits\" in m)) return void send({ $exit: \"error: no session limits\" }, () => process.exit(1)); #0": {
   "class": "none",
-  "owner": "sagebrush-macapp",
+  "owner": "Mac app",
   "reason": "Native session host (processPort/sessionHost): the gateway's selected session limits sent to the child and set before its Worker starts; a first message that isn't them ends that host. Refuses nothing of the computation."
  },
  "src/local-gateway.ts :: send :: return void send({ $exit: \"error: malformed session limits\" }, () => process.exit(1)); #0": {
   "class": "none",
-  "owner": "sagebrush-macapp",
+  "owner": "Mac app",
   "reason": "Native session host (processPort/sessionHost): the gateway's selected session limits sent to the child and set before its Worker starts; a first message that isn't them ends that host. Refuses nothing of the computation."
  },
  "src/local-gateway.ts :: send :: setSessionLimits(lim === null ? null : { text: lim.text, name: lim.name }); #0": {
   "class": "none",
-  "owner": "sagebrush-macapp",
+  "owner": "Mac app",
   "reason": "Native session host (processPort/sessionHost): the gateway's selected session limits sent to the child and set before its Worker starts; a first message that isn't them ends that host. Refuses nothing of the computation."
  },
  "src/local-gateway.ts :: socketLost :: this.idleTimer = this.server.timers.setTimeout(() => { this.idleTimer = null; if (!this.server.pairedConn) this.shutdown(); }, GATEWAY_LIMITS.idleMs); #0": {
@@ -287,22 +287,22 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: start :: child.send({ $limits: sessionLimits() }); #0": {
   "class": "none",
-  "owner": "sagebrush-macapp",
+  "owner": "Mac app",
   "reason": "Native session host (processPort/sessionHost): the gateway's selected session limits sent to the child and set before its Worker starts; a first message that isn't them ends that host. Refuses nothing of the computation."
  },
  "src/local-gateway.ts :: start :: const worker = new Worker(entry, { workerData: { sagebrushNotebook: { dir }, sagebrushLimits: sessionLimits() }, stdout: false, stderr: false }); #0": {
   "class": "none",
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway text that refuses nothing: a statistic (the payload charge's peak) or the stats' initial values, an import, or the session limits handed to its Worker."
  },
  "src/local-gateway.ts :: start :: delete env.SAGEBRUSH_LIMITS; #0": {
   "class": "none",
-  "owner": "sagebrush-macapp",
+  "owner": "Mac app",
   "reason": "Native session host: the child gets no SAGEBRUSH_LIMITS (its limits are the gateway's first message, already selected), so it reads no file of its own. Refuses nothing."
  },
  "src/local-gateway.ts :: stopWorker :: }, GATEWAY_LIMITS.fallbackMs); #0": {
@@ -310,7 +310,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: summary :: if (enc(s) <= GATEWAY_LIMITS.summary) return s; #0": {
@@ -318,7 +318,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
  "src/local-gateway.ts :: summary :: return enc(s) <= GATEWAY_LIMITS.summary ? s : JSON.stringify({ status: String(o.status).slice(0, 32) }); #0": {
@@ -326,7 +326,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  }
 }

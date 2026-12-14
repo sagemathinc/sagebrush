@@ -2,7 +2,7 @@
 // the shapes of generated code.
 
 import * as A from "./ast";
-import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict } from "./scope";
+import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, annotationOnly, closureNames, sortedNames } from "./scope";
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
@@ -156,7 +156,7 @@ export class Emitter {
     return this.moduleNames.has(id);
   }
 
-  load(id: string): string {
+  load(id: string, raw = false): string {
     // (naming super in a function of a class gives the class its cell, as in
     // CPython, whatever the name is used for)
     if (id === "super" && this.fn.scope.kind !== "class" && this.fn.scope.kind !== "module") {
@@ -164,7 +164,11 @@ export class Emitter {
       if (r.kind === "classcell" || r.kind === "free") this.useClass(r.kind === "free" ? r.scope : null);
       if (r.kind === "classcell") this.cellOf(r.scope);
     }
-    return this.loadRes(resolve(this.fn.scope, id), id);
+    const r = resolve(this.fn.scope, id);
+    // (a class body reading a name it declares nonlocal: its namespace first (a prepared one may have it), then the
+    // cell, as CPython's LOAD_FROM_DICT_OR_DEREF; a store still goes to the cell)
+    if (!raw && this.fn.scope.kind === "class" && (r.kind === "free" || r.kind === "classcell") && this.fn.scope.nonlocals.has(id)) return this.loadRes({ kind: "class", outer: r } as any, id);
+    return this.loadRes(r, id);
   }
   // the JS name of a class's cell (scope.ts: cellName), the class now making one
   cellOf(cls: Scope): string {
@@ -456,10 +460,10 @@ export class Emitter {
       case "Slice":
         return `new PySlice(${this.opt(e.lower)}, ${this.opt(e.upper)}, ${this.opt(e.step)})`;
       case "List":
-        return this.items(e.elts);
+        return this.items(e.elts, true);
       case "Tuple":
         if (e.elts.every((x) => x.k === "Const")) return this.hoist(`R.tuple(${this.items(e.elts)})`);
-        return `tuple(${this.items(e.elts)})`;
+        return `tuple(${this.items(e.elts, true)})`;
       case "Set":
         return `newSet(${this.items(e.elts)})`;
       case "Dict": {
@@ -505,8 +509,9 @@ export class Emitter {
     return `truth(${this.ex(e)})`;
   }
 
-  items(elts: A.Expr[]): string {
-    return `[${elts.map((x) => (x.k === "Starred" ? `...toArray(${this.ex(x.value)})` : this.ex(x))).join(", ")}]`;
+  // (hint: a list or tuple display, whose starred items are CPython's LIST_EXTEND, with its length hint)
+  items(elts: A.Expr[], hint = false): string {
+    return `[${elts.map((x) => (x.k === "Starred" ? `...${hint ? "listItems" : "toArray"}(${this.ex(x.value)})` : this.ex(x))).join(", ")}]`;
   }
 
   constant(c: A.Constant): string {
@@ -548,7 +553,8 @@ export class Emitter {
       }
       const spec = p.spec === null ? '""' : this.fstring(p.spec);
       if (p.text) pieces.push(q(p.text));
-      pieces.push(`fmt(${this.ex(p.expr)}, ${p.conv === null ? "null" : q(p.conv)}, ${spec})`);
+      const value = p.conv === null ? this.ex(p.expr) : `formatConvert(${this.ex(p.expr)}, ${q(p.conv)})`;
+      pieces.push(`fmt(${value}, null, ${spec})`);
     }
     // (fcat joins the pieces refusing to join lone surrogates into one
     // character, CORR-C4D-1; one piece is a string already)
@@ -691,18 +697,56 @@ export class Emitter {
       return `(${pre.join(", ")}, typeof ${t} === "function" ? ${t}(${args.join(", ")}) : callObj(${t}, [${args.join(", ")}]))`;
     }
     const fn = callee ?? this.ex(f);
-    const pos = this.items(e.args);
-    const names: string[] = [], values: string[] = [], maps: string[] = [];
+    // (a lone *iterable: unpacked when the call is made, after the keywords, as CPython's CALL_FUNCTION_EX)
+    const lone = e.args.length === 1 && e.args[0].k === "Starred" ? this.ex(e.args[0].value) : null;
+    const pos = lone ?? this.items(e.args);
+    const names: string[] = [], codes: string[] = [];
     for (const k of e.keywords) {
-      if (k.arg === null) maps.push(this.ex(k.value));
-      else {
+      if (k.arg !== null) {
         if (names.includes(q(k.arg))) this.fail(`keyword argument repeated: ${k.arg}`, e.line);
         names.push(q(k.arg));
-        values.push(this.ex(k.value));
       }
+      codes.push(this.ex(k.value));
     }
-    if (maps.length === 0) return `callKw(${fn}, ${pos}, [${names.join(", ")}], [${values.join(", ")}])`;
-    return `callEx(${fn}, ${pos}, [${names.join(", ")}], [${values.join(", ")}], [${maps.join(", ")}])`;
+    const ft = this.temp(), pt = this.temp();
+    const args = lone === null ? pt : `R.starArgs(${pt}, ${ft})`;
+    if (!e.keywords.some((k) => k.arg === null)) {
+      if (lone === null) return `callKw(${fn}, ${pos}, [${names.join(", ")}], [${codes.join(", ")}])`;
+      const vt = this.temp();
+      return `(${ft} = ${fn}, ${pt} = ${pos}, ${vt} = [${codes.join(", ")}], callKw(${ft}, ${args}, [${names.join(", ")}], ${vt}))`;
+    }
+    // (with a ** mapping: the callee, the positional arguments, then the keywords in the order written, as CPython
+    // builds the call's keywords dict: a mapping merged as soon as it is evaluated, keywords written together added
+    // once all are evaluated; each expression emitted once)
+    const nt = this.temp(), vt = this.temp();
+    const steps = [`${ft} = ${fn}`, `${pt} = ${pos}`, `${nt} = []`, `${vt} = []`, ...this.kwSteps(e.keywords, (i) => codes[i], nt, vt, ft)];
+    return `(${steps.join(", ")}, ${lone === null ? "" : `${pt} = ${args}, `}R.kwDone(${nt}, ${ft}), callKw(${ft}, ${pt}, ${nt}, ${vt}))`;
+  }
+
+  // A call's keywords, as CPython's codegen_subkwargs: each run of k=v evaluated (codes, emitted once), then added
+  // (R.kwAdds); each ** mapping merged as soon as it is evaluated (R.kwMerge)
+  // (code(i): keyword i's expression, asked for in the order written; out: each step, as it is made, so a statement
+  // an expression's code writes comes before the steps after it)
+  kwSteps(keywords: A.Keyword[], code: (i: number) => string, nt: string, vt: string, f: string, out?: (step: string) => void): string[] {
+    const steps: string[] = [];
+    const put = out ?? ((x: string) => void steps.push(x));
+    let gn: string[] = [], gv: string[] = [];
+    const flush = () => {
+      if (gn.length) put(`R.kwAdds(${nt}, ${vt}, [${gn.join(", ")}], [${gv.join(", ")}], ${f})`);
+      gn = [];
+      gv = [];
+    };
+    keywords.forEach((k, i) => {
+      if (k.arg === null) {
+        flush();
+        put(`R.kwMerge(${nt}, ${vt}, ${code(i)}, ${f})`);
+      } else {
+        gn.push(q(k.arg));
+        gv.push(code(i));
+      }
+    });
+    flush();
+    return steps;
   }
 
   // globals(), locals(), vars(), dir(), eval() and exec() need the caller's
@@ -718,7 +762,7 @@ export class Emitter {
     if (f.k !== "Name" || (!unpacked && ((e.keywords.length !== 0 && !byName) || e.args.some((a) => a.k === "Starred")))) return null;
     const names = ["globals", "locals", "vars", "dir", "eval", "exec"];
     const r = resolve(this.fn.scope, f.id);
-    const isGlobal = r.kind === "global" || (r.kind === "class" && r.outer.kind === "global" && !this.fn.scope.bound.has(f.id));
+    const isGlobal = r.kind === "global" || (r.kind === "class" && r.outer.kind === "global" && (!this.fn.scope.bound.has(f.id) || annotationOnly(this.fn.scope, f.id)));
     if (!names.includes(f.id) || !isGlobal || this.moduleBinds(f.id)) return null;
     const n = e.args.length;
     if ((f.id === "vars" || f.id === "dir") && n !== 0) return null;
@@ -727,7 +771,84 @@ export class Emitter {
     const localsExpr = (): string => {
       if (scope.kind === "module") return "R.moduleLocals($g)";
       if (scope.kind === "class") return "R.classLocals($ns)";
-      const ls = [...scope.bound].filter((x) => !scope.globals.has(x));
+      // (an inlined comprehension, PEP 709: its frame is its enclosing scope's, so locals() is a function's own
+      // locals (and the free variables it reads), then each enclosing inlined comprehension's variables and its own,
+      // an inner one's taking a name's place; in a class or module body, the comprehensions' variables alone)
+      if (scope.kind === "comp" && scope.inlined) {
+        const chain: Scope[] = [];
+        let b: Scope = scope;
+        while (b.kind === "comp" && b.inlined && b.parent !== null) {
+          chain.unshift(b);
+          b = b.parent;
+        }
+        const names: string[] = [];
+        const add = (x: string) => void (names.includes(x) || names.push(x));
+        // (the names every inlined comprehension of the outermost one binds, the nested ones' too: CPython isolates
+        // them for the whole comprehension, so one not bound where locals() is called is absent, the function's own
+        // value of that name hidden)
+        // (each such name is isolated where CPython's inlining isolates it: a nested comprehension's names merge into
+        // its parent's, unless the parent reads the name, which keeps the reader's value and isolates the name at the
+        // nested comprehension alone; the outermost one isolates what reaches it. A name is hidden here when its point
+        // of isolation is a comprehension of this chain, the one locals() is called in or one enclosing it)
+        const onChain = new Set<Scope>(chain);
+        const hidden = new Set<string>();
+        const reads = (c: Scope, x: string) => {
+          const f = c.before.get(x);
+          return f !== undefined && (f & 1) !== 0 && !c.bound.has(x);
+        };
+        // (the names a comprehension and the inlined ones inside it read from outside it: an inlined child's free
+        // reads are its parent's too, as CPython's inlining merges them)
+        const freeReads = (c: Scope): Set<string> => {
+          const r = new Set<string>();
+          for (const x of c.before.keys()) if (reads(c, x)) r.add(x);
+          for (const k of c.children.values()) if (k.kind === "comp" && k.inlined) for (const x of freeReads(k)) if (!c.bound.has(x)) r.add(x);
+          return r;
+        };
+        const merged = (c: Scope): Set<string> => {
+          const m = new Set<string>();
+          for (const x of c.bound) if (!c.globals.has(x)) m.add(x);
+          const kids = [...c.children.values()].filter((k) => k.kind === "comp" && k.inlined);
+          kids.forEach((k, ki) => {
+            for (const x of merged(k)) {
+              // (read by the parent itself, or by an earlier inlined comprehension of it, as CPython inlines them in
+              // order: that reader keeps the value; a later one's read comes after the binding is merged)
+              if (reads(c, x) || kids.some((k2, i) => i < ki && freeReads(k2).has(x))) {
+                if (onChain.has(k)) hidden.add(x);
+              } else m.add(x);
+            }
+          });
+          return m;
+        };
+        for (const x of merged(chain[0])) hidden.add(x);
+        const own = new Set<string>();
+        for (const c of chain) for (const x of c.bound) if (!c.globals.has(x)) own.add(x);
+        // (in the frame's order, as CPython's locals(): the function's own variables, the comprehensions' variables,
+        // then the free variables read, the function's and the comprehensions')
+        if (b.kind === "function") for (const x of b.bound) if (!b.globals.has(x)) add(x);
+        for (const c of chain) for (const x of c.bound) if (!c.globals.has(x)) add(x);
+        if (b.kind === "function") for (const x of b.before.keys()) if (x !== "__class__" && !own.has(x) && resolve(b, x).kind === "free") add(x);
+        for (const c of chain) for (const x of c.before.keys()) if (x !== "__class__" && !own.has(x) && resolve(scope, x).kind === "free") add(x);
+        // (an annotation scope's format parameter first, as its own locals() lists it; a class-visible one inlines
+        // no comprehension)
+        const pre = b.kind === "function" && b.annotation ? ["format"] : [];
+        if (pre.length) names.unshift(...pre.filter((x) => !names.includes(x)));
+        const vals = names.map((x) => {
+          if (pre.includes(x) && !own.has(x)) return ANNOT_FORMAT;
+          if (hidden.has(x) && !own.has(x)) return "undefined";
+          const r = resolve(scope, x);
+          return r.kind === "local" || r.kind === "free" ? js(x) : "undefined";
+        });
+        return `R.localsDict(${JSON.stringify(names)}, [${vals.join(", ")}])`;
+      }
+      // (in CPython's frame locals' order: the parameters, the other local variables, then the cells sorted by name,
+      // then the free variables, those it reads and those a scope inside it reads, sorted by name; a free name it
+      // binds (nonlocal), a free variable)
+      // (a name an inlined comprehension's own cell shares: where that comprehension begins)
+      const { cells, frees, moved } = closureNames(scope);
+      const own = [...scope.bound].filter((x) => !scope.globals.has(x) && !frees.has(x));
+      const at = (x: string, i: number) => (!scope.params.has(x) && moved.has(x) ? moved.get(x)! - 0.5 : i);
+      const plain = own.map((x, i) => [x, at(x, i)] as const).filter(([x]) => scope.params.has(x) || moved.has(x) || !cells.has(x));
+      const ls = [...plain.sort((a, b) => a[1] - b[1]).map(([x]) => x), ...sortedNames(own.filter((x) => !scope.params.has(x) && !moved.has(x) && cells.has(x)))];
       const vs = ls.map((x) => (resolve(scope, x).kind === "global" ? "undefined" : js(x)));
       // (an annotation scope's: its format parameter, and in a class the
       // class's namespace, __classdict__, as CPython's)
@@ -736,9 +857,8 @@ export class Emitter {
         ls.unshift(...(cd ? ["format", "__classdict__"] : ["format"]));
         vs.unshift(...(cd ? [ANNOT_FORMAT, js("__classdict__")] : [ANNOT_FORMAT]));
       }
-      // (then the free variables it reads, as CPython's frame locals; a name it has already, its own)
-      for (const x of scope.before.keys())
-        if (!ls.includes(x) && x !== "__class__" && resolve(scope, x).kind === "free") {
+      for (const x of sortedNames(frees))
+        if (!ls.includes(x)) {
           ls.push(x);
           vs.push(js(x));
         }
@@ -748,17 +868,17 @@ export class Emitter {
     // (at a module's top level, with a lazy namespace's names not loaded yet, Sage mode's session's: R.dirModule)
     if (f.id === "dir") return scope.kind === "module" ? "R.dirModule($g)" : `sortedKeys(${localsExpr()})`;
     if (unpacked) {
-      const names: string[] = [], values: string[] = [], maps: string[] = [];
-      const pos = this.items(e.args);
-      for (const k of e.keywords) {
-        if (k.arg === null) maps.push(this.ex(k.value));
-        else {
-          names.push(q(k.arg));
-          values.push(this.ex(k.value));
-        }
-      }
+      // (the positional arguments, then each keyword in the order written, a ** mapping merged as soon as it is
+      // evaluated, as plainCall's: a later keyword's expression runs after it)
+      const pt = this.temp(), nt = this.temp(), vt = this.temp();
+      const lone = e.args.length === 1 && e.args[0].k === "Starred";
+      const steps = [`${pt} = ${lone ? this.ex((e.args[0] as any).value) : this.items(e.args)}`, `${nt} = []`, `${vt} = []`];
+      const builtin = `R.introFn(${q(f.id)})`;
+      steps.push(...this.kwSteps(e.keywords, (i) => this.ex(e.keywords[i].value), nt, vt, builtin));
+      if (lone) steps.push(`${pt} = R.starArgs(${pt}, ${builtin})`);
+      steps.push(`R.kwDone(${nt})`);
       const callerLocals = scope.kind === "module" ? "null" : `() => ${localsExpr()}`;
-      return `R.introCall(${q(f.id)}, ${pos}, [${names.join(", ")}], [${values.join(", ")}], [${maps.join(", ")}], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B)`;
+      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B))`;
     }
     if (n < 1 || n > 3) return null;
     const slots: (A.Expr | undefined)[] = [...e.args];
@@ -1207,7 +1327,8 @@ export class Emitter {
           this.useClass();
           return this.w(`classCellGet(${this.cellOf(r.scope)}); ${this.cellOf(r.scope)}.v = undefined;`);
         }
-        this.w(`${this.load(t.id)}; ${js(t.id)} = undefined;`);
+        // (the cell itself checked, not the class namespace a nonlocal read looks in first: del x twice is NameError)
+        this.w(`${this.load(t.id, true)}; ${js(t.id)} = undefined;`);
         this.fn.assigned.delete(t.id);
         return;
       }
@@ -1362,17 +1483,24 @@ export class Emitter {
     const decs = this.evalDecorators(st.decorators).map((d) => (d as any).id as string);
     const scope = this.fn.scope.child(st);
     const bases = this.items(st.bases);
-    const kwNames = st.keywords.filter((k) => k.arg !== null).map((k) => q(k.arg!));
-    const kwValues = st.keywords.filter((k) => k.arg !== null).map((k) => this.ex(k.value));
     // (the builtins' __build_class__ first, CPython's LOAD_BUILD_CLASS,
     // before the bases and the body)
     const bc = this.temp();
     this.w(`${bc} = R.buildClassOf($B);`);
     const b = this.temp();
     this.w(`${b} = ${bases};`);
-    // (the keywords before the body, as __build_class__'s arguments)
-    const kv = this.temp();
-    this.w(`${kv} = [${kwValues.join(", ")}];`);
+    // (the keywords before the body, as __build_class__'s arguments: each in the order written, a ** mapping merged
+    // as soon as it is evaluated, as a call's)
+    const kn = this.temp(), kv = this.temp();
+    this.w(`${kn} = []; ${kv} = [];`);
+    const seenKw = new Set<string>();
+    for (const k of st.keywords) {
+      if (k.arg === null) continue;
+      if (seenKw.has(k.arg)) this.fail(`keyword argument repeated: ${k.arg}`, st.line);
+      seenKw.add(k.arg);
+    }
+    this.kwSteps(st.keywords, (i) => this.ex(st.keywords[i].value), kn, kv, bc, (step) => this.w(`${step};`));
+    if (st.keywords.some((k) => k.arg === null)) this.w(`R.kwDone(${kn}, ${bc});`);
     const { lines, decls } = this.nested(scope, "", null, [], () => {
       const body = st.body;
       this.w(`$ns.set("__module__", R.classModuleIn($ns, $G, $B)); $ns.set("__qualname__", ${q(scope.qualname)}); $ns.set("__firstlineno__", ${st.line});`);
@@ -1404,7 +1532,7 @@ export class Emitter {
     // frame has returned before the metaclass, __init_subclass__ or
     // __set_name__ run, so their tracebacks and sys._getframe don't show it)
     const ns = this.temp();
-    this.w(`${ns} = R.classNamespace(${q(st.name)}, ${b}, [${kwNames.join(", ")}], ${kv}, ${bc});`);
+    this.w(`${ns} = R.classNamespace(${q(st.name)}, ${b}, ${kn}, ${kv}, ${bc});`);
     const c = this.temp();
     this.w(`${c} = (function ${js(st.name)}$($ns) {`);
     this.indent++;
@@ -1423,7 +1551,7 @@ export class Emitter {
     if (cell) this.w(`return ${cell};`);
     this.indent--;
     this.w(`})(${ns});`);
-    this.w(`${c} = classDef(${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${b}, ${ns}, [${kwNames.join(", ")}], ${kv}, ${c}, ${bc});`);
+    this.w(`${c} = classDef(${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${b}, ${ns}, ${kn}, ${kv}, ${c}, ${bc});`);
     this.w(this.storeName(st.name, decs.reduceRight((acc, d) => `callObj(${d}, [${acc}])`, c)));
   }
 
@@ -1637,7 +1765,7 @@ const RUNTIME_NAMES = [
   "sagediv", "isagediv", "sagepow", "isagepow",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
-  "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",
+  "iter", "DONE", "unpack", "unpackEx", "toArray", "listItems", "fmt", "formatConvert", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",
   "defn", "dflt", "kwdflt", "tooManyArgs", "gname", "unboundLocal", "unboundFree", "yieldFrom", "yfr", "awaitIter", "markCoro",
   "raiseExc", "toPyExc", "excMatch", "withEnter", "withExit", "reraise", "excEnter", "excLeave", "classDef",
   "importModule", "importTop", "importAs", "importFromStmt", "importFrom", "importStar", "resolveRelative", "delattr", "Ellipsis", "T", "typeOf",
