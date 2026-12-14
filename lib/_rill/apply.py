@@ -407,17 +407,20 @@ def _apply(sess, call, vals, extra):
         simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and setting.data == [True]
         result = _simplify(RList(out, _names(names)), scalar_names=False) if simplified else RList(out, _names(names))
         if len(margin) == 2:
+            # (x's dimnames are kept even when both parts are NULL, R 4.5.3: apply(matrix(1:4, 2, dimnames =
+            # list(NULL)), c(1, 2), f) has dimnames list(NULL, NULL))
+            keep = "dimnames" in x.attrs
             if len(result) != n or dims(result):
                 raise NotSupported("apply across both margins with non-scalar callback results")
             if isinstance(result, RList):
                 nr, nc, dn = (rows, cols, (rn, cn)) if margin.data[0] == 1 else (cols, rows, (cn, rn))
                 attrs = {"dim": RVector("integer", [nr, nc])}
-                if any(v is not None for v in dn):
+                if keep or any(v is not None for v in dn):
                     attrs["dimnames"] = RList([NULL if v is None else v for v in dn])
                 return RList(result.data, attrs)
             if margin.data[0] == 1:
-                return _make(result.type, result.data, rows, cols, rn, cn)
-            return _make(result.type, result.data, cols, rows, cn, rn)
+                return _make(result.type, result.data, rows, cols, rn, cn, keep)
+            return _make(result.type, result.data, cols, rows, cn, rn, keep)
         return result
 
 
