@@ -857,6 +857,37 @@ class NaNSignDifferential(unittest.TestCase):
              ["-nan", hex64(2.)]]
         self.assert_noise(stmts, n, self.flip(n, [(4, 0)]))
 
+    def test_views_carry_taint_element_by_element(self):
+        # Coordinator HOLD at cb47c093: x = -[[nan, nan]]; square(x, out=x, where=[True, False]);
+        # maximum(a, x.T). Row 0 reads x[0,0], square's NaN (unspecified, excused); row 1 reads
+        # the untouched x[0,1], -nan of a negated literal (defined, caught). The same through
+        # t = x.T, and through the nested views x.T[::-1] (rows swap) and x[:, ::-1].T.
+        T = lambda src: {"k": "build", "b": "transposed", "src": src}
+        R = lambda src, axes: {"k": "build", "b": "reversed", "src": src, "axes": axes}
+        base = [("build.C", build("float64", [flit(1.), flit(2.)])),
+                ("build.C", dict(build("float64", [flit(math.nan), flit(math.nan)]), sh=[1, 2])),
+                ("negative", call("negative", var("v1"))),
+                ("square", call("square", var("v2"), out=var("v2"),
+                                where={"k": "list", "v": [lit("bool", True), lit("bool", False)]}))]
+        before = [[hex64(1.), hex64(2.)], ["nan", "nan"], ["-nan", "-nan"], ["-nan", "-nan"]]
+        for f in ("maximum", "minimum"):
+            # (name, extra statements, operand, the result rows that read the untouched x[0,1])
+            cases = [("x.T", [], T(var("v2")), (1,)),
+                     ("t = x.T", [("build.transposed", T(var("v2")))], var("v4"), (1,)),
+                     ("x.T[::-1]", [], R(T(var("v2")), [0]), (0,)),
+                     ("x[:, ::-1].T", [], T(R(var("v2"), [1])), (0,))]
+            for name, extra, operand, defined in cases:
+                stmts = base + extra + [(f, call(f, var("v0"), operand))]
+                k = len(stmts) - 1
+                n = before + ([["-nan", "-nan"]] if extra else []) + [["-nan"] * 4]
+                caught = [2 * r + c for r in defined for c in (0, 1)]
+                excused = [i for i in range(4) if i not in caught]
+                msg = (f, name)
+                path = "s%d.result.bits[%d]" % (k, caught[0])
+                self.assert_found(stmts, n, n[:k] + [["nan"] * 4], path)
+                self.assert_noise(stmts, n, n[:k] + [["nan" if i in excused else "-nan" for i in range(4)]], msg)
+                self.assert_found(stmts, n, n[:k] + [["nan" if i in caught else "-nan" for i in range(4)]], path)
+
     def test_defined_sign_is_still_caught(self):
         # negative of a literal NaN is -nan: a defined sign, a finding in compare and the gate.
         stmts = [("build.C", build("float64", [flit(math.nan)])), ("negative", call("negative", var("v0")))]
