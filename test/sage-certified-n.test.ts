@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+const sage = (src: string) =>
+  execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
+
+// Sage 10.10, x.n(900) and x.n(1200) rounded back in RealField(p)
+// or ComplexField(p). Direct x.n(p) can lose digits even in Sage.
+// For the two identities use exact zero (denesting and sin² + cos²).
+test("N, n and numerical_approx refine cancellation in either component", () => {
+  const out = sage(`
+x = exp(pi*sqrt(163)) - 640320^3 - 744
+print(N(x, digits=30))
+print(x.n().exact_rational())
+d = sqrt(10^60+1) - 10^30
+print(numerical_approx(d, digits=30))
+print(N(1/d, prec=100))
+print((1+I*d).numerical_approx(prec=10))
+print((exp((1+I)/10^30)-1).n(prec=100))
+print(N(SR(10^30)+1-SR(10^30)), N(sqrt(2)^2-2))
+print((sqrt(3+2*sqrt(2))-1-sqrt(2)).n(100))
+print(N(sin(1)^2+cos(1)^2-1))
+print(N(sin(10^20), digits=30))
+print(sin(10^20+1).n(53).exact_rational())
+print(N(tan(pi/2+1/10^40), 10))
+`);
+  assert.equal(out, `-7.49927402801814311120646143663e-13
+-3713460633942645/4951760157141521099596496896
+5.00000000000000000000000000000e-31
+2.0000000000000000000000000000e30
+1.0 + 5.0e-31*I
+1.0000000000000000000000000000e-30 + 1.0000000000000000000000000000e-30*I
+1.00000000000000 0.000000000000000
+0.00000000000000000000000000000
+0.000000000000000
+-0.645251285265780844205811711313
+5300343530445621/18014398509481984
+-1.0e40
+`);
+});
+
+test("complex rectangles, exact ties, the cut and unsupported functions", () => {
+  const out = sage(`
+z = (2+17*I)/19
+for x in (sqrt(z), exp(z), log(z), sin(z), cos(z), tan(z), arctan(z), (z+pi)^-2, (z+e)^(z+1/7)):
+    v = x.n(10)
+    print(v.real().exact_rational(), v.imag().exact_rational())
+print(N((z+e)^(z+1/7), 300))
+print(N(log(-2-I/10^40),10))
+print(N(log(-1+0*I), digits=30), N(arcsin(1/3), 100))
+print(N(euler_gamma).exact_rational())
+print([SR(t/1024).n(10).exact_rational() for t in (1025,1027)])
+`);
+  assert.equal(out, `363/512 323/512
+89/128 887/1024
+-855/8192 93/64
+307/2048 519/512
+727/512 -877/8192
+211/4096 735/1024
+861/2048 163/128
+155/2048 -185/4096
+509/1024 441/512
+0.497014120145688681184802616065079649117406843442190510379022247971443601374581597945877658 + 0.861814001653769880782913303297529046394340329370905272143618653142037039380137045181113893*I
+0.69 - 3.1*I
+3.14159265358979323846264338328*I 0.33983690945412193709639251339
+5199096506725913/9007199254740992
+[1, 257/256]
+`);
+});
+
+// Sage 10.10 at 2500 and 3200 bits, rounded back to RR. These
+// expressions round differently if the operands first round to RR.
+test("single rounding past the double range", () => {
+  const out = sage(`
+for x, k in [(pi^-700,1209), (10^-400*pi,1380), (sqrt(10^800)*e,-1278)]:
+    v = N(x)
+    print(v, v.exact_rational()*2^k)
+`);
+  assert.equal(out, `9.88755959459469e-349 8716735577769903
+3.14159265358979e-400 8289796871771115
+2.71828182845905e400 5223481048142427
+`);
+});
+
+test("an undecided reciprocal exhausts the Ziv loop without point fallback", () => {
+  const out = sage(`
+try:
+    print(N(1/(sqrt(10^600+1)-10^300), prec=10))
+except NotImplementedError as err:
+    print(err)
+`);
+  assert.equal(out, "cannot certify numerical approximation to 10 bits at 640 working bits\n");
+});

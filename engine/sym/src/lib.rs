@@ -4,6 +4,7 @@
 //! calculus on them.
 
 pub mod api;
+mod certified;
 pub mod definite;
 pub mod diff;
 pub mod err;

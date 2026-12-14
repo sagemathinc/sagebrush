@@ -5567,6 +5567,46 @@ def _simplify(v):
     return v
 
 
+def _certified_n(expr, prec):
+    """Round a constant expression once, returning None for the legacy
+    evaluator only outside the ball evaluator's domain."""
+    import _sage_expr
+    from _sage_lang import _rr_from_mp, _rr_mp
+    R = _rr_mp() if prec == 53 else RealField(prec)
+    # The field's own precision ceiling also bounds the working integers.
+    limit = min(_EXACT_BITS, 64 * prec)
+    w = min(limit, prec + 24)
+    checked_zero = False
+    while True:
+        box = _sage_expr._call("enclose_ball", expr._s, str(w))
+        if not box:
+            return None
+        if box[0] != "retry":
+            # The exact dyadic endpoints must agree after rounding in
+            # *both* components. No midpoint or binary64 conversion.
+            ends = [_round_int(int(box[i], 16), int(box[i + 1]), prec, R._rnd)
+                    for i in range(0, 8, 2)]
+            if ends[0] == ends[1] and ends[2] == ends[3]:
+                re = RealNumberMP(R, *ends[0])
+                if ends[2][0]:
+                    z = ComplexNumberMP(_complex_mp_field(prec), re, RealNumberMP(R, *ends[2]))
+                    if prec != 53:
+                        return z
+                    try:
+                        return _cc_from_mp(z)
+                    except NotImplementedError:
+                        raise NotImplementedError("the value %s is past the range of CC's numbers, which are doubles in Sagebrush" % (z,))
+                return _rr_from_mp(re) if prec == 53 else re
+            # A nontrivial interval around zero cannot round to zero.
+            if not checked_zero and ends[0][0] <= 0 <= ends[1][0] and ends[2][0] <= 0 <= ends[3][0]:
+                checked_zero = True
+                if expr.is_zero() or _sage_expr._exact_sign(expr) == 0:
+                    return RealField(prec)(0)
+        if w == limit:
+            raise NotImplementedError("cannot certify numerical approximation to %s bits at %s working bits" % (prec, w))
+        w = min(limit, 2 * w)
+
+
 def N(x, prec=None, digits=None):
     """A numerical approximation to prec bits or digits decimal digits.
 
@@ -5592,6 +5632,9 @@ def N(x, prec=None, digits=None):
     prec = _prec_int(prec)
     s = getattr(x, "_s", None)
     if s is not None:
+        value = _certified_n(x, prec)
+        if value is not None:
+            return value
         v = evaluate(x, prec + 20)
         if isinstance(v, ComplexNumberMP):
             return ComplexField(prec)(v) if prec != 53 else _sa().CC(complex(v))

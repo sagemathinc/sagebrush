@@ -188,7 +188,8 @@ pub unsafe extern "C" fn sb_call(ptr: *const u8, len: usize) -> *const u8 {
 }
 
 /// A symbolic-engine call (engine/sym/src/api.rs: "op\x1fargs..."); the
-/// reply is in the same buffer as sb_call's.
+/// reply is in the same buffer as sb_call's. This also carries enclose_ball's
+/// exact dyadic endpoints without a conversion to JavaScript numbers.
 #[no_mangle]
 // SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
 // the symbol unique);

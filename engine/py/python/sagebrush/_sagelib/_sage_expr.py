@@ -961,6 +961,10 @@ class Expression:
             # any precision: _sage_real evaluates the expression tree
             import _sage_real
             return _sage_real.N(self, prec, digits)
+        import _sage_real
+        value = _sage_real._certified_n(self, 53)
+        if value is not None:
+            return value
         if _arc_hyp_shape(self):
             # (arctanh or arccosh of an exact rational or an infinity, maybe times a rational, by the MP
             # evaluator, as Sage's values: exactly near the pole, arctanh(1 + 2^-53) is finite, and past
