@@ -213,3 +213,12 @@
 .sbnb .stdin-prompt { white-space: pre-wrap; }
 .sbnb .stdin-field { flex: 1; min-width: 8em; font: inherit; padding: 1px 4px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg); color: var(--fg); }
 .sbnb .stdin-field:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+
+/* Plotly.toImage supplies a static PNG for printing; its interactive DOM is never printed. */
+.sbnb sb-plotly-output { display: block; width: 100%; }
+/* (the static copy is for print and export: hidden on screen, including over figure.plot img's display: block) */
+.sbnb .sb-plotly-static, .sbnb figure.plot .sb-plotly-static { display: none; max-width: 100%; }
+@media print {
+  .sbnb .sb-plotly-live { display: none !important; }
+  .sbnb .sb-plotly-static { display: block !important; }
+}

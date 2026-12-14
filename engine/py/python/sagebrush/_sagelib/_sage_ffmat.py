@@ -1122,10 +1122,11 @@ class FFVector:
         ((1, 2, 3), (2, 4, 1), 4)
     """
 
-    __slots__ = ("_base", "_e", "_space")
+    __slots__ = ("_base", "_e", "_space", "_immutable")
 
     def __init__(self, base, entries):
         self._base = base
+        self._immutable = False
         self._space = None  # (an element of a subspace: that subspace, its parent)
         # Read and admit the entries within the heap budget before converting.
         self._e = [base(x) for x in _admitted_entries(base, entries)]
@@ -1148,7 +1149,17 @@ class FFVector:
         return self._e[i]
 
     def __setitem__(self, i, v):
+        if self._immutable:
+            raise ValueError("vector is immutable; please change a copy instead (use copy())")
         self._e[i] = self._base(v)
+
+    def set_immutable(self):
+        """Prevent changes to the entries of this vector."""
+        self._immutable = True
+
+    def is_immutable(self):
+        """Whether changes to this vector's entries are prohibited."""
+        return self._immutable
 
     def cross_product(self, other):
         """The cross product of vectors of length 3.
@@ -3554,7 +3565,45 @@ class FFVectorSpace:
         return FFVector(self._base, [self._base.random_element() for _ in range(self._n)])
 
     def __contains__(self, v):
-        return isinstance(v, FFVector) and len(v) == self._n and v._base is self._base
+        # (a vector of this degree whose ring coerces into the field, as Sage's: a GF(2) vector is in
+        # GF(4)^n and a ZZ vector in GF(5)^n, a QQ or GF(3) one is not; audit B1407)
+        if isinstance(v, FFVector):
+            if len(v) != self._n:
+                return False
+            if v._base is self._base:
+                return True
+            R = v._base
+        else:
+            br = getattr(v, "base_ring", None)
+            if br is None or not hasattr(v, "__len__"):
+                return False
+            try:
+                if len(v) != self._n:
+                    return False
+                R = br()
+            except (TypeError, ValueError, AttributeError):
+                return False
+        try:
+            K = self._base
+            if K.has_coerce_map_from(R):
+                return True
+            if type(R).__name__ == "IntegerModRing_" and int(R.order()) % int(K.characteristic()) == 0:
+                # (a Zmod(n) vector with p dividing n converts by value, as Sage's: vector(Zmod(2), [0, 1])
+                # and Zmod(4)'s are in GF(4)^2, Zmod(3)'s is not (Codex narrow check of #9918))
+                return True
+            # (down the coercion, by value, as Sage's: a GF(4) vector whose entries lie in GF(2) is in
+            # GF(2)^n, one with a generator entry is not; TESTS review of #9918)
+            if R.has_coerce_map_from(K):
+                for c in v:
+                    try:
+                        if R(K(c)) != c:
+                            return False
+                    except (TypeError, ValueError, ArithmeticError):
+                        return False
+                return True
+            return False
+        except (TypeError, NotImplementedError, AttributeError):
+            return False
 
     def cardinality(self):
         """q^n.

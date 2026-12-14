@@ -25,15 +25,14 @@ let acctN = 0;
 const SHA1 = "1".repeat(40), SHA2 = "2".repeat(40), SHA3 = "3".repeat(40), SHA5 = "5".repeat(40);
 const REG = [[1, SHA1], [2, SHA2], [3, SHA3], [5, SHA5]];
 
-const limits = { storage_bytes: 64 << 20, max_file_bytes: 50 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
+// (every account's plan: DEV's fixed one, SHARE_DEV "1" with no other plan source)
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{
     modules: true, script: buildEntry(), compatibilityDate: "2026-10-01", name: "sync",
     d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
-    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: ACCT.join(","), SYNC_TEST_PIN_MS: "60000", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test" },
+    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: ACCT.join(","), SYNC_TEST_PIN_MS: "60000", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test" },
     durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
-    outboundService: async (req) => (new URL(req.url).pathname === "/api/v2/sagebrush/limits" ? Response.json(limits) : new Response("not found", { status: 404 })),
-    ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "1102", simple: { limit: 100000, period: 60 } } },
+    ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } } },
   }],
 }));
 const db = await mf.getD1Database("SHARE_DB", "sync");

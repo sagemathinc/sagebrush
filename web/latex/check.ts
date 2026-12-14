@@ -39,6 +39,8 @@ const MESSAGES: Record<string, (name: string) => string> = {
   // (Codex W01: results whose run imported a file of the .tex's folder since changed or gone: not used)
   stale: (n) => `the SageTeX results beside the .tex aren't used: ${staleWhy(n)}; \`sagebrush latex run\` runs the code again`,
   math: (n) => `KaTeX can't typeset this math: ${n}`,
+  // (4,096: render.mjs CITE_KEYS, not imported, so this module stays out of the renderer's chunk; test-latex-units checks it)
+  cites: (n) => `\\cite{${n}}: past the 4,096 different keys the preview records, so a bibliography it makes from a .bib lists every entry, as \\nocite{*} (a .bbl beside the .tex is used as it is)`,
   lengthexpr: (n) => `\\${n}=\\dimexpr or \\glueexpr: the preview doesn't see the \\relax that ends the expression, so text right after it may be read as part of it`,
   runaway: (n) => `\\${n}: the paragraph ended before its argument was complete (a missing "}"?)`,
   redefined: (n) => `\\newcommand: \\${n} is already defined (LaTeX would stop here; use \\renewcommand)`,

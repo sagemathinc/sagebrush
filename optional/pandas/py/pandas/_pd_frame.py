@@ -5,15 +5,18 @@ and the row Index, every column of the row Index's length.  Everything
 derived from a frame is an eager copy (Copy-on-Write, r7 §C3).
 """
 
+import math
+import operator
+
 import numpy as np
 
-from ._pd_errors import unsupported_name
-from ._pd_column import Column, column_from, set_values
-from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
+from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
+from ._pd_column import Column, column_from, refuse_complex_column, set_values
+from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
-    with_na_value, export_as, is_int_target, take_positions
-from ._pd_datetime import DT, to_us
+    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
+from ._pd_datetime import DT, Timestamp, NaT, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
 from . import _pd_reduce as R
@@ -25,6 +28,9 @@ from . import _pd_info as INF
 from . import _pd_stats as ST
 
 __all__ = ["DataFrame"]
+
+# Unknown Unicode layout can retain either truth value of the base sharing flag.
+_SHARED_LAYOUT_UNKNOWN = 2
 
 
 def _unsupported(what):
@@ -79,12 +85,230 @@ def _column_of(values, dtype):
     return Column(dtype, list(values))
 
 
+_HINT = hint("pandas.DataFrame")
+_PLAIN_LABELS = (int, float, str, bytes, bool, type(None), Timestamp)
+
+
+def _same_label(x, y):
+    """Whether two labels (or names) are the same plain value of the same type
+    (a float zero's sign included): never raises, and False for anything but a plain scalar (an array, an
+    object whose == isn't a bool)."""
+    if x is y:
+        return True
+    if type(x) is not type(y) or not (isinstance(x, _PLAIN_LABELS) or isinstance(x, (np.number, np.bool_))):
+        return False
+    try:
+        same = x == y
+        if not isinstance(same, (bool, np.bool_)):
+            return False
+        if isinstance(x, (float, np.floating)):
+            # (-0.0 and 0.0 are different labels: the sign kept, as pandas keeps the func's)
+            return (bool(same) and math.copysign(1.0, x) == math.copysign(1.0, y)) or (x != x and y != y)
+        if isinstance(x, np.complexfloating):
+            return bool(same) and all(math.copysign(1.0, p) == math.copysign(1.0, q)
+                                      for p, q in ((x.real, y.real), (x.imag, y.imag)))
+        return bool(same)
+    except Exception:
+        return False
+
+
+def _same_index(a, b):
+    """Whether index a is index b, or an equal one: the same class, name,
+    dtype and labels (each the same plain value of the same type). Never
+    raises: anything it can't compare safely counts as different."""
+    if a is b:
+        return True
+    try:
+        if type(a) is not type(b) or len(a) != len(b) or not _same_label(a.name, b.name):
+            return False
+        if type(a.dtype) is not type(b.dtype) or str(a.dtype) != str(b.dtype):
+            return False
+        return all(_same_label(x, y) for x, y in zip(a.tolist(), b.tolist()))
+    except Exception:
+        return False
+
+
+def _apply_state(df):
+    """What DataFrame.apply checks after each call of its func: the frame's
+    list of columns, each column and its count of in-place writes, its index
+    and columns objects and their names."""
+    cols = df._pd_cols
+    return (cols, list(cols), sum(map(_WRITES, cols)), df._pd_columns, df._pd_columns._pd_name, df._pd_index,
+            df._pd_index._pd_name)
+
+
+_WRITES = operator.attrgetter("_pd_writes")
+
+
+def _apply_check(df, state):
+    # (a func that changes the frame it is applied over: pandas reads some of the frame before the first call and
+    # some as it is then, so Sagebrush refuses it rather than give a different result; a write anywhere else, to
+    # the func's argument or another object, leaves the frame's columns and their counts of writes as they were.
+    # cols == each compares the columns by identity, as Column has no __eq__; as each count only grows, their sum
+    # is unchanged only when each is)
+    cols, each, writes, columns, cname, index, iname = state
+    if not (df._pd_cols is cols and df._pd_columns is columns and df._pd_index is index and cols == each
+            and sum(map(_WRITES, cols)) == writes
+            and (columns._pd_name is cname or _same_name(columns._pd_name, cname))
+            and (index._pd_name is iname or _same_name(index._pd_name, iname))):
+        raise NotImplementedError("DataFrame.apply: the function modified the DataFrame being applied over; "
+                                  "Sagebrush does not support this")
+
+
+def _same_name(a, b):
+    # (the same object, or of one type and equal with each float's sign and nan-ness: 0.0 and -0.0 differ, as do
+    # nan and -nan)
+    if a is b:
+        return True
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, tuple):
+        return len(a) == len(b) and all(_same_name(x, y) for x, y in zip(a, b))
+    if isinstance(a, (float, np.floating)):
+        return ((a != a and b != b) or a == b) and math.copysign(1.0, a) == math.copysign(1.0, b)
+    if isinstance(a, (complex, np.complexfloating)):
+        return _same_name(float(a.real), float(b.real)) and _same_name(float(a.imag), float(b.imag))
+    try:
+        return bool(a == b)
+    except Exception:
+        return False
+
+
+def _dict_series(d):
+    # (a nested dict of DataFrame's data as a Series, as Series(d) makes it but without its refusal of complex values:
+    # the frame refuses its column after the index selects the values, and after dtype=)
+    keys = list(d.keys())
+    return Series._pd_new(column_from(list(d.values())), Index(keys) if keys else default_index(0))
+
+
+def _refuse_complex_columns(cols, want):
+    # (columns inferred from a caller's rows: refused where pandas makes one complex)
+    if not want:
+        for c in cols:
+            refuse_complex_column(c)
+
+
+def _fill_shape(value):
+    """The rectangular prefix of a fill's shape, and whether deeper dimensions are ragged."""
+    if isinstance(value, np.ndarray):
+        return tuple(value.shape), False
+    if not isinstance(value, (list, tuple, range)):
+        return (), False
+    shapes = [_fill_shape(v) for v in value]
+    if not shapes:
+        return (0,), False
+    common = []
+    for i in range(min(len(shape) for shape, ragged in shapes)):
+        if any(shape[i] != shapes[0][0][i] for shape, ragged in shapes):
+            break
+        common.append(shapes[0][0][i])
+    ragged = any(ragged or shape != shapes[0][0] for shape, ragged in shapes)
+    return (len(value),) + tuple(common), ragged
+
+
+def _scalar_array_text(value):
+    scalar = value.tolist()
+    if isinstance(scalar, np.ndarray):
+        if scalar.ndim != 0:
+            raise ValueError("setting an array element with a sequence")
+        return _scalar_array_text(scalar)
+    if isinstance(scalar, (list, tuple, range)):
+        raise ValueError("setting an array element with a sequence")
+    if isinstance(scalar, bytes):
+        # NumPy byte and object scalar arrays share this runtime representation, but export widths differ.
+        raise _unsupported("DataFrame.to_numpy(dtype=str) with a bytes scalar-array element")
+    if value.dtype == np.dtype("complex64") or isinstance(scalar, np.complex64):
+        # Reuse the float32 scalar formatter for each component instead of widening its textual precision.
+        real = str(np.float32(scalar.real))
+        imag = str(np.float32(scalar.imag))
+        real = real[:-2] if real.endswith(".0") else real
+        imag = imag[:-2] if imag.endswith(".0") else imag
+        return imag + "j" if real == "0" else "(" + real + ("" if imag.startswith("-") else "+") + imag + "j)"
+    return str(value)
+
+
+def _nat_text(value):
+    """A NaT or Timestamp fill as its text (as the branch's tracked-layout path wrote it); any other fill as given."""
+    return str(value) if value is NaT or isinstance(value, Timestamp) else value
+
+
+def _interleaved_unicode(cols, na_value, n):
+    """Fill separate numeric blocks in column order before transposing and casting to Unicode."""
+    parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
+    missing = [c.isna().tolist() for c in cols]
+    count = sum(sum(mask) for mask in missing)
+    fills = []
+    if count:
+        shape, ragged = _fill_shape(na_value)
+        if ragged and len(shape) < 2:
+            raise ValueError("setting an array element with a sequence: inhomogeneous shape")
+        if len(shape) > 1:
+            raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has %d dimensions" % len(shape))
+        fill = na_value.tolist() if isinstance(na_value, np.ndarray) else na_value
+        fills = list(fill) if shape else [fill]
+        normalized = []
+        for v in fills:
+            if isinstance(v, (list, tuple, range)) or (isinstance(v, np.ndarray) and v.ndim != 0):
+                raise ValueError("setting an array element with a sequence")
+            if isinstance(v, np.ndarray):
+                v = _scalar_array_text(v)
+            normalized.append(v)
+        fills = normalized
+        if len(fills) not in (1, count):
+            raise ValueError("NumPy boolean array indexing assignment cannot assign %d input values to the %d output values where the mask is true" % (len(fills), count))
+        fills = ["None" if v is None else bytes.decode(v, "ascii") if isinstance(v, bytes) else v for v in fills]
+        if len(fills) == 1:
+            fills = fills * count
+    values = iter(fills)
+    filled = [[next(values) if mask[i] else part[i] for i in range(n)] for part, mask in zip(parts, missing)]
+    rows = [[part[i] for part in filled] for i in range(n)]
+    if rows and all(all(isinstance(v, str) and v == "" for v in row) for row in rows):
+        return np.array(rows, dtype="<U2")
+    return np.array(rows, dtype=str) if n else np.empty((0, len(cols)), dtype="<U1")
+
+
 class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
-    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index")
+    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index", "_pd_block", "_pd_shared")
 
     def __init__(self, data=None, index=None, columns=None, dtype=None, copy=None):
+        self._pd_build(data, index, columns, dtype, copy)
+        # (pandas' constructor consolidates the columns into one block per dtype, except a dict's with copy=False and a
+        # frame's without copy=True, which keep their arrays or blocks)
+        if isinstance(data, DataFrame):
+            # (a dtype casts block by block, as astype: one block stays one only where all the columns had one dtype)
+            one = (copy is True or data._pd_one_block()) and \
+                (dtype is None or all(c.dtype == data._pd_cols[0].dtype for c in data._pd_cols))
+            if copy is not True:
+                shared = _SHARED_LAYOUT_UNKNOWN if data._pd_unicode_one_block() is None else True
+                data._pd_shared = self._pd_shared = shared
+        else:
+            one = not (isinstance(data, dict) and copy is False)
+        if one:
+            self._pd_block = tuple(self._pd_cols)
+        elif isinstance(data, dict) and copy is False:
+            self._pd_block = ()  # Known separate blocks; None remains an unknown derived layout.
+
+    def _pd_unicode_one_block(self):
+        """True/False only for a proved layout, None for an unknown derived frame."""
+        b = self._pd_block
+        if b is None:
+            return None
+        old = {id(c) for c in b}
+        one = all(id(c) in old for c in self._pd_cols)
+        uncertain = self._pd_shared is None or self._pd_shared == _SHARED_LAYOUT_UNKNOWN
+        return None if one and uncertain else one
+
+    def _pd_one_block(self):
+        """Whether the columns are those the constructor consolidated, none
+        replaced or added since (so pandas holds the frame's columns of one
+        dtype in one block, whose values it passes as views). Frames other
+        methods derive answer False: pandas' are often one block too."""
+        b = self._pd_block
+        return b is not None and len(b) == len(self._pd_cols) and all(x is y for x, y in zip(b, self._pd_cols))
+
+    def _pd_build(self, data, index, columns, dtype, copy):
         if isinstance(data, np.ndarray) and copy is False:
             raise _unsupported("DataFrame(..., copy=False) with an ndarray")
         if isinstance(data, dict) and copy is False and any(isinstance(v, np.ndarray) for v in data.values()):
@@ -133,6 +357,10 @@ class DataFrame(object):
         self._pd_cols = cols
         self._pd_columns = columns
         self._pd_index = index
+        self._pd_block = None
+        # (whether pandas' blocks may be shared with another frame (a shallow copy, a frame passed to the
+        # constructor, one derived block by block): a cell written there splits its column into a block of its own)
+        self._pd_shared = False
 
     def _pd_init_checked(self, cols, columns, index, n):
         m = len(cols)
@@ -158,8 +386,8 @@ class DataFrame(object):
         series = [v for k, v in vals.items() if k in keys and isinstance(v, Series)]
         dicts = [v for k, v in vals.items() if k in keys and isinstance(v, dict)]
         if dicts:
-            series = series + [Series(v) for v in dicts]
-            vals = dict((k, Series(v) if isinstance(v, dict) else v) for k, v in vals.items())
+            series = series + [_dict_series(v) for v in dicts]
+            vals = dict((k, _dict_series(v) if isinstance(v, dict) else v) for k, v in vals.items())
         if index is not None:
             idx = ensure_index(index)
         elif series:
@@ -176,6 +404,8 @@ class DataFrame(object):
             idx = default_index(lengths[0])
         n = len(idx)
         cols = []
+        # (values refused as complex once every column's length is checked: pandas' length error comes first)
+        pending = []
         for k in keys:
             if k not in vals:
                 cols.append(column_from([float("nan")] * n, want if want else "object"))
@@ -184,15 +414,24 @@ class DataFrame(object):
             if isinstance(v, Series):
                 s = v if v.index.equals(idx) else v._pd_reindex(idx)
                 col = s._pd_col.copy()
+                if not want and isinstance(data.get(k), dict) and col.dtype == "object":
+                    # (a nested dict's values as selected by the index, as pandas infers them)
+                    pending.append(col._pd_values)
                 cols.append(_astype(col, want) if want else col)
             elif _is_scalar(v):
+                if not want:
+                    pending.append([v])
                 cols.append(column_from([v] * n, want))
             else:
                 # (an empty list is float64 here, numpy's empty array; a Series of one is object)
                 col = column_from(v, want if want or not isinstance(v, (list, tuple)) or len(v) else "float64")
                 if len(col) != n:
                     raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
+                if not want and not isinstance(v, Index) and col.dtype == "object":
+                    pending.append(col._pd_values)
                 cols.append(col)
+        for values in pending:
+            refuse_complex(values)
         self._pd_init(cols, Index(keys) if keys else _empty_columns(), idx)
 
     def _pd_from_list(self, rows, index, columns, want):
@@ -209,6 +448,7 @@ class DataFrame(object):
             labels = list(keys) if columns is None else ensure_index(columns).tolist()
             cols = [column_from([r.get(k, float("nan")) for r in rows], want) for k in labels]
             self._pd_init_checked(cols, labels, index, len(rows))
+            _refuse_complex_columns(cols, want)
             return
         if all(isinstance(r, (list, tuple)) for r in rows):
             m = len(rows[0])
@@ -218,10 +458,13 @@ class DataFrame(object):
                 raise ValueError("%d columns passed, passed data had %d columns" % (len(ensure_index(columns)), m))
             cols = [column_from([r[j] for r in rows], want) for j in range(m)]
             self._pd_init_checked(cols, columns, index, len(rows))
+            _refuse_complex_columns(cols, want)
             return
         if any(isinstance(r, (list, tuple, dict, Series, np.ndarray)) for r in rows):
             raise _unsupported("DataFrame of a list mixing rows and values")
-        self._pd_init_checked([column_from(rows, want)], columns, index, len(rows))
+        cols = [column_from(rows, want)]
+        self._pd_init_checked(cols, columns, index, len(rows))
+        _refuse_complex_columns(cols, want)
 
     @classmethod
     def _pd_new(cls, cols, columns, index):
@@ -279,31 +522,119 @@ class DataFrame(object):
 
     def to_numpy(self, dtype=None, copy=False, na_value=RS.NO_VALUE):
         """The values as a 2-D numpy array (see _pd_export), converted to
-        dtype if given (see _pd_series.export_as), then the missing values
-        as na_value if given. Read-only when the columns share one dtype and
-        neither copy nor na_value is given, as pandas' (a view of its one
-        block)."""
+        dtype if given (see _pd_series.export_as), then what is NaN in that
+        as na_value if given (without dtype, the missing values). Read-only
+        where pandas' is a view of its one block (see below)."""
         filling = na_value is not RS.NO_VALUE and not (isinstance(na_value, float) and na_value != na_value)
         if dtype is None and not filling:
-            return self._pd_export("DataFrame.to_numpy()", copy)
+            # (an na_value gives a writable copy, but NaN with only float columns: see na_kept)
+            return self._pd_export("DataFrame.to_numpy()", copy or not na_kept(na_value, self._pd_cols))
         cols = self._pd_cols
-        if dtype is not None:
-            # (pandas casts before it fills: a float NaN cast to an integer is numpy's, whatever na_value is)
-            if is_int_target(dtype) and any(c.dtype in FLOATS and c.isna().any() for c in cols):
-                raise _unsupported("DataFrame.to_numpy(dtype=) of missing values to an integer dtype (pandas casts NaN "
-                                   "with numpy before na_value applies)")
-        if filling:
-            cols = [with_na_value(c, na_value) for c in cols]
+        string_target = dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U"))
+        numeric_cols = bool(cols) and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in cols)
+        if string_target and not cols:
+            return np.empty((len(self), 0), dtype="float64").astype(str)
+        if string_target and numeric_cols:
+            # Unknown derived layouts keep the base path; only positive separation permits per-cell export.
+            uniform = all(c.dtype == cols[0].dtype for c in cols)
+            one = (True if len(cols) == 1 else self._pd_unicode_one_block()) if uniform else False
+            if one is not False:
+                supplied = na_value is not RS.NO_VALUE
+                values = [with_na_value(c, na_value) for c in cols] if one is None and supplied and filling else cols
+                if one is None and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in values):
+                    # The base combines numeric columns before Unicode casting, including Boolean-filled columns.
+                    target = np.result_type(*[c._pd_values.dtype for c in values])
+                    a = export_as(values, target, "DataFrame.to_numpy(dtype=)", len(self)).astype(str)
+                else:
+                    a = export_as(values, dtype, "DataFrame.to_numpy(dtype=)", len(self))
+                if not copy and na_kept(na_value, cols):
+                    a.flags.writeable = False
+                return a
+            # (separate blocks fill in column order before the Unicode cast: _interleaved_unicode, master's #12762, with
+            # its sequence fills and its width for all-empty rows; no na_value: each column's own text)
+            if na_value is not RS.NO_VALUE:
+                # (a dict fill: refused, as before; a sequence or array fill as master's #12762 fills separate blocks)
+                if isinstance(na_value, dict) and any(c.isna().any() for c in cols):
+                    raise _unsupported("DataFrame.to_numpy(dtype=str) with a non-scalar na_value")
+                return _interleaved_unicode(cols, _nat_text(na_value), len(self))
+            rows = [[str(v) for v in c._pd_values.tolist()] for c in cols]
+            rows = [[part[i] for part in rows] for i in range(len(self))]
+            return np.array(rows, dtype=str) if len(self) else np.empty((0, len(cols)), dtype="<U1")
+        from ._pd_category import CategoricalDtype
+        if dtype is None and filling and len(cols) > 1 and any(isinstance(c.dtype, CategoricalDtype) for c in cols):
+            dtype = common_dtype(cols)
+        if dtype is None and filling and cols and all(c.dtype in INTS or c.dtype in FLOATS for c in cols) and \
+                any(c.dtype in FLOATS for c in cols) and \
+                (any(c.dtype != cols[0].dtype for c in cols) or all(numpy_into_float32(c, na_value) for c in cols)):
+            # (float and integer columns of more than one dtype: pandas interleaves them first, then fills; a NumPy
+            # number into float32 columns: cast first, see numpy_into_float32)
+            dtype = common_dtype(cols)
         if dtype is None:
+            cols = [with_na_value(c, na_value) for c in cols] if filling else cols
             return DataFrame._pd_new(cols, self._pd_columns, self._pd_index)._pd_export("DataFrame.to_numpy()", True)
-        a = export_as(cols, dtype, "DataFrame.to_numpy(dtype=)")
-        if not copy and not filling and cols and all(c.dtype == cols[0].dtype for c in cols):
+        from ._pd_category import CategoricalDtype
+        # (pandas: each str or category column (an extension array) by its own to_numpy(dtype=, na_value=), see
+        # filled_cast; numpy columns cast; then na_value set where the result is NaN, a str "nan" cast to float too)
+        what = "DataFrame.to_numpy(dtype=)"
+        ext = [c.dtype is STR or isinstance(c.dtype, CategoricalDtype) for c in cols]
+        if na_value is not RS.NO_VALUE and not numeric_kind(dtype):
+            # (a str or object target: master's, the missing values filled, then the export)
+            string_target = dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U"))
+            filled = [with_na_value(c, na_value) for c in cols] if filling else cols
+            if string_target and filled and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in filled):
+                # Extension neighbors retain the base's common-dtype conversion before Unicode casting.
+                target = np.result_type(*[c._pd_values.dtype for c in filled])
+                a = export_as(filled, target, what, len(self)).astype(str)
+            else:
+                a = export_as(filled, dtype, what, len(self))
+        elif na_value is not RS.NO_VALUE and any(ext):
+            a = np.empty((len(self), len(cols)), dtype=numeric_target(dtype, what))
+            for j, (c, e) in enumerate(zip(cols, ext)):
+                a[:, j] = filled_cast(c, a.dtype, na_value, what) if e else export_as([c], a.dtype, what)[:, 0]
+        else:
+            a = export_as(cols, dtype, what, len(self))
+        if na_value is not RS.NO_VALUE and a.dtype.kind in "fc" and (a != a).any():
+            # (pandas sets na_value where a float result is NaN)
+            set_na(a, a != a, na_value)
+        # (read-only only where pandas' is certainly a view of one block: numeric columns of one dtype, or one str or
+        # category column, without na_value. Object columns are one block or several in pandas depending on how the
+        # frame was built, which Sagebrush doesn't track: a writable copy, never read-only where pandas' is writable)
+        if not copy and na_kept(na_value, cols) and cols and all(c.dtype == cols[0].dtype for c in cols) and \
+                (cols[0].dtype in INTS or cols[0].dtype in FLOATS or cols[0].dtype == "bool" or
+                 (len(cols) == 1 and (cols[0].dtype is STR or isinstance(cols[0].dtype, CategoricalDtype)) and
+                  na_value is RS.NO_VALUE)):
             a.flags.writeable = False
         return a
 
     def __array__(self, dtype=None, copy=None):
         if dtype is not None:
-            raise _unsupported("numpy.asarray(DataFrame, dtype=)")
+            cols, n, what = self._pd_cols, len(self), "numpy.asarray(DataFrame, dtype=)"
+            target = numeric_target(dtype, what)
+            mixed = bool(cols) and any(c.dtype != cols[0].dtype for c in cols)
+            view = bool(cols) and not mixed and all(holds_as(c, target) for c in cols)
+            from ._pd_category import CategoricalDtype
+            cats = [isinstance(c.dtype, CategoricalDtype) for c in cols]
+            if copy is False:
+                # (pandas' rule, checked before any cast so that a refused copy warns of nothing: a non-empty frame that
+                # is not one block (mixed dtypes, or more than one str or category column, each its own block) raises
+                # pandas' own message; otherwise its values must have the dtype)
+                own = [c.dtype is STR or k for c, k in zip(cols, cats)]
+                if n and (mixed or (len(cols) > 1 and any(own))):
+                    raise ValueError(NO_COPY.split("\n")[0])
+                # (one category column with rows: never taken as a view here, numpy's message)
+                base = None if n and any(cats) else common_dtype(cols)
+                # (base is None first: numpy's dtype equals None as float64)
+                if base is None or base != target:
+                    raise ValueError(NO_COPY)
+            if mixed or (len(cols) > 1 and any(cats)):
+                # (columns of different dtypes, or category columns: pandas' interleaved values, then numpy's cast)
+                a = interleaved(cols, n, what).astype(target)
+            else:
+                a = export_as(cols, target, what, n)
+            # (read-only where every column already has the dtype: pandas' view of its one block)
+            if view and not copy:
+                a.flags.writeable = False
+            return a
         if any(c.dtype is STR for c in self._pd_cols):
             # (Sagebrush's numpy can't take a string array from __array__ yet; to_numpy() gives one)
             raise _unsupported("numpy.asarray(DataFrame) of str columns (DataFrame.to_numpy() gives a '<U' array of a frame of only str columns)")
@@ -355,7 +686,21 @@ class DataFrame(object):
         raise ValueError("The truth value of a DataFrame is ambiguous. Use a.empty, a.item(), a.any() or a.all().")
 
     def copy(self, deep=True):
-        return DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
+        # (a deep copy is consolidated, a shallow one keeps the blocks)
+        out = DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
+        out = self._pd_same_blocks(out, bool(deep))
+        if not deep and self._pd_unicode_one_block() is False:
+            out._pd_block = ()
+        return out
+
+    def assign(self, **kwargs):
+        """A new frame with each keyword set as a column, in order, a callable
+        called with the frame so far (so it sees the earlier ones); ported
+        from pandas 3.1.0's DataFrame.assign, BSD 3-Clause."""
+        data = self.copy()
+        for k, v in kwargs.items():
+            data[k] = v(data) if callable(v) else v
+        return data
 
     def head(self, n=5):
         return self._pd_take_rows(_head_positions(len(self), n))
@@ -453,10 +798,21 @@ class DataFrame(object):
         return Series._pd_new(self._pd_cols[j].copy(), self._pd_index.copy(), self._pd_columns[j] if not isinstance(self._pd_columns, RangeIndex) else int(self._pd_columns[j]))
 
     def _pd_take_rows(self, positions):
-        return DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
+        out = DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
+        return self._pd_same_blocks(out)
 
     def _pd_take_cols(self, positions):
-        return DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
+        out = DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
+        return self._pd_same_blocks(out)
+
+    def _pd_same_blocks(self, out, consolidated=False):
+        # (out, derived block by block from self: one block where self is (or where pandas consolidates it))
+        unknown = self._pd_unicode_one_block() is None
+        if consolidated or self._pd_one_block():
+            out._pd_block = tuple(out._pd_cols)
+        if not consolidated:
+            self._pd_shared = out._pd_shared = _SHARED_LAYOUT_UNKNOWN if unknown else True
+        return out
 
     def _pd_row_series(self, i, cols=None):
         js = list(range(len(self._pd_cols))) if cols is None else cols
@@ -579,32 +935,55 @@ class DataFrame(object):
             # broadcast over the other axis's labels (nan where there are none), a Series result gives a copy)
             agg = self._pd_columns if axis in (0, "index", "rows") else self._pd_index
             reduce = False
+            state = _apply_state(self)
             try:
                 r = func(Series([], dtype="float64"), *args, **kwargs)
                 reduce = not isinstance(r, Series)
             except Exception:
                 pass
+            _apply_check(self, state)
             if not reduce:
                 return self.copy()
             if not len(agg):
                 return Series([], index=agg.copy(), dtype="float64")
             return Series(r, index=agg.copy())
+        state = _apply_state(self)
         if axis in (0, "index", "rows"):
-            labels = self._pd_columns.tolist()
-            results = [func(self._pd_column_series(j), *args, **kwargs) for j in range(len(self._pd_cols))]
+            results = []
+            for j in range(len(self._pd_cols)):
+                results.append(func(self._pd_column_series(j), *args, **kwargs))
+                _apply_check(self, state)
             index = self._pd_columns
         elif axis in (1, "columns"):
-            results = [func(self._pd_row_series(i), *args, **kwargs) for i in range(len(self))]
+            # (the check's common case inline, as there is a call per row: the same objects, names and writes)
+            cols, each, writes, columns, cname, rows, rname = state
+            results = []
+            for i in range(len(self)):
+                results.append(func(self._pd_row_series(i), *args, **kwargs))
+                if not (self._pd_cols is cols and self._pd_columns is columns and self._pd_index is rows
+                        and columns._pd_name is cname and rows._pd_name is rname and cols == each
+                        and sum(map(_WRITES, cols)) == writes):
+                    _apply_check(self, state)
             index = self._pd_index
         else:
             raise ValueError("No axis named %s for object type DataFrame" % (axis,))
         if results and all(isinstance(r, Series) for r in results):
             if axis not in (0, "index", "rows"):
                 raise _unsupported("DataFrame.apply(axis=1) with a func returning a Series")
-            return DataFrame(dict(zip(labels, results)))
+            if all(_same_index(r._pd_index, self._pd_index) for r in results):
+                # (each column's result on the frame's own labels, as pd.to_numeric gives: the frame's index and
+                # columns, their names and repeated labels kept)
+                return DataFrame._pd_new([r._pd_col.copy() for r in results], self._pd_columns.copy(), self._pd_index.copy())
+            # (otherwise the results aligned as pandas does, keyed by position so that a repeated label keeps each
+            # of its columns; then the frame's columns put back)
+            out = DataFrame(dict(enumerate(results)))
+            out._pd_columns = self._pd_columns.copy()
+            return out
         if any(isinstance(r, (Series, DataFrame)) for r in results):
             raise _unsupported("DataFrame.apply with a func returning a mix of Series and values")
-        return Series._pd_new(column_from(results), index.copy())
+        col = column_from(results)
+        refuse_complex_column(col)
+        return Series._pd_new(col, index.copy())
 
     def fillna(self, value=RS.NO_VALUE, *, axis=None, inplace=_INPLACE, limit=None):
         """The missing values replaced by value: a scalar for every column,
@@ -694,7 +1073,10 @@ class DataFrame(object):
             cols = [_astype(c, dtype[lab]) if lab in dtype else c.copy() for c, lab in zip(self._pd_cols, labels)]
         else:
             cols = [_astype(c, dtype) for c in self._pd_cols]
-        return DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
+        out = DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
+        # (pandas casts block by block: one block stays one where all the columns had one dtype)
+        one = not isinstance(dtype, dict) and all(c.dtype == self._pd_cols[0].dtype for c in self._pd_cols)
+        return self._pd_same_blocks(out) if one else out
 
     def sort_values(self, by, *, axis=0, ascending=True, inplace=_INPLACE, kind="quicksort", na_position="last",
                     ignore_index=False, key=None):
@@ -840,18 +1222,20 @@ class DataFrame(object):
         return DataFrame._pd_new(cols, self._pd_columns._pd_take(keep), Index(names))
 
     def corr(self, method="pearson", min_periods=1, numeric_only=False):
-        """Pearson's correlation of each pair of columns over the rows where
-        both are finite (pandas' nancorr, see _pd_stats): NaN for a constant
-        column or fewer than min_periods rows. Columns convert as
-        to_numpy(dtype=float) does; numeric_only keeps the numbers and bools."""
-        ST.check_method(method, "DataFrame.corr")
-        js = [j for j, c in enumerate(self._pd_cols) if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
-        mat = ST.float_columns([self._pd_cols[j] for j in js], "DataFrame.corr")
-        minp = 1 if min_periods is None else int(min_periods)
-        out = ST.callable_corr(mat, method, minp) if callable(method) else ST.nancorr(mat, minp)
-        labels = self._pd_columns._pd_take(js)
-        cols = [Column("float64", np.array([out[i][j] for i in range(len(js))], dtype=np.float64)) for j in range(len(js))]
-        return DataFrame._pd_new(cols, labels, labels.copy())
+        """The correlation of each pair of columns over the rows where both
+        are finite: Pearson's, Spearman's, Kendall's tau-b or a function of
+        two arrays (see _pd_corr, which follows pandas' steps). Columns
+        convert as to_numpy(dtype=float) does, before the method is checked;
+        numeric_only keeps the numbers and bools."""
+        from . import _pd_corr as CR
+        return CR.frame_corr(self, method, min_periods, numeric_only)
+
+    def cov(self, min_periods=None, ddof=1, numeric_only=False):
+        """The covariance of each pair of columns: numpy's cov when no value
+        is missing, else pandas' nancorr over the rows where both are finite
+        (ddof then unused, as in pandas); see _pd_corr."""
+        from . import _pd_corr as CR
+        return CR.frame_cov(self, min_periods, ddof, numeric_only)
 
     def groupby(self, by=None, level=None, *, as_index=True, sort=True, group_keys=True, observed=True, dropna=True):
         """The frame grouped by one key (a column label, a Series of the same
@@ -881,7 +1265,14 @@ class DataFrame(object):
             from ._pd_names import DATAFRAME
             if name in DATAFRAME:
                 raise unsupported_name("DataFrame.%s" % name)
-        raise AttributeError("'DataFrame' object has no attribute '%s'" % name)
+        # (a private name, or a user's subclass, told by identity, reading nothing of the user's: the plain
+        # AttributeError, with its name and obj, as pandas')
+        if name.startswith("_") or type(self) is not DataFrame:
+            raise context(AttributeError("'DataFrame' object has no attribute '%s'" % name), name, self)
+        # (missing()'s error, made here: a hasattr() probe pays no call for it)
+        e = context(NotInSagebrushYet("'DataFrame' object has no attribute '%s'" % name), name, self)
+        e._pd_missing_hint = _HINT
+        raise e
 
     # --- arithmetic (_pd_frame_arith) ---------------------------------------
 
@@ -1189,14 +1580,18 @@ class DataFrame(object):
             s = value if value.index.equals(self._pd_index) else value._pd_reindex(self._pd_index)
             col = s._pd_col.copy()
         elif _is_scalar(value):
+            refuse_complex([value])
             col = column_from([value] * n)
         else:
             col = column_from(value)
+            if (len(self._pd_cols) or n) and len(col) != n:
+                raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
+            if not isinstance(value, Index):
+                # (an Index keeps its own dtype, object included)
+                refuse_complex_column(col)
             if not len(self._pd_cols) and not n:
                 # (the first column of an empty frame sets its length)
                 self._pd_index = default_index(len(col))
-            elif len(col) != n:
-                raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
         try:
             p = self._pd_columns._pd_positions(label)
         except KeyError:
@@ -1215,6 +1610,12 @@ class DataFrame(object):
         nr, nc = len(rows), len(cols)
         if isinstance(value, DataFrame):
             raise _unsupported("setting cells from a DataFrame")
+        if nc == 1 and self._pd_shared:
+            # (pandas sets the cells of one column through its column_setitem: the column copied out of a block
+            # another frame may still hold, into a block of its own, before the value is checked, so a write that
+            # fails or changes nothing splits it too; held or not, Sagebrush can't tell, so writable
+            # (blocks.derived-corr-callable). Cells of several columns copy the whole block: still one)
+            self._pd_block = None
         if _is_scalar(value):
             for j in cols:
                 self._pd_cols[j] = set_values(self._pd_cols[j], rows, [value] * nr)
@@ -1243,6 +1644,10 @@ class DataFrame(object):
         for c, v in zip(self._pd_cols, vals):
             old = c.tolist()
             d = c.dtype
+            if d in INTS or d in FLOATS or not old:
+                # (pandas upcasts a numeric column to complex128 for a complex value, and an empty one of any dtype
+                # takes the value's; a non-empty object or bool one stays object)
+                refuse_complex([v])
             try:
                 cols.append(column_from(old + [v], d if infer([v]) == d or (d in FLOATS and infer([v]) in ("int64", "float64")) else None))
             except (TypeError, ValueError):
@@ -1306,7 +1711,11 @@ class _FrameILoc(object):
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
         # after a slice or a list it is pandas' own: df.iloc[:, 5])
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0)
-        return f._pd_select(rows, rs, cols, cs)
+        out = f._pd_select(rows, rs, cols, cs)
+        if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
+            # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
+            f._pd_shared = None
+        return out
 
     def __setitem__(self, key, value):
         f = self._pd_obj
@@ -1327,7 +1736,11 @@ class _FrameLoc(object):
         rk, ck = _split(key)
         rows, rs = X.loc_positions(f._pd_index, rk)
         cols, cs = X.loc_positions(f._pd_columns, ck)
-        return f._pd_select(rows, rs, cols, cs)
+        out = f._pd_select(rows, rs, cols, cs)
+        if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
+            # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
+            f._pd_shared = None
+        return out
 
     def __setitem__(self, key, value):
         f = self._pd_obj

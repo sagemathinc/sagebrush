@@ -546,8 +546,13 @@ def text(v):
     # then the value is as it was, and its repr is the runtime's own)
     t = type(v)
     if t is not list and t is not tuple and t is not dict:
-        # (a value not in a container: its text, however long)
-        return _leaf(v, None)
+        # (a value not in a container: its text, charged its length, as
+        # what is shown)
+        if _depth[0] == 0:
+            _spent[0] = _spent[1] = 0
+        r = _leaf(v, None)
+        _charge(1, len(r))
+        return r
     w = _Walk()
     # (a __repr__ may display a value itself: the flag then set again after,
     # and the work counted with this display's)
@@ -566,9 +571,12 @@ def text(v):
     finally:
         _depth[0] -= 1
         _ran[0] = _ran[0] or outer
-    if native:
-        return repr(v)
-    return "".join(w.line if w.line is not None else w.rep)
+    # (the text shown: the walk charged each piece the shorter of its two
+    # forms, IPython's and the repr's, so the rest of the one shown is
+    # charged now, before it is shown: the display costs its exact length)
+    out = repr(v) if native else "".join(w.line if w.line is not None else w.rep)
+    _charge(1, max(0, len(out) - w.paid))
+    return out
 
 
 class _Native(Exception):
@@ -582,18 +590,22 @@ from _display_budget import LIMITS, _spent, _depth, _charge
 
 
 class _Walk:
-    __slots__ = ("line", "room", "rep")
+    __slots__ = ("line", "room", "rep", "paid")
 
     def __init__(self):
         self.line = []  # IPython's text so far; None once past the line
         self.room = _WIDTH
         self.rep = []  # the repr so far
+        self.paid = 0  # the characters charged so far
 
 
 def _put(w, text, rep, cost=None):
     # (the next piece of each; the line given up (None) at a piece that
-    # passes the room left or holds a newline)
-    _charge(1, len(rep))
+    # passes the room left or holds a newline; charged the shorter of the
+    # two, a lower bound of what either output takes)
+    n = len(rep) if w.line is None else min(len(rep), len(text))
+    _charge(1, n)
+    w.paid += n
     w.rep.append(rep)
     if w.line is None:
         return

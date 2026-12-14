@@ -1,0 +1,445 @@
+{
+ "cases": [
+  {
+   "id": "math-sqrt",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 1.414214\n[1] 0.0 1.0 2.0 3.0 1.5\n[1] 9.999944e-161\n"
+  },
+  {
+   "id": "math-sqrt-negative-warns",
+   "status": 0,
+   "stderr": "Warning message:\nIn sqrt(-1) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "math-sqrt-names-keep",
+   "status": 0,
+   "stderr": "Warning message:\nIn sqrt(c(a = 4, b = -1, c = NA)) : NaNs produced\n",
+   "stdout": "  a   b   c \n  2 NaN  NA \n"
+  },
+  {
+   "id": "math-sqrt-integer-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] \"double\"\n[1] 1\n[1] NA  0\n"
+  },
+  {
+   "id": "math-exp",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.718282\n[1]  0.000000e+00  1.000000e+00  2.718282e+00  7.389056e+00 8.218407e+307\n[6]           Inf            NA\n[1] 0\n[1] 2.7182818284590451\n"
+  },
+  {
+   "id": "math-expm1-log1p",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1e-10\n[1]  0.000000  1.718282 -1.000000\n[1] 1e-10\n[1] 0.0000000      -Inf 0.6931472\n"
+  },
+  {
+   "id": "math-log1p-negative-warns",
+   "status": 0,
+   "stderr": "Warning message:\nIn log1p(-2) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "math-log",
+   "status": 0,
+   "stderr": "Warning message:\nIn log(-1:1) : NaNs produced\n",
+   "stdout": "[1] 4.60517\n[1] 0.000000 1.000000 2.302585      Inf     -Inf\n[1]  NaN -Inf    0\n"
+  },
+  {
+   "id": "math-log-warns-once",
+   "status": 0,
+   "stderr": "Warning message:\nIn log(c(-1, 0, 1, NA, NaN, Inf)) : NaNs produced\n",
+   "stdout": "[1]  NaN -Inf    0   NA  NaN  Inf\n"
+  },
+  {
+   "id": "math-log10-log2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] -3  0  1  2\n[1] 3\n[1]   -1    0   10 -Inf\n"
+  },
+  {
+   "id": "math-log10-negative-warns-without-call",
+   "status": 0,
+   "stderr": "Warning message:\nNaNs produced \n",
+   "stdout": "[1]  NaN -Inf    0\n"
+  },
+  {
+   "id": "math-log-base",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 2\n[1] TRUE\n[1] 2\n[1] 1.0000000 0.6309298 0.5000000\n[1] 0.0 1.5 6.0\n[1] 0.000000 0.500000 1.584963 1.000000\n"
+  },
+  {
+   "id": "math-log-base-edges",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] Inf\n[1] NA\n[1] NA\nnumeric(0)\nnumeric(0)\n"
+  },
+  {
+   "id": "math-log-base-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n0 3 \n"
+  },
+  {
+   "id": "math-log-base-negative-warns",
+   "status": 0,
+   "stderr": "Warning message:\nNaNs produced \n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "math-log-base-nan-warns",
+   "status": 0,
+   "stderr": "Warning message:\nNaNs produced \n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "math-log-matching",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n[1] 2\n"
+  },
+  {
+   "id": "math-log-e-base-warns-without-call",
+   "status": 0,
+   "stderr": "Warning message:\nNaNs produced \n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "math-floor-ceiling-trunc",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n[1] -2\n[1] -3 -1  0  2 NA\n[1]  -2   0   1   3 NaN\n[1]   -2    2  Inf -Inf\n"
+  },
+  {
+   "id": "math-signed-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf\n[1] -Inf\n[1] Inf\n"
+  },
+  {
+   "id": "math-floor-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] \"double\"\n[1] 1\n[1] 2\n[1] 1e+300\n"
+  },
+  {
+   "id": "math-matrix-keeps-dim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   A B\nr1 1 3\nr2 2 4\n      A B\n[1,]  1 3\n[2,] -3 4\n"
+  },
+  {
+   "id": "math-round",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.14\n[1] 3\n[1] 2\n[1] -2\n[1] -2  0  0  2  2  4  4\n[1] 120\n[1] 1200\n"
+  },
+  {
+   "id": "math-round-half-even-by-measure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.1\n[1] 2.67\n[1] 0.12\n[1] -1\n[1] 0.33333\n[1] -2\n"
+  },
+  {
+   "id": "math-round-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] \"double\"\n[1]  0 20 20\n"
+  },
+  {
+   "id": "math-round-digits-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.3\n[1] 2.6\n[1] 2.6\n[1] 2.5\n[1] 2.57\n[1] 1.235\n[1] 1\n[1] 6\n"
+  },
+  {
+   "id": "math-round-digits-na-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA\n[1] NaN\n[1] NA\n[1] NaN\n"
+  },
+  {
+   "id": "math-round-recycles-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.10 3.14\n[1] 1.20 5.68\n[1] 1.10 2.22 3.30\n[1] 1.30 2.00 1.26\n  a   b \n1.3 2.5 \nnumeric(0)\n"
+  },
+  {
+   "id": "math-round-large-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1e+300\n[1] 1.5\n[1] 0\n[1] Inf\n[1] 0\n[1] 2000\n[1] 0\n[1] 1e+308\n"
+  },
+  {
+   "id": "math-round-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  1.3  3.1\n[2,]  2.5  4.4\n"
+  },
+  {
+   "id": "math-round-signed-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf\n[1] -Inf\n"
+  },
+  {
+   "id": "math-signif",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 120000\n[1] 0.00012\n[1] -100\n[1] 123.456\n[1] 3.14\n[1] 1 2 3\n[1] 3.14159\n[1] 123457000\n"
+  },
+  {
+   "id": "math-signif-digits-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100\n[1] 100\n[1] 123.456\n[1] 2.6\n[1] 1.23\n[1] NA NA\n[1] 0\n[1] Inf\n"
+  },
+  {
+   "id": "math-signif-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 120000\n[1] \"double\"\n"
+  },
+  {
+   "id": "math-non-numeric-sqrt",
+   "status": 1,
+   "stderr": "Error in sqrt(\"a\") : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-non-numeric-log",
+   "status": 1,
+   "stderr": "Error in log(\"a\") : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-non-numeric-log-base",
+   "status": 1,
+   "stderr": "Error in log(8, \"a\") : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-non-numeric-floor",
+   "status": 1,
+   "stderr": "Error in floor(\"a\") : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-non-numeric-trunc",
+   "status": 1,
+   "stderr": "Error in trunc(\"a\") : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-non-numeric-round",
+   "status": 1,
+   "stderr": "Error in round(\"a\") : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-non-numeric-round-digits",
+   "status": 1,
+   "stderr": "Error in round(2.567, \"1\") : \n  non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-non-numeric-signif",
+   "status": 1,
+   "stderr": "Error in signif(\"a\", 2) : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-null",
+   "status": 1,
+   "stderr": "Error in sqrt(NULL) : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-null-round",
+   "status": 1,
+   "stderr": "Error in round(NULL) : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-list",
+   "status": 1,
+   "stderr": "Error in sqrt(list(1)) : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-digits-length-zero",
+   "status": 1,
+   "stderr": "Error in round(1:3, numeric(0)) : invalid second argument of length 0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-factor-sqrt",
+   "status": 1,
+   "stderr": "Error in Math.factor(factor(\"a\")) : ‘sqrt’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-factor-floor",
+   "status": 1,
+   "stderr": "Error in Math.factor(factor(\"a\")) : ‘floor’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-factor-round",
+   "status": 1,
+   "stderr": "Error in Math.factor(1:2) : ‘round’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-factor-round-reversed",
+   "status": 1,
+   "stderr": "Error in Math.factor(3:1) : ‘round’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-factor-round-one",
+   "status": 1,
+   "stderr": "Error in Math.factor(1L) : ‘round’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-factor-round-digits",
+   "status": 1,
+   "stderr": "Error in Math.factor(c(2L, 1L, 2L), 2) : \n  ‘round’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-factor-signif",
+   "status": 1,
+   "stderr": "Error in Math.factor(c(2L, 1L, 2L), 6) : \n  ‘signif’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-arity-sqrt-none",
+   "status": 1,
+   "stderr": "Error in sqrt() : 0 arguments passed to 'sqrt' which requires 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-arity-sqrt-two",
+   "status": 1,
+   "stderr": "Error in sqrt(1, 2) : 2 arguments passed to 'sqrt' which requires 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-arity-trunc-none",
+   "status": 1,
+   "stderr": "Error in trunc() : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-arity-log-none",
+   "status": 1,
+   "stderr": "Error in log() : argument \"x\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-arity-log-three",
+   "status": 1,
+   "stderr": "Error in log(1, 2, 3) : unused argument (3)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-arity-round-none",
+   "status": 1,
+   "stderr": "Error in round() : argument \"x\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-arity-round-three",
+   "status": 1,
+   "stderr": "Error in round(1, 2, 3) : unused argument (3)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-arity-signif-none",
+   "status": 1,
+   "stderr": "Error in signif() : argument \"x\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-two-warnings",
+   "status": 0,
+   "stderr": "Warning message:\nIn log(-1) : NaNs produced\nWarning message:\nIn sqrt(-4) : NaNs produced\n",
+   "stdout": "[1] NaN\n[1] NaN\n"
+  },
+  {
+   "id": "math-warning-then-error",
+   "status": 1,
+   "stderr": "Warning message:\nIn log(-1) : NaNs produced\nError in sqrt(\"a\") : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "math-attrs-from-longer-second-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b \n3.0 1.5 \n   a    b \n1.20 1.23 \n  a   b \n1.0 1.2 \n   a    b \n1.20 1.23 \n    x     y     z \n1.200 5.600 1.234 \n     [,1] [,2]\n[1,]    3  1.5\n"
+  },
+  {
+   "id": "math-attrs-x-wins-at-equal-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x    y \n1.20 5.68 \nx y \n3 2 \n     [,1] [,2]\n[1,]  1.2 5.68\n[1] 1.20 5.68\n[1] 1.2 5.6\n"
+  },
+  {
+   "id": "math-round-scaling-underflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n[1] 0\n[1] -Inf\n[1] -Inf\n[1] Inf\n"
+  },
+  {
+   "id": "math-infinite-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.23\n[1] 0\n[1] Inf\n[1] 1.23\n[1] 1\nnumeric(0)\n[1] 1.5  NA\n[1] Inf\n"
+  },
+  {
+   "id": "math-digits-beyond-integer-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.23   NA  NaN  Inf\n[1]   0  NA NaN Inf\n[1]   1  NA NaN Inf\n[1]   1  NA NaN Inf\n[1] 2.5\n[1] 0\n[1] 2\n"
+  },
+  {
+   "id": "math-empty-result-takes-x-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] 3 0\n[1] 3 0\n[1] 0 2\n"
+  },
+  {
+   "id": "math-break-in-log-argument",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-break-in-round-argument",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-next-in-signif-argument",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "math-break-in-one-argument-log",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/math/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

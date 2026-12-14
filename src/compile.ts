@@ -1,11 +1,13 @@
 // Compile and run Python modules.
 
-import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, rmSync } from "fs";
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, rmSync, statSync } from "fs";
 import { join, posix, sep, resolve as resolvePath, dirname } from "path";
 import { runInThisContext, Script } from "vm";
 import { createHash } from "crypto";
 import { homedir } from "os";
 import { initParser, parse, PySyntaxError } from "./parse";
+import { rawTree } from "./frontend";
+import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { analyze, SyntaxErr } from "./scope";
@@ -16,8 +18,10 @@ import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSEr
 import { dictDelete } from "./runtime/object";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
 import { INTR, INTR_GRADING } from "./runtime/interrupt";
+import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
+import { sourceText } from "./runtime/source-coding";
 
 const builtinNames = new Set(Object.keys(R.builtins));
 
@@ -62,6 +66,103 @@ export function compile(source: string, filename: string, moduleName: string, ev
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
   }
+}
+
+/** A notebook cell's syntax error that says only that its input stopped too soon (IPython 9 on CPython 3.14 compiles a
+ * cell with incomplete input allowed): CPython's _IncompleteInputError, "incomplete input".  The cell is incomplete
+ * when one of the shortest ways to go on makes it valid Python: the brackets left open closed, a triple-quoted string
+ * ended, a block given its body (`pass`), a decorator given its `def`, a `try` its `finally`, a line continued after
+ * its backslash.  Code wrong in itself (`x = 1 +`, `x = (1 2`, `@`) stays the cell's own error.  Reported on the
+ * cell's last line (one line break dropped, as IPython reads a cell) one past its end in code points, an unterminated
+ * string at its start.  Null for any other error. */
+export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptions = {}): PySyntaxError | null {
+  const norm = src.replace(/\r\n?/g, "\n");
+  const body = norm.replace(/\n$/, "");
+  const parses = (s: string) => {
+    try {
+      parse(s + "\n", "<incomplete>", "exec", opts);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  // (a cell that parses is complete: its error is the compiler's, `return` outside a function say, and stays)
+  if (parses(body)) return null;
+  const lines = body.replace(/\n$/, "").split("\n");
+  const lastText = [...lines].reverse().find((l) => l.trim() !== "") ?? "";
+  const indent = (l: string) => /^[ \t]*/.exec(l)![0];
+  const closers = openBrackets(body);
+  const tries: string[] = [];
+  const triple = /^unterminated triple-quoted (f-|t-)?string literal/.test(e.msg);
+  if (triple) {
+    for (const q of ["\'\'\'", '"""']) tries.push(body + q + closers);
+    // (the string, from where it starts, as a plain value: a prefix this parser doesn't close (t\'\'\') still tells
+    //  an unfinished string from code wrong before it)
+    const ls = body.split("\n"), at = e.lineno - 1, col = [...(ls[at] ?? "")].slice(0, Math.max(0, (e.offset ?? 1) - 1)).join("");
+    if (at >= 0 && at < ls.length) tries.push([...ls.slice(0, at), col + "0"].join("\n") + openBrackets([...ls.slice(0, at), col].join("\n")));
+  }
+  if (closers) {
+    // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
+    //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error)
+    const ind = indent(lastText);
+    for (const more of ["", " 0"]) {
+      const c = openBrackets(body + more);
+      tries.push(body + more + c, body + more + c + ":\n" + ind + "    pass");
+    }
+  }
+  // (an f-string's replacement field left open: `x = f"{1 +`)
+  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n]*$/.exec(lastText);
+  if (fq) for (const more of ["", " 0"]) { const b = body + more + "}" + fq[1]; tries.push(b + openBrackets(b)); }
+  if (/\\$/.test(body)) for (const more of ["0", "+0", ".real"]) tries.push(body + "\n" + more);
+  if (!closers && !triple) {
+    const ind = indent(lastText);
+    tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass");
+    // (only a try whose block goes on to the cell's end, every later line of code indented past it, may be the one
+    //  left without its handler: a cell of many finished try blocks isn't reparsed for each)
+    const code = (l: string) => l.trim() !== "" && !/^\s*#/.test(l);
+    let deepest = Infinity;
+    const open: string[] = [];
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const l = lines[i];
+      if (!code(l)) continue;
+      const w = indent(l).length;
+      if (w < deepest) {
+        if (/^[ \t]*try\s*:\s*(#.*)?$/.test(l)) open.push(l);
+        deepest = w;
+      }
+      if (w === 0) break;
+    }
+    for (const l of open) tries.push(body + "\n" + indent(l) + "finally:\n" + indent(l) + "    pass", body + "\n" + ind + "    pass\n" + indent(l) + "finally:\n" + indent(l) + "    pass");
+  }
+  if (!tries.some(parses)) return null;
+  const cp = (s: string) => [...s].length;
+  if (triple && e.lineno >= 1) {
+    const line = norm.split("\n")[e.lineno - 1] ?? "";
+    return new PySyntaxError("incomplete input", e.filename, e.lineno, line + "\n", e.offset ?? 1, e.lineno, -1, "_IncompleteInputError");
+  }
+  const lineno = lines.length;
+  const text = lines[lineno - 1];
+  return new PySyntaxError("incomplete input", e.filename, lineno, text + "\n", cp(text) + 1, lineno, -1, "_IncompleteInputError");
+}
+
+/** The brackets a source leaves open, as the text that closes them (strings and comments skipped). */
+function openBrackets(src: string): string {
+  const stack: string[] = [];
+  const pairs: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "#") { while (i < src.length && src[i] !== "\n") i++; continue; }
+    if (c === "'" || c === '"') {
+      const q = src.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
+      i += q.length;
+      while (i < src.length && !src.startsWith(q, i)) { if (src[i] === "\\") i++; else if (q.length === 1 && src[i] === "\n") break; i++; }
+      i += q.length - 1;
+      continue;
+    }
+    if (pairs[c]) stack.push(pairs[c]);
+    else if (c === ")" || c === "]" || c === "}") { if (stack[stack.length - 1] === c) stack.pop(); else return ""; }
+  }
+  return stack.reverse().join("");
 }
 
 function syntaxError(e: PySyntaxError): any {
@@ -178,6 +279,30 @@ function precompiled(source: string, filename: string, name: string, sage: boole
   const lineMap = expandLineMap(m.lineMap, m.code);
   return lineMap === null ? null : { code: m.code, lineMap };
 }
+// (the library modules recorded without their docstrings: the path prefixes web/build.ts lists in
+// SAGEBRUSH_PRECOMPILE_NODOC, comma-separated, each a front end whose functions' __doc__ nothing reads; their sources
+// keep the docstrings, and a module compiled at run time has them)
+const NO_DOCSTRINGS = (process.env?.SAGEBRUSH_PRECOMPILE_NODOC ?? "").split(",").filter((p) => p !== "");
+const strippedDocs = (rel: string) => NO_DOCSTRINGS.some((p) => rel.startsWith(p));
+/** Removes the docstrings from CPython's tree: each class and function body's becomes a pass in its place (so the
+ * body keeps its shape and no later string literal becomes the docstring), and a module's is removed (so a following
+ * `from __future__` import stays first; a module docstring isn't compiled into the code in any case). */
+export function stripDocstrings(node: any): void {
+  if (node === null || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const n of node) stripDocstrings(n);
+    return;
+  }
+  const t = node._type;
+  if ((t === "Module" || t === "FunctionDef" || t === "AsyncFunctionDef" || t === "ClassDef") && Array.isArray(node.body)) {
+    const first = node.body[0];
+    if (first?._type === "Expr" && first.value?._type === "Constant" && typeof first.value.value === "string") {
+      if (t === "Module") node.body.shift();
+      else node.body[0] = { _type: "Pass", lineno: first.lineno, col_offset: first.col_offset, end_lineno: first.end_lineno, end_col_offset: first.end_col_offset };
+    }
+  }
+  for (const k of Object.keys(node)) if (k !== "_type") stripDocstrings(node[k]);
+}
 // (making them: every library module compiled in this process, written at exit)
 const recording: Record<string, Compiled & { path: string }> | null = process.versions?.node && process.env.SAGEBRUSH_PRECOMPILE_OUT ? {} : null;
 if (recording !== null) {
@@ -198,7 +323,7 @@ function compileCached(source: string, filename: string, name: string, sage: boo
   const pre = precompiled(source, filename, name, sage);
   if (pre !== null) return { compiled: pre, script: new Script(pre.code, { filename: jsName }) };
   if (recording !== null && precompiledPath(filename) !== null) {
-    const compiled = compile(source, filename, name, false, false, { sage });
+    const compiled = compile(source, filename, name, false, false, strippedDocs(precompiledPath(filename)!) ? { sage, transform: stripDocstrings } : { sage });
     recording[precompiledKey(name, sage)] = { code: compiled.code, lineMap: encodeLineMap(compiled.lineMap) as any, path: precompiledPath(filename)! };
     return { compiled, script: new Script(compiled.code, { filename: jsName }) };
   }
@@ -281,6 +406,9 @@ export function execModule(source: string, filename: string, name: string, isPac
   try {
     ({ compiled, script } = compileCached(source, filename, name, sage, jsName));
   } catch (e) {
+    // (a module that doesn't compile leaves sys.modules too, as one whose exec raised: else the next import
+    // returns the empty module instead of raising the SyntaxError again)
+    for (const k of keys) dictDelete(R.sysModules, k);
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
@@ -368,13 +496,47 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", opts);
     if (mode === "check-single") checkSingle(src, filename, opts);
   } catch (e) {
-    if (e instanceof PySyntaxError) throw syntaxError(e);
+    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, opts)) || e);
     throw e;
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
   R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns) });
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState);
+};
+
+// importlib.resources over the files Sagebrush carries (lib/importlib/resources): a file of the embedded library or of
+// a mounted package, by its virtual path, its text, or null; a virtual directory's entries, or null if none is there
+R.loader.resource = (p: string): string | null => {
+  if (!isVirtual(p)) return null;
+  const m = mounted.get(p);
+  if (m !== undefined) return m;
+  if (embedded !== undefined && p.startsWith(LIB_VIRTUAL + "/")) {
+    const rel = p.slice(LIB_VIRTUAL.length + 1);
+    if (Object.hasOwn(embedded, rel)) return fileRead(p);
+  }
+  return null;
+};
+R.loader.resourceNames = (dir: string): string[] | null => {
+  if (!isVirtual(dir)) return null;
+  const pre = dir.endsWith("/") ? dir : dir + "/";
+  const names = new Set<string>();
+  for (const k of mounted.keys()) if (k.startsWith(pre)) names.add(k.slice(pre.length).split("/")[0]);
+  if (embedded !== undefined && pre.startsWith(LIB_VIRTUAL + "/")) {
+    const rel = pre.slice(LIB_VIRTUAL.length + 1);
+    for (const k of Object.keys(embedded)) if (k.startsWith(rel)) names.add(k.slice(rel.length).split("/")[0]);
+  }
+  return names.size ? [...names].sort() : null;
+};
+
+// CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
+R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
+  try {
+    return astValue(rawTree(src, filename, mode));
+  } catch (e) {
+    if (e instanceof PySyntaxError) throw syntaxError(e);
+    throw e;
+  }
 };
 
 // The pure-Python library (../lib) can be embedded in a single-file build:
@@ -423,17 +585,53 @@ const dirExists = (p: string) => {
     return false;
   }
 };
+// CPython's FileFinder: a directory of the user's files is listed once and its listing kept while the directory's
+// mtime, importlib.invalidate_caches()'s generation and the listing epoch (runtime/listing-epoch.ts) stay the same.
+// Only an absence is taken from it: a directory listing neither `leaf` nor `leaf.py` is passed over, and one listing
+// either is searched as before, so a user's module still shadows the library's.  (In a Terminal command each probe
+// of the workspace is a request to the page: one stat of the directory replaces a stat, a stat and a listing.)
+const listings = new Map<string, { mtime: number; gen: number; epoch: number; names: Set<string> }>();
+function absentFrom(d: string, leaf: string): boolean {
+  if (mountedBases.some((b) => d === b || d.startsWith(b + "/"))) return false;
+  if (embedded !== undefined && (d === LIB_VIRTUAL || d.startsWith(LIB_VIRTUAL + "/"))) return false;
+  const at = resolvePath(process.cwd(), cwdPath(d || "."));
+  let mtime: number;
+  try {
+    const st = statSync(at);
+    if (!st.isDirectory()) return true;
+    mtime = st.mtimeMs;
+  } catch {
+    // (not there, or a sandboxed runtime refusing to look: as safeExists, nothing to find)
+    return true;
+  }
+  let c = listings.get(at);
+  if (c === undefined || c.mtime !== mtime || c.gen !== R.importEpoch.n || c.epoch !== listingEpoch.n) {
+    let names: string[];
+    try {
+      names = readdirSync(at);
+    } catch {
+      return false;
+    }
+    c = { mtime, gen: R.importEpoch.n, epoch: listingEpoch.n, names: new Set(names) };
+    listings.set(at, c);
+  }
+  return !c.names.has(leaf) && !c.names.has(leaf + ".py");
+}
 const fileRead = (p: string) => {
   const checked = mounted.get(p);
   if (checked !== undefined) return checked;
   if (embedded === undefined || !p.startsWith(LIB_VIRTUAL + "/")) {
     // (a file there that can't be read, a shared file whose bytes are not the ones shared say: the OSError open()
     // raises on it, as CPython's loader does, not an internal error)
+    let bytes: Uint8Array;
     try {
-      return readFileSync(cwdPath(p), "utf8");
+      bytes = readFileSync(cwdPath(p));
     } catch (e) {
       return fsOSError(e, p);
     }
+    // (in the codec a coding declaration names, PEP 263, else UTF-8; a Buffer in Node, a plain Uint8Array from the
+    // browser's fs, web/shims/fs.ts, so decoded with TextDecoder, never Buffer's toString)
+    return sourceText(bytes);
   }
   try {
     return embedded[p.slice(LIB_VIRTUAL.length + 1)];
@@ -538,6 +736,7 @@ R.loader.load = (name: string) => {
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {
+    if (absentFrom(d, leaf)) continue;
     const pkg = pathJoin(d, leaf, "__init__.py");
     // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
     if (fileExists(pkg)) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(pkg), pkg, name, true);

@@ -1,0 +1,41 @@
+\begin{thebibliography}{1}
+
+\bibitem{c5}
+Abe Ay.
+\newblock {\em Inbook Child}, chapter~3.
+\newblock Volume~1 of Ok \cite{book-parent}, 2021.
+
+\bibitem{c1}
+Wes Dub.
+\newblock Child one.
+\newblock In Rent \cite{parent}, pages 1--5.
+
+\bibitem{c2}
+Xan Ex.
+\newblock Child two.
+\newblock In Rent \cite{parent}, pages 6--9.
+
+\bibitem{book-parent}
+Bo~Ok, editor.
+\newblock {\em Parent Book}, volume~1 of {\em Book Ser}.
+\newblock BP, 2021.
+
+\bibitem{parent}
+Pa~Rent, editor.
+\newblock {\em Parent Proceedings}. PubP, 2019.
+
+\bibitem{parent2}
+Pe~Two, editor.
+\newblock {\em Second Parent}, volume~4 of {\em Ser2}, 2020.
+
+\bibitem{c3}
+Yu~Why.
+\newblock Child three.
+\newblock In Two \cite{parent2}, page~3.
+
+\bibitem{c4}
+Zed Zee.
+\newblock Coll child.
+\newblock In Ok \cite{book-parent}, pages 10--12.
+
+\end{thebibliography}

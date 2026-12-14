@@ -100,7 +100,10 @@ def e(x=(1, 9)): print('e', x)
     "e 5",
   ].join("\n") + "\n";
   assert.equal(cli("-c", prog("from ipywidgets import interact")), want);
-  assert.equal(cli("--sage", "-c", prog("")), want);
+  // (Sage's: a stepped slider starts at the middle's step below, 4 for
+  // (0, 10, 2), and a float slider's step is 0.1)
+  const sage = want.replace("b 5", "b 4").replace("'step': 2.0, 'value': 5.0", "'step': 2.0, 'value': 4.0").replace("'step': 0.01", "'step': 0.1");
+  assert.equal(cli("--sage", "-c", prog("")), sage);
 });
 
 test("animations: Sage animate and matplotlib FuncAnimation give animated SVG", () => {

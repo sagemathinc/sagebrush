@@ -1518,7 +1518,19 @@ def _hist_edges(data, nbins=None, method="auto", limits=None, width=None, name="
     if limits is not None:
         a, b = limits
         if nbins is not None:
-            return [a + (b - a) * i / nbins for i in range(nbins)] + [b]
+            # (equal bins: each edge is a + (b - a)*i/n correctly rounded, computed exactly on the limits' integer
+            # ratios, so an edge that is exactly representable is exact and no intermediate overflows near realmax;
+            # the scaled forms, b/2 - a/2 doubled back, rounded twice and moved 0 off q*[-117 26]'s 10th edge,
+            # Codex train review on #12256. Python's int / int is correctly rounded, and the edge lies between the
+            # finite limits, so it is finite)
+            if nbins < 1 or not (math.isfinite(a) and math.isfinite(b)):
+                return [a + (b - a) * i / nbins for i in range(nbins)] + [b]
+            pa, qa = float(a).as_integer_ratio()
+            pb, qb = float(b).as_integer_ratio()
+            d = max(qa, qb)
+            ia, ib = pa * (d // qa), pb * (d // qb)
+            den = d * nbins
+            return [a] + [(ia * nbins + (ib - ia) * i) / den for i in range(1, nbins)] + [b]
         if width is not None and width > 0:
             k = (b - a) / width
             if abs(k - round(k)) < 1e-9 * max(1.0, abs(k)) and round(k) >= 1:
@@ -2250,12 +2262,15 @@ def isosurface_(nargout, args):
         if view3:
             ax.props["View"] = np.array([[-37.5], [30.0]])
         return None
-    fv = {"faces": _m._unmat(F), "vertices": _m._unmat(P)}
-    if C is not None:
-        fv["facevertexcdata"] = _m._unmat(cols)
+    # (the struct's fields as the page shows them, vertices first; [faces, verts, colors] = isosurface(...) as
+    # its syntax lists them)
+    outs = [_m._unmat(F), _m._unmat(P)] + ([_m._unmat(cols)] if C is not None else [])
     if nargout == 1:
+        fv = {"vertices": outs[1], "faces": outs[0]}
+        if C is not None:
+            fv["facevertexcdata"] = outs[2]
         return _m._struct1(fv)
-    return list(fv.values())[:nargout]
+    return outs[:nargout]
 
 
 @_fn("isonormals")
@@ -3231,6 +3246,12 @@ def quiver_(nargout, args):
     return q
 
 
+def _bin_integer(x):
+    """floor(x + 0.5) without the rounding of the addition: the integer whose bin [k - 0.5, k + 0.5) holds x"""
+    f = math.floor(x)
+    return int(f) + (1 if x - f >= 0.5 else 0)
+
+
 def _hc_args(args, name="histcounts"):
     """histcounts' and discretize's data, and its edges (given, or chosen as histogram's)"""
     X = args[0]
@@ -3271,7 +3292,10 @@ def _hc_args(args, name="histcounts"):
         if not data:
             raise _m._err("%s: automatic bin edges are not supported for empty data; pass explicit edges." % name)
         lo, hi = min(data), max(data)
-        first, last = math.floor(lo + 0.5), math.floor(hi + 0.5)
+        # (the integer whose bin [k - 0.5, k + 0.5) holds the value, the bins closed on the left: floor(x + 0.5),
+        # taken exactly, as the addition rounds 0.5 - 2^-54 up to 1; -0.5 is 0's, as an edge's value is the bin to its
+        # right's, Codex round 1 on #9254)
+        first, last = _bin_integer(lo), _bin_integer(hi)
         if last - first + 1 > 65536:
             raise _m._err("%s: 'BinMethod', 'integers' over more than 65536 integers is not supported; pass explicit edges." % name)
         edges = [first - 0.5 + i for i in range(int(last - first) + 2)]
@@ -3434,7 +3458,7 @@ def _draw_axes(ax, mx, mfig):
             e = _vec(c.props["BinEdges"])
             v = _vec(c.props["Values"])
             mx.bar([(e[k] + e[k + 1]) / 2 for k in range(len(v))], v, width=e[1] - e[0], color=_hex(_rgbof(c.props["FaceColor"])),
-                   edgecolor="#000000", label=label, alpha=_f(c.props["FaceAlpha"]))
+                   edgecolor="#000000", linewidth=_BAR_EDGE, label=label, alpha=_f(c.props["FaceAlpha"]))
         elif isinstance(c, Bar):
             _draw_bar(c, mx, label)
         elif isinstance(c, ErrorBar):
@@ -3685,6 +3709,11 @@ def _rgbof(v):
     return tuple(c[:3]) if len(c) >= 3 else None
 
 
+# (the edge MATLAB's bars and histograms are drawn with: 0.8 SVG units, in
+# points as pyplot's bar takes it, whose own default is matplotlib's 1 point)
+_BAR_EDGE = 0.8 / (100 / 72)
+
+
 def _lw(v):
     # (MATLAB's line widths are points on a 96-dpi screen; matplotlib's look thinner)
     return 0.5 + _f(v)
@@ -3834,7 +3863,7 @@ def _draw_bar(c, mx, label):
     if _m._text(c.props["Horizontal"]) == "on":
         mx.barh(offs, heights, height=width, left=bottoms, **kw)
     else:
-        mx.bar(offs, heights, width=width, bottom=bottoms, edgecolor="#000000", **kw)
+        mx.bar(offs, heights, width=width, bottom=bottoms, edgecolor="#000000", linewidth=_BAR_EDGE, **kw)
 
 
 def _draw_image(c, mx, cmap, clim):

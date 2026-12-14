@@ -1,0 +1,49 @@
+{
+ "cases": [
+  {
+   "id": "toupper-ufffe-error",
+   "status": 1,
+   "stderr": "Error in toupper(\"\\ufffe\") : invalid input '￾' in 'utf8towcs'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "toupper-uffff-error",
+   "status": 1,
+   "stderr": "Error in toupper(\"\\uffff\") : invalid input '￿' in 'utf8towcs'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tolower-ufffe-error",
+   "status": 1,
+   "stderr": "Error in tolower(\"\\ufffe\") : invalid input '￾' in 'utf8towcs'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tolower-uffff-error",
+   "status": 1,
+   "stderr": "Error in tolower(\"\\uffff\") : invalid input '￿' in 'utf8towcs'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "toupper-noncharacter-inside-error",
+   "status": 1,
+   "stderr": "Error in toupper(\"ab\\uffffc\") : invalid input 'ab￿c' in 'utf8towcs'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tolower-noncharacter-in-vector-error",
+   "status": 1,
+   "stderr": "Error in tolower(c(\"A\", \"b\\ufffe\")) : invalid input 'b￾' in 'utf8towcs'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "other-noncharacters-map-to-themselves",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n  x   y \n\"A\"  NA \n"
+  }
+ ],
+ "file": "rill-tests/str/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}

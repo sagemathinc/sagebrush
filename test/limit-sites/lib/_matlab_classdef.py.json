@@ -1,7 +1,0 @@
-{
- "lib/_matlab_classdef.py :: index_scalar :: raise _err(\"Index exceeds the number of array elements. Index must not exceed 1.\", \"MATLAB:badsubscript\") #0": {
-  "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
-  "reason": "refuses nothing by size: MATLAB's error for an index past an object's one element (MATLAB:badsubscript); arrays of objects are the next stage"
- }
-}

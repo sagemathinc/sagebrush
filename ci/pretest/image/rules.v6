@@ -1,0 +1,7 @@
+# SEC D1: the subnet is IPv4-only; as a second layer the PR uid never reaches GCE's IPv6 metadata address.
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [0:0]
+-A OUTPUT -d fd20:ce::254/128 -m owner --uid-owner 2000 -j REJECT --reject-with icmp6-port-unreachable
+COMMIT

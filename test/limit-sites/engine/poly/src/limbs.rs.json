@@ -1,4 +1,39 @@
 {
+ "engine/poly/src/limbs.rs :: a_width_written_from_outside_is_read_anew :: assert_eq!(r.max_bits(), 1); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size (max_bits after an outside width write, against a fresh scan); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: a_width_written_from_outside_is_read_anew :: assert_eq!(r.max_bits(), 65); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size (max_bits after an outside width write, against a fresh scan); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: a_width_written_from_outside_is_read_anew :: assert_eq!(r.max_bits(), 65); #1": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size (max_bits after an outside width write, against a fresh scan); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: a_width_written_from_outside_is_read_anew :: assert_eq!(r.max_bits(), 65); #2": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size (max_bits after an outside width write, against a fresh scan); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: a_width_written_from_outside_is_read_anew :: assert_eq!(r.max_bits(), scan(&r)); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size (max_bits after an outside width write, against a fresh scan); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: a_width_written_from_outside_is_read_anew :: assert_eq!(r.max_bits(), scan(&r)); #1": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size (max_bits after an outside width write, against a fresh scan); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: a_width_written_from_outside_is_read_anew :: assert_eq!(r.max_bits(), scan(&r)); #2": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size (max_bits after an outside width write, against a fresh scan); refuses nothing"
+ },
  "engine/poly/src/limbs.rs :: entry_bits :: let m = if (c[c.len() - 1] as i64) < 0 { u64::MAX } else { 0 }; #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
@@ -23,6 +58,21 @@
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: assert_eq!(wa.max_bits(), scan(&wa), \"case {case}: the kept bits after narrow\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size or an all-ones limb (max_bits against a fresh scan, u64::MAX as an edge word); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: assert_eq!(wa.max_bits(), scan(&wa), \"case {case}: the kept bits after sub_mul (S)\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size or an all-ones limb (max_bits against a fresh scan, u64::MAX as an edge word); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: assert_eq!(wa.max_bits(), scan(&wa), \"case {case}: the kept bits after sub_mul\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size or an all-ones limb (max_bits against a fresh scan, u64::MAX as an edge word); refuses nothing"
  },
  "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: let mb = wa.max_bits(); #0": {
   "class": "none",
@@ -59,6 +109,16 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
  },
+ "engine/poly/src/limbs.rs :: mul_add_split_agrees_with_u128 :: assert_eq!(mul_add_split(u64::MAX, 1, 1), (0, 1)); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size or an all-ones limb (max_bits against a fresh scan, u64::MAX as an edge word); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: mul_add_split_agrees_with_u128 :: let edge = [0u64, 1, 2, 0xffff_ffff, 1 << 32, u64::MAX - 1, u64::MAX, 1 << 63, (1 << 63) - 1]; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size or an all-ones limb (max_bits against a fresh scan, u64::MAX as an edge word); refuses nothing"
+ },
  "engine/poly/src/limbs.rs :: row_op_costs :: let _ = wa.max_bits() + wb.max_bits(); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
@@ -70,6 +130,11 @@
   "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
  },
  "engine/poly/src/limbs.rs :: shifted128 :: let ext = if (c[w - 1] as i64) < 0 { u64::MAX } else { 0 }; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: widen :: let bits = self.max_bits(); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"

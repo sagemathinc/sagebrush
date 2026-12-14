@@ -1,0 +1,18 @@
+{
+ "recall": 0.9286,
+ "stray": 11,
+ "problems": 3,
+ "strayTokens": [
+  "0\u00d72",
+  "2\u00d71",
+  "3\u00d72",
+  "45\u00d72",
+  "figure\u00d72",
+  "fig\u00d71",
+  "subref\u00d71"
+ ],
+ "missingTokens": [
+  "1a\u00d71"
+ ],
+ "note": "what the preview shows on master (Dec 2 2026), exactly; a change that shows more or less records it here"
+}

@@ -37,6 +37,7 @@ pub mod order;
 pub mod rdense;
 pub mod sigf4;
 pub mod sparse;
+mod squarefree;
 
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
@@ -1041,7 +1042,8 @@ pub(crate) fn threads() -> usize {
     }
 }
 
-/// f on each item, on up to `threads` threads; the results in order.
+/// f on each item, on up to `threads` threads; the results in order.  With one
+/// thread (or at most one item) every item runs here, on the calling thread.
 pub(crate) fn run_parallel<T: Sync, R: Send>(threads: usize, items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     #[cfg(target_arch = "wasm32")]
     {
@@ -1050,6 +1052,9 @@ pub(crate) fn run_parallel<T: Sync, R: Send>(threads: usize, items: &[T], f: imp
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
+        if threads <= 1 || items.len() <= 1 {
+            return items.iter().map(f).collect();
+        }
         use std::sync::atomic::{AtomicUsize, Ordering as AO};
         let next = AtomicUsize::new(0);
         let mut slots: Vec<Option<R>> = (0..items.len()).map(|_| None).collect();
@@ -1757,6 +1762,20 @@ pub fn call(op: &str, args: &[&[u8]]) -> Result<Vec<Vec<u8>>, String> {
             Some(q) => one(q),
             None => Ok(vec![]),
         },
+        "is_squarefree" => {
+            let f = poly(0)?;
+            let result = if f.num.is_zero() {
+                b"z"
+            } else if f.p == 0 && f.num.exps[0] == 0 {
+                b"c"
+            } else if squarefree::is_squarefree(&f)? {
+                b"1"
+            } else {
+                b"0"
+            };
+            Ok(vec![result.to_vec()])
+        }
+        "squarefree" => squarefree::decomposition(poly(0)?),
         "groebner" => {
             // order, f1, f2, ... -> the reduced Groebner basis (F4), by
             // decreasing leading monomial
@@ -1989,6 +2008,19 @@ mod tests {
             v.extend_from_slice(a);
         }
         v
+    }
+
+    #[test]
+    fn run_parallel_with_one_thread_stays_on_the_calling_thread() {
+        // (#3567: SAGEBRUSH_THREADS=1 must keep every job on the caller, where per-thread counts see it)
+        let me = std::thread::current().id();
+        let here = |_: &u32| std::thread::current().id() == me;
+        assert_eq!(run_parallel(1, &[1, 2, 3], here), [true; 3]);
+        assert_eq!(run_parallel(0, &[1, 2, 3], here), [true; 3]);
+        assert_eq!(run_parallel(4, &[1], here), [true]);
+        assert_eq!(run_parallel(4, &[] as &[u32], here), [] as [bool; 0]);
+        // (more threads and items: still every result, in order)
+        assert_eq!(run_parallel(3, &[1u32, 2, 3, 4, 5], |&x| x * 10), [10, 20, 30, 40, 50]);
     }
 
     /// The message of an "er" reply (panics on "ok").

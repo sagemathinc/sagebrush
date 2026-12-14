@@ -19,9 +19,11 @@
 use crate::nmod::{Modulus, Primes};
 use crate::nmod_poly;
 use crate::zmat::{mod_u64, Crt};
+use crate::{coprime::Meter, zmul};
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
-use sagebrush_bigint::{BigInt, BigUint, Sign};
+use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_work};
+use sagebrush_bigint::{for_each_u64_limb, from_limbs, BigInt, BigUint, Sign};
 
 pub type ZPoly = Vec<BigInt>;
 
@@ -67,13 +69,11 @@ fn mul_classical(a: &[BigInt], b: &[BigInt]) -> ZPoly {
     trim(c)
 }
 
-fn or_shifted(dst: &mut [u64], w: &[u64], bit: usize) {
-    let (q, r) = (bit / 64, bit % 64);
-    for (k, &x) in w.iter().enumerate() {
-        dst[q + k] |= x << r;
-        if r > 0 {
-            dst[q + k + 1] |= x >> (64 - r);
-        }
+fn or_shifted(dst: &mut [u64], word: u64, bit: u64) {
+    let (q, r) = ((bit / 64) as usize, bit % 64);
+    dst[q] |= word << r;
+    if r > 0 {
+        dst[q + 1] |= word >> (64 - r);
     }
 }
 
@@ -90,25 +90,31 @@ fn pack(a: &[BigInt], b: usize) -> BigInt {
     if a.iter().any(|c| c.bits() as usize >= b) {
         return a.iter().rev().fold(BigInt::zero(), |z, c| (z << b) + c);
     }
-    let words = (a.len() * b) / 64 + 2;
+    let (words, negative) = pack_words(a, b as u64, (a.len() * b) / 64 + 2, false);
+    let value = from_words(&words);
+    if negative { -value } else { value }
+}
+
+fn pack_words(a: &[BigInt], slot: u64, words: usize, metered: bool) -> (Vec<u64>, bool) {
     let mut pos = vec![0u64; words];
-    let mut neg = vec![0u64; words];
-    let mut any_neg = false;
+    let mut neg = None;
     for (i, c) in a.iter().enumerate() {
-        let (s, w) = c.to_u64_digits();
-        if s == Sign::Minus {
-            any_neg = true;
-            or_shifted(&mut neg, &w, i * b);
+        let dst = if c.sign() == Sign::Minus {
+            neg.get_or_insert_with(|| vec![0u64; words])
         } else {
-            or_shifted(&mut pos, &w, i * b);
-        }
+            &mut pos
+        };
+        let mut bit = i as u64 * slot;
+        for_each_u64_limb(c, |word| {
+            or_shifted(dst, word, bit);
+            bit += 64;
+        });
     }
-    let p = from_words(&pos);
-    if any_neg {
-        p - from_words(&neg)
-    } else {
-        p
+    let negative = neg.is_some_and(|neg| zmul::subtract_packed(&mut pos, &neg, metered));
+    while pos.last() == Some(&0) {
+        pos.pop();
     }
+    (pos, negative)
 }
 
 /// Bits [start, start + len) of a little-endian word array, as words.
@@ -309,6 +315,144 @@ pub fn mul(a: &[BigInt], b: &[BigInt]) -> ZPoly {
         pack(a, slot) * pack(b, slot)
     };
     unpack(&z, a.len() + b.len() - 1, slot)
+}
+
+pub(crate) const COMPOSE_WORK: &str = "the composition exceeds the polynomial work budget (use smaller inputs)";
+
+pub(crate) fn compose_charge(meter: &mut Meter, work: u64) -> Result<(), String> {
+    let work = usize::try_from(work).map_err(|_| COMPOSE_WORK.to_string())?;
+    meter.add(work).map_err(|_| COMPOSE_WORK.to_string())
+}
+
+fn compose_mul(a: &[BigInt], b: &[BigInt], meter: &mut Meter) -> Result<ZPoly, String> {
+    if a.is_empty() || b.is_empty() {
+        return Ok(vec![]);
+    }
+    let (ab, bb) = (max_bits(a), max_bits(b));
+    let (aw, bw) = (ab.div_ceil(64) + 1, bb.div_ceil(64) + 1);
+    let short = a.len().min(b.len());
+    if short <= 4 {
+        compose_charge(meter, (a.len() as u64).saturating_mul(b.len() as u64).saturating_mul(aw * bw))?;
+        if short == 1 {
+            let (poly, scalar) = if a.len() == 1 { (b, &a[0]) } else { (a, &b[0]) };
+            return Ok(poly.iter().map(|c| c * scalar).collect());
+        }
+        return Ok(mul_classical(a, b));
+    }
+    let slot = ab + bb + log2_ceil(short) + 2;
+    let words = |len: usize| {
+        (len as u64).checked_mul(slot).and_then(|bits| usize::try_from(bits.div_ceil(64)).ok())
+            .ok_or_else(|| COMPOSE_WORK.to_string())
+    };
+    let (wa, wb) = (words(a.len())?, words(b.len())?);
+    let schoolbook = wa.min(wb) as u64 <= zmul::SCHOOLBOOK_WORDS;
+    let work = if schoolbook {
+        zmul::schoolbook_work(wa, wb)
+    } else {
+        mul_words_local_work(wa, wb)
+    }.ok_or_else(|| COMPOSE_WORK.to_string())?;
+    compose_charge(meter, work.saturating_add(32 * (wa as u64 + wb as u64)))?;
+    // One spare word lets the final shifted limb write its zero high part.
+    let (x, xneg) = pack_words(a, slot, wa + 1, true);
+    let y = (!std::ptr::eq(a, b)).then(|| pack_words(b, slot, wb + 1, true));
+    let (yw, yneg) = y.as_ref().map_or((x.as_slice(), xneg), |(w, neg)| (w.as_slice(), *neg));
+    let z = if schoolbook { zmul::mul_words_schoolbook(&x, yw) } else { mul_words_local(&x, yw) };
+    let terms = a.len() + b.len() - 1;
+    let mut result = Vec::with_capacity(terms);
+    zmul::unpack_digits(&z, xneg != yneg, terms, slot, |limbs, neg| {
+        result.push(from_limbs(neg, limbs));
+        Ok(())
+    })?;
+    Ok(trim(result))
+}
+
+// For a small affine substitution, keep the entire composition in the
+// same Kronecker base. Squaring and combining on integers avoids unpacking
+// (and repacking) every intermediate polynomial. Larger packed operands
+// use the general path, which chooses a new slot for each product.
+fn compose_affine(f: &[BigInt], g: &[BigInt], meter: &mut Meter) -> Result<Option<ZPoly>, String> {
+    let grow = (g[0].abs() + g[1].abs() - BigInt::one()).bits();
+    let slot = max_bits(f) + (f.len() as u64 - 1) * grow + log2_ceil(f.len()) + 2;
+    let size = (f.len() as u64).saturating_mul(slot).div_ceil(64);
+    if size > 8 * zmul::SCHOOLBOOK_WORDS {
+        return Ok(None);
+    }
+    let mut power = pack(g, slot as usize);
+    let mut values = f.to_vec();
+    let multiply = |a: &BigInt, b: &BigInt, meter: &mut Meter| {
+        compose_charge(meter, (a.bits().div_ceil(64) + 1) * (b.bits().div_ceil(64) + 1))?;
+        Ok::<_, String>(a * b)
+    };
+    let mut k = 1;
+    loop {
+        for i in (0..f.len() - k).step_by(2 * k) {
+            let high = std::mem::take(&mut values[i + k]);
+            if !high.is_zero() {
+                values[i] += multiply(&high, &power, meter)?;
+            }
+        }
+        k *= 2;
+        if k >= f.len() {
+            break;
+        }
+        power = multiply(&power, &power, meter)?;
+    }
+    let (sign, words) = values[0].to_u64_digits();
+    let mut result = Vec::with_capacity(f.len());
+    zmul::unpack_digits(&words, sign == Sign::Minus, f.len(), slot, |limbs, neg| {
+        result.push(from_limbs(neg, limbs));
+        Ok(())
+    })?;
+    Ok(Some(trim(result)))
+}
+
+/// Compose two normalized integer polynomials within the caller's admitted
+/// memory and work. Split f at powers of two so every node shares the same
+/// precomputed powers of g. A constant g uses scalar Horner.
+pub fn compose(f: &[BigInt], g: &[BigInt], meter: &mut Meter) -> Result<ZPoly, String> {
+    fn combine(f: &[BigInt], powers: &[ZPoly], meter: &mut Meter) -> Result<ZPoly, String> {
+        sagebrush_interrupt::check_coarse();
+        compose_charge(meter, 1)?;
+        if f.len() <= 1 {
+            return Ok(trim(f.to_vec()));
+        }
+        let level = (f.len() - 1).ilog2() as usize;
+        let (lo, hi) = f.split_at(1 << level);
+        let low = combine(lo, powers, meter)?;
+        let high = combine(hi, powers, meter)?;
+        let mut result = compose_mul(&high, &powers[level], meter)?;
+        if result.len() < low.len() {
+            result.resize(low.len(), BigInt::zero());
+        }
+        for (a, b) in result.iter_mut().zip(low) {
+            *a += b;
+        }
+        Ok(trim(result))
+    }
+
+    if f.len() <= 1 || g.is_empty() {
+        return Ok(trim(f.iter().take(1).cloned().collect()));
+    }
+    if g.len() == 1 {
+        let mut value = BigInt::zero();
+        let words = g[0].bits().div_ceil(64) + 1;
+        for c in f.iter().rev() {
+            compose_charge(meter, (value.bits().div_ceil(64) + 1) * words + c.bits().div_ceil(64))?;
+            value = value * &g[0] + c;
+        }
+        return Ok(trim(vec![value]));
+    }
+    if g.len() == 2 {
+        if let Some(result) = compose_affine(f, g, meter)? {
+            return Ok(result);
+        }
+    }
+    let mut powers = vec![g.to_vec()];
+    for _ in 0..(f.len() - 1).ilog2() {
+        let last = powers.last().unwrap();
+        powers.push(compose_mul(last, last, meter)?);
+    }
+    combine(f, &powers, meter)
 }
 
 pub fn add(a: &[BigInt], b: &[BigInt]) -> ZPoly {
@@ -550,8 +694,128 @@ fn primitive_sign(a: ZPoly) -> ZPoly {
     }
 }
 
+/// The resultant of a and b (constant term first), multimodular: the
+/// resultant modulo primes not dividing either leading coefficient, by
+/// Euclid's algorithm with Res(a, b) = (-1)^(deg a deg b) lc(b)^(deg a -
+/// deg r) Res(b, r) for r = a mod b (von zur Gathen and Gerhard, "Modern
+/// Computer Algebra", section 6.11), combined by Chinese remaindering
+/// until the product of the primes exceeds twice Hadamard's bound
+/// ||a||^deg b ||b||^deg a on the Sylvester determinant.  The resultant
+/// of a nonzero constant c and a polynomial of degree n is c^n; with a
+/// zero polynomial it is 0.
+pub fn resultant(a: &[BigInt], b: &[BigInt]) -> BigInt {
+    let (a, b) = (trim(a.to_vec()), trim(b.to_vec()));
+    if a.is_empty() || b.is_empty() {
+        return BigInt::zero();
+    }
+    let (m, n) = (a.len() - 1, b.len() - 1);
+    if m == 0 {
+        return pow_usize(&a[0], n);
+    }
+    if n == 0 {
+        return pow_usize(&b[0], m);
+    }
+    let bound = n as f64 * norm_log2(&a) + m as f64 * norm_log2(&b) + 2.0;
+    let mut crt = Crt::new();
+    // (Primes::new: no process-wide cache of every prime used, unlike ntt())
+    for p in Primes::new() {
+        let md = Modulus::new(p);
+        if mod_u64(a.last().unwrap(), &md) == 0 || mod_u64(b.last().unwrap(), &md) == 0 {
+            continue;
+        }
+        crt.add(resultant_mod(reduce(&a, &md), reduce(&b, &md), &md), &md);
+        if crt.m.bits() as f64 > bound {
+            return crt.signed();
+        }
+        sagebrush_interrupt::check_coarse();
+    }
+    unreachable!()
+}
+
+fn pow_usize(c: &BigInt, e: usize) -> BigInt {
+    num_traits::pow::pow(c.clone(), e)
+}
+
+/// An upper bound on log2 of the Euclidean norm: the largest coefficient's
+/// bits plus half log2 of their number (no squares formed).
+fn norm_log2(a: &[BigInt]) -> f64 {
+    max_bits(a) as f64 + (a.len() as f64).log2() / 2.0 + 1e-9
+}
+
+/// The resultant modulo p of a and b, both of their full degree modulo p.
+fn resultant_mod(mut a: Vec<u64>, mut b: Vec<u64>, md: &Modulus) -> u64 {
+    let mut res = 1u64;
+    // (Stop is polled about every 2^16 word operations: a remainder step
+    // costs about (deg a - deg b + 1) deg b of them)
+    let mut work = 0usize;
+    loop {
+        let (da, db) = (a.len() - 1, b.len() - 1);
+        work += (da.saturating_sub(db) + 1) * (db + 1);
+        if work >= 1 << 16 {
+            work = 0;
+            sagebrush_interrupt::check_coarse();
+        }
+        if db == 0 {
+            return md.mul(res, md.pow(b[0], da as u64));
+        }
+        let r = nmod_poly::rem(&a, &b, md);
+        if r.is_empty() {
+            return 0;
+        }
+        let dr = r.len() - 1;
+        if (da * db) % 2 == 1 {
+            res = md.neg(res);
+        }
+        res = md.mul(res, md.pow(*b.last().unwrap(), (da - dr) as u64));
+        a = b;
+        b = r;
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn resultant_matches_sylvester() {
+        use crate::zmat::{det, ZMat};
+        let b = |v: &[i64]| v.iter().map(|&x| BigInt::from(x)).collect::<Vec<_>>();
+        // known values
+        assert_eq!(resultant(&b(&[-2, 0, 1]), &b(&[-3, 0, 1])), BigInt::from(1));
+        assert_eq!(resultant(&b(&[-1, 1]), &b(&[-1, 0, 1])), BigInt::from(0)); // shared root 1
+        assert_eq!(resultant(&b(&[5]), &b(&[1, 2, 3])), BigInt::from(25));
+        assert_eq!(resultant(&b(&[]), &b(&[1, 2])), BigInt::from(0));
+        assert_eq!(resultant(&b(&[7]), &b(&[3])), BigInt::from(1));
+        // (the dispatch replies in hex; a negative is a leading '-', as Python's int(s, 16) reads)
+        assert_eq!(BigInt::from(-255).to_str_radix(16), "-ff");
+        // against the Sylvester determinant on pseudo-random inputs
+        let mut seed = 12345u64;
+        let mut next = |lo: i64, hi: i64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            lo + (seed % (hi - lo + 1) as u64) as i64
+        };
+        for (m, n, h) in [(1, 1, 9), (3, 2, 50), (5, 5, 1000), (8, 3, 3), (6, 7, 1 << 30)] {
+            let mut a: Vec<i64> = (0..=m).map(|_| next(-h, h)).collect();
+            let mut c: Vec<i64> = (0..=n).map(|_| next(-h, h)).collect();
+            if a[m] == 0 { a[m] = 1; }
+            if c[n] == 0 { c[n] = -1; }
+            let (pa, pb) = (b(&a), b(&c));
+            let size = m + n;
+            let mut s = ZMat::zero(size, size);
+            for i in 0..n {
+                for (j, x) in pa.iter().rev().enumerate() {
+                    s.d[i * size + i + j] = x.clone();
+                }
+            }
+            for i in 0..m {
+                for (j, x) in pb.iter().rev().enumerate() {
+                    s.d[(n + i) * size + i + j] = x.clone();
+                }
+            }
+            assert_eq!(resultant(&pa, &pb), det(&s), "{m} {n} {h}");
+        }
+    }
+
     use super::*;
 
     fn rng(seed: &mut u64) -> u64 {

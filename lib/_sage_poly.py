@@ -5,6 +5,10 @@ printed as Sage prints them.  Dense, coefficients constant term first."""
 
 from fractions import Fraction as _F
 import re as _re
+import _parents
+# (Sage's sage.structure.coerce_exceptions.CoercionException and
+# sage.categories.pushout.pushout, served to Sage's module paths)
+from _parents import CoercionException, pushout
 import sys as _sys
 
 
@@ -284,7 +288,7 @@ class _Ring:
         return _sa().Integer(_r.randrange(int(x), int(y)))
 
 
-class IntegerRing_class(_Ring):
+class IntegerRing_class(_Ring, _parents.Parent):
     """The ring of integers, ZZ: exact integers of any size.
 
     ZZ(x) makes an integer from an int, a string, or an integral rational
@@ -312,8 +316,42 @@ class IntegerRing_class(_Ring):
         # (one ZZ: a pickle or a copy of it is ZZ itself, as in Sage)
         return "ZZ"
 
+    def _coerce_map_from_(self, S):
+        """ZZ from int (Sage's native morphism), bool and NumPy's integer
+        types; nothing else coerces in.
+
+        EXAMPLES::
+
+            sage: ZZ.coerce_map_from(int)
+            Native morphism:
+              From: Set of Python objects of class 'int'
+              To:   Integer Ring
+            sage: ZZ.has_coerce_map_from(bool), ZZ.has_coerce_map_from(float)
+            (True, False)
+        """
+        # (an int: ZZ's element is the int itself, a NumPy integer's value)
+        if S is int:
+            return _parents.Map(int, self, int, kind="Native morphism")
+        if S is bool or (isinstance(S, type) and _parents._numpy_kind(S) == "int"):
+            return _parents.Map(S, self, int)
+        return None
+
+    def _get_action_(self, S, op, self_on_left):
+        return _parents.coercion_model.sequence_action(self, S, op, self_on_left)
+
+    def construction(self):
+        """None: ZZ is a base, built from nothing.
+
+        EXAMPLES::
+
+            sage: ZZ.construction() is None
+            True
+        """
+        return None
+
 
 ZZ = IntegerRing_class("Integer Ring", False)
+_parents._ZZ[0] = ZZ
 # The largest degree QQ[a] builds: the number field and every qqbar step on
 # the way (daybreak2's HARD-EC1-1; degree 16 takes 0.2 s, 32 took 8 s).
 _QQ_ALGEBRAIC_MAX_DEGREE = 16
@@ -426,7 +464,7 @@ def _algebraic_extension(R, gens):
         raise NotImplementedError("QQ[%s]: the number field of %s is not available in sagebrush yet (%s)" % (cs[0], f, e)) from None
 
 
-class RationalField(_Ring):
+class RationalField(_Ring, _parents.Parent):
     """The field of rational numbers, QQ: exact fractions, always in lowest terms.
 
     QQ(x) makes a rational from an integer, a fraction, a string such as
@@ -481,6 +519,38 @@ class RationalField(_Ring):
         # (one QQ: a pickle or a copy of it is QQ itself, as in Sage)
         return "QQ"
 
+    def _coerce_map_from_(self, S):
+        """QQ from ZZ (Sage's natural morphism) and int (native); the other
+        integer types through ZZ, its declared source.
+
+        EXAMPLES::
+
+            sage: QQ.coerce_map_from(ZZ)
+            Natural morphism:
+              From: Integer Ring
+              To:   Rational Field
+            sage: QQ.has_coerce_map_from(QQ['x']), QQ.has_coerce_map_from(float)
+            (False, False)
+        """
+        if S is ZZ:
+            return _parents.Map(ZZ, self, _sa().Rational, kind="Natural morphism", injective=True, surjective=False)
+        if S is int:
+            return _parents.Map(int, self, _sa().Rational, kind="Native morphism")
+        return None
+
+    def _get_action_(self, S, op, self_on_left):
+        return _parents.coercion_model.sequence_action(self, S, op, self_on_left)
+
+    def construction(self):
+        """(FractionField, ZZ): QQ is the fraction field of ZZ.
+
+        EXAMPLES::
+
+            sage: QQ.construction()
+            (FractionField, Integer Ring)
+        """
+        return _parents.FractionField(), ZZ
+
     def degree(self):
         """The degree over QQ: 1 (QQ as the number field of degree 1, as in
         Sage: so a newform's hecke_eigenvalue_field().degree() is 1 for every
@@ -499,6 +569,10 @@ class RationalField(_Ring):
 
 
 QQ = RationalField("Rational Field", True)
+QQ._declare_coercion_source(ZZ)
+ZZ._declare_coercion_target(QQ)
+ZZ._freeze_coercion_()
+QQ._freeze_coercion_()
 
 
 def _derivative_count(args, gen, name):
@@ -1499,6 +1573,15 @@ class Polynomial:
         else:
             (v,) = args
         from _sagebrush_lib import poly
+        if _is_polynomial(v):
+            ring = v._ring
+            if self._ring._base is QQ and ring._base is ZZ:
+                ring = v._qq_ring()
+            if len(self._c) <= 1:
+                # a constant: its value, whatever the argument (which is
+                # not sent to the engine)
+                return Polynomial(ring, list(self._c))
+            return _from_tokens(ring, poly._compose(self._c, v._c))
         # (an exact type, compared by identity only: no hash or equality of
         # the point's class runs while classifying it)
         t, Q = type(v), _sa().Rational
@@ -1515,6 +1598,27 @@ class Polynomial:
             if self._ring._base is QQ or t is Q:
                 return Q._from_coprime_ints(int(n, 16), int(d, 16) if d else 1)
             return int(n, 16)
+        if len(self._c) <= 1 and not isinstance(v, (int, _F)):
+            c0 = self._out(self._c[0] if self._c else 0)
+            if v is None:
+                # (Sage: R(c)(None) is R(c) itself)
+                return self
+            nr, nc = getattr(v, "nrows", None), getattr(v, "ncols", None)
+            if callable(nr) and callable(nc):
+                if nr() == nc():
+                    # (a square matrix: c0 times its identity, as Sage's)
+                    return c0 * v ** 0
+                # (a rectangular one has no v^0: evaluated below, as before, a nonzero constant raising as
+                # Sage's; R(0) is the scalar 0, false as Sage's zero matrix is, no 0*inf in its entries)
+            elif hasattr(v, "dot_product"):
+                # (a vector: evaluated below, as before (R(0)(v) is the scalar 0, whose truth value is Sage's;
+                # Sage gives v's zero vector, but Sagebrush's vectors are true when they have entries))
+                pass
+            else:
+                # (a constant at a ring element: c0 v^0, in the common parent
+                # of the coefficients' ring and the argument's, as Sage's: R(0)(x)
+                # is R's zero, not a scalar)
+                return c0 * v ** 0
         r = 0
         for a in reversed(self._c):
             r = r * v + a
@@ -1709,20 +1813,48 @@ class Polynomial:
             sage: R.<x> = ZZ[]
             sage: (x^2 - 2).resultant(x^2 - 3)
             1
+
+        The result is admitted before it is computed: five times its size
+        bound (Hadamard's, ||a||^deg b ||b||^deg a), against the memory
+        share of one polynomial computation::
+
+            sage: try:  # sagebrush only
+            ....:     R(2^100000 + 1).resultant(x^100000 + 1)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__)
+            SagebrushMemoryError
         """
-        a, b = self.change_ring(QQ), other.change_ring(QQ)
+        from _sagebrush_lib import poly
+        import fractions
+        if type(other) is fractions.Fraction:
+            # (a Python Fraction is not a Sage number: Sage refuses it here)
+            raise TypeError("the resultant needs a polynomial in %s or a Sage number" % self._ring._name)
+        o = self._coerce(other)
+        if o is None:
+            # (a polynomial in the same variable over another ring: its
+            # coefficients read exactly over QQ, as before; the result stays
+            # an integer or rational rather than moving into that ring)
+            try:
+                if str(other.parent().gen()) != self._ring._name:
+                    raise TypeError
+                o = other.change_ring(QQ)
+            except (AttributeError, TypeError, ValueError, ArithmeticError):
+                raise TypeError("the resultant needs a polynomial in %s or a number" % self._ring._name) from None
+        # (over QQ the result is in QQ, integral or not, as Sage's)
+        over_qq = self._ring._base is QQ or o._ring._base is QQ
+        a, b = self.change_ring(QQ), o.change_ring(QQ)
         if not a or not b:
-            return 0
-        res = _F(1)
-        while b.degree() > 0:
-            r = a.quo_rem(b)[1]
-            if not r:
-                return 0
-            m, n, k = a.degree(), b.degree(), r.degree()
-            res *= (-1) ** (m * n) * _F(b.leading_coefficient()) ** (m - k)
-            a, b = b, r
-        res *= _F(b.leading_coefficient()) ** a.degree() if b else 0
-        return _norm(res)
+            return _sa().Rational._from_coprime_ints(0, 1) if over_qq else _sa().Integer(0)
+        # (the engine's multimodular resultant of the integer polynomials
+        # A = da a and B = db b: Res(a, b) = Res(A, B) / (da^deg b db^deg a);
+        # the Euclidean algorithm over QQ grew its remainders' coefficients)
+        da, A = a._integral()
+        db, B = b._integral()
+        _admit_resultant(A, B)
+        r = _F(poly.resultant(A, B)) / (_F(da) ** b.degree() * _F(db) ** a.degree())
+        if over_qq:
+            return _sa().Rational._from_coprime_ints(r.numerator, r.denominator)
+        return _norm(r)
 
     def discriminant(self):
         """The discriminant.
@@ -1735,9 +1867,12 @@ class Polynomial:
         """
         n = self.degree()
         if n < 1:
-            raise ValueError("discriminant of a constant")
-        r = _F(self.resultant(self.derivative())) / _F(self.leading_coefficient())
-        return _norm((-1) ** (n * (n - 1) // 2) * r)
+            # (as Sage: the discriminant of a constant, or of 0, is 0)
+            return self._ring._base(0)
+        r = (-1) ** (n * (n - 1) // 2) * _F(self.resultant(self.derivative())) / _F(self.leading_coefficient())
+        if self._ring._base is QQ:
+            return _sa().Rational._from_coprime_ints(r.numerator, r.denominator)
+        return _norm(r)
 
     # ---- factoring
     def factor(self):
@@ -2135,3 +2270,42 @@ class PolyFactorization(list):
 
 import _sage_frac as _frac
 _frac._install_ring_extras(PolynomialRing_)
+
+
+# (the engine's own default when no memory figure is known: poly_share's None)
+_ENGINE_POLY_DEFAULT_BYTES = 512 << 20
+
+
+def _resultant_bound_bits(A, B):
+    """An upper bound on the bits of Res(A, B) for integer coefficient lists
+    (constant term first, nonzero, trimmed): Hadamard's on the Sylvester
+    determinant, deg B log2 ||A|| + deg A log2 ||B|| + 2, with log2 ||C|| at
+    most the largest coefficient's bits plus half log2 of their number; for
+    a constant c, c^n."""
+    m, n = len(A) - 1, len(B) - 1
+    if m == 0:
+        return abs(A[0]).bit_length() * n + 1
+    if n == 0:
+        return abs(B[0]).bit_length() * m + 1
+
+    def lg(C):
+        return max(abs(c).bit_length() for c in C) + len(C).bit_length() / 2 + 1
+
+    return int(n * lg(A) + m * lg(B)) + 2
+
+
+def _admit_resultant(A, B):
+    """Refuse a resultant that cannot fit the memory share of one polynomial
+    computation (_capacity.poly_share), before the engine builds it: at the
+    end of the call the result (its bound's size, b bytes), its hex string
+    (2b) and the serialized reply (2b) coexist, 5b in all; the Chinese
+    remaindering before them holds less."""
+    import _capacity
+    import _memguard
+    need = 5 * _resultant_bound_bits(A, B) // 8
+    limit = _capacity.poly_share()
+    if limit is None:
+        limit = _ENGINE_POLY_DEFAULT_BYTES
+    if need > limit:
+        raise _memguard.memory_guard("This resultant of polynomials of degrees %d and %d" % (len(A) - 1, len(B) - 1),
+                                     need, limit, "one polynomial computation")

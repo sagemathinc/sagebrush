@@ -21,6 +21,11 @@ export const LABELS = Object.freeze({
   docPresence: "sagebrush.e2e.doc.presence.v1",
   // ---- a document key generation's CEK, wrapped under K_wrap[e] for its declaration: the wrapping's AAD (doc-cek.ts)
   docCekWrap: "sagebrush.e2e.doc.cek-wrap.v1",
+  // ---- a storage volume's master key (sb cloud), wrapped under K_wrap[e]: the wrapping's AAD, and the signed bytes of
+  // a device's PUT of one (spelled in volume-key.mjs, the server's and the client's)
+  volumeKeyWrap: "sagebrush.e2e.volume.key-wrap.v1",
+  volumeKeyPut: "sagebrush.e2e.volume-key.put.v1",
+  volumeKeyCommit: "sagebrush.e2e.volume.key-commit.v1",
   // ---- the key chain's (keys and devices, §11.1 and §11.2): here so that one table covers every label
   keyring: "sagebrush.keyring.v1",
   kemPop: "sagebrush.kem-pop.v1",
@@ -35,6 +40,8 @@ export const LABELS = Object.freeze({
   // ---- a sealed index op's signed bytes (§4.1; e2e PR 5b): spelled in sealed-op.mjs (the server's and the client's),
   // registered here so that the one collision check covers it
   sealedOp: "sagebrush.e2e.sealed-op.v1",
+  // ---- a device's fingerprint, as the devices list and the approval card show it (page-keys.ts)
+  deviceFingerprint: "sagebrush.e2e.device-fp.v1",
   // ---- the site's one recovery derivation (site-recovery.mjs, beside e2e/): registered here so that the one collision
   // check covers it
   siteRecovery: "sagebrush.site-recovery.v1",

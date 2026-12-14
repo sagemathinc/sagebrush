@@ -1,0 +1,37 @@
+{
+ "engine/sym/tests/limit_identities.rs ::  :: use sagebrush_sym::{limit::{limit, Dir}, parse::parse, to_string}; #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (limits)",
+  "reason": "the word limit in a test of limit(): the function's name, not a cap"
+ },
+ "engine/sym/tests/limit_identities.rs :: refusals_are_quick :: assert!(dt < Duration::from_secs(1), \"limit({f}, x={a}) took {dt:?}\"); #0": {
+  "class": "none",
+  "owner": "symbolic calculus",
+  "reason": "a test's call of the limit function and its assertions on the result; refuses nothing"
+ },
+ "engine/sym/tests/limit_identities.rs :: refusals_are_quick :: assert!(r.is_err(), \"limit({f}, x={a}) = {r:?}\"); #0": {
+  "class": "none",
+  "owner": "symbolic calculus",
+  "reason": "a test's call of the limit function and its assertions on the result; refuses nothing"
+ },
+ "engine/sym/tests/limit_identities.rs :: run :: let r = sagebrush_sym::err::catch(|| limit(&pf, \"x\", &pa, Dir::Both)); #0": {
+  "class": "none",
+  "owner": "symbolic calculus",
+  "reason": "a test's call of the limit function and its assertions on the result; refuses nothing"
+ },
+ "engine/sym/tests/limit_identities.rs :: trig_identity_limits :: assert!(dt < Duration::from_secs(1), \"limit({f}, x={a}) took {dt:?}\"); #0": {
+  "class": "none",
+  "owner": "symbolic calculus",
+  "reason": "a test's call of the limit function and its assertions on the result; refuses nothing"
+ },
+ "engine/sym/tests/limit_identities.rs :: trig_identity_limits :: assert_eq!(r.as_deref().ok(), Some(*want), \"limit({f}, x={a})\"); #0": {
+  "class": "none",
+  "owner": "symbolic calculus",
+  "reason": "a test's call of the limit function and its assertions on the result; refuses nothing"
+ },
+ "engine/sym/tests/limit_identities.rs :: trig_identity_limits :: fn trig_identity_limits() { #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (limits)",
+  "reason": "the word limit in a test of limit(): the function's name, not a cap"
+ }
+}

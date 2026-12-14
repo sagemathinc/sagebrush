@@ -1,0 +1,11 @@
+inputs/
+drivers/*.sage.py
+drivers/hex/.lake/
+drivers/symplex/target/
+results/*/parts/
+results/*/logs/
+# Every system's answers (about 1 MB each, mostly fpmul's product): made again
+# by running; check.py needs them beside each other, not in git.
+results/*/*.json
+!results/*/checks.json
+!results/*/hex-lake-manifest.json

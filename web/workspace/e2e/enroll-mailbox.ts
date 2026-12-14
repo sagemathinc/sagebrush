@@ -33,7 +33,10 @@ async function read(t: Transport, session: string, phase: number): Promise<strin
   throw new EnrollError("server", `the setup message couldn't be read (${r.status})`);
 }
 
-export type WaitOpts = { signal?: AbortSignal; pollMs?: number; waitMs?: number; now?: () => number };
+export type WaitOpts = { signal?: AbortSignal; pollMs?: number; waitMs?: number; now?: () => number;
+  /** (approved, complete) called synchronously with the last Cancel check, right before the durable commit: after it a
+   * Cancel changes nothing, so a page hides its Cancel here (no click can come in between) */
+  onCommit?: () => void };
 
 /** Wait for a phase's message and parse it (closed schema); refuses on cancel, expiry, or a malformed message. */
 export function wait(t: Transport, session: string, phase: 1, o?: WaitOpts): Promise<Phase1>;

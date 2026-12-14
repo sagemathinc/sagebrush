@@ -19,6 +19,56 @@
   "owner": "bigint",
   "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
  },
+ "engine/bigint/src/ntt.rs :: carry_rows_from_dashu :: let a = [u64::MAX, PRIMES[0].0, PRIMES[1].0, PRIMES[2].0, 1 << 63]; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test data and transform parameters for exactness and work accounting checks"
+ },
+ "engine/bigint/src/ntt.rs :: carry_rows_from_dashu :: mul_words(&a, &[u64::MAX; 4]), #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test data and transform parameters for exactness and work accounting checks"
+ },
+ "engine/bigint/src/ntt.rs :: combine_words :: assert!(MAX_LOG == 50); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Fixed prime and carry invariants for the three-prime word square."
+ },
+ "engine/bigint/src/ntt.rs :: combine_words :: assert!(p > 31 << 57 && p < 1 << 62 && (p - 1).trailing_zeros() >= MAX_LOG); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Fixed prime and carry invariants for the three-prime word square."
+ },
+ "engine/bigint/src/ntt.rs :: combine_words :: debug_assert!(carry <= u64::MAX as u128); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Fixed prime and carry invariants for the three-prime word square."
+ },
+ "engine/bigint/src/ntt.rs :: convolution_work_bounds_the_counted_stages :: let a = vec![u64::MAX; (n / 2).max(1)]; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test data and transform parameters for exactness and work accounting checks"
+ },
+ "engine/bigint/src/ntt.rs :: convolution_work_bounds_the_counted_stages :: let t = Table::new(p, g, MAX_LOG, 18); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test data and transform parameters for exactness and work accounting checks"
+ },
+ "engine/bigint/src/ntt.rs :: cyclic_square_rows_and_work :: let a = [u64::MAX, 4 * PRIMES[0].0, 1 << 63, 17]; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test inputs and table parameters for square exactness and work accounting."
+ },
+ "engine/bigint/src/ntt.rs :: cyclic_square_rows_and_work :: let t = Table::new(p, g, MAX_LOG, log); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test inputs and table parameters for square exactness and work accounting."
+ },
+ "engine/bigint/src/ntt.rs :: cyclic_square_rows_and_work :: let x = vec![u64::MAX; words]; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test inputs and table parameters for square exactness and work accounting."
+ },
  "engine/bigint/src/ntt.rs :: mul_mod_matches_naive :: u64::MAX - 58, #0": {
   "class": "none",
   "owner": "bigint",
@@ -33,6 +83,26 @@
   "class": "none",
   "owner": "poly_mul",
   "reason": "poly_mul's derived bounds, a closed form's const assertion, a field mask, a benchmark's output or a test assertion: refuses nothing itself"
+ },
+ "engine/bigint/src/ntt.rs :: new :: assert!(log <= MAX_LOG && b.len() <= n, \"Fixed: a factor longer than its transform\"); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: sums_of_products :: assert!(log <= MAX_LOG); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: sums_of_products_are_the_signed_sums_exactly :: if case % 9 == 0 { vec![u64::MAX; len] } else { (0..len).map(|_| next()).collect() } #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: sums_of_products_are_the_signed_sums_exactly :: let big = vec![u64::MAX; 3000]; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
  },
  "engine/bigint/src/ntt.rs :: table_for :: let max_root_log = (p - 1).trailing_zeros(); #0": {
   "class": "none",
@@ -68,5 +138,10 @@
   "class": "none",
   "owner": "series ops",
   "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/bigint/src/ntt.rs :: word_grid_against_dashu :: let ones = vec![u64::MAX; n]; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test data and transform parameters for exactness and work accounting checks"
  }
 }

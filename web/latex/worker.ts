@@ -9,9 +9,9 @@
 import "./engine/shim.mjs";
 import { Engine, withBeamer, withPythontex, installPythontex, once, declaresBeamer } from "./engine/pipeline.mjs";
 import { setKatex, installBeamer } from "./engine/render.mjs";
-import { boundRender, tooLargeProblem } from "./split";
-import { WRAPPER_VERSION, itemKey } from "./engine/sagetex.mjs";
-import { engineInputs, type Known } from "./inputs";
+import { previewResult } from "./preview-result";
+import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
+import { engineInputs, inputsVersion, renderInputs, type Known } from "./inputs";
 
 
 let eng: any = null;
@@ -23,6 +23,9 @@ const ready = import(/* @vite-ignore */ new URL("sagebrush-math.js", self.locati
 const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-beamer.js", self.location.href).href).then(installBeamer));
 // (PythonTeX's results pass, engine/pythontex.mjs: a chunk of its own too, fetched only when a document has a PythonTeX
 //  result to read back (the update's needPy); then the same text rendered again, not expanded again)
+// (a .bib's reading, bib.ts: a chunk of its own too, fetched when a document has a .bib read (and no .bbl): inputs.ts
+//  makes the .bbl from it; a failed fetch leaves the placeholder, as with no .bib)
+const loadBib = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-bib.js", self.location.href).href).then((m: any) => m.bblFor));
 const loadPythontex = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-pythontex.js", self.location.href).href).then(installPythontex));
 
 self.onmessage = async (e: MessageEvent) => {
@@ -38,23 +41,21 @@ self.onmessage = async (e: MessageEvent) => {
     if (!eng || m.reset) eng = new Engine({ images: m.images || {}, sage, run: !!m.run });
     else eng.opts = Object.assign({}, eng.opts, { images: m.images || {}, sage, run: !!m.run });
     if (m.inputs && typeof m.inputs.docPath === "string" && Array.isArray(m.inputs.known)) inputs = { docPath: m.inputs.docPath, known: new Map(m.inputs.known.slice(0, 1024)), version: Number(m.inputs.version) || 0 };
-    const ei = inputs ? engineInputs(inputs.docPath, inputs.known) : null;
-    const text = String(m.text ?? ""), opts = ei ? { inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputs!.version } } : {};
+    const hasBib = !!inputs && [...inputs.known].some(([p, k]) => /\.bib$/i.test(p) && "text" in k);
+    const makeBbl = hasBib ? await loadBib().catch(() => undefined) : undefined;
+    const text = String(m.text ?? "");
+    // (the inputs with a .bib's .bbl made for the keys the render cites, inputs.ts renderInputs: a \cite inside a macro gets
+    //  its entry, as LaTeX's second run; their version with the .bbl's hash, inputsVersion)
+    const optsOf = (x: ReturnType<typeof engineInputs> | null) => x ? { inputs: { files: x.files, resolve: x.resolve, jobname: x.jobname, version: inputsVersion(x, inputs!.version) } } : {};
+    let opts = {} as ReturnType<typeof optsOf>, r: any;
+    if (inputs) {
+      const got = renderInputs((cited) => engineInputs(inputs!.docPath, inputs!.known, false, text, makeBbl, cited), (x) => { const o = optsOf(x); const res = eng!.update(text, { cold: !!m.cold, ...o }); opts = o; return res; });
+      r = got.r;
+    } else r = eng.update(text, { cold: !!m.cold });
     // (rendered again with beamer's code: the same text, so not expanded again)
-    let r = await withBeamer(eng.update(text, { cold: !!m.cold, ...opts }), loadBeamer, () => eng.update(text, opts));
+    r = await withBeamer(r, loadBeamer, () => eng.update(text, opts));
     if (r.needPy) r = await withPythontex(r, loadPythontex, () => eng.update(text, opts));
-    // (each piece with its UTF-8 size, b: the page's patch budget charges the same measure as split.ts; a chunk shown
-    //  as a placeholder: latex_check's warning at its place, check.ts; past RENDER_BOUNDS, the document up to there and
-    //  a note where it stops, said to latex_check too)
-    const tooLarge: { kind: string; name: string; at: number }[] = [];
-    const { items, groups, pos, cut } = boundRender(r.chunks, r.chunkPos, text, (g, why, size) => tooLarge.push(tooLargeProblem(why, size, r.chunkPos?.[g])));
-    if (cut) tooLarge.push({ kind: "toolong", name: "the rest of the document", at: cut.at });
-    (self as any).postMessage(Object.assign(echo, { ok: true, items, groups, pos, imageRefs: r.imageRefs || [], inputRefs: r.inputRefs || [], stats: r.stats, tooLarge: !!cut,
-      // (what latex_check reports, check.ts: small, the problems bounded by the renderer)
-      check: { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: (r.problems || []).concat(tooLarge), frames: r.frames || [], sage: (r.sageItems || []).map((it: any, k: number) => ({ mode: String(it.mode), err: it.err ?? null, at: typeof it.at === "number" ? it.at : -1, ...(r.sageStates?.[k] ? { s: r.sageStates[k].s, msg: r.sageStates[k].msg } : {}),
-        // (and what the editor's Run needs, run-core.mjs: the item's key, its code, a refused one's name; the code
-        //  is the document's own, so all of it is at most the text sent)
-        key: itemKey(it), ...(typeof it.code === "string" && !it.err ? { code: it.code } : {}), ...(it.name ? { name: String(it.name) } : {}) })) } }));
+    (self as any).postMessage(Object.assign(echo, previewResult(r, text)));
   } catch (err: any) {
     eng = null;
     (self as any).postMessage(Object.assign(echo, { ok: false, error: String((err && err.message) || err).slice(0, 300) }));

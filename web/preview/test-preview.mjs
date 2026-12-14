@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import worker, { route, ghPolicy, MIME, DEFAULT_CACHE_CONTROL as WORKER_DEFAULT } from './worker.mjs';
@@ -12,8 +12,11 @@ import * as deployEntry from './entry.mjs';
 import { mockEnabled } from './mock.js';
 import { checkNoticeBrowser } from './browser-notice.mjs';
 import { prepare, MAX_OBJECTS, MAX_BYTES, MAX_FILE_BYTES, MAX_HTML_BYTES, DEFAULT_CACHE_CONTROL, NO_STORE } from '../../scripts/preview/prepare.mjs';
-import { R2, MAX_PREVIOUS_OBJECTS, ATTEMPTS } from '../../scripts/preview/r2.mjs';
-import { upload, UPLOAD_CONCURRENCY } from '../../scripts/preview/upload.mjs';
+import { R2, MAX_PREVIOUS_OBJECTS, MAX_PREVIOUS_RELEASES, ATTEMPTS } from '../../scripts/preview/r2.mjs';
+import { upload, UPLOAD_CONCURRENCY, RELEASE_TARBALL } from '../../scripts/preview/upload.mjs';
+import { readReleases, agentsReleases, RETIRED_RELEASES } from '../../scripts/preview/releases.mjs';
+import { readCredentials, parseCredentials, SECRET_PATH } from '../../scripts/preview/credentials.mjs';
+import { chmodSync } from 'node:fs';
 
 function bucket(entries) {
   const calls = [];
@@ -25,6 +28,47 @@ function bucket(entries) {
     return { body: new Response(bytes).body, size: bytes.length, httpEtag: '"fixture"', json: async () => JSON.parse(bytes) };
   } };
 }
+test("the agents host serves a release tarball from sagebrush-releases first, the preview copy only if it isn't there", async () => {
+  const { readFileSync } = await import('node:fs');
+  const tgz = 'sagebrush-agent-0.8.18.tgz';
+  const releases = bucket({ [`agent/${tgz}`]: 'durable bytes' });
+  const previews = bucket({ [`agents/agents/${tgz}`]: 'preview bytes', 'agents/agents/sagebrush-agent-0.8.17.tgz': 'preview 0.8.17', 'latex/agents/sagebrush-agent-0.8.18.tgz': 'latex copy', 'agents/agents/index.html': 'page' });
+  const get = (url, env) => worker.fetch(new Request(url), env);
+  {
+    const r = await get(`https://agents.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases });
+    assert.equal(r.status, 200); assert.equal(await r.text(), 'durable bytes');
+    assert.equal(r.headers.get('Content-Type'), 'application/octet-stream');
+    assert.deepEqual(releases.calls, [`agent/${tgz}`]); assert.ok(!previews.calls.includes(`agents/agents/${tgz}`), 'the preview copy is not read');
+  }
+  // (not in sagebrush-releases: the preview copy)
+  releases.calls.length = 0; previews.calls.length = 0;
+  {
+    const r = await get('https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.17.tgz', { PREVIEWS: previews, RELEASES: releases });
+    assert.equal(await r.text(), 'preview 0.8.17'); assert.deepEqual(releases.calls, ['agent/sagebrush-agent-0.8.17.tgz']);
+  }
+  // (another host, another path, a look-alike name, or no RELEASES binding: sagebrush-releases is never read)
+  releases.calls.length = 0;
+  for (const [url, env] of [
+    [`https://latex.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases }],
+    ['https://agents.sagebrush.cloud/agents/index.html', { PREVIEWS: previews, RELEASES: releases }],
+    [`https://agents.sagebrush.cloud/${tgz}`, { PREVIEWS: previews, RELEASES: releases }],
+    ['https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.tgz', { PREVIEWS: previews, RELEASES: releases }],
+    ['https://agents.sagebrush.cloud/agents/x/sagebrush-agent-0.8.18.tgz', { PREVIEWS: previews, RELEASES: releases }],
+    [`https://agents.sagebrush.cloud/x/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases }],
+    [`https://agents.sagebrush.cloud/agents/${tgz}.bak`, { PREVIEWS: previews, RELEASES: releases }],
+    [`https://agents.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews }],
+  ]) await get(url, env);
+  assert.deepEqual(releases.calls, [], 'only the agents host, only agents/sagebrush-agent-X.Y.Z.tgz');
+  assert.equal((await get(`https://agents.sagebrush.cloud/agents/${tgz}.bak`, { PREVIEWS: previews, RELEASES: releases })).status, 404, 'a name past the release (.tgz.bak) is not the release');
+  // (the deploy guide and the config name both bindings, for the security review that gates the deploy)
+  assert.match(readFileSync(new URL('./README.md', import.meta.url), 'utf8'), /two native bucket bindings[\s\S]*`RELEASES` -> `sagebrush-releases`/);
+  assert.equal(await (await get(`https://latex.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases })).text(), 'latex copy');
+  assert.equal(await (await get(`https://agents.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews })).text(), 'preview bytes');
+  // (the deployed configuration binds it)
+  assert.match(readFileSync(new URL('./cloudflare.config.ts', import.meta.url), 'utf8'), /RELEASES: bindings\.r2\(\{ name: "sagebrush-releases" \}\)/);
+  assert.match(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8'), /\{ "binding": "RELEASES", "bucket_name": "sagebrush-releases" \}/);
+});
+
 test('host and path validation cannot cross preview prefixes', () => {
   for (const host of ['sagebrush.cloud', 'a.b.sagebrush.cloud', '-a.sagebrush.cloud', 'a_b.sagebrush.cloud', 'a.sagebrush.cloud.evil.test']) {
     assert.equal(route(`https://${host}/`), null);
@@ -305,7 +349,7 @@ test('previous listing admits 6000 and refuses 6001 before any writes', async ()
     globalThis.fetch = pages(false);
     assert.equal((await new R2(credentials, 'latex').list()).length, MAX_PREVIOUS_OBJECTS);
     globalThis.fetch = pages(true);
-    await assert.rejects(new R2(credentials, 'latex').list(), /6000 objects or 6 pages/);
+    await assert.rejects(new R2(credentials, 'latex').list(), /exceeds 6000 objects/);
   } finally { globalThis.fetch = original; }
 });
 test('remote-phase abort cancels an active request instead of granting another 30 seconds', async () => {
@@ -499,6 +543,268 @@ test('skip compares current signed object metadata, size and type; missing/legac
   } finally { globalThis.fetch = original; }
 });
 
+// The agents host's sagebrush-agent tarballs (Dec 7 2026: a publish whose tree lacked the older ones deleted every
+// release before 0.8.17, the desktop app's pinned 0.8.16 among them, and the app's build failed): never deleted, and a
+// publish of agents refuses unless every reviewed release not retired is in the build or on the host, with its bytes.
+const tgz = (v) => `agents/sagebrush-agent-${v}.tgz`;
+const releaseFile = (text) => ({ bytes: Buffer.from(text), type: 'application/gzip', sha256: createHash('sha256').update(text).digest('hex') });
+const fakeHost = (keys, stored = {}, content = {}) => {
+  const ops = [];
+  return {
+    ops,
+    async list() { return keys; },
+    async matches() { return false; },
+    async storedSha256(key) { ops.push('head:' + key); return stored[key] ?? null; },
+    async contentSha256(key) { ops.push('get:' + key); return key in content ? content[key] : 'f'.repeat(64); },
+    async put(key) { ops.push('put:' + key); },
+    async delete(key) { ops.push('delete:' + key); },
+  };
+};
+
+test('a stale release tarball is kept on the agents host only; elsewhere, and any other stale object, deleted as before', async () => {
+  const files = new Map([['index.html', { bytes: Buffer.from('h'), type: MIME.html, sha256: 'b'.repeat(64) }]]);
+  const listed = (name) => [`${name}/stale.js`, `${name}/${tgz('0.8.16')}`, `${name}/${tgz('0.7.1')}`, `${name}/agents/other.tgz`, `${name}/agents/sagebrush-agent-0.8.16.tgz.bak`, `${name}/x/agents/sagebrush-agent-0.8.16.tgz`];
+  // (the agents host, its releases check given: 0.8.16 on it with its digest, 0.7.1 retired)
+  const host = fakeHost(listed('agents'), { [`agents/${tgz('0.8.16')}`]: 'c'.repeat(64) });
+  await upload(host, 'agents', { files }, new AbortController().signal, { sha256: new Map([['0.7.1', 'a'.repeat(64)], ['0.8.16', 'c'.repeat(64)]]), retired: new Set(['0.7.1']) });
+  assert.deepEqual(host.ops.filter((o) => o.startsWith('delete:')).sort(), ['delete:agents/agents/other.tgz', 'delete:agents/agents/sagebrush-agent-0.8.16.tgz.bak', 'delete:agents/stale.js', 'delete:agents/x/agents/sagebrush-agent-0.8.16.tgz']);
+  // (any other preview: its stale tarballs deleted as on master, so they never pile up toward its listing limit)
+  const other = fakeHost(listed('latex'));
+  await upload(other, 'latex', { files }, new AbortController().signal);
+  assert.deepEqual(other.ops.filter((o) => o.startsWith('delete:')).length, 6);
+  // (and the deploy guide says so: the retention and its listing room are the agents preview's only, #6160)
+  const readme = readFileSync(new URL('./README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.match(readme, /On the `agents` preview only, a sagebrush-agent release tarball \(`agents\/sagebrush-agent-X\.Y\.Z\.tgz`\) is never in the stale deletion/);
+  assert.match(readme, /On any other preview such a tarball is an ordinary object: it counts toward the 6,000-object listing limit and is deleted as stale/);
+  assert.match(readme, /\| Previous listing \| At most 6,000 objects \(the `agents` preview: plus 1,000 kept release tarballs\)/);
+  assert.doesNotMatch(readme, /once on a host it stays/);
+  assert.ok(RELEASE_TARBALL.test(tgz('10.20.30')) && !RELEASE_TARBALL.test('agents/sagebrush-agent-0.8.tgz') && !RELEASE_TARBALL.test('agents/sagebrush-agent-0.8.16.tgz/x') && !RELEASE_TARBALL.test('/agents/sagebrush-agent-0.8.16.tgz'));
+});
+
+test("the agents publish: every reviewed release in the build or on the host with its reviewed bytes, else nothing written", async () => {
+  const [a, b, c] = ['A', 'B', 'C'].map(releaseFile);
+  const releases = { sha256: new Map([['0.1.0', a.sha256], ['0.2.0', b.sha256], ['0.3.0', c.sha256]]), retired: new Set(['0.1.0']) };
+  const page = ['index.html', { bytes: Buffer.from('h'), type: MIME.html, sha256: 'b'.repeat(64) }];
+  const run = (files, host) => upload(host, 'agents', { files: new Map(files) }, new AbortController().signal, releases);
+  // (0.2.0 on the host with its bytes, 0.3.0 in the build: published; the retired 0.1.0 needn't be anywhere)
+  {
+    const host = fakeHost([`agents/${tgz('0.2.0')}`], { [`agents/${tgz('0.2.0')}`]: b.sha256 });
+    await run([page, [tgz('0.3.0'), c]], host);
+    assert.ok(host.ops.includes(`put:agents/${tgz('0.3.0')}`) && host.ops.includes('put:agents/index.html') && host.ops.includes(`head:agents/${tgz('0.2.0')}`) && !host.ops.some((o) => o.startsWith('delete:')));
+  }
+  // (refused before any write: 0.2.0 nowhere; 0.2.0 on the host with other bytes or none; 0.3.0 in the build with
+  //  other bytes; an unreviewed release in the build)
+  for (const [what, files, keys, stored, re] of [
+    ['a reviewed release nowhere', [page, [tgz('0.3.0'), c]], [], {}, /neither in this build nor on the host[^:]*: 0\.2\.0 /],
+    ['a reviewed release on the host with other bytes', [page, [tgz('0.3.0'), c]], [`agents/${tgz('0.2.0')}`], { [`agents/${tgz('0.2.0')}`]: a.sha256 }, /: 0\.2\.0 /],
+    ['a reviewed release on the host without its signed digest', [page, [tgz('0.3.0'), c]], [`agents/${tgz('0.2.0')}`], {}, /: 0\.2\.0 /],
+    ['two missing, named in RELEASE_SHA256 order', [page], [], {}, /: 0\.2\.0, 0\.3\.0 /],
+    ['a reviewed release in the build with other bytes', [page, [tgz('0.2.0'), b], [tgz('0.3.0'), a]], [], {}, /not the reviewed sagebrush-agent release[^:]*: agents\/sagebrush-agent-0\.3\.0\.tgz$/],
+    ['two in the build with other bytes, both named', [page, [tgz('0.2.0'), a], [tgz('0.3.0'), a]], [], {}, /: agents\/sagebrush-agent-0\.2\.0\.tgz, agents\/sagebrush-agent-0\.3\.0\.tgz$/],
+    ['an unreviewed release in the build', [page, [tgz('0.2.0'), b], [tgz('0.3.0'), c], [tgz('0.4.0'), c]], [], {}, /: agents\/sagebrush-agent-0\.4\.0\.tgz$/],
+    ['a retired release in the build with other bytes', [page, [tgz('0.1.0'), b], [tgz('0.2.0'), b], [tgz('0.3.0'), c]], [], {}, /: agents\/sagebrush-agent-0\.1\.0\.tgz$/],
+  ]) {
+    const host = fakeHost(keys, stored);
+    await assert.rejects(run(files, host), re, what);
+    assert.ok(!host.ops.some((o) => o.startsWith('put:') || o.startsWith('delete:')), `${what}: nothing written (${host.ops})`);
+  }
+  // (a release put on the host by hand, with no signed digest: its bytes read and hashed; the reviewed bytes pass, other
+  //  bytes refuse; a signed digest that differs refuses without reading the bytes)
+  {
+    const key = `agents/${tgz('0.2.0')}`;
+    const host = fakeHost([key], {}, { [key]: b.sha256 });
+    await run([page, [tgz('0.3.0'), c]], host);
+    assert.ok(host.ops.includes('get:' + key) && host.ops.includes('put:agents/index.html'), `unsigned, reviewed bytes: published (${host.ops})`);
+    // (gone between the listing and the read, or stored encoded: absent, and named)
+    for (const content of [{ [key]: null }, { [key]: a.sha256 }]) {
+      const h = fakeHost([key], {}, content);
+      await assert.rejects(run([page, [tgz('0.3.0'), c]], h), /: 0\.2\.0 /);
+      assert.ok(!h.ops.some((o) => o.startsWith('put:')), 'nothing written');
+    }
+    const other = fakeHost([key], {}, { [key]: a.sha256 });
+    await assert.rejects(run([page, [tgz('0.3.0'), c]], other), /: 0\.2\.0 /);
+    assert.ok(!other.ops.some((o) => o.startsWith('put:')), 'unsigned, other bytes: nothing written');
+    const signed = fakeHost([key], { [key]: a.sha256 }, { [key]: b.sha256 });
+    await assert.rejects(run([page, [tgz('0.3.0'), c]], signed), /: 0\.2\.0 /);
+    assert.ok(!signed.ops.some((o) => o.startsWith('get:') || o.startsWith('put:')), `a signed digest that differs: refused, its bytes never read (${signed.ops})`);
+  }
+  // (another host's publish has no release check)
+  await upload(fakeHost([]), 'latex', { files: new Map([page]) }, new AbortController().signal);
+});
+
+// (#6159: the host's listing refuses more than MAX_PREVIOUS_RELEASES kept tarballs, so a publish that would leave more
+//  there refuses before it writes; the 1,001st tarball written would have stranded every later publish)
+test("the agents publish: refused before any write when the host would keep more release tarballs than its listing allows", async () => {
+  const fresh = releaseFile('new');
+  const old = Array.from({ length: MAX_PREVIOUS_RELEASES }, (_, i) => `agents/${tgz(`0.0.${i}`)}`);
+  const releases = { sha256: new Map([['1.0.0', fresh.sha256]]), retired: new Set() };
+  const page = ['index.html', { bytes: Buffer.from('h'), type: MIME.html, sha256: 'b'.repeat(64) }];
+  const run = (files, host) => upload(host, 'agents', { files: new Map(files) }, new AbortController().signal, releases);
+  // (1,000 kept and one new in the build: refused, nothing read, written or deleted)
+  {
+    const host = fakeHost([...old, 'agents/index.html']);
+    await assert.rejects(run([page, [tgz('1.0.0'), fresh]], host), /^Error: Preview agents: this publish would keep 1001 sagebrush-agent release tarballs on the host, over the 1000 its listing allows; nothing written$/);
+    assert.deepEqual(host.ops, []);
+  }
+  // (exactly 1,000 after it: published; a tarball both kept and in the build counts once)
+  {
+    const host = fakeHost(old.slice(1));
+    await run([page, [tgz('1.0.0'), fresh]], host);
+    assert.ok(host.ops.includes(`put:agents/${tgz('1.0.0')}`) && host.ops.includes('put:agents/index.html'));
+    const again = fakeHost([...old.slice(1), `agents/${tgz('1.0.0')}`]);
+    await run([page, [tgz('1.0.0'), fresh]], again);
+    assert.ok(again.ops.includes('put:agents/index.html'));
+  }
+  // (only release tarballs count: other objects, and a near miss of the name, are not kept, so not counted)
+  await run([page, [tgz('1.0.0'), fresh]], fakeHost([...old.slice(1), 'agents/stale.js', 'agents/agents/sagebrush-agent-0.8.tgz']));
+  // (another host keeps no tarballs, so its publish has no such limit: its stale ones are deleted)
+  const other = fakeHost(old.map((key) => key.replace(/^agents\//, 'latex/')));
+  await upload(other, 'latex', { files: new Map([page, [tgz('1.0.0'), fresh]]) }, new AbortController().signal);
+  assert.equal(other.ops.filter((o) => o.startsWith('delete:')).length, MAX_PREVIOUS_RELEASES);
+});
+
+test("the agents host's releases: web/agents/release-sha256.json read whole, the retired ones named in it", () => {
+  const file = new URL('../agents/release-sha256.json', import.meta.url).pathname;
+  const r = agentsReleases(file);
+  assert.equal(r.sha256.get('0.8.16'), '6a5bf14a119388d7806dcbc63891b6974ef786e1eded429cd65d6d176f727613');
+  assert.equal(r.sha256.get('0.8.18'), '4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237');
+  assert.ok(r.sha256.size >= 23 && [...r.retired].every((v) => r.sha256.has(v)) && r.retired.has('0.7.1') && Object.keys(RETIRED_RELEASES).length === r.retired.size);
+  const dir = mkdtempSync(join(tmpdir(), 'releases-'));
+  try {
+    const A = 'a'.repeat(64), B = 'b'.repeat(64);
+    writeFileSync(join(dir, 'ok.json'), `{\n  "0.7.1": "${A}",\n  "0.8.0": "${B}"\n}\n`);
+    assert.deepEqual([...readReleases(join(dir, 'ok.json'))], [['0.7.1', A], ['0.8.0', B]]);
+    for (const [what, text, re] of [
+      ['a comment (as a commented-out older list might be)', `{\n  // "0.9.0": "${A}",\n  "0.7.1": "${A}"\n}\n`, /not JSON/],
+      ['a trailing comma', `{ "0.7.1": "${A}", }`, /not JSON/],
+      ['a missing comma', `{ "0.7.1": "${A}" "0.8.0": "${B}" }`, /not JSON/],
+      ['an array', `[["0.7.1", "${A}"]]`, /not one object/],
+      ['a version twice (JSON.parse keeps the last)', `{\n  "0.7.1": "${A}",\n  "0.8.0": "${A}",\n  "0.8.0": "${B}"\n}\n`, /written twice/],
+      ['a version twice, once with an escape', `{\n  "0.7.1": "${A}",\n  "0.8.0": "${A}",\n  "0.8.\\u0030": "${B}"\n}\n`, /written twice/],
+      ['other spacing', `{ "0.7.1": "${A}" }`, /canonical/],
+      ['a key that is not a version', `{ "0.7.1": "${A}", "latest": "${B}" }`, /written twice, or a key|not one version/],
+      ['a short digest', `{ "0.7.1": "${'a'.repeat(63)}" }`, /not one version/],
+      ['an upper-case digest', `{ "0.7.1": "${'A'.repeat(64)}" }`, /not one version/],
+      ['an empty list', `{}`, /empty|retired/],
+      ['the retired release not in it', `{ "0.8.0": "${B}" }`, /retired release 0\.7\.1/],
+    ]) {
+      writeFileSync(join(dir, 'x.json'), text);
+      assert.throws(() => readReleases(join(dir, 'x.json')), re, what);
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the reviewed release list has one home: the agents site test and the app bundle test read web/agents/release-sha256.json', async () => {
+  const { readFileSync } = await import('node:fs');
+  const site = readFileSync(new URL('../agents/test-agents-site.mjs', import.meta.url), 'utf8');
+  assert.match(site, /const RELEASE_SHA256 = JSON\.parse\(readFileSync\(new URL\("\.\/release-sha256\.json", import\.meta\.url\), "utf8"\)\);/);
+  assert.ok(!/"\d+\.\d+\.\d+": "[0-9a-f]{64}"/.test(site), 'no second, inline list');
+  assert.match(readFileSync(new URL('../test-app-agent-bundle.mjs', import.meta.url), 'utf8'), /JSON\.parse\(readFileSync\(join\(here, "agents", "release-sha256\.json"\), "utf8"\)\)\[AGENT\.version\]/);
+});
+
+test('kept release tarballs have their own room in the listing: 6000 other objects and the releases are admitted', async () => {
+  const original = globalThis.fetch;
+  const credentials = { accountId: '0'.repeat(32), accessKeyId: '1'.repeat(32), secretAccessKey: '2'.repeat(64) };
+  // (the review's case: an interrupted publish left 5,996 objects, and 22 release tarballs are kept)
+  const listing = (others, releases) => {
+    const all = [...Array.from({ length: others }, (_, i) => `agents%2Ff${i}.js`), ...Array.from({ length: releases }, (_, i) => `agents%2Fagents%2Fsagebrush-agent-0.${Math.floor(i / 100)}.${i % 100}.tgz`)];
+    let page = 0;
+    return async () => {
+      const keys = all.slice(page * 1000, (page + 1) * 1000).map((k) => `<Contents><Key>${k}</Key></Contents>`).join('');
+      page++;
+      return new Response(`<ListBucketResult><EncodingType>url</EncodingType>${keys}<IsTruncated>${page * 1000 < all.length}</IsTruncated><NextContinuationToken>page${page}</NextContinuationToken></ListBucketResult>`);
+    };
+  };
+  try {
+    globalThis.fetch = listing(5996, 22);
+    assert.equal((await new R2(credentials, 'agents', undefined, undefined, { keepsReleases: true }).list()).length, 6018);
+    globalThis.fetch = listing(MAX_PREVIOUS_OBJECTS, MAX_PREVIOUS_RELEASES);
+    assert.equal((await new R2(credentials, 'agents', undefined, undefined, { keepsReleases: true }).list()).length, 7000);
+    globalThis.fetch = listing(MAX_PREVIOUS_OBJECTS + 1, 0);
+    await assert.rejects(new R2(credentials, 'agents', undefined, undefined, { keepsReleases: true }).list(), /exceeds 6000 objects/);
+    globalThis.fetch = listing(0, MAX_PREVIOUS_RELEASES + 1);
+    await assert.rejects(new R2(credentials, 'agents', undefined, undefined, { keepsReleases: true }).list(), /exceeds 1000 release tarballs/);
+  } finally { globalThis.fetch = original; }
+});
+
+test('on any other preview a release tarball is an ordinary object: listed under the 6000, then pruned as stale (#5740)', async () => {
+  const original = globalThis.fetch;
+  const credentials = { accountId: '0'.repeat(32), accessKeyId: '1'.repeat(32), secretAccessKey: '2'.repeat(64) };
+  const listing = (name, others, releases) => {
+    const all = [...Array.from({ length: others }, (_, i) => `${name}%2Ff${i}.js`), ...Array.from({ length: releases }, (_, i) => `${name}%2Fagents%2Fsagebrush-agent-0.${Math.floor(i / 100)}.${i % 100}.tgz`)];
+    let page = 0;
+    return async () => {
+      const keys = all.slice(page * 1000, (page + 1) * 1000).map((k) => `<Contents><Key>${k}</Key></Contents>`).join('');
+      page++;
+      return new Response(`<ListBucketResult><EncodingType>url</EncodingType>${keys}<IsTruncated>${page * 1000 < all.length}</IsTruncated><NextContinuationToken>page${page}</NextContinuationToken></ListBucketResult>`);
+    };
+  };
+  try {
+    // (the review's sequence: builds with 1,000, then 1,001 release tarballs left on a regular preview; the page-only
+    //  publish after them lists all 1,001, so it can delete them as stale, as master did)
+    globalThis.fetch = listing('latex', 10, MAX_PREVIOUS_RELEASES + 1);
+    const keys = await new R2(credentials, 'latex').list();
+    assert.equal(keys.length, MAX_PREVIOUS_RELEASES + 11);
+    const deleted = [];
+    const client = { list: async () => keys, matches: async () => true, put: async () => {}, delete: async (k) => { deleted.push(k); } };
+    const files = new Map([['index.html', { bytes: Buffer.from('x'), type: 'text/html', sha256: 'h' }]]);
+    await upload(client, 'latex', { files }, new AbortController().signal);
+    assert.equal(deleted.filter((k) => /sagebrush-agent-.*\.tgz$/.test(k)).length, MAX_PREVIOUS_RELEASES + 1, 'every stale tarball deleted');
+    // (and they count toward the ordinary 6000: 6000 other objects and one tarball is over)
+    globalThis.fetch = listing('latex', MAX_PREVIOUS_OBJECTS, 1);
+    await assert.rejects(new R2(credentials, 'latex').list(), /exceeds 6000 objects/);
+    // (the agents host's room for kept tarballs is unchanged)
+    globalThis.fetch = listing('agents', MAX_PREVIOUS_OBJECTS, 1);
+    assert.equal((await new R2(credentials, 'agents', undefined, undefined, { keepsReleases: true }).list()).length, MAX_PREVIOUS_OBJECTS + 1);
+  } finally { globalThis.fetch = original; }
+  const src = readFileSync(new URL('../../scripts/preview/publish.mjs', import.meta.url), 'utf8');
+  assert.match(src, /new R2\(readCredentials\(\), name, remoteSignal, undefined, \{ keepsReleases: releases !== undefined \}\)/, 'the publisher gives the room only to the publish that keeps releases (the agents host)');
+});
+
+test('the publisher checks the agents host\'s releases, and only that host\'s', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../../scripts/preview/publish.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const releases = name === 'agents' \? agentsReleases\(join\(root, 'web\/agents\/release-sha256\.json'\)\) : undefined;/);
+  assert.match(src, /await upload\(client, name, output, remoteSignal, releases\);/);
+});
+
+test("contentSha256: an object's SHA-256 from its bytes, at most 16 MiB, a refusal never read as a digest", async () => {
+  const original = globalThis.fetch;
+  const client = new R2({ accountId: '0'.repeat(32), accessKeyId: '1'.repeat(32), secretAccessKey: '2'.repeat(64) }, 'agents', undefined, { attemptMs: 2000, backoffMs: [1, 1] });
+  let body = Buffer.from('tarball bytes'), status = 200;
+  let encoding = null;
+  globalThis.fetch = async (_url, options) => {
+    assert.equal(options.method, 'GET'); assert.equal(options.headers['accept-encoding'], 'identity');
+    return new Response(status === 200 ? body : null, { status, headers: encoding ? { 'content-encoding': encoding } : {} });
+  };
+  try {
+    assert.equal(await client.contentSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), createHash('sha256').update(body).digest('hex'));
+    // (stored with a Content-Encoding: a download isn't these bytes, so no digest of it)
+    encoding = 'gzip'; assert.equal(await client.contentSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), null);
+    encoding = 'identity'; assert.equal(await client.contentSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), createHash('sha256').update(body).digest('hex'));
+    encoding = null;
+    body = Buffer.alloc(MAX_FILE_BYTES + 1);
+    await assert.rejects(client.contentSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), /exceeds 16 MiB/);
+    status = 404;
+    assert.equal(await client.contentSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), null, 'gone: null, an answer');
+    status = 403;
+    await assert.rejects(client.contentSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), /HTTP 403/);
+    await assert.rejects(client.contentSha256('other/x.tgz'), /outside/);
+  } finally { globalThis.fetch = original; }
+});
+
+test("storedSha256: the object's signed digest, or null when absent or unsigned", async () => {
+  const original = globalThis.fetch;
+  const client = new R2({ accountId: '0'.repeat(32), accessKeyId: '1'.repeat(32), secretAccessKey: '2'.repeat(64) }, 'agents');
+  let headers = { 'x-amz-meta-preview-sha256': 'd'.repeat(64) }, status = 200;
+  globalThis.fetch = async (_url, options) => { assert.equal(options.method, 'HEAD'); return new Response(null, { headers, status }); };
+  try {
+    assert.equal(await client.storedSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), 'd'.repeat(64));
+    headers = {}; assert.equal(await client.storedSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), null);
+    status = 404; assert.equal(await client.storedSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), null);
+    await assert.rejects(client.storedSha256('other/x.tgz'), /outside/);
+  } finally { globalThis.fetch = original; }
+});
+
 test('peer failure while an item is in HEAD prevents its successor PUT', async () => {
   const files = new Map(['fail.js', 'head.js', 'index.html'].map(path => [path, { bytes: Buffer.from('x'), type: MIME.js }]));
   let releaseHead, releaseFailure, startedHead;
@@ -677,5 +983,52 @@ test("the examples gallery is in a preview: built into the output with the site'
     assert.match(JSON.parse(out.files.get('.preview/headers/examples/index.html.json').bytes).csp, /frame-ancestors 'self'/);
     // (twice is refused: one rule for the gallery)
     assert.throws(() => execFileSync('bun', [join(import.meta.dirname, '..', '..', 'scripts', 'preview', 'examples.ts'), dir], { stdio: 'pipe' }));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the publisher's R2 credential: the CoCalc project secret sagebrush-preview, a private regular file of this user's, three wanted KEY=value lines", () => {
+  assert.equal(SECRET_PATH, '/var/run/secrets/cocalc/sagebrush-preview');
+  const dir = mkdtempSync(join(tmpdir(), 'preview-cred-'));
+  try {
+    const acct = 'a'.repeat(32), key = 'B'.repeat(32), sec = 'c'.repeat(64), token = 'TOKENSECRET' + 'd'.repeat(29);
+    const good = { accountId: acct, accessKeyId: key, secretAccessKey: sec };
+    const text = (o = {}) => Object.entries({ token, access_key_id: key, secret_access_key: sec, s3_endpoint: `https://${acct}.r2.cloudflarestorage.com`, ...o })
+      .filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`).join('\n') + '\n';
+    const put = (name, body, mode) => { const p = join(dir, name); writeFileSync(p, body); chmodSync(p, mode); return p; };
+    // (the secret's own shape: four lines, the token among them; a project secret's mode, 0400, and 0600)
+    assert.deepEqual(readCredentials(put('ro', text(), 0o400)), good);
+    assert.deepEqual(readCredentials(put('rw', text(), 0o600)), good);
+    // (the token is dropped at parse time: not in the result, whatever else is there)
+    assert.ok(!JSON.stringify(readCredentials(put('tok', text(), 0o400))).includes('TOKENSECRET'));
+    // (quoted values, comments, blank lines, a trailing slash on the endpoint, no token at all: still the three)
+    assert.deepEqual(parseCredentials(`# r2\n\naccess_key_id="${key}"\nsecret_access_key='${sec}'\ns3_endpoint=https://${acct}.r2.cloudflarestorage.com/\n`), good);
+    // (readable by others, or by the group: refused, and no value in the message)
+    for (const mode of [0o644, 0o440, 0o604]) {
+      assert.throws(() => readCredentials(put(`m${mode.toString(8)}`, text(), mode)), (e) => /mode 0400 or 0600/.test(e.message) && !e.message.includes(sec));
+    }
+    // (a link, even to a good file; missing; a folder; too big)
+    symlinkSync(put('target', text(), 0o400), join(dir, 'link'));
+    assert.throws(() => readCredentials(join(dir, 'link')), /can't be opened \(ELOOP\)/);
+    assert.throws(() => readCredentials(join(dir, 'none')), /can't be opened \(ENOENT\)/);
+    mkdirSync(join(dir, 'folder'));
+    assert.throws(() => readCredentials(join(dir, 'folder')), /regular file/);
+    assert.throws(() => readCredentials(put('big', 'x'.repeat(16385), 0o400)), /at most 16 KiB/);
+    // (each refusal names its rule, and never carries a value: not the secret, not the token, not the line)
+    const clean = (re) => (e) => re.test(e.message) && !e.message.includes(sec) && !e.message.includes('TOKENSECRET') && !e.message.includes(key);
+    for (const [name, body, re] of [
+      ['json', JSON.stringify(good), /line 1 is not KEY=value/],
+      ['junk', `token=${token}\n${sec}\n`, /line 2 is not KEY=value/],
+      ['dup', text() + `access_key_id=${key}\n`, /gives access_key_id twice/],
+      ['duptoken', text() + `token=${token}\n`, /gives token twice/],
+      ['noid', text({ access_key_id: undefined }), /has no access_key_id/],
+      ['nosecret', text({ secret_access_key: undefined }), /has no secret_access_key/],
+      ['noendpoint', text({ s3_endpoint: undefined }), /has no s3_endpoint/],
+      ['shortid', text({ access_key_id: 'B'.repeat(31) }), /access_key_id must be 32 hex/],
+      ['shortsec', text({ secret_access_key: 'c'.repeat(63) }), /secret_access_key must be 64 hex/],
+      ['http', text({ s3_endpoint: `http://${acct}.r2.cloudflarestorage.com` }), /s3_endpoint must be/],
+      ['otherhost', text({ s3_endpoint: `https://${acct}.r2.cloudflarestorage.com.evil.test` }), /s3_endpoint must be/],
+      ['upperacct', text({ s3_endpoint: `https://${'A'.repeat(32)}.r2.cloudflarestorage.com` }), /s3_endpoint must be/],
+      ['path', text({ s3_endpoint: `https://${acct}.r2.cloudflarestorage.com/x` }), /s3_endpoint must be/],
+    ]) assert.throws(() => readCredentials(put(name, body, 0o400)), clean(re), name);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

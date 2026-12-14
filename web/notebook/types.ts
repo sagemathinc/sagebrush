@@ -46,7 +46,7 @@ export interface InputReply {
 export interface OutputSink {
   start?(): void;
   out(text: string, isError: boolean): void;
-  /** A MIME bundle: image/svg+xml, image/png, text/latex, application/vnd.sagebrush.scene3d+json, text/plain, ... */
+  /** A MIME bundle: image/svg+xml, image/png, text/latex, application/vnd.sagebrush.scene3d+json, application/vnd.plotly.v1+json, text/plain, ... */
   display(bundle: Record<string, string>): void;
   /** Controls of an @interact (Sagebrush's protocol). */
   interact(spec: object): void;

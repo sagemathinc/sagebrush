@@ -2,8 +2,8 @@
 # Nov 21 2026; since the hosted service moved into sagebrush: one repository, no core.lock, no bump).
 # One cycle: plan (no secret) decides whether to deploy master's head M; build (no secret, no environment) makes the
 # release artifact; deploy (Environment dev) runs only web/cloud/deploy's own tools on that artifact: it checks that the
-# artifact's engine is already published (it publishes nothing: no R2 credential), writes down what DEV runs, deploys
-# the artifact to dev.sagebrush.space with `cf deploy --prebuilt` (the cf CLI from web/cloud/site's lockfile, installed
+# artifact's engine is already published (it publishes nothing: no R2 credential), writes down what DEV runs, applies
+# DEV's D1 migrations (below), deploys the artifact to dev.sagebrush.space with `cf deploy --prebuilt` (the cf CLI from web/cloud/site's lockfile, installed
 # with --ignore-scripts), checks it, and on any failure recovers: a rollback only of its own version, verified, which
 # halts the automation until a person clears it; record-stop records a gate's stop once.  Every stop, failure,
 # rollback or unknown outcome comments on the one open issue labelled auto-dev.
@@ -14,15 +14,36 @@
 # The switch: web/cloud/deploy/auto-dev.config.json at master ({"enabled": true}) turns on the scheduled deploy; off, a
 # schedule event deploys nothing.  A person's dispatch (mode deploy) deploys whatever the switch says.  Every DEV deploy
 # goes through this workflow (the one concurrency group is the lock).  PROD is never touched here (cloud-prod.yml).
+# The schedule is cloud-dev-tick.yml's, not this workflow's: the lock keeps one pending run (GitHub's concurrency rule),
+# so a schedule event here could cancel a person's dispatch queued behind a running cycle (Codex #5685).  Every 15
+# minutes the tick dispatches this workflow (mode deploy, tick true) only when no run of it is queued or running; a tick
+# run decides as a schedule event does (plan's EVENT is schedule: it never acknowledges, resumes or adopts).
 #   mode plan-only (the default): the decision only.  build-only: build and rehearse, no secret, no deploy.
 #   deploy: the real cycle.  A schedule event (no inputs) is a deploy cycle.  Its inputs, for a person:
-#     migrations_applied: JSON [{"name": "<full path>", "sha256": "<hex>"}], exactly the new migration files applied to
-#     DEV by hand; ack_drift: JSON ["<path>", ...], exactly the drifted files a drift stop listed (its decision's drift),
+#     migrations_applied: JSON [{"name": "<full path>", "sha256": "<hex>"}], exactly the new migration files since the
+#     baseline (plan's D1 gate); the deploy applies those DEV's D1 still has pending, before cf deploy (one applied by
+#     hand already isn't pending); ack_drift: JSON ["<path>", ...], exactly the drifted files a drift stop listed (its decision's drift),
 #     each reviewed by that person, with resume (the stop was recorded for that commit); ack_sync: JSON ["<path>", ...],
 #     exactly the changed sync-protocol files a sync stop listed (its decision's sync): the deploy then runs the DEV size
 #     probe and purge canary on the version it deployed, and a failure there rolls it back and halts; resume: true clears
-#     a halt (after a person has looked at the issue).
+#     a halt (after a person has looked at the issue); adopt_run: a run id, with resume, when that run's own deploy
+#     landed and its automatic rollback failed: only the prior-state check changes, to need the live version to be
+#     positively that run's own deploy (from the workflow's own records and job log); every gate keeps the real
+#     baseline (gates.mjs adoptionOf, plan.mjs adoptionFor, dev-state.mjs prior).
+#   ack_version (deploy only): the live site Worker version id, exact, after a person changed only its secrets or
+#     config by hand (setting a secret makes a new version with the same code): the prior-state check then accepts that
+#     one id instead of the baseline's, only while DEV still serves the baseline's n, stamp core and stamp n; for this
+#     run only; the deploy that follows is the new baseline (gates.mjs, dev-state.mjs prior).
 #   token-check: the DEV credential's pre-live check (Environment dev; GET only; status codes only).
+# DEV's D1 migrations (web/cloud/deploy/d1-migrate.mjs --mode dev, with the DEV Worker token, every cf output scanned
+# by scan-log.mjs before a line of it is printed), after the attempt record and before cf deploy.  Nothing named
+# (migrations_applied "" or [], a scheduled deploy included): the step does nothing, no cf call and no token use ("no
+# migrations named: D1 untouched", decided in the shell before any node call); safe, since plan's D1 gate already stops
+# a deploy when new migration files arrived unnamed.  Files named: the databases from web/cloud/site/cloudflare.config.ts at M; each file's sha256 must be its
+# own at M; FAIL CLOSED: every file DEV's pending list (cf d1 migrations list, read from cf's stdout only, and only
+# when exactly one JSON list is in it; stdout and stderr both scanned) holds must be named, every database's list
+# before any apply; then cf d1 migrations apply on a dir holding only the named files of each database (none named in
+# it: no apply), and every list after must be [].  Nothing unnamed is ever applied: cf never sees an unnamed file when it applies.
 # The release n is M's own (web/cloud/deploy/release-id.mjs derive), so every checkout here is a full clone; a deploy
 # never goes below the n DEV serves (gates.mjs): a rollback is a revert on master, deployed forward.
 # Scripts: web/cloud/auto-dev/ (the decision) and web/cloud/deploy/ (build, checks, state, recovery, records).
@@ -36,7 +57,7 @@ on:
         options: [plan-only, build-only, deploy, token-check]
         default: plan-only
       migrations_applied:
-        description: "deploy only: JSON [{name, sha256}], exactly the new migration files applied to DEV by hand"
+        description: "deploy only: JSON [{name, sha256}], exactly the new migration files since the baseline; the deploy applies those DEV still has pending"
         type: string
         default: ""
       ack_drift:
@@ -51,10 +72,20 @@ on:
         description: "deploy only: clear a halt (a rollback, a failed restore or an unknown outcome), after looking at the issue"
         type: boolean
         default: false
-  # (every 15 minutes, on exactly while web/cloud/deploy/auto-dev.config.json is: the workflow lint holds the two together;
-  # turning the automation on uncomments these two lines and flips the switch, in one PR)
-  # schedule:
-  #   - cron: "*/15 * * * *"
+      adopt_run:
+        description: "deploy only, with resume: the run id whose own deploy is live after its rollback failed; the prior-state check then needs the live version to be positively that run's (every gate keeps the real baseline)"
+        type: string
+        default: ""
+      ack_version:
+        description: "deploy only: the live site Worker version id (full uuid) a person vouches for after changing only its secrets or config by hand; accepted only if DEV still serves the baseline's n and stamp, for this run only"
+        type: string
+        default: ""
+      tick:
+        description: "set by cloud-dev-tick.yml only (the schedule): the cycle decides as a schedule event (never acknowledges, resumes or adopts)"
+        type: boolean
+        default: false
+  # (the schedule: cloud-dev-tick.yml, on exactly while web/cloud/deploy/auto-dev.config.json is; the workflow lint holds
+  # the two together)
 
 permissions: {}
 
@@ -92,11 +123,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
+          EVENT: ${{ inputs.tick && 'schedule' || github.event_name }}
           ACK: ${{ inputs.migrations_applied }}
           ACK_DRIFT: ${{ inputs.ack_drift }}
           ACK_SYNC: ${{ inputs.ack_sync }}
           RESUME: ${{ inputs.resume }}
+          MODE: ${{ inputs.mode }}
+          ADOPT_RUN: ${{ inputs.adopt_run }}
+          ACK_VERSION: ${{ inputs.ack_version }}
         run: |
           CHECKOUT_HEAD=$(git rev-parse HEAD) node web/cloud/auto-dev/plan.mjs . > "$RUNNER_TEMP/decision.json"
           cat "$RUNNER_TEMP/decision.json"
@@ -240,6 +274,40 @@ jobs:
         run: |
           echo attempt-record > "$RUNNER_TEMP/step"
           node web/cloud/deploy/attempt.mjs start "$RUNNER_TEMP/plan/decision.json" "$RUNNER_TEMP/prior.json" "$RUNNER_TEMP/attempt.json"
+      - name: DEV's D1 migrations, only the files named (pending list, apply, pending list []; before cf deploy)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          MIGRATIONS: ${{ inputs.migrations_applied }}
+          COMMIT: ${{ needs.plan.outputs.main }}
+          SCAN_NAMES: CLOUDFLARE_API_TOKEN
+          NO_COLOR: "1"
+          CF_SEND_TELEMETRY: "false"
+        run: |
+          set -o pipefail
+          echo d1-migrate > "$RUNNER_TEMP/step"
+          M=$(printf '%s' "${MIGRATIONS:-}" | tr -d '[:space:]')
+          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "no migrations named: D1 untouched"; exit 0; fi
+          [ -f web/cloud/deploy/d1-migrate.mjs ] || { echo "::error::d1-migrate.mjs is not in ${COMMIT:-the commit deployed}: promote a commit that has it"; exit 1; }
+          D="$RUNNER_TEMP/d1"
+          node web/cloud/deploy/d1-migrate.mjs plan --mode dev "$D"
+          for phase in before apply after; do
+            for db in share fleet; do
+              [ -f "$D/$db.id" ] || continue
+              id=$(cat "$D/$db.id")
+              verb=list; dir="$D/$db"
+              if [ "$phase" = apply ]; then
+                [ -d "$D/$db-apply" ] || continue
+                verb=apply; dir="$D/$db-apply"
+              fi
+              OUT="$D/$db-$phase.out"; ERR="$D/$db-$phase.err"
+              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$dir" < /dev/null) > "$OUT" 2> "$ERR" || rc=$?
+              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"
+              tail -n 40 "$OUT" "$ERR"
+              [ "$rc" = 0 ] || exit "$rc"
+              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$OUT"
+            done
+          done
       - name: deploy the DEV site (cf deploy --prebuilt; no domains)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}

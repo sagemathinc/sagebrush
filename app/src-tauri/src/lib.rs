@@ -235,7 +235,56 @@ fn fail_closed(app: &tauri::AppHandle, why: String) {
     app.dialog().message(why).title("Sagebrush can't start").kind(MessageDialogKind::Error).show(move |_| handle.exit(1));
 }
 
-/// The app's own page files, from `listener`: each with its type, its CSP (if it has one), no-cache, COOP/COEP
+/// Each page's Content-Security-Policy, by its file ("index.html", "board/index.html"), and "*" for a page with none:
+/// app/dist/page-csp.json (app/page-csp.ts: the site's page policy with Tauri's IPC, web/csp-policy.mts appPolicy, and
+/// the page's own inline scripts' hashes), read once.  Without it (a build that didn't write it), every page gets
+/// FALLBACK_PAGE_CSP, which runs no script at all: the page doesn't work, and no script runs that shouldn't.
+struct PageCsp(std::collections::HashMap<String, String>);
+const FALLBACK_PAGE_CSP: &str = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+impl PageCsp {
+    fn from_json(bytes: &[u8]) -> PageCsp {
+        let map = serde_json::from_slice::<std::collections::HashMap<String, String>>(bytes).unwrap_or_default();
+        PageCsp(map)
+    }
+    /// The policy of the page served at `path` ("/", "/board/", "/examples/x/index.html"), or of a page with no entry.
+    fn of(&self, path: &str) -> &str {
+        let file = if path.is_empty() || path.ends_with('/') { format!("{}index.html", path.trim_start_matches('/')) } else { path.trim_start_matches('/').to_string() };
+        self.0.get(&file).map(String::as_str).unwrap_or_else(|| self.other())
+    }
+    /// The policy of a page with no entry (the server's own 404 page).
+    fn other(&self) -> &str {
+        self.0.get("*").map(String::as_str).unwrap_or(FALLBACK_PAGE_CSP)
+    }
+    /// The policy a response of type `mime` at `path` carries: a page its own; a document that isn't HTML but could
+    /// still run script if a window were sent to it (SVG, XML), the policy that runs nothing; anything else none.
+    fn for_response(&self, path: &str, mime: &str) -> Option<&str> {
+        let m = mime.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+        if m == "text/html" {
+            Some(self.of(path))
+        } else if m == "image/svg+xml" || m == "application/xml" || m == "text/xml" || m == "application/xhtml+xml" || m.ends_with("+xml") {
+            Some(FALLBACK_PAGE_CSP)
+        } else {
+            None
+        }
+    }
+    /// The navigation self-test's launch (SAGEBRUSH_APP_PERSIST=nav:<origin>, app/selftest/run.mjs): the other local
+    /// server's frame is what that test loads, to show the window's navigation guard and the exact-origin capability
+    /// refusing it, so every page's frame-src admits that one origin, only when it is exactly http://127.0.0.1:<port>.
+    /// Any other launch: the policies as built.
+    fn with_nav_selftest_frame(mut self, persist: Option<&str>) -> PageCsp {
+        let Some(origin) = persist.and_then(|p| p.strip_prefix("nav:")) else { return self };
+        let port = origin.strip_prefix("http://127.0.0.1:").unwrap_or("");
+        if port.is_empty() || port.len() > 5 || !port.bytes().all(|b| b.is_ascii_digit()) {
+            return self;
+        }
+        for v in self.0.values_mut() {
+            *v = v.replace("frame-src 'self'", &format!("frame-src 'self' {origin}"));
+        }
+        self
+    }
+}
+
+/// The app's own page files, from `listener`: each with its type, a page its CSP (PageCsp), no-cache, COOP/COEP
 /// (cross-origin isolation, for SharedArrayBuffer), and the Terminal's shell worker its own policy.  Only the files
 /// the app has (`files`, the embedded ones' paths), "/" and a folder's index.html: Tauri's own resolver answers any
 /// other path with the notebook's index.html, so a page the app doesn't have (/board/ before the app had it,
@@ -247,6 +296,7 @@ fn fail_closed(app: &tauri::AppHandle, why: String) {
 fn serve_page(app: &tauri::AppHandle, listener: std::net::TcpListener, files: std::collections::HashSet<String>) -> Result<(), Box<dyn std::error::Error>> {
     let server = tiny_http::Server::from_listener(listener, None).map_err(|e| e.to_string())?;
     let assets = app.asset_resolver();
+    let csp = PageCsp::from_json(&assets.get("/page-csp.json".into()).map(|a| a.bytes).unwrap_or_default()).with_nav_selftest_frame(selftest_persist().as_deref());
     #[cfg(any(debug_assertions, desktop))]
     let started = std::time::Instant::now();
     #[cfg(any(debug_assertions, desktop))]
@@ -265,7 +315,10 @@ fn serve_page(app: &tauri::AppHandle, listener: std::net::TcpListener, files: st
                     (h.field.equiv("Sec-Fetch-Dest") && h.value.as_str() == "document") || (h.field.equiv("Accept") && h.value.as_str().contains("text/html"))
                 });
                 let resp = if page {
-                    tiny_http::Response::from_string(NOT_IN_APP).with_status_code(404).with_header(tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap())
+                    tiny_http::Response::from_string(NOT_IN_APP)
+                        .with_status_code(404)
+                        .with_header(tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap())
+                        .with_header(tiny_http::Header::from_bytes(&b"Content-Security-Policy"[..], csp.other().as_bytes()).unwrap())
                 } else {
                     tiny_http::Response::from_string("").with_status_code(404)
                 };
@@ -273,21 +326,23 @@ fn serve_page(app: &tauri::AppHandle, listener: std::net::TcpListener, files: st
                 continue;
             };
             let mut headers = vec![("Content-Type", asset.mime_type.clone())];
-            if let Some(csp) = asset.csp_header.clone() {
-                headers.push(("Content-Security-Policy", csp));
+            // (every page its policy: the site's, with Tauri's IPC and the page's own inline scripts by hash, so a
+            // script a sanitizer let slip into the page never runs; a worker's script has its own response, and policy)
+            if let Some(policy) = csp.for_response(&path, &asset.mime_type) {
+                headers.push(("Content-Security-Policy", policy.to_string()));
             }
             headers.push(("Cache-Control", "no-cache".into()));
             headers.push(("Cross-Origin-Opener-Policy", "same-origin".into()));
             headers.push(("Cross-Origin-Embedder-Policy", "require-corp".into()));
             // (File > Examples… shows an example's page in an <iframe sandbox>, an opaque origin: what that page loads from
             // here (KaTeX's style and fonts) is cross-origin to it, so needs CORP, as the site's web/_headers gives it)
-            if path.starts_with("/katex/") || path.starts_with("/examples/") {
+            // (and the self-test's output frame's script, which such a frame loads: web/workspace/ipc-probe-frame.js)
+            if path.starts_with("/katex/") || path.starts_with("/examples/") || path == "/sagebrush-ipc-probe.js" {
                 headers.push(("Cross-Origin-Resource-Policy", "cross-origin".into()));
             }
             // (the Terminal's shell worker, with its own policy as the site serves it (no network connections, no
             // eval, no further workers, scripts from this origin and blob: only: web/csp-policy.mts
-            // shellWorkerPolicy, checked equal by web/test-app-frontend.mjs); the app sets no other CSP
-            // (tauri.conf.json))
+            // shellWorkerPolicy, checked equal by web/test-app-frontend.mjs))
             if path == "/shell/worker-boot.js" {
                 headers.retain(|(h, _)| *h != "Content-Security-Policy");
                 headers.push(("Content-Security-Policy", SHELL_WORKER_CSP.into()));
@@ -760,6 +815,56 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn each_page_gets_its_own_policy_and_any_other_the_one_without_hashes() {
+        let csp = super::PageCsp::from_json(br#"{"*": "base", "index.html": "notebook", "board/index.html": "board", "examples/a/index.html": "example"}"#);
+        // (the notebook at "/" and at its file's path, a folder's page at its folder's path and its file's)
+        assert_eq!(csp.of("/"), "notebook");
+        assert_eq!(csp.of("/index.html"), "notebook");
+        assert_eq!(csp.of("/board/"), "board");
+        assert_eq!(csp.of("/board/index.html"), "board");
+        assert_eq!(csp.of("/examples/a/index.html"), "example");
+        // (a page with no entry, and the server's own 404 page: the policy without a hash)
+        assert_eq!(csp.of("/examples/b/"), "base");
+        assert_eq!(csp.other(), "base");
+        // (no page-csp.json, or one that isn't the map: no script runs anywhere)
+        for bad in [&b""[..], b"[]", b"{\"index.html\": 1}"] {
+            let none = super::PageCsp::from_json(bad);
+            assert_eq!(none.of("/"), super::FALLBACK_PAGE_CSP);
+            assert_eq!(none.other(), super::FALLBACK_PAGE_CSP);
+        }
+        assert!(!super::FALLBACK_PAGE_CSP.contains("script-src") && super::FALLBACK_PAGE_CSP.starts_with("default-src 'none'"));
+    }
+
+    #[test]
+    fn a_page_its_policy_a_script_capable_document_the_one_that_runs_nothing_anything_else_none() {
+        let csp = super::PageCsp::from_json(br#"{"*": "base", "index.html": "notebook"}"#);
+        assert_eq!(csp.for_response("/", "text/html"), Some("notebook"));
+        assert_eq!(csp.for_response("/index.html", "text/html; charset=utf-8"), Some("notebook"));
+        assert_eq!(csp.for_response("/other.html", "TEXT/HTML"), Some("base"));
+        for m in ["image/svg+xml", "application/xml", "text/xml", "application/xhtml+xml", "application/rss+xml", "image/svg+xml; charset=utf-8"] {
+            assert_eq!(csp.for_response("/x", m), Some(super::FALLBACK_PAGE_CSP), "{m}");
+        }
+        for m in ["text/javascript", "application/wasm", "image/png", "text/css", "application/json", "font/woff2"] {
+            assert_eq!(csp.for_response("/x", m), None, "{m}");
+        }
+    }
+
+    #[test]
+    fn the_nav_selftest_launch_admits_its_other_server_s_frame_and_nothing_else() {
+        let built = || super::PageCsp::from_json(br#"{"*": "script-src 'self'; frame-src 'self'; object-src 'none'", "index.html": "frame-src 'self'; x"}"#);
+        // (the nav launch: its other server's exact origin, in every page's frame-src)
+        let nav = built().with_nav_selftest_frame(Some("nav:http://127.0.0.1:41234"));
+        assert_eq!(nav.of("/"), "frame-src 'self' http://127.0.0.1:41234; x");
+        assert_eq!(nav.other(), "script-src 'self'; frame-src 'self' http://127.0.0.1:41234; object-src 'none'");
+        // (any other launch, or an origin that isn't exactly the loopback address and a port: the policies as built)
+        for p in [None, Some("write:t"), Some("signer:http://127.0.0.1:41234"), Some("nav:http://127.0.0.1:"), Some("nav:http://localhost:41234"), Some("nav:http://127.0.0.1:41234; script-src *"), Some("nav:http://127.0.0.1:123456"), Some("nav:https://127.0.0.1:41234")] {
+            let c = built().with_nav_selftest_frame(p);
+            assert_eq!(c.of("/"), "frame-src 'self'; x", "{p:?}");
+            assert_eq!(c.other(), "script-src 'self'; frame-src 'self'; object-src 'none'", "{p:?}");
+        }
+    }
+
     #[test]
     fn files_go_to_a_window_that_opens_them() {
         let w = |l: &str, p: &str, f: bool| (l.to_string(), p.to_string(), f);

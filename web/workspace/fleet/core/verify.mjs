@@ -8,13 +8,17 @@ import { b64, bytesEqual, concat, enc, refuse, sha256, sha256b64, unb64 } from "
 import { canonText } from "./canonical.mjs";
 import { checkPublicKey, keyId, verifyStrict } from "./ed25519.mjs";
 import { open, opened, parseEnvelope } from "./envelope.mjs";
-import { deviceKey, leaseKeyAt, requireTier, serviceKeyAt } from "./chain.mjs";
+import { checkRepoKey, deviceKey, leaseKeyAt, repoKeyFp, requireTier, serviceKeyAt } from "./chain.mjs";
 import { bodyValidator } from "./schemas.mjs";
+import { checkNetworks } from "./host-message.mjs";
 
 const B32 = "abcdefghijklmnopqrstuvwxyz234567";
 const TEN_MIN = 10 * 60_000;
 const SEVEN_DAYS = 7 * 24 * 3600_000;
-const AUTH_MS = 5 * 60_000;
+// (a signed write's sign-in: at most AUTH_MAX_AGE_MS old, 15 minutes, cocalc-ai's default fresh-auth window (William,
+//  Dec 9 2026), and at most AUTH_SKEW_MS, the clock skew, ahead. The service checks it; hosts and apps can't know it)
+const AUTH_MAX_AGE_MS = 15 * 60_000;
+const AUTH_SKEW_MS = 5 * 60_000;
 
 // ---- fingerprints (§2.2, §3.1): computed by every verifier, never taken from the object
 
@@ -65,7 +69,7 @@ function inForce(body, now) {
 }
 
 function freshAuth(ctx, body) {
-  if (ctx.checkAuthTime && !(ctx.now - body.auth_time_ms <= AUTH_MS && body.auth_time_ms <= ctx.now + AUTH_MS)) refuse("stale_auth");
+  if (ctx.checkAuthTime && !(ctx.now - body.auth_time_ms <= AUTH_MAX_AGE_MS && body.auth_time_ms <= ctx.now + AUTH_SKEW_MS)) refuse("stale_auth");
 }
 
 // ---- bound keys (device-binding-and-browser-channel-d1.md §2, "Using a bound key"): a record signed by the
@@ -232,6 +236,13 @@ export function narrowsOnly(prev, next) {
     for (const s of a.workspace) if (!p.workspace.some((q) => q.path === s.path && (q.access === "write" || s.access === "read"))) return false;
   }
   if (!sub(next.tags.map((t) => t.tag), prev.tags.map((t) => t.tag))) return false;
+  // (a network's topology: full to star narrows; star to full, or a star with another hub, widens: the new hub, or
+  //  every spoke, gains pairs it didn't have)
+  const pt = new Map(prev.tags.map((t) => [t.tag, t]));
+  for (const t of next.tags) {
+    const p = pt.get(t.tag);
+    if ((p.topology ?? "full") === "star" && (t.topology !== "star" || t.hub?.host !== p.hub.host || t.hub?.agent !== p.hub.agent)) return false;
+  }
   const ps = new Map(prev.subscriptions.map((s) => [s.sub, s]));
   for (const s of next.subscriptions) {
     const p = ps.get(s.sub);
@@ -269,7 +280,11 @@ export async function verifyGrant(bytes, ctx) {
   if (g.not_after_ms !== null && g.not_after_ms <= g.not_before_ms) refuse("bad_form", "an empty lifetime");
   inForce(g, ctx.now);
   const tags = new Set();
-  for (const t of g.tags) { if (tags.has(t.tag)) refuse("bad_form", "a tag twice"); tags.add(t.tag); }
+  for (const t of g.tags) {
+    if (tags.has(t.tag)) refuse("bad_form", "a tag twice");
+    tags.add(t.tag);
+  }
+  checkNetworks(g);
   const agents = new Set();
   for (const a of g.agents) {
     if (agents.has(a.agent)) refuse("bad_form", "an agent twice");
@@ -371,7 +386,7 @@ export async function verifyHostOp(bytes, ctx) {
   if (o.gen !== ctx.currentGen) refuse("stale_generation");
   if (o.not_after_ms - o.at_ms > TEN_MIN || o.not_after_ms <= o.at_ms) refuse("bad_form", "an op lives at most 10 minutes");
   if (ctx.now < o.at_ms - 5 * 60_000 || ctx.now >= o.not_after_ms) refuse("grant_expired");
-  // (resume and delete need a sign-in under 5 minutes old, §3.2: the body has no auth_time, so the service checks the
+  // (resume and delete need a sign-in under AUTH_MAX_AGE_MS (15 minutes) old, §3.2: the body has no auth_time, so the service checks the
   // submitting session's own sign-in time, ctx.sessionAuthTimeMs; hosts can't know it and don't check)
   if (WIDENING_OPS.has(o.op) && ctx.checkAuthTime) freshAuth(ctx, { auth_time_ms: ctx.sessionAuthTimeMs });
   if (ctx.seenOp(o.op_id)) refuse("replay", "this op_id has run");
@@ -394,7 +409,7 @@ export async function verifyRevocation(bytes, ctx) {
 export async function verifyApproval(bytes, ctx) {
   const env = await openByDevice(bytes, ctx, "sb.approval.v1", "approval");
   const a = env.body;
-  // (pairing a host changes the fleet's shape: a sign-in under 5 minutes old, checked by the service, R1. Other
+  // (pairing a host changes the fleet's shape: a sign-in under AUTH_MAX_AGE_MS (15 minutes) old, checked by the service, R1. Other
   // approvals need only a live session; their auth_time is recorded, §3.2)
   if (a.kind === "host-pair") freshAuth(ctx, a);
   if (a.subject_hash !== (await sha256b64(enc(canonText(a.subject))))) refuse("approval_mismatch", "the subject's hash");
@@ -553,3 +568,55 @@ export async function verifyExecutionLease(bytes, ctx) {
 
 /** The hash a question's preimage must produce for its subject (§4: paths_hash, payload_hash, args_hash). */
 export const preimageHash = async (preimage) => sha256b64(enc(canonText(preimage, 640 * 1024)));
+
+// ---- backup repo statements (pod-e2e-backup.md K1, K2): a device's release of a machine's repo key to one host, and a
+// host's offer of the repo it made. Both are checked against the chain's `repo` binding (chain.mjs checkRepoKey), and
+// both carry the key's fingerprint, so the key that travels beside them on the channel is the one they name.
+
+const repoWindow = (b, now) => {
+  if (b.not_after_ms <= b.at_ms || b.not_after_ms - b.at_ms > TEN_MIN) refuse("bad_form", "a repo statement lives at most 10 minutes");
+  if (now < b.at_ms - 5 * 60_000 || now >= b.not_after_ms) refuse("grant_expired");
+};
+
+/**
+ * A host checks a device's release of a repo key (sb.repo-key.v1) and the 32-byte `key` that came with it. ctx: { aud,
+ * fleet, chain (the host's pinned chain), host (its own id), now }. In order: a live device of the fleet signed it (at
+ * its chain_seq and at the pinned head); it names this host (else not_granted); it is in force; the chain binds exactly
+ * this repo and key_fp for the machine (else not_granted: never a first key over a binding, and never a key the chain
+ * doesn't name); the key's fingerprint is key_fp (else not_granted). Returns the body.
+ */
+export async function verifyRepoKey(bytes, key, ctx) {
+  const env = await openByDevice(bytes, ctx, "sb.repo-key.v1", "repo-key");
+  const b = env.body;
+  if (b.host !== ctx.host) refuse("not_granted", "a key released to another host");
+  repoWindow(b, ctx.now);
+  if (checkRepoKey(ctx.chain, b.project, b.machine, b) !== "bound") refuse("not_granted", "the chain names no repo for this machine");
+  if ((await repoKeyFp(ctx.fleet, b.project, b.machine, key)) !== b.key_fp) refuse("not_granted", "not the key the release names");
+  return b;
+}
+
+/**
+ * A device checks a host's offer of a new repo (sb.repo-offer.v1) and the key that came with it, before it binds them
+ * in the chain. ctx: { aud, fleet, chain, cert (verifyHostCert's result for the host this channel reached), project,
+ * machine (the machine the device asked about), now }. The host's certified sign key signed it, for this host; it is
+ * for the machine asked about; it is in force; the key's fingerprint is key_fp; and the chain binds no other repo or
+ * key for the machine (else not_granted). Returns { body, bound }: bound when the chain already names exactly this
+ * offer (nothing to append).
+ */
+export async function verifyRepoOffer(bytes, key, ctx) {
+  const env = await open(bytes, {
+    aud: ctx.aud, fleet: ctx.fleet,
+    resolveKey: async (signer, t, body) => {
+      if (t !== "sb.repo-offer.v1") refuse("bad_form", "another type");
+      bodyValidator("repo-offer")(body);
+      if (signer.kind !== "host" || signer.id !== ctx.cert.body.host || body.host !== signer.id) refuse("bad_signature");
+      if (signer.key !== (await keyId("ed25519", ctx.cert.signRaw))) refuse("bad_signature", "not the certified host key");
+      return ctx.cert.signRaw;
+    },
+  });
+  const b = env.body;
+  if (b.project !== ctx.project || b.machine !== ctx.machine) refuse("not_granted", "an offer for another machine");
+  repoWindow(b, ctx.now);
+  if ((await repoKeyFp(ctx.fleet, b.project, b.machine, key)) !== b.key_fp) refuse("not_granted", "not the key the offer names");
+  return { body: b, bound: checkRepoKey(ctx.chain, b.project, b.machine, b) === "bound" };
+}

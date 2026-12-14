@@ -4,9 +4,9 @@
 # the signature section (Parameter, Signature, BoundArguments, signature), but for three marked places
 # (isabstract; object's own __init__ and __new__ in _signature_get_user_defined_method; object's signature).  Left out, since Sagebrush has no
 # source text, bytecode or frames to read: getsource and its family, getframeinfo, stack, the generator and
-# coroutine states, and the module's command line.  Sagebrush's own: the few names CPython takes from
-# annotationlib, dis and keyword, which Sagebrush doesn't have, defined just below; and builtins, which carry
-# no __text_signature__ here, so signature() of one is a ValueError, as CPython's is for a builtin without one.
+# coroutine states, and the module's command line.  Sagebrush's own: builtins, which mostly carry
+# no __text_signature__ here, so signature() of one is a ValueError, as CPython's is for a builtin without one (time's
+# and atexit's carry CPython's, read by _signature_fromstr, which parses the plain ones without ast).
 
 """Get useful information from live Python objects.
 
@@ -42,71 +42,119 @@ CO_ASYNC_GENERATOR = 512
 CO_HAS_DOCSTRING = 67108864
 CO_METHOD = 134217728
 
-# (keyword.iskeyword: Python 3.14's keywords)
-_KEYWORDS = frozenset([
-    'False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def',
-    'del', 'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is',
-    'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield'])
-iskeyword = _KEYWORDS.__contains__
-
-
-# (annotationlib's Format, ForwardRef and get_annotations, as far as the signature code uses them: a function's
-# __annotations__, copied; with eval_str, its string annotations evaluated in its globals)
-class Format(enum.IntEnum):
-    VALUE = 1
-    VALUE_WITH_FAKE_GLOBALS = 2
-    FORWARDREF = 3
-    STRING = 4
-
-
-class ForwardRef:
-    __slots__ = ('__forward_arg__',)
-
-    def __init__(self, arg):
-        if not isinstance(arg, str):
-            raise TypeError(f"Forward reference must be a string -- got {arg!r}")
-        self.__forward_arg__ = arg
-
-    def __repr__(self):
-        return f"ForwardRef({self.__forward_arg__!r})"
-
-
-def _type_repr(value):
-    if isinstance(value, (type, types.FunctionType, types.BuiltinFunctionType)):
-        if value.__module__ == "builtins":
-            return value.__qualname__
-        return f"{value.__module__}.{value.__qualname__}"
-    if value is ...:
-        return "..."
-    return repr(value)
-
-
-def get_annotations(obj, *, globals=None, locals=None, eval_str=False, format=Format.VALUE):
-    if eval_str and format != Format.VALUE:
-        raise ValueError("eval_str=True is only supported with format=Format.VALUE")
-    ann = getattr(obj, '__annotations__', None)
-    if ann is None:
-        return {}
-    if not isinstance(ann, dict):
-        raise ValueError(f"{obj!r}.__annotations__ is neither a dict nor None")
-    ann = dict(ann)
-    if format == Format.STRING:
-        return {k: v if isinstance(v, str) else _type_repr(v) for k, v in ann.items()}
-    if not eval_str:
-        return ann
-    unwrapped = obj
-    while hasattr(unwrapped, '__wrapped__'):
-        unwrapped = unwrapped.__wrapped__
-    if isinstance(unwrapped, functools.partial):
-        unwrapped = unwrapped.func
-    if globals is None:
-        globals = getattr(unwrapped, '__globals__', None)
-    return {k: v if not isinstance(v, str) else eval(v, globals, locals) for k, v in ann.items()}
+from keyword import iskeyword
+from annotationlib import Format, ForwardRef
+from annotationlib import get_annotations  # re-exported
 
 
 def _signature_fromstr(cls, obj, s, skip_bound_arg=True):
-    # (CPython parses a builtin's text signature with ast, which Sagebrush doesn't have)
-    raise ValueError("{!r} builtin has invalid signature".format(obj))
+    # (CPython parses a builtin's text signature with ast, which Sagebrush doesn't have: this reads the plain ones,
+    # "($module, name, /, *args, **kwargs)", names, "/", "*", "*args", "**kwargs" and literal defaults (None, True,
+    # False, a number, a string without escapes), into the parameters CPython's makes; anything else is the
+    # ValueError CPython gives an invalid one.  The first "$" parameter is dropped for a bound builtin, as
+    # CPython's; a builtin_function_or_method here has no __self__ where CPython's has its module, so an unbound one
+    # is a module's function, whose $module CPython always drops.)
+    def invalid():
+        return ValueError("{!r} builtin has invalid signature".format(obj))
+    s = s.strip()
+    if not (s.startswith("(") and s.endswith(")")):
+        raise invalid()
+    body = s[1:-1]
+    parts, depth, quote, cur = [], 0, None, ""
+    for ch in body:
+        if quote:
+            cur += ch
+            if ch == quote:
+                quote = None
+        elif ch in "'\"":
+            quote = ch
+            cur += ch
+        elif ch in "([{":
+            depth += 1
+            cur += ch
+        elif ch in ")]}":
+            depth -= 1
+            cur += ch
+        elif ch == "," and depth == 0:
+            parts.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if quote or depth:
+        raise invalid()
+    if cur.strip():
+        parts.append(cur.strip())
+    elif parts:
+        raise invalid()
+
+    def literal(text):
+        text = text.strip()
+        if text in ("None", "True", "False"):
+            return {"None": None, "True": True, "False": False}[text]
+        if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"" and "\\" not in text and text[0] not in text[1:-1]:
+            return text[1:-1]
+        try:
+            return int(text)
+        except ValueError:
+            pass
+        try:
+            return float(text)
+        except ValueError:
+            raise invalid() from None
+
+    Parameter = cls._parameter_cls
+    empty = Parameter.empty
+    parameters = []
+    self_parameter = None
+    kind = Parameter.POSITIONAL_OR_KEYWORD
+    seen_slash = False
+    for i, part in enumerate(parts):
+        if part == "/":
+            if seen_slash or kind != Parameter.POSITIONAL_OR_KEYWORD:
+                raise invalid()
+            seen_slash = True
+            for j, prm in enumerate(parameters):
+                parameters[j] = prm.replace(kind=Parameter.POSITIONAL_ONLY)
+            continue
+        if part == "*":
+            if kind != Parameter.POSITIONAL_OR_KEYWORD:
+                raise invalid()
+            kind = Parameter.KEYWORD_ONLY
+            continue
+        if part.startswith("**"):
+            name, pkind, default = part[2:], Parameter.VAR_KEYWORD, empty
+        elif part.startswith("*"):
+            if kind != Parameter.POSITIONAL_OR_KEYWORD:
+                raise invalid()
+            name, pkind, default = part[1:], Parameter.VAR_POSITIONAL, empty
+            kind = Parameter.KEYWORD_ONLY
+        else:
+            name, eq, dflt = part.partition("=")
+            default = literal(dflt) if eq else empty
+            pkind = kind
+        name = name.strip()
+        if name.startswith("$"):
+            if i != 0:
+                raise invalid()
+            name = name[1:]
+            self_parameter = 0
+        if not name.isidentifier() or iskeyword(name):
+            raise invalid()
+        try:
+            parameters.append(Parameter(name, pkind, default=default))
+        except (ValueError, TypeError):
+            raise invalid() from None
+    if self_parameter is not None:
+        _self = getattr(obj, "__self__", None)
+        self_isbound = _self is not None
+        if (self_isbound and (ismodule(_self) or skip_bound_arg)) or (not self_isbound and isinstance(obj, types.BuiltinFunctionType)):
+            parameters.pop(0)
+        else:
+            parameters[0] = parameters[0].replace(kind=Parameter.POSITIONAL_ONLY)
+    try:
+        return cls(parameters, return_annotation=cls.empty)
+    except (ValueError, TypeError):
+        raise invalid() from None
 
 TPFLAGS_IS_ABSTRACT = 1 << 20
 

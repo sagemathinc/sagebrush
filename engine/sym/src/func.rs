@@ -52,6 +52,7 @@ impl Fun {
             Fun::ImagPart => "imag_part",
             Fun::Arg => "arg",
             Fun::Heaviside => "heaviside",
+            Fun::DiracDelta => "dirac_delta",
             Fun::Psi => "psi",
             Fun::LogGamma => "log_gamma",
             Fun::Zeta => "zeta",
@@ -118,6 +119,7 @@ impl Fun {
             "imag_part" | "imag" => Fun::ImagPart,
             "arg" => Fun::Arg,
             "heaviside" | "unit_step" => Fun::Heaviside,
+            "dirac_delta" => Fun::DiracDelta,
             "psi" => Fun::Psi,
             "log_gamma" => Fun::LogGamma,
             "zeta" => Fun::Zeta,
@@ -664,6 +666,16 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             }
             Some(int(if n.is_negative() { 0 } else { 1 }))
         }
+        // (0 at a nonzero real number or constant, as Sage: dirac_delta(pi) is 0; dirac_delta(0) stays)
+        Fun::DiracDelta => {
+            if let Some(n) = x.as_num() {
+                return (n.is_real() && !n.is_zero()).then(zero);
+            }
+            if free_symbols(x).is_empty() && matches!(crate::domain::const_sign(x), Some(1) | Some(-1)) {
+                return Some(zero());
+            }
+            None
+        }
         Fun::Atan2 => {
             let (y, xx) = (&a[0], &a[1]);
             if y.is_zero() && xx.as_num().map_or(false, |n| n.is_positive()) {
@@ -1023,6 +1035,7 @@ pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
         Fun::ImagPart => r(z.1),
         Fun::Arg => r(z.1.atan2(z.0)),
         Fun::Heaviside => if real && x != 0.0 { r(if x > 0.0 { 1.0 } else { 0.0 }) } else { None },
+        Fun::DiracDelta => if real && x != 0.0 { r(0.0) } else { None },
         Fun::Binomial => {
             if real && v[1].1 == 0.0 {
                 let (n, k) = (x, v[1].0);
