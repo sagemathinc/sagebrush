@@ -216,3 +216,90 @@ def nested_component_base():
     z = np.array([1 + 1j, 3 + 4j])
     return z[1:].imag[0, ...].base is z, z[1:].real.base is z
 row(nested_component_base)
+
+
+# A ufunc's 0-d result is a NumPy scalar, and a NumPy scalar's comparisons and arithmetic take a list or tuple as NumPy's
+# do: converted and broadcast, so the mask indexes elementwise (Codex round 2, finding 1)
+def scalar_mask_list():
+    a = np.array([10, 20])
+    x = np.array(1) + 1
+    a[x == [2, 3]] = 0
+    b = np.array([10, 20])
+    b[(2, 3) != x] = 0
+    return a.tolist(), b.tolist()
+row(scalar_mask_list)
+
+
+def scalar_compare_sequences():
+    x = np.array(5) * 2
+    return [x < [5, 20], [1, 5] > np.array(1) + 1, x == (10, 3), np.int64(2) >= [[1], [3]], np.float64(2.5) > [1, 3],
+            np.True_ == [True, False], np.complex128(1 + 2j) != [1 + 2j, 0], np.uint8(3) <= (), np.float32(0.5) == [0.5],
+            np.int64(2) == [1, "a"], np.int64(2) != ["2"]]
+row(scalar_compare_sequences)
+
+
+def scalar_arith_sequences():
+    x = np.array(1) + 1
+    return [x + [3, 4], [3, 4] - x, x ** (1, 2), divmod(np.int8(7), [2, 3]), np.uint8(3) << [1, 2], [6, 5] & np.int64(3),
+            np.float32(1.5) / [3], np.True_ | [False, True], np.int64(2) * [1, 2], (1, 2) * np.uint8(2)]
+row(scalar_arith_sequences)
+
+
+# where= and out= of the scalar methods, as the 0-d array's (Codex round 2, findings 2-4)
+def scalar_any_all_where():
+    return (np.int64(3).any(where=False), np.int64(0).all(where=False), np.float64(0).any(where=True),
+            np.array([[1, 0], [0, 0]]).any(axis=1, where=[False, True]), np.array(0).all(where=False))
+row(scalar_any_all_where)
+
+
+def scalar_clip_where():
+    out = np.array([7, 8])
+    np.int64(3).clip(0, 2, out=out, where=[True, False])
+    o2 = np.array([7, 7, 7])
+    np.clip(np.array([5, -1, 9]), 0, 2, out=o2, where=[True, False, True])
+    o3 = np.array(7.)
+    r = np.float64(3).clip(0, 2, out=o3, where=False)
+    return out.tolist(), o2.tolist(), r, o3
+row(scalar_clip_where)
+
+
+def scalar_take_out():
+    out = np.array([7, 6])
+    r = np.int64(3).take([0, 0], out=out)
+    o2 = np.zeros(1, int)
+    r2 = np.take(np.array([1.5, 2.5]), [1], out=o2)
+    try:
+        np.take(np.array([1, 2]), [0, 1], out=np.zeros(3, int))
+    except ValueError as e:
+        err = (type(e).__name__, str(e))
+    return out.tolist(), r is out, o2.tolist(), r2 is o2, err
+row(scalar_take_out)
+
+
+def take_mode():
+    a = np.arange(6).reshape(2, 3)
+    try:
+        np.take(np.array([1, 2]), [0], mode="bad")
+    except ValueError as e:
+        err = type(e).__name__
+    return (np.int64(3).take([1, 2], mode="clip"), np.array([3, 0, 5]).take([5, -7], mode="wrap"),
+            np.take(a, [-1, 7], axis=1, mode="clip"), np.take(a, [[-1], [7]], axis=0, mode="wrap"), err)
+row(take_mode)
+
+
+# a boolean index on a scalar, as on its 0-d array; astype's dtype keyword; argsort of one element; no dot method
+def scalar_misc():
+    x = np.array(1) + 1
+    return (x[True], x[np.False_], np.int64(3).astype(dtype=float), np.int32(4).argsort(), np.argsort(np.array(3)),
+            hasattr(np.int32(4), "dot"))
+row(scalar_misc)
+
+
+# np.complex64 made by its constructor is rounded to float32's parts, as one read from an array: equal hashes, one set
+# element, item() the Python complex of the float32 values
+def complex64_rounded():
+    x = np.complex64(1.1 + 2.2j)
+    y = np.array(1.1 + 2.2j, dtype=np.complex64)[()]
+    z = np.complex64(0.1, -1e-8)
+    return hash(x) == hash(y), len({x, y}), x.item(), z.item(), np.complex64(np.complex128(1.1 + 2.2j)).item()
+row(complex64_rounded)

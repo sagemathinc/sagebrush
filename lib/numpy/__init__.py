@@ -75,7 +75,7 @@ class generic:
 
     def __getitem__(self, key):
         # (NumPy's: the scalar as a 0-d array indexed, x[()] the scalar, x[...] a 0-d array; an integer its IndexError)
-        if isinstance(key, _builtins.int):
+        if isinstance(key, _builtins.int) and not isinstance(key, (_builtins.bool, bool_)):
             raise IndexError("invalid index to scalar variable.")
         return array(self)[key]
 
@@ -121,11 +121,11 @@ class generic:
     def tolist(self):
         return self.item()
 
-    def astype(self, dt, order="K", casting="unsafe", subok=True, copy=True):
+    def astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
         # (the casting rule checked as NumPy's scalar astype checks it, in its words)
-        if casting != "unsafe" and not can_cast(self.dtype, _dtype_of(dt), casting):
-            raise TypeError("Cannot cast scalar from %r to %r according to the rule %r" % (self.dtype, _dtype_of(dt), casting))
-        r = array(self).astype(dt, order=order, casting=casting, subok=subok, copy=copy)
+        if casting != "unsafe" and not can_cast(self.dtype, _dtype_of(dtype), casting):
+            raise TypeError("Cannot cast scalar from %r to %r according to the rule %r" % (self.dtype, _dtype_of(dtype), casting))
+        r = array(self).astype(dtype, order=order, casting=casting, subok=subok, copy=copy)
         return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
 
     def tobytes(self, order="C"):
@@ -204,8 +204,19 @@ class complexfloating(inexact):
     __slots__ = ()
 
 
-def _binop(name, rev=False):
+def _binop(name, rev=False, py=None):
     def f(self, other):
+        if py is not None and isinstance(other, (_builtins.list, _builtins.tuple)):
+            # (a list or tuple as NumPy's scalar takes it: converted and broadcast, the scalar's 0-d array's operator,
+            # so np.int64(2) == [2, 3] is array([True, False]) and a ufunc's 0-d result compares as its array did)
+            o = asarray(other)
+            if o.dtype.kind in "US":
+                # (a sequence of strings: no loop with a number, so == and != are elementwise False and True, as
+                # NumPy's, and any other operator the TypeError)
+                if py in ("__eq__", "__ne__"):
+                    return full(o.shape, py == "__ne__")
+                return NotImplemented
+            return getattr(array(self), py)(other)
         if not isinstance(other, (int, float, complex, ndarray, generic)):
             return NotImplemented
         return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
@@ -220,16 +231,18 @@ def _unop(name):
 
 
 def _arith(cls):
+    # (a sequence times an integer scalar is its repetition, as NumPy's: * leaves lists and tuples alone)
     for py, op in (("add", "add"), ("sub", "subtract"), ("mul", "multiply"), ("truediv", "true_divide"),
                    ("floordiv", "floor_divide"), ("mod", "remainder"), ("pow", "power")):
-        setattr(cls, "__%s__" % py, _binop(op))
-        setattr(cls, "__r%s__" % py, _binop(op, True))
+        seq = None if py == "mul" else py
+        setattr(cls, "__%s__" % py, _binop(op, py=seq and "__%s__" % py))
+        setattr(cls, "__r%s__" % py, _binop(op, True, seq and "__r%s__" % py))
     for py, op in (("lt", "less"), ("le", "less_equal"), ("gt", "greater"), ("ge", "greater_equal"),
                    ("eq", "equal"), ("ne", "not_equal")):
-        setattr(cls, "__%s__" % py, _binop(op))
+        setattr(cls, "__%s__" % py, _binop(op, py="__%s__" % py))
     # (divmod as NumPy's: floor_divide and remainder, nan and inf, no error)
-    fd, rm = _binop("floor_divide"), _binop("remainder")
-    rfd, rrm = _binop("floor_divide", True), _binop("remainder", True)
+    fd, rm = _binop("floor_divide", py="__floordiv__"), _binop("remainder", py="__mod__")
+    rfd, rrm = _binop("floor_divide", True, "__rfloordiv__"), _binop("remainder", True, "__rmod__")
     def divmod_(f, g, rev=False):
         def h(self, o):
             r = _np.binary("divmod", o, self, True) if rev else _np.binary("divmod", self, o, True)
@@ -254,8 +267,8 @@ def _bits(cls):
     for py, op in (("lshift", "left_shift"), ("rshift", "right_shift"), ("and", "bitwise_and"),
                    ("or", "bitwise_or"), ("xor", "bitwise_xor")):
         if "__%s__" % py not in cls.__dict__:
-            setattr(cls, "__%s__" % py, _binop(op))
-        setattr(cls, "__r%s__" % py, _binop(op, True))
+            setattr(cls, "__%s__" % py, _binop(op, py="__%s__" % py))
+        setattr(cls, "__r%s__" % py, _binop(op, True, "__r%s__" % py))
     if "__invert__" not in cls.__dict__:
         cls.__invert__ = _unop("invert")
     return cls
@@ -530,8 +543,10 @@ class complex64(complex, complexfloating):
     def __new__(cls, *args, **kwargs):
         # (each part rounded to float32, as NumPy stores it: np.complex64(1.1 + 2.2j).real is float32's 1.1)
         z = complex.__new__(cls, *args, **kwargs)
-        re, im = _f32(z.real), _f32(z.imag)
-        if re == z.real and im == z.imag:
+        # (the parts of the Python complex: z.real is the float32 already rounded, so its test kept 1.1+2.2j unrounded)
+        c = complex.__new__(complex, z)
+        re, im = _f32(c.real), _f32(c.imag)
+        if re == c.real and im == c.imag:
             return z
         return complex.__new__(cls, re, im)
 
@@ -2195,6 +2210,14 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     name = "clip" if a_min is not None and a_max is not None else "maximum" if a_min is not None else "minimum"
     # (out= takes the result's dtype only under the casting rule, as NumPy's clip ufunc's output; min and max don't warn)
     _out_cast(name, asarray(r).dtype, out, casting)
+    where = kw.get("where", True)
+    if where is not True and out is not None:
+        # (where=: a masked-out element of out keeps its value, as the ufunc's; the mask broadcast to out, never past it)
+        rs, os_ = _builtins.tuple(asarray(r).shape), asarray(out).shape
+        if broadcast_shapes(rs, asarray(where).shape, os_) != os_:
+            raise ValueError("operands could not be broadcast together with shapes %s %s %s"
+                             % (_shape_text(rs), _shape_text(asarray(where).shape), _shape_text(os_)))
+        r = _np.where3(where, r, out)
     return _out(r, out, name)
 
 
@@ -3992,17 +4015,36 @@ def vsplit(ary, n):
     return split(ary, n, axis=0)
 
 
-def take(a, indices, axis=None):
+def take(a, indices, axis=None, out=None, mode="raise"):
     a = asarray(a)
     ind = asarray(indices)
+    if mode not in ("raise", "wrap", "clip"):
+        raise ValueError("clipmode must be one of 'clip', 'raise', or 'wrap' (got %r)" % (mode,))
+    if out is not None and not isinstance(out, ndarray):
+        raise TypeError("output must be an array")
+    ax = None if axis is None else _normalize_axis_index(_axis_arg(axis), a.ndim)
+    if mode != "raise" and ind.size:
+        # (wrap: each index modulo the axis's length; clip: into 0 .. length-1; an empty axis has nothing to take)
+        n = a.size if ax is None else a.shape[ax]
+        if n == 0:
+            raise IndexError("cannot do a non-empty take from an empty axes.")
+        ind = ind % n if mode == "wrap" else clip(ind, 0, n - 1)
     # (a scalar index takes one element, a scalar or a smaller array, as NumPy's)
     if ind.ndim == 0 and ind.dtype.kind in "iu":
         ind = ind.item()
-    if axis is None:
-        return a.ravel()[ind]
-    idx = [slice(None)] * a.ndim
-    idx[_normalize_axis_index(_axis_arg(axis), a.ndim)] = ind
-    return a[tuple(idx)]
+    if ax is None:
+        r = a.ravel()[ind]
+    else:
+        idx = [slice(None)] * a.ndim
+        idx[ax] = ind
+        r = a[tuple(idx)]
+    if out is None:
+        return r
+    # (out: the result's shape exactly, stored as NumPy's take stores it, by an unsafe cast)
+    if out.shape != _builtins.tuple(asarray(r).shape):
+        raise ValueError("output array does not match result of ndarray.take")
+    out[...] = asarray(r).astype(out.dtype)
+    return out
 
 
 def _make_along_axis_idx(arr_shape, indices, axis):
@@ -4405,7 +4447,11 @@ def sort(a, axis=-1, kind=None, order=None, *, stable=None):
 
 
 def argsort(a, axis=-1, kind=None, order=None, *, stable=None):
-    return _np.argsort(asarray(a), axis, _stable(kind, stable))
+    a = asarray(a)
+    if a.ndim == 0:
+        # (a 0-d array's: array([0]), as NumPy sorts it as one element)
+        a, axis = a.reshape(1), None if axis is None else 0
+    return _np.argsort(a, axis, _stable(kind, stable))
 
 
 def lexsort(keys, axis=-1):
@@ -6178,7 +6224,7 @@ def _m_round(self, decimals=0, out=None):
 
 
 def _m_clip(self, min=None, max=None, out=None, **kw):
-    return clip(self, min, max, out)
+    return clip(self, min, max, out, **kw)
 
 
 def _m_squeeze(self, axis=None):
@@ -6210,7 +6256,7 @@ def _m_repeat(self, repeats, axis=None):
 
 
 def _m_take(self, indices, axis=None, out=None, mode="raise"):
-    return take(self, indices, axis)
+    return take(self, indices, axis, out, mode)
 
 
 def _m_ptp(self, axis=None, out=None, keepdims=False):
@@ -6267,11 +6313,11 @@ def _m_std(self, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, whe
 
 
 def _m_all(self, axis=None, out=None, keepdims=False, *, where=True):
-    return all(self, axis, out, keepdims)
+    return all(self, axis, out, keepdims, where=where)
 
 
 def _m_any(self, axis=None, out=None, keepdims=False, *, where=True):
-    return any(self, axis, out, keepdims)
+    return any(self, axis, out, keepdims, where=where)
 
 
 def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None):
@@ -6463,7 +6509,7 @@ def _via_array(name):
 # (after ndarray's methods are installed: those it has)
 for _name in ("reshape", "ravel", "flatten", "squeeze", "transpose", "swapaxes", "copy", "view", "sum", "prod", "mean",
               "std", "var", "min", "max", "any", "all", "argmax", "argmin", "argsort", "cumsum", "cumprod", "clip", "round",
-              "repeat", "take", "nonzero", "conj", "dot", "searchsorted", "diagonal", "trace", "compress", "byteswap",
+              "repeat", "take", "nonzero", "conj", "searchsorted", "diagonal", "trace", "compress", "byteswap",
               "fill"):
     if hasattr(ndarray, _name):
         setattr(generic, _name, _via_array(_name))
