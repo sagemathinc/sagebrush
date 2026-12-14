@@ -187,7 +187,8 @@ const session = new ChatSession({
     }, 300);
   },
   pairing: () => pairing,
-  demo: (prompt, emit) => startFakeTurn(prompt, emit, speed()),
+  // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
+  demo: (prompt, emit) => (linuxClaude ? linuxClaude.turn(prompt, emit) : startFakeTurn(prompt, emit, speed())),
   mayDemo: (t) => mayDemo(t),
   emitted(thread, d, replayed) {
     if (d.type === "artifact") {
@@ -287,9 +288,29 @@ function closeMirror() {
 // ---------------------------------------------------------------------------
 // Sending
 
+// ---------------------------------------------------------------------------
+// The /linux/ prototype (localhost:41959 only, served by the prototype's own server): with no agent connected, the
+// first message offers "Claude in browser", Claude Code in Linux in this tab (/linux-proto/client.mjs, not part of the
+// site's build). Once it is running, chats go to it (the session's local turn, `demo` above).
+const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
+let linuxClaude: { turn(prompt: string, emit: (d: import("../workspace/agent-chat/events").Draft) => void): import("./fake-agent").FakeTurn } | null = null;
+let linuxProtoOpen = false;
+async function offerLinuxClaude(): Promise<void> {
+  if (linuxProtoOpen) return;
+  linuxProtoOpen = true;
+  try {
+    const m = await import(/* @vite-ignore */ new URL("/linux-proto/client.mjs", location.href).href);
+    m.offer({ ready: (c: typeof linuxClaude) => { linuxClaude = c; renderComposer(); }, closed: () => { linuxProtoOpen = false; } });
+  } catch (e) {
+    linuxProtoOpen = false;
+    toast(`Couldn't load Claude in browser: ${String((e as Error)?.message ?? e)}`, 8000);
+  }
+}
+
 function submit(mode: UserEntry["mode"]) {
   // (a mirrored conversation is read-only: nothing is sent from it)
   if (mirrorOpen) return;
+  if (LINUX_PROTO && !linuxClaude && !live() && mode !== "note") { void offerLinuxClaude(); return; }
   // (not connected, in a chat the demo may not answer: Send is inert and the draft stays, A14 C1; a note still posts)
   // (dictating stops as the message or note goes, its words heard so far in it: none is added after it)
   dictation.finish();
