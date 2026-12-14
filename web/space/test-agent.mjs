@@ -268,7 +268,19 @@ for (const [label, count, pairs] of [["507a", 8, [[70,-542], [70,472]]], ["999a"
     await until("space3d.objects.at(-1).scale.x === 1 && space3d.controls.target.distanceTo(space3d.objects.at(-1).position) < 0.01");
     await shot(label);
   }
+  // (the curve is extended to reach its points: the curve path's right edge, in the SVG's own coordinates, is at or past
+  //  the rightmost red point)
+  const reach = await ev(`(() => {
+    const doc = new DOMParser().parseFromString(${nodes}.at(-1).svg ?? "", "image/svg+xml");
+    const curve = [...doc.querySelectorAll("path")].filter((p) => /^(darkgreen|#006400)$/i.test(p.getAttribute("stroke") ?? ""));
+    const xs = curve.flatMap((p) => [...(p.getAttribute("d") ?? "").matchAll(/[ML](-?[0-9.]+) (-?[0-9.]+)/g)].map((m) => +m[1]));
+    const cx = [...doc.querySelectorAll("circle")].filter((c) => /^(red|#ff0000)$/i.test(c.getAttribute("fill") ?? "")).map((c) => +c.getAttribute("cx"));
+    return { curveRight: xs.length ? Math.max(...xs) : null, pointRight: cx.length ? Math.max(...cx) : null };
+  })()`);
+  ok(reach.curveRight !== null && reach.pointRight !== null && reach.curveRight >= reach.pointRight - 1, label + ": the curve reaches its rightmost rational point", reach);
   await undoRequest();
+  // (one undo per request: the first undo removes only the points request, leaving the plot object without them)
+  ok(await ev(`${nodes}.length === 2 && ${nodes}.at(-1).text.includes("EllipticCurve('${label}')") && !${nodes}.at(-1).text.includes("E.gens()")`), label + ": the first undo removes only the points request");
   await undoRequest();
   ok(await ev(`!space3d.unsaved && ${nodes}.length === 1`), label + " plot and points undo separately");
 }
