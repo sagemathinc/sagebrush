@@ -287,6 +287,21 @@ def take_mode():
 row(take_mode)
 
 
+# take returns a copy: writes to a scalar-index take with each mode, along an axis, never reach the source
+def take_scalar_copy():
+    res = []
+    for mode in ("raise", "clip", "wrap"):
+        a = np.array([[1, 2], [3, 4]])
+        r = np.take(a, 2 if mode != "raise" else 1, axis=0, mode=mode)
+        r[:] = 0
+        b = np.arange(8).reshape(2, 2, 2)
+        r2 = b.take(-3, axis=1, mode=mode) if mode != "raise" else b.take(-1, axis=1)
+        r2[...] = -1
+        res.append((a.tolist(), r.tolist(), b.tolist(), r2.tolist(), r.flags.writeable, r.flags.owndata))
+    return res
+row(take_scalar_copy)
+
+
 # a boolean index on a scalar, as on its 0-d array; astype's dtype keyword; argsort of one element; no dot method
 def scalar_misc():
     x = np.array(1) + 1

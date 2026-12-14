@@ -4038,6 +4038,9 @@ def take(a, indices, axis=None, out=None, mode="raise"):
         idx = [slice(None)] * a.ndim
         idx[ax] = ind
         r = a[tuple(idx)]
+        if isinstance(ind, _builtins.int) and isinstance(r, ndarray):
+            # (a scalar index along an axis is a basic index, a view; take always returns a copy, as NumPy's)
+            r = r.copy()
     if out is None:
         return r
     # (out: the result's shape exactly, stored as NumPy's take stores it, by an unsafe cast)
