@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gateInputs } from "./size-measure.mjs";
 import { headers } from "./web-tests.mjs";
@@ -750,20 +750,50 @@ outputs.plan_skip = planSkip(event, plan, process.env, labels, outputs.full === 
 // builds from or reads.  Fail-safe: every changed path must be on NATIVE_FREE and none on NATIVE_INPUTS; an unknown
 // path, an empty list or any error keeps it.  Trains (batch/*), master pushes, merge groups and every other event keep it.
 // (lib/ is native-free: it runs the same on either engine, and the same full-ci run tests it on wasm in node-tests and
-//  language-node; the corpora's goldens themselves are inputs.)
+//  language-node; the corpora's goldens themselves are inputs.  But lib/sagebrush/ is an input: its engine_info() is the
+//  backend check native-ci.sh runs before the corpora.  Codex round 1 on #15549: app/, packages/, scripts/ and
+//  .github/ hold the job's own execution and build paths (the desktop addon's loader and session processes, the npm
+//  launcher the gateway test runs, the wasm-modules action, wasm-artifact.mjs, the registry, ci-cpus.sh, build-id.mjs),
+//  so none of them is native-free; of web/, the worker bundle the job builds (web/build.ts -> sagebrush-worker.js) is
+//  an input, derived below from web/worker.ts's relative imports, never listed by hand.)
 export const NATIVE_INPUTS = [
   /^engine\//, /(^|\/)\.cargo\//, /(^|\/)rust-toolchain(\.toml)?$/, /^\.node-version$/,
-  /^scripts\/native-ci\.sh$/, /^scripts\/build-cli\.mjs$/, /^\.github\/workflows\/ci\.yml$/, /^scripts\/ci-paths\.mjs$/,
-  /^src\//, /^web\/build\.ts$/, /^package\.json$/, /^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^tsconfig[^/]*\.json$/,
+  /^scripts\//, /^\.github\//, /^app\//, /^packages\//, /^lib\/sagebrush\//, /^build\//,
+  /^src\//, /^web\/build\.ts$/, /^web\/worker\.ts$/, /^package\.json$/, /^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^tsconfig[^/]*\.json$/,
   /^(sage-tests|magma-tests|matlab-tests|conformance)\//, /^test\/(doctest|doctest-coverage|doctest-oracle|doctest-oracle-cases|local-gateway|native-select)\./,
 ];
 export const NATIVE_FREE = [
   /^lib\//, /^web\//, /^test\//, /^design\//, /^docs?\//, /\.md$/, /^examples\//, /^numpy-tests\//, /^scipy-tests\//, /^optional\//,
-  /^catalog\//, /^bench\//, /^articles\//, /^app\//, /^ci\//, /^scripts\//, /^\.github\//, /^site\//, /^packages\//,
+  /^catalog\//, /^bench\//, /^articles\//, /^ci\//, /^site\//,
 ];
+// (the worker bundle's inputs: the closure of web/worker.ts's relative imports, through any directory, (import/export ... from, bare import,
+//  dynamic import of a literal), each resolved as written or with .ts, .tsx, .js, .mjs, or /index.*.  Any file that
+//  can't be read or resolved throws, and the caller then keeps engine-native: fail-safe)
+export function workerInputs(root = ROOT) {
+  const seen = new Set(), todo = ["web/worker.ts"];
+  const exts = ["", ".ts", ".tsx", ".js", ".mjs", "/index.ts", "/index.js"];
+  while (todo.length) {
+    const f = todo.pop();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    const text = readFileSync(join(root, f), "utf8");
+    for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)) {
+      const base = posix.normalize(posix.join(posix.dirname(f), m[1]));
+      // (followed through src/ and the rest of the tree too: src/board-*.ts and src/latex-cli.ts import web/ files back;
+      //  build/ is generated (absent on a fresh checkout, never in a diff, and an input above); outside the tree, a bug)
+      if (base.startsWith("build/")) continue;
+      if (base.startsWith("../") || base === "..") throw new Error(`worker import ${m[1]} in ${f} leaves the tree`);
+      const hit = exts.map((e) => base + e).find((c) => existsSync(join(root, c)) && statSync(join(root, c)).isFile());
+      if (!hit) throw new Error(`worker import ${m[1]} in ${f} doesn't resolve`);
+      todo.push(hit);
+    }
+  }
+  return seen;
+}
 export function nativeSkip(ev, lbls, train, changed) {
   if (ev !== "pull_request" || train || !lbls.includes("full-ci") || !changed.length) return false;
-  return changed.every((f) => !NATIVE_INPUTS.some((re) => re.test(f)) && NATIVE_FREE.some((re) => re.test(f)));
+  const worker = changed.some((f) => f.startsWith("web/")) ? workerInputs() : new Set();
+  return changed.every((f) => !NATIVE_INPUTS.some((re) => re.test(f)) && !worker.has(f) && NATIVE_FREE.some((re) => re.test(f)));
 }
 try {
   if (nativeSkip(event, labels, trainPr, files)) outputs.plan_skip = (outputs.plan_skip || ",") + "engine-native,";

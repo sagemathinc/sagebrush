@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -35,6 +35,34 @@ test("full-ci pull request: any native input keeps engine-native", () => {
     "scripts/ci-paths.mjs", "src/runtime/ops.ts", "src/cli.js", "web/build.ts", "package.json", "pnpm-lock.yaml", "rust-toolchain.toml", ".node-version",
     "sage-tests/a.txt", "magma-tests/a.m", "matlab-tests/a.m", "conformance/run.py", "test/doctest.test.ts", "test/doctest-coverage.json", "test/native-select.test.ts", "test/local-gateway.test.ts"])
     assert.ok(!skips(classify(["lib/a.py", f])), f);
+});
+
+test("Codex round 1: the job's own execution, build and setup paths keep engine-native", () => {
+  for (const f of ["app/engine/native-load.mjs", "app/engine/thread.mjs", "app/engine/serve.mjs", "app/engine/frames.mjs", "packages/sagebrush/bin/sagebrush.cjs",
+    "packages/registry.json", ".github/actions/wasm-modules/action.yml", "scripts/wasm-artifact.mjs", "scripts/ci-cpus.sh", "scripts/build-id.mjs",
+    "scripts/lazy-lib.mjs", "scripts/packages.mjs", "lib/sagebrush/__init__.py", "web/worker.ts", "web/build.ts"])
+    for (const pins of ["current", "pending"]) assert.ok(!skips(classify(["lib/a.py", f], "full-ci", { CI_PATHS_PINS: pins })), `${f} (${pins} pins)`);
+});
+
+test("web/: the worker bundle's inputs keep engine-native, derived from web/worker.ts's imports; the rest of web/ is native-free", async () => {
+  const m = await import(script);
+  const inputs = [...m.workerInputs()].filter((f: string) => f.startsWith("web/"));
+  assert.ok(inputs.includes("web/worker.ts") && inputs.length > 5, JSON.stringify(inputs));
+  for (const f of inputs) assert.ok(!skips(classify(["lib/a.py", f])), f);
+  for (const f of ["web/notebook/x.ts", "web/board/b.ts"]) {
+    assert.ok(!inputs.includes(f));
+    assert.ok(skips(classify(["lib/a.py", f])), f);
+  }
+});
+
+test("fail-safe: an import the worker walk can't resolve throws, and the classifier then keeps engine-native", async () => {
+  const m = await import(script);
+  const fake = mkdtempSync(join(tmpdir(), "ci-paths-worker-"));
+  mkdirSync(join(fake, "web"));
+  writeFileSync(join(fake, "web", "worker.ts"), 'import { x } from "./missing";\n');
+  assert.throws(() => m.workerInputs(fake), /doesn't resolve/);
+  writeFileSync(join(fake, "web", "worker.ts"), 'import { x } from "../../outside";\n');
+  assert.throws(() => m.workerInputs(fake), /leaves the tree/);
 });
 
 test("fail-safe: an unknown path keeps engine-native", () => {
