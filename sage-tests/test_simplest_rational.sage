@@ -29,3 +29,16 @@ print(RealField(16385)(1/3).simplest_rational())
 # RR beyond the double range, compared exactly without printing huge integers.
 print(RR(2^1200).simplest_rational() == 2^1200 - 2^(1200-54))
 print(RR(2^-1200).simplest_rational() == 1 / (2^1253 // (2^53 + 1) + 1))
+
+# At a power of two, the p+1 bit centre can shift into either spacing.
+print(RR(3.32306998946229e35).simplest_rational() - 2^118, RR(-3.32306998946229e35).simplest_rational() + 2^118)
+print([x.simplest_rational() for x in (3.602879701896397e16, -3.602879701896397e16, 7.450580596923828e-9, -7.450580596923828e-9)])
+for rnd in ('RNDN', 'RNDD', 'RNDU', 'RNDZ', 'RNDA'):
+    R = RealField(80, rnd=rnd)
+    print(rnd, [R(x).simplest_rational() - 2^k for x, k in ((7.73712524553362671811953e25, 86), (9.90352031428304219919299e27, 93))])
+
+# Directed underflow followed by a shift back into the normal range.
+R = RealField(10, rnd='RNDU')
+k = (2^62)
+x = (R(1) >> (k+1)) << (k+5)
+print(x == R(32), x.simplest_rational(), R(32).simplest_rational())
