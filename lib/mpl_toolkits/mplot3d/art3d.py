@@ -534,6 +534,16 @@ def _project_points(ax, xs, ys, zs, axlim_clip=False):
     return tx, ty, tz, vis
 
 
+def _clipped(svg, P):
+    """what an artist draws, clipped to the Axes' box, as Matplotlib clips a line or a collection (clip_on)"""
+    if not svg:
+        return svg
+    from _graphics import _fmt, _next_id
+    cid = "sbclip%d" % _next_id()
+    return '<clipPath id="%s"><rect x="%s" y="%s" width="%s" height="%s"/></clipPath><g clip-path="url(#%s)">%s</g>' % (
+        cid, _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), cid, svg)
+
+
 def _iterable(v):
     try:
         iter(v)
@@ -557,9 +567,11 @@ class Line3D(Line2D):
         self.axes = None
 
     def set_3d_properties(self, zs=0, zdir="z", axlim_clip=False):
-        """The line's z (one value or one per point) along zdir, its 2-D data the other two coordinates."""
+        """The line's z (one value or one per point) along zdir, its 2-D data (as set_data last set it, or as the
+        last drawing projected it, as Matplotlib's) the other two coordinates."""
         import numpy as np
-        xs, ys = self.__dict__.get("_xy") or (self.get_xdata(), self.get_ydata())
+        xy = self.__dict__.get("_xy")
+        xs, ys = xy if xy is not None else (np.asarray(self.get_xdata()), np.asarray(self.get_ydata()))
         zs = np.broadcast_to(np.asarray(zs, dtype=float).ravel(), (len(xs),))
         self._verts3d = juggle_axes(xs, ys, zs, zdir)
         self._axlim_clip = axlim_clip
@@ -576,8 +588,22 @@ class Line3D(Line2D):
     def get_data_3d(self):
         return self._verts3d
 
+    def set_xdata(self, x):
+        # (the 2-D data set: what set_3d_properties reads from now on)
+        super().set_xdata(x)
+        self.__dict__.pop("_xy", None)
+
+    def set_ydata(self, y):
+        super().set_ydata(y)
+        self.__dict__.pop("_xy", None)
+
+    def get_visible(self):
+        return not self._prim.options.get("hidden")
+
     def get_zorder(self):
-        return 2
+        # (a line's, 2, or as given; computed_zorder doesn't change it, as Matplotlib's)
+        z = self.__dict__.get("_zorder_given")
+        return 2 if z is None else z
 
     def remove(self):
         if self.axes is not None and self in self.axes._art3d:
@@ -588,15 +614,29 @@ class Line3D(Line2D):
         p = self._prim
         if p.options.get("hidden"):
             return ""
+        self._project(ax)
+        return _clipped(p.svg(P), P)
+
+    def _project(self, ax=None):
+        """Matplotlib's Line3D.draw before the 2-D drawing: the data projected in the view as it is now, set as the
+        2-D data"""
+        import numpy as np
+        ax = ax if ax is not None else self.axes
+        if ax is None or not self.get_visible():
+            return
+        lens = [np.size(v) for v in self._verts3d]
+        if len(set(lens)) > 1:
+            # (data of different lengths, as set_data_3d takes them: NumPy's error when Matplotlib's drawing makes
+            # one array of them)
+            raise ValueError("setting an array element with a sequence. The requested array has an inhomogeneous "
+                             "shape after 1 dimensions. The detected shape was (%d,) + inhomogeneous part."
+                             % len(self._verts3d))
         tx, ty, _, vis = _project_points(ax, *self._verts3d, axlim_clip=self._axlim_clip)
-        kept = p.xs, p.ys
-        vis = vis.tolist()
-        p.xs = [x if v else None for x, v in zip(tx.tolist(), vis)]
-        p.ys = [y if v else None for y, v in zip(ty.tolist(), vis)]
-        try:
-            return p.svg(P)
-        finally:
-            p.xs, p.ys = kept
+        # (the 2-D data the projected points, a point not drawn NaN, as Matplotlib's draw sets them: get_xdata reads
+        # them, and set_3d_properties after)
+        nan = np.full(len(tx), np.nan)
+        self.set_xdata(np.where(vis, tx, nan))
+        self.set_ydata(np.where(vis, ty, nan))
 
     def _describe(self):
         label = self.get_label()
@@ -683,7 +723,13 @@ class Path3DCollection:
         self._prim.options["label"] = self._label
 
     def get_zorder(self):
-        return self.__dict__.get("_zorder", 1)
+        z = self.__dict__.get("_zorder")
+        if z is None:
+            z = self.__dict__.get("_zorder_given")
+        return 1 if z is None else z
+
+    def get_alpha(self):
+        return self._alpha_given
 
     def get_visible(self):
         return not self._prim.options.get("hidden")
@@ -796,7 +842,7 @@ class Path3DCollection:
         q.options["sizes"] = [math.sqrt(float(v)) * PT / 2 for v in sizes] if len(sizes) > 1 else None
         if len(sizes) == 1:
             q.options["size"] = math.sqrt(float(sizes[0])) * PT / 2
-        return q.svg(P)
+        return _clipped(q.svg(P), P)
 
     def _describe(self):
         label = self._label

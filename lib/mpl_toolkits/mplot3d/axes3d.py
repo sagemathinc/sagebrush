@@ -94,6 +94,8 @@ class Axes3D(Axes):
         self._box = _proj.box_aspect()
         self._margin = {"x": float(rcParams["axes.xmargin"]), "y": float(rcParams["axes.ymargin"]), "z": 0.0}
         self._square = None
+        # (the collections' zorder computed far to near when drawn; False keeps each artist's own, as Matplotlib's)
+        self.computed_zorder = True
         for n in _NOT_3D:
             setattr(self, n, _NotIn3D(n))
         self._init3d()
@@ -599,15 +601,21 @@ class Axes3D(Axes):
                 raise TypeError("plot() for multiple values for argument 'zs'")
         else:
             zs = kwargs.pop("zs", 0)
-        xs, ys, zs = (a.ravel() for a in np.broadcast_arrays(np.asarray(xs), np.asarray(ys), np.asarray(zs)))
+        # (copies: an array changed later doesn't move the line, as Matplotlib's)
+        xs, ys, zs = (a.ravel().copy() for a in np.broadcast_arrays(np.asarray(xs), np.asarray(ys), np.asarray(zs)))
         lines = Axes.plot(self, xs, ys, *args, **kwargs)
-        for line in lines:
+        for k, line in enumerate(lines):
             self._take2d(line._prim)
             # (its label unless given, '_child<n>', n the artists the Axes holds, as Matplotlib's add_line)
             line._spec()["child_label"] = "_child%d" % len(self._art3d)
             line.__class__ = Line3D
-            line._xy = (xs, ys)
+            # (the first line's 2-D data xs and ys, their types kept; a further one's (plot(x, y, z, fmt, x2, y2)),
+            # its own, as Matplotlib's)
+            line._xy = (xs, ys) if k == 0 else None
             line.set_3d_properties(zs, zdir, axlim_clip)
+            line._zorder_given = kwargs.get("zorder")
+            if "visible" in kwargs:
+                line.set_visible(bool(kwargs["visible"]))
             self._add3d(line)
         self.auto_scale_xyz(*juggle_axes(xs, ys, zs, zdir), had_data)
         return lines
@@ -624,11 +632,23 @@ class Axes3D(Axes):
         import numpy as np
         from matplotlib.pyplot import _unfilled
         had_data = self.has_data()
-        xs, ys, zs = (a.ravel() for a in np.broadcast_arrays(np.asarray(xs), np.asarray(ys), np.asarray(zs)))
+        if c is not None and kwargs.get("color") is not None:
+            raise ValueError("Supply a 'c' argument or a 'color' kwarg but not both; they differ but their "
+                             "functionalities overlap.")
+        alpha = kwargs.get("alpha")
+        if alpha is not None and np.ndim(alpha) == 0 and not 0 <= float(alpha) <= 1:
+            raise ValueError("alpha (%s) is outside 0-1 range" % (alpha,))
+        # (copies: an array changed later doesn't move the points, as Matplotlib's)
+        xs, ys, zs = (a.ravel().copy() for a in np.broadcast_arrays(np.asarray(xs), np.asarray(ys), np.asarray(zs)))
         s = np.asarray(s).ravel()
         xs, ys, zs, s, c, color = _delete_masked(xs, ys, zs, s, c, kwargs.get("color"))
         if kwargs.get("color") is not None:
             kwargs["color"] = color
+            # (a color per point (names, or rows of RGB(A)): the points' colors, as Matplotlib's facecolors; the 2-D
+            # scatter takes them as c)
+            if not isinstance(color, str) and np.ndim(color) >= 1 and not (
+                    np.ndim(color) == 1 and all(isinstance(v, (int, float, np.number)) for v in list(color))):
+                c = kwargs.pop("color")
         if depthshade is None:
             depthshade = rcParams["axes3d.depthshade"]
         if depthshade_minalpha is None:
@@ -646,6 +666,9 @@ class Axes3D(Axes):
         label = "_child%d" % len(self._art3d) if label is None or str(label) == "" else str(label)
         col = Path3DCollection(art, zs, zdir, depthshade, depthshade_minalpha, axlim_clip, kwargs.get("alpha"),
                                edge_face, label)
+        col._zorder_given = kwargs.get("zorder")
+        if "visible" in kwargs:
+            col.set_visible(bool(kwargs["visible"]))
         self._add3d(col)
         if self._margin["z"] < 0.05 and xs.size > 0:
             self._margin["z"] = 0.05
@@ -958,9 +981,12 @@ class Axes3D(Axes):
         by default) up; then all by zorder, the lines' 2, in the order they were added."""
         below = rcParams.get("axes.axisbelow", "line")
         z = (0.5 if below is True else 1.5 if below == "line" else 2.5) + 1
-        keyed = [(art._key(), k, art) for k, art in enumerate(self._art3d) if not isinstance(art, Line3D)]
-        for i, (_, _, art) in enumerate(sorted(keyed, key=lambda e: e[0], reverse=True)):
-            art._zorder = z + i
+        # (the visible collections; a hidden one keeps its zorder, as Matplotlib's)
+        keyed = [(art._key(), k, art) for k, art in enumerate(self._art3d) if not isinstance(art, Line3D)
+                 and getattr(art, "get_visible", lambda: True)()]
+        if self.computed_zorder:
+            for i, (_, _, art) in enumerate(sorted(keyed, key=lambda e: e[0], reverse=True)):
+                art._zorder = z + i
         return sorted(self._art3d, key=lambda art: art.get_zorder())
 
     def _describe3d(self):
@@ -976,7 +1002,7 @@ def _delete_masked(*args):
     string) has a value that isn't finite left out of each such argument; the others as they are"""
     import numpy as np
     n = len(args[0])
-    seq = [not isinstance(x, str) and x is not None and hasattr(x, "__len__") and len(x) == n for x in args]
+    seq = [not isinstance(x, str) and x is not None and np.ndim(x) >= 1 and len(x) == n for x in args]
     margs = [np.asarray(x) if q else x for x, q in zip(args, seq)]
     good = None
     for x, q in zip(margs, seq):

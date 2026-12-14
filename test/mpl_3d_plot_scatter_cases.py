@@ -326,3 +326,124 @@ def surface_scatter():
 
 
 case("lab surface and scatter", surface_scatter)
+
+
+# review round 1: further lines of one call, the 2-D data after set_data and after a drawing, inputs copied, zorder
+# and visible given, computed_zorder=False, a color per point, a 0-d value, c with color, alpha's range, get_alpha,
+# data of different lengths drawn
+X, Y, Z = [0, 1, 2], [0, 2, 1], [1, 0, 2]
+
+
+def r6(v):
+    return r(v, 6)
+
+
+def more_lines():
+    ls = new().plot(X, Y, Z, "r", Y, Z, "k")
+    return len(ls), [r6(a) for a in ls[1].get_data_3d()]
+
+
+case("further lines", more_lines)
+
+
+def animate():
+    ax = new()
+    ln = ax.plot([], [], [])[0]
+    ln.set_data(X, Y)
+    ln.set_3d_properties(Z)
+    a = [r6(v) for v in ln.get_data_3d()]
+    m = ax.plot([5, 6, 7], [5, 6, 7], [5, 6, 7])[0]
+    m.set_data(X, Y)
+    m.set_3d_properties(Z, zdir="y")
+    return a, [r6(v) for v in m.get_data_3d()]
+
+
+case("set_data then set_3d_properties", animate)
+
+
+def drawn_2d():
+    ax = new()
+    ln = ax.plot(X, Y, Z)[0]
+    ax.figure.canvas.draw()
+    a, b = r6(ln.get_xdata()), r6(ln.get_ydata())
+    ln.set_data_3d([1], [2], [3])
+    ax.figure.canvas.draw()
+    return a, b, len(ln.get_xdata())
+
+
+case("2-D data once drawn", drawn_2d)
+
+
+def copied():
+    ax = new()
+    u = np.array([0.0, 1.0, 2.0])
+    ln = ax.plot(u, Y, Z)[0]
+    sc = ax.scatter(X, Y, u)
+    u[0] = 8
+    return float(ln.get_data_3d()[0][0]), float(sc._offsets3d[2][0])
+
+
+case("inputs copied", copied)
+
+
+def zorder_given():
+    ax = new()
+    sc = ax.scatter(X, Y, Z, color="b")
+    ln = ax.plot(X, Y, Z, color="red", zorder=10)[0]
+    ax.figure.canvas.draw()
+    a = (ln.get_zorder(), sc.get_zorder())
+    ax = new()
+    ax.computed_zorder = False
+    sc = ax.scatter(X, Y, Z, zorder=7)
+    b = sc.get_zorder()
+    ax.figure.canvas.draw()
+    return a, b, sc.get_zorder()
+
+
+case("zorder given", zorder_given)
+
+
+def hidden():
+    ax = new()
+    sc = ax.scatter(X, Y, Z, visible=False)
+    ln = ax.plot(X, Y, Z, visible=False)[0]
+    a = (sc.get_visible(), ln.get_visible())
+    ax = new()
+    s1 = ax.scatter([0], [0], [0])
+    s1.set_visible(False)
+    s2 = ax.scatter([0], [0], [2])
+    ax.figure.canvas.draw()
+    return a, [s1.get_zorder(), s2.get_zorder()]
+
+
+case("hidden", hidden)
+
+
+def color_each():
+    ax = new()
+    sc = ax.scatter(X, Y, Z, color=["r", "g", "b"])
+    ax.figure.canvas.draw()
+    a = r6(sc.get_facecolor())
+    ax = new()
+    sc = ax.scatter(X, Y, Z, color=np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1.0]]))
+    ax.figure.canvas.draw()
+    return a, r6(sc.get_facecolor())
+
+
+case("a color per point", color_each)
+case("0-d c", lambda: r6(new().scatter([0], [1], [2], c=np.array(3.0)).get_array()))
+case("c and color", lambda: new().scatter(X, Y, Z, c=X, color="red"))
+case("alpha out of range", lambda: new().scatter(X, Y, Z, alpha=1.1))
+case("get_alpha", lambda: new().scatter(X, Y, Z, alpha=0.5).get_alpha())
+
+
+def lengths(i):
+    ax = new()
+    ln = ax.plot(X, Y, Z)[0]
+    ln.set_data_3d(*[[1] if k == i else v for k, v in enumerate((X, Y, Z))])
+    ax.figure.canvas.draw()
+    return "drawn"
+
+
+case("set_data_3d lengths z", lambda: lengths(2))
+case("set_data_3d lengths y", lambda: lengths(1))
