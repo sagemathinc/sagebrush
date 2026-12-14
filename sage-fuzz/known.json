@@ -3,8 +3,8 @@
     "rule": "B1590 hash, B1320 equal real and complex elements share a set entry",
     "ref": "Design \u00a76 and lib/_sage_real.py ComplexNumberMP.__hash__",
     "expr": "len\\(\\{(?:.*ComplexField.*|.*CC\\(.*)\\}\\)",
-    "sage": "2 \\| <class 'int'>",
-    "brush": "1 \\| Integer Ring"
+    "sage": "2 \\| equal \\| <class 'int'>",
+    "brush": "1 \\| equal \\| Integer Ring"
   },
   {
     "rule": "B1901 arccosh continuation at half integers",

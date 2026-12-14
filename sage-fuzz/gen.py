@@ -9,13 +9,39 @@ from collections import defaultdict
 from functools import cache
 from pathlib import Path
 
-from registry import OPS, Statement, Value, draw, literal
+from registry import COMPLEX, OPS, REAL, Statement, Value, draw, literal
+from shrink import VARIABLE
 
 ROOT = Path(__file__).resolve().parents[1]
-HEADER = '''def show(label, f):
+HEADER = '''failed = object()
+
+def component(x, double):
+    if double:
+        return float(x).hex()
+    if x == 0 and repr(x).startswith("-"):
+        return "-0"
+    return repr(x.exact_rational())
+
+def detail(v, field):
+    double = field in ("Real Double Field", "Complex Double Field")
+    if not double and not field.startswith(("Real Field with ", "Complex Field with ")):
+        return ""
+    if v.is_NaN() or v.is_infinity():
+        return ""
+    if field.startswith("Complex"):
+        return " | exact=" + component(v.real(), double) + "," + component(v.imag(), double)
+    return " | exact=" + component(v, double)
+
+def show(label, f, deps=(), equal=None):
+    for operand in deps:
+        if operand is failed:
+            print(label + " | SKIP")
+            return failed
     try:
         v = f()
-        print(label + " | " + repr(v).replace("\\n", "\\\\n") + " | " + repr(parent(v)).replace("\\n", "\\\\n"))
+        field = repr(parent(v))
+        extra = " | equal" if equal is not None and equal() else detail(v, field)
+        print(label + " | " + repr(v).replace("\\n", "\\\\n") + extra + " | " + field.replace("\\n", "\\\\n"))
         return v
     except Exception as e:
         print(label + " | ERR " + type(e).__name__)
@@ -33,9 +59,19 @@ def render(program, cli=False):
                 or msg.startswith(("limits: ", "sagebrush limit: "))):
             print("refused " + label)
 '''
+    header += "        return failed\n"
     if any("np." in s.expr for s in program.values()):
         header += "import numpy as np\n"
-    return header + "".join(f"{k} = show('{k}', lambda: {s.expr})\n" for k, s in program.items())
+    for k, s in program.items():
+        deps = sorted(set(VARIABLE.findall(s.expr)))
+        args = ", deps=[" + ", ".join(deps) + "]" if deps else ""
+        if s.op == "fields.hash":
+            a, b = s.args
+            if ((a.parent in REAL and b.parent in COMPLEX) or
+                    (b.parent in REAL and a.parent in COMPLEX)):
+                args += f", equal=lambda: ({a.text}) == ({b.text})"
+        header += f"{k} = show('{k}', lambda: {s.expr}{args})\n"
+    return header
 
 
 # Take self-contained expressions from the fixture corpus. Never replay fixture

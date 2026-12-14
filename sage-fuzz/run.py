@@ -39,7 +39,7 @@ def parse(lines, program):
     rows = {}
     for row in lines:
         label, sep, value = row.partition(" | ")
-        if sep and label in program and re.fullmatch(r"ERR \w+|.* \| .+", value):
+        if sep and label in program and re.fullmatch(r"SKIP|ERR \w+|.* \| .+", value):
             if label in rows:
                 raise ValueError("Duplicate label")
             rows[label] = value
@@ -101,12 +101,29 @@ def brush(program, tree=ROOT):
         return rows, [x.split()[1] for x in lines if x.startswith("refused ")]
 
 
+def parts(row):
+    value, parent = row.rsplit(" | ", 1)
+    display, _, exact = value.partition(" | exact=")
+    return display, exact, parent
+
+
+def regression(ref, got, base):
+    """Each previously matching component is an independent gate."""
+    if base is None or got in (ref, base) or "SKIP" in (ref, got, base):
+        return False
+    if got.startswith("ERR "):
+        return True
+    if ref.startswith("ERR ") or base.startswith("ERR "):
+        return ref == base
+    return any(h != r == b for r, h, b in zip(parts(ref), parts(got), parts(base)))
+
+
 def compare(seed, run, pin, head=None, area=None):
     group, program, fixture = generate(seed, area)
     ref = run(program)
     actual, refused = brush(program, head or ROOT)
     master = brush(program)[0] if head else ref
-    diff = [k for k in actual if actual[k] != ref[k] == master.get(k)]
+    diff = [k for k in actual if actual[k] != ref[k] and (not head or regression(ref[k], actual[k], master.get(k)))]
     leaks = []
     if diff:
         with oracle(pin) as (_, fresh):

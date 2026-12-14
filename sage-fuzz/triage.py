@@ -13,7 +13,7 @@ from pathlib import Path
 
 from gen import generate, render
 from registry import OPS
-from run import ROOT, brush, checkpoint, oracle
+from run import ROOT, brush, checkpoint, oracle, parts, regression
 from shrink import shrink
 
 KNOWN = json.loads(Path(__file__).with_name("known.json").read_text())
@@ -23,19 +23,31 @@ EXCLUDED = ["RNG streams", "GAP-backed operations", "plots beyond existence", "i
 NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 
 
-def adjacent(a, b):
+def one_ulp(u, v):
+    return u != v and math.isfinite(u) and math.isfinite(v) and math.nextafter(u, v) == v
+
+
+def adjacent(a, b, parent, exact_a="", exact_b=""):
+    if parent == "Complex Double Field" and exact_a and exact_b:
+        # Compare components even when the display omits a zero component.
+        pairs = zip(exact_a.split(","), exact_b.split(","), strict=True)
+        changed = [(float.fromhex(x), float.fromhex(y)) for x, y in pairs if x != y]
+        return len(changed) == 1 and one_ulp(*changed[0])
     if not all(NUMBER.fullmatch(v) and re.search("[.eE]", v) for v in (a, b)):
         return False
+    if parent in ("Real Double Field", "Complex Double Field"):
+        # Shortest round-tripping decimals give no decimal precision.
+        return one_ulp(float(a), float(b))
+    mp = re.fullmatch(r"(?:Real|Complex) Field with (\d+) bits of precision", parent)
+    if not mp:
+        return False
+    digits = max(2, math.floor((int(mp[1]) - 1) * math.log10(2)))
     x, y = Decimal(a), Decimal(b)
-    if x == y:
+    if any(len(v.as_tuple().digits) != digits for v in (x, y)):
         return False
     with localcontext() as ctx:
-        ctx.prec = max(len(v.as_tuple().digits) for v in (x, y))
-        if min(x, y).next_plus() == max(x, y):
-            return True
-    # Double fields print the shortest round-tripping decimal.
-    u, v = float(a), float(b)
-    return u != v and math.isfinite(u) and math.isfinite(v) and math.nextafter(u, v) == v
+        ctx.prec = digits
+        return min(x, y).next_plus() == max(x, y)
 
 
 LABEL = re.compile(r"v\d+")
@@ -68,7 +80,7 @@ def classify(s, ref, got, refused=False, refs=None, gots=None):
         return None
     if refused:
         return "Refusal"
-    if refs is not None and cascade(s, refs, gots):
+    if "SKIP" in (ref, got) or (refs is not None and cascade(s, refs, gots)):
         return "Cascade"
     for rule in KNOWN:
         if "expr" in rule and all(re.fullmatch(rule[k], v) for k, v in
@@ -84,12 +96,12 @@ def classify(s, ref, got, refused=False, refs=None, gots=None):
         return "Crash/hang"
     if got.startswith("ERR "):
         return "Error vs value"
-    a, b = (v.rsplit(" | ", 1)[0] for v in (ref, got))
-    if a == b:
-        if same_but_class_name(ref.rsplit(" | ", 1)[-1], got.rsplit(" | ", 1)[-1]):
+    (a, x, p), (b, y, q) = parts(ref), parts(got)
+    if (a, x) == (b, y):
+        if same_but_class_name(p, q):
             return "Class name"
         return "Silent wrong (parent)"
-    if adjacent(a, b):
+    if p == q and adjacent(a, b, p, x, y):
         return "Silent wrong (last digit)"
     return "Silent wrong (value)"
 
@@ -152,8 +164,9 @@ def evaluate(jobs, run, head):
         answers = []
         for (_, q), ref in zip(jobs, refs):
             got, flags = brush(q, head or ROOT)
-            if head and brush(q)[0] != ref:
-                got = {}
+            if head:
+                base = brush(q)[0]
+                got = {k: v for k, v in got.items() if v == ref[k] or regression(ref[k], v, base.get(k))}
             answers.append((ref, got, flags))
         return answers
 
@@ -168,7 +181,7 @@ def evaluate(jobs, run, head):
         return separately()
     for name, ref in zip(p, refs):
         k, = ref
-        ok = name in got and (base is None or base.get(name) == ref[k])
+        ok = name in got and (base is None or regression(ref[k], got[name], base.get(name)))
         answers.append((ref, {k: got[name]} if ok else {}, [k] if name in flags else []))
     return answers
 
