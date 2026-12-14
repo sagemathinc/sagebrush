@@ -33,6 +33,9 @@ class _Mixin:
     def flush(self):
         if self._dirty:
             data = self.getvalue() if self._pend is None else b"".join(self._pend)
+            if self._pend is None and self._append:
+                # (a text appender: only what it has not written yet, _text_pending)
+                data = data[self._tw:]
             if isinstance(data, str):
                 data = data.encode(self.encoding, self.errors)
             _fs.write(self.name, data, self._append)
@@ -152,11 +155,35 @@ class TextFile(_Mixin, io.StringIO):
 
     def read(self, size=-1):
         self._readcheck()
+        self._text_pending()
         return super().read(size)
 
     def readline(self, size=-1):
         self._readcheck()
+        self._text_pending()
         return super().readline(size)
+
+    def _text_pending(self):
+        # (a text appender writes what it holds before a seek, tell, read or truncate, as CPython's TextIOWrapper
+        # does, so another writer's later rewrite replaces it; its buffer still shows it, and _tw marks how much of it
+        # is written. Not for an encoding that begins with a byte-order mark, nor once the file's name names another
+        # file (#14541); an unencodable text is left to flush() to report)
+        if not self._append:
+            return
+        tail = self.getvalue()[self._tw:]
+        if not tail or self.encoding.lower().replace("_", "-") in ("utf-16", "utf-32", "utf-8-sig", "utf16", "utf32"):
+            return
+        fid = _fileid(self.name)
+        if self._fid is None:
+            self._fid = fid
+        if fid is None or fid != self._fid:
+            return
+        try:
+            data = tail.encode(self.encoding, self.errors)
+        except (UnicodeError, LookupError):
+            return
+        _fs.write(self.name, data, True)
+        self._tw += len(tail)
 
     def __next__(self):
         line = self.readline()
@@ -181,15 +208,21 @@ class TextFile(_Mixin, io.StringIO):
             raise io.UnsupportedOperation("can't do nonzero cur-relative seeks")
         if whence == 2 and pos != 0:
             raise io.UnsupportedOperation("can't do nonzero end-relative seeks")
+        self._text_pending()
         return super().seek(pos, whence)
 
     def tell(self):
         self._closed_check()
+        self._text_pending()
         return super().tell()
 
     def truncate(self, size=None):
         self._closed_check()
-        return super().truncate(size)
+        self._text_pending()
+        r = super().truncate(size)
+        if self._append:
+            self._tw = min(self._tw, len(self.getvalue()))
+        return r
 
     def flush(self):
         self._closed_check()
@@ -209,6 +242,9 @@ class TextFile(_Mixin, io.StringIO):
 
     def _reset(self):
         io.StringIO.__init__(self, "")
+        self._tw = 0
+        if not hasattr(self, "_fid"):
+            self._fid = None
 
 
 class BinaryFile(_Mixin, io.BytesIO):
@@ -268,7 +304,7 @@ class BinaryFile(_Mixin, io.BytesIO):
         # (a binary appender before a seek or truncate, as CPython's buffered file is: its writes are written, at the
         # file's end, and it then holds the file itself, so a position is the file's offset. After a write it is at the
         # end O_APPEND left it at)
-        if self._pend is None:
+        if self._pend is None or not self._same():
             return
         moved = self._write_pending()
         try:
@@ -292,25 +328,36 @@ class BinaryFile(_Mixin, io.BytesIO):
         if self._pend is None:
             return
         p = super().tell()
-        if self._write_pending():
-            if self._rbuf:
-                self._skew = self._at - p
-            else:
-                try:
-                    data = _fs.read(self.name)
-                except Exception:
-                    data = None
-                if data is not None:
-                    io.BytesIO.__init__(self, data)
-                    self._whole = True
+        wrote = self._write_pending()
+        if wrote and self._rbuf:
+            self._skew = self._at - p
+        elif (wrote or not self._whole) and self._same():
+            # (it reads the file itself: from where O_APPEND left it after a write, or, holding none of the file yet,
+            # from where it was opened or last flushed)
+            try:
+                data = _fs.read(self.name)
+            except Exception:
+                data = None
+            if data is not None:
+                io.BytesIO.__init__(self, data)
+                self._whole = True
                 self._skew = 0
                 super().seek(self._at)
         self._rbuf = True
 
+    def _same(self):
+        # (its name still names the file it opened, by device and inode. Writes go by name (#14541), so after the file
+        # is renamed, replaced or removed, CPython's early writes and truncate (to the file itself, now another name or
+        # none) are not made here: the appender keeps what it holds until it is flushed, as before)
+        fid = _fileid(self.name)
+        if self._fid is None:
+            self._fid = fid
+        return fid is not None and fid == self._fid
+
     def _write_pending(self):
         # (a binary appender's pending writes, written at the file's end as CPython's buffer is before a read, seek or
         # truncate; _at: the end they leave. True when there were any)
-        if not self._pend:
+        if not self._pend or not self._same():
             return False
         _fs.write(self.name, b"".join(self._pend), True)
         self._at = _size(self.name)
@@ -360,8 +407,19 @@ class BinaryFile(_Mixin, io.BytesIO):
         self._whole = False
         self._rbuf = False
         self._skew = 0
+        if not hasattr(self, "_fid"):
+            self._fid = None
         if not hasattr(self, "_at"):
             self._at = 0
+
+
+def _fileid(file):
+    try:
+        import os
+        st = os.stat(file)
+        return (st.st_dev, st.st_ino)
+    except (OSError, TypeError, ValueError):
+        return None
 
 
 def _size(file):
@@ -404,11 +462,14 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
         if append:
             # (an appender opens at the file's end, as CPython's)
             f._at = _size(file)
+            f._fid = _fileid(file)
         return f
     text = data.decode(encoding or "utf-8", errors or "strict")
     if newline is None:
         text = text.replace("\r\n", "\n").replace("\r", "\n")
     f = TextFile(file, mode, text, append, encoding, errors)
+    if append:
+        f._fid = _fileid(file)
     if newline == "" or newline == "\r" or newline == "\r\n":
         # (a line ends at newline, or for "" at any of "\r\n", "\r" and "\n")
         f._readnl = newline

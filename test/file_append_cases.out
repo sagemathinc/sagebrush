@@ -51,3 +51,6 @@ append ab+: truncate(3), a write, then readline() (b'', b'linB')
 append ab: seeks before the start and after the end, then truncate() [((-4, 2), ('OSError', 22), 3, b'abc'), ((-1, 0), ('OSError', 22), 3, b'abc'), ((-1, 1), 2, 2, b'ab'), ((-3, 2), 0, 0, b''), ((2, 2), 5, 5, b'abc\x00\x00')]
 append ab+: seeks before the start and after the end, then truncate() [((-4, 2), ('OSError', 22), 3, b'abc'), ((-1, 0), ('OSError', 22), 3, b'abc'), ((-1, 1), 2, 2, b'ab'), ((-3, 2), 0, 0, b''), ((2, 2), 5, 5, b'abc\x00\x00')]
 append ab+: read, write, read, then tell() and truncate() [(b'ab', 'r1 w r', [b'a', b''], 3, 3, b'abZ'), (b'abcdef', 'r1 w r1', [b'a', b'c'], 3, 8, b'abcdefZ\x00'), (b'abcdef', 'r2 w r', [b'ab', b'def'], 10, 10, b'abcdefZ\x00\x00\x00'), (b'abcdef', 'r1 w r1 r1', [b'a', b'c', b'd'], 4, 9, b'abcdefZ\x00\x00')]
+append ab: the file replaced, then truncate(8) b'new'
+append a: a write, seek(0), a write, another writer, close b'WC'
+append ab+: opened on an empty file, another writer, read(), seek(0, 1), readline() (b'xy', 2, b'', b'xy')

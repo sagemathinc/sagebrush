@@ -228,3 +228,42 @@ def read_write_read_truncate():
         rows[-1] = rows[-1] + (got(p),)
     return rows
 show("append ab+: read, write, read, then tell() and truncate()", read_write_read_truncate)
+def replaced_then_truncate():
+    # (after its file is replaced, an appender's truncate(8) extends the replaced file, which no name names: the new
+    # file at its name is left alone)
+    p = seeded("rt", b"old")
+    h = open(p, "ab")
+    with open(p + ".new", "wb") as g:
+        g.write(b"new")
+    os.replace(p + ".new", p)
+    try:
+        h.truncate(8)
+    except OSError:
+        pass
+    h.close()
+    return got(p)
+show("append ab: the file replaced, then truncate(8)", replaced_then_truncate)
+def text_seek_writes():
+    # (a text appender's seek writes what it holds: another writer's later rewrite replaces it)
+    p = seeded("ts", b"")
+    h = open(p, "a")
+    h.write("\r")
+    h.seek(0)
+    h.write("C")
+    with open(p, "w") as g:
+        g.write("W")
+    h.close()
+    return got(p)
+show("append a: a write, seek(0), a write, another writer, close", text_seek_writes)
+def fresh_read():
+    # (a fresh ab+ appender reads the file from where it opened, even after another writer changed it)
+    p = seeded("fr", b"")
+    h = open(p, "ab+")
+    with open(p, "wb") as g:
+        g.write(b"xy")
+    r = h.read()
+    t = h.seek(0, 1)
+    l = h.readline()
+    h.close()
+    return r, t, l, got(p)
+show("append ab+: opened on an empty file, another writer, read(), seek(0, 1), readline()", fresh_read)
