@@ -26,17 +26,61 @@ for v in (None, float("nan")):
 });
 
 test("ragged rows sharing nested rows are refused at once, each shared row looked at once", () => {
-  const out = run(["-c", `import time
-import matplotlib.pyplot as plt
-deep = [1]
-for _ in range(26):
-    deep = [deep, deep]
+  // (counted, not timed: each row is a list subclass counting the times it is iterated; 15 distinct rows and 2**14
+  // paths to the innermost, so a walk looking at a shared row once per path iterates 2**15 - 1 times, one looking at
+  // each row once, 15)
+  const depth = 14;
+  const out = run(["-c", `import matplotlib.pyplot as plt
+visits = [0]
+class Row(list):
+    def __iter__(self):
+        visits[0] += 1
+        return list.__iter__(self)
+deep = Row([1])
+for _ in range(${depth}):
+    deep = Row([deep, deep])
 for args in (([[], deep],), ([0, 1], [[], deep])):
-    t = time.time()
+    visits[0] = 0
     try:
         plt.plot(*args)
+        print("drawn", visits[0])
     except ValueError:
-        pass
-    print(time.time() - t < 2)`]);
-  assert.equal(out, "True\nTrue\n");
+        print("ValueError", visits[0])`]);
+  const lines = out.trim().split("\n");
+  assert.equal(lines.length, 2, out);
+  for (const line of lines) {
+    const [kind, visits] = line.split(" ");
+    assert.equal(kind, "ValueError", out);
+    assert.ok(Number(visits) <= 4 * depth, `nested rows iterated ${visits} times at depth ${depth}: ${out}`);
+  }
+});
+
+test("an int too large for a float is refused by plot, before any line is made, as Matplotlib's", () => {
+  // (Matplotlib 3.11.1 raises OverflowError in plot itself; the axes keep their empty limits)
+  const out = run(["-c", `import matplotlib.pyplot as plt
+for args in ((10**400,), (10**400, 1), (1, 10**400), ([0, 1], [1, 10**400])):
+    fig, ax = plt.subplots()
+    try:
+        ax.plot(*args)
+        print("drawn")
+    except OverflowError as e:
+        print("OverflowError:", e, ax.get_xlim(), ax.get_ylim())
+    plt.close(fig)`]);
+  assert.equal(out, "OverflowError: int too large to convert to float (np.float64(0.0), np.float64(1.0)) (np.float64(0.0), np.float64(1.0))\n".repeat(4));
+});
+
+test("an int subclass whose __float__ raises is plotted by its value, as Matplotlib's: the overflow check doesn't call it", () => {
+  // (Matplotlib 3.11.1 returns one line for each: NumPy converts the int by its value)
+  const out = run(["-c", `import matplotlib.pyplot as plt
+class T(int):
+    def __float__(self):
+        raise ValueError("float unavailable")
+for args in ((T(7),), (T(7), 1)):
+    fig, ax = plt.subplots()
+    try:
+        print(len(ax.plot(*args)))
+    except Exception as e:
+        print(type(e).__name__, e)
+    plt.close(fig)`]);
+  assert.equal(out, "1\n1\n");
 });
