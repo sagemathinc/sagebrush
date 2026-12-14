@@ -5817,18 +5817,33 @@ async function releaseBacklog() {
     await wa.write("/k.txt", "two");
     await wa.write("/k.txt", "three");
     await wa.dropVersions("/k.txt");
-    await wa.mkdir("/k-after");
+    const folder = await wa.mkdir("/k-after");
+    // (let the writes reach the server but drop their acks, even if sent separately: the scan must
+    // still be waiting at the request when the first client stops)
+    await ctl("set", { set: { dropAcks: 3 } });
     const a1 = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } });
-    await sleep(300);
+    check(await until(ackDropped), "release backlog: a write reached the server before the reload");
     await stop(a1);
+    await ctl("set", { set: { dropAcks: 0 } });
     const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } });
-    const done = await until(async () => settled(wa, a) && (await refRows(id)).filter(([, , rel]) => rel !== null).length === 2, 20_000);
+    const done = await until(async () => (await settled(wa, a)) && (await refRows(id)).filter(([, , rel]) => rel !== null).length === 2, 20_000);
     const rows = (await refRows(id)).sort((x, y) => x[1] - y[1]);
     check(done && rows.length === 3 && rows[0][2] !== null && rows[1][2] !== null && rows[2][2] === null && a.debug().halted === undefined,
       "release backlog: two ops a page, a reload in the middle: the writes sent, then the request's two older adds released, the current one live: " + J(rows));
     // (the mkdir after the request went too, after it)
     const log = (await ctl("indexRefs", { account: id })).rows.length;
-    check(log === 3 && !!(await wa.stat("/k-after")) && (await outbox(wa)) === 0, "release backlog: the op after the request sent too; nothing left");
+    const stat = await wa.stat("/k-after");
+    const records = await all(wa.ws, "outbox");
+    check(log === 3, "release backlog: reference count: " + log);
+    check(!!stat, "release backlog: /k-after: " + J(stat));
+    check(records.length === 0, "release backlog: remaining outbox records: " + J({ count: records.length, records }));
+    // (the echo clears the outbox before its page is applied to the confirmed index)
+    let confirmed;
+    const sent = await until(async () => {
+      confirmed = await W.confirmedEntry(wa, nsOf(a), folder.fid);
+      return confirmed?.path === "/k-after" && confirmed.seq > rows[0]?.[2] && confirmed.seq > rows[1]?.[2];
+    });
+    check(sent, "release backlog: mkdir confirmed after both releases: " + J({ confirmed, rows }));
     await stop(a);
   } finally {
     W.OUTBOX.page = page;
