@@ -33,7 +33,10 @@ const CEILING_RAW = 64 * 1024, CEILING_GZIP = 24 * 1024;
 //  measured by CI on the shipped build, the head merged with master 79d8ac8a; + 64)
 // (28,377 / 10,626: Nov 20 2026, a page's run_notebook handed to today's run when the page takes it and then can't
 //  (PageRun.inputs()'s "fallback"), master 595eb958: 28,313 / 10,562 measured on the shipped build, + 64)
-const CAP_RAW = 28377, CAP_GZIP = 10626;
+// (28,504 / 10,692: Dec 14 2026, reactive notebooks numbered by position (run-verbs.ts reports each code cell's n and
+//  maps ids to numbers), PR #15106: 28,440 / 10,628 measured by CI on the shipped build at 66bf9034 (+127 / +66 over
+//  28,313 / 10,562), + 64)
+const CAP_RAW = 28504, CAP_GZIP = 10692;
 // (latex_build's first use: this chunk and the three LaTeX chunks it fetches (the page module, its tools, Run's code),
 //  together, so that moving code between them can't hide growth (daybreak2's Q1 aggregate cap: the landing measurement
 //  + 64 each), measured on master 4d4225f9 after the review's fixes: 23,171 + 88,703 + 16,494 + 17,241 = 145,609 raw,
@@ -119,7 +122,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  plus that CSS (+11,360 / +4,372 over master's 162,537 / 59,257), + 64)
 // (174,337 / 63,774: Dec 9 2026, beamer's columns as a talk writes them (a column's own alignment's CSS in the page's
 //  styles): 174,273 / 63,710 measured on the shipped build at 2026-12-10's head (+376 / +81 over 173,897 / 63,629), + 64)
-const AGG_RAW = 174337, AGG_GZIP = 63774;
+// (174,512 / 63,892: Dec 14 2026, the same change (PR #15106) in sagebrush-agent-run.js: 174,448 / 63,828 measured
+//  by CI on the shipped build at 66bf9034 (+175 / +118 over 174,273 / 63,710), + 64)
+const AGG_RAW = 174512, AGG_GZIP = 63892;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
