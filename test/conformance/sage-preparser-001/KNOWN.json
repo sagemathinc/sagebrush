@@ -182,18 +182,6 @@
         }
       }
     },
-    "fstring-13": {
-      "reason": "Preparse text differs; evaluated observation matches Sage.",
-      "observed": {
-        "id": "fstring-13",
-        "preparse": {
-          "value": "ans = f'''{f\"{1/2}\"}'''"
-        },
-        "result": {
-          "value": "1/2"
-        }
-      }
-    },
     "fstring-14": {
       "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
       "observed": {

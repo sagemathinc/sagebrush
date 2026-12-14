@@ -129,6 +129,14 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
       spawnSync("git", ["init", "-q", dir]);
       const r = W.run({ repo: join(dir, "no-such-repo"), master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir, env: null }, () => {});
       ok(r.error === "fetch" && typeof r.detail === "string" && r.detail.length > 0 && !/[\x00-\x1f]/.test(r.detail), `a failed fetch stops as "fetch" with a one-line detail (${r.detail})`);
+      // (no git on the image's PATH: git can't start, so there's no stderr; still the stop "fetch" with the spawn's
+      //  error as its detail, not a TypeError out of run and no result (#5656))
+      const envFile = join(dir, "image-env.json");
+      writeFileSync(envFile, JSON.stringify({ PATH: "" }));
+      let r2, thrown = null;
+      try { r2 = W.run({ repo: dir, master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir, env: envFile }, () => {}); } catch (e) { thrown = e; }
+      ok(!thrown && r2.error === "fetch" && /ENOENT/.test(r2.detail) && !/[\x00-\x1f]/.test(r2.detail),
+        `no git on PATH stops as "fetch" with the spawn's error as its detail (${thrown?.message ?? r2.detail})`);
     } finally { rmSync(dir, { recursive: true, force: true }); }
     // (fetched, but no merge: two unrelated roots, so merge-tree refuses: the stop is "merge", not "fetch")
     const src = mkdtempSync(join(tmpdir(), "pretest-merge-src-")), dst = mkdtempSync(join(tmpdir(), "pretest-merge-dst-"));
@@ -143,6 +151,62 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
       const r = W.run({ repo: src, master: A, head: B, tree: A, jobs: ["x"], dir: dst, env: null }, () => {});
       ok(r.error === "merge" && typeof r.detail === "string" && r.detail.length > 0, `fetched, then a merge-tree failure stops as "merge" (${r.error}: ${r.detail})`);
     } finally { rmSync(src, { recursive: true, force: true }); rmSync(dst, { recursive: true, force: true }); }
+    // (#5655: a failed step's message is redacted in the worker's log too, every line of it, not only in its detail: a
+    //  ci-local.py --list-json that writes a secret to stderr, and a fetch whose stderr names one)
+    const pl = mkdtempSync(join(tmpdir(), "pretest-redact-log-"));
+    try {
+      const g = (cwd, ...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+      const src = join(pl, "src"), dst = join(pl, "dst"), wasm = join(pl, "wasm");
+      mkdirSync(join(src, "scripts"), { recursive: true }); mkdirSync(wasm);
+      writeFileSync(join(wasm, "sagebrush-engine.wasm"), "built");
+      writeFileSync(join(src, "scripts", "ci-local.py"), "import sys\nsys.stderr.write('token=first\\npassword=sample\\n')\nsys.exit(1)\n");
+      writeFileSync(join(src, ".gitignore"), "wasm/\n");
+      g(src, "init", "-q"); g(src, "config", "uploadpack.allowAnySHA1InWant", "true"); g(src, "add", "."); g(src, "commit", "-qm", "a");
+      const A = g(src, "rev-parse", "HEAD").stdout.trim(), T = g(src, "rev-parse", "HEAD^{tree}").stdout.trim();
+      g(pl, "init", "-q", dst);
+      const logged = [];
+      const r = W.run({ repo: src, master: A, head: A, tree: T, jobs: ["x"], dir: dst, wasmDir: wasm, env: null }, (s) => logged.push(s));
+      ok(r.error === "no_plan" && r.detail === "ci-local.py --list-json failed: password=[redacted]" && logged.some((s) => s.includes("password=[redacted]")) && !logged.some((s) => s.includes("sample")),
+        `a failed --list-json's stderr is redacted in the worker's log as in its detail (${r.error}: ${JSON.stringify(logged)})`);
+      const lf = [];
+      g(pl, "init", "-q", join(pl, "dst2"));
+      const f = W.run({ repo: join(pl, "password=sample"), master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir: join(pl, "dst2"), env: null }, (s) => lf.push(s));
+      ok(f.error === "fetch" && lf.length === 1 && lf[0].includes("[redacted]") && !lf[0].includes("sample") && lf[0].split("\n").length > 1, `a failed fetch's stderr is logged redacted, every line kept (${JSON.stringify(lf)})`);
+      ok(W.redactLines("a token=x\n\n b password=y \n") === "a token=[redacted]\nb password=[redacted]" && W.redactLines(null) === "", "redactLines: every line redacted, empty ones dropped; nothing for a non-string");
+      // (Codex on #10209: a line past redactLine's 4 KB keeps its ending in the log: a --list-json stderr line of 4,228
+      //  characters with nothing to redact is logged whole, "expected a mapping" included, a KeyError's name before it
+      //  too (an exception's name is no key: Codex's final round))
+      const long = "KeyError: " + "bad input ".repeat(420) + "expected a mapping";
+      writeFileSync(join(src, "scripts", "ci-local.py"), `import sys\nsys.stderr.write(${JSON.stringify(long)} + '\\n')\nsys.exit(1)\n`);
+      g(src, "commit", "-qam", "b");
+      const B = g(src, "rev-parse", "HEAD").stdout.trim(), TB = g(src, "rev-parse", "HEAD^{tree}").stdout.trim();
+      g(pl, "init", "-q", join(pl, "dst3"));
+      const ll = [];
+      const lr = W.run({ repo: src, master: B, head: B, tree: TB, jobs: ["x"], dir: join(pl, "dst3"), wasmDir: wasm, env: null }, (s) => ll.push(s));
+      ok(lr.error === "no_plan" && ll.length === 1 && ll[0] === `ci-local.py --list-json failed: ${long}`, `a long failed --list-json line is logged whole, its ending kept (${lr.error}: ${ll[0]?.length} characters, ...${JSON.stringify(ll[0]?.slice(-30))})`);
+      // (... in pieces cut at whitespace, each redacted: a key late in a long line is still redacted; once a piece names a
+      //  key the rest of the line (its value may run to the end) is only counted; a piece with no whitespace likewise;
+      //  escapes are out before the key is looked for)
+      const pad = "bad input ".repeat(500);
+      ok(W.redactLines(pad + "password: two words") === pad + "password: [redacted]", "a key: value past the first 4 KB is redacted");
+      ok(W.redactLines("password: x " + pad + "y z") === "password: [redacted] [1179 more characters not logged]", `a piece that names a key ends the logged line (${W.redactLines("password: x " + pad + "y z").slice(0, 80)})`);
+      ok(W.redactLines("x".repeat(5000) + " tail") === "[redacted] [1166 more characters not logged]", `a piece with no whitespace ends it (${W.redactLines("x".repeat(5000) + " tail")})`);
+      ok(W.redactLines("a\x1b[31m b ".repeat(600) + "pass\x1b[0mword=sample") === "a b ".repeat(600).trim() + " password=[redacted]", "escapes go before the pieces are cut and keys looked for");
+      ok(W.redactLines(pad.repeat(400) + "end").endsWith(" end"), "a 2 MB line is logged whole");
+      // (Codex's final round on #10209: a rule that reaches across a cut ends the logged line there, whatever the cut
+      //  splits: PRIVATE | KEY (two words), a key: value, an Authorization header, key = value, an open quoted value)
+      const split = "x ".repeat(2027) + "xx PRIVATE KEY synthetic material";
+      ok(!W.redactLines(split).includes("synthetic") && /PRIVATE( KEY \[redacted\]| \[\d+ more characters not logged\])$/.test(W.redactLines(split)), `PRIVATE KEY split across pieces stays masked (...${W.redactLines(split).slice(-50)})`);
+      for (const [a, b] of [["PRIVATE", "KEY LEAK1"], ["password:", "LEAK1 x"], ["Authorization:", "Bearer LEAK1"], ["token", "= LEAK1"], ["token =", "LEAK1"], ['"password": "a', 'LEAK1"'], ["password", ": LEAK1"], ["Authorization", ": Bearer LEAK1"]]) {
+        const l = "y ".repeat((W.LOG_PIECE - a.length - 1) / 2 | 0) + a + " " + b + " " + "z ".repeat(1000);
+        const o = W.redactLines(l);
+        ok(l.indexOf(" " + b) <= W.LOG_PIECE && l.indexOf(" " + b) > W.LOG_PIECE - 3 && !o.includes("LEAK1") && / more characters not logged\]$/.test(o), `"${a}" | "${b}" across a cut: the rest isn't logged (...${o.slice(-60)})`);
+      }
+      // (Codex's narrow check on #10209: password : LEAK1, a spaced colon, wherever the cut falls)
+      const leaks = [];
+      for (let k = 1850; k < 1950; k++) for (const sp of [" : ", " :", "  :  "]) if (W.redactLines("x ".repeat(k) + "password" + sp + "LEAK1 tail").includes("LEAK1")) leaks.push(k);
+      ok(leaks.length === 0 && !W.redactLines("p".repeat(31) + " " + "x ".repeat(1899) + "password : LEAK1").includes("LEAK1"), `a spaced colon across a cut stays redacted (${leaks.slice(0, 5)})`);
+    } finally { rmSync(pl, { recursive: true, force: true }); }
   }
   // (the controller redacts again, and keeps a worker's detail out of the posted line and the log: runs.jsonl only)
   {
@@ -1280,17 +1344,17 @@ try {
     const stockout = { status: 503, json: { error: { errors: [{ reason: "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS" }] } } };
     const { DEFAULTS: D } = await import("../ci/pretest/vm.mjs");
     const s1 = await run({ insertByType: (type) => (type === D.types[0] ? stockout : null) });
-    ok(/^PASS 5\./.test(s1.five) && s1.out.some((l) => l.startsWith(`INFO 5. ${D.types[0]} out of spot capacity`)) && s1.posts.filter((b) => b?.name === "pretest-w-preflight-1").map((b) => b.machineType.split("/").pop()).join() === `${D.types[0]},${D.types[1]}`,
-      `check 5: the first type out of capacity, the next tried, and the policy refusal passes (${s1.five.slice(0, 60)})`);
+    ok(/^PASS 5\./.test(s1.five) && s1.okAll && s1.out.some((l) => l.startsWith(`INFO 5. ${D.types[0]} out of spot capacity`)) && s1.posts.filter((b) => b?.name === "pretest-w-preflight-1").map((b) => b.machineType.split("/").pop()).join() === `${D.types[0]},${D.types[1]}`,
+      `check 5: the first type out of capacity, the next tried, and the policy refusal passes, as does the preflight (${s1.five.slice(0, 60)})`);
     const s2 = await run({ insertByType: () => stockout });
     ok(/^FAIL 5\./.test(s2.five) && !s2.okAll, `check 5: every type out of capacity is a FAIL (${s2.five.slice(0, 60)})`);
     // (Codex's final round: a 429 POOL_CAPACITY_INSUFFICIENT on the first type is capacity too: the next type is tried)
     const s4 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 429, json: { error: { errors: [{ reason: "POOL_CAPACITY_INSUFFICIENT" }] } } } : null) });
-    ok(/^PASS 5\./.test(s4.five) && s4.okAll !== undefined, `check 5: a 429 POOL_CAPACITY_INSUFFICIENT on the first type moves to the next, which passes (${s4.five.slice(0, 50)})`);
+    ok(/^PASS 5\./.test(s4.five) && s4.okAll, `check 5: a 429 POOL_CAPACITY_INSUFFICIENT on the first type moves to the next, which passes, as does the preflight (${s4.five.slice(0, 50)})`);
     // (Codex's backlog: a stockout in the first type's OPERATION, then the policy refusal on the next: PASS, and the
     //  preflight passes on that check)
     const s5 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 200, json: { name: "operation-first-type" } } : null), extraOp: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS", message: "no capacity" }] } } });
-    ok(/^PASS 5\./.test(s5.five) && !s5.out.some((l) => /^FAIL 5\./.test(l)), `check 5: the first type's operation out of capacity, then the policy refusal on the next: PASS, no FAIL line (${s5.five.slice(0, 50)})`);
+    ok(/^PASS 5\./.test(s5.five) && s5.okAll && !s5.out.some((l) => /^FAIL 5\./.test(l)), `check 5: the first type's operation out of capacity, then the policy refusal on the next: PASS, no FAIL line, and the preflight passes (${s5.five.slice(0, 50)})`);
     const s3 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 403, json: { error: { errors: [{ reason: "QUOTA_EXCEEDED" }] } } } : null) });
     ok(/^FAIL 5\./.test(s3.five) && s3.posts.filter((b) => b?.name === "pretest-w-preflight-1").length === 1, "check 5: any other refusal of the first type is a FAIL at once, no next type");
   }
@@ -1685,6 +1749,48 @@ try {
   ok(sh.every((s) => !!s.engine === s.jobs.some((n) => W.ENGINE_USERS.includes(C.unitJob(n)))), "... and every shard holding an engine-testing unit builds M's engine first (engine), no other");
   const newJob = sh.find((s) => s.jobs.includes("new-job"));
   ok(newJob.weight >= 45, "a job with no GitHub median weighs its timeout, capped at 45");
+  {
+    // (#6181: a job whose timeout a PR raised past the one its median was recorded under weighs at least its timeout,
+    //  capped, until the medians are refreshed; a timeout kept or lowered, or none recorded, keeps the median)
+    const pw = (timeout, rec, m = 14) => C.planShards({ jobs: [{ name: "node-tests", runs: 1, timeout_minutes: timeout }] }, 1,
+      { durations: { minutes: { "node-tests": m }, ...(rec === undefined ? {} : { timeout_minutes: { "node-tests": rec } }) } })[0].weight;
+    ok(pw(30, 30) === 14 && pw(20, 30) === 14 && pw(120, undefined) === 14, `a timeout kept, lowered or not recorded: the median (${pw(30, 30)}, ${pw(20, 30)}, ${pw(120, undefined)})`);
+    ok(pw(120, 30) === 45 && pw(35, 30) === 35, `a timeout raised: at least the timeout, capped at 45 (${pw(120, 30)}, ${pw(35, 30)})`);
+    ok(pw(120, 60, 50) === 50, `... never less than the median itself (${pw(120, 60, 50)})`);
+    const rs = C.planShards({ units: true, jobs: [{ name: "web-sync", runs: 3, timeout_minutes: 60 }] }, 3, { units: true, durations: { minutes: { "web-sync": 9 }, timeout_minutes: { "web-sync": 30 } } });
+    ok(rs.every((x) => x.weight === 45), `... for each combination of a split job (${rs.map((x) => x.weight)})`);
+    const D0 = await import("./pretest-durations.mjs");
+    const t0 = D0.planTimeouts([{ jobs: [{ name: "b", runs: 1, timeout_minutes: 20 }, { name: "a", runs: 1, timeout_minutes: 5 }] }, { jobs: [{ name: "b", runs: 2, timeout_minutes: 40 }] }]);
+    const d0 = D0.durations([], { timeouts: t0 });
+    ok(JSON.stringify(d0.timeout_minutes) === '{"a":5,"b":20}', `pretest-durations records each job's timeout, the smallest of the plans' (${JSON.stringify(d0.timeout_minutes)})`);
+    // (Codex round 1 #2: a short-tier raise up to the long tier's timeout is still a raise: web-artifacts 20/40, then 40/40)
+    const tiers = D0.planTimeouts([{ jobs: [{ name: "web-artifacts", runs: 1, timeout_minutes: 20 }] }, { jobs: [{ name: "web-artifacts", runs: 1, timeout_minutes: 40 }] }]);
+    const wa = C.planShards({ jobs: [{ name: "web-artifacts", runs: 1, timeout_minutes: 40 }] }, 1, { durations: { minutes: { "web-artifacts": 12.2 }, timeout_minutes: tiers } })[0].weight;
+    ok(wa === 40, `a short tier's timeout raised to the long tier's: weighs 40, not its median 12.2 (${wa})`);
+    // (Codex round 1 #4: a job named like an Object.prototype property)
+    const ct = D0.durations([{ id: 1, head_sha: "a".repeat(40), jobs: [{ name: "constructor", conclusion: "success", started_at: "2026-12-01T00:00:00Z", completed_at: "2026-12-01T00:14:00Z" }] }],
+      { timeouts: D0.planTimeouts([{ jobs: [{ name: "constructor", runs: 1, timeout_minutes: 30 }] }]) });
+    const cw = C.planShards({ jobs: [{ name: "constructor", runs: 1, timeout_minutes: 30 }] }, 1, { durations: JSON.parse(JSON.stringify(ct)) })[0].weight;
+    const cw0 = C.planShards({ jobs: [{ name: "constructor", runs: 1, timeout_minutes: 30 }] }, 1, { durations: { minutes: { constructor: 14 }, timeout_minutes: {} } })[0].weight;
+    ok(ct.timeout_minutes.constructor === 30 && cw === 14 && cw0 === 14, `a job named constructor: its timeout recorded (${ct.timeout_minutes.constructor}), weighed by its median (${cw}, ${cw0})`);
+    // (Codex round 1 #3: the timeout recorded is the one the window's runs ran under, not this checkout's: each run's ci.yml)
+    const wf = { ["1".repeat(40)]: 40, ["2".repeat(40)]: 120 };
+    const wt = D0.windowTimeouts([{ head_sha: "1".repeat(40) }, { head_sha: "2".repeat(40) }, { head_sha: "1".repeat(40) }],
+      { workflowAt: (h) => String(wf[h]), plan: (text, long) => ({ jobs: [{ name: "node-tests", runs: 1, timeout_minutes: Number(text) + (long ? 5 : 0) }] }) });
+    ok(wt.short["node-tests"] === 40 && wt.long["node-tests"] === 45 && wt.untimed.length === 0, `the window's runs under 40 and 120: 40 recorded, 45 for the long tier (${wt.short["node-tests"]}, ${wt.long["node-tests"]})`);
+    // (Codex round 2 #4: a run without its sha, or an older ci.yml this ci-local.py can't plan, is passed over, never
+    //  refusing the whole refresh; the rest still recorded)
+    const wu = D0.windowTimeouts([{ head_sha: undefined }, { head_sha: "1".repeat(40) }, { head_sha: "3".repeat(40) }],
+      { workflowAt: (h) => { if (h === "3".repeat(40)) return "matrix"; return "40"; }, plan: (text) => { if (text === "matrix") throw new Error("unsupported"); return { jobs: [{ name: "node-tests", runs: 1, timeout_minutes: Number(text) }] }; } });
+    ok(wu.short["node-tests"] === 40 && JSON.stringify(wu.untimed) === JSON.stringify([null, "3".repeat(40)]), `a run without a sha and an unplannable ci.yml are passed over, named in untimed (${JSON.stringify(wu)})`);
+    const wn = D0.windowTimeouts([{ head_sha: "3".repeat(40) }], { workflowAt: () => "x", plan: () => { throw new Error("unsupported"); } });
+    ok(Object.keys(wn.short).length === 0 && Object.keys(wn.long).length === 0, "... and a window none of whose ci.yml can be planned records no timeouts (medians weigh as before)");
+    // (Codex round 2 #3: the long tier's plan is compared with the long tier's timeouts: web-artifacts 20 short, 40 long)
+    const tl = { minutes: { "web-artifacts": 12.2 }, timeout_minutes: { "web-artifacts": 20 }, timeout_minutes_long: { "web-artifacts": 40 } };
+    const lw = (t) => C.planShards({ long: true, jobs: [{ name: "web-artifacts", runs: 1, timeout_minutes: t }] }, 1, { durations: tl })[0].weight;
+    const sw = (t) => C.planShards({ jobs: [{ name: "web-artifacts", runs: 1, timeout_minutes: t }] }, 1, { durations: tl })[0].weight;
+    ok(lw(40) === 12.2 && lw(45) === 45 && sw(20) === 12.2 && sw(40) === 40, `each tier against its own recorded timeouts: long 40 kept (${lw(40)}), long 45 raised (${lw(45)}), short 20 kept (${sw(20)}), short 40 raised (${sw(40)})`);
+  }
   const total = 4 * 9 + 13 + 10 + 3 + 3 * 14 + 2 * 10 + 45 + 3 * sh.filter((s) => s.engine).length;
   ok(Math.abs(sh.reduce((t, s) => t + s.weight, 0) - total) < 0.01, `weights are the medians, plus engine-wasm's for each shard that builds (${total})`);
   const e = sh.find((s) => s.engine);
@@ -1718,9 +1824,37 @@ try {
   const s8 = C.planShards(cur, 8, { units: true, engineBuild: true });
   const max = Math.max(...s8.map((s) => s.weight));
   ok(s8.length === 8 && max <= 70, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 70): ${s8.map((s) => s.weight).join(", ")}`);
+  {
+    // (#6181: node-tests made 75 minutes slower, its timeout raised to 120, against medians recorded under this ci.yml's
+    //  timeouts: the guard sees it, where the medians alone left the heaviest shard as it was)
+    //  (Codex round 1 #6: no fixed total asserted, so a valid change to node-tests' matrix doesn't fail this row)
+    //  (Codex round 2 #2: compared with the medians alone, not with the checked-in snapshot's recorded timeouts, which a
+    //  valid PR's raise elsewhere moves)
+    const rec = { ...C.DURATIONS, timeout_minutes: Object.fromEntries(cur.jobs.map((j) => [j.name, j.timeout_minutes])) };
+    const slow = { ...cur, jobs: cur.jobs.map((j) => (j.name === "node-tests" ? { ...j, timeout_minutes: 120 } : j)) };
+    const plans = (p) => C.planShards(p, 8, { units: true, engineBuild: true, durations: rec });
+    const heaviest = (p) => Math.max(...plans(p).map((s) => s.weight));
+    const nt = plans(slow).filter((s) => s.jobs.some((n) => C.unitJob(n) === "node-tests"));
+    const alone = Math.max(...C.planShards(cur, 8, { units: true, engineBuild: true, durations: { ...C.DURATIONS, timeout_minutes: {} } }).map((s) => s.weight));
+    ok(heaviest(cur) === alone && nt.length > 0 && nt.every((s) => s.weight >= 45),
+      `node-tests' timeout raised to 120: each shard holding one of its units weighs at least 45 (${nt.map((s) => s.weight)}; heaviest ${heaviest(slow)}, unchanged ${heaviest(cur)})`);
+  }
+  {
+    // (Codex's narrow check on #11096: the checked-in snapshot itself records the timeouts its medians ran under, both
+    //  tiers', so a raise in a PR's ci.yml weighs in this guard as it is, not only with a table made here: without them
+    //  node-tests raised to 120 weighed 14.3 a unit and the 8-shard guard passed at 58.7)
+    const untimedJobs = (rec, plan) => plan.jobs.filter((j) => !C.EXCLUDE.includes(j.name) && Number.isFinite(Number(C.DURATIONS.minutes?.[j.name])) && typeof rec?.[j.name] !== "number").map((j) => j.name);
+    const curLongPlan = JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout);
+    const missShort = untimedJobs(C.DURATIONS.timeout_minutes, cur), missLong = untimedJobs(C.DURATIONS.timeout_minutes_long, curLongPlan);
+    ok(missShort.length === 0 && missLong.length === 0, `durations.json records each timed job's timeout, both tiers (missing: ${[...missShort, ...missLong].join(" ") || "none"})`);
+    const slow = { ...cur, jobs: cur.jobs.map((j) => (j.name === "node-tests" ? { ...j, timeout_minutes: 120 } : j)) };
+    const nt = C.planShards(slow, 8, { units: true, engineBuild: true }).filter((s) => s.jobs.some((n) => C.unitJob(n) === "node-tests"));
+    ok(nt.length > 0 && nt.every((s) => s.weight >= 45), `node-tests raised to 120 against the checked-in snapshot: each shard holding one of its units weighs at least 45 (${nt.map((s) => s.weight)})`);
+  }
   // (the long tier's plan, which trains use: its own guard, 80, as it has more jobs (70.6 today); and every shard count
   //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (tests6 on #6177))
-  const curLong = JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout);
+  // (long: as masterPlan's, so planShards weighs it against the long tier's recorded timeouts)
+  const curLong = { ...JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout), long: true };
   const l8 = C.planShards(curLong, 8, { units: true, engineBuild: true });
   const maxL = Math.max(...l8.map((s) => s.weight));
   ok(maxL <= 80, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 80)`);
@@ -1809,6 +1943,49 @@ try {
     const short = D9.readWindow({ list: (page) => (page === 1 ? all.slice(0, 40) : []), jobs: (id) => { if (id % 2) throw new Error("502"); return []; }, window: 40 });
     ok(short.runs.length < 40, "... and one GitHub can't fill comes back short, which the script refuses to write");
     ok(readFileSync(join(root, "scripts", "pretest-durations.mjs"), "utf8").split("\n").some((l) => l.includes("if (runs.length < window)") && l.includes("process.exit(1)")), "the script exits 1, writing nothing, when the window comes back short");
+    // (#6181, Codex round 1 #3 and #5: the script end to end, offline (a gh on PATH serving one run), from a checkout whose
+    //  path has a space: the run ran master's older ci.yml, node-tests at 40; this checkout has raised it to 120)
+    const d5 = mkdtempSync(join(tmpdir(), "pretest-durations-"));
+    try {
+      const co = join(d5, "a b");
+      mkdirSync(join(co, "scripts"), { recursive: true });
+      mkdirSync(join(co, ".github", "workflows"), { recursive: true });
+      mkdirSync(join(d5, "bin"));
+      for (const f of ["pretest-durations.mjs", "ci-local.py"]) copyFileSync(join(root, "scripts", f), join(co, "scripts", f));
+      const wf5 = (t) => writeFileSync(join(co, ".github", "workflows", "ci.yml"), `name: t\non: push\njobs:\n  node-tests:\n    runs-on: ubuntu-24.04\n    timeout-minutes: ${t}\n    steps:\n      - run: "true"\n`);
+      wf5(40);
+      git(co, "init", "-q", "-b", "master");
+      git(co, "add", ".");
+      git(co, "commit", "-q", "-m", "40");
+      const old = git(co, "rev-parse", "HEAD");
+      wf5(120);
+      git(co, "commit", "-q", "-am", "120");
+      writeFileSync(join(d5, "bin", "gh"), `#!/usr/bin/env node
+const a = process.argv.slice(2).join(" ");
+if (a.includes("/jobs")) console.log(JSON.stringify({ jobs: [{ name: "node-tests", conclusion: "success", started_at: "2026-12-01T00:00:00Z", completed_at: "2026-12-01T00:14:00Z" }] }));
+else if (a.includes("/runs?")) console.log(JSON.stringify({ workflow_runs: [{ id: 5, created_at: "2026-12-01T00:00:00Z", head_sha: "${old}" }] }));
+else process.exit(1);
+`, { mode: 0o755 });
+      const outP = join(co, "out.json");
+      const r5 = spawnSync("node", [join(co, "scripts", "pretest-durations.mjs"), "--window", "1", "--out", outP], { cwd: d5, encoding: "utf8", env: { ...process.env, PATH: `${join(d5, "bin")}:${process.env.PATH}` } });
+      const j5 = r5.status === 0 ? JSON.parse(readFileSync(outP, "utf8")) : {};
+      ok(r5.status === 0 && j5.minutes?.["node-tests"] === 14 && j5.timeout_minutes?.["node-tests"] === 40,
+        `the script from a checkout with a space in its path records the timeout the run ran under, 40, not this checkout's 120 (exit ${r5.status}, ${JSON.stringify(j5.timeout_minutes)}${r5.status ? `: ${r5.stderr.trim().split("\n").pop()}` : ""})`);
+      // (Codex round 2 #4: the run's ci.yml is one this ci-local.py can't plan (a timeout from the matrix): its median is
+      //  still written, as master's, with no timeout recorded and the sha named in untimed)
+      writeFileSync(join(co, ".github", "workflows", "ci.yml"), `name: t\non: push\njobs:\n  node-tests:\n    runs-on: ubuntu-24.04\n    timeout-minutes: \${{ matrix.minutes }}\n    strategy:\n      matrix:\n        minutes: [40, 60]\n    steps:\n      - run: "true"\n`);
+      git(co, "commit", "-q", "-am", "matrix");
+      const mx = git(co, "rev-parse", "HEAD");
+      writeFileSync(join(d5, "bin", "gh"), readFileSync(join(d5, "bin", "gh"), "utf8").replace(old, mx));
+      wf5(120);
+      git(co, "commit", "-q", "-am", "120 again");
+      const r6 = spawnSync("node", [join(co, "scripts", "pretest-durations.mjs"), "--window", "1", "--out", outP], { cwd: d5, encoding: "utf8", env: { ...process.env, PATH: `${join(d5, "bin")}:${process.env.PATH}` } });
+      const j6 = r6.status === 0 ? JSON.parse(readFileSync(outP, "utf8")) : {};
+      ok(r6.status === 0 && j6.minutes?.["node-tests"] === 14 && JSON.stringify(j6.timeout_minutes) === "{}" && JSON.stringify(j6.window?.untimed) === JSON.stringify([mx]),
+        `a window run under a ci.yml this ci-local.py can't plan: the median written, no timeout recorded, its sha named (exit ${r6.status}, ${JSON.stringify(j6.timeout_minutes)}, ${JSON.stringify(j6.window?.untimed)}${r6.status ? `: ${r6.stderr.trim().split("\n").pop()}` : ""})`);
+    } finally {
+      rmSync(d5, { recursive: true, force: true });
+    }
   }
 
   // (the soft alarm: at ALARM_MIN, once for each shard still at work, never for one done)

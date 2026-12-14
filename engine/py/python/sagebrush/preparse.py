@@ -293,13 +293,48 @@ def _expression(code):
     return code
 
 
-def _fstring(lit, raw=False):
+def _literals(code, lits, quotes=None):
+    """The \\0N\\0 placeholders put back, each f-string's fields preparsed (and those of an f-string in a field).
+
+    quotes: in a field, the quotes of the f-strings around it that end with one character (None: not in a field)."""
+    def lit(m):
+        prefix, s = m.group(1), lits[int(m.group(2))]
+        if re.search(r"[fF]", prefix):
+            s = _fstring(s, raw=bool(re.search(r"[rR]", prefix)), quotes=quotes)
+        return prefix + s
+
+    return re.sub(r"([rRbBuUfF]*)\0(\d+)\0", lit, code)
+
+
+def _requote(expr, quotes):
+    """The strings the preparser added to a field, RealNumber('1.5'), in a quote none of the f-strings around it ends
+    with, as Sage writes them: the other quote, or str().join(map(chr, [49, 46, 53])) when both are taken."""
+    if "'" not in quotes:
+        return expr
+    if '"' not in quotes:
+        return expr.replace("'", '"')
+    return re.sub(r"'([^']*)'", lambda m: "str().join(map(chr, [%s]))" % ", ".join(str(ord(ch)) for ch in m.group(1)),
+                  expr)
+
+
+# (a backslash and the \\ or \N{...} name after it, in an f-string that isn't raw: \N{EM DASH} is text, not a field)
+_ESCAPE = re.compile(r"\\(?:\\|N\{[^{}]*\})")
+
+
+def _fstring(lit, raw=False, quotes=None):
+    # (the quotes its fields' strings can't use when it is in a field: its own, if one character, and those around it)
+    inside = (quotes or "") + ("" if lit[:3] in ("'''", '"""') else lit[:1])
     # (fields: how many replacement fields are open past their expression, in a conversion or format spec, where a {
     # always starts a nested field and a } ends the field: {{ and }} are escapes only in the literal text, so
     # f'{x:{{8}.pop()}}' has the nested field {{8}.pop()})
     out, i, fields = [], 0, 0
     while i < len(lit):
         c = lit[i]
+        esc = None if raw or c != "\\" else _ESCAPE.match(lit, i)
+        if esc:
+            out.append(esc.group())
+            i = esc.end()
+            continue
         if c in "{}" and lit[i + 1:i + 2] == c and not fields:
             out.append(c + c)
             i += 2
@@ -334,23 +369,27 @@ def _fstring(lit, raw=False):
             j += 1
         inner, ls = _strip(lit[i + 1:j])
         expr = _expression(inner)
-        if lit[:1] == "'" and sys.version_info < (3, 12):
+        if quotes is not None:
+            # (an f-string in another's field: the strings the preparser adds take a quote that none of the f-strings
+            # around them ends with, as Sage writes them, so the code is the same on every Python version)
+            expr = _requote(expr, inside)
+        elif lit[:1] == "'" and sys.version_info < (3, 12):
             # (before Python 3.12 a field can't reuse its string's quote: the quotes the preparser adds,
             # ComplexNumber(0, '1'), are then the other kind; from 3.12 on they stay as Sage writes them, so a debug
             # field, f'{1j=}', shows Sage's text; the field's own strings are still placeholders here)
             debug = re.fullmatch(r"(.*[^=!<>])(=\s*)", inner, re.S)
-            text = _restore(_expression(debug.group(1)), ls) + debug.group(2) if debug else ""
+            text = _literals(_expression(debug.group(1)), ls, inside) + debug.group(2) if debug else ""
             if debug and "'" in text and not raw and lit[:3] != "'''":
                 # (a debug field whose text has the string's quote: written out as the literal text Python 3.12
                 # would show, quote escaped, then the value, as = gives it: repr unless a conversion or a format
                 # spec follows; so f'{1j=}' shows ComplexNumber(0, '1')= on 3.10 too)
                 esc = text.replace("\\", "\\\\").replace("{", "{{").replace("}", "}}").replace("'", "\\'")
-                out.append(esc + "{" + _restore(_expression(debug.group(1)).replace("'", '"'), ls)
+                out.append(esc + "{" + _literals(_expression(debug.group(1)).replace("'", '"'), ls, inside)
                            + ("!r" if lit[j:j + 1] == "}" else ""))
                 i = j
                 continue
             expr = expr.replace("'", '"')
-        out.append("{" + _restore(expr, ls))
+        out.append("{" + _literals(expr, ls, inside))
         i = j
     return "".join(out)
 
@@ -360,12 +399,4 @@ def preparse(source):
     code, lits = _strip(source)
     code = _expression(code)
     code = "\n".join(_calculus(_generators(line, lits), lits) for line in code.split("\n"))
-
-    def lit(m):
-        prefix, k = m.group(1), int(m.group(2))
-        s = lits[k]
-        if re.search(r"[fF]", prefix):
-            s = _fstring(s, raw=bool(re.search(r"[rR]", prefix)))
-        return prefix + s
-
-    return re.sub(r"([rRbBuUfF]*)\0(\d+)\0", lit, code)
+    return _literals(code, lits)
