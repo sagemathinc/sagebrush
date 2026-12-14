@@ -521,3 +521,15 @@ def first_reads_from_end():
     p = seeded("f2", b"xy"); h = open(p, "ab+"); out.append((h.read(), h.tell())); h.close()
     return out
 show("append ab+: write then read(), and a read() alone, on b'xy'", first_reads_from_end)
+def reads_after_buffered_write():
+    # (reads after its own write made with a read buffer read from the file's position, not its own bytes again;
+    # Codex 14)
+    out = []
+    p = seeded("rw", b"abcd")
+    h = open(p, "ab+"); h.seek(0); h.read(2); h.write(b"XY")
+    out.append((h.read(), h.read(1), h.truncate())); h.close(); out.append(got(p))
+    p = seeded("rl", b"ab\ncd\n")
+    h = open(p, "ab+"); h.seek(0); h.readline(); h.write(b"XY\n")
+    out.append((h.readline(), h.readline(), h.truncate())); h.close(); out.append(got(p))
+    return out
+show("append ab+: seek(0), read, write, reads, truncate()", reads_after_buffered_write)

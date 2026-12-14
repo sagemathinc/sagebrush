@@ -72,3 +72,4 @@ append ab+: a read to the end, another appender writes, read again, truncate() [
 append ab+: read(), write, another appender, read(2) twice, truncate() (b'', b'', 9007, 9007, 9007, b'OOown\n')
 append ab+: write, seek(1), another appender, read(2), write, seek(0), read() (b'bc', b'abc\nOTHERZ', b'abc\nOTHERZ')
 append ab+: write then read(), and a read() alone, on b'xy' [(b'', 5), (b'', 2)]
+append ab+: seek(0), read, write, reads, truncate() [(b'', b'', 6), b'abcdXY', (b'', b'', 9), b'ab\ncd\nXY\n']
