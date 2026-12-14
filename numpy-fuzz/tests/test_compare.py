@@ -571,6 +571,107 @@ class NaNSign(unittest.TestCase):
         self.assertEqual((r["class"], r["noise"]), ("noise", {RULE: 2}))
 
 
+class NaNSignWriters(unittest.TestCase):
+    """Codex HOLD on #14763 (findings 1-4) and #14784 (1-5): the rule must not hide a sign NumPy
+    defines. Each element takes the taint of the statement that really wrote it."""
+
+    def run_case(self, stmts, numpy, sagebrush):
+        """numpy, sagebrush: each statement's result (an array, bits or None for no result)."""
+        info = gen.stmt_info(program(*stmts))
+        def observe(results):
+            results = [r if r is None or isinstance(r, dict) else array(*r) for r in results]
+            obs = run(results, {})
+            for i, r in enumerate(results):
+                if r is None:
+                    obs["stmts"][str(i)] = {"status": "ok", "warnings": []}
+            return obs
+        n, s = observe(numpy), observe(sagebrush)
+        return compare(n, s, info), (info, n, s)
+
+    def assert_found(self, stmts, numpy, sagebrush, path):
+        r, _ = self.run_case(stmts, numpy, sagebrush)
+        self.assertNotEqual(r["class"], "noise")
+        self.assertEqual(r["first"]["path"], path)
+        return r
+
+    NAN = ("build.C", build("float64", [flit(math.nan)]))
+    NEGATED = ("negative", call("negative", var("v0")))      # v1: a defined -nan
+    SQUARED = ("square", call("square", var("v0")))         # an arithmetic, tainted nan
+
+    def test_real_sign_into_complex_storage(self):
+        # #14763-1, #14784-2: np.sign(-nan, out=np.array([0j])) is -nan+0j in NumPy.
+        stmts = [self.NAN, self.NEGATED, ("build.C", build("complex128", [clit(0., 0.)])),
+                 ("sign", call("sign", var("v1"), out=var("v2")))]
+        z = hex64(0.)
+        def out(re):
+            return array([re, z], dtype="complex128")
+        n = [["nan"], ["-nan"], out(z), out("-nan")]
+        s = n[:3] + [out("nan")]
+        self.assert_found(stmts, n, s, "s3.result.bits[0][0]")
+        # complex input: sign's NaN is unspecified there
+        stmts[1] = ("build.C", build("complex128", [clit(math.nan, 0.)]))
+        n = [["nan"], array(["-nan", z], dtype="complex128"), out(z), out("-nan")]
+        r, _ = self.run_case(stmts, n, n[:3] + [out("nan")])
+        self.assertEqual(r["class"], "noise")
+
+    def test_complete_replacement_and_no_write(self):
+        # #14763-2, #14784-4: positive(-nan, out=b) replaces b's tainted NaN; a where=False
+        # sqrt writes nothing. np.sign then shows the defined -nan.
+        replaced = [self.NAN, self.NEGATED, self.SQUARED,
+                    ("positive", call("positive", var("v1"), out=var("v2"))),
+                    ("sign", call("sign", var("v2")))]
+        n = [["nan"], ["-nan"], ["nan"], ["-nan"], ["-nan"]]
+        self.assert_found(replaced, n, n[:4] + [["nan"]], "s4.result.bits[0]")
+        unwritten = [self.NAN, self.NEGATED,
+                     ("sqrt", call("sqrt", var("v1"), out=var("v1"), where=lit("bool", False))),
+                     ("sign", call("sign", var("v1")))]
+        n = [["nan"], ["-nan"], ["-nan"], ["-nan"]]
+        self.assert_found(unwritten, n, n[:3] + [["nan"]], "s3.result.bits[0]")
+        # a mask-free arithmetic write still taints: add(-nan, 0.) into b
+        added = replaced[:3] + [("add", call("add", var("v1"), flit(0.), out=var("v2"))),
+                                replaced[4]]
+        r, _ = self.run_case(added, n[:2] + [["nan"], ["-nan"], ["-nan"]],
+                             n[:2] + [["nan"], ["-nan"], ["nan"]])
+        self.assertEqual(r["class"], "noise")
+
+    def test_computed_mask_resolved_from_numpy(self):
+        # #14763-3, #14784-5: where=isnan(b) is True, so sign(-nan) wrote b.
+        stmts = [self.NAN, self.NEGATED, self.SQUARED, ("isnan", call("isnan", var("v2"))),
+                 ("sign", call("sign", var("v1"), out=var("v2"), where=var("v3")))]
+        true = array("01", dtype="bool")
+        n = [["nan"], ["-nan"], ["nan"], true, ["-nan"]]
+        self.assert_found(stmts, n, n[:4] + [["nan"]], "s4.result.bits[0]")
+        # #14763-3 reverse and the #14784 backlog item: log10(-1.) under a computed mask is
+        # fresh, into out= or into a fresh result.
+        for out in (True, False):
+            kw = {"out": var("v0")} if out else {}
+            stmts = [("build.C", build("float64", [flit(-1.)])), ("less", call("less", var("v0"), flit(0.))),
+                     ("log10", call("log10", var("v0"), where=var("v1"), **kw))]
+            n = [[NEG], true, ["nan"]]
+            r, _ = self.run_case(stmts, n, n[:2] + [["-nan"]])
+            self.assertEqual(r["class"], "noise", out)
+
+    def test_full_like_takes_the_fill_sign(self):
+        # #14763-4, #14784-3: full_like(tainted, nan) holds the literal NaN.
+        stmts = [self.NAN, self.SQUARED, ("full_like", call("full_like", var("v1"), flit(math.nan))),
+                 ("negative", call("negative", var("v2"))), ("sign", call("sign", var("v3")))]
+        n = [["nan"], ["nan"], ["nan"], ["-nan"], ["-nan"]]
+        self.assert_found(stmts, n, n[:4] + [["nan"]], "s4.result.bits[0]")
+
+    def test_maximum_takes_the_first_nan(self):
+        # #14784-1: maximum(-nan, tainted nan) is the first NaN, -nan.
+        for f in ("maximum", "minimum"):
+            stmts = [self.NAN, self.NEGATED, ("add", call("add", var("v0"), flit(0.))),
+                     (f, call(f, var("v1"), var("v2")))]
+            n = [["nan"], ["-nan"], ["nan"], ["-nan"]]
+            self.assert_found(stmts, n, n[:3] + [["nan"]], "s3.result.bits[0]")
+            # a NaN-free first operand: the tainted second NaN is the result
+            stmts[1] = ("build.C", build("float64", [flit(1.)]))
+            n = [["nan"], [hex64(1.)], ["nan"], ["nan"]]
+            r, _ = self.run_case(stmts, n, n[:3] + [["-nan"]])
+            self.assertEqual(r["class"], "noise", f)
+
+
 class Algorithms(unittest.TestCase):
     def test_branches(self):
         branches = {"negative_real_axis": "copysign(pi, imag)"}

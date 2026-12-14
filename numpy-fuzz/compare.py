@@ -191,9 +191,20 @@ def equal(info, path, left, right):
     return False
 
 
+def element_values(info, obs):
+    """{element key: {sid: [field values]}} from one observation: the element's value after each
+    statement that snapshots it (sid None: the final state)."""
+    vals = {}
+    for p, v in flatten(obs)[0].items():
+        found = element(info, p)
+        if found is not None:
+            vals.setdefault(found[0], {}).setdefault(found[1], []).append(v)
+    return vals
+
+
 def nan_taint(info, n, s):
-    """{sid: True when a NaN the statement returns or writes may carry a sign NumPy leaves
-    unspecified}, by variable, in program order.
+    """Where a NaN's sign is one NumPy leaves unspecified: {"stmt": {sid: tainted},
+    "elem": {element key: [(sid, tainted after sid)]}, "var": {name: tainted}}.
 
     A listed op (noise.json, nan-sign-unspecified) passes on the taint of the operands it takes
     the sign from. Any other op is tainted when either engine saw a NaN in its fields: it may
@@ -201,44 +212,101 @@ def nan_taint(info, n, s):
     nor NumPy defines that sign. A statement that did not complete in both engines still counts
     as the writer of its elements, which then hold whatever its variables held: it takes the
     taint of everything it reads or writes.
+
+    Taint is kept per element. An element a statement writes takes that statement's taint and
+    loses its old one; an element it leaves alone (where=False) keeps its old one. A mask the
+    AST does not fix is resolved from NumPy's values: an element that changed was written, and
+    a fresh element has no other writer. An unresolved element is tainted only when both
+    candidate writers are: a missed sign bug costs more than noise.
     """
-    nan_stmts, complex_nan = set(), set()
+    nan_stmts = set()
     for obs in (n, s):
-        fields, types = flatten(obs)
-        for p, v in fields.items():
+        for p, v in flatten(obs)[0].items():
             m = STMT.match(p)
             if m and v in NANS:
                 nan_stmts.add(int(m[1]))
-                if types.get(p, "").startswith("complex"):
-                    complex_nan.add(int(m[1]))
-    var, taint = {}, {}
+    model = bool(info) and all("elems" in st for st in info.values())
+    vals = element_values(info, n) if model else {}
+    made = {}
+    for sid in sorted(info):
+        if info[sid]["target"] and info[sid]["target"] not in made:
+            made[info[sid]["target"]] = sid
+    cur, hist, var, taint = {}, {}, {}, {}
+
+    def keys(name):
+        sid = made.get(name)
+        return info[sid]["elems"].get("", []) if model and sid is not None else []
+
+    def tainted(name):
+        ks = keys(name)
+        return any(cur.get(k, False) for k in ks) if ks else var.get(name, False)
+
+    def before(k, sid):
+        seen = [i for i in vals.get(k, {}) if i is not None and i < sid]
+        return vals[k][max(seen)] if seen else None
+
+    def nan_free(names, sid):
+        """Every element of these variables is known to NumPy before sid and none is a NaN."""
+        ks = [k for name in names for k in keys(name)]
+        got = [before(k, sid) for k in ks]
+        return bool(ks) and all(g is not None and not set(g) & set(NANS) for g in got)
+
     for sid in sorted(info):
         st = info[sid]
         rule = NAN_DEFINED.get(st["op"])
-        if any(stmt(o, sid).get("status", "ok") != "ok" for o in (n, s)):
-            t = sid in nan_stmts or any(var.get(v, False) for names in st.get("operands", [])
-                                        for v in names) or any(var.get(w, False) for w in st["writes"])
-        elif rule is None or "operands" not in st or (rule.get("real_only") and sid in complex_nan):
+        ops = st.get("operands")
+        failed = any(stmt(o, sid).get("status", "ok") != "ok" for o in (n, s))
+        if failed:
+            t = sid in nan_stmts or any(tainted(v) for names in ops or [] for v in names) \
+                or any(tainted(w) for w in st["writes"])
+        elif rule is None or ops is None or \
+                (rule.get("real_only") and str(st.get("loop_dt") or "").startswith("complex")):
             t = sid in nan_stmts
         else:
-            ops = st["operands"]
-            src = {"all": ops, "x2": ops[1:2], "none": []}[rule["from"]]
-            t = any(var.get(v, False) for names in src for v in names)
+            frm = rule["from"]
+            if frm == "first_nan":
+                # maximum/minimum return the first NaN: the second operand supplies the sign
+                # only where the first has none.
+                frm = "x2" if not ops[:1] or not ops[0] or nan_free(ops[0], sid) else "x1"
+            src = {"all": ops, "x1": ops[:1], "x2": ops[1:2], "none": []}[frm]
+            t = any(tainted(v) for names in src for v in names)
         taint[sid] = t
+        if model:
+            wrote = set(st["wrote"])
+            for k in dict.fromkeys(st["wrote"] + st["touched"]):
+                if failed:
+                    new = cur.get(k, False) or t
+                elif k in wrote:
+                    new = t
+                else:
+                    old, after = before(k, sid), vals.get(k, {}).get(sid)
+                    if k not in cur or (old is not None and after is not None and old != after):
+                        new = t
+                    else:
+                        new = cur[k] and t
+                cur[k] = new
+                hist.setdefault(k, []).append((sid, new))
         for w in st["writes"]:
             var[w] = var.get(w, False) or t
         if st["target"]:
             # An out= result is the out array: it keeps the elements a mask left alone.
             var[st["target"]] = t or any(var[w] for w in st["writes"])
-    return taint
+    return {"stmt": taint, "elem": hist}
 
 
 def nan_sign_noise(info, path, a, b, taint):
     """A NaN-sign difference whose element was written where the sign is unspecified."""
     if {a, b} != set(NANS):
         return False
+    found = element(info, path)
+    if found is not None and found[0] in taint["elem"]:
+        key, limit = found
+        last = [t for sid, t in taint["elem"][key] if limit is None or sid <= limit]
+        return bool(last) and last[-1]
+    if found is not None:
+        return False
     sid = writer(info, path)
-    return sid is not None and taint.get(sid, False)
+    return sid is not None and taint["stmt"].get(sid, False)
 
 
 def gate(info, n, m, h):
