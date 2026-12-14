@@ -5577,6 +5577,7 @@ def _certified_n(expr, prec):
     limit = min(_EXACT_BITS, 64 * prec)
     w = min(limit, prec + 24)
     checked_zero = False
+    checked_part = False
     while True:
         box = _sage_expr._call("enclose_ball", expr._s, str(w))
         if not box:
@@ -5586,6 +5587,19 @@ def _certified_n(expr, prec):
             # *both* components. No midpoint or binary64 conversion.
             ends = [_round_int(int(box[i], 16), int(box[i + 1]), prec, R._rnd)
                     for i in range(0, 8, 2)]
+            # Once one component rounds to a nonzero value, the other
+            # can still be exactly zero. Prove it once, independently
+            # of any earlier attempt to prove the whole expression zero.
+            if not checked_part:
+                for i, j in ((0, 2), (2, 0)):
+                    if (ends[j] == ends[j + 1] and ends[j][0] and
+                            ends[i] != ends[i + 1] and ends[i][0] <= 0 <= ends[i + 1][0]):
+                        checked_part = True
+                        other = _sage_expr._enclosed_conjugate(expr)
+                        part = (expr + other) / 2 if i == 0 else (expr - other) / (2 * _sa().I)
+                        if part.is_zero() or _sage_expr._exact_sign(part) == 0:
+                            ends[i] = ends[i + 1] = (0, 0)
+                        break
             if ends[0] == ends[1] and ends[2] == ends[3]:
                 re = RealNumberMP(R, *ends[0])
                 if ends[2][0]:

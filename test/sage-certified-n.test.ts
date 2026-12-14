@@ -98,3 +98,74 @@ except NotImplementedError as err:
 `);
   assert.equal(out, "cannot certify numerical approximation to 10 bits at 640 working bits\n");
 });
+
+// Sage 10.10 at 53, 100 and 10 bits. Use the exact identities for
+// vanishing components (see the residuals in sage-deviations.md).
+test("certify a zero component through complex intermediates", () => {
+  const out = sage(`
+for z in (
+    exp(I*pi/3) + exp(-I*pi/3),
+    (1+2*I)*(1-2*I),
+    exp(I*pi/5)^5,
+    exp(I*pi/7)^7,
+    (sqrt(2)+I)*(sqrt(2)-I),
+    exp(I*pi/3)^3 + 1,
+    I*exp(I*pi/2),
+    sqrt(-3)^2,
+    exp(I*pi/6) - conjugate(exp(I*pi/6)),
+    exp(I*pi/7) + exp(-I*pi/7),
+    exp(I*pi/7) - exp(-I*pi/7),
+    (sqrt(2)+I)^2 + (sqrt(2)-I)^2,
+    (sqrt(2)+I)^2 - (sqrt(2)-I)^2,
+    exp(I) + exp(-I),
+    exp(I) - exp(-I),
+    sin(1+I) + sin(1-I),
+    sin(1+I) - sin(1-I),
+    1 + I*(sqrt(3+2*sqrt(2))-1-sqrt(2)),
+    I + (sqrt(3+2*sqrt(2))-1-sqrt(2)),
+    1 + I*(sin(1)^2+cos(1)^2-1),
+    I + (sin(1)^2+cos(1)^2-1),
+):
+    print(N(z), z.n(100), numerical_approx(z, 10))
+`);
+  assert.equal(out, `1.00000000000000 1.0000000000000000000000000000 1.0
+5.00000000000000 5.0000000000000000000000000000 5.0
+-1.00000000000000 -1.0000000000000000000000000000 -1.0
+-1.00000000000000 -1.0000000000000000000000000000 -1.0
+3.00000000000000 3.0000000000000000000000000000 3.0
+0.000000000000000 0.00000000000000000000000000000 0.00
+-1.00000000000000 -1.0000000000000000000000000000 -1.0
+-3.00000000000000 -3.0000000000000000000000000000 -3.0
+1.00000000000000*I 1.0000000000000000000000000000*I 1.0*I
+1.80193773580484 1.8019377358048382524722046390 1.8
+0.867767478235116*I 0.86776747823511624095153666570*I 0.87*I
+2.00000000000000 2.0000000000000000000000000000 2.0
+5.65685424949238*I 5.6568542494923801952067548968*I 5.7*I
+1.08060461173628 1.0806046117362794348018732149 1.1
+1.68294196961579*I 1.6829419696157930133050046433*I 1.7*I
+2.59691516283195 2.5969151628319545896520847316 2.6
+1.26992782956947*I 1.2699278295694722165101644060*I 1.3*I
+1.00000000000000 1.0000000000000000000000000000 1.0
+1.00000000000000*I 1.0000000000000000000000000000*I 1.0*I
+1.00000000000000 1.0000000000000000000000000000 1.0
+1.00000000000000*I 1.0000000000000000000000000000*I 1.0*I
+`);
+});
+
+// Sage 10.10 at 1200 and 2400 bits rounded to 53. The first two
+// straddle zero in a nonzero component. In the last two, both
+// intervals initially contain zero and only one component vanishes.
+test("refine a tiny component even when the other cancels exactly", () => {
+  const out = sage(`
+print((exp(I*pi/7)-exp(-I*pi/7)+1/10^40).n())
+print((exp(I*pi/7)+exp(-I*pi/7)-I/10^40).numerical_approx())
+d = (sqrt(2)+I)*(sqrt(2)-I)-3
+print(N(d+I/10^40))
+print(N(d+1/10^40))
+`);
+  assert.equal(out, `1.00000000000000e-40 + 0.867767478235116*I
+1.80193773580484 - 1.00000000000000e-40*I
+1.00000000000000e-40*I
+1.00000000000000e-40
+`);
+});

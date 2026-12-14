@@ -1845,6 +1845,10 @@ class Expression:
             sage: (1 + I).conjugate(), (2 - 3*I).conjugate()
             (-I + 1, 3*I + 2)
         """
+        if not self.is_numeric() and self.is_constant():
+            box = _call("enclose_ball", self._s, "53")
+            if box and box[0] != "retry":
+                return _enclosed_conjugate(self)
         return self.real() - Expression(_call("const", "I")[0]) * self.imag()
 
     def abs(self):
@@ -1901,6 +1905,26 @@ class Expression:
 
 Expression.__module__ = "sage.symbolic.expression"
 Expression._defined_in = "_sage_expr"
+
+
+def _enclosed_conjugate(e):
+    """Exact conjugate after a successful complex ball enclosure.
+
+    The supported functions commute with conjugation off their cuts,
+    which the enclosure has excluded. The only nonreal leaves are
+    Gaussian rationals. Replace them simultaneously, without the
+    numerical fallback of real() and imag().
+    """
+    stack, pairs = [e._s], []
+    while stack:
+        s = stack.pop()
+        op = _call("operator", s)
+        if op[0] == "complex":
+            pairs.extend((s, _call("fun", "conjugate", s)[0]))
+        else:
+            stack.extend(op[1:])
+    return _one("subs", e._s, *pairs) if pairs else e
+
 
 def _real_imag(e, k):
     # exact for numbers; otherwise numerical when the expression is constant

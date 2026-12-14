@@ -25,6 +25,29 @@ expression `x`, with `p = 53` by default and `p = 103` for `digits=30`.
 Repeating at 2400 bits gave the same rounded values. The scaled row shows
 the one-bit difference hidden by the printed digits of `n(10^-400*pi)`.
 
+Complex intermediates can leave a small residual where an identity gives
+an exact zero. The powers below use `exp(I*pi) = -1`, and the trigonometric
+rows use `sin(1)^2 + cos(1)^2 = 1`. Sagebrush proves each vanishing component
+exactly and rounds the other from its enclosure. The last four rows retain
+a genuine `10^-40` component. The reference for those rows uses the same
+two working precisions as above, with the conjugate product reduced to 3.
+
+| Input | Sage 10.10 | correctly rounded (reference) | Sagebrush |
+| --- | --- | --- | --- |
+| `N(exp(I*pi/5)^5, 100)` | `-1.0000000000000000000000000000 + 3.9443045261050590270586428264e-31*I` | `-1.0000000000000000000000000000` | `-1.0000000000000000000000000000` |
+| `N(exp(I*pi/5)^5, 10)` | `-1.0 - 0.00098*I` | `-1.0` | `-1.0` |
+| `N(exp(I*pi/3)^3 + 1, 53)` | `2.22044604925031e-16 + 1.11022302462516e-16*I` | `0.000000000000000` | `0.000000000000000` |
+| `N(1 + I*(sin(1)^2+cos(1)^2-1), 53)` | `1.00000000000000 + 5.55111512312578e-17*I` | `1.00000000000000` | `1.00000000000000` |
+| `N(1 + I*(sin(1)^2+cos(1)^2-1), 100)` | `1.0000000000000000000000000000 - 3.9443045261050590270586428264e-31*I` | `1.0000000000000000000000000000` | `1.0000000000000000000000000000` |
+| `N(1 + I*(sin(1)^2+cos(1)^2-1), 10)` | `1.0 + 0.00049*I` | `1.0` | `1.0` |
+| `N(I + (sin(1)^2+cos(1)^2-1), 53)` | `5.55111512312578e-17 + 1.00000000000000*I` | `1.00000000000000*I` | `1.00000000000000*I` |
+| `N(I + (sin(1)^2+cos(1)^2-1), 100)` | `-3.9443045261050590270586428264e-31 + 1.0000000000000000000000000000*I` | `1.0000000000000000000000000000*I` | `1.0000000000000000000000000000*I` |
+| `N(I + (sin(1)^2+cos(1)^2-1), 10)` | `0.00049 + 1.0*I` | `1.0*I` | `1.0*I` |
+| `(exp(I*pi/7)-exp(-I*pi/7)+1/10^40).n()` | `0.867767478235116*I` | `1.00000000000000e-40 + 0.867767478235116*I` | `1.00000000000000e-40 + 0.867767478235116*I` |
+| `(exp(I*pi/7)+exp(-I*pi/7)-I/10^40).numerical_approx()` | `1.80193773580484` | `1.80193773580484 - 1.00000000000000e-40*I` | `1.80193773580484 - 1.00000000000000e-40*I` |
+| `N((sqrt(2)+I)*(sqrt(2)-I)-3+I/10^40)` | `4.44089209850063e-16 + 1.00000000000000e-40*I` | `1.00000000000000e-40*I` | `1.00000000000000e-40*I` |
+| `N((sqrt(2)+I)*(sqrt(2)-I)-3+1/10^40)` | `4.44089209850063e-16` | `1.00000000000000e-40` | `1.00000000000000e-40` |
+
 The `RR(...)` forms in [test_exp_field](../sage-tests/test_exp_field.deviations.md)
 and [test_rr_range](../sage-tests/test_rr_range.deviations.md) reproduce Sage
 10.10's evaluation path. [test/sage-certified-n.test.ts](../test/sage-certified-n.test.ts)
