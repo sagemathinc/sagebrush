@@ -17,10 +17,12 @@ import { ipythonSyntax } from "./help-syntax";
 import { analyzeR } from "./r-names";
 
 /**
- * Whether R cells get the names analysis (src/r-names.ts) when analyzeCell isn't told: on since the GNU R probe ran
- * clean over the review's findings (#13088).  Off, every R cell is opaque (#12615's rule).
+ * Whether R cells get the names analysis (src/r-names.ts) when analyzeCell isn't told.  Off: every R cell is opaque
+ * (#12615's rule).  The analysis fails safe and its tests set rNames: true; it stays off by default until a conditional
+ * reassignment above a literal initializer and dynamic lookup and removal (exists(nm), rm(list = nm)) are handled and
+ * the GNU R probes run clean (#14516's review).
  */
-export const R_NAMES_DEFAULT = true;
+export const R_NAMES_DEFAULT = false;
 import { expandMagics, codeParser } from "./magic-syntax";
 import { isTranslated, type DocumentMode } from "./modes";
 
@@ -535,8 +537,8 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   // (R, lib/_rill: never parsed as Python)
   if (opts.mode === "r") {
     const none = { defs: new Set<string>(), refs: new Set<string>(), deleted: new Set<string>(), mutations: new Set<string>(), imports: new Map<string, string>(), unbinds: new Set<string>(), outputs: new Set<string>() };
-    // (the R names analysis, on by default (R_NAMES_DEFAULT): page-ordered names, a cell precise only when its text shows
-    // all it does.  Off (opts.rNames false), every R cell is opaque, as #12615 made them: running one reruns or stales
+    // (the R names analysis, off by default (R_NAMES_DEFAULT), on with opts.rNames: page-ordered names, a cell precise only
+    // when its text shows all it does.  Off, every R cell is opaque, as #12615 made them: running one reruns or stales
     // every cell below it)
     if (!(opts.rNames ?? R_NAMES_DEFAULT)) return { ...none, opaque: true };
     const r = analyzeR(source);

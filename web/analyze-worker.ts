@@ -26,7 +26,7 @@ self.onmessage = (ev: MessageEvent) => {
     return;
   }
   try {
-    const a = analyzeCell(code, "c", { mode, ...(rNames === false ? { rNames: false } : {}) });
+    const a = analyzeCell(code, "c", { mode, ...(typeof rNames === "boolean" ? { rNames } : {}) });
     postMessage({ id, ...analysisToWire(a) });
   } catch (e: any) {
     postMessage({ id, error: { kind: e instanceof ImportStarError ? "import-star" : "syntax", message: String(e?.message ?? e) } });

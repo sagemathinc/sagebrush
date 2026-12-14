@@ -1,5 +1,5 @@
-// The R names analysis is ON by default since the GNU R probe ran clean over the review's findings (#13088).  With it
-// off (rNames: false), an R notebook is exactly #12615's (every R cell opaque, so running one reruns, or stales, every
+// The R names analysis is OFF by default (#14516's review: a conditional reassignment above a literal initializer, and
+// exists(nm) / rm(list = nm), are still wrong-precise); its own tests set rNames: true.  Off, an R notebook is exactly #12615's (every R cell opaque, so running one reruns, or stales, every
 // cell below it); #12615's own tests (test/notebook-reactive.test.ts, test/rill-notebook.test.ts,
 // test/notebook-graph.test.ts) pass rNames: false and keep testing that path.
 import test from "node:test";
@@ -10,10 +10,11 @@ import { NotebookGraph } from "../src/notebook-graph";
 // (#12615's analysis of every R cell)
 const OPAQUE = { defs: new Set(), refs: new Set(), deleted: new Set(), mutations: new Set(), imports: new Map(), unbinds: new Set(), outputs: new Set(), opaque: true };
 
-test("R names: the setting is on by default; off, every R cell's analysis is #12615's opaque one, exactly", () => {
-  assert.equal(R_NAMES_DEFAULT, true);
-  assert.equal(analyzeCell("v <- 5", "c", { mode: "r" }).opaque, undefined);
-  assert.deepEqual([...analyzeCell("v <- 5", "c", { mode: "r" }).ordered!.defs], ["v"]);
+test("R names: the setting is off by default, every R cell's analysis #12615's opaque one, exactly; on when asked", () => {
+  assert.equal(R_NAMES_DEFAULT, false);
+  assert.deepEqual(analyzeCell("v <- 5", "c", { mode: "r" }), OPAQUE);
+  assert.equal(analyzeCell("v <- 5", "c", { mode: "r", rNames: true }).opaque, undefined);
+  assert.deepEqual([...analyzeCell("v <- 5", "c", { mode: "r", rNames: true }).ordered!.defs], ["v"]);
   const cells = ["v <- 5", "v", "x <- x + 1", "library(stats)", "f <- function(x) x + a", "print.foo <- function(x, ...) 1",
     "y <- rnorm(1)", "rm(z)", "for (i in 1:3) s <- s + i", "x <- 'unterminated", ""];
   for (const code of cells) {

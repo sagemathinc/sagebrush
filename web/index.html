@@ -1534,11 +1534,12 @@ const flagQuery = new URLSearchParams(location.search).has("reactive") ? "?react
 // Its analyzer (web/analyze-worker.ts): a worker of its own, started on first use.
 let analyzeWorker = null, analyzeId = 0;
 const analyzeWaiting = new Map();
-// (?rnames=0: R's names analysis off for this page, every R cell opaque (#12615's rule); not kept)
-const R_NAMES_OFF = new URLSearchParams(location.search).get("rnames") === "0";
+// (?rnames=0: R's names analysis off for this page, every R cell opaque (#12615's rule, the default); ?rnames=1: on, for
+// testing it before it is the default (src/dataflow.ts, R_NAMES_DEFAULT); not kept)
+const R_NAMES_FLAG = new URLSearchParams(location.search).get("rnames");
 const analyzer = {
   analyze(code, mode) {
-    return this.ask({ code, mode, ...(R_NAMES_OFF ? { rNames: false } : {}) });
+    return this.ask({ code, mode, ...(R_NAMES_FLAG === "0" ? { rNames: false } : R_NAMES_FLAG === "1" ? { rNames: true } : {}) });
   },
   // the fix of a name defined by several cells (web/analyze-worker.ts): new sources, or null
   rename(request) {

@@ -774,12 +774,12 @@ try {
   // the failure stopping nothing)
   r = await run([0, 1]);
   ok(JSON.stringify(r?.ran) === "[0,1]" && (await out(1)) === "[1] 42", `R: a cell below a failing one still runs (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
-  // (the names R cells use: rerunning w <- 3 reruns w's reader, not v's)
+  // (R's names analysis is off by default: rerunning w <- 3 reruns every cell below it)
   await set(["v <- 1", "w <- 2", "v", "w"]);
   await run([0, 1, 2, 3]);
   await set([null, "w <- 3"]);
   r = await run(1);
-  ok(JSON.stringify(r?.ran) === "[1,3]" && (await out(3)) === "[1] 3" && (await out(2)) === "[1] 1", `R: rerunning w <- 3 reruns w's reader only (${JSON.stringify(r)})`);
+  ok(JSON.stringify(r?.ran) === "[1,2,3]" && (await out(3)) === "[1] 3" && (await out(2)) === "[1] 1", `R, the names analysis off by default: rerunning w <- 3 reruns every cell below it (${JSON.stringify(r)})`);
 
   // A Run issued while another action is in flight waits, marked queued, and then ends as its own action says: a
   // syntax error is shown (it never queues the cell), and a run right after a language switch (whose reset is in
@@ -833,6 +833,25 @@ try {
   await set(["stop('oops')", "print(42L)"]);
   r = await run(0);
   okOff(JSON.stringify(r?.ran) === "[0,1]" && (await out(1)) === "[1] 42", `R: a cell below a failing one still runs (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
+
+  // R's names analysis ON (?rnames=1, through the analyzer worker): the names R cells use, so rerunning w <- 3 reruns
+  // w's reader, not v's; and the reported case still reruns its reader
+  const okOn = (c, msg) => ok(c, "R names on: " + msg);
+  await send("Page.navigate", { url: base + "&rnames=1" });
+  await until(ready);
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('r'); sagebrush.notebook.setBudget(Infinity); true");
+  okOn(await until("!!sagebrush.notebook.reactive && sagebrush.kernel?.ready", 30000), "an R notebook is reactive");
+  await set(["v <- 5", "v"]);
+  await run([0, 1]);
+  await set(["v <- 939393"]);
+  r = await run(0);
+  okOn(JSON.stringify(r?.ran) === "[0,1]" && (await out(1)) === "[1] 939393", `R, autorun: rerunning cell 1 reruns cell 2 (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
+  await set(["v <- 1", "w <- 2", "v", "w"]);
+  await run([0, 1, 2, 3]);
+  await set([null, "w <- 3"]);
+  r = await run(1);
+  okOn(JSON.stringify(r?.ran) === "[1,3]" && (await out(3)) === "[1] 3" && (await out(2)) === "[1] 1", `R: rerunning w <- 3 reruns w's reader only (${JSON.stringify(r)})`);
 
 } catch (e) {
   ok(false, String(e?.stack ?? e));
