@@ -564,6 +564,15 @@ def _one_float(t):
     return float(t)
 
 
+def _elem_float(v):
+    """float() of a value as matplotlib's float arrays take it: a one-element NumPy array (a row of a column array) as
+    its one value, since NumPy 2.5's float() refuses an array that isn't 0-d; anything else float() itself"""
+    np = _sys.modules.get("numpy")
+    if np is not None and isinstance(v, np.ndarray) and v.ndim and v.size == 1:
+        v = v.reshape(-1)[0]
+    return float(v)
+
+
 def _scatter_size(v):
     """v's size as scatter's np.ma.ravel(v).size: an array's, a number's 1, a flat list's length; None where
     unknown here (a list of rows or arrays, another object), which no size check refuses"""
@@ -4024,7 +4033,7 @@ class Axes:
             raise ValueError("x and y can be no greater than 2D, but have shapes %s and %s" % (sx, sy))
         n = len(xv)
         every = _errorevery_mask(n, errorevery)
-        xs, ys = [float(v) for v in xv], [float(v) for v in yv]
+        xs, ys = [_elem_float(v) for v in xv], [_elem_float(v) for v in yv]
         none = isinstance(fmt, str) and fmt.lower() == "none"
         fcolor, marker, ls = _parse_fmt(fmt) if not none else (None, None, None)
         col = self._color(color or fcolor)
@@ -4137,8 +4146,10 @@ class Axes:
                 low = [add(d, -(1 - int(l)), a) for d, l, a in zip(dep, lo, elo)]
                 high = [add(d, 1 - int(u), b) for d, u, b in zip(dep, up, ehi)]
             idx = [i for i in range(n) if every[i]]
-            segs = [((float(indep[i]), float(low[i])), (float(indep[i]), float(high[i]))) if axis == "y" else
-                    ((float(low[i]), float(indep[i])), (float(high[i]), float(indep[i]))) for i in idx]
+            segs = [((_elem_float(indep[i]), _elem_float(low[i])), (_elem_float(indep[i]), _elem_float(high[i])))
+                    if axis == "y" else
+                    ((_elem_float(low[i]), _elem_float(indep[i])), (_elem_float(high[i]), _elem_float(indep[i])))
+                    for i in idx]
             # (an end not finite is left out of its bar, as matplotlib's masked vertex: one end left, or none)
             segs = [tuple(q for q in s if all(math.isfinite(v) for v in q)) for s in segs]
             sx, sy = [], []
