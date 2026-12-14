@@ -86,7 +86,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
         : turn.usage
           ? `<div class="status done">${((turn.finished ?? 0) - turn.started) / 1000 > 0 ? (((turn.finished ?? 0) - turn.started) / 1000).toFixed(1) + " s · " : ""}${count(turn.usage.output_tokens) ?? 0} tokens</div>`
           : "";
-  const tag = turn.agent ? `<span class="demo live">on your computer</span>` : `<span class="demo">demo</span>`;
+  const tag = turn.agent === "Claude in browser" ? `<span class="demo live">in your browser</span>` : turn.agent ? `<span class="demo live">on your computer</span>` : `<span class="demo">demo</span>`;
   // (W3: the model and thinking level this turn runs with, quietly under the name, only as the agent reported them)
   //  (checked again here, as a thread kept from before may hold anything)
   const model = typeof turn.info?.model === "string" && /^[A-Za-z0-9._:\/@[\]-]{1,128}$/.test(turn.info.model) ? turn.info.model : undefined;

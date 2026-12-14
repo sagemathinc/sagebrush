@@ -27,6 +27,8 @@ export interface SessionHost {
   pairing(): AgentPairing | null;
   /** a scripted turn for a prompt, where the page has one */
   demo?(prompt: string, emit: (d: Draft) => void): LocalTurn;
+  /** the name of a real agent that answers the local turns (the /linux/ prototype's Claude in browser), else the demo */
+  localAgent?(): string | null;
   /** whether a thread may still be answered by the scripted turn (never once a real agent was in it) */
   mayDemo(t: Thread): boolean;
   /** an event was applied to a thread (the page draws it, opens an artifact, ...); `replayed`: it came from the agent's
@@ -220,7 +222,12 @@ export class ChatSession {
 
   private startLocal(thread: Thread, prompt: string) {
     const turn_id = `turn-${id()}`;
-    const turn = this.host.demo!(prompt, (d) => this.emit(thread, turn_id, d));
+    const local = this.host.localAgent?.() ?? null;
+    const turn = this.host.demo!(prompt, (d) => {
+      this.emit(thread, turn_id, d);
+      // (a real agent's local turn is marked as its own, as a paired one is)
+      if (local) { const t = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn_id); if (t && !t.agent) t.agent = local; }
+    });
     this.local.set(thread.id, { turn, turn_id });
     this.host.changed(false);
     turn.done.then(() => {

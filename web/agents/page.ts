@@ -55,6 +55,13 @@ import { ATTACH_COPY, mountAttach } from "./attach";
 import { inGrant } from "../workspace/agent-grant";
 import { inApp } from "../tauri-ipc";
 
+// (the /linux/ prototype's state, declared before anything renders: localhost only, see offerLinuxClaude below)
+const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
+let linuxClaude: { turn(prompt: string, emit: (d: import("../workspace/agent-chat/events").Draft) => void): import("./fake-agent").FakeTurn } | null = null;
+let linuxProtoOpen = false, linuxProtoStarted = false;
+// (the message typed before Claude in browser was running: sent once it is signed in and ready)
+let pendingFirst: string | null = null;
+
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
 void mountVersionStamp(document.getElementById("sbversion"));
@@ -189,7 +196,9 @@ const session = new ChatSession({
   pairing: () => pairing,
   // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
   demo: (prompt, emit) => (linuxClaude ? linuxClaude.turn(prompt, emit) : startFakeTurn(prompt, emit, speed())),
-  mayDemo: (t) => mayDemo(t),
+  // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
+  mayDemo: (t) => (LINUX_PROTO ? !!linuxClaude : mayDemo(t)),
+  localAgent: () => (linuxClaude ? "Claude in browser" : null),
   emitted(thread, d, replayed) {
     if (d.type === "artifact") {
       // (one replayed from the agent's log after a reconnect is recorded, but never moves the pane)
@@ -292,15 +301,25 @@ function closeMirror() {
 // The /linux/ prototype (localhost:41959 only, served by the prototype's own server): with no agent connected, the
 // first message offers "Claude in browser", Claude Code in Linux in this tab (/linux-proto/client.mjs, not part of the
 // site's build). Once it is running, chats go to it (the session's local turn, `demo` above).
-const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
-let linuxClaude: { turn(prompt: string, emit: (d: import("../workspace/agent-chat/events").Draft) => void): import("./fake-agent").FakeTurn } | null = null;
-let linuxProtoOpen = false;
 async function offerLinuxClaude(): Promise<void> {
   if (linuxProtoOpen) return;
   linuxProtoOpen = true;
   try {
     const m = await import(/* @vite-ignore */ new URL("/linux-proto/client.mjs", location.href).href);
-    m.offer({ ready: (c: typeof linuxClaude) => { linuxClaude = c; renderComposer(); }, closed: () => { linuxProtoOpen = false; } });
+    m.offer({
+      ready: (c: typeof linuxClaude) => {
+        linuxClaude = c;
+        renderHeader();
+        renderComposer();
+        // (the message that opened the choice, still in the composer: sent now, to Claude)
+        if (pendingFirst && editor.value.trim() === pendingFirst) submit("sent");
+        pendingFirst = null;
+      },
+      // (chose nothing: the composer keeps the message; a later Send offers the choice again)
+      closed: () => { linuxProtoOpen = false; renderHeader(); },
+      // (Claude in browser chosen: starting; the header says so until it is ready)
+      started: () => { linuxProtoStarted = true; renderHeader(); },
+    });
   } catch (e) {
     linuxProtoOpen = false;
     toast(`Couldn't load Claude in browser: ${String((e as Error)?.message ?? e)}`, 8000);
@@ -310,7 +329,12 @@ async function offerLinuxClaude(): Promise<void> {
 function submit(mode: UserEntry["mode"]) {
   // (a mirrored conversation is read-only: nothing is sent from it)
   if (mirrorOpen) return;
-  if (LINUX_PROTO && !linuxClaude && !live() && mode !== "note") { void offerLinuxClaude(); return; }
+  if (LINUX_PROTO && !linuxClaude && !live() && mode !== "note") {
+    pendingFirst = editor.value.trim() || null;
+    if (linuxProtoStarted) { toast("Claude is still starting: sign in in the terminal; your message is sent once it's ready.", 4000); return; }
+    void offerLinuxClaude();
+    return;
+  }
   // (not connected, in a chat the demo may not answer: Send is inert and the draft stays, A14 C1; a note still posts)
   // (dictating stops as the message or note goes, its words heard so far in it: none is added after it)
   dictation.finish();
@@ -2206,6 +2230,10 @@ function renderHeader() {
     whoText(who, "", "Claude", "in another tab");
   } else if (inert(current())) {
     who.innerHTML = `<span class="conn"></span>Claude <small>not connected</small>`;
+  } else if (linuxClaude) {
+    who.innerHTML = `<span class="conn on"></span>Claude <small>in your browser</small>`;
+  } else if (LINUX_PROTO) {
+    who.innerHTML = `<span class="conn"></span>Claude <small>${linuxProtoStarted ? "starting in your browser" : "not connected"}</small>`;
   } else {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
