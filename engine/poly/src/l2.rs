@@ -1614,7 +1614,8 @@ struct Meter<'a> {
     /// the call's budget, from which the exact check reserves its memory
     /// when it runs (None: the unbudgeted reducer)
     budget: Option<&'a crate::budget::Budget>,
-    /// that reservation's refusal (`Stop::Memory`)
+    /// that reservation's refusal (`Stop::Memory`), or the proof check's
+    /// work admission's (`Stop::Work`: its estimate against the work left)
     refused: Option<crate::budget::FactorLimit>,
     /// whether gradual feeding may run: only with no work limit set. A limit
     /// is set against the direct reduction's cost, and feeding can cost a
@@ -1726,7 +1727,9 @@ fn l2_budgeted_with(b: &crate::budget::Budget, basis: Vec<Vec<BigInt>>, cap: u64
             debited.map_err(L2Err::Refused)?;
             Ok(v)
         }
-        Err(Stop::Work) => Err(L2Err::Refused(b.refuse("l2 work", used.saturating_add(1), left))),
+        // (the proof check's admission leaves work unspent and says what it
+        // needed; every other work stop has spent all that was left)
+        Err(Stop::Work) => Err(L2Err::Refused(m.refused.take().unwrap_or_else(|| b.refuse("l2 work", used.saturating_add(1), left)))),
         Err(Stop::Dependent) => Err(L2Err::Refused(b.internal("l2: dependent rows"))),
         Err(Stop::Memory) => Err(L2Err::Refused(m.refused.take().unwrap_or_else(|| b.internal("l2: a memory stop without its refusal")))),
         Err(stop @ (Stop::Bits { .. } | Stop::Precision { .. })) => {
@@ -2136,6 +2139,11 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
             let stages = s.check_stages(wide);
             let all = stages.iter().fold(0u64, |a, (_, c)| a.saturating_add(*c));
             if all > m.left {
+                // (refused before it runs, with m.left still unspent: the
+                // refusal is the check's estimate against that)
+                if let Some(b) = m.budget {
+                    m.refused = Some(b.refuse("l2 work", all, m.left));
+                }
                 return Step::Stopped(Stop::Work, s.into_basis());
             }
             let t1 = clock::start();
@@ -2969,6 +2977,47 @@ mod tests {
             } else {
                 assert!(ran > 0, "{why}, left {left}, cap {cap}: no stage ran");
             }
+        }
+    }
+
+    /// A work refusal's inequality is true (need > remaining). The proof
+    /// check is refused before it runs, with work still left: the refusal
+    /// is its estimate against that work, which the budget still has after
+    /// (on [I_3 | (0, 0, 2^295)], cap 363, 10,000 units, it said "82 >
+    /// 10000": the reduction's work against the starting budget). Every
+    /// other work stop spends all that was left.
+    #[test]
+    fn a_work_refusal_states_a_true_inequality() {
+        use crate::budget::{Budget, Limits};
+        let col = |v: BigInt| -> Vec<Vec<BigInt>> { (0..3).map(|i| (0..3).map(|j| BigInt::from((i == j) as u8)).chain(std::iter::once(if i == 2 { v.clone() } else { BigInt::zero() })).collect()).collect() };
+        let m = col(BigInt::from(1u8) << 295usize);
+        let cap = 363;
+        let b = Budget::new(Limits { work: 10_000, ..Limits::UNLIMITED });
+        let _state = b.reserve(l2_bytes(3, 4, cap)).unwrap();
+        let e = l2_budgeted(&b, m.clone(), cap).unwrap_err();
+        assert_eq!(e.what, "l2 work");
+        assert!(e.need > e.remaining, "{e}");
+        assert_eq!(e.remaining, b.work_left(), "the work left when the check was refused: {e}");
+        assert!(e.remaining < 10_000, "the reduction's work is spent first: {e}");
+        // every limit below the admitted one, on this basis and a knapsack's:
+        // a work refusal's need exceeds its remaining
+        let mut seed = 0x4715u64;
+        for m in [m, col(BigInt::from(3u8) << 120usize), knapsack(8, 60, &mut seed)] {
+            let bits = m.iter().flatten().map(|x| x.bits()).max().unwrap() + 64;
+            let mut refused = 0;
+            for limit in (0..60_000u64).step_by(97) {
+                let b = Budget::new(Limits { work: limit, ..Limits::UNLIMITED });
+                match l2_budgeted(&b, m.clone(), bits) {
+                    Ok(_) => {}
+                    Err(e) => {
+                        assert_eq!(e.what, "l2 work", "limit {limit}: {e}");
+                        assert!(e.need > e.remaining, "limit {limit}: {e}");
+                        assert!(e.remaining <= limit, "limit {limit}: {e}");
+                        refused += 1;
+                    }
+                }
+            }
+            assert!(refused > 0);
         }
     }
 

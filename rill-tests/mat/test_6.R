@@ -113,3 +113,10 @@ u <- as.vector(diag(65)) * 2; u[2] <- NA_real_; sum(chol2inv(matrix(u, 65)))
 u <- as.vector(diag(64)) * 1e154; u[1] <- 1e-160; u[2 * 64 + 1] <- -1e300; x <- chol2inv(matrix(u, 64)); c(sum(is.nan(x)), sum(is.infinite(x)), sum(x == 0, na.rm = TRUE))
 u <- as.vector(diag(3)) * 1e154; u[1] <- 1e-160; u[2 * 3 + 1] <- -1e300; chol2inv(matrix(u, 3))
 u <- as.vector(diag(100)) * 1e-200; x <- chol2inv(matrix(u, 100)); c(sum(is.infinite(x)), sum(x == 0))
+#-- chol2inv-nonfinite-below-diagonal
+u <- as.vector(diag(64)); u[2] <- NA_real_; sum(chol2inv(matrix(u, 64)))
+chol2inv(matrix(c(2, NaN, 1, 3), 2)); chol2inv(matrix(c(2, -Inf, 1, 3), 2)); chol2inv(matrix(c(TRUE, NA, FALSE, TRUE), 2))
+chol2inv(matrix(c(1L, NA, 0L, 2L), 2)); chol2inv(matrix(c(2, NA, NA, NA), 2), size = 1); chol2inv(matrix(c(2, NA, Inf, 1, 3, NA), 3))
+#-- chol-nonfinite-below-diagonal
+chol(matrix(c(4, NA, 2, 3), 2)); chol(matrix(c(4, NaN, 2, 3), 2)); chol(matrix(c(4L, NA, 2L, 3L), 2))
+chol(matrix(c(4, -Inf, 2, 3), 2, dimnames = list(c("a", "b"), c("c", "d")))); chol(matrix(c(TRUE, NA, FALSE, TRUE), 2))
