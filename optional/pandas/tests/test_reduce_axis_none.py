@@ -83,6 +83,57 @@ case("long.sum-sliced", lambda: typed(long_df.iloc[1:].sum(axis=None)))
 case("long.sum-columns", lambda: typed(long_df[["a", "c"]].sum(axis=None)))
 case("long.sum-sum", lambda: typed(long_df.sum().sum()))
 
+# the block order: pandas walks the frame's values as its blocks hold them in memory, so a transposed frame (one
+# block with contiguous rows, kept by copy, head, row and column selection and astype) row after row; a transpose
+# of that, a replaced column (the block split) or a frame of several blocks column after column; a 2-D array cast
+# by the constructor row after row
+cancel = pd.DataFrame({"x": [1e16, 1.0], "y": [-1e16, 1.0]})
+cancel3 = pd.DataFrame({"x": [1e16, 1.0, 1.0], "y": [-1e16, 1.0, 1.0], "z": [1.0, 1e16, -1e16]})
+cancel32 = pd.DataFrame({"x": np.array([1e8, 1.0], dtype="float32"), "y": np.array([-1e8, 1.0], dtype="float32")})
+replaced = cancel3.T.copy()
+replaced[1] = [1.0, 1.0, 1.0]
+for name, f in [("T", lambda: cancel.T), ("T3", lambda: cancel3.T), ("T-float32", lambda: cancel32.T),
+                ("T-astype-float32", lambda: cancel.T.astype("float32")), ("T-copy", lambda: cancel3.T.copy()),
+                ("T-head", lambda: cancel3.T.head(2)), ("T-iloc-slice", lambda: cancel3.T.iloc[1:]),
+                ("T-iloc-rows", lambda: cancel3.T.iloc[[2, 0, 1]]), ("T-columns", lambda: cancel3.T[[2, 0]]),
+                ("T-take", lambda: cancel3.T.take([1, 0], axis=1)), ("T-frame", lambda: pd.DataFrame(cancel3.T)),
+                ("T-T", lambda: cancel.T.T), ("T-T-T", lambda: cancel.T.T.T),
+                ("T-replaced", lambda: replaced), ("T-replaced-copy", lambda: replaced.copy()),
+                ("T-replaced-columns", lambda: replaced[[0, 2]]),
+                ("T-added", lambda: cancel.T.assign(z=[1.0, 1.0])),
+                ("array", lambda: pd.DataFrame(np.array([[1e16, -1e16], [1.0, 1.0]]))),
+                ("array-float32", lambda: pd.DataFrame(np.array([[1e8, -1e8], [1.0, 1.0]]), dtype="float32")),
+                ("array-object", lambda: pd.DataFrame(np.array([[1e16, -1e16], [1.0, 1.0]]), dtype=object)),
+                ("list-object", lambda: pd.DataFrame([[1e16, -1e16], [1.0, 1.0]], dtype=object))]:
+    case("order.%s.sum" % name, lambda f=f: typed(f().sum(axis=None)))
+    case("order.%s.mean" % name, lambda f=f: typed(f().mean(axis=None)))
+
+# the long transposed sum, bit for bit (NumPy's pairwise sum of the rows' values)
+long_t = pd.DataFrame([spread(1000, 0, 1), spread(1000, 1, 2), spread(1000, 2, 3)]).T
+case("order.long-T.sum", lambda: typed(long_t.sum(axis=None)))
+case("order.long-T.mean", lambda: typed(long_t.mean(axis=None)))
+case("order.long-T-copy.sum", lambda: typed(long_t.copy().sum(axis=None)))
+case("order.long-T-columns.sum", lambda: typed(long_t[[0, 2]].sum(axis=None)))
+case("order.long-T-slice.sum", lambda: typed(long_t.iloc[1:].sum(axis=None)))
+case("order.long-T-float32.sum", lambda: typed(long_t.astype("float32").sum(axis=None)))
+
+# object frames: string concatenation in block order, and which of tied values (1, 1.0, True) min and max keep
+strs = pd.DataFrame({"x": ["a", "b"], "y": ["c", "d"]}, dtype=object)
+for name, f in [("object", lambda: strs), ("object-T", lambda: strs.T), ("object-T-copy", lambda: strs.T.copy()),
+                ("object-T-head", lambda: strs.T.head(2)), ("object-T-T", lambda: strs.T.T),
+                ("str-T", lambda: pd.DataFrame({"x": ["a", "b"], "y": ["c", "d"]}).T),
+                ("mixed-T", lambda: pd.DataFrame({"x": ["a", "b"], "y": [1, 2]}).T.iloc[:1])]:
+    case("order.%s.sum" % name, lambda f=f: typed(f().sum(axis=None)))
+    case("order.%s.min" % name, lambda f=f: typed(f().min(axis=None)))
+    case("order.%s.max" % name, lambda f=f: typed(f().max(axis=None)))
+ties = [("ints-bools", [[2, 1], [True, 2]]), ("bool-first", [[True, 1], [1.0, 0]]), ("float-int", [[1.0, 3], [1, True]])]
+for name, rows in ties:
+    for lay, f in [("", lambda rows=rows: pd.DataFrame(rows, dtype=object)),
+                   ("-T", lambda rows=rows: pd.DataFrame(rows, dtype=object).T)]:
+        case("ties.%s%s.min" % (name, lay), lambda f=f: typed(f().min(axis=None)))
+        case("ties.%s%s.max" % (name, lay), lambda f=f: typed(f().max(axis=None)))
+case("ties.int-float-bool.max", lambda: typed(pd.DataFrame({"a": [1, 0], "b": [1.0, 0.5], "c": [True, False]}).max(axis=None)))
+
 # axis=0 (the default) and axis=1 unchanged: a Series
 d = pd.DataFrame({"a": [1, 2], "b": [3.5, np.nan]})
 case("axis0.sum", lambda: d.sum())
