@@ -333,8 +333,10 @@ class TextFile(_Mixin, io.StringIO):
         # characters than the file has bytes, so its position would cut too much)
         n = size
         pos = super().tell()
-        if size is None and self._ahead is not None:
-            # (after a read: at the bytes the read-ahead consumed, _read_ahead; past the end, zero bytes are added)
+        if size is None and self._ahead is not None and not self._append:
+            # (after a read: at the bytes the read-ahead consumed, _read_ahead; past the end, zero bytes are added. Not
+            # for an appender, whose buffer holds only what it appends, not the file: its positions are master's,
+            # #14313/#14316)
             src = self._src()
             n = self._ahead[0]
             text = self.getvalue()
