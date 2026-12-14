@@ -4,8 +4,8 @@
 // request's trailers, the branch list, the rules guard, the plan (Train-Base's, filtered by Train-Jobs), the line,
 // the check run (in progress, a lane at a time, then completed with the raw JSON).  No network: the API, the VMs and
 // the poster are fakes; git runs over a scratch repository.
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
@@ -56,6 +56,90 @@ const git = (cwd, ...args) => {
   let threw = false;
   try { await T.guarded("12", rules(null, 403)); } catch { threw = true; }
   ok(threw && !(await T.guarded("../x", rules([{ type: "creation" }, { type: "update" }]))), "an API error throws (the service counts it as not guarded); an id out of form is never guarded");
+}
+
+// ---- git ls-remote never blocks the event loop (#6540): a fake git on PATH, slow, failing or hanging
+{
+  const bin = mkdtempSync(join(tmpdir(), "pretest-lsremote-"));
+  const args = join(bin, "args"), kid = join(bin, "kid");
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\ncase "$FAKE_LS" in\n  slow) sleep 0.3; printf '%s\\trefs/heads/train/12\\n' ${sha("a")} ;;\n  fail) echo 'fatal: repository not found' >&2; exit 128 ;;\n  hang) exec sleep 30 ;;\n  tree) sleep 30 & echo $! > '${kid}'; wait ;;\n  bigout) echo 'warning: a transport warning' >&2; head -c 5000 /dev/zero ;;\n  bigerr) head -c 5000 /dev/zero >&2; sleep 30 ;;\n  quiet) exit 1 ;;\n  killed) kill -9 $$ ;;\nesac\n`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  try {
+    process.env.FAKE_LS = "slow";
+    const t0 = performance.now();
+    let fired = null;
+    setTimeout(() => { fired = performance.now() - t0; }, 20);
+    const p = T.listTrains(() => T.lsRemote("https://example.invalid/x.git"));
+    const returned = performance.now() - t0;
+    const got = await p;
+    const done = performance.now() - t0;
+    ok(returned < 100 && fired !== null && fired < 250 && done >= 290, `a 20 ms timer fires while a slow ls-remote is pending (returned ${Math.round(returned)} ms, timer ${fired === null ? "not fired" : `${Math.round(fired)} ms`}, listed ${Math.round(done)} ms)`);
+    ok(JSON.stringify(got) === JSON.stringify([{ id: "12", head: sha("a") }]), "the slow ls-remote's branches are listed");
+    ok(readFileSync(args, "utf8").split("\n").slice(-5, -1).join(" ") === "ls-remote --refs https://example.invalid/x.git refs/heads/train/*", "git is asked for the remote's train/* branches");
+    process.env.FAKE_LS = "fail";
+    let err = null;
+    try { await T.lsRemote("https://example.invalid/x.git"); } catch (e) { err = e; }
+    ok(err?.message === "ls-remote failed: fatal: repository not found", "a failing ls-remote rejects with git's last line");
+    process.env.FAKE_LS = "hang";
+    err = null;
+    const t1 = performance.now();
+    try { await T.lsRemote("https://example.invalid/x.git", { timeoutMs: 200 }); } catch (e) { err = e; }
+    ok(err?.message === "ls-remote failed: no answer in 200 ms" && performance.now() - t1 < 5000, "an ls-remote that never answers is killed at its timeout and rejects");
+    // (Codex on #11102: the timeout kills git's whole process group, its transport helpers too)
+    process.env.FAKE_LS = "tree";
+    err = null;
+    try { await T.lsRemote("https://example.invalid/x.git", { timeoutMs: 300 }); } catch (e) { err = e; }
+    const pid = Number(readFileSync(kid, "utf8"));
+    const alive = () => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
+    for (let k = 0; k < 50 && alive(); k++) await new Promise((r) => setTimeout(r, 20));
+    ok(err?.message === "ls-remote failed: no answer in 300 ms" && pid > 0 && !alive(), "at the timeout, git's descendants are killed with it");
+    // (an output past the bound is said so, whatever stderr holds)
+    process.env.FAKE_LS = "bigout";
+    err = null;
+    try { await T.lsRemote("https://example.invalid/x.git", { maxBytes: 1000 }); } catch (e) { err = e; }
+    ok(err?.message === "ls-remote failed: stdout over 1000 bytes", "a stdout past the bound is reported as such, not as stderr's warning");
+    process.env.FAKE_LS = "bigerr";
+    err = null;
+    try { await T.lsRemote("https://example.invalid/x.git", { maxBytes: 1000, timeoutMs: 5000 }); } catch (e) { err = e; }
+    ok(err?.message === "ls-remote failed: stderr over 1000 bytes", "a stderr past the bound is reported as such, never a fragment of it");
+    // (a failure with no stderr never names the remote: its URL may hold a credential)
+    for (const [mode, why] of [["quiet", "git exited with status 1"], ["killed", "git killed by SIGKILL"]]) {
+      process.env.FAKE_LS = mode;
+      err = null;
+      try { await T.lsRemote("https://user:SECRET-MARKER@example.invalid/x.git"); } catch (e) { err = e; }
+      ok(err?.message === `ls-remote failed: ${why}`, `a failure with no stderr (${mode}) is told by git's exit, never by the command line and its URL (${err?.message})`);
+    }
+    // (Codex on #11102: git's own group is out of the terminal's reach, so a Ctrl-C, a SIGTERM or an exit of the process
+    //  while a look is live ends git and its helpers too; with no other listener the process still ends by the signal)
+    const train = new URL("../ci/pretest/train.mjs", import.meta.url).href;
+    const ending = [
+      ["SIGINT", "", (c, s) => s === "SIGINT", "a Ctrl-C (SIGINT) ends the process by it"],
+      ["SIGTERM", "", (c, s) => s === "SIGTERM", "a SIGTERM ends the process by it"],
+      ["SIGTERM", `process.on("SIGTERM", () => { console.log("own"); setTimeout(() => process.exit(7), 100); });`, (c, s, out) => c === 7 && /own/.test(out), "a SIGTERM the process listens for itself is left to it"],
+      [null, `setTimeout(() => process.exit(3), 300);`, (c) => c === 3, "process.exit()"],
+    ];
+    process.env.FAKE_LS = "tree";
+    for (const [sig, extra, ended, what] of ending) {
+      rmSync(kid, { force: true });
+      const node = spawn(process.execPath, ["--input-type=module", "-e", `import * as T from ${JSON.stringify(train)}; ${extra} T.lsRemote("https://example.invalid/x.git").catch(() => {}); setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "inherit"] });
+      let out = "";
+      node.stdout.on("data", (b) => { out += b; });
+      const exited = new Promise((r) => node.on("exit", (c, s) => r([c, s])));
+      for (let k = 0; k < 250 && !existsSync(kid); k++) await new Promise((r) => setTimeout(r, 20));
+      const pid = Number(existsSync(kid) ? readFileSync(kid, "utf8") : 0);
+      if (sig) node.kill(sig);
+      const [c, s] = await Promise.race([exited, new Promise((r) => setTimeout(() => (node.kill("SIGKILL"), r([null, "timeout"])), 5000))]);
+      const alive = () => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
+      for (let k = 0; k < 50 && alive(); k++) await new Promise((r) => setTimeout(r, 20));
+      if (alive()) try { process.kill(pid, "SIGKILL"); } catch { /* (gone) */ }
+      ok(pid > 0 && ended(c, s, out) && !alive(), `${what}, and a live look's git and its helpers end with it (exit ${c}, ${s})`);
+    }
+  } finally {
+    process.env.PATH = path;
+    delete process.env.FAKE_LS;
+    rmSync(bin, { recursive: true, force: true });
+  }
 }
 
 // ---- the plan's filter
