@@ -26,9 +26,9 @@ import itertools
 import math
 
 from . import mem
-from .access import _positions
+from .access import _positions, names_or_1d
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, has_class, sym
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 
@@ -75,7 +75,8 @@ def _assign_positions(i, x, call):
     if i is MISSING:
         return list(range(len(x.data))), {}
     if isinstance(i, RVector) and i.type == "character":
-        nm = _names(x)
+        # (a Date made from a one-way table is matched by its dimnames, R 4.5.3)
+        nm = names_or_1d(x)
         # (an empty name never matches, not even an empty name of x: each "" adds an element, R 4.5.3)
         where = {}
         if nm is not None:
@@ -150,6 +151,10 @@ def _assign_empty(x, i, v, call):
     if not isinstance(x, RVector):
         raise NotSupported("replacing in this kind of value")
     vt = v.type if isinstance(v, RVector) else None
+    if vt is not None and has_class(x, "factor"):
+        # (a factor's method matches the value to its level codes first: f[rep(FALSE, 3)] <- character(0) stays an
+        # integer factor, grown with NA, R 4.5.3)
+        vt = "integer"
     if not x.data and vt == x.type:
         # (a zero-length x and a zero-length value of its type: as it is; NULL still checks the selection)
         return x
@@ -171,9 +176,26 @@ def _assign_empty(x, i, v, call):
         data = list(x.data) if rtype == x.type else _coerce(x, rtype)
         data.extend(itertools.repeat(None, grow))
         out = RVector(rtype, data)
-        nm = _names(x)
+        # (a one-way array's dimnames become its names when it grows, as in _assign)
+        nm = names_or_1d(x) if grow else _names(x)
         out.attrs = _kept_attrs(x, None if nm is None else RVector("character", list(nm.data) + [""] * grow), grow > 0)
         return out
+
+
+def _method_context(x, double):
+    """The call and frames R names an error or recycling warning by from inside x's `[<-` method (R 4.5.3:
+    "Error in x[...] <- m", "Calls: [<- -> [<-.factor"), or None where R's default runs."""
+    if has_class(x, "factor"):
+        g = "[[" if double else "["
+        inner = Lang(sym("<-"), [(None, Lang(sym(g), [(None, sym("x")), (None, sym("..."))])), (None, sym("m"))])
+        return inner, [g + "<-", g + "<-.factor"]
+    if double:
+        return None
+    if has_class(x, "Date"):
+        return Lang(sym("NextMethod"), [(None, sym(".Generic"))]), ["[<-", "[<-.Date", ".Date", "NextMethod"]
+    if has_class(x, "difftime"):
+        return Lang(sym("NextMethod"), [(None, RVector("character", ["[<-"]))]), ["[<-", "[<-.difftime", "NextMethod"]
+    return None
 
 
 def subassign(sess, call, args, double=False):
@@ -183,20 +205,60 @@ def subassign(sess, call, args, double=False):
     # (x[] <- v: no subscript, all of x)
     i = args[1][1] if len(args) == 3 else MISSING
     raw = args[-1][1]
+    by_name = isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name in ("[<-", "[[<-")
+    if not double and has_class(args[0][1], "Date") and \
+            (raw is NULL or (isinstance(raw, (RVector, RList)) and not raw.data)):
+        names = [name for name, _ in args]
+        if "x" in names[1:] or names.count("value") > 1:
+            # (R's method matches a subscript named x or value to its own formal: d[x = as.Date(9)] <- list() is
+            # as.Date(9), d[value = 2] <- list() an error; refused, never x as it was)
+            raise NotSupported("[<- of a Date with an argument named x or value")
+        if by_name and "value" not in names:
+            # (`[<-`(d, 2, numeric(0)): the value unnamed is missing in R's method, R 4.5.3; named anywhere, as in
+            # `[<-`(d, value = numeric(0), numeric(0)), it is the method's value)
+            err = RError('argument "value" is missing, with no default', Lang(sym("[<-.Date"), list(call.args)))
+            err.frames = ["[<-", "[<-.Date"]
+            raise err
+        # (`[<-.Date` with a zero-length value leaves x as it is, R: x[1] <- numeric(0), x[1] <- list())
+        return args[0][1]
     if raw is NULL or (isinstance(raw, RVector) and not raw.data):
-        return _assign_empty(args[0][1], i, raw, call)
+        x = args[0][1]
+        return _in_method(x, double, call, lambda c: _assign_empty(x, i, raw, c))
     x = _target(args[0][1], call)
     value = _value(raw, call)
     if x.attrs and "class" in x.attrs:
         # (a classed x's method, classassign.py: loaded the first time one is replaced in, not at Rill's start)
         from .classassign import class_value
         value = class_value(sess, x, value, call, double)
+        return _in_method(x, double, call, lambda c: _assign(sess, c, x, i, value, double))
+    return _assign(sess, call, x, i, value, double)
+
+
+def _in_method(x, double, call, f):
+    """f(c), c the call x's `[<-` method names its errors and warnings by (_method_context), its errors given the
+    method's frames; f(call) where R's default runs."""
+    context = _method_context(x, double) if isinstance(x, RVector) and x.attrs and "class" in x.attrs else None
+    if context is None:
+        return f(call)
+    inner, frames = context
+    try:
+        return f(inner)
+    except RError as err:
+        if getattr(err, "frames", None) is None:
+            err.frames = frames
+        raise
+
+
+def _assign(sess, call, x, i, value, double=False):
+    """x[i] <- value (x[[i]] <- value when double), value already as x's method takes it; call is the one its
+    errors and warnings name."""
     n = len(x.data)
     li = len(i.data) if isinstance(i, RVector) else n
     m = len(value.data)
     rtype = _higher(x.type, value.type)
     by_name = isinstance(i, RVector) and i.type == "character"
-    nm = _names(x)
+    # (x's names, or a one-way array's dimnames, which become its names when it grows, R 4.5.3)
+    own, nm = _names(x), names_or_1d(x)
     bound = _size_bound(i, n)
     # (the whole peak: the result, the positions, the value coerced, a name subscript's index, the names)
     extra = [(max(li, n), "integer"), (m, rtype)]
@@ -229,14 +291,21 @@ def subassign(sess, call, args, double=False):
             data[p] = vals[k % m]
         out = RVector(rtype, data)
         names = None
-        if nm is not None or added:
+        # (a one-way array replaced in by name with `[<-` is a vector named by its dimnames, as when it grows, R 4.5.3:
+        # d["v"] <- 9L of a Date made from a table is no longer an array; d[["v"]] <- 9L still is)
+        drop = size > n or (by_name and not double and own is None and nm is not None)
+        if own is not None or added or (nm is not None and drop):
             names = list(nm.data) if nm is not None else [""] * n
             names.extend(itertools.repeat("", size - n))
             for p, s in added.items():
                 names[p] = s
             names = RVector("character", names)
-        out.attrs = _kept_attrs(x, names, size > n)
+        out.attrs = _kept_attrs(x, names, drop)
         return out
+
+
+def _raise(err):
+    raise err
 
 
 def subassign2(sess, call, args):
@@ -246,10 +315,17 @@ def subassign2(sess, call, args):
     x = _target(args[0][1], call)
     i, value = args[1][1], args[2][1]
     if value is NULL or (isinstance(value, RVector) and not value.data):
-        raise RError("replacement has length zero", call)
+        # (a factor's under its method's call and frames, R 4.5.3: "Error in x[[...]] <- m")
+        return _in_method(x, True, call, lambda c: _raise(RError("replacement has length zero", c)))
     if not isinstance(value, RVector):
         raise NotSupported("[[<- with this kind of value")
     if len(value.data) > 1:
+        if has_class(x, "factor"):
+            # (`[[<-.factor` matches the value to the levels first, with its warning, then R's default refuses it
+            # under x[[...]] <- m, R 4.5.3)
+            from .classassign import class_value
+            class_value(sess, x, value, call, True)
+            return _in_method(x, True, call, lambda c: _raise(RError("more elements supplied than there are to replace", c)))
         raise RError("more elements supplied than there are to replace", call)
     if not isinstance(i, RVector) or len(i.data) != 1:
         raise NotSupported("[[<- with this subscript")
