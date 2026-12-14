@@ -74,7 +74,6 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
   }
   let i = 0;
   const why = (l: Line | undefined, w: string) => (l ? `line ${l.n}: ${w}` : w);
-  // (jupyter-book refuses a jb-book without its root; read here, as nothing a valid book shows changes by it)
   const toc: Toc = { root: null, parts: [] };
   // a chapters list under a key at indent `key`: "- file: <name>" items, at one indent, at least the key's (YAML lets a
   // list sit at its key's own indent, as jupyter-book's TOCs do); each item that one key only
@@ -143,6 +142,8 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
     const bad = badChapterName(name);
     if (bad) return { refused: `a chapter name (${bad})` };
   }
+  // (jupyter-book refuses a jb-book without its root (MalformedError), with or without chapters or parts: so here)
+  if (toc.root === null) return { refused: 'no "root"' };
   if (toc.parts.reduce((n, p) => n + p.chapters.length, 0) + (toc.root ? 1 : 0) > BOUNDS.chapters) return { refused: "large" };
   // (a name listed twice, the root's included, as written: jupyter-book refuses the TOC, "document file used multiple
   // times"; "a" and "a.md" it takes as two)
