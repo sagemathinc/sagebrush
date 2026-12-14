@@ -314,9 +314,10 @@ ok(await until(`!window.beforeReload && space3d.frames > 3 && space3d.select("cl
 const reopened = await ev(`document.querySelector(".output").textContent.trim()`);
 ok(reopened === later && await ev(`${nodes}[0].ranAt`) === savedAt, "saved output wins over the earlier drawer run", { earlier, later, reopened });
 // The second program hasn't changed, but its input from the first program has.
-await ev(`space3d.load({format:"sagebrush-space", version:1, textures:{}, nodes:[
-  {id:"x", kind:"code", lang:"sage", text:"x = 7"},
-  {id:"square", kind:"code", lang:"sage", text:"print(x^2)", output:"49", ranAt:1}]})`);
+const squares = `{format:"sagebrush-space", version:1, textures:{}, nodes:[
+  {id:"x", kind:"code", lang:"sage", text:"x = 7", groundPosition:[0,0]},
+  {id:"square", kind:"code", lang:"sage", text:"print(x^2)", output:"49", ranAt:1, groundPosition:[10,0]}]}`;
+await ev(`space3d.load(${squares})`);
 await copy("Squares");
 await ev('space3d.select("x")');
 await fill(`${el("overlay")}.querySelector(".editor textarea")`, "x = 8");
@@ -336,6 +337,15 @@ ok(restored.x === "x = 8" && restored.output === "64" && restored.ranAt === kept
 ok(restored.local === "64" && await ev(`${local}.at`) === kept.at, "reload keeps the newer local run", restored);
 
 await click("edit");
+// Before the first save, only the displayed copy has the recovered run.
+await choose("n1");
+await click("text");
+await fill(el("name"), "Temporary title");
+await click("apply");
+const recovered = `${nodes}[1].output === "64" && ${nodes}[1].ranAt === ${kept.at}`;
+ok(await ev(`${nodes}[1].title === "Temporary title" && ${recovered}`), "rename carries a recovered run before save");
+await click("undo");
+ok(await ev(recovered), "undo carries the recovered run back");
 await click("add");
 await click("note");
 await click("save");
@@ -346,20 +356,79 @@ ok(await until("!space3d.unsaved") && await ev(`(async () => {
     file.nodes[1].output === "64" && file.nodes[1].ranAt === ${kept.at};
 })()`), "save includes the recovered Run all results and their original times");
 
+// Run before making the copy so the new file has no local result to mask stale bytes.
+for (const edit of ["Title", "Position"]) {
+  await ev(`space3d.load(${squares}, "${edit}")`);
+  await ev('space3d.select("x")');
+  await fill(`${el("overlay")}.querySelector(".editor textarea")`, "x = 8");
+  await click("runall");
+  const board = `${nodes}[1]`;
+  ok(await until(`${board}.output === "64" && ${el("runall")}.textContent === "Run all"`, 30000), edit + " ran both programs");
+  const at = await ev(`${board}.ranAt`);
+  const current = `${board}.output === "64" && ${board}.ranAt === ${at}`;
+  const bytes = () => ev(`(async () => {
+    const ws = await (await import("/sagebrush-share-copy.js")).openWorkspace();
+    const r = await ws.readUpTo("/${edit}.space.json", 1<<20);
+    return JSON.parse(new TextDecoder().decode(r.content)).nodes[1];
+  })()`);
+  await copy(edit);
+  const first = await bytes();
+  ok(first.output === "64" && first.ranAt === at && at > 1, edit + " copy saved the new result", first);
+  await click("edit");
+  await choose("n1");
+  if (edit === "Title") {
+    await click("text");
+    await fill(el("name"), "Squared");
+    await click("apply");
+  } else await tap("ArrowRight");
+  await click("save");
+  ok(await until("!space3d.unsaved"), edit + " saved");
+  const second = await bytes();
+  ok((edit === "Title" ? second.title === "Squared" : second.groundPosition[0] === 11) &&
+    second.output === "64" && second.ranAt === at, edit + " alone preserves saved output and time", second);
+  await click("undo");
+  ok(await ev(`!${board}.title && ${board}.groundPosition[0] === 10 && ${current}`), edit + " undo keeps 64");
+  await click("redo");
+  ok(await ev(`!space3d.unsaved && ${current}`), edit + " redo keeps 64");
+  // With the object gone there is no displayed result to carry back on undo.
+  await click("delete");
+  ok(await ev(`${nodes}.length === 1`), "removed the computed object");
+  await click("undo");
+  ok(await ev(`!space3d.unsaved && ${current}`), edit + " saved document itself holds 64");
+  if (edit === "Title") {
+    await click("text");
+    await fill(el("language"), "python");
+    await click("apply");
+    ok(await ev(`${board}.lang === "python" && !("output" in ${board}) && !("ranAt" in ${board})`), "mode edit clears the saved run");
+    await click("undo");
+    ok(await ev(`${board}.lang === "sage" && ${current}`), "undo restores the saved program and its run");
+  }
+  await ev("window.beforeReload = true");
+  await send("Page.reload");
+  ok(await until(`!window.beforeReload && space3d.frames > 3 && space3d.select("square")`, 30000) &&
+    await ev(`${square} === "64" && ${current}`), edit + " reload keeps 64 and its time");
+}
+
 // Compare the same local result with a newer file and with an older, undated space.
 await ev(`window.confirm = () => true;
   for (const id of ["newer", "legacy", "tie", "mode"]) localStorage.setItem("space3d:edit:Times:" + id,
     JSON.stringify({at:2, base:"print(x)", lang:id === "mode" ? "python" : "sage", output:"8"}));
+  for (const [id, at] of [["missing"], ["invalid", "99"]]) localStorage.setItem("space3d:edit:Times:" + id,
+    JSON.stringify({at, base:"print(x)", lang:"sage", output:"8"}));
   space3d.load({format:"sagebrush-space", version:1, textures:{}, nodes:[
     {id:"newer", kind:"code", lang:"sage", text:"print(x)", output:"9", ranAt:3},
     {id:"tie", kind:"code", lang:"sage", text:"print(x)", output:"9", ranAt:2},
     {id:"mode", kind:"code", lang:"sage", text:"print(x)", output:"9", ranAt:3},
-    {id:"legacy", kind:"code", lang:"sage", text:"print(x)", output:"7", svg:"<svg/>"}]}, "Times")`);
+    {id:"legacy", kind:"code", lang:"sage", text:"print(x)", output:"7", svg:"<svg/>"},
+    {id:"missing", kind:"code", lang:"sage", text:"print(x)", output:"9", ranAt:3},
+    {id:"invalid", kind:"code", lang:"sage", text:"print(x)", output:"9", ranAt:3}]}, "Times")`);
 ok(await ev(`${nodes}[0].output === "9" && ${nodes}[0].ranAt === 3`), "newer file result wins");
 ok(await ev(`${nodes}[1].output === "9" && !!localStorage.getItem("space3d:edit:Times:tie")`), "equal times keep both copies");
 ok(await ev(`${nodes}[2].lang === "python" && ${nodes}[2].output === "8" && ${nodes}[2].ranAt === 2`), "mode draft keeps its own result");
 ok(await ev(`${nodes}[3].output === "8" && ${nodes}[3].ranAt === 2 && !${nodes}[3].svg`),
   "local run replaces the whole undated result, including its old figure");
+ok(await ev(`${nodes}[4].output === "9" && ${nodes}[4].ranAt === 3`), "missing local time loses to the file");
+ok(await ev(`${nodes}[5].output === "9" && ${nodes}[5].ranAt === 3`), "non-numeric local time loses to the file");
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

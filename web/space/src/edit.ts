@@ -153,18 +153,20 @@ export function editSpace(root: HTMLElement, view) {
     pick.blur();
   };
 
-  // Drawer runs live on displayed copies. Carry their result fields through a
-  // redraw or save only for the same document node, never a replacement or undo.
+  // Drawer runs live on displayed copies. An edit or history step may replace
+  // the node, but the same program on the same object keeps its latest run.
   function withRuns(next) {
     const runs = new Map();
     doc.nodes.forEach((n, i) => {
       const shown = view.nodes[i];
-      if (view.runnable(n) && shown?.ranAt != null && shown.ranAt !== n.ranAt) runs.set(n, shown);
+      if (view.runnable(n) && shown?.id === n.id && shown.ranAt != null) runs.set(n.id, { program: n, shown });
     });
     if (!runs.size) return next;
     const nodes = next.nodes.map(n => {
-      const shown = runs.get(n);
-      if (!shown) return n;
+      const run = runs.get(n.id);
+      if (!run || run.program.text !== n.text || run.program.lang !== n.lang) return n;
+      const { shown } = run;
+      if (n.ranAt != null && shown.ranAt <= n.ranAt) return n;
       const saved = { ...n };
       clearOutput(saved);
       for (const k of resultFields) if (shown[k] != null) saved[k] = shown[k];
@@ -433,7 +435,8 @@ export function editSpace(root: HTMLElement, view) {
     apply.disabled = part("cancel").disabled = true;
     status();
     try {
-      const data = fileData(withRuns(savingDoc), withPicture);
+      const snapshot = withRuns(savingDoc);
+      const data = fileData(snapshot, withPicture);
       checkSpace(view.display(data));
       if (copy !== undefined) {
         const made = await copyOwn(copy, data);
@@ -444,6 +447,9 @@ export function editSpace(root: HTMLElement, view) {
         dismiss();
       } else await write!(data);
       conflict = false;
+      // History and the clean marker share this document. Update just the
+      // revision written, even if another edit arrived during the write.
+      savingDoc.nodes = snapshot.nodes;
       clean = savingDoc;
       if (doc === clean) view.saved();
       warn("Saved · " + file);
@@ -568,7 +574,7 @@ export function editSpace(root: HTMLElement, view) {
       if (active) mode(false);
       if (dialog.open) dismiss();
       pictures.clear();
-      doc = clean = data.textures == null ? { ...data, [programs]: defaults(view.display(data).nodes) } : data;
+      doc = clean = data.textures == null ? { ...data, [programs]: defaults(view.display(data).nodes) } : { ...data };
       file = path; write = writer;
       index = edge = -1;
       past.length = future.length = bytes = 0;
