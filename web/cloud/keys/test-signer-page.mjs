@@ -165,11 +165,15 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
     if (!expectOk()) return json(409, { error: "session_changed" });
     const row = S.hostRows.get(gm[1]);
     if (!row) return json(404, { error: "not_found" });
+    // (production's postGrant rule, web/cloud/fleet/person.ts reauthCovers: the grant's auth_time_ms is exactly the
+    //  session's reauth_ms, else 401 stale_auth; never only "recent", Codex train #11418 on #10358)
+    const at = core.parseCanonical(body)?.body?.auth_time_ms, ra = reauthMs();
+    if (!(Date.now() - ra <= 900_000 && ra <= Date.now() + 300_000) || at !== ra) return json(401, { error: "stale_auth" });
     const cenv = core.parseCanonical(core.enc(row.cert));
     const hash = await core.sha256b64(core.signedBytes("sb.host-cert.v1", cenv.signer, cenv.body));
     try {
       const v = await core.verifyGrant(body, { aud: AUD, fleet: S.fleet, chain: S.state, cert: { body: { host: row.host }, hash }, current: null, now: Date.now(), checkAuthTime: true });
-      row.grant_gen = v.body?.gen ?? core.parseCanonical(body).body.gen; S.grants.push(core.parseCanonical(body).body);
+      row.grant_gen = v.body?.gen ?? core.parseCanonical(body).body.gen; S.grants.push({ ...core.parseCanonical(body).body, _host: gm[1] });  // (_host: whose grant, from its URL)
       return json(200, { gen: row.grant_gen, reapply: false });
     } catch (e) { return json(400, { error: e?.code ?? "bad_form" }); }
   }
@@ -535,7 +539,9 @@ try {
     await P.until(`(() => { const t = document.getElementById("status").textContent; return /^Approved/.test(t) && !/Turning on its notebooks/.test(t); })()`, 15000);
     const st = await P.status();
     await P.ev(`(Date.now = window.__realNow, true)`);
-    ok(/with notebooks and terminals on/.test(st) && S.grants.length === g0 + 1 && S.grants.at(-1).at_ms <= Date.now(), "P-30 (Codex #3): a browser clock 120 s ahead: the machine is approved AND gets its grant (dated on the service's clock)", { st, at: S.grants.at(-1)?.at_ms });
+    // (the grant is THIS machine's: another approval's grant landing meanwhile never counts, Codex review of #10358)
+    const mine = S.grants.slice(g0).filter((g) => g._host === S.host.host);
+    ok(/with notebooks and terminals on/.test(st) && st.includes(S.host.name) && mine.length === 1 && mine[0].at_ms <= Date.now(), "P-30 (Codex #3): a browser clock 120 s ahead: the machine is approved AND gets its grant (dated on the service's clock)", { st, at: S.grants.at(-1)?.at_ms });
   }
   // ---- the server's chain isn't this device's (another genesis under the fleet id): nothing approved
   const fleet = S.fleet;

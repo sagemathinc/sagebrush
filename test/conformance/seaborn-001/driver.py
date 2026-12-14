@@ -30,15 +30,20 @@ def nested(v):
     return [floats(row) for row in v]
 
 
+def patch(p,ax):
+    if hasattr(p,'get_x'):
+        return {'rectangle':[float(p.get_x()),float(p.get_y()),float(p.get_width()),float(p.get_height())]}
+    # The path in data coordinates (patch and artist transforms applied), with its codes:
+    # raw vertices alone miss a moved patch and a changed close/segment command.
+    # (transform(vertices), not Path.transformed: the same values, and Sagebrush's Path has no transformed.)
+    path=p.get_path()
+    return {'path':nested((p.get_transform()-ax.transData).transform(path.vertices)),'codes':None if path.codes is None else [int(c) for c in path.codes]}
+
+
 def artists(ax):
     lines=[{'x':floats(x.get_xdata()),'y':floats(x.get_ydata()),'label':x.get_label()} for x in ax.lines]
     collections=[{'offsets':nested(x.get_offsets()),'sizes':floats(x.get_sizes()),'label':x.get_label()} for x in ax.collections]
-    patches=[]
-    for p in ax.patches:
-        if hasattr(p,'get_x'):
-            patches.append({'rectangle':[float(p.get_x()),float(p.get_y()),float(p.get_width()),float(p.get_height())]})
-        else:
-            patches.append({'path':nested(p.get_path().vertices)})
+    patches=[patch(p,ax) for p in ax.patches]
     return {'lines':lines,'collections':collections,'patches':patches,'counts':[len(ax.lines),len(ax.collections),len(ax.patches)],
         'xlim':floats(ax.get_xlim()),'ylim':floats(ax.get_ylim()),'xlabel':ax.get_xlabel(),'ylabel':ax.get_ylabel(),
         'xticks':floats(ax.get_xticks()),'yticks':floats(ax.get_yticks()),

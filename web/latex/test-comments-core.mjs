@@ -481,6 +481,141 @@ const at = (s) => [TEX.indexOf(s), TEX.indexOf(s) + s.length];
   check("shared pass vectors: the budget cases, results, work and path", bud, { n: V.budget?.length });
 }
 
+// ---- audit B1312 (Codex, Dec 2026): each finding, its case as the audit gave it
+await (async () => {
+  const T0 = "2026-12-01T00:00:00.000Z", T1 = "2026-12-01T00:00:01.000Z";
+  // (1) a reopen whose write fails while a competing resolve, same rev and later, lands: the failure stands
+  {
+    let d = C.emptyDoc(); ({ doc: d } = C.addThread(d, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "q", ...H, time: T0 }));
+    const id = d.threads[0].id; d = C.setResolved(d, id, true, { ...A, time: T0 }).doc;
+    let content = C.serialize(d);
+    const io = { read: async () => ({ content, base: 0 }), write: async () => { content = C.serialize(C.setResolved(d, id, true, { author: "agent:other", time: T1 }).doc); const e = new Error("storage"); e.code = "storage"; throw e; } };
+    const r = await C.update(io, (doc) => C.setResolved(doc, id, false, { ...H, time: T0 })).then((x) => x, (e) => e);
+    check("B1312-1-failed-reopen-not-reported-saved", r?.code === "storage" && C.parse(content).threads[0].resolved.value === true, r);
+  }
+  // (2) a long quote whose head is a run: found by its tail, moved, not "too many"
+  {
+    const t = "x".repeat(600) + "y", a = C.makeAnchor(t, 0, t.length), r = C.resolver("!" + t).resolve(a);
+    check("B1312-2-long-unique-quote-moved", r.status === "moved" && r.start === 1 && r.end === 602, r);
+  }
+  // (3) prefixes with no suffix after them are no pairs; (4) a rewrite of exactly 2,000 units is too far
+  {
+    const a = C.makeAnchor("PQS", 1, 2);
+    const r3 = C.resolver("PXS" + "P".repeat(64)).resolve(a);
+    check("B1312-3-prefix-without-suffix-no-pair", r3.status === "changed" && r3.start === 1 && r3.end === 2, r3);
+    const r4 = C.resolver("P" + "x".repeat(2000) + "S").resolve(a), r4b = C.resolver("P" + "x".repeat(1999) + "S").resolve(a);
+    check("B1312-4-window-is-less-than-2000", r4.status === "orphaned" && r4b.status === "changed" && r4b.end === 2000, [r4, r4b]);
+    const r3b = C.resolver("P" + " ".repeat(12) + "S" + "P".repeat(70)).resolve(a);
+    check("B1312-3-white-space-only-orphaned", r3b.status === "orphaned", r3b);
+  }
+  // (5) a field the format doesn't know, in one copy only: kept in either order; (6) a replay keeps the messages' order;
+  // (7) one record a message id
+  {
+    let d = C.emptyDoc(); ({ doc: d } = C.addThread(d, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "first", ...H, time: T0 }));
+    const id = d.threads[0].id; d = C.reply(d, id, { text: "reply", ...A, time: T0 }).doc;
+    d.threads[0].messages[0].id = "m_z"; d.threads[0].messages[1].id = "m_a";
+    check("B1312-6-reply-in-the-same-ms-written-after", d.threads[0].messages[1].time > d.threads[0].messages[0].time, d.threads[0].messages.map((m) => m.time));
+    const B = JSON.parse(JSON.stringify(d)); B.threads[0].label = "note";
+    check("B1312-5-unknown-field-kept-both-orders", C.merge(d, B).threads[0].label === "note" && C.merge(B, d).threads[0].label === "note", null);
+    const once = C.merge(d, C.emptyDoc()), again = C.merge(once, d);
+    check("B1312-6-replay-keeps-order", again.threads[0].messages.map((m) => m.text.value).join() === "first,reply", again.threads[0].messages.map((m) => m.text.value));
+    const dup = JSON.parse(JSON.stringify(d)); dup.threads[0].messages.push(JSON.parse(JSON.stringify(dup.threads[0].messages[1])));
+    const n = (x) => x.threads[0].messages.filter((m) => m.id === "m_a").length;
+    check("B1312-7-one-record-per-message-id", n(C.merge(dup, d)) === 1 && n(C.merge(d, dup)) === 1, [n(C.merge(dup, d)), n(C.merge(d, dup))]);
+  }
+  // (8) a rev past the exact integers: refused, never a write that doesn't outrank what it read
+  {
+    const r = { value: true, rev: Number.MAX_SAFE_INTEGER, time: T0, by: "x", op: "o_1" };
+    const e = throws(() => C.bump(r, false, "y")), big = C.emptyDoc(); big.threads.push({ id: "t_1", created: T0, anchor: C.reg(C.makeAnchor("ab", 0, 1), "x"), resolved: { ...r, rev: 2 ** 53 }, deleted: C.reg(false, "x"), messages: [] });
+    check("B1312-8-rev-bounded", e?.code === "limit" && throws(() => C.validate(big))?.code === "invalid", e);
+  }
+  // (9) column 0 is no column; (10) an unknown version of any type: "version"
+  {
+    check("B1312-9-column-zero-invalid", throws(() => C.locateSpan("a\nb", { range: { start: { line: 2, col: 0 }, end: { line: 2, col: 0 } } }))?.code === "invalid", null);
+    const v = JSON.stringify({ format: C.FORMAT, version: { toString: 0 }, file: {}, threads: [] });
+    check("B1312-10-odd-version-is-version-error", throws(() => C.parse(v))?.code === "version", throws(() => C.parse(v))?.message);
+  }
+  // (the merge's laws on random concurrent replies, many at one time: the same result in either order, a copy merged
+  //  again changes nothing)
+  {
+    let seed = 1312, bad = null;
+    const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+    for (let run = 0; run < 300 && !bad; run++) {
+      let d = C.emptyDoc(); ({ doc: d } = C.addThread(d, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "0", ...H, time: T0 }));
+      const id = d.threads[0].id, copies = [d, d, d].map((x) => { for (let k = Math.floor(rnd() * 3); k > 0; k--) x = C.reply(x, id, { text: "r" + k, ...H, time: rnd() < 0.6 ? T0 : T1 }).doc; return x; });
+      const [p, q, r] = copies, pq = C.merge(p, q), qp = C.merge(q, p);
+      if (canon(pq) !== canon(qp)) bad = { why: "commutes", pq: pq.threads[0].messages.map((m) => m.id), qp: qp.threads[0].messages.map((m) => m.id) };
+      else if (canon(C.merge(pq, p)) !== canon(pq) || canon(C.merge(pq, q)) !== canon(pq)) bad = { why: "idempotent" };
+      else if (canon(C.merge(pq, r)) !== canon(C.merge(r, pq))) bad = { why: "three" };
+      else if (canon(C.merge(pq, r)) !== canon(C.merge(p, C.merge(q, r)))) bad = { why: "associative" };
+    }
+    check("B1312-merge-laws-with-ties", !bad, bad);
+  }
+})();
+
+// ---- #10803 round 1 (Codex): a saved new thread later resolved by another writer is reconciled as saved; a tail-found
+// span needs its head too; an EOF suffix with too many prefixes; __proto__ and constructor fields kept; views in the
+// merge's order; duplicate records' metadata; times by instant; the latest Date
+await (async () => {
+  const T0 = "2026-12-01T00:00:00.000Z", T1 = "2026-12-01T00:00:01.000Z";
+  {
+    let content = C.serialize(C.emptyDoc());
+    const io = { read: async () => ({ content, base: 0 }), write: async (text) => { const d = C.parse(text); content = C.serialize(C.setResolved(d, d.threads[0].id, true, { author: "agent:other", time: T1 }).doc); const e = new Error("lost"); e.code = "storage"; throw e; } };
+    const r = await C.update(io, (doc) => C.addThread(doc, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "hello", ...H, time: T0 })).then((x) => x, (e) => e);
+    check("R1-1-saved-then-resolved-reconciled", r?.reconciled === true && C.parse(content).threads.length === 1, r?.code ?? r);
+  }
+  {
+    const t = "😀" + "x".repeat(300) + "m" + "y".repeat(300) + "S", a = C.makeAnchor(t, 1, t.length - 1);
+    const u = ("😀" + "x".repeat(299) + "!").repeat(65) + "!".repeat(2000) + "�" + "x".repeat(300) + "m" + "y".repeat(300) + "S";
+    const r = C.resolver(u).resolve(a);
+    check("R1-2-tail-place-needs-the-head", r.status !== "moved", r);
+  }
+  {
+    const r = C.resolver("P".repeat(65) + "x".repeat(2000) + "PX").resolve(C.makeAnchor("PQ", 1, 2));
+    check("R1-3-eof-suffix-with-many-prefixes", r.status === "changed" && r.start === 2066 && r.end === 2067, r);
+  }
+  {
+    let d = C.emptyDoc(); ({ doc: d } = C.addThread(d, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "x", ...H, time: T0 }));
+    const B = JSON.parse(JSON.stringify(d));
+    Object.defineProperty(B.threads[0], "__proto__", { value: { note: 1 }, enumerable: true, writable: true, configurable: true });
+    B.threads[0].messages[0].constructor = "imported";
+    const ok = (m) => Object.hasOwn(m.threads[0], "__proto__") && JSON.stringify(m.threads[0].__proto__) === '{"note":1}' && m.threads[0].messages[0].constructor === "imported" && Object.hasOwn(m.threads[0].messages[0], "constructor");
+    check("R1-4-proto-and-constructor-fields-kept", ok(C.merge(d, B)) && ok(C.merge(B, d)), null);
+  }
+  {
+    let d = C.emptyDoc(); ({ doc: d } = C.addThread(d, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "first", ...H, time: T0 }));
+    d.threads[0].messages.push({ ...JSON.parse(JSON.stringify(d.threads[0].messages[0])), id: "m_a", text: C.reg("reply", "x", T0) }); d.threads[0].messages[0].id = "m_z";
+    const shown = C.show(d, TEX, d.threads[0].id).messages.map((m) => m.text), merged = C.merge(d, C.emptyDoc()).threads[0].messages.map((m) => m.text.value);
+    check("R1-5-views-in-the-merge-order", shown.join() === merged.join(), [shown, merged]);
+    const dup = JSON.parse(JSON.stringify(d)), m2 = { ...JSON.parse(JSON.stringify(dup.threads[0].messages[1])), author: "person:other", time: T1 };
+    m2.text = { ...m2.text, rev: m2.text.rev + 1 };
+    const one = JSON.parse(JSON.stringify(dup)); one.threads[0].messages.push(m2);
+    const two = JSON.parse(JSON.stringify(dup)); two.threads[0].messages.splice(1, 0, m2);
+    const meta = (x) => x.threads[0].messages.filter((m) => m.id === "m_a").map((m) => m.author + "@" + m.time).join();
+    check("R1-6-duplicate-records-one-metadata", meta(C.merge(one, C.emptyDoc())) === meta(C.merge(two, C.emptyDoc())), [meta(C.merge(one, C.emptyDoc())), meta(C.merge(two, C.emptyDoc()))]);
+  }
+  {
+    let d = C.emptyDoc(); ({ doc: d } = C.addThread(d, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "first", ...H, time: "2099-01-01T00:00:00Z" }));
+    d = C.reply(d, d.threads[0].id, { text: "reply", ...A, time: T0 }).doc;
+    check("R1-7-times-by-instant", C.merge(d, C.emptyDoc()).threads[0].messages.map((m) => m.text.value).join() === "first,reply", C.merge(d, C.emptyDoc()).threads[0].messages.map((m) => m.time));
+    let e = C.emptyDoc(); ({ doc: e } = C.addThread(e, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "first", ...H, time: "+275760-09-13T00:00:00.000Z" }));
+    const r = throws(() => C.reply(e, e.threads[0].id, { text: "reply", ...A, time: "+275760-09-13T00:00:00.000Z" }));
+    check("R1-8-latest-date-no-throw", r === null, r?.message);
+  }
+})();
+
+// ---- #10803 final round: a failed reattach is not reported saved because another writer's later saves raised the rev
+await (async () => {
+  const T0 = "2026-12-01T00:00:00.000Z", T1 = "2026-12-01T00:00:01.000Z", text = "alpha beta";
+  let d = C.emptyDoc(); ({ doc: d } = C.addThread(d, { anchor: C.makeAnchor(text, 0, 5), text: "q", ...H, time: T0 }));
+  const id = d.threads[0].id; let content = C.serialize(d);
+  const io = { read: async () => ({ content, base: 0 }), write: async () => {
+    let o = C.parse(content); o = C.reattach(o, id, C.makeAnchor("a " + text, 2, 7), { author: "agent:other", time: T1 }).doc; o = C.reattach(o, id, C.makeAnchor("ab " + text, 3, 8), { author: "agent:other", time: T1 }).doc;
+    content = C.serialize(o); const e = new Error("storage"); e.code = "storage"; throw e; } };
+  const r = await C.update(io, (doc) => C.reattach(doc, id, C.makeAnchor(text, 6, 10), { ...H, time: T0 })).then((x) => x, (e) => e);
+  check("FINAL-failed-reattach-not-reconciled", r?.code === "storage", r?.reconciled ?? r?.code);
+})();
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the comments core, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);

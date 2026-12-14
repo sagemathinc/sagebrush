@@ -23,6 +23,7 @@ Where things come from:
 
 Options that are not implemented raise NotImplementedError; none is ignored.
 (Under CPython, use SciPy itself.)"""
+import cmath
 import math
 import warnings
 from bisect import bisect_left, bisect_right
@@ -302,23 +303,63 @@ def _initial_step(fun, t0, y0, f0, direction, order, rtol, atol, interval_length
 
 
 class _RkInterp:
-    """y(t_old + x h) = y_old + h Q [x, x^2, ...] (RK45, RK23)."""
+    """y(t_old + x h) = y_old + h Q [x, x^2, ...] (RK45, RK23).
 
-    def __init__(self, t_old, t, y_old, Q):
+    Near the float range, Q's sums (or h Q) can overflow although y is finite: Qs is then Q of the
+    stages scaled by 2**-e (exact), and a component that comes out non-finite is evaluated as
+    2**e (y_old 2**-e + h Qs [x, ...]), which, without overflow, is the same arithmetic."""
+
+    def __init__(self, t_old, t, y_old, Q, e=0, Qs=None):
         self.t_old, self.t, self.h, self.y_old, self.Q = t_old, t, t - t_old, y_old, Q
+        self.e, self.Qs = e, Qs
 
     def at(self, t):
         x = (t - self.t_old) / self.h
         h = self.h
         out = []
         for j, row in enumerate(self.Q):
-            p = x
-            acc = 0.0
-            for q in row:
-                acc += q * p
-                p *= x
-            out.append(self.y_old[j] + h * acc)
+            v = self.y_old[j] + h * _rk_poly(row, x)
+            if self.Qs is not None and not cmath.isfinite(v):
+                if isinstance(v, complex):   # part by part: scaling would flush a tiny finite part
+                    v = complex(self._part(j, x, "real"), self._part(j, x, "imag"))
+                else:
+                    v = _rk_ldexp(_rk_ldexp(self.y_old[j], -self.e) + h * _rk_poly(self.Qs[j], x), self.e)
+            out.append(v)
         return out
+
+    def _part(self, j, x, part):
+        """The real or imaginary part of component j: unscaled where finite, else scaled."""
+        y = getattr(self.y_old[j], part)
+        v = y + self.h * _rk_poly([getattr(q, part) for q in self.Q[j]], x)
+        if math.isfinite(v):
+            return v
+        ys = _rk_ldexp(y, -self.e)
+        return _rk_ldexp(ys + self.h * _rk_poly([getattr(q, part) for q in self.Qs[j]], x), self.e)
+
+
+def _rk_ldexp(v, e):
+    """v * 2**e for a float or complex v, which is +-inf (not an error) when it overflows."""
+    if isinstance(v, complex):
+        return complex(_rk_ldexp(v.real, e), _rk_ldexp(v.imag, e))
+    try:
+        return math.ldexp(v, e)
+    except OverflowError:
+        return math.copysign(math.inf, v)
+
+
+def _rk_exp(v):
+    """The binary exponent of max(|re v|, |im v|) (0 for 0), or None if that is not finite."""
+    m = max(abs(v.real), abs(v.imag))
+    return math.frexp(m)[1] if math.isfinite(m) else None
+
+
+def _rk_poly(row, x):
+    p = x
+    acc = 0.0
+    for q in row:
+        acc += q * p
+        p *= x
+    return acc
 
 
 class _Dop853Interp:
@@ -349,9 +390,25 @@ def _interpolant(tab, fun, t_old, t, y_old, y, f, h, K):
     n = len(y)
     if "D" not in tab:
         P = tab["P"]
-        Q = _rk_interp_q(K, P, n)
-        if Q is None:
-            Q = [[_comb(K, [P[k][c] for k in range(len(P))], j) for c in range(len(P[0]))] for j in range(n)]
+
+        def q_of(K):
+            Q = _rk_interp_q(K, P, n)
+            if Q is None:
+                Q = [[_comb(K, [P[k][c] for k in range(len(P))], j) for c in range(len(P[0]))] for j in range(n)]
+            return Q
+
+        Q = q_of(K)
+        # stages (or h times them, or y_old) near the float range: also keep Q of the stages scaled
+        # by 2**-e, so that the interpolant can avoid an overflow of a finite solution
+        # (by exponents, since the product of the magnitudes can itself overflow)
+        ek = [_rk_exp(K[k][j]) for k in range(len(P)) for j in range(n)]
+        ey = [_rk_exp(v) for v in y_old]
+        e = 0
+        if None not in ek and None not in ey:
+            e = max([max(ek or [0]) + _rk_exp(max(1.0, abs(h)))] + ey) - 1000
+        if e > 0:
+            Ks = [[_rk_ldexp(v, -e) for v in K[k]] for k in range(len(P))]
+            return _RkInterp(t_old, t, y_old, Q, e, q_of(Ks))
         return _RkInterp(t_old, t, y_old, Q)
     ns = tab["n_stages"]
     for s, c in enumerate(tab["C_EXTRA"]):
@@ -1302,6 +1359,16 @@ class complex_ode(ode):
 
 # Ported from SciPy 1.18.1 (BSD-3): scipy/integrate/_odepack_py.py,
 # odeint, with the _odepackmodule.c argument checks. See NOTICE.md.
+def _odeint_c_int(value, wrap=True):
+    # SciPy 1.18.1's wrapper reads its integer options as a C long, an
+    # OverflowError past it, and keeps the solver's options in C ints, their
+    # low 32 bits (observed: mxstep=2**31 fails, mxstep=2**40 is the default).
+    value = _odeint_index(value)
+    if not -2**63 <= value < 2**63:
+        raise OverflowError("Python int too large to convert to C long")
+    return (value + 2**31) % 2**32 - 2**31 if wrap else value
+
+
 def _odeint_real_option(value):
     if isinstance(value, (str, bytes, bytearray)):
         typ = type(value)
@@ -1375,26 +1442,26 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
     if not monotone:
         raise ValueError("The values in t must be monotonically increasing or monotonically decreasing; "
                          "repeated values are allowed.")
-    if type(col_deriv) is not int:
-        col_deriv = _odeint_index(col_deriv)
-    if type(full_output) is not int:
-        full_output = _odeint_index(full_output)
+    if type(col_deriv) is not int or not -2**63 <= col_deriv < 2**63:
+        col_deriv = _odeint_c_int(col_deriv, False)
+    if type(full_output) is not int or not -2**63 <= full_output < 2**63:
+        full_output = _odeint_c_int(full_output, False)
     if type(h0) is not float:
         h0 = _odeint_real_option(h0)
     if type(hmax) is not float:
         hmax = _odeint_real_option(hmax)
     if type(hmin) is not float:
         hmin = _odeint_real_option(hmin)
-    if type(ixpr) is not int:
-        ixpr = _odeint_index(ixpr)
-    if type(mxstep) is not int:
-        mxstep = _odeint_index(mxstep)
-    if type(mxhnil) is not int:
-        mxhnil = _odeint_index(mxhnil)
-    if type(mxordn) is not int:
-        mxordn = _odeint_index(mxordn)
-    if type(mxords) is not int:
-        mxords = _odeint_index(mxords)
+    if type(ixpr) is not int or not -2**31 <= ixpr < 2**31:
+        ixpr = _odeint_c_int(ixpr)
+    if type(mxstep) is not int or not -2**31 <= mxstep < 2**31:
+        mxstep = _odeint_c_int(mxstep)
+    if type(mxhnil) is not int or not -2**31 <= mxhnil < 2**31:
+        mxhnil = _odeint_c_int(mxhnil)
+    if type(mxordn) is not int or not -2**31 <= mxordn < 2**31:
+        mxordn = _odeint_c_int(mxordn)
+    if type(mxords) is not int or not -2**31 <= mxords < 2**31:
+        mxords = _odeint_c_int(mxords)
     if not isinstance(args, tuple):
         raise _lsoda.error("Extra arguments must be in a tuple.")
     if not callable(func) or (Dfun is not None and not callable(Dfun)):
