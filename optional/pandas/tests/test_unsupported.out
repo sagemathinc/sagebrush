@@ -410,6 +410,14 @@
 !! NotImplementedError: pandas.DataFrame.sum(axis=1) of a frame with non-numeric columns is not in Sagebrush's pandas 0.x subset
 == param.DataFrame.sum-axis1-unsigned
 !! NotImplementedError: pandas.DataFrame.sum(axis=1) of unsigned integer columns (pandas gives uint64) is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis-none-datetime
+!! NotImplementedError: pandas.DataFrame.sum(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.min-axis-none-category
+!! NotImplementedError: pandas.DataFrame.min(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis-none-mixed-missing
+!! NotImplementedError: pandas.DataFrame.sum(axis=None) of a frame of mixed dtypes with missing values is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.mean-axis-none-object
+!! NotImplementedError: pandas.DataFrame.mean(axis=None) of a frame holding Decimal values is not in Sagebrush's pandas 0.x subset
 == param.sample-frac
 !! NotImplementedError: pandas.Series.sample(frac=, replace=, weights=, axis=, ignore_index=) is not in Sagebrush's pandas 0.x subset
 == param.sample-unseeded-random_state

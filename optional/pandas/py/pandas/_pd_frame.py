@@ -753,6 +753,8 @@ class DataFrame(object):
                 if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
         if axis in (1, "columns"):
             return self._pd_reduce_rows(op, skipna, [self._pd_cols[j] for j in keep])
+        if axis is None:
+            return self._pd_reduce_all(op, skipna, [self._pd_cols[j] for j in keep])
         vals = [R.reduce_column(self._pd_cols[j], op, skipna) for j in keep]
         labels = self._pd_columns._pd_take(keep)
         if op == "count":
@@ -810,19 +812,89 @@ class DataFrame(object):
             rd = d
         return Series._pd_new(Column(rd, np.array([float(v) if rd in FLOATS else v for v in vals], dtype=rd)), self._pd_index.copy())
 
-    def sum(self, axis=None, skipna=True, numeric_only=False, min_count=0, **kwargs):
+    def _pd_reduce_all(self, op, skipna, sel):
+        """A reduction over both axes (axis=None) of the columns sel: one
+        scalar, as pandas 3.1.0 gives it (measured on the oracle).  pandas
+        reduces the frame's values, a 2-D array of the columns' common
+        dtype, so:
+
+        - numbers of one kind, or only bools: NumPy's result_type of the
+          columns (int8 with uint8 int16, int32 with float32 float64),
+          reduced as a Series of that dtype is.  The values are summed in
+          column order (the first column's values, then the next's); but
+          with skipna=True and a missing value, pandas fills a row-ordered
+          copy of them, so then the float sum and mean add them row by row;
+        - only str columns: as a str Series of all the values;
+        - anything else (str or bools with other columns, object columns)
+          is an object array, reduced one value at a time in column order:
+          the sum adds them (8 for True, False, 3, 4), min and max compare
+          with <= and >=, and the mean takes the values as float64, the
+          first value that isn't a number, in row order, raising TypeError;
+        - no columns: pandas' ValueError.
+
+        Datetime and category columns, and missing values in an object
+        array (pandas fills or propagates them differently per operation),
+        are refused."""
+        if not sel:
+            raise ValueError("no types given")
+        from . import _pd_category as CT
+        if any(c.dtype is DT or isinstance(c, CT.CatColumn) for c in sel):
+            raise _unsupported("DataFrame.%s(axis=None) of a frame with a datetime or category column" % op)
+        n = len(self)
+        ds = [c.dtype for c in sel]
+        if all(d in INTS or d in FLOATS for d in ds) or all(d == "bool" for d in ds):
+            d = "bool" if ds[0] == "bool" else str(np.result_type(*ds))
+            arrs = [c._pd_values.astype(d) for c in sel]
+            if d in FLOATS and skipna and any(bool(R._scalar((a != a).any())) for a in arrs):
+                flat = np.empty(n * len(arrs), dtype=d)
+                for j, a in enumerate(arrs):
+                    flat[j::len(arrs)] = a
+            else:
+                flat = np.concatenate(arrs)
+            return R.reduce_column(Column(d, flat), op, skipna)
+        if all(d is STR for d in ds):
+            return R.reduce_column(Column(STR, [v for c in sel for v in c._pd_values]), op, skipna)
+        if any(bool(R._scalar(c.isna().any())) for c in sel):
+            raise _unsupported("DataFrame.%s(axis=None) of a frame of mixed dtypes with missing values" % op)
+        cols = [c.tolist() for c in sel]
+        vals = [v for c in cols for v in c]
+        if op == "mean":
+            for i in range(n):
+                for c in cols:
+                    v = c[i]
+                    if isinstance(v, str):
+                        raise TypeError("Could not convert %r to numeric" % (v,))
+                    if not isinstance(v, (bool, int, float, np.bool_, np.integer, np.floating)):
+                        raise _unsupported("DataFrame.mean(axis=None) of a frame holding %s values" % type(v).__name__)
+            return R.reduce_column(Column("float64", np.array([float(v) for v in vals], dtype=np.float64)), op, skipna)
+        if not vals:
+            return 0 if op == "sum" else float("nan")
+        r = vals[0]
+        for v in vals[1:]:
+            if op == "sum":
+                r = r + v
+            elif op == "min":
+                r = r if r <= v else v
+            else:
+                r = r if r >= v else v
+        return r
+
+    def sum(self, axis=0, skipna=True, numeric_only=False, min_count=0, **kwargs):
         return self._pd_reduce("sum", axis, skipna, numeric_only, kwargs, min_count)
 
-    def mean(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def mean(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("mean", axis, skipna, numeric_only, kwargs)
 
-    def min(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def min(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("min", axis, skipna, numeric_only, kwargs)
 
-    def max(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def max(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("max", axis, skipna, numeric_only, kwargs)
 
-    def count(self, axis=None, numeric_only=False):
+    def count(self, axis=0, numeric_only=False):
+        if axis is None:
+            # (pandas 3: count has no reduction over both axes)
+            raise ValueError("No axis named None for object type DataFrame")
         return self._pd_reduce("count", axis, True, numeric_only, {})
 
     def _pd_truth(self, op, axis, bool_only, skipna, kwargs):
