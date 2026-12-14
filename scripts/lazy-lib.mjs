@@ -17,7 +17,7 @@ export function isLazyLib(p) {
 // rill-data join as their first files land); its files are exactly those its entries name.  Sprig's (design/sprig-mvp.md
 // §6.3) holds its start's files; sprig-more and sprig-plot join as their first files land.
 export const LAZY_FAMILIES = {
-  "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py"],
+  "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py", "_rill/packed.py"],
   "rill-dplyr": ["_rill/dplyr/", "_rill/tibble.py"],
   "rill-data": ["_rill/data/"],
   rill: ["_rill/"],

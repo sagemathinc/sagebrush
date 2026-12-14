@@ -297,6 +297,11 @@
   "owner": "python (@sagebrush-python)",
   "reason": "sys._sagebrush_unlimited_digits: decimal's conversions, which CPython's C module makes without the int-str digit limit, lift it for one call and restore it; no Sagebrush computation limit"
  },
+ "src/runtime/modules.ts :: settle :: fn(m, \"system\", (command: any) => raise(T.NotImplementedError, \"os.system is not supported in Sagebrush: there is no shell to run commands in\")); #0": {
+  "class": "coverage",
+  "owner": "python (@sagebrush-python)",
+  "reason": "os.system: no shell to run a command in, so NotImplementedError saying so, before any effect (never a pretended exit status)"
+ },
  "src/runtime/modules.ts :: str :: const ZONE_READ_MAX = (1 << 20) + 1; #0": {
   "class": "1",
   "owner": "runtime file I/O",

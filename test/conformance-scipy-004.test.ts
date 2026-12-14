@@ -65,7 +65,7 @@ function integrity(): void {
     assert.ok(t.reason.trim() && Number.isFinite(t.rtol) && t.rtol >= 0 && t.rtol <= 3e-6);
     assert.ok(Number.isFinite(t.atol) && t.atol >= 0 && t.atol <= 3e-7);
     // Root tolerances may never encompass count/status metadata.
-    if (c.observe === "root") assert.equal(t.path, "value.fields.root");
+    if (c.observe === "root" || c.observe === "root-counted") assert.equal(t.path, "value.fields.root");
     if (c.observe === "root-pair") assert.ok(["value.items.0", "value.items.1.fields.root"].includes(t.path));
   }
   for (const [id, entry] of Object.entries(known)) {

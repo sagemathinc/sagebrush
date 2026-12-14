@@ -373,6 +373,29 @@ pub(crate) fn forward<W: NttWord>(x: &[W], t: &Table<W>, log: u32) -> Vec<W> {
     f
 }
 
+/// The cyclic convolution of a and a kept operand, modulo X^n - 1 with n =
+/// fb.len() (a power of two, at most the table's): `fb` from [`forward`] at
+/// n points, a at most n coefficients.  The first `out` (<= n)
+/// coefficients, each in [0, p).  Counted as conv_table counts a load, a
+/// forward and an inverse transform, its pointwise products and its final
+/// reductions: one transform fewer than [`conv_table`].
+#[cfg_attr(target_pointer_width = "32", allow(dead_code))]
+pub(crate) fn conv_with_forward<W: NttWord>(a: &[W], fb: &[W], t: &Table<W>, out: usize) -> Vec<W> {
+    let n = fb.len();
+    assert!(n.is_power_of_two() && n.trailing_zeros() <= t.log && a.len() <= n && out <= n);
+    let mut fa = forward(a, t, n.trailing_zeros());
+    let p = t.p;
+    let ninv = W::inv_mod(W::from_usize(n), t.modulus);
+    let ninvp = W::shoup(ninv, p);
+    count(n as u64);
+    for (x, &y) in fa.iter_mut().zip(fb) {
+        *x = W::pointwise(*x, y, ninv, ninvp, p, t.modulus);
+    }
+    tally(n as u64, 0, 0);
+    sagebrush_interrupt::check_coarse();
+    finish(fa, t, out)
+}
+
 /// A zeroed accumulator of 2^log points for [`accumulate`] (counted as a
 /// load's zero fill).
 #[cfg_attr(target_pointer_width = "32", allow(dead_code))]

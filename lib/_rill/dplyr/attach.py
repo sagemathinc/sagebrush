@@ -122,7 +122,8 @@ def _recycled(v, n, hold=None):
 def _repeated(v, n, attrs):
     if isinstance(v, RList):
         return RList(v.data * n, attrs)
-    return RVector(v.type, v.data * n, attrs)
+    # (list(): a packed value's data has no list operators, packed.py)
+    return RVector(v.type, list(v.data) * n, attrs)
 
 
 # ---------------------------------------------------------------- filter()

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, relative } from "node:path";
 import * as S from "../ci/pretest/service.mjs";
+import * as C from "../ci/pretest/controller.mjs";
 import { pretestVm } from "../ci/pretest/vm.mjs";
 
 let failed = 0;
@@ -50,7 +51,38 @@ const picked = S.pick(pulls, done, 10).map((p) => p.number);
 ok(!picked.includes(1) && !picked.includes(4), "a done head isn't measured again");
 ok(picked.includes(2) && !picked.includes(3), `an infra head is run again, at most ${S.MAX_TRIES} times in all`);
 ok(picked.includes(5) && picked.includes(11) && !picked.includes(12), "a new head is measured, a fork's never");
-ok(picked.join() === "11,5,2", `the most recently updated first (${picked})`);
+ok(picked.join() === "2,5,11", `the least recently updated first (${picked})`);
+// (Codex on #7873 #3: the order is the timestamps', not the list's or the numbers': newest-first input [2,10,20] whose
+//  times run the other way picks 20, then 10; equal times go by number)
+{
+  const inv = [pr(2, { updated_at: "2026-12-09T03:00:00Z" }), pr(10, { updated_at: "2026-12-09T02:00:00Z" }), pr(20, { updated_at: "2026-12-09T01:00:00Z" })];
+  ok(S.pick(inv, new Map(), 1).map((p) => p.number).join() === "20" && S.pick(inv, new Map(), 3).map((p) => p.number).join() === "20,10,2", "the oldest updated_at first, whatever the list's order or the PR numbers");
+  const tie = [pr(10, { updated_at: "2026-12-09T01:00:00Z" }), pr(2, { updated_at: "2026-12-09T01:00:00Z" })];
+  ok(S.pick(tie, new Map(), 2).map((p) => p.number).join() === "2,10", "equal updated_at: the lower PR number first");
+}
+// (starvation, Dec 9: an old unmeasured head is picked within a pass or two however much newer traffic keeps coming)
+{
+  const sim = new Map();
+  const stale = pr(7, { updated_at: "2026-12-01T00:00:00Z" });
+  let open = [stale], pickedAt = -1;
+  for (let pass = 0; pass < 10 && pickedAt < 0; pass++) {
+    // (three new PRs arrive before every pass, each newer than the last)
+    for (let k = 0; k < 3; k++) { const n = 100 + pass * 3 + k; open.push(pr(n, { updated_at: `2026-12-09T${String(10 + pass).padStart(2, "0")}:${String(k).padStart(2, "0")}:00Z` })); }
+    const got = S.pick(open, sim, 2);
+    for (const p of got) sim.set(`${p.number}:${p.head.sha}`, { final: true, tries: 1 });
+    if (got.some((p) => p.number === 7)) pickedAt = pass;
+  }
+  ok(pickedAt === 0, `an old unmeasured head is picked in the first pass despite 3 newer PRs a pass and --max 2 (pass ${pickedAt})`);
+  // (and nothing waits forever: with more arriving than are picked, every PR is picked in the order it arrived)
+  const seenOrder = [];
+  const sim2 = new Map(); let open2 = [];
+  for (let pass = 0; pass < 6; pass++) {
+    // (two arrive a pass and one is picked: the line grows, and is still served in arrival order)
+    for (let k = 0; k < 2; k++) open2.push(pr(200 + pass * 2 + k, { updated_at: `2026-12-09T${String(10 + pass).padStart(2, "0")}:0${k}:00Z` }));
+    for (const p of S.pick(open2, sim2, 1)) { sim2.set(`${p.number}:${p.head.sha}`, { final: true, tries: 1 }); seenOrder.push(p.number); }
+  }
+  ok(seenOrder.join() === "200,201,202,203,204,205", `first come, first served (${seenOrder})`);
+}
 ok(S.pick(pulls, done, 1).length === 1, "at most --max a pass");
 const moved = S.pick([pr(1, { head: { sha: sha("d"), repo: repo(S.SAME_REPO) } })], done, 5);
 ok(moved.length === 1, "a PR whose head moved past a done head is measured again");
@@ -104,6 +136,185 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     return { ok: true, json: async () => (page === 1 ? [...Array.from({ length: 99 }, (_, i) => pr(i + 101)), pr(100)] : [pr(100), pr(99)]) };
   });
   ok(dup.length === 101 && dup.filter((p) => p.number === 100).length === 1, "a PR on two pages (it moved up between the reads) is listed once");
+  // (Codex on #7873 #2: past 300 open PRs the oldest is still listed: pages are read while full, up to LIST_PAGES)
+  const big = []; const deep = await S.listOpen(async (url) => {
+    const page = Number(new URL(url).searchParams.get("page")); big.push(page);
+    return { ok: true, json: async () => (page <= 3 ? Array.from({ length: 100 }, (_, i) => pr(1000 + page * 100 + i)) : [pr(1)]) };
+  });
+  ok(deep.some((p) => p.number === 1) && big.join() === "1,2,3,4", `with 301 open PRs the 301st (the oldest) is listed (pages ${big})`);
+  const capped = []; await S.listOpen(async (url) => { capped.push(1); return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(5000 + capped.length * 100 + i)) }; });
+  ok(capped.length === S.LIST_PAGES, `never more than LIST_PAGES reads (${capped.length})`);
+  // (Codex's final round on #7873 #2: a later page's failure keeps the pages read; the first page's still ends the pass)
+  const pageLogs = [];
+  const four = await S.listOpen(async (url) => { const page = Number(new URL(url).searchParams.get("page")); if (page === 4) return { ok: false, status: 503, json: async () => ({}) }; return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(page * 1000 + i)) }; }, S.LIST_PAGES, (l) => pageLogs.push(l));
+  ok(four.length === 300, `a 503 on page 4 keeps pages 1-3 (${four.length})`);
+  ok(pageLogs.some((l) => /PR list page 4 unreadable \(GitHub API 503\): using the 300 PRs of pages 1-3/.test(l)), `...and says so (${pageLogs.join(" | ")})`);
+  // (Codex on #7889 #4: the count said is of distinct PRs: pages 1-2 sharing one, page 3 a 503: 199)
+  const dupLogs = [];
+  const dup2 = await S.listOpen(async (url) => { const page = Number(new URL(url).searchParams.get("page")); if (page === 3) return { ok: false, status: 503, json: async () => ({}) }; return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(page === 1 ? 7000 + i : 7099 + i)) }; }, S.LIST_PAGES, (l) => dupLogs.push(l));
+  ok(dup2.length === 199 && dupLogs.some((l) => /using the 199 PRs of pages 1-2/.test(l)), `a PR on two pages is counted once in the warning (${dup2.length}; ${dupLogs.join(" | ")})`);
+}
+
+// ---- Codex on #7873 #1: heads skipped at their launch re-check don't use the pass's runs
+{
+  const dK = mkdtempSync(join(tmpdir(), "pretest-skip-"));
+  try {
+    const old = [20, 21, 22, 23].map((n) => pr(n, { updated_at: `2026-12-01T00:0${n - 20}:00Z` }));
+    const fresh = [30, 31, 32, 33].map((n) => pr(n, { updated_at: `2026-12-09T00:0${n - 30}:00Z` }));
+    const started = [];
+    // (the old heads' re-check fails (an API 503), or their head moved)
+    await S.pass({ out: join(dK, "a.jsonl"), max: 4 }, {
+      list: async () => [...fresh, ...old],
+      get: async (n) => { if (n === 20 || n === 21) throw new Error("GitHub API 503"); if (n >= 22 && n <= 23) return { ...pr(n), head: { sha: sha("f"), repo: repo(S.SAME_REPO) } }; return fresh.find((p) => p.number === n); },
+      measure: async (n) => { started.push(n); return true; }, log: () => {},
+    });
+    ok(started.join() === "30,31,32,33", `four stuck older heads don't take the four runs from healthy newer ones (${started})`);
+    // (Codex's final round on #7873: twelve (and nine) stuck older heads still leave the four healthy ones the runs, in
+    //  the first pass, within --max + SKIP_SLACK re-checks)
+    for (const nOld of [12, 9]) {
+      S.resetSkips();
+      const olds = Array.from({ length: nOld }, (_, k) => pr(k + 1, { updated_at: `2026-12-01T00:${String(k).padStart(2, "0")}:00Z` }));
+      const goods = [101, 102, 103, 104].map((n, k) => pr(n, { updated_at: `2026-12-09T00:0${k}:00Z` }));
+      const st = []; let gets = 0; const logs = [];
+      await S.pass({ out: join(dK, `s${nOld}.jsonl`), max: 4 }, {
+        list: async () => [...goods, ...olds], get: async (n) => { gets++; if (n < 100) throw new Error("GitHub API 503"); return goods.find((p) => p.number === n); },
+        measure: async (n) => { st.push(n); return true; }, log: (l) => logs.push(l),
+      });
+      ok(st.length === 4 && st.every((n) => n > 100) && gets <= 4 + S.SKIP_SLACK, `${nOld} stuck older heads: the 4 healthy start in the first pass, ${gets} re-checks (at most ${4 + S.SKIP_SLACK}) (${st})`);
+    }
+    // (and a skipped head waits behind the others for the next passes)
+    {
+      S.resetSkips();
+      const a1 = pr(1, { updated_at: "2026-12-01T00:00:00Z" }), b2 = pr(2, { updated_at: "2026-12-02T00:00:00Z" });
+      await S.pass({ out: join(dK, "cool.jsonl"), max: 1 }, { list: async () => [a1, b2], get: async (n) => { if (n === 1) throw new Error("503"); return b2; }, measure: async () => false, log: () => {} });
+      ok(S.pick([a1, b2], new Map(), 2).map((p) => p.number).join() === "2,1", "a head skipped at its re-check goes after the others for a while");
+      S.resetSkips();
+      ok(S.pick([a1, b2], new Map(), 2).map((p) => p.number).join() === "1,2", "...and back in order afterwards");
+    }
+    // (the launch limit pinned: 12 healthy heads at --max 4: 4 start, 4 re-checks, and the log says so)
+    {
+      S.resetSkips();
+      const twelve = Array.from({ length: 12 }, (_, k) => pr(200 + k, { updated_at: `2026-12-09T01:${String(k).padStart(2, "0")}:00Z` }));
+      const st = []; let gets = 0; const logs = [];
+      await S.pass({ out: join(dK, "lim.jsonl"), max: 4 }, { list: async () => twelve, get: async (n) => { gets++; return twelve.find((p) => p.number === n); }, measure: async (n) => { st.push(n); return true; }, log: (l) => logs.push(l) });
+      ok(st.join() === "200,201,202,203" && gets === 4 && logs.some((l) => /pass: 4 re-checked of 12 waiting, 4 started, 4 measured/.test(l)), `--max 4 starts 4 of 12, after 4 re-checks (${st}; ${gets}; ${logs.find((l) => l.startsWith("pass:"))})`);
+    }
+    // (the coordinator's follow-up on #7873: the newest-first fallback skips heads cooling after a recent skip)
+    {
+      S.resetSkips();
+      const hot = pr(900, { updated_at: "2026-12-09T23:00:00Z" });
+      await S.pass({ out: join(dK, "warm.jsonl"), max: 1 }, { list: async () => [hot], get: async () => { throw new Error("503"); }, measure: async () => false, log: () => {} });
+      const olds = Array.from({ length: 8 }, (_, k) => pr(k + 1, { updated_at: `2026-12-01T00:0${k}:00Z` }));
+      const h = pr(50, { updated_at: "2026-12-09T10:00:00Z" });
+      const order = [], st = [];
+      await S.pass({ out: join(dK, "cool2.jsonl"), max: 1 }, {
+        list: async () => [hot, h, ...olds], get: async (n) => { order.push(n); if (n === 50) return h; throw new Error("503"); },
+        measure: async (n) => { st.push(n); return true; }, log: () => {},
+      });
+      ok(st.join() === "50" && !order.slice(0, order.indexOf(50)).includes(900), `the fallback takes the newest head not recently skipped (re-checks ${order}; started ${st})`);
+      S.resetSkips();
+    }
+    // (Codex on #7889 #1: every head cooling, the oldest nine still unreadable, the newest recovered: it is still reached)
+    {
+      S.resetSkips();
+      const ten = Array.from({ length: 10 }, (_, k) => pr(k + 1, { updated_at: `2026-12-09T0${k}:00:00Z` }));
+      for (const h of ten) await S.pass({ out: join(dK, `c${h.number}.jsonl`), max: 1 }, { list: async () => [h], get: async () => { throw new Error("503"); }, measure: async () => false, log: () => {} });
+      ok(ten.every((h) => S.cooling(h)), "all ten heads cooling");
+      const st = [], seen = [];
+      await S.pass({ out: join(dK, "c10.jsonl"), max: 1 }, { list: async () => ten, get: async (n) => { seen.push(n); if (n === 10) return ten[9]; throw new Error("503"); }, measure: async (n) => { st.push(n); return true; }, log: () => {} });
+      ok(st.join() === "10", `every head cooling, the newest recovered: it starts (re-checks ${seen}; started ${st})`);
+      S.resetSkips();
+    }
+    // (#2: a cooldown ending between two looks of the same pass doesn't drop the head: one clock reading per pass)
+    {
+      S.resetSkips();
+      const h = pr(60, { updated_at: "2026-12-09T05:00:00Z" });
+      await S.pass({ out: join(dK, "e0.jsonl"), max: 1 }, { list: async () => [h], get: async () => { throw new Error("503"); }, measure: async () => false, log: () => {} });
+      const real = Date.now, base = real();
+      let calls = 0;
+      // (the first two readings still inside the cooldown, every later one past it: two looks of one pass that read
+      // the clock apart would put the head in neither group)
+      Date.now = () => base + S.SKIP_COOLDOWN_MS - 1000 + (calls++ < 2 ? 0 : 5000);
+      const st = []; const logs = [];
+      try {
+        await S.pass({ out: join(dK, "e1.jsonl"), max: 1 }, { list: async () => [h], get: async () => h, measure: async (n) => { st.push(n); return true; }, log: (l) => logs.push(l) });
+      } finally { Date.now = real; }
+      ok(st.join() === "60", `a cooldown ending mid-pass doesn't drop the head (${st}; ${logs.find((l) => l.startsWith("pass:"))})`);
+      S.resetSkips();
+    }
+    // (Codex round 2 on #7889: a cooldown ending while the list is read is over: the newest head, recovered, starts)
+    {
+      S.resetSkips();
+      const ten = Array.from({ length: 10 }, (_, i) => pr(i + 1, { updated_at: `2026-12-09T0${i}:00:00Z` }));
+      await S.pass({ out: join(dK, "l0.jsonl"), max: 1 }, { list: async () => [ten[9]], get: async () => { throw new Error("503"); }, measure: async () => false, log: () => {} });
+      const real = Date.now, base = real();
+      let late = false;
+      Date.now = () => base + S.SKIP_COOLDOWN_MS + (late ? 5000 : -1000);
+      const st = [], seen = [];
+      try {
+        await S.pass({ out: join(dK, "l1.jsonl"), max: 1 }, { list: async () => { late = true; return ten; }, get: async (n) => { seen.push(n); if (n === 10) return ten[9]; throw new Error("503"); }, measure: async (n) => { st.push(n); return true; }, log: () => {} });
+      } finally { Date.now = real; }
+      ok(st.join() === "10", `a cooldown ending during the list: the recovered newest head starts (re-checks ${seen}; started ${st})`);
+      S.resetSkips();
+    }
+    // (and expired cooldowns are forgotten, not kept per head)
+    {
+      S.resetSkips();
+      const real = Date.now; let t = real();
+      try {
+        Date.now = () => t;
+        for (let k = 0; k < 5; k++) {
+          const h = pr(90, { head: { sha: sha(String(k)), repo: repo(S.SAME_REPO) } });
+          await S.pass({ out: join(dK, "x.jsonl"), max: 1 }, { list: async () => [h], get: async () => { throw new Error("503"); }, measure: async () => false, log: () => {} });
+          t += S.SKIP_COOLDOWN_MS + 1;
+        }
+        await S.pass({ out: join(dK, "x.jsonl"), max: 1 }, { list: async () => [], get: async () => null, measure: async () => false, log: () => {} });
+      } finally { Date.now = real; }
+      ok(S.skipCount() === 0, `expired cooldowns are forgotten (${S.skipCount()} left)`);
+      S.resetSkips();
+    }
+    // (#3: a deploy that stops the pass before a head's re-read doesn't count it)
+    {
+      S.resetSkips();
+      const dD = mkdtempSync(join(tmpdir(), "pretest-dep-"));
+      const hs = [pr(70, { updated_at: "2026-12-09T01:00:00Z" }), pr(71, { updated_at: "2026-12-09T02:00:00Z" })];
+      const logs = [];
+      await S.pass({ out: join(dD, "runs.jsonl"), max: 2 }, {
+        list: async () => hs, get: async (n) => hs.find((x) => x.number === n),
+        measure: async () => { writeFileSync(join(dD, S.DEPLOY_PENDING), ""); return true; }, log: (l) => logs.push(l),
+      });
+      const line = logs.find((l) => l.startsWith("pass:")) ?? "";
+      ok(/pass: 1 re-checked of 2 waiting/.test(line), `a deploy waiting after the first head: 1 re-checked ("${line}")`);
+      rmSync(dD, { recursive: true, force: true });
+      S.resetSkips();
+    }
+    // (backlog on #7889: the cooldown is the skipped head's, not the PR's: a new push isn't held back)
+    {
+      S.resetSkips();
+      const a1 = pr(80, { updated_at: "2026-12-09T01:00:00Z", head: { sha: sha("1"), repo: repo(S.SAME_REPO) } });
+      await S.pass({ out: join(dK, "k.jsonl"), max: 1 }, { list: async () => [a1], get: async () => { throw new Error("503"); }, measure: async () => false, log: () => {} });
+      const a2 = { ...a1, head: { sha: sha("2"), repo: repo(S.SAME_REPO) } }, b = pr(81, { updated_at: "2026-12-09T02:00:00Z" });
+      ok(S.cooling(a1) && !S.cooling(a2) && S.pick([b, a2], new Map(), 2).map((p) => p.number).join() === "80,81", "a new head of a skipped PR isn't cooling");
+      S.resetSkips();
+    }
+    // (and "re-checked" counts heads, not the budget wait's re-reads)
+    {
+      S.resetSkips();
+      const two = [pr(301, { updated_at: "2026-12-09T01:00:00Z" }), pr(302, { updated_at: "2026-12-09T02:00:00Z" })];
+      let release; const logs = []; let gets = 0, budgets = 0;
+      const p = S.pass({ out: join(dK, "rr.jsonl"), max: 2, lanes: 2 }, {
+        list: async () => two, get: async (n) => { gets++; return two.find((x) => x.number === n); },
+        budget: async () => (budgets++ === 1 ? 0 : 100),
+        measure: (n) => (n === 301 ? new Promise((r) => { release = () => r(true); }) : Promise.resolve(true)), log: (l) => logs.push(l),
+      });
+      for (let k = 0; k < 40; k++) await new Promise((r) => setImmediate(r));
+      release?.(); await p;
+      const line = logs.find((l) => l.startsWith("pass:")) ?? "";
+      ok(gets > 2 && /pass: 2 re-checked of 2 waiting/.test(line), `two heads, ${gets} reads with the budget wait: "${line}"`);
+      S.resetSkips();
+    }
+    S.resetSkips();
+  } finally { rmSync(dK, { recursive: true, force: true }); }
 }
 
 // ---- the unit's mode: what the controller VM's installed unit runs (controller.mjs with no arguments)
@@ -151,6 +362,24 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     const ui = S.unitArgs({ appId: "123456", installationId: "188830525", kmsKeyVersion: 2 });
     ok(ui.installationId === "188830525" && ui.kmsKeyVersion === "2" && ui.shadow === undefined, "app.json's installation and key version reach the controller's arguments; no shadow: gating");
     ok(S.unitArgs({ appId: "123456", shadow: true }).shadow === true, "shadow: true reaches the controller as --shadow");
+    // (workers (the coordinator, Dec 10): app.json's whole number 1 to MAX_WORKERS reaches the VM client; absent, no key,
+    //  so vm.mjs's default (32) holds; anything else stops the service)
+    writeFileSync(join(d2, "w.json"), '{"app_id": 1, "workers": 128}');
+    ok(S.readApp(join(d2, "w.json")).workers === 128 && S.unitArgs(S.readApp(join(d2, "w.json"))).workers === 128, "app.json's workers reaches the unit's arguments");
+    writeFileSync(join(d2, "w.json"), '{"app_id": 1}');
+    ok(!("workers" in S.readApp(join(d2, "w.json"))) && !("workers" in S.unitArgs(S.readApp(join(d2, "w.json")))), "no workers in app.json: none passed, vm.mjs's default holds");
+    ok(!("workers" in S.unitArgs(mine)), "ci/pretest/app.json names no workers today (vm.mjs's 32)");
+    for (const v of ["0", "129", "8.0", '"64"', "-8", "1e2", "[64]", "null"]) {
+      writeFileSync(join(d2, "w.json"), `{"app_id": 1, "workers": ${v}}`);
+      ok(throws(() => S.readApp(join(d2, "w.json"))), `a workers of ${v} stops the service`);
+    }
+    {
+      const seen = [];
+      const fakeVm = { pretestVm: (o) => { seen.push(o); return {}; } };
+      C.makeVm(fakeVm, { ledger: "/l", workers: 128 });
+      C.makeVm(fakeVm, { ledger: "/l" });
+      ok(seen[0].workers === 128 && !("workers" in seen[1]), "makeVm passes app.json's workers to the VM client, and none when absent");
+    }
     const a2 = { bare: join(d2, "s", "bare.git"), masterCheckout: join(d2, "s", "master") };
     S.ensureRepos(a2);
     S.ensureRepos(a2);
@@ -896,6 +1125,132 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
     for (const bad of ['5', '0', '"3"', '2.0', '-1', '[2]']) ok(/lanes isn't 1 to 4/.test(String(rd(`{"app_id": 6050750, "lanes": ${bad}}`))), `lanes ${bad} is refused`);
     ok(S.unitArgs({ appId: "6050750", kmsKeyVersion: 1, lanes: 3 }, dA).lanes === 3 && S.unitArgs(null, dA).lanes === 1, "the unit's arguments carry the lanes");
   } finally { rmSync(dA, { recursive: true, force: true }); }
+}
+
+// ---- a replay list (coordinator's ruling, Dec 10): header limits, the image gate, lanes, the spend cap, done once
+{
+  const dR = mkdtempSync(join(tmpdir(), "pretest-replay-"));
+  try {
+    const sha = (c) => c.repeat(40);
+    const head = { kind: "pretest-replay", lanes: 3, max_runs: 40, usd_cap: 60, image: "pretest-img-20261210-cccccccc", ci_local: sha("c") };
+    const line = (pr) => JSON.stringify({ pr, head: sha("1"), base: sha("2"), tree: sha("3"), gh_run_id: 1, gh_completed_at: "2026-12-09T00:00:00Z" });
+    const write = (h, prs) => { const f = join(dR, `l-${Math.random().toString(36).slice(2)}.jsonl`); writeFileSync(f, [JSON.stringify(h), ...prs.map(line)].join("\n") + "\n"); return f; };
+    const bad = (h, prs) => { try { S.readReplay(write(h, prs)); return false; } catch { return true; } };
+    ok(!bad(head, [1, 2]) && bad({ ...head, lanes: 25 }, [1]) && bad({ ...head, max_runs: 41 }, [1]) && bad({ ...head, usd_cap: 61 }, [1]) && bad({ ...head, image: "other" }, [1]) && bad({ ...head, kind: "x" }, [1]) && bad(head, []) && bad(head, [1, 1]) && bad({ ...head, max_runs: 1 }, [1, 2]), "the replay header: lanes <= 24, max_runs <= 40, usd_cap <= 60, a pretest-img image, a list within max_runs, each PR once");
+    const out = join(dR, "runs.jsonl");
+    const mk = (over = {}) => {
+      let inFlight = 0, most = 0, left = 100;
+      const ran = [];
+      const d = {
+        workers: 64, newestImage: async () => head.image, spentSince: async () => 100 - left,
+        replayOne: async (p, meta) => { inFlight++; most = Math.max(most, inFlight); await new Promise((r) => setTimeout(r, 5)); ran.push([p.pr, meta.image, meta.sha256]); left -= over.cost ?? 1; inFlight--; },
+        ...over.d,
+      };
+      return { d, ran, most: () => most };
+    };
+    const f = write(head, [1, 2, 3, 4, 5, 6, 7]);
+    const m1 = mk({ d: { newestImage: async () => "pretest-img-20261209-bbbbbbbb" } });
+    const r1 = await S.runReplay({ out }, m1.d, f, { log: () => {} });
+    ok(r1.skipped === "image" && m1.ran.length === 0 && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f).sha256))), "a newest image that isn't the list's: nothing runs, not marked done");
+    const m2 = mk();
+    const r2 = await S.runReplay({ out }, m2.d, f, { log: () => {} });
+    const { sha256 } = S.readReplay(f);
+    ok(r2.ran === 7 && m2.most() === 3 && m2.ran.every(([, img, s]) => img === head.image && s === sha256), `every head runs, at most the header's lanes at once, each on the list's image with its sha256 (${m2.most()} at once)`);
+    ok(existsSync(join(dR, S.REPLAY_DONE(sha256))) && readFileSync(out, "utf8").includes(`"event":"replay"`), "done: a marker keyed by the list's sha256, and a summary line");
+    const m3 = mk();
+    ok((await S.runReplay({ out }, m3.d, f, { log: () => {} })).skipped === "done" && m3.ran.length === 0, "a list already done doesn't run again");
+    // (heads at once never more than the workers hold whole: 16 workers / 8 shards = 2, under the header's 3 lanes; fewer
+    //  workers than one head's shards, or none known: not run, not marked done)
+    {
+      const mW = mk({ d: { workers: 16 } });
+      const fW = write(head, [1, 2, 3, 4, 5]);
+      const rW = await S.runReplay({ out }, mW.d, fW, { log: () => {} });
+      ok(rW.ran === 5 && mW.most() === 2, `at most floor(workers / shards) heads at once (${mW.most()} at once)`);
+      const mS = mk({ d: { workers: 24 } });
+      const rS = await S.runReplay({ out, shards: 12 }, mS.d, write(head, [1, 2, 3]), { log: () => {} });
+      ok(rS.ran === 3 && mS.most() === 2, `the shards per head are the run's own (24 workers / 12 shards: ${mS.most()} at once)`);
+      for (const w of [7, 0, undefined, 8.5]) {
+        const mN = mk({ d: { workers: w } });
+        const fN = write(head, [1, 2]);
+        const rN = await S.runReplay({ out }, mN.d, fN, { log: () => {} });
+        ok(rN.skipped === "workers" && mN.ran.length === 0 && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fN).sha256))), `workers ${w}: no head runs, not marked done`);
+      }
+    }
+    const m4 = mk({ cost: 25 });
+    const r4 = await S.runReplay({ out }, m4.d, write({ ...head, usd_cap: 50, lanes: 1 }, [1, 2, 3, 4]), { log: () => {} });
+    ok(r4.ran === 2 && /cap/.test(r4.stopped ?? ""), `no new head once the spend reaches the cap (${r4.ran} run, ${r4.stopped})`);
+    // (Codex on #9917: no pin twice or past the end; a head that throws doesn't stop the list; the cap holds across a
+    //  new UTC day; a waiting deploy stops new heads and leaves the list not done; ci_local must be the image's sha)
+    {
+      const f3 = write({ ...head, lanes: 2 }, [1, 2, 3]);
+      let left = 100, reads = 0;
+      const started = [];
+      const d3 = { workers: 64, newestImage: async () => head.image, spentSince: async () => { reads++; await new Promise((r) => setTimeout(r, reads % 2 ? 7 : 1)); return 100 - left; },
+        replayOne: async (p) => { started.push(p.pr); if (p.pr === 2) throw new Error("preflight failed"); await new Promise((r) => setTimeout(r, 3)); } };
+      const r3 = await S.runReplay({ out }, d3, f3, { log: () => {} });
+      ok(JSON.stringify([...started].sort()) === "[1,2,3]" && r3.ran === 2 && r3.failed === 1 && existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f3).sha256))), `two lanes, three pins: each started once, none past the end; a failing head is counted and the list still finishes (${started})`);
+      // (the window's spend is the ledger's since the list first started (spentSince), so a restart and a new day both
+      //  keep it; and a restart resumes after the heads already started (cx16 on #9917))
+      const fR = write({ ...head, usd_cap: 1, max_runs: 2, lanes: 1 }, [1, 2]);
+      let spentR = 0, deploy = false;
+      const starts = [], sinceSeen = [];
+      const dRs = { workers: 64, newestImage: async () => head.image, spentSince: async (t) => { sinceSeen.push(t); return spentR; }, deployWaiting: () => deploy,
+        replayOne: async (p) => { starts.push(p.pr); spentR += 0.6; deploy = true; } };
+      const r7a = await S.runReplay({ out }, dRs, fR, { log: () => {} });
+      deploy = false;
+      const r7b = await S.runReplay({ out }, dRs, fR, { log: () => {} });
+      ok(starts.join() === "1,2" && /deploy/.test(r7a.stopped ?? "") && new Set(sinceSeen).size === 1, `a restart after a deploy resumes after the heads started, never one twice (starts ${starts}), on the spend since the first start`);
+      const fC = write({ ...head, usd_cap: 1, max_runs: 2, lanes: 1 }, [3, 4]);
+      let spentC = 0, deployC = false;
+      const startsC = [];
+      const dC = { workers: 64, newestImage: async () => head.image, spentSince: async () => spentC, deployWaiting: () => deployC,
+        replayOne: async (p) => { startsC.push(p.pr); spentC += 1.2; deployC = true; } };
+      // (the second head would start after a deploy pause; the cap is checked first, with the spend so far, so it stops)
+      const rC1 = await S.runReplay({ out }, dC, fC, { log: () => {} });
+      deployC = false;
+      const rC2 = await S.runReplay({ out }, dC, fC, { log: () => {} });
+      ok(startsC.join() === "3" && /cap/.test(rC1.stopped ?? "") && rC2.skipped === "done", `the cap counts the spend already made: no second head (starts ${startsC}, ${rC1.stopped})`);
+      // (and across a restart before the cap: the persisted start time keeps the earlier spend in the window)
+      const fD = write({ ...head, usd_cap: 1.5, max_runs: 3, lanes: 1 }, [5, 6, 7]);
+      let spentD = 0, deployD = false;
+      const startsD = [];
+      const dD = { workers: 64, newestImage: async () => head.image, spentSince: async () => spentD, deployWaiting: () => deployD,
+        replayOne: async (p) => { startsD.push(p.pr); spentD += 0.8; deployD = true; } };
+      const rD1 = await S.runReplay({ out }, dD, fD, { log: () => {} });
+      deployD = false;
+      const rD2 = await S.runReplay({ out }, dD, fD, { log: () => {} });
+      ok(startsD.join() === "5,6" && /deploy/.test(rD1.stopped ?? "") && /cap/.test(rD2.stopped ?? ""), `restart before the cap: the spend before it still counts, so the third head doesn't start (starts ${startsD}, ${rD2.stopped})`);
+      // (a spend read that fails mid-list: no new head, the head in flight finishes before runReplay returns, not done
+      //  (cx16 on #9917))
+      const fE = write({ ...head, lanes: 2 }, [8, 9, 10]);
+      let readsE = 0, inFlightE = 0, finishedE = 0;
+      const dE = { workers: 64, newestImage: async () => head.image, spentSince: async () => { if (++readsE === 3) throw new Error("capacity read failed"); return 0; },
+        replayOne: async () => { inFlightE++; await new Promise((r) => setTimeout(r, 20)); inFlightE--; finishedE++; } };
+      const rE = await S.runReplay({ out }, dE, fE, { log: () => {} });
+      ok(inFlightE === 0 && finishedE === 2 && /read failed/.test(rE.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fE).sha256))), `a failed spend read: no new head, the started ones finish before it returns (${finishedE} finished, ${inFlightE} in flight), not done`);
+      // (the fan-out order: two lanes' first reads, the second one fails while the first is still awaiting; neither lane
+      //  starts a head after the failure (cx16 on #9917))
+      const fF = write({ ...head, lanes: 2 }, [11, 12, 13]);
+      const events = [];
+      let callsF = 0;
+      const dF = { workers: 64, newestImage: async () => head.image,
+        spentSince: (t) => { const n = ++callsF; if (n === 2) { events.push("spend-read-failed"); throw new Error("read failed"); } return new Promise((r) => setTimeout(() => r(0), 10)); },
+        replayOne: async (p) => { events.push(`start:${p.pr}`); } };
+      const rF = await S.runReplay({ out }, dF, fF, { log: () => {} });
+      ok(events.join() === "spend-read-failed" && /read failed/.test(rF.stopped ?? ""), `no head starts after another lane's read failed (${events.join(" ")})`);
+      const f5 = write(head, [1, 2]);
+      const r5 = await S.runReplay({ out }, { workers: 64, newestImage: async () => head.image, spentSince: async () => 0, deployWaiting: () => true, replayOne: async () => { throw new Error("must not run"); } }, f5, { log: () => {} });
+      ok(r5.ran === 0 && /deploy/.test(r5.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f5).sha256))), "a deploy waiting: no head starts, and the list isn't marked done");
+      const r6 = await S.runReplay({ out }, mk().d, write({ ...head, ci_local: "d".repeat(40) }, [1]), { log: () => {} });
+      ok(r6.skipped === "ci_local", "a header whose ci_local isn't the image's own sha: not run");
+      ok(S.measured(JSON.stringify({ v: 1, pr: 5, head: "e".repeat(40), outcome: "green", replay: { pins_sha256: "x" } }) + "\n" + JSON.stringify({ v: 1, pr: 6, head: "f".repeat(40), outcome: "green", base_ref: "ci-test-master" })).size === 0, "a replay's or a non-master base's line never counts as the live measurement of its head");
+    }
+    const dL = join(dR, "lists"); mkdirSync(dL);
+    for (const f of ["2026-12-10.jsonl", "2026-12-10.jsonl.exclusions.jsonl", "notes.txt"]) writeFileSync(join(dL, f), "x");
+    ok(S.replayLists(dL).map((f) => f.split("/").pop()).join() === "2026-12-10.jsonl", "a list's exclusions file isn't taken as a list");
+    ok(S.replayLists().every((f) => !f.endsWith(".exclusions.jsonl")) && S.replayLists().some((f) => f.endsWith("2026-12-10.jsonl")), "the committed list is found, its exclusions aren't");
+    ok((() => { try { const r = S.readReplay(S.replayLists().find((f) => f.endsWith("2026-12-10.jsonl"))); return r.header.image === "pretest-img-20261210-67310517" && r.pins.length >= 1 && r.pins.length <= 40; } catch { return false; } })(), "the committed list reads: its header names re-bake 8's image, within max_runs");
+  } finally { rmSync(dR, { recursive: true, force: true }); }
 }
 
 console.log(failed ? `${failed} failed` : "all passed");
