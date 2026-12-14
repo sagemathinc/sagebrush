@@ -91,6 +91,11 @@
   "owner": "python",
   "reason": "sys.flags' values: int_max_str_digits reports the current limit (intDigits.max), it refuses nothing; the limit itself is applied in src/runtime/format.ts and set by sys.set_int_max_str_digits"
  },
+ "src/runtime/modules.ts :: importStar :: const band = 0.75 * heapLimit(); #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
+ },
  "src/runtime/modules.ts :: importStar :: export { heapLimit } from \"./heap\"; #0": {
   "class": "none",
   "owner": "python"
@@ -98,6 +103,16 @@
  "src/runtime/modules.ts :: importStar :: fn(m, \"get_int_max_str_digits\", () => intDigits.max); #0": {
   "class": "3",
   "owner": "python"
+ },
+ "src/runtime/modules.ts :: importStar :: if (nearLimit) { #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
+ },
+ "src/runtime/modules.ts :: importStar :: let nearLimit = false; #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
  },
  "src/runtime/modules.ts :: importStar :: m._sagebrush_heap_limit = heapLimit(); #0": {
   "class": "2",
@@ -114,6 +129,16 @@
  "src/runtime/modules.ts :: importStar :: m.maxunicode = 0x10ffff; #0": {
   "class": "none",
   "owner": "python"
+ },
+ "src/runtime/modules.ts :: importStar :: nearLimit = false; #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
+ },
+ "src/runtime/modules.ts :: importStar :: nearLimit = typeof n === \"number\" && n >= band; #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
  },
  "src/runtime/modules.ts :: log2Big :: for (let s = MAX_BITS; s > 1023; s -= Math.max(1, s >> 6)) if (n >> BigInt(s) !== 0n) return s; #0": {
   "class": "2+3",
