@@ -249,6 +249,24 @@ try {
   await set(["1 + 1"]);
   await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)", 120000);
   ok(!(await failed(0)) && (await ev("sagebrush.notebook.cells()[0].metadata")) === null, "…and fixed and run again, its mark is gone, from its metadata too");
+  // (a cell Run all doesn't reach, after an earlier one failed, keeps its saved outputs and execution count, as one
+  // Jupyter's Run all doesn't reach does: shown, saved and reopened; a cell edited since its run stays marked edited)
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('r'); 1");
+  const nbK = await cur();
+  await set(["value <- 42", "value", "value + 1"]);
+  await runAllR();
+  const kept = () => ev(`sagebrush.notebook.cells().slice(1).map((c) => c.n.textContent + c.out.textContent).join("|")`);
+  ok((await kept()) === "[2][1] 42\n|[3][1] 43\n", "Run all: value is 42: " + J(await kept()));
+  await set(['stop("boom")', "value", "value + 2"]);
+  await runAllR();
+  ok((await out(0)).includes("Error: boom") && (await failed(0)), "the first cell fails: " + J(await out(0)));
+  ok((await kept()) === "[2][1] 42\n|[3][1] 43\n", "…and the cells Run all didn't reach keep their outputs and counts: " + J(await kept()));
+  ok(await ev(`sagebrush.notebook.cells()[2].el.classList.contains("edited")`), "…the one edited since its run still marked edited");
+  await fileNew();
+  await ev(`sagebrush.open(${J(nbK)})`);
+  ok(await until(`localStorage.getItem('sagebrush-current') === ${J(nbK)} && sagebrush.notebook.cells()[0].out.textContent.includes("Error: boom")`, 30000), "the notebook reopened");
+  ok((await kept()) === "[2][1] 42\n|[3][1] 43\n", "…keeps the outputs and counts of the cells Run all didn't reach: " + J(await kept()));
   // (R in Markdown: ```r and ```R fences are highlighted as R in any notebook, an unlabelled fence in an R notebook; the
   // rendered code is escaped text, the source exactly)
   const fenceSrc = 'x <- c(1L, 2L) # "<b>&amp;"';

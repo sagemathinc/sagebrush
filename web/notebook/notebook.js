@@ -1314,7 +1314,12 @@ export function createNotebook(root, opts = {}) {
       freshen(cell);
       cell.el.classList.remove("cancelled", "error", "edited");
     };
-    if (!viaWave) clear();
+    // (a Run all's run (stopGroup) keeps the cell's outputs and count until it starts (start clears them): one the
+    // interpreter skips, after an earlier cell of the Run all failed, ends as it was, as a cell Jupyter's Run all
+    // doesn't reach keeps its saved outputs and execution count)
+    const grouped = typeof extra?.stopGroup === "string";
+    const before = cell.n.textContent, ranBefore = cell.ranText;
+    if (!viaWave && !grouped) clear();
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
     cell.ranText = code;
     // (a blank cell runs nothing and isn't counted, as in Jupyter: its output cleared, no execution count; not in the
@@ -1425,7 +1430,10 @@ export function createNotebook(root, opts = {}) {
       },
       skipped(info) {
         settle(cell);
-        cell.n.textContent = "[ ]";
+        if (grouped && !cleared) {
+          cell.n.textContent = before;
+          cell.ranText = ranBefore;
+        } else cell.n.textContent = "[ ]";
         // (not sent at all: a remote run that wasn't approved, or changed; the scheduler marks it stale)
         if (info?.notRun) {
           if (info.note) {
