@@ -430,7 +430,7 @@ if (BOTH) {
 
 // The TESTS review of #13552, folded in, on each core: special mode bits, nested deletes and adds in either order,
 // an emptied nested ancestor replaced by a file (sagebrush#13615, fixed), and the index-file cap at its edge.
-for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [mockCore]) {
+for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   const name = core === wasmCore ? "wasmCore" : "mockCore";
   const PW = "public-review-fixture-password";
   const config = await core.createConfig(), keyFile = await core.createKey(PW);

@@ -2046,6 +2046,15 @@ jobs:
           bun-version: "1.4.4"
       - name: "cloud-core: the interface checks on the stand-in and the real core"
         run: bun web/workspace/test-cloud-core-mock.mjs --both
+      # (the built .wasm against rustic_core both ways, through one directory: the .wasm writes, rustic checks and
+      #  restores it and writes its own repositories, compression on and off, which the .wasm then reads)
+      - name: "cloud-core: the .wasm and rustic_core read each other's repositories"
+        run: |
+          dir="$RUNNER_TEMP/cloud-core-interop"
+          mkdir -p "$dir"
+          bun web/workspace/test-cloud-core-interop.mjs write "$dir"
+          (cd cloud-core && CLOUD_CORE_INTEROP="$dir" cargo test --locked --test review)
+          bun web/workspace/test-cloud-core-interop.mjs read "$dir"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cloud-core-wasm
