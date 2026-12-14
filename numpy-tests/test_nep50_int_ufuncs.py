@@ -81,3 +81,65 @@ for x, y in [(np.array([True, False]), 3), (np.array([True, False]), 2.5), (np.a
              (np.array([1j]), 1), (1j, 0.5), (np.array([1.0]), 1j), (np.array([1.0, 2.0, 3.0]), np.array([1.0, 2.0])),
              (np.array([1.0]), 10 ** 400), ([[-1.0], [0.0]], [0.25, 0.75])]:
     show("heaviside(%r, %r)" % (x, y), lambda: np.heaviside(x, y))
+from enum import IntEnum
+
+
+class Factor(IntEnum):
+    SEVEN = 7
+
+
+class I(int):
+    pass
+
+
+class F(float):
+    pass
+
+
+class Reading:
+    """an array-like whose every conversion reads the next value: converted once, it is the first"""
+    def __init__(self, values):
+        self.values = iter(values)
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array([next(self.values)], dtype=dtype)
+
+
+print("== a subclass of int or float (an IntEnum) is strong, an int64 or float64, not weak")
+for f in (np.gcd, np.lcm):
+    show("%s(int8 [100], Factor.SEVEN)" % f.__name__, lambda: f(np.array([100], np.int8), Factor.SEVEN))
+    show("%s(Factor.SEVEN, int8 [100])" % f.__name__, lambda: f(Factor.SEVEN, np.array([100], np.int8)))
+    show("%s(int8 [100], I(300))" % f.__name__, lambda: f(np.array([100], np.int8), I(300)))
+    show("%s(uint16 [12], I(18))" % f.__name__, lambda: f(np.array([12], np.uint16), I(18)))
+    show("%s(I(4), I(6))" % f.__name__, lambda: f(I(4), I(6)))
+    show("%s(I(4), 6)" % f.__name__, lambda: f(I(4), 6))
+    show("%s(Reading, 4)" % f.__name__, lambda: f(Reading([12, 18]), 4))
+show("heaviside(F(1e-50), float32 [0.5])", lambda: np.heaviside(F(1e-50), np.array([0.5], np.float32)))
+show("heaviside(float32 [0], F(0.1))", lambda: np.heaviside(np.array([0.0], np.float32), F(0.1)))
+show("heaviside(uint16 [0], I(1))", lambda: np.heaviside(np.array([0], np.uint16), I(1)))
+show("heaviside(uint16 [0], Factor.SEVEN)", lambda: np.heaviside(np.array([0], np.uint16), Factor.SEVEN))
+show("heaviside(Reading, 2.)", lambda: np.heaviside(Reading([0.0, 1.0]), 2.0))
+print("== heaviside: a Python int past 2**53 goes to the float loop as float() converts it, not through int64")
+for x, y in [(np.array([0.0]), 2 ** 53 + 1), (2 ** 53 + 1, np.array([0.0])), (np.array([0.0], np.float32), 2 ** 60 + 2 ** 36 + 1),
+             (np.array([0.0]), -2 ** 63 - 1), (2 ** 53 + 1, 2 ** 64), (np.array([0.0]), 2 ** 1024),
+             (np.array([0], np.uint16), 2 ** 64)]:
+    show("heaviside(%r, %r)" % (x, y), lambda: np.heaviside(x, y))
+print("== heaviside: NaN where x1 is NaN, of no sign (a -NaN x1's sign isn't kept); x2's sign is")
+nn = -np.nan
+for x, y in [(np.array([nn]), np.nan), (np.array([nn]), 0.5), (np.array([nn], np.float32), 0.5), (nn, 0.5),
+             (np.array([0.0]), nn), (np.array([-0.0]), np.array([nn])), (np.array([0.0, nn, np.nan]), np.array([nn, nn, nn]))]:
+    show("signbit(heaviside(%r, %r))" % (x, y), lambda: np.signbit(np.heaviside(x, y)))
+print("== heaviside: a Python float past float32's range into the float32 loop: NumPy's overflow in cast, under np.errstate")
+for mode in ("raise", "warn", "ignore"):
+    for x, y in [(np.array([0], np.float32), 1e40), (-1e40, np.array([0], np.float32)), (np.array([0], np.float32), np.inf),
+                 (np.array([0], np.float32), 3.4028235677973366e38), (np.array([0], np.float32), 3.4028235e38 * 1.0000000001),
+                 (np.array([0], np.float32), 2 ** 200), (np.array([0], np.int16), 1e40), (np.array([0], np.float32), -np.inf)]:
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            with np.errstate(over=mode):
+                try:
+                    r = np.heaviside(x, y)
+                    res = "%s %s" % (r.dtype, r.tolist())
+                except Exception as e:
+                    res = "%s: %s" % (type(e).__name__, e)
+        print("heaviside(%r, %r) over=%s ->" % (x, y, mode), res, [str(m.message) for m in w])

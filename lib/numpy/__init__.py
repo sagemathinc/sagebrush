@@ -1534,6 +1534,33 @@ def _default_loop(op, name, args, uniform=False):
     return loop
 
 
+def _default_operands(args):
+    """The operands of a call whose loop _default_loop selects, each converted once, before the selection reads it
+    and the loop computes it (an object whose __array__ gives a new value at each call gives one): an exact Python
+    bool, int, float or complex kept, weak (NEP 50); an ndarray or NumPy scalar as it is; anything else an array,
+    strong, a subclass of int, float or complex among them (an IntEnum is an int64, not weak), as NumPy takes it
+    (#14703, #14704)"""
+    return tuple(x if type(x) in (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex)
+                 or isinstance(x, (ndarray, generic)) else asarray(x) for x in args)
+
+
+def _default_admit(name, args, dt):
+    """_default_operands' operands admitted to the loop of dtype dt (_admit, same_kind casting) as (array, dtype)
+    pairs; a Python int going to a float or complex loop converted as float() or complex() converts it, never
+    through int64, so one past 2**53 is the float nearest it and one past float64's range float()'s OverflowError,
+    as NumPy's; a finite one past float32's range going to a float32 loop NumPy's overflow in cast, under np.errstate
+    (#14703, #14704)"""
+    if dt.kind in "fc":
+        conv = _builtins.float if dt.kind == "f" else _builtins.complex
+        args = tuple(conv(x) if type(x) is _builtins.int else x for x in args)
+    pairs = ufunc(name, 2)._admit(args, [dt, dt], "same_kind")
+    if dt == _dtype_of("float32"):
+        _fp_report("cast", over=_builtins.any(type(x) is _builtins.float and _math.isfinite(x)
+                                              and _math.isinf(_builtins.float(asarray(a).astype(dt)))
+                                              for x, (a, _) in zip(args, pairs)))
+    return pairs
+
+
 def _round_half(a):
     """a's values rounded to float16's, ties to even (an overflow inf, a subnormal kept), held in float32, which holds
     each exactly: a float16 loop's inputs where its output isn't float16; and whether a finite value overflowed"""
@@ -2586,6 +2613,7 @@ def heaviside(x1, x2):
     """0 where x1 < 0, 1 where x1 > 0, x2 where x1 is 0 (NaN where x1 is), in the loop NumPy selects (#14616): the
     first float loop both operands cast to safely, a Python scalar weak (NEP 50), so a uint16 array with a Python
     int computes in float32; NumPy's float16 loop (of bools and 8-bit ints) is refused explicitly"""
+    x1, x2 = _default_operands((x1, x2))
     loop = _default_loop("heaviside", "heaviside", (x1, x2))
     if loop is None:
         x1 = _floats(x1)  # (an object or string operand: as before)
@@ -2596,9 +2624,10 @@ def heaviside(x1, x2):
                                       x, (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex)) and not
                                       isinstance(x, generic) else str(asarray(x).dtype) for x in (x1, x2)))
     dt = _dtype_of(_LOOP_NAMES[loop[2]])
-    a, b = [asarray(x).astype(t) for x, t in ufunc("heaviside", 2)._admit((x1, x2), [dt, dt], "same_kind")]
+    a, b = [asarray(x).astype(t) for x, t in _default_admit("heaviside", (x1, x2), dt)]
     _float_out_shape([a.shape, b.shape], None)  # (NumPy's broadcast error)
-    r = asarray(where(isnan(a), a, where(a < 0, dt.type(0), where(a > 0, dt.type(1), b)))).astype(dt)
+    # (NaN where x1 is NaN, NumPy's NaN, of no sign: a -NaN x1 doesn't give its sign; x2's is kept)
+    r = asarray(where(isnan(a), dt.type(nan), where(a < 0, dt.type(0), where(a > 0, dt.type(1), b)))).astype(dt)
     return r[()] if r.ndim == 0 else r
 
 
@@ -2616,6 +2645,7 @@ def _gcd_lcm(name, f, a, b):
     operands promote to, a Python scalar weak (NEP 50), so an int32 array with a Python int is int32; the result of
     the exact values wrapped to the loop's width, as NumPy's C arithmetic wraps it; NumPy's UFuncTypeError for
     bools, floats or a uint64 with a signed int, which promote to no integer loop"""
+    a, b = _default_operands((a, b))
     loop = _default_loop(name, name, (a, b), uniform=True)
     if loop is None or loop[2] == "O":
         a, b = asarray(a), asarray(b)  # (an object or string operand: as before)
