@@ -969,64 +969,154 @@ def _fromiter_item_error(d, v):
     return ValueError("setting an array element with a sequence.")
 
 
-def _fromiter_seq(v):
-    return isinstance(v, (list, tuple)) or (isinstance(v, ndarray) and v.ndim > 0)
+def _fromiter_item(d, v):
+    """Item v of fromiter as an element of dtype d (neither object nor bool), converted as it is pulled, before the
+    next is (a later change to v doesn't reach the result, and a bad item stops the pulling there, with its error):
+    a value array(values, d) takes as it is, or NumPy's error for v. (The items _fromiter_fast lets through need
+    nothing; anything else is converted alone)"""
+    k = d.kind
+    # (a sequence is no dimension: NumPy's error for it, not one for its contents)
+    if isinstance(v, (list, tuple, range)) or (isinstance(v, ndarray) and v.ndim > 0):
+        raise _fromiter_item_error(d, v)
+    if isinstance(v, ndarray):
+        v = v[()]
+    if isinstance(v, (str, bytes)) and k in "iufc":
+        # (a string into a number: Python's int, float or complex of it, and its error, as NumPy's; bytes decoded
+        # for complex, and for float, its error still the bytes')
+        if k == "c":
+            v = _builtins.complex(v.decode() if isinstance(v, bytes) else v)
+        elif k in "iu":
+            v = _builtins.int(v)
+        elif isinstance(v, bytes):
+            try:
+                v = _builtins.float(v.decode("latin-1"))
+            except ValueError:
+                raise ValueError(f"could not convert string to float: {v!r}") from None
+        else:
+            v = _builtins.float(v)
+    elif k == "U" and not isinstance(v, generic):
+        # (into a string type: Python's str of it, bytes decoded as ASCII, but a sequence's NumPy error (a mapping
+        # is no sequence))
+        t = type(v)
+        if (not isinstance(v, (str, bytes, dict)) and _builtins.hasattr(t, "__len__")
+                and _builtins.hasattr(t, "__getitem__")):
+            raise _fromiter_item_error(d, v)
+        return v.decode("ascii") if isinstance(v, bytes) else _builtins.str(v)
+    a = array([v], dtype=d)
+    if a.shape != (1,):
+        raise _fromiter_item_error(d, v)
+    return a[0]
 
 
 _FROMITER_NO_ARG = object()
 
 
-def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=-1, *, like=None):
+def _fromiter_like(like, args):
+    """NumPy's like= of fromiter: NotImplemented to go on as without it (an ndarray), else the result of like's
+    __array_function__, or NumPy's TypeError for a like without one"""
+    f = getattr(type(like), "__array_function__", None)
+    if f is None:
+        if isinstance(like, ndarray):
+            return NotImplemented
+        raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
+    r = f(like, fromiter, (type(like),), args, {})
+    if r is NotImplemented:
+        raise TypeError("no implementation found for 'numpy.fromiter' on types that implement __array_function__: "
+                        f"[{type(like)!r}]")
+    return r
+
+
+def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_ARG, *, like=None):
     """A new 1-D array of dtype from the items of an iterable, as NumPy's:
-    count -1 takes every item; count n >= 0 takes exactly the first n
-    (pulling no more from the iterator), a ValueError if it has fewer; any
-    other negative count an empty array, nothing pulled. Each item is one
-    element (a sequence item is an error but for the object and bool types)."""
-    # (iter and dtype are required: the defaults only give NumPy's words for a missing one)
+    count -1 (the default) takes every item; count n >= 0 takes exactly the
+    first n (pulling no more from the iterator), a ValueError if it has fewer;
+    any other negative count an empty array, nothing pulled. Each item is one
+    element, converted as it is pulled (a sequence item is an error but for
+    the object and bool types)."""
+    # (iter and dtype are required: the defaults only give NumPy's words for a missing one; count's tells a count
+    # given, passed on to like's __array_function__, from none)
     for pos, (name, v) in enumerate((("iter", iter), ("dtype", dtype))):
         if v is _FROMITER_NO_ARG:
             raise TypeError(f"fromiter() missing required argument '{name}' (pos {pos + 1})")
-    # (NumPy's order: the dtype, then count, then the iterator, then an unsized string type)
+    # (NumPy's order: the dtype, count, like, the iterator, an unsized string type, the array's size, the items)
     d = _np_dtype(dtype)
-    count = _operator.index(count)
-    if not -(1 << 63) <= count < (1 << 63):
+    n = -1 if count is _FROMITER_NO_ARG else count
+    if isinstance(n, ndarray) and n.ndim != 0:
+        raise TypeError("only integer scalar arrays can be converted to a scalar index")
+    n = _operator.index(n)
+    if not -(1 << 63) <= n < (1 << 63):
         raise OverflowError("Python int too large to convert to C ssize_t")
+    if like is not None:
+        r = _fromiter_like(like, (iter, dtype) + (() if count is _FROMITER_NO_ARG else (count,)))
+        if r is not NotImplemented:
+            return r
+    # (the iterator made once, and only its __next__ used after)
     it = _builtins.iter(iter)
     if d.kind == "U" and d.itemsize == 0:
         raise ValueError("Must specify length when using variable-size data-type.")
-    if count == -1:
-        items = list(it)
-    elif count < 0:
-        items = []
-    else:
-        items = list(_itertools.islice(it, count))
-        if len(items) < count:
-            raise ValueError(f"iterator too short: Expected {count} but iterator had only {len(items)} items.")
-    n = len(items)
-    if d.kind == "O":
-        # (each item stored as it is: lists or tuples of equal lengths too, never a dimension)
-        out = empty(n, dtype=d)
-        for i, v in enumerate(items):
+    # (the array NumPy makes first: count elements, or for a negative count as many as the iterable's length hint,
+    # its errors NumPy's)
+    size = n if n >= 0 else _operator.length_hint(iter)
+    if size >= (1 << 63):
+        raise OverflowError("Python int too large to convert to C ssize_t")
+    if size * d.itemsize > (1 << 63) - 1:
+        raise ValueError("array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.")
+    k = d.kind
+    f1, f2, f3, lo, hi = _fromiter_fast(d)
+    f4 = d.type
+    values = []
+    append = values.append
+    pulled = 0
+    while n == -1 or pulled < n:
+        try:
+            v = _builtins.next(it)
+        except StopIteration:
+            if n >= 0:
+                raise ValueError(f"iterator too short: Expected {n} but iterator had only {pulled} items.") from None
+            break
+        pulled += 1
+        t = type(v)
+        if (t is int and lo <= v <= hi) or t is f1 or t is f2 or t is f3 or t is f4 or k == "O":
+            # (as it is: a scalar of d's own type too; for the object type, lists or tuples of equal lengths too,
+            # never a dimension)
+            append(v)
+        elif k == "b":
+            # (its truth, as NumPy's bool, but for an array of other than one element)
+            if isinstance(v, ndarray) and v.size != 1:
+                raise ValueError("setting an array element with a sequence.")
+            append(_builtins.bool(v))
+        else:
+            append(_fromiter_item(d, v))
+    if k == "O" and not _builtins.all(type(v) in _FROMITER_PLAIN for v in values):
+        out = empty(len(values), dtype=d)
+        for i, v in enumerate(values):
             out[i] = v
         return out
-    if d.kind == "b":
-        # (a sequence item is its truth, as NumPy's bool)
-        items = [_builtins.bool(v) if _fromiter_seq(v) else v for v in items]
-    try:
-        out = array(items, dtype=d)
-    except (TypeError, ValueError) as e:
-        err = e
-    else:
-        if out.shape == (n,):
-            return out
-        err = None
-    # (a sequence item: NumPy's error for the first one, not a dimension of the result)
-    for v in items:
-        if _fromiter_seq(v):
-            raise _fromiter_item_error(d, v)
-    if err is not None:
-        raise err
-    return out
+    return array(values, dtype=d)
+
+
+# (the types of items an object array takes from array(values, object) as they are, none of them a sequence)
+_FROMITER_PLAIN = frozenset((int, float, complex, str, bytes, _builtins.bool, type(None)))
+
+
+class _FROMITER_NO_TYPE:
+    """(no item's type: a place of _fromiter_fast's three left empty)"""
+
+
+def _fromiter_fast(d):
+    """The items fromiter stores for dtype d as they are, array(values, d) converting them as NumPy would have
+    each: three types of them, and the bounds of a Python int among them (within d's and +-2**53, the bounds of a
+    Python int Sagebrush's int64 and float64 hold exactly)"""
+    k = d.kind
+    b, none = _builtins.bool, _FROMITER_NO_TYPE
+    fast = {"i": (b, none, none), "u": (b, none, none), "f": (b, float, none), "c": (b, float, complex),
+            "b": (b, none, none), "U": (str, none, none)}.get(k, (none, none, none))
+    if k in "iu":
+        info = iinfo(d)
+        return fast + (_builtins.max(info.min, -2 ** 53), _builtins.min(info.max, 2 ** 53))
+    if k in "fc":
+        return fast + (-2 ** 53, 2 ** 53)
+    return fast + (1, 0)
 
 
 # ------------------------------------------------------------------ ufuncs

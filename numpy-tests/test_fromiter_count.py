@@ -130,3 +130,195 @@ for d in ["U", "U0", str, np.str_]:
 show("unsized empty", lambda: np.fromiter([], "U"))
 show("strings to int", lambda: np.fromiter(["12", "3"], int, 1))
 show("strings to float", lambda: np.fromiter(["1.5", "2"], float))
+
+
+# (Codex review of fb649c5e) the iterator made once, and only its __next__ used after
+class LogIter:
+    def __init__(self):
+        self.log = []
+
+    def __iter__(self):
+        self.log.append("start")
+        return self
+
+    def __next__(self):
+        raise StopIteration
+
+
+x = LogIter()
+show("iter once", lambda: np.fromiter(x, int))
+print("iter once log", x.log)
+
+
+class Cursor:
+    def __init__(self):
+        self.i = iter([1, 2])
+
+    def __next__(self):
+        return next(self.i)
+
+
+class Source:
+    def __iter__(self):
+        return Cursor()
+
+
+show("cursor without __iter__", lambda: np.fromiter(Source(), int))
+show("cursor without __iter__ count", lambda: np.fromiter(Source(), int, 1))
+
+
+# (a negative count: the iterable's own length hint, and its errors, as NumPy's)
+class Rows:
+    def __init__(self, n):
+        self.n, self.log = n, []
+
+    def __iter__(self):
+        self.log.append("iter")
+        return iter([1])
+
+    def __len__(self):
+        self.log.append("len")
+        if isinstance(self.n, Exception):
+            raise self.n
+        return self.n
+
+
+for c in [-1, -2, 0, 1, 2]:
+    r = Rows(ValueError("no length"))
+    show("length error count=%d" % c, lambda: np.fromiter(r, int, c))
+    print("length error count=%d log" % c, r.log)
+for n in [-5, 1, 2 ** 60, 2 ** 62]:
+    r = Rows(n)
+    show("length %d" % n, lambda: np.fromiter(r, int))
+    show("length %d count=-2" % n, lambda: np.fromiter(r, int, -2))
+    print("length %d log" % n, r.log)
+show("length 2**60 object", lambda: np.fromiter(Rows(2 ** 60), object))
+show("length 2**60 U", lambda: np.fromiter(Rows(2 ** 60), "U"))
+
+
+class Hint:
+    def __iter__(self):
+        return iter([1, 2])
+
+    def __length_hint__(self):
+        return 2 ** 70
+
+
+show("length hint 2**70", lambda: np.fromiter(Hint(), int))
+
+
+# (each item converted as it is pulled: a later change to it doesn't reach the result)
+def mutating():
+    x = []
+    yield x
+    x.append(1)
+    yield x
+
+
+show("mutated list bool", lambda: np.fromiter(mutating(), bool, 2))
+print("mutated list object", np.fromiter(mutating(), object, 2).tolist())
+
+
+def mutating_array():
+    a = np.array([1.5])
+    yield a.reshape(())
+    a[0] = 9
+    yield a.reshape(())
+
+
+show("mutated 0-d array", lambda: np.fromiter(mutating_array(), float))
+
+# (a bad item: its error, the items after it not pulled)
+for d, items in [(int, [[1], 9]), (int, ["x", 1, 2]), (float, ["5", "x", 3]), (np.uint8, [1, -1, 3]),
+                 (np.int8, [999, [1]]), (np.int64, [1, 2 ** 70, 3]), (int, [1, (2,), 3])]:
+    for c in [-1, len(items)]:
+        it = iter(items)
+        show("bad item %s %r count=%d" % (np.dtype(d), items, c), lambda: np.fromiter(it, d, c))
+        print("  rest", list(it))
+show("sequence before short", lambda: np.fromiter([[1]], int, 2))
+show("overflow before sequence", lambda: np.fromiter([999, [1]], np.int8, 2))
+
+# (a sequence item is no dimension, and NumPy's error is the sequence's, not its contents')
+for d in [int, np.int8, float, complex, "U3", "U20", bool, object]:
+    for v in [range(2), range(0), [[999]], [[1]], np.array([[1]]), np.arange(2), np.array([])]:
+        show("sequence %s %r" % (np.dtype(d), v), lambda: np.fromiter([v], d, 1))
+
+# (bool: the truth of each item, alone)
+show("bool str and list", lambda: np.fromiter(["a", []], bool, 2))
+show("bool str and 0", lambda: np.fromiter(["a", 0], bool))
+show("bool strings", lambda: np.fromiter(["", "False", "0", "a"], bool))
+show("bool misc", lambda: np.fromiter([None, (), (0,), {}, {1: 2}, 0.0, np.float64(0.5), np.array(0)], bool))
+
+# (count: an array of more than none dimension refused, before anything is pulled)
+for c in [np.array([1]), np.array([[1]]), np.array([1, 2]), np.array(1), np.array(2, np.uint8)]:
+    it = iter([10, 20])
+    show("count %r" % (c,), lambda: np.fromiter(it, int, c))
+    print("  rest", list(it))
+
+# (an impossible size: NumPy's error before any item is pulled)
+for d, c in [(np.int64, 2 ** 60), (np.int64, 2 ** 63 - 1), (object, 2 ** 61), ("U4", 2 ** 62), (np.int64, 2 ** 62)]:
+    it = iter([8, 9])
+    show("too big %s %d" % (np.dtype(d), c), lambda: np.fromiter(it, d, c))
+    print("  rest", list(it))
+show("too big not iterable", lambda: np.fromiter(5, int, 2 ** 62))
+show("too big unsized", lambda: np.fromiter([1], "U", 2 ** 62))
+
+
+# (like: None or an array goes on as without it; an object with __array_function__ is asked; anything else refused)
+class Handles:
+    def __array_function__(self, func, types, args, kwargs):
+        return ("handled", func is np.fromiter, [t.__name__ for t in types], args, kwargs)
+
+
+class Declines:
+    def __array_function__(self, func, types, args, kwargs):
+        return NotImplemented
+
+
+class OnInstance:
+    pass
+
+
+inst = OnInstance()
+inst.__array_function__ = lambda *a: "instance"
+for name, like in [("None", None), ("array", np.zeros(2)), ("0-d array", np.array(1)), ("int", 1), ("list", [1]),
+                   ("float64", np.float64(1)), ("instance attribute", inst), ("declines", Declines())]:
+    show("like %s" % name, lambda: np.fromiter([1, 2], int, like=like))
+for label, f in [("like handles", lambda: np.fromiter([1, 2], int, like=Handles())),
+                 ("like handles count", lambda: np.fromiter([1, 2], int, 1, like=Handles())),
+                 ("like handles not iterable", lambda: np.fromiter(5, int, -1, like=Handles())),
+                 ("like handles unsized", lambda: np.fromiter([1], "U", 2 ** 62, like=Handles())),
+                 ("like handles dtype None", lambda: np.fromiter([1], None, like=Handles()))]:
+    try:
+        print(label, f())
+    except Exception as e:
+        print(label, type(e).__name__, e)
+show("like int bad dtype", lambda: np.fromiter(5, "zz", 1.5, like=1))
+show("like handles bad count", lambda: np.fromiter(5, int, 1.5, like=Handles()))
+show("like handles count array", lambda: np.fromiter([1], int, np.array([1]), like=Handles()))
+show("like handles no dtype", lambda: np.fromiter([1], like=Handles()))
+
+
+# (each item converted alone, as NumPy's: a string into a number by Python's int, float or complex, with its error;
+# a 0-d array by its value; anything into a string type by its str)
+for d in [int, np.int8, float, np.float32, complex]:
+    for v in [" 12 ", "1_0", "0x10", "+5", "1e3", "inf", " 1.5 ", "-0", "300", "1+2j", "", "bad", b" 7 ", b"1e3", b"x",
+              np.str_("4"), np.array("3"), np.array("x"), np.array(2.5), "99999999999999999999"]:
+        show("string item %s %r" % (np.dtype(d), v), lambda: np.fromiter([v], d))
+for v in [None, {}, {1: 2}, set(), b"12", bytearray(b"ab"), 1.5, 1e16, 1j, -0.0, True, 2 ** 70, np.float32(0.1),
+          np.int8(5), np.True_, np.str_("ab"), np.array(2.5, np.float32)]:
+    show("string type item %r" % (v,), lambda: np.fromiter([v], "U12"))
+show("bool complex and mapping", lambda: np.fromiter([1j, 0j, {}, {1: 2}], bool))
+show("scalars of the type", lambda: np.fromiter([np.float64(1.5), 2, np.float64(-0.0)], float))
+show("scalars of another type", lambda: np.fromiter([np.float32(0.1), np.int8(3)], float))
+
+
+class FloatHint:
+    def __iter__(self):
+        return iter([1, 2])
+
+    def __length_hint__(self):
+        return 2.5
+
+
+show("length hint float", lambda: np.fromiter(FloatHint(), int))
