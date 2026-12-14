@@ -171,6 +171,7 @@ const fixture = { format: "sagebrush-space", version: 1, title: "Programs", text
   { id: "array", kind: "code", text: "[[1]]" },
   { id: "plot", kind: "plot3d", text: "sphere()" },
   { id: "print", kind: "code", text: "print(1)", output: "1", outputError: false, displays: ["1"], scene: { objects: [] }, svg: "<svg/>", png: "AA==" },
+  { id: "mesh", kind: "math", code: "sphere()", output: "old" },
 ] };
 await ev(`space3d.load(${JSON.stringify(fixture)}, "Programs")`);
 await copy("Programs");
@@ -198,13 +199,21 @@ await click("text");
 const language = await ev(`${el("language")}.value`);
 await fill(el("name"), "Globe");
 await click("apply");
+await choose("n3");
+await click("text");
+const mathLanguages = await ev(`[...${el("language")}.options].map(o => o.value)`);
+await fill(el("language"), "python");
+await fill(`${el("draft")}.querySelector("textarea")`, "plot3d(lambda x,y:x+y, (-1,1), (-1,1))");
+await click("apply");
 await choose("n2");
 await click("text");
 await fill(`${el("draft")}.querySelector("textarea")`, "print(2)");
 await click("apply");
 await click("save");
 await until("!space3d.unsaved");
-const [, plot, print] = (await readPrograms()).nodes;
+const [, plot, print, mesh] = (await readPrograms()).nodes;
+ok(mathLanguages.join() === "sage,python" && mesh.mode === "python" && mesh.code.startsWith("plot3d(") &&
+  !("text" in mesh || "lang" in mesh || "output" in mesh), "Text saves the surface program and clears its old output", mesh);
 await click("edit");
 await ev('space3d.select("plot")');
 ok(language === "sage" && plot.title === "Globe" && plot.text === "sphere()" && !("lang" in plot) &&
@@ -234,9 +243,10 @@ if (await ev(`!${el("tools")}.hidden`)) {
 // Bypass inert controls. The code entry point must refuse even a source outside
 // the document, before any lookup. A binding change goes straight to commit.
 const refused = await ev(`import("./space.js").then(({ editorForTests: api }) =>
-  api && [api.code(-1, { id: "missing", text: "pending" }), api.code(0, { text: "pending" }), api.bindings({ ground: "array" })])`);
+  api && [api.code(-1, { id: "missing", text: "pending" }), api.code(0, { text: "pending" }), api.bindings({ ground: "array" }), api.code(3, { code: "pending" })])`);
 ok(refused?.[0] === false && refused[1] === false, "pending load refuses code at the editor boundary");
 ok(refused?.[2] === false, "pending load refuses a binding commit");
+ok(refused?.[3] === false && await ev(`${el("math")}.disabled`), "pending load refuses math edits and addition");
 const accepted = await ev("space3d.unsaved");
 await ev("releaseLoad()");
 ok(await until(`space3d.space.title !== "Programs" && !${el("edit")}.disabled`) && locked && !accepted,

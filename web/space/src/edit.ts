@@ -2,6 +2,7 @@
 // nodes (textures, cached file contents and cyclic links never go through JSON).
 import * as THREE from "three";
 import { render as markdown } from "../../markdown.ts";
+import { cayley } from "./cayley.ts";
 import { editor } from "./code.ts";
 import { copyOwn, type WriteSpace } from "./files.ts";
 import { checkSpace, jsonSize, LIMITS } from "./read.ts";
@@ -108,7 +109,7 @@ export function editSpace(root: HTMLElement, view) {
     if (!active) return;
     menu(false);
     const n = node(), e = edges()[edge];
-    part("text").disabled = !n || !["note", "code", "plot3d"].includes(n.kind) || !!n.cell;
+    part("text").disabled = !n || !["note", "code", "plot3d", "math"].includes(n.kind) || !!n.cell;
     part("link").disabled = !n || doc.nodes.length < 2;
     part("link").setAttribute("aria-pressed", String(linking));
     part("link").textContent = linking ? "Cancel link" : "Link";
@@ -184,7 +185,8 @@ export function editSpace(root: HTMLElement, view) {
   function replace(i, patch, message, draw = true) {
     const nodes = doc.nodes.slice();
     nodes[i] = { ...nodes[i], ...patch };
-    if (view.runnable(nodes[i]) && (nodes[i].text !== doc.nodes[i].text || nodes[i].lang !== doc.nodes[i].lang)) clearOutput(nodes[i]);
+    const old = doc.nodes[i], n = nodes[i];
+    if (view.runnable(n) && (n.kind === "math" ? n.code !== old.code || n.mode !== old.mode : n.text !== old.text || n.lang !== old.lang)) clearOutput(n);
     return commit({ ...doc, nodes }, i, message, draw);
   }
   function undo(redo = false) {
@@ -229,7 +231,9 @@ export function editSpace(root: HTMLElement, view) {
     while (titles.has(prefix + k)) k++;
     // Titles can fill gaps. Identity must survive deletion, history eviction and reopening.
     const id = kind + "-" + Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(16).padStart(8, "0")).join("");
-    const n = { id, kind, title: prefix + k, text: "", ...(kind === "code" ? { lang: "python" } : {}) };
+    const n = kind === "math"
+      ? { id, kind, title: "Cayley cubic", code: cayley, mode: "sage", resolution: 40, budget: 20 }
+      : { id, kind, title: prefix + k, text: "", ...(kind === "code" ? { lang: "python" } : {}) };
     const dir = camera.getWorldDirection(new THREE.Vector3()), eye = camera.position;
     const t = dir.y < -0.05 ? Math.max(8, (SIGN - eye.y) / dir.y) : 12;
     const x = snap(eye.x + t * dir.x), z = snap(eye.z + t * dir.z);
@@ -249,6 +253,7 @@ export function editSpace(root: HTMLElement, view) {
   }
   part("add").onclick = () => menu(!!kinds.hidden);
   part("note").onclick = () => add("note");
+  part("math").onclick = () => add("math");
   part("code").onclick = () => add("code");
 
   function move([x, z]: Point) {
@@ -337,7 +342,7 @@ export function editSpace(root: HTMLElement, view) {
   dialog.addEventListener("keydown", (e) => e.stopPropagation());
   dialog.oninput = () => { changed = true; status(); };
   function compose(copy = false) {
-    const n = node(), note = n?.kind === "note", shown = view.nodes[index];
+    const n = node(), note = n?.kind === "note", math = n?.kind === "math", shown = view.nodes[index];
     part("kind").textContent = copy ? "Save a copy in your files" : note ? "Markdown" : "Code";
     name.setAttribute("aria-label", copy ? "File name" : "Title");
     name.value = copy ? (file.split("/").pop() || "My space").replace(/\.space\.json$/i, "") + " copy" : n.title ?? n.id;
@@ -363,9 +368,9 @@ export function editSpace(root: HTMLElement, view) {
       value = () => ta.value;
       ta.focus();
     } else if (!copy) {
-      lang.replaceChildren(...view.languages.map((l) => new Option(l, l)));
+      lang.replaceChildren(...(math ? ["sage", "python"] : view.languages).map((l) => new Option(l, l)));
       lang.value = view.language(shown);
-      const ed = editor(draft, { value: shown.text, lang: lang.value, onRun: () => form.requestSubmit(), onChange: () => { changed = true; status(); } });
+      const ed = editor(draft, { value: math ? shown.code : shown.text, lang: lang.value, onRun: () => form.requestSubmit(), onChange: () => { changed = true; status(); } });
       draft.querySelector("textarea")!.setAttribute("aria-label", "Code");
       lang.onchange = () => { ed.lang = lang.value; };
       value = () => ed.value;
@@ -376,8 +381,8 @@ export function editSpace(root: HTMLElement, view) {
       if (loading) return;
       if (copy) { void persist(name.value.trim()); return; }
       const patch = { title: name.value,
-        ...(value() !== (shown.text ?? "") ? { text: value() } : {}),
-        ...(!note && lang.value !== view.language(shown) ? { lang: lang.value } : {}) };
+        ...(value() !== ((math ? shown.code : shown.text) ?? "") ? { [math ? "code" : "text"]: value() } : {}),
+        ...(!note && lang.value !== view.language(shown) ? { [math ? "mode" : "lang"]: lang.value } : {}) };
       if (Object.entries(patch).every(([key, v]) => n[key] === v) || replace(index, patch, "Text updated")) dismiss();
     };
   }
@@ -484,7 +489,7 @@ export function editSpace(root: HTMLElement, view) {
       loading = on;
       if (on) stopDrag(false);
       tools.inert = dialog.inert = part("overlay").inert = part("patterns").inert = on;
-      toggle.disabled = part("add").disabled = part("note").disabled = part("code").disabled = apply.disabled = on;
+      toggle.disabled = part("add").disabled = part("note").disabled = part("code").disabled = part("math").disabled = apply.disabled = on;
       part("add").textContent = on ? "loading…" : "+ Add";
       apply.textContent = on ? "loading…" : preview.hidden && lang.hidden ? "Create" : "Apply";
       status();
@@ -537,6 +542,9 @@ export function editSpace(root: HTMLElement, view) {
     code(i, n, modeChanged = false) {
       if (loading) return false;
       if (!doc || toggle.hidden) return;
+      if (doc.nodes[i]?.kind === "math") {
+        return replace(i, modeChanged ? { mode: n.mode } : { code: n.code }, "", false);
+      }
       const patch = modeChanged ? { lang: n.lang } : { text: n.text };
       if (i < 0) {
         const j = doc[programs]?.findIndex(p => p.id === n.id) ?? -1;

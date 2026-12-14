@@ -1,0 +1,199 @@
+// ci: web-browser/space order=82 chrome
+// After bun web/build.ts run node web/space/test-math.mjs.
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startChrome } from "../test-port.mjs";
+
+const here = new URL(".", import.meta.url).pathname;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failures = 0;
+const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); if (!c) failures++; };
+const port = 8700 + Math.floor(Math.random() * 90);
+const server = spawn("python3", [join(here, "..", "serve.py"), String(port)], { stdio: "ignore" });
+const profile = mkdtempSync(join(tmpdir(), "space-math-"));
+let chrome;
+process.on("exit", () => { chrome?.kill("SIGKILL"); server.kill("SIGKILL"); rmSync(profile, { recursive: true, force: true, maxRetries: 3 }); });
+// (Chrome's start, shared: up to 60 s for its DevTools port, one retry, and a failure that says why: web/test-port.mjs)
+const { port: cdpPort } = await startChrome(profile, () => (chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+  "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1024,720", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] })));
+const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
+const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+let id = 0;
+const pending = new Map(), errors = [];
+ws.addEventListener("message", (e) => {
+  const m = JSON.parse(e.data);
+  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description?.slice(0, 300) ?? m.params.exceptionDetails.text);
+});
+const send = (method, params = {}, ms = 30000) => Promise.race([new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); }), sleep(ms).then(() => ({ timeout: method }))]);
+const ev = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; };
+const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; ) { if (await ev(expr).catch(() => false)) return true; await sleep(150); } return false; };
+await send("Runtime.enable");
+await send("Emulation.setDeviceMetricsOverride", { width: 1360, height: 800, deviceScaleFactor: 1, mobile: false });
+await send("Page.enable");
+setTimeout(() => process.exit(1), 120000).unref();
+async function screenshot(name) {
+  if (!process.env.SPACE_MEDIA) return;
+  const shot = await send("Page.captureScreenshot");
+  writeFileSync(join(process.env.SPACE_MEDIA, name + ".png"), Buffer.from(shot.result.data, "base64"));
+}
+await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+  localStorage.setItem("space3d:quality", "low");
+  localStorage.setItem("space3d:folded", "1");
+  window.created = window.closedJobs = 0;
+  window.Worker = class extends Worker {
+    constructor(...args) { super(...args); created++; }
+    postMessage(data, ...args) {
+      if (typeof data.code === "string" && data.code.startsWith("plot_points = 20")) window.finer = true;
+      super.postMessage(data, ...args);
+    }
+    terminate() { closedJobs++; window.ended = performance.now(); super.terminate(); }
+  };
+  window.q = s => document.querySelector(s);
+  window.click = id => q('[data-c="'+id+'"]').click();
+  window.state = () => q(".runstate")?.textContent;
+  window.plot = () => space3d.objects.at(-1)?.userData.plot;
+  window.mesh = () => plot()?.children[0].children[0];
+  window.observe = () => {
+    window.first = null; window.blanks = 0; window.overlap = false; window.counts = [];
+    const start = performance.now();
+    function frame() {
+      const m = mesh();
+      if (m) {
+        if (first == null) first = Math.round(performance.now()-start);
+        const n = m.geometry.attributes.position.count;
+        if (counts.at(-1) !== n) counts.push(n);
+        const draws = plot().parent.children.filter(g => g.isGroup && g.children[0]?.children[0]?.isMesh);
+        const opacity = draws.map(g => g.children[0].children[0].material.opacity);
+        if (opacity.every(a => !a)) blanks++;
+        if (opacity.filter(a => a > 0 && a < 1).length >= 2) overlap = true;
+      } else if (first != null) blanks++;
+      window.watch = requestAnimationFrame(frame);
+    }
+    frame();
+  };
+` });
+const url = `http://127.0.0.1:${port}/space/?space=intro.space.json`;
+await send("Page.navigate", { url });
+await send("Page.bringToFront");
+const ready = "window.space3d?.space && space3d.frames > 3";
+ok(await until(ready, 30000), "viewer loads", errors);
+const space = (node) => ({ format: "sagebrush-space", version: 1, title: "Surfaces", textures: {}, nodes: node ? [node] : [] });
+const load = async (node) => ev(`space3d.load(${JSON.stringify(space(node))}, "Surfaces")`);
+for (const bad of [{ resolution: 2 }, { resolution: 3.5 }, { budget: -1 }, { mode: "invalid" }, { code: 42 }]) {
+  const invalid = space({ kind: "math", id: "m", code: "", ...bad });
+  ok(await ev(`space3d.load(${JSON.stringify(invalid)}).then(() => false, () => true)`), "invalid math object refused", bad);
+}
+await load();
+await ev('click("edit"); click("add"); observe(); click("math")');
+const example = await ev("space3d.space.nodes[0]");
+ok(example?.kind === "math" && /^math-[a-f0-9]{32}$/.test(example.id) && example.mode === "sage" && example.budget === 20 && example.resolution === 40, "Add places a math object", example);
+await ev('click("edit"); space3d.select(space3d.space.nodes[0].id); space3d.flyTo(0)');
+ok(await until("first != null"), "starter appears", await ev("[first,state(),counts]"));
+// Sage 10.10 bounding boxes for the cubic, plane and saddle, before fitting to the space.
+const bounds = () => ev(`(() => {
+  const g = mesh().geometry;
+  g.computeBoundingBox();
+  return [g.boundingBox.min.toArray(), g.boundingBox.max.toArray()];
+})()`);
+ok(JSON.stringify(await bounds()) === "[[-2,-2,-2],[2,2,2]]", "Cayley bounds", await bounds());
+await sleep(1100);
+await screenshot("coarse");
+ok(await until('state() === "40 points" && mesh()?.material.opacity === 1', 30000), "refines to target", await ev("[state(),counts]"));
+await ev("cancelAnimationFrame(watch)");
+ok(await ev("!blanks && overlap && counts.join() === '757,2595,10963'"), "Cayley grids cross-fade without a blank frame", await ev("[counts,overlap,blanks,first]"));
+await screenshot("cayley");
+// Start a fresh JS realm. Only the persistent cache can supply the second copy.
+await ev('q(".close").click(); click("edit"); click("undo"); click("edit")');
+ok(await ev("!space3d.unsaved"), "undo removes the math object");
+await send("Page.reload");
+await sleep(400);
+ok(await until(ready, 30000), "fresh viewer");
+const cubic = { id: "m", title: "Cayley cubic", kind: "math", code: example.code, position: [3, 0, 2] };
+await load(cubic);
+await ev('space3d.select("m")');
+ok(await until('state() === "40 points · cached"'), "reload restores finest mesh", await ev("state()"));
+await sleep(500);
+ok(await ev("created === 0 && mesh().geometry.attributes.position.count === 10963 && plot().parent.position.x === 3"),
+  "no worker, same surface in a new position", await ev("[created,closedJobs]"));
+const graph = "x,y = var('x y')\nplot3d(x+y, (x,-1,1), (y,-1,1), plot_points=37)";
+const slow = { ...cubic, title: "A plane", code: "if plot_points > 10:\n    while True: pass\n" + graph, budget: 5 };
+await load(slow);
+await ev('space3d.select("m")');
+ok(await ev('!plot() && created === 0'), "custom code needs Run");
+await ev('window.start = performance.now(); q(".run").click()');
+ok(await until('state() === "10 points · refining…"', 5400), "coarse pass finishes before the deliberate stall", await ev("state()"));
+await ev("window.beforeStop = space3d.frames");
+ok(await until('state() === "stopped at 10 points (budget)"', 6500), "budget reported", await ev("state()"));
+const elapsed = await ev("Math.round(ended - start)");
+ok(elapsed >= 4900 && elapsed < 6500 && await ev("closedJobs === 1 && created === 1 && space3d.frames > beforeStop && mesh().geometry.attributes.position.count === 121"),
+  "one deadline terminates the worker, retains the plane and keeps rendering", elapsed);
+await screenshot("budget");
+await load({ ...slow, budget: 500 });
+await ev('space3d.select("m")');
+ok(await until('state() === "10 points · cached" && q(".hint").parentElement.textContent.includes("60 s budget")'), "partial cache and site budget ceiling", await ev("state()"));
+await ev('window.finer = false; q(".run").click()');
+ok(await until('finer && state() === "10 points · refining…" && created === 2'), "explicit Run starts another worker");
+await sleep(500);
+await load(cubic);
+ok(await until("closedJobs === 2 && mesh()?.geometry.attributes.position.count === 10963"), "leaving closes the worker and drops late results");
+
+for (const change of [{ resolution: 39 }, { mode: "python" }]) {
+  await load({ ...slow, ...change });
+  await sleep(200);
+  ok(await ev("!plot() && created === 2"), "grid and mode participate in the key", change);
+}
+// Even an interrupt before the first pass has a deadline and leaves room for the next run.
+await load({ ...cubic, budget: 0.1, code: "while True: pass" });
+await ev('space3d.select("m"); q(".run").click()');
+ok(await until('state() === "stopped at 0 points (budget)" && !plot() && closedJobs === created', 3000), "startup is inside the budget");
+await ev("window.initial = created");
+await load({ ...cubic, resolution: 12, code: graph });
+await ev('space3d.select("m"); q(".run").click()');
+ok(await until('state() === "12 points"'), "non-doubling target", await ev("state()"));
+ok(JSON.stringify(await bounds()) === "[[-1,-1,-2],[1,1,2]]" && await ev("mesh().geometry.attributes.position.count === 169"),
+  "plot3d(x+y) on the requested grid", await bounds());
+const saddle = "x,y = var('x y')\nparametric_plot3d((x,y,x*y), (x,-1,1), (y,-1,1), color='purple')";
+await ev(`window.ta = q(".code-edit textarea"); ta.value = ${JSON.stringify(saddle)}; ta.dispatchEvent(new Event("input"))`);
+ok(await ev('state().includes("Earlier surface") && !!plot()'), "editing marks the old surface stale");
+await ev('q(".run").click()');
+ok(await until('state() === "12 points" && mesh()?.material.opacity === 1 && !mesh().material.transparent && created === initial + 2 && closedJobs === created'), "edit and rerun", await ev("[state(),created,closedJobs]"));
+ok(JSON.stringify(await bounds()) === "[[-1,-1,-1],[1,1,1]]" && await ev("space3d.unsaved"), "parametric saddle and edit history", await bounds());
+await screenshot("saddle");
+await ev('q(".close").click(); click("edit"); click("undo"); click("edit")');
+ok(await until('mesh()?.geometry.attributes.position.count === 169 && !space3d.unsaved && created === initial + 2'),
+  "undo reuses the previous mesh");
+const py = { ...cubic, mode: "python", resolution: 7, code: "plot3d(lambda x,y: x+y, (-1,1), (-1,1))" };
+await load(py);
+await ev('space3d.select("m"); q(".run").click()');
+ok(await until('state() === "7 points" && mesh()?.geometry.attributes.position.count === 64'), "Python callable below the starter resolution", await ev("state()"));
+ok(JSON.stringify(await bounds()) === "[[-1,-1,-2],[1,1,2]]", "Python plane bounds", await bounds());
+
+// A larger persistent mesh survives an actual reload and a full edit cache.
+const genus = { ...cubic, title: "Genus 2", resolution: 60,
+  code: "x,y,z = var('x y z')\nimplicit_plot3d(((x-1)^2+y^2-.36)*((x+1)^2+y^2-.36)*(x^2+y^2-3.24)+12*z^2 == 0, (x,-2,2), (y,-2,2), (z,-2,2))" };
+await load(genus);
+await ev('space3d.select("m"); space3d.flyTo(0); click("runall")');
+ok(await until('state() === "60 points" && mesh()?.material.opacity === 1', 30000), "Run all reaches 60 points", await ev("state()"));
+await screenshot("genus");
+await ev("window.oldPage = true");
+await send("Page.reload");
+ok(await until("!window.oldPage && " + ready, 30000), "fresh viewer for genus 2");
+await ev(`window.entries = () => Object.keys(localStorage).filter(k => k.startsWith("space3d:edit:"));
+  window.kept = entries().find(k => JSON.parse(localStorage[k]).points === 60);
+  for (const k of entries()) if (k !== kept) localStorage.removeItem(k);
+  if (kept) localStorage[kept] = JSON.stringify({...JSON.parse(localStorage[kept]), at: 0});
+  for (let i = 1; i < 200; i++) localStorage["space3d:edit:test:" + i] = JSON.stringify({at: i});`);
+await load(genus);
+await ev('space3d.select("m")');
+ok(await until('state() === "60 points · cached" && mesh()?.geometry.attributes.position.count === 29046 && created === 0'),
+  "genus 2 reopens without a worker", await ev("[state(),created]"));
+await load({ ...cubic, resolution: 10 });
+ok(await until('!!plot() && entries().length === 200 && !!localStorage[kept] && !localStorage["space3d:edit:test:1"]'),
+  "touching a mesh protects it from eviction");
+ok(!errors.length, "no page errors", errors);
+console.log(failures ? `${failures} FAILED` : "all passed");
+process.exit(failures ? 1 : 0);

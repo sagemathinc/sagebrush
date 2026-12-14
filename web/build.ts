@@ -913,12 +913,16 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   // (the commit this is built from: the one commit of the repository the viewer reads files of, web/space/src/read.ts)
   const SPACE_COMMIT = execFileSync("git", ["-C", join(here, ".."), "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   if (!/^[0-9a-f]{40}$/.test(SPACE_COMMIT)) throw new Error(`web/build.ts: HEAD isn't a commit hash: ${SPACE_COMMIT}`);
-  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "space", "src", "main.ts")], outdir: out, naming: { entry: "space.js", chunk: "chunks/[name]-[hash].js" }, splitting: true, target: "browser", format: "esm", minify: true, define: { __SB_SPACE_COMMIT__: JSON.stringify(SPACE_COMMIT) } });
+  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "space", "src", "main.ts")], outdir: out, naming: { entry: "space.js", chunk: "chunks/[name]-[hash].js" }, splitting: true, target: "browser", format: "esm", minify: true, define: { __SB_SPACE_COMMIT__: JSON.stringify(SPACE_COMMIT), __SB_SPACE_ENGINE__: JSON.stringify([buildId, engineHash]) } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);
   }
   for (const f of ["index.html", "format.md"]) copyFileSync(join(here, "space", f), join(out, f));
+  // A cold Sage worker can take longer to start than the whole preview should take.
+  const { preview } = await import("./space/src/cayley.ts");
+  const first = execFileSync("node", [join(here, "..", "build", "cli", "pyjs.cjs"), "--sage", "-c", preview], { encoding: "utf8", timeout: 20000 });
+  writeFileSync(join(out, "cayley.json"), JSON.stringify(JSON.parse(first)));
   // (the example spaces: the page's list, spaces.json, is what it offers)
   const examples = readdirSync(join(here, "space", "examples")).filter((f) => f.endsWith(".space.json")).sort();
   for (const f of examples) copyFileSync(join(here, "space", "examples", f), join(out, f));

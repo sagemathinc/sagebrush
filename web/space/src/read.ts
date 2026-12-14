@@ -149,6 +149,14 @@ export function checkSpace(s) {
   if ((s.edges?.length ?? 0) > LIMITS.edges) throw new Error(`it has more than ${LIMITS.edges} links`);
   if (s.tree && !(Array.isArray(s.tree.files) && s.tree.files.length <= LIMITS.files)) throw new Error("its tree is too large");
   for (const node of s.nodes ?? []) {
+    if (node?.kind === "math") {
+      if (typeof node.code !== "string" || !["sage", "python"].includes(node.mode ?? "sage"))
+        throw new Error("A math object needs code in sage or python mode");
+      if (node.resolution !== undefined && !(Number.isSafeInteger(node.resolution) && node.resolution >= 3))
+        throw new Error("Math resolution must be an integer of at least 3");
+      if (node.budget !== undefined && !(Number.isFinite(node.budget) && node.budget > 0))
+        throw new Error("Math budget must be positive seconds");
+    }
     const p = node?.groundPosition;
     if (p !== undefined && !(Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)))
       throw new Error("groundPosition needs two finite numbers [x, z]");
