@@ -5,6 +5,7 @@
     fig.update_traces(line_width=4, mode="lines+markers", selector=dict(name="a"))
 """
 
+import copy as _copy
 import sys
 
 from plotly.colors import qualitative as _qualitative
@@ -35,7 +36,8 @@ _UNDERSCORE_NAMES = tuple(sorted(_underscore_names(_TREE, set()), key=len, rever
 
 def _bad_property(cls_path, valid, name):
     return ValueError("Invalid property specified for object of type plotly.graph_objs.%s: %r\n\nDid you mean \"%s\"?"
-                      % (cls_path, name, _v.find_closest_string(name, valid)))
+                      % (cls_path, name, _v.find_closest_string(name if isinstance(name, (str, tuple)) else str(name),
+                                                                valid)))
 
 
 class _Props:
@@ -112,17 +114,25 @@ _TRACE_VALIDATORS = {
 
 
 def _key_path(key):
-    """plotly's key path: parts joined by '.', each split at its underscores (line_width is line.width) unless
-    it is a name that holds one."""
+    """plotly's key path: a tuple's own parts (("line", "width")), or a string's parts separated by '.', '[' or
+    ']' (line.width, line[width]; an empty part dropped), each split at its underscores (line_width is
+    line.width) unless it is a name that holds one.  A string with no '.', '[' or '_' is one name, as plotly's
+    (line]width is no path)."""
+    if isinstance(key, tuple):
+        return list(key) or [key]
+    if not isinstance(key, str) or not any(c in key for c in ".[_"):
+        return [key]
     parts = []
-    for piece in key.split("."):
+    for piece in key.replace("[", ".").replace("]", ".").split("."):
+        if not piece:
+            continue
         if "_" in piece[1:]:
             for name in _UNDERSCORE_NAMES:
                 piece = piece.replace(name, name.replace("_", "-"))
             parts.extend(p.replace("-", "_") for p in piece.split("_"))
         else:
             parts.append(piece)
-    return parts
+    return parts or [key]
 
 
 def _class_path(parts):
@@ -137,7 +147,7 @@ def _resolve(obj, key):
     """(the object holding key's last property or None where Sagebrush's plotly has none, that property's
     name, its node in _TREE, the path's names), checking each name against plotly's tree as plotly does: a name
     plotly hasn't raises its ValueError.  obj is the trace, its line or its marker."""
-    parts = _key_path(key) if isinstance(key, str) else [key]
+    parts = _key_path(key)
     if isinstance(obj, _Trace):
         node, prefix = _TREE, []
     else:
@@ -161,7 +171,7 @@ def _check_names(value, node, path):
     invalid one is plotly's ValueError before the refusal."""
     if isinstance(value, dict) and isinstance(node, dict):
         for k, v in value.items():
-            for part_path in [_key_path(k) if isinstance(k, str) else [k]]:
+            for part_path in [_key_path(k)]:
                 n = node
                 for i, part in enumerate(part_path):
                     if not isinstance(n, dict) or not isinstance(part, str) or part not in n:
@@ -179,6 +189,8 @@ def _set(obj, name, value, overwrite, path, node=None):
         cls, validator = _COMPOUNDS[name]
         if isinstance(value, dict) and not overwrite:
             _update(getattr(obj, name), value)
+        elif isinstance(value, dict) and not all(isinstance(k, str) for k in value):
+            raise TypeError("keywords must be strings")  # (plotly's Line(**value): a path key only merges in)
         elif value is None or isinstance(value, (dict, cls)):
             object.__setattr__(obj, name, cls(value._set if isinstance(value, cls) else value))
         else:
@@ -240,7 +252,8 @@ class _Trace:
     def update(self, dict1=None, overwrite=False, **kwargs):
         """plotly's trace update: dict1's properties, then the keywords' (line_width is line.width).  With
         overwrite, as plotly's batch applies them, a whole line or marker (line=...) is replaced first, from
-        either, and the paths into it (line_width) are set after, in whatever order they were given."""
+        either, and the paths into it (line_width) are set after, in whatever order they were given.  A value
+        refused stops the batch there: the ones given before it are set, and none after."""
         if not overwrite:
             _update(self, dict1, False)
             _update(self, kwargs, False)
@@ -249,13 +262,31 @@ class _Trace:
         for part in (dict1, kwargs):
             for key in part or ():
                 _resolve(self, key)
-        first = [i for i, (k, _) in enumerate(items) if isinstance(k, str) and k in _COMPOUNDS]
-        # (a path set to the value it already has records nothing in plotly's batch, so the compound's value stands)
-        same = [i for i in range(len(items)) if i not in first and _unchanged(self, *items[i])]
-        for i in first + [i for i in range(len(items)) if i not in first and i not in same]:
+        # (plotly's batch records the values in the order given and stops at the first it refuses: found by
+        # setting them in that order on a copy of the trace, so a refused value changes nothing after it)
+        trial, failed = _copy.copy(self), None
+        object.__setattr__(trial, "_json_coords", list(self._json_coords))
+        for name, (cls, _) in _COMPOUNDS.items():
+            if isinstance(getattr(self, name), cls):
+                object.__setattr__(trial, name, cls(getattr(self, name)._set))
+        for i, (key, value) in enumerate(items):
+            try:
+                holder, name, node, path = _resolve(trial, key)
+                _set(holder, name, value, True, path, node)
+            except Exception as e:
+                failed = i, e
+                break
+        items = items[:failed[0]] if failed else items
+        first = [i for i, (k, _) in enumerate(items) if len(_key_path(k)) == 1 and _key_path(k)[0] in _COMPOUNDS]
+        # (a path, or a whole line or marker, set to the value it already has records nothing in plotly's batch,
+        # so another key's value for it stands)
+        same = [i for i in range(len(items)) if _unchanged(self, *items[i])]
+        for i in [i for i in first if i not in same] + [i for i in range(len(items)) if i not in first and i not in same]:
             key, value = items[i]
             holder, name, node, path = _resolve(self, key)
             _set(holder, name, value, True, path, node)
+        if failed:
+            raise failed[1]
         return self
 
     @property
@@ -294,10 +325,11 @@ class Figure:
         self._legend_title = legend_title
         for t in self.data:
             if t.hovertemplate is None:
-                hover = ["%s=%%{%s}" % (name, key) for name, key in zip(self._axis_titles, ("x", "y", "z"))]
-                if legend_title is not None:
-                    hover.insert(0, "%s=%s" % (legend_title, t.name))
-                t.hovertemplate = "<br>".join(hover) + "<extra></extra>"
+                # One field per label, as plotly's: an axis with the color's label takes over its (first) place.
+                hover = {} if legend_title is None else {legend_title: t.name}
+                for name, key in zip(self._axis_titles, ("x", "y", "z")):
+                    hover[name] = "%%{%s}" % key
+                t.hovertemplate = "<br>".join("%s=%s" % field for field in hover.items()) + "<extra></extra>"
 
     def update_traces(self, patch=None, selector=None, row=None, col=None, secondary_y=None, overwrite=False,
                       **kwargs):
@@ -506,7 +538,16 @@ def _unchanged(trace, key, value):
     except (ValueError, NotImplementedError):
         return False
     if isinstance(current, _Props):
-        return False
+        # (a whole line or marker: the same properties set, None as no properties; arrays compared as plotly's)
+        if value is None or (isinstance(value, dict) and all(isinstance(k, str) for k in value)):
+            try:
+                value = type(current)(value)
+            except Exception:
+                return False
+        try:
+            return isinstance(value, type(current)) and bool(_vals_equal(value._set, current._set))
+        except Exception:
+            return False
     try:
         return bool(_vals_equal(current, value))
     except Exception:
@@ -871,6 +912,16 @@ def _column(data, key, what):
                          % (what, cols, key))
 
 
+def _same_column(data_frame, name, keys):
+    """Whether data_frame has a column name holding exactly keys (a Series taken from it)."""
+    try:
+        column = data_frame[name]
+    except (KeyError, IndexError, TypeError):
+        return False
+    column = column.tolist() if hasattr(column, "tolist") else list(column)
+    return column == keys
+
+
 def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, title=None,
             color_discrete_sequence=None, line_group=None, **kwargs):
     """plotly.express.line_3d: one 3D line through the points (x, y, z), or one per value of the color column,
@@ -889,10 +940,11 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
         if kwargs.get(name) is not None:
             raise NotImplementedError("line_3d(%s=...): facets are not in Sagebrush's plotly" % name)
     labels = dict(labels or {})
-    names, cols, originals = [], [], []
+    names, cols, originals, fields = [], [], [], []
     for key, v in (("x", x), ("y", y), ("z", z)):
         if v is None:
             raise ValueError("line_3d needs x, y and z (%s is missing)" % key)
+        fields.append(v if isinstance(v, str) else key)
         if isinstance(v, str):
             names.append(labels.get(v, v))
             original = _column(data_frame, v, key)
@@ -938,7 +990,19 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
             traces.append(_Trace([cols[0][j] for j in idx], [cols[1][j] for j in idx], [cols[2][j] for j in idx],
                                  str(k), palette[i % len(palette)],
                                  [_json_column([v[j] for j in idx], dtype) for v, dtype in originals]))
-        legend_title = labels.get(color, color) if isinstance(color, str) else "color"
+        # An array (not a column name) is named by its own name (a Series'), else by its argument, "color"; labels
+        # renames it by that name.
+        name = color if isinstance(color, str) else getattr(color, "name", None)
+        name = name if isinstance(name, str) else "color"
+        if not isinstance(color, str) and name in fields and not _same_column(data_frame, name, keys):
+            # (a Series named as another argument's field, and not that column itself: named by its argument)
+            name = "color"
+        legend_title = labels.get(name, name)
+        if not traces:
+            legend_title = None  # (no values, no legend: plotly's empty figure has no legend title)
+        elif not isinstance(legend_title, str):
+            raise TypeError("line_3d(labels=...): the label of %r must be a str, not %s"
+                            % (name, type(legend_title).__name__))
     return Figure(traces, names, title, legend_title)
 
 
@@ -951,7 +1015,13 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
 
 def __getattr__(name):
     # (the module's own __getattr__, as before: plotly's message, a public name saying it is not in Sagebrush yet)
-    raise _missing("module 'plotly.express' has no attribute %r" % (name,), name, __name__)
+    # (a str: its own characters, as CPython's message: str.__str__, not a subclass's __str__; type(), not
+    # isinstance, so a name's __class__ is never read; anything else, only by calling this directly: its repr, as before)
+    if issubclass(type(name), str):
+        msg = "module 'plotly.express' has no attribute '%s'" % (str.__str__(name),)
+    else:
+        msg = "module 'plotly.express' has no attribute %r" % (name,)
+    raise _missing(msg, name, __name__)
 
 
 try:
