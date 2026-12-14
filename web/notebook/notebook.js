@@ -18,7 +18,7 @@ import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
-import { openColorPicker, openPicker, parseColor, toHex } from "../color-picker.ts";
+import { closePickerWithin, openColorPicker, openPicker, parseColor, toHex } from "../color-picker.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
@@ -966,7 +966,7 @@ export function createNotebook(root, opts = {}) {
   // (an interact's output gone: its rerun, if one shows on the cell, no longer does)
   // (only its own entry: one of another notebook's run with the same key, drawn off the page, never takes the place of
   // the page's, nor is the page's forgotten with it)
-  const forgetInteracts = (box) => box.querySelectorAll(".interact").forEach((el) => {
+  const forgetInteracts = (box) => (closePickerWithin(box), box).querySelectorAll(".interact").forEach((el) => {
     if (el.sbIt && away.get(el.dataset.key) === el.sbIt) away.delete(el.dataset.key);
     const it = interacts.get(el.dataset.key);
     if (!it || (el.sbIt && it !== el.sbIt)) return;
@@ -1055,6 +1055,8 @@ export function createNotebook(root, opts = {}) {
       if (!old?.parentNode || !spec || typeof spec !== "object") continue;
       const w = h("div", "ctl");
       drawControl(w, { ...spec, name }, it);
+      // (a color picker open for the old control closes with it: the corrected value is what is shown)
+      closePickerWithin(old);
       old.replaceWith(w);
       it.ctls[name] = w;
     }
@@ -1382,10 +1384,11 @@ export function createNotebook(root, opts = {}) {
         if (picker && openPicker() === picker) { picker.close(); picker = null; return; }
         // (Esc puts back the color it opened with as it was written: "blue", not its hex)
         const opened = cur, openedHex = parseColor(opened) ? toHex(parseColor(opened)) : null;
-        picker = openColorPicker({ anchor: swatch, value: cur, label: c.label, input: pick, close: (x) => { if (x === openedHex && cur !== opened) pick(opened); } });
+        picker = openColorPicker({ anchor: swatch, value: cur, label: c.label, input: pick, close: (x, reverted) => { if (reverted && x === openedHex && cur !== opened) pick(opened); } });
       };
       txt.onchange = () => { const x = txt.value.trim(); if (!parseColor(x)) { txt.value = cur; return; } pick(x); };
-      it.setters[c.name] = (x) => { show(x); it.values[c.name] = x; };
+      // (Python's correction of a value sent from the page: shown, and in the picker too if it is open)
+      it.setters[c.name] = (x) => { show(x); if (picker && openPicker() === picker) picker.quiet(String(x)); it.values[c.name] = x; };
     } else {
       // (a text box: Text, a Textarea (rows), a Password, a Combobox (options suggested))
       const inp = v.appendChild(c.rows ? h("textarea", "", { id, value: c.value, rows: Math.max(1, Math.min(40, +c.rows)), spellcheck: false })

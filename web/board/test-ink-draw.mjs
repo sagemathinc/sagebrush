@@ -276,6 +276,9 @@ try {
   // (past the corner: the knob stays at it, the pointer captured)
   await drag(line(sq.x + sq.w * 0.2, sq.y + sq.h * 0.8, sq.x + sq.w + 30, sq.y - 30, 8));
   const dragged = await ev("JSON.parse(localStorage.getItem('sagebrush-board-pen'))");
+  // (and the knob stays on the square: pointer coordinates clamped, as the keys' are)
+  const knob = await ev("(() => { const k = document.querySelector('.sbcp-knob'), sv = document.querySelector('.sbcp-sv'); return { left: parseFloat(k.style.left), top: parseFloat(k.style.top), now: sv.getAttribute('aria-valuenow') }; })()");
+  check(knob.left >= 0 && knob.left <= 100 && knob.top >= 0 && knob.top <= 100 && knob.now === "100", "a drag past the square's corner leaves the knob on the square: " + JSON.stringify(knob));
   const full = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return Math.max(...v) === 255 && Math.min(...v) === 0; };
   check(dragged.color !== opened && full(dragged.color) && dragged.custom === dragged.color && await ev("document.querySelector('.ink-row .ink-x').getAttribute('aria-pressed') === 'true'"), "a drag past the square's corner gives the pen its hue at full saturation and brightness, at once: " + JSON.stringify(dragged));
   // (typed: a CSS name; then Esc puts back the color it opened with)
@@ -305,6 +308,9 @@ try {
   await drag(line(c1.x, c1.y, c1.x + 150, c1.y, 8));
   const both = (await strokes()).slice(-2).map((x) => x.color);
   check(JSON.stringify(both) === JSON.stringify([firstColor, "#1d4ed8"]), "a stroke keeps its own color after the pen's changes: " + JSON.stringify(both));
+  // (and is drawn so: the first stroke's pixels are still its green, not the pen's blue)
+  const px = await pixel(c0.x + 100, c0.y);
+  check(px[1] > px[0] + 60 && px[1] > px[2], "...and drawn in it: " + JSON.stringify(px));
   await ev("document.querySelector('.ink-row .ink-x').click(), 1");
   await until("!!document.querySelector('.sbcp')", 2000);
   await key("Escape", 27);

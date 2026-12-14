@@ -332,6 +332,32 @@ try {
     sageForms.push(await ev("sagebrush.notebook.cells()[0].out.querySelector('.interact .iout')?.textContent.trim() ?? ''"));
   }
   ok(sageForms.every((t) => /^RGB color \(/.test(t)) && !sageForms.some((t) => /Error/.test(t)) && /^RGB color \(0\.0, 0\.50/.test(sageForms[0]), "Sage's color_selector gets every typed CSS form as hex, a Color each time: " + JSON.stringify(sageForms));
+  // (Codex round 2: a choice kept by a click outside is never mistaken for Esc, though it has the same channels as the
+  // color it opened with (transparent and black); and a value Python corrects while the picker is open is the picker's
+  // too, so what is shown and what Python holds agree, also after Esc)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "cq", code: "import ipywidgets as w\nct = w.ColorPicker(value='transparent', description='ct')\nco = w.ColorPicker(value='blue', description='co')\nco.observe(lambda ch: setattr(co, 'value', 'red') if ch['new'] == '#0000e6' else None, 'value')\nw.VBox([ct, co])", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  const pyOf = (name) => ev(`new Promise((res) => { let o = ""; sagebrush.kernel.execute('print(${name}.value)', { mode: 'python', repl: true }, { start() {}, out(t) { o += t; }, display() {}, interact() {}, clear() {}, done: () => res(o.trim()), stopped: () => res(o), skipped: () => res(o) }); })`);
+  const pickAt = (i) => `sagebrush.notebook.cells()[0].out.querySelectorAll('.interact .colorpick')[${i}]`;
+  await ev(`(${pickAt(0)}.querySelector('.swatch').click(), 1)`);
+  await until("!!document.querySelector('.sbcp')");
+  await ev(`(() => { [...document.querySelectorAll('.sbcp-sw .sbcp-s')].find((b) => b.dataset.color === '#fab005').click(); [...document.querySelectorAll('.sbcp-sw .sbcp-s')].find((b) => b.dataset.color === '#000000').click(); return 1; })()`);
+  await sleep(200); await until(idleAll);
+  const away = await ev(`(() => { const r = sagebrush.notebook.cells()[0].el.getBoundingClientRect(); return { x: r.left + 4, y: r.top + 4 }; })()`);
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: away.x, y: away.y, button: "left", buttons: 1, clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: away.x, y: away.y, button: "left", buttons: 0, clickCount: 1 });
+  await sleep(300); await until(idleAll);
+  const keptBlack = [await pyOf("ct"), await ev(`${pickAt(0)}.querySelector('input').value`), await ev("!document.querySelector('.sbcp')")];
+  ok(keptBlack[0] === "#000000" && keptBlack[1] === "#000000" && keptBlack[2], "black chosen from transparent and kept by a click outside stays black (not mistaken for Esc): " + JSON.stringify(keptBlack));
+  await ev(`(${pickAt(1)}.querySelector('.swatch').click(), 1)`);
+  await until("!!document.querySelector('.sbcp')");
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 8 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 8 });
+  await sleep(400); await until(idleAll);
+  // (#0000e6, which the observer corrects to red: the control is redrawn with red, and the picker open for it closes)
+  const corrected = [await pyOf("co"), await ev(`${pickAt(1)}.querySelector('input').value`), await ev("!document.querySelector('.sbcp')")];
+  ok(corrected[0] === "red" && corrected[1] === "red" && corrected[2], "a value Python corrects while the picker is open is shown, and the picker closes with the old control: Python and the page agree: " + JSON.stringify(corrected));
   // (destroy: the cells, and what was typed into their controls, are gone)
   await ev(`(sagebrush.notebook.load(${doc([{ id: "x0", code: "import ipywidgets as w\npx = w.Password(description='px')\npx", outputs: [] }])}), 1)`);
   await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");

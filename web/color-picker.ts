@@ -123,10 +123,11 @@ export interface PickerOptions {
   swatches?: string[];
   input?: (hex: string) => void;
   change?: (hex: string) => void;
-  close?: (hex: string) => void;
+  /** `reverted`: closed with Esc (the color put back), not with a choice kept */
+  close?: (hex: string, reverted: boolean) => void;
 }
 
-export interface Picker { el: HTMLElement; value(): string; set(c: string): void; close(): void }
+export interface Picker { el: HTMLElement; anchor: HTMLElement; value(): string; set(c: string): void; /** shown without telling input or change: the owner's own correction */ quiet(c: string): void; close(): void }
 
 // (the eyedropper's icon, built as elements: no markup from strings)
 function eyeIcon(): SVGSVGElement {
@@ -141,6 +142,9 @@ function eyeIcon(): SVGSVGElement {
 let open: Picker | null = null;
 /** The picker open now, if one is. */
 export const openPicker = () => open;
+/** Close the open picker if the element it was opened by is inside `node` (its owner redrawn or removed: a widget's
+ * control redrawn by Python's correction, a notebook output cleared), keeping what was chosen. */
+export function closePickerWithin(node: Node) { if (open && node.contains(open.anchor)) open.close(); }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", props: Record<string, unknown> = {}) => {
   const e = document.createElement(tag);
@@ -286,7 +290,7 @@ export function openColorPicker(o: PickerOptions): Picker {
     removeEventListener("scroll", place, true);
     root.remove();
     if (root.contains(document.activeElement) || document.activeElement === document.body) o.anchor.focus();
-    o.close?.(committed);
+    o.close?.(committed, revert);
   };
   // (the press that closes it does nothing else: on a board, it would draw a dot)
   const outside = (e: Event) => {
@@ -320,7 +324,9 @@ export function openColorPicker(o: PickerOptions): Picker {
     root.style.top = `${clamp(top, m, Math.max(m, innerHeight - h - m))}px`;
   };
 
-  const picker: Picker = { el: root, value, set, close: () => close() };
+  // (a value its owner corrected (a widget's observer): shown, and taken as what was last sent, so nothing is sent back)
+  const quiet = (c: string) => { const p = parseColor(c); if (!p) return; hsv = rgbToHsv(p, hsv.h); paint(); last = committed = value(); };
+  const picker: Picker = { el: root, anchor: o.anchor, value, set, quiet, close: () => close() };
   open = picker;
   document.body.append(root);
   paint();

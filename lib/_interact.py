@@ -40,7 +40,7 @@ class Control:
         self.default, self.label = default, label
 
     def __repr__(self):
-        return "%s(%s)" % (type(self).__name__, ", ".join("%s=%r" % kv for kv in sorted(self.spec().items()) if kv[0] != "kind"))
+        return "%s(%s)" % (type(self).__name__, ", ".join("%s=%r" % kv for kv in sorted(self.spec().items()) if kv[0] not in ("kind", "hex")))
 
     def spec(self):
         """The control's description sent to the page (kind, value, ...).
