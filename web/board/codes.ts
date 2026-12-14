@@ -8,14 +8,14 @@
 // board this is one engine, as BoardCode is (mount.ts): each call goes to
 // the language of the items it names.
 
-import type { BoardMode } from "./doc";
+import { LANGUAGE_NAMES as NAMES, type BoardMode } from "./doc";
+import { isFallbackMode } from "../notebook/fallback-kernel.js";
 import { BOARD_SEED, BoardCode, type CheckOps, type CodeState } from "./code";
 import { DOC_CAP, ENTRY_MAX, sizeOf, type CachedOutputs, type OutputCache } from "./outcache";
 import type { Preview } from "./preview";
 
 /** at most this many interpreters (languages) for one board */
 export const MAX_LANGUAGES = 4;
-const NAMES: Record<BoardMode, string> = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB" };
 
 type Item = { id: string; code: string; preview?: Preview; mode?: BoardMode };
 
@@ -50,7 +50,18 @@ export class BoardCodes {
   private refused = new Map<string, string>();
 
   /** @param make an interpreter for a language (the host's: page.ts) */
-  constructor(private make: (mode: BoardMode) => BoardCode) {}
+  constructor(private make: (mode: BoardMode) => BoardCode, private fallbacks = () => false, private hasChecks = () => false) {}
+
+  /** Show the reason even if the rest of the board is waiting for approval.
+   * No interpreter or runtime is started for an unavailable language. */
+  refuseUnavailable(items: { id: string; mode?: BoardMode }[], mode: BoardMode) {
+    this.refused.clear();
+    if (this.fallbacks()) return;
+    for (const it of items) {
+      const m = it.mode ?? mode;
+      if (isFallbackMode(m)) this.refused.set(it.id, `${NAMES[m]} can't run here. Open this board on the website to run it.`);
+    }
+  }
 
   /** the languages' engines, ready (none yet: true; false if any could not start) */
   get ready(): Promise<boolean> {
@@ -103,7 +114,7 @@ export class BoardCodes {
    * own, or `mode`, the board's): each language's engine is given its
    * items, in that order (one made for a language first used, past
    * MAX_LANGUAGES none: those items say so); an engine whose language
-   * has no items left is given none.  Resolves to the ids run.
+   * has no items left is closed.  Resolves to the ids run.
    */
   /** told when a language's sync was held at the gate (capability.ts): its worker unconfined, the code not approved */
   onHeld?: () => void;
@@ -123,28 +134,37 @@ export class BoardCodes {
     // one's, held unrun: it runs.  Another document's ids are not its own.)
     const was = this.syncedDoc === this.cacheIdSet ? new Map(this.modeOf) : new Map<string, BoardMode>();
     this.syncedDoc = this.cacheIdSet;
+    this.refuseUnavailable(items, mode);
     for (const it of items) {
+      if (this.refused.has(it.id)) continue;
       const m = it.mode ?? mode, before = was.get(it.id);
       const item = before !== undefined && before !== m && it.preview ? (({ preview: _, ...rest }) => rest)(it) : it;
       (parts.get(m) ?? parts.set(m, []).get(m)!).push(item);
     }
     this.modeOf.clear();
-    this.refused.clear();
+    // Checks also use the board language, even on a board of questions
+    // alone. Reserve its slot, leaving creation to the first Check.
+    if (!parts.has(mode) && !isFallbackMode(mode) && this.hasChecks()) parts.set(mode, []);
     const used = [...parts.keys()];
     // (the board's own language first, then in the order they come: those past the cap refused)
     used.sort((a, b) => (a === mode ? -1 : b === mode ? 1 : 0));
-    const allowed = new Set(used.filter((m) => this.engines.has(m)).concat(used.filter((m) => !this.engines.has(m))).slice(0, MAX_LANGUAGES));
+    const allowed = new Set(used.slice(0, MAX_LANGUAGES));
+    // Free the slots before starting any new interpreters. A retired
+    // language has no approval for another dispatch, even an empty sync.
+    for (const [m, e] of this.engines) if (!allowed.has(m)) {
+      this.engines.delete(m);
+      e.close();
+    }
     const runs: Promise<string[]>[] = [];
     for (const [m, its] of parts) {
       if (!allowed.has(m)) {
         for (const it of its) this.refused.set(it.id, `${NAMES[m]} isn't run: a board runs at most ${MAX_LANGUAGES} languages`);
         continue;
       }
+      if (!its.length && !this.engines.has(m)) continue;
       for (const it of its) this.modeOf.set(it.id, m);
       runs.push(this.engine(m)!.sync(its.map(({ mode: _, ...rest }) => rest), m, seed ?? BOARD_SEED, digest));
     }
-    // (a language with no items now: its cells gone)
-    for (const [m, e] of this.engines) if (!parts.has(m)) runs.push(e.sync([], m, seed ?? BOARD_SEED, digest));
     return (await Promise.all(runs)).flat();
   }
 
@@ -168,6 +188,7 @@ export class BoardCodes {
   }
   /** a code item's code, highlighted in its language */
   highlight(src: string, id: string): string | null {
+    if (this.refused.has(id)) return null;
     const e = this.of(id) ?? [...this.engines.values()][0];
     return e?.highlight ? e.highlight(src) : null;
   }

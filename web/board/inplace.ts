@@ -13,7 +13,7 @@
 // and a whole visit is one undo step.  A part left empty is taken off.
 
 import type { Board } from "./board";
-import { getOwn, type BoardDoc, type DocGroup, type DocNote } from "./doc";
+import { LANGUAGE_NAMES as LANGUAGES, getOwn, type BoardDoc, type DocGroup, type DocNote } from "./doc";
 import { docHead, entryExamples, searchIndex, type DocEntry } from "../docsearch";
 import { prepare, type ImageStore, type ImageInfo } from "./images";
 import { highlight as highlightPython, highlightMarkdown } from "../notebook/highlight.js";
@@ -234,7 +234,7 @@ export class InPlace {
     ta.setAttribute("autocapitalize", "off");
     ta.setAttribute("autocomplete", "off");
     // (until its language's interpreter is loaded: Python's and Sage's own highlighting; Magma's and MATLAB's text as it is, not as Python)
-    const fallback = (s: string) => (lang === "python" || lang === "sage" ? highlightPython(s, lang === "sage") : esc(s));
+    const fallback = (s: string) => (lang === "python" || lang === "cpython" || lang === "sage" ? highlightPython(s, lang === "sage") : esc(s));
     const paint = () => { pre.innerHTML = (this.host.highlight(this.id) ?? fallback)(ta.value); };
     ta.addEventListener("input", paint);
     ta.addEventListener("input", () => this.refilter());
@@ -870,7 +870,6 @@ const clearTop = () => Math.max(48, document.querySelector(".board-toolbar:not([
 
 // (the completions listed at most: the notebook's 500)
 const SHOWN = 500;
-const LANGUAGES: Record<string, string> = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB" };
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 function area(cls: string, value: string, placeholder: string) {
