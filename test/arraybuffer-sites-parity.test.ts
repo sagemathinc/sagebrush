@@ -185,7 +185,7 @@ test("#15566: tsc 7 reads an iterator's, generator's and iterable's TReturn and 
       ["own", "OwnIt", "clean"],
       // (an explicit unknown TNext is an argument, as a builtin iterator's isn't; a TNext holding a store is a store)
       ["iterU", "Iterator<string, void, unknown>", "opaque"], ["ioV", "IteratorObject<string, void>", "opaque"], ["aitU", "AsyncIterator<string, void, unknown>", "opaque"],
-      ["itBuf", "Iterator<string, void, Uint8Array>", "store"],
+      ["itBuf", "Iterator<string, void, Uint8Array>", "store"], ["itAny", "Iterator<string, void, any>", "opaque"],
       // (a stateful iterator class is its members: private state makes it no lib iterator)
       ["counter", "Counter", "clean"], ["counterBuf", "CounterBuf", "clean"],
     ];
