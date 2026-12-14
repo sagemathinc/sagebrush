@@ -16,6 +16,9 @@ export interface LocalTurn {
   interrupt(): void;
   answer(id: string, approve: boolean): void;
   done: Promise<void>;
+  /** a real local agent's (the /linux/ prototype's agent in browser): the person's message into the running turn,
+   *  without interrupting it; false when it can't take it now (then it is queued) */
+  steer?(text: string): boolean;
 }
 
 export interface SessionHost {
@@ -174,6 +177,8 @@ export class ChatSession {
   /** Whether a message to this thread now can steer its running turn: the turn is the paired agent's, running, and
    *  that agent said it takes steers (chat.steer). */
   canSteer(thread: Thread): boolean {
+    // (a local agent's running turn that takes steers: the /linux/ prototype's agent in browser)
+    if (this.local.get(thread.id)?.turn.steer) return true;
     return this.live() && this.liveRunning.has(thread.id) && !this.isAway(thread) && !!this.host.pairing()?.hello?.features?.includes("chat.steer");
   }
 
@@ -199,7 +204,12 @@ export class ChatSession {
     const entry: UserEntry = { kind: "user", id: id(), text, mode, time: Date.now() };
     thread.entries.push(entry);
     if (thread.title === "New chat") thread.title = text.split("\n")[0].slice(0, 48);
-    if (mode === "steer") {
+    const localSteer = mode === "steer" ? this.local.get(thread.id)?.turn.steer : undefined;
+    if (localSteer) {
+      // (into the local agent's running turn, never interrupting it; if it can't take it now, it runs next)
+      if (localSteer(entry.text)) entry.receipt = "delivered";
+      else { entry.mode = "queued"; this.queues.set(thread.id, [...(this.queues.get(thread.id) ?? []), entry]); }
+    } else if (mode === "steer") {
       // (into the running turn, never interrupting it: the agent's receipts say what became of it)
       const sent = this.host.pairing()?.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: entry.text, steer: true });
       if (sent !== "ok") {

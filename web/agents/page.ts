@@ -57,7 +57,7 @@ import { inApp } from "../tauri-ipc";
 
 // (the /linux/ prototype's state, declared before anything renders: localhost only, see offerLinuxClaude below)
 const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
-let linuxClaude: { name: string; short: string; turn(prompt: string, emit: (d: import("../workspace/agent-chat/events").Draft) => void): import("./fake-agent").FakeTurn } | null = null;
+let linuxClaude: { name: string; short: string; turn(prompt: string, emit: (d: import("../workspace/agent-chat/events").Draft) => void): import("../workspace/agent-chat/session").LocalTurn } | null = null;
 let linuxProtoOpen = false, linuxProtoStarted = false, linuxProtoName = "Claude";
 // (the message typed before Claude in browser was running: sent once it is signed in and ready)
 let pendingFirst: string | null = null;
