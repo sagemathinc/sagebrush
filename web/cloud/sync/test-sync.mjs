@@ -1151,12 +1151,20 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const s = await socket(sa);
   await hello(s, dev1);
   ok((await s.ask(batch(docE, 1, [[1, pid(1, "clientSEEE"), [], "seed"]])))?.t === "ack", "(#5986: the document made)");
+  const [c0, r0] = await Promise.all([d.testCounts(), recountOf(d)]);
   await d.hold({ name: `claim:${E1}` });
   const n0 = s.claims.length;
   const b1P = s.ask(batch(docE, 1, [[1, pid(2, E1), [], "one"]]), { wait: 30_000 });
   await until(async () => (await d.testWaiting()).includes(`claim:${E1}`));
   await new Promise((r) => setTimeout(r, 1100));
+  // (#6511: the claim sent again is held too, so the document is read between the refusal and it: a refused claim
+  // that committed its row anyway, and was answered "send again" after, would leave clientEXP1's row here)
+  await d.hold({ name: `claim:${E1}` });
+  await d.open({ name: `claim:${E1}`, waiting: true });
+  await until(async () => s.claims.length > n0 && (await d.testWaiting()).includes(`claim:${E1}`));
+  const [c1, r1] = await Promise.all([d.testCounts(), recountOf(d)]);
   await d.open({ name: `claim:${E1}` });
+  ok(c1?.clients === c0?.clients && c1?.batches === c0?.batches && r1.total === r0.total && r1.do_bytes === r0.do_bytes, "#5986 (#6511): the refused claim left the document as it was, no clientEXP1 row and the same totals, until it was sent again: " + JSON.stringify({ c0, c1, r0, r1 }));
   const b1 = await b1P;
   const cl = s.claims.slice(n0);
   ok(cl.length === 2 && cl[0].answer?.t === "error" && cl[0].answer.code === "busy" && cl[0].answer.detail?.message === "this call expired; send again", "#5986: the claim held past its pin is refused, 'this call expired; send again': " + JSON.stringify(cl.map((c) => c.answer)));
@@ -1164,6 +1172,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(b1?.t === "ack" && b1.batch?.new === 1, "#5986: batch 1 stored after the claim was sent again: " + JSON.stringify(b1));
   const b2 = await s.ask(batch(docE, 1, [[2, pid(3, E1), [pid(2, E1)], "two"]]), { wait: 30_000 });
   ok(b2?.t === "ack" && b2.batch?.new === 1 && s.claims.length === n0 + 2, "#5986: batch 2 stored, no gap, no claim again: " + JSON.stringify(b2));
+  ok((await d.testCounts())?.clients === c0?.clients + 1, "#5986 (#6511): the claim sent again made clientEXP1's row (the reading above sees one)");
   s.ws.close();
 }
 
@@ -6015,15 +6024,19 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const row = ((await acct.testCkHolds()) ?? []).find((h) => h.doc === doc);
   ok(lr?.code === "busy" && row?.state === "settled" && row.cgen !== null && (await acct.testCkPins({ doc })).pins.every((p) => p.sha256 !== E.sha256), "BH-0a-2 guards: the pin continuation after its hold settled (the row settled, not intent): refused; the row stays settled, no pin: " + JSON.stringify({ lr, state: row?.state }));
   // ==== a reviewer's SECURITY/DATA findings on cloud #98 4b642341 (CK-1 to CK-4), each with its witness
-  // (a fresh document of six one-patch batches; returns their ids)
+  // (a fresh document of six one-patch batches; returns their ids.  Its expiry clock is held while they commit
+  // (testFreezeExpiry): what these witnesses test isn't expiry, and a slow box would otherwise let one batch's
+  // forward pass its 1 s pin and leave a gap every later batch is refused for, #13309)
   const mk6 = async (d, base) => {
     const out = [];
+    await stub(d).testFreezeExpiry({ on: true });
     for (let i = 1; i <= 6; i++) {
       const id = pid(base + i, "clientW000");
       const r = await ask(s, batch(d, 1, [[i, id, i > 1 ? [out[i - 2]] : [], "w"]], i === 1 ? { kind: "board" } : {}));
       ok(r?.t === "ack", `BH-0a-2 CK: (${d} batch ${i}): ` + JSON.stringify(r?.t === "ack" ? "ack" : r));
       out.push(id);
     }
+    await stub(d).testFreezeExpiry({ on: false });
     await stub(d).testSnapshotCadence({ batches: 1, bytes: 2 ** 40, everyMs: 0 });
     return out;
   };
