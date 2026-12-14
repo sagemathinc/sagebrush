@@ -608,31 +608,57 @@ class OrderedDict(dict):
 
 
 class defaultdict(dict):
-    # (on the class too, as CPython's member is: hasattr(type(d), "default_factory") tells a defaultdict, as
-    # dataclasses.asdict asks; each instance's own shadows it)
-    default_factory = None
+    # a slot, as CPython's member is: the class has its member_descriptor (hasattr(type(d), "default_factory") tells
+    # a defaultdict, as dataclasses.asdict asks) and an instance no __dict__. It reads None while unset (made by
+    # dict.__new__, a subclass __init__ that skips this one, or deleted), and the methods below read and write the
+    # slot itself (_factory), never through the instance, as CPython's C field: a subclass's own default_factory
+    # attribute, property or __setattr__ doesn't change them
+    __slots__ = ("default_factory",)
 
     def __init__(self, default_factory=None, *args, **kwargs):
         if default_factory is not None and not callable(default_factory):
             raise TypeError("first argument must be callable or None")
         dict.__init__(self, *args, **kwargs)
-        self.default_factory = default_factory
+        _factory.__set__(self, default_factory)
 
     def __missing__(self, key):
-        if self.default_factory is None:
+        f = _factory.__get__(self)
+        if f is None:
             raise KeyError(key)
-        self[key] = value = self.default_factory()
+        self[key] = value = f()
         return value
 
     def __repr__(self):
-        f = self.default_factory
+        f = _factory.__get__(self)
         fr = "None" if f is None else getattr(f, "__qualname__", None) and repr(f) or repr(f)
         return "%s(%s, %s)" % (self.__class__.__name__, fr, dict.__repr__(self))
 
     def copy(self):
-        return self.__class__(self.default_factory, self)
+        return self.__class__(_factory.__get__(self), self)
 
     __copy__ = copy
+
+    def __reduce__(self, /):
+        # CPython's: the factory as the argument, the items after, no state (a subclass's attributes aren't kept)
+        f = _factory.__get__(self)
+        return type(self), (() if f is None else (f,)), None, None, iter(self.items())
+
+    def __setstate__(self, state):
+        # (not CPython's, which has none: a pickle made before default_factory was a slot has it in the state, as
+        # the instance's __dict__, and no factory argument, so it goes into the slot while that is unset; any other
+        # state as pickle's default sets it, into the instance's __dict__ and slots)
+        slots = None
+        if isinstance(state, tuple) and len(state) == 2:
+            state, slots = state
+        if state:
+            state = dict(state)
+            if "default_factory" in state and _factory.__get__(self) is None:
+                _factory.__set__(self, state.pop("default_factory"))
+            if state:
+                self.__dict__.update(state)
+        if slots:
+            for k, v in slots.items():
+                setattr(self, k, v)
 
     def __or__(self, other):
         if not isinstance(other, dict):
@@ -640,6 +666,9 @@ class defaultdict(dict):
         new = self.copy()
         new.update(other)
         return new
+
+
+_factory = _sys._sagebrush_member_none(defaultdict.__dict__["default_factory"])
 
 
 # Counter: CPython 3.14's (Lib/collections/__init__.py, with its pure-Python
