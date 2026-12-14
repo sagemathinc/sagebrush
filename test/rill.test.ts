@@ -4457,8 +4457,8 @@ print(json.dumps(r))
   }
 });
 
-// (#14728, Codex) select() and mutate() keep a frame's row names, integer or character, by sharing them: no copy of
-// 150,000 row names under a 64 KiB allowance, and data.frame() of such a frame shares them too
+// (#14728, Codex) select() and mutate() keep a frame's row names, integer, character or automatic, by sharing them:
+// no copy of 150,000 row names under a 64 KiB allowance, and data.frame() of such a frame shares them too
 test("dplyr: select() and mutate() share a frame's row names, never copying them past the allowance", () => {
   // (on the host's CPython, whose tracemalloc counts every allocation)
   const src = `
@@ -4471,12 +4471,13 @@ out = io.StringIO()
 s = Session(out.write, out.write)
 for src in ("library(dplyr, warn.conflicts = FALSE)",
             "ch <- data.frame(x = 1:150000, row.names = as.character(150000:1))",
-            "it <- data.frame(x = 1:150000)[150000:1, , drop = FALSE]"):
+            "it <- data.frame(x = 1:150000)[150000:1, , drop = FALSE]", "au <- data.frame(x = 1:150000)"):
     s.evaluate(parse(src)[0])
 real = mem._allowance
 r = {}
 for src, cap in (("select(ch, x)", 64 << 10), ("select(it, x)", 64 << 10), ("mutate(ch, y = TRUE)", 3 << 19),
-                 ("mutate(it, y = TRUE)", 3 << 19), ("data.frame(it)", 32 << 20)):
+                 ("mutate(it, y = TRUE)", 3 << 19), ("data.frame(it)", 32 << 20), ("select(au, x)", 64 << 10),
+                 ("mutate(au, y = TRUE)", 3 << 19)):
     mem._allowance = lambda: (cap - mem.open_bytes(), None)
     tracemalloc.start()
     try:
@@ -4498,6 +4499,8 @@ print(json.dumps(r))
     "select(ch, x)": [[150000, true], true, 0], "select(it, x)": [[150000, true], true, 0],
     "mutate(ch, y = TRUE)": [[150000, true], true, 0], "mutate(it, y = TRUE)": [[150000, true], true, 0],
     "data.frame(it)": [[150000, true], true, 0],
+    // (automatic row names are shared too: no 150,000-element 1..n built outside the allowance)
+    "select(au, x)": [[150000, true], true, 0], "mutate(au, y = TRUE)": [[150000, true], true, 0],
   });
 });
 
