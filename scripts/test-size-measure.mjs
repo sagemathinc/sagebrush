@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evaluate, growthLimit, producerProblems, recordProblems, strictParse, measureFiles,
   examplesFiles, testedTransition, gateInputs, TOOLCHAIN, MAX_DEPTH, overCap, sha256,
-  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, latexFiles } from "./size-measure.mjs";
+  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, latexFiles, loadLatexRecipe } from "./size-measure.mjs";
 
 // (the runner's own event never reaches these cases: on a push to track/*, GITHUB_REF made an event without a ref, like
 // the push case below, a change into a track, which then needed origin/master in the case's scratch repository)
@@ -77,6 +77,35 @@ for (const b of ["latex/sagebrush-latex-bib", "latex/groupx"]) assert.equal(limi
     const m = measureFiles(r.files, dir, { VERSION: "0.0.0", BUILD_ID: "id" }, r.extra, {});
     assert.equal(m.sizes["latex/group"], 500);
     assert.equal(m.sizes["latex/sagebrush-latex-bib"], 70);
+    // (each build with its own tree's lazy list: a base whose latex-group.mjs still lists a chunk the merge removed
+    //  counts that chunk as lazy, not in its eager group, so the removal can't hide the merge's growth; Codex's HOLD
+    //  on 70968cc2, the examples chunk removed between a3f1e30b and 3655725a)
+    assert.equal(await loadLatexRecipe(dir) !== undefined, true, "a tree without scripts/latex-group.mjs: this script's own");
+    writeFileSync(join(dist, "sagebrush-latex-examples.js"), "e".repeat(900));
+    assert.deepEqual(latexFiles(dir).files["latex/group"].map((f) => f.slice(dist.length + 1)).sort(), ["sagebrush-latex-examples.js", "sagebrush-latex-worker.js", "sagebrush-latex.js"], "with this script's lazy list, the examples chunk is eager");
+    mkdirSync(join(dir, "scripts"));
+    const own = readFileSync(new URL("./latex-group.mjs", import.meta.url), "utf8");
+    const withExamples = own.replace('  HL: "dist/sagebrush-latex-hl.js",\n', '  HL: "dist/sagebrush-latex-hl.js",\n  EXAMPLES: "dist/sagebrush-latex-examples.js",\n');
+    assert.notEqual(withExamples, own, "the test's edit of the lazy list applies");
+    writeFileSync(join(dir, "scripts", "latex-group.mjs"), withExamples);
+    const old = latexFiles(dir, await loadLatexRecipe(dir));
+    assert.deepEqual(old.files["latex/group"].map((f) => f.slice(dist.length + 1)).sort(), ["sagebrush-latex-worker.js", "sagebrush-latex.js"], "the base's own lazy list keeps its examples chunk out of its eager group");
+    assert.deepEqual(old.files["latex/sagebrush-latex-examples"].map((f) => f.slice(dist.length + 1)), ["sagebrush-latex-examples.js"]);
+    // (the replay: base group 500 B with the chunk lazy, merge group 500 + the chunk's 900 B once the merge's list drops
+    //  it: the gate sees the 900 B as the group's growth and fails it)
+    const mb = measureFiles(old.files, dir, { VERSION: "0.0.0", BUILD_ID: "id" }, old.extra, {});
+    const nw = latexFiles(dir);
+    const mm = measureFiles(nw.files, dir, { VERSION: "0.0.0", BUILD_ID: "id" }, nw.extra, {});
+    assert.equal(mb.sizes["latex/group"], 500);
+    assert.equal(mm.sizes["latex/group"], 1400);
+    const g = compare({ "latex/group": mb.sizes["latex/group"] }, { "latex/group": mm.sizes["latex/group"] });
+    assert.equal(g.ok, false, "a lazy chunk folded into the group is the group's growth");
+    // (its own tree: a module is imported once per path)
+    const bad = mkdtempSync(join(tmpdir(), "size-latex-bad-"));
+    mkdirSync(join(bad, "scripts"));
+    writeFileSync(join(bad, "scripts", "latex-group.mjs"), "export const nothing = 1;\n");
+    await assert.rejects(loadLatexRecipe(bad), /no latexGroup and LATEX_LAZY/, "a tree whose latex-group.mjs can't measure fails closed");
+    rmSync(bad, { recursive: true, force: true });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 // (a gallery change and a code change in one PR: the code bundle still fails at its own limit)

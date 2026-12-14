@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { latexGroup, LATEX_LAZY } from "./latex-group.mjs";
+import * as ownLatexRecipe from "./latex-group.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 const root = join(dirname(SELF), "..");
@@ -229,7 +229,7 @@ export function examplesFiles(rootDir) {
   return files;
 }
 
-export function buildFiles(rootDir) {
+export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
   const files = {};
   const dist = join(rootDir, "web", "dist");
   const latest = JSON.parse(readFileSync(join(dist, "engine", "latest.json"), "utf8"));
@@ -243,7 +243,7 @@ export function buildFiles(rootDir) {
   }
   for (const f of ["pyjs.cjs", "lib.gen.js", "packages.gen.js"]) files[`cli/${f}`] = [join(rootDir, "build", "cli", f)];
   Object.assign(files, examplesFiles(rootDir));
-  const latex = latexFiles(rootDir);
+  const latex = latexFiles(rootDir, latexRecipe);
   Object.assign(files, latex.files);
   return { files, extra: latex.extra };
 }
@@ -252,7 +252,17 @@ export function buildFiles(rootDir) {
 // group's JS as one row (latex/group, raw bytes) and its gzip as another (latex/group.gzip, the sum of each file's own
 // zlib level 9), and each lazy chunk present as its own row (latex/sagebrush-latex-<name>). Measured on the base and
 // the merge by the same job, so the gate compares like with like; a build without the LaTeX editor has none of them.
-export function latexFiles(rootDir) {
+// Each build is measured with its own tree's group definition (loadLatexRecipe: that tree's scripts/latex-group.mjs),
+// because which chunks are lazy is the build's own: a chunk a change removes or renames would otherwise count in the
+// base's eager group and hide the change's real growth.
+export async function loadLatexRecipe(rootDir) {
+  const f = join(rootDir, "scripts", "latex-group.mjs");
+  if (!existsSync(f)) return ownLatexRecipe;
+  const r = await import(pathToFileURL(f).href);
+  if (typeof r.latexGroup !== "function" || !r.LATEX_LAZY || typeof r.LATEX_LAZY !== "object") throw new Error(f + ": no latexGroup and LATEX_LAZY to measure this build's LaTeX group with");
+  return r;
+}
+export function latexFiles(rootDir, { latexGroup, LATEX_LAZY } = ownLatexRecipe) {
   const web = join(rootDir, "web"), dist = join(web, "dist");
   if (!existsSync(dist)) return { files: {}, extra: {} };
   const all = new Map();
@@ -270,7 +280,7 @@ export function latexFiles(rootDir) {
 }
 
 export async function measure(rootDir) {
-  const { files, extra } = buildFiles(rootDir);
+  const { files, extra } = buildFiles(rootDir, await loadLatexRecipe(rootDir));
   return measureFiles(files, rootDir, await stampedValues(rootDir), extra);
 }
 
