@@ -161,17 +161,22 @@ class MultiplexedPath:
         return f"MultiplexedPath({paths})"
 
 
-def files(anchor=None, package=None):
+_UNDEFINED = object()
+
+
+def files(anchor=_UNDEFINED, package=_UNDEFINED):
     """
     Get a Traversable resource for an anchor.
     """
-    # (CPython 3.14's package_to_anchor: the old keyword, warned of)
-    if package is not None:
-        if anchor is not None:
+    # (CPython 3.14's package_to_anchor: the old keyword, warned of; passing it at all, None too, is passing it)
+    if package is not _UNDEFINED:
+        if anchor is not _UNDEFINED:
             raise TypeError("files() takes from 0 to 1 positional arguments but 2 were given")
         import warnings
         warnings.warn("First parameter to files is renamed to 'anchor'", DeprecationWarning, stacklevel=2)
         anchor = package
+    elif anchor is _UNDEFINED:
+        anchor = None
     if anchor is None:
         anchor = sys._getframe(1).f_globals["__name__"]
     module = importlib.import_module(anchor) if isinstance(anchor, str) else anchor
@@ -191,6 +196,15 @@ def files(anchor=None, package=None):
     if not file:
         _not_yet(f"the resources of module {module.__name__!r}, which has no file")
     return _directory(posixpath.dirname(file) if file.startswith("/$pyjs/") else os.path.dirname(file))
+
+
+def _files_signature(anchor=None):
+    """Get a Traversable resource for an anchor."""
+
+
+# (its signature as CPython 3.14's shows it: files is package_to_anchor's wrapper of files(anchor=None), and
+# inspect.signature follows __wrapped__, so anchor's default is None, not the sentinel; the train review of #10956)
+files.__wrapped__ = _files_signature
 
 
 @contextlib.contextmanager
