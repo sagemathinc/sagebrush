@@ -207,6 +207,60 @@ try:
 except ValueError as e:
     print("flat-iadd", e)
 
+
+# (a kept .flat of a non-C array, the array written after it was made: an assignment through it writes only the
+# elements its key assigns, the later write kept, and its reads see the array as it is now (#14787))
+def kept_flat(tag, mk, write, key, val):
+    a = mk()
+    f = a.flat
+    write(a)
+    try:
+        f[key] = val
+        print("kept-flat", tag, "->", a.tolist())
+    except Exception as e:
+        print("kept-flat", tag, "->", type(e).__name__, e)
+
+
+def w00(a):
+    a[(0,) * a.ndim] = -5
+
+
+def T24():
+    return np.arange(1, 25).reshape(4, 6).T
+
+
+kept_flat("repro slice", T24, w00, slice(1, 3), 77)
+kept_flat("list", T24, w00, [1, 2], 77)
+kept_flat("array", T24, w00, np.array([1, 2]), 77)
+kept_flat("mask", T24, w00, np.arange(24) == 3, 77)
+kept_flat("int", T24, w00, 1, 77)
+kept_flat("slice vec", T24, lambda a: a.__setitem__((3, 3), -6), slice(20, 23), [1, 2, 3])
+kept_flat("step", T24, lambda a: a.__setitem__((slice(None), 1), 0), slice(None, None, 5), -1)
+kept_flat("F float", lambda: np.asfortranarray(np.arange(6.0).reshape(2, 3)), w00, slice(4, None), 9.5)
+kept_flat("rev", lambda: np.arange(6).reshape(2, 3)[:, ::-1], w00, [3, 4], 0)
+kept_flat("complex F", lambda: np.asfortranarray(np.array([[1 + 1j, 2], [3, 4]])), lambda a: a.__setitem__((1, 1), 9), slice(0, 1), 0)
+kept_flat("str T", lambda: np.array([["a", "c"], ["b", "d"]]).T, lambda a: a.__setitem__((1, 1), "z"), slice(0, 1), "q")
+kept_flat("obj T", lambda: np.array([[1, 3], [2, 4]], dtype=object).T, lambda a: a.__setitem__((1, 1), "z"), [0], "q")
+a = T24(); f = a.flat; a[0, 0] = -5; a[0, 1] = -9
+print("kept-flat read", f[0], f[0:2].tolist(), f[[1, 0]].tolist(), [int(x) for x in f][:3])
+a = T24(); f = a.flat; a[...] = 0; f[1:3] = f[0:2] + 1
+print("kept-flat rhs", a.ravel()[:4].tolist())
+a = T24(); f = a.flat; g = f[0:3]; f[0:3] = 5
+print("kept-flat item copy", g.tolist(), a.ravel()[:4].tolist())
+# (a sequence into one item through .flat of a non-C array: NumPy's ValueError for numbers and strings, by its truth
+# for bool, the item itself for object)
+for lab, mk, v in [("int arr", T24, np.array([5])), ("int list", T24, [5]), ("float tuple", lambda: np.arange(1.0, 25).reshape(4, 6).T, (5.0,)),
+                   ("str arr", lambda: np.array([["a", "b"], ["c", "d"]]).T, np.array(["z"])),
+                   ("bool arr", lambda: np.ones((2, 3), bool).T, np.array([False])),
+                   ("obj list", lambda: np.array([[1, 2], [3, 4]], dtype=object).T, [5])]:
+    for key in [1, (1,), -1]:
+        a = mk()
+        try:
+            a.flat[key] = v
+            print("flat-item-seq", lab, key, a.tolist())
+        except ValueError as e:
+            print("flat-item-seq", lab, key, "ValueError", e)
+
 # (string and object arrays: kept only where their layout satisfies the order, as number arrays are; their copies laid
 # out as the order asks, F too)
 for dt in [str, object]:

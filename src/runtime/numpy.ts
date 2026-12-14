@@ -4785,8 +4785,18 @@ function prependAxes(a: any, n: number, order: string): any {
   return isS(a) ? strView(v) : isO(a) ? objView(v) : v;
 }
 
-// (.flat's copy c of a non-C-contiguous array a, item-assigned with key k: the elements written back to a, in C order;
-// one element for an int key, else all of them)
+// (.flat's copy c of a non-C-contiguous array a: its elements re-read from a, in C order, before c is read or
+// assigned, as NumPy's flatiter reads and writes the array itself, a kept one too after the array is written)
+function flatRefresh(c: any, a: any): void {
+  const w = !isS(a) && !isO(a) && a.dt.cplx ? 2 : 1, ad = a.data, cd = c.data, s0 = c.strides[0], o = c.offset;
+  loop1(a.shape, a.strides, a.offset, (p, i) => {
+    for (let j = 0; j < w; j++) cd[w * (o + i * s0) + j] = ad[w * p + j];
+  });
+}
+
+// (.flat's copy c of a non-C-contiguous array a, item-assigned with key k: the elements the key assigns written back
+// to a, in C order, and no others, so an element written to a since c was made is never reverted (#14787); a key
+// other than an int marks its elements in a bool array of c's size by the same assignment)
 function flatWriteBack(c: any, a: any, k: any): void {
   const w = !isS(a) && !isO(a) && a.dt.cplx ? 2 : 1, ad = a.data, cd = c.data, n = c.size;
   if (typeof k === "number" && Number.isInteger(k) && k >= -n && k < n) {
@@ -4799,9 +4809,11 @@ function flatWriteBack(c: any, a: any, k: any): void {
     for (let j = 0; j < w; j++) ad[w * p + j] = cd[w * q + j];
     return;
   }
-  const s0 = c.strides[0], o = c.offset;
+  const m = empty([n], D.bool);
+  setitem(m, k, true);
+  const md = m.data, s0 = c.strides[0], o = c.offset;
   loop1(a.shape, a.strides, a.offset, (p, i) => {
-    for (let j = 0; j < w; j++) ad[w * p + j] = cd[w * (o + i * s0) + j];
+    if (md[i]) for (let j = 0; j < w; j++) ad[w * p + j] = cd[w * (o + i * s0) + j];
   });
 }
 
@@ -7073,10 +7085,11 @@ newBuiltinModule("_numpy", (m) => {
   Ty.getset(A, "imag", (a: NDArray) => imagPart(a), (a: NDArray, v: any) => assign(imagPart(a), asarray(v)));
   // (a noncontiguous array's .flat is a copy, read-only but to its own item assignment, which writes the elements
   // assigned back to the array in C order, as NumPy's flatiter writes through any layout (#14643): f.flat[i] = v of an
-  // F-ordered or transposed array. A read of it is the array's elements when it was made)
+  // F-ordered or transposed array. Its item reads and assignments re-read the array first, so a kept .flat sees
+  // writes to the array made since (#14787); an item read of it is a copy, as NumPy's)
   const flatCopy = (a: any, c: any): any => {
     c.ro = true;
-    if (!a.ro) c.flatOf = a;
+    c.flatOf = a;
     return c;
   };
   Ty.getset(A, "flat", (a: NDArray) => {
@@ -7088,10 +7101,28 @@ newBuiltinModule("_numpy", (m) => {
   });
   Ty.getset(A, "__array_priority__", () => 0);
   M("__len__", (a: NDArray) => (a.ndim === 0 ? raise(T.TypeError, "len() of unsized object") : intOf(a.shape[0])));
-  M("__getitem__", (a: NDArray, k: any) => (isS(a) ? strGetitem(a, k) : isO(a) ? objGetitem(a, k) : getitem(a, k)));
+  M("__getitem__", (a: NDArray, k: any) => {
+    const of: any = (a as any).flatOf;
+    if (of === undefined) return isS(a) ? strGetitem(a, k) : isO(a) ? objGetitem(a, k) : getitem(a, k);
+    flatRefresh(a, of);
+    const r = isS(a) ? strGetitem(a, k) : isO(a) ? objGetitem(a, k) : getitem(a, k);
+    if (!(r instanceof NDArray || r instanceof StrArray || r instanceof ObjArray) || (r as any).data !== a.data) return r;
+    return isS(r) ? strCopy(r as any) : isO(r) ? objCopy(r as any) : copy(r);
+  });
   M("__setitem__", (a: NDArray, k: any, v: any) => {
     const of: any = (a as any).flatOf;
-    if (of === undefined || of.ro) return (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null);
+    if (of === undefined) return (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null);
+    flatRefresh(a, of);
+    if (of.ro) return (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null);
+    // (a sequence or an array of 1 or more axes into one item of a number or string array: NumPy's flatiter refuses
+    // it, as a bool array takes it by its truth and an object array as the item)
+    if (!isO(a) && a.dt !== D.bool) {
+      const t = Obj.typeOf(v);
+      if ((t === T.list || t === T.tuple || ((v instanceof NDArray || v instanceof StrArray || v instanceof ObjArray) && (v as any).ndim > 0))) {
+        const r = isS(a) ? strGetitem(a, k) : getitem(a, k);
+        if (!(r instanceof NDArray || r instanceof StrArray)) raise(T.ValueError, "Error setting single item of array.");
+      }
+    }
     a.ro = false;
     try {
       isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v);
@@ -7103,6 +7134,7 @@ newBuiltinModule("_numpy", (m) => {
   });
   M("__iter__", (a: NDArray) => {
     if (a.ndim === 0) raise(T.TypeError, "iteration over a 0-d array");
+    if ((a as any).flatOf !== undefined) flatRefresh(a, (a as any).flatOf);
     const items = new Array(a.shape[0]);
     for (let i = 0; i < a.shape[0]; i++) items[i] = isS(a) ? strGetitem(a, i) : isO(a) ? objGetitem(a, i) : getitem(a, i);
     return new O.ListIter(items);
