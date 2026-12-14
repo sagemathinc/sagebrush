@@ -128,7 +128,12 @@ The remaining tail, from the spike report's held-out misses, is scheduled in A1/
 
 ### 5.4 Random numbers
 
-- `set.seed` + `runif`/`rnorm` are already bit-identical (LCG seeding fitted from `.Random.seed`; the Mersenne Twister; two-uniform inversion).
+- `set.seed`, `runif` and `rnorm` are bit-identical to R's default kinds (`lib/_rill/rng.py`, `rill-tests/rng/test_2.R`), fitted from `.Random.seed` and the draws:
+  - **Seeding:** $s \equiv$ seed mod $2^{32}$, 50 rounds of $s \leftarrow 69069\,s + 1$, then 625 more, each giving a word; the first word is replaced by the position 624. `.Random.seed` is `c(10403, position, 624 words)`.
+  - **Uniforms:** a 32-bit Mersenne-Twister output times $2^{-32}$, on the runtime's MT19937 (`src/runtime/numpy_random.ts`, NumPy's legacy generator). A 0 is moved to half of $1/(2^{32}-1)$, as R rounds it.
+  - **Normals (Inversion):** $\Phi^{-1}(u/2^{27})$ with $u = \lfloor 2^{27} u_1 \rfloor + u_2$, through Rill's `qnorm`.
+  - **State:** read from the global environment's `.Random.seed` before each call's draws and written back after, so saving and restoring it replays a stream. R's warnings for an invalid `.Random.seed` are kept. Another kind's code is refused, and so is a position R reads outside the state.
+  - **Unseeded streams** are seeded from 32 bits of Sagebrush's `random` module (the gate `import:random`): true entropy, or a reactive notebook cell's seed, so a rerun repeats. R seeds from the clock, which Rill doesn't read.
 - Per William's decision 1, `sample` (rejection sampling), `rbinom`, `rpois`, `rexp`, `rgamma`, `rbeta`, `rt` and `rchisq` are fitted to R's outputs where we can. Where a generator isn't matched yet, it is a correct generator of the right distribution, and the PR says it isn't R's stream.
 - Each generator lists its status in `rill-tests/RNG.md`.
 - Draws are Python today, about 17 µs each; §10 moves them to a native generator.
