@@ -66,8 +66,9 @@ try {
   check(J(e?.rMark) === "[true,true]" && J(e?.pyMark) === "[false,false]", "…GNU R's raised cell marked failed, its class and its metadata (sagebrush.failed); CPython's not so", e);
   check(J(e?.rStopped) === "[false,false]", "…a GNU R run that is interrupted isn't marked failed", e);
   const gr = r?.gnurRunAll;
+  check(J(gr?.staleKept) === J(["1", true, "stale"]), "…and a skipped cell below cells that ran again keeps its output, marked stale", gr);
   const gq = r?.gnurQueued;
-  check(gq?.lang === "7" && /NameError/.test(gq?.inB) && gq?.inA === "42" && gq?.edited === "2", "GNU R's Run all runs what it queued: in R though the page switched to Python, in its own notebook's runtime though another notebook was opened, as written though edited meanwhile", gq);
+  check(gq?.lang === "7" && /NameError/.test(gq?.inB) && gq?.inA === "42" && gq?.edited === "2" && J(gq?.blankTyped) === J(["[ ]", "7"]), "GNU R's Run all runs what it queued: in R though the page switched to Python, in its own notebook's runtime though another notebook was opened, as written though edited meanwhile, a blank cell typed into meanwhile not run", gq);
   check(J(gr?.before) === J(["[2]1", "[3]1"]) && J(gr?.after) === J(gr?.before) && gr?.first === "failed", "GNU R's Run all stops at a cell that fails: the cells after it keep their outputs and counts", gr);
   check(J(r?.streams) === J(["prefix", "suffix"]), "streams: a partial line stays in its own run's cell", r?.streams);
   const m = r?.remote;

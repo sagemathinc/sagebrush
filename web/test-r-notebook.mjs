@@ -314,6 +314,14 @@ try {
   await set(["value <- 1", ""]);
   await runAllR();
   ok((await kept()) === "[ ]", "…and is cleared when Run all reaches it: " + J(await kept()));
+  // (a cell blank when Run all was asked for isn't run with text typed into it while Run all runs: it is cleared, and its
+  // draft left unrun, as Jupyter's Run all runs the cells as they were)
+  await set(["x <- 7", "s <- 0; for (i in 1:30000) s <- s + i", "", "x"]);
+  const typed = ev("sagebrush.notebook.runAll().then(() => 1)", 120000);
+  await sleep(300);
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[2], "x <- 99"), 1)`);
+  await typed;
+  ok((await out(3)) === "[1] 7\n" && (await ev("sagebrush.notebook.cells()[2].n.textContent")) === "[ ]" && (await out(2)) === "", "a blank cell typed into while Run all runs isn't run: " + J([await out(2), await out(3)]));
   // (reactive: verify() recomputes every cell, past a failed one, as Run all doesn't)
   await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "rv1", code: "x <- 7" }, { id: "rv2", code: "x" }] })}), 1)`);
   await ev("sagebrush.notebook.setBudget(Infinity, { save: false }); sagebrush.notebook.setReactive(true); 1");

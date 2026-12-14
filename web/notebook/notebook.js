@@ -1501,6 +1501,11 @@ export function createNotebook(root, opts = {}) {
         if (grouped && !cleared) {
           cell.n.textContent = before === "[*]" ? cell.nBefore ?? "[ ]" : before;
           cell.ranText = ranBefore;
+          // (GNU R: a cell above it ran again, so its output may be out of date: stale, as done says of the cells below)
+          if (runMode === "gnur" && cell.el.isConnected) {
+            markStale(cell);
+            kernel?.ran?.delete(cell.id);
+          }
         } else cell.n.textContent = "[ ]";
         // (not sent at all: a remote run that wasn't approved, or changed; the scheduler marks it stale)
         if (info?.notRun) {
@@ -1551,7 +1556,8 @@ export function createNotebook(root, opts = {}) {
     for (const c of cells()) {
       if (extra && c.type === "code" && !c.ta.value.trim()) {
         const before = [...runs];
-        runs.push(Promise.all(before).then((rs) => (rs.some((r) => r?.ok === false) ? { ok: false, ms: 0, stopped: true } : run(c, false, false, extra))));
+        // (blank when Run all was asked for: cleared as a blank cell, never run with text typed into it meanwhile)
+        runs.push(Promise.all(before).then((rs) => (rs.some((r) => r?.ok === false) ? { ok: false, ms: 0, stopped: true } : execCell(c, "", [], null, extra))));
       } else runs.push(run(c, false, false, extra));
     }
     return Promise.all(runs);

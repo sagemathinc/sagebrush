@@ -146,6 +146,14 @@ window.run = async () => {
     await nb.runAll();
     await sleep(10);
     r.gnurRunAll = { before, after: [1, 2].map((i) => nb.cells()[i].n.textContent + outOf(nb, i)), first: stateOf(nb, 0) };
+    // (a skipped cell below cells that ran again: its output kept, marked stale, as GNU R's cells below a run are)
+    const st = notebook(routeFallback(innerKernel(), maker()), "gnur", ["set x 1", "set y 0", "get x"]);
+    await st.runAll();
+    st.setInput(st.cells()[0], "set x 2");
+    st.setInput(st.cells()[1], "fail");
+    await st.runAll();
+    await sleep(10);
+    r.gnurRunAll.staleKept = [outOf(st, 2), st.cells()[2].el.classList.contains("stale"), stateOf(st, 2)];
   }
 
   // 2c. a GNU R Run all's runs are the ones it queued: in the language and the interpreter they were asked in, as they
@@ -180,7 +188,13 @@ window.run = async () => {
     ed.setInput(ed.cells()[1], "set v 3");
     await allE;
     await sleep(10);
-    r.gnurQueued = { lang, inB, inA, edited: outOf(ed, 2) };
+    const bl = notebook(routeFallback(innerKernel(), maker()), "gnur", ["set x 7", "slow 150", "", "get x"]);
+    const allBl = bl.runAll();
+    await sleep(40);
+    bl.setInput(bl.cells()[2], "set x 99");
+    await allBl;
+    await sleep(10);
+    r.gnurQueued = { lang, inB, inA, edited: outOf(ed, 2), blankTyped: [bl.cells()[2].n.textContent, outOf(bl, 3)] };
   }
 
   // 3. a run's output is that run's: a partial line stays in its own cell
