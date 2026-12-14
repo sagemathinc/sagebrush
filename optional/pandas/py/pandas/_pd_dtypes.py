@@ -123,6 +123,10 @@ def checknull(v, quiet=False):
     (compared with itself, so a signaling one raises, or sets the context's
     InvalidOperation flag). quiet: a Decimal NaN found by is_nan(), which
     signals nothing, for callers where pandas doesn't call checknull."""
+    from decimal import Decimal
+    if quiet and isinstance(v, Decimal):
+        # (before is_missing, whose v != v signals on a signaling NaN)
+        return v.is_nan()
     if is_missing(v):
         return True
     if isinstance(v, (complex, np.complexfloating)):
