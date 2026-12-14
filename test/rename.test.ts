@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renameInCell, renameRedefinitions, takeInitLines, forwardRefers } from "../src/rename";
+import { renameInCell, renameRedefinitions, takeInitLines, forwardRefers, restoreDefNames } from "../src/rename";
+import { parse } from "../pyparse/src/index";
 import { analyzeCell } from "../src/dataflow";
 import { spawnSync } from "node:child_process";
 
@@ -26,6 +27,68 @@ test("Sage cells are renamed through the preparser", () => {
   assert.equal(renameInCell("x = 2^3\nprint(x/2)", "x", "x_2", { mode: "sage" }), "x_2 = 2^3\nprint(x_2/2)");
   assert.equal(renameInCell("x = x^2 + 1", "x", "x_2", { mode: "sage", from: "definition" }), "x_2 = x^2 + 1");
   assert.equal(renameInCell("x := 1;", "x", "y", { mode: "magma" }), null);
+});
+
+test("Sage cells: names read in f-string fields are renamed as in Python (#5499)", () => {
+  const codes = ["x=1", "x=2", 'print(f"{x}")'];
+  const cells = codes.map((code, i) => { const a = analyzeCell(code, "c", { mode: "sage" }); return { id: `c${i}`, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
+  assert.deepEqual(Object.fromEntries(renameRedefinitions(cells, "x", new Set(["x"]), "sage")!), { c1: "x_2=2", c2: 'print(f"{x_2}")' });
+  // (fields with a conversion, a spec and nested fields, `{{` as text, PEP 701's nested quotes, prefixes, triple
+  // quotes, t-strings, \N{...}; a spec's text, a keyword argument and a plain string are not the name)
+  for (const [code, want] of [
+    ['y = f"{x}"', 'y = f"{x2}"'],
+    ['print(f"{x+1}")', 'print(f"{x2+1}")'],
+    ['y = f"{x!r:>{x}}"', 'y = f"{x2!r:>{x2}}"'],
+    ['y = f"{{x}} {x}"', 'y = f"{{x}} {x2}"'],
+    ['print(f"{d["x"], x}")', 'print(f"{d["x"], x2}")'],
+    ["print(f'{x:{x}.{x}}', Rf\"\\{x}\", F'''{x}''')", "print(f'{x2:{x2}.{x2}}', Rf\"\\{x2}\", F'''{x2}''')"],
+    ['print(t"{x}", f"\\N{DIGIT ONE}{x}")', 'print(t"{x2}", f"\\N{DIGIT ONE}{x2}")'],
+    ['print(f"{v:x} {f(x=1)} { {1: x}[1] }", "{x}", 0x1)', 'print(f"{v:x} {f(x=1)} { {1: x2}[1] }", "{x}", 0x1)'],
+  ]) {
+    assert.equal(renameInCell(code, "x", "x2", { mode: "sage" }), want, code);
+    assert.equal(renameInCell(code, "x", "x2", { mode: "python" }), want, code);
+  }
+});
+
+test("#5499 review: Sage ranges, lines inside a triple-quoted string, escapes in a spec, many fields, `{x=}` labels", () => {
+  const P = "\u02b9";
+  const sage = (codes: string[], name: string) => {
+    const cells = codes.map((code, i) => { const a = analyzeCell(code, "c", { mode: "sage" }); return { id: `c${i}`, code, defines: a.defs.has(name), reads: a.refs.has(name) }; });
+    const r = renameRedefinitions(cells, name, new Set([name]), "sage", P);
+    return r && r.get("c2");
+  };
+  // 1: a range's end, `[1..r]` (preparsed to ellipsis_range(1,Ellipsis,r)), with or without an f-string, and in a field
+  assert.equal(sage(["r=1", "r=2", 'print([1..r], f"{r}")'], "r"), `print([1..r${P}2], f"{r${P}2}")`);
+  assert.equal(sage(["r=1", "r=2", 'print(f"{[1..r]}")'], "r"), `print(f"{[1..r${P}2]}")`);
+  assert.equal(sage(["j=1", "j=2", "print([1..j])"], "j"), `print([1..j${P}2])`);
+  // 3: a line starting inside a triple-quoted string; and a `#` in one, which is text
+  assert.equal(sage(["g=1", "g=2", 'print("""a\nb""", f"{g}")'], "g"), `print("""a\nb""", f"{g${P}2}")`);
+  assert.equal(sage(["m=1", "m=2", 'print(f"""first\n# total: {m}\n""")'], "m"), `print(f"""first\n# total: {m${P}2}\n""")`);
+  // 4: an escaped quote in a format spec is text, not the string's end
+  assert.equal(sage(["u=1", "u=2", `print(f"{'a':\\">4} # {u}")`], "u"), `print(f"{'a':\\">4} # {u${P}2}")`);
+  // 5: 4,000 fields on a line, in linear time
+  const t0 = Date.now();
+  assert.equal(sage(["x=1", "x=2", `print(f"${"{x}".repeat(4000)}")`], "x"), `print(f"${`{x${P}2}`.repeat(4000)}")`);
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+  // 2: a `{x=}` label joined to the text before it shows the name as written
+  const tree = parse(`print(f"value{v${P}2=}", f"{v${P}2=}", f"a{v${P}2 = !r:>3}", f"{v${P}23=}")`, "exec");
+  restoreDefNames(tree, { [`v${P}2`]: "v", [`v${P}23`]: "v" });
+  assert.deepEqual(tree.body[0].value.args.map((a: any) => a.values[0].value), ["valuev=", "v=", "av = ", "v="]);
+});
+
+test("#5499 review 2: text that only contains an internal name is kept; a backslash before a field's `}` in a spec", () => {
+  const P = "\u02b9";
+  // 1: only a `{x=}` label (the text's end inside the next field, by position) is written back; text before it, and
+  // text that is not a label (`ampʹ2`, `ampʹ2={pʹ2!r}`, which parses as `{pʹ2=}` does), is kept
+  const tree = parse(`print(f"amp${P}2", f"amp${P}2{p${P}2=}", f"amp${P}2={p${P}2!r}", f"""x\nval{p${P}2=}""", t"amp{p${P}2=}")`, "exec");
+  restoreDefNames(tree, { [`p${P}2`]: "p" });
+  assert.deepEqual(tree.body[0].value.args.map((a: any) => a.values[0].value), [`amp${P}2`, `amp${P}2p=`, `amp${P}2=`, "x\nvalp=", "ampp="]);
+  // 2: `\}` in a raw format spec is a backslash and the field's end (the non-raw one is the parser's error, base too)
+  const cells = (codes: string[]) => codes.map((code, i) => { const a = analyzeCell(code, "c", { mode: "sage" }); return { id: `c${i}`, code, defines: a.defs.has("d"), reads: a.refs.has("d") }; });
+  for (const r of ["rf", "Rf", "fr"]) {
+    const code = `from datetime import date\nprint(${r}"{date(2026, 1, 1):%Y\\}{{it's}}", d)`;
+    assert.equal(renameRedefinitions(cells(["d = 1", "d = 2", code]), "d", new Set(["d"]), "sage", P)?.get("c2"), code.replace(/d\)$/, `d${P}2)`));
+  }
 });
 
 test("a notebook in Jupyter's order: each later definition gets a new name", () => {
@@ -377,6 +440,26 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
   assert.deepEqual(r("x=2\nmatch 3:\n    case x: pass", "print(x)"), { c1: `x${P}2=2\nmatch 3:\n    case x${P}2: pass`, c2: `print(x${P}2)` });
   assert.deepEqual(r("x=2\nmatch [3]:\n    case [*x]: pass", "print(x)")?.c1, `x${P}2=2\nmatch [3]:\n    case [*x${P}2]: pass`);
   assert.deepEqual(r("x=2\nmatch {}:\n    case {**x}: pass", "print(x)")?.c1, `x${P}2=2\nmatch {}:\n    case {**x${P}2}: pass`);
+  // (#5496: `**x` on a line before the `}`, after comments and commas, the name on a later line than `**`;
+  // not a `**x` in a key's string or in a comment after the capture)
+  assert.ok(r('match {"a":3}:\n    case {\n        **x,\n    }: pass', "print(x)")?.c1.endsWith(`\nmatch {"a":3}:\n    case {\n        **x${P}2,\n    }: pass`));
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {\n        **x,\n    }: pass', "print(x)"), { c1: `x${P}2=2\nmatch {"a":3}:\n    case {\n        **x${P}2,\n    }: pass`, c2: `print(x${P}2)` });
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {"b": 1,\n          **x  # rest\n          ,  # done\n    }: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {"b": 1,\n          **x${P}2  # rest\n          ,  # done\n    }: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {"**x#": 1, ** \\\n x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {"**x#": 1, ** \\\n x${P}2}: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {\n        # **x\n        **x, # **x\n    }: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {\n        # **x\n        **x${P}2, # **x\n    }: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {"k": [x2, *_],\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {"k": [x2, *_],\n        **x${P}2}: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {\n        **\n        x\n    }: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {\n        **\n        x${P}2\n    }: pass`);
+  assert.deepEqual(r('é=2\nmatch {"a":3}:\n    case {"é": 1,\n      **é}: pass', "print(é)", "python", "é")?.c1, `é${P}2=2\nmatch {"a":3}:\n    case {"é": 1,\n      **é${P}2}: pass`);
+  // (a `)` closing a parenthesized value before the capture; CRLF line ends, with a comment or a `\` before or
+  // after `**`; U+2028/9 inside a comment: still renamed, as on one line before)
+  assert.deepEqual(r('x=2\nmatch {"a": 1, "b": 3}:\n    case {"a": (1), **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a": 1, "b": 3}:\n    case {"a": (1), **x${P}2}: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a": 1, "b": 3}:\n    case {"a": ((1 | 2)),\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a": 1, "b": 3}:\n    case {"a": ((1 | 2)),\n        **x${P}2}: pass`);
+  assert.deepEqual(r('x=2\r\nmatch {"a": 1, "b": 3}:\r\n    case {\r\n        # capture\r\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\r\nmatch {"a": 1, "b": 3}:\r\n    case {\r\n        # capture\r\n        **x${P}2}: pass`);
+  assert.deepEqual(r('x=2\r\nmatch {"a": 1, "b": 3}:\r\n    case {"a": 1, \\\r\n        ** \\\r\n x}: pass', "print(x)")?.c1, `x${P}2=2\r\nmatch {"a": 1, "b": 3}:\r\n    case {"a": 1, \\\r\n        ** \\\r\n x${P}2}: pass`);
+  // (a lone \r ends a line for Python only: the capture's line is not the one the scan would read, where a
+  // `**x` in a comment is not the capture; refused, as on master, not renamed in the comment)
+  assert.equal(r('x=2\nmatch {"a": 1, "b": 3}:\r    case {"a": (1),\n        # (extras) **x\n        **x}: pass', "print(x)"), null);
+  assert.deepEqual(r('x=2\nmatch {"a": 1, "b": 3}:\n    case {\n        # before\u2028after\u2029\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a": 1, "b": 3}:\n    case {\n        # before\u2028after\u2029\n        **x${P}2}: pass`);
   // 2: `global x` in a function inside one with its own x: the module's x
   assert.deepEqual(r("x=2", "def f(x):\n    def g():\n        global x\n        return x\n    return g()\nprint(f(x))")?.c2, `def f(x):\n    def g():\n        global x${P}2\n        return x${P}2\n    return g()\nprint(f(x${P}2))`);
   // 3: a class body's own name read before it binds it is the module's, not the enclosing function's
@@ -385,6 +468,19 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
   assert.deepEqual(r("x=2", "def f(x):\n    class C:\n        y = x\n    return C.y")?.c2, "def f(x):\n    class C:\n        y = x\n    return C.y");
   // 4: a metaclass's namespace may hold the name: refused
   assert.equal(r("x=2", "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\nclass C(metaclass=M): print(x)"), null);
+  // (#5497: so may an inherited one, from a base or a base's base (CPython prints 9): refused, as is a base not surely
+  // made by `type` (another cell's, an import's, an attribute, `*bases`, a function's parameter, or with a magic cell))
+  const pm = "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\nclass B(metaclass=M): pass\n";
+  assert.equal(r("x=2", pm + "class C(B): print(x)"), null);
+  assert.equal(r("x=2", pm + "class D(B): pass\nclass C(D): print(x)"), null);
+  for (const c2 of ["class C(Base): print(x)", "import enum\nclass C(enum.Enum): A = x", "class C(*[object]): print(x)", "def f(B):\n    class C(B): print(x)\nf(object)", "%matplotlib inline\nclass C(object): print(x)"]) assert.equal(r("x=2", c2), null, c2);
+  // (a base made by `type`, a builtin or a notebook class without keywords, renames; and a method body, which does
+  // not see the class namespace, renames under any base)
+  assert.deepEqual(r("x=2", "class B: pass\nclass C(B, Exception): y = x")?.c2, `class B: pass\nclass C(B, Exception): y = x${P}2`);
+  assert.deepEqual(r("x=2", "class C(object): print(x)")?.c2, `class C(object): print(x${P}2)`);
+  assert.deepEqual(r("x=2", pm + "class C(B):\n    def g(self): return x")?.c2, pm + `class C(B):\n    def g(self): return x${P}2`);
+  // (a builtin name the notebook binds is not the builtin)
+  assert.equal(r("x=2\nobject=B", "class C(object): print(x)"), null);
   // 5, 7, 18: text spelling a new name (after NFKC, or by an escape) is refused
   assert.equal(r("x=2", "def f(\uff58\u02b92): return x\nprint(f(9), x)"), null);
   assert.equal(r("x=2", 'print(f"x\\u02b92 {x}")'), null);
@@ -524,6 +620,58 @@ test("B1303 re-land, Codex round 1: what renamed before #5449 renames again; the
   assert.equal(run(["x=1", "x=2", "def f():\n    [x for x in [0]]\n    return eval('x')\nprint(f(), x)"]), null);
   // 11: a `global` list: the whole name, not the start of x\u203fz
   assert.equal(run(["x=1", "x=2\ndef f():\n    global x\u203fz, x\n    x=3\nf()", "print(x)"])?.c1, `x${P}2=2\ndef f():\n    global x\u203fz, x${P}2\n    x${P}2=3\nf()`);
+});
+
+test("#5497 review: a class's base is looked up as CPython does (decorators, enclosing namespaces, local classes) before a class body's read is renamed", () => {
+  const P = "\u02b9";
+  const run = (codes: string[], mode: "python" | "sage" = "python") => {
+    const cells = codes.map((code, i) => { let a; try { a = analyzeCell(code, "c" + i, { mode }); } catch { a = { defs: new Set<string>(), refs: new Set<string>(), injects: undefined as Set<string> | undefined }; } return { id: "c" + i, code, defines: a.defs.has("x"), soft: !!a.injects?.has("x"), reads: a.refs.has("x") }; });
+    const taken = new Set(codes.flatMap((c) => [...c.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)].map((m) => m[0])));
+    const m = renameRedefinitions(cells, "x", taken, mode, P);
+    return m === null ? null : Object.fromEntries(m);
+  };
+  const S = "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\nclass Special(metaclass=M): pass\n";
+  // 1: a decorated base may be anything (here Special: CPython prints 9), directly or through a subclass: refused
+  const deco = S + "def decorate(cls): return Special\n@decorate\nclass B: pass\nclass D(B): pass";
+  assert.equal(run([deco, "x=1", "x=2", "class C(B): print(x)"]), null);
+  assert.equal(run([deco, "x=1", "x=2", "class C(D): print(x)"]), null);
+  // 2: a base read in a class body whose metaclass prepared it (CPython 9): refused
+  assert.equal(run([S + "class B: pass\nclass OuterMeta(type): __prepare__ = lambda *a: {'B': Special}", "x=1", "x=2", "class Outer(metaclass=OuterMeta):\n    class C(B): print(x)"]), null);
+  // (a class body's own plain class before it is that class; one after it may be the global one read before: refused)
+  assert.equal(run(["x=1", "x=2", "class Outer:\n    class B: pass\n    class C(B): print(x)"])?.c2, `class Outer:\n    class B: pass\n    class C(B): print(x${P}2)`);
+  assert.equal(run([S + "B = Special", "x=1", "x=2", "class Outer:\n    class C(B): print(x)\n    class B: pass"]), null);
+  // 3: a `%` line continuing an expression, or in a string, is Python, not a magic (CPython 2); a real magic still refuses
+  for (const other of ["y = (5\n     % 2)", 's = """\n%d\n"""']) assert.equal(run([other, "x=1", "x=2", "class C(object): print(x)"])?.c3, `class C(object): print(x${P}2)`, other);
+  assert.equal(run(["%matplotlib inline", "x=1", "x=2", "class C(object): print(x)"]), null);
+  // 4: a function's parameter is not the global builtin; 5: every builtin exception is made by `type` (CPython 2)
+  assert.equal(run(["def identity(object): return object", "x=1", "x=2", "class C(object): print(x)"])?.c3, `class C(object): print(x${P}2)`);
+  assert.equal(run(["x=1", "x=2", "class C(NameError): print(x)"])?.c2, `class C(NameError): print(x${P}2)`);
+  // 6: a plain class local to a function, or under a module-level if (CPython 2); a function's parameter base: refused
+  assert.equal(run(["x=1", "x=2", "def f():\n    class B: pass\n    class C(B): print(x)\nf()"])?.c2, `def f():\n    class B: pass\n    class C(B): print(x${P}2)\nf()`);
+  assert.equal(run(["x=1", "x=2", "if True:\n    class B: pass\nclass C(B): print(x)"])?.c2, `if True:\n    class B: pass\nclass C(B): print(x${P}2)`);
+  assert.equal(run([S, "x=1", "x=2", "def f(B):\n    class C(B): print(x)\nf(Special)"]), null);
+  // 7, 8 (Sage): the var() fallback sees the notebook's classes: another cell's plain class renames (2, x, x), a rebound
+  // builtin refuses (Sage prints 2, 9, x)
+  assert.deepEqual(run(["class B: pass", "x=1", "x=2", "print(x)", "var('x')\nclass C(B): print(x)", "print(x)"], "sage"), { c2: `x${P}2=2`, c3: `print(x${P}2)`, c4: `x${P}3 = SR.var("x")\nclass C(B): print(x${P}3)`, c5: `print(x${P}3)` });
+  assert.equal(run([S + "object = Special", "x=1", "x=2", "print(x)", "var('x')\nclass C(object): print(x)", "print(x)"], "sage"), null);
+  // (round 2) 1: a class body binding the base later reads the module's before, never the function's (CPython 9):
+  // refused; bound before, it is the class body's own (CPython 2)
+  const MB = "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\nclass B(metaclass=M): pass";
+  assert.equal(run([MB, "x=1", "x=2", "def f():\n    class B: pass\n    class Outer:\n        class C(B): print(x)\n        class B: pass\nf()"]), null);
+  assert.equal(run([MB, "x=1", "x=2", "def f():\n    class Outer:\n        class B: pass\n        class C(B): print(x)\nf()"])?.c3, `def f():\n    class Outer:\n        class B: pass\n        class C(B): print(x${P}2)\nf()`);
+  // 2: a long chain of local classes, each with two bases, is looked up once per class, not once per path
+  const chain = ["def f():", "    class B0: pass", "    class B1(B0): pass", ...Array.from({ length: 38 }, (_, i) => `    class B${i + 2}(B${i + 1}, B${i}): pass`), "    class C(B39): print(x)", "f()"].join("\n");
+  const t0 = Date.now();
+  assert.equal(run(["x=1", "x=2", chain])?.c2, chain.replace("print(x)", `print(x${P}2)`));
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+  // 3: a function's `global object` that only reads it does not rebind the builtin (CPython 2); one that binds it does
+  assert.equal(run(["def identity():\n    global object\n    return object", "x=1", "x=2", "class C(object): print(x)"])?.c3, `class C(object): print(x${P}2)`);
+  assert.equal(run(["def rebind():\n    global object\n    object = 1", "x=1", "x=2", "class C(object): print(x)"]), null);
+  // 4: dataclasses' dataclass returns a class made by `type` (CPython 2); a `dataclass` the notebook defines may not
+  const dc = "from dataclasses import dataclass\n@dataclass\nclass B:\n    n: int = 5";
+  assert.equal(run([dc, "x=1", "x=2", "class C(B): print(x)"])?.c3, `class C(B): print(x${P}2)`);
+  assert.equal(run(["import dataclasses\n@dataclasses.dataclass(slots=True)\nclass B:\n    n: int = 5", "x=1", "x=2", "class C(B): print(x)"])?.c3, `class C(B): print(x${P}2)`);
+  assert.equal(run([S + "def dataclass(cls): return Special\n@dataclass\nclass B: pass", "x=1", "x=2", "class C(B): print(x)"]), null);
 });
 
 test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() cell before the second definition reads, one after it defines)", () => {

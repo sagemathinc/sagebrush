@@ -4,6 +4,16 @@
   "owner": "sage kernel",
   "reason": "a TypeError for coefficients or points from different parents, Sage's coercion message; refuses nothing for size"
  },
+ "lib/_sage_ec_ff.py :: EllipticCurvePoint_finite_field.order :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "order(algorithm='hybrid') falls back to the point-only search when the curve can't be counted; refuses nothing"
+ },
+ "lib/_sage_ec_ff.py :: EllipticCurvePoint_finite_field.order :: raise NotImplementedError(\"algorithm %r is not available for a point whose order is not known\" % (algorithm,)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "a point's order(algorithm='generic') with no order known yet: Sage 10.10's NotImplementedError; not a cap"
+ },
  "lib/_sage_ec_ff.py :: EllipticCurvePoint_finite_field.tate_pairing :: raise NotImplementedError(\"the Tate pairing when every point of the curve over GF(%d) is a \" #0": {
   "class": "coverage",
   "owner": "sage kernel",
@@ -48,6 +58,11 @@
   "class": "coverage",
   "owner": "sage kernel",
   "reason": "lift_x(extend=True) (points over a quadratic extension): unsupported, not a cap"
+ },
+ "lib/_sage_ec_ff.py :: _check_order_algorithm :: raise NotImplementedError(\"unknown algorithm %r\" % (algorithm,)) #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "an unknown order() algorithm name: Sage 10.10's NotImplementedError; refuses nothing for size"
  },
  "lib/_sage_ec_ff.py :: _count :: raise NotImplementedError(\"the number of points of an elliptic curve over GF(p) with p >= 2^64 \" #0": {
   "class": "coverage",
