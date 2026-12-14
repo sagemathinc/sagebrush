@@ -222,7 +222,9 @@ export const LATEX_LAZY = {
 // (341,721 raw / 117,319 gzip: Dec 9 2026, a switch mid-paragraph styling the text after it only (each run's style kept
 //  as it was), a box's or span's text sized once (a table's cells, \mbox, \fbox, \alert and the rest), and tabularx's width shared by its X columns: 341,657 / 117,255 measured on the shipped build over master
 //  13f932ee, + 64 (the cap before: 337,705 / 115,961))
-export const LATEX_CAPS = { raw: 341721, gzip: 117319 };
+// (345,220 raw / 118,816 gzip: Dec 14 2026, a tabular's preamble and \\multicolumn as LaTeX2e's (#13122) on master: 345,156 / 118,752 measured on the shipped build of
+//  its merge with master, + 64)
+export const LATEX_CAPS = { raw: 345220, gzip: 118816 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
