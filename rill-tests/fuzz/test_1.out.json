@@ -7,7 +7,7 @@
    "stdout": "   x g\n2  2 a\n1 -1 b\n   x g y\n2  2 a 3\n1 -1 b 0\n  g\n2 a\n1 b\n"
   }
  ],
- "file": "rill-tests/fuzz/test_2.R",
+ "file": "rill-tests/fuzz/test_1.R",
  "format": "rill-out",
  "v": 1
 }
