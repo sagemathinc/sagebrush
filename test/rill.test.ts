@@ -1302,8 +1302,9 @@ cases = {
   "head(fz, 1)": 32 + 32 + 50 * 8,
   # (head of no rows: the same reserved selection, bounded by the frame's rows, not a copy outside it)
   "head(d, 0)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
-  # (a nested frame with row names of its own, 50:1: they are made strings inside data.frame()'s reservation)
-  "data.frame(dfn)": 50 * 136 + 50 * 32 + 50 * 136 + 8 + 136,
+  # (a nested frame with row names of its own, 50:1: shared as they are, integer, so nothing beyond the columns,
+  # #14728; R 4.5.3 keeps them integer)
+  "data.frame(dfn)": 50 * 136 + 50 * 32 + 8 + 136,
   # (#3106) the column list and names are reserved whatever the rows: two columns of no rows
   "data.frame(e0, e0)": 2 * 8 + 2 * 136,
   # (tests review) head and tail hold their k positions and index through the selection: head(d, 50) is both;
