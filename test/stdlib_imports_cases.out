@@ -180,6 +180,10 @@ blake2b suggest ke ! TypeError blake2b() got an unexpected keyword argument 'ke'
 blake2b suggest a ! TypeError blake2b() got an unexpected keyword argument 'a'
 blake2b suggest usedforsecurityy ! TypeError blake2b() got an unexpected keyword argument 'usedforsecurityy'. Did you mean 'usedforsecurity'?
 blake2b suggest xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ! TypeError blake2b() got an unexpected keyword argument 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+blake2b suggest Daa ! TypeError blake2b() got an unexpected keyword argument 'Daa'. Did you mean 'data'?
+blake2b suggest KEy ! TypeError blake2b() got an unexpected keyword argument 'KEy'. Did you mean 'key'?
+blake2b suggest dpath ! TypeError blake2b() got an unexpected keyword argument 'dpath'. Did you mean 'data'?
+blake2b suggest derta ! TypeError blake2b() got an unexpected keyword argument 'derta'. Did you mean 'data'?
 blake2b positional ! TypeError blake2b() takes at most 1 positional argument (2 given)
 blake2b positional unknown ! TypeError blake2b() takes at most 1 positional argument (2 given)
 blake2b name and position ! TypeError argument for blake2b() given by name ('data') and position (1)
@@ -232,6 +236,10 @@ blake2s suggest ke ! TypeError blake2s() got an unexpected keyword argument 'ke'
 blake2s suggest a ! TypeError blake2s() got an unexpected keyword argument 'a'
 blake2s suggest usedforsecurityy ! TypeError blake2s() got an unexpected keyword argument 'usedforsecurityy'. Did you mean 'usedforsecurity'?
 blake2s suggest xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ! TypeError blake2s() got an unexpected keyword argument 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+blake2s suggest Daa ! TypeError blake2s() got an unexpected keyword argument 'Daa'. Did you mean 'data'?
+blake2s suggest KEy ! TypeError blake2s() got an unexpected keyword argument 'KEy'. Did you mean 'key'?
+blake2s suggest dpath ! TypeError blake2s() got an unexpected keyword argument 'dpath'. Did you mean 'data'?
+blake2s suggest derta ! TypeError blake2s() got an unexpected keyword argument 'derta'. Did you mean 'data'?
 blake2s positional ! TypeError blake2s() takes at most 1 positional argument (2 given)
 blake2s positional unknown ! TypeError blake2s() takes at most 1 positional argument (2 given)
 blake2s name and position ! TypeError argument for blake2s() given by name ('data') and position (1)

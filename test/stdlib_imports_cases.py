@@ -144,6 +144,10 @@ for alg in (hashlib.blake2b, hashlib.blake2s):
     show(n + " unknown first 2", lambda: alg(zz=1, digest_sise=2))
     for name in ("dat", "strin", "DATA", "Digest_Size", "lastnode", "ke", "a", "usedforsecurityy", "x" * 41):
         show(n + " suggest " + name, lambda: alg(**{name: 1}))
+    # (a change of case costs 1, not 2: Daa and KEy; of two equally close names the first wins: dpath is data, not
+    # depth; derta is data)
+    for name in ("Daa", "KEy", "dpath", "derta"):
+        show(n + " suggest " + name, lambda: alg(**{name: 1}))
     show(n + " positional", lambda: alg(b"", b"x"))
     show(n + " positional unknown", lambda: alg(b"", b"x", zz=1))
     show(n + " name and position", lambda: alg(b"", data=b"", zz=1))
