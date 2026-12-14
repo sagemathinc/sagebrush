@@ -535,7 +535,15 @@ class TextFile(_Mixin, io.StringIO):
             src = self._src()
             text = self.getvalue()
             if cpos is not None:
-                c, n = cpos, self._pos_b(src, cpos)
+                if cpos <= len(text):
+                    c, n = cpos, self._pos_b(src, cpos)
+                else:
+                    # (past the text's end a size is the file's length, as CPython's: zero bytes only past the file's
+                    # bytes, so truncate(len(text.encode())) after a rewrite adds nothing)
+                    n = max(len(src), cpos)
+                    e = str(self.encoding).lower().replace("_", "-")
+                    w = 4 if e.startswith(("utf-32", "utf32")) else 2 if e.startswith(("utf-16", "utf16")) else 1
+                    c = len(text) + (n - len(src)) // w
             else:
                 n = self._ahead[0]
                 c = self._buf_at(src, n) if n <= len(src) else len(text) + (n - len(src))

@@ -226,7 +226,7 @@ written before it.
 
 `truncate(size)` with a size counted in bytes cuts at that many characters instead. So rolling an append back to
 `os.path.getsize` keeps the size's count of characters: after `'café\n'`, `truncate(6)` keeps `'café\ne'` here, where
-CPython keeps `'café\n'`. A size from `tell()` or `seek()` is in the same units, before or after a reopen.
+CPython keeps `'café\n'`. A size from `tell()` or `seek()` is in the same units, before or after a reopen. A size past the text's end is the file's length in bytes, as CPython's, with zero bytes only past the file's bytes, so `truncate(len(s.encode()))` after a rewrite of `s` adds nothing.
 
 This was so on master already. `test/file_dropped_cases.py` pins the round trip in four encodings, and a position from
 `seek(0, 2)` or one saved before a reopen; `test/file-dropped.test.ts` pins the byte-counted results above. Making

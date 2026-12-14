@@ -167,3 +167,12 @@ r+ newline='' CRLF at 8191: read(9000), seek(0), read(9000), truncate(), write (
 w+ utf-8-sig 'é'*8190 + CRLF lines: shown, flush, seek(0), read(8192), truncate() (16391, 16391, b'yy\r\nzz')
 w+ latin-1: 600 lines, seek(0), two lines read, truncate() twice (5285, 5285, 5285)
 w+ utf-8: 600 lines, seek(0), two lines read, truncate() twice (7080, 7080, 7080)
+r+ utf-8 'café': rewrite, truncate(len(encoded)) (5, b'caf\xc3\xa9')
+r+ utf-8 'café': rewrite, truncate(12) (12, b'caf\xc3\xa9\x00\x00\x00\x00\x00\x00\x00')
+r+ utf-16 'café': rewrite, truncate(len(encoded)) (10, b'\xff\xfec\x00a\x00f\x00\xe9\x00')
+r+ utf-16 'café': rewrite, truncate(12) (12, b'\xff\xfec\x00a\x00f\x00\xe9\x00\x00\x00')
+r+ latin-1 'café': rewrite, truncate(len(encoded)) (4, b'caf\xe9')
+r+ latin-1 'café': rewrite, truncate(12) (12, b'caf\xe9\x00\x00\x00\x00\x00\x00\x00\x00')
+r+ utf-8 'abc': rewrite, truncate(len(encoded)) (3, b'abc')
+r+ utf-8 'abc': rewrite, truncate(12) (12, b'abc\x00\x00\x00\x00\x00\x00\x00\x00\x00')
+r+ utf-8: a JSON file rewritten, truncate(len(encoded)), json.load {'city': 'Montréal'}

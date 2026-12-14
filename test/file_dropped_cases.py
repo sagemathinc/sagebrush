@@ -559,3 +559,23 @@ def twice_after_lines(enc):
     return a, b, len(open(p, "rb").read())
 for enc in ("latin-1", "utf-8"):
     show("w+ %s: 600 lines, seek(0), two lines read, truncate() twice" % enc, lambda: twice_after_lines(enc))
+# (r+ rewrite, then truncate to the text's encoded length or past it: a size past the text's end is the file's
+# length, zero bytes only past the file's bytes; a rewritten JSON file still loads. Codex at 76c3f827)
+def rewrite_truncate(enc, s, size):
+    p = P("rw")
+    with open(p, "w", encoding=enc) as t:
+        t.write("old")
+    with open(p, "r+", encoding=enc) as t:
+        t.write(s)
+        r = t.truncate(len(s.encode(enc)) if size is None else size)
+    return r, open(p, "rb").read()
+for enc, s in (("utf-8", "café"), ("utf-16", "café"), ("latin-1", "café"), ("utf-8", "abc")):
+    for size in (None, 12):
+        show("r+ %s %r: rewrite, truncate(%s)" % (enc, s, "len(encoded)" if size is None else size), lambda: rewrite_truncate(enc, s, size))
+def json_rewrite():
+    p = P("js")
+    open(p, "w").write("{}")
+    with open(p, "r+", encoding="utf-8") as t:
+        d = json.dumps({"city": "Montréal"}, ensure_ascii=False); t.write(d); t.truncate(len(d.encode("utf-8")))
+    return json.load(open(p, encoding="utf-8"))
+show("r+ utf-8: a JSON file rewritten, truncate(len(encoded)), json.load", json_rewrite)
