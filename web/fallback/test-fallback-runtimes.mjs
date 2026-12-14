@@ -28,15 +28,29 @@ try {
   // (the built page and its headers, as the site serves them, and a harness page beside it)
   cpSync(join(dist, "fallback"), join(site, "fallback"), { recursive: true });
   cpSync(join(dist, "_headers"), join(site, "_headers"));
-  const built = await Bun.build({ entrypoints: [join(web, "notebook", "fallback-kernel.js")], outdir: site, naming: "kernel.js", target: "browser", format: "esm" });
+  writeFileSync(join(site, "entry.js"), `
+export { FallbackKernel } from ${J(join(web, "notebook", "fallback-kernel.js"))};
+export { createNotebook } from ${J(join(web, "notebook", "notebook.js"))};
+`);
+  const built = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "kernel.js", target: "browser", format: "esm" });
   if (!built.success) throw new Error(String(built.logs));
   writeFileSync(join(site, "harness.js"), `
-import { FallbackKernel } from "/kernel.js";
+import { createNotebook, FallbackKernel } from "/kernel.js";
 window.K = new FallbackKernel({ src: "/fallback/" });
 window.exec = (mode, code, o = {}) => new Promise((res) => {
   const r = { out: "", disp: [] };
   K.execute(code, { mode, ...o }, { start() {}, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); } });
 });
+const nb = createNotebook(document.body.appendChild(document.createElement("div")), { kernel: K, reactive: false });
+const ask = K.ask.bind(K);
+K.ask = (...args) => window.answered = ask(...args);
+window.prepare = (mode, text) => {
+  nb.load({ mode, cells: [{ code: text }] });
+  window.editor = nb.cells()[0].ta;
+  editor.focus();
+  editor.setSelectionRange(text.length, text.length);
+  window.answered = Promise.resolve();
+};
 window.ready = true;
 `);
   writeFileSync(join(site, "index.html"), '<!doctype html><meta charset="utf-8"><script type="module" src="/harness.js"></script>');
@@ -64,9 +78,49 @@ window.ready = true;
   const py = (code, o) => ev(`exec("cpython", ${J(code)}, ${J(o ?? {})})`);
   const R = (code, o) => ev(`exec("gnur", ${J(code)}, ${J(o ?? {})})`);
 
+  // Exercise Tab itself, including the prefix the editor replaces, in the same
+  // frame as the cells above. Wait for the answer even for an empty list.
+  const ask = (mode, line) => ev(`K.ask({complete: ${J(line)}}, ${J(mode)}, {})`);
+  const tab = async (mode, text, expected) => {
+    await ev(`prepare(${J(mode)}, ${J(text)})`);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    const actual = await ev("answered.then(() => editor.value)");
+    check(actual === expected, `${mode}: ${text} + Tab gives ${expected}`, actual);
+  };
+
   // ---- Python (CPython)
   const a = await py('print("prefix", end="")'), b = await py('print("suffix")');
   check(a.out === "prefix" && b.out === "suffix\n", "Python: a partial line stays in its own run", [a, b]);
+  await py("import math\nmy_long_name = 1");
+  await tab("cpython", "math.sq", "math.sqrt");
+  await tab("cpython", "my_lo", "my_long_name");
+  await py("del my_long_name");
+  await tab("cpython", "my_lo", "my_lo");
+  await tab("cpython", "answer = pri", "answer = print");
+  await tab("cpython", "whil", "while");
+  await tab("cpython", "from math import sq", "from math import sqrt");
+  check((await ask("cpython", "import mat")).matches?.includes("math"), "Python: import offers math");
+  await py(`calls = []
+def f():
+    calls.append(1)
+    return obj
+class Example:
+    xattr = 1
+    def __dir__(self): return f()
+    def __getitem__(self, key): return f()
+    @property
+    def nested(self): return f()
+obj = Example()`);
+  await tab("cpython", "obj.xa", "obj.xattr");
+  await py("obj.child = Example()");
+  await tab("cpython", "obj.child.xa", "obj.child.xattr");
+  for (const line of ["f().x", "obj[0].x", "obj.nested.x"]) {
+    await py("calls.clear()");
+    const answer = await ask("cpython", line), calls = await py("len(calls)");
+    check(answer.matches?.length === 0 && J(calls.disp) === J(["0"]), `Python: ${line} runs nothing`, [answer, calls]);
+  }
+  await py("globals().update({'many_' + str(i): i for i in range(501)})");
+  check((await ask("cpython", "many_")).matches?.length === 500, "Python: at most 500 names");
   const e = await py('x = 2\nraise ValueError("boom")');
   check(e.info?.error === true && /^\[err\]Traceback \(most recent call last\):\n  File "<cell>", line 2/.test(e.out) && !/_pyodide|_base\.py/.test(e.out), "Python: an error fails the run, its traceback from the cell on", e);
   const g = await py('repr = "summary"\nglobals = {}\n__sb_v = 1\n42'), g2 = await py("__sb_v + 1");
@@ -113,6 +167,26 @@ window.ready = true;
   // ---- R (GNU R)
   const r1 = await R('print(1)\ncat("two\\n")\nstop("three")');
   check(r1.info?.error === true && r1.out === "[1] 1\ntwo\n[err]Error: three\n", "R: output before an error kept, the error failing the run", r1);
+  await R("my_long_name <- 1; obj <- list(field = 1); calls <- 0; side <- function() { calls <<- calls + 1; obj }");
+  await tab("gnur", "my_lo", "my_long_name");
+  await tab("gnur", "seq_al", "seq_along");
+  await tab("gnur", "stats::rno", "stats::rnorm");
+  await tab("gnur", "obj$", "obj$field");
+  const arg = await ask("gnur", "x <- rnorm(4, me");
+  check(arg.prefix === "me" && arg.matches?.includes("mean="), "R: function argument completion", arg);
+  await R(`custom <- function(unique_arg) NULL
+makeActiveBinding("active_fn", function() { calls <<- calls + 1; custom }, globalenv())
+delayedAssign("lazy_fn", { calls <<- calls + 1; custom })
+path_before <- search()`);
+  await tab("gnur", "custom(unique_ar", "custom(unique_arg=");
+  await ask("gnur", "active_fn(unique_ar");
+  await ask("gnur", "lazy_fn(unique_ar");
+  check((await R("calls == 0 && identical(search(), path_before)")).out === "[1] TRUE\n", "R: argument lookup leaves active and delayed bindings and the search path alone");
+  await R("calls <- 0");
+  const unsafe = await ask("gnur", "side()$fi");
+  check(unsafe.matches?.length === 0 && (await R("calls")).out === "[1] 0\n", "R: a call before $ is not run", unsafe);
+  await R('for (i in 1:501) assign(paste0("many_", i), i)');
+  check((await ask("gnur", "many_")).matches?.length === 500, "R: at most 500 names");
   const r2 = await R('f <- function(v) stop("bad v")\nf(1)');
   check(r2.out === "[err]Error in f(1): bad v\n", "R: an error in a function says its call", r2);
   const r3 = await R('message("informational"); 42L');

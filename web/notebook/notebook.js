@@ -1822,7 +1822,7 @@ export function createNotebook(root, opts = {}) {
   // one match or a longer common prefix is inserted, several are listed below
   // the caret and filtered as you type: ↑/↓ choose, Tab/Enter accept, Esc closes.
   let comp = null; // { cell, start, matches, sel }
-  const LANG_NAME = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB", r: "R" };
+  const LANG_NAME = { cpython: "Python (CPython)", gnur: "R (GNU R)", python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB", r: "R" };
   let tabAsked = 0; // the latest Tab's number: only its answer takes the loading note away
   function closeCompleter() {
     comp = null;
@@ -1868,16 +1868,22 @@ export function createNotebook(root, opts = {}) {
   function refilter(cell) {
     if (!comp || comp.cell !== cell) return;
     const word = cell.ta.value.slice(comp.start, cell.ta.selectionStart);
-    if (cell.ta.selectionStart < comp.start || !/^[\w.]*$/.test(word) || word.lastIndexOf(".") !== comp.dot) return closeCompleter();
+    const valid = mode === "gnur" ? /^[\p{ID_Continue}.:$]*$/u : mode === "cpython" ? /^[\p{ID_Continue}.]*$/u : /^[\w.]*$/;
+    if (cell.ta.selectionStart < comp.start || !valid.test(word) || word.lastIndexOf(".") !== comp.dot) return closeCompleter();
     comp.matches = comp.all.filter((m) => m.startsWith(word));
     if (!comp.matches.length) return closeCompleter();
     comp.sel = Math.min(comp.sel, comp.matches.length - 1);
     showCompleter();
   }
+  const indent = () => document.execCommand("insertText", false, "    "); // keeps undo working
   async function tabComplete(cell) {
     const ta = cell.ta, pos = ta.selectionStart, value = ta.value;
     const before = value.slice(value.lastIndexOf("\n", pos - 1) + 1, pos);
-    if (!kernel || ta.selectionEnd !== pos || !/[\w.]$/.test(before)) return false; // indent instead
+    const language = mode;
+    const name = isFallback() ? /[\p{ID_Continue}.]$/u : /[\w.]$/;
+    const context = (mode === "gnur" && /(?:\$|::|[(,]\s*)$/.test(before))
+      || (mode === "cpython" && /^\s*from\s+[\w.]+\s+import\s+$/.test(before));
+    if (!kernel?.ask || !(name.test(before) || context)) return indent();
     // (the first Tab in a language may wait for its environment to load, a few seconds on a cold start: after
     // 300 ms that wait is shown at the caret, in the list's place, until the answer replaces it)
     const asked = ++tabAsked;
@@ -1891,13 +1897,15 @@ export function createNotebook(root, opts = {}) {
       completer.style.left = Math.max(0, Math.min(r.left + scrollX, scrollX + document.documentElement.clientWidth - completer.offsetWidth - 4)) + "px";
       completer.style.top = r.bottom + scrollY + 2 + "px";
     }, 300);
-    const m = await kernel.ask({ complete: before }, mode, {});
+    let m;
+    try { m = await kernel.ask({ complete: before }, mode, {}); } catch { /* unavailable */ }
     clearTimeout(waiting);
     // (a later Tab's question is its own: this older answer leaves that one's note alone)
     if (asked !== tabAsked) return true;
     if (!comp) closeCompleter();
-    if (ta.value !== value || ta.selectionStart !== pos || document.activeElement !== ta) return true; // stale
-    const matches = m.matches ?? [], prefix = m.prefix ?? "";
+    if (language !== mode || ta.value !== value || ta.selectionStart !== pos || ta.selectionEnd !== pos || document.activeElement !== ta) return true; // stale
+    if (!Array.isArray(m?.matches)) return indent();
+    const matches = m.matches, prefix = m.prefix ?? "";
     if (!matches.length) return true;
     let common = matches[0];
     for (const x of matches) while (!x.startsWith(common)) common = common.slice(0, -1);
@@ -2075,7 +2083,7 @@ export function createNotebook(root, opts = {}) {
 
   // Edit mode keys: run, leave, move between cells, indent, comment, split.
   function editKey(cell, e) {
-    if (e.isTrusted && cell.type === "code") warm();
+    if (e.isTrusted && cell.type === "code" && !(isFallback() && e.key === "Tab")) warm();
     // (a key while a Tab's answer is still loading: the "loading" note goes, the answer then shows only if still due)
     if (!comp && !completer.hidden) closeCompleter();
     const ta = cell.ta, mod = e.ctrlKey || e.metaKey;
@@ -2126,8 +2134,8 @@ export function createNotebook(root, opts = {}) {
       done();
       const v = ta.value, s0 = ta.selectionStart, s1 = ta.selectionEnd;
       if (v.slice(s0, s1).includes("\n")) editLines(ta, indentLines);
-      else if (cell.type === "code" && /[\w.]$/.test(v.slice(0, s0)) && s0 === s1) tabComplete(cell);
-      else document.execCommand("insertText", false, "    "); // keeps undo working
+      else if (cell.type === "code" && s0 === s1) tabComplete(cell);
+      else indent();
     } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !mod && !e.shiftKey && !e.altKey) {
       const up = e.key === "ArrowUp", to = up ? prevCell(cell) : nextCell(cell);
       if (to && atEdge(ta, up)) { done(); edit(to, up ? "end" : "start"); }
