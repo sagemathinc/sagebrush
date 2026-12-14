@@ -254,6 +254,59 @@ def shown_then_truncated(mode, size):
         return r.read()
 for mode, size in (("w+", 0), ("w", 0), ("w+", 3), ("wb+", 0), ("wb", 2)):
     show("%s: write, shown, write, truncate(%d), rename, close" % (mode, size), lambda: shown_then_truncated(mode, size))
+# a truncate, a read to the end, then truncate() again: the second cuts at what the cut file holds (nothing), not at
+# what was read before the first; a text file cut to empty keeps no byte-order mark, and an appender's write, even an
+# empty one, writes it as CPython's first write does
+def trunc_read_trunc(mode, enc):
+    p = P("rt")
+    open(p, "wb").write("hello world\nline two\n".encode(enc))
+    h = open(p, mode, encoding=enc)
+    h.seek(0); a = h.truncate(); h.read(); r = h.truncate(); h.write("zz\n"); h.close()
+    return a, r, open(p, "rb").read()
+def cut_to_empty(mode, enc):
+    p = P("ce")
+    open(p, "wb").write("hello\n".encode(enc))
+    h = open(p, mode, encoding=enc)
+    h.read(); h.seek(0); a = h.truncate(); h.write("q"); h.seek(0); b = h.truncate(); h.close()
+    return a, b, open(p, "rb").read()
+def appender_bom(enc, text, n):
+    p = P("ab")
+    open(p, "wb").close()
+    h = open(p, "a+", encoding=enc)
+    h.write(text); h.seek(0); got = h.read(n); t = h.truncate(); h.close()
+    return got, t, open(p, "rb").read()
+# a shown writer truncated after another writer has rewritten its file: the cut is made at once, from this writer's
+# view (CPython flushes it, then cuts); a file replaced over its name since is not written
+def shown_overwritten(mode):
+    p, q = P("so1"), P("so2")
+    f = open(p, mode)
+    f.write(b"AAAA" if "b" in mode else "AAAA")
+    open(p, "rb").read()
+    with open(p, "w") as g: g.write("BBBBBBBB")
+    f.truncate(2)
+    os.replace(p, q)
+    f.close()
+    return open(q, "rb").read()
+def shown_replaced(mode):
+    p, o = P("sr1"), P("sr2")
+    f = open(p, mode)
+    f.write(b"AAAA" if "b" in mode else "AAAA")
+    open(p, "rb").read()
+    with open(o, "w") as g: g.write("other")
+    os.replace(o, p)
+    f.truncate(2)
+    seen = open(p, "rb").read()
+    f.close()
+    return seen
+for enc in ("utf-8", "latin-1", "utf-16", "utf-8-sig"):
+    for mode in ("r+", "w+"):
+        show("%s %s: seek(0), truncate(), read(), truncate(), write, close" % (mode, enc), lambda: trunc_read_trunc(mode, enc))
+        show("%s %s: read, seek(0), truncate(), write, seek(0), truncate(), close" % (mode, enc), lambda: cut_to_empty(mode, enc))
+    show("a+ %s: write 'abcdef', seek(0), read(1), truncate()" % enc, lambda: appender_bom(enc, "abcdef", 1))
+    show("a+ %s: write '', seek(0), read(), truncate()" % enc, lambda: appender_bom(enc, "", -1))
+for mode in ("w", "w+", "wb"):
+    show("%s: shown, overwritten, truncate(2), rename, close" % mode, lambda: shown_overwritten(mode))
+    show("%s: shown, replaced, truncate(2): the name's file" % mode, lambda: shown_replaced(mode))
 # (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
 # "rel.txt" above was opened by a relative name)
 os.chdir(d)

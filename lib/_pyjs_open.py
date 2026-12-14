@@ -43,6 +43,15 @@ def _ident(p):
     return (st.st_dev, st.st_ino)
 
 
+def _enc(f, data):
+    # (what a text handle's buffer encodes to in its file: for no text, nothing, where an encoding with a byte-order
+    # mark would still give the mark, unless a write was made since the handle's last truncate: CPython's first write
+    # writes the mark, even an empty one, and a truncate cuts it)
+    if isinstance(data, str):
+        data = data.encode(f.encoding, f.errors) if data or getattr(f, "_wcut", False) else b""
+    return data
+
+
 def _show(file, _u=_unwritten):
     # (a file dropped without close() is closed at once by CPython's reference counting, so json.dump(x, open(p, "w"))
     # then json.load(open(p)) reads x. Without reference counts, before a file is opened for reading, each unclosed
@@ -78,9 +87,7 @@ def _show(file, _u=_unwritten):
         # (a writer whose text its encoding can't hold, or whose write fails, is not shown: its own flush() raises it,
         # as on master, never a reader's open())
         try:
-            data = f.getvalue()
-            if isinstance(data, str):
-                data = data.encode(f.encoding, f.errors)
+            data = _enc(f, f.getvalue())
             if lim is not None:
                 data = data[:lim]
             _fs.write(f.name, data, False)
@@ -109,6 +116,9 @@ class _Mixin:
         self._ino = _ident(name) if ("r" not in mode or "+" in mode) else None
         self._trunc = 0
         self._disk = None
+        # (the file's bytes as this handle read them, cut by its truncates since: the read-ahead's source until it
+        # writes, _src)
+        self._srcb = None
         self._crlf = None
         self._ahead = None
         self._nlnone = True
@@ -117,28 +127,26 @@ class _Mixin:
         self._wrote = False
 
     def _reshow(self):
-        # (a writer shown on its file (_show) that is then truncated: the file cut too, as CPython's truncate cuts it,
-        # while the file still holds what this writer showed there; else what was shown would outlive the cut)
+        # (a writer shown on its file (_show) that is then truncated: the file cut too, at once, as CPython's truncate
+        # flushes and cuts it; else what was shown would outlive the cut. Only the file it opened, still at its name
+        # (device and inode): a file renamed or replaced over that name since is not written. Whatever another writer
+        # has written there since is overwritten, as CPython's flush-then-cut overwrites it from this writer's
+        # position, and as this writer's own close() overwrites it anyway)
         if not getattr(self, "_shown", False) or self._append or self._ino is None or _ident(self.name) != self._ino:
             return
         try:
-            if _fs.read(self.name) != self._disk:
-                return
-            data = self.getvalue()
-            if isinstance(data, str):
-                data = data.encode(self.encoding, self.errors)
+            data = _enc(self, self.getvalue())
             _fs.write(self.name, data, False)
         except Exception:
             return
-        self._disk = data
+        self._disk = self._srcb = data
 
     def flush(self):
         if self._dirty:
-            data = self.getvalue()
-            if isinstance(data, str):
-                data = data.encode(self.encoding, self.errors)
+            data = _enc(self, self.getvalue())
             _fs.write(self.name, data, self._append)
             self._disk = None if self._append else data
+            self._srcb = self._disk
             if self._append:
                 self._reset()
             self._dirty = False
@@ -238,11 +246,11 @@ class TextFile(_Mixin, io.StringIO):
     def _src(self):
         # (the file's bytes as this handle knows them: what it read, or, once written, what it holds; _src_disk: the
         # former, whose newlines the buffer holds translated)
-        if not self._dirty and self._disk is not None:
+        if not self._dirty and self._srcb is not None:
             self._src_disk = True
-            return self._disk
+            return self._srcb
         self._src_disk = False
-        return self.getvalue().encode(self.encoding, self.errors)
+        return _enc(self, self.getvalue())
 
     def _chars(self, src, b):
         # (the characters CPython has decoded from the first b bytes: newlines translated, a final "\r" held back
@@ -339,7 +347,7 @@ class TextFile(_Mixin, io.StringIO):
         if not self._w():
             raise io.UnsupportedOperation("not writable")
         self._ahead = None
-        self._wrote = True
+        self._wrote = self._wcut = True
         return self._write(s)
 
     def seek(self, pos, whence=0):
@@ -369,7 +377,9 @@ class TextFile(_Mixin, io.StringIO):
             self._ahead = None
             if self._wrote:
                 super().seek(len(self.getvalue()))
-            return len(self.getvalue().encode(self.encoding, self.errors))
+            return len(_enc(self, self.getvalue()))
+        # (anything else cuts: a byte-order mark written before goes with it, _enc)
+        self._wcut = False
         if size is None and self._ahead is not None:
             # (after a read: at the bytes the read-ahead consumed, _read_ahead; past the end, zero bytes are added. Text
             # this handle wrote with a "\r" in it reads back here untranslated, where CPython's read translates it, so
@@ -389,20 +399,27 @@ class TextFile(_Mixin, io.StringIO):
                 super().write("\0" * (c - len(text)))
                 super().seek(p)
             self._ahead = None
+            self._cut_src(n)
             if _unwritten and self._ino is not None:
                 _cut(self._ino, n)
                 self._trunc = len(_truncs[self._ino])
             self._reshow()
             return n
         if n is None and (self._crlf is None or pos <= self._crlf):
-            n = len(self.getvalue()[:pos].encode(self.encoding, self.errors))
+            n = len(_enc(self, self.getvalue()[:pos]))
         r = super().truncate(size)
         self._ahead = None
+        self._cut_src(n)
         if _unwritten and self._ino is not None and n is not None:
             _cut(self._ino, n)
             self._trunc = len(_truncs[self._ino])
         self._reshow()
         return r
+
+    def _cut_src(self, n):
+        # (the read bytes cut as the file is: to n bytes, zero-extended; not known (n None), the buffer is the source)
+        if self._srcb is not None:
+            self._srcb = None if n is None else bytes(self._srcb[:n]) + b"\0" * max(0, n - len(self._srcb))
 
     def flush(self):
         self._closed_check()
@@ -534,7 +551,7 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     if newline is None:
         text = text.replace("\r\n", "\n").replace("\r", "\n")
     f = TextFile(file, mode, text, append, encoding, errors)
-    f._disk = data
+    f._disk = f._srcb = data
     f._crlf = crlf if crlf >= 0 else None
     f._nlnone = newline is None
     f._trunc = len(_truncs.get(f._ino, ()))

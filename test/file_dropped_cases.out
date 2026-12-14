@@ -83,3 +83,33 @@ w: write, shown, write, truncate(0), rename, close b''
 w+: write, shown, write, truncate(3), rename, close b'\r\rY'
 wb+: write, shown, write, truncate(0), rename, close b''
 wb: write, shown, write, truncate(2), rename, close b'\r\r'
+r+ utf-8: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'zz\n')
+r+ utf-8: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+w+ utf-8: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'zz\n')
+w+ utf-8: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+a+ utf-8: write 'abcdef', seek(0), read(1), truncate() ('a', 6, b'abcdef')
+a+ utf-8: write '', seek(0), read(), truncate() ('', 0, b'')
+r+ latin-1: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'zz\n')
+r+ latin-1: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+w+ latin-1: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'zz\n')
+w+ latin-1: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+a+ latin-1: write 'abcdef', seek(0), read(1), truncate() ('a', 6, b'abcdef')
+a+ latin-1: write '', seek(0), read(), truncate() ('', 0, b'')
+r+ utf-16: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'\xff\xfez\x00z\x00\n\x00')
+r+ utf-16: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+w+ utf-16: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'\xff\xfez\x00z\x00\n\x00')
+w+ utf-16: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+a+ utf-16: write 'abcdef', seek(0), read(1), truncate() ('a', 14, b'\xff\xfea\x00b\x00c\x00d\x00e\x00f\x00')
+a+ utf-16: write '', seek(0), read(), truncate() ('', 2, b'\xff\xfe')
+r+ utf-8-sig: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'\xef\xbb\xbfzz\n')
+r+ utf-8-sig: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+w+ utf-8-sig: seek(0), truncate(), read(), truncate(), write, close (0, 0, b'\xef\xbb\xbfzz\n')
+w+ utf-8-sig: read, seek(0), truncate(), write, seek(0), truncate(), close (0, 0, b'')
+a+ utf-8-sig: write 'abcdef', seek(0), read(1), truncate() ('a', 9, b'\xef\xbb\xbfabcdef')
+a+ utf-8-sig: write '', seek(0), read(), truncate() ('', 3, b'\xef\xbb\xbf')
+w: shown, overwritten, truncate(2), rename, close b'AA'
+w: shown, replaced, truncate(2): the name's file b'other'
+w+: shown, overwritten, truncate(2), rename, close b'AA'
+w+: shown, replaced, truncate(2): the name's file b'other'
+wb: shown, overwritten, truncate(2), rename, close b'AA'
+wb: shown, replaced, truncate(2): the name's file b'other'
