@@ -21,11 +21,11 @@ What R gives, observed:
   (low, high or usual) median of the absolute deviations from the centre, which defaults to the median of x after
   its NAs are dropped.
 - summary: a numeric vector's quartiles, mean and NA count (class summaryDefault), printed with digits =
-  max(3, digits - 3): the finite values rounded to digits + 4 decimal digits below the largest (zapsmall), then a
-  named numeric vector whose NA and NaN print blank, or with an NA count, each value formatted and the count
-  apart; a logical vector's counts; anything else's length, class and mode.  round() of R 4: the nearer of
-  floor(x 10^d) / 10^d and the next, ties to the even one, and x itself when 10^-d is within about six units in
-  the last place of x.
+  max(3, digits - 3): the finite values rounded to digits + 4 decimal digits below the largest, an NA count
+  among them (zapsmall), then a named numeric vector whose NA and NaN print blank, or with an NA count, each
+  value formatted and the count apart; a logical vector's counts; anything else's length, class and mode.
+  round() of R 4: the nearer of floor(x 10^d) / 10^d and the next, ties to the even one, and x itself when 10^-d
+  is within about six units in the last place of x.
 
 Memory (design §8.5): each reserves its peak before it computes: a sorted copy of x as doubles and the result.
 """
@@ -1073,7 +1073,9 @@ def _is_data_frame(v):
 def _numeric_strings(vals, nas, d, scipen):
     """format.summaryDefault's strings: the six values zapped and formatted together, an NA count apart."""
     from . import fmt
-    vals = zapsmall(vals, d + 4)
+    # (the NA count is one of the values zapsmall scales to, R 4.5.3: summary(c(1e-12, 0, NA)) prints six 0s, as
+    # its largest is the count 1, while summary(c(1e-12, 0)) keeps 2.5e-13 and the rest)
+    vals = zapsmall(list(vals) + [float(nas)], d + 4)[:-1] if nas else zapsmall(vals, d + 4)
     strs = fmt.format_real(vals, d, scipen)
     w = max(fmt.width(t) for t in strs)
     return [t.rjust(w) for t in strs] + (fmt.format_real([float(nas)], d, scipen) if nas else [])
@@ -1226,6 +1228,23 @@ def print_table(sess, v):
                 out.append(pad(rows[i], lab) + "".join(" " + pad(cells[c * nrow + i], widths[c]) for c in range(j, k)) + "\n")
             j = k
         sess.write_out("".join(out))
+
+
+def format_summary_default(sess, v):
+    """format() of a numeric summaryDefault value, format.summaryDefault's strings (digits = max(3, digits - 3),
+    zdigits 4) with its names: the values zapped and formatted together, an NA count apart."""
+    names = v.attrs["names"].data if "names" in v.attrs else []
+    if v.type != "double" or len(names) != len(v.data):
+        raise NotSupported("format() of this summary")
+    d = max(3, sess.options["digits"] - 3)
+    has_na = bool(names) and names[-1] == "NA's"
+    if has_na:
+        strs = _numeric_strings(v.data[:-1], v.data[-1], d, sess.options["scipen"])
+    else:
+        from . import fmt
+        vals = zapsmall(v.data, d + 4)
+        strs = fmt.format_real(vals, d, sess.options["scipen"])
+    return RVector("character", strs, {"names": v.attrs["names"]})
 
 
 def print_summary_default(sess, v, digits=None):
