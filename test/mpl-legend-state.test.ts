@@ -224,8 +224,8 @@ with warnings.catch_warnings(record=True) as w:
 });
 
 test("a patch's C<n> default from the color cycle when it is made or reset, its alpha kept; add_patch keeps it (#6946 review)", () => {
-  // (matplotlib 3.11.2, per the review: magenta after a reset under a magenta cycle; C1's alpha kept; red under a
-  // red cycle; blue kept when added to axes made under a magenta cycle; the default's legend alpha an int 1)
+  // (matplotlib 3.11.1: magenta after a reset under a magenta cycle; C1's alpha kept; red under a red cycle (a named
+  // cycle entry's alpha a float 1.0, as to_rgba('red') reads it); blue kept when added to axes made under a magenta cycle; the default's legend alpha an int 1)
   const out = run(["-c", `import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
@@ -244,9 +244,9 @@ with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=["magenta"])}):
 fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, label="R"))
 print(type(ax.legend().legend_handles[0].get_facecolor()[3]).__name__)`]);
   assert.equal(out, [
-    "(1.0, 0.0, 1.0, 1)",
+    "(1.0, 0.0, 1.0, 1.0)",
     "(1.0, 0.0, 0.0, 0.25)",
-    "(1.0, 0.0, 0.0, 1)",
+    "(1.0, 0.0, 0.0, 1.0)",
     "(0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1)",
     "int",
   ].join("\n") + "\n");

@@ -711,9 +711,9 @@ def to_rgba(c, alpha=None):
             if cyc is None:
                 rgba = _hex_rgba(_TAB10[int(c[1:]) % 10], c)[:3] + (1,)
             else:
-                # (the entry's own alpha kept, as matplotlib's; an opaque one an int 1)
+                # (the entry read as to_rgba reads it, its own alpha kept, as matplotlib's: 'red' (1.0, 0.0, 0.0, 1.0),
+                # (1, 0, 0) an int 1; only the default cycle's an int 1)
                 rgba = to_rgba(cyc[int(c[1:]) % len(cyc)])
-                rgba = rgba[:3] + ((1,) if rgba[3] == 1 else rgba[3:])
         elif lc.startswith("xkcd:"):
             raise NotImplementedError("the xkcd colors (%r) are not supported by sagebrush's matplotlib" % (c,))
         elif lc in TABLEAU_COLORS or lc in CSS4_COLORS:  # (names in any case)

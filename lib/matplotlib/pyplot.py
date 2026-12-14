@@ -1507,7 +1507,16 @@ def _handle_prim(h):
         # and again when its face, alpha or fill was set, as matplotlib's)
         rc = getattr(h, "_rc_made", None) or (rcParams["patch.facecolor"], rcParams["patch.edgecolor"],
                                               rcParams["patch.force_edgecolor"], rcParams["patch.linewidth"])
-        p = _patch_prim(h, getattr(h, "_face_default", None) or "#1f77b4", proxy=proxy)
+        fd = getattr(h, "_face_default", None) or "#1f77b4"
+        p = _patch_prim(h, fd, proxy=proxy)
+        if proxy and h._face is None and isinstance(rc[0], str) and rc[0].lower() != "none" \
+                and not _re.fullmatch(r"C\d+", rc[0]):
+            # (a color name as given while the default is still the one read when the patch was made)
+            try:
+                if _to_rgba(rc[0]) == fd:
+                    p.options["color"] = to_color(rc[0])
+            except (ValueError, NotImplementedError):
+                pass
         if proxy:
             lw = float(h._lw) if h._lw is not None else float(rc[3])
             p.options["linewidth"] = lw
