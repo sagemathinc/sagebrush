@@ -263,3 +263,72 @@ show("an unknown type name", lambda: np.add(i8, i8, signature=("f4", "f4", "xyz"
 show("a non-native byte order", lambda: np.add(i8, i8, signature=(None, None, ">f8")))
 show("a non-native byte order as dtype", lambda: np.add(i8, i8, dtype=">f8"))
 show("a native byte order", lambda: np.add(i8, i8, signature=(None, None, "<f8")))
+
+print("== a comparison's Python int against an integer array, by value under dtype=bool and bool signatures (#14689)")
+# (the int's type not given and the other operand's an integer type: compared by value, as without dtype=, even out of
+# the loop type's range or past 2**53; its type given, or beside a bool array, it is cast into the loop: OverflowError
+# out of range, its class only where NumPy's message is the C conversion's)
+
+
+def show_class(label, f):
+    try:
+        r = f()
+        res = "ok %r %s" % (r, getattr(r, "dtype", type(r).__name__))
+    except Exception as e:
+        res = type(e).__name__
+    print(label, "->", res)
+
+
+u8r = np.array([0, 1, 7, 3, 100], np.uint8)
+i8r = np.array([0, 1, 7, -2, 100], np.int8)
+u64r = np.array([0, 1, 2**53, 5], np.uint64)
+i64r = np.array([0, 1, -2**53, 5])
+for name in ("equal", "not_equal", "less", "less_equal", "greater", "greater_equal"):
+    f = getattr(np, name)
+    for x in (-2, -1, 256, 300, -129, 128, 2**64, -2**64, 2**70, -2**70):
+        show("%s(%d, uint8, dtype=bool)" % (name, x), lambda: f(x, u8r, dtype=bool))
+        show("%s(uint8, %d, dtype=bool)" % (name, x), lambda: f(u8r, x, dtype=bool))
+        show("%s(int8, %d, (None, None, bool))" % (name, x), lambda: f(i8r, x, signature=(None, None, np.bool_)))
+        show("%s(%d, int8, (None, 'b', '?'))" % (name, x), lambda: f(x, i8r, signature=(None, "b", "?")))
+        show("%s(uint8, %d, ('B', None, '?'))" % (name, x), lambda: f(u8r, x, signature=("B", None, "?")))
+        show("%s(%d, uint8, (None, 'l', '?'))" % (name, x), lambda: f(x, u8r, signature=(None, "l", "?")))
+    for x in (-2, -2**63 - 1, 2**64, 2**53 + 1):
+        show("%s(%d, uint64, dtype=bool)" % (name, x), lambda: f(x, u64r, dtype=bool))
+        show("%s(int64, %d, dtype=bool)" % (name, x), lambda: f(i64r, x, dtype=bool))
+    for x in (2**53 + 1, 2**63 - 1, -2**63):
+        show("%s(int8, %d, 'll->?')" % (name, x), lambda: f(i8r, x, signature="ll->?"))
+        show("%s(%d, int64, (None, None, bool))" % (name, x), lambda: f(x, i64r, signature=(None, None, np.bool_)))
+        show("%s(bool, %d, dtype=bool)" % (name, x), lambda: f(b, x, dtype=bool))
+    for x in (2**53 + 1, 2**63, 2**64 - 1):
+        show("%s(uint8, %d, 'LL->?')" % (name, x), lambda: f(u8r, x, signature="LL->?"))
+        show("%s(int8, %d, 'LL->?') unsafe" % (name, x), lambda: f(i8r, x, signature="LL->?", casting="unsafe"))
+    show("%s(-2, uint8 scalar, dtype=bool)" % name, lambda: f(-2, np.uint8(3), dtype=bool))
+    show("%s(int8 scalar, 300, (None, None, bool))" % name, lambda: f(np.int8(-1), 300, signature=(None, None, np.bool_)))
+    show("%s(list, 2**64, dtype=bool)" % name, lambda: f([1, 2], 2**64, dtype=bool))
+    show("%s(uint8, 300, dtype=bool) into int8" % name, lambda: f(u8r, 300, dtype=bool, out=filled(5, np.int8)))
+    show("%s(-2, uint8, dtype=bool) casting no" % name, lambda: f(-2, u8r, dtype=bool, casting="no"))
+    show("%s(uint8, -2, 'BB->?')" % name, lambda: f(u8r, -2, signature="BB->?"))
+    show("%s(-2, uint8, ('B', None, '?'))" % name, lambda: f(-2, u8r, signature=("B", None, "?")))
+    show_class("%s(bool, 2**70, dtype=bool)" % name, lambda: f(b, 2**70, dtype=bool))
+    show_class("%s(bool, 2**63, (None, None, bool))" % name, lambda: f(b, 2**63, signature=(None, None, np.bool_)))
+    show_class("%s(int8, 2**70, 'll->?')" % name, lambda: f(i8r, 2**70, signature="ll->?"))
+
+print("== an integer power's negative exponent: NumPy's ValueError in every integer loop (#14689)")
+show("power(3, int8 [100, 0, -2, 7], 'll->l')", lambda: np.power(3, np.array([100, 0, -2, 7], np.int8), signature="ll->l"))
+show("power(3, int32 [100, 0, -2, 7], 'll->l')", lambda: np.power(3, np.array([100, 0, -2, 7], np.int32), signature="ll->l"))
+show("power(255, int16 [0, 1, 7, -2, 100], (None, 'l', 'l'))", lambda: np.power(255, np.array([0, 1, 7, -2, 100], np.int16), signature=(None, "l", "l")))
+show("power(255, int16 [0, 1, 7, -2, 100], (None, None, 'l'))", lambda: np.power(255, np.array([0, 1, 7, -2, 100], np.int16), signature=(None, None, "l")))
+show("power(255, int16 [0, 1, 7, -2, 100], ('l', None, 'l'))", lambda: np.power(255, np.array([0, 1, 7, -2, 100], np.int16), signature=("l", None, "l")))
+show("power(255, int16 [0, 1, 7, -2, 100], 'll->l' unsafe)", lambda: np.power(255, np.array([0, 1, 7, -2, 100], np.int16), signature="ll->l", casting="unsafe"))
+show("power(3, int8 [100, 0, -2, 7], dtype=int64)", lambda: np.power(3, np.array([100, 0, -2, 7], np.int8), dtype=np.int64))
+show("power(int8, -2, 'll->l')", lambda: np.power(i8r, -2, signature="ll->l"))
+print("== a partial signature whose output is its given input's type: that type throughout (#14689)")
+show("power(int64, int8 [1, -2], (None, 'b', 'b'))", lambda: np.power(np.array([2, 3]), np.array([1, -2], np.int8), signature=(None, "b", "b")))
+show("power(int64, int8 [1, 2], (None, 'b', 'b'))", lambda: np.power(np.array([2, 3]), np.array([1, 2], np.int8), signature=(None, "b", "b")))
+show("power(int8, int64 [1, -2], ('b', None, 'b'))", lambda: np.power(np.array([2, 3], np.int8), np.array([1, -2]), signature=("b", None, "b")))
+show("power(uint8, int8 [1, -2], (None, 'b', 'b'))", lambda: np.power(np.array([2, 3], np.uint8), np.array([1, -2], np.int8), signature=(None, "b", "b")))
+show("add(int64, int8, (None, 'h', 'h'))", lambda: np.add(np.array([2, 3]), np.array([1, 2], np.int8), signature=(None, "h", "h")))
+show("add(float64, int8, (None, 'b', 'b'))", lambda: np.add(f64, np.array([1, 2], np.int8), signature=(None, "b", "b")))
+show("add(int8, float32, ('d', None, 'd'))", lambda: np.add(np.array([1, 2], np.int8), f32, signature=("d", None, "d")))
+show_class("power(-2**70, uint64, (None, 'l', 'l'))", lambda: np.power(-2**70, np.array([0, 1, 3], np.uint64), signature=(None, "l", "l")))
+show_class("power(uint64, -2**70, ('l', None, 'l'))", lambda: np.power(np.array([0, 1, 3], np.uint64), -2**70, signature=("l", None, "l")))
