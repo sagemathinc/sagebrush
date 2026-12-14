@@ -40,6 +40,12 @@ test("MATLAB page-order scoping: a redefinition and its reads (src/rename-matlab
   assert.equal(ren("parfor (x = 1:2, 0)\n  disp(x)\nend", "x", { from: "definition" }), `if exist('x', 'var'), x${S}2 = x; end; parfor (x${S}2 = 1:2, 0)\n  disp(x${S}2)\nend`);
   // (the cell's functions have their own workspace)
   assert.equal(ren("y = x;\nfunction z = g(x)\n  z = x;\nend", "x"), `y = x${S}2;\nfunction z = g(x)\n  z = x;\nend`);
+  // (and an arguments block's end closes the block, not the function: its later lines are still its own (audit B1303))
+  assert.equal(ren("y = x;\nfunction z = g(x)\narguments\n  x\nend\nz = x;\nend", "x"), `y = x${S}2;\nfunction z = g(x)\narguments\n  x\nend\nz = x;\nend`);
+  assert.equal(ren("y = x;\nfunction z = g(x)\n  arguments (Input)\n    x double = 1\n  end\n  arguments (Output)\n    z\n  end\n  z = x;\nend\nfunction h\n  w = x;\nend", "x"),
+    `y = x${S}2;\nfunction z = g(x)\n  arguments (Input)\n    x double = 1\n  end\n  arguments (Output)\n    z\n  end\n  z = x;\nend\nfunction h\n  w = x;\nend`);
+  // (a variable named arguments is not a block)
+  assert.equal(ren("arguments = 1; y = x + arguments;", "x"), `arguments = 1; y = x${S}2 + arguments;`);
 });
 
 test("MATLAB page-order scoping: a store that reads the previous value or may not run starts from it", () => {
@@ -56,9 +62,52 @@ test("MATLAB page-order scoping: refused where the workspace is reached by name,
     ["f = @(x) x + 1", "x"], ["global x\nx = 1", "x"], ["x on", "x"],
     // (a block comment must begin its line: no initialization can go before it)
     ["%{\nnote\n%}\nx(1) = 2", "x"],
+    // (the initialization's exist would be the cell's own: a function exist, or a variable (audit B1303))
+    ["if false, x = 2; end\nfunction y = exist(varargin)\n  y = false;\nend", "x"], ["if false, x = 2; end\nexist = 1;", "x"],
+    ["if false, x = 2; end\n[a, exist] = deal(1, 2);", "x"],
   ] as const) assert.equal(ren(src, name, { from: "definition" }), null, src);
   // (eval of an unrelated string is not refused)
   assert.equal(ren("eval('y = 2'); z = x", "x"), `eval('y = 2'); z = x${S}2`);
+  // (nor a string naming it that is another function's argument, a field name, beside an unrelated exist (#5448); but
+  // one in a DYNAMIC call's arguments, outside any call, or anywhere in a cell using eval still is)
+  assert.equal(ren("fprintf('%d %d %d\\n', exist('z','var'), isfield(struct(x=3), 'x'), x);", "x"), `fprintf('%d %d %d\\n', exist('z','var'), isfield(struct(x=3), 'x'), x${S}2);`);
+  // (in parentheses, or beside a field named eval; the Codex review of #7560, 5 and 6)
+  assert.equal(ren("fprintf('%d %d %d\\n', exist('z','var'), isfield(struct('x',3), ('x')), x);", "x"), `fprintf('%d %d %d\\n', exist('z','var'), isfield(struct('x',3), ('x')), x${S}2);`);
+  assert.equal(ren("s=struct('eval',1,'x',3); fprintf('%d %d %d %d\\n', s.eval, exist('z','var'), isfield(s,'x'), x);", "x"), null);
+  assert.equal(ren("s=struct('eval',1); fprintf('%d %d %d %d\\n', s.eval, exist('z','var'), isfield(s,'x'), x);", "x"), `s=struct('eval',1); fprintf('%d %d %d %d\\n', s.eval, exist('z','var'), isfield(s,'x'), x${S}2);`);
+  // (a name another function may hand on to exist, clear or save: computed, a field name fieldnames reads back, an
+  // element of [ ] after a space; the Codex review of #7560, 1 to 4)
+  for (const src of ["exist(strcat('x'), 'var'); y = x", "n = 'x'; exist(n, 'var'); y = x", "eval(s); isfield(t, 'x'); y = x", "c = {'x'}; clear(c{:}); y = x",
+    "n=strcat('x'); fprintf('%d %d\\n', exist(n,'var'), x);", "n=strcat('x'); clear(n); try, fprintf('%d\\n', x); catch, fprintf('cleared\\n'); end;",
+    "s=struct('x',3); names=fieldnames(s); clear(names{1}); fprintf('%d\\n', x);", "n=strcat('x'); save('review.mat',n); s=load('review.mat'); fprintf('%d %d\\n', s.x, x);",
+    "p=''; n=[p ('x')]; clear(n); try, fprintf('%d\\n', x); catch, fprintf('cleared\\n'); end;", "exist('z', 'var'); s = struct('x', 3); y = x"])
+    assert.equal(ren(src, "x"), null, src);
+  // (nor through a field-only name the notebook makes its own, or fprintf to a file read back; the Codex review of
+  // #7560 round 2)
+  for (const src of ["strcmp=@(name) name; n=strcmp(('x'));\nfprintf('%d %d\\n', exist(n,'var'), x);", "strcmp(1) = 'x'; n=strcmp(('x')); exist(n, 'var'); y = x",
+    "function r = strcmp(n)\n  r = n;\nend\nexist(strcmp('x'), 'var'); y = x",
+    "fid=fopen('review-name.txt','w'); suffix='';\nfprintf(fid,'%s',['x' suffix]); fclose(fid);\nn=fileread('review-name.txt');\nfprintf('%d %d\\n', exist(n,'var'), x);"])
+    assert.equal(ren(src, "x"), null, src);
+  const shadow = [{ id: "a", code: "if false, x=1; end;", defines: true, reads: false }, { id: "s", code: "strcmp=@(name) name;", defines: false, reads: false },
+    { id: "b", code: "x=2;", defines: true, reads: false }, { id: "c", code: "n=strcmp('x'); fprintf('%d %d\\n', exist(n,'var'), x);", defines: false, reads: true }];
+  assert.equal(renameRedefinitions(shadow, "x", new Set(["x"]), "matlab", S), null);
+  // (without the shadow, exist(n, 'var') still names a variable through a computed argument, which master's audit B1378
+  // rule refuses whatever computed it: the cell is left to a rename by hand, failing safe)
+  assert.equal(renameRedefinitions(shadow.filter((c) => c.id !== "s"), "x", new Set(["x"]), "matlab", S), null);
+  const c3 = "fprintf('%d %d %d\\n', exist('z','var'), isfield(struct(x=3), 'x'), x);";
+  assert.deepEqual([...renameRedefinitions([{ id: "a", code: "z=1; x=1;", defines: true, reads: false }, { id: "b", code: "x=2;", defines: true, reads: false }, { id: "c", code: c3, defines: false, reads: true }], "x", new Set(["x"]), "matlab", S)!], [["b", `x${S}2=2;`], ["c", c3.replace("), x)", `), x${S}2)`)]]);
+  // (nor a variable named exist: the cell assigns it before using it, so it is no lookup by name (audit B1303))
+  assert.equal(ren("exist = 7; fprintf('x is %d, exist is %d\\n', x, exist);", "x"), `exist = 7; fprintf('x is %d, exist is %d\\n', x${S}2, exist);`);
+  assert.equal(ren("x = 2; exist = 1;", "x", { from: "definition" }), `x${S}2 = 2; exist = 1;`);
+  // (but a lookup is still one: called before the assignment, on its own right-hand side, an assignment that may not
+  // run, a field s.clearvars, or a function's own variable clearvars (the Codex review of #10359), or in a
+  // function after the script assigned it: its workspace has no variable exist (round 2)
+  for (const src of [
+    "exist('x', 'var'); exist = 7; y = x;", "exist = exist('x', 'var'); fprintf('%d %d\\n', exist, x);",
+    "if c, exist = 1; end; disp(exist('x', 'var')); y = x;",
+    "s.clearvars = 7; clearvars('x'); y = x;", "s = 1;\nfunction clearvars = f()\nclearvars = 7;\nend\nclearvars('x'); y = x;",
+    "exist = 7;\nfprintf('%d %d\\n', f(), x);\nfunction y = f()\nglobal x\nif exist('x', 'var'), y = x; else, y = -1; end\nend",
+  ]) assert.equal(ren(src, "x"), null, src);
   // (the cells' renames together, in page order, as the notebook asks for them)
   const cells = [
     { id: "a", code: "x = 1;", defines: true, reads: false },
@@ -95,7 +144,7 @@ test("MATLAB page-order scoping: William's notebook, its Mandelbrot cell split, 
   } finally { await interp.close(); }
 });
 
-test("MATLAB page-order scoping: a name-value label is not a spelling of the name, a parfor loop variable is (audit B1303)", async () => {
+test("MATLAB page-order scoping: a name-value label is not a spelling of the name, a parfor loop variable is, an arguments block and a variable exist (audit B1303)", async () => {
   const interp = await startInterpreter({ mode: "matlab" });
   try {
     const run = async (cells: string[]) => {
@@ -114,6 +163,13 @@ test("MATLAB page-order scoping: a name-value label is not a spelling of the nam
       assert.equal((await run(["x=1;", second, "fprintf('%d %d\\n', s.x, numel(who()));"])).get("c2"), "3 2\n", second);
     const out = await run(["x=5;", "parfor (x=1:2, 0)\n  y = x;\nend", "disp(x)"]);
     assert.equal(out.get("c2"), "     2\n");
+    // (a function's arguments block, and a variable named exist, in a cell reading a redefined x (audit B1303))
+    assert.equal((await run(["x=1;", "x=2;", "fprintf('%d %d\\n',f(3),x);\nfunction y=f(x)\narguments\n x\nend\ny=x;\nend"])).get("c2"), "3 2\n");
+    assert.equal((await run(["x=1;", "x=2;", "exist=7; fprintf('x is %d, exist is %d\\n',x,exist);"])).get("c2"), "x is 2, exist is 7\n");
+    // (the initialization's exist is the workspace's: a string 'exist' with isvarname, or an exist nested in a local
+    // function, does not shadow it (the Codex review of #10359))
+    assert.equal((await run(["x=[1,2];", "x(1)=5; n=isvarname('y'); fprintf('exist %d %d %d\\n',n,x(1),x(2));"])).get("c1"), "exist 1 5 2\n");
+    assert.equal((await run(["x=[1,2];", "x(1)=f(5); fprintf('%d %d\\n',x(1),x(2));\nfunction y=f(a)\ny=exist(a);\nfunction z=exist(v)\nz=v+1;\nend\nend"])).get("c1"), "6 2\n");
   } finally { await interp.close(); }
 });
 

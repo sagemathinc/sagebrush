@@ -92,6 +92,8 @@ function page({ framed = false, crossOrigin = false, dismissed = false, storage 
   ok(below >= 900, `the short form below ${below} px: the sentence and its link need about 880 px on one line at 15px bold, so a wider window never wraps it`);
   ok(/font:600 15px/.test(bar.style.cssText) && /padding:10px/.test(bar.style.cssText) && /border-top:2px/.test(bar.style.cssText), "large enough not to miss: 15px, bold, padded, with a strong edge");
   ok(/position:fixed/.test(bar.style.cssText) && /bottom:0/.test(bar.style.cssText), "fixed at the window's foot: it moves nothing on the page");
+  const printRule = bar.children.find((c) => /@media print/.test(c.textContent ?? ""));
+  ok(!!printRule && /#sb-alpha-banner\{display:none!important\}/.test(printRule.textContent) && /--sb-alpha-banner:0px!important/.test(printRule.textContent), "never printed: a page printed or saved as a PDF has no notice, and keeps no room for it");
   ok(p.vars.get("--sb-alpha-banner") === "22px", "and says its height (--sb-alpha-banner), so a page that fills the window keeps clear of it");
   const close = bar.children.find((c) => c.tag === "button");
   close.listeners.click();
