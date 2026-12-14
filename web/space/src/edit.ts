@@ -626,8 +626,10 @@ export function editSpace(root: HTMLElement, view) {
         extra[j] = { ...extra[j], ...patch };
         return commit({ ...doc, [programs]: extra, textures: doc.textures ?? defaultBindings(extra) }, index, "", false);
       }
-      if (doc.nodes[i]) return replace(i, patch, "", false);
-      return true;
+      // Generated directory objects come after the file's. Never write another object.
+      if (!doc.nodes[i]) return true;
+      if (doc.nodes[i].id !== n.id) return false;
+      return replace(i, patch, "", false);
     },
   };
 }

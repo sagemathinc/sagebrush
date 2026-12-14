@@ -320,6 +320,12 @@ const squares = `{format:"sagebrush-space", version:1, textures:{}, nodes:[
 // space3d.load does nothing while the page is still reopening its own file
 // after a reload. Wait for that, then for the drawer to show the new space.
 const drawer = `${el("overlay")}.querySelector(".editor textarea")`;
+// A selection in the address (#sel=ID) is restored shortly after a reload and
+// would move the drawer to that object. These reloads are about saved runs.
+const reload = async () => {
+  await ev(`history.replaceState(null, "", location.pathname + location.search); window.beforeReload = true`);
+  await send("Page.reload");
+};
 const ready = async (name) =>
   ok(await until(`!${el("edit")}.disabled && ${el("edit")}.textContent !== "loading…"`, 30000), "ready to open " + name);
 const open = async (data, name) => {
@@ -412,8 +418,7 @@ for (const edit of ["Title", "Position"]) {
     await click("undo");
     ok(await ev(`${board}.lang === "sage" && ${current}`), "undo restores the saved program and its run");
   }
-  await ev("window.beforeReload = true");
-  await send("Page.reload");
+  await reload();
   ok(await until(`!window.beforeReload && space3d.frames > 3 && space3d.select("square")`, 30000) &&
     await ev(`${square} === "64" && ${current}`), edit + " reload keeps 64 and its time");
 }
@@ -461,8 +466,7 @@ for (const way of ["Delete", "Code"]) {
   ok(await until("!space3d.unsaved"), way + " saved");
   const second = await bytes();
   ok(!second.title && second.output === "64" && second.ranAt === at, way + " save writes 64 and its time", second);
-  await ev("window.beforeReload = true");
-  await send("Page.reload");
+  await reload();
   ok(await until(`!window.beforeReload && space3d.frames > 3 && space3d.select("square")`, 30000) &&
     await ev(`${square} === "64" && ${current}`), way + " reload keeps 64 and its time");
 }
@@ -493,8 +497,7 @@ for (const way of ["Delete", "Code"]) {
     return JSON.parse(new TextDecoder().decode(r.content)).nodes[1];
   })()`);
   ok(saved.text === "print(x^2)" && !("output" in saved) && !("ranAt" in saved), "retyped copy saves no old run", saved);
-  await ev("window.beforeReload = true");
-  await send("Page.reload");
+  await reload();
   ok(await until(`!window.beforeReload && space3d.frames > 3 && space3d.select("square")`, 30000) && await ev(fresh),
     "retyped reload shows no run", await ev(`${board}`));
 }
