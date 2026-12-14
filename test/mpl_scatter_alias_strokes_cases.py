@@ -52,6 +52,13 @@ cases = [
     ([1, 2], dict(fc="orange", color=("red", 0.4))),
     ([1, 2], dict(fc=("none", 0.4))),
     ([1, 2], dict(fc=("none", 0.4), ec="red")),
+    # (a (color, alpha) edge is one color with its alpha unless it has one entry per point)
+    ([1, 2, 3], dict(edgecolors=("red", 0.4), c="green")),
+    ([1, 2, 3], dict(ec=("red", 0.4), color="green")),
+    ([1], dict(ec=("red", 0.4))),
+    ([1, 2, 3], dict(fc="orange", color=("red", 0.4))),
+    ([1, 2, 3], dict(ec=("none", 0.4), fc="green")),
+    ([1, 2, 3], dict(fc=("red", 0.4), ec="blue")),
 ]
 for x, kw in cases:
     plt.close("all")

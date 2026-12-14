@@ -1143,14 +1143,16 @@ def _none_pair(c):
     return "none" if _color_alpha_pair(c) and isinstance(c[0], str) and c[0].lower() == "none" else c
 
 
-def _scatter_edge_given(e):
-    """scatter's edgecolors as given, read as matplotlib's: an array of strings a list of names ("0.1" a gray level),
-    a ('none', alpha) pair none, and names and numbers together names, as numpy's array of them makes them
-    (('red', 0.4) a red edge and a 0.4 gray one)"""
+def _scatter_edge_given(e, n):
+    """scatter's edgecolors as given, for n points, read as matplotlib's: an array of strings a list of names ("0.1" a
+    gray level); a (color, alpha) pair one color with its alpha (('none', alpha) none) unless it has one entry per
+    point, when, as numpy's array of it makes it, its names and numbers are names (('red', 0.4) on two points a red
+    edge and a 0.4 gray one)"""
     from numbers import Real as _Real
     if getattr(e, "dtype", None) is not None and e.dtype.kind in "US":
         e = e.tolist()
-    e = _none_pair(e)
+    if _color_alpha_pair(e) and len(e) != n:
+        return _none_pair(e)
     if isinstance(e, (list, tuple)) and any(isinstance(v, str) for v in e):
         e = [str(v) if isinstance(v, _Real) else v for v in e]
     return e
@@ -3108,7 +3110,7 @@ class Axes:
             aliased[canon] = (k, edgecolors if k == "edgecolors" else kw.pop(k))
         if "edgecolor" in aliased:
             edgecolors = aliased["edgecolor"][1]
-        edgecolors = _scatter_edge_given(edgecolors)
+        edgecolors = _scatter_edge_given(edgecolors, n)
         if edgecolors is not None and _unfilled(marker):
             # (as matplotlib's: a marker of lines only takes the face color as its edge; the rule and the warning's text
             # ported from Matplotlib 3.11.1's Axes.scatter, matplotlib License)
@@ -3140,7 +3142,7 @@ class Axes:
                         raise ValueError("'color' kwarg must be a color or sequence of color specs.  For a sequence of "
                                          "values to be color-mapped, use the 'c' argument instead.") from err
                     if edgecolors is None and not _unfilled(marker):
-                        edgecolors = _scatter_edge_given(color)
+                        edgecolors = _scatter_edge_given(color, n)
                 c, color, face_only = _none_pair(aliased["facecolor"][1]), None, True
         colors = clim = kept = None
         if c is not None and color is None:
