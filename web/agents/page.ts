@@ -339,15 +339,20 @@ async function offerLinuxClaude(): Promise<void> {
   }
 }
 
-let linuxRunVerbs: ReturnType<typeof runVerbsFor> | null = null;
+// (the run verbs for the workspace they were made for: made again when the page's workspace is another)
+let linuxRunVerbs: { ws: Workspace; verbs: ReturnType<typeof runVerbsFor> } | null = null;
+/** The run verbs the in-browser agent's tools offer (its MCP server's run_notebook and run_file), and no others. */
+const LINUX_RUN_VERBS = new Set(["workspace.run_notebook", "workspace.run_file"]);
 /** An in-browser agent's run verb call: its result, or { error: { code, message } }. */
 function linuxRun(actor: string, method: string, params: unknown): Promise<unknown> {
   return new Promise((resolve) => {
     if (!workspace || !/^agent:(claude|codex)-in-browser$/.test(actor)) return resolve({ error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } });
-    if (!(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });
-    linuxRunVerbs ??= runVerbsFor(agentRuns(workspace));
+    if (!LINUX_RUN_VERBS.has(method) || !(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });
+    if (linuxRunVerbs?.ws !== workspace) linuxRunVerbs = { ws: workspace, verbs: runVerbsFor(agentRuns(workspace)) };
+    const verbs = linuxRunVerbs.verbs;
     const thread = current(), turn = runningTurn(thread);
-    const grant = { id: "linux-proto", agent: linuxClaude?.name ?? "agent in browser", client: linuxClaude?.short === "Codex" ? "codex" : "claude-code", folders: ["/"], write: true, run: true, expires: null } as unknown as Grant;
+    const now = Date.now();
+    const grant: Grant = { id: "linux-proto", agent: linuxClaude?.name ?? "agent in browser", client: linuxClaude?.short === "Codex" ? "codex" : "claude-code", folders: ["/"], write: true, run: true, expires: null, created: now, lastUsed: now };
     let done = false;
     const end = (v: unknown) => { if (!done) { done = true; resolve(v); } };
     const side: RunSide = {
@@ -359,7 +364,7 @@ function linuxRun(actor: string, method: string, params: unknown): Promise<unkno
       fail: (code, message) => end({ error: { code, message } }),
       ...(turn ? { context: { conversation: thread.id, turnId: turn.turn_id } } : {}),
     };
-    linuxRunVerbs.serve(method, params, side).catch((e) => end({ error: { code: "internal", message: String((e as Error)?.message ?? e) } }));
+    verbs.serve(method, params, side).catch((e) => end({ error: { code: "internal", message: String((e as Error)?.message ?? e) } }));
   });
 }
 
