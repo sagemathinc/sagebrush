@@ -85,6 +85,7 @@
   "test_textio.py",
   "test_tile.py",
   "test_tri_indices.py",
+  "test_ufunc_loop_dtype.py",
   "test_ufunc_loops.py",
   "test_ufunc_out_casting.py",
   "test_ufuncs.py",
