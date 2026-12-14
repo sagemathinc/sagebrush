@@ -297,6 +297,26 @@ try {
   const drawn = await strokes();
   check(drawn.length === had + 1 && drawn.at(-1).color === "#0a8f6c", "the pen draws in the color chosen: " + JSON.stringify(drawn.at(-1)?.color));
   check(await ev("JSON.parse(localStorage.getItem('sagebrush-recent-colors') ?? '[]')[0] === '#0a8f6c'"), "...and it is among the recent colors");
+  // (a stroke keeps the color it was drawn with when the pen's changes; the person's own color is still theirs after a
+  // reload: the button shows it, and is pressed while the pen draws with it)
+  const firstColor = drawn.at(-1).color;
+  await ev("document.querySelector('.ink-row [title=Blue]').click(), 1");
+  const c1 = await toClient(150, 320);
+  await drag(line(c1.x, c1.y, c1.x + 150, c1.y, 8));
+  const both = (await strokes()).slice(-2).map((x) => x.color);
+  check(JSON.stringify(both) === JSON.stringify([firstColor, "#1d4ed8"]), "a stroke keeps its own color after the pen's changes: " + JSON.stringify(both));
+  await ev("document.querySelector('.ink-row .ink-x').click(), 1");
+  await until("!!document.querySelector('.sbcp')", 2000);
+  await key("Escape", 27);
+  await send("Page.reload");
+  await until(`${B}?.opened?.()`, 60000).catch(() => {});
+  await until("!!document.querySelector('[data-sbb=edit]')", 30000);
+  await ev("document.querySelector('[data-sbb=edit]').click(), 1");
+  await until("!document.querySelector('.board-toolbar').hidden", 5000);
+  await ev("document.querySelector('.board-toolbar [data-tool=draw]').click(), 1");
+  await until("!document.querySelector('.ink-row').hidden", 3000);
+  const kept = await ev("(() => { const b = document.querySelector('.ink-row .ink-x'); return { dot: b.querySelector('i').style.getPropertyValue('--c'), pressed: b.getAttribute('aria-pressed'), pen: JSON.parse(localStorage.getItem('sagebrush-board-pen')) }; })()");
+  check(kept.dot === "#0a8f6c" && kept.pen.custom === "#0a8f6c", "the person's own color is kept after a reload, shown on its button: " + JSON.stringify(kept));
   check(!errors.length, "errors: " + errors.join(" | "));
 } catch (e) {
   fails.push(String(e?.stack ?? e));

@@ -18,7 +18,7 @@ import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
-import { openColorPicker, openPicker, parseColor } from "../color-picker.ts";
+import { openColorPicker, openPicker, parseColor, toHex } from "../color-picker.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
@@ -1373,13 +1373,16 @@ export function createNotebook(root, opts = {}) {
         cur = String(x ?? "");
         txt.value = cur;
         swatch.style.background = parseColor(cur) ? cur : "transparent";
-        swatch.setAttribute("aria-label", `${c.label}: ${cur}. Choose a color`);
+        swatch.setAttribute("aria-label", `${c.label ? c.label + ": " : ""}${cur}. Choose a color`);
       };
       show(c.value);
-      const pick = (x) => { show(x); set(x); };
+      // (Sage's color_selector takes hex only (its spec says so): what is typed is sent as #rrggbb, and shown so)
+      const pick = (x) => { const v = c.hex ? toHex(parseColor(x) ?? { r: 0, g: 0, b: 0 }) : x; show(v); set(v); };
       swatch.onclick = () => {
         if (picker && openPicker() === picker) { picker.close(); picker = null; return; }
-        picker = openColorPicker({ anchor: swatch, value: cur, label: c.label, input: pick });
+        // (Esc puts back the color it opened with as it was written: "blue", not its hex)
+        const opened = cur, openedHex = parseColor(opened) ? toHex(parseColor(opened)) : null;
+        picker = openColorPicker({ anchor: swatch, value: cur, label: c.label, input: pick, close: (x) => { if (x === openedHex && cur !== opened) pick(opened); } });
       };
       txt.onchange = () => { const x = txt.value.trim(); if (!parseColor(x)) { txt.value = cur; return; } pick(x); };
       it.setters[c.name] = (x) => { show(x); it.values[c.name] = x; };

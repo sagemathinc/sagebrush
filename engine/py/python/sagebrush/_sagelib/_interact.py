@@ -539,6 +539,10 @@ class color_selector(_ColorSelector):
     def convert(self, v):
         return _si()._color_selector.convert(self, v)
 
+    def spec(self):
+        # (Sage's Color takes hex and names, not rgb() or hsl(): the page sends what is typed as #rrggbb)
+        return {**super().spec(), "hex": True}
+
 
 class text_control(_TextControl):
     """Static text among the controls, as Sage's: its argument is the text.

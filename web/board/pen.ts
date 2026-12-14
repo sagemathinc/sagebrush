@@ -67,7 +67,12 @@ export class PenRow {
       if (picker && openPicker() === picker) { picker.close(); picker = null; return; }
       picker = openColorPicker({
         anchor: custom, value: this.pen.custom ?? this.pen.color, label: "Pen", swatches: PEN_COLORS.map(([, c]) => c),
-        input: (c) => { this.pen.custom = this.pen.color = c; dot.style.setProperty("--c", c); draw(); this.save(); this.refresh(); },
+        // (a row color chosen in the picker is that color, not the person's own: their own stays on the button)
+        input: (c) => {
+          this.pen.color = c;
+          if (!PEN_COLORS.some(([, p]) => p === c)) { this.pen.custom = c; dot.style.setProperty("--c", c); }
+          draw(); this.save(); this.refresh();
+        },
       });
     });
     custom.setAttribute("aria-haspopup", "dialog");

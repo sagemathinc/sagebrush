@@ -283,7 +283,37 @@ try {
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(200); await until(idleAll);
   const reverted = [await pyColor(), await ev("!document.querySelector('.sbcp')"), await ev(`document.activeElement === ${cpq}.querySelector('.swatch')`)];
-  ok(reverted[0] === "#0000ff" && reverted[1] && reverted[2], "Esc closes it, puts back the color it opened with, and the focus on the swatch: " + JSON.stringify(reverted));
+  ok(reverted[0] === "blue" && reverted[1] && reverted[2] && (await ev(`${cpq}.querySelector('input').value`)) === "blue", "Esc closes it, puts back the color it opened with as written (blue), and the focus on the swatch: " + JSON.stringify(reverted));
+  // (the picker's keys are its own: none reaches the page; the square stops at black however far it is pushed; a word
+  // that isn't a color, typed, changes nothing; a drag in the square sets the widget while it moves)
+  await ev(`(${cpq}.querySelector('.swatch').click(), 1)`);
+  await until("!!document.querySelector('.sbcp')");
+  await sleep(300); await until(idleAll);
+  const blue = await pyColor();
+  await ev("(() => { const i = document.querySelector('.sbcp-hexf input'); i.focus(); i.value = 'notacolor'; i.dispatchEvent(new Event('input')); return 1; })()");
+  await sleep(150); await until(idleAll);
+  ok((await pyColor()) === blue, "a word that isn't a color, typed in the picker, changes nothing: " + blue);
+  await ev("(() => { document.querySelector('.sbcp-sv').focus(); globalThis.__leak = 0; globalThis.__leakF = (e) => { if (e.target.closest?.('.sbcp')) __leak++; }; document.addEventListener('keydown', __leakF); return 1; })()");
+  for (let k = 0; k < 12; k++) {
+    await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 8 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 8 });
+  }
+  const pushed = await ev("(() => { document.removeEventListener('keydown', __leakF); const sv = document.querySelector('.sbcp-sv'); return { leak: __leak, text: sv.getAttribute('aria-valuetext'), now: sv.getAttribute('aria-valuenow'), top: document.querySelector('.sbcp-knob').style.top }; })()");
+  ok(pushed.leak === 0 && /brightness 0%, #000000$/.test(pushed.text) && pushed.now === "0" && pushed.top === "100%", "the picker's keys reach nothing below it, and the square stops at black: " + JSON.stringify(pushed));
+  await sleep(300); await until(idleAll);
+  const before = await pyColor();
+  const sq = await ev("(() => { const r = document.querySelector('.sbcp-sv').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()");
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: sq.x + sq.w * 0.5, y: sq.y + sq.h * 0.5, button: "left", buttons: 1, clickCount: 1 });
+  await sleep(200); await until(idleAll);
+  const atPress = await pyColor();
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: sq.x + sq.w - 1, y: sq.y + 1, button: "left", buttons: 1 });
+  await sleep(200); await until(idleAll);
+  const mid = await pyColor();
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: sq.x + sq.w - 1, y: sq.y + 1, button: "left", buttons: 0, clickCount: 1 });
+  ok(atPress !== before && mid !== atPress && /^#[0-9a-f]{6}$/.test(mid), "a press in the square sets the widget, and so does each move of the drag, before it is let go: " + JSON.stringify([before, atPress, mid]));
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(150); await until(idleAll);
   await ev(`(() => { const i = ${cpq}.querySelector('input'); i.value = 'tomato'; i.dispatchEvent(new Event('change')); return 1; })()`);
   await sleep(200); await until(idleAll);
   const named = [await pyColor(), await ev(`getComputedStyle(${cpq}.querySelector('.swatch')).backgroundColor`)];
@@ -291,6 +321,17 @@ try {
   await sleep(200); await until(idleAll);
   const notColor = [await pyColor(), await ev(`${cpq}.querySelector('input').value`)];
   ok(named[0] === "tomato" && named[1] === "rgb(255, 99, 71)" && notColor[0] === "tomato" && notColor[1] === "tomato", "a CSS name typed is the value, as in Jupyter; text that isn't a color is refused: " + JSON.stringify([named, notColor]));
+  // (Sage's color_selector takes hex only: a color typed in any CSS form reaches it as #rrggbb)
+  await ev(`(sagebrush.notebook.load(${JSON.stringify({ mode: "sage", autorun: "never", cells: [{ id: "cs", code: "@interact\ndef cf(c=color_selector('red')):\n    print(c)", outputs: [] }] })}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  const sageForms = [];
+  for (const typed of ["rgb(0, 128, 255)", "hsl(120, 100%, 25%)", "#ffff", "#00ff0080", "tomato"]) {
+    await ev(`(() => { const i = sagebrush.notebook.cells()[0].out.querySelector('.interact .colorpick input'); i.value = ${JSON.stringify(typed)}; i.dispatchEvent(new Event('change')); return 1; })()`);
+    await sleep(200); await until(idleAll);
+    sageForms.push(await ev("sagebrush.notebook.cells()[0].out.querySelector('.interact .iout')?.textContent.trim() ?? ''"));
+  }
+  ok(sageForms.every((t) => /^RGB color \(/.test(t)) && !sageForms.some((t) => /Error/.test(t)) && /^RGB color \(0\.0, 0\.50/.test(sageForms[0]), "Sage's color_selector gets every typed CSS form as hex, a Color each time: " + JSON.stringify(sageForms));
   // (destroy: the cells, and what was typed into their controls, are gone)
   await ev(`(sagebrush.notebook.load(${doc([{ id: "x0", code: "import ipywidgets as w\npx = w.Password(description='px')\npx", outputs: [] }])}), 1)`);
   await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");

@@ -162,6 +162,8 @@ export function openColorPicker(o: PickerOptions): Picker {
   const sv = root.appendChild(el("div", "sbcp-sv", { tabIndex: 0 }));
   sv.setAttribute("role", "slider");
   sv.setAttribute("aria-label", "Saturation and brightness (arrow keys; Shift moves further)");
+  sv.setAttribute("aria-valuemin", "0");
+  sv.setAttribute("aria-valuemax", "100");
   const knob = sv.appendChild(el("div", "sbcp-knob"));
   const row = root.appendChild(el("div", "sbcp-row"));
   const Eye = (globalThis as any).EyeDropper;
@@ -212,6 +214,7 @@ export function openColorPicker(o: PickerOptions): Picker {
     knob.style.top = `${(1 - hsv.v) * 100}%`;
     knob.style.background = x;
     sv.setAttribute("aria-valuetext", `saturation ${Math.round(hsv.s * 100)}%, brightness ${Math.round(hsv.v * 100)}%, ${x}`);
+    sv.setAttribute("aria-valuenow", String(Math.round(hsv.v * 100)));
     if (skip !== hue) hue.value = String(Math.round(hsv.h) % 360);
     hue.setAttribute("aria-valuetext", `${Math.round(hsv.h)} degrees`);
     root.style.setProperty("--hue", `hsl(${hsv.h} 100% 50%)`);
