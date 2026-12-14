@@ -4785,36 +4785,151 @@ function prependAxes(a: any, n: number, order: string): any {
   return isS(a) ? strView(v) : isO(a) ? objView(v) : v;
 }
 
-// (.flat's copy c of a non-C-contiguous array a: its elements re-read from a, in C order, before c is read or
-// assigned, as NumPy's flatiter reads and writes the array itself, a kept one too after the array is written)
+// A kept .flat (#14787, #14816, #14818, #14819). a.flat is a 1-D array marked with flatOf = a: of a C-contiguous a, a
+// view of it (flatC), so its reads and writes are a's; of any other, a copy c, read-only but to its own item
+// assignment, whose elements are re-read from a, in C order, only where a key reads or assigns them, and written back
+// only where a key assigns them, so an item costs what it touches and a write to a since c was made is never
+// reverted. Whatever else reads a kept .flat (repr, np.asarray, copy, comparisons, ufuncs, any function or method) is
+// given flatArg's array instead: a's elements as they are now, as NumPy's flatiter reads the array itself.
+
+// (the storage position in a of its element at the flat C-order index i)
+function flatPos(a: any, i: number): number {
+  let r = i, p = a.offset;
+  for (let d = a.ndim - 1; d >= 0; d--) {
+    p += (r % a.shape[d]) * a.strides[d];
+    r = Math.floor(r / a.shape[d]);
+  }
+  return p;
+}
+const flatWidth = (a: any): number => (!isS(a) && !isO(a) && a.dt.cplx ? 2 : 1);
+
+// (c's element i re-read from a)
+function flatCopyAt(c: any, a: any, i: number): void {
+  const w = flatWidth(a), p = w * flatPos(a, i), q = w * (c.offset + i * c.strides[0]), ad = a.data, cd = c.data;
+  for (let j = 0; j < w; j++) cd[q + j] = ad[p + j];
+}
+
+// (all of c re-read from a: a key flatItems doesn't read)
 function flatRefresh(c: any, a: any): void {
-  const w = !isS(a) && !isO(a) && a.dt.cplx ? 2 : 1, ad = a.data, cd = c.data, s0 = c.strides[0], o = c.offset;
+  const w = flatWidth(a), ad = a.data, cd = c.data, s0 = c.strides[0], o = c.offset;
   loop1(a.shape, a.strides, a.offset, (p, i) => {
     for (let j = 0; j < w; j++) cd[w * (o + i * s0) + j] = ad[w * p + j];
   });
 }
 
-// (.flat's copy c of a non-C-contiguous array a, item-assigned with key k: the elements the key assigns written back
-// to a, in C order, and no others, so an element written to a since c was made is never reverted (#14787); a key
-// other than an int marks its elements in a bool array of c's size by the same assignment)
-function flatWriteBack(c: any, a: any, k: any): void {
-  const w = !isS(a) && !isO(a) && a.dt.cplx ? 2 : 1, ad = a.data, cd = c.data, n = c.size;
-  if (typeof k === "number" && Number.isInteger(k) && k >= -n && k < n) {
-    let r = k < 0 ? k + n : k, p = a.offset;
-    for (let d = a.ndim - 1; d >= 0; d--) {
-      p += (r % a.shape[d]) * a.strides[d];
-      r = Math.floor(r / a.shape[d]);
+// (the flat indices a key k of a .flat of n elements reads or assigns, each in bounds and non-negative: an int, a
+// slice, a list of ints, an integer array of any shape, a bool array of n elements, or a 1-tuple of one; null for any
+// other key, or one out of bounds, which indexing itself then takes or refuses)
+function flatItems(n: number, k: any): number[] | null {
+  const norm = (v: any): number => (typeof v === "number" && Number.isInteger(v) && v >= -n && v < n ? (v < 0 ? v + n : v) : -1);
+  if (typeof k === "number") {
+    const i = norm(k);
+    return i < 0 ? null : [i];
+  }
+  if (k instanceof O.PySlice) {
+    const [start, step, len] = O.sliceIndices(k, n), out = new Array(len);
+    for (let j = 0; j < len; j++) out[j] = start + j * step;
+    return out;
+  }
+  if (Array.isArray(k)) {
+    if ((k as any).$t === true) return k.length === 1 ? flatItems(n, k[0]) : null;
+    const out = new Array(k.length);
+    for (let j = 0; j < k.length; j++) if ((out[j] = norm(k[j])) < 0) return null;
+    return out;
+  }
+  if (k instanceof NDArray && !k.dt.cplx && (k.dt.kind === "b" || k.dt.isInt)) {
+    const kd = k.data, out: number[] = [];
+    if (k.dt.kind === "b") {
+      if (k.ndim !== 1 || k.shape[0] !== n) return null;
+      loop1(k.shape, k.strides, k.offset, (p, i) => {
+        if (kd[p]) out.push(i);
+      });
+      return out;
     }
-    const q = c.offset + (k < 0 ? k + n : k) * c.strides[0];
-    for (let j = 0; j < w; j++) ad[w * p + j] = cd[w * q + j];
+    let ok = true;
+    loop1(k.shape, k.strides, k.offset, (p) => {
+      const i = norm(Number(kd[p]));
+      if (i < 0) ok = false;
+      out.push(i);
+    });
+    return ok ? out : null;
+  }
+  return null;
+}
+
+// (c's elements at the flat indices `items` re-read from a; all of them where items is null)
+function flatRefreshAt(c: any, a: any, items: number[] | null): void {
+  if (items === null) return flatRefresh(c, a);
+  for (const i of items) flatCopyAt(c, a, i);
+}
+
+// (c item-assigned with key k, its flat indices `items` (flatItems): those elements written back to a and no others;
+// a key flatItems doesn't read marks its elements in a bool array of c's size by the same assignment)
+function flatWriteBack(c: any, a: any, k: any, items: number[] | null): void {
+  const w = flatWidth(a), ad = a.data, cd = c.data, n = c.size, s0 = c.strides[0], o = c.offset;
+  if (items !== null) {
+    for (const i of items) {
+      const p = w * flatPos(a, i), q = w * (o + i * s0);
+      for (let j = 0; j < w; j++) ad[p + j] = cd[q + j];
+    }
     return;
   }
   const m = empty([n], D.bool);
   setitem(m, k, true);
-  const md = m.data, s0 = c.strides[0], o = c.offset;
+  const md = m.data;
   loop1(a.shape, a.strides, a.offset, (p, i) => {
     if (md[i]) for (let j = 0; j < w; j++) ad[w * p + j] = cd[w * (o + i * s0) + j];
   });
+}
+
+// (what a kept .flat f is read as by anything but its own item access: of a C-contiguous array, a new 1-D view of it,
+// writeable as the array is now; of any other, a read-only copy of its elements as they are now, as NumPy's
+// flatiter's __array__)
+const isKeptFlat = (x: any): boolean => x !== null && typeof x === "object" && x.flatOf !== undefined;
+function flatArg(x: any): any {
+  const a = x.flatOf;
+  if (x.flatC) {
+    const v = new NDArray(x.dt, x.data, x.shape.slice(), x.strides.slice(), x.offset, x.base);
+    v.ro = a.ro;
+    return isS(x) ? strView(v) : isO(x) ? objView(v) : v;
+  }
+  // (the copy owns its elements: no base, as NumPy's)
+  const s: any = isS(a) ? strReshape(strCopy(a), [a.size]) : isO(a) ? objReshape(objCopy(a), [a.size]) : ravel(copy(a));
+  s.ro = true;
+  s.base = null;
+  return s;
+}
+// (whether a list or tuple holds a kept .flat; Stop polled every 1024 elements, as loop1)
+function holdsFlat(x: any[]): boolean {
+  for (let i = 0; i < x.length; i++) {
+    if (isKeptFlat(x[i])) return true;
+    if ((i & 1023) === 1023) O.pollInterrupt();
+  }
+  return false;
+}
+// (a function's arguments, each kept .flat among them, or in a list or tuple among them, as flatArg reads it)
+function flatArgs(args: ArrayLike<any>): any[] {
+  const out = Array.prototype.slice.call(args);
+  for (let i = 0; i < out.length; i++) {
+    const x = out[i];
+    if (isKeptFlat(x)) out[i] = flatArg(x);
+    else if (Array.isArray(x) && holdsFlat(x)) {
+      const y: any = x.map((e) => (isKeptFlat(e) ? flatArg(e) : e));
+      if ((x as any).$t === true) y.$t = true;
+      out[i] = y;
+    }
+  }
+  return out;
+}
+// (f, called with flatArgs' arguments where any is a kept .flat)
+function flatSafe(f: any): any {
+  return function (this: any) {
+    for (let i = 0; i < arguments.length; i++) {
+      const x = arguments[i];
+      if (isKeptFlat(x) || (Array.isArray(x) && holdsFlat(x))) return f.apply(this, flatArgs(arguments));
+    }
+    return f.apply(this, arguments);
+  };
 }
 
 // ------------------------------------------------------------------ einsum's sums of products
@@ -6910,7 +7025,8 @@ function objElemRepr(v: any): string {
 // ------------------------------------------------------------------ the Python module
 
 newBuiltinModule("_numpy", (m) => {
-  const fn = (name: string, f: any, s: Obj.Signature | null = null) => (m[name] = Obj.builtin(f, name, s));
+  // (a kept .flat passed to any of the module's functions read as flatArg's array (#14816))
+  const fn = (name: string, f: any, s: Obj.Signature | null = null) => (m[name] = Obj.builtin(flatSafe(f), name, s));
   const opt = (x: any) => (x === undefined ? null : x);
   // (np.seterr's 'invalid' mode, for the casts' warning)
   fn("_set_invalid_mode", (mode: any, divide: any, over: any, under: any) => {
@@ -6988,7 +7104,18 @@ newBuiltinModule("_numpy", (m) => {
 
   // ndarray
   const A = Ty.builtinTypeFor("ndarray", NDArray, "numpy", (shape: any, dtype: any = null) => emptyOf(shapeBig(shape), toDtype(dtype ?? null)));
-  const M = (name: string, f: any, s: Obj.Signature | null = null) => Ty.method(A, name, f, s);
+  // (a method reads a kept .flat, self or an argument, as flatArg's array (#14816), but for the .flat's own item access
+  // and length; its positional counts those of f's own parameters, as Ty.method takes them)
+  const FLAT_OWN = new Set(["__getitem__", "__setitem__", "__iter__", "__len__"]);
+  const M = (name: string, f: any, s: Obj.Signature | null = null) => {
+    if (FLAT_OWN.has(name)) return Ty.method(A, name, f, s);
+    const counts = Obj.jsArity(f), named = s !== null && s.vararg === null && s.kwonly.length > 0 ? s.args.length : -1;
+    if (counts[1] === 0) counts[1] = 1;
+    if (named >= 0) counts.splice(0, 2, counts[0] < named ? counts[0] : named, named);
+    return Ty.method(A, name, flatSafe(f), s, counts);
+  };
+  // (the getters that read an array's elements: of a kept .flat, flatArg's)
+  const flatGet = (g: (a: any) => any) => (a: any) => g(isKeptFlat(a) ? flatArg(a) : a);
   Ty.bindClass(StrArray, A);
   Ty.bindClass(ObjArray, A);
   // (setting the shape: NumPy's reshape in C order, its checks on the exact dimensions and its strides, and never a
@@ -7017,12 +7144,13 @@ newBuiltinModule("_numpy", (m) => {
       return O.normBig(BigInt.asIntN(64, BigInt(s) * isz));
     }));
   });
-  Ty.getset(A, "T", (a: NDArray) => tr(a, null));
-  Ty.getset(A, "mT", (a: NDArray) => {
+  Ty.getset(A, "T", flatGet((a: NDArray) => tr(a, null)));
+  Ty.getset(A, "mT", flatGet((a: NDArray) => {
     if (a.ndim < 2) raise(T.ValueError, "matrix transpose with ndim < 2 is undefined");
     return tr(a, [...a.shape.keys()].map((i) => (i === a.ndim - 1 ? a.ndim - 2 : i === a.ndim - 2 ? a.ndim - 1 : i)));
-  });
-  Ty.getset(A, "base", (a: NDArray) => a.base ?? a.bufBase);
+  }));
+  // (a .flat's base: the array, as NumPy's flatiter's)
+  Ty.getset(A, "base", (a: NDArray) => (a as any).flatOf ?? a.base ?? a.bufBase);
   Ty.getset(A, "flags", (a: NDArray) => new FlagsObj(a));
   M("setflags", (a: NDArray, write: any = null, align: any = null, uic: any = null) => {
     if (uic !== null && uic !== undefined && O.truth(uic)) raise(T.ValueError, "cannot set WRITEBACKIFCOPY flag to True");
@@ -7081,38 +7209,46 @@ newBuiltinModule("_numpy", (m) => {
   FM("__repr__", flagsText);
   FM("__str__", flagsText);
   FM("__eq__", (f: FlagsObj, g: any) => (g instanceof FlagsObj ? f.num === g.num : Obj.NotImplemented));
-  Ty.getset(A, "real", (a: NDArray) => (isO(a) ? objRefuse() : realPart(a)), (a: NDArray, v: any) => (isS(a) ? strRefuse() : isO(a) ? objRefuse() : assign(realPart(a), asarray(v))));
-  Ty.getset(A, "imag", (a: NDArray) => imagPart(a), (a: NDArray, v: any) => assign(imagPart(a), asarray(v)));
-  // (a noncontiguous array's .flat is a copy, read-only but to its own item assignment, which writes the elements
-  // assigned back to the array in C order, as NumPy's flatiter writes through any layout (#14643): f.flat[i] = v of an
-  // F-ordered or transposed array. Its item reads and assignments re-read the array first, so a kept .flat sees
-  // writes to the array made since (#14787); an item read of it is a copy, as NumPy's)
-  const flatCopy = (a: any, c: any): any => {
-    c.ro = true;
+  Ty.getset(A, "real", flatGet((a: NDArray) => (isO(a) ? objRefuse() : realPart(a))), (a: NDArray, v: any) => (isS(a) ? strRefuse() : isO(a) ? objRefuse() : assign(realPart(a), asarray(v))));
+  Ty.getset(A, "imag", flatGet((a: NDArray) => imagPart(a)), (a: NDArray, v: any) => assign(imagPart(a), asarray(v)));
+  // (a.flat: a view of a C-contiguous array; of any other, an array of its size, read-only but to its own item
+  // assignment, which writes the elements assigned back to the array in C order, as NumPy's flatiter writes through
+  // any layout (#14643); both marked as a's .flat, so each item access reads the array as it is now, and anything
+  // else reads flatArg's array (flatItems, above))
+  const flatOf = (a: any, c: any, cOrder: boolean): any => {
+    c.ro ||= !cOrder;
     c.flatOf = a;
+    c.flatC = cOrder;
     return c;
   };
-  Ty.getset(A, "flat", (a: NDArray) => {
+  Ty.getset(A, "flat", flatGet((a: NDArray) => {
     // (NumPy's flat iterator is one of its legacy iterators, which take at most 32 dimensions)
     if (a.ndim > 32) raise(T.RuntimeError, `this function only supports up to 32 dimensions but the array has ${a.ndim}.`);
-    if (isO(a)) return a.isC() ? objReshape(a, [a.size]) : flatCopy(a, objReshape(objCopy(a), [a.size]));
-    if (isS(a)) return a.isC() ? strReshape(a, [a.size]) : flatCopy(a, strReshape(strCopy(a), [a.size]));
-    return a.isC() ? ravel(a) : flatCopy(a, ravel(copy(a)));
-  });
+    // (a non-C number array's flat array is never read before a key re-reads the elements it reads: it starts empty)
+    if (isO(a)) return flatOf(a, a.isC() ? objReshape(a, [a.size]) : objReshape(objCopy(a), [a.size]), a.isC());
+    if (isS(a)) return flatOf(a, a.isC() ? strReshape(a, [a.size]) : strReshape(strCopy(a), [a.size]), a.isC());
+    return flatOf(a, a.isC() ? ravel(a) : empty([a.size], a.dt), a.isC());
+  }));
   Ty.getset(A, "__array_priority__", () => 0);
   M("__len__", (a: NDArray) => (a.ndim === 0 ? raise(T.TypeError, "len() of unsized object") : intOf(a.shape[0])));
+  // (an item read of a .flat: a copy, as NumPy's, of any layout (#14818); of a non-C array, the elements the key reads
+  // re-read from the array first)
   M("__getitem__", (a: NDArray, k: any) => {
+    if (isKeptFlat(k)) k = flatArg(k);
     const of: any = (a as any).flatOf;
     if (of === undefined) return isS(a) ? strGetitem(a, k) : isO(a) ? objGetitem(a, k) : getitem(a, k);
-    flatRefresh(a, of);
+    if (!(a as any).flatC) flatRefreshAt(a, of, flatItems(a.size, k));
     const r = isS(a) ? strGetitem(a, k) : isO(a) ? objGetitem(a, k) : getitem(a, k);
     if (!(r instanceof NDArray || r instanceof StrArray || r instanceof ObjArray) || (r as any).data !== a.data) return r;
     return isS(r) ? strCopy(r as any) : isO(r) ? objCopy(r as any) : copy(r);
   });
   M("__setitem__", (a: NDArray, k: any, v: any) => {
+    if (isKeptFlat(k)) k = flatArg(k);
+    if (isKeptFlat(v)) v = flatArg(v);
     const of: any = (a as any).flatOf;
-    if (of === undefined) return (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null);
-    flatRefresh(a, of);
+    if (of === undefined || (a as any).flatC) return (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null);
+    const items = flatItems(a.size, k);
+    flatRefreshAt(a, of, items);
     if (of.ro) return (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null);
     // (a sequence or an array of 1 or more axes into one item of a number or string array: NumPy's flatiter refuses
     // it, as a bool array takes it by its truth and an object array as the item)
@@ -7129,14 +7265,25 @@ newBuiltinModule("_numpy", (m) => {
     } finally {
       a.ro = true;
     }
-    flatWriteBack(a, of, k);
+    flatWriteBack(a, of, k, items);
     return null;
   });
+  // (a .flat's items read as the iteration reaches them, as NumPy's flatiter's: an array write between two steps is
+  // seen)
   M("__iter__", (a: NDArray) => {
     if (a.ndim === 0) raise(T.TypeError, "iteration over a 0-d array");
-    if ((a as any).flatOf !== undefined) flatRefresh(a, (a as any).flatOf);
+    const item = (i: number) => (isS(a) ? strGetitem(a, i) : isO(a) ? objGetitem(a, i) : getitem(a, i));
+    const of: any = (a as any).flatOf;
+    if (of !== undefined) {
+      const n = a.shape[0], cOrder = (a as any).flatC;
+      return new O.GetitemIter(a, (_: any, i: number) => {
+        if (i >= n) raise(T.IndexError, "index out of range");
+        if (!cOrder) flatCopyAt(a, of, i);
+        return item(i);
+      });
+    }
     const items = new Array(a.shape[0]);
-    for (let i = 0; i < a.shape[0]; i++) items[i] = isS(a) ? strGetitem(a, i) : isO(a) ? objGetitem(a, i) : getitem(a, i);
+    for (let i = 0; i < a.shape[0]; i++) items[i] = item(i);
     return new O.ListIter(items);
   });
   M("__repr__", (a: NDArray) => arrayRepr(a));
