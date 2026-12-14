@@ -1340,6 +1340,10 @@ def _snapshot(p):
     # (a legend's own handle has its own label only, '' for a 3-D collection's, as matplotlib's: legend(handles=
     # L.legend_handles) shows that, not the artist's)
     q.options.pop("entry_label", None)
+    # (the style as given, the handle's own copy: recoloring the handle or the artist later doesn't change the other,
+    # as matplotlib's legend handles are copies)
+    if hasattr(p, "_style_spec"):
+        q._style_spec = dict(p._style_spec)
     if getattr(p, "_handle_linestyle", None) is not None:
         q._style_spec = dict(getattr(p, "_style_spec", {}), linestyle=p._handle_linestyle)
     if p.kind == "quiver":
@@ -4047,8 +4051,9 @@ class Axes:
                                  marker=marker if has_marker else None,
                                  markersize=float(ms) * PT / 2 if ms is not None else 3, **extra)
             else:
+                # (no line and no marker: the data line drawn as nothing, only the bars, as matplotlib's)
                 data_prim = Points(xs, ys, color=dcol, marker=marker if has_marker else "o",
-                                   size=float(ms) * PT / 2 if ms is not None else 3.5, **extra)
+                                   size=float(ms) * PT / 2 if ms is not None else 3.5, hidden=not has_marker, **extra)
             lname = {"solid": "-", "dashed": "--", "dashdot": "-.", "dotted": ":"}
             # (its label matplotlib's '_nolegend_': the legend entry is the container's; one set since is the line's)
             data_prim.options.update(label=None, label_given="_nolegend_")

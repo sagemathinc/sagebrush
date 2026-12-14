@@ -502,3 +502,33 @@ L = fig.legend(); print("T10", [t.get_text() for t in L.get_texts()], [type(h)._
     "T10 ['d', 'e'] ['Line2D', 'LineCollection']",
   ]);
 });
+
+test("a legend handle is its own copy of the line's style (set_color on either leaves the other), and errorbar with no line and no marker draws only the bars, as Matplotlib 3.11.1's (#4045)", () => {
+  // (expected: CPython 3.14.10 + Matplotlib 3.11.1 + NumPy 2.5.1, Agg)
+  const out = run(`
+import io
+import matplotlib.pyplot as plt
+ax = plt.gca(); l = ax.errorbar([1,2],[3,4],yerr=.2,color='red')[0]; h = ax.legend([l],['data']).legend_handles[0]; h.set_color('blue')
+print("C1", l.get_color(), h.get_color()); l.set_color('green'); print("C2", l.get_color(), h.get_color()); plt.close("all")
+ax = plt.gca(); l, = ax.plot([1,2],[3,4],color='red',label='p'); h = ax.legend().legend_handles[0]; h.set_color('blue')
+print("C3", l.get_color(), h.get_color()); l.set_color('green'); print("C4", l.get_color(), h.get_color()); plt.close("all")
+ax = plt.gca(); l = ax.errorbar([1,2],[3,4],yerr=.2,fmt='o',label='e')[0]; h = ax.legend([l],['d']).legend_handles[0]; h.set_color('blue')
+print("C5", l.get_color() == 'blue', h.get_color()); plt.close("all")
+for kw in ({"ls": "none"}, {"linestyle": "None"}, {"fmt": "none"}, {"ls": "none", "marker": "s"}, {"fmt": "o"}, {}):
+    plt.errorbar([1,2],[3,4],yerr=.2,color='#ed1234',ecolor='black', **kw); b=io.StringIO(); plt.savefig(b,format='svg')
+    print("D", sorted(kw.items()), '#ed1234' in b.getvalue(), plt.gca().get_ylim()); plt.close("all")
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "C1 red blue",
+    "C2 green blue",
+    "C3 red blue",
+    "C4 green blue",
+    "C5 False blue",
+    "D [('ls', 'none')] False (np.float64(2.73), np.float64(4.2700000000000005))",
+    "D [('linestyle', 'None')] False (np.float64(2.73), np.float64(4.2700000000000005))",
+    "D [('fmt', 'none')] False (np.float64(2.73), np.float64(4.2700000000000005))",
+    "D [('ls', 'none'), ('marker', 's')] True (np.float64(2.73), np.float64(4.2700000000000005))",
+    "D [('fmt', 'o')] True (np.float64(2.73), np.float64(4.2700000000000005))",
+    "D [] True (np.float64(2.73), np.float64(4.2700000000000005))",
+  ]);
+});
