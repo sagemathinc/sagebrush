@@ -477,8 +477,9 @@ test("B1307 #5507: {numref} to a captionless figure, which has no number, is not
   const { html } = one("```{figure} x.png\n:name: no-caption\n```\n\n{numref}`no-caption` and {numref}`Fig %s <no-caption>`.\n", 4);
   assert.doesNotMatch(html, /myst-ref"/);
   assert.match(html, /<span class="myst-ref-missing">no-caption \(no number\)<\/span> and <span class="myst-ref-other">Fig %s<\/span>/);
-  // ({ref} to it still links, by its label)
-  assert.match(one("```{figure} x.png\n:name: no-caption\n```\n\n{ref}`no-caption`.\n").html, /data-myst-ref="no-caption">no-caption<\/a>/);
+  // ({ref} to it, untitled, is its label as text: Sphinx can't title a figure with no caption (Jupyter Book 1.0.4,
+  // as B1370's {ref} row)
+  assert.match(one("```{figure} x.png\n:name: no-caption\n```\n\n{ref}`no-caption`.\n").html, /<span class="myst-ref-other">no-caption<\/span>/);
 });
 
 test("B1307 #5507 review: an unnumbered table or figure's {numref}: its own text kept, aliases, image captions, two chapters", async () => {
