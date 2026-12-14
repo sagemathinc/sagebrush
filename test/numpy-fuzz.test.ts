@@ -211,7 +211,7 @@ test("numpy-fuzz: the observer's own fixtures under Sagebrush", () => {
   });
 });
 
-test("numpy-fuzz: the observer keeps the sign of a scalar NaN under Sagebrush", () => {
+test("numpy-fuzz: the observer keeps the sign of a NaN, scalar or array element, under Sagebrush", () => {
   withTmp((dir) => {
     const fixture = join(dir, "nan.py");
     writeFileSync(fixture, [
@@ -223,12 +223,23 @@ test("numpy-fuzz: the observer keeps the sign of a scalar NaN under Sagebrush", 
       "vals = [neg, math.nan, np.float64(neg), np.float32(neg), np.float64(math.nan),",
       "        np.complex128(complex(neg, math.nan))]",
       "print('ENC ' + json.dumps([observe.enc(v) for v in vals]))",
+      "arrs = [np.array([neg, math.nan, 1.0], dtype=d) for d in ('float32', 'float64')]",
+      "arrs += [np.array([complex(neg, math.nan), complex(math.nan, neg)], dtype=d) for d in ('complex64', 'complex128')]",
+      "print('ARR ' + json.dumps([observe.enc(a)['bits'] for a in arrs]))",
     ].join("\n") + "\n");
-    const line = sagebrush([fixture]).split("\n").find((l) => l.startsWith("ENC "));
+    const out = sagebrush([fixture]).split("\n");
+    const line = out.find((l) => l.startsWith("ENC "));
     assert.ok(line);
     assert.deepEqual(JSON.parse(line!.slice(4)).map((e: any) => [e.t, e.v]), [
       ["float", "-nan"], ["float", "nan"], ["numpy.float64", "-nan"], ["numpy.float32", "-nan"],
       ["numpy.float64", "nan"], ["numpy.complex128", ["-nan", "nan"]],
+    ]);
+    // Array elements keep the sign too (each part of a complex element on its own).
+    const arr = out.find((l) => l.startsWith("ARR "));
+    assert.ok(arr);
+    assert.deepEqual(JSON.parse(arr!.slice(4)), [
+      ["-nan", "nan", "0000803f"], ["-nan", "nan", "000000000000f03f"],
+      [["-nan", "nan"], ["nan", "-nan"]], [["-nan", "nan"], ["nan", "-nan"]],
     ]);
   });
 });

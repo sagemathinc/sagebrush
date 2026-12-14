@@ -111,6 +111,11 @@ class Numeric(unittest.TestCase):
             self.assertEqual(compare(x, y)["class"], "silent wrong")
             self.assertEqual(compare(y, y)["class"], "match")
         self.assertEqual(math.copysign(1., c.decode("-nan", "float64", "s0.result.v")), -1.)
+        x, y = obs(array("nan")), obs(array("-nan"))
+        self.assertEqual(compare(x, y)["class"], "silent wrong")
+        self.assertEqual(compare(y, y)["class"], "match")
+        self.assertEqual(math.copysign(1., c.decode("-nan", "float64", "s0.result.bits[0]")), -1.)
+        self.assertIsNone(c.ulps("-nan", hex64(1.), "float64", "s0.result.bits[0]"))
 
     def test_last_writer(self):
         x, y = [obs(None) for _ in range(2)]

@@ -80,7 +80,8 @@ def _part_hex(b):
     v = int.from_bytes(b, "little")
     e, m = _NAN[len(b)]
     if v & e == e and v & m:
-        return "nan"
+        # The sign bit is kept; the payload is not (engines need not agree on it).
+        return "-nan" if v >> (8 * len(b) - 1) else "nan"
     return b.hex()
 
 
