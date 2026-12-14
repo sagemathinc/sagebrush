@@ -5,9 +5,12 @@
 //
 // The token is the route's own (GET token: the session cookie, same-origin), sent as a Bearer on every other call and
 // fetched again a minute before it lapses.  Errors are CloudError: the HTTP status, the route's code, and on a 409 from
-// commit the volume's current HEAD, so a caller can pull and merge without another round trip.
+// commit the volume's current generation and snapshot (ConflictHead), so a caller knows what to pull before it merges.
 
 export type Head = { snapshot: string | null; generation: number; etag: string; index: string[]; locator: unknown; sealed_meta: string };
+/** What a stale commit's 409 carries: the volume's current generation and snapshot, and nothing more (pull it whole
+ *  with head() for the rest). */
+export type ConflictHead = { generation: number; snapshot: string | null };
 export type ObjectKind = "data" | "index" | "snapshots";
 export type Commit = {
   push_id: string;
@@ -24,8 +27,8 @@ export type Commit = {
 export class CloudError extends Error {
   readonly status: number;
   readonly code: string;
-  readonly head: Head | undefined;
-  constructor(status: number, code: string, message: string, head?: Head) {
+  readonly head: ConflictHead | undefined;
+  constructor(status: number, code: string, message: string, head?: ConflictHead) {
     super(message);
     this.name = "CloudError";
     this.status = status;
@@ -57,10 +60,14 @@ export class CloudClient {
   }
 
   // ---- the token
-  private async bearer(fresh = false): Promise<string> {
-    if (!fresh && this.token && this.token.expires - REFRESH_MS > this.now()) return this.token.value;
-    // (one load at a time: calls that start while it is in flight share it)
-    this.tokenLoad ??= (async () => {
+  /** The token to send.  failed: the token a 401 refused; a fresh one is loaded only if that is still the current one
+   *  (another call may have replaced it meanwhile, and then its replacement is used). */
+  private async bearer(failed?: string): Promise<string> {
+    // (one load at a time: a call that starts while one is in flight shares it, whatever token it holds)
+    if (this.tokenLoad) return this.tokenLoad;
+    const t = this.token;
+    if (t && t.value !== failed && t.expires - REFRESH_MS > this.now()) return t.value;
+    this.tokenLoad = (async () => {
       try {
         const r = await this.fetchFn(this.origin + PREFIX + "token", { credentials: "same-origin" });
         const v = (await this.parse(r)) as { token: string; expires_ms: number };
@@ -86,20 +93,22 @@ export class CloudClient {
 
   /** One call with the token; on a 401, once more with a fresh one (the token lapsed, or the session's changed). */
   private async call(method: string, path: string, o: { json?: unknown; body?: Uint8Array; headers?: Record<string, string> } = {}): Promise<Response> {
-    const send = async (fresh: boolean) => {
-      const headers: Record<string, string> = { authorization: "Bearer " + (await this.bearer(fresh)), ...(o.headers ?? {}) };
+    let used = "";
+    const send = async (failed?: string) => {
+      used = await this.bearer(failed);
+      const headers: Record<string, string> = { authorization: "Bearer " + used, ...(o.headers ?? {}) };
       let body: BodyInit | undefined;
       if (o.json !== undefined) {
         body = JSON.stringify(o.json);
         headers["content-type"] = "application/json";
-      } else if (o.body) body = o.body;
+      } else if (o.body) body = o.body as BodyInit;
       return this.fetchFn(this.origin + PREFIX + path, { method, headers, credentials: "same-origin", ...(body !== undefined ? { body } : {}) });
     };
-    const r = await send(false);
+    const r = await send();
     if (r.status !== 401) return r;
     // (drain the refused body before retrying, so its connection is free)
     await r.arrayBuffer().catch(() => {});
-    return send(true);
+    return send(used);
   }
 
   private static vid(vid: string): string {
@@ -118,7 +127,8 @@ export class CloudClient {
   }
 
   // ---- a push: its lease, its staged objects, its commit
-  /** A lease to stage objects against base_generation; 409 with the current head if the base is already stale. */
+  /** A lease to stage objects against base_generation.  The route grants it whatever the volume's generation is: a stale
+   *  base is found at commit (a 409 carrying the current generation and snapshot). */
   async push(vid: string, base_generation: number): Promise<{ push_id: string; lease_ms: number }> {
     return (await this.parse(await this.call("POST", `volumes/${CloudClient.vid(vid)}/pushes`, { json: { base_generation } }))) as { push_id: string; lease_ms: number };
   }
@@ -137,11 +147,15 @@ export class CloudClient {
   /** The commit: the new HEAD's generation, or a CloudError 409 whose head is the volume's current one (pull, merge, push
    *  again), or 410 when a staged or named object is missing (stage the same objects again and commit). */
   async commit(vid: string, c: Commit): Promise<{ generation: number }> {
+    // (names refused before any request: the snapshot, every index and every pack is a 64-hex id)
+    const names = [c.snapshot, ...(Array.isArray(c.index) ? c.index : [null]), ...(Array.isArray(c.packs) ? c.packs : [null])];
+    for (const n of names) if (typeof n !== "string" || !HEX64.test(n)) throw new CloudError(0, "invalid", "an object id is 64 hex digits: " + n);
     return (await this.parse(await this.call("POST", `volumes/${CloudClient.vid(vid)}/commit`, { json: c }))) as { generation: number };
   }
 
   // ---- reads
-  /** The repository's config, or one data, index or snapshot object; range: [start, end] inclusive. */
+  /** The repository's config, or one data, index or snapshot object; range: [start, end] inclusive.  A range's shape is
+   *  checked here; one past the object's end is the route's to refuse (416: only it knows the size). */
   async read(vid: string, kind: ObjectKind | "config", id?: string, range?: [number, number]): Promise<Uint8Array> {
     if (kind !== "config" && !HEX64.test(id ?? "")) throw new CloudError(0, "invalid", "an object id is 64 hex digits: " + id);
     if (range && !(Number.isSafeInteger(range[0]) && Number.isSafeInteger(range[1]) && 0 <= range[0] && range[0] <= range[1]))
