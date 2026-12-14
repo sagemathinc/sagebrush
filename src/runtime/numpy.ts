@@ -4713,6 +4713,13 @@ function sameView(a: NDArray): NDArray {
 // (a dtype argument naming int64 as NumPy's longlong: another descriptor than an int64 array's own, np.longlong and
 // np.dtype('q') included there; only the character code is told apart here)
 const longlongSpec = (x: any): boolean => typeof x === "string" && /^[<=]?q$/.test(x);
+// (np.array's ndmin as NumPy reads it, a C int: one no C long holds, or no C int, NumPy's OverflowError (#14839))
+function ndminRange(ndmin: any): void {
+  if (!((typeof ndmin === "number" && Number.isInteger(ndmin)) || typeof ndmin === "bigint")) return;
+  const b = BigInt(ndmin);
+  if (b < -(2n ** 63n) || b >= 2n ** 63n) raise(T.OverflowError, "Python int too large to convert to C long");
+  if (b < -(2n ** 31n) || b >= 2n ** 31n) raise(T.OverflowError, "Python int too large to convert to C int");
+}
 // np.array's and astype's copy= as NumPy 2's: True always a copy, None one only where needed, False never (np.array
 // refuses where one is needed)
 type CopyMode = "always" | "ifneeded" | "never";
@@ -7550,11 +7557,8 @@ newBuiltinModule("_numpy", (m) => {
   // the dtype asked for, laid out as the order asks, is itself unless copy=True, as NumPy 2's; a string or object
   // array of its own dtype too)
   fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order: any = "K") => {
-    // (ndmin checked first, as NumPy's: before any conversion or protocol call; one no C int holds refused, #14839)
-    if ((typeof ndmin === "number" && Number.isInteger(ndmin)) || typeof ndmin === "bigint") {
-      const b = BigInt(ndmin);
-      if (b < -(2n ** 31n) || b >= 2n ** 31n) raise(T.OverflowError, `Python int too large to convert to C ${b < -(2n ** 63n) || b >= 2n ** 63n ? "long" : "int"}`);
-    }
+    // (ndmin checked first, as NumPy's: before any conversion or protocol call)
+    ndminRange(ndmin);
     if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
     const mode = copyMode(copyFlag), ord = String(order);
     let r: any;
