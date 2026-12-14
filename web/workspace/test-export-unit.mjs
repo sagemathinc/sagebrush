@@ -1,0 +1,86 @@
+// ci: none (the export's unit rows, first part: becomes web-runner runner=bun once its first PR lands)
+// "Export all current files (.zip)" without a browser (web/workspace/export): the export's own code, run as the panel
+// runs it (export/testing-export.mjs: preflight, write, the handoff), its worker (worker.ts) a real bun Worker over an
+// OPFS stand-in that fails as Chromium's does (export/testing-opfs.mjs), on a workspace in memory made as the real one
+// makes its entries (export/testing-workspace.mjs). The archive is checked outside, as the Chromium suite checks it
+// (export/testing-zip.mjs: Python's zipfile and unzip -t). These rows were test-export.mjs's; what needs the page (the
+// panel, Download's bytes, the real OPFS handoff, the worker failing to load, Cancel's timing, two tabs, a board's
+// picture from the browser's store) stays there.
+//   bun web/workspace/test-export-unit.mjs
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { cleanup, exportNow } from "./export/testing-export.mjs";
+import { FakeWorkspace } from "./export/testing-workspace.mjs";
+import { inspect } from "./export/testing-zip.mjs";
+
+let failures = 0, checks = 0;
+const check = (ok, what) => { checks++; console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) failures++; };
+const out = mkdtempSync(join(tmpdir(), "sb-export-unit-"));
+const b64 = (b) => Buffer.from(b).toString("base64");
+
+// (a notebook whose JSON has every kind of character and value a cut could break: surrogate pairs, lone surrogates,
+// control characters, U+2028, long strings, empties, numbers; test-export.mjs's own)
+const nasty = () => {
+  const emo = "😀👩‍👩‍👧🇫🇷", lone = "\ud800x\udc00";
+  return JSON.stringify({ mode: "python", cells: [
+    { id: "n1", code: `s = ${JSON.stringify(emo.repeat(40))}\nprint(s)`, outputs: [{ output_type: "stream", name: "stdout", text: (emo + " \t\"\\\u0001" + lone + "\n").repeat(60) }], n: "1" },
+    { id: "n2", code: "x", outputs: [{ output_type: "execute_result", execution_count: 2, metadata: {}, data: { "text/plain": ["a\n", emo.repeat(30), "b"], "application/json": { neg: -0, big: 1e21, small: 5e-7, empty: {}, arr: [], deep: [[[{}]]] } } }], n: 2 },
+    { id: "n3", type: "markdown", code: ("# Ünïcode " + emo + "\n").repeat(50), attachments: { "a.png": { "image/png": "iVBORw0KGgo" + "A".repeat(3000) } } },
+    { id: "n4", type: "raw", code: "" },
+  ] });
+};
+const nb = (marker) => JSON.stringify({ cells: [{ id: "a1", code: `print(${JSON.stringify(marker)})`, outputs: [{ output_type: "stream", name: "stdout", text: marker + "\n" }], n: "1" }, { id: "a2", type: "markdown", code: "# Ünïcode **bold**" }], mode: "python" });
+
+/** test-export.mjs's workspace, but its board's picture (that one lives in the browser's picture store). */
+async function seeded() {
+  const w = new FakeWorkspace();
+  await w.create("/Algebra.ipynb", { content: nasty() });
+  await w.create("/Small.ipynb", { content: nb("first") });
+  await w.create("/Plan.board.json");
+  await w.create("/data/primes.csv", { content: "n,p\n1,2\n2,3\n3,5\n".repeat(200) });
+  await w.create("/data/pic.png", { content: new Uint8Array(4096).map((_, i) => (i * 7919) & 255) });
+  await w.create("/data/blob.xyz", { content: new Uint8Array(100000).fill(65) });
+  await w.mkdir("/empty/inner");
+  await w.create("/Ünïcode/naïve résumé.txt", { content: "accents" });
+  await w.create("/names/caf\u00e9.txt", { content: "nfc" });
+  await w.create("/names2/cafe\u0301.txt", { content: "nfd" });
+  return w;
+}
+
+try {
+  // ---- 1-3, 9: an export through OPFS; the archive outside the browser; data files equal to the workspace's bytes
+  {
+    const w = await seeded();
+    const a = await exportNow(w);
+    check(!a.stopped && a.bytes, "an export ends with an archive: " + (a.stopped ?? a.name));
+    if (a.bytes) {
+      const file = join(out, "a.zip");
+      writeFileSync(file, a.bytes);
+      const want = {};
+      for (const p of ["/data/primes.csv", "/data/pic.png", "/data/blob.xyz", "/Ünïcode/naïve résumé.txt", "/names/caf\u00e9.txt", "/names2/cafe\u0301.txt"]) want[p] = b64(w.bytesOf(p));
+      const z = inspect(file, want);
+      check(!z.error && z.bad === null, "Python's zipfile reads every member, CRCs right: " + (z.error ?? z.bad));
+      check(z.unzip === 0, "unzip -t accepts it: " + z.unzipOut);
+      check(/^sagebrush-\d{4}-\d\d-\d\d\.zip$/.test(a.name), "named sagebrush-YYYY-MM-DD.zip: " + a.name);
+      check(z.mismatch?.length === 0, "every manifest entry's member is there, with its size and SHA-256: " + JSON.stringify(z.mismatch));
+      check(Object.keys(want).every((p) => z.workspace?.[p] === true), "every data file's member is byte for byte the workspace's bytes (not only the manifest's): " + JSON.stringify(z.workspace));
+      check(z.last_local === "manifest.json" && z.last_central === "manifest.json", "manifest.json is the last local member and its central record the last one: " + z.last_local + " / " + z.last_central);
+      check(z.names.includes("files/empty/inner/") && z.names.includes("files/empty/") && z.entries.some((e) => e.path === "/empty/inner" && e.kind === "folder"), "empty folders are directory members, and folder entries in the manifest");
+      check(z.folders_hashless === true, "folder entries carry no hash and no size (T3)");
+      check(z.names.includes("files/Ünïcode/naïve résumé.txt"), "a non-ASCII name keeps its exact characters");
+      check(z.names.includes("files/names/caf\u00e9.txt") && z.names.includes("files/names2/cafe\u0301.txt") && z.entries.some((e) => e.path === "/names/caf\u00e9.txt") && z.entries.some((e) => e.path === "/names2/cafe\u0301.txt"), "NFC and NFD forms of one name keep their exact characters, in zip names and manifest (T9; in two folders: the workspace refuses lookalike siblings)");
+      check(z.methods["files/data/pic.png"] === 0 && z.methods["files/data/primes.csv"] === 8 && z.methods["files/Algebra.ipynb"] === 8, "png STOREd, csv and ipynb DEFLATEd: " + JSON.stringify(z.methods));
+      check(z.manifest.format === "sagebrush-workspace-bundle" && z.manifest.version === 1 && z.manifest.mode === "files" && z.manifest.omitted.length === 0, "the manifest's head: " + JSON.stringify(z.manifest).slice(0, 200));
+      check(z.entries.every((e) => typeof e.captured === "number"), "every entry records when it was captured");
+      check(a.scratchLeft?.length === 0, "…and no scratch file left in OPFS after the handoff: " + JSON.stringify(a.scratchLeft));
+    }
+    cleanup(a);
+  }
+} catch (e) {
+  check(false, "threw: " + (e?.stack ?? e));
+} finally {
+  rmSync(out, { recursive: true, force: true });
+}
+console.log(failures ? `FAIL: ${failures} of ${checks} checks` : `ok: ${checks} checks`);
+process.exit(failures ? 1 : 0);
