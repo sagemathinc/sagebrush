@@ -2866,9 +2866,12 @@ async function s5UnsentTail() {
   [...el.querySelectorAll("button")].find((b) => /Turn on sync/.test(b.textContent)).click();
   check(await until(() => o0.view().s.state === "synced", 15_000), "tail: sync on, a client synced");
   sec.dispose();
-  const run = o0.run;
+  const run = o0.run, c0 = o0.client;
   o0.destroy();
   await S("unsent: sender stopped", () => run);
+  // (the sender's loop (kick, drain: what scans and writes the watermark) runs outside `run`: a drain under way when the
+  // client stopped finishes after it, so it is waited for too)
+  check(await until(() => !c0?.running, 15_000), "unsent: the stopped client's sender drained");
   // (the watermark, once the stopped client has left it still: what the tail is counted from)
   const scannedMark = () => new Promise((ok, no) => {
     const st = w.ws.transaction("meta").objectStore("meta"), k = st.getAllKeys();
@@ -2918,9 +2921,12 @@ async function s5UnsentCap() {
   [...el.querySelectorAll("button")].find((b) => /Turn on sync/.test(b.textContent)).click();
   check(await until(() => o0.view().s.state === "synced", 15_000), "cap: sync on, a client synced");
   sec.dispose();
-  const run = o0.run;
+  const run = o0.run, c0 = o0.client;
   o0.destroy();
   await S("unsent: sender stopped", () => run);
+  // (the sender's loop (kick, drain: what scans and writes the watermark) runs outside `run`: a drain under way when the
+  // client stopped finishes after it, so it is waited for too)
+  check(await until(() => !c0?.running, 15_000), "unsent: the stopped client's sender drained");
   // (the namespace's watermark moved to the last op: nothing past it; then the outbox and the ops set as each control asks)
   const tx = (mode, f) => new Promise((ok, no) => { const t = w.ws.transaction(["meta", "ops"], mode); let out; Promise.resolve(f(t)).then((x) => (out = x)); t.oncomplete = () => ok(out); t.onerror = () => no(t.error); });
   const ns = await tx("readonly", (t) => new Promise((ok) => { const k = t.objectStore("meta").getAllKeys(); k.onsuccess = () => ok(String(k.result.find((x) => /^sync:.*:scanned$/.test(String(x)))).slice(5, -8)); }));
@@ -3220,9 +3226,15 @@ async function s5Races() {
     await until(() => srv.posts.length === 1, 3000);
     const nsB = nsFor(w, "e");
     if (change) await W.switchTo(w, nsB);
-    s.dispose();
-    g.open();
-    await sleep(300);
+    // (the late answer's lease transaction opens right after this hook: reached, then a meta barrier queued behind it)
+    let reached = false;
+    W.OLD_SYNC_HOOK.between = async () => { setTimeout(() => (reached = true), 0); };
+    try {
+      s.dispose();
+      g.open();
+      check(await until(() => reached, 5000), "races: the late answer reached its lease transaction");
+    } finally { delete W.OLD_SYNC_HOOK.between; }
+    await rawTx(w.ws, ["meta"], () => {});
     const l = await lease(w);
     if (change) check(l.ns === nsB && !l.off, "races: an enable answered after another tab turned on B (the panel closed): B kept: " + J(l));
     else check(l && /:9:/.test(l.ns) && !l.off, "races: an enable answered with nothing changed meanwhile: applied: " + J(l));
@@ -4621,7 +4633,13 @@ async function docWire() {
   await ctl("frame", { frame: { t: "error", code: "readonly", detail: { message: "this account's plan doesn't include sync: read-only", purge_after: Date.now() + 86_400_000 } } });
   check(await until(() => calls.filter((x) => x === "disconnected").length > nDisc, 3000), "docWire: an unasked readonly notice: document sync told the link is gone: " + J(calls));
   const a5 = await Promise.race([link2.ask(link2.reserve(), { t: "pull", owner: link2.owner, doc: id, epoch: 1, after: 0 }), sleep(3000).then(() => ({ t: "no answer in 3 s" }))]);
-  await sleep(200);
+  // (a marker frame on the same socket, after the answer: the front logs every frame it receives, in order, so once the
+  // marker is logged, anything the request sent before it is too; a socket already closed sends nothing at all)
+  const ws5 = c.conn?.ws;
+  if (ws5?.readyState === WebSocket.OPEN) {
+    ws5.send(JSON.stringify({ t: "x_barrier" }));
+    check(await until(async () => (await ctl("log")).sent.some((m) => m.t === "x_barrier"), 5000), "docWire: the marker frame reached the front");
+  }
   const sent5 = (await ctl("log")).sent.slice(before5).filter((m) => m.t === "pull" || m.t === "batch" || m.t === "doc_claim");
   check(a5.t === "error" && a5.code === "busy" && sent5.length === 0, "docWire: …and a document request after it answered busy, never sent: " + J({ a: a5, sent: sent5.map((m) => m.t) }));
   await stop(c);
@@ -5297,7 +5315,10 @@ async function sealedBlobs() {
       check(await until(async () => { const g = await binOf(wb, "/sb/grow.bin"); return g instanceof Uint8Array && g.length === 3000; }, 20_000), "sealed blobs: a file under the largest PUT, synced");
       const n0 = recA.filter((e) => e.method === "PUT" || e.url.includes("/manifest")).length;
       await wa.write("/sb/grow.bin", grown);
-      await sleep(1500);
+      // (its op scanned into A's outbox (it stays there, undecided: never sent), then a whole turn of A's sender, which is
+      // where any upload of it would be made)
+      check(await until(async () => (await metaGet(wa.ws, `sync:${nsOf(a)}:scanned`)) >= (await wa.lastSeq()), 15_000), "sealed blobs: the grown version scanned");
+      await senderTurn(a);
       const after = recA.filter((e) => e.method === "PUT" || e.url.includes("/manifest")).length;
       const g = await binOf(wb, "/sb/grow.bin");
       check(after === n0 && g instanceof Uint8Array && g.length === 3000, "sealed blobs: grown past the largest PUT (its sealed frame larger still): no PUT, no manifest, nothing of it sent; B keeps the version it had: " + J({ puts: after - n0, b: g?.length }));
@@ -5399,8 +5420,19 @@ async function docKeysFrozenAtHalt() {
   const declared = await outcome(a.docDeclarations().declare(D), 15_000);
   check(declared.ok?.cekId === D.cekId, "frozen at a halt: A's new document key confirmed, after B's halt");
   // (a live notice past B's cursor, the idle pull's wake, and a liveness check (the network back))
-  await ctl("notice", { head: haltCursor + 10 });
-  await sleep(300);
+  // (a notice waited for until B's socket of the moment has it (its index_changed at `head`) and B's message chain has
+  // handled it: B's handler wrapped for that one frame)
+  const noticeHandled = async (head) => {
+    const ws = b.conn.ws, h = ws.onmessage;
+    let got = false;
+    ws.onmessage = (ev) => { try { const m = JSON.parse(ev.data); if (m.t === "index_changed" && m.head === head) got = true; } catch {} h.call(ws, ev); };
+    try {
+      await ctl("notice", { head });
+      check(await until(() => got, 5000), "frozen at a halt: B heard the notice at " + head);
+      await b.conn.chain;
+    } finally { if (ws.onmessage !== h) ws.onmessage = h; }
+  };
+  await noticeHandled(haltCursor + 10);
   const afterNotice = b.stats.pulls;
   await clock.advance(W.CLIENT.idlePullMs + 1000);
   await b.conn.chain;
@@ -5417,8 +5449,7 @@ async function docKeysFrozenAtHalt() {
   // (a rebuild's log read is the freeze's one exception, and never with the sealing module: a log mode set under a
   // sealed halt (no path sets one today) still asks for nothing)
   b.conn.logMode = true;
-  await ctl("notice", { head: haltCursor + 20 });
-  await sleep(300);
+  await noticeHandled(haltCursor + 20);
   check(b.stats.pulls === pulls && b.debug().cursor === haltCursor, "frozen at a halt: a log mode under a sealed halt asks for no page: " + J({ pulls: b.stats.pulls - pulls, cursor: b.debug().cursor }));
   await ctl("set", { set: { serverNotices: false } });
   await stop(b);
