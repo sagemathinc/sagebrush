@@ -22,14 +22,17 @@ def _is_figure(fig):
 
 def _validated(d):
     """A figure dict as plotly's Figure(d).to_plotly_json() gives it back for the dicts Sagebrush's figures make: a
-    copy, the layout's keys in name order, a trace's array (an ndarray) as plotly's typed array."""
+    copy, the layout's keys in name order, an ndarray in one of its data arrays (x, y, z, customdata, ids) as
+    plotly's typed array. Other arrays (meta, ...) stay as their lists, as plotly writes them, so a hover template's
+    %{meta[0]} still indexes them."""
     import copy
     from plotly.express import _json_column
     out = copy.deepcopy(d)
     for trace in out.get("data", ()) or ():
         if isinstance(trace, dict):
-            for k, v in list(trace.items()):
-                if type(v).__name__ == "ndarray":
+            for k in ("x", "y", "z", "customdata", "ids"):
+                v = trace.get(k)
+                if type(v).__name__ == "ndarray" and v.ndim >= 1:
                     trace[k] = _json_column(v)
     lay = out.get("layout")
     if isinstance(lay, dict):

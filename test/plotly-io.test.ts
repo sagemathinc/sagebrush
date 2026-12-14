@@ -19,3 +19,8 @@ test("Codex review: grouped columns as pandas makes them, strict JSON, dates and
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io-review.py")], { encoding: "utf8" });
   assert.equal(out, readFileSync(join(fixtures, "plotly-io-review-7.1.0.txt"), "utf8"));
 });
+
+test("Codex final round: a validated dict's meta array stays a list (a hover template's %{meta[0]}), its data arrays typed, as plotly 7.1.0's", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io-meta.py")], { encoding: "utf8" });
+  assert.equal(out, readFileSync(join(fixtures, "plotly-io-meta-7.1.0.txt"), "utf8"));
+});
