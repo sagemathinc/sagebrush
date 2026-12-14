@@ -156,3 +156,25 @@ for name, f in (("frame", lambda: check_array(X, copy=True, order="F")),
     case(f"copy-order-F {name}", lambda f=f: (lambda r: (bool(r.flags["F_CONTIGUOUS"]), bool(r.flags["C_CONTIGUOUS"]), bool(r.flags.writeable), r.tolist()))(f()))
 case("complex-into uint8", lambda: check_array(np.array([[1 + 2j, 0j]]), dtype=np.uint8))
 case("complex-into object", lambda: (lambda r: (r.dtype.kind, r.tolist()))(check_array(np.array([[1 + 2j, 0j]]), dtype=object)))
+# a DataFrame with a repeated column label: refused by check_array and by an estimator's feature-name check, with
+# each repeated label and its count (narwhals' DuplicateError, which scikit-learn reads frames through)
+from sklearn.preprocessing import MinMaxScaler, OneHotEncoder, StandardScaler
+from sklearn.utils.validation import _get_feature_names
+for cols in (["a", "a"], ["b", 0, "b", 0], ["b", "b", "b"], [0, 0], [1.5, 1.5, 2.5]):
+    D = pd.DataFrame([[1.0, 9.0, 2.0, 4.0][:len(cols)]], columns=cols)
+    case(f"duplicate-columns check_array {cols!r}", lambda D=D: check_array(D))
+    case(f"duplicate-columns names {cols!r}", lambda D=D: _get_feature_names(D))
+for est in (StandardScaler, MinMaxScaler, lambda: OneHotEncoder(sparse_output=False)):
+    case(f"duplicate-columns fit {est()!r}", lambda est=est: est().fit(pd.DataFrame([[1.0, 9.0]], columns=["a", "a"])))
+    case(f"duplicate-columns transform {est()!r}", lambda est=est: est().fit(pd.DataFrame([[1.0, 9.0]], columns=["a", "b"])).transform(pd.DataFrame([[1.0, 9.0]], columns=["a", "a"])))
+
+
+def duplicate_is_value_error():
+    try:
+        check_array(pd.DataFrame([[1.0, 2.0]], columns=["a", "a"]))
+    except ValueError as e:
+        return type(e).__name__
+    return None
+
+
+case("duplicate-columns ValueError", duplicate_is_value_error)
