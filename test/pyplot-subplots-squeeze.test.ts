@@ -140,6 +140,154 @@ for label, k in [("BoolTagged(2),0", [BoolTagged(2), 0]), ("BoolTagged 1,0,1", [
     "Tagged IndexError only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices\n");
 });
 
+// (expected: a NumPy object array of the same shape run through the same indexing, which is what matplotlib returns)
+test("a subplots grid indexed by an empty or one-entry tuple is the grid or a[k], as numpy's (#4213)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+for g in [(3, 2), (1, 1), (2, 1)]:
+    _, a = plt.subplots(*g, squeeze=False)
+    print(g, a[0,].shape, a[()].shape, a[1:,].shape, a[-1,].shape, a[0,][0] is a[0, 0], a[()] is a)
+_, b = plt.subplots(1, 3)
+print(b[()].shape, b[1,] is b[1])`);
+  assert.equal(out,
+    "(3, 2) (2,) (3, 2) (2, 2) (2,) True False\n" +
+    "(1, 1) (1,) (1, 1) (0, 1) (1,) True False\n" +
+    "(2, 1) (1,) (2, 1) (1, 1) (1,) True False\n" +
+    "(3,) True\n");
+});
+
+// (expected: a NumPy 2.5.1 object array of 3 objects run through the same indexing, which is what matplotlib returns)
+test("a slice of a squeezed subplots array, one-entry tuple too, is a 1-D array, not a list, as numpy's (#7087)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+_, b = plt.subplots(1, 3)
+r = b[::-2,]
+print(r.shape, r[0] is b[2], r[1] is b[0], b[1:,][()].shape, b[1:].shape, b[5:].shape, b[::-1][0] is b[2], b[1:][1:,].shape, len(b[:0]))`);
+  assert.equal(out, "(2,) True True (2,) (2,) (0,) True (1,) 0\n");
+});
+
+// (expected: the same program on NumPy 2.5.1 object arrays of the same shapes, which is what matplotlib returns: a bool is
+// a 0-d mask, an axis of length 1 (True) or 0 (False) where the ints and bools are, or first when a slice is between
+// them; the result is a copy, never the row 0 or 1)
+test("a bool in a subplots array's index is numpy's 0-d mask, a new axis, not the row 0 or 1 (#7087)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt, numpy as np
+_, a = plt.subplots(3, 2, squeeze=False)
+_, b = plt.subplots(1, 3)
+n = {id(a[r, c]): "%d%d" % (r, c) for r in range(3) for c in range(2)}
+n.update({id(x): "b%d" % k for k, x in enumerate(b)})
+for k in ["a[True]", "a[False]", "a[True,]", "a[np.True_,]", "a[True, 0]", "a[0, True]", "a[True, :, 1]", "a[False, 0]",
+          "a[..., True]", "a[True, 2, 1]", "b[True]", "b[False]", "b[True, 0]", "b[1, np.True_]", "b[..., True]", "a[..., 0, 0][True]"]:
+    r = eval(k)
+    print(k, r.shape, [n[id(x)] for x in r.flat])
+print(len(a[True]), a[True][0].shape, [r.shape for r in a[True, 0]], a[False, 0].shape)
+r = a[True, 0]; r[0, 0] = b[0]; print(a[0, 0] is b[0])`);
+  assert.equal(out,
+    "a[True] (1, 3, 2) ['00', '01', '10', '11', '20', '21']\n" +
+    "a[False] (0, 3, 2) []\n" +
+    "a[True,] (1, 3, 2) ['00', '01', '10', '11', '20', '21']\n" +
+    "a[np.True_,] (1, 3, 2) ['00', '01', '10', '11', '20', '21']\n" +
+    "a[True, 0] (1, 2) ['00', '01']\n" +
+    "a[0, True] (1, 2) ['00', '01']\n" +
+    "a[True, :, 1] (1, 3) ['01', '11', '21']\n" +
+    "a[False, 0] (0, 2) []\n" +
+    "a[..., True] (3, 2, 1) ['00', '01', '10', '11', '20', '21']\n" +
+    "a[True, 2, 1] (1,) ['21']\n" +
+    "b[True] (1, 3) ['b0', 'b1', 'b2']\n" +
+    "b[False] (0, 3) []\n" +
+    "b[True, 0] (1,) ['b0']\n" +
+    "b[1, np.True_] (1,) ['b1']\n" +
+    "b[..., True] (3, 1) ['b0', 'b1', 'b2']\n" +
+    "a[..., 0, 0][True] (1,) ['00']\n" +
+    "1 (3, 2) [(2,)] (0, 2)\n" +
+    "False\n");
+});
+
+// (expected: the same program on NumPy 2.5.1 object arrays of the same shapes: what ints, slices and '...' pick is a view,
+// assigning to it sets the array it came from; one with a bool is a copy; a value is broadcast to what it is assigned to)
+test("a subplots array assigns as numpy's: through views, to bool-picked items, broadcast (#7087)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+_, a = plt.subplots(3, 2, squeeze=False)
+_, b = plt.subplots(1, 3)
+nm = {id(a[r, c]): "%d%d" % (r, c) for r in range(3) for c in range(2)}
+nm.update({id(x): "b%d" % k for k, x in enumerate(b)})
+show = lambda: print(" ".join(nm[id(x)] for x in a.flat), "|", " ".join(nm[id(x)] for x in b.flat))
+x, y = b[0], b[1]
+c = a[:, 0]; c[1] = x; show()
+a[()][2, 1] = y; show()
+r = a[True, 1]; r[0, 0] = x; show()
+a[True, 1] = x; show()
+a[0] = [y, x]; show()
+a[:, 1] = y; show()
+a[1:,] = [[x, y]]; show()
+t = b[1:,]; t[0] = a[2, 0]; show()
+z = b[..., 2]; z[()] = a[1, 1]; show()
+b[:] = b[::-1]; show()
+b[False] = x; b[True] = a[2, 0]; show()
+for k in ["b[:] = [x, y]", "a[1:] = [x, y, x]", "a[0, 0, 0] = x", "b[3] = x", "a[..., 0, 0][0] = x"]:
+    try:
+        exec(k)
+    except Exception as e:
+        print(type(e).__name__, e)`);
+  assert.equal(out,
+    "00 01 b0 11 20 21 | b0 b1 b2\n" +
+    "00 01 b0 11 20 b1 | b0 b1 b2\n" +
+    "00 01 b0 11 20 b1 | b0 b1 b2\n" +
+    "00 01 b0 b0 20 b1 | b0 b1 b2\n" +
+    "b1 b0 b0 b0 20 b1 | b0 b1 b2\n" +
+    "b1 b1 b0 b1 20 b1 | b0 b1 b2\n" +
+    "b1 b1 b0 b1 b0 b1 | b0 b1 b2\n" +
+    "b1 b1 b0 b1 b0 b1 | b0 b0 b2\n" +
+    "b1 b1 b0 b1 b0 b1 | b0 b0 b1\n" +
+    "b1 b1 b0 b1 b0 b1 | b1 b0 b0\n" +
+    "b1 b1 b0 b1 b0 b1 | b0 b0 b0\n" +
+    "ValueError could not broadcast input array from shape (2,) into shape (3,)\n" +
+    "ValueError could not broadcast input array from shape (3,) into shape (2,2)\n" +
+    "IndexError too many indices for array: array is 2-dimensional, but 3 were indexed\n" +
+    "IndexError index 3 is out of bounds for axis 0 with size 3\n" +
+    "IndexError too many indices for array: array is 0-dimensional, but 1 were indexed\n");
+});
+
+// (a[[0, 1]] and b[[0]], a list as the whole index, are what Matplotlib 3.11.1 prints (#4214); the other lines are
+// sagebrush's own refusal, not a reference output: numpy's fancy indexing, a list, tuple or array inside the index, picks
+// rows by position; it is refused with a TypeError here rather than read as a[0, 1] or another wrong row)
+test("a subplots array refuses numpy's fancy indexing instead of picking a wrong row (#7087)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+_, a = plt.subplots(3, 2, squeeze=False)
+_, b = plt.subplots(1, 3)
+for k in ["a[((0, 1),)]", "a[((),)]", "b[(1,),]", "a[[0, 1]]", "a[0, [1]]", "b[[0]]"]:
+    try:
+        print(eval(k))
+    except TypeError as e:
+        print(k, "TypeError", "fancy indexing isn't supported" in str(e))`);
+  assert.equal(out,
+    "a[((0, 1),)] TypeError True\n" +
+    "a[((),)] TypeError True\n" +
+    "b[(1,),] TypeError True\n" +
+    "[[<Axes: > <Axes: >]\n [<Axes: > <Axes: >]]\n" +
+    "a[0, [1]] TypeError True\n" +
+    "[<Axes: >]\n");
+});
+
+// (expected: the same program on NumPy 2.5.1 object arrays of the same shapes, which is what matplotlib returns: an int
+// subclass indexes by its own value, not its __index__, and one item of a 1-D array or a grid's row can be assigned)
+test("a subplots array takes an int subclass as its value and assigns one item of a 1-D array (#7087)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+class Row(int):
+    def __index__(self):
+        return 2
+_, a = plt.subplots(3, 2, squeeze=False)
+_, b = plt.subplots(1, 3)
+print(a[Row(1)][0] is a[1, 0], a[Row(1),][1] is a[1, 1], a[Row(1), 0] is a[1, 0])
+x = b[0]; r = a[0]; r[1] = x; print(a[0, 1] is x)
+tail = b[1:]; tail[0] = b[0]; print(tail[0] is b[0])
+c = b[::-1]; c[Row(0),] = b[2]; print(c[0] is b[2])`);
+  assert.equal(out, "True True True\nTrue\nTrue\nTrue\n");
+});
+
 test("a subplots(squeeze=False) grid takes column slices and '...' as numpy's object array: a[:, 0] a column, a[0, ...] a row", () => {
   // (the expected lines are what NumPy 2.5.1 prints for the same indexing of a 2-D object array of the same shape, which is
   // what Matplotlib's subplots returns)
@@ -202,4 +350,32 @@ import matplotlib.pyplot as plt
 _, a = plt.subplots(3, 2, squeeze=False)
 print(bool(a[0, 0, ...]), bool(a[..., -1, 0]), bool(a[0][..., 1]), bool(a[0, 0, ...][...]), "yes" if a[..., 2, 1] else "no")`);
   assert.equal(out, "True True True True yes\n");
+});
+
+// (expected: what Matplotlib 3.11.1 prints for the same program: print shows numpy's object array of Axes, each Axes'
+// repr, rows wrapped at 75 columns, [] when empty)
+test("print shows a subplots array as matplotlib's numpy object array of Axes, wrapped rows and empty ones too", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+for g in [(1, 9), (2, 9), (4, 1)]:
+    _, w = plt.subplots(*g, squeeze=False)
+    print(w)
+    print(w[0])
+    print(w[True])
+_, a = plt.subplots(3, 2, squeeze=False)
+_, b = plt.subplots(1, 3)
+print(a[:0], b[:0], a[None, :, :1], b)
+print("%s|%s" % (a[2], b[1:]))`);
+  assert.equal(out,
+    "[[<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n  <Axes: >]]\n" +
+    "[<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n <Axes: >]\n" +
+    "[[[<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n   <Axes: > <Axes: >]]]\n" +
+    "[[<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n  <Axes: >]\n [<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n  <Axes: >]]\n" +
+    "[<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n <Axes: >]\n" +
+    "[[[<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n   <Axes: > <Axes: >]\n  [<Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: > <Axes: >\n   <Axes: > <Axes: >]]]\n" +
+    "[[<Axes: >]\n [<Axes: >]\n [<Axes: >]\n [<Axes: >]]\n" +
+    "[<Axes: >]\n" +
+    "[[[<Axes: >]\n  [<Axes: >]\n  [<Axes: >]\n  [<Axes: >]]]\n" +
+    "[] [] [[[<Axes: >]\n  [<Axes: >]\n  [<Axes: >]]] [<Axes: > <Axes: > <Axes: >]\n" +
+    "[<Axes: > <Axes: >]|[<Axes: > <Axes: >]\n");
 });

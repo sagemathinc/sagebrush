@@ -19,7 +19,8 @@ function equal(got: any, want: any): boolean {
     const a = Buffer.from(got.float64, "hex").readDoubleBE();
     const b = Buffer.from(want.float64, "hex").readDoubleBE();
     // Artist coordinates, limits and histogram counts/densities only. Integers/labels/errors stay exact.
-    if (!Number.isFinite(a) || !Number.isFinite(b) || (a === 0 && b === 0)) return false;
+    // A zero on either side (identical bits returned above) is exact, signed: 1e-15 is not a recorded -0.0.
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a === 0 || b === 0) return false;
     return Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b));
   }
   if (Array.isArray(got) || Array.isArray(want)) return Array.isArray(got) && Array.isArray(want) && got.length === want.length && got.every((x, i) => equal(x, want[i]));
@@ -38,7 +39,8 @@ function check(got: any, want: any, entry?: { reason: string; observed: any }): 
 const f = (x: number) => { const b = Buffer.alloc(8); b.writeDoubleBE(x); return { float64: b.toString("hex") }; };
 test("pilot plots 001 comparator rejects shape, discrete, nonfinite and signed-zero drift", () => {
   assert.equal(equal(f(1), f(1 + 1e-14)), true);
-  for (const [a, b] of [[f(1.01), f(1)], [f(0), f(-0)], [f(Infinity), f(2)], [[1], [1, 2]], ["x", "y"], [{ n: 2 }, { n: 1 }]]) assert.equal(equal(a, b), false);
+  assert.equal(equal(f(-0), f(-0)), true);
+  for (const [a, b] of [[f(1.01), f(1)], [f(0), f(-0)], [f(-0), f(0)], [f(1e-15), f(-0)], [f(-1e-15), f(0)], [f(-0), f(1e-300)], [f(0), f(-5e-324)], [f(Infinity), f(2)], [[1], [1, 2]], ["x", "y"], [{ n: 2 }, { n: 1 }]]) assert.equal(equal(a, b), false);
   const want = { id: "control", value: [f(1)] }, wrong = { id: "control", value: [f(2)] };
   assert.throws(() => check(wrong, want), /unmarked mismatch/);
   const known = { reason: "control", observed: wrong };
@@ -72,6 +74,8 @@ test("pilot plots 001: real Matplotlib 3.11.1 structured artist observations", {
   assert.equal(input.cases.length, 120);
   const ids = input.cases.map((c: any) => c.id);
   assert.equal(new Set(ids).size, ids.length);
+  const probes = input.cases.map((c: any) => JSON.stringify([c.setup, c.expression]));
+  assert.equal(new Set(probes).size, probes.length, "every case probes a distinct (setup, expression) pair");
   assert.deepEqual(golden.cases.map((r: any) => r.id), ids);
   for (const [id, entry] of Object.entries(known.cases) as [string, any][]) {
     assert.ok(ids.includes(id)); assert.ok(entry.reason.length > 0 && entry.reason.length <= 500);
