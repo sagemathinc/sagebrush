@@ -47,5 +47,17 @@
       48810438703,
       48518863372
     ]
+  },
+  {
+    "suite": "web",
+    "name": "web/cloud/sync/test-socket-deadline.mjs",
+    "issue": 14353,
+    "since": "2026-12-14",
+    "expires": "2026-12-21",
+    "evidence": [
+      49209198350,
+      49214832568,
+      49254125911
+    ]
   }
 ]
