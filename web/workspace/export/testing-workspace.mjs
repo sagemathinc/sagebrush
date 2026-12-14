@@ -1,8 +1,9 @@
 // A workspace in memory, for the export's unit rows (test-export-unit.mjs; not shipped): the methods the export reads
 // (entriesPage, stat, present, read, readLocked, contentIds, lastSeq, opsFloor, opsPage, setLastExport, and list /
 // readUpTo for a board's pictures), over entries made the way the real Workspace makes them: a notebook through
-// fromNbformat and withCellIds (its mode, name and id added), a board's default document ({title, nodes: []}, rev 1), a
-// data file's bytes with its rev and fid. Each change is an op with a seq, as the real ops log is. What a test needs to
+// fromNbformat and withCellIds (its mode, name and id added; give it the notebook object, as the page's create takes it),
+// a board's default document ({title, nodes: []}, rev 1), a data file's bytes with its fid (rev 0, then 1 at its first
+// write, as the real one's).  Each op carries `after`, as the real log's. Each change is an op with a seq, as the real ops log is. What a test needs to
 // break (bytes gone, an entry remote) is a method here, named for what it does.
 import { fromNbformat, withCellIds } from "../../notebook/nbformat.js";
 import { kindOf } from "../paths.ts";
@@ -28,7 +29,13 @@ export class FakeWorkspace {
   constructor({ start = 1_765_000_000_000 } = {}) { this.#t = start; }
   #now() { return (this.#t += 1000); }
   #id(prefix) { return `${prefix}${String(++this.#n).padStart(6, "0")}`; }
-  #op(op, e, extra = {}) { this.#ops.push({ seq: this.#ops.length + 1, t: this.#t, device: "test", by: "test", op, path: e.path, kind: e.kind, ...extra }); }
+  /** An op as the real log records one (api.ts log): with `after`, what the entry is after it (its identity, its
+   *  folder's identity or null at the top, its name and kind), as the export's tree check reads it. */
+  #op(op, e, extra = {}) {
+    const folder = parentOf(e.path), after = { id: e.ident, parent: folder === "/" ? null : this.#entries.get(folder)?.fid ?? null, name: nameOf(e.path), kind: e.kind, trashed: false };
+    if (e.kind === "file") Object.assign(after, { size: e.size });
+    this.#ops.push({ seq: this.#ops.length + 1, t: this.#t, device: "test", by: "test", op, path: e.path, kind: e.kind, ...extra, after, ...(after.parent ? { parent: after.parent } : {}) });
+  }
 
   // ---- making (the way the real Workspace does)
   async mkdir(p) {
@@ -60,14 +67,14 @@ export class FakeWorkspace {
       const fid = this.#id("file");
       const bytes = typeof content === "string" ? enc.encode(content) : content instanceof Uint8Array ? content.slice() : new Uint8Array(0);
       this.#bytes.set(fid, bytes);
-      e = { path: p, kind: "file", ref: p, size: bytes.length, created: t, updated: t, rev: 1, fid, ident: fid };
+      e = { path: p, kind: "file", ref: p, size: bytes.length, created: t, updated: t, rev: 0, fid, ident: fid };
     }
     this.#entries.set(p, e);
     this.#op("create", e, e.fid ? { fid: e.fid } : { ref: e.ref });
     return e;
   }
   /** New contents: a data file's bytes (its rev and size moved on), or a document's content (its rev moved on). */
-  async write(p, content) {
+  async write(p, content, _opts = {}) {
     const e = this.#mustStat(p), t = this.#now();
     if (e.kind === "file") {
       const bytes = typeof content === "string" ? enc.encode(content) : content.slice();

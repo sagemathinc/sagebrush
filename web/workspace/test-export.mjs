@@ -206,6 +206,8 @@ async function exportOnce(file, { refuseAtReady = false, picked = false, keep = 
   return { name: await ev(`window.__exp.name`), summary, stats: await ev(`window.__SB_EXPORT_TEST__?.stats ?? null`) };
 }
 
+/** The workspace's bytes of a data file, base64 (the real Workspace's read, in the page). */
+const wsBytes = (p) => ev(`${W}.read(${JSON.stringify(p)}).then((r) => { const b = new Uint8Array(r.content); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); })`);
 /** Each document's member size in a plain export now (the caps' tests set their caps from these). */
 async function docSizes() {
   await hooks();
@@ -322,10 +324,17 @@ try {
     const a = await exportOnce(join(out, "a.zip"));
     check(!a.stopped, "an export ends with an archive: " + (a.stopped ?? a.name));
     if (!a.stopped) {
-      // (the archive's contents, row by row, are test-export-unit.mjs's (rows 1-3, 9); here only that the page's own
-      // export, through Chromium's CompressionStream and OPFS, is a whole archive whose every member matches its manifest)
-      const z = inspect(join(out, "a.zip"));
+      // (what the exporter writes, row by row, is test-export-unit.mjs's (rows 1-3, 9). Kept here: the page's own export
+      // whole, through Chromium's CompressionStream and OPFS; what crosses the real Workspace (its readLocked's bytes, its
+      // normPath's names), which the unit rows' workspace in memory doesn't; and the manifest last, control C4's check)
+      const want = {};
+      for (const p of ["/data/primes.csv", "/data/pic.png", "/data/blob.xyz", "/Ünïcode/naïve résumé.txt", "/names/caf\u00e9.txt", "/names2/cafe\u0301.txt"]) want[p] = await wsBytes(p);
+      const z = inspect(join(out, "a.zip"), want);
       check(!z.error && z.bad === null && z.unzip === 0 && z.mismatch?.length === 0, "the page's archive: Python's zipfile and unzip -t read it, every manifest entry's member there with its size and SHA-256: " + (z.error ?? z.bad ?? z.unzipOut?.trim()) + " " + JSON.stringify(z.mismatch));
+      check(Object.keys(want).every((p) => z.workspace?.[p] === true), "every data file's member is byte for byte the workspace's bytes (not only the manifest's): " + JSON.stringify(z.workspace));
+      check(z.last_local === "manifest.json" && z.last_central === "manifest.json", "manifest.json is the last local member and its central record the last one: " + z.last_local + " / " + z.last_central);
+      check(z.names?.includes("files/Ünïcode/naïve résumé.txt"), "a non-ASCII name keeps its exact characters");
+      check(z.names?.includes("files/names/caf\u00e9.txt") && z.names.includes("files/names2/cafe\u0301.txt") && z.entries.some((e) => e.path === "/names/caf\u00e9.txt") && z.entries.some((e) => e.path === "/names2/cafe\u0301.txt"), "NFC and NFD forms of one name keep their exact characters, in zip names and manifest (T9; in two folders: the workspace refuses lookalike siblings)");
       check(/Each file is in the export as it was saved when it was read/.test(a.summary), "the summary says what the export holds, and nothing more");
       check(/Last export prepared on this device: just now/.test(await panelText()), "the status line, after the export: " + (await panelText()).match(/Last export[^.]*|No export[^.]*/)?.[0]);
       const board = JSON.parse(member(join(out, "a.zip"), "files/Plan.board.json").toString("utf8"));
