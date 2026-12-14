@@ -144,7 +144,8 @@ class Numeric(unittest.TestCase):
         h = copy.deepcopy(m)
         h["final"]["vars"]["a"]["bits"][1] = 3
         d = {0: info("linspace", "x"), 1: info("add", None, ["a"])}
-        self.assertEqual(c.gate(d, n, m, h), {"fail": ["final.a.bits[1]"], "changed": [], "fix": []})
+        self.assertEqual(c.gate(d, n, m, h), {"fail": ["final.a.bits[1]"], "changed": [], "fix": [],
+                                                  "noise": {}})
         self.assertEqual(c.gate(d, n, h, n)["fix"], ["s0.result.items[1].t", "final.a.bits[1]"])
         h["final"]["alias"]["a,x"] = False
         m["final"]["vars"]["a"]["bits"][1] = 1
@@ -393,17 +394,49 @@ RULE = "nan-sign-unspecified"
 class NaNSign(unittest.TestCase):
     """NaN signs count only where NumPy defines them (README.md, NaN signs)."""
 
+    @staticmethod
+    def observe(bits, final=()):
+        results = [array(*b) if b is not None else None for b in bits]
+        obs = run(results, {"v%d" % i: results[i] for i in final})
+        for i, r in enumerate(results):
+            if r is None:
+                obs["stmts"][str(i)] = {"status": "ok", "warnings": []}
+        return obs
+
     def check(self, stmts, numpy, sagebrush, final=()):
         """stmts: (op, node); numpy, sagebrush: each statement's result bits (None: no result)."""
         info = gen.stmt_info(program(*stmts))
-        def observe(bits):
-            results = [array(*b) if b is not None else None for b in bits]
-            obs = run(results, {"v%d" % i: results[i] for i in final})
-            for i, r in enumerate(results):
-                if r is None:
-                    obs["stmts"][str(i)] = {"status": "ok", "warnings": []}
-            return obs
-        return compare(observe(numpy), observe(sagebrush), info)
+        return compare(self.observe(numpy, final), self.observe(sagebrush, final), info)
+
+    def gate(self, stmts, numpy, master, head, final=()):
+        info = gen.stmt_info(program(*stmts))
+        return c.gate(info, *(self.observe(bits, final) for bits in (numpy, master, head)))
+
+    # The per-PR gate, with master matching NumPy: log10(-1.) makes a fresh NaN.
+    FRESH = [("build.C", build("float64", [flit(-1.)])), ("log10", call("log10", var("v0")))]
+
+    def test_gate_fresh_nan_sign_is_noise(self):
+        numpy = [[NEG], ["nan"]]
+        r = self.gate(self.FRESH, numpy, numpy, [[NEG], ["-nan"]], final=[1])
+        self.assertEqual(r, {"fail": [], "changed": [], "fix": [], "noise": {RULE: 2}})
+        # A master that only flipped that sign already matched NumPy: no fix to claim.
+        r = self.gate(self.FRESH, numpy, [[NEG], ["-nan"]], numpy, final=[1])
+        self.assertEqual(r, {"fail": [], "changed": [], "fix": [], "noise": {}})
+
+    def test_gate_defined_nan_sign_fails(self):
+        # np.negative(nan) is -nan: NumPy defines that sign, so head's flip is a regression.
+        literal = [("build.C", build("float64", [flit(math.nan)])),
+                   ("negative", call("negative", var("v0")))]
+        numpy = [["nan"], ["-nan"]]
+        r = self.gate(literal, numpy, numpy, [["nan"], ["nan"]], final=[1])
+        self.assertEqual(r, {"fail": ["s1.result.bits[0]", "final.v1.bits[0]"], "changed": [],
+                             "fix": [], "noise": {}})
+
+    def test_gate_value_fails(self):
+        numpy = [[NEG], ["nan"]]
+        r = self.gate(self.FRESH, numpy, numpy, [[NEG], [hex64(1.)]], final=[1])
+        self.assertEqual(r, {"fail": ["s1.result.bits[0]", "final.v1.bits[0]"], "changed": [],
+                             "fix": [], "noise": {}})
 
     def test_fresh_nan_sign_is_noise(self):
         # NumPy 2.5.1: log10(-1.) is nan and log1p(-3.) is -nan; the other sign is no finding,

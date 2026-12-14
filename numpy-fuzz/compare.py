@@ -242,13 +242,30 @@ def nan_sign_noise(info, path, a, b, taint):
 
 
 def gate(info, n, m, h):
+    """Per-field head-vs-master gate against NumPy.
+
+    A field whose only difference from NumPy is a NaN sign NumPy leaves unspecified matches it,
+    as in differences(): head's such fields are counted under the rule in "noise", never failed.
+    """
+    taint = {"m": nan_taint(info, n, m), "h": nan_taint(info, n, h)}
     n, m, h = map(flatten, (n, m, h))
-    result = {"fail": [], "changed": [], "fix": []}
+    result = {"fail": [], "changed": [], "fix": [], "noise": {}}
+
+    def matches(p, side, obs):
+        if equal(info, p, n, obs):
+            return True, False
+        noise = nan_sign_noise(info, p, n[0].get(p, ABSENT), obs[0].get(p, ABSENT), taint[side])
+        return noise, noise
+
     for p in sorted(n[0].keys() | m[0].keys() | h[0].keys(), key=order):
-        if equal(info, p, n, m):
-            if not equal(info, p, n, h):
+        master, _ = matches(p, "m", m)
+        head, noise = matches(p, "h", h)
+        if noise:
+            result["noise"][NAN_RULE] = result["noise"].get(NAN_RULE, 0) + 1
+        if master:
+            if not head:
                 result["fail"].append(p)
-        elif equal(info, p, n, h):
+        elif head:
             result["fix"].append(p)
         elif not equal(info, p, m, h):
             result["changed"].append(p)

@@ -22,7 +22,7 @@ Version 0 draws constructors, ufuncs and operators. The observer records array v
 
 ## NaN signs
 
-The observer keeps the sign of every NaN. The comparator counts a NaN-sign difference only where NumPy defines that sign. Every other NaN-sign difference is counted under the `nan-sign-unspecified` noise rule. It is never dropped, so the noise-jump alarm still sees it.
+The observer keeps the sign of every NaN. The comparator counts a NaN-sign difference only where NumPy defines that sign. Every other NaN-sign difference is counted under the `nan-sign-unspecified` noise rule. It is never dropped, so the noise-jump alarm still sees it. The `head` gate applies the same rule: such a field matches NumPy, and the gate counts `head`'s under `noise` instead of failing it.
 
 The sign is **defined** for:
 
