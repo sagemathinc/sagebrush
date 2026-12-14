@@ -160,6 +160,15 @@ async function unlost(w, ns, path, what) {
 function fakeClock(t0 = 1_900_000_000_000) {
   let t = t0, id = 0;
   const q = [];
+  function fireNext(end) {
+    q.sort((a, b) => a.at - b.at || a.id - b.id);
+    const e = q[0];
+    if (!e || e.at > end) return false;
+    q.shift();
+    t = e.at;
+    e.f();
+    return true;
+  }
   return {
     now: () => t,
     after(ms, f) {
@@ -169,17 +178,10 @@ function fakeClock(t0 = 1_900_000_000_000) {
     },
     random: () => 0.5,
     nextAt: () => (q.length ? Math.min(...q.map((e) => e.at)) : null),
+    fireNext,
     async advance(ms) {
       const end = t + ms;
-      for (;;) {
-        q.sort((a, b) => a.at - b.at || a.id - b.id);
-        const e = q[0];
-        if (!e || e.at > end) break;
-        q.shift();
-        t = e.at;
-        e.f();
-        await sleep(30);
-      }
+      while (fireNext(end)) await sleep(30);
       t = end;
       await sleep(30);
     },
@@ -1620,19 +1622,27 @@ async function downloadChecks() {
   const clock = fakeClock(Date.now());
   const { a, b, ca, cb } = await twoDevices({ fetch: fakeFetch, clock });
   try {
-    for (const m of ["missing", "malformed", "different", "longer"]) {
+    for (const [i, m] of ["missing", "malformed", "different", "longer"].entries()) {
       mode = m;
-      const p = `/c-${m}.bin`;
-      await a.create(p, { content: bytes(3000, m.length) });
-      check(await until(() => settled(a, ca)), `download checks (${m}): up`);
+      const p = `/c-${m}.bin`, data = bytes(3000, m.length);
       const failed = cb.stats.fetchFailed;
-      await seen(b, cb, p);
+      await a.create(p, { content: data });
+      check(await until(() => settled(a, ca)), `download checks (${m}): up`);
+      await ctl("notice", { head: (await serverOps(b)).all.at(-1).seq });
+      // fetchFail counts and notes the failure before it persists the backoff and arms the wake.
+      // Move only to that wake, once the failed queue has returned and can be kicked again.
+      const due = clock.now() + W.CLIENT.backoff.min;
       check(await until(() => cb.stats.fetchFailed === failed + 1), `download checks (${m}): the item failed: ` + cb.stats.fetchFailed);
-      check((await b.stat(p))?.remote === true && cb.stats.installed === 0 + (["missing", "malformed", "different", "longer"].indexOf(m)), `download checks (${m}): not installed`);
+      check(await until(() => !cb.fetching && cb.wakes.get("fetch")?.at === due && clock.nextAt() === due), `download checks (${m}): retry armed for the first backoff`);
+      const entry = await b.stat(p);
+      check(entry?.remote === true && cb.stats.installed === i, `download checks (${m}): not installed`);
       // (B5: the failure said on the file's row, never "on another device" in silence)
-      check(await until(async () => typeof (await b.stat(p))?.fetchFailed?.why === "string" && !(await b.stat(p)).fetchFailed.final), `download checks (${m}): the failure noted on its entry, to be tried again: ` + J((await b.stat(p))?.fetchFailed));
-      await clock.advance(70_000);
-      check(await until(async () => (await b.stat(p))?.remote === undefined), `download checks (${m}): the retry, after its timer, installs the real bytes`);
+      check(typeof entry?.fetchFailed?.why === "string" && !entry.fetchFailed.final, `download checks (${m}): the failure noted on its entry, to be tried again: ` + J(entry?.fetchFailed));
+      check(clock.fireNext(due), `download checks (${m}): retry timer fired`);
+      check(await until(async () => {
+        const file = await b.stat(p);
+        return file && file.remote === undefined && !cb.fetching && cb.stats.installed === i + 1 && sameBytes(await b.contents(file), data);
+      }), `download checks (${m}): the retry, after its timer, installs the real bytes`);
       check((await b.stat(p))?.fetchFailed === undefined, `download checks (${m}): …and the note is gone`);
     }
     check(cb.stats.urls === 4, "download checks: each item's signed URL asked for once, reused for its retry: " + cb.stats.urls);
@@ -4561,6 +4571,30 @@ async function t14Review2() {
   check(fut === false && cur === false, "review2: a future epoch's message neither applies nor fences the current epoch: " + J({ fut, cur }));
 }
 
+/** A single sent wait on a seeded workspace. The initial meta read registers the listener and posts hello.
+ * Its one-page ledger read is already queued at hello: a readwrite transaction on meta runs after it (and
+ * any local holder's microtask reply). From then on hub.post delivers and releases a satisfied wait inline. */
+async function sentWait(w, ns, epoch, seqs) {
+  const hub = W.hubOf(w.ws), ab = new AbortController();
+  let nonce = null;
+  const off = hub.on((m) => { if (m.t === "hello" && m.ns === ns && m.epoch === epoch) nonce = m.nonce; });
+  const p = w.waitSync(seqs, { level: "sent", signal: ab.signal });
+  try {
+    await rawTx(w.ws, ["meta"], () => {}); // after registration
+  } finally { off(); }
+  await rawTx(w.ws, ["meta"], () => {}); // after the ledger read
+  const pending = () => W.waitCount(w) === 1;
+  check(nonce !== null && pending(), "review3: registered at the durable epoch, hello observed and wait still pending");
+  return {
+    nonce, pending,
+    async result() {
+      // No more progress is coming. Release a stranded wait and fail its check without a timeout.
+      if (pending()) ab.abort();
+      return p.catch((e) => { if (e.name === "AbortError") return null; throw e; });
+    },
+  };
+}
+
 async function t14Review3() {
   // (astra3's CORR-PR128-6: a message claiming a future epoch can't anchor the fence of a namespace it has no entry for
   // (a fresh hub, or after eviction), so a real wait registered at the durable epoch still takes that epoch's progress)
@@ -4574,11 +4608,10 @@ async function t14Review3() {
   hub.post({ t: "sent", ns, epoch: epoch + 1, gen: 999, seqs: [] });
   hub.post({ t: "holder", ns, epoch: epoch + 1, gen: 999, rev: 0 });
   check(hub.fences <= 1 && hub.seen(ns, epoch) === 0, "review3: ordinary messages of a future epoch set nothing for the current epoch (at most a tentative entry)");
-  const pa = w.waitSync(a, { level: "sent", signal: signalOf(), timeoutMs: 5000 });
-  await sleep(50);
+  const pa = await sentWait(w, ns, epoch, a);
   hub.post({ t: "sent", ns, epoch, gen: lease.gen, seqs: a });
-  const ra = await caught(pa) ?? await pa;
-  check(ra.sync === "sent", "review3: fresh hub, a future-epoch claim first: a real wait at the durable epoch takes its sent: " + J(ra.sync ?? String(ra)));
+  const ra = await pa.result();
+  check(ra?.sync === "sent" && ra.counts.sent === a.length, "review3: fresh hub, a future-epoch claim first: a real wait at the durable epoch takes its sent: " + J(ra?.sync ?? String(ra)));
   // (after eviction: three other namespaces moved by lifecycle changes push this one out; a future claim again; a new
   // real wait re-anchors at the durable epoch and takes its progress)
   for (const lead of ["b", "c", "d"]) hub.post({ t: "lifecycle", ns: `${lead.repeat(16)}:1:${w.device}`, fromEpoch: 0, toEpoch: 1, kind: "switch" });
@@ -4589,11 +4622,10 @@ async function t14Review3() {
   hub.holding(ns, epoch, lease.gen);
   const b = [];
   await w.mkdir("/fe", { collect: b });
-  const pb = w.waitSync(b, { level: "sent", signal: signalOf(), timeoutMs: 5000 });
-  await sleep(50);
+  const pb = await sentWait(w, ns, epoch, b);
   hub.post({ t: "sent", ns, epoch, gen: lease.gen, seqs: b });
-  const rb = await caught(pb) ?? await pb;
-  check(rb.sync === "sent", "review3: after eviction, a future-epoch claim first: a real wait at the durable epoch takes its sent: " + J(rb.sync ?? String(rb)));
+  const rb = await pb.result();
+  check(rb?.sync === "sent" && rb.counts.sent === b.length, "review3: after eviction, a future-epoch claim first: a real wait at the durable epoch takes its sent: " + J(rb?.sync ?? String(rb)));
   // (an ordinary message's generation, before any wait, is still kept for the next wait of its epoch (CORR-PR128-2,
   // after eviction): tentative, then confirmed by the wait's durable read)
   for (const lead of ["b", "c", "d"]) hub.post({ t: "lifecycle", ns: `${lead.repeat(16)}:2:${w.device}`, fromEpoch: 0, toEpoch: 1, kind: "switch" });
@@ -4601,23 +4633,20 @@ async function t14Review3() {
   hub.holding(ns, epoch, lease.gen + 5);
   const d = [];
   await w.mkdir("/ft", { collect: d });
-  const pd = w.waitSync(d, { level: "sent", signal: new AbortController().signal });
-  await sleep(50);
+  const pd = await sentWait(w, ns, epoch, d);
   hub.post({ t: "sent", ns, epoch, gen: lease.gen + 4, seqs: d });
-  check(!(await settledYet(pd)) && hub.seen(ns, epoch) === lease.gen + 5, "review3: after eviction, a holder announced before the wait: its older generation's sent is dropped by a new wait");
+  check(pd.pending() && hub.seen(ns, epoch) === lease.gen + 5, "review3: after eviction, a holder announced before the wait: its older generation's sent is dropped by a new wait");
   hub.post({ t: "sent", ns, epoch, gen: lease.gen + 5, seqs: d });
-  check((await pd).sync === "sent", "review3: …and the announced generation's sent counts");
+  check((await pd.result())?.sync === "sent", "review3: …and the announced generation's sent counts");
   // (and still a fence: re-anchored, an older generation's sent after a newer holder is dropped by a real wait)
   const c = [];
   await w.mkdir("/fg", { collect: c });
-  const ab = new AbortController();
-  const pc = w.waitSync(c, { level: "sent", signal: ab.signal });
-  await sleep(50);
+  const pc = await sentWait(w, ns, epoch, c);
   hub.post({ t: "holder", ns, epoch, gen: lease.gen + 6, rev: 0 });
   hub.post({ t: "sent", ns, epoch, gen: lease.gen + 5, seqs: c });
-  check(!(await settledYet(pc)) && hub.fences <= W.HUB.maxNamespaces, "review3: re-anchored, an older generation's sent after a newer holder is dropped; the bound kept");
+  check(pc.pending() && hub.fences <= W.HUB.maxNamespaces, "review3: re-anchored, an older generation's sent after a newer holder is dropped; the bound kept");
   hub.post({ t: "sent", ns, epoch, gen: lease.gen + 6, seqs: c });
-  check((await pc).sync === "sent", "review3: …and the newer generation's sent counts");
+  check((await pc.result())?.sync === "sent", "review3: …and the newer generation's sent counts");
   // (astra3's CORR-PR128-6-R4: the announced holder and a future-epoch claim together, in both orders, on a fresh hub and
   // after eviction: the claim neither erases nor hides the durable epoch's announced generation; a real wait registered
   // after both drops the older generation's sent and takes the announced one's)
@@ -4638,12 +4667,11 @@ async function t14Review3() {
       if (evicted) hub2.holding(n2, e2, l2.gen + 5);
       const c2 = [];
       await w2.mkdir("/r4", { collect: c2 });
-      const p2 = w2.waitSync(c2, { level: "sent", signal: new AbortController().signal });
-      await sleep(50);
+      const p2 = await sentWait(w2, n2, e2, c2);
       hub2.post({ t: "sent", ns: n2, epoch: e2, gen: l2.gen + 4, seqs: c2 });
-      check(!(await settledYet(p2)), `review3: ${what}: holder ${l2.gen + 5} announced, a claim of epoch ${e2 + 1}: a new wait drops generation ${l2.gen + 4}'s sent`);
+      check(p2.pending(), `review3: ${what}: holder ${l2.gen + 5} announced, a claim of epoch ${e2 + 1}: a new wait drops generation ${l2.gen + 4}'s sent`);
       hub2.post({ t: "sent", ns: n2, epoch: e2, gen: l2.gen + 5, seqs: c2 });
-      const r2 = await Promise.race([p2, sleep(3000).then(() => null)]);
+      const r2 = await p2.result();
       check(r2?.sync === "sent" && hub2.fences <= W.HUB.maxNamespaces, `review3: ${what}: …and takes generation ${l2.gen + 5}'s: ` + J(r2?.sync ?? null));
     }
   // (astra3's and daybreak3's CORR-PR128-6-R5: the tentative bound overflowed (the current epoch's announced holder,
@@ -4665,26 +4693,22 @@ async function t14Review3() {
       for (const m of seqOf(cur, older, future)) hub3.post(m);
       const c3 = [];
       await w3.mkdir("/r5", { collect: c3 });
-      let nonce = null;
-      const off = hub3.on((m) => { if (m.t === "hello" && m.ns === n3) nonce = m.nonce; });
-      const p3 = w3.waitSync(c3, { level: "sent", signal: new AbortController().signal });
-      await sleep(50);
+      const p3 = await sentWait(w3, n3, e3, c3);
       hub3.post({ t: "sent", ns: n3, epoch: e3, gen: l3.gen + 4, seqs: c3 });
-      check(!(await settledYet(p3)), `review3 R5: ${what}: generation ${l3.gen + 4}'s sent after holder ${l3.gen + 5} and the overflow: the wait stays pending`);
+      check(p3.pending(), `review3 R5: ${what}: generation ${l3.gen + 4}'s sent after holder ${l3.gen + 5} and the overflow: the wait stays pending`);
       // (fail closed: without the live sender's answer, not even the announced generation's sent counts)
       hub3.post({ t: "sent", ns: n3, epoch: e3, gen: l3.gen + 5, seqs: c3 });
-      const early = await settledYet(p3);
+      const early = !p3.pending();
       // (the live sender answers this wait's hello (its own nonce): the generation confirmed, then its sent counts; an
       // older one never)
-      off();
       hub3.holding(n3, e3, l3.gen + 5);
-      hub3.post({ t: "hello", ns: n3, epoch: e3, nonce });
-      await sleep(20);
+      hub3.post({ t: "hello", ns: n3, epoch: e3, nonce: p3.nonce });
+      await Promise.resolve(); // the local holder replies in a microtask
       hub3.post({ t: "sent", ns: n3, epoch: e3, gen: l3.gen + 4, seqs: c3 });
-      const still = !(await settledYet(p3));
+      const still = p3.pending();
       hub3.post({ t: "sent", ns: n3, epoch: e3, gen: l3.gen + 5, seqs: c3 });
-      const r3 = await Promise.race([p3, sleep(3000).then(() => null)]);
-      check(nonce !== null && !early && still && r3?.sync === "sent" && hub3.unknown(n3, e3) === false && hub3.fences <= W.HUB.maxNamespaces, `review3 R5: ${what}: nothing counted before the live sender's answer, an older generation never, the answered one's sent counted: ` + J({ settledBeforeAnswer: early, olderStillPendingAfter: still, final: r3?.sync ?? null }));
+      const r3 = await p3.result();
+      check(p3.nonce !== null && !early && still && r3?.sync === "sent" && hub3.unknown(n3, e3) === false && hub3.fences <= W.HUB.maxNamespaces, `review3 R5: ${what}: nothing counted before the live sender's answer, an older generation never, the answered one's sent counted: ` + J({ settledBeforeAnswer: early, olderStillPendingAfter: still, final: r3?.sync ?? null }));
     }
   // (astra3's CORR-PR128-6-R6: a registered unknown wait hears a newer generation (a holder, a sent or a reset of 6),
   // the namespace is then evicted (or not: the control), and a delayed answer to its own hello from an older sender
@@ -4700,11 +4724,7 @@ async function t14Review3() {
       for (const e of [1, 2, 3, 4, 6]) hub4.post({ t: "holder", ns: n4, epoch: e, gen: 1, rev: 0 });
       const c4 = [];
       await w4.mkdir("/r6", { collect: c4 });
-      let nonce4 = null;
-      const off4 = hub4.on((m) => { if (m.t === "hello" && m.ns === n4) nonce4 = m.nonce; });
-      const p4 = w4.waitSync(c4, { level: "sent", signal: new AbortController().signal });
-      await sleep(50);
-      off4();
+      const p4 = await sentWait(w4, n4, e4, c4);
       const unknown = hub4.unknown(n4, e4);
       const newer = l4.gen + 5, older = l4.gen + 4;
       if (kind === "holder") hub4.post({ t: "holder", ns: n4, epoch: e4, gen: newer, rev: 0 });
@@ -4713,12 +4733,12 @@ async function t14Review3() {
       if (evicted) for (const lead of ["b", "c", "d"]) hub4.post({ t: "lifecycle", ns: `${lead.repeat(16)}:5:${w4.device}`, fromEpoch: 0, toEpoch: 1, kind: "switch" });
       const gone = evicted ? hub4.seen(n4, e4) === 0 : true;
       // (the delayed answer from the older sender, to this wait's own hello)
-      hub4.post({ t: "inflight", ns: n4, epoch: e4, gen: older, nonce: nonce4, seqs: c4 });
-      const pendingAfterOlder = !(await settledYet(p4));
+      hub4.post({ t: "inflight", ns: n4, epoch: e4, gen: older, nonce: p4.nonce, seqs: c4 });
+      const pendingAfterOlder = p4.pending();
       // (the newer generation's own answer)
-      hub4.post({ t: "inflight", ns: n4, epoch: e4, gen: newer, nonce: nonce4, seqs: c4 });
-      const r4 = await Promise.race([p4, sleep(3000).then(() => null)]);
-      check(unknown && gone && nonce4 !== null && pendingAfterOlder && r4?.sync === "sent", `review3 R6: ${what}: a ${kind} of ${newer} heard while unknown, then the older sender's delayed answer (${older}, the wait's nonce): not counted; the ${newer} answer counts: ` + J({ unknown, evictedFromHub: evicted ? gone : null, pendingAfterOlder, final: r4?.sync ?? null }));
+      hub4.post({ t: "inflight", ns: n4, epoch: e4, gen: newer, nonce: p4.nonce, seqs: c4 });
+      const r4 = await p4.result();
+      check(unknown && gone && p4.nonce !== null && pendingAfterOlder && r4?.sync === "sent" && r4.counts.sent === c4.length, `review3 R6: ${what}: a ${kind} of ${newer} heard while unknown, then the older sender's delayed answer (${older}, the wait's nonce): not counted; the ${newer} answer counts: ` + J({ unknown, evictedFromHub: evicted ? gone : null, pendingAfterOlder, final: r4?.sync ?? null }));
     }
 }
 
