@@ -1,6 +1,6 @@
 // node-test-shards.mjs: which node-tests shards hold the tests a change's paths can trip (test/node-test-paths.json).
 // PR CI fast runs node-tests shard 1 of 5 alone (scripts/ci-paths.mjs), so a change whose test sits in another shard
-// boards a train untested: the queue's 18:00Z analysis, Dec 14 2026, found 6 of 14 member-red trains were #7659 and
+// boards a train untested: the queue's 17:30Z analysis, Dec 14 2026, found 6 of 14 member-red trains were #7659 and
 // #11098, each breaking a shard-3 test its own fast run never ran.  The coordinator's ruling: select the shards by
 // path -> test -> shard.  The shard of a test is computed exactly as node-tests' run step plans it (scripts/quarantine.mjs
 // shardFiles, the tracked weights, SHARD_SLOTS), over node-tests' file list derived without a build.

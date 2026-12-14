@@ -1,5 +1,5 @@
 {
- "_doc": "Paths whose changes can trip a test that PR CI fast's node-tests shard 1 doesn't run. A pull request under PR CI fast that changes a path here also runs the node-tests shard holding each listed test (scripts/node-test-shards.mjs, scripts/ci-paths.mjs). paths: regexes on repo paths; tests: node-tests' file paths (dist/test/X.test.js); examples: a path each rule must select, checked by test/node-test-shards.test.ts. The 18:00Z queue analysis, Dec 14 2026: #7659 and #11098 broke a shard-3 test their own fast runs never ran.",
+ "_doc": "Paths whose changes can trip a test that PR CI fast's node-tests shard 1 doesn't run. A pull request under PR CI fast that changes a path here also runs the node-tests shard holding each listed test (scripts/node-test-shards.mjs, scripts/ci-paths.mjs). paths: regexes on repo paths; tests: node-tests' file paths (dist/test/X.test.js); examples: a path each rule must select, checked by test/node-test-shards.test.ts. The 17:30Z queue analysis, Dec 14 2026: #7659 and #11098 broke a shard-3 test their own fast runs never ran.",
  "rules": [
   {
    "why": "#7659: figure_png in the graphics layer broke the PNG fallback test",

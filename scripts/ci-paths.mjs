@@ -670,7 +670,7 @@ outputs.pr_fast = prFast;
 // shard is the same files as shard 1 of a full run)
 outputs.node_tests_shards = JSON.stringify(prFast ? [1] : [1, 2, 3, 4, 5]);
 // (under PR CI fast, plus the shards holding the tests its paths can trip, test/node-test-paths.json: shard 1 alone let
-// #7659 and #11098 board trains untested against the shard-3 tests they broke (the queue's 18:00Z analysis, Dec 14
+// #7659 and #11098 board trains untested against the shard-3 tests they broke (the queue's 17:30Z analysis, Dec 14
 // 2026; the coordinator's ruling).  A mapping or weights file that can't be read selects every shard, never fewer)
 if (prFast) {
   let extra;
