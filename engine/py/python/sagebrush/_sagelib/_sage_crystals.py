@@ -185,21 +185,19 @@ class _FiniteWords:
             return True
         if self._ranks is None:
             # (a complex letter, among the first 40, the ones Sage checks (a
-            # later one as before), never ranked as the integer it equals: in
-            # Sage 10.10's alphabet of at most 255 integers (words of bytes)
-            # one with no __int__ (any Python complex) is a TypeError; one
-            # with an __int__ equal to an integer is taken by it (a NumPy
-            # complex, a user's), or is its int()'s TypeError (CC(1)); a
-            # larger alphabet refuses it, complex(1) in {1..1000} too)
+            # later one as before): in Sage 10.10's alphabet of at most 255
+            # integers (words of bytes) one with no __int__ (any Python
+            # complex) is a TypeError; one with an __int__ is taken as its
+            # int(), whatever its imaginary part (np.complex64(1+1j) is 1, with
+            # NumPy's ComplexWarning), or is that int()'s own error (CC(1, 1)'s
+            # TypeError); a larger alphabet refuses it, complex(1) in {1..1000}
+            # too)
             if checked and _complex_letter(letter):
-                if self._letters.stop - self._letters.start > 255:
+                if not self._bytes():
                     return False
                 if getattr(type(letter), "__int__", None) is None:
                     raise TypeError("an integer is required")
-                if not _equal_member(letter, self._letters):
-                    return False
-                int(letter)
-                return True
+                return int(letter) in self._letters
             # (an integer alphabet 1..n: a letter equal to one of its integers,
             # as Sage's alphabet 10^18 takes 1.0, by its integer value: never a
             # scan of the range)
@@ -213,9 +211,22 @@ class _FiniteWords:
             return small and _equal_member(letter, self._letters)
         return letter in self._ranks
 
+    def _bytes(self):
+        """Whether the alphabet is Sage's word of bytes: at most 255 integers."""
+        return self._ranks is None and self._letters.stop - self._letters.start <= 255
+
     def rank(self, letter):
         if self._ranks is not None:
             return self._ranks[letter]
+        # (a complex letter of a word of bytes is ranked as its int(), as Sage
+        # stores it: class Offset(complex) with __int__ giving 3 is 3; its
+        # warning, if any, was given when the letter was checked)
+        if self._bytes() and _complex_letter(letter) and getattr(type(letter), "__int__", None) is not None:
+            import warnings
+
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                return self._letters.index(int(letter))
         i = _integer_value(letter)
         return self._letters.index(letter if i is None else i)
 
@@ -245,6 +256,19 @@ def _integer_value(letter):
     it, never by a scan of the alphabet: its int(); for a letter with none,
     its lift() (Qp(5)(1), Zp(5)(1)) or the integer its text reads as
     (GF(4, 'a')(1)); each only when the letter equals it."""
+    # (a NumPy complex's int() without its ComplexWarning: a letter past the
+    # first 40, which Sage doesn't convert, warns of nothing, even with
+    # warnings as errors)
+    if isinstance(letter, complex) and any(c.__module__ == "numpy" and c.__name__ == "generic" for c in type(letter).__mro__):
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                i = int(letter)
+            except (TypeError, ValueError, OverflowError):
+                return None
+        return i if i == letter else None
     candidates = []
     try:
         candidates.append(int(letter))
