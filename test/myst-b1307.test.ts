@@ -553,8 +553,9 @@ test("#5555 review 6, 7: other targets, comments and a cell break between a targ
   const joined = cells(false);
   assert.ok(joined.ambiguous.has("t"));
   assert.match(render(joined.texts.get("b")!, { myst: hook(joined, "b") }), /<span class="myst-ref-missing">t \(duplicate label\)<\/span>/);
-  // (apart: the target names what comes between; the table's own name is the duplicate, the first kept, as before)
-  assert.equal(cells(true).labels.get("t")?.kind, "target");
+  // (apart: the target names what comes between (nothing: a bare label, #9232); the table's own name is the duplicate,
+  // the first kept, as before)
+  assert.equal(cells(true).labels.get("t")?.kind, "label");
   assert.equal(cells(true).directives.get("b")![0].dup, "t");
   // (and still numbers the table, which takes the target's label when its own :name: is another)
   const named = buildIndex([{ id: "a", text: "(t)=\n" }, { id: "b", text: TABLE(":name: u") }], 0);
@@ -587,7 +588,7 @@ test("#5555 round 2, 3: targets carried through a Markdown cell of nothing else"
   assert.match(render(idx.texts.get("c")!, { myst: hook(idx, "c") }), /<span class="myst-ref-missing">t \(duplicate label\)<\/span> <a href="#" class="myst-ref" data-myst-ref="s">Table 1<\/a>/);
   // (a cell of blank lines or comments only, between: the same; another kind of cell after it: not)
   assert.ok(md("(t)=\n", "\n<!-- x -->\n", TABLE(":name: t")).ambiguous.has("t"));
-  assert.equal(md("(t)=\n", "\n", TABLE(":name: t"), true).labels.get("t")?.kind, "target");
+  assert.equal(md("(t)=\n", "\n", TABLE(":name: t"), true).labels.get("t")?.kind, "label");
 });
 
 test("#5555 round 2, 4: a code cell moved between Markdown cells: the live notebook's index is built again", () => {
