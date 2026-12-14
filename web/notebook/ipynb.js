@@ -4,8 +4,9 @@
 
 import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
-import { joinText, cellId, modeOf, cellOf } from "./nbformat.js";
+import { joinText, cellId, modeOf, cellOf, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
+export { LINK_MODES, linkMode } from "./nbformat.js";
 const lines = (t) => t.split(/(?<=\n)/);
 
 const KERNELSPEC = {
@@ -14,6 +15,9 @@ const KERNELSPEC = {
   magma: { name: "magma", display_name: "Magma", language: "magma" },
   matlab: { name: "matlab", display_name: "MATLAB", language: "matlab" },
   r: { name: "ir", display_name: "R", language: "R" },
+  // (the fallback runtimes, fallback-kernel.js: standard Python and R, as other tools know them)
+  cpython: { name: "python3", display_name: "Python 3", language: "python" },
+  gnur: { name: "ir", display_name: "R", language: "R" },
 };
 /** The .ipynb text of a document.  What Sagebrush does not use (notebook and
  * cell metadata: widgets, tags, ...; raw cells) is written back as it was
@@ -28,8 +32,15 @@ export function toIpynb(doc) {
 export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   const md = doc.metadata ?? {};
   const same = md.kernelspec && modeOf(md) === doc.mode;
+  // (a fallback runtime's notebook: the standard kernelspec, which Jupyter opens, and Sagebrush's own note of the
+  //  runtime chosen, which Sagebrush reopens it in: nbformat.js modeOf)
+  const { mode: _was, ...sbRest } = md.sagebrush ?? {};
+  const sb = Object.hasOwn(FALLBACK_BASE, doc.mode) ? { ...sbRest, mode: doc.mode } : sbRest;
+  const { sagebrush: _sb, ...rest } = md;
   const metadata = {
-    ...md,
+    ...rest,
+    // (nothing of Sagebrush's left: no note at all, never the old one)
+    ...(Object.keys(sb).length ? { sagebrush: sb } : {}),
     kernelspec: same ? md.kernelspec : KERNELSPEC[doc.mode] ?? KERNELSPEC.python,
     language_info: same && md.language_info ? md.language_info : { name: (KERNELSPEC[doc.mode] ?? KERNELSPEC.python).language },
   };
@@ -75,16 +86,23 @@ export function fromFile(name, text, mode = "python") {
     // (jupytext's: its YAML names "jupyter:"; any other "# ---" block (a licence banner) is the script's own)
     if (end > 0 && lines.slice(1, end).every((l) => /^#/.test(l)) && lines.slice(1, end).some((l) => /^# ?jupyter:\s*$/.test(l))) lines = lines.slice(end + 1);
   }
+  // (a Markdown or raw line "%%" toScript wrote as "#  %%", so that it does not read as a marker: one space less)
+  const unescape = (l) => (lang !== "matlab" && /^ +%%(?=\s|$)/.test(l) ? l.slice(1) : l);
+  // (in a Markdown or raw cell, a "# %%time" line right after another of its lines is the cell's text, as jupytext reads
+  // it, not a marker; after a blank line, or with a space after "%%", it is one)
+  let prev = "";
   const cells = [];
   let cur = { code: "" };
   for (const line of lines) {
-    const m = marker.exec(line);
+    const m = marker.exec(line), after = prev;
+    prev = line;
+    if (m && lang !== "matlab" && cur.type && after !== "" && m[1] && !/^\s/.test(m[1])) { cur.code += unescape(line.replace(comment, "")) + "\n"; continue; }
     if (m) {
       if (cur.code.trim() || cur.marked || cells.length) cells.push(cur);
       cur = /\[markdown\]|\[md\]/.test(m[1]) ? { type: "markdown", code: "" } : /\[raw\]/.test(m[1]) ? { type: "raw", code: "" } : { code: "" };
       cur.marked = true;
       if (lang === "matlab" && !cur.type && m[1].trim()) cur.code = "% " + m[1].trim() + "\n";
-    } else cur.code += (cur.type ? line.replace(comment, "") : line) + "\n";
+    } else cur.code += (cur.type ? unescape(line.replace(comment, "")) : line) + "\n";
   }
   cells.push(cur);
   for (const c of cells) { c.code = c.code.replace(/\n+$/, "").replace(/^\n+/, ""); c.id = cellId(); }
@@ -98,7 +116,7 @@ export function fromFile(name, text, mode = "python") {
 export function scriptFile(mode) {
   if (mode === "sage") return { ext: ".sage", type: "text/x-python" };
   if (mode === "magma" || mode === "matlab") return { ext: ".m", type: "text/plain" };
-  if (mode === "r") return { ext: ".R", type: "text/plain" };
+  if (mode === "r" || mode === "gnur") return { ext: ".R", type: "text/plain" };
   return { ext: ".py", type: "text/x-python" };
 }
 
@@ -107,6 +125,11 @@ export function scriptFile(mode) {
 export function toScript(doc) {
   const cm = doc.mode === "magma" ? "//" : doc.mode === "matlab" ? "%" : "#";
   const mark = doc.mode === "matlab" ? "%%" : cm + " %%";
-  const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + l : cm)).join("\n");
+  // (a Markdown or raw line "%%" or "%% x" (or " %%", ...) gets one more space: "# %%" would read back as a marker,
+  // "#  %%" does not, and fromFile takes the space off again; jupytext 1.18.1, which reads "#  %%" as a marker, loses
+  // such a line either way; "%%time", "%%[x]" or "\%%" is written as it is, and fromFile reads it, after the cell's
+  // other lines, as text)
+  const esc = (l) => (doc.mode !== "matlab" && /^ *%%(?=\s|$)/.test(l) ? " " + l : l);
+  const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + esc(l) : cm)).join("\n");
   return doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + c.code)).join("\n\n") + "\n";
 }
