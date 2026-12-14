@@ -306,11 +306,28 @@ for label, args, kw in [("edge pair nan c", ([0, 1], [0, 1]), dict(c=[0, nan], e
                         ("edge pair nan c plotnonfinite", ([0, 1], [0, 1]), dict(c=[0, nan], edgecolors=("red", 0.25),
                                                                                 plotnonfinite=True)),
                         ("edge pair nan x plotnonfinite", ([0, nan], [0, 1]), dict(edgecolors=("red", 0.25),
-                                                                                  plotnonfinite=True))]:
+                                                                                  plotnonfinite=True)),
+                        # (an edge given (edgecolor= and ec= are edgecolors=): color='s pair one color, not split;
+                        # an RGB pair's number masked where its point is left out, not refused)
+                        ("color rgb pair edgecolor given", ([0, 1], [0, 1]), dict(color=((0, 0, 1), 0.5),
+                                                                                 edgecolor="red")),
+                        ("color rgb pair ec given", ([0, 1], [0, 1]), dict(color=((0, 0, 1), 0.5), ec="red")),
+                        ("color name pair edgecolor given", ([0, 1], [0, 1]), dict(color=("red", 0.5), edgecolor="k")),
+                        ("color rgb pair nan x", ([0, nan], [0, 1]), dict(color=((0, 0, 1), 0.5))),
+                        ("color rgba pair nan s", ([0, 1], [0, 1]), dict(s=[10, nan], color=((0, 0, 1, 0.3), 0.5))),
+                        ("edge rgb pair nan c", ([0, 1], [0, 1]), dict(c=[1.0, nan], edgecolors=((0, 0, 1), 0.5)))]:
     e = ax.scatter(*args, **kw)
     before = rows(e.get_edgecolors())
     fig.canvas.draw()
     print(label, before, rows(e.get_edgecolors()))
+for label, kw in [("color rgb pair nan first refused", dict(color=((0, 0, 1), 0.5))),
+                  ("edgecolors and ec", dict(edgecolors="blue", ec="red")),
+                  ("edgecolor and edgecolors", dict(edgecolors="blue", edgecolor="red"))]:
+    try:
+        ax.scatter([nan, 1], [0, 1], **kw)
+        print(label, "accepted")
+    except (TypeError, ValueError) as err:
+        print(label, type(err).__name__, err)
 # what .tolist() hides: the sizes' dtype and shape (a float32 buffer stays float32), the colors' shape and dtype
 # ('none' is (0, 4), not (0,)), edges given apart from the faces, before and after the drawing; mapped colors after it
 

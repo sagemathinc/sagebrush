@@ -1155,18 +1155,30 @@ def _pair_rgba(c):
     return _to_rgba(color, float(a))
 
 
-def _pair_edges(c, n):
+def _pair_edges(c, n, left_out=None):
     """the edge colors of scatter's color= or edgecolors= when they are a (color, alpha) pair: for two points,
-    matplotlib reads the pair as one color per point, a number as a gray level (0.25 is '0.25'), an RGB tuple in it
-    refused (ValueError); else the pair as it is"""
+    matplotlib reads the pair as one color per point, as numpy's array of it makes it. A name with numbers (plain
+    floats and ints) is an array of strings, a number a gray level (0.25 is '0.25'); anything else (an RGB tuple, a
+    Decimal) an array of objects, each entry its own color: a tuple a color, a number refused (ValueError), unless its
+    point is left out (left_out: its position or size not finite), when matplotlib's mask hides it (transparent
+    black). Else the pair as it is"""
     import numpy as np
     from numbers import Integral
     if n != 2 or not _color_alpha_pair(c):
         return c
-    if not all(isinstance(v, (str, float, Integral, np.number)) for v in c):  # (a Decimal or Fraction refused too)
-        raise ValueError("Invalid RGBA argument: %r" % (c,))
-    items = [v if isinstance(v, str) else str(v) for v in c]
-    _rgba_list(items)  # (refused as matplotlib's when made)
+    if all(isinstance(v, (str, float, Integral, np.number)) for v in c):
+        items = [v if isinstance(v, str) else str(v) for v in c]
+        _rgba_list(items)  # (refused as matplotlib's when made)
+        return items
+    items = []
+    for i, v in enumerate(c):
+        if left_out is not None and left_out[i]:
+            items.append((0.0, 0.0, 0.0, 0.0))
+        elif isinstance(v, (str, tuple, list)):
+            _rgba_list([v] if isinstance(v, str) else [tuple(v)])  # (refused as matplotlib's when made)
+            items.append(v)
+        else:
+            raise ValueError("Invalid RGBA argument: %r" % (v,))
     return items
 
 
@@ -3157,6 +3169,12 @@ class Axes:
 
     def scatter(self, x, y, s=None, c=None, marker=None, cmap=None, alpha=None, label=None,
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
+        # (edgecolor= and ec= are edgecolors=, as matplotlib's normalize_kwargs makes them: two of them refused)
+        given_edges = [k for k in kw if k in ("edgecolor", "ec")] + (["edgecolors"] if edgecolors is not None else [])
+        if len(given_edges) > 1:
+            raise TypeError("Got both %r and %r, which are aliases of one another" % tuple(given_edges[:2]))
+        if given_edges and given_edges[0] != "edgecolors":
+            edgecolors = kw.pop(given_edges[0])
         xs, ys = _list(x), _list(y)
         n = len(xs)
         from matplotlib.colors import _iterable
@@ -3193,9 +3211,29 @@ class Axes:
         # (the edges the getters report: color= when no edgecolors= is given, as matplotlib's; a (color, alpha) pair
         # for two points read as two colors there)
         # (an unfilled marker's edges are its face color: the pair one color there, as matplotlib's)
-        edge_spec = _pair_edges(edgecolors, n)
+        # (a point left out, as matplotlib's _combine_masks makes it: its position, its size or (unless plotnonfinite)
+        # its mapped value not finite; an entry of a split pair there is masked, not read)
+        def _finite(v):
+            try:
+                return math.isfinite(float(v))
+            except (TypeError, ValueError):
+                return True
+        pair_left_out = None
+        if n == 2:
+            pair_left_out = [not (_finite(a) and _finite(b)) for a, b in zip(xs, ys)]
+            if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
+                pair_left_out = [d or not _finite(v) for d, v in zip(pair_left_out, _list(s))]
+            if c is not None and not kw.get("plotnonfinite") and not isinstance(c, str):
+                try:
+                    import numpy as np
+                    cvals = np.asarray(c, dtype=float)
+                except (TypeError, ValueError):
+                    cvals = None
+                if cvals is not None and cvals.ndim == 1 and cvals.size == n:
+                    pair_left_out = [d or not math.isfinite(v) for d, v in zip(pair_left_out, cvals.tolist())]
+        edge_spec = _pair_edges(edgecolors, n, pair_left_out)
         if edgecolors is None and c is None and n == 2 and _color_alpha_pair(color) and not _unfilled(marker):
-            edge_spec = _pair_edges(color, n)
+            edge_spec = _pair_edges(color, n, pair_left_out)
         # (those two colors are masked as the points are, as matplotlib's _combine_masks: a point left out
         # transparent black)
         edge_masked = edge_spec is not edgecolors and edge_spec is not color
