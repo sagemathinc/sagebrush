@@ -12,7 +12,7 @@ NotImplementedError when called.
 import _sage_expr as _E
 
 _COVERED = ("symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, "
-            "subs and Matrix (jacobian, subs, NumPy arrays)")
+            "subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)")
 
 
 def _not_covered(name):
@@ -284,7 +284,7 @@ def _float53_subs(self, *args):
             rest = [p for p in pairs[k:] if not isinstance(p[0], _Float53)]
             return v.subs(rest) if rest and hasattr(v, "subs") else v
         if v == old:
-            v = sympify(new)
+            v = _sympify(new)
     return v
 
 
@@ -614,12 +614,12 @@ class Integer(int):
     def __truediv__(self, other):
         if isinstance(other, int):
             return _wrap(_E.SR(int(self)) / int(other))
-        return NotImplemented if isinstance(other, Expr) else sympify(int(self) / other)
+        return NotImplemented if isinstance(other, Expr) else _sympify(int(self) / other)
 
     def __rtruediv__(self, other):
         if isinstance(other, int):
             return _wrap(_E.SR(int(other)) / int(self))
-        return sympify(other / int(self))
+        return _sympify(other / int(self))
 
 
 def _int_op(name):
@@ -1049,12 +1049,50 @@ def sympify(x, rational=False):
         return _sympify_str(x, rational)
     if isinstance(x, (Expr, Float, Integer)):
         return x
+    if _numpy_array(x):
+        # (SymPy's sympify makes any NumPy array, a 0-d one too, an Array: sympify(np.array(3)) is no Integer)
+        raise NotImplementedError("sympify of a NumPy array (SymPy's Array) is not part of Sagebrush's sympy, "
+                                  "which covers %s" % _COVERED)
+    return _sympify(x)
+
+
+def _sympify(x):
+    """x as a SymPy value, a 0-d NumPy array as its element (as SymPy's strict
+    sympify reads an operand: X.subs(X, np.array(3)) is 3); a string is read
+    as sympify reads one (z.subs(z, "3") is 3)."""
+    if isinstance(x, str):
+        return _sympify_str(x, False)
+    if isinstance(x, (Expr, Float, Integer)):
+        return x
     v = _number(x)
     if isinstance(v, float):
         return Float(v)
     if v is not None:
         return Integer(v)
     raise TypeError("sympify: %r is not a number or an expression" % (x,))
+
+
+def _numpy_array(x):
+    """Whether x is a NumPy array (of any dimension and dtype), by its type,
+    NumPy's ndarray: a NumPy scalar (np.int64(3)) is none, and neither is a
+    symbol that only carries such attributes.  numpy is never imported for it
+    (a script named numpy.py would be)."""
+    def numpy_ndarray(t):
+        # (read from the class's own dict, past any metaclass, and its module as its own string value, not its
+        # display; a class whose metadata can't be read at all is no NumPy array)
+        try:
+            name = type.__dict__["__name__"].__get__(t)
+            if type(name) is not str or not str.__eq__(name, "ndarray"):
+                return False
+            d = type.__dict__["__dict__"].__get__(t)
+            mod = d["__module__"] if "__module__" in d else type.__dict__["__module__"].__get__(t)
+        except Exception:
+            return False
+        return type(mod) is str and str.split(mod, ".")[0] == "numpy"
+    try:
+        return any(numpy_ndarray(t) for t in type.__dict__["__mro__"].__get__(type(x)))
+    except Exception:
+        return False
 
 
 def _complex_refused(e):
@@ -1081,12 +1119,16 @@ def _has_complex(e):
     return any(_has_complex(o) for o in e.operands())
 
 
-def Rational(p, q=1):
+def Rational(p, q=None):
     """The exact rational number p/q, as SymPy's Rational: p and q may be
     integers, floats (taken exactly, so Rational(0.1) is
-    3602879701896397/36028797018963968) or strings ("1/3", "0.1").  An integer
-    value is an Integer, as in SymPy."""
+    3602879701896397/36028797018963968) or strings ("1/3", "0.1"); q=None
+    (the default) is the one-argument form.  An integer value is an Integer,
+    as in SymPy."""
     from fractions import Fraction
+
+    if q is None:
+        q = 1
 
     def exact(v, what):
         if isinstance(v, _Float53):
@@ -1186,13 +1228,13 @@ def _symbol_names(names):
 def symbols(names, seq=None, **args):
     """Symbols from a string of names, as SymPy's symbols: one name gives a
     Symbol, several (or a trailing comma, a range, or seq=True) a tuple; a
-    list or tuple of strings gives a list or tuple of the results."""
+    list, tuple, set or frozenset of strings gives one of the results."""
     if args:
         raise NotImplementedError("symbols(..., %s) is not part of Sagebrush's sympy, which takes the names and seq"
                                   % ", ".join(sorted(args)))
     if not isinstance(names, str):
         out = [symbols(n, seq=seq) for n in names]
-        return type(names)(out) if isinstance(names, (list, tuple)) else out
+        return type(names)(out) if isinstance(names, (list, tuple, set, frozenset)) else out
     found, as_seq, ranged = _symbol_names(names)
     result = tuple(Symbol(n) for n in found)
     # (a single result is itself unless seq, a trailing comma or a range asks for a tuple, as SymPy's: seq=False
@@ -1278,7 +1320,9 @@ class Expr(object):
         o = _engine(other)
         if o is None:
             return False
-        return str(self._e) == str(o)
+        # (by the engine's serialization, not the printed form: Symbol("x + y") prints as x + y does, and
+        # Symbol("1") as 1, but neither is equal to it in SymPy)
+        return self._e._s == o._s
 
     def __ne__(self, other):
         return not self.__eq__(other)
@@ -1369,8 +1413,17 @@ class Symbol(Expr):
 
     def __init__(self, name):
         # (the engine's symbol itself: _E.var would also bind the name in the user's globals, as Sage's var does,
-        # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3))
-        _E._check_var_names((name,))
+        # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3)); SymPy's Symbol takes any
+        # str, not only a Python identifier as Sage's var does: symbols(r"x\:3") is the symbol x:3 (#5167)
+        if not isinstance(name, str):
+            raise TypeError("name should be a string, not %s" % repr(type(name)))
+        import unicodedata
+        if not name or any(unicodedata.category(c) in ("Cc", "Cs") for c in name):
+            # (the engine's symbols need a nonempty name without control characters or lone surrogates: "" lost
+            # its variable, a control character made a malformed expression and a surrogate couldn't be encoded;
+            # a format character such as the joiner U+200D is fine, as on master)
+            raise NotImplementedError("Symbol(%r): an empty name, or one with a control character or a lone "
+                                      "surrogate, is not part of Sagebrush's sympy, which covers %s" % (name, _COVERED))
         Expr.__init__(self, _E.Expression(_E._sym_s(name)))
         self.name = name
 
@@ -1957,6 +2010,138 @@ def diff(f, *symbols):
     return _wrap(e)
 
 
+def nsolve(*args, **kwargs):
+    """A root of one equation in one variable near a starting point, as SymPy's nsolve(f, x0) and
+    nsolve(f, x, x0): a Float (#4152, classroom's course A lab 6).
+
+    The secant method from x0 and x0 + 1/4, as SymPy's default, the points doubles and f at 100
+    bits; the root must make f vanish to the tolerance, as SymPy verifies it, else a ValueError.
+    Systems, complex starting points or intermediate values, points beyond the double range and
+    the solver= options are not part of Sagebrush's sympy (NotImplementedError).  Where f loses
+    digits to cancellation at 53 bits, SymPy's root has that error and this one hasn't:
+    nsolve((x + 1.0)**2 - 1.0000000000000002, 0) is 1.11022302462515e-16 (SymPy:
+    1.11022328932806e-16); and 10**22*(x - Rational(1, 3)) is about 1.8e5 at the double nearest
+    its root, a ValueError, where SymPy's 53-bit value of f there is 0.
+
+    EXAMPLES::
+
+        >>> from sympy import nsolve, symbols
+        >>> x = symbols('x')
+        >>> nsolve(x**2 - 2, 1), nsolve(x**3 - x - 1, 1.5), nsolve(x, 1)
+        (1.41421356237310, 1.32471795724475, 0)
+    """
+    if kwargs:
+        raise NotImplementedError("nsolve's options (%s) are not part of Sagebrush's sympy, which covers %s"
+                                  % (", ".join(sorted(kwargs)), _COVERED))
+    if len(args) == 2:
+        f, x0 = args
+        x = None
+    elif len(args) == 3:
+        f, x, x0 = args
+    else:
+        raise TypeError("nsolve takes (f, x0) or (f, x, x0)")
+    if isinstance(f, (list, tuple)) or isinstance(x0, (list, tuple)) or "Matrix" in type(f).__name__ or "Matrix" in type(x0).__name__:
+        raise NotImplementedError("nsolve of a system is not part of Sagebrush's sympy, which covers %s" % _COVERED)
+    f = f if isinstance(f, Expr) else sympify(f)
+    if not isinstance(f, Expr):
+        raise ValueError("nsolve needs an expression in one variable")
+    if x is None:
+        fs = f.free_symbols
+        if len(fs) != 1:
+            raise ValueError("nsolve: expected a one-dimensional and numerical function")
+        x = next(iter(fs))
+    if isinstance(x0, complex) or getattr(x0, "is_real", True) is False:
+        raise NotImplementedError("nsolve from a complex starting point is not part of Sagebrush's sympy, which covers %s"
+                                  % _COVERED)
+    try:
+        t0 = float(x0)
+    except OverflowError:
+        raise NotImplementedError("nsolve from a starting point beyond the double range is not part of "
+                                  "Sagebrush's sympy") from None
+    # (at 100 bits, each point substituted exactly and the function evaluated by the engine's MP
+    # evaluator, then the root rounded to a double, as SymPy's mpmath works past the double's
+    # precision: in doubles x**2 - 2 is +-4.4e-16 on both neighbours of sqrt(2), and the secant
+    # stopped at 1.41421356237309 where SymPy's is 1.41421356237310)
+    import math
+    from fractions import Fraction
+    import _sage_real
+    W = _sage_real.RealField(100)
+
+    # (the point as a 100-bit constant put in place of the variable in the expression's form, then
+    # evaluated at 100 bits: substituting an exact Rational made x**10000 an exact power, over 120 s, and
+    # a double was folded in doubles at substitution, x - 1e17 at 1/4 was -1e17 (ENGINE review of #12095))
+    name = str(x)
+    tok = "s%d:%s" % (len(name), name)
+    form = f._e._s
+
+    def g(t):
+        c = _E._expr(W(Fraction(float(t))))._s
+        s2 = c if form == tok else form.replace("{" + tok + "}", "{" + c + "}")
+        try:
+            r = _sage_real._ev(s2, W, 100)
+        except ZeroDivisionError:
+            raise ZeroDivisionError("nsolve: the function has a pole at %s" % float(t)) from None
+        if isinstance(r, _sage_real.RealNumberMP) and (r.is_infinity() or r.is_NaN()):
+            # (a pole at the point, as SymPy's ZeroDivisionError for nsolve(1/x, 0) (Codex review))
+            raise ZeroDivisionError("nsolve: the function is not finite at %s" % float(t))
+        if not isinstance(r, _sage_real.RealNumberMP):
+            raise NotImplementedError("nsolve: the function is not real at %s (complex roots are not part of "
+                                      "Sagebrush's sympy)" % float(t))
+        return W(r)
+
+    # (SymPy's secant, black box: from x0 and x0 + 1/4, the points doubles; at most 30 steps, stopping
+    # when a step is below 2^10 eps (relative). At a multiple root SymPy returns its 30th step,
+    # nsolve(x**3, 1) is 0.000224835521515931; iterated further, it was 3.9e-25 (TESTS review). The
+    # values of f are kept at 100 bits: rounded to doubles, x - 1e17 had f(0) == f(1/4), no step at all
+    # (ENGINE review))
+    tol = 2.0 ** -42
+    a, b = t0, t0 + 0.25
+    fa = g(a)
+    if fa == 0:
+        # (a start that is a root is the root, as SymPy's: the second point is not evaluated,
+        # nsolve((1 - x)**0.5, 1) is 1.0 (Codex review of #12095))
+        return Float(a) if a != 0 else Integer(0)
+    if b == a:
+        # (x0 + 1/4 rounds to x0: no secant from one point, where SymPy's finer points find
+        # nsolve((x - 2)/10**30, 10**16) at 2.0; the residual check accepted the start (Codex final round))
+        raise NotImplementedError("nsolve: from %r, the second starting point x0 + 1/4 is x0 as a double; "
+                                  "a start this large is not part of Sagebrush's sympy" % a)
+    fb = g(b)
+    if fb == fa and fb != 0:
+        # (equal values at both starting points: no secant step, SymPy's ValueError, not the start
+        # accepted on its residual (Codex final round))
+        raise ValueError("Could not find root using the given solver.\n"
+                         "Try another starting point or tweak arguments.")
+    for _ in range(30):
+        if fb == 0 or fb == fa:
+            break
+        # (the stop is on the step before this one, as SymPy's: one more step than the new step's
+        # stop, nsolve(x**2 - Rational(1, 10**10), 0.001) is 1.00000000000000e-5 (TESTS review))
+        step = abs(b - a)
+        cw = W(b) - fb * (W(b) - W(a)) / (fb - fa)
+        c = float(cw)
+        if c == 0 and cw != 0 or c != 0 and abs(c) < 2.0 ** -1022:
+            # (the double would lose the point: 1e-330 was 0.0 (Codex review))
+            raise NotImplementedError("nsolve: a point below the double range (%s) is not part of "
+                                      "Sagebrush's sympy" % cw)
+        a, fa = b, fb
+        b = c
+        if not math.isfinite(b):
+            break
+        fb = g(b)
+        if step < tol * max(1.0, abs(b)):
+            break
+    # (accepted when f(x)^2 is within SymPy's tolerance, 2^-62; else its ValueError: x**2 + 1 has no
+    # real root, and 1/x only tends to 0 as the secant runs off)
+    fv = float(fb) if math.isfinite(b) else float("inf")
+    fv = fv if math.isfinite(fv) else float("inf")
+    if fv * fv > 2.16840434497100886801e-19:
+        raise ValueError("Could not find root within given tolerance. (%r > 2.16840434497100886801e-19)\n"
+                         "Try another starting point or tweak arguments." % (fv * fv,))
+    # (an exact zero root is SymPy's Zero: nsolve(x, 1) is 0, not 0.0 (Codex review))
+    return Float(b) if b != 0 else Integer(0)
+
+
 def solve(*args, **kwds):
     raise _not_covered("solve")
 
@@ -2157,6 +2342,20 @@ def _single_negative(t):
 PREC_ADD, PREC_MUL, PREC_POW, PREC_ATOM = 40, 50, 60, 1000
 
 
+def _term_negative(t):
+    """Whether term t prints with a leading minus sign of its own: a
+    negative number, or a product with a negative coefficient."""
+    if t.is_numeric():
+        return _sign(_num(t)) < 0
+    if _opname(t) == "mul":
+        c = 1
+        for f in t.operands():
+            if f.is_numeric():
+                c = _num(f)
+        return _sign(c) < 0
+    return False
+
+
 class _Printer(object):
 
     def __init__(self, latex):
@@ -2236,7 +2435,8 @@ class _Printer(object):
         out = []
         for t in _ordered_terms(e):
             s = self.expr(t)
-            if s.startswith("-"):
+            # (a negative term by its value, not its printed form: a symbol named "- name" is not negated)
+            if _term_negative(t):
                 neg, s = True, s[1:].lstrip()
             else:
                 neg = False
