@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { LIST, SHARD_SLOTS, UNWIRED, WEIGHTS, expired, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
+import { CLOUD_ROOT } from "./check-no-server-imports.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const script = fileURLToPath(new URL("./quarantine.mjs", import.meta.url));
@@ -22,7 +23,9 @@ const rust = { suite: "rust", name: "nmod::tests::fast_alloc", binary: "sagebrus
 // ---- the list's form
 assert.deepEqual(problems([node, rust, { ...rust, binary: undefined, name: "a::b" }].map((e) => JSON.parse(JSON.stringify(e)))), []);
 assert.deepEqual(problems([]), []);
-assert.ok(Array.isArray(read(LIST)), "the checked-in list is well formed");
+assert.ok(Array.isArray(read(LIST, {})), "the checked-in list (the working tree's, whatever the event) is well formed");
+// (one flaky test inside a protected node file is listed by its own name, like any other)
+assert.deepEqual(problems([{ ...node, name: "a sealed token is refused after sign-out", file: "dist/test/security.test.js" }]), [], "a per-test entry in a protected node file is accepted");
 n += 3;
 const bad = [
   [{ ...node, owner: "x" }, /unknown key owner/],
@@ -53,11 +56,15 @@ const bad = [
   [{ ...node, expires: "2026-12-10" }, /expires must be 1 to 7 days after since/],
   [{ ...node, expires: "2026-12-02" }, /expires must be 1 to 7 days after since/],
   [{ ...node, evidence: [] }, /evidence must list/],
-  [{ ...node, file: "dist/test/magma.test.js" }, /also run by scripts\/test-name-shard\.mjs/],
-  [{ ...node, file: "dist/test/matlab.test.js" }, /also run by scripts\/test-name-shard\.mjs/],
   [{ ...node, file: "dist/test/local-gateway.test.js" }, /also run by scripts\/native-ci\.sh/],
   [{ ...node, file: "dist/test/notebook-run.test.js" }, /also run by \.github\/workflows\/delegate-confine\.yml/],
   [{ ...node, evidence: ["46805063318"] }, /evidence must list/],
+  [{ ...node, name: null }, /name must be one line/],
+  // (the security suites never leave the gate, SEC review of #14357: a web entry for one, or a node entry for
+  // security.test.js, fails the list)
+  [{ suite: "web", name: CLOUD_ROOT + "keys/test-signer-page.mjs", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] }, /guards security and never leaves the gate/],
+  [{ suite: "web", name: "scripts/test-quarantine.mjs", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] }, /checks the quarantine itself/],
+  [{ ...node, name: "dist/test/security.test.js", file: "dist/test/security.test.js" }, /guards security and never leaves the gate whole/],
 ];
 for (const [e, want] of bad) {
   const got = problems([JSON.parse(JSON.stringify(e))]);
@@ -429,5 +436,98 @@ n += 3;
   // (and UNWIRED names no file that nothing runs outside the wrapper, the Magma and MATLAB suites aside: their runner is a .mjs)
   for (const [f, place] of Object.entries(UNWIRED)) if (place.endsWith(".sh") || place.endsWith(".yml")) assert.ok(seen.has(f), `UNWIRED: ${f} is no longer run by ${place}`);
   n += 2;
+}
+// ---- web: a listed suite is skipped in the gate's runs, pull requests', merge groups' and pushes' (master's and next's
+// pushes must not go red on a flake either), and runs everywhere else and with SB_QUARANTINE=off
+{
+  const { quarantined } = await import("./web-tests.mjs");
+  const web = { suite: "web", name: "web/test-a.mjs", issue: 3602, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] };
+  const runs = [{ file: "web/test-a.mjs" }, { file: "web/test-b.mjs" }];
+  for (const ev of ["pull_request", "merge_group", "push"]) {
+    const { keep, skipped } = quarantined(runs, [web], { GITHUB_EVENT_NAME: ev });
+    assert.deepEqual([keep.map((r) => r.file), skipped.map((s) => s.run.file)], [["web/test-b.mjs"], ["web/test-a.mjs"]], `web: skipped in a ${ev} run`);
+    n++;
+  }
+  for (const env of [{ GITHUB_EVENT_NAME: "schedule" }, { GITHUB_EVENT_NAME: "workflow_dispatch" }, {}, { GITHUB_EVENT_NAME: "push", SB_QUARANTINE: "off" }]) {
+    const { keep, skipped } = quarantined(runs, [web], env);
+    assert.deepEqual([keep.length, skipped.length], [2, 0], `web: runs in ${JSON.stringify(env)}`);
+    n++;
+  }
+}
+// ---- the Magma and MATLAB case shards (scripts/test-name-shard.mjs, run by ci.yml outside the wrapper): a listed test
+// of the compiled file is left out of its shard's pattern, in the gate; the other shards are as they were; the long
+// tier (SB_QUARANTINE=off) and another file's entry leave it in.  (If test-name-shard stops reading the list, the first
+// assertion fails.)
+{
+  const shardScript = fileURLToPath(new URL("./test-name-shard.mjs", import.meta.url));
+  const listed = (k, env) => JSON.parse(execFileSync(process.execPath, [shardScript, "test/magma.test.ts", "dist/test/magma.test.js", `${k}/3`, "--list"],
+    { cwd: root, encoding: "utf8", env: { ...process.env, ...env } }));
+  const plain = [1, 2, 3].map((k) => listed(k, { SB_QUARANTINE: "off" }));
+  const victim = plain[1][0];
+  const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-shard-"));
+  try {
+    const entry = { ...node, name: victim, file: "dist/test/magma.test.js" };
+    writeFileSync(join(dir, "q.json"), JSON.stringify([entry]));
+    writeFileSync(join(dir, "other.json"), JSON.stringify([{ ...entry, file: "dist/test/matlab.test.js" }]));
+    const q = join(dir, "q.json");
+    assert.deepEqual(listed(2, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: q }), plain[1].filter((x) => x !== victim), "test-name-shard: a quarantined case left out of its shard");
+    assert.deepEqual([listed(1, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: q }), listed(3, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: q })], [plain[0], plain[2]], "test-name-shard: the other shards unchanged");
+    assert.deepEqual(listed(2, { SB_QUARANTINE: "off", SB_QUARANTINE_LIST: q }), plain[1], "test-name-shard: the long tier runs it");
+    assert.deepEqual(listed(2, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: join(dir, "other.json") }), plain[1], "test-name-shard: another file's entry of the same name leaves it in");
+    n += 4;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // (and ci.yml's case-shard step turns the quarantine off in the long tier, as the node and rust steps do)
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  const step = ci.slice(ci.indexOf("- name: Magma and MATLAB Node tests"), ci.indexOf("node scripts/test-name-shard.mjs test/matlab.test.ts"));
+  assert.match(step, /SB_QUARANTINE: \$\{\{ needs\.changes\.outputs\.long == 'true' && 'off' \|\| 'on' \}\}/, "ci.yml: the case shards' step sets SB_QUARANTINE");
+  n++;
+}
+// ---- the two roles of the list in a pull request's or merge group's run (Codex round 3 on #14357): its skips use the
+// base commit's list, but `check` validates the change's own (working tree's) list, so a protected or duplicate entry
+// fails the change before it merges; and a malformed base list skips nothing and fails nothing, so a fix can land
+{
+  const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-base-"));
+  try {
+    mkdirSync(join(dir, "scripts")); mkdirSync(join(dir, "test"));
+    writeFileSync(join(dir, "scripts", "quarantine.mjs"), readFileSync(script));
+    writeFileSync(join(dir, "scripts", "check-no-server-imports.mjs"), readFileSync(fileURLToPath(new URL("./check-no-server-imports.mjs", import.meta.url))));
+    const q = join(dir, "test", "quarantine.json");
+    const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir, encoding: "utf8" }).trim();
+    const valid = [{ ...node }];
+    const base = (list) => { writeFileSync(q, typeof list === "string" ? list : JSON.stringify(list)); git("add", "-A"); git("commit", "-q", "-m", "base", "--allow-empty"); return git("rev-parse", "HEAD"); };
+    git("init", "-q");
+    const ev = join(dir, "event.json");
+    const check = (sha, tree) => {
+      writeFileSync(ev, JSON.stringify({ pull_request: { base: { sha } } }));
+      writeFileSync(q, typeof tree === "string" ? tree : JSON.stringify(tree));
+      const env = { ...process.env, GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: ev };
+      delete env.SB_QUARANTINE_LIST;
+      return spawnSync(process.execPath, [join(dir, "scripts", "quarantine.mjs"), "check"], { cwd: dir, encoding: "utf8", env });
+    };
+    const skips = (sha, tree) => {
+      writeFileSync(ev, JSON.stringify({ pull_request: { base: { sha } } }));
+      writeFileSync(q, typeof tree === "string" ? tree : JSON.stringify(tree));
+      const env = { ...process.env, GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: ev, SB_QUARANTINE: "on" };
+      delete env.SB_QUARANTINE_LIST;
+      return spawnSync(process.execPath, ["--input-type=module", "-e", `import { read } from ${JSON.stringify(join(dir, "scripts", "quarantine.mjs"))}; console.log(JSON.stringify(read().map((e) => e.name)));`], { cwd: dir, encoding: "utf8", env });
+    };
+    const good = base(valid);
+    const prot = check(good, [...valid, { suite: "web", name: "web/test-app-sri.mjs", issue: 7, since: "2026-12-02", expires: "2026-12-09", evidence: [1] }]);
+    assert.ok(prot.status === 1 && /guards security/.test(prot.stderr), `the change's own list with a protected suite fails its check, though its base is valid (${prot.status}: ${prot.stderr})`);
+    const dup = check(good, [...valid, { ...node }]);
+    assert.ok(dup.status === 1 && /listed twice/.test(dup.stderr), `the change's own list with a duplicate fails its check (${dup.status}: ${dup.stderr})`);
+    const bad = base([...valid, { suite: "web", name: "web/test-app-sri.mjs", issue: 7, since: "2026-12-02", expires: "2026-12-09", evidence: [1] }]);
+    const fix = check(bad, valid);
+    assert.equal(fix.status, 0, `a change fixing a malformed base list passes its check (${fix.stderr})`);
+    const s1 = skips(bad, valid);
+    assert.ok(s1.status === 0 && s1.stdout.trim() === "[]" && /malformed[\s\S]*nothing is skipped/.test(s1.stderr), `a malformed base list: nothing skipped, no failure (${s1.status}: ${s1.stdout} ${s1.stderr})`);
+    const s2 = skips(good, []);
+    assert.ok(s2.status === 0 && s2.stdout.trim() === JSON.stringify([node.name]), `the skips still come from the base's list, not the change's (${s2.stdout})`);
+    n += 5;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 console.log(`quarantine: ${n} checks pass`);
