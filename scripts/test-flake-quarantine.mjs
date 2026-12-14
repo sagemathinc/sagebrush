@@ -42,7 +42,7 @@ const TODAY = "2026-12-03";
   ok(noSkip(T("unsafe_alloc_counts")).startsWith("a security"), "unsafe");
   ok(noSkip({ suite: "node", name: "records census", file: "dist/test/x.test.js" }).startsWith("a security"), "records");
   ok(noSkip({ suite: "web", name: "web/x.mjs" }).startsWith("a web suite"), "web");
-  ok(/also run by/.test(noSkip({ suite: "node", name: "t", file: "dist/test/matlab.test.js" })), "a file outside the wrapper");
+  ok(/also run by/.test(noSkip({ suite: "node", name: "t", file: "dist/test/doctest.test.js" })), "a file outside the wrapper");
   ok(/whole file/.test(noSkip({ suite: "node", name: "dist/test/x.test.js", file: "dist/test/x.test.js", wholeFile: true })), "a whole file");
 }
 
