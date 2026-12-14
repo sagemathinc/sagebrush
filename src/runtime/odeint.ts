@@ -123,6 +123,8 @@ class Common {
   hu = 0.0; tn = 0.0; tsw = 0.0; tolsf = 0.0;
   nst = 0; nfe = 0; nje = 0; nqu = 0; mused = 0; imxer = 0;
   hmin = 0.0; hmxi = 0.0;
+  // (h0 was shrunk below tcrit - t, as t + (tcrit - t) rounded past tcrit; mirrors _State.h0_short)
+  h0Short = false;
   el = new Float64Array(13);
   // (the exit block's snapshot: hu, tn, tsw, nst, nfe, nje, nqu, mused)
   sHu = 0.0; sTn = 0.0; sTsw = 0.0; sNst = 0; sNfe = 0; sNje = 0; sNqu = 0; sMused = 0;
@@ -749,9 +751,20 @@ function stoda(S: Common, tb: Tables): void {
 
 // lsoda.c intdy (k = 0); mirrors _intdy, into dky
 function intdy(S: Common, t: number, dky: Float64Array): number {
-  const yh = S.yh, hu = S.hu;
+  const hu = S.hu;
   const tp = S.tn - hu - 100.0 * EPS * (S.tn + hu);
   if ((t - tp) * (t - S.tn) > 0.0) return -2;
+  nordsieck(S, t, dky);
+  return 0;
+}
+// d = t + h - tcrit lies beyond tcrit in h's direction; unlike d * h > 0.0, the signs cannot underflow (mirrors
+// _crosses)
+function crosses(d: number, h: number): boolean {
+  return h > 0.0 ? d > 0.0 : d < 0.0;
+}
+// The step's Nordsieck polynomial at t, with no range check; mirrors _nordsieck
+function nordsieck(S: Common, t: number, dky: Float64Array): void {
+  const yh = S.yh;
   const s = div(t - S.tn, S.h);
   const n = S.n, nyh = S.nyh;
   for (let i = 0; i < n; i++) dky[i] = yh[i + (S.l - 1) * nyh];
@@ -759,7 +772,6 @@ function intdy(S: Common, t: number, dky: Float64Array): number {
     const c = S.nq - jb;
     for (let i = 0; i < n; i++) dky[i] = yh[i + c * nyh] + s * dky[i];
   }
-  return 0;
 }
 // lsoda.c ewset; mirrors _ewset
 function ewset(S: Common): void {
@@ -877,9 +889,18 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
     S.tn = t;
     S.tsw = t;
     S.maxord = S.mxordn;
+    S.h0Short = false;
     if (itask === 4) {
       if ((tcrit - tout) * (tout - t) < 0.0) return markError(S);
-      if (h0 !== 0.0 && (t + h0 - tcrit) * h0 > 0.0) h0 = tcrit - t;
+      if (h0 !== 0.0 && crosses(t + h0 - tcrit, h0)) {
+        h0 = tcrit - t;
+        // t + (tcrit - t) can round past tcrit; then shrink as the in-step clamps do, and take the first step's
+        // outputs up to tcrit from its polynomial
+        if (crosses(t + h0 - tcrit, h0)) {
+          h0 *= 1.0 - 4.0 * EPS;
+          S.h0Short = true;
+        }
+      }
     }
     S.jstart = 0;
     S.nhnil = 0;
@@ -947,6 +968,11 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
       if ((S.tn - tout) * S.h < 0.0) {
         const hmx = Math.abs(S.tn) + Math.abs(S.h);
         if (Math.abs(S.tn - tcrit) <= 100.0 * EPS * hmx) {
+          if (S.h0Short && S.nst === 1) {
+            nordsieck(S, tout, y);
+            ret.t = tout;
+            return finish(S, 2);
+          }
           for (let i = 0; i < n; i++) y[i] = yh[i];
           ret.t = tcrit;
           return finish(S, 2);
@@ -1043,6 +1069,12 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
     }
     const hmx = Math.abs(S.tn) + Math.abs(S.h);
     if (Math.abs(S.tn - tcrit) <= 100.0 * EPS * hmx) {
+      if (S.h0Short && S.nst === 1) {
+        // tout lies in (tn, tcrit] here: it may be short of tcrit
+        nordsieck(S, tout, y);
+        ret.t = tout;
+        return finish(S, 2);
+      }
       for (let i = 0; i < n; i++) y[i] = yh[i];
       ret.t = tcrit;
       return finish(S, 2);

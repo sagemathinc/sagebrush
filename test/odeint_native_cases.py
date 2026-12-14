@@ -40,7 +40,7 @@ def run(core, case):
                 r, exc = None, (type(e).__name__, str(e))
     finally:
         _lsoda.CORE = "native"
-    rec = {"exc": exc, "warnings": [(w.category.__name__, str(w.message)) for w in ws], "calls": log}
+    rec = {"exc": exc, "warnings": [(w.category.__name__, str(w.message), w.filename, w.lineno) for w in ws], "calls": log}
     if r is not None:
         sol, info = r if kw.get("full_output") else (r, None)
         rec["sol"] = (sol.dtype.str, sol.shape, sol.tobytes().hex())
@@ -120,6 +120,9 @@ CASES = {
     "wrong size return": lambda: ((lambda y, t: [1.0, 2.0]), [1.], [0., 1.], {}),
     "2-d return": lambda: ((lambda y, t: np.ones((1, 1))), [1.], [0., 1.], {}),
     "complex return": lambda: ((lambda y, t: np.array([1j])), [1.], [0., 1.], {}),
+    # (NumPy complex scalars in a list or tuple: real parts with ComplexWarning, attributed to odeint's caller, #7449)
+    "complex scalars in a list": lambda: ((lambda y, t: [np.complex128(-y[0] + 1j), np.float64(1.)]), [1., 0.], [0., 1.], {}),
+    "complex scalars in a tuple": lambda: ((lambda y, t: (np.complex128(-y[0]),)), [1.], [0., 1.], {}),
     "string elements": lambda: ((lambda y, t: ["1.5"]), [1.], [0., 1.], {}),
     "bad element": lambda: ((lambda y, t: [None]), [1.], [0., 1.], {}),
     "raises at call 7": lambda: (raises_at(7), [1.], L(0, 5, 11), {}),
@@ -155,6 +158,13 @@ CASES = {
     "tcrit at grid points": lambda: ((lambda y, t: [-y[0]]), [1.], L(0, 1, 11), dict(tcrit=[0.0, 0.5, 1.0], full_output=True)),
     "tcrit empty": lambda: ((lambda y, t: [-y[0]]), [1.], L(0, 1, 11), dict(tcrit=[], full_output=True)),
     "tcrit stiff": lambda: (robertson, [1., 0., 0.], L(0, 40, 41), dict(tcrit=[10.0, 20.0], full_output=True)),
+    # (h0 clamped to tcrit rounds past it, so it is shortened and the first step's outputs come from its polynomial;
+    # tiny times whose product underflows, #7451)
+    "tcrit h0 shortened": lambda: ((lambda y, t: [2.**52]), [-4053239664633446.5], [-1., -.1000000000000005, -.1000000000000003, -.1, .5],
+                                   dict(h0=2., tcrit=[-.1], atol=1e-12, full_output=True)),
+    "tcrit h0 shortened, descending": lambda: ((lambda y, t: [2.**52]), [4053239664633446.5], [1., .1],
+                                               dict(h0=-2., tcrit=[.1], atol=1e-12, full_output=True)),
+    "tcrit h0 tiny times": lambda: ((lambda y, t: [1e154]), [1.], [1e-154, 1e-157], dict(h0=-2e-154, tcrit=[1e-157], full_output=True)),
     "empty y0": lambda: ((lambda y, t: []), [], L(0, 1, 3), dict(full_output=True)),
     "nested odeint in rhs": lambda: (nested, [1.], L(0, 1, 6), dict(full_output=True)),
     "n=12 coupled stiff": lambda: ((lambda y, t: [-(10.0**k)*(y[k] - math.cos(t)) for k in range(12)]), [0.]*12, L(0, 2, 21), dict(full_output=True)),
