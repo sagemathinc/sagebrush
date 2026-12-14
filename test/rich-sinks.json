@@ -16,7 +16,7 @@
    "owner": "phase-4",
    "role": "board"
   },
-  "web/index.html :: execute :: return { content: [{ type: \"text\", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type === \"markdown\" ? { id: c.id, type: \"markdown\", text: c.ta.value } : { id: c.id, code: c.ta.value, output: nb.outputText(c.out) })) }) }] }; #0": {
+  "web/index.html :: execute :: return { content: [{ type: \"text\", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== \"code\" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out) })) }) }] }; #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
@@ -52,7 +52,7 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: markStale :: if (cell.type !== \"code\" || (!cell.out.childNodes.length && !/\\d/.test(cell.n.textContent))) return; #0": {
+  "web/notebook/notebook.js :: markStale :: if (cell.type !== \"code\" || (!cell.out.childNodes.length && !ran)) return; #0": {
    "owner": "phase-2",
    "role": "host"
   },
