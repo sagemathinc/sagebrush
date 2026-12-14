@@ -6,7 +6,7 @@
 import { FakeFileSync } from "./file-sync.ts";
 import { createHash } from "node:crypto";
 import { projectPort, PROJECT_BOUNDS } from "./project-port.ts";
-import { fileHandler } from "../shell/file-channel.ts";
+import { fileHandler, HELD_FILES, HELD_BYTES } from "../shell/file-channel.ts";
 import { attachProjectFiles } from "./notebook-files.ts";
 import { relayChannel, writeAnswer, RELAY_HEADER, RELAY_STATUS } from "../file-relay.ts";
 
@@ -116,7 +116,7 @@ function session(opts = {}) {
     }
     return { rev };
   };
-  return { fs, port, h, req, readAll, writeAll, wrote, failed };
+  return { fs, port, h, req, readAll, writeAll, wrote, failed, held: () => h.held() };
 }
 
 // ---- the T10 helper-code example: a module and a data file in subfolders, read lazily
@@ -138,6 +138,153 @@ function session(opts = {}) {
   ok((await s.req("stat", { path: "/course/hw1/nope.txt" })).error === "ENOENT", "a missing file: ENOENT");
   ok((await s.req("open", { path: "/course/hw1/data" })).error === "EISDIR", "a folder opened as a file: EISDIR");
   ok((await s.readAll("/course/big.bin")).length === 1000, "a file outside the notebook's folder is read (the project is Python's /)");
+}
+
+// ---- files open at once, read in turn (#5377): each fetched once, charged once against the session's bound
+{
+  const s = session({ bounds: { fileBytes: 100, sessionBytes: 8, entries: 100 }, listMs: 0 });
+  s.fs.put("/course/hw1/a.txt", "AAAA");
+  s.fs.put("/course/hw1/b.txt", "BBBB");
+  const A = await s.req("open", { path: "/course/hw1/a.txt" });
+  const B = await s.req("open", { path: "/course/hw1/b.txt" });
+  const read = (path, fid, pos) => s.req("read", { path, fid, pos, max: 1 }).then((b) => (b.error ? b.error : dec(b)));
+  const got = [await read("/course/hw1/a.txt", A.fid, 0), await read("/course/hw1/b.txt", B.fid, 0), await read("/course/hw1/a.txt", A.fid, 1), await read("/course/hw1/b.txt", B.fid, 1)];
+  ok(got.join(",") === "A,B,A,B", `A, B, A, B interleaved: each its own bytes, within the session's bound of the two files (${got.join(",")})`);
+  ok(s.fs.calls.read === 2, `two files open at once, read in turn: each fetched once (${s.fs.calls.read} reads)`);
+}
+// (a change elsewhere is still seen: a slot is checked against its file's revision at every read; the others kept)
+{
+  const s = session({ listMs: 0 });
+  s.fs.put("/course/hw1/a.txt", "AAAA");
+  s.fs.put("/course/hw1/b.txt", "BBBB");
+  const A = await s.req("open", { path: "/course/hw1/a.txt" });
+  const B = await s.req("open", { path: "/course/hw1/b.txt" });
+  const read = (path, fid, pos) => s.req("read", { path, fid, pos, max: 1 }).then((b) => (b.error ? b.error : dec(b)));
+  await read("/course/hw1/a.txt", A.fid, 0);
+  await read("/course/hw1/b.txt", B.fid, 0);
+  s.fs.put("/course/hw1/a.txt", "aaaa");
+  const r = await read("/course/hw1/a.txt", (await s.req("open", { path: "/course/hw1/a.txt" })).fid, 2);
+  ok(r === "a" && s.fs.calls.read === 3, `a file changed elsewhere is fetched again, not served from its old slot (${r}, ${s.fs.calls.read} reads)`);
+  ok((await read("/course/hw1/b.txt", B.fid, 2)) === "B" && s.fs.calls.read === 3, `b's slot is kept meanwhile (${s.fs.calls.read} reads)`);
+}
+// (with the listing cached (its default 2 s): going back to a file's slot checks it on a fresh listing, so a change or
+// removal elsewhere is seen as a fetch would see it, and an unchanged file is still not fetched again)
+{
+  const files = async () => {
+    const s = session();
+    s.fs.put("/course/hw1/a.txt", "AAAA");
+    s.fs.put("/course/hw1/b.txt", "BBBB");
+    const A = await s.req("open", { path: "/course/hw1/a.txt" });
+    const B = await s.req("open", { path: "/course/hw1/b.txt" });
+    const read = (path, fid, pos) => s.req("read", { path, fid, pos, max: 1 }).then((b) => (b.error ? b.error : dec(b)));
+    const a = (pos) => read("/course/hw1/a.txt", A.fid, pos), b = (pos) => read("/course/hw1/b.txt", B.fid, pos);
+    return { s, a, b, got: [await a(0), await b(0)] };
+  };
+  let { s, a, b, got } = await files();
+  got.push(await a(1), await b(1));
+  ok(got.join(",") === "A,B,A,B" && s.fs.calls.read === 2, `listing cached: A, B, A, B each fetched once (${got.join(",")}, ${s.fs.calls.read} reads)`);
+  ({ s, a, got } = await files());
+  s.fs.put("/course/hw1/a.txt", "aaaa");
+  got.push(await a(1));
+  ok(got.join(",") === "A,B,a", `listing cached: a file rewritten elsewhere, then read after another: its new bytes, not its slot's (${got.join(",")})`);
+  ({ s, a, got } = await files());
+  await s.fs.trash("course/hw1/a.txt");
+  got.push(await a(1));
+  ok(got.join(",") === "A,B,EBADF", `listing cached: a file removed elsewhere, then read after another: refused, not its slot's bytes (${got.join(",")})`);
+}
+// (a refused or failed read keeps a slot that still holds: the next read of it fetches nothing, within a quota of one file)
+{
+  const s = session({ bounds: { fileBytes: 100, sessionBytes: 4, entries: 100 }, listMs: 0 });
+  s.fs.put("/course/hw1/a.txt", "OLD!");
+  const old = await s.req("open", { path: "/course/hw1/a.txt" });
+  await s.fs.trash("course/hw1/a.txt");
+  ok((await s.req("stat", { path: "/course/hw1/a.txt" })).error === "ENOENT", "the file removed elsewhere");
+  s.fs.put("/course/hw1/a.txt", "NEW!");
+  const now = await s.req("open", { path: "/course/hw1/a.txt" });
+  const read = (fid, pos) => s.req("read", { path: "/course/hw1/a.txt", fid, pos, max: 1 }).then((b) => (b.error ? b.error : dec(b)));
+  const got = [await read(now.fid, 0), await read(old.fid, 0), await read(now.fid, 1)];
+  ok(got.join(",") === "N,EBADF,E" && s.fs.calls.read === 1, `the old descriptor refused (EBADF) keeps the new file's slot (${got.join(",")}, ${s.fs.calls.read} reads)`);
+  const t = session({ bounds: { fileBytes: 100, sessionBytes: 4, entries: 100 }, listMs: 0 });
+  t.fs.put("/course/hw1/a.txt", "ABCD");
+  const A = await t.req("open", { path: "/course/hw1/a.txt" });
+  const list = t.fs.list;
+  const r = [await t.req("read", { path: "/course/hw1/a.txt", fid: A.fid, pos: 0, max: 1 })];
+  t.fs.list = async () => ((t.fs.list = list), Promise.reject(Object.assign(new Error("busy"), { code: "RATE_LIMITED" })));
+  r.push(await t.req("read", { path: "/course/hw1/a.txt", fid: A.fid, pos: 1, max: 1 }));
+  r.push(await t.req("read", { path: "/course/hw1/a.txt", fid: A.fid, pos: 1, max: 1 }));
+  const shown = r.map((x) => (x.error ? x.error : dec(x))).join(",");
+  ok(shown === `A,${r[1].error},B` && !!r[1].error && t.fs.calls.read === 1, `a read whose stat failed keeps the slot: the retry fetches nothing (${shown}, ${t.fs.calls.read} reads)`);
+}
+// (room made before a fetch: the slots held and the file fetched are never more than HELD_BYTES together)
+{
+  const s = session();
+  const big = 40 * 2 ** 20;
+  s.fs.put("/course/hw1/x.bin", new Uint8Array(big));
+  s.fs.put("/course/hw1/y.bin", new Uint8Array(big));
+  const atFetch = [];
+  const read = s.fs.read.bind(s.fs);
+  s.fs.read = (p) => (atFetch.push(s.held()), read(p));
+  for (const name of ["x.bin", "y.bin"]) {
+    const o = await s.req("open", { path: `/course/hw1/${name}` });
+    await s.req("read", { path: `/course/hw1/${name}`, fid: o.fid, pos: 0, max: 1 });
+  }
+  ok(JSON.stringify(atFetch) === "[0,0]" && s.held() === big, `two ${big / 2 ** 20} MiB files: the first's slot dropped before the second is fetched (held at each fetch: ${atFetch}; ${s.held()} B after)`);
+  ok(HELD_BYTES === 64 * 2 ** 20, "the slots' bound: 64 MiB, one file at the read bounds");
+}
+// (Codex round 2: files in two folders, their listings cached (the default 2 s))
+{
+  const two = async (opts = {}) => {
+    const s = session(opts);
+    s.fs.put("/course/hw1/da/a.txt", "AAAA");
+    s.fs.put("/course/hw1/db/b.txt", "BBBB");
+    const A = await s.req("open", { path: "/course/hw1/da/a.txt" });
+    const B = await s.req("open", { path: "/course/hw1/db/b.txt" });
+    const read = (path, fid, pos) => s.req("read", { path, fid, pos, max: 1 }).then((b) => (b.error ? b.error : dec(b)));
+    const a = (pos) => read("/course/hw1/da/a.txt", A.fid, pos), b = (pos) => read("/course/hw1/db/b.txt", B.fid, pos);
+    return { s, a, b, got: [await a(0), await b(0)] };
+  };
+  // a write that drops the file read last: the other file's slot is still checked on a fresh listing
+  let { s, a, b, got } = await two();
+  s.fs.put("/course/hw1/da/a.txt", "aaaa");
+  const w = await s.req("write", { path: "/course/hw1/db/b.txt", mode: "replace" }, enc("bbbb"));
+  got.push(await a(1));
+  ok(!w.error && got.join(",") === "A,B,a", `a file rewritten elsewhere, then another written through the channel: its new bytes, not its slot's (${got.join(",")})`);
+  // a listing refused (RATE_LIMITED) while the file fetch is there: answered as from the cached listing, as before
+  ({ s, a, b, got } = await two());
+  const list = s.fs.list.bind(s.fs);
+  s.fs.list = async (p, ...r) => (/da$/.test(p) ? Promise.reject(Object.assign(new Error("busy"), { code: "RATE_LIMITED" })) : list(p, ...r));
+  got.push(await a(1), await b(1));
+  ok(got.join(",") === "A,B,A,B", `a fresh listing refused: the read answered from the cached one (${got.join(",")})`);
+}
+// (a file grown elsewhere since it was listed: room made for its size now, not its listed size)
+{
+  const s = session();
+  const big = 40 * 2 ** 20;
+  s.fs.put("/course/hw1/dx/x.bin", new Uint8Array(big));
+  s.fs.put("/course/hw1/dy/y.bin", "y");
+  const X = await s.req("open", { path: "/course/hw1/dx/x.bin" });
+  const Y = await s.req("open", { path: "/course/hw1/dy/y.bin" });
+  await s.req("read", { path: "/course/hw1/dx/x.bin", fid: X.fid, pos: 0, max: 1 });
+  s.fs.put("/course/hw1/dy/y.bin", new Uint8Array(big));
+  const atFetch = [];
+  const read = s.fs.read.bind(s.fs);
+  s.fs.read = (p) => (atFetch.push(s.held()), read(p));
+  const r = await s.req("read", { path: "/course/hw1/dy/y.bin", fid: Y.fid, pos: 0, max: 1 });
+  ok(!r.error && JSON.stringify(atFetch) === "[0]", `a file grown since it was listed: the other slots dropped for its size now before its fetch (held at the fetch: ${atFetch})`);
+}
+// (the slots' bound: past HELD_FILES files the oldest is dropped, and fetched again when read)
+{
+  const s = session();
+  const n = HELD_FILES + 1;
+  const fid = [];
+  for (let i = 0; i < n; i++) s.fs.put(`/course/hw1/f${i}.txt`, `file ${i}`);
+  for (let i = 0; i < n; i++) fid.push((await s.req("open", { path: `/course/hw1/f${i}.txt` })).fid);
+  for (let i = 0; i < n; i++) await s.req("read", { path: `/course/hw1/f${i}.txt`, fid: fid[i], pos: 0, max: 1 });
+  ok(s.fs.calls.read === n, `${n} files read once each (${s.fs.calls.read} reads)`);
+  const last = await s.req("read", { path: `/course/hw1/f${n - 1}.txt`, fid: fid[n - 1], pos: 5, max: 9 });
+  ok(dec(last) === `${n - 1}` && s.fs.calls.read === n, `the newest ${HELD_FILES} are held: no fetch (${s.fs.calls.read} reads)`);
+  const first = await s.req("read", { path: "/course/hw1/f0.txt", fid: fid[0], pos: 5, max: 9 });
+  ok(dec(first) === "0" && s.fs.calls.read === n + 1, `the oldest was dropped: fetched again, its bytes right (${s.fs.calls.read} reads)`);
 }
 
 // ---- the bounds: refused with words, never truncated
@@ -622,6 +769,56 @@ function session(opts = {}) {
     const r = await m.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
     ok(r.error === want, `the root folder ${how}: a new file in it is ${want} at open (${r.error})`);
   }
+  // (#5597: the root folder's parent, outside what Python sees, holding more entries than a listing is allowed: a new
+  // file in the root is still made, the root gone or a file is ENOENT or ENOTDIR, never E2BIG)
+  const mounted = (setup, opts = { listMs: 0 }) => {
+    const m = session({ root: "/outer/mount", writable: "/", bounds: { entries: 2 }, ...opts });
+    for (const n of ["a", "b", "c"]) m.fs.put(`/outer/${n}.txt`, n);
+    setup(m.fs);
+    const listed = [];
+    const list = m.fs.list.bind(m.fs);
+    m.fs.list = async (d) => (listed.push(d), list(d));
+    return { ...m, listed };
+  };
+  for (const fill of [false, true]) {
+    const m = mounted((fs) => (fs.addFolder("/outer/mount"), fill && fs.put("/outer/mount/x.txt", "x")));
+    const ls = await m.req("list", { path: "/" });
+    const r = await m.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
+    const w = r.error ? r : await m.req("write", { path: "/new.txt", fid: r.fid, mode: "append" }, enc("hi"));
+    await m.port.settle();
+    ok(!r.error && !w.error && dec(m.fs.get("/outer/mount/new.txt") ?? new Uint8Array()) === "hi", `#5597 the root's parent past the listing bound, the root ${fill ? "not " : ""}empty (${JSON.stringify(ls)}): a new file in it is made (${r.error ?? w.error ?? "ok"})`);
+  }
+  for (const [how, setup, want] of [["deleted", (fs) => {}, "ENOENT"], ["a file", (fs) => fs.put("/outer/mount", "x"), "ENOTDIR"]]) {
+    const m = mounted(setup);
+    const r = await m.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
+    ok(r.error === want, `#5597 the root's parent past the listing bound, the root folder ${how}: ${want} at open (${r.error})`);
+    // (…and the root listed by Python just before, still cached: gone or a file since is seen at the open, not at the
+    // push, nothing pending)
+    const c = mounted((fs) => fs.addFolder("/outer/mount"), { listMs: 60_000 });
+    await c.req("list", { path: "/" });
+    c.fs.dirs.delete("/outer/mount");
+    setup(c.fs);
+    const rc = await c.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
+    ok(rc.error === want && c.port.pendingCount() === 0, `#5597 the root listed (cached), then ${how === "deleted" ? "deleted" : "replaced by a file"}: ${want} at open, nothing pending (${rc.error ?? "opened"})`);
+  }
+  // (what a new file in the root costs, as before #5597: the root listed only by the open's own lookups, once even just
+  // after Python listed it, since an open-for-write's pre-check looks the file up fresh (#12235); its parent once, fresh)
+  for (const listMs of [60_000, 0]) {
+    const m = mounted((fs) => {
+      fs.addFolder("/outer/mount");
+      fs.put("/outer/mount/f.txt", "x");
+    }, { listMs });
+    await m.req("list", { path: "/" });
+    const lists = [];
+    for (let i = 0; i < 3; i++) {
+      const before = m.listed.length;
+      const r = await m.req("openw", { path: `/new${i}.txt`, create: true, trunc: true, excl: false });
+      const l = m.listed.slice(before);
+      lists.push(r.error ?? `${l.filter((d) => d === "outer/mount").length}+${l.filter((d) => d === "outer").length}`);
+    }
+    const want = listMs ? '["1+1","1+1","1+1"]' : '["2+1","2+1","2+1"]';
+    ok(JSON.stringify(lists) === want, `#5597 a new file in the root, listings cached ${listMs} ms: root+parent listed per open ${JSON.stringify(lists)} (want ${want})`);
+  }
 }
 // A file removed and made again elsewhere, once seen gone: a handle from before reaches neither
 {
@@ -888,6 +1085,109 @@ function session(opts = {}) {
   ok(rm.error === "EBUSY" && t.port.pendingCount() === 1, `…a removal meanwhile: EBUSY, the write kept (${rm.error})`);
   await ck.advance(900);
   ok(t.fs.get("/course/hw1/result.txt") && dec(t.fs.get("/course/hw1/result.txt")) === "saved" && !t.failed.length && t.port.pendingCount() === 0 && counts.at(-1) === 0, "…saved once the pause ends, nothing reported lost, the pending count back to 0");
+}
+
+// The session's end while an upload is held: a write asked after it began is refused (EBADF), not accepted and left to
+// upload after the end; a write that was looking its file up as it began is refused too; every write accepted before is
+// saved by the time it returns
+{
+  const c = session({ pushMs: 50 });
+  c.fs.addFolder("/course/hw1");
+  const create = c.fs.create.bind(c.fs);
+  let release, held = 0;
+  const gate = new Promise((r) => (release = r));
+  c.fs.create = async (p, b) => { if (p.endsWith("/a.txt")) { held++; await gate; } return create(p, b); };
+  ok((await c.writeAll("/course/hw1/a.txt", "A")).rev !== undefined, "the session's end: a write before it");
+  for (let i = 0; i < 100 && !held; i++) await new Promise((res) => setTimeout(res, 5));
+  // (a new file's write looking up its folder as the end begins)
+  const list = c.fs.list.bind(c.fs);
+  let releaseList;
+  const listGate = new Promise((r) => (releaseList = r));
+  c.fs.list = async (d) => { await listGate; return list(d); };
+  const looking = c.writeAll("/course/hw1/c.txt", "C");
+  await new Promise((res) => setTimeout(res, 10));
+  const closed = c.port.close();
+  await new Promise((res) => setTimeout(res, 10));
+  c.fs.list = list;
+  // (in turn after it: the operations are answered one at a time)
+  const asked = c.writeAll("/course/hw1/b.txt", "B");
+  releaseList();
+  const lookedUp = await looking;
+  const during = await asked;
+  release();
+  await closed;
+  ok(held === 1 && during.error === "EBADF", `…a write asked while it waits on a held upload: EBADF (${JSON.stringify(during)})`);
+  ok(lookedUp.error === "EBADF", `…a write looking its file up as it began: EBADF (${JSON.stringify(lookedUp)})`);
+  ok(c.port.pendingCount() === 0 && dec(c.fs.get("/course/hw1/a.txt")) === "A" && !c.fs.get("/course/hw1/b.txt") && !c.fs.get("/course/hw1/c.txt"),
+    `…once it returns nothing is pending (${c.port.pendingCount()}), the earlier write saved, the refused ones not`);
+  await new Promise((res) => setTimeout(res, 150));
+  ok(c.port.pendingCount() === 0 && !c.fs.get("/course/hw1/b.txt") && !c.fs.get("/course/hw1/c.txt"), "…and nothing uploads after it");
+}
+
+// (a removal waiting for its file's upload as the end begins: refused, the file not moved to the Trash after the end)
+{
+  const c = session({ pushMs: 60_000 });
+  c.fs.addFolder("/course/hw1");
+  const create = c.fs.create.bind(c.fs);
+  let release, held = 0;
+  const gate = new Promise((r) => (release = r));
+  c.fs.create = async (p, b) => { held++; await gate; return create(p, b); };
+  await c.writeAll("/course/hw1/a.txt", "A");
+  const rm = c.req("remove", { path: "/course/hw1/a.txt", folder: false, recursive: false });
+  for (let i = 0; i < 100 && !held; i++) await new Promise((res) => setTimeout(res, 5));
+  const closed = c.port.close();
+  release();
+  await closed;
+  const r = await rm;
+  await new Promise((res) => setTimeout(res, 20));
+  ok(r.error === "EBADF" && !c.fs.calls.trash && dec(c.fs.get("/course/hw1/a.txt")) === "A", `…a removal waiting on its upload as it began: EBADF, the file saved and kept (${JSON.stringify(r)}, ${c.fs.calls.trash ?? 0} trash calls)`);
+}
+
+// (a new file's open inside its commit, looking up its folder, as the end begins: refused, nothing pending after it)
+{
+  const c = session({ pushMs: 50 });
+  c.fs.addFolder("/course/hw1");
+  const create = c.fs.create.bind(c.fs);
+  let release, held = 0;
+  const gate = new Promise((r) => (release = r));
+  c.fs.create = async (p, b) => { if (p.endsWith("/a.txt")) { held++; await gate; } return create(p, b); };
+  await c.writeAll("/course/hw1/a.txt", "A");
+  for (let i = 0; i < 100 && !held; i++) await new Promise((res) => setTimeout(res, 5));
+  // (the handler's own lookup lists the file's folder; the commit's lists the folder's parent, fresh: that one is held)
+  const list = c.fs.list.bind(c.fs);
+  let releaseList, looked = 0;
+  const listGate = new Promise((r) => (releaseList = r));
+  c.fs.list = async (d) => { if (/^\/?course\/?$/.test(d)) { looked++; await listGate; } return list(d); };
+  const opening = c.req("openw", { path: "/course/hw1/c.txt", create: true, trunc: true, excl: false });
+  for (let i = 0; i < 100 && !looked; i++) await new Promise((res) => setTimeout(res, 5));
+  const closed = c.port.close();
+  await new Promise((res) => setTimeout(res, 10));
+  releaseList();
+  const o = await opening;
+  release();
+  await closed;
+  ok(looked === 1 && o.error === "EBADF" && c.port.pendingCount() === 0 && !c.fs.get("/course/hw1/c.txt"),
+    `…a new file's open whose commit was looking up its folder as it began: EBADF, nothing pending after it (${JSON.stringify(o)}, ${c.port.pendingCount()} pending)`);
+}
+
+// (a rename waiting for its file's upload as the end begins: refused, the file not moved after the end)
+{
+  const c = session({ pushMs: 60_000 });
+  c.fs.addFolder("/course/hw1");
+  const create = c.fs.create.bind(c.fs);
+  let release, held = 0;
+  const gate = new Promise((r) => (release = r));
+  c.fs.create = async (p, b) => { held++; await gate; return create(p, b); };
+  await c.writeAll("/course/hw1/a.txt", "A");
+  const mv = c.req("rename", { from: "/course/hw1/a.txt", to: "/course/hw1/b.txt" });
+  for (let i = 0; i < 100 && !held; i++) await new Promise((res) => setTimeout(res, 5));
+  const closed = c.port.close();
+  release();
+  await closed;
+  const r = await mv;
+  await new Promise((res) => setTimeout(res, 20));
+  ok(r.error === "EBADF" && !c.fs.calls.rename && dec(c.fs.get("/course/hw1/a.txt")) === "A" && !c.fs.get("/course/hw1/b.txt"),
+    `…a rename waiting on its upload as it began: EBADF, the file saved and not moved (${JSON.stringify(r)}, ${c.fs.calls.rename ?? 0} rename calls)`);
 }
 
 // A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)
