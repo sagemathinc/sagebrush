@@ -2,7 +2,7 @@
 // A package's pins in the browser's worker (web/lib-lazy.ts, web/lib-chunks.mts): the worker carries each package's
 // registry entry without its per-file pins, and each package's directory, not each file; the pins come with the
 // package's own src chunk, whose bytes the manifest pins, and are held to that chunk strictly before any of it is
-// used (sec2's design conditions, #6906's size ruling).  Each check here has a mutant that fails it (the PR's list).
+// used (the SEC design conditions, #6906's size ruling).  Each check here has a mutant that fails it (the PR's list).
 //   bun web/test-lib-lazy-packages.mjs
 import { createHash } from "node:crypto";
 import { libChunks } from "./lib-chunks.mts";
