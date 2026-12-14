@@ -52,20 +52,29 @@ type __SbWalk<T, D extends unknown[], P extends unknown[] = []> = __SbOn<T, P> e
     | __SbProps<T, R, [T, ...P]>
   : "unresolved";
 type __SbProps<T, R extends unknown[], P extends unknown[]> = { [K in keyof T]-?: __SbWalk<T[K], R, P> }[keyof T];
-// An iterator, generator or iterable as the lib declares one (no member of its own besides the lib's): its TReturn
-// and TNext are type arguments, which TypeScript 5.9's walk reads (Generator<string> is Generator<string, any, any>:
-// opaque, #15566). A generator's three are all its own; another iterator's or iterable's TNext of unknown is the
-// lib's (a builtin iterator is IteratorObject<T, BuiltinIteratorReturn, unknown>, clean to 5.9), any is opaque.
-// (A class whose only member is [Symbol.iterator] is an Iterable here, as types can't tell them apart: a disagreement
-// the check reports, never a site it misses)
-type __SbIterKeys = keyof Generator<unknown, unknown, unknown> | keyof AsyncGenerator<unknown, unknown, unknown> | keyof IteratorObject<unknown, unknown, unknown> | keyof AsyncIteratorObject<unknown, unknown, unknown>;
-type __SbNext<N, R extends unknown[], P extends unknown[]> = 0 extends 1 & N ? "opaque" : unknown extends N ? never : __SbWalk<N, R, P>;
-type __SbIterArgs<T, R extends unknown[], P extends unknown[]> = [Exclude<keyof T, __SbIterKeys>] extends [never]
-  ? T extends Generator<infer Y, infer V, infer N> | AsyncGenerator<infer Y, infer V, infer N>
-    ? __SbWalk<Y, R, P> | __SbWalk<V, R, P> | __SbWalk<N, R, P>
-    : T extends Iterator<infer Y, infer V, infer N> | AsyncIterator<infer Y, infer V, infer N> | Iterable<infer Y, infer V, infer N> | AsyncIterable<infer Y, infer V, infer N>
-    ? __SbWalk<Y, R, P> | __SbWalk<V, R, P> | __SbNext<N, R, P>
-    : never
+// An iterator, generator or iterable that IS one of the lib's (assignable both ways with it, its arguments inferred:
+// a class's own members, private state included, make it none of them, and it is walked by its members as before):
+// its TReturn and TNext are type arguments, which TypeScript 5.9's walk reads (Generator<string> is
+// Generator<string, any, any>: opaque, #15566). The one exception is a builtin iterator, IteratorObject<T,
+// BuiltinIteratorReturn, unknown> (ArrayIterator, MapIterator, SetIterator...), whose unknown TNext is the lib's, not an
+// argument: clean to 5.9. (Types can't tell an IteratorObject<T, undefined, unknown> written out from a builtin iterator,
+// nor a class whose only member is [Symbol.iterator] from an Iterable: disagreements the check reports, never a site it misses)
+type __SbBoth<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type __Sb3<Y, V, N, R extends unknown[], P extends unknown[]> = __SbWalk<Y, R, P> | __SbWalk<V, R, P> | __SbWalk<N, R, P>;
+type __SbIterArgs<T, R extends unknown[], P extends unknown[]> =
+  T extends Generator<infer Y, infer V, infer N> ? (__SbBoth<T, Generator<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P> : never)
+  : T extends AsyncGenerator<infer Y, infer V, infer N> ? (__SbBoth<T, AsyncGenerator<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P> : never)
+  : T extends Iterator<infer Y, infer V, infer N>
+    ? (__SbBoth<T, IteratorObject<Y, BuiltinIteratorReturn, unknown>> extends true ? __SbWalk<Y, R, P>
+      : __SbBoth<T, IteratorObject<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P>
+      : __SbBoth<T, IterableIterator<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P>
+      : __SbBoth<T, Iterator<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P> : never)
+  : T extends AsyncIterator<infer Y, infer V, infer N>
+    ? (__SbBoth<T, AsyncIteratorObject<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P>
+      : __SbBoth<T, AsyncIterableIterator<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P>
+      : __SbBoth<T, AsyncIterator<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P> : never)
+  : T extends Iterable<infer Y, infer V, infer N> ? (__SbBoth<T, Iterable<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P> : never)
+  : T extends AsyncIterable<infer Y, infer V, infer N> ? (__SbBoth<T, AsyncIterable<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P> : never)
   : never;
 type __SbKind<T> = [__SbWalk<T, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]>] extends [infer W]
   ? "store" extends W ? "store" : "opaque" extends W ? "opaque" : "unresolved" extends W ? "unresolved" : "clean"
