@@ -30,11 +30,18 @@ def check_size(width_in, height_in, dpi):
     return width_in, height_in, dpi
 
 
-def figure_png(svg, width_in, height_in, dpi, background, text):
+# (a notebook's figure display, lib/_graphics.py _plan_of: a PNG with a glyph the font lacks can't be drawn
+# faithfully, so it raises as before and the figure is shown as its SVG; a savefig of the user's warns, as
+# matplotlib's does. Set while a figure's _sagebrush_png_ draws it)
+_STRICT = [False]
+
+
+def figure_png(svg, width_in, height_in, dpi, background, text, strict=None):
     """The figure's SVG (100 units per inch) as PNG bytes: int(width * dpi)
     by int(height * dpi) pixels, as matplotlib's Agg canvas, on `background`
     (a CSS color, or None for transparent), with the PNG text chunks in
-    `text` [(key, value)]."""
+    `text` [(key, value)]. A glyph the font lacks warns as matplotlib's does,
+    or with `strict` (default: _STRICT) raises NotImplementedError."""
     import _sbraster
     width_in, height_in, dpi = check_size(width_in, height_in, dpi)
     w, h = int(width_in * dpi), int(height_in * dpi)
@@ -42,6 +49,10 @@ def figure_png(svg, width_in, height_in, dpi, background, text):
         raise ValueError("a PNG of %d x %d pixels: Sagebrush writes at most %d on a side and %d in all"
                          % (w, h, MAX_AXIS, MAX_PIXELS))
     png, missing = _sbraster.render(svg, dpi / 100.0, w, h, background, float(dpi), text)
+    if missing and (_STRICT[0] if strict is None else strict):
+        chars = ", ".join("%r (U+%04X)" % (c, ord(c)) for c in missing)
+        raise NotImplementedError("savefig: PNG output in Sagebrush supports Latin-1, Greek and common math symbols, "
+                                  "and this figure has %s; save it as SVG (a .svg file name) to keep them" % chars)
     if missing:
         import sys
         import warnings

@@ -374,6 +374,36 @@ print([(str(x.message), x.filename == __file__) for x in w], len(b.getvalue()) >
   ].join("\n"));
 });
 
+test("a notebook's figure display is strict: a glyph the font lacks raises in both PNG paths, so the figure is shown as its SVG; the user's savefig still warns (#15439)", () => {
+  const out = py(`
+import io, warnings, matplotlib.pyplot as plt, _graphics, _png
+fig, ax = plt.subplots()
+ax.set_title("\\u754c")
+for name, draw in [("matplotlib", lambda: fig._sagebrush_png_(2)),
+                   ("svg_png", lambda: _graphics.svg_png(fig._svg(), 200, strict=True))]:
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            draw()
+            print(name, "drawn")
+        except NotImplementedError as e:
+            print(name, "NotImplementedError", "U+754C" in str(e), len(w))
+print("strict left", _png._STRICT[0])
+b = io.BytesIO()
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    fig.savefig(b, format="png")
+print("savefig", [x.category.__name__ for x in w], b.getvalue()[:4] == b"\\x89PNG")
+`);
+  assert.equal(out, [
+    "matplotlib NotImplementedError True 0",
+    "svg_png NotImplementedError True 0",
+    "strict left False",
+    "savefig ['UserWarning'] True",
+    "",
+  ].join("\n"));
+});
+
 test("where sys._getframe can't verify the stack (as on Bun), a PNG with missing glyphs is still written, with the warning (#6094)", () => {
   const out = py(`
 import io, sys, warnings, matplotlib.pyplot as plt
