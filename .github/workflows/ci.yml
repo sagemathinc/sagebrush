@@ -1913,8 +1913,10 @@ jobs:
         env:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          # (no report left from an earlier run on a reused checkout: the job's last step reads this run's)
+          # (no report left from an earlier run on a reused checkout, and this job's mark that its test run started: the
+          #  job's last step reads a report only after it, never one an earlier job left when this one failed before here)
           rm -f target/nextest/default/junit.xml
+          : > "$RUNNER_TEMP/nextest-started"
           # (the flake quarantine, test/quarantine.json: its rust tests filtered out here, run in the long tier)
           node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"
           # (a read loop, not mapfile: macOS's bash 3.2 has none, and make test runs this there too)
@@ -1990,13 +1992,14 @@ jobs:
         continue-on-error: true
         working-directory: engine
         run: |
+          [ -f "$RUNNER_TEMP/nextest-started" ] || { echo "nextest: the test run didn't start in this job"; exit 0; }
           python3 - target/nextest/default/junit.xml <<'PY'
           import sys, xml.etree.ElementTree as ET
           try:
               root = ET.parse(sys.argv[1]).getroot()
           except (OSError, ET.ParseError):
               print("nextest: no JUnit report (the test run didn't finish)"); sys.exit(0)
-          bad = [(c.get("classname", ""), c.get("name", ""), k.tag, (k.get("type") or k.get("message") or "")[:80])
+          bad = [(c.get("classname", ""), c.get("name", ""), k.tag, " ".join(x for x in (k.get("type"), k.get("message")) if x)[:120])
                  for c in root.iter("testcase") for k in c if k.tag in ("failure", "error")]
           print(f"nextest: {root.get('tests')} tests, {len(bad)} failed")
           for cls, name, tag, why in bad[:40]:
