@@ -3,7 +3,7 @@
 // each ci.yml job's runs (one per matrix combination), from the last WINDOW successful ci.yml runs on any event, written
 // to ci/pretest/durations.json with the window it came from, and each job's timeout its samples ran under (the smallest
 // in the ci.yml of the window's runs, for each tier: timeout_minutes the short's, timeout_minutes_long the long's), so
-// planShards can tell a job whose timeout a later PR raised.  Refreshed by running this, never edited by hand (@sagebrush, Dec 8).  Needs gh, signed in (the Actions API's job lists).
+// planShards can tell a job whose timeout a later PR raised.  Refreshed by running this, never edited by hand (Dec 8).  Needs gh, signed in (the Actions API's job lists).
 //
 //   node scripts/pretest-durations.mjs [--window 40] [--out ci/pretest/durations.json]
 import { spawnSync } from "node:child_process";
