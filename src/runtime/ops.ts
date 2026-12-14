@@ -2387,8 +2387,9 @@ export function iterOrNull(x: any): any {
       if (isGen(it)) return new GenIter(it);
       return new ProtoIter(it);
     }
+    // (a NumPy scalar's subscript is a mapping's, as its C type's: no sequence to iterate, CPython's TypeError)
     const gi = special(x, "__getitem__");
-    if (gi !== undefined) return new GetitemIter(x, gi);
+    if (gi !== undefined && lookupType(typeOf(x), "_pyjs_numpy_subscript") === undefined) return new GetitemIter(x, gi);
   }
   return null;
 }

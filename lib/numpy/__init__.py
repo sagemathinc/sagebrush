@@ -61,13 +61,50 @@ class generic:
     # complex on the left gives way to these scalars' reflected methods, as
     # NumPy's own decline them; src/runtime/ops.ts binaryNumeric)
     _pyjs_numpy_scalar = True
+    # (its __getitem__ a mapping's subscript, as NumPy's C type has it: no sequence, so iter() refuses the scalar)
+    _pyjs_numpy_subscript = True
 
     @property
     def dtype(self):
         return dtype(type(self).__name__ if type(self).__name__ != "bool_" else "bool")
 
-    def item(self):
+    def item(self, *args):
+        if args:
+            return array(self).item(*args)
         return _PLAIN[type(self)](self)
+
+    def __getitem__(self, key):
+        # (NumPy's: the scalar as a 0-d array indexed, x[()] the scalar, x[...] a 0-d array; an integer its IndexError)
+        if isinstance(key, _builtins.int):
+            raise IndexError("invalid index to scalar variable.")
+        return array(self)[key]
+
+    @property
+    def nbytes(self):
+        return self.dtype.itemsize
+
+    @property
+    def itemsize(self):
+        return self.dtype.itemsize
+
+    @property
+    def strides(self):
+        return ()
+
+    @property
+    def base(self):
+        return None
+
+    @property
+    def T(self):
+        return self
+
+    @property
+    def flags(self):
+        # (a scalar's flags, as NumPy's: its own data, read-only)
+        a = array(self)
+        a.flags.writeable = False
+        return a.flags
 
     @property
     def shape(self):
@@ -84,8 +121,12 @@ class generic:
     def tolist(self):
         return self.item()
 
-    def astype(self, dt):
-        return array(self).astype(dt)[()]
+    def astype(self, dt, order="K", casting="unsafe", subok=True, copy=True):
+        # (the casting rule checked as NumPy's scalar astype checks it, in its words)
+        if casting != "unsafe" and not can_cast(self.dtype, _dtype_of(dt), casting):
+            raise TypeError("Cannot cast scalar from %r to %r according to the rule %r" % (self.dtype, _dtype_of(dt), casting))
+        r = array(self).astype(dt, order=order, casting=casting, subok=subok, copy=copy)
+        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
 
     def tobytes(self, order="C"):
         """The scalar's bytes in memory, as a 0-d array of its dtype holds them."""
@@ -528,6 +569,39 @@ for _name, _cls in (("float64", float64), ("float32", float32), ("complex128", c
     _np.register_scalar(_name, _cls)
 _np.register_scalar("complex64", complex64)
 _np.register_str(str_)
+
+
+# (real, imag and conjugate of a NumPy scalar as NumPy's, of the scalar's own type: those int, float and complex give
+# are Python numbers, so np.int8(127).real + 1 was 128 where NumPy wraps it to np.int8(-128))
+def _self_part(self):
+    return self
+
+
+def _zero_part(self):
+    return type(self)(0)
+
+
+def _c_real(self):
+    # (through the scalar as an array, whose part keeps a NaN's bits, as NumPy's)
+    return array(self).real[()]
+
+
+def _c_imag(self):
+    return array(self).imag[()]
+
+
+def _c_conjugate(self):
+    return type(self)(complex.conjugate(self))
+
+
+for _cls in (float64, float32, bool_) + _builtins.tuple(_g[_n] for _n in _INT_NAMES):
+    _cls.real = property(_self_part)
+    _cls.imag = property(_zero_part)
+    _cls.conjugate = _self_part
+for _cls in (complex128, complex64):
+    _cls.real = property(_c_real)
+    _cls.imag = property(_c_imag)
+    _cls.conjugate = _c_conjugate
 
 
 class object_(generic):
@@ -1343,6 +1417,12 @@ class ufunc:
                 r = r.astype(dt)
             if scalars and r.ndim == 0:
                 r = r[()]
+        if out is not None:
+            # (out is never stretched: a result broadcast past its shape is NumPy's ValueError, out unchanged)
+            o, rs = out[0] if isinstance(out, tuple) else out, _builtins.tuple(getattr(r, "shape", ()))
+            if isinstance(o, ndarray) and rs != o.shape and broadcast_shapes(rs, o.shape) != o.shape:
+                raise ValueError("non-broadcastable output operand with shape %s doesn't match the broadcast shape %s"
+                                 % (_shape_text(o.shape), _shape_text(broadcast_shapes(rs, o.shape))))
         if where is not True:
             r = _np.where3(where, r, out if out is not None else r)
         if out is not None:
@@ -6094,7 +6174,7 @@ def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):
 
 
 def _m_round(self, decimals=0, out=None):
-    return around(self, decimals)
+    return around(self, decimals, out)
 
 
 def _m_clip(self, min=None, max=None, out=None, **kw):
@@ -6369,6 +6449,24 @@ for _name, _f in list(globals().items()):
         _py = _name[3:] in ("all", "any", "clip", "max", "mean", "min", "prod", "std", "sum", "var")
         _np.install(_name[3:], _f if _py else _stands_for_c(_f, True))
 del _py
+
+
+def _via_array(name):
+    # (a scalar method as NumPy's: the method of the scalar as a 0-d array, a 0-d result the scalar again)
+    def f(self, *args, **kwargs):
+        r = getattr(array(self), name)(*args, **kwargs)
+        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
+    f.__name__ = name
+    return f
+
+
+# (after ndarray's methods are installed: those it has)
+for _name in ("reshape", "ravel", "flatten", "squeeze", "transpose", "swapaxes", "copy", "view", "sum", "prod", "mean",
+              "std", "var", "min", "max", "any", "all", "argmax", "argmin", "argsort", "cumsum", "cumprod", "clip", "round",
+              "repeat", "take", "nonzero", "conj", "dot", "searchsorted", "diagonal", "trace", "compress", "byteswap",
+              "fill"):
+    if hasattr(ndarray, _name):
+        setattr(generic, _name, _via_array(_name))
 
 
 def _contains(self, value):
