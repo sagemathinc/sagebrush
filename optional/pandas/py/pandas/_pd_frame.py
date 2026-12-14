@@ -849,9 +849,11 @@ class DataFrame(object):
           that isn't a number, in row order, raising TypeError;
         - no columns: pandas' ValueError.
 
-        Datetime and category columns, and missing values in an object
-        array (pandas fills or propagates them differently per operation),
-        are refused."""
+        Missing values in an object array: NaN with skipna=False (the
+        mean's np.float64 NaN, after its check of the values); with
+        skipna=True the sum fills them with 0, the mean leaves them out, and
+        min and max skip them (NaN when none are left).  Datetime and
+        category columns are refused."""
         if not sel:
             raise ValueError("no types given")
         from . import _pd_category as CT
@@ -865,16 +867,35 @@ class DataFrame(object):
             return R.reduce_column(Column(d, flat), op, skipna)
         if all(d is STR for d in ds):
             return R.reduce_column(Column(STR, [v for c in sel for v in c._pd_values]), op, skipna)
-        if any(bool(c.isna().any()) for c in sel):
-            raise _unsupported("DataFrame.%s(axis=None) of a frame of mixed dtypes with missing values" % op)
         vals = self._pd_values_in_block_order(sel)
+        # (missing values in the object array, as pandas' nanops treats them: with skipna=False the result is NaN
+        # (the mean np.float64's, after its check of the values); with skipna=True the sum fills them with 0, the
+        # mean leaves them out, and min and max skip them (NaN when nothing is left))
+        missing = [is_missing(v) for v in vals]
+        gaps = any(missing)
         if op == "mean":
             for v in self._pd_values_in_block_order(sel, row_major=True):
+                if is_missing(v):
+                    continue
                 if isinstance(v, str):
                     raise TypeError("Could not convert %r to numeric" % (v,))
                 if not isinstance(v, (bool, int, float, np.bool_, np.integer, np.floating)):
                     raise _unsupported("DataFrame.mean(axis=None) of a frame holding %s values" % type(v).__name__)
-            return R.reduce_column(Column("float64", np.array([float(v) for v in vals], dtype=np.float64)), op, skipna)
+            if gaps and not skipna:
+                return np.float64("nan")
+            kept = [v for v, m in zip(vals, missing) if not m]
+            if gaps and not kept:
+                return float("nan")
+            return R.reduce_column(Column("float64", np.array([float(v) for v in kept], dtype=np.float64)), op, skipna)
+        if gaps:
+            if not skipna:
+                return float("nan")
+            if op == "sum":
+                vals = [0 if m else v for v, m in zip(vals, missing)]
+            else:
+                vals = [v for v, m in zip(vals, missing) if not m]
+                if not vals:
+                    return float("nan")
         if not vals:
             return 0 if op == "sum" else float("nan")
         r = vals[0]

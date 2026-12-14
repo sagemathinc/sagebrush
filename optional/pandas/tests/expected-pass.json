@@ -62,6 +62,7 @@
   "test_read_excel_limits.py",
   "test_reduce.py",
   "test_reduce_axis_none.py",
+  "test_reduce_axis_none_missing.py",
   "test_rename_reset.py",
   "test_repr_escape.py",
   "test_repr_html.py",

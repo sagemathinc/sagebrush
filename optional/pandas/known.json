@@ -592,11 +592,6 @@
       "reason": "axis=None over a category column: pandas reduces the frame's values through its Categorical (or as objects, when the categories differ); not written for both axes yet, so it raises before any work"
     },
     {
-      "case": "param.DataFrame.sum-axis-none-mixed-missing",
-      "message": "pandas.DataFrame.sum(axis=None) of a frame of mixed dtypes with missing values is not in Sagebrush's pandas 0.x subset",
-      "reason": "axis=None over mixed dtypes makes an object array; with a missing value pandas fills it (0 for the sum, +-inf for min and max) or gives NaN, per operation and skipna, which isn't written yet; it raises before any work"
-    },
-    {
       "case": "param.DataFrame.mean-axis-none-object",
       "message": "pandas.DataFrame.mean(axis=None) of a frame holding Decimal values is not in Sagebrush's pandas 0.x subset",
       "reason": "axis=None mean of object values: pandas converts them to float64, and Sagebrush converts only bool, int and float values (a str raises pandas' TypeError); other objects raise before any work"
