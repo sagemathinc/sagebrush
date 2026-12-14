@@ -19,7 +19,9 @@ for (const name of ["html_cases.py", "importlib_cases.py"])
 // What depends on the installation, apart from CPython: a curated package's
 // version is its pinned one, by the normalized project name; what this
 // runtime does not do is refused (NotImplementedError), never approximated.
-test("importlib.metadata: a curated package's pinned version; the rest of its API, and reloading a library module, refused", () => {
+// No distribution here declares an entry point: entry_points() is empty,
+// whatever CPython has installed.
+test("importlib.metadata: a curated package's pinned version and its wheel's entry points; the rest of its API, and reloading a library module, refused", () => {
   const code = [
     "import importlib, importlib.metadata as md, json",
     "print(md.version('sortedcontainers'), md.version('SortedContainers'))",
@@ -27,6 +29,8 @@ test("importlib.metadata: a curated package's pinned version; the rest of its AP
     "    ('not curated', lambda: md.version('numpy')),",
     "    ('another normalization', lambda: md.version('sorted-containers')),",
     "    ('files', lambda: md.files('tabulate')),",
+    "    ('entry_points', lambda: md.entry_points()),",
+    "    (\"networkx's backends\", lambda: md.entry_points(group='networkx.backends')),",
     "    ('from-import of distribution', lambda: __import__('importlib.metadata', fromlist=['distribution']).distribution),",
     "    ('not an API', lambda: md.no_such_api),",
     "    ('reload', lambda: importlib.reload(json)),",
@@ -42,6 +46,9 @@ test("importlib.metadata: a curated package's pinned version; the rest of its AP
     "not curated PackageNotFoundError No package metadata was found for numpy",
     "another normalization PackageNotFoundError No package metadata was found for sorted-containers",
     "files NotImplementedError importlib.metadata.files is not supported here: only version(), entry_points() and PackageNotFoundError, for the curated PyPI packages",
+    // (the curated wheels' own entry_points.txt, as CPython lists them with those wheels installed)
+    "entry_points returned EntryPoints((EntryPoint(name='nx_loopback', value='networkx.classes.tests.dispatch_interface:backend_interface', group='networkx.backends'), EntryPoint(name='tabulate', value='tabulate:_main', group='console_scripts')))",
+    "networkx's backends returned EntryPoints((EntryPoint(name='nx_loopback', value='networkx.classes.tests.dispatch_interface:backend_interface', group='networkx.backends'),))",
     "from-import of distribution NotImplementedError importlib.metadata.distribution is not supported here: only version(), entry_points() and PackageNotFoundError, for the curated PyPI packages",
     "not an API AttributeError module 'importlib.metadata' has no attribute 'no_such_api'",
     "reload NotImplementedError importlib.reload(json): the module has no source file Sagebrush can read again (a builtin or library module, or one made in memory)",
