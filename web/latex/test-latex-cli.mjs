@@ -224,7 +224,8 @@ ${"many words ".repeat(14000)}
   const slides = [...html.matchAll(/<section class="slide([^"]*)" data-frame="(\d+)"[^>]*style="([^"]*)"/g)];
   check("render-slides", slides.length === 5 && slides.every((m) => m[3].startsWith("aspect-ratio:160/90;--sfs:")) && slides[2][1] === " va-t", slides.map((m) => m.slice(1)));
   check("render-frame-titles", html.includes('<header class="slide-title">Overlays</header>') && html.includes('<header class="slide-title">A block and a picture<div class="slide-subtitle">with a subtitle</div></header>')
-    && !html.includes("Not shown</header>"), null);
+    // (a [plain] frame keeps its title: beamer's [plain] drops the head, foot and sidebars only, as pdfLaTeX shows it)
+    && html.includes('<header class="slide-title">Not shown</header>'), null);
   check("render-overlays-all-shown", html.includes("Only on three.") && html.includes('<span class="alert">idea</span>') && !html.includes(">\\only<"), null);
   check("render-beamer-block-and-title", html.includes('<div class="bblock block"><div class="bblock-title">Theorem</div>') && html.includes('<div class="institute">Somewhere University</div>'), null);
   const d = await run(dir, "render", "clean.tex");
