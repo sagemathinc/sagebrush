@@ -58,3 +58,85 @@ test("the CPython package's preparser agrees on those literals, and before Pytho
   assert.deepEqual(run(""), IMAGINARY.map(([, now]) => now));
   assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), IMAGINARY.map(([, , old]) => old));
 });
+
+// A top-level : in an f-string field always starts its format spec (a walrus in a field has to be parenthesised), so
+// a spec whose fill is =, f'{x:=>8}', stays as written in both preparsers; it was read as a walrus and the spec
+// preparsed, :=>Integer(8) (#5422). [source, from Python 3.12 on (and this preparser), before 3.12]
+const FORMAT_SPEC: [string, string, string][] = [
+  ["f'{float(1.5):=>8}'", "f'{float(RealNumber('1.5')):=>8}'", `f'{float(RealNumber("1.5")):=>8}'`],
+  ["f'{x:=^8}'", "f'{x:=^8}'", "f'{x:=^8}'"],
+  ["f'{1.5:=8}'", "f'{RealNumber('1.5'):=8}'", `f'{RealNumber("1.5"):=8}'`],
+  ["f'{x=:=>8}'", "f'{x=:=>8}'", "f'{x=:=>8}'"],
+  ["f'{d[a:b]:=>8}'", "f'{d[a:b]:=>8}'", "f'{d[a:b]:=>8}'"],
+  ["f'{x!r:=>8}'", "f'{x!r:=>8}'", "f'{x!r:=>8}'"],
+  // (a parenthesised walrus and a != are still the field's expression)
+  ["f'{(y:=1.5)}'", "f'{(y:=RealNumber('1.5'))}'", `f'{(y:=RealNumber("1.5"))}'`],
+  ["f'{a!=2.5}'", "f'{a!=RealNumber('2.5')}'", `f'{a!=RealNumber("2.5")}'`],
+  // (a spec's precision is not a number literal of the field's: the TS preparser made it RealNumber('8.3'))
+  ["f'{float(1.2345):=>8.3}'", "f'{float(RealNumber('1.2345')):=>8.3}'", `f'{float(RealNumber("1.2345")):=>8.3}'`],
+  // (a string or comment in a field is skipped whole: its :=, [ or } are not the field's; Codex review of #9911)
+  [`f"{':=' + str(2r)}"`, `f"{':=' + str(2)}"`, `f"{':=' + str(2)}"`],
+  [`f"{':=' + str(type(1.5) is float)}"`, `f"{':=' + str(type(RealNumber('1.5')) is float)}"`,
+    `f"{':=' + str(type(RealNumber('1.5')) is float)}"`],
+  [`f"{'abc[':=>8.3}"`, `f"{'abc[':=>8.3}"`, `f"{'abc[':=>8.3}"`],
+  ["f'''{1.5 # := comment\n + 2r}'''", "f'''{RealNumber('1.5') # := comment\n + 2}'''",
+    `f'''{RealNumber("1.5") # := comment\n + 2}'''`],
+  [`f'{"}":>3}'`, `f'{"}":>3}'`, `f'{"}":>3}'`],
+  // (in a spec a { always starts a nested field, {{ too: {{ and }} are escapes only in the literal text)
+  ["f'{1r:=>{{8r}.pop()}}'", "f'{1:=>{{8}.pop()}}'", "f'{1:=>{{8}.pop()}}'"],
+  ["f'{1.5:=>{{2.5}.pop()}}'", "f'{RealNumber('1.5'):=>{{RealNumber('2.5')}.pop()}}'",
+    `f'{RealNumber("1.5"):=>{{RealNumber("2.5")}.pop()}}'`],
+  ["f'{{{1.5}}}'", "f'{{{RealNumber('1.5')}}}'", `f'{{{RealNumber("1.5")}}}'`],
+  ["f'{x!r:>{1.5}}{{'", "f'{x!r:>{RealNumber('1.5')}}{{'", `f'{x!r:>{RealNumber("1.5")}}{{'`],
+  // (a field's comment ends at a bare carriage return too, and an f-string in a field is skipped with its own fields,
+  // whose quotes it may reuse (PEP 701); Codex review of #9911, round 2)
+  ["f'''{1r # comment\r:>{8r}}'''", "f'''{1 # comment\r:>{8}}'''", "f'''{1 # comment\r:>{8}}'''"],
+  [`f'''{f"{ ":" }" + str(2r)}'''`, `f'''{f"{ ":" }" + str(2)}'''`, `f'''{f"{ ":" }" + str(2)}'''`],
+  [`f'''{rf"{ ":" }" + str(2r)}'''`, `f'''{rf"{ ":" }" + str(2)}'''`, `f'''{rf"{ ":" }" + str(2)}'''`],
+];
+
+// Their values, as Sage 10.10 gives them (but the comment's: 3, as CPython and the base preparsers give it, where
+// Sage 10.10 raises SyntaxError): the CPython preparser's evaluated with RealNumber and Integer taken as float and
+// int, the TS runtime's run by the CLI.
+const FORMAT_SPEC_VALUES: [string, string][] = [
+  ["f'{float(1.5):=>8}'", "=====1.5"],
+  ["f'{float(1.2345):=>8.3}'", "====1.23"],
+  [`f"{':=' + str(2r)}"`, ":=2"],
+  [`f"{'abc[':=>8.3}"`, "=====abc"],
+  ["f'''{1 # := comment\n + 2r}'''", "3"],
+  ["f'{1r:=>{{8r}.pop()}}'", "=======1"],
+  ["f'{1r:=>{{2^3}.pop()}}'", "=======1"],
+  ["f'''{1r # comment\r:>{8r}}'''", "       1"],
+  [`f'''{f"{ ":" }" + str(2r)}'''`, ":2"],
+  [`f'''{f"{ ":" }" + str(2^3)}'''`, ":8"],
+];
+
+test("preparse: an f-string format spec whose fill is = is not a walrus, in both preparsers (#5422)", () => {
+  for (const [src, want] of FORMAT_SPEC) assert.equal(preparse(src), want, src);
+  const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
+  const { join } = require("node:path") as typeof import("node:path");
+  const file = join(__dirname, "..", "..", "lib", "sagebrush", "preparse.py");
+  const run = (version: string) => {
+    const script = "import importlib.util, json, sys\n" + version +
+      "spec = importlib.util.spec_from_file_location('pp', sys.argv[1]); pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)\n" +
+      "srcs, vals = json.loads(sys.stdin.read())\n" +
+      "print(json.dumps([[pp.preparse(s) for s in srcs], [eval(pp.preparse(s), {'RealNumber': float, 'Integer': int}) for s in vals]]))\n";
+    const input = JSON.stringify([FORMAT_SPEC.map(([s]) => s), FORMAT_SPEC_VALUES.map(([s]) => s)]);
+    const r = spawnSync("python3", ["-I", "-c", script, file], { input, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const values = FORMAT_SPEC_VALUES.map(([, v]) => v);
+  assert.deepEqual(run(""), [FORMAT_SPEC.map(([, now]) => now), values]);
+  assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), [FORMAT_SPEC.map(([, , old]) => old), values]);
+});
+
+test("f-string format specs whose fill is =, and the fields around them, run as in Sage in the TS runtime (#5422)", () => {
+  const { execFileSync } = require("node:child_process") as typeof import("node:child_process");
+  // (type(1.5) is float only here: the CPython check above takes RealNumber as float)
+  const rows: [string, string][] = [...FORMAT_SPEC_VALUES, [`f"{':=' + str(type(1.5) is float)}"`, ":=False"],
+    ["f'''{1r # comment\r:>{2 if type(1.5) is float else 8}}'''", "       1"]];
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", rows.map(([s]) => `print(${s})`).join("\n")],
+    { encoding: "utf8" });
+  assert.deepEqual(out.split("\n").slice(0, -1), rows.map(([, v]) => v));
+});

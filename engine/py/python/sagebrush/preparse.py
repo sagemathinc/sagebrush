@@ -28,6 +28,69 @@ import sys
 _OPEN, _CLOSE = "([{", ")]}"
 
 
+def _literal_end(code, i, field=False):
+    """The end of the comment or string literal that starts at code[i] (a # or a quote).
+
+    field: code[i] is in an f-string's replacement field, where a comment also ends at a bare carriage return, and an
+    f-string's own fields are skipped whole, so a quote they reuse (PEP 701) does not end it: f"{ ":" }" in a field."""
+    n = len(code)
+    c = code[i]
+    if c == "#":
+        m = re.compile(r"[\r\n]" if field else r"\n").search(code, i)
+        return n if m is None else m.start()
+    triple = code.startswith(c * 3, i)
+    q = c * 3 if triple else c
+    k = i
+    while k and code[k - 1].isalpha():
+        k -= 1
+    fstr = field and code[k:i].lower() in ("f", "rf", "fr")
+    j = i + len(q)
+    while j < n:
+        if code[j] == "\\":
+            j += 2
+            continue
+        if code.startswith(q, j):
+            return j + len(q)
+        if not triple and code[j] == "\n":
+            break
+        if fstr and code[j] == "{":
+            if code[j + 1:j + 2] == "{":
+                j += 2
+                continue
+            j = _field_end(code, j)
+            continue
+        j += 1
+    return j
+
+
+def _field_end(code, j):
+    """The end of the f-string replacement field that starts at code[j] (a {), with the fields nested in its spec."""
+    n, depth, j = len(code), 0, j + 1
+    while j < n:
+        d = code[j]
+        if d in "#'\"":
+            j = _literal_end(code, j, True)
+            continue
+        if d in "([{":
+            depth += 1
+        elif d in ")]}":
+            if not depth:
+                break
+            depth -= 1
+        elif not depth and (d == ":" or d == "!" and code[j + 1:j + 2] != "="):
+            break
+        j += 1
+    # (its conversion and format spec: a { starts a nested field, a } ends this one)
+    while j < n:
+        if code[j] == "{":
+            j = _field_end(code, j)
+            continue
+        if code[j] == "}":
+            return j + 1
+        j += 1
+    return n
+
+
 def _strip(code):
     """String literals and comments replaced by \\0N\\0 placeholders."""
     lits = []
@@ -35,28 +98,9 @@ def _strip(code):
     i, n = 0, len(code)
     while i < n:
         c = code[i]
-        if c == "#":
-            j = code.find("\n", i)
-            e = n if j < 0 else j
-            lits.append(code[i:e])
-            out.append("\0%d\0" % (len(lits) - 1))
-            i = e
-            continue
-        if c in "'\"":
-            triple = code.startswith(c * 3, i)
-            q = c * 3 if triple else c
+        if c in "#'\"":
             # (a string prefix, r, b, f, ..., stays in the code)
-            j = i + len(q)
-            while j < n:
-                if code[j] == "\\":
-                    j += 2
-                    continue
-                if code.startswith(q, j):
-                    j += len(q)
-                    break
-                if not triple and code[j] == "\n":
-                    break
-                j += 1
+            j = _literal_end(code, i)
             lits.append(code[i:j])
             out.append("\0%d\0" % (len(lits) - 1))
             i = j
@@ -250,20 +294,30 @@ def _expression(code):
 
 
 def _fstring(lit, raw=False):
-    out, i = [], 0
+    # (fields: how many replacement fields are open past their expression, in a conversion or format spec, where a {
+    # always starts a nested field and a } ends the field: {{ and }} are escapes only in the literal text, so
+    # f'{x:{{8}.pop()}}' has the nested field {{8}.pop()})
+    out, i, fields = [], 0, 0
     while i < len(lit):
         c = lit[i]
-        if c in "{}" and lit[i + 1:i + 2] == c:
+        if c in "{}" and lit[i + 1:i + 2] == c and not fields:
             out.append(c + c)
             i += 2
             continue
+        if c == "}" and fields:
+            fields -= 1
         if c != "{":
             out.append(c)
             i += 1
             continue
+        fields += 1
         depth, j = 0, i + 1
         while j < len(lit):
             d = lit[j]
+            if d in "#'\"":
+                # (a string or comment in the field is skipped whole: its :, ! or brackets are not the field's)
+                j = _literal_end(lit, j, True)
+                continue
             if d in "([{":
                 depth += 1
             elif d in ")]":
@@ -272,7 +326,10 @@ def _fstring(lit, raw=False):
                 break
             elif d == "}":
                 depth -= 1
-            elif d in ":!" and depth == 0 and lit[j + 1:j + 2] != "=":
+            elif d == ":" and depth == 0:
+                # (a top-level : always starts the format spec, f'{x:=>8}': a walrus in a field is parenthesised)
+                break
+            elif d == "!" and depth == 0 and lit[j + 1:j + 2] != "=":
                 break
             j += 1
         inner, ls = _strip(lit[i + 1:j])
