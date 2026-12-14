@@ -21,6 +21,7 @@ import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
+import { sourceText } from "./runtime/source-coding";
 
 const builtinNames = new Set(Object.keys(R.builtins));
 
@@ -417,6 +418,9 @@ export function execModule(source: string, filename: string, name: string, isPac
   try {
     ({ compiled, script } = compileCached(source, filename, name, sage, jsName));
   } catch (e) {
+    // (a module that doesn't compile leaves sys.modules too, as one whose exec raised: else the next import
+    // returns the empty module instead of raising the SyntaxError again)
+    for (const k of keys) dictDelete(R.sysModules, k);
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
@@ -644,11 +648,15 @@ const fileRead = (p: string) => {
   if (embedded === undefined || !p.startsWith(LIB_VIRTUAL + "/")) {
     // (a file there that can't be read, a shared file whose bytes are not the ones shared say: the OSError open()
     // raises on it, as CPython's loader does, not an internal error)
+    let bytes: Uint8Array;
     try {
-      return readFileSync(cwdPath(p), "utf8");
+      bytes = readFileSync(cwdPath(p));
     } catch (e) {
       return fsOSError(e, p);
     }
+    // (in the codec a coding declaration names, PEP 263, else UTF-8; a Buffer in Node, a plain Uint8Array from the
+    // browser's fs, web/shims/fs.ts, so decoded with TextDecoder, never Buffer's toString)
+    return sourceText(bytes);
   }
   try {
     return embedded[p.slice(LIB_VIRTUAL.length + 1)];

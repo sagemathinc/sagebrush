@@ -14,6 +14,13 @@ const png = (fill) => { const u = new Uint8Array(64).fill(fill); u.set(PNG); ret
 const A = "/Attachments/board-a", B = "/Attachments/board-b";
 // (the pictures' content names, as a board names them: a file is copied only if its bytes are its name's)
 const ONE = await contentName(png(1)), TWO = await contentName(png(2));
+/** the name web/board/images.ts gives bytes without crypto.subtle: FNV-1a, twice (not collision-resistant) */
+const fnvName = (bytes) => {
+  let a = 0x811c9dc5, b = 0x01000193 ^ bytes.length;
+  for (const x of bytes) { a = Math.imul(a ^ x, 0x01000193); b = Math.imul(b ^ x, 0x5bd1e995); }
+  return "i" + (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
+};
+const FNV1 = fnvName(png(1));
 /** a stand-in workspace: the source board's two picture files; `failRead`, paths whose read fails */
 function ws(failRead = new Set()) {
   const files = new Map([[`${A}/${ONE}.png`, png(1)], [`${A}/${TWO}.png`, png(2)]]);
@@ -130,9 +137,12 @@ const names = [ONE, TWO, "ibrowser"];
   const subtle = Object.getOwnPropertyDescriptor(globalThis.crypto, "subtle");
   Object.defineProperty(globalThis.crypto, "subtle", { value: undefined, configurable: true });
   try {
+    ok((await contentName(png(1))) === null, "no SHA-256 here: no content name (never images.ts's FNV-1a fallback)");
     const w = ws();
-    const lost = await copyBoardPictures(w, "a", "b", [ONE], creator(w));
-    ok(J(lost) === J([ONE]) && !w.files.has(`${B}/${ONE}.png`), "no SHA-256 here: not copied, reported", lost);
+    // (a file named by images.ts's FNV-1a fallback, as a board kept outside a secure context names it: still not taken)
+    w.files.set(`${A}/${FNV1}.png`, png(1));
+    const lost = await copyBoardPictures(w, "a", "b", [ONE, FNV1], creator(w));
+    ok(J(lost) === J([ONE, FNV1]) && ![...w.files.keys()].some((p) => p.startsWith(B)), "no SHA-256 here: not copied, reported (an FNV-named file too)", lost);
   } finally {
     if (subtle) Object.defineProperty(globalThis.crypto, "subtle", subtle); else delete globalThis.crypto.subtle;
   }
