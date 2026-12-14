@@ -127,3 +127,168 @@ x^2 True
 ValueError
 (2*a + 1)*x True
 ValueError
+2*x^2 + x True
+0 True
+3*x^2 True
+0 True
+TypeError
+3*x^2 True
+TypeError
+2*x^2 + x True
+0 True
+3*x^2 True
+0 True
+TypeError
+3*x^2 True
+TypeError
+2*x^2 + x True
+0 True
+3*x^2 True
+0 True
+TypeError
+3*x^2 True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+3*x^2 True
+3*x^2 True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+3*x^2 True
+3*x^2 True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+3*x^2 True
+3*x^2 True
+3*x^2 True
+3*x^2 True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+0 True
+0 True
+TypeError
+TypeError
+TypeError
+TypeError
+0 True
+0 True
+TypeError
+TypeError
+TypeError
+TypeError
+0 True
+0 True
+TypeError
+TypeError
+TypeError
+TypeError
+0 True
+0 True
+0 True
+0 True
+0 True
+0 True
+0 True
+0 True
+0 True
+0 True
+x^2 True
+0 True
+0 True
+0 True
+x^2 True
+0 True
+TypeError
+TypeError
+TypeError
+0 True
+TypeError
+TypeError
+TypeError
+0 True
+TypeError
+ZeroDivisionError
+0 True
+TypeError
+x True
+x True
+NameError
+0 True
+ZeroDivisionError
+NameError
+x True
+x True
+NameError
+ZeroDivisionError
+0 True
+NameError
+x True
+TypeError
+TypeError
+TypeError
+TypeError
+x^2 + x True
+x^2 + x True
+x^2 + x True
+x^2 + b*x True
+x^2 + b*x True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+x^2 + x True
+x^2 + x True
+x^2 + x True
+x^2 + e*x True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+0 True
+0 True
+x True
+0 True
+0 True
+x True
+0 True
+0 True
+x True
+0 True
+0 True
+x True
+0 True
+x True
+x True
+0 True
+0 True
+x True
+0 True
+0 True
+x True
+0 True
+0 True
+x True
+3*x True
+4*x True
+2.00000000000000*x True
+0 True

@@ -85,3 +85,75 @@ show(CC['x'], {1: [1, 2]})
 show(CC['x'], {1: []})
 show(K['x'], {1: [1, 2]})
 show(K['x'], {1: []})
+
+# Word-sized modular rings accept shifted blocks and integral rational
+# indices. Larger moduli use scalar coefficients and list indices.
+for B in [GF(7), Zmod(8), Zmod(2^64 - 1), Zmod(2^64), Zmod(2^70), GF(2^89 - 1)]:
+    R = B['x']
+    show(R, {1: [1, 2]})
+    show(R, {1: []})
+    show(R, {QQ(2): 3})
+    show(R, {QQ(2): 0})
+    show(R, {3/2: 0})
+    show(R, {2: 3})
+    show(R, {(2,): 3})
+for B in [ZZ, QQ, RR, CC, RDF, CDF, K]:
+    show(B['x'], {QQ(2): 3})
+
+# Inexact multivariate rings convert keys even for zero terms.
+for B in [RR, CC, RDF, CDF]:
+    M = B['x,y']
+    show(M, {('1', 0): 0})
+    show(M, {1: 0})
+    show(M, {(0, 1): 1, (0, '0'): 0})
+    show(M, {(1, 0, '0'): 0})
+    show(M, {(1, 0, 2): 0})
+    show(M, {(3/2, 0): 0})
+for B in [ZZ, QQ, GF(7), F, Zmod(8), K]:
+    show(B['x,y'], {('1', 0): 0})
+
+# None is not a zero coefficient in large binary extensions.
+E = GF(2^17, 'e')
+for B in [F, GF(2^15, 'u'), GF(2^16, 'v'), E]:
+    show(B['x'], {1: None})
+    show(B['x,y'], {(1, 0): None})
+    show(B['x'], {1: [None, 1]})
+    show(B['x'], {1: 0})
+
+# A negative degree discards the whole block only after conversion.
+for B in [GF(2), F, E]:
+    R = B['x']
+    show(R, {-1: 'bad'})
+    show(R, {-1: 1/2})
+    show(R, {-1: 1/3})
+    show(R, {-1: [1, 'bad']})
+    show(R, {-1: [1, 1], 1: 1})
+    show(R, {1: 1, -1: None})
+
+# A polynomial block differs from a polynomial used as a coefficient.
+for B in [F, E]:
+    R = B['x']
+    show(R, {1: RR['t'].gen() + 1})
+    show(R, {1: [R.gen(), 1]})
+    show(R, {-1: [R.gen(), 1]})
+    show(R, {1: [R(1), 1]})
+    show(R, {1: R.gen() + 1})
+    show(R, {1: QQ['t'].gen() + 1})
+    show(R, {1: [ZZ['t'].gen(), 1]})
+    show(R, {1: [QQ['t'].gen(), 1]})
+    show(R, {1: [RR['t'].gen(), 1]})
+    show(R, {1: K['t'].gen()})
+    show(B['x,y'], {(1, 0): R.gen()})
+    show(B['x,y'], {(1, 0): RR['t'].gen() + 1})
+
+# Two nonzero exact terms with the same truncated exponent disappear
+# together, even with unequal magnitudes. A third term survives.
+for B in [QQ, ZZ, GF(7), F, E, Zmod(8), Zmod(2^70), K]:
+    M = B['x,y']
+    show(M, {(1, 0): 1, (3/2, 0): -1})
+    show(M, {(1, 0): 1, (3/2, 0): 2})
+    show(M, {(1, 0): 1, (3/2, 0): 0})
+show(QQ['x,y'], {(1, 0): 1, (3/2, 0): 2, (4/3, 0): 3})
+show(QQ['x,y'], {(0, 3/2): 2, (0, 1): 1, (1, 0): 4})
+show(RR['x,y'], {(1, 0): 1, (3/2, 0): 2})
+show(RR['x,y'], {(1, 0): 1, (3/2, 0): 0})
