@@ -121,9 +121,13 @@ try {
   at = "the notebook read-only while the entry can't write";
   // (#6276: milestone M1's store can't write (entry-boot.js ENTRY_WRITES), so the notebook opens run-only (as it did
   // before the reload above, where its cell ran): text typed into a cell isn't taken, nor a new text cell, a title or a
-  // language, so no edit is offered and then refused as a save)
+  // language, so no edit is offered and then refused as a save.  The page may still be the one whose cell ran (the
+  // service worker already in control, no reload): the run's own save, of the notebook as it was, was refused then, and
+  // is kept.  What is checked is that no edit reached a refused save: a refused document, if any, is the notebook as
+  // it stood before the typing: its one cell's code, no new cell, the title not the one typed, its language)
+  const editRefused = `((d, b) => d != null && (d.cells?.length !== 1 || d.cells[0].code !== "print(6 * 7)" || /Renamed/.test(d.name ?? "") || d.mode !== b.mode))(sagebrush.notebook.store?.refusedDoc, globalThis.__before)`;
   const typed = await ev(`(() => {
-    const nb = sagebrush.notebook, ta = nb.cells()[0].ta, refusedBefore = nb.store?.refusedDoc != null; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    const nb = sagebrush.notebook, ta = nb.cells()[0].ta; globalThis.__before = nb.snapshot(); const refusedBefore = ${editRefused}; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
     const inserted = document.execCommand("insertText", false, " # typed");
     const name = document.querySelector("#nbname"), mode = document.querySelector("#mode"), addmd = document.querySelector("#addmd"), title = name.value, lang = nb.mode;
     name.focus(); name.select();
@@ -133,7 +137,7 @@ try {
       renamed, titleKept: name.value === title, modeOff: mode.disabled, addOff: addmd.disabled, cells: nb.cells().length, langKept: nb.mode === lang };
   })()`);
   await sleep(1000);
-  const refusedAfterTyping = await ev("sagebrush.notebook.store?.refusedDoc != null");
+  const refusedAfterTyping = await ev(editRefused);
   ok(typed.runOnly === true && typed.readOnly && typed.cls && !typed.inserted && typed.code === "print(6 * 7)" && typed.model === "print(6 * 7)" && !typed.refusedBefore && !refusedAfterTyping, `the notebook opens run-only: typing changes nothing and no save is refused (${JSON.stringify({ ...typed, refusedAfterTyping })})`);
   ok(!typed.renamed && typed.titleKept && typed.modeOff && typed.addOff && typed.cells === 1 && typed.langKept && !refusedAfterTyping, `…nor do the page's controls: the title, the language, + Text cell (${JSON.stringify(typed)})`);
 
@@ -148,7 +152,7 @@ try {
     return { allLocked: nb.cells().every((c) => c.ta.readOnly), inserted, code: ta.value, model: nb.snapshot().cells[0].code };
   })()`);
   await sleep(500);
-  const refusedAgain = await ev("sagebrush.notebook.store?.refusedDoc != null");
+  const refusedAgain = await ev(editRefused);
   ok(again.allLocked && !again.inserted && again.code === "print(6 * 7)" && again.model === "print(6 * 7)" && !refusedAgain, `…and set run-only again (the same value): every field locked again, nothing typed taken or refused (${JSON.stringify({ ...again, refusedAgain })})`);
 
   at = "signing out with an edit that can't be saved";
