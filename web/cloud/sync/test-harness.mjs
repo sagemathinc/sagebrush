@@ -50,6 +50,7 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
     const waiting = [];
     let closed = null;
     let revoked = false;
+    const onClose = [];
     ws.addEventListener("message", (e) => {
       const m = JSON.parse(e.data);
       if (m.t === "revoked") revoked = true;
@@ -57,7 +58,10 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
       if (w >= 0) waiting.splice(w, 1)[0].resolve(m);
       else queue.push(m);
     });
-    ws.addEventListener("close", (e) => (closed = e.code));
+    ws.addEventListener("close", (e) => {
+      closed = e.code;
+      for (const f of onClose.splice(0)) f(closed);
+    });
     let req = 0;
     const s = {
       status: 101,
@@ -66,6 +70,15 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
       /** Every automatic claim sent, in send order: { doc, client, req, answer } (answer undefined until it comes; test-sync.mjs's #5986 case). */
       claims: [],
       get closed() { return closed; },
+      /** The close code once the socket is closed, or null if it is still open after `ms` (a bound for a failure, never
+       *  a wait for success: a close that comes sooner returns at once, so no test depends on how fast the box is). */
+      whenClosed(ms = 15000) {
+        if (closed !== null) return Promise.resolve(closed);
+        return new Promise((resolve) => {
+          const t = setTimeout(() => resolve(null), ms);
+          onClose.push((code) => (clearTimeout(t), resolve(code)));
+        });
+      },
       send: (m) => ws.send(JSON.stringify(m)),
       /** The next message `match` accepts, or null after 3 seconds. */
       next(match = () => true) {
