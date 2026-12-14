@@ -1,4 +1,5 @@
 // ci: web-runner order=607 runner=bun
+// ci: inline (ci.yml's cloud-core job runs it on both cores with the .wasm it builds)
 // The stand-in and optional Wasm core against their interface (cloud-core.ts): round trips through a fake
 // bucket, diffs, dedup, and the errors the sync adapter and the fault rows rely on.
 //   bun web/workspace/test-cloud-core-mock.mjs [--both | --mock]  (build-cloud-core.mjs first for --both)
