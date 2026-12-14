@@ -68,17 +68,21 @@ try {
     request.then(() => { throw new Error("request finished before its gate"); }),
   ]);
 
-  // ---- hold a creator after its read of HEAD, let another create, then release the late put
+  // ---- hold a creator after its config write, just before its HEAD write; another create of the same id (another
+  // config) meanwhile is refused and writes nothing; HEAD and config are then both the first creator's
   {
     const id = "a".repeat(26), v = volume(id);
-    const create = (sealed_meta) => v.create({ vid: id, owner: sha(A), device: "one", sealed_meta, config: b64("config"), key_commitment: "kc" });
+    const create = (sealed_meta) => v.create({ vid: id, owner: sha(A), device: "one", sealed_meta, config: b64("config " + sealed_meta), key_commitment: "kc" });
+    const config = async () => (await bucket.get(`v/${id}/config`))?.text();
     await v.testHold({ name: "create" });
-    const held = create("late");
+    const held = create("first");
     await beforeResult(v.testReached(), held);
-    const first = await create("first"), before = await stored(id);
+    const racing = await create("racing");
+    ok(racing.error?.status === 409 && (await config()) === "config first" && (await bucket.head(`v/${id}/HEAD`)) === null, "a racing create while one is in progress: 409, nothing of it written");
     await v.testOpen({ name: "create" });
-    ok(first.ok?.generation === 0 && (await held).error?.status === 409 && (await stored(id)) === before, "a racing create: 409, HEAD unchanged");
-    ok((await create("again")).error?.status === 409 && (await stored(id)) === before, "a repeated create: 409, HEAD unchanged");
+    const won = await held, before = await stored(id);
+    ok(won.ok?.generation === 0 && JSON.parse(before).sealed_meta === "first" && (await config()) === "config first", "…the first create completes: its HEAD and its config");
+    ok((await create("again")).error?.status === 409 && (await stored(id)) === before && (await config()) === "config first", "a repeated create: 409, HEAD and config unchanged");
   }
 
   // ---- a volume: created with its config; HEAD at generation 0
