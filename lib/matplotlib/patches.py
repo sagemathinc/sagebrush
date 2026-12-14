@@ -216,7 +216,10 @@ class Patch:
         from matplotlib.colors import to_rgba
         if self._edge is None:
             rc = getattr(self, "_edge_rc", None if self._fill else "black")
-            return (0.0, 0.0, 0.0, 0.0) if rc is None else to_rgba(rc, self._alpha)
+            if rc is None:
+                return (0.0, 0.0, 0.0, 0.0)
+            # (an RGBA kept as read when the patch was made ('C0' with its int 1), as matplotlib keeps it)
+            return rc if isinstance(rc, tuple) and len(rc) == 4 and self._alpha is None else to_rgba(rc, self._alpha)
         e = self._edge
         return e if isinstance(e, tuple) and len(e) == 4 and self._alpha is None else to_rgba(e, self._alpha)
 

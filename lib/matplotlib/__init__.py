@@ -181,13 +181,21 @@ def _v_color(key, v):
 def _v_color_rc(key, v):
     # (a color as an rc value, as matplotlib's validate_color reads one: a color as it is ('001' a gray, 'C00' the
     # cycle's first), else hex digits without the '#', else the numbers of an RGB(A) tuple in one string, comma
-    # separated, in parentheses or brackets or not; a color Sagebrush doesn't read (xkcd) kept as given)
+    # separated, in parentheses or brackets or not, read as a Python literal (a list kept a list); a color Sagebrush
+    # doesn't read (xkcd) kept as given)
     if isinstance(v, str):
+        import ast
         from matplotlib.colors import to_rgba
-        t = v.strip().lstrip("([").rstrip(")]")
-        for c in (v, "#" + v, t.split(",") if "," in t else None):
+        def literal(s):
             try:
-                c = c if isinstance(c, str) else tuple(float(f) for f in c)
+                c = ast.literal_eval(s.strip())
+            except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+                return None
+            return c if isinstance(c, (tuple, list)) else None
+        for c in (v, "#" + v, literal(v)):
+            if c is None:
+                continue
+            try:
                 to_rgba(c)
                 return c
             except (ValueError, TypeError):
