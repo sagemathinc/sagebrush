@@ -222,7 +222,11 @@ export const LATEX_LAZY = {
 // (341,721 raw / 117,319 gzip: Dec 9 2026, a switch mid-paragraph styling the text after it only (each run's style kept
 //  as it was), a box's or span's text sized once (a table's cells, \mbox, \fbox, \alert and the rest), and tabularx's width shared by its X columns: 341,657 / 117,255 measured on the shipped build over master
 //  13f932ee, + 64 (the cap before: 337,705 / 115,961))
-export const LATEX_CAPS = { raw: 341721, gzip: 117319 };
+// (345,220 raw / 118,816 gzip: Dec 14 2026, a tabular's preamble and \\multicolumn as LaTeX2e's (#13122) on master: 345,156 / 118,752 measured on the shipped build of
+//  its merge with master, + 64)
+// (348,416 raw / 119,633 gzip: Dec 14 2026, beamer's metropolis theme (#9143) on master: 348,352 / 119,569 measured on the shipped build of
+//  its merge with master, + 64)
+export const LATEX_CAPS = { raw: 348416, gzip: 119633 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -233,7 +237,10 @@ export const LATEX_LAZY_CAPS = {
   //  a comments file or someone comments in it. 16 KiB gzip, was 14: Oct 31, for the shared pass
   //  in the comments' core, measured 35,707 / 14,289 at master 7ff6d103 -> 39,564 / 15,774 at its head; it holds only
   //  with the pass's measured benefit on VM3)
-  COMMENTS_DOC: { label: "the LaTeX document comments' chunk", raw: 40 * 1024, gzip: 16 * 1024 },
+  //  41,864 / 16,405: Dec 10, audit B1312's fixes in the core (a write's own registers checked before it is called
+  //  saved, the pairs found from the suffix's side, a long span found by its tail, the merge's unknown fields and one
+  //  message order): 41,800 / 16,341 measured on the shipped build, + 64; lazy)
+  COMMENTS_DOC: { label: "the LaTeX document comments' chunk", raw: 41864, gzip: 16405 },
   // (the agent pairing: web/workspace/agent-ui.ts, the shared module, through web/latex/agent.ts, fetched only to connect
   //  an agent (the Agent button, a ?pair= link, a remembered one). 44 KiB / 15.5 KiB: 2026-11-04, for the
   //  pairing's growth (30.3K -> 43.6K); split notebook-edit and reload/restore behind options with the git-proto
@@ -360,7 +367,9 @@ export const LATEX_LAZY_CAPS = {
   //  8 KiB / 3.5 KiB: Nov 4, beamer's furniture (6,107 / 2,681) plus
   //  the fixes its review required (7,566 / 3,312), about 7.6% room
   //  on each; lazy: no growth for other documents)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 8 * 1024, gzip: 3.5 * 1024 },
+  //  12,371 / 5,125: Dec 9, the metropolis theme, \setbeamercolor, the title frame and standout frames (12,307 / 5,061
+  //  measured, + 64; lazy: a document without slides never pays for it)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 12371, gzip: 5125 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
