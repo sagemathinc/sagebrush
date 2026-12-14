@@ -352,7 +352,8 @@ export type BoardMode = "python" | "sage" | "magma" | "matlab" | "cpython" | "gn
 // (written out, not read from src/modes.ts: scripts/board-format-schema.mjs reads BoardMode from this file's text, and
 // packages/sagebrush-board compiles web/ alone. The last two are website runtimes only.)
 const MODES = ["sage", "magma", "matlab", "cpython", "gnur"] as const;
-export const ITEM_MODES = ["python", ...MODES] as const;
+// Keep both arrays literal so Bun drops them from the Terminal, which needs only isBoard.
+export const ITEM_MODES = ["python", "sage", "magma", "matlab", "cpython", "gnur"] as const;
 export const LANGUAGE_NAMES: Record<string, string> = {
   python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB", cpython: "Python (CPython)", gnur: "R (GNU R)",
 } satisfies Record<BoardMode, string>;
