@@ -172,7 +172,9 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
           // (the page's document, not the file's, is then what the load gives: the page attaches it again, the store stays
           //  refused, and the placeholder compared stays the one shown, so a later reconnect doesn't read over it either)
           let kept = false;
-          store.loadGuard = () => { if (!edited()) return null; kept = true; return notebook.snapshot(); };
+          // (another notebook shown by the time the read is back (File → New while it was out): the page's notebook isn't
+          //  this file's, so it is never kept as its edit, nor said to be: the store takes what was read, shown nowhere)
+          store.loadGuard = () => { if (!shown(path) || !edited()) return null; kept = true; return notebook.snapshot(); };
           await Promise.resolve(open(store, path, { reopen: true })).then(() => { if (kept) keptEdits(); else notePlaceholder(); }, () => {
             store.loadGuard = null;
             if (kept) keptEdits(); else notePlaceholder();

@@ -2778,8 +2778,14 @@ async function fileNameWins(id, still = () => current.kind === "browser" && curr
     if (pageMay().rename) nb.setMeta({ name: base, file_rename: null });
   } catch {}
 }
+// (the CoCalc entry's reopen on reconnect (its file read again, the only "cocalc" open with an intent) holds the editor
+//  read-only from the detach until the read has attached or failed: detached, nothing typed could be kept, and a notebook
+//  opened or a sign-out meanwhile would lose it (#15451). Another navigation lets the hold go before its own detach, so
+//  the notebook it opens is editable at once)
+let reopenHold = null;
 async function open(store, id, kind = "browser", guard = null, intent = null) {
   const endSwitch = await navLease();
+  let myHold = null;
   try {
   for (const f of beforeSwitch) await f();
   await shareTest.beforeLeave?.();
@@ -2801,6 +2807,12 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   const viewKey = notebookViewKey(id, kind);
   const restoreView = viewKey ? viewToRestore(viewKey, document) : null;
   if (ENTRY_WRITES && current.kind === "cocalc") nb.store?.detachHistory?.();
+  reopenHold?.();
+  if (intent && kind === "cocalc") {
+    let on = true;
+    nb.lockEdits(true);
+    myHold = reopenHold = () => { if (!on) return; on = false; nb.lockEdits(false); if (reopenHold === myHold) reopenHold = null; };
+  }
   nb.detach();
   docGen++;
   pageRunGone?.();
@@ -2863,6 +2875,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   presence.open(id);
   return doc;
   } finally {
+    myHold?.();
     endSwitch();
   }
 }
