@@ -1,0 +1,92 @@
+digitize nan, decreasing -> (dtype('int64'), [0])
+digitize nan edge -> (dtype('int64'), [1, 2, 3])
+searchsorted nan left -> (dtype('int64'), [3, 1, 3, 0])
+searchsorted nan edge right -> (dtype('int64'), [1, 2, 3])
+searchsorted inf/nan left -> (dtype('int64'), [3, 2, 0, 1, 2])
+searchsorted all-nan left -> (dtype('int64'), [0, 0, 0])
+searchsorted int array, nan left -> (dtype('int64'), [3, 1, 2])
+searchsorted float32 left -> (dtype('int64'), [2, 1, 1])
+searchsorted float32 a, float scalar left -> np.int64(0)
+searchsorted inf/nan right -> (dtype('int64'), [5, 3, 1, 2, 2])
+searchsorted all-nan right -> (dtype('int64'), [2, 0, 0])
+searchsorted int array, nan right -> (dtype('int64'), [3, 2, 2])
+searchsorted float32 right -> (dtype('int64'), [3, 2, 1])
+searchsorted float32 a, float scalar right -> np.int64(0)
+searchsorted scalar nan -> np.int64(3)
+searchsorted scalar inf right -> np.int64(2)
+searchsorted 2-D v -> (dtype('int64'), [[2, 0], [1, 2]])
+searchsorted method -> (dtype('int64'), [3, 2])
+searchsorted empty a -> (dtype('int64'), [0, 0])
+searchsorted sorter -> (dtype('int64'), [3, 2, 0])
+searchsorted sorter right -> (dtype('int64'), [4, 2])
+searchsorted complex left -> (dtype('int64'), [6, 5, 4, 2, 2, 0, 5, 0])
+searchsorted complex right -> (dtype('int64'), [7, 5, 4, 2, 2, 0, 6, 1])
+searchsorted complex a, float v -> (dtype('int64'), [0, 2, 1])
+searchsorted float a, complex v -> (dtype('int64'), [1, 2, 2])
+digitize ties increasing right=False -> (dtype('int64'), [1, 2, 3, 3, 3, 3, 0])
+digitize ties decreasing right=False -> (dtype('int64'), [2, 1, 0, 0, 0, 0, 3])
+digitize nan edge increasing right=False -> (dtype('int64'), [1, 2, 2, 3])
+digitize nan edge decreasing right=False -> (dtype('int64'), [2, 2, 1, 1, 0])
+digitize repeated leading edges right=False -> (dtype('int64'), [0, 2, 0])
+digitize all-nan edges right=False -> (dtype('int64'), [0, 2])
+digitize ties increasing right=True -> (dtype('int64'), [0, 1, 2, 3, 3, 3, 0])
+digitize ties decreasing right=True -> (dtype('int64'), [3, 2, 1, 0, 0, 0, 3])
+digitize nan edge increasing right=True -> (dtype('int64'), [0, 1, 2, 2])
+digitize nan edge decreasing right=True -> (dtype('int64'), [3, 2, 2, 1, 1])
+digitize repeated leading edges right=True -> (dtype('int64'), [2, 2, 0])
+digitize all-nan edges right=True -> (dtype('int64'), [2, 2])
+digitize scalar nan -> np.int64(2)
+digitize scalar -> np.int64(1)
+digitize int x, decreasing -> (dtype('int64'), [0, 0, 1, 2])
+digitize float32 -> (dtype('int64'), [1, 2])
+digitize 2-D x -> (dtype('int64'), [[2, 1], [2, 0]])
+digitize empty bins -> (dtype('int64'), [0, 0])
+digitize one bin -> (dtype('int64'), [1, 1, 1])
+digitize not monotonic -> ValueError bins must be monotonically increasing or decreasing
+digitize complex x -> TypeError x may not be complex
+digitize 2-D bins -> ValueError object too deep for desired array
+sort -> (dtype('float64'), [-inf, 0.0, 1.0, inf, nan, nan])
+argsort -> (dtype('int64'), [3, 1, 2, 0])
+sort complex -> (dtype('complex128'), [0j, (1+1j), (1+nanj), (nan+0j), (nan+nanj)])
+searchsorted strings -> (dtype('int64'), [1])
+searchsorted strings method right -> (dtype('int64'), [1, 3, 1])
+searchsorted strings sorter -> (dtype('int64'), [2, 0])
+searchsorted bytes -> np.int64(1)
+searchsorted unsorted strings -> (dtype('int64'), [2, 0, 4, 2])
+searchsorted object nan -> (dtype('int64'), [2, 0])
+searchsorted object nan right -> (dtype('int64'), [4, 4])
+digitize complex bins -> TypeError Cannot cast array data from dtype('complex128') to dtype('float64') according to the rule 'safe'
+digitize object bins -> TypeError Cannot cast array data from dtype('O') to dtype('float64') according to the rule 'safe'
+digitize string bins -> TypeError Cannot cast array data from dtype('<U1') to dtype('float64') according to the rule 'safe'
+digitize uint64 bins -> (dtype('int64'), [0, 2])
+digitize bool bins -> (dtype('int64'), [1])
+digitize interior nan edges right=True -> (dtype('int64'), [4])
+digitize interior nan edges right=False -> (dtype('int64'), [6, 2, 4])
+searchsorted interior nan -> (dtype('int64'), [4, 1, 1, 4])
+searchsorted unsorted left -> (dtype('int64'), [0, 0, 2, 2, 2, 4, 7, 8, 8])
+searchsorted unsorted right -> (dtype('int64'), [0, 2, 2, 2, 4, 7, 8, 8, 8])
+searchsorted unsorted nan sorter -> (dtype('int64'), [4, 1, 1])
+searchsorted unsorted complex -> (dtype('int64'), [2, 4, 2])
+searchsorted sorter out of range -> ValueError Sorter index out of range.
+digitize 2-D object bins -> ValueError object too deep for desired array
+digitize scalar complex bins -> ValueError object of too small depth for desired array
+digitize 2-D complex bins -> ValueError object too deep for desired array
+digitize scalar string bins -> ValueError object of too small depth for desired array
+searchsorted Key left -> (dtype('int64'), [1, 1])
+searchsorted Key keys reversed left -> TypeError '<' not supported between instances of 'int' and 'Key'
+searchsorted Key in a left -> (dtype('int64'), [2])
+searchsorted only __lt__ left -> (dtype('int64'), [1, 0, 4, 1])
+searchsorted only __lt__, int keys left -> TypeError '>' not supported between instances of 'Lt' and 'int'
+searchsorted only __lt__, int a left -> TypeError '<' not supported between instances of 'int' and 'Lt'
+searchsorted only __gt__/__le__ left -> (dtype('int64'), [1, 0, 4, 1])
+searchsorted only __gt__/__le__, int keys left -> TypeError '<' not supported between instances of 'GtLe' and 'int'
+searchsorted only __gt__/__le__, int a left -> TypeError '>' not supported between instances of 'int' and 'GtLe'
+searchsorted Key right -> (dtype('int64'), [1, 1])
+searchsorted Key keys reversed right -> TypeError '<' not supported between instances of 'int' and 'Key'
+searchsorted Key in a right -> (dtype('int64'), [2])
+searchsorted only __lt__ right -> (dtype('int64'), [3, 0, 4, 3])
+searchsorted only __lt__, int keys right -> TypeError '>' not supported between instances of 'Lt' and 'int'
+searchsorted only __lt__, int a right -> TypeError '<' not supported between instances of 'int' and 'Lt'
+searchsorted only __gt__/__le__ right -> (dtype('int64'), [3, 0, 4, 3])
+searchsorted only __gt__/__le__, int keys right -> TypeError '<' not supported between instances of 'GtLe' and 'int'
+searchsorted only __gt__/__le__, int a right -> TypeError '>' not supported between instances of 'int' and 'GtLe'
