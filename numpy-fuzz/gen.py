@@ -2051,7 +2051,9 @@ def stmt_info(ast):
                          "tolerance_op": tolerance(st, entry, info["base"]), "elems": info["elems"],
                          "wrote": info["wrote"], "touched": info["touched"],
                          "operands": operands(st["node"]), "loop_dt": info["loop_dt"],
-                         "node": st["node"]}
+                         "node": st["node"],
+                         "shape": info["type"]["sh"] if isinstance(info["type"], dict)
+                         and info["type"].get("k") == "nd" else None}
     return out
 
 

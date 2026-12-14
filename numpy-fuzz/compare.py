@@ -224,14 +224,35 @@ def _flat(v):
     return [v]
 
 
-def _fit(xs, size):
-    """xs aligned to size result elements: equal counts are aligned (broadcasting can only add
-    unit axes), a single element broadcasts, anything else is None."""
-    if len(xs) == size:
+def _broadcast(xs, src, dst):
+    """xs, the elements of an operand of shape src in C order, broadcast to the result shape
+    dst (NumPy's rules): one value per result element, or None when the shapes do not say.
+    Without shapes, equal counts are aligned (broadcasting only adds unit axes) and a single
+    element broadcasts."""
+    size = math.prod(dst) if dst is not None else None
+    if src is not None and dst is not None and len(src) <= len(dst) and len(xs) == math.prod(src):
+        pad = [1] * (len(dst) - len(src)) + list(src)
+        if all(p in (1, d) for p, d in zip(pad, dst)):
+            out = []
+            for i in range(size):
+                j, stride, rest = 0, 1, i
+                for p, d in zip(reversed(pad), reversed(dst)):
+                    rest, at = divmod(rest, d)
+                    j += (at if p != 1 else 0) * stride
+                    stride *= p
+                out.append(xs[j])
+            return out
+    if size is not None and len(xs) == size:
         return list(xs)
-    if len(xs) == 1:
+    if len(xs) == 1 and size is not None:
         return xs * size
     return None
+
+
+def _elementwise(op):
+    """A ufunc or an operator that computes one: each result element reads only the operand
+    elements broadcast to it."""
+    return op in gen.UFUNC_TABLE or gen.OP_UFUNC.get(op, "matmul") in gen.UFUNC_TABLE
 
 
 def nan_taint(info, n, s):
@@ -287,8 +308,24 @@ def nan_taint(info, n, s):
         gen._walk(e, lambda x, _: found.append(x["n"]) if x.get("k") == "var" else None)
         return found
 
-    def etaint(e, size, sid, rule=None):
-        """Per-element taint of an expression's value, size elements."""
+    def shape_of(name):
+        sid = made.get(name)
+        return info[sid].get("shape") if sid is not None else None
+
+    def finite(vs):
+        return vs is not None and not set(vs) & set(NANS)
+
+    def leaf(name, shape, sid, fn):
+        """fn(key) for each element of the variable, broadcast to shape; None if unknown."""
+        ks = keys(name)
+        if not ks:
+            return None
+        return _broadcast([fn(k) for k in ks], shape_of(name), shape)
+
+    def etaint(e, shape, sid, rule=None):
+        """Per-element taint of an expression's value at the result shape. An element NumPy
+        shows to be finite carries none; a nested op takes the taint of what it reads."""
+        size = math.prod(shape)
         if not isinstance(e, dict):
             return [False] * size
         k = e.get("k")
@@ -296,7 +333,10 @@ def nan_taint(info, n, s):
             ks = keys(e["n"])
             if not ks:
                 return [var.get(e["n"], False)] * size
-            return _fit([cur.get(x, False) for x in ks], size) or [any(cur.get(x, False) for x in ks)] * size
+            def fn(x):
+                return cur.get(x, False) and not finite(before(x, sid))
+            got = leaf(e["n"], shape, sid, fn)
+            return got if got is not None else [any(fn(x) for x in ks)] * size
         if k in ("lit", "nps", "dt"):
             return [False] * size
         parts = _call_parts(e)
@@ -305,44 +345,50 @@ def nan_taint(info, n, s):
         op, args, kw = parts
         rule = rule or NAN_DEFINED.get(op)
         if rule is None:
-            return [True] * size  # a nested unlisted op: its NaN's sign is unspecified
+            # A nested op outside the table: the taint of what it reads, never more than the
+            # statement's operands carry. One that is not elementwise spreads it to every element.
+            got = [etaint(a, shape, sid) for a in args]
+            per = [any(x) for x in zip(*got)] if got else [False] * size
+            return per if _elementwise(op) else [any(per)] * size
         frm = rule["from"]
         if frm == "none":
             return [False] * size
         if frm == "all":
-            got = [etaint(a, size, sid) for a in args]
+            got = [etaint(a, shape, sid) for a in args]
             return [any(x) for x in zip(*got)] if got else [False] * size
         if frm == "x1":
-            return etaint(args[0], size, sid) if args else [False] * size
+            return etaint(args[0], shape, sid) if args else [False] * size
         if frm == "x2":
             fill = args[1] if len(args) > 1 else kw.get("fill_value")
-            return etaint(fill, size, sid)
+            return etaint(fill, shape, sid)
         # first_nan: maximum and minimum return the first NaN
         if len(args) < 2:
-            return etaint(args[0], size, sid) if args else [False] * size
-        t1, t2, first = etaint(args[0], size, sid), etaint(args[1], size, sid), enan(args[0], size, sid)
+            return etaint(args[0], shape, sid) if args else [False] * size
+        t1, t2, first = etaint(args[0], shape, sid), etaint(args[1], shape, sid), enan(args[0], shape, sid)
         return [a if f is not False else b for a, b, f in zip(t1, t2, first)]
 
-    def enan(e, size, sid):
+    def enan(e, shape, sid):
         """Per element: True when NumPy's value of the expression is a NaN, None if unknown."""
+        size = math.prod(shape)
         unknown = [None] * size
         if not isinstance(e, dict):
             return unknown
         k = e.get("k")
         if k == "var":
-            got = [before(x, sid) for x in keys(e["n"])]
-            got = [None if g is None else bool(set(g) & set(NANS)) for g in got]
-            return (_fit(got, size) if got else None) or unknown
+            def fn(x):
+                v = before(x, sid)
+                return None if v is None else bool(set(v) & set(NANS))
+            return leaf(e["n"], shape, sid, fn) or unknown
         if k in ("lit", "nps", "list", "tuple"):
             v = gen.litval(e)
             if v is None:
                 return unknown
             flat = [isinstance(x, (float, complex)) and x != x for x in _flat(v)]
-            return _fit(flat, size) or unknown
+            return _broadcast(flat, None, shape) or unknown
         parts = _call_parts(e)
         if parts and parts[0] in ("array", "asarray", "asanyarray", "astype", "negative", "-x",
                                   "positive", "+x", "conjugate") and parts[1]:
-            return enan(parts[1][0], size, sid)
+            return enan(parts[1][0], shape, sid)
         return unknown
 
     for sid in sorted(info):
@@ -351,7 +397,9 @@ def nan_taint(info, n, s):
         ops = st.get("operands")
         failed = any(stmt(o, sid).get("status", "ok") != "ok" for o in (n, s))
         result = info[sid].get("elems", {}).get("", []) if model else []
-        size = max(len(result), 1)
+        shape = st.get("shape")
+        if shape is None or math.prod(shape) != max(len(result), 1):
+            shape = [len(result)] if result else []
         node = st.get("node") or {}
         per = None  # per-element taint of the result, aligned with result
         undefined = rule is None or ops is None or \
@@ -362,7 +410,7 @@ def nan_taint(info, n, s):
         elif undefined:
             t = sid in nan_stmts
         elif node.get("s") == "assign":
-            per = etaint(node["e"], size, sid, rule)
+            per = etaint(node["e"], shape, sid, rule)
             t = any(per)
         else:
             frm = rule["from"]
@@ -374,14 +422,10 @@ def nan_taint(info, n, s):
             wrote = set(st["wrote"])
             for k in dict.fromkeys(st["wrote"] + st["touched"]):
                 after = vals.get(k, {}).get(sid)
-                if per is not None and k in index:
-                    tk = per[index[k]]
-                elif undefined and not failed and after is not None and k in svals:
-                    # only an element that holds a NaN after the op can carry an unspecified sign
-                    safter = svals[k].get(sid)
-                    tk = bool(set(after) & set(NANS)) or safter is None or bool(set(safter) & set(NANS))
-                else:
-                    tk = t
+                safter = svals.get(k, {}).get(sid)
+                tk = per[index[k]] if per is not None and k in index else t
+                if finite(after) and finite(safter):
+                    tk = False  # both engines hold a number here: no NaN sign to excuse
                 if failed:
                     new = cur.get(k, False) or t
                 elif k in wrote:
