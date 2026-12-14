@@ -398,3 +398,54 @@ print(isinstance(ax, Axes), isinstance(fig, Figure), isinstance(line, Line2D), m
 `);
   assert.equal(out.trim(), "True True True True");
 });
+
+test("Axes(fig, rect) made directly is placed at [left, bottom, width, height] (or a Bbox), as add_axes; errorbar's data line and caps are Line2D, and its legend handle the bars' LineCollection, as Matplotlib 3.11.1's (#4045)", () => {
+  // (expected: CPython 3.14.10 + Matplotlib 3.11.1 + NumPy 2.5.1, Agg)
+  const out = run(`
+import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
+from matplotlib.transforms import Bbox
+def pos(ax):
+    b = ax.get_position(); return [round(float(v), 6) for v in (b.x0, b.y0, b.x1, b.y1)]
+print("A1", pos(Axes(Figure(), [0.1, 0.2, 0.6, 0.3])))
+print("A2", pos(Axes(Figure(), (0.25, 0.1, 0.5, 0.8))))
+print("A3", pos(Axes(Figure(), Bbox.from_bounds(0.1, 0.2, 0.6, 0.3))))
+fig = plt.figure(); print("A4", pos(fig.add_axes([0.1, 0.2, 0.6, 0.3])), pos(fig.add_subplot(2, 2, 3)))
+plt.close("all")
+line, caps, bars = plt.gca().errorbar([1, 2], [3, 4], yerr=0.2, capsize=4)
+print("E1", isinstance(line, Line2D), [isinstance(c, Line2D) for c in caps], [isinstance(b, Line2D) for b in bars])
+plt.close("all")
+line, caps, bars = plt.gca().errorbar([1, 2], [3, 4], yerr=0.2, fmt="o", barsabove=True)
+print("E2", isinstance(line, Line2D), len(caps))
+plt.close("all")
+ax = plt.gca(); ax.plot([1, 2], 'o', label='points'); ax.errorbar([1, 2], [3, 4], yerr=0.2, label='errors')
+print("L1", [isinstance(h, Line2D) for h in ax.legend().legend_handles])
+plt.close("all")
+ax = plt.gca(); eb = ax.errorbar([1, 2], [3, 4], yerr=0.2, label='errors'); l, = ax.plot([1, 2], label='l')
+print("L2", [isinstance(h, Line2D) for h in ax.legend().legend_handles])
+print("L3", [isinstance(h, Line2D) for h in ax.legend(handles=[eb[0], l]).legend_handles])
+print("L4", [isinstance(h, Line2D) for h in ax.legend(handles=[eb, l]).legend_handles])
+plt.close("all")
+ax = plt.gca(); ax.errorbar([1, 2], [3, 4], label='noerr'); ax.errorbar([1, 2], [3, 4], yerr=0.1, fmt='none', label='nofmt')
+print("L5", [isinstance(h, Line2D) for h in ax.legend().legend_handles])
+plt.close("all")
+ax = plt.gca(); ax.errorbar([1, 2], [3, 4], yerr=0.2, label='e')
+print("L6", [isinstance(h, Line2D) for h in plt.gcf().legend().legend_handles])
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "A1 [0.1, 0.2, 0.7, 0.5]",
+    "A2 [0.25, 0.1, 0.75, 0.9]",
+    "A3 [0.1, 0.2, 0.7, 0.5]",
+    "A4 [0.1, 0.2, 0.7, 0.5] [0.125, 0.11, 0.477273, 0.46]",
+    "E1 True [True, True] [False]",
+    "E2 True 0",
+    "L1 [True, False]",
+    "L2 [True, False]",
+    "L3 [True, True]",
+    "L4 [False, True]",
+    "L5 [True, False]",
+    "L6 [False]",
+  ]);
+});
