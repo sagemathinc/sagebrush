@@ -141,5 +141,41 @@ await refused({ ...goodChunk, files: { ...goodChunk.files, "networkx/py/x\0.py":
   ok(JSON.stringify(got) === JSON.stringify(["py|networkx"]), "its pre chunk installs only its own paths' code: " + JSON.stringify(got));
 }
 
+// (the registry's JSON, as importlib.metadata and the docs search read it: no pins, and no package fetched, so a query
+// about one package works with another's chunk unavailable)
+{
+  let fetched = 0;
+  const served = new Map(built.chunks);
+  served.delete(built.manifest.chunks["pkg-other"].src.file);
+  const counting = new Map([...served].map(([k, v]) => [k, v]));
+  const { manifest } = { manifest: built.manifest };
+  const g = globalThis;
+  const { P } = await worker(manifest, new Map([...counting].map(([k, v]) => [k, v])));
+  const real = g.__SAGEBRUSH_FETCH_SYNC__;
+  g.__SAGEBRUSH_FETCH_SYNC__ = (url) => (fetched++, real(url));
+  let json = { packages: {} };
+  try { json = JSON.parse(JSON.stringify(P.registry)); } catch (e) { fetched = String(e.message); }
+  ok(fetched === 0 && Object.keys(json.packages).length === 2 && Object.values(json.packages).every((e) => !("files" in e)) && json.packages["@sagebrush/networkx@1.0"].root === "py", "the registry's JSON fetches no package's chunk and carries no pins, another package's chunk missing: " + fetched);
+  void P.files["networkx/py/networkx/b.py"];
+  ok(JSON.stringify(Object.keys(P.files).sort()) === JSON.stringify(["networkx/py/networkx/__init__.py", "networkx/py/networkx/b.py"]), "the package files installed so far are enumerable: " + JSON.stringify(Object.keys(P.files)));
+}
+// (a refused package's compiled code: never installed, the async prefetch's included, which may have it first)
+{
+  const pre = { build: "b", group: "pkg-networkx", kind: "pre", modules: { "py|networkx": { path: "pkg:networkx/py/networkx/__init__.py", code: "(own)", lineMap: [] } } };
+  const preBytes = enc(JSON.stringify(pre));
+  const { manifest, served } = withChunk({ ...goodChunk, pins: { ...goodChunk.pins, files: { ...goodChunk.pins.files, "py/networkx/b.py": "XYZ" } } });
+  const file = `lib/pkg-networkx.pre.${sha(preBytes).slice(0, 16)}.json`;
+  manifest.chunks["pkg-networkx"].pre = { file, sha256: sha(preBytes), size: preBytes.length };
+  served.set(file, preBytes);
+  manifest.modes = { sage: ["pkg-networkx"] };
+  const { m } = await worker(manifest, served);
+  const reported = [];
+  m.onChunkInstalled((f) => reported.push(f));
+  globalThis.__SB_FILES__ = undefined;
+  globalThis.__SB_BASE__ = "http://x/";
+  await m.prefetchMode("sage", async (url) => served.get(url.replace("http://x/", "")), () => {});
+  ok(Object.keys(globalThis.__SAGEBRUSH_PRECOMPILED__.modules).length === 0 && reported.length === 0, "a refused package's compiled code is not installed by the async prefetch: " + JSON.stringify([Object.keys(globalThis.__SAGEBRUSH_PRECOMPILED__.modules), reported]));
+  globalThis.__SB_BASE__ = undefined;
+}
 console.log(`${checks - fails}/${checks} checks passed`);
 if (fails) process.exit(1);

@@ -116,6 +116,9 @@ function install(group: string, kind: Kind, bytes: Uint8Array) {
       if (Object.hasOwn(M.files, path) && M.files[path] === group) sources[path] = text;
     }
   } else {
+    // (a package's compiled code only once its sources are installed, checked whole: never for a refused package. The
+    // async prefetch may have it first; it is then installed after the sources, by the next use, loadSync)
+    if (Object.values(DIRS).includes(group) && !installed.has(group + ".src")) return;
     // (a library file's, or a package file's: "pkg:<dir>/<path>", src/compile.ts)
     const groupOf = (p: unknown) => (typeof p !== "string" ? undefined : p.startsWith("pkg:") ? pkgGroupOf(p.slice(4)) : Object.hasOwn(M.files, p) ? M.files[p] : undefined);
     for (const [key, m] of Object.entries<any>(c.modules ?? {})) if (m && groupOf(m.path) === group) precompiled.modules[key] = m;
@@ -215,6 +218,10 @@ const pkgFiles = new Proxy(Object.create(null) as Record<string, string>, {
     pkgLoaded(group);
     return Object.hasOwn(pkgSources, key as string);
   },
+  // (the files installed so far: enumerating fetches nothing)
+  ownKeys() {
+    return Object.keys(pkgSources);
+  },
   getOwnPropertyDescriptor(_t, key) {
     const group = pkgGroupOf(key);
     if (group === undefined) return undefined;
@@ -227,8 +234,10 @@ const pkgEntries: Record<string, unknown> = {};
 for (const [id, entry] of Object.entries<any>(reg?.packages ?? {})) {
   const e = { ...entry };
   const group = DIRS[entry.dir];
+  // (not enumerable: the registry's JSON, for importlib.metadata and the docs search (src/compile.ts
+  // __pyjs_package_registry__), never asks for it, so a query about one package fetches no package's chunk)
   Object.defineProperty(e, "files", {
-    enumerable: true,
+    enumerable: false,
     get() {
       if (group === undefined) throw new Error(`the package ${id} has no chunk in this worker`);
       pkgLoaded(group);
