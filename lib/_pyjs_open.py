@@ -366,10 +366,13 @@ class BinaryFile(_Mixin, io.BytesIO):
     def _same(self):
         # (its name still names the file it opened, by device and inode. Writes go by name (#14541), so after the file
         # is renamed, replaced or removed, CPython's early writes and truncate (to the file itself, now another name or
-        # none) are not made here: the appender keeps what it holds until it is flushed, as before)
+        # none) are not made here: the appender keeps what it holds until it is flushed, as before. A file that did not
+        # exist at its open is its own (CPython's open made it): this appender's first write makes it, and it is that
+        # file from then on)
         fid = _fileid(self.name)
         if self._fid is None:
             self._fid = fid
+            return True
         return fid is not None and fid == self._fid
 
     def _write_pending(self):
@@ -378,6 +381,8 @@ class BinaryFile(_Mixin, io.BytesIO):
         if not self._pend or not self._same():
             return False
         _fs.write(self.name, b"".join(self._pend), True)
+        if self._fid is None:
+            self._fid = _fileid(self.name)
         self._at = _size(self.name)
         self._pend = []
         self._dirty = False
@@ -395,7 +400,9 @@ class BinaryFile(_Mixin, io.BytesIO):
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")
         self._refresh()
-        if self._pend is None or not self._whole:
+        if self._pend is None or not self._whole or not self._same():
+            # (a file renamed, replaced or removed since: CPython cuts the file it opened, no longer at this name, so
+            # the name's file is left alone; the buffer is cut)
             return super().truncate(size)
         # (an appender's truncate cuts or extends the file itself, at once, as CPython's does; its position stays)
         p = super().tell()

@@ -55,3 +55,5 @@ append ab: the file replaced, then truncate(8) b'new'
 append a: a write, seek(0), a write, another writer, close b'WC'
 append ab+: opened on an empty file, another writer, read(), seek(0, 1), readline() (b'xy', 2, b'', b'xy')
 append a+: seek writes, then truncate(2); a write then truncate(0) [b'CZ', b'']
+append ab, ab+: a new file, written, then truncated [(1, b'a'), b'abc\x00Z', (2, b'abY'), (1, b'a'), b'abc\x00Z', (2, b'abY')]
+append ab, ab+: seek(0, 2), the file replaced, truncate() [(3, b'new'), (3, b'new')]

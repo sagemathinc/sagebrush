@@ -290,3 +290,29 @@ def text_truncate_cuts_file():
     rows.append(got(p))
     return rows
 show("append a+: seek writes, then truncate(2); a write then truncate(0)", text_truncate_cuts_file)
+def new_file_truncates():
+    # (an appender on a path that did not exist: CPython's open made the file, so its writes before a truncate or
+    # seek are written to it, and the truncate cuts it)
+    rows = []
+    for m in ("ab", "ab+"):
+        p = P("nf" + m)
+        h = open(p, m); h.write(b"abc"); r = h.truncate(1); h.close()
+        rows.append((r, got(p)))
+        p = P("ng" + m)
+        h = open(p, m); h.write(b"abc"); h.seek(4); h.truncate(); h.write(b""); h.write(b"Z"); h.close()
+        rows.append(got(p))
+        p = P("nh" + m)
+        h = open(p, m); h.write(b"abc"); h.seek(0); h.write(b"Z"); r = h.truncate(2); h.write(b"Y"); h.close()
+        rows.append((r, got(p)))
+    return rows
+show("append ab, ab+: a new file, written, then truncated", new_file_truncates)
+def replaced_then_truncated():
+    # (a file replaced at the appender's name: CPython's truncate cuts the file it opened, now unnamed, and the
+    # name's new file is left as it is)
+    rows = []
+    for m in ("ab", "ab+"):
+        p, q = seeded("rp" + m, b"old"), seeded("rq" + m, b"new")
+        h = open(p, m); h.seek(0, 2); os.replace(q, p); r = h.truncate(); h.close()
+        rows.append((r, got(p)))
+    return rows
+show("append ab, ab+: seek(0, 2), the file replaced, truncate()", replaced_then_truncated)
