@@ -712,7 +712,7 @@ function formatInt(v: bigint, s: Spec, original: any): string {
   }
   const sign = signOf(neg, s) + (s.alt ? prefix : "");
   const gn = s.type === "" || s.type === "d" || s.type === "n" ? 3 : 4;
-  digits = s.grouping && s.zero && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length) : group(digits, s.grouping, gn);
+  digits = s.grouping && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length) : group(digits, s.grouping, gn);
   return pad(digits, sign, s, ">");
 }
 
@@ -776,7 +776,7 @@ function formatFloat(x: number, s: Spec): string {
     const [ip] = body.split(/(?=[.eE%])/, 2);
     const signLen = signOf(neg, s).length;
     const rest = body.slice(ip.length);
-    body = (s.zero && s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length) : group(ip, s.grouping, 3)) + rest;
+    body = (s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length) : group(ip, s.grouping, 3)) + rest;
   }
   return pad(body, signOf(neg, s), s, ">");
 }
@@ -859,14 +859,20 @@ export function fcat(...parts: (string | StrLayout)[]): string {
   return SP.joinChecked(parts.map(unbox), "");
 }
 
-export function fmt(v: any, conv: string | null, spec: string): string | StrLayout {
-  if (conv === "r") v = repr(v);
-  else if (conv === "s") v = str(v);
-  else if (conv === "a") v = repr(v).replace(/[^\x00-\x7f]/gu, (c) => {
+// Conversion precedes evaluation of a nested format specification.
+export function formatConvert(v: any, conv: string | null): any {
+  if (conv === "r") return repr(v);
+  if (conv === "s") return str(v);
+  if (conv === "a") return repr(v).replace(/[^\x00-\x7f]/gu, (c) => {
     const n = c.codePointAt(0)!;
     return n <= 0xff ? "\\x" + n.toString(16).padStart(2, "0") : n <= 0xffff ? "\\u" + n.toString(16).padStart(4, "0") : "\\U" + n.toString(16).padStart(8, "0");
   });
-  else if (spec === "" && typeof v === "string") return v;
+  return v;
+}
+
+export function fmt(v: any, conv: string | null, spec: string): string | StrLayout {
+  v = formatConvert(v, conv);
+  if (spec === "" && typeof v === "string") return v;
   return format(v, spec);
 }
 
@@ -969,8 +975,9 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
         i++;
       }
       if (depth > 0) raise(T.ValueError, "incomplete format key");
+      // (a bytes format's key is bytes, as CPython's: b'%(x)s' looks up b'x')
       const key = fmtStr.slice(ks, i - 1);
-      cur = getitemMapping(dict, bytesMode ? new PyBytes(Buffer.from(key, "latin1")) : key);
+      cur = getitemMapping(dict, bytesMode ? new PyBytes(Uint8Array.from(key, (c) => c.charCodeAt(0))) : key);
       arglen = -1;
       argidx = -2;
     }
@@ -1119,9 +1126,10 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
   return SP.checkSeams(out, seams);
 }
 
+// (a dict's own lookup only for a plain dict: a subclass's __getitem__, and dict's with its __missing__, as
+// CPython's PyObject_GetItem)
 function getitemMapping(m: any, k: any): any {
-  // (an exact dict's item; a subclass's own __getitem__, as CPython's PyObject_GetItem)
-  if (m instanceof PyDict && plainDict(m)) {
+  if (m instanceof PyDict && typeOf(m) === T.dict) {
     const v = dictGet(m, k);
     if (v === undefined) throw markRaised(T.KeyError(k));
     return v;

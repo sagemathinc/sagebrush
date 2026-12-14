@@ -245,4 +245,35 @@ t.set_ylabel("twin label", labelpad=15)
 fig.tight_layout()
 out = layout(fig)
 """),
+    # (turned y tick labels, a twin's on the right too: each turned box's width is their room)
+    ("twinx_rotated_yticklabels", """
+fig, ax = plt.subplots()
+ax.set_yticks([0, 1], ["left label", "b"], rotation=60)
+t = ax.twinx()
+t.set_yticks([0, 1], ["a long right label", "c"])
+t.tick_params(axis="y", labelrotation=-35)
+t.set_ylabel("twin")
+fig.tight_layout()
+out = layout(fig)
+"""),
+    # (labelrotation nan (and inf, nan mod 360): the labels left out, as matplotlib's layout leaves them; 1e20 turned
+    # 280, as matplotlib's reports it)
+    ("nonfinite_rotated_yticklabels", """
+fig, axs = plt.subplots(1, 3)
+for ax, rot in zip(axs, [float("nan"), float("inf"), 1e20]):
+    ax.set_yticks([0, 1], ["a wide label", "b"])
+    ax.tick_params(axis="y", labelrotation=rot)
+    ax.set_ylabel("y")
+fig.tight_layout()
+out = layout(fig)
+"""),
+    ("nonfinite_rotated_xticklabels", """
+fig, axs = plt.subplots(2, 1)
+for ax, rot in zip(axs, [float("nan"), 0]):
+    ax.set_xticks([0, 1], ["a wide label", "b"])
+    ax.tick_params(axis="x", labelrotation=rot)
+    ax.set_xlabel("x label")
+fig.tight_layout()
+out = layout(fig)
+"""),
 ]

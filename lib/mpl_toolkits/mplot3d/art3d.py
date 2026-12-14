@@ -40,6 +40,13 @@ def _array(rows):
     return np.array([list(r) for r in rows], dtype=float).reshape(len(rows), 4)
 
 
+def _legend_css(rgba):
+    """an RGBA tuple as a CSS color (a legend's swatch)"""
+    r, g, b, a = rgba
+    rgb = "#%02x%02x%02x" % tuple(int(round(v * 255)) for v in (r, g, b))
+    return rgb if a >= 1 else "rgba(%d, %d, %d, %s)" % (round(r * 255), round(g * 255), round(b * 255), round(a, 4))
+
+
 def _lw_px(v):
     from matplotlib.pyplot import PT
     return float(v) * PT
@@ -92,6 +99,7 @@ class Poly3DCollection(ScalarMappable):
         # (a collection's default face color is the patch color; its edges none)
         self._fc = _rgba_rows(fc) if fc is not None else [_rgba("C0")]
         self._ec = "face" if isinstance(ec, str) and ec == "face" else ([] if ec is None or (isinstance(ec, str) and ec == "none") else _rgba_rows(ec))
+        self._ec_given = self._ec  # (the edges as given, before an alpha: what a legend's swatch takes)
         lws = [v for v in (linewidths, linewidth, lw) if v is not None]
         self._lws = _widths(lws[0]) if lws else [1.0]
         self._alpha = None
@@ -101,12 +109,20 @@ class Poly3DCollection(ScalarMappable):
         self._clip = bool(axlim_clip)
         self._label = "" if label is None else str(label)
         self.axes = None
+        self._2d = None  # (the projected colors, as last drawn or first read: _project)
 
     # (the colors)
     def _face_colors(self):
         if self._A is not None:
             import numpy as np
-            return [tuple(r) for r in np.asarray(self.to_rgba(self._A, self._alpha)).tolist()]
+            # (the array mapped once and kept until the array, the norm, its limits, the colormap or the alpha
+            # change, as Matplotlib's collection keeps its mapped colors from draw to draw)
+            key = (self._A, self.norm, self.norm.vmin, self.norm.vmax, self.cmap, self._alpha)
+            kept = getattr(self, "_mapped", None)
+            if kept is None or not all(x is y or (k in (2, 3, 5) and x == y)
+                                       for k, (x, y) in enumerate(zip(kept[0], key))):
+                kept = self._mapped = (key, [tuple(r) for r in np.asarray(self.to_rgba(self._A, self._alpha)).tolist()])
+            return kept[1]
         return self._fc
 
     def _edge_colors(self):
@@ -161,18 +177,26 @@ class Poly3DCollection(ScalarMappable):
             return [colors[i] for i in order]
         return list(colors)
 
+    def _project(self, order=None, keep=True):
+        """the face and edge colors as Matplotlib's 2-D collection holds them after the projection, kept (in an
+        Axes, unless keep is false) until the next draw: as Matplotlib's, the first read projects them, and
+        set_facecolor, set_alpha, a new array or view change what is read only once drawn"""
+        if order is None:
+            order, _ = self._order()
+        fc = self._per_face(self._face_colors(), order)
+        ec = self._edge_colors()
+        ec = ec if self._ec != "face" and len(ec) == 1 else (self._per_face(ec, order) if ec else [])
+        if keep and self.axes is not None:
+            self._2d = (fc, ec)
+        return fc, ec
+
     def get_facecolor(self):
-        order, _ = self._order()
-        return _array(self._per_face(self._face_colors(), order))
+        return _array((self._2d if self._2d is not None and self.axes is not None else self._project())[0])
 
     get_facecolors = get_facecolor
 
     def get_edgecolor(self):
-        order, _ = self._order()
-        ec = self._edge_colors()
-        if self._ec != "face" and len(ec) == 1:
-            return _array(ec)
-        return _array(self._per_face(ec, order) if ec else [])
+        return _array((self._2d if self._2d is not None and self.axes is not None else self._project())[1])
 
     get_edgecolors = get_edgecolor
 
@@ -186,6 +210,7 @@ class Poly3DCollection(ScalarMappable):
 
     def set_edgecolor(self, c):
         self._ec = "face" if isinstance(c, str) and c == "face" else _rgba_rows(c)
+        self._ec_given = self._ec
 
     set_edgecolors = set_edgecolor
 
@@ -216,6 +241,25 @@ class Poly3DCollection(ScalarMappable):
     def get_label(self):
         return self._label
 
+    @property
+    def _prim(self):
+        """what a legend draws for it, as Matplotlib's handler of a PolyCollection: a patch of its first face color
+        (shaded, as drawn), its first edge color given (none for 'face' or none given) and its width; the handle's
+        own label empty, as Matplotlib's (entry_label: the text a legend of explicit handles gives it)"""
+        from _graphics import Polygon
+        # (read without keeping the colors: a legend makes this for every surface, those it leaves out too)
+        fc = _array((self._2d if self._2d is not None and self.axes is not None else self._project(keep=False))[0])
+        face = tuple(float(v) for v in fc[0]) if len(fc) else (0.0, 0.0, 0.0, 0.0)
+        # (the edge of the face drawn first, as Matplotlib's handler reads it once drawn, as given: the collection's
+        # alpha not applied to it, an alpha of its own kept)
+        given = self._ec_given
+        ec = (self._per_face(given, self._order()[0]) or given) if given != "face" and given else []
+        edge = tuple(float(v) for v in ec[0]) if len(ec) else (0.0, 0.0, 0.0, 0.0)
+        lw = float(self._lws[0]) if self._lws else 1.0
+        return Polygon([], [], color=_legend_css(face), face_given=face, edge_given=edge,
+                       edgecolor=_legend_css(edge) if edge[3] > 0 else None, linewidth=lw, thickness=_lw_px(lw),
+                       label_given="", entry_label=self._label)
+
     def set_zsort(self, zsort):
         self._zsort = _ZSORT[zsort]
 
@@ -232,7 +276,8 @@ class Poly3DCollection(ScalarMappable):
         M = ax._projection()
         order, _ = self._order()
         shown = self._shown()
-        fcs, ecs = self._per_face(self._face_colors(), order), self._per_face(self._edge_colors(), order)
+        # (the colors drawn are the ones kept: one evaluation of the colormap and norm, as Matplotlib's)
+        fcs, ecs = self._project(order)
         out, run = [], None
         for k, i in enumerate(order):
             runs, closed = self._runs(shown[i])
@@ -298,7 +343,10 @@ class Line3DCollection:
             self._lws = [float(rcParams.get("lines.linewidth", 1.5))]
         styles = [v for v in (linestyles, linestyle, ls) if v is not None]
         st = styles[0] if styles else "-"
-        self._ls = list(st) if isinstance(st, (list, tuple)) else [st]
+        # (an (offset, on-off sequence) dash pattern is one style, not a list of them)
+        dash = isinstance(st, tuple) and len(st) == 2 and isinstance(st[0], (int, float)) and \
+            (st[1] is None or (hasattr(st[1], "__len__") and not isinstance(st[1], str)))
+        self._ls = list(st) if isinstance(st, (list, tuple)) and not dash else [st]
         self._alpha = None
         if alpha is not None:
             self.set_alpha(alpha)
@@ -318,6 +366,45 @@ class Line3DCollection:
         return _array(self._colors)
 
     get_colors = get_edgecolor = get_edgecolors = get_color
+
+    @property
+    def _prim(self):
+        """what a legend draws for it, as Matplotlib's handler of a LineCollection: a line of its first color and
+        width"""
+        from _graphics import Line
+        import numpy as np
+        c = tuple(float(v) for v in self._colors[0]) if self._colors else (0.0, 0.0, 0.0, 1.0)
+        lw = float(self._lws[0]) if self._lws else 1.0
+        ls = self._ls[0] if self._ls else "-"
+        # (its dashes as Matplotlib draws the swatch: rcParams' pattern for a named style, or the (offset, on-off)
+        # given (a list, tuple or array), in points scaled by the width (lines.scale_dashes); the offset taken
+        # within the pattern's length, as Matplotlib's; an empty one solid)
+        from matplotlib import rcParams
+        from _graphics import _fmt
+        named = {"--": "dashed", "dashed": "dashed", ":": "dotted", "dotted": "dotted", "-.": "dashdot",
+                 "dashdot": "dashdot"}
+        off, seq = 0.0, []
+        if isinstance(ls, str):
+            if ls in named:
+                seq = [float(v) for v in rcParams["lines.%s_pattern" % named[ls]]]
+        elif isinstance(ls, tuple) and len(ls) == 2 and ls[1] is not None:
+            off, seq = float(ls[0] or 0), [float(v) for v in ls[1]]
+        k = (lw if rcParams.get("lines.scale_dashes", True) else 1.0) * _lw_px(1.0)
+        # (none to draw: an empty pattern, or one of no length, as a width of 0 scales it to)
+        solid = not seq or sum(seq) * k <= 0
+        # (the line's own style "-": its dashes are in dash, a style not a name never looked up as one)
+        line = Line([], [], color=_legend_css(c), thickness=_lw_px(lw), linestyle="-",
+                    label_given="", entry_label=self._label)
+        if not solid:
+            line.options["dash"] = ",".join(_fmt(v * k) for v in seq)
+            off = (off * k) % (sum(seq) * k)
+            if off:
+                line.options["dash_offset"] = off
+        # (its color, width and style as its legend handle, a Line2D, reads them back: an RGBA array, points, and
+        # '--' whatever its style, solid too, as Matplotlib's handler gives its line the collection's dashes; drawn in
+        # its own style)
+        line._style_spec = {"color": np.array(c), "linewidth": lw, "linestyle": "--"}
+        return line
 
     def set_color(self, c):
         self._colors = _rgba_rows(c)

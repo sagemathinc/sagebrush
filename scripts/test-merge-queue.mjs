@@ -115,7 +115,7 @@ path=""; jqf="."
 while [ $# -gt 0 ]; do case "$1" in api|--paginate) ;; --jq) shift; jqf="$1" ;; *) path="$1" ;; esac; shift; done
 [ -n "$STUB_LOG" ] && printf '%s\n' "$path" >> "$STUB_LOG"
 case "$path" in *"$STUB_FAIL") [ -n "$STUB_FAIL" ] && exit 1 ;; esac
-case "$path" in */labels) data="$STUB_LABELS" ;; */comments) data="$STUB_COMMENTS" ;; */pulls/*) data="$STUB_PULL" ;; */git/ref/heads/master) data="$STUB_REF" ;;
+case "$path" in */commits/*/pulls) data="$STUB_COMMIT_PULLS" ;; */labels) data="$STUB_LABELS" ;; */comments) data="$STUB_COMMENTS" ;; */pulls/*) data="$STUB_PULL" ;; */git/ref/heads/master) data="$STUB_REF" ;;
   */collaborators/*/permission) login=\${path%/permission}; login=\${login##*/}
     data=$(printf '%s' "$STUB_PERMS" | jq -c --arg l "$login" 'if has($l) then {permission: .[$l]} else error("no such user") end') || exit 1 ;;
   *) exit 1 ;; esac
@@ -125,6 +125,7 @@ printf '%s' "$data" | jq -rc "$jqf"
   writeFileSync(join(stub, 'git'), `#!/bin/sh
 case "$1 $2" in
   "merge-tree --write-tree") [ -n "$STUB_MERGED" ] || exit 1; echo "$STUB_MERGED" ;;
+  "rev-parse "*^1) [ -n "$STUB_PARENT" ] || exit 1; echo "$STUB_PARENT" ;;
   "rev-parse "*) [ -n "$STUB_TREE" ] || exit 1; echo "$STUB_TREE" ;;
   "cat-file -e") [ -z "$STUB_NO_COMMIT" ] ;;
   "fetch -q") [ -z "$STUB_NO_FETCH" ] ;;
@@ -228,11 +229,43 @@ esac
       [{ STUB_REF: '' }, "the target branch's head can't be read"], [{ STUB_FAIL: '/git/ref/heads/master' }, "the target branch's read fails"], [{ QUEUE_TARGET: 'refs/heads/x y' }, "a target that isn't a branch name"]]
       .map(([over, what]) => [{ EVENT: 'merge_group', QUEUE_REF: QREF, ...QUEUED, ...over, STUB_LABELS: '[]', STUB_PULL: JSON.stringify({ head: { sha: HEAD } }), STUB_COMMENTS: comments([`size-accepted ${HEAD}`]) }, what])])
     assert.notEqual(run(env).status, 0, `fails closed: ${what}`);
-  // (a push, or a queue ref that names no pull request, is never excused)
+  // a push to master (the merger merges directly, no queue run): excused by the same rule, for exactly one commit that is
+  // exactly one merged pull request's merge commit; every doubt is enforced (the coordinator, Dec 8 2026, #6352 at fdd9cd72)
+  {
+    const SHA = 'b'.repeat(40), BEFORE = 'a'.repeat(40);
+    const pr = (over = {}) => ({ number: 6352, merged_at: '2026-12-08T21:16:00Z', merge_commit_sha: SHA, head: { sha: HEAD }, labels: [], ...over });
+    const PUSH = (prs, over = {}) => ({ EVENT: 'push', LABELS: 'null', PUSH_REF: 'refs/heads/master', GITHUB_SHA: SHA, PUSH_BEFORE: BEFORE, STUB_PARENT: BEFORE,
+      STUB_COMMIT_PULLS: JSON.stringify(prs), STUB_MERGED: TREE, STUB_TREE: TREE, STUB_COMMENTS: '[]', ...over });
+    const label1 = [pr({ labels: [{ name: 'full-ci' }, { name: 'track-pull' }] })];
+    assert.equal(pull(PUSH(label1)), 'pull=true', 'a push: the merge of a track pull');
+    assert.equal(pull(PUSH([pr()], { STUB_COMMENTS: comments([`size-accepted ${HEAD}`]) })), 'pull=true', "a push: the merge of a pull request a member accepted at its head");
+    for (const [env, what] of [
+      [PUSH([pr()]), 'a merge with no label and no acceptance'],
+      [PUSH([pr()], { STUB_FAIL: '/comments' }), "the comments can't be read (enforced and measured, never stopped: Codex #6527 r1)"],
+      [PUSH([pr()], { STUB_COMMENTS: comments([`size-accepted ${HEAD}`, 'unknown']) }), "the acceptor's permission can't be read"],
+      [PUSH([pr()], { STUB_COMMENTS: comments([`size-accepted ${OLD}`]) }), 'an acceptance of another head'],
+      [PUSH([pr()], { STUB_COMMENTS: comments([`size-accepted ${HEAD}`]), STUB_TREE: '2'.repeat(40) }), "the pushed tree isn't the accepted head merged onto the parent"],
+      [PUSH([pr()], { STUB_COMMENTS: comments([`size-accepted ${HEAD}`]), STUB_MERGED: '' }), "the accepted head doesn't merge onto the parent"],
+      [PUSH([pr()], { STUB_COMMENTS: comments([`size-accepted ${HEAD}`]), STUB_NO_COMMIT: '1', STUB_NO_FETCH: '1' }), "the accepted head can't be fetched"],
+      [PUSH([]), 'no merged pull request has it'],
+      [PUSH([...label1, pr({ number: 6353, labels: [{ name: 'track-pull' }] })]), 'two merged pull requests have it'],
+      [PUSH([pr({ merged_at: null, labels: [{ name: 'track-pull' }] })]), 'its pull request was never merged'],
+      [PUSH([pr({ merge_commit_sha: 'c'.repeat(40), labels: [{ name: 'track-pull' }] })]), "a pull request whose merge commit is another (a commit it only contains)"],
+      [PUSH(label1, { STUB_FAIL: `/commits/${SHA}/pulls` }), "the lookup fails"],
+      [PUSH(label1, { STUB_PARENT: 'c'.repeat(40) }), 'more than one commit pushed'],
+      [PUSH(label1, { STUB_PARENT: '' }), "the commit's parent can't be read"],
+      [PUSH(label1, { PUSH_BEFORE: '0'.repeat(39) }), "a before that isn't a sha"],
+      [PUSH(label1, { PUSH_REF: 'refs/heads/track/r' }), 'a push to another branch'],
+      [PUSH([pr({ number: 'x', labels: [{ name: 'track-pull' }] })]), "a number that isn't one"],
+      [PUSH([pr({ head: { sha: null } })], { STUB_COMMENTS: comments([`size-accepted ${HEAD}`]) }), 'no head'],
+      [PUSH([pr({ labels: [{ name: 'x,track-pull' }] })]), 'a label that only contains track-pull']])
+      assert.equal(pull(env), 'pull=false', `a push, enforced: ${what}`);
+  }
+  // (a push without its ref and sha, or a queue ref that names no pull request, is never excused)
   assert.equal(pull({ EVENT: 'push', LABELS: 'null' }), 'pull=false');
   assert.equal(pull({ EVENT: 'merge_group', QUEUE_REF: 'refs/heads/other', STUB_LABELS: '["track-pull"]' }), 'pull=false');
   rmSync(stub, { recursive: true, force: true });
-  console.log('PASS: the size gate excuses growth only for the track-pull label, or a member\'s acceptance of this exact head (pull request and queue)');
+  console.log('PASS: the size gate excuses growth only for the track-pull label, or a member\'s acceptance of this exact head (pull request, queue, and a master push of exactly one merge)');
 }
 
 // Queue runs never write a cache: a queue ref is unique, so a cache saved there is never read again and only evicts

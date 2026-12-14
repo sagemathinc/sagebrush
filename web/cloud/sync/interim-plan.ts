@@ -1,5 +1,4 @@
-// Production's interim sync plan, until a plan source lands: with WorkOS sign-in nothing of CoCalc's is bound, and
-// DEV's fixed plan is DEV's only.  DEV's fixed plan for an account whose WorkOS identity has a stored verified address
+// Production's interim sync plan, until a plan source lands: DEV's fixed plan is DEV's only.  DEV's fixed plan for an account whose WorkOS identity has a stored verified address
 // on SYNC_EMAILS (account.ts emailLimits, planOf).  Cloud-only: web/sync/env.ts stays the core copy, byte for byte.
 import type { SyncEnv } from "../../sync/env.ts";
 import { CLASSES_OF, CLASS_EMAIL_FRESH_S, FREE_STORAGE_BYTES, grantTotals } from "../share/grants.ts";
@@ -11,9 +10,9 @@ export type InterimEnv = SyncEnv & { SYNC_EMAILS?: string };
 /** Sync's refusal when no plan is available here, for either gate (the allow-list or the plan): shown as is */
 export const NOT_YET = "Sync isn't available yet";
 
-/** Whether no plan source exists here but the interim list: no CoCalc to ask, and not DEV (whose fixed plan applies) */
+/** Whether no plan source exists here but the interim list: everywhere but DEV (SHARE_DEV "1", whose fixed plan applies) */
 export function noPlanSource(env: InterimEnv): boolean {
-  return !(env.COCALC_ORIGIN && env.COCALC_CLIENT_SECRET) && env.SHARE_DEV !== "1";
+  return env.SHARE_DEV !== "1";
 }
 
 /** an identity's address counts only while WorkOS confirmed it within this long (seconds): a session's absolute life */

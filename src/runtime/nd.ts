@@ -314,6 +314,39 @@ export function ndLu(A: Float64Array, n: number, B: Float64Array | null, r: numb
   return { diag, sign, x, singular: code === 2 };
 }
 
+/** engine/nd's blocked LU of the n x n A (row-major), as LAPACK's dgetrf: the packed factors (row-major: L's
+ *  multipliers below the diagonal, U on and above), the row order (perm[i]: A's row now at row i) and the
+ *  permutation's sign; null where A has an Inf or NaN. Only when useNd(). */
+export function ndLuFactors(A: Float64Array, n: number): { lu: Float64Array; perm: number[]; sign: number; singular: boolean } | null {
+  // (as ndLu, with no right-hand side: the factors are read back from A's place in the arena)
+  live();
+  const SCRATCH = ex!.nd_info(0);
+  const up = (x: number) => Math.ceil(x / 64) * 64;
+  const desc = base, lo = desc + 64;
+  const wl = n * n + SCRATCH;
+  const a = lo, b = up(a + 8 * n * n), ipiv = up(b + 8), work = up(ipiv + 4 * n), report = up(work + 8 * wl), hi = report + 32;
+  reserve(hi);
+  const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
+  for (let i = 0, p = a / 8; i < n; i++) for (let j = 0; j < n; j++) f64[p + i + j * n] = A[i * n + j];
+  u32.set([a, b, ipiv, work, report, n, 0, Math.max(n, 1), Math.max(n, 1), wl, lo, hi, 1], desc / 4);
+  if (ex!.nd_solve(desc) !== 1) throw new Error("the numerics module refused a solve layout");
+  const code = u32[report / 4];
+  if (code === 3) return null;
+  const lu = new Float64Array(n * n);
+  for (let i = 0, p = a / 8; i < n; i++) for (let j = 0; j < n; j++) lu[i * n + j] = f64[p + i + j * n];
+  // (the pivots are 0-based: row k was interchanged with row ipiv[k])
+  const perm = Array.from({ length: n }, (_, i) => i);
+  let sign = 1;
+  for (let k = 0; k < n; k++) {
+    const q = u32[ipiv / 4 + k];
+    if (q !== k) {
+      [perm[k], perm[q]] = [perm[q], perm[k]];
+      sign = -sign;
+    }
+  }
+  return { lu, perm, sign, singular: code === 2 };
+}
+
 /** X = A \ B as MATLAB's mldivide, by nd_solve's MATLAB mode (engine/nd/src/solve.rs, numerics P2b-2): the
  *  structure pass (diagonal, triangular, symmetric with a positive diagonal and n >= 17: Cholesky, as MATLAB
  *  chooses, else LU), then rcond from the factors (dgecon, dtrcon, dpocon). A is n x n and B n x r, row-major. `code`: 1 solved, 2 singular (an
@@ -342,6 +375,60 @@ export function ndMatlabSolve(A: Float64Array, n: number, B: Float64Array, r: nu
   for (let i = 0, p = b / 8; i < n; i++) for (let j = 0; j < r; j++) x[i * r + j] = f64[p + i + j * n];
   const rc = new Float64Array(new Uint32Array([u32[report / 4 + 5], u32[report / 4 + 6]]).buffer)[0];
   return { x, code, col: u32[report / 4 + 1], structure: u32[report / 4 + 4], rcond: rc };
+}
+
+/** X = U^-1 for the upper triangle of the n x n U (row-major), by nd_solve's upper-inverse mode (engine/nd/src/
+ *  trinv.rs): unblocked back substitution in one fixed order, X's strictly lower part 0, row-major. Only U's upper
+ *  triangle is read. null where that triangle has an Inf or NaN or its diagonal a zero (nothing computed). Only
+ *  when useNd(). A RangeError if the module's memory can't hold the operands. */
+let upperInverses = 0;
+/** How many times ndUpperInverse has run the module (nd_solve mode 3) in this session, for the tests (through
+ *  _nplinalg._upper_inverse_calls()): which backend computed an inverse. */
+export function ndUpperInverseCalls(): number {
+  return upperInverses;
+}
+
+/** Whether this session's module has nd_solve's upper-inverse mode (nd_info(4) bit 1). A module built before it (a
+ *  pin that records another source) answers 0, as for any fact it doesn't know: the caller then runs its own loops,
+ *  which give the same bits. Only when useNd(). */
+export function ndHasUpperInverse(): boolean {
+  return (ex!.nd_info(4) & 1) === 1;
+}
+
+// (the multiply-subtracts in one call of ndUpperInverse's, about 10 ms: from the size alone, so the pieces, like the
+// bits, never depend on anything else)
+const UPPER_INVERSE_PIECE = 1 << 24;
+
+/** X = U^-1 for the upper triangle of the n x n U (row-major), by nd_solve's upper-inverse mode (engine/nd/src/
+ *  trinv.rs): unblocked back substitution in one fixed order, X's strictly lower part 0, row-major. Only U's upper
+ *  triangle is read. null where that triangle has an Inf or NaN or its diagonal a zero (nothing returned). The
+ *  columns come in pieces of about UPPER_INVERSE_PIECE operations, each the last columns of a leading block (the
+ *  same bits as in one call), with `between()` after each: the caller's check for Stop, which may throw. Only when
+ *  useNd() and ndHasUpperInverse(). A RangeError if the module's memory can't hold the operands. */
+export function ndUpperInverse(U: Float64Array, n: number, between: () => void): Float64Array | null {
+  // (the layout as ndMatlabSolve's, with no work: U once, then X, n x n, whose columns c0 to c1 - 1 each piece writes
+  // as the last columns of U's leading c1 x c1 block; only U's upper triangle is written)
+  live();
+  const up = (x: number) => Math.ceil(x / 64) * 64;
+  const desc = base, lo = desc + 64;
+  const a = lo, b = up(a + 8 * n * n), ipiv = up(b + 8 * n * n), work = up(ipiv + 4 * n), report = up(work + 8), hi = report + 32;
+  reserve(hi);
+  const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
+  for (let i = 0, p = a / 8; i < n; i++) for (let j = i; j < n; j++) f64[p + i + j * n] = U[i * n + j];
+  for (let c0 = 0; c0 < n; ) {
+    let c1 = c0, ops = 0;
+    while (c1 < n && (c1 === c0 || ops < UPPER_INVERSE_PIECE)) ops += ((c1 + 1) * (c1 + 2)) / 2, c1++;
+    u32.set([a, b + 8 * n * c0, ipiv, work, report, c1, c1 - c0, Math.max(n, 1), Math.max(n, 1), 0, lo, hi, 3], desc / 4);
+    if (ex!.nd_solve(desc) !== 1) throw new Error("the numerics module refused an upper-inverse layout");
+    upperInverses++;
+    if (u32[report / 4] !== 1) return null;
+    c0 = c1;
+    between();
+  }
+  // (rows below each column's diagonal: 0, never read from the module's memory)
+  const x = new Float64Array(n * n), x64 = new Float64Array(mem!.buffer);
+  for (let i = 0, p = b / 8; i < n; i++) for (let j = i; j < n; j++) x[i * n + j] = x64[p + i + j * n];
+  return x;
 }
 
 // The thread pool (threads r2, PR (1)): large matrix products (ndMatmul) run on engine/nd's GEMM, its columns

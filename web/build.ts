@@ -149,7 +149,9 @@ console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifes
 // containing runner-worker.js without it fails the build; the list is also dist/runner-fetch.json
 // (the packaged output shell's script hash: a srcdoc frame keeps its parent page's policy as well as its own, so every
 // page that shows outputs lists it, web/csp.ts and the service worker's copies below; kept for a later `bun web/csp.ts`)
-let outputShellScriptHash = "";
+// (and the math assets' script hash, issue #3601: a math frame's srcdoc runs KaTeX's script inline, so it is listed
+// wherever the shell's is)
+let outputShellScriptHashes: string[] = [];
 {
   const { runnerFetchList, checkRunnerDefine } = await import("./runner-fetch.mts");
   const list = runnerFetchList(engineSha256, rasterSha256, ndSha256, mpSha256, skltreeSha256, libChunkFiles.keys(), tz.ref);
@@ -165,19 +167,25 @@ let outputShellScriptHash = "";
   // (the isolated output renderer, OUT-ISO phase 1: its packaged form is every bundle's __SB_OUTPUT_SHELL__, and its
   // hosted form one directory per environment's own site, web/dist-output-shell/<env>, never this site's dist; the
   // environments' shell URLs are empty until that site exists: web/output-shell/sites.mts)
-  const { buildOutputShell, hostedShellFiles, packShell } = await import("./output-shell/build.mts");
+  const { buildOutputShell, buildMathAssets, hostedShellFiles, packShell } = await import("./output-shell/build.mts");
   const { SITES, checkSites } = await import("./output-shell/sites.mts");
   const siteProblems = checkSites();
   if (siteProblems.length) throw new Error("web/output-shell/sites.mts: " + siteProblems.join("; "));
-  const outputShell = await buildOutputShell(build0, join(here, "output-shell", "shell.js"));
+  // (math in the frame, issue #3601: KaTeX's script and its stylesheet with the fonts inlined, two files of this site,
+  // fetched by a page as text, with their hashes as the fetch's integrity, and inlined only into a math frame's srcdoc)
+  const math = buildMathAssets(join(here, "..", "node_modules", "katex", "dist"));
+  writeFileSync(join(here, "dist", "output-shell-math.js"), math.js);
+  writeFileSync(join(here, "dist", "output-shell-math.css"), math.css);
+  const mathDefine = { js: "output-shell-math.js", css: "output-shell-math.css", jsIntegrity: math.jsIntegrity, cssIntegrity: math.cssIntegrity };
+  const outputShell = await buildOutputShell(build0, join(here, "output-shell", "shell.js"), math);
   rmSync(join(here, "dist-output-shell"), { recursive: true, force: true });
   for (const [env, s] of Object.entries(SITES)) {
     mkdirSync(join(here, "dist-output-shell", env), { recursive: true });
     for (const [f, text] of Object.entries(hostedShellFiles(outputShell, s.ancestors))) writeFileSync(join(here, "dist-output-shell", env, f), text);
   }
-  outputShellScriptHash = outputShell.scriptHash;
+  outputShellScriptHashes = outputShell.scriptHashes;
   const { SHELL_HASH_FILE } = await import("./csp.ts");
-  writeFileSync(join(here, "dist-output-shell", SHELL_HASH_FILE), outputShellScriptHash + "\n");
+  writeFileSync(join(here, "dist-output-shell", SHELL_HASH_FILE), outputShellScriptHashes.join("\n") + "\n");
   console.log(`output shell: ${outputShell.srcdoc.length} B packaged, ${Object.keys(SITES).length} hosted configs (shell URLs: ${Object.values(SITES).filter((s) => s.shell).length} set)`);
   // (and the first visit's notebooks, web/examples/welcome.ts: in a bundle, its notebooks as literals, never its file
   // reading code)
@@ -185,7 +193,7 @@ let outputShellScriptHash = "";
   const welcome = welcomeSource();
   const examplesWelcomePlugin = { name: "examples-welcome", setup(b: any) { b.onLoad({ filter: /[\\/]web[\\/]examples[\\/]welcome\.ts$/ }, () => ({ contents: welcome, loader: "js" })); } };
   (Bun as any).build = async (o: any) => {
-    const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)) } });
+    const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)), __SB_OUTPUT_MATH__: JSON.stringify(mathDefine) } });
     if (r.success) checkRunnerDefine(String(o.entrypoints?.[0] ?? "a bundle"), Object.keys(r.metafile?.inputs ?? {}), await Promise.all(r.outputs.map((x: any) => x.text())));
     return r;
   };
@@ -244,6 +252,42 @@ const mystResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(her
 // notebook when Graph.plot's output first needs it
 // Real Plotly is a separate entry. No notebook or page bundle imports its vendor code.
 const plotlyResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "plotly", "view.js")], outdir: join(here, "dist"), naming: "sagebrush-plotly.js", target: "browser", format: "esm", minify: true });
+// The Files panel's PDF preview (web/pdf/view.ts, with the vendored PDF.js: web/vendor/pdfjs), loaded by the preview
+// when a PDF is first opened; its worker is the vendored one, copied beside it unchanged (and checked against its
+// provenance) after web/pdf/polyfill.ts (what PDF.js calls that an older browser lacks), which the chunk resolves
+// from its own URL
+const pdfResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "pdf", "view.ts")], outdir: join(here, "dist"), naming: "sagebrush-pdf.js", target: "browser", format: "esm", minify: true });
+// (and PDF.js's data, which the chunk asks for by these names (web/pdf/view.ts PDF_DATA): the predefined CMaps packed
+// into one file, a 4-byte little-endian length, the JSON index { name: [offset, length] }, then the files; and the
+// JPEG 2000 and JBIG2 decoders, copied.  Every vendored file read is checked against its provenance first)
+// (the polyfill in front of the worker: a function of its own, so that none of its names meets the worker's)
+const pdfPolyfill = await Bun.build(<any>{ entrypoints: [join(here, "pdf", "polyfill.ts")], target: "browser", format: "iife", minify: true });
+const PDF_FILES = ["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm"];
+const pdfWorkerResult = await (async () => {
+  const vdir = join(here, "vendor", "pdfjs"), prov = JSON.parse(readFileSync(join(vdir, "provenance.json"), "utf8")).files;
+  const logs: string[] = [], inputs: Record<string, object> = {};
+  const vendored = (f: string) => {
+    const bytes = readFileSync(join(vdir, f)), want = prov[f];
+    inputs[relative(process.cwd(), join(vdir, f))] = {};
+    if (!want || bytes.length !== want.bytes || new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== want.sha256) logs.push(`web/vendor/pdfjs/${f}: not the file provenance.json records`);
+    return bytes;
+  };
+  if (!pdfPolyfill.success) logs.push(...pdfPolyfill.logs.map(String));
+  const polyfill = pdfPolyfill.success ? (await pdfPolyfill.outputs[0].text()).trimEnd() + "\n" : "";
+  writeFileSync(join(here, "dist", "sagebrush-pdf-worker.js"), Buffer.concat([Buffer.from(polyfill), vendored("pdf.worker.min.mjs")]));
+  inputs[relative(process.cwd(), join(here, "pdf", "polyfill.ts"))] = {};
+  writeFileSync(join(here, "dist", "sagebrush-pdf-openjpeg.wasm"), vendored("wasm/openjpeg.wasm"));
+  writeFileSync(join(here, "dist", "sagebrush-pdf-jbig2.wasm"), vendored("wasm/jbig2.wasm"));
+  const names = readdirSync(join(vdir, "cmaps")).filter((f) => f.endsWith(".bcmap")).sort();
+  const parts = names.map((f) => vendored("cmaps/" + f)), index: Record<string, [number, number]> = {};
+  let at = 0;
+  names.forEach((f, i) => { index[f] = [at, parts[i].length]; at += parts[i].length; });
+  const head = Buffer.from(JSON.stringify(index)), len = Buffer.alloc(4);
+  len.writeUInt32LE(head.length);
+  writeFileSync(join(here, "dist", "sagebrush-pdf-cmaps.bin"), Buffer.concat([len, head, ...parts]));
+  if (names.length < 100) logs.push(`web/vendor/pdfjs/cmaps: ${names.length} CMaps, not PDF.js's set`);
+  return { success: !logs.length, logs, metafile: { inputs } };
+})();
 const graphResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "graph", "view.ts")], outdir: join(here, "dist"), naming: "sagebrush-graphview.js", target: "browser", format: "esm", minify: true });
 // The 3D viewer's headset mode (web/viewer3d-xr.js, with web/xr-input.js), loaded by the viewer only when "Enter VR"
 // is pressed: never precached, and not an engine file (a page's own asset, as the notebook asks for it)
@@ -333,8 +377,8 @@ const examplesPanelResult = await Bun.build(<any>{ metafile: true, entrypoints: 
 const gradescopeResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "gradescope", "dialog.ts")], outdir: join(here, "dist"), naming: "sagebrush-gradescope.js", target: "browser", format: "esm", minify: true });
 // the code page (1a, web/code/page.ts): a .py, .sage, .m, .mag, .js, .json or .txt file at /?code=<fid>, fetched only there
 const codePageResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "code", "page.ts")], outdir: join(here, "dist"), naming: "sagebrush-code.js", target: "browser", format: "esm", minify: true });
-const builds: [string, any][] = [["Plotly", plotlyResult], ["the worker", result], ["the console", consoleResult], ["math", mathResult], ["MyST", mystResult], ["the graph view", graphResult], ["the 3D viewer's headset mode", viewerXrResult], ["the notebook component", notebookResult], ["TimeTravel", historyResult], ["the analyzer", analyzeResult], ["the shared collection page", shareResult], ["the reader's own copy", shareCopyResult], ["the Share dialog's analysis", shareDepsResult], ["Share folder's dialog", shareFolderResult], ["Your shares' dialog", shareMineResult], ["the agent connection", agentResult], ["the GPU kernel's preview", remoteResult], ["the terminal on your computer", remoteTermResult], ["the app self-test's COI diagnosis", selftestResult], ["the desktop app's own module", desktopResult], ["the export", exportResult], ["the export's worker", exportWorkerResult], ["Push to GitHub", gitpushResult], ["Push to GitHub's worker", gitpushWorkerResult], ["the Examples… panel", examplesPanelResult], ["PDF for Gradescope", gradescopeResult], ["the code page", codePageResult]];
-for (const r of [result, consoleResult, mathResult, mystResult, plotlyResult, graphResult, viewerXrResult, notebookResult, historyResult, analyzeResult, shareResult, shareCopyResult, shareDepsResult, shareFolderResult, shareMineResult, agentResult, remoteResult, remoteTermResult, selftestResult, desktopResult, exportResult, exportWorkerResult, gitpushResult, gitpushWorkerResult, examplesPanelResult, gradescopeResult, codePageResult]) {
+const builds: [string, any][] = [["Plotly", plotlyResult], ["PDF previews", pdfResult], ["PDF previews' worker (copied)", pdfWorkerResult], ["the worker", result], ["the console", consoleResult], ["math", mathResult], ["MyST", mystResult], ["the graph view", graphResult], ["the 3D viewer's headset mode", viewerXrResult], ["the notebook component", notebookResult], ["TimeTravel", historyResult], ["the analyzer", analyzeResult], ["the shared collection page", shareResult], ["the reader's own copy", shareCopyResult], ["the Share dialog's analysis", shareDepsResult], ["Share folder's dialog", shareFolderResult], ["Your shares' dialog", shareMineResult], ["the agent connection", agentResult], ["the GPU kernel's preview", remoteResult], ["the terminal on your computer", remoteTermResult], ["the app self-test's COI diagnosis", selftestResult], ["the desktop app's own module", desktopResult], ["the export", exportResult], ["the export's worker", exportWorkerResult], ["Push to GitHub", gitpushResult], ["Push to GitHub's worker", gitpushWorkerResult], ["the Examples… panel", examplesPanelResult], ["PDF for Gradescope", gradescopeResult], ["the code page", codePageResult]];
+for (const r of [result, consoleResult, mathResult, mystResult, plotlyResult, pdfResult, pdfWorkerResult, graphResult, viewerXrResult, notebookResult, historyResult, analyzeResult, shareResult, shareCopyResult, shareDepsResult, shareFolderResult, shareMineResult, agentResult, remoteResult, remoteTermResult, selftestResult, desktopResult, exportResult, exportWorkerResult, gitpushResult, gitpushWorkerResult, examplesPanelResult, gradescopeResult, codePageResult]) {
   if (!r.success) {
     for (const m of r.logs) console.error(m);
     process.exit(1);
@@ -355,7 +399,7 @@ let appHash = "";
   const m = /<script id="app">([\s\S]*?)<\/script>/.exec(html)!;
   const tmp = join(here, "app.tmp.js"); // beside index.html: its imports are relative to web/
   // (without the LaTeX editor, its entry's import line is taken out first: its one use is in a branch the build drops)
-  const LATEX_IMPORT = 'import { latexBoot, latexHereFor, mountTex, texNew } from "./latex/boot.ts";\n';
+  const LATEX_IMPORT = 'import { latexBoot, latexHereFor, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";\n';
   if (m[1].split(LATEX_IMPORT).length !== 2) throw new Error("index.html must import the LaTeX editor's entry exactly once");
   writeFileSync(tmp, (LATEX ? m[1] : m[1].replace(LATEX_IMPORT, "")) + "\nexport {};\n"); // an ES module: Bun would wrap a script in an uncalled CommonJS shim
   // (SAGEBRUSH_MEASURE_IDS=keep: the size gate's identifier-stable measuring variant, never shipped: identifiers kept,
@@ -504,8 +548,11 @@ copyFileSync(join(here, "viewer3d.js"), join(here, "dist", "sagebrush-viewer3d.j
 // the runner: the interpreter in an opaque-origin frame (web/runner; design/runner.md)
 mkdirSync(join(here, "dist", "runner"), { recursive: true });
 copyFileSync(join(here, "runner", "index.html"), join(here, "dist", "runner", "index.html"));
+// (the fallback runtimes' page, prototype: web/fallback/index.html, the notebook's "Python (CPython)" and "R (GNU R)")
+mkdirSync(join(here, "dist", "fallback"), { recursive: true });
+copyFileSync(join(here, "fallback", "index.html"), join(here, "dist", "fallback", "index.html"));
 const { scriptHashes } = await import("./csp.ts");
-const MIME: Record<string, string> = { tzif: "application/octet-stream", html: "text/html; charset=utf-8", js: "text/javascript", json: "application/json", wasm: "application/wasm", css: "text/css", woff2: "font/woff2", png: "image/png", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
+const MIME: Record<string, string> = { tzif: "application/octet-stream", bin: "application/octet-stream", html: "text/html; charset=utf-8", js: "text/javascript", json: "application/json", wasm: "application/wasm", css: "text/css", woff2: "font/woff2", png: "image/png", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
 // The engine, by its content (design/engines.md): what runs code, published
 // at sagebrush.space/engine/<id>/ and kept forever (scripts/publish-engine.mjs),
 // so that a board or notebook saved with one can keep running with it (an
@@ -697,8 +744,10 @@ copyFileSync(join(here, "manifest.webmanifest"), join(here, "dist", "manifest.we
 // mode's, when it is first used; offline, a module whose sources were
 // never fetched can't be imported, and one whose compiled code wasn't is
 // compiled from its source: src/compile.ts)
-const SHELL = ["./", `sagebrush-app.js?h=${appHash}`, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-analyze.js", "manifest.webmanifest", "offline-inventory.json", ...ICONS, ...KATEX];
-const LAZY = ["docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-myst.js", "sagebrush-plotly.js", `sagebrush-engine.wasm?h=${engineHash}`, ...LIB_CHUNKS];
+// (the Files panel's PDF preview, sagebrush-pdf.js, its worker and its data (PDF_FILES), among the LAZY: kept once a PDF is first previewed)
+// (PDF for Gradescope… among them: the student's PDF is made on this computer, so its first use works offline too)
+const SHELL = ["./", `sagebrush-app.js?h=${appHash}`, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-gradescope.js", "manifest.webmanifest", "offline-inventory.json", ...ICONS, ...KATEX];
+const LAZY = ["docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, `sagebrush-engine.wasm?h=${engineHash}`, ...LIB_CHUNKS];
 // What "Storage -> Offline" lists and "download all" fetches (plan-b8-offline §2-§3): LAZY as items, with each one's
 // file count, stored bytes (exact) and transfer bytes (brotli at quality 5 here, the build's estimate of the wire); the
 // build refuses a catalog over its caps (web/offline-inventory.mts), and the inventory over its own size caps.
@@ -713,13 +762,13 @@ const LAZY = ["docs-index.json", "docs-index-python.json", "docs-index-matlab.js
   console.log(`offline: ${inv.items.length} items, ${inv.totals.files} files, ${(inv.totals.stored / 1e6).toFixed(1)} MB stored, ~${(inv.totals.transfer / 1e6).toFixed(1)} MB to download, max entry ${(inv.totals.maxEntry / 1e6).toFixed(1)} MB`);
 }
 const shellHash = new Bun.CryptoHasher("sha256");
-for (const f of ["index.html", "sagebrush-app.js", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-analyze.js", "manifest.webmanifest", "offline-inventory.json"]) shellHash.update(readFileSync(join(here, "dist", f)));
+for (const f of ["index.html", "sagebrush-app.js", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-gradescope.js", "manifest.webmanifest", "offline-inventory.json"]) shellHash.update(readFileSync(join(here, "dist", f)));
 shellHash.update(engineHash + libManifestHash);
 // (each of them by its SHA-256, and the response it is served as: the service
 // worker serves a kept copy only if it still has those bytes, and then as a
 // response it makes, with this status and these headers, never the kept
 // response's own; design/security.md, SEC-8D6-1, SEC-522-1)
-const { pagePolicy, frameOptions } = await import("./csp-policy.mts");
+const { machinePagePolicy, pagePolicy, frameOptions } = await import("./csp-policy.mts");
 const DIGESTS = Object.fromEntries([...SHELL, ...LAZY].map((p) => {
   const file = p === "./" ? "index.html" : p.split("?")[0];
   const bytes = readFileSync(join(here, "dist", file));
@@ -727,7 +776,8 @@ const DIGESTS = Object.fromEntries([...SHELL, ...LAZY].map((p) => {
   if (!mime) throw new Error(`sw.js: no type for ${file}`);
   // (as web/_headers and web/csp.ts give it: every file cross-origin isolated, a page its policy)
   const headers: Record<string, string> = { "Content-Type": mime, "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
-  if (file.endsWith(".html")) Object.assign(headers, { "Content-Security-Policy": pagePolicy([...scriptHashes(bytes.toString("utf8")), outputShellScriptHash]), "X-Frame-Options": frameOptions(pagePolicy())! });
+  // (the notebook page's kept copy as "/" is served, web/csp.ts: with the machines' ways in)
+  if (file.endsWith(".html")) Object.assign(headers, { "Content-Security-Policy": (file === "index.html" ? machinePagePolicy : pagePolicy)([...scriptHashes(bytes.toString("utf8")), ...outputShellScriptHashes]), "X-Frame-Options": frameOptions(pagePolicy())! });
   return [p.split("?")[0], { sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"), size: bytes.length, headers }];
 }));
 {
@@ -838,6 +888,13 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     for (const l of fr.logs) console.error(l);
     process.exit(1);
   }
+  // (one host's channel for the notebook page's "Runs on: your machine" (?host=<id>): host.js, loaded by index.html only
+  //  on that choice, so no fleet code loads in a notebook otherwise)
+  const hr = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "fleet", "host-session.ts")], outdir: join(here, "dist", "agents", "fleet"), naming: "host.js", target: "browser", format: "esm", minify: true });
+  if (!hr.success) {
+    for (const l of hr.logs) console.error(l);
+    process.exit(1);
+  }
   copyFileSync(join(here, "agents", "fleet", "index.html"), join(here, "dist", "agents", "fleet", "index.html"));
   // (the site's copy: the pages and the script; the help box points at the reviewed tarball's own immutable URL, so
   // no tarball is served from the site)
@@ -845,7 +902,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js"]) copyFileSync(join(here, "dist", "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(here, "dist", "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:
@@ -921,6 +978,7 @@ if (process.env.SAGEBRUSH_PREVIEW_HOST || process.env.SAGEBRUSH_THREADS === "1")
 }
 if (hasSite) mkdirSync(join(siteDir, "public", "embed"), { recursive: true });
 if (hasSite) mkdirSync(join(siteDir, "public", "runner"), { recursive: true });
+if (hasSite) mkdirSync(join(siteDir, "public", "fallback"), { recursive: true });
 // the shared collection page, served for /s/<id> by the site's Worker
 mkdirSync(join(here, "dist", "s"), { recursive: true });
 copyFileSync(join(here, "share-client", "view.html"), join(here, "dist", "s", "index.html"));
@@ -950,7 +1008,7 @@ if (hasSite) mkdirSync(join(siteDir, "public", "s"), { recursive: true });
 // The site's files from web/dist (the cloud overlay deploys web/site/public). Every top-level bundle is one of them,
 // or named as not for the site: a lazy chunk left off this list is a 404 on sagebrush.space (the zip export and
 // the GitHub push were, until Nov 2).
-const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", "sagebrush-space3d.js", "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
+const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", "sagebrush-space3d.js", "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
 /** web/dist's top-level bundles the site doesn't serve: the desktop app's self-test (app/build-frontend.mjs). */
 const NOT_ON_SITE = ["sagebrush-selftest.js", "sagebrush-desktop.js", "sagebrush-ipc-probe.js", "sagebrush-terminal-probe.js"]; // (and the LaTeX editor's, sagebrush-latex*, copied below in a LaTeX build)
 {
@@ -986,6 +1044,6 @@ if (hasSite) await (await import("./build-sitemap.ts")).buildSitemap();
   if (hasSite) await assertNoHookIn(join(siteDir, "public"));
 }
 // every page's Content-Security-Policy, in _headers (web/csp.ts)
-(await import("./csp.ts")).writeHeaders([outputShellScriptHash]);
+(await import("./csp.ts")).writeHeaders(outputShellScriptHashes);
 const size = statSync(join(here, "dist", "sagebrush-worker.js")).size;
 console.log(`web/dist/sagebrush-worker.js ${(size / 1e6).toFixed(2)} MB, sagebrush-console.js ${(statSync(join(here, "dist", "sagebrush-console.js")).size / 1e3).toFixed(0)} kB`);

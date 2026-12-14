@@ -22,7 +22,8 @@ import type * as Inputs from "./inputs";
 
 /** What a build uses of the page module (page.ts buildDeps), in this order: its styles, and its image and input rules. */
 export type BuildDeps = readonly [css: string, imageCandidates: typeof Images.imageCandidates, graphicsPathOf: typeof Images.graphicsPathOf, notFoundWhy: typeof Images.notFoundWhy,
-  sniffImage: typeof Images.sniffImage, admitImageBytes: typeof Images.admitImageBytes, IMAGE_BOUNDS: typeof Images.IMAGE_BOUNDS, engineInputs: typeof Inputs.engineInputs, admitInput: typeof Inputs.admitInput];
+  sniffImage: typeof Images.sniffImage, admitImageBytes: typeof Images.admitImageBytes, IMAGE_BOUNDS: typeof Images.IMAGE_BOUNDS, engineInputs: typeof Inputs.engineInputs, admitInput: typeof Inputs.admitInput,
+  safePreviewHtml: (html: string) => string];
 
 export type BuildReply = { ok: boolean; error?: string; check: any };
 /** The run's admitted writes, by view path: the bytes written, null for removed, or "over" (past the overlay's cap). */
@@ -40,7 +41,7 @@ const DOC = 1;
 
 /** A build of `text`, the .tex at `docPath` (a view path) in `files` (the snapshot, by view path), in `root`. */
 export function latexBuild(root: HTMLElement, o: { text: string; docPath: string; files: ReadonlyMap<string, Uint8Array> }, deps: BuildDeps, workerUrl = new URL("sagebrush-latex-worker.js", import.meta.url)) {
-  const [, imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, engineInputs, admitInput] = deps;
+  const [, imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, engineInputs, admitInput, safePreviewHtml] = deps;
   const box = document.createElement("div");
   box.className = "tex-page sb-build";
   box.style.cssText = "position:fixed;left:-30000px;top:0;width:900px";
@@ -104,7 +105,7 @@ export function latexBuild(root: HTMLElement, o: { text: string; docPath: string
   const install = (items: { g: number; h: string }[], ng: number) => {
     preview.textContent = "";
     const ws = Array.from({ length: Math.max(0, ng | 0) }, () => { const w = document.createElement("div"); w.className = "ch"; preview.appendChild(w); return w; });
-    for (const it of items) { const w = ws[it.g]; if (!w) continue; const p = document.createElement("div"); p.className = "pc"; p.innerHTML = it.h; w.appendChild(p); }
+    for (const it of items) { const w = ws[it.g]; if (!w) continue; const p = document.createElement("div"); p.className = "pc"; p.innerHTML = safePreviewHtml(it.h); w.appendChild(p); }
   };
   const request = (sage?: { wrapper: string | null; saved: unknown[] }) => new Promise<any>((res) => {
     if (ended) return res({ ok: false, error: "ended" });

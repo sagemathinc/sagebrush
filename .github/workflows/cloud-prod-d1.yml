@@ -1,0 +1,92 @@
+name: cloud-prod-d1
+# PROD's D1 migrations alone, never a Worker deploy (dispatch only, on master, Environment prod: William the required
+# reviewer; the coordinator, Dec 8 2026, after cloud-prod.yml turned out to promote code with every D1 apply).  William's
+# approval of the run is his OK of each file it names.  The same d1-migrate.mjs --mode prod checks as cloud-prod.yml's D1
+# step, at master's checkout:
+#   - the input `migrations` must name files (JSON [{"name": "<full path>", "sha256": "<hex>"}]); empty is refused;
+#   - each named file's sha256 is its own at master; PROD's database ids come from web/cloud/site/cloudflare.config.ts
+#     (dbIds(config, "prod"), which refuses any PROD id that is also a DEV one); a fleet file is refused until
+#     FLEET_DB_ID.prod is set;
+#   - first, read-only, each named database's time-travel bookmark (the undo: cf d1 time-travel restore to it);
+#   - then PROD's pending list must be exactly the named files (before), the named files are applied from a dir holding
+#     only them (apply), and the pending list must then be [] (after), every database's step before the next, FAIL CLOSED.
+# No cloud-prod run may be active while it runs (one snapshot of its newest runs: any not completed), checked before the
+# bookmark and again right before the apply: its own concurrency group, so a dispatch here never
+# replaces a queued PROD promotion (GitHub keeps one pending run per group).  CF_PROD_D1_TOKEN is used only by the cf
+# calls, as CLOUDFLARE_API_TOKEN; every cf output is scanned for it (scan-log.mjs) before a line of it is printed.
+on:
+  workflow_dispatch:
+    inputs:
+      migrations:
+        description: "PROD D1 migrations to apply: JSON [{name, sha256}], exactly PROD's pending files (full paths); required"
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: cloud-prod-d1
+  cancel-in-progress: false
+
+jobs:
+  d1:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: prod
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: the cf CLI, from web/site's lockfile, without install scripts
+        run: cd web/cloud/site && npm ci --ignore-scripts
+      - name: PROD's D1 migrations, exactly the files named (bookmark, pending list, apply, pending list [])
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_D1_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          MIGRATIONS: ${{ inputs.migrations }}
+          SCAN_NAMES: CLOUDFLARE_API_TOKEN
+          NO_COLOR: "1"
+          CF_SEND_TELEMETRY: "false"
+          RUNS_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # (a JSON list of at least one entry; anything else, blank or whitespace of any kind included, is refused)
+          node -e 'let m = null; try { m = JSON.parse(process.env.MIGRATIONS ?? ""); } catch {} if (!Array.isArray(m) || !m.length) process.exit(1)' \
+            || { echo "::error::no migrations named: this workflow only applies named files"; exit 1; }
+          # (no cloud-prod run active, so no promotion runs beside this: every page of its runs, any not completed is
+          #  active, so no run slips between per-status polls or past the first page (Codex final round); a failed read
+          #  fails the step (pipefail); the token only for this read)
+          no_prod() {
+            local c
+            c=$(GH_TOKEN="$RUNS_TOKEN" gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-prod.yml/runs?per_page=100" --jq '.workflow_runs[] | select(.status != "completed") | .id' | wc -l)
+            [ "$c" = 0 ] || { echo "::error::a cloud-prod run is active ($c): wait until none is"; return 1; }
+          }
+          D="$RUNNER_TEMP/d1"
+          node web/cloud/deploy/d1-migrate.mjs plan --mode prod "$D"
+          # run cf, its output scanned before it is printed; $1: the output's name, $2: cf's working dir
+          run() { local out="$D/$1.out"; shift; local rc=0; (cd web/cloud/site && npx cf "$@" < /dev/null) > "$out" 2> "$out.err" || rc=$?; node web/cloud/deploy/scan-log.mjs "$out" "$out.err"; echo "== $(basename "$out") (rc $rc)"; tail -n 40 "$out" "$out.err"; return "$rc"; }
+          no_prod
+          for db in share fleet; do
+            [ -d "$D/$db-apply" ] || continue
+            run "$db-bookmark" d1 time-travel get-bookmark "$(cat "$D/$db.id")"
+          done
+          for phase in before apply after; do
+            [ "$phase" = apply ] && no_prod
+            for db in share fleet; do
+              # (only a database with named files: one never named is never listed, which could create cf's table there)
+              [ -d "$D/$db-apply" ] || continue
+              id=$(cat "$D/$db.id")
+              verb=list; dir="$D/$db"
+              [ "$phase" = apply ] && { verb=apply; dir="$D/$db-apply"; }
+              run "$db-$phase" d1 migrations "$verb" "$id" --dir "$dir"
+              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$D/$db-$phase.out"
+            done
+          done

@@ -422,6 +422,60 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.diag_indices",
+    "kind": "function",
+    "signature": "(n, ndim=2)",
+    "summary": "The indices of the main diagonal of an n x n (x ...) array: one copy of arange(n) per axis.",
+    "examples": [
+      {
+        "code": "np.diag_indices(3)",
+        "expected": "(array([0, 1, 2]), array([0, 1, 2]))\n"
+      }
+    ],
+    "differs": [
+      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.diag_indices_from",
+    "kind": "function",
+    "signature": "(arr)",
+    "summary": "The indices of the main diagonal of arr, whose dimensions must all be equal.",
+    "examples": [
+      {
+        "code": "np.diag_indices_from(np.zeros((2, 2, 2)))",
+        "expected": "(array([0, 1]), array([0, 1]), array([0, 1]))\n"
+      }
+    ],
+    "differs": [
+      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.real_if_close",
+    "kind": "function",
+    "signature": "(a, tol=100)",
+    "summary": "a as a real array when every imaginary part is within tol (machine epsilons if tol > 1, else absolute) of 0; else a unchanged.",
+    "examples": [
+      {
+        "code": "np.real_if_close([2.1 + 4e-15j, 5.2 + 3e-15j])",
+        "expected": "array([2.1, 5.2])\n"
+      }
+    ],
+    "differs": [
+      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.vander",
     "kind": "function",
     "signature": "(x, N=None, increasing=False)",
@@ -722,6 +776,48 @@
     "differs": [
       "Does not accept the argument casting, which NumPy 2.5.1 has (a TypeError).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.r_",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Builds a 1-D array by indexing: slices become ranges (a complex step a point count), and arrays and scalars are joined along the first axis.",
+    "examples": [
+      {
+        "code": "np.r_[1:4, 7]",
+        "expected": "array([1, 2, 3, 7])\n"
+      },
+      {
+        "code": "np.r_[-1:1:5j]",
+        "expected": "array([-1. , -0.5,  0. ,  0.5,  1. ])\n"
+      },
+      {
+        "code": "np.r_['0,2', [1, 2], [3, 4]]",
+        "expected": "array([[1, 2],\n       [3, 4]])\n"
+      }
+    ],
+    "differs": [
+      "The 'r' and 'c' directives and a string expression make an np.matrix, which Sagebrush does not have: they raise NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.c_",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Like numpy.r_, but 1-D items become columns and are joined along the last axis.",
+    "examples": [
+      {
+        "code": "np.c_[np.arange(3), np.arange(3)]",
+        "expected": "array([[0, 0],\n       [1, 1],\n       [2, 2]])\n"
+      }
+    ],
+    "differs": [
+      "The 'r' and 'c' directives and a string expression make an np.matrix, which Sagebrush does not have: they raise NotImplementedError."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -1390,7 +1486,8 @@
       }
     ],
     "differs": [
-      "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested."
+      "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested.",
+      "float32 input: the correctly rounded float32 sin. NumPy 2.5.1's SIMD float32 sin is up to 1 ulp off for about 15% of arguments, so a float32 result can differ from NumPy's in its last bit, deliberately (correctness over cloning). An ill-conditioned computation started from such values, e.g. networkx's kamada_kawai_layout from its float32 circular_layout, can settle into another valid layout."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -1407,7 +1504,8 @@
       }
     ],
     "differs": [
-      "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested."
+      "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested.",
+      "float32 input: the correctly rounded float32 cos. NumPy 2.5.1's SIMD float32 cos is up to 1 ulp off for about 15% of arguments, so a float32 result can differ from NumPy's in its last bit, deliberately (correctness over cloning). An ill-conditioned computation started from such values, e.g. networkx's kamada_kawai_layout from its float32 circular_layout, can settle into another valid layout."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -3505,6 +3603,42 @@
     "differs": [
       "Object arrays have creation, astype, shape and indexing, comparisons, sort, unique, where and printing, as the recorded cases check against NumPy; arithmetic, reductions and the other ufuncs on them raise NotImplementedError.",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.nextafter",
+    "kind": "function",
+    "signature": "(x1, x2, out=None)",
+    "summary": "The next floating-point value after x1 towards x2, elementwise, in float32 or float64 as NumPy's loop picks.",
+    "examples": [
+      {
+        "code": "np.nextafter(np.float32(1), 2.0)",
+        "expected": "np.float32(1.0000001)\n"
+      }
+    ],
+    "differs": [
+      "Computed on the operands' bits, as NumPy 2.5.1's (a NaN's sign and payload kept), with its dtypes, out= checks and np.errstate errors (overflow, underflow, a signalling NaN's invalid).",
+      "float16 is refused: bool, int8 and uint8 operands (NumPy's float16 loop) raise NotImplementedError. The ufunc keywords (where=, casting=, dtype=, order=, subok=, signature=) raise NotImplementedError, and it is a function, not a ufunc object (no .reduce or .outer)."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.spacing",
+    "kind": "function",
+    "signature": "(x, out=None)",
+    "summary": "The distance from x to the adjacent floating-point value away from zero, with x's sign, elementwise.",
+    "examples": [
+      {
+        "code": "np.spacing(np.float32(1))",
+        "expected": "np.float32(1.1920929e-07)\n"
+      }
+    ],
+    "differs": [
+      "As NumPy 2.5.1's for float32 and float64, bit for bit: a zero gives the smallest subnormal, an infinity NaN, the largest finite value an infinity (overflow), a NaN itself; np.errstate errors as NumPy's.",
+      "float16 is refused: bool, int8 and uint8 operands (NumPy's float16 loop) raise NotImplementedError. The ufunc keywords (where=, casting=, dtype=, order=, subok=, signature=) raise NotImplementedError, and it is a function, not a ufunc object."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"

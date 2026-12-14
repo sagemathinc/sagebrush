@@ -9,7 +9,7 @@ import { splitChunk, PIECE_MAX, CHUNK_MAX, SPLIT_DEPTH, bytes, weight, tooLargeP
 import { watchdog, WATCHDOG_MS, LATE_MS } from "./watchdog.ts";
 import { autoClose } from "./envclose.ts";
 import { tokenizeLine } from "./highlight.ts";
-import { latexOn, latexHereFor, desktopApp, APP_NO_RUN } from "./boot.ts";
+import { latexOn, latexHereFor, desktopApp, APP_NO_RUN, texSandboxFor } from "./boot.ts";
 import { latexChecks, LATEX_CHECKS } from "../notebook/selftest-latex.js";
 import { readFileSync } from "node:fs";
 import { RenderGate } from "./gate.ts";
@@ -1011,6 +1011,20 @@ check("on-in-desktop-app", latexHereFor("127.0.0.1", true, SITE), null);
 check("off-cli-and-phone", !latexHereFor("127.0.0.1", false, SITE) && !latexHereFor("localhost", false, SITE) && !latexHereFor("tauri.localhost", false, SITE), null);
 check("site-unchanged", latexHereFor("sagebrush.space", false, SITE) && latexHereFor("dev.sagebrush.space", false, SITE) && !latexHereFor("sagebrush.space.evil", false, SITE), null);
 check("app-run-why", /desktop app/.test(APP_NO_RUN) && /sagebrush\.space/.test(APP_NO_RUN), APP_NO_RUN);
+// (Run's sandbox, index.html texSandbox (#4317): the runner's worker with the runner; in the desktop app without it, the
+// app's engine, never the browser runner's worker; neither: none. The runner wins, and the kernel is the page's in both)
+{
+  const WK = class WK {}, RW = class RW {}, AW = class AW {}, W = { WorkerKernel: WK, RunnerWorker: RW, AppTexWorker: AW };
+  const runner = texSandboxFor({ runner: true, desktop: false }, W), both = texSandboxFor({ runner: true, desktop: true }, W);
+  const app = texSandboxFor({ runner: false, desktop: true }, W), none = texSandboxFor({ runner: false, desktop: false }, W);
+  check("tex-sandbox-runner", runner?.WorkerKernel === WK && runner?.RunnerWorker === RW && Object.keys(runner).length === 2, runner && Object.keys(runner));
+  check("tex-sandbox-runner-wins", both?.WorkerKernel === WK && both?.RunnerWorker === RW, both && Object.keys(both));
+  check("tex-sandbox-desktop-app-engine", app?.WorkerKernel === WK && app?.RunnerWorker === AW && app?.RunnerWorker !== RW && Object.keys(app).length === 2, app && String(app.RunnerWorker?.name));
+  check("tex-sandbox-none", none === null, none);
+  // (the page chooses with it, not a copy of its own: the mutation of #4317 then fails here)
+  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  check("tex-sandbox-page-uses-it", /const texSandbox = \(\) => texSandboxFor\(\{ runner: !!RUNNER, desktop: desktopApp\(\) \}, \{ WorkerKernel, RunnerWorker, AppTexWorker \}\);/.test(page), null);
+}
 // (the app self-test's LaTeX checks, web/notebook/selftest-latex.js: none outside the desktop app, so a phone's report has
 // none; in it, its four rows, named as the desktop report's judge requires them, app/selftest/android-report.py DESKTOP)
 const judgeNames = [...(/DESKTOP = \[([\s\S]*?)\]/.exec(readFileSync(new URL("../../app/selftest/android-report.py", import.meta.url), "utf8"))?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
@@ -1242,8 +1256,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
 // (bib.ts), given to the engine as that .bbl (inputs.ts), so each \cite is its number; a key with no entry "?". The
 // entries checked against BibTeX 0.99d's plain.bst for the same .bib (FIX: @string's, # joins, braces, quotes, (...)
 // entries, @comment and stray text, von and Jr names, "others", an organization, editors, special characters, every
-// type plain knows); a crossref'd entry takes its parent's title as its booktitle (BibTeX leaves "In ..." out); a doi,
-// an eprint and a url shown, simply (plain leaves them out)
+// type plain knows). A child with an unlisted parent inherits the parent's available fields. Plain omits the
+// DOI, eprint and URL fields.
 {
   const { engineInputs } = await import("./inputs.ts");
   const B = await import("./bib.ts");
@@ -1272,16 +1286,28 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // (the cited ones only, each with the key as cited (BibTeX's keys match whatever their case); one not in the .bib left out)
   const some = B.bibToBbl([FIX], B.citedKeys(["\\cite{Knuth84} \\nocite{tr} % \\cite{thesis}\n\\citep[p.~2]{nosuch, lamport94}"]));
   check("bib-cited-only", JSON.stringify(items(some).map((x) => /^\{([^}]*)\}/.exec(x)[1])) === JSON.stringify(["Knuth84", "lamport94", "tr"]), items(some));
-  // (crossref, a parent not listed: the fields the entry lacks from its parent, as BibTeX gives them (no booktitle from
-  //  its title, so no "In ..."); a doi, an eprint, a url, simply)
+  // The unlisted parent supplies a publisher and year. BibTeX leaves out "In ..." when booktitle is absent.
+  // The plain style omits DOI, eprint and URL fields.
   const CR = "@incollection{part, author={John Doe}, title={A Chapter}, crossref={coll}, pages={5-9}}\n@book{coll, editor={Ed Itor}, title={The Collection}, publisher={Springer}, year=2001}\n@misc{arx, author={Ann Arx}, title={A Preprint}, eprint={2401.00001}, archivePrefix={arXiv}, year={2024}, doi={10.1000/xyz}, url={https://example.org/a}}";
   const cr = items(B.bibToBbl([CR], { all: false, keys: ["part", "arx"] }));
   check("bib-crossref-and-links", cr.length === 2 && cr[1] === "{part} John Doe. \\newblock A chapter. \\newblock pages 5--9. Springer, 2001."
-    && cr[0] === "{arx} Ann Arx. \\newblock A preprint, 2024. \\newblock doi:10.1000/xyz, arXiv:2401.00001, \\url{https://example.org/a}.", cr);
+    && cr[0] === "{arx} Ann Arx. \\newblock A preprint, 2024.", cr);
   // (a malformed entry ends at the next "@"; a repeated key keeps the first, as BibTeX does; @string's seen by the files after)
   const bad = B.parseBib("@article{x, title = {Unclosed\n@article{y, title={Y}}\n@article{y, title={Second}}\n@string{s={Shared}}");
   const two = B.parseBib("@misc{z, title = s}", bad);
   check("bib-recover-first-wins", two.entries.get("y")?.fields.get("title") === "Y" && two.entries.get("z")?.fields.get("title") === "Shared", [...two.entries.keys()]);
+  // (#5735: a field given twice in an entry, whatever its case, keeps its first value, as BibTeX does ("I'm ignoring x's
+  //  extra "title" field"), and the fields after the repeat are still read; an @string given twice is the later one)
+  const dup = B.parseBib('@string{s = "One"}@string{s = "Two"}@article{x,author={Jane Doe},title={First},Title={Second},journal=s,year={2020},year=1999,note={N}}');
+  const df = dup.entries.get("x")?.fields;
+  check("bib-repeated-field-first-wins", df?.get("title") === "First" && df?.get("year") === "2020" && df?.get("journal") === "Two" && df?.get("note") === "N", df && [...df]);
+  const dupBbl = B.bibToBbl(["@article{x,author={Jane Doe},title={First},title={Second},journal={Journal},year={2020}}"], { all: false, keys: ["x"] });
+  check("bib-repeated-field-bbl", /\\newblock First\./.test(dupBbl) && !/Second/.test(dupBbl), dupBbl);
+  // (#10123 review: only A-Z is folded, as BibTeX does; a field named with the Kelvin sign K (U+212A) is another field,
+  //  before or after booktitle, so booktitle's value is used: "In {\em Proceedings}")
+  const kelvin = B.bibToBbl(["@inproceedings{x,author={Jane Doe},title={Title},boo\u212Atitle={Extra},booktitle={Proceedings},year=2020}"
+    + "@inproceedings{y,author={Jane Roe},title={Title},booktitle={Proceedings},boo\u212Atitle={Extra},year=2021}"], { all: false, keys: ["x", "y"] });
+  check("bib-field-name-ascii-fold", (kelvin.match(/In \{\\em Proceedings\}/g) ?? []).length === 2 && !/Extra/.test(kelvin), kelvin);
   // (names, as BibTeX splits them)
   const np = (n) => { const p = B.nameParts(n); return [p.first, p.von, p.last, p.jr].join("|"); };
   check("bib-names", np("Charles Louis Xavier Joseph de la Vall{\\'e}e Poussin") === "Charles Louis Xavier Joseph|de la|Vall{\\'e}e Poussin|"

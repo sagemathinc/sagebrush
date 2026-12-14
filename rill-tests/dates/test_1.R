@@ -430,3 +430,91 @@ m2
 d <- as.Date(0:3) + matrix(0, 2, 2)
 names(d) <- letters[1:4]
 names(julian(d))
+#-- date-strings-dispatch
+d <- as.Date(c(0, NA, 1)); names(d) <- c("a", "b", "c")
+paste(d); paste0("x", d); paste(d, collapse = "+"); toupper(d); substr(d, 1, 4); substring(d, 6); trimws(d)
+sprintf("%s|", d); sprintf("%d", as.Date(1:2)); nchar(d); paste(d - as.Date(0))
+x <- as.Date(0) + table(c("a", "b", "b")); paste(x); toupper(x); substr(x, 6, 7)
+#-- range-use-names-plain
+range(1, 5, use.names = FALSE)
+range(2, (as.Date(3) - as.Date(1)), as.Date(4), use.names = FALSE)
+range(2, as.Date(4), use.names = TRUE)
+x <- range(use.names = NA, as.Date(4), na.rm = TRUE); class(x); x + 1
+range(as.Date(4), use.names = NA)
+#-- range-difftime-date-refused
+range(as.Date(3) - as.Date(1), as.Date(4))
+#-- range-finite-first-date
+range(finite = TRUE, as.Date(c(0, NA, 3, Inf)))
+range(finite = FALSE, as.Date(c(0, NA, 3, Inf)), na.rm = TRUE)
+range(finite = FALSE, as.Date(c(0, NA, 3)))
+range(finite = TRUE, as.Date(c(0, 3)), as.Date(c(NA, 10, Inf)))
+range(finite = c(yes = TRUE), as.Date(c(0, NA, 3)), na.rm = matrix(FALSE))
+tryCatch(range(finite = TRUE, as.Date(0), "invalid date"), error = function(e) 99L)
+#-- format-date-table-names
+x <- as.Date(0) + table(c("a", "b", "b")); format(x)
+#-- range-use-names-twice-refused
+range(1, 5, use.names = TRUE, use.names = FALSE)
+#-- date-strings-past-last-year
+paste(as.Date(1e12)); sprintf("%s", as.Date(1e12)); toupper(as.Date(1e12))
+x <- as.Date(c(a = 0, b = 1e12, c = NA, d = -1e12)); paste(x); toupper(x); sprintf("%s", x)
+#-- date-strings-error-window-refused
+paste(as.Date(784351576777))
+#-- range-use-names-date
+range(use.names = as.Date(1:2))
+range(finite = FALSE, use.names = as.Date(1:2))
+range(use.names = as.Date(1:2), na.rm = TRUE)
+range(5, use.names = as.Date(1)); range(as.Date(5), use.names = as.Date(1))
+#-- date-strings-year-before-first
+paste(as.Date(c(0, -784352321872, 1e12)))
+x <- as.Date(c(-784352321872, -784352321507, -784352321506, -784352321873, -784352321872.5)); paste(x); toupper(x); sprintf("%s", x)
+#-- subassign-keeps-date
+x <- as.Date(1:3); x[2] <- NA; x; class(x)
+x <- as.Date(((1:10 * 53) %% 1000)); x[c(4, 9)] <- as.Date(NA); x
+d <- as.Date(c(1, 2, 3)); d[2] <- "1971-01-01"; d
+d <- as.Date(c(1, 2, 3)); d[2:3] <- c("1971-01-01", NA); d
+d <- as.Date(c(1, 2, 3)); d[2] <- 100; d
+d <- as.Date(c(1, 2, 3)); d[5] <- as.Date(10); d
+d <- as.Date(c(a = 1, b = 2)); d["c"] <- as.Date(3); d
+d <- as.Date(c(1, 2, 3)); d[[2]] <- as.Date(50); d
+d <- as.Date(c(a = 1, b = 2)); d[["b"]] <- as.Date(30); d
+x <- 1:3; x[2] <- as.Date(5); x; class(x)
+#-- subassign-keeps-difftime
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[1] <- 10; dt
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[2] <- as.Date(3) - as.Date(1); dt
+#-- subassign-date-other-values
+d <- as.Date(c(1, 2, 3)); d[2:3] <- factor(c("1971-01-01", NA)); d
+d <- as.Date(c(1, 2, 3)); d[2] <- factor("1971-01-01"); d
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); w <- difftime(as.Date(15), as.Date(1), units = "weeks"); dt[1] <- w; dt
+dt <- difftime(as.Date(15), as.Date(1), units = "weeks"); dt[1] <- as.Date(3) - as.Date(1); dt
+dt <- difftime(as.Date(c(15, 22)), as.Date(1), units = "hours"); dt[2] <- difftime(as.Date(2), as.Date(1), units = "mins"); dt
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[1] <- factor("3"); dt
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[1] <- as.Date(3); dt
+#-- subassign-date-bad-string-refused
+d <- as.Date(c(1, 2, 3)); d[2] <- "nonsense"; d
+#-- subassign-date-unconvertible-refused
+d <- as.Date(c(1, 2, 3)); d[2] <- TRUE; d
+#-- subassign-difftime-string-refused
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[1] <- "x"; dt
+#-- subassign2-date-difftime-unconverted
+d <- as.Date(1:2); d[[1]] <- factor("1970-01-04"); as.integer(d); class(d)
+d <- as.Date(1:2); d[[1]] <- as.Date(10); d
+d <- as.Date(1:2); d[[1]] <- 7; d
+d <- difftime(as.Date(5:6), as.Date(1), units = "mins"); d[[1]] <- difftime(as.Date(3), as.Date(1), units = "hours"); as.numeric(d); d
+d <- difftime(as.Date(5:6), as.Date(1), units = "mins"); d[[1]] <- 3; d
+#-- subassign2-date-string-refused
+d <- as.Date(1:2); d[[1]] <- "1971-01-01"; d
+#-- subassign-date-by-name-refused
+d <- as.Date(1:2); `[<-`(d, 2, 5)
+#-- subassign2-date-difftime-by-name
+d <- as.Date(1:2); as.integer(`[[<-`(d, 1, 9)); `[[<-`(d, 1, 9)
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); `[[<-`(dt, 1, 9)
+d <- as.Date(1:2); `[<-`(d, 2, value = 5)
+#-- difftime-assign-units-overflow
+x <- difftime(as.Date(1), as.Date(0), units = "days"); y <- difftime(as.Date(1), as.Date(0), units = "hours")
+y[[1]] <- 1e308; x[1] <- y; as.numeric(x)
+#-- difftime-assign-units-every-pair
+u <- c("secs", "mins", "hours", "days", "weeks")
+for (fr in u) for (to in u) if (fr != to) for (v in c(1e308, 0.1, 1/3, 123456.789, 7)) {
+  x <- difftime(as.Date(1), as.Date(0), units = to); y <- difftime(as.Date(1), as.Date(0), units = fr)
+  y[[1]] <- v; x[1] <- y; cat(fr, to, sprintf("%.17g", as.numeric(x)), "\n")
+}

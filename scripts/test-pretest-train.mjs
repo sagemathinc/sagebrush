@@ -175,6 +175,15 @@ try {
   ok(last[0] === 901 && last[1].status === "completed" && last[1].conclusion === "failure" && JSON.parse(last[1].output.text).outcome === "red" && JSON.parse(last[1].output.text).train === "1",
     "then completed, a red train a failure, with the line as JSON in text, on the same check run");
 
+  {
+    // (Codex on #6334 #7: a red train's failing job's tail goes to runs.jsonl as worker_diag, never into its check)
+    const vmT = { ...vm, async fetch(name) { const b = JSON.parse((await vm.fetch(name)).toString()); if (b.jobs.some((j) => j.name === "third")) b.job_tails = { third: ["TAIL_MARKER"] }; return Buffer.from(JSON.stringify(b)); } };
+    const before = posts.length;
+    const lT = await T.measureTrain(a, vmT, { id: "1", head: t1 }, opts);
+    const rec = JSON.parse(readFileSync(out, "utf8").trim().split("\n").at(-1));
+    ok(lT.outcome === "red" && JSON.stringify(rec.worker_diag ?? []).includes("TAIL_MARKER") && !JSON.stringify(posts.slice(before)).includes("TAIL_MARKER") && !JSON.stringify(lT).includes("TAIL_MARKER"),
+      "a train's failing job's tail is kept in runs.jsonl (worker_diag), never in its check run or its line");
+  }
   execs.length = 0; posts.length = 0;
   const l2 = await T.measureTrain(a, vm, { id: "2", head: t2 }, opts);
   ok(l2.outcome === "green" && JSON.stringify(Object.keys(l2.jobs)) === '["other"]' && execs.length === 1, "Train-Jobs: only its jobs run");
@@ -186,6 +195,30 @@ try {
   ok(l2.outcome === "green" && last2.conclusion === "failure" && !/neutral/.test(last2.output.summary), "a green Train-Jobs (partial) train is never a success: it covers only the jobs it named (F3b)");
   ok(l2.partial === true && JSON.stringify(l2.requested) === '["other"]' && l1.partial === false && !("requested" in l1) && JSON.parse(last2.output.text).partial === true && /partial/.test(last2.output.title),
     "a Train-Jobs run is partial, its jobs named, in the line, the JSON and the title; a whole-plan run isn't");
+
+  {
+    // (#4470: shadow mode reaches the completed check run through measureTrain, not only trainConclusion)
+    const shadowText = /^Pretest shadow: a measurement only, posted as neutral\./m;
+    const gating = /^Pretest: success only when/m;
+    const notShadow = !shadowText.test(last[1].output.summary) && !shadowText.test(last2.output.summary) && gating.test(last[1].output.summary) && gating.test(last2.output.summary);
+    // (lanes: train 1 runs the whole plan on 2 shards, train 2's Train-Jobs one; train 4 has no Train-Base, so no check opens)
+    for (const [id, head, outcome, lanes] of [["1", t1, "red", 2], ["2", t2, "green", 1], ["4", t4, "infra", null]]) {
+      posts.length = 0;
+      const l = await T.measureTrain({ ...a, shadow: true }, vm, { id, head }, opts);
+      const done = posts.filter((p) => p[1].status === "completed");
+      const body = done.at(-1)?.[1];
+      ok(l.outcome === outcome && done.length === 1 && body.conclusion === "neutral" && shadowText.test(body.output.summary) && !gating.test(body.output.summary) && JSON.parse(body.output.text).outcome === outcome,
+        `in shadow mode ${outcome === "infra" ? "an" : "a"} ${outcome} train's completed check run is neutral, with the informational shadow summary`);
+      // (shadow mode still shows progress: the check opens in progress, each lane updates it, and the same check completes)
+      const progress = lanes === null
+        ? posts.length === 1 && posts[0][0] === null && posts[0][1].head_sha === head
+        : posts.length === lanes + 2 && posts[0][0] === null && posts[0][1].status === "in_progress" && posts[0][1].head_sha === head
+          && posts.slice(1, -1).every((p) => p[0] === 901 && p[1].status === undefined) && posts.at(-1)[0] === 901;
+      ok(progress, lanes === null ? `in shadow mode a train with no Train-Base posts one completed check run on its head`
+        : `in shadow mode a ${outcome} train's check run opens in progress, updates per lane (${lanes}), and completes on the same check run`);
+    }
+    ok(notShadow, "out of shadow mode the same trains' summaries are the gating text, never the shadow one");
+  }
 
   {
     // (ids of every form the branch name allows reach the VMs with a run id of the VMs' own form)
@@ -265,7 +298,7 @@ try {
       list: async () => [pr(1), pr(2)], get: async (n) => pr(n), measure: async (n) => (order.push(`pr${n}`), true),
       trains: async () => [{ id: "7", head: sha("7") }], guard: async () => true, measureTrain: async (t) => (order.push(`train${t.id}`), null), log: () => {},
     });
-    ok(JSON.stringify(order) === '["train7","pr2","train7","pr1"]', "a pass looks at the trains first and again before each PR after the first");
+    ok(JSON.stringify(order) === '["train7","pr1","train7","pr2"]', "a pass looks at the trains first and again before each PR after the first (PRs oldest-updated first)");
     const slept = [];
     let looks = 0;
     await S.gapWithTrains(a2, { trains: async () => (looks++, []), guard: async () => true, measureTrain: async () => null }, { sleep: async (ms) => slept.push(ms), gap: S.PASS_GAP_MS, log: () => {} });
@@ -323,7 +356,7 @@ try {
       list: async () => [pr(1), pr(2)], get: async (n) => pr(n), measure: async (n) => (done2.push(n), true),
       trains: async () => { throw new Error("ls-remote failed"); }, guard: async () => true, measureTrain: async () => null, log: () => {},
     });
-    ok(JSON.stringify(done2) === "[2,1]", "a failure listing the trains is logged, and every PR of the pass is still measured");
+    ok(JSON.stringify(done2) === "[1,2]", "a failure listing the trains is logged, and every PR of the pass is still measured");
     ok(JSON.stringify(plain) === "[5]", "with no trains wired, the gap is one sleep");
   }
 } finally {

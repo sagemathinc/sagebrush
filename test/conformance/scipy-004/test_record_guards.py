@@ -73,11 +73,70 @@ def child(directory, scenario):
     runpy.run_path(str(directory / 'record.py'), run_name='__main__')
 
 
+def assertion_lines(path):
+    """Line numbers of assert statements; raises SyntaxError for any source CPython would reject.
+
+    ast.parse alone skips the compiler's checks ('return' outside function,
+    'break' outside loop, ...), so the bytes are compiled too. Bytes, not text,
+    so a PEP 263 encoding declaration applies as it does when Python runs the file.
+    """
+    source = path.read_bytes()
+    compile(source, path.name, 'exec', dont_inherit=True)
+    tree = ast.parse(source, filename=path.name)
+    return [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)]
+
+
 class RecorderGuards(unittest.TestCase):
     def test_no_optimized_operational_assertions(self):
         for name in ['record.py', 'observe.py']:
-            tree = ast.parse((ROOT / name).read_text(), filename=name)
-            self.assertEqual([node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)], [], name)
+            self.assertEqual(assertion_lines(ROOT / name), [], name)
+
+    def test_assertion_scan_follows_source_encoding(self):
+        sources = {
+            b'\xef\xbb\xbfprint(42)\n': [],
+            b"# coding: latin-1\nprint('\xe9')\n": [],
+            b"# -*- coding: iso-8859-15 -*-\nprint('\xa4')\n": [],
+            b"\xef\xbb\xbf# coding: utf-8\nprint('\xc3\xa9')\r\n": [],
+            b'\xef\xbb\xbfassert 1\n': [1],
+            b"# coding: latin-1\nprint('\xe9')\nassert '\xe9'\n": [3],
+        }
+        with tempfile.TemporaryDirectory(prefix='recorder-encoding-') as private:
+            path = Path(private) / 'record.py'
+            for source, lines in sources.items():
+                with self.subTest(source=source):
+                    path.write_bytes(source)
+                    self.assertEqual(assertion_lines(path), lines)
+                    # The scan accepts exactly what the interpreter runs (UTF-8 mode: the printed literals encode
+                    # whatever the host's locale)
+                    result = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(path)], capture_output=True,
+                                            timeout=10)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+            # A BOM contradicting the cookie is invalid source, as in CPython.
+            path.write_bytes(b"\xef\xbb\xbf# coding: latin-1\nprint(1)\n")
+            with self.assertRaises(SyntaxError):
+                assertion_lines(path)
+
+    def test_assertion_gate_controls(self):
+        rejected = {
+            'return': b'if True:\n    return 42\n', 'yield': b'yield 1\n', 'await': b'await x\n',
+            'nonlocal': b'nonlocal x\n', 'break': b'break\n', 'continue': b'continue\n',
+            'async-for': b'async for x in y:\n    pass\n', 'class-return': b'class C:\n    return 1\n',
+            'duplicate-argument': b'def f(a, a):\n    pass\n',
+            'late-global': b'def f():\n    x = 1\n    global x\n',
+            'late-future': b'x = 1\nfrom __future__ import annotations\n',
+            'parser': b'if True\n    pass\n',
+        }
+        with tempfile.TemporaryDirectory(prefix='assertion-gate-') as private:
+            path = Path(private) / 'record.py'
+            for name, source in rejected.items():
+                with self.subTest(name=name):
+                    path.write_bytes(source)
+                    with self.assertRaises(SyntaxError):
+                        assertion_lines(path)
+            path.write_bytes(b'def f():\n    return 42\n\nassert f() == 42\n')
+            self.assertEqual(assertion_lines(path), [4])
+            path.write_bytes('# -*- coding: latin-1 -*-\nname = "\u00e9"\n'.encode('latin-1'))
+            self.assertEqual(assertion_lines(path), [])
 
     def test_profiles_and_capture_preservation(self):
         invalid = {

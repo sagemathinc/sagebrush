@@ -18,6 +18,7 @@
 		"src",
 		"keys.ts",
 		"allow.ts",
+		"page.gen.ts",
 		"cloudflare.config.ts",
 		".cloudflare/types"
 	]

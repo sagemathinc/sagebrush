@@ -809,7 +809,7 @@ const groupSide = (v: unknown) => { const n = num(v); return n !== undefined && 
 /** A group's padding, and its title's height (its members' origin is below them). */
 export const GROUP_PAD = PAD, GROUP_TITLE = TITLE;
 
-interface Box { w: number; h: number }
+interface Box { w: number; h: number; pad?: number }
 
 /** A note's rendered height at a width (the renderer's measure()), and
  * optionally the width its text needs, up to a most (for `fit` notes). */
@@ -886,6 +886,7 @@ function noteSize(n: DocNote, measure?: Measure, img?: ImageInfo): Box {
   const most = n.w ?? (n.code !== undefined ? 440 : 260);
   const longest = Math.max(...[n.title ?? "", ...(n.text ?? "").split("\n")].map((l) => l.length));
   const w = !n.fit ? most : Math.min(most, Math.max(60, Math.ceil(measure?.width ? measure.width(n, most) + 2 : longest * 7.4 + (n.shape && n.shape !== "rect" ? 50 : 26))));
+  if (measure && n.h === undefined && isRound(n.shape)) return roundSize(n, measure, w, n.w === undefined);
   if (measure) return { w, h: n.h ?? Math.max(60, Math.ceil(measure(n, w)) + 2) };
   const chars = (n.text ?? "").length;
   const lines = Math.ceil(chars / Math.max(10, (w - 24) / 7.2)) + (n.text?.match(/\n/g)?.length ?? 0);
@@ -893,6 +894,36 @@ function noteSize(n: DocNote, measure?: Measure, img?: ImageInfo): Box {
   const pic = img ? Math.round(((w - 24) * img.h) / img.w) + 8 : 0;
   const h = n.h ?? Math.max(70, 24 + (n.title ? 24 : 0) + pic + lines * 20 + (n.detail ? 26 : 0) + (n.ref ? 22 : 0) + code);
   return { w, h };
+}
+
+/** Whether a note's outline has half circles for ends (board.css's 999px corners: of radius half its shorter side). */
+export const isRound = (shape?: string) => shape === "stadium" || shape === "circle";
+/** The side padding a stadium or circle no taller than wide is given at height h (its ends half circles of radius
+ * h/2): enough that its text box, 9 px in from its top and bottom (8 px of padding and the border), has its corners
+ * inside its ends; board.css's 18 px up to 92 px tall, 58 px at 200. */
+export const roundPad = (h: number) => Math.max(18, Math.ceil(h / 2 - 1 - Math.sqrt(Math.max(0, 9 * h - 81))));
+/** Whether a stadium's or circle's text, t px tall (centered, as board.css centers it) at side padding p, is within
+ * its w × h outline: within its 8 px of padding, and its corners inside its corners of radius min(w, h)/2 (board.css's
+ * 999px). */
+export function roundFits(w: number, h: number, p: number, t: number): boolean {
+  const r = Math.min(w, h) / 2, dx = Math.max(0, (w - 2 * p - 2) / 2 - (w / 2 - r)), dy = Math.max(0, t / 2 - (h / 2 - r));
+  return t + 18 <= h + 0.5 && dx * dx + dy * dy <= (r + 0.5) ** 2;
+}
+// (a stadium or circle of no given height: as tall as its text is at the padding that height needs (roundPad, kept
+//  as its `pad`), if that is no taller than wide; of no given width either, widened until it is, up to 4 times as
+//  wide; else as tall as its text at board.css's 18 px, as on master. A size given, a picture alone, a note resized
+//  by hand: 18 px, and its text cut by its ends is `board check`'s warning)
+function roundSize(n: DocNote, measure: Measure, w0: number, grow: boolean): Box {
+  for (let w = w0; ; w = Math.min(4 * w0, Math.ceil(w * 1.25))) {
+    const plain = Math.max(60, Math.ceil(measure(n, w)) + 2);
+    // (taller with more padding, more padding when taller: until it holds, while no taller than wide)
+    for (let h = plain, i = 0; i < 8 && h <= w; i++) {
+      const pad = roundPad(h), next = Math.max(60, Math.ceil(measure(n, Math.max(1, w - 2 * (pad - 18)))) + 2);
+      if (next <= h) return pad > 18 ? { w, h, pad } : { w, h };
+      h = next;
+    }
+    if (!grow || w >= 4 * w0) return { w, h: plain };
+  }
 }
 
 /** Whether a note is only a picture (shown as the picture alone). */
@@ -1120,7 +1151,7 @@ export function layout(doc: BoardDoc, measure?: Measure, opts: { deferRoutes?: b
       items.push({ id: n.id, kind: "ink", x, y, w: b.w, h: b.h, outline: outlineOf(n), width: n.size ?? INK_SIZE, color: n.color, depth, parent, ...(n.opacity !== undefined ? { opacity: n.opacity } : {}) });
     } else {
       const img = imgOf(n);
-      items.push({ id: n.id, kind: "note", x, y, w: b.w, h: b.h, title: n.title, ...(img ? { image: img } : {}), ...((n as { ask?: DocAsk }).ask ? { ask: (n as { ask?: DocAsk }).ask } : {}), text: n.text, detail: n.detail, ref: refOf(n), color: n.color, depth, parent, ...(n.shape ? { shape: n.shape } : {}), ...(n.code !== undefined ? { code: n.code, ...(n.hideCode ? { hideCode: true } : {}), ...(n.mode ? { mode: n.mode } : {}), ...((n.mode ?? doc.mode ?? "python") !== (doc.mode ?? "python") ? { lang: n.mode } : {}) } : {}) });
+      items.push({ id: n.id, kind: "note", x, y, w: b.w, h: b.h, ...(b.pad ? { pad: b.pad } : {}), title: n.title, ...(img ? { image: img } : {}), ...((n as { ask?: DocAsk }).ask ? { ask: (n as { ask?: DocAsk }).ask } : {}), text: n.text, detail: n.detail, ref: refOf(n), color: n.color, depth, parent, ...(n.shape ? { shape: n.shape } : {}), ...(n.code !== undefined ? { code: n.code, ...(n.hideCode ? { hideCode: true } : {}), ...(n.mode ? { mode: n.mode } : {}), ...((n.mode ?? doc.mode ?? "python") !== (doc.mode ?? "python") ? { lang: n.mode } : {}) } : {}) });
     }
   };
   for (const n of roots) {

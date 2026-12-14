@@ -18,11 +18,11 @@ export const OFFLINE_CAPS = Object.freeze({
 
 export type OfflineItem = {
   id: string;
-  kind: "engine" | "mode" | "package" | "modules" | "docs" | "myst" | "plotly" | "tzdata";
+  kind: "engine" | "mode" | "package" | "modules" | "docs" | "myst" | "plotly" | "pdf" | "tzdata";
   title: string;
   /** library groups (web/lib-chunks.mts), or a rule naming non-library files */
   groups?: string[];
-  rule?: "engine" | "docs" | "myst" | "plotly" | "tzdata";
+  rule?: "engine" | "docs" | "myst" | "plotly" | "pdf" | "tzdata";
   /** other items this one needs to be useful offline (shown, never fetched automatically) */
   needs?: string[];
   /** an item the page can't use yet: counted by every control and cap here, but the service worker drops it when it
@@ -83,11 +83,13 @@ export function itemOfGroup(group: string): string {
 
 const CHUNK = /^lib\/([a-z0-9][a-z0-9-]*)\.(?:src|pre)\.[0-9a-f]{16}\.json$/;
 /** the rule or group of a LAZY path */
-function classify(path: string): { rule: "engine" | "docs" | "myst" | "plotly" | "tzdata" } | { group: string } {
+function classify(path: string): { rule: "engine" | "docs" | "myst" | "plotly" | "pdf" | "tzdata" } | { group: string } {
   if (/^sagebrush-engine\.wasm\?h=[0-9a-f]+$/.test(path)) return { rule: "engine" };
   // (an index, and its mode's upstream names: web/upstream-names.mts)
   if (/^docs-(?:index(?:-[a-z]+)?|upstream-[a-z]+)\.json$/.test(path)) return { rule: "docs" };
   if (path === "sagebrush-plotly.js") return { rule: "plotly" };
+  // (the Files panel's PDF preview: its chunk and PDF.js's worker beside it)
+  if (/^sagebrush-pdf[.-]/.test(path)) return { rule: "pdf" };
   if (path === "sagebrush-myst.js") return { rule: "myst" };
   if (path.startsWith("lib/tzdata/")) return { rule: "tzdata" };
   const m = CHUNK.exec(path);
@@ -131,6 +133,7 @@ export function offlineInventory(lazy: string[], stored: Map<string, number>, tr
   add({ id: "modules", kind: "modules", title: "Other Python modules", groups: [...(groupsOf.get("modules") ?? [])].sort() });
   add({ id: "docs", kind: "docs", title: "Documentation search", rule: "docs" });
   add({ id: "plotly", kind: "plotly", title: "Plotly figures", rule: "plotly" });
+  add({ id: "pdf", kind: "pdf", title: "PDF previews", rule: "pdf" });
   add({ id: "myst", kind: "myst", title: "MyST documents", rule: "myst" });
   add({ id: "tzdata", kind: "tzdata", title: "Time zones", rule: "tzdata" });
   if (byItem.size) throw new Error(`offline inventory: unplaced items ${[...byItem.keys()].join(", ")}`);
