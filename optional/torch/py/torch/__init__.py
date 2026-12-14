@@ -11,7 +11,8 @@ from torch._torch_str import get_printoptions, set_printoptions, tensor_repr as 
 
 __version__ = "2.15.0+sagebrush"
 # (Python's, before torch.bool, torch.int, torch.float, torch.any and torch.max shadow them)
-_torch_bool, _torch_int, _torch_float, _torch_any, _torch_max, _torch_min, _torch_abs = bool, int, float, any, max, min, abs
+_torch_bool, _torch_int, _torch_float, _torch_any, _torch_max, _torch_min, _torch_abs, _torch_sum = (
+    bool, int, float, any, max, min, abs, sum)
 
 
 def _torch_refuse(what):
@@ -292,20 +293,25 @@ _torch_LIMITS = {}
 def _torch_fits(d, v):
     """Whether the Python number v converts to dtype d without overflow, as c10's checked conversion: an integer
     dtype takes integers within its range (an unsigned one also their negatives, which wrap); float32 a finite value
-    within its range; a real dtype no complex value with an imaginary part."""
-    if isinstance(v, complex):
+    within its range; a real dtype no complex value with an imaginary part (bool takes any); complex64 a value whose
+    parts float32 takes. An integer dtype takes a float that truncates into its range (127.9 in int8)."""
+    if isinstance(v, (complex, np.complexfloating)):
+        if d is bool:
+            return True
         if not d.is_complex and v.imag != 0:
             return False
+        if d is complex64:
+            return _torch_fits(float32, _torch_float(v.real)) and _torch_fits(float32, _torch_float(v.imag))
         v = v.real if not d.is_complex else v
-    if d is bool or d.is_complex or d is float64:
+    if d is bool or d is complex128 or d is float64:
         return True
-    if d is float32:
+    if d is float32 or d is complex64:
         return not (isinstance(v, _torch_float) and _torch_math.isfinite(v) and _torch_abs(v) > 3.4028234663852886e38)
-    if isinstance(v, _torch_float) and not _torch_math.isfinite(v):
-        return False
+    if isinstance(v, (_torch_float, np.floating)):
+        return _torch_math.isfinite(v) and np.iinfo(d._torch_np).min <= v < np.iinfo(d._torch_np).max + 1
     i = np.iinfo(d._torch_np)
     lo = -i.max if d._torch_kind == "u" else i.min
-    return lo <= v <= i.max if not isinstance(v, _torch_float) else (i.min <= v <= i.max)
+    return lo <= v <= i.max
 
 
 def _torch_overflow(d, short=False):
@@ -316,11 +322,16 @@ def _torch_cast(v, d):
     # (a Python number in dtype d: an integer through int64 so that a negative one wraps in an unsigned dtype)
     if d._torch_kind == "u" and isinstance(v, _torch_int) and v < 0:
         return np.array(v, dtype=np.int64).astype(d._torch_np)
+    if d is bool and isinstance(v, complex) and not isinstance(v, np.generic):
+        # (a Python complex is true when nonzero; a NumPy one by its real part, as PyTorch reads it)
+        return np.array(v != 0)
     return np.array(v).astype(d._torch_np) if not isinstance(v, complex) or d.is_complex else np.array(v.real).astype(d._torch_np)
 
 
 class Tensor:
     __array_priority__ = 1000
+    # (for a tensor from_numpy made, and its views: (root array, start, end) of its storage in the root's flat data)
+    _torch_np = None
 
     def __new__(cls, *args):
         # (the legacy constructor: Tensor() empty, Tensor(tensor) the same tensor's data, Tensor(size) or
@@ -328,7 +339,7 @@ class Tensor:
         if not args:
             return zeros(0)
         if len(args) == 1 and isinstance(args[0], Tensor):
-            return _torch_wrap(args[0]._torch_a)
+            return _torch_view_of(args[0], args[0]._torch_a)
         if len(args) == 1 and isinstance(args[0], Size):
             return zeros(args[0])
         if len(args) == 1 and not isinstance(args[0], _torch_int):
@@ -381,7 +392,7 @@ class Tensor:
         return self
 
     def detach(self):
-        return _torch_wrap(self._torch_a)
+        return _torch_view_of(self, self._torch_a)
 
     def element_size(self):
         return self._torch_a.itemsize
@@ -426,7 +437,7 @@ class Tensor:
         return iter([self[i] for i in range(self._torch_a.shape[0])])
 
     def __getitem__(self, key):
-        return _torch_wrap(_torch_index(self._torch_a, key))
+        return _torch_view_of(self, _torch_index(self._torch_a, key))
 
     def __setitem__(self, key, value):
         d = self.dtype
@@ -768,6 +779,13 @@ def _torch_wrap(a):
     return t
 
 
+def _torch_view_of(src, a):
+    # (a tensor of a, sharing src's storage when a views it: a from_numpy storage's bound goes with it)
+    t = _torch_wrap(a)
+    t._torch_np = src._torch_np
+    return t
+
+
 def _torch_size(size, fn):
     if len(size) == 1 and isinstance(size[0], (list, tuple)):
         size = size[0]
@@ -800,7 +818,7 @@ def tensor(data, dtype=None, device=None, requires_grad=False, pin_memory=False)
     if dtype is not None:
         _torch_check_values(raw, d)
     if not shape or 0 not in shape:
-        a = np.array(raw).astype(d._torch_np) if d._torch_kind == "u" else np.array(raw, dtype=d._torch_np)
+        a = np.array(raw).astype(d._torch_np) if d._torch_kind in "ub" else np.array(raw, dtype=d._torch_np)
     else:
         a = np.zeros(shape, dtype=d._torch_np)
     return _torch_wrap(a)
@@ -812,9 +830,10 @@ def _torch_check_values(raw, d):
         for x in raw:
             _torch_check_values(x, d)
         return
-    if isinstance(raw, complex) and not d.is_complex:
+    if isinstance(raw, complex) and not d.is_complex and d is not bool:
         raise TypeError("must be real number, not complex")
-    if d is not float32 and not _torch_fits(d, raw):
+    # (here PyTorch doesn't range-check float32 and complex64: 1e40 is inf)
+    if d is not float32 and d is not complex64 and not _torch_fits(d, raw):
         _torch_overflow(d, short=True)
 
 
@@ -832,8 +851,17 @@ def from_numpy(a):
     if not isinstance(a, np.ndarray):
         raise TypeError("expected np.ndarray (got %s)" % type(a).__name__)
     _torch_check_np(a)
+    # (its storage is the array given, never more of the array that array views: a slice n[:2] of n is a storage of
+    # 2 elements, which out= may not grow into n's next elements, as PyTorch's storage of a NumPy array is that
+    # array and is not resizable; recorded by the root array and the slice's range in its flat data)
+    s = _torch_storage(a) if a.size else None
     # (a view: the array's later shape changes are its own)
-    return _torch_wrap(a.view())
+    t = _torch_wrap(a.view())
+    if s is not None:
+        # (the storage runs from the first element to the last, strides included: n[::2] of 4 elements spans 3)
+        r = a if a.base is None else a.base
+        t._torch_np = (r, s[1], s[1] + 1 + _torch_sum((d - 1) * (st // a.itemsize) for d, st in zip(a.shape, a.strides)))
+    return t
 
 
 def is_tensor(obj):
@@ -842,6 +870,70 @@ def is_tensor(obj):
 
 def numel(t):
     return t.numel()
+
+
+def _torch_out_dtype(out, dtype, fn):
+    # (a factory's out=: a tensor whose dtype is the result's, which an explicit dtype must match)
+    if not isinstance(out, Tensor):
+        raise TypeError("%s(): argument 'out' must be Tensor, not %s" % (fn, _torch_argtype(out)))
+    if dtype is not None and dtype is not out.dtype:
+        raise RuntimeError("dtype %s does not match dtype of out parameter (%s)"
+                           % (_torch_TYPENAME[dtype._torch_name], _torch_TYPENAME[out.dtype._torch_name]))
+    return out.dtype
+
+
+def _torch_storage(o):
+    # (o's storage, as PyTorch's tensors share one: the flat data of the array o views, and the index in it of o's
+    # first element; None when that can't be told)
+    r = o if o.base is None else o.base
+    if not isinstance(r, np.ndarray) or not r.flags.c_contiguous or r.dtype != o.dtype:
+        return None
+    flat = r.reshape(-1)
+    if o is r:
+        return flat, 0
+    if o.size == 0:
+        return None
+    # (Sagebrush's numpy has no data pointers: o's first element is changed for a moment and found in the flat data)
+    k = (0,) * o.ndim
+    old = np.array(o[k])
+    new = 0 if old != 0 else 1
+    before = flat == new
+    o[k] = new
+    at = np.flatnonzero((flat == new) & ~before)
+    o[k] = old
+    return flat, at[0].item()
+
+
+def _torch_into(out, shape, a=None):
+    # (out resized in place to the result's shape, as PyTorch does, then a written into it; out returned)
+    o = out._torch_a
+    if o.shape != shape:
+        n = _torch_math.prod(shape)
+        s = _torch_storage(o)
+        # (out's from_numpy storage, made by from_numpy for out or the tensor out views, if o still lies in it)
+        b = out._torch_np
+        limit = b[2] if b is not None and s is not None and (o if o.base is None else o.base) is b[0] \
+            and b[1] <= s[1] < b[2] else None
+        if limit is not None and s[1] + n > limit:
+            # (past the NumPy array's own storage, which is not resizable: PyTorch's error, nothing changed)
+            raise RuntimeError("Trying to resize storage that is not resizable")
+        if s is not None and s[1] + n <= (s[0].size if limit is None else limit):
+            # (a result that fits out's storage: contiguous from out's first element, where out's views, its base
+            # and its NumPy array see it, as PyTorch keeps the storage)
+            o = s[0][s[1]:s[1] + n].reshape(shape)
+        elif o.base is None:
+            # (a larger one in new data that starts with out's, as PyTorch grows out's storage; views of out taken
+            # before keep the old data, where PyTorch's share the grown storage)
+            g = np.zeros(n, dtype=o.dtype)
+            m = _torch_min(n, o.size)
+            g[:m] = o.reshape(-1)[:m]
+            o = g.reshape(shape)
+        else:
+            _torch_refuse("out= a view or a NumPy array's tensor that the result doesn't fit (resizing its storage)")
+        out._torch_a = o
+    if a is not None:
+        o[...] = a
+    return out
 
 
 def _torch_typename(x):
@@ -919,11 +1011,16 @@ def where(*args, **kwargs):
     raise _torch_where_error(args, kwargs)
 
 
-def _torch_fill(size, fill, dtype, device, requires_grad, fn):
+def _torch_fill(size, fill, dtype, device, requires_grad, fn, out=None):
     _torch_dtype_arg(dtype, fn)
     _torch_check(device, requires_grad)
-    d = dtype or get_default_dtype()
-    return _torch_wrap(np.full(_torch_size(size, fn), _torch_cast(fill, d), dtype=d._torch_np))
+    d = (dtype or get_default_dtype()) if out is None else _torch_out_dtype(out, dtype, fn)
+    shape = _torch_size(size, fn)
+    if out is not None and fn == "empty":
+        # (empty leaves out's data as it is)
+        return _torch_into(out, shape)
+    a = np.full(shape, _torch_cast(fill, d), dtype=d._torch_np)
+    return _torch_wrap(a) if out is None else _torch_into(out, shape, a)
 
 
 def _torch_sizes(size, kw, fn):
@@ -940,39 +1037,50 @@ def _torch_sizes(size, kw, fn):
     return size
 
 
-def zeros(*size, dtype=None, device=None, requires_grad=False, **kw):
-    return _torch_fill(_torch_sizes(size, kw, "zeros"), 0, dtype, device, requires_grad, "zeros")
+def zeros(*size, out=None, dtype=None, device=None, requires_grad=False, **kw):
+    return _torch_fill(_torch_sizes(size, kw, "zeros"), 0, dtype, device, requires_grad, "zeros", out)
 
 
-def ones(*size, dtype=None, device=None, requires_grad=False, **kw):
-    return _torch_fill(_torch_sizes(size, kw, "ones"), 1, dtype, device, requires_grad, "ones")
+def ones(*size, out=None, dtype=None, device=None, requires_grad=False, **kw):
+    return _torch_fill(_torch_sizes(size, kw, "ones"), 1, dtype, device, requires_grad, "ones", out)
 
 
-def empty(*size, dtype=None, device=None, requires_grad=False, **kw):
-    return _torch_fill(_torch_sizes(size, kw, "empty"), 0, dtype, device, requires_grad, "empty")
+def empty(*size, out=None, dtype=None, device=None, requires_grad=False, **kw):
+    return _torch_fill(_torch_sizes(size, kw, "empty"), 0, dtype, device, requires_grad, "empty", out)
 
 
-def _torch_fill_value(fill_value, d, fn):
+def _torch_fill_number(fill_value, fn):
     if isinstance(fill_value, Tensor) and fill_value.dim() == 0:
         fill_value = fill_value.item()
     if _torch_scalar_dtype(fill_value) is None:
         raise TypeError("%s(): argument 'fill_value' (position 2) must be Number, not %s" % (fn, type(fill_value).__name__))
+    return fill_value
+
+
+def _torch_fill_value(fill_value, d, fn):
+    fill_value = _torch_fill_number(fill_value, fn)
     if not _torch_fits(d, fill_value):
         _torch_overflow(d)
     return fill_value
 
 
-def full(size, fill_value, dtype=None, device=None, requires_grad=False):
+def full(size, fill_value, dtype=None, device=None, requires_grad=False, *, out=None):
     if not isinstance(size, (list, tuple)):
         raise TypeError("full(): argument 'size' (position 1) must be tuple of ints, not %s" % type(size).__name__)
+    # (PyTorch's order: the fill's type, then dtype's and out's, out's dtype, out resized, then the fill's range)
+    _torch_fill_number(fill_value, "full")
     _torch_dtype_arg(dtype, "full")
     v = fill_value.item() if isinstance(fill_value, Tensor) and fill_value.dim() == 0 else fill_value
     # (a fill's dtype by its kind only, as PyTorch infers a Scalar: a NumPy float64 or int16 is a float or an int)
     if isinstance(v, np.generic) and not isinstance(fill_value, Tensor):
         # (a NumPy bool as PyTorch reads it here: a number, the default float)
         v = _torch_float(v) if isinstance(v, np.bool_) else v.item()
-    d = dtype or _torch_scalar_dtype(v) or get_default_dtype()
-    return _torch_fill((size,), _torch_fill_value(fill_value, d, "full"), d, device, requires_grad, "full")
+    # (into out=, the fill in out's dtype)
+    d = (dtype or _torch_scalar_dtype(v) or get_default_dtype()) if out is None else _torch_out_dtype(out, dtype, "full")
+    if out is not None:
+        _torch_check(device, requires_grad)
+        _torch_into(out, _torch_size((size,), "full"))
+    return _torch_fill((size,), _torch_fill_value(fill_value, d, "full"), d, device, requires_grad, "full", out)
 
 
 def zeros_like(t, dtype=None, device=None, requires_grad=False):
@@ -992,10 +1100,26 @@ def full_like(t, fill_value, dtype=None, device=None, requires_grad=False):
     return _torch_fill((t.shape,), _torch_fill_value(fill_value, d, "full_like"), d, device, requires_grad, "full_like")
 
 
-def eye(n, m=None, dtype=None, device=None, requires_grad=False):
+def _torch_argtype(x):
+    t = type(x)
+    return t.__name__ if t.__module__ == "builtins" or t is Tensor else t.__module__ + "." + t.__qualname__
+
+
+def eye(n, m=None, dtype=None, device=None, requires_grad=False, *, out=None):
+    if out is not None and not isinstance(out, Tensor):
+        # (PyTorch's error for eye's two overloads: the arguments' types, the keywords last given first)
+        got = [_torch_argtype(n)] + ([] if m is None else [_torch_argtype(m)])
+        got += ["%s=%s" % (k, _torch_argtype(x)) for k, x in (("requires_grad", requires_grad or None), ("device", device),
+                                                              ("dtype", dtype), ("out", out)) if x is not None]
+        tail = ("*, Tensor out = None, torch.dtype dtype = None, torch.layout layout = None, torch.device device = None, "
+                "bool pin_memory = False, bool requires_grad = False)")
+        raise TypeError("eye() received an invalid combination of arguments - got (%s), but expected one of:\n"
+                        " * (int n, %s\n * (int n, int m, %s\n" % (", ".join(got), tail, tail))
     _torch_dtype_arg(dtype, "eye")
     _torch_check(device, requires_grad)
-    return _torch_wrap(np.eye(n, n if m is None else m, dtype=(dtype or get_default_dtype())._torch_np))
+    d = (dtype or get_default_dtype()) if out is None else _torch_out_dtype(out, dtype, "eye")
+    a = np.eye(n, n if m is None else m, dtype=d._torch_np)
+    return _torch_wrap(a) if out is None else _torch_into(out, a.shape, a)
 
 
 class _torch_NoGrad:
