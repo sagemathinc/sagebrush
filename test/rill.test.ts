@@ -269,6 +269,27 @@ test("§9: read.csv(text =) never opens a file", () => {
   }
 });
 
+// (#3528) a length-1 numeric header or stringsAsFactors flag is coerced as R's as.logical does: nonzero is TRUE;
+// NA, NaN and longer flags stay refused
+test("read.csv coerces a numeric header flag", () => {
+  const same = (num: string, lgl: string) => {
+    const a = rill(`str(read.csv(text = "a,b\\n1,x", ${num}))`, ROOT), b = rill(`str(read.csv(text = "a,b\\n1,x", ${lgl}))`, ROOT);
+    assert.equal(a.status, 0, a.stderr);
+    assert.deepEqual(a, b, num);
+  };
+  same("header = 1", "header = TRUE");
+  same("header = 1L", "header = TRUE");
+  same("header = -2.5", "header = TRUE");
+  same("header = 0", "header = FALSE");
+  same("header = 0L", "header = FALSE");
+  same("stringsAsFactors = 0", "stringsAsFactors = FALSE");
+  for (const flag of ["header = NA_real_", "header = NaN", "header = NA_integer_", "header = c(1, 2)"]) {
+    const r = rill(`read.csv(text = "a,b\\n1,x", ${flag})`, ROOT);
+    assert.equal(r.status, 1, flag);
+    assert.match(r.stderr, /doesn't support read\.csv\(\) with this header/, flag);
+  }
+});
+
 // (#3527) a missing element of text = is read as the line NA, as R 4.5.3 reads it, not refused
 test("§9: read.csv(text =) reads an NA element as the line NA", () => {
   assert.deepEqual(rill('str(read.csv(text = c("x", NA_character_, "2")))', ROOT),
