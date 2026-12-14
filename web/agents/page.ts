@@ -23,7 +23,8 @@ import { userNode as viewUserNode, turnNode as viewTurnNode, artifactIcon, artif
 import { Mirror, MIRROR_COPY, mirrorTitle, type RemoteConversation, type Section } from "../workspace/agent-chat/mirror";
 import { mountDictation } from "./dictation";
 import { startFakeTurn } from "./fake-agent";
-import { AgentError, RELOAD_KEY, type AgentPairing, type Created, type Kept } from "../workspace/agent-pair";
+import { AgentError, RELOAD_KEY, RUN_VERBS, type AgentPairing, type Created, type Kept, type PairState, type RunSide } from "../workspace/agent-pair";
+import type { Grant } from "../workspace/agent-grant";
 import type { NotebookEdit } from "../workspace/notebook-edit";
 import { mountAgentPairing, RELEASED, type RestoreState } from "../workspace/agent-ui";
 import { createdRunner } from "../workspace/agent-made";
@@ -322,6 +323,11 @@ async function offerLinuxClaude(): Promise<void> {
       //  its own actor, agent:claude-in-browser or agent:codex-in-browser), served to the guest as an MCP server; null
       //  until the page has a workspace)
       workspace: (actor: string) => (workspace && /^agent:(claude|codex)-in-browser$/.test(actor) ? workspace.forAgent(actor) : null),
+      // (the run verbs for the agent in browser, as the pairing agent has them (run-verbs.ts through runVerbsFor): a
+      //  notebook run in the chat's pane, its outputs shown and saved; a file run in the page's sandbox. The call is
+      //  bound to the chat shown and its running turn, as a pairing's run.context binds it. The prototype has no grant
+      //  dialog yet (#15053 c): the grant here is the whole workspace with "May run code", for this page only)
+      run: (actor: string, method: string, params: unknown) => linuxRun(actor, method, params),
       // (chose nothing: the composer keeps the message; a later Send offers the choice again)
       closed: () => { linuxProtoOpen = false; renderHeader(); },
       // (Claude in browser chosen: starting; the header says so until it is ready)
@@ -331,6 +337,30 @@ async function offerLinuxClaude(): Promise<void> {
     linuxProtoOpen = false;
     toast(`Couldn't load the agent in browser: ${String((e as Error)?.message ?? e)}`, 8000);
   }
+}
+
+let linuxRunVerbs: ReturnType<typeof runVerbsFor> | null = null;
+/** An in-browser agent's run verb call: its result, or { error: { code, message } }. */
+function linuxRun(actor: string, method: string, params: unknown): Promise<unknown> {
+  return new Promise((resolve) => {
+    if (!workspace || !/^agent:(claude|codex)-in-browser$/.test(actor)) return resolve({ error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } });
+    if (!(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });
+    linuxRunVerbs ??= runVerbsFor(agentRuns(workspace));
+    const thread = current(), turn = runningTurn(thread);
+    const grant = { id: "linux-proto", agent: linuxClaude?.name ?? "agent in browser", client: linuxClaude?.short === "Codex" ? "codex" : "claude-code", folders: ["/"], write: true, run: true, expires: null } as unknown as Grant;
+    let done = false;
+    const end = (v: unknown) => { if (!done) { done = true; resolve(v); } };
+    const side: RunSide = {
+      grant, agent: grant.agent, actor, now: () => Date.now(),
+      current: (g) => g === grant && !!linuxClaude,
+      live: { state: () => (linuxClaude ? "granted" : "closed") as PairState, grant: () => grant, closeReason: () => "" },
+      onChange: () => () => {},
+      reply: (result) => end({ result }),
+      fail: (code, message) => end({ error: { code, message } }),
+      ...(turn ? { context: { conversation: thread.id, turnId: turn.turn_id } } : {}),
+    };
+    linuxRunVerbs.serve(method, params, side).catch((e) => end({ error: { code: "internal", message: String((e as Error)?.message ?? e) } }));
+  });
 }
 
 function submit(mode: UserEntry["mode"]) {
