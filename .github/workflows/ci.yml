@@ -7,6 +7,12 @@ env:
   # cache miss after 2 minutes instead of the default 10: two attempts of one run lost 10 minutes of each job's budget
   # to it while the account's cache egress was over its limit, and jobs hit their timeouts)
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
+  # (numeric corpora, scripts/numeric-corpus.mjs: on a train's batch/* pull request from this repository, a merge group
+  #  and master's push, a passing program that isn't on its expected-pass list is reported ("Unlisted pass (not
+  #  failing)") and recorded for the train lander's catch-up PR, instead of failing; a listed program that fails or is
+  #  missing still fails, as everywhere.  Every other event, ordinary pull requests included, stays strict (empty).
+  #  The coordinator's A1, Dec 14 2026: a car's new programs turned on by another car in the same train no longer red it)
+  NUMERIC_CORPUS_GAINS: ${{ (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'batch/') && github.event.pull_request.head.repo.full_name == github.repository)) && 'report' || '' }}
 
 on:
   push:
@@ -336,6 +342,11 @@ jobs:
       - run: pnpm run build
       # (the CLI bundle: test/notebook-run.test.ts runs its Deno launch only with it)
       - run: node scripts/build-cli.mjs
+      # (A1: the gains go to a directory of this run's own under the runner's temp, never the checkout's build/, so a
+      #  self-hosted runner can't carry a train's gains into another run; numeric-lead's note on #15357)
+      - name: numeric-corpus gains directory
+        if: ${{ env.NUMERIC_CORPUS_GAINS == 'report' }}
+        run: echo "NUMERIC_CORPUS_GAINS_DIR=$RUNNER_TEMP/numeric-gains-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}" >> "$GITHUB_ENV"
       - name: Node tests, shard ${{ matrix.shard }}/5
         # CI 44540774555: slowest ordinary test 169 s. Default 300 s per
         # test; seven long sweeps observed at 205-432 s in 44487308167
@@ -358,6 +369,16 @@ jobs:
           # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
           # the long tier; scripts/quarantine.mjs)
           node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/5 -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
+      # (A1: the shard's gains, <corpus>.json each (numpy, scipy, scipy-long), for the train lander's catch-up PR; the lander
+      #  takes the union over shards.  None written: nothing uploaded)
+      - name: numeric-corpus gains, for the train lander
+        if: ${{ always() && env.NUMERIC_CORPUS_GAINS == 'report' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: numeric-gains-node-tests-${{ matrix.shard }}
+          path: ${{ env.NUMERIC_CORPUS_GAINS_DIR }}
+          if-no-files-found: ignore
+          retention-days: 7
       # (read-only memory and CPU telemetry: the cgroup this step runs in, which is the whole job so far, its
       # install, build and every test of the shard, not the parity test alone; printed even when a step before failed;
       # a file that is missing or unreadable is printed as unavailable, never as 0)
