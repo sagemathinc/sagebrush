@@ -59,6 +59,11 @@ def _frozen(c):
     return c
 
 
+def _default_lw():
+    from matplotlib.pyplot import _patch_lw
+    return _patch_lw()
+
+
 def _rc_face_default():
     """rcParams['patch.facecolor'] as a patch's default face: RGBA, or 'none' (a 'C<n>' whose cycle entry is
     'none' too), transparent under any alpha, as matplotlib's"""
@@ -99,7 +104,9 @@ class Patch:
         _check_color(edge)
         _check_alpha(alpha)
         self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
-        self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
+        self._alpha, self._label = alpha, label
+        # (no width given: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
+        self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
         self._face_default = None
         self._rc_face()
         self.axes = None
@@ -205,8 +212,8 @@ class Patch:
         return self._fill
 
     def set_linewidth(self, w):
-        # (None: matplotlib's default width, 1)
-        self._lw = None if w is None else float(w)
+        # (None: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
+        self._lw = _default_lw() if w is None else float(w)
         self._restyle()
 
     def get_linewidth(self):
@@ -554,3 +561,12 @@ try:
     __import__("_not_yet").install(__name__)
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
     pass
+
+
+class Wedge:
+    """matplotlib.patches.Wedge: what Axes.pie draws, each with its center, r, theta1 and theta2 (degrees) and its
+    label. Axes.pie makes them; made directly, not supported by Sagebrush's matplotlib yet."""
+
+    def __init__(self, center, r, theta1, theta2, *, width=None, **kwargs):
+        raise NotImplementedError("matplotlib.patches.Wedge(...) is not implemented in Sagebrush yet (Axes.pie makes "
+                                  "its wedges)")
