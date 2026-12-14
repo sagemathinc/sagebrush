@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { seenOf, driver, runnable, parseOutput, statesOf, BLOCKED, tally, resultsText, msgOf, MARK, RUN_LIMITS, RESULTS_FORMAT, runAndSave, sessionOf, sandboxEngine, SANDBOX_FAILED, folderFiles, runIn, DEPS_MARK, parseDeps, depsWith, wsReader, checkedResults } from "./run-core.mjs";
 import { Engine, installPythontex } from "./engine/pipeline.mjs";
+import { setKatex } from "./engine/render.mjs";
 import * as pythontexCode from "./engine/pythontex.mjs";
 import { itemKey, savedStates, stateOf, RUN_HINT, PRESENT_RUN_HINT, WRAPPER_VERSION, MAX_RESULT, safeRel, depsOf, staleOf, staleOfSync, sha256hex, readComplete, DEPS_MAX, inlineHtml, blockHtml, mathPart } from "./engine/sagetex.mjs";
 import { interactsOf, interactsHtml, INTERACT_LIMITS } from "./interact.ts";
@@ -122,6 +123,9 @@ const item = (mode, code, extra = {}) => { const it = real(mode, code, extra); r
 // (the renderer's math region (render.mjs mathStale), grader's #874 R4/R5: a region with a stale \sage value is marked as
 //  a whole; a region after it, with no stale value, is not; a render with nothing stale marks nothing)
 {
+  // (KaTeX stubbed as a span around the formula's text, as test-latex-kept-values does: the checks read the rendered
+  //  value, never the text of an error KaTeX's absence would give; reset after, so the rest of this file is unchanged)
+  setKatex((src) => "<span class=\"katex\">" + src.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]) + "</span>");
   const doc = (code) => "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n$a = \\sage{" + code + "}$ and $x^2$.\n\\end{document}\n";
   const items = new Engine({}).update(doc("1+1"), { cold: true }).sageItems;
   const saved = [{ key: itemKey(items[0]), s: "ok", latex: "2" }];
@@ -130,6 +134,7 @@ const item = (mode, code, extra = {}) => { const it = real(mode, code, extra); r
   const regions = (h) => h.split('<span class="sagestale"').length - 1;
   check("stale math: a render with its value current marks nothing", regions(fresh) === 0 && /2/.test(fresh), fresh.slice(0, 300));
   check("stale math: its \\sage edited, the region keeps the last value, marked once; the next region ($x^2$) is not", regions(stale) === 1 && /<span class="sagestale" title="Changed since the last Run[^"]*"><span class="katex/.test(stale) && !/<span class="sagestale"[^>]*>(?:(?!<\/span>).)*x\^\{?2/.test(stale.split('<span class="sagestale"')[1]?.split("and")[1] ?? ""), stale.slice(0, 500));
+  setKatex(null);
 }
 
 
