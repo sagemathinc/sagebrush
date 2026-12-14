@@ -944,7 +944,11 @@ function seqItems(x: any): any[] {
 // scalar, string, bytes, array or object with __array__, such as a Fraction, a Decimal or None)
 function holdsObjectItem(x: any, depth: number): boolean {
   if (depth >= MAX_DIMS) return false;
-  for (const v of seqItems(x)) {
+  const items = seqItems(x);
+  for (let i = 0; i < items.length; i++) {
+    const v = items[i];
+    // (a Python int, bool or float, the common items: nothing more read)
+    if (typeof v === "number" || typeof v === "boolean" || v instanceof Obj.FloatBox) continue;
     if (isSeq(v) && !strLike(v) && !protocolSeq(v)) {
       if (holdsObjectItem(v, depth + 1)) return true;
     } else if (!anyArray(v) && !strLike(v) && !(v instanceof Obj.PyBytes) && pyScalar(v, true) === null && !hasArrayProtocol(v)) return true;
