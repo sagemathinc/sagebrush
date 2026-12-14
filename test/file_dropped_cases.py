@@ -414,6 +414,18 @@ def sized_cut(data, size, more):
     return a, b, c, open(p, "rb").read()
 show("r+ utf-8 '\u00e9'*50: truncate(20), seek(0, 2), read(5), truncate(), write", lambda: sized_cut(("\u00e9" * 50).encode(), 20, True))
 show("r+ 'abc': truncate(10), seek(0, 2), read(5), write", lambda: sized_cut(b"abc", 10, False))
+# truncate(size) ending at a "\r": the file ends there, so the "\r" reads as a newline (what the file keeps after a
+# truncate and close with no write is the backlog's: an r+ handle that writes nothing does not cut its file)
+def sized_cut_cr(data, size):
+    p = P("sr")
+    open(p, "wb").write(data)
+    h = open(p, "r+")
+    n = h.truncate(size)
+    s = h.read()
+    h.close()
+    return n, s
+show("r+ 'xy\\r\\nz': truncate(3), read()", lambda: sized_cut_cr(b"xy\r\nz", 3))
+show("r+ 'xy\\r\\nz': truncate(4), read()", lambda: sized_cut_cr(b"xy\r\nz", 4))
 # readline's read-ahead, CRLF lines written by this handle: 8192-byte chunks of the file's bytes, newlines translated
 def crlf_readlines(k):
     p = P("cr")

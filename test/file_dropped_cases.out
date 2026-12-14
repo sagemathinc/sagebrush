@@ -134,6 +134,8 @@ w+ newline='\n' utf-8: CRLF at 8191, shown, flush, read(8192), truncate() (8192,
 w+ newline='\r\n' utf-8: CRLF at 8191, shown, flush, read(8192), truncate() (8192, 8192, b'xxx\r')
 r+ utf-8 'é'*50: truncate(20), seek(0, 2), read(5), truncate(), write (20, '', 20, b'\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9Z')
 r+ 'abc': truncate(10), seek(0, 2), read(5), write (10, '', None, b'abc\x00\x00\x00\x00\x00\x00\x00Z')
+r+ 'xy\r\nz': truncate(3), read() (3, 'xy\n')
+r+ 'xy\r\nz': truncate(4), read() (4, 'xy\n')
 w+ CRLF lines: 2046 readline(), truncate() (8192, 8192)
 w+ CRLF lines: 2047 readline(), truncate() (8192, 8192)
 w+ CRLF lines: 2048 readline(), truncate() (8192, 8192)

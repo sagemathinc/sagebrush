@@ -439,7 +439,8 @@ class TextFile(_Mixin, io.StringIO):
             if size is None:
                 n = self._ahead[0]
             text = self.getvalue()
-            c = self._buf_at(src, n) if n <= len(src) else len(text) + (n - len(src))
+            # (a size is where the file ends: its last bytes are final, a "\r" there is not held back for a "\n")
+            c = self._buf_at(src[:n] if size is not None else src, n) if n <= len(src) else len(text) + (n - len(src))
             p = super().tell()
             if c <= len(text):
                 super().truncate(c)
