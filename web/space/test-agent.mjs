@@ -38,7 +38,7 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.SpeechReco
 }` });
 await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 await send("Page.navigate", { url: `http://127.0.0.1:${port}/space/?space=agent-lab.space.json` });
-setTimeout(() => process.exit(1), 180000).unref();
+setTimeout(() => process.exit(1), 240000).unref();
 const el = (id) => `document.querySelector('[data-c="${id}"]')`;
 const click = (id) => ev(`${el(id)}.click()`);
 const fill = (selector, value) => ev(`(() => { const field = ${selector}; field.value = ${JSON.stringify(value)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
@@ -66,6 +66,11 @@ ok(await ev(`${nodes}.length === 2 && ${plot}.lang === "sage" && ${plot}.text.in
   "the figure carries its Sage code", { ms: await ev("Math.round(performance.now() - started)") });
 ok(await until("space3d.objects[1].scale.x === 1 && space3d.agentFigure.position.x > 0"), "it moves to the grown plot");
 await shot("plot");
+await click("agent");
+const log = el("chatlog");
+ok(await ev(`${log}.offsetHeight > 0 && ${log}.querySelector(".you .md")?.innerText.trim() === "plot 389a" &&
+  ${log}.lastElementChild?.innerText.includes("conductor is 389 and its rank is 2")`), "desktop chat shows the question and computed reply");
+await click("chatfold");
 await click("edit");
 await click("save");
 await fill(el("name"), "Curves");
@@ -121,12 +126,20 @@ ok(await ev("sent.join() === 'first'"), "busy between queued messages");
 await ev("fake.state = 'ready'; fake.changed()");
 ok(await ev("sent.join() === 'first,second'"), "queued messages arrive once in order");
 await ev("fake.state = 'ready'; fake.changed()");
+const hostile = '**Still Markdown** [unsafe](javascript:bad()) <i>raw</i> <img src="x" onerror="bad()">\n\n<script>bad()</script>';
+await ev(`fake.messages.push({from:"agent", text:${JSON.stringify(hostile)}}); fake.changed()`);
+ok(await ev(`${log}.querySelector("strong")?.textContent === "Still Markdown" &&
+  !${log}.querySelector("script, a, [onerror], img, i")`), "chat renders Markdown without scripts, unsafe links, event handlers or raw HTML");
 await ev("fake.state = 'offline'; fake.changed()");
 ok(await ev(`${el("chatin")}.disabled && ${el("chatstate")}.textContent.includes("offline")`), "offline state");
 await click("chatfold");
-await ev(`window.note = tools.addObject({kind:"note",title:"A note", text:"before"});
-  tools.updateObject(note, {text:"after"}); tools.focus(note)`);
+await ev(`window.note = tools.addObject({kind:"note",title:"A note", text:"before", position:[22,0,7]});
+  tools.updateObject(note, {text:"after"})`);
 ok(await ev(`${nodes}.at(-1).text === "after"`), "note tools");
+const distance = "space3d.controls.target.distanceTo(space3d.objects.at(-1).position)";
+const beforeFocus = await ev(distance);
+await ev("tools.focus(note)");
+ok(beforeFocus > 1 && await until(`${distance} < 0.01`, 5000), "focus moves the camera target to the note", [beforeFocus, await ev(distance)]);
 await click("edit");
 await click("undo");
 ok(await ev(`${nodes}.at(-1).text === "before"`), "undo the note update");
@@ -183,6 +196,11 @@ ok(await ev(`${nodes}.length === 15 && ${JSON.stringify(reductions)}.every(([p,n
   const nd = ${nodes}[i+1];
   return nd.svg && nd.text.includes("p = " + p) && nd.title === "11a mod " + p + ": " + n + " points, a_p = " + a;
 })`), "14 computed plots with their counts and traces", { ms: await ev("Math.round(performance.now() - started)") });
+await click("edit");
+await click("undo");
+ok(await ev(`!space3d.unsaved && !${nodes}.length`), "one undo removes the whole reduction request");
+await click("redo");
+await click("edit");
 // A default program lives outside the layout until save. An agent edit and undo
 // must preserve that program and its bindings in the same document.
 await ev(`import("./space.js").then(({editorForTests}) => editorForTests.code(-1, {id:"@waves", text:"[1 2; 3 4]"}))`);
@@ -198,6 +216,62 @@ ok(await until("!space3d.unsaved") && await ev(`(async () => {
   return saved.textures?.ground === "@waves" && saved.nodes.find(n => n.id === "@waves")?.text === "[1 2; 3 4]" &&
     !saved.nodes.some(n => n.title === "Temp");
 })()`), "agent undo preserves edited default programs and bindings on disk");
+// Start over with the points suggestion itself. No preliminary plot to undo.
+await send("Page.navigate", { url: `http://127.0.0.1:${port}/space/?space=agent-lab.space.json` });
+ok(await until(`location.search.includes("agent-lab") && space3d.agent?.messages.length === 1 && space3d.frames > 3`, 30000), "fresh demo");
+await click("agent");
+await ev(`[...${el("chatchips")}.children].find(b => b.textContent.includes("rational points")).click()`);
+ok(await until(`${ready} && ${plot}?.svg && ${last}.includes("20 rational points")`, 40000), "points as the first request", await ev(last));
+await click("edit");
+await click("undo");
+ok(await ev(`!space3d.unsaved && ${nodes}.length === 1`), "one undo after first points returns to the clean lab");
+await click("edit");
+
+const request = async text => {
+  await ask(text);
+  ok(await until(ready, 40000), text, await ev(last));
+};
+// Sage 10.10 resolves 11.a1 as 11a2. The demo accepts Cremona labels only.
+for (const label of ["11.a1", "1001a", "11z1"]) {
+  const count = await ev(`${nodes}.length`);
+  await request("plot " + label);
+  ok(await ev(`${nodes}.length === ${count} && ${last}.includes("${label}") && ${last}.includes("Cremona")`), "refuse " + label + " by name");
+}
+await request("plot that curve");
+ok(await ev(`${last}.includes("conductor is 389 and its rank is 2")`), "refusals leave the previous curve selected");
+await click("edit");
+await click("undo");
+await click("edit");
+await request("plot 11a1");
+ok(await ev(`${nodes}.at(-1).text.includes("EllipticCurve('11a1')") && ${last}.includes("conductor is 11 and its rank is 0")`), "numbered Cremona label");
+const undoRequest = async () => {
+  await click("edit");
+  await click("undo");
+  await click("edit");
+};
+await undoRequest();
+// Sage 10.10: integral affine coordinates in the sample. Read the labels on the displayed SVG.
+const drawn = (label, count, pairs) => ev(`(() => {
+  const n = ${nodes}.at(-1);
+  return n.figure && n.text.includes("EllipticCurve('${label}')") && n.text.includes("E.gens()") &&
+    n.svg?.match(/<circle [^>]*fill="red"/g)?.length === ${count} &&
+    ${JSON.stringify(pairs)}.every(([x, y]) => n.svg?.includes("(" + x + ", " + y + ")"));
+})()`);
+await request("draw three rational points on 37a");
+ok(await drawn("37a", 8, [[0,0], [0,-1], [1,0]]), "three means rational points, no complex surface");
+await undoRequest();
+for (const [label, count, pairs] of [["507a", 8, [[70,-542], [70,472]]], ["999a", 6, [[32,-188], [32,156]]]]) {
+  await request("plot " + label);
+  await request("Please draw some rational points on that curve");
+  ok(await drawn(label, count, pairs), label + " shows the generator and its inverse", pairs);
+  if (process.env.SPACE_SHOTS) {
+    await until("space3d.objects.at(-1).scale.x === 1 && space3d.controls.target.distanceTo(space3d.objects.at(-1).position) < 0.01");
+    await shot(label);
+  }
+  await undoRequest();
+  await undoRequest();
+  ok(await ev(`!space3d.unsaved && ${nodes}.length === 1`), label + " plot and points undo separately");
+}
 ok(!errors.length, "no page errors", errors);
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

@@ -8,7 +8,9 @@ import type { Position, SpaceTools } from "./space-tools.ts";
 import type { AgentSession } from "./session.ts";
 
 const PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
-const label = (text: string) => /\b(\d{2,3}[a-z]{1,2}\d?)\b/i.exec(text)?.[1]?.toLowerCase() ?? null;
+// Recognize label-like tokens before checking their syntax. A dotted label
+// must never fall back to the current curve. 3D and 4-space describe the view.
+const label = (text: string) => /\b(?!3d\b|4-?space\b)\d+[._-]?[a-z][a-z\d]*(?:[._-][a-z\d]+)*\b/i.exec(text)?.[0];
 const lastJson = (out: string) => { for (const l of String(out).trim().split("\n").reverse()) { try { if (l.startsWith("{")) return JSON.parse(l); } catch {} } return null; };
 // (the Weierstrass equation from its a-invariants, as TeX)
 function equation(a: string[]) {
@@ -19,11 +21,12 @@ function equation(a: string[]) {
   return `${lhs} = ${rhs}`;
 }
 
-export function startDemoAgent(tools: SpaceTools): AgentSession {
+export function startDemoAgent(forRequest: () => SpaceTools): AgentSession {
+  let tools: SpaceTools;
   const messages: { from: "agent" | "you"; text: string }[] = [];
   const listeners = new Set<() => void>();
   let curve = "389a", info: { N: number; a: string[] } | null = null, busy = false, stopped = false;
-  const done = new Set<string>(), ids = new Map<string, string>();
+  let done = new Set<string>(), ids = new Map<string, string>();
   const changed = () => { for (const f of listeners) f(); };
   const say = (text: string) => { messages.push({ from: "agent", text }); changed(); };
 
@@ -68,25 +71,32 @@ print(json.dumps({"a": [str(c) for c in E.a_invariants()], "N": int(E.conductor(
     return `Here is ${curve}: $${equation(j.a)}$. Its conductor is ${j.N} and its rank is ${j.rank}.`;
   }
   async function points() {
-    if (!info) await plot();
     const j = await draw("plot", [0, 0, 0], plotTitle, `E = EllipticCurve('${curve}')
 gens = E.gens()
+G = E.plot(color='darkgreen', thickness=2)
+# Allow half a plot width beyond the usual range, and always include the generators.
+right = max([G.xmax() + (G.xmax() - G.xmin())/2] + [float(g[0]) for g in gens])
 pts = set((R[0], R[1]) for R in E.torsion_points() if R != E(0))
 r = len(gens)
 rng = range(-2, 3) if r >= 2 else range(-4, 5)
 import itertools
 for cs in itertools.product(rng, repeat=r):
     R = sum((c*g for c, g in zip(cs, gens)), E(0))
-    if R != E(0) and abs(R[0]) < 6:
+    if R != E(0) and float(R[0]) <= right:
         pts.add((R[0], R[1]))
-G = E.plot(color='darkgreen', thickness=2) + points([(float(x), float(y)) for x, y in pts], color='red', size=45, zorder=5)
+if pts:
+    end = max(float(x) for x, y in pts)
+    if end >= G.xmax():
+        G = E.plot(xmax=end + (end - G.xmin())/5, color='darkgreen', thickness=2)
+    G += points([(float(x), float(y)) for x, y in pts], color='red', size=45, zorder=5)
 for x, y in pts:
     if x.denominator() == 1:
         G += text(f"({x}, {y})", (float(x) + 0.12, float(y) + 0.45), fontsize=8, color='black', horizontal_alignment='left')
 G.show(axes_labels=['$x$', '$y$'])
 import json
-print(json.dumps({"n": len(pts), "gens": [[str(g[0]), str(g[1])] for g in gens], "torsion": int(E.torsion_order())}))`);
+print(json.dumps({"a": [str(c) for c in E.a_invariants()], "N": int(E.conductor()), "n": len(pts), "gens": [[str(g[0]), str(g[1])] for g in gens], "torsion": int(E.torsion_order())}))`);
     tools.focus(ids.get("plot")!);
+    info = j;
     const gens = j.gens.map((g) => `(${g[0]}, ${g[1]})`).join(" and ");
     return j.gens.length
       ? `I drew ${j.n} rational points: small combinations of the generators ${gens}${j.torsion > 1 ? `, and the torsion points` : ""} (the integral ones are labelled).`
@@ -145,8 +155,9 @@ S.show()`);
 
   const INTENTS: [RegExp, string, () => Promise<string | null>][] = [
     [/\b(mod|modulo|reduc|reduced|finite field|f_p|primes?)\b/i, "modp", modp],
-    [/\b(complex|surface|4-?space|riemann|3d|three)\b/i, "complex", complex],
-    [/\b(rational points?|points)\b/i, "points", points],
+    [/\brational\s+points?\b/i, "points", points],
+    [/\b(complex|surface|4-?space|riemann|3d)\b/i, "complex", complex],
+    [/\bpoints\b/i, "points", points],
     [/\b(plot|draw|show|curve|elliptic)\b/i, "plot", plot],
   ];
   async function send(text: string) {
@@ -156,15 +167,21 @@ S.show()`);
     changed();
     if (busy) { say("One moment: I'm still working on the last one."); return; }
     const lab = label(text);
+    if (lab && !/^\d+[a-z]+\d*$/.test(lab)) {
+      say(`I can't resolve ${lab}. Please use a Cremona label such as 11a1 or 37a.`);
+      return;
+    }
     const hit = INTENTS.find(([re]) => re.test(text));
     if (!hit) {
       say(`In this demo I know how to plot an elliptic curve (any of conductor under 1000, by its label, such as 389a, 11a or 37a), draw its rational points, plot it modulo the primes up to 50, and show its complex points in 3D. Try: "${SUGGEST.find(([k]) => !done.has(k))?.[1] ?? SUGGEST[0][1]}".`);
       return;
     }
+    const previous = { curve, info, done, ids };
     if (lab && lab !== curve) {
-      curve = lab; info = null; done.clear(); ids.clear();
+      curve = lab; info = null; done = new Set(); ids = new Map();
       // (another curve: its plot is made again; the other objects are left as they were)
     }
+    tools = forRequest();
     busy = true;
     changed();
     try {
@@ -172,7 +189,11 @@ S.show()`);
       if (reply) { done.add(hit[1]); say(reply); }
     } catch (e) {
       if (stopped) return;
-      say(`That didn't work: ${String(e?.message ?? e).slice(0, 300)}`);
+      // A failed lookup must not change what "that curve" refers to.
+      if (lab && !ids.size && lab !== previous.curve) ({ curve, info, done, ids } = previous);
+      const message = String(e?.message ?? e);
+      if (lab && message.includes("Cremona label")) say(`I can't resolve the Cremona label ${lab} in this demo.`);
+      else say(`That didn't work: ${message.slice(0, 300)}`);
     } finally {
       busy = false;
       changed();

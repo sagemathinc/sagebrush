@@ -38,19 +38,19 @@ export function sceneTools(editor: ReturnType<typeof editSpace>, focus: (id: str
     return { text: change.code, lang: "sage", output: r?.out.trimEnd() ?? "", outputError: !!r?.error,
       scene: scene ? JSON.parse(scene) : null, svg: scene ? null : display("image/svg+xml") ?? null, png: display("image/png") ?? null };
   }
-  const tools: SpaceTools = {
+  const tools = (request?: symbol): SpaceTools => ({
     addObject(spec) {
       check();
       const data = content(spec);
       const plot = spec.kind === "plot", solid = plot && !!data.scene;
       const id = editor.insert({ title: spec.title, kind: solid ? "plot3d" : spec.kind === "note" ? "note" : "code",
-        ...data, ...(plot && !solid ? { figure: true, size: spec.size ? [...spec.size] : [9, 7.2, 0.25] } : {}) }, spec.position);
+        ...data, ...(plot && !solid ? { figure: true, size: spec.size ? [...spec.size] : [9, 7.2, 0.25] } : {}) }, spec.position, request);
       changed(id);
       return id;
     },
     updateObject(id, change) {
       check();
-      editor.update(id, content(change));
+      editor.update(id, content(change), request);
       changed(id);
     },
     focus(id, distance) { check(); focus(id, distance); },
@@ -72,7 +72,7 @@ export function sceneTools(editor: ReturnType<typeof editSpace>, focus: (id: str
         job = undefined;
       }
     },
-  };
+  });
   function close() {
     void kernel?.then((k) => k.close(), () => {});
     kernel = undefined;
@@ -81,5 +81,5 @@ export function sceneTools(editor: ReturnType<typeof editSpace>, focus: (id: str
     job?.abort();
     close();
   }
-  return { tools, cancel() { if (job) cancel(); }, stop() { stopped = true; cancel(); } };
+  return { tools: tools(), forRequest: () => tools(Symbol()), cancel() { if (job) cancel(); }, stop() { stopped = true; cancel(); } };
 }

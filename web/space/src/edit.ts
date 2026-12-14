@@ -12,8 +12,12 @@ import { SIGN, standY } from "./ground.ts";
 type Point = [number, number];
 const snap = (x: number) => Math.abs(x - Math.round(x)) < 0.23 ? Math.round(x) : Math.round(x * 100) / 100;
 
+const resultFields = ["output", "outputError", "displays", "png", "svg", "scene", "surface"];
+export function hasOutput(n) {
+  return resultFields.some(k => n[k] != null);
+}
 export function clearOutput(n) {
-  for (const k of ["output", "outputError", "displays", "png", "svg", "scene"]) delete n[k];
+  for (const k of resultFields) delete n[k];
 }
 
 // Keep the implicit programs in history without adding boards to the layout or
@@ -156,7 +160,7 @@ export function editSpace(root: HTMLElement, view) {
     if (doc.edges !== prev.edges || doc.nodes.length !== prev.nodes.length || doc.nodes.some((n, j) => n.title !== prev.nodes[j]?.title)) choices();
     refresh(message);
   }
-  function commit(next, i, message, draw = true) {
+  function commit(next, i, message, draw = true, request?: symbol) {
     if (loading) return false;
     try { checkSpace(view.display(fileData(next))); }
     catch (e) {
@@ -166,14 +170,20 @@ export function editSpace(root: HTMLElement, view) {
       else view.refused(error);
       return false;
     }
+    // Only consecutive edits of this request belong together. A manual edit
+    // or a save between worker runs must keep its own undo boundary.
+    const previous = past.at(-1);
+    const merge = request && previous?.request === request && doc !== clean && !saving;
+    const before = merge ? previous.before : doc;
     // Arrays share their unchanged objects. Budget the old references and the values retired
     // by this step against the reader's byte budget, keeping at least the last undo.
     const kept = new Set([...next.nodes, ...(next.edges ?? [])]);
-    const cost = [...doc.nodes, ...edges()].reduce((sum, x) => sum + 8 + (kept.has(x) ? 0 : jsonSize(x)), 0)
-      + (doc.tours !== next.tours ? jsonSize(doc.tours) : 0)
-      + (doc.textures !== next.textures ? jsonSize(doc.textures) : 0)
-      + (doc[programs] !== next[programs] ? jsonSize(doc[programs]) : 0);
-    past.push({ before: doc, after: next, from: index, to: i, cost });
+    const cost = [...before.nodes, ...(before.edges ?? [])].reduce((sum, x) => sum + 8 + (kept.has(x) ? 0 : jsonSize(x)), 0)
+      + (before.tours !== next.tours ? jsonSize(before.tours) : 0)
+      + (before.textures !== next.textures ? jsonSize(before.textures) : 0)
+      + (before[programs] !== next[programs] ? jsonSize(before[programs]) : 0);
+    if (merge) bytes -= past.pop().cost;
+    past.push({ before, after: next, from: merge ? previous.from : index, to: i, cost, request });
     bytes += cost;
     while (past.length > 1 && bytes > LIMITS.bytes) bytes -= past.shift().cost;
     future.length = 0;
@@ -181,7 +191,7 @@ export function editSpace(root: HTMLElement, view) {
     else { doc = next; status(); }
     return true;
   }
-  function replace(i, patch, message, draw = true) {
+  function replace(i, patch, message, draw = true, request?: symbol) {
     const nodes = doc.nodes.slice();
     // Discard old displays before merging any output computed for the new program.
     const old = nodes[i];
@@ -189,7 +199,7 @@ export function editSpace(root: HTMLElement, view) {
     const changed = ("text" in patch && patch.text !== old.text) || ("lang" in patch && patch.lang !== old.lang);
     if (view.runnable(old) && (changed || "output" in patch)) clearOutput(nodes[i]);
     Object.assign(nodes[i], patch);
-    return commit({ ...doc, nodes }, i, message, draw);
+    return commit({ ...doc, nodes }, i, message, draw, request);
   }
   function undo(redo = false) {
     const step = (redo ? future : past).pop();
@@ -238,7 +248,7 @@ export function editSpace(root: HTMLElement, view) {
     const n = { id: newId(kind), kind, title: prefix + k, text: "", ...(kind === "code" ? { lang: "python" } : {}) };
     placeNew(n);
   }
-  function placeNew(n, position?: [number, number, number]) {
+  function placeNew(n, position?: [number, number, number], request?: symbol) {
     if (position && (position.length !== 3 || !position.every(Number.isFinite))) throw Error("Invalid position");
     const dir = camera.getWorldDirection(new THREE.Vector3()), eye = camera.getWorldPosition(new THREE.Vector3());
     const t = dir.y < -0.05 ? Math.max(8, (SIGN - eye.y) / dir.y) : 12;
@@ -256,7 +266,7 @@ export function editSpace(root: HTMLElement, view) {
     }
     const at = position && !doc.room ? { position: [a, position[1], b] } : { groundPosition: [snap(a), snap(b)], position: [a, 0, b] };
     const nodes = [...doc.nodes, { ...n, ...at }];
-    return commit({ ...doc, nodes }, nodes.length - 1, "Placed · Text to write, drag to move");
+    return commit({ ...doc, nodes }, nodes.length - 1, "Placed · Text to write, drag to move", true, request);
   }
   part("add").onclick = () => menu(!!kinds.hidden);
   part("note").onclick = () => add("note");
@@ -494,18 +504,18 @@ export function editSpace(root: HTMLElement, view) {
     if (dialog.open || drag) throw Error("Finish the current edit first");
   }
   return {
-    insert(data, position?: [number, number, number]) {
+    insert(data, position?: [number, number, number], request?: symbol) {
       editable();
       const id = newId(data.kind);
-      if (!placeNew({ ...data, id }, position)) throw Error("Cannot place this object within the space limits");
+      if (!placeNew({ ...data, id }, position, request)) throw Error("Cannot place this object within the space limits");
       return id;
     },
-    update(id: string, patch) {
+    update(id: string, patch, request?: symbol) {
       editable();
       const i = doc.nodes.findIndex((n) => n.id === id), n = doc.nodes[i];
       if (!n) throw new RangeError("Object no longer in the space");
       if (n.cell || !(patch.lang ? ["code", "plot3d"].includes(n.kind) : n.kind === "note")) throw Error("Wrong object kind");
-      if (!replace(i, patch, "Object updated")) throw Error("Change exceeds the space limits");
+      if (!replace(i, patch, "Object updated", true, request)) throw Error("Change exceeds the space limits");
     },
     get active() { return active; },
     get dirty() { return dirty() || saving; },

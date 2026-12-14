@@ -250,6 +250,23 @@ await ev("releaseLoad()");
 ok(await until(`space3d.space.title !== "Programs" && !${el("edit")}.disabled`) && locked && !accepted,
   "pending switch locks editing until the response", { locked, accepted });
 
+// The introduction's saddle comes from a saved grid, not a worker scene.
+const saddle = `${nodes}.find(n => n.id === "saddle")`;
+const mesh = `space3d.objects[${nodes}.indexOf(${saddle})].userData.plot`;
+ok(await ev(`!!${saddle}.surface && !!${mesh} && space3d.select("saddle")`), "the saved surface is visible");
+await fill(`${el("overlay")}.querySelector(".editor textarea")`, "print(42)");
+ok(await ev(`!${saddle}.surface && !${mesh}`), "a drawer edit removes the surface immediately");
+await click("edit");
+await click("undo");
+await click("edit");
+ok(await ev(`!!${saddle}.surface && !!${mesh}`), "undo restores the surface");
+await ev(`window.tools = space3d.startAgent(); true`);
+await click("chatfold");
+await ev(`tools.run("print(42)").then(() => tools.updateObject("saddle", {code:"print(42)"}))`);
+await copy("Surface");
+const replaced = await ev(`readSpace("/Surface.space.json").then(s => s.nodes.find(n => n.id === "saddle"))`);
+ok(replaced.output === "42" && !replaced.surface && await ev(`!${saddle}.surface && !${mesh}`), "scene edit saves 42 without the old grid or mesh");
+
 const tree = { format: "sagebrush-space", version: 1, title: "Files", tree: { name: "Files", base: "/files/", files: [["a.md", 1]], pyimports: {} },
   textures: {}, tours: [{ title: "Visit", steps: [{ node: "p:a.md" }] }], foo: 42 };
 await ev(`space3d.load(${JSON.stringify(tree)}, "Files")`);
@@ -265,6 +282,30 @@ ok(Object.keys(tree).every(k => JSON.stringify(tree[k]) === JSON.stringify(saved
 await ev(`space3d.load(${JSON.stringify(savedTree)})`);
 ok(await ev(`${nodes}.length === 2 && ${nodes}.some(n => n.id === "p:a.md") && ${nodes}.some(n => n.kind === "note")`),
   "reopened tree regenerates the directory alongside the note");
+// A local run and a subsequent file update produce different results for identical code.
+const clock = "import time; print(time.time())";
+await ev(`space3d.load({format:"sagebrush-space", version:1, textures:{}, nodes:[
+  {id:"clock", kind:"code", lang:"sage", text:${JSON.stringify(clock)}}]})`);
+await copy("Clock");
+await ev(`space3d.select("clock"); document.querySelector(".run").click()`);
+ok(await until(`Number(${nodes}[0].output) > 0 && !document.querySelector(".run").disabled`, 30000), "drawer ran the clock");
+const earlier = await ev(`${nodes}[0].output`);
+await ev(`window.tools = space3d.startAgent(); true`);
+await click("chatfold");
+const later = await ev(`(async () => {
+  const code = ${nodes}[0].text, result = await tools.run(code);
+  tools.updateObject("clock", {code});
+  return result.out.trim();
+})()`);
+await click("edit");
+await click("save");
+ok(await until("!space3d.unsaved") && Number(later) > Number(earlier) &&
+  await ev(`readSpace("/Clock.space.json").then(s => s.nodes[0].output)`) === later, "saved the newer clock reading", { earlier, later });
+await ev("window.beforeReload = true");
+await send("Page.reload");
+ok(await until(`!window.beforeReload && space3d.frames > 3 && space3d.select("clock")`, 30000), "reopened the clock");
+const reopened = await ev(`document.querySelector(".output").textContent.trim()`);
+ok(reopened === later, "saved output wins over the earlier drawer run", { earlier, later, reopened });
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

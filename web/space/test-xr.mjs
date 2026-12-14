@@ -372,8 +372,25 @@ ok(await until(`space3d.xr.chat === null`, 3000), "sent: the chat folds away whi
 ok(await until(`space3d.agent.messages.some((m) => /conductor is 389 and its rank is 2/.test(m.text)) && space3d.agent.state === "ready"`, 90000), "pointing at it: the agent plots 389a, computed by the engine", await ev(`space3d.agent.messages.slice(-1)[0]`));
 ok(await ev(`!!space3d.space.nodes.find((n) => n.figure)?.svg`), "the plot is an object in the space, with its figure");
 // (typing on the keyboard, as a Bluetooth one does in a headset; the chat opened from the wrist menu)
-await ev(`space3d.xr.menuPress('agent'), true`);
+// Read the text actually painted on the wrist, excluding the bubble and the menu.
+const wrist = await ev(`(() => {
+  const rows = new WeakMap(), ctx = CanvasRenderingContext2D.prototype, draw = ctx.fillText;
+  ctx.fillText = function(text, ...args) {
+    if (!rows.has(this.canvas)) rows.set(this.canvas, []);
+    rows.get(this.canvas).push(text);
+    return draw.call(this, text, ...args);
+  };
+  try { space3d.xr.menuPress("agent"); } finally { ctx.fillText = draw; }
+  const lines = [];
+  space3d.xr.rig.traverseVisible(o => {
+    const painted = rows.get(o.material?.map?.image);
+    if (painted?.includes("✕")) lines.push(...painted);
+  });
+  return lines.map(s => s.trim()).join(" ");
+})()`);
 ok(await until(`!!space3d.xr.chat`, 3000), "the wrist menu's Agent opens it");
+ok(wrist.includes("You: Please draw a plot") && wrist.includes("Agent: Here is 389a") &&
+  wrist.includes("conductor is 389 and its rank is 2"), "wrist shows the question and the computed reply", wrist);
 for (const ch of "show its complex points in 3d") await send("Input.dispatchKeyEvent", { type: "keyDown", key: ch, text: ch });
 ok((await ev(`space3d.xr.chat.typed`)) === "show its complex points in 3d", "the keyboard types into the chat", await ev(`space3d.xr.chat.typed`));
 await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });

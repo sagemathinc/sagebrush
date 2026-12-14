@@ -681,7 +681,7 @@
    "owner": "phase-5",
    "readers": []
   },
-  "web/space/src/main.ts :: renderChat :: log.innerHTML = chat.messages.slice(-8).map((m) => { #0": {
+  "web/space/src/main.ts :: renderChat :: log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === \"you\", markdown(m.text, { remote: false, html: false }))).join(\"\"); #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []

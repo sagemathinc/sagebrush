@@ -20,7 +20,7 @@ import { navigation } from "./navigation.ts";
 import { sizeOf } from "./sizes.ts";
 import { treeRoom, resolveImport } from "./treeroom.ts";
 import { checkSpace, readText, readable, sameSite, utf8Bytes, ROOM_TEXT, LIMITS } from "./read.ts";
-import { clearOutput, editSpace } from "./edit.ts";
+import { clearOutput, editSpace, hasOutput } from "./edit.ts";
 import { createAgent } from "./agent.ts";
 import { startDemoAgent } from "./demo-agent.ts";
 import { conversation, type AgentSession } from "./session.ts";
@@ -1802,7 +1802,7 @@ function mountRunner(nd) {
     if (!scopes.length && i < 0) space.textures = editing.document.textures;
     if (runningNode === nd) runAbort?.abort();
     layers.cancel(nd, "Earlier output · Run to update");
-    if (nd.scene && objects[i]) setPlot(objects[i], null);
+    if (objects[i]?.userData.plot) setPlot(objects[i], null);
     clearOutput(nd);
     if (objects[i]) {
       const u = objects[i].userData;
@@ -1856,6 +1856,7 @@ async function runNode(nd) {
       runState(nd, "Changed during run", false);
       return { ok: false, stopped: true };
     }
+    clearOutput(nd);
     nd.output = r.out.replace(/\s+$/, "") + (r.stopped ? (r.out ? "\n" : "") + r.stopped : "");
     nd.outputError = r.error;
     const last = (mime) => [...r.displays].reverse().find((b) => b[mime])?.[mime];
@@ -1866,7 +1867,7 @@ async function runNode(nd) {
     if (scene) { nd.scene = JSON.parse(scene); nd.svg = null; }
     const o = objects[space.nodes.indexOf(nd)];
     if (o) {
-      if (scene) setPlot(o, sceneObject(nd.scene));
+      setPlot(o, scene ? sceneObject(nd.scene) : null);
       // (its face drawn again, with the new output)
       for (const t of o.userData.tex) t?.dispose();
       o.userData.tex = []; o.userData.level = -1;
@@ -1959,6 +1960,9 @@ function restore(nodes, outer = false, extra = false) {
       }
       const code = typeof v.text === "string" && v.text !== nd._file.text;
       const mode = v.lang != null && v.lang !== nd.lang;
+      // A local run can fill a missing result, never replace the file's result.
+      // Recover actual drafts (including their own output) as before.
+      if (!code && !mode && hasOutput(nd)) { localStorage.removeItem(key); continue; }
       if (code || mode) {
         if (outer) draftKeys.add(key);
         clearOutput(nd);
@@ -2685,7 +2689,7 @@ function showAgent(open: boolean, session?: AgentSession) {
       growing = { object, start: performance.now() + ms };
       if (!reduced.matches) object.scale.setScalar(0.01);
     }, (message) => { ui.status.textContent = message; });
-    const chat = conversation(session ?? startDemoAgent(tools.tools), renderChat);
+    const chat = conversation(session ?? startDemoAgent(tools.forRequest), renderChat);
     agent = { figure, chat, scene: tools };
   }
   if (xr.presenting) { renderChat(); xr.openChat(open); }
@@ -2710,6 +2714,8 @@ function submitChat(text: string) {
   if (agent.chat.state === "ready") setChat(false);
   agent.chat.send(text);
 }
+const chatMessage = (you: boolean, body: string) =>
+  `<div class="msg${you ? " you" : ""}"><b>${you ? "You" : "Agent"}</b> <span class="md">${body}</span></div>`;
 function renderChat() {
   if (!agent) return;
   const { chat, figure } = agent;
@@ -2731,10 +2737,7 @@ function renderChat() {
   part("chatstate").textContent = chat.status;
   chatInput.disabled = chat.state === "offline";
   const log = part("chatlog");
-  log.innerHTML = chat.messages.slice(-8).map((m) => {
-    const you = m.from === "you";
-    return `<div class="msg${you ? " you" : ""}"><b>${you ? "You" : "Agent"}</b> <span class="md">${markdown(m.text, { remote: false })}</span></div>`;
-  }).join("");
+  log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === "you", markdown(m.text, { remote: false, html: false }))).join("");
   typeset(log);
   log.scrollTop = log.scrollHeight;
   part("chatchips").replaceChildren(...chat.suggestions.slice(0, 3).map((s) => {
