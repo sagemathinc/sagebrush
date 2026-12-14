@@ -41,7 +41,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSy
 import { request as httpRequest } from "node:http";
 import { createServer as httpsServer } from "node:https";
 import { createRequire } from "node:module";
-import { connect as netConnect } from "node:net";
+import { connect as netConnect, createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { connect as tlsConnect, createServer as tlsServer } from "node:tls";
@@ -97,6 +97,28 @@ const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().d
 
 const tmp = mkdtempSync(join(tmpdir(), "sb-web-path-e2e-"));
 const cleanup = [];
+/** How many times the host is started before its listener's failure to bind ends the run. */
+const HOST_STARTS = 3;
+/** A free loopback port below the kernel's ephemeral range (Linux: ip_local_port_range), so that nothing in this job is
+ *  given it by connect() or listen(0) before the host binds it; elsewhere, or if none is found, freePort()'s. */
+async function stablePort() {
+  let lo = 0;
+  try { lo = Number(readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8").trim().split(/\s+/)[0]); } catch { /* (not Linux) */ }
+  if (!(lo > 11000)) return freePort();
+  for (let i = 0; i < 50; i++) {
+    const port = 10000 + Math.floor(Math.random() * (lo - 10000));
+    const srv = createNetServer();
+    const free = await new Promise((r) => { srv.once("error", () => r(false)); srv.listen(port, "127.0.0.1", () => r(true)); });
+    if (free) { await new Promise((r) => srv.close(() => r())); return port; }
+  }
+  return freePort();
+}
+/** Hold a loopback port (the guard's test): a server bound to it, and close() to let it go. */
+async function holdPort(port) {
+  const srv = createNetServer((c) => c.destroy());
+  await new Promise((r, j) => { srv.once("error", j); srv.listen(port, "127.0.0.1", r); });
+  return { close: () => new Promise((r) => srv.close(() => r())) };
+}
 let chrome = null, serve = null;
 try {
   for (const [p, what] of [[PYJS, "node scripts/build-cli.mjs"], [join(root, "web", "dist", "agents", "fleet", "host.js"), "bun web/build.ts"], [join(root, "web", "site", "node_modules", "miniflare"), "scripts/ci-npm-ci.sh web/site"]])
@@ -210,7 +232,8 @@ try {
   });
   await new Promise((r) => https.listen(0, "127.0.0.1", r));
   cleanup.push(() => new Promise((r) => { https.closeAllConnections?.(); https.close(() => r()); }));
-  const listenPort = await freePort();
+  // (the host's listener port: set when the host starts, below; the tunnel's stand-in reads it per connection)
+  let listenPort = 0;
   const tunnel = tlsServer(tls, (s) => {
     const c = netConnect(listenPort, "127.0.0.1");
     s.pipe(c); c.pipe(s);
@@ -325,18 +348,40 @@ try {
 
   // ---- the host runs: its listener, its candidates (the tunnel's name), its grant poll; the engine this repository's
   writeFileSync(join(s, "host.json"), JSON.stringify({ kernel_cmd: [process.execPath, PYJS], terminal_bun: BUN, candidates: [{ kind: "tunnel", addr: `wss://${TUNNEL}` }] }), { mode: 0o600 });
+  // (its listener's port is chosen here and bound by the host later, so something else could take it in between, #15694:
+  //  the host then says listener_failed EADDRINUSE, serves no way in, and every open fails. The port is taken below the
+  //  kernel's ephemeral range, which no connect() or listen(0) in this job is ever given, and a start whose listener
+  //  still fails to bind is ended and made again on another port, at most HOST_STARTS times)
   const lines = [];
-  let term;
-  const terminated = new Promise((r) => { term = r; });
-  const d = await userDeps(s, { fetch: hostFetch, terminated, out: (l) => lines.push(JSON.parse(l)), listen: [`127.0.0.1:${listenPort}`], shm: join(s, "handoff"), caCheck: () => true });
-  const run = hostRun(d);
+  let term = () => {}, run = Promise.resolve(), from = 0;
   cleanup.push(async () => { term(); await run.catch(() => {}); });
-  const applied = () => { try { return JSON.parse(readFileSync(join(s, "grants", "accepted"), "utf8")).gen; } catch { return null; } };
+  const listenFailed = () => lines.slice(from).find((l) => l.warning === "listener_failed");
   const accepts = () => new Promise((r) => { const c = netConnect(listenPort, "127.0.0.1"); c.once("connect", () => { c.destroy(); r(true); }); c.once("error", () => r(false)); });
-  await until(() => lines.some((l) => l.serving || l.refused), 60_000, "the host serving");
-  await until(accepts, 30_000, "the host's listener");
-  await until(async () => (await rows("SELECT host FROM fleet_host_candidates WHERE host = ?1", host).catch(() => [])).length > 0, 60_000, "the host's candidates list at the Worker");
-  ok(lines.some((l) => l.state === "PAIRED" && l.serving) && !applied(), "2: the host runs PAIRED and serving, its candidates list put to the Worker, with no grant", { applied: applied(), lines: lines.slice(-3) });
+  for (let start = 1; ; start++) {
+    listenPort = await stablePort();
+    from = lines.length;
+    const terminated = new Promise((r) => { term = r; });
+    const d = await userDeps(s, { fetch: hostFetch, terminated, out: (l) => lines.push(JSON.parse(l)), listen: [`127.0.0.1:${listenPort}`], shm: join(s, "handoff"), caCheck: () => true });
+    // (the test of this guard: E2E2_TAKE_PORT=1 holds the first start's port, as the job's other processes once did)
+    const squat = start === 1 && process.env.E2E2_TAKE_PORT === "1" ? await holdPort(listenPort) : null;
+    run = hostRun(d);
+    await until(() => lines.slice(from).some((l) => l.serving || l.refused), 60_000, "the host serving");
+    await until(async () => !!listenFailed() || await accepts(), 30_000, "the host's listener");
+    // (its candidates list at the Worker: put beside the listener's start, so by then the listener has bound or said it
+    //  couldn't; something else holding the port accepts too, so only listener_failed tells them apart)
+    await until(async () => !!listenFailed() || (await rows("SELECT host FROM fleet_host_candidates WHERE host = ?1", host).catch(() => [])).length > 0, 60_000, "the host's candidates list at the Worker");
+    await squat?.close();
+    const failed = listenFailed();
+    if (!failed) break;
+    if (failed.code !== "EADDRINUSE" || start >= HOST_STARTS) throw new Error(`the host's listener on 127.0.0.1:${listenPort} failed (${failed.code}), start ${start} of ${HOST_STARTS}`);
+    console.log(`note the host's listener port ${listenPort} was taken first (EADDRINUSE): the host is started again on another port`);
+    term();
+    await run.catch(() => {});
+  }
+  const applied = () => { try { return JSON.parse(readFileSync(join(s, "grants", "accepted"), "utf8")).gen; } catch { return null; } };
+  // (a listener that failed after the wait above is said as what it is, not as a refusal that never came)
+  if (listenFailed()) throw new Error(`the host's listener on 127.0.0.1:${listenPort} failed (${listenFailed().code}) after it started`);
+  ok(lines.slice(from).some((l) => l.state === "PAIRED" && l.serving) && !applied(), "2: the host runs PAIRED and serving, its candidates list put to the Worker, with no grant", { applied: applied(), lines: lines.slice(-3) });
 
   // ==== 3. negative: no grant, the site's open refused by the host; a stranger's Origin refused before the upgrade
   // (the site's own open, through host.js: no grant yet)
