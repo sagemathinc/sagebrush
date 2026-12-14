@@ -1,8 +1,8 @@
 // ci: web-export order=10 chrome
 // "Export all current files (.zip)" (export plan E1 r2d, web/workspace/export) in headless Chromium against the
-// built site.  The archive is checked outside the browser by Python's zipfile and by unzip -t: every member's bytes,
-// the manifest's sizes and SHA-256 (and the data files' bytes against the workspace's own), the manifest the last
-// member and its central record the last one, folders as directory members without a hash.  Then: the documents'
+// built site.  The archive is checked outside the browser by Python's zipfile and by unzip -t (export/testing-zip.mjs).
+// What a plain export's archive holds, member by member (its names, methods, manifest, folders, the data files' bytes),
+// is the unit rows' (test-export-unit.mjs, without a browser); here, the page's own export is whole.  Then: the documents'
 // bytes equal to what Download writes; saves before and after a member's capture (data file, notebook, board); every
 // structural change during an export stops it; files not on this device are refused; the sinks' cleanup; the caps,
 // in preflight and on growth after it; the spool; Cancel within its bound; near-cap documents written in bounded
@@ -325,7 +325,7 @@ try {
       // (the archive's contents, row by row, are test-export-unit.mjs's (rows 1-3, 9); here only that the page's own
       // export, through Chromium's CompressionStream and OPFS, is a whole archive whose every member matches its manifest)
       const z = inspect(join(out, "a.zip"));
-      check(!z.error && z.bad === null && z.unzip === 0 && z.mismatch?.length === 0, "the page's archive: Python's zipfile and unzip -t read it, every manifest entry's member there with its size and SHA-256: " + (z.error ?? z.bad ?? z.unzipOut) + " " + JSON.stringify(z.mismatch));
+      check(!z.error && z.bad === null && z.unzip === 0 && z.mismatch?.length === 0, "the page's archive: Python's zipfile and unzip -t read it, every manifest entry's member there with its size and SHA-256: " + (z.error ?? z.bad ?? z.unzipOut?.trim()) + " " + JSON.stringify(z.mismatch));
       check(/Each file is in the export as it was saved when it was read/.test(a.summary), "the summary says what the export holds, and nothing more");
       check(/Last export prepared on this device: just now/.test(await panelText()), "the status line, after the export: " + (await panelText()).match(/Last export[^.]*|No export[^.]*/)?.[0]);
       const board = JSON.parse(member(join(out, "a.zip"), "files/Plan.board.json").toString("utf8"));
