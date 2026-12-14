@@ -8,6 +8,7 @@ pure-Python function, the same code, made one (_pyjs_types.as_builtin); the
 classes (attrgetter, itemgetter, methodcaller) stay operator.py's."""
 __all__ = ["index"]
 
+import sys as _sys
 import _pyjs_types
 
 
@@ -28,9 +29,12 @@ def index(a):
     # staticmethod, classmethod, property and other descriptors work)
     found, m = _pyjs_types.lookup(type(a), "__index__")
     if not found or not_index:
-        # (a NumPy scalar named as CPython names NumPy's C types: 'numpy.float64')
-        name = type(a).__name__
-        if getattr(type(a), "__module__", None) == "numpy" and isinstance(a, (int, float, complex)):
+        # (one of NumPy's own scalar types named as CPython names NumPy's C types, 'numpy.float64': found by identity
+        # in the numpy module, so a subclass, or another class claiming numpy as its __module__, keeps its own name)
+        t = type(a)
+        name = t.__name__
+        np = _sys.modules.get("numpy")
+        if np is not None and type(name) is str and isinstance(a, (int, float, complex)) and getattr(np, name, None) is t:
             name = "numpy." + name
         raise TypeError("'%s' object cannot be interpreted as an integer" % (not_index or name))
     has_get, get = _pyjs_types.lookup(type(m), "__get__")
