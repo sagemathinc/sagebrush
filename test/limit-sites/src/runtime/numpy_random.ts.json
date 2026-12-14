@@ -4,6 +4,11 @@
   "owner": "NumPy shim",
   "reason": "The largest concentration selects the Dirichlet sampling algorithm."
  },
+ "src/runtime/numpy_random.ts :: at :: if (BigInt(d) > 2n ** 63n - 1n || BigInt(d) < -(2n ** 63n)) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the int64 range, past which NumPy's conversion of choice's size raises OverflowError (C long); NumPy's semantics, not a Sagebrush limit"
+ },
  "src/runtime/numpy_random.ts :: at :: if (max < 0.1) { #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -18,6 +23,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "The largest concentration selects the Dirichlet sampling algorithm."
+ },
+ "src/runtime/numpy_random.ts :: at :: raise(T.NotImplementedError, \"int64 values beyond 2**53 are not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "an unsupported feature, not a cap: a choice size dimension past 2**53, which Sagebrush's number shapes cannot hold exactly, refused as wideRefuse refuses int64 values beyond 2**53"
  },
  "src/runtime/numpy_random.ts :: logWeight :: const limit = Math.min(bound, Math.floor(a + 16 * c)); #0": {
   "class": "none",
