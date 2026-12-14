@@ -898,14 +898,21 @@ function mountPackage(id: string, name: string): string {
   if (!pkg) throw (R.T as any).ImportError(`the registry names ${id} for '${name}' but has no entry for it`);
   const dir = packagesDir(), base = pathJoin(dir, pkg.dir);
   const got = new Map<string, { text: string; path: string }>();
-  for (const path of Object.keys(pkg.files).sort()) {
+  // (in the browser's worker the pins come with the package's chunk, fetched now: web/lib-lazy.ts)
+  let pins: Record<string, string>;
+  try {
+    pins = pkg.files;
+  } catch (e: any) {
+    throw (R.T as any).ImportError(String(e?.message ?? e));
+  }
+  for (const path of Object.keys(pins).sort()) {
     const f = readPackageFile(dir, pkg, path);
     if (f === null) {
       const e = R.T.ModuleNotFoundError(`No module named '${name}' (it is in ${packageName(id)}, which is not installed here)`);
       e.name = name;
       throw e;
     }
-    if (sha256Hex(f.bytes) !== pkg.files[path]) throw (R.T as any).ImportError(`${packageName(id)}: ${path} is not the file this build pinned`);
+    if (sha256Hex(f.bytes) !== pins[path]) throw (R.T as any).ImportError(`${packageName(id)}: ${path} is not the file this build pinned`);
     if (path.endsWith(".py")) got.set(pathJoin(base, path), { text: f.text, path });
   }
   for (const [p, { text, path }] of got) {

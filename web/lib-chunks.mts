@@ -44,14 +44,17 @@ export type LibManifest = {
   chunks: Record<string, { src: ChunkRef; pre?: ChunkRef }>;
   /** mode -> the groups its start needs, fetched when the mode starts */
   modes: Record<string, string[]>;
-  /** the packages' registry, and each package file ("<dir>/<path>") -> its group */
-  packages: { registry: unknown; files: Record<string, string> };
+  /** the packages' registry without each package's per-file pins (`files`), and each package's directory -> its
+   * group: a package file "<dir>/<path>" is in its directory's group. The pins are in the package's own src chunk
+   * (`pins`), which the manifest pins by its SHA-256, so they are checked when the package is first used; the
+   * startup worker carries neither (#6906's size ruling) */
+  packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
   tzdata?: ChunkRef & { version: string };
 };
-export type Packages = { registry: { packages: Record<string, { dir: string }> }; files: Record<string, string> };
+export type Packages = { registry: { packages: Record<string, { dir: string; files?: Record<string, string> }> }; files: Record<string, string> };
 
 export const START_ORDER = ["core", "sci", "sage", "matlab", "magma", "rill", "sprig"] as const;
 
@@ -186,15 +189,26 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
     files[path] = g;
     (src.get(g) ?? src.set(g, {}).get(g)!)[path] = lib[path];
   }
-  // (a package's files: one group, its file by "<dir>/<path>")
+  // (a package's files: one group, its file by "<dir>/<path>"; its registry entry's pins go into that group's chunk)
   const pkgFiles: Record<string, string> = {};
   const pkgGroups = new Map<string, Record<string, string>>();
+  const dirs: Record<string, string> = {};
   for (const key of Object.keys(packages.files).sort()) {
-    const g = "pkg-" + key.split("/")[0];
+    const dir = key.split("/")[0], g = "pkg-" + dir;
     if (src.has(g)) throw new Error(`library chunks: ${g} is a library group's name too`);
     pkgFiles[key] = g;
+    dirs[dir] = g;
     (pkgGroups.get(g) ?? pkgGroups.set(g, {}).get(g)!)[key] = packages.files[key];
   }
+  const entries = packages.registry.packages;
+  const pinsOf = new Map<string, { id: string; files: Record<string, string> }>();
+  const slim: Record<string, unknown> = {};
+  for (const id of Object.keys(entries).sort()) {
+    const { files: pins, ...rest } = entries[id];
+    slim[id] = rest;
+    if (Object.hasOwn(dirs, rest.dir)) pinsOf.set(dirs[rest.dir], { id, files: pins ?? {} });
+  }
+  for (const g of pkgGroups.keys()) if (!pinsOf.has(g)) throw new Error(`library chunks: ${g} has files but no registry entry`);
   // (a recorded module's group: a library file's, or a package file's,
   // "pkg:<dir>/<path>" in the recording, src/compile.ts precompiledPath)
   const groupOfPath = (p: string): string | undefined => (p.startsWith("pkg:") ? (Object.hasOwn(pkgFiles, p.slice(4)) ? pkgFiles[p.slice(4)] : undefined) : Object.hasOwn(files, p) ? files[p] : undefined);
@@ -220,7 +234,7 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
   }
   for (const [g, f] of [...pkgGroups].sort((a, b) => a[0].localeCompare(b[0]))) {
     const modules = pre.get(g);
-    refs[g] = { src: put(g, "src", { files: f }), ...(modules ? { pre: put(g, "pre", { modules: Object.fromEntries(Object.entries(modules).sort((a, b) => a[0].localeCompare(b[0]))) }) } : {}) };
+    refs[g] = { src: put(g, "src", { files: f, pins: pinsOf.get(g) }), ...(modules ? { pre: put(g, "pre", { modules: Object.fromEntries(Object.entries(modules).sort((a, b) => a[0].localeCompare(b[0]))) }) } : {}) };
   }
   // (a mode's start: the library's groups in START_ORDER, then its files' own groups, then the packages' it imported)
   const rank = (g: string) => {
@@ -233,5 +247,5 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
     const gs = new Set([...sets[m]].map(groupOfPath).filter((g): g is string => g !== undefined));
     modes[m] = [...gs].sort((a, b) => rank(a) - rank(b));
   }
-  return { manifest: { build, files, chunks: refs, modes, packages: { registry: packages.registry, files: pkgFiles } }, chunks };
+  return { manifest: { build, files, chunks: refs, modes, packages: { registry: { ...packages.registry, packages: slim }, dirs } }, chunks };
 }
