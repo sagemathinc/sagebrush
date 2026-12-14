@@ -81,27 +81,40 @@ export function fromFile(name, text, mode = "python") {
   const marker = lang === "matlab" ? /^%%(.*)$/ : lang === "magma" ? /^(?:#|\/\/) ?%%(.*)$/ : /^# ?%%(.*)$/;
   const comment = lang === "matlab" ? /^% ?/ : lang === "magma" ? /^(?:#|\/\/) ?/ : /^# ?/;
   let lines = text.split("\n");
-  if (lang !== "matlab" && lang !== "magma" && /^# ---\s*$/.test(lines[0])) {
+  // a "#!" first line is notebook metadata (jupytext's "executable"), not a cell; toScript writes it back.  (A coding line is the cell's, as before: never metadata, never written by
+  // toScript, which writes UTF-8 whatever a line declared)
+  const jupytext = {};
+  if (lang !== "matlab" && lang !== "magma" && /^#!/.test(lines[0])) jupytext.executable = lines.shift().slice(2);
+  // (after a "#!" line the header is the first cell's text, as before #6136: its YAML (formats, kernelspec) isn't read into
+  //  the notebook's metadata, so dropping it would lose them; Codex on #10612)
+  if (lang !== "matlab" && lang !== "magma" && !("executable" in jupytext) && /^# ---\s*$/.test(lines[0])) {
     const end = lines.findIndex((l, i) => i > 0 && /^# ---\s*$/.test(l));
     // (jupytext's: its YAML names "jupyter:"; any other "# ---" block (a licence banner) is the script's own)
     if (end > 0 && lines.slice(1, end).every((l) => /^#/.test(l)) && lines.slice(1, end).some((l) => /^# ?jupyter:\s*$/.test(l))) lines = lines.slice(end + 1);
   }
+  // (a Markdown or raw line "%%" toScript wrote as "#  %%", so that it does not read as a marker: one space less)
+  const unescape = (l) => (lang !== "matlab" && /^ +%%(?=\s|$)/.test(l) ? l.slice(1) : l);
+  // (in a Markdown or raw cell, a "# %%time" line right after another of its lines is the cell's text, as jupytext reads
+  // it, not a marker; after a blank line, or with a space after "%%", it is one)
+  let prev = "";
   const cells = [];
   let cur = { code: "" };
   for (const line of lines) {
-    const m = marker.exec(line);
+    const m = marker.exec(line), after = prev;
+    prev = line;
+    if (m && lang !== "matlab" && cur.type && after !== "" && m[1] && !/^\s/.test(m[1])) { cur.code += unescape(line.replace(comment, "")) + "\n"; continue; }
     if (m) {
       if (cur.code.trim() || cur.marked || cells.length) cells.push(cur);
       cur = /\[markdown\]|\[md\]/.test(m[1]) ? { type: "markdown", code: "" } : /\[raw\]/.test(m[1]) ? { type: "raw", code: "" } : { code: "" };
       cur.marked = true;
       if (lang === "matlab" && !cur.type && m[1].trim()) cur.code = "% " + m[1].trim() + "\n";
-    } else cur.code += (cur.type ? line.replace(comment, "") : line) + "\n";
+    } else cur.code += (cur.type ? unescape(line.replace(comment, "")) : line) + "\n";
   }
   cells.push(cur);
   for (const c of cells) { c.code = c.code.replace(/\n+$/, "").replace(/^\n+/, ""); c.id = cellId(); }
   const kept = cells.filter((c, i) => c.code || c.marked || i === 0);
   for (const c of kept) delete c.marked;
-  return { name: base, mode: lang, cells: kept };
+  return { name: base, mode: lang, cells: kept, ...(Object.keys(jupytext).length ? { metadata: { jupytext } } : {}) };
 }
 
 /** A script's file for a notebook of `mode`: its extension and type (the extension fromFile reads back as that
@@ -118,6 +131,14 @@ export function scriptFile(mode) {
 export function toScript(doc) {
   const cm = doc.mode === "magma" ? "//" : doc.mode === "matlab" ? "%" : "#";
   const mark = doc.mode === "matlab" ? "%%" : cm + " %%";
-  const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + l : cm)).join("\n");
-  return doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + c.code)).join("\n\n") + "\n";
+  // (a Markdown or raw line "%%" or "%% x" (or " %%", ...) gets one more space: "# %%" would read back as a marker,
+  // "#  %%" does not, and fromFile takes the space off again; jupytext 1.18.1, which reads "#  %%" as a marker, loses
+  // such a line either way; "%%time", "%%[x]" or "\%%" is written as it is, and fromFile reads it, after the cell's
+  // other lines, as text)
+  const esc = (l) => (doc.mode !== "matlab" && /^ *%%(?=\s|$)/.test(l) ? " " + l : l);
+  const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + esc(l) : cm)).join("\n");
+  // (a "#!" line fromFile read, or a notebook's jupytext "executable", first, as jupytext writes it; only if one line)
+  const x = cm === "#" ? doc.metadata?.jupytext?.executable : undefined;
+  const head = typeof x === "string" && !/[\r\n]/.test(x) ? `#!${x}\n` : "";
+  return head + doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + c.code)).join("\n\n") + "\n";
 }
