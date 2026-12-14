@@ -82,6 +82,26 @@ test("--write: each cell's outputs, run time and code position even for a cell n
   rmSync(d, { recursive: true, force: true });
 });
 
+test("--write: a cell skipped after an error loses its old result and keeps its code position", () => {
+  const d = folder();
+  const file = join(d, "old.ipynb");
+  const doc = JSON.parse(nb([{ id: "bad", src: "w = 1/0" }, { id: "after", src: "w" }]));
+  doc.cells[1].execution_count = 7;
+  doc.cells[1].outputs = [{ output_type: "execute_result", execution_count: 7, data: { "text/plain": "42" }, metadata: {} }];
+  writeFileSync(file, JSON.stringify(doc));
+  const r = run(d, ["old.ipynb", "--write", "--json"]);
+  assert.equal(r.status, 1, r.stderr);
+  const after = cell(json(r), "after");
+  assert.equal(after.status, "not run");
+  assert.match(after.error, /cell 1, which it depends on, raised an error/);
+  assert.equal(after.n, 2);
+  assert.deepEqual(after.outputs, []);
+  const saved = JSON.parse(readFileSync(file, "utf8")).cells[1];
+  assert.equal(saved.execution_count, 2);
+  assert.deepEqual(saved.outputs, []);
+  rmSync(d, { recursive: true, force: true });
+});
+
 test("--write leaves a notebook changed while its cells ran alone, and says so", () => {
   const d = folder();
   const file = join(d, "c.ipynb");

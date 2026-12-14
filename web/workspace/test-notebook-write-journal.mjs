@@ -7,6 +7,7 @@
 //      cells, the person's included, one of them changed): saved, and that tab shows it within 10 s, the person's text
 //      kept;
 //  W3. the agent's own page shows the notebook (it is its writer): the write is saved, and the page shows it at once;
+//  W3b. a code edit at the revision read on opening keeps an imported result's own count;
 //  W4. a write from an old revision: a conflict, nothing changed;
 //  W5-W10, the holder's protocol: a hand-over while the holder prepares (nothing applied there); messages of the wrong
 //      shape (no answer), the grant withdrawn while it prepares (no commit); its answer late (one revision, ok from
@@ -172,6 +173,24 @@ try {
       "W4d: after Run all, the journal stores positions", run.content.cells);
     check(J(merged.content.cells.map(c => c.n)) === '[null,"1","2","3"]' && merged.content.cells[2].outputs[0]?.execution_count === 2 && next.ok,
       "W4e: a journal merge renumbers before saving and accepts a write based on that revision", { next, cells: merged.content.cells });
+  }
+  // W3b: open an imported notebook as its writer. The prompt is [1], the cell count 9 and the result count 7.
+  {
+    const p = "/w3b.ipynb";
+    const result = { output_type: "execute_result", execution_count: 7, data: { "text/plain": "6" }, metadata: {} };
+    await create(A, p, { cells: [{ id: "imported", cell_type: "code", source: "2 * 3", metadata: {}, execution_count: 9, outputs: [result] }] });
+    const ref = await refOf(A, p);
+    await A.go(`${base}?nb=${ref}&reactive=1`);
+    const writer = await A.until(`!!(${NB}.store.journaled && ${NB}.store.writer && ${NB}.store.ready)`, 15000);
+    const r = await read(A, p);
+    const before = r.content.cells[0];
+    const opened = await A.ev(`${NB}.reactiveOn && ${NB}.cells()[0].n.textContent === "[1]" && ${NB}.cells()[0].out.textContent.trim() === "6"`);
+    const w = await write(A, p, { ...r.content, cells: [{ ...before, code: "3 + 3" }] }, r.rev);
+    const after = await read(A, p);
+    const saved = after.content.cells[0];
+    check(writer && opened && +before.n === 9 && before.outputs[0]?.execution_count === 7 && w.ok && w.rev === after.rev &&
+      saved.code === "3 + 3" && +saved.n === 9 && saved.outputs[0]?.output_type === "execute_result" && saved.outputs[0].execution_count === 7,
+      "W3b: a code edit at the current revision preserves the imported result count", { writer, opened, before, w, saved });
   }
   // ---- the holder's protocol (design r3): S1 writer lifetime, S2 validation and the grant, S3 one outcome per request,
   // the ok always read from the record, and the workspace's lock never held across the exchange
