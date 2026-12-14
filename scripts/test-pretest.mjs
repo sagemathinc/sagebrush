@@ -129,6 +129,14 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
       spawnSync("git", ["init", "-q", dir]);
       const r = W.run({ repo: join(dir, "no-such-repo"), master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir, env: null }, () => {});
       ok(r.error === "fetch" && typeof r.detail === "string" && r.detail.length > 0 && !/[\x00-\x1f]/.test(r.detail), `a failed fetch stops as "fetch" with a one-line detail (${r.detail})`);
+      // (no git on the image's PATH: git can't start, so there's no stderr; still the stop "fetch" with the spawn's
+      //  error as its detail, not a TypeError out of run and no result (#5656))
+      const envFile = join(dir, "image-env.json");
+      writeFileSync(envFile, JSON.stringify({ PATH: "" }));
+      let r2, thrown = null;
+      try { r2 = W.run({ repo: dir, master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir, env: envFile }, () => {}); } catch (e) { thrown = e; }
+      ok(!thrown && r2.error === "fetch" && /ENOENT/.test(r2.detail) && !/[\x00-\x1f]/.test(r2.detail),
+        `no git on PATH stops as "fetch" with the spawn's error as its detail (${thrown?.message ?? r2.detail})`);
     } finally { rmSync(dir, { recursive: true, force: true }); }
     // (fetched, but no merge: two unrelated roots, so merge-tree refuses: the stop is "merge", not "fetch")
     const src = mkdtempSync(join(tmpdir(), "pretest-merge-src-")), dst = mkdtempSync(join(tmpdir(), "pretest-merge-dst-"));
@@ -143,6 +151,62 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
       const r = W.run({ repo: src, master: A, head: B, tree: A, jobs: ["x"], dir: dst, env: null }, () => {});
       ok(r.error === "merge" && typeof r.detail === "string" && r.detail.length > 0, `fetched, then a merge-tree failure stops as "merge" (${r.error}: ${r.detail})`);
     } finally { rmSync(src, { recursive: true, force: true }); rmSync(dst, { recursive: true, force: true }); }
+    // (#5655: a failed step's message is redacted in the worker's log too, every line of it, not only in its detail: a
+    //  ci-local.py --list-json that writes a secret to stderr, and a fetch whose stderr names one)
+    const pl = mkdtempSync(join(tmpdir(), "pretest-redact-log-"));
+    try {
+      const g = (cwd, ...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+      const src = join(pl, "src"), dst = join(pl, "dst"), wasm = join(pl, "wasm");
+      mkdirSync(join(src, "scripts"), { recursive: true }); mkdirSync(wasm);
+      writeFileSync(join(wasm, "sagebrush-engine.wasm"), "built");
+      writeFileSync(join(src, "scripts", "ci-local.py"), "import sys\nsys.stderr.write('token=first\\npassword=sample\\n')\nsys.exit(1)\n");
+      writeFileSync(join(src, ".gitignore"), "wasm/\n");
+      g(src, "init", "-q"); g(src, "config", "uploadpack.allowAnySHA1InWant", "true"); g(src, "add", "."); g(src, "commit", "-qm", "a");
+      const A = g(src, "rev-parse", "HEAD").stdout.trim(), T = g(src, "rev-parse", "HEAD^{tree}").stdout.trim();
+      g(pl, "init", "-q", dst);
+      const logged = [];
+      const r = W.run({ repo: src, master: A, head: A, tree: T, jobs: ["x"], dir: dst, wasmDir: wasm, env: null }, (s) => logged.push(s));
+      ok(r.error === "no_plan" && r.detail === "ci-local.py --list-json failed: password=[redacted]" && logged.some((s) => s.includes("password=[redacted]")) && !logged.some((s) => s.includes("sample")),
+        `a failed --list-json's stderr is redacted in the worker's log as in its detail (${r.error}: ${JSON.stringify(logged)})`);
+      const lf = [];
+      g(pl, "init", "-q", join(pl, "dst2"));
+      const f = W.run({ repo: join(pl, "password=sample"), master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir: join(pl, "dst2"), env: null }, (s) => lf.push(s));
+      ok(f.error === "fetch" && lf.length === 1 && lf[0].includes("[redacted]") && !lf[0].includes("sample") && lf[0].split("\n").length > 1, `a failed fetch's stderr is logged redacted, every line kept (${JSON.stringify(lf)})`);
+      ok(W.redactLines("a token=x\n\n b password=y \n") === "a token=[redacted]\nb password=[redacted]" && W.redactLines(null) === "", "redactLines: every line redacted, empty ones dropped; nothing for a non-string");
+      // (Codex on #10209: a line past redactLine's 4 KB keeps its ending in the log: a --list-json stderr line of 4,228
+      //  characters with nothing to redact is logged whole, "expected a mapping" included, a KeyError's name before it
+      //  too (an exception's name is no key: Codex's final round))
+      const long = "KeyError: " + "bad input ".repeat(420) + "expected a mapping";
+      writeFileSync(join(src, "scripts", "ci-local.py"), `import sys\nsys.stderr.write(${JSON.stringify(long)} + '\\n')\nsys.exit(1)\n`);
+      g(src, "commit", "-qam", "b");
+      const B = g(src, "rev-parse", "HEAD").stdout.trim(), TB = g(src, "rev-parse", "HEAD^{tree}").stdout.trim();
+      g(pl, "init", "-q", join(pl, "dst3"));
+      const ll = [];
+      const lr = W.run({ repo: src, master: B, head: B, tree: TB, jobs: ["x"], dir: join(pl, "dst3"), wasmDir: wasm, env: null }, (s) => ll.push(s));
+      ok(lr.error === "no_plan" && ll.length === 1 && ll[0] === `ci-local.py --list-json failed: ${long}`, `a long failed --list-json line is logged whole, its ending kept (${lr.error}: ${ll[0]?.length} characters, ...${JSON.stringify(ll[0]?.slice(-30))})`);
+      // (... in pieces cut at whitespace, each redacted: a key late in a long line is still redacted; once a piece names a
+      //  key the rest of the line (its value may run to the end) is only counted; a piece with no whitespace likewise;
+      //  escapes are out before the key is looked for)
+      const pad = "bad input ".repeat(500);
+      ok(W.redactLines(pad + "password: two words") === pad + "password: [redacted]", "a key: value past the first 4 KB is redacted");
+      ok(W.redactLines("password: x " + pad + "y z") === "password: [redacted] [1179 more characters not logged]", `a piece that names a key ends the logged line (${W.redactLines("password: x " + pad + "y z").slice(0, 80)})`);
+      ok(W.redactLines("x".repeat(5000) + " tail") === "[redacted] [1166 more characters not logged]", `a piece with no whitespace ends it (${W.redactLines("x".repeat(5000) + " tail")})`);
+      ok(W.redactLines("a\x1b[31m b ".repeat(600) + "pass\x1b[0mword=sample") === "a b ".repeat(600).trim() + " password=[redacted]", "escapes go before the pieces are cut and keys looked for");
+      ok(W.redactLines(pad.repeat(400) + "end").endsWith(" end"), "a 2 MB line is logged whole");
+      // (Codex's final round on #10209: a rule that reaches across a cut ends the logged line there, whatever the cut
+      //  splits: PRIVATE | KEY (two words), a key: value, an Authorization header, key = value, an open quoted value)
+      const split = "x ".repeat(2027) + "xx PRIVATE KEY synthetic material";
+      ok(!W.redactLines(split).includes("synthetic") && /PRIVATE( KEY \[redacted\]| \[\d+ more characters not logged\])$/.test(W.redactLines(split)), `PRIVATE KEY split across pieces stays masked (...${W.redactLines(split).slice(-50)})`);
+      for (const [a, b] of [["PRIVATE", "KEY LEAK1"], ["password:", "LEAK1 x"], ["Authorization:", "Bearer LEAK1"], ["token", "= LEAK1"], ["token =", "LEAK1"], ['"password": "a', 'LEAK1"'], ["password", ": LEAK1"], ["Authorization", ": Bearer LEAK1"]]) {
+        const l = "y ".repeat((W.LOG_PIECE - a.length - 1) / 2 | 0) + a + " " + b + " " + "z ".repeat(1000);
+        const o = W.redactLines(l);
+        ok(l.indexOf(" " + b) <= W.LOG_PIECE && l.indexOf(" " + b) > W.LOG_PIECE - 3 && !o.includes("LEAK1") && / more characters not logged\]$/.test(o), `"${a}" | "${b}" across a cut: the rest isn't logged (...${o.slice(-60)})`);
+      }
+      // (Codex's narrow check on #10209: password : LEAK1, a spaced colon, wherever the cut falls)
+      const leaks = [];
+      for (let k = 1850; k < 1950; k++) for (const sp of [" : ", " :", "  :  "]) if (W.redactLines("x ".repeat(k) + "password" + sp + "LEAK1 tail").includes("LEAK1")) leaks.push(k);
+      ok(leaks.length === 0 && !W.redactLines("p".repeat(31) + " " + "x ".repeat(1899) + "password : LEAK1").includes("LEAK1"), `a spaced colon across a cut stays redacted (${leaks.slice(0, 5)})`);
+    } finally { rmSync(pl, { recursive: true, force: true }); }
   }
   // (the controller redacts again, and keeps a worker's detail out of the posted line and the log: runs.jsonl only)
   {
@@ -525,6 +589,83 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
       const acc4 = W.addTails({}, kept, ["node-tests.0", "node-tests.1+"]);
       ok((acc4["node-tests.1+"] ?? []).includes("THE-EARLY-ERROR"), `an error 101 lines before the end of a node-tests run survives the worker's capture and bounds (${(acc4["node-tests.1+"] ?? []).length} lines)`);
     } finally { rmSync(dK, { recursive: true, force: true }); }
+  }
+  // (the engine-rust flake: a test runner's result line from anywhere in the run (MARK_RE) is kept first, within the
+  //  unit's same bounds, so a FAIL line hundreds of lines before the end survives the always() steps' output)
+  {
+    const dM = mkdtempSync(join(tmpdir(), "pretest-marks-"));
+    try {
+      const script = join(dM, "fake.py");
+      writeFileSync(script, ["print('::ci-local-job:: start engine-rust 0')", "print('        FAIL [   1.234s] sagebrush-poly some::path::mul_big_works')",
+        "print('     SIGSEGV [  12.500s] sagebrush-nd gemm::tests::seg api_key=sk-SECRETSECRETSECRET')", "print('  PASS [ 0.1s] x y::z')",
+        "[print('always-step', i, 'x' * 60) for i in range(300)]", "print('::ci-local-job:: end engine-rust 0 fail')", ""].join("\n"));
+      const outF = join(dM, "t.json");
+      spawnSync("python3", ["-I", "-c", W.TAILER, outF, String(W.TAILER_KEEP), String(W.TAIL_JOBS), "python3", script], { encoding: "utf8" });
+      const kept = JSON.parse(readFileSync(outF, "utf8"));
+      ok(kept.length === 1 && kept[0].marks.length === 2 && kept[0].lines.every((l) => !l.includes("FAIL [")), `TAILER keeps the run's result lines from anywhere as marks (${kept[0]?.marks?.length}), outside its 200-line window`);
+      const acc = W.addTails({}, kept, ["engine-rust"]);
+      const t = acc["engine-rust"] ?? [];
+      ok(t[0] === "FAIL [   1.234s] sagebrush-poly some::path::mul_big_works" && /^SIGSEGV \[/.test(t[1]) && !t.join("\n").includes("sk-SECRET") && !t.some((l) => l.startsWith("PASS")),
+        `the marks go first in the unit's tail, redacted; a PASS line isn't one (${JSON.stringify(t.slice(0, 2))})`);
+      ok(t.length <= 40 && Buffer.byteLength(t.join("\n")) <= W.TAIL_JOB_MAX && /always-step 299/.test(t[t.length - 1]), `within the unit's own 40-line/2 KB bound, the tail's newest lines kept (${t.length} lines, ${Buffer.byteLength(t.join("\n"))} B)`);
+      // (the controller takes them as any tail: its readTails, unchanged, keeps the marks)
+      const C = await import(join(root, "ci", "pretest", "controller.mjs"));
+      const read = C.readTails(acc, { runs: { "engine-rust": {} } }, new Set(["engine-rust"]));
+      ok(read && read["engine-rust"][0] === t[0], "the controller's unchanged readTails accepts the marked tail and keeps the marks first");
+      // (at most MARK_KEEP marks and MARK_MAX bytes of them; never more than the unit's bounds)
+      const many = Array.from({ length: 30 }, (_, i) => `FAIL [ ${i}.0s] crate t::case_${i} ` + "y".repeat(200));
+      const bt = W.boundTail(Array.from({ length: 60 }, (_, i) => "line " + i), "engine-rust", Infinity, many);
+      const nm = bt.filter((l) => l.startsWith("FAIL [")).length;
+      ok(nm >= 1 && nm <= W.MARK_KEEP && Buffer.byteLength(bt.filter((l) => l.startsWith("FAIL [")).join("\n")) <= W.MARK_MAX && bt.length <= 40 && Buffer.byteLength(bt.join("\n")) <= W.TAIL_JOB_MAX, `marks bounded: ${nm} of 30, within MARK_MAX, the unit's bounds kept`);
+      // (a line that only mentions FAIL isn't a mark; marks that aren't strings or don't match are ignored)
+      ok(W.boundTail(["a"], "engine-rust", Infinity, ["test result: FAILED. 1 failed", 7, "FAILED [x]", "FAIL[1s] x"]).join() === "a", "only a line starting with a result word and ' [' is a mark");
+      // (Codex on #12752: a mark already in the tail still goes first and is never trimmed; a long one isn't doubled;
+      //  every SIG* status; a long line's continuation is no mark; a result right before the end marker is; the controller's
+      //  re-redaction keeps it; nextest's --color always)
+      const F = "FAIL [   0.123s] fixture tests::fails";
+      ok(W.boundTail(["setup", F, "cleanup"], "engine-rust", Infinity, [F]).join("|") === `${F}|setup|cleanup`, "a mark inside the tail goes first, once");
+      const c39 = Array.from({ length: 39 }, (_, i) => `cleanup ${String(i).padStart(2, "0")} ` + "z ".repeat(29));
+      const bt39 = W.boundTail([F, ...c39], "engine-rust", Infinity, [F]);
+      ok(bt39[0] === F && bt39.filter((l) => l === F).length === 1 && Buffer.byteLength(bt39.join("\n")) <= W.TAIL_JOB_MAX, `with 39 long cleanup lines the mark stays first (${bt39.length} lines)`);
+      const long = "FAIL [   0.123s] fixture tests::" + "x_".repeat(300);
+      const btl = W.boundTail([long, "cleanup"], "engine-rust", Infinity, [long]);
+      ok(btl.filter((l) => l.startsWith("FAIL [")).length === 1 && Buffer.byteLength(btl[0]) <= W.MARK_LINE_MAX, `a long result line isn't doubled (${btl.map((l) => Buffer.byteLength(l)).join(",")})`);
+      for (const sig of ["SIGFPE", "SIGTERM", "SIGSEGV", "SIGABRT", "SIGKILL"]) ok(W.MARK_RE.test(`  ${sig} [   1.000s] c t::x`), `${sig} is a mark`);
+      // (Codex's exact input: a 514-B FAIL line ending ::key::fails, 205 cleanup lines and a 1,535-B last line, worker ->
+      //  controller: the mark first, byte-identical after the controller's own redaction)
+      const sk = ("FAIL [   0.123s] fixture tests::" + "ab::".repeat(200)).slice(0, 514 - "::key::fails".length) + "::key::fails";
+      ok(Buffer.byteLength(sk) === 514, "the 514-byte input");
+      const cl = [...Array.from({ length: 205 }, (_, i) => "cleanup " + i), "L".repeat(10) + " " + "w ".repeat(762)];
+      ok(Buffer.byteLength(cl[cl.length - 1]) === 1535, "the 1,535-byte last line");
+      const accK = W.addTails({}, [{ name: "engine-rust", index: 0, lines: [sk, ...cl], marks: [sk] }], ["engine-rust"]);
+      const readK = C.readTails(accK, { runs: { "engine-rust": {} } }, new Set(["engine-rust"]));
+      ok(Buffer.byteLength(accK["engine-rust"][0]) > 400, `the mark reaches the 512-byte cut (${Buffer.byteLength(accK["engine-rust"][0])} B)`);
+      ok(readK && /^FAIL \[/.test(readK["engine-rust"][0]) && readK["engine-rust"][0] === accK["engine-rust"][0], `through the controller the mark stays first, byte-identical (${JSON.stringify(readK?.["engine-rust"]?.[0]?.slice(-30))})`);
+      for (const l of accK["engine-rust"]) ok(W.redactLine(l) === l, `every kept line is a fixpoint of redaction (${Buffer.byteLength(l)} B)`);
+      // (two failures sharing a 550-byte prefix stay distinct, each with its test name (Codex's final round, TESTS))
+      const pre = "FAIL [   0.200s] fixture " + "md::".repeat(132);
+      const two = [pre + "::first_case", pre + "::second_case"];
+      const bt2 = W.boundTail([...two, "cleanup"], "engine-rust", Infinity, two);
+      ok(bt2.filter((l) => l.startsWith("FAIL [")).length === 2 && /first_case$/.test(bt2[0]) && /second_case$/.test(bt2[1]), `two long failures with a shared prefix: both kept, names intact (${bt2.map((l) => l.slice(-14)).join(", ")})`);
+      // (a cut that would land inside a redaction (the head's 160-byte cut through "password=[redacted]"): the kept mark is
+      //  still a fixpoint, so the controller's redaction can't grow it, at every offset around the cut)
+      for (let k = 120; k <= 170; k++) {
+        const raw = "FAIL [   0.300s] fx " + "q ".repeat(k / 2 | 0) + "password=hunter2 " + "z ".repeat(250) + "tests::the_name";
+        const mk = W.markOf(raw);
+        if (!(W.redactLine(mk) === mk && !mk.includes("hunter2") && /the_name$/.test(mk))) { ok(false, `offset ${k}: ${JSON.stringify(mk.slice(140, 200))}`); break; }
+        if (k === 170) ok(true, "a mark cut near a redaction is a fixpoint at every offset 120-170, with its name and no secret");
+      }
+      ok(W.markOf(pre + "::first_case").startsWith("FAIL [   0.200s]") && Buffer.byteLength(W.markOf(pre + "::first_case")) <= W.MARK_LINE_MAX, "a long mark keeps its head and its name, within 512 B");
+      writeFileSync(script, ["import sys", "print('::ci-local-job:: start engine-rust 0')", "print('setup')",
+        "sys.stdout.write('Z' * 65536 + '" + F + "\\n')", "print('\\x1b[1;31m    FAIL\\x1b[0m [   2.000s] crate tests::colored')",
+        "[print('cleanup', i) for i in range(300)]", "sys.stdout.write('" + F.replace("fails", "last") + "')", "print('::ci-local-job:: end engine-rust 0 fail')", ""].join("\n"));
+      spawnSync("python3", ["-I", "-c", W.TAILER, outF, String(W.TAILER_KEEP), String(W.TAIL_JOBS), "python3", script], { encoding: "utf8" });
+      const k2 = JSON.parse(readFileSync(outF, "utf8"));
+      const mk = k2[0]?.marks ?? [];
+      ok(mk.length === 2 && /colored/.test(mk[0]) && /tests::last/.test(mk[1]) && !mk.some((l) => l.startsWith("Z")), `TAILER: no mark from a long line's continuation; a colored result and one right before the end marker are marks (${JSON.stringify(mk.map((l) => l.slice(0, 40)))})`);
+      const t2 = W.addTails({}, k2, ["engine-rust"])["engine-rust"];
+      ok(/^FAIL \[\s+2\.000s\] crate tests::colored$/.test(t2[0]), `the colored mark is kept, escapes stripped, first (${t2[0]})`);
+    } finally { rmSync(dM, { recursive: true, force: true }); }
   }
   // (Codex on #6514 round 2: a blank first run doesn't take its unit; a later run of the same unit keeps its diagnostic)
   const blank = W.addTails({}, [{ name: "node-tests", index: 0, lines: Array.from({ length: 205 }, () => "") }, { name: "node-tests", index: 1, lines: ["USEFUL-FAILURE"] }, { name: "node-tests", index: 2, lines: ["third"] }], ["node-tests.0+"]);
@@ -917,6 +1058,63 @@ try {
     ok(/if \(typeof a\.prep === "function"\) \{\s*const r = await prepareInThread\(/.test(src) && /new Worker\(PREP_THREAD, \{ eval: true/.test(src), "main() runs a lane's prep in the worker thread");
   }
 
+  // (a replay, --pins: the head and base GitHub tested, fetched by their own shas even after the PR and master moved on;
+  //  the merge must give GitHub's tree; record only, never posted; each line carries the list's sha256: sec2 and cx16's
+  //  conditions, Dec 10)
+  {
+    const oldBase = git(origin, "rev-parse", "master~1"), oldHead = head;
+    const pf = C.fetchPr(bare, origin, 7, { head: oldHead, base: oldBase });
+    ok(pf.master === oldBase && pf.head === oldHead, "a pinned PR is fetched at its pinned head and base, not master's current sha");
+    let pthrew = "";
+    try { C.fetchPr(bare, origin, 7, { head: "a".repeat(40), base: oldBase }); } catch (e) { pthrew = String(e.message); }
+    ok(/pinned head and base failed|came back different/.test(pthrew), `a pin naming a sha the repository doesn't have is an error (${pthrew.slice(0, 80)})`);
+    const goodTree = C.mergeTree(bare, oldBase, oldHead).tree;
+    const pinsF = join(dir, "pins.jsonl");
+    writeFileSync(pinsF, JSON.stringify({ pr: 7, head: oldHead, base: oldBase, tree: goodTree }) + "\n" + JSON.stringify({ pr: 9, head: oldHead, base: oldBase, tree: "b".repeat(40) }) + "\n");
+    const rp = C.readPins(pinsF);
+    ok(rp.pins.size === 2 && rp.pins.get(7).tree === goodTree && /^[0-9a-f]{64}$/.test(rp.sha256), "the replay list: each PR's head, base and tree, and the file's sha256");
+    const bad = (body) => { const f = join(dir, "pins-bad.jsonl"); writeFileSync(f, body); try { C.readPins(f); return false; } catch { return true; } };
+    ok(bad("") && bad("{}\n") && bad(JSON.stringify({ pr: 7, head: oldHead, base: oldBase }) + "\n") && bad([7, 7].map((pr) => JSON.stringify({ pr, head: oldHead, base: oldBase, tree: goodTree })).join("\n")), "an empty list, a line without a tree, or a PR twice is refused");
+    const base3 = ["--bare", "b", "--master-checkout", "m", "--out", "o"];
+    const pa = C.parseArgs(["--pins", pinsF, ...base3]);
+    ok(pa.prs.join() === "7,9" && pa.pinsSha256 === rp.sha256 && pa.pinned.get(9).tree === "b".repeat(40), "--pins gives the PRs, in the list's order");
+    const refuses = (extra) => { try { C.parseArgs(["--pins", pinsF, ...base3, ...extra]); return false; } catch { return true; } };
+    ok(refuses(["--prs", "7"]) && refuses(["--post", "--app-id", "123456"]), "--pins takes no --prs, and is record only: no --post");
+    // (through main: PR 9's tree isn't the merge's, so it's an error line, never run; PR 7 is measured; neither posted)
+    const outR = join(dir, "replay.jsonl");
+    let posted = 0;
+    const rvm = fakeVm({ create: () => { throw new Error("no VMs in this test"); } });
+    await C.main({ prs: [7, 9], pinned: rp.pins, pinsSha256: rp.sha256, bare, masterCheckout: join(dir, "replay-checkout"), out: outR, shards: 1, repo: origin, long: false }, rvm, () => {}, Date.now, undefined, () => true, async () => { posted++; });
+    const lines = readFileSync(outR, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const l9 = lines.find((l) => l.pr === 9), l7 = lines.find((l) => l.pr === 7);
+    ok(l9?.outcome === "error" && /isn't the tree GitHub tested/.test(l9.detail) && l9.replay?.pins_sha256 === rp.sha256, `a replay whose merge isn't GitHub's tree is an error line, not measured (${JSON.stringify(l9).slice(0, 160)})`);
+    ok(l7 && l7.head === oldHead && l7.master === oldBase && l7.replay?.pins_sha256 === rp.sha256, `a replay's line names its pinned head and base and its list (${JSON.stringify(l7).slice(0, 160)})`);
+    ok(posted === 0, "a replay posts nothing");
+    // (the same through the lanes' path, a prep function: the fetch, merge and tree check run in PREP_THREAD (tests4 on
+    //  #9917): PR 9's wrong tree is an error line there too, with no VM made)
+    const outT = join(dir, "replay-thread.jsonl");
+    const rvmT = fakeVm({ create: () => { throw new Error("no VMs in this test"); } });
+    await C.main({ prs: [9], pinned: rp.pins, pinsSha256: rp.sha256, bare, masterCheckout: join(dir, "replay-checkout"), out: outT, shards: 1, repo: origin, long: false, prep: (fn) => fn() }, rvmT, () => {}, Date.now, undefined, () => true, null);
+    const lT = JSON.parse(readFileSync(outT, "utf8").trim().split("\n").pop());
+    ok(lT.outcome === "error" && /isn't the tree GitHub tested/.test(lT.detail) && lT.replay?.pins_sha256 === rp.sha256 && rvmT.calls.length === 0, `in the prep thread too: a replay whose merge isn't GitHub's tree is an error line, no VM (${JSON.stringify(lT).slice(0, 140)})`);
+  }
+  // (--base: any run's base is a parameter, master by default: another branch or an exact sha (William, Dec 9))
+  {
+    const older = git(origin, "rev-parse", "master~1");
+    git(origin, "update-ref", "refs/heads/ci-test-master", older);
+    const fb = C.fetchPr(bare, origin, 7, null, "ci-test-master");
+    ok(fb.master === older && fb.head === head, "--base a branch: the PR is merged onto that branch's commit");
+    const fs = C.fetchPr(bare, origin, 7, null, older);
+    ok(fs.master === older, "--base an exact sha: fetched as itself");
+    ok(C.fetchPr(bare, origin, 7).master === master, "no --base: master, as before");
+    const badBase = (b) => { try { C.baseRefspec(b); return false; } catch { return true; } };
+    ok(["-x", "refs/heads/master", "a..b", "a//b", "x/", "", "a b", ".hidden", "HEAD"].every(badBase) && !badBase("ci-test-master") && !badBase("feature+ci") && !badBase(older), "--base takes a full sha or a branch name exactly as git accepts one (feature+ci yes, .hidden no), nothing else");
+    const b3 = ["--prs", "7", "--bare", "b", "--master-checkout", "m", "--out", "o"];
+    ok(C.parseArgs(b3).base === "master" && C.parseArgs([...b3, "--base", "ci-test-master"]).base === "ci-test-master", "--base defaults to master");
+    const refusesB = (extra) => { try { C.parseArgs([...b3, ...extra]); return false; } catch { return true; } };
+    ok(refusesB(["--base", "-rf"]) && refusesB(["--base", "ci-test-master", "--post", "--app-id", "123456"]), "a bad --base is refused before anything runs; a non-master base is record only (no --post)");
+  }
+
   // the warm clone a worker's image has, at an older master, with an untracked file in it; each fake VM gets its own
   // copy of it, and its own result.json (VMs share nothing), and runs worker-run here
   const image = join(dir, "image");
@@ -1146,17 +1344,17 @@ try {
     const stockout = { status: 503, json: { error: { errors: [{ reason: "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS" }] } } };
     const { DEFAULTS: D } = await import("../ci/pretest/vm.mjs");
     const s1 = await run({ insertByType: (type) => (type === D.types[0] ? stockout : null) });
-    ok(/^PASS 5\./.test(s1.five) && s1.out.some((l) => l.startsWith(`INFO 5. ${D.types[0]} out of spot capacity`)) && s1.posts.filter((b) => b?.name === "pretest-w-preflight-1").map((b) => b.machineType.split("/").pop()).join() === `${D.types[0]},${D.types[1]}`,
-      `check 5: the first type out of capacity, the next tried, and the policy refusal passes (${s1.five.slice(0, 60)})`);
+    ok(/^PASS 5\./.test(s1.five) && s1.okAll && s1.out.some((l) => l.startsWith(`INFO 5. ${D.types[0]} out of spot capacity`)) && s1.posts.filter((b) => b?.name === "pretest-w-preflight-1").map((b) => b.machineType.split("/").pop()).join() === `${D.types[0]},${D.types[1]}`,
+      `check 5: the first type out of capacity, the next tried, and the policy refusal passes, as does the preflight (${s1.five.slice(0, 60)})`);
     const s2 = await run({ insertByType: () => stockout });
     ok(/^FAIL 5\./.test(s2.five) && !s2.okAll, `check 5: every type out of capacity is a FAIL (${s2.five.slice(0, 60)})`);
     // (Codex's final round: a 429 POOL_CAPACITY_INSUFFICIENT on the first type is capacity too: the next type is tried)
     const s4 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 429, json: { error: { errors: [{ reason: "POOL_CAPACITY_INSUFFICIENT" }] } } } : null) });
-    ok(/^PASS 5\./.test(s4.five) && s4.okAll !== undefined, `check 5: a 429 POOL_CAPACITY_INSUFFICIENT on the first type moves to the next, which passes (${s4.five.slice(0, 50)})`);
+    ok(/^PASS 5\./.test(s4.five) && s4.okAll, `check 5: a 429 POOL_CAPACITY_INSUFFICIENT on the first type moves to the next, which passes, as does the preflight (${s4.five.slice(0, 50)})`);
     // (Codex's backlog: a stockout in the first type's OPERATION, then the policy refusal on the next: PASS, and the
     //  preflight passes on that check)
     const s5 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 200, json: { name: "operation-first-type" } } : null), extraOp: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS", message: "no capacity" }] } } });
-    ok(/^PASS 5\./.test(s5.five) && !s5.out.some((l) => /^FAIL 5\./.test(l)), `check 5: the first type's operation out of capacity, then the policy refusal on the next: PASS, no FAIL line (${s5.five.slice(0, 50)})`);
+    ok(/^PASS 5\./.test(s5.five) && s5.okAll && !s5.out.some((l) => /^FAIL 5\./.test(l)), `check 5: the first type's operation out of capacity, then the policy refusal on the next: PASS, no FAIL line, and the preflight passes (${s5.five.slice(0, 50)})`);
     const s3 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 403, json: { error: { errors: [{ reason: "QUOTA_EXCEEDED" }] } } } : null) });
     ok(/^FAIL 5\./.test(s3.five) && s3.posts.filter((b) => b?.name === "pretest-w-preflight-1").length === 1, "check 5: any other refusal of the first type is a FAIL at once, no next type");
   }
@@ -1226,8 +1424,22 @@ try {
   r = await run({ baseList: (path) => path.includes("pageToken=p2") ? { status: 200, json: { items: [{ name: "pretest-base-0501", status: "READY", creationTimestamp: "2026-12-06T00:00:00Z" }] } } : { status: 200, json: { items: [{ name: "pretest-base-0500", status: "READY", creationTimestamp: "2026-11-30T00:00:00Z" }], nextPageToken: "p2" } } });
   ok(r.posts.find((b) => b?.name === "pretest-w-preflight-0")?.disks?.[0]?.initializeParams?.sourceImage === `${P}/global/images/pretest-base-0501`, "check 4 follows the listing's pages to the newest image");
   // (Codex on #5035: 20 full pages and still a page token: incomplete, so FAIL, never an older image)
-  r = await run({ baseList: (path) => ({ status: 200, json: { items: [{ name: `pretest-base-p${(path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]}`, status: "READY", creationTimestamp: "2026-11-01T00:00:00Z" }], nextPageToken: `p${Number((path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]) + 1}` } }) });
-  ok(!r.okAll && /^FAIL 4\. .*listing incomplete/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && !r.posts.some((b) => b?.name === "pretest-w-preflight-0"), "20 pages and still a page token: FAIL 4 'listing incomplete', and no insert");
+  //  (the first page is empty, so a cap counting images instead of pages reads a 21st page; Codex on #9752)
+  r = await run({ baseList: (path) => {
+    const k = Number((path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]);
+    return { status: 200, json: { items: k === 0 ? [] : [{ name: `pretest-base-p${k}`, status: "READY", creationTimestamp: "2026-11-01T00:00:00Z" }], nextPageToken: `p${k + 1}` } };
+  } });
+  const baseGets = (calls) => calls.filter((c) => c.startsWith("GET /global/images") && c.includes("pretest-base")).length;
+  ok(!r.okAll && /^FAIL 4\. .*listing incomplete/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && !r.posts.some((b) => b?.name === "pretest-w-preflight-0") && baseGets(r.calls) === 20, `20 pages and still a page token: FAIL 4 'listing incomplete' after exactly 20 listing reads (${baseGets(r.calls)}), and no insert`);
+  // (#5073: a listing that ends on its 20th page is complete: every page is read, and the newest image, on page 20, is
+  //  the one inserted from (a lower page cap would call it incomplete). The first page is full (500 older images), so a
+  //  cap counting images instead of pages stops after it (Codex on #9752)
+  const older = Array.from({ length: 500 }, (_, i) => ({ name: `pretest-base-old-${i}`, status: "READY", creationTimestamp: "2026-10-01T00:00:00Z" }));
+  r = await run({ baseList: (path) => {
+    const k = Number((path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]);
+    return { status: 200, json: { items: k === 0 ? older : [{ name: `pretest-base-p${k}`, status: "READY", creationTimestamp: `2026-11-${String(k + 1).padStart(2, "0")}T00:00:00Z` }], ...(k < 19 ? { nextPageToken: `p${k + 1}` } : {}) } };
+  } });
+  ok(/^PASS 4\. a pretest-w-\* VM from pretest-base image pretest-base-p19:/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && r.posts.find((b) => b?.name === "pretest-w-preflight-0")?.disks?.[0]?.initializeParams?.sourceImage === `${P}/global/images/pretest-base-p19` && baseGets(r.calls) === 20, `a listing ending on page 20: all 20 pages read (${baseGets(r.calls)}), and check 4 inserts from the newest image, on page 20`);
   r = await run({ baseList: { status: 200, json: { items: [{ name: "pretest-base-x", status: "PENDING" }] } } });
   ok(!r.okAll && /^FAIL 4\. .*none READY to try/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "no READY pretest-base image: FAIL (nothing to prove the condition with)");
   r = await run({ baseList: { status: 403, json: { error: { message: "Required 'compute.images.list' permission for 'projects/sagebrush-pretest'", errors: [{ reason: "forbidden" }] } } } });
@@ -1260,6 +1472,28 @@ try {
     const opReads = before.filter((c) => c === `GET /zones/${Z}/operations/operation-123-abc`).length;
     ok(/no answer within 120 s/.test(out.find((l) => / 5\. /.test(l)) ?? "") && opReads === 1, `a disk read ending at the deadline starts no operation read (${opReads} before cleanup's DELETE)`);
   }
+  {
+    // (#5058: the deadline is exclusive everywhere in the wait. A pending operation read, then a sleep that ends exactly
+    //  at the deadline: no further round, so the only other instance read before cleanup's DELETE is cleanup's own)
+    let t = 0;
+    const f = fake({ op: "never" }), out = [];
+    await preflight({ api: f.api, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs: 2000 });
+    const before = f.calls.slice(0, f.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`));
+    const instReads = before.filter((c) => c === `GET /zones/${Z}/instances/pretest-w-preflight-1`).length;
+    ok(/no answer within 2 s/.test(out.find((l) => / 5\. /.test(l)) ?? "") && instReads === 2, `a sleep ending at the deadline starts no further round (${instReads} instance read(s) before cleanup's DELETE, cleanup's included)`);
+  }
+  {
+    // (#5058: an instance read that returns exactly at the deadline starts no disk read (only the wait reads disks))
+    let t = 0;
+    const f = fake({ op: "never" }), out = [];
+    const slowInst = async (m, path, b) => { if (m === "GET" && /\/instances\/pretest-w-preflight-1$/.test(path)) t = Math.max(t, 120_000); return f.api(m, path, b); };
+    await preflight({ api: slowInst, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs: 120_000 });
+    const diskReads = f.calls.filter((c) => c === `GET /zones/${Z}/disks/pretest-w-preflight-1`).length;
+    ok(/no answer within 120 s/.test(out.find((l) => / 5\. /.test(l)) ?? "") && diskReads === 0, `an instance read ending at the deadline starts no disk read (${diskReads} disk read(s))`);
+  }
+  // (#5058: a named refusal whose operation read returns exactly at the deadline is not in time: FAIL)
+  r = await run({ lag: 20, opNow: true }, 20);
+  ok(!r.okAll && r.five.startsWith("FAIL 5.") && r.five.includes("refused only after"), `a named refusal read exactly at the deadline: FAIL (${r.five})`);
   r = await run({ op: { status: "DONE", error: { errors: [...Array.from({ length: 5 }, (_, i) => ({ code: `OTHER_${"ABCDE"[i]}`, message: "x" })), { code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated` }] } } });
   ok(r.okAll && r.five.startsWith("PASS 5."), `the constraint named in a sixth error is still found (${r.five})`);
   r = await run({ op: { status: "DONE", httpErrorStatusCode: 403 } });
@@ -1761,6 +1995,49 @@ try {
       ok(readFileSync(join(repo2, "calls.txt"), "utf8") === "other\n" && u2.unresolved === "pid 4242 left running" && !u2.jobs.some((j) => j.name === "node-tests"),
         `a first run that left a process unresolved stops the shard: the engine jobs' run never starts (calls ${JSON.stringify(readFileSync(join(repo2, "calls.txt"), "utf8"))})`);
     }
+    // (tests4's pin row, Dec 11: a tree whose own ci-local.py predates CI_LOCAL_CLEAN_IGNORED, with a stale
+    //  dist/test/x.test.js planted in the reused checkout, never runs x: the worker removes ignored output after the
+    //  checkout)
+    {
+      const o3 = join(d9, "origin-oldcl");
+      mkdirSync(join(o3, "scripts"), { recursive: true });
+      copyFileSync(join(o, "scripts", "wasm-fetch.mjs"), join(o3, "scripts", "wasm-fetch.mjs"));
+      writeFileSync(join(o3, "scripts", "ci-local.py"), [
+        "import json, os, sys",
+        "a = sys.argv[1:]",
+        "if '--list-json' in a:",
+        "    print(json.dumps({'jobs': [{'name': 'j1', 'runs': 1, 'timeout_minutes': 2}, {'name': 'j2', 'runs': 1, 'timeout_minutes': 2}], 'skipped': [], 'units': True})); sys.exit(0)",
+        "only = a[a.index('--only') + 1]",
+        "seen = sorted(os.listdir('dist/test')) if os.path.isdir('dist/test') else []",
+        "open('../calls-oldcl.txt', 'a').write(only + ':' + ','.join(seen) + '\\n')",
+        "os.makedirs('dist/test', exist_ok=True); open('dist/test/' + only + '.test.js', 'w').write('built by ' + only)",
+        "rep = a[a.index('--report-json') + 1]",
+        "json.dump({'v': 1, 'failed': False, 'jobs': [{'name': n, 'ok': True, 'seconds': 1} for n in only.split(',')]}, open(rep, 'w'))",
+        "sys.exit(0)", ""].join("\n"));
+      writeFileSync(join(o3, ".gitignore"), "wasm/\ncalls.txt\ndist/\nnode_modules/\n");
+      git(o3, "init", "-q", "-b", "master");
+      git(o3, "add", ".");
+      git(o3, "commit", "-q", "-m", "base");
+      const m3 = git(o3, "rev-parse", "HEAD");
+      const repo3 = join(d9, "repo-oldcl");
+      git(d9, "clone", "-q", o3, repo3);
+      mkdirSync(join(repo3, "dist", "test"), { recursive: true });
+      writeFileSync(join(repo3, "dist", "test", "x.test.js"), "stale, from the image's bake");
+      mkdirSync(join(repo3, "node_modules", "kept"), { recursive: true });
+      writeFileSync(join(repo3, "node_modules", "kept", "index.js"), "installed");
+      const out3 = join(d9, "r-oldcl.json");
+      // (Codex on #11548's final round: the launcher's PATH has only node; git and python3 come from the --env file's
+      //  PATH, as on a worker, where sudo resets the environment and env.json supplies the toolchains)
+      const envTool = join(d9, "env-tool.json");
+      writeFileSync(envTool, JSON.stringify({ PATH: process.env.PATH }));
+      const r3run = spawnSync(process.execPath, [workerPath, "--repo", o3, "--master", m3, "--head", m3, "--tree", git(o3, "rev-parse", "HEAD^{tree}"), "--jobs", "j1,j2", "--out", out3, "--dir", repo3, "--env", envTool],
+        { encoding: "utf8", timeout: 120_000, env: { PATH: "/nonexistent-launcher-path", HOME: process.env.HOME ?? "/tmp" } });
+      ok(r3run.status === 0, `the worker runs with a launcher PATH lacking git and python3, taking them from --env's PATH (exit ${r3run.status}${r3run.stderr ? ": " + r3run.stderr.trim().split("\n").pop().slice(0, 120) : ""})`);
+      const calls3 = readFileSync(join(d9, "calls-oldcl.txt"), "utf8");
+      const r3 = JSON.parse(readFileSync(out3, "utf8"));
+      ok(calls3 === "j1,j2:\n" && r3.jobs.length === 2 && r3.jobs.every((j) => j.ok) && existsSync(join(repo3, "node_modules", "kept", "index.js")),
+        `an old tree's ci-local: the stale dist/test/x.test.js the bake left is gone before its run, node_modules kept (calls ${JSON.stringify(calls3)})`);
+    }
     // (Codex #1: a unit past M's combinations (the PR shrank the matrix) is beyond, not run)
     const { r: s9 } = go({}, "node-tests.0,node-tests.1,node-tests.3+,other");
     ok(JSON.stringify(s9.beyond) === '["node-tests.3+"]' && !s9.jobs.some((j) => j.name === "node-tests.3+"), `a unit past M's own combinations is beyond: nothing of it runs (${JSON.stringify(s9.beyond)})`);
@@ -1781,6 +2058,72 @@ try {
 {
   const src = readFileSync(new URL("../ci/pretest/worker-run.mjs", import.meta.url), "utf8");
   ok(/CI_LOCAL_JOB_MARKERS: "1", CI_LOCAL_CLEAN_IGNORED: "1"/.test(src), "worker-run runs ci-local with CI_LOCAL_CLEAN_IGNORED=1");
+}
+
+// ---- the worker removes git-ignored build output itself after the checkout (the coordinator, Dec 11: #6600's replay
+//      tested a stale dist/test the image's bake left, because that tree's own ci-local.py predates CI_LOCAL_CLEAN_IGNORED)
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  // (the cleaner is ci-local's own text, so it keeps exactly what ci-local keeps (Codex on #11548))
+  const cl = readFileSync(join(root, "scripts", "ci-local.py"), "utf8");
+  const block = cl.slice(cl.indexOf("KEEP_IGNORED = re.compile("), cl.indexOf("# (GitHub-only contexts")).trimEnd() + "\n";
+  ok(W.CLEANER_BLOCK === block, "worker-run's cleaner is scripts/ci-local.py's KEEP_IGNORED .. clean_ignored, byte for byte");
+  const d = mkdtempSync(join(tmpdir(), "pretest-clean-"));
+  try {
+    const g = (cwd, ...args) => spawnSync("git", ["-c", "user.name=a", "-c", "user.email=a@b", ...args], { cwd, encoding: "utf8" });
+    g(d, "init", "-q");
+    writeFileSync(join(d, ".gitignore"), "node_modules\ndist/\n/engine/target/\nwasm/*.wasm\nweb/dist-cocalc/\n*.tmp.js\nbuild/\n");
+    for (const f of ["node_modules/a/x", "web/node_modules/b/y", "dist/test/t.test.js", "dist/node_modules/p/i.js", "engine/target/debug/z", "wasm/m.wasm", "web/dist-cocalc/c", "web/app.tmp.js", "build/cli/k", "src/keep.ts", "outside/target.txt"]) {
+      mkdirSync(join(d, dirname(f)), { recursive: true });
+      writeFileSync(join(d, f), "x");
+    }
+    symlinkSync(join(d, "outside"), join(d, "src", "node_modules"));
+    mkdirSync(join(d, "build", "nested-repo"), { recursive: true });
+    g(join(d, "build", "nested-repo"), "init", "-q");
+    writeFileSync(join(d, "build", "nested-repo", "n.txt"), "nested");
+    g(d, "add", ".gitignore", "src/keep.ts", "outside");
+    g(d, "commit", "-qm", "i");
+    const r = W.cleanIgnored(d);
+    const gone = ["dist/test/t.test.js", "web/dist-cocalc/c", "web/app.tmp.js", "build/cli/k"].every((f) => !existsSync(join(d, f)));
+    const kept = ["node_modules/a/x", "web/node_modules/b/y", "dist/node_modules/p/i.js", "engine/target/debug/z", "wasm/m.wasm", "src/keep.ts", "build/nested-repo/n.txt", "outside/target.txt"].every((f) => existsSync(join(d, f)));
+    ok(r.status === 0 && gone && kept && existsSync(join(d, "src", "node_modules")),
+      `cleanIgnored removes ignored build output (a stale dist/test, web/dist-*, *.tmp.js, build/) and keeps node_modules at any depth (a symlink too, and dist/node_modules), wasm/'s modules, engine/target and a nested repository (${r.status} ${r.stderr})`);
+    // (a path it can't remove: a non-zero exit, which worker-run reports as a checkout failure (infra, retried))
+    mkdirSync(join(d, "dist", "ro"), { recursive: true });
+    writeFileSync(join(d, "dist", "ro", "f"), "x");
+    spawnSync("chmod", ["0555", join(d, "dist", "ro")]);
+    const isRoot = process.getuid?.() === 0;
+    const r2 = W.cleanIgnored(d);
+    spawnSync("chmod", ["0755", join(d, "dist", "ro")]);
+    ok(isRoot || (r2.status !== 0 && /removing git-ignored build output failed/.test(r2.stderr)), `an ignored path that can't be removed fails the clean (${r2.status})`);
+  } finally { spawnSync("chmod", ["-R", "u+w", d]); rmSync(d, { recursive: true, force: true }); }
+  // (Codex on #11548's final round: the cleaner runs with the worker's toolchain env, and one that can't start (no python3
+  //  on PATH) is a checkout stop with a reason, never a throw)
+  const noPy = W.cleanIgnored(tmpdir(), { PATH: "/nonexistent" });
+  const det = W.cleanFailDetail(noPy);
+  ok(noPy.status !== 0 && typeof det === "string" && det.startsWith("removing ignored build output failed: ") && det.length > 40, `a cleaner that can't start gives a stop with a reason (${det})`);
+  ok(W.cleanFailDetail({ status: 1, stderr: undefined }) === "removing ignored build output failed: exit 1" && W.cleanFailDetail(null).endsWith("exit unknown"), "no stderr and no error: the exit code, no throw");
+  const src = readFileSync(workerPath, "utf8");
+  ok(/const ci = cleanIgnored\(a\.dir, ENV\);\n\s+if \(ci\.status !== 0\) return fail\("checkout", cleanFailDetail\(ci\)\)/.test(src), "worker-run cleans right after the checkout with its own ENV (the toolchain PATH), and a failure there is a checkout stop");
+  ok(!/perJob|planRuns|treeCleansPerJob/.test(src), "no per-job splitting of a tree's ci-local runs (Codex on #11548: the engine pass, matrix units, errors)");
+}
+
+// ---- the image's baked cargo-nextest is ci.yml's pinned one (#9191: the step's download failed on workers)
+{
+  const bake = readFileSync(join(root, "ci", "pretest", "image", "bake.sh"), "utf8");
+  const yml = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
+  const step = yml.slice(yml.indexOf("- name: install cargo-nextest"), yml.indexOf("CARGO_NEXTEST=", yml.indexOf("- name: install cargo-nextest")));
+  const bv = /^NEXTEST_VERSION=(\S+)/m.exec(bake)?.[1], bs = /^NEXTEST_SHA256=([0-9a-f]{64})\b/m.exec(bake)?.[1];
+  const yv = /^\s*v=(\S+)$/m.exec(step)?.[1], ys = /Linux\/x86_64\) t=x86_64-unknown-linux-gnu; sum=([0-9a-f]{64})/.exec(step)?.[1];
+  ok(bv && bv === yv, `the image bakes ci.yml's cargo-nextest version (${bv} vs ${yv})`);
+  ok(bs && bs === ys, "the image checks the baked cargo-nextest against ci.yml's Linux/x86_64 sha256");
+  ok(/install -m 0644 "\$NX" "\/opt\/pretest\/tools\/nextest\/\$NX"/.test(bake) && step.includes('[ -f "/opt/pretest/tools/nextest/$f" ]'),
+    "the step reads the tarball from the path the image writes it to");
+  const nx = bake.split("\n").filter((l) => /tools\/nextest/.test(l) && !/^\s*#/.test(l));
+  ok(nx.length >= 3 && nx.every((l) => !l.includes("&&")) && nx.some((l) => /^echo "\$NEXTEST_SHA256  \/opt\/pretest\/tools\/nextest\/\$NX" \| sha256sum -c -$/.test(l)),
+    "the bake installs the tarball one command per line (set -e stops on each) and checks the installed copy's sha256");
+  const cp = step.indexOf('cp "/opt/pretest/tools/nextest/$f"'), chk = step.indexOf("sha256sum -c -");
+  ok(cp > 0 && chk > cp, "the step's sha256 check runs after the copy, so the baked tarball is checked too");
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

@@ -14,8 +14,8 @@ when called.
 import _sage_expr as _E
 
 _COVERED = ("symbols (sympy.abc and symbols(), real=True and positive=True), sqrt, Rational, sympify of a string, "
-            "numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots and "
-            "Matrix (jacobian, subs, NumPy arrays)")
+            "numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots, nsolve of "
+            "one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)")
 
 
 def _not_covered(name):
@@ -224,6 +224,8 @@ def _float53_from(r):
     if abs(r) > Fraction(1.7976931348623157e308):
         raise NotImplementedError("a Float result of %s, past a float's range, is not part of Sagebrush's sympy, "
                                   "which covers %s" % (_sci15(r), _COVERED))
+    # (rounded to 53 bits first, as SymPy's Float holds it, so arithmetic that rounds again keeps it: a*1 == a)
+    r = _round53(r)
     x = float(r)
     return Float(x) if Fraction(x) == r else _Float53(r)
 
@@ -291,7 +293,7 @@ def _float53_subs(self, *args):
             rest = [p for p in pairs[k:] if not isinstance(p[0], _Float53)]
             return v.subs(rest) if rest and hasattr(v, "subs") else v
         if v == old:
-            v = sympify(new)
+            v = _sympify(new)
     return v
 
 
@@ -484,9 +486,10 @@ def _sci15(r):
     return "%s%s.%se%+d" % ("-" if r < 0 else "", t[0], t[1:], e)
 
 
-def _round53(f):
-    """A Fraction rounded to 53 significant bits, to nearest with ties to
-    even, with no bound on its exponent (mpmath's rounding of a Float)."""
+def _round53(f, bits=53):
+    """A Fraction rounded to 53 significant bits (or bits), to nearest with
+    ties to even, with no bound on its exponent (mpmath's rounding of a
+    Float)."""
     from fractions import Fraction
     if f == 0:
         return f
@@ -494,7 +497,7 @@ def _round53(f):
     e = a.numerator.bit_length() - a.denominator.bit_length()
     if Fraction(2) ** e > a:
         e -= 1
-    scale = Fraction(2) ** (52 - e)
+    scale = Fraction(2) ** (bits - 1 - e)
     q, r = divmod(a.numerator * scale.numerator, a.denominator * scale.denominator)
     d = a.denominator * scale.denominator
     if 2 * r > d or (2 * r == d and q % 2):
@@ -624,12 +627,12 @@ class Integer(int):
     def __truediv__(self, other):
         if isinstance(other, int):
             return _wrap(_E.SR(int(self)) / int(other))
-        return NotImplemented if isinstance(other, Expr) else sympify(int(self) / other)
+        return NotImplemented if isinstance(other, Expr) else _sympify(int(self) / other)
 
     def __rtruediv__(self, other):
         if isinstance(other, int):
             return _wrap(_E.SR(int(other)) / int(self))
-        return sympify(other / int(self))
+        return _sympify(other / int(self))
 
 
 def _int_op(name):
@@ -1062,12 +1065,50 @@ def sympify(x, rational=False):
         return _sympify_str(x, rational)
     if isinstance(x, (Expr, Float, Integer)):
         return x
+    if _numpy_array(x):
+        # (SymPy's sympify makes any NumPy array, a 0-d one too, an Array: sympify(np.array(3)) is no Integer)
+        raise NotImplementedError("sympify of a NumPy array (SymPy's Array) is not part of Sagebrush's sympy, "
+                                  "which covers %s" % _COVERED)
+    return _sympify(x)
+
+
+def _sympify(x):
+    """x as a SymPy value, a 0-d NumPy array as its element (as SymPy's strict
+    sympify reads an operand: X.subs(X, np.array(3)) is 3); a string is read
+    as sympify reads one (z.subs(z, "3") is 3)."""
+    if isinstance(x, str):
+        return _sympify_str(x, False)
+    if isinstance(x, (Expr, Float, Integer)):
+        return x
     v = _number(x)
     if isinstance(v, float):
         return Float(v)
     if v is not None:
         return Integer(v)
     raise TypeError("sympify: %r is not a number or an expression" % (x,))
+
+
+def _numpy_array(x):
+    """Whether x is a NumPy array (of any dimension and dtype), by its type,
+    NumPy's ndarray: a NumPy scalar (np.int64(3)) is none, and neither is a
+    symbol that only carries such attributes.  numpy is never imported for it
+    (a script named numpy.py would be)."""
+    def numpy_ndarray(t):
+        # (read from the class's own dict, past any metaclass, and its module as its own string value, not its
+        # display; a class whose metadata can't be read at all is no NumPy array)
+        try:
+            name = type.__dict__["__name__"].__get__(t)
+            if type(name) is not str or not str.__eq__(name, "ndarray"):
+                return False
+            d = type.__dict__["__dict__"].__get__(t)
+            mod = d["__module__"] if "__module__" in d else type.__dict__["__module__"].__get__(t)
+        except Exception:
+            return False
+        return type(mod) is str and str.split(mod, ".")[0] == "numpy"
+    try:
+        return any(numpy_ndarray(t) for t in type.__dict__["__mro__"].__get__(type(x)))
+    except Exception:
+        return False
 
 
 def _complex_refused(e):
@@ -1114,6 +1155,16 @@ def Rational(p, q=None):
                 return f
         elif isinstance(v, (bool, int, float, str, Fraction)):
             try:
+                if isinstance(v, str):
+                    # (as SymPy: its spaces dropped, so "1 / - 2" is -1/2, and "a/b" is a/b with a and b each a
+                    # signed decimal, so "3/-4" is -3/4 and "0.1/0.2" is 1/2, which Fraction's own "a/b" form,
+                    # integers only, refuses; one / only.  str's own methods, whatever a subclass overrides)
+                    s = str.replace(v, " ", "")
+                    if not str.__contains__(s, "/"):
+                        # (v itself when it had no spaces: Fraction takes a subclass's exact as_integer_ratio, as SymPy)
+                        return Fraction(v if str.__eq__(s, v) else s)
+                    a, b = str.split(s, "/")
+                    return Fraction(a) / Fraction(b)
                 return Fraction(v)
             except (ValueError, ZeroDivisionError):
                 pass
@@ -1203,11 +1254,11 @@ def _symbol_names(names):
 def symbols(names, seq=None, **args):
     """Symbols from a string of names, as SymPy's symbols: one name gives a
     Symbol, several (or a trailing comma, a range, or seq=True) a tuple; a
-    list or tuple of strings gives a list or tuple of the results."""
+    list, tuple, set or frozenset of strings gives one of the results."""
     _assumptions(args, "symbols")
     if not isinstance(names, str):
         out = [symbols(n, seq=seq, **args) for n in names]
-        return type(names)(out) if isinstance(names, (list, tuple)) else out
+        return type(names)(out) if isinstance(names, (list, tuple, set, frozenset)) else out
     found, as_seq, ranged = _symbol_names(names)
     result = tuple(Symbol(n, **args) for n in found)
     # (a single result is itself unless seq, a trailing comma or a range asks for a tuple, as SymPy's: seq=False
@@ -1220,6 +1271,99 @@ def symbols(names, seq=None, **args):
 
 # ---------------------------------------------------------------------------
 # Expressions
+
+
+_DEC = None
+
+
+def _dec(f):
+    """Fraction f as a Decimal of 60 digits, in a context of that precision
+    with an exponent range past any Float's here, and the context."""
+    global _DEC
+    import decimal
+    if _DEC is None:
+        _DEC = decimal.Context(prec=60, Emax=10 ** 8, Emin=-10 ** 8)
+    return _DEC.divide(decimal.Decimal(f.numerator), decimal.Decimal(f.denominator)), _DEC
+
+
+def _mp_pow_int(s, n, bits=53):
+    """Dyadic Fraction s to the integer n as mpmath's mpf_pow_int rounds it to
+    bits (an exact power rounded, a negative n the reciprocal of the power at 5
+    more bits); None for a power mpmath approximates (mantissa bits times n
+    1000 or more)."""
+    from fractions import Fraction
+    n0 = n
+    if n == 0:
+        return Fraction(1)
+    if n in (1, 2):
+        return _round53(s ** n, bits)
+    if n == -1:
+        return _round53(1 / s, bits)
+    if n < 0:
+        inv = _mp_pow_int(s, -n, bits + 5)
+        return None if inv is None else _round53(1 / inv, bits)
+    man, exp = abs(s.numerator), 1 - s.denominator.bit_length()
+    while man and not man & 1:
+        man, exp = man >> 1, exp + 1
+    if abs(exp + man.bit_length()) * n > 10 ** 5:
+        return None  # (a power past any Float here)
+    if man == 1 or man.bit_length() * n < 1000:
+        return _round53(s ** n, bits)
+    # (mpmath's binary powering at a working precision, each product and square truncated to it, then rounded:
+    # SymPy's (1e-20)**20.0 is 9.99999999999999e-401)
+    wp = bits + 4 * n.bit_length() + 4
+    pm, pe = 1, 0
+    while True:
+        if n & 1:
+            pm, pe = pm * man, pe + exp
+            if pm.bit_length() > wp:
+                d = pm.bit_length() - wp
+                pm, pe = pm >> d, pe + d
+            n -= 1
+            if not n:
+                break
+        man, exp = man * man, exp + exp
+        if man.bit_length() > wp:
+            d = man.bit_length() - wp
+            man, exp = man >> d, exp + d
+        n //= 2
+    r = _round53(Fraction(pm) * Fraction(2) ** pe, bits)
+    return -r if s < 0 and n0 & 1 else r
+
+
+def _mp_pow(s, x, bits=53):
+    """Positive dyadic Fraction s (a Float's value) to the finite float x,
+    rounded to bits as SymPy's Float power computes it (mpmath's mpf_pow,
+    mpmath 1.3.0, BSD 3-Clause): an integer x exactly, x of a half by a square
+    root at 10 more bits, any other as exp(x*log(s)), its log rounded to 10
+    more bits; None for a power past any Float here."""
+    from fractions import Fraction
+    t = Fraction(x)
+    if t.denominator == 1:
+        return _mp_pow_int(s, int(t), bits)
+    if t.denominator == 2:
+        d, ctx = _dec(s)
+        if t.numerator == 1:
+            return _round53(Fraction(ctx.sqrt(d)), bits)
+        r = _round53(Fraction(ctx.sqrt(d)), bits + 10)
+        return _round53(1 / r, bits) if t.numerator == -1 else _mp_pow_int(r, t.numerator, bits)
+    d, ctx = _dec(s)
+    a = t * _round53(Fraction(ctx.ln(d)), bits + 10)
+    if abs(a) > 2000:
+        return None
+    return _round53(Fraction(ctx.exp(_dec(a)[0])), bits)
+
+
+def _float_power(q, x, exact=True):
+    """Positive Fraction q to the finite float power x as SymPy computes it: q
+    rounded to 53 bits and raised as a Float (an exact 1 stays 1).  A float
+    when the power is in a float's normal range, else None."""
+    if q == 1 and exact:
+        return Integer(1)
+    r = _mp_pow(_round53(q), x)
+    if r is None or not 2.2250738585072014e-308 <= r <= 1.7976931348623157e308:
+        return None
+    return Float(float(r))
 
 
 class Expr(object):
@@ -1289,6 +1433,45 @@ class Expr(object):
             if isinstance(v, tuple) and v[1] == 2:
                 root = sqrt(self)
                 return root if v[0] == 1 else root ** v[0]
+        x = None if isinstance(o, _Float53) else _number(o)
+        if isinstance(x, float) and _finite(x) and x != 0 and not self._e.variables() and self._e.is_numeric():
+            q = _frac(self._e)
+            if q == 1:
+                return Integer(1)
+            r = _mp_pow(_round53(q), x) if q is not None and q > 0 else None
+            if r is not None and r <= 1.7976931348623157e308:
+                # (below a float's normal range too, SymPy's 53-bit Float: Rational(1, 2)**1075.0 is
+                # 2.47032822920623e-324)
+                return _float53_from(r)
+        elif isinstance(x, float) and _finite(x) and x != 0 and _kind(self._e) == "pow":
+            b, e1 = self._e.operands()
+            if b.variables() and _kind(e1) == "num":
+                from fractions import Fraction
+                v = _num(e1)
+                q = Fraction(*v) if isinstance(v, tuple) else Fraction(v)
+                f = float(q) if abs(q) < 1 else 0.0
+                normal = lambda t: 2.2250738585072014e-308 <= abs(t) <= 1.7976931348623157e308
+                if normal(f) and normal(f * x):
+                    # (a power of a power whose exponent is below 1 in size, as SymPy's Pow._eval_power: the exponents
+                    # multiplied, (X**0.5)**0.5 is X**0.25; (X**1.5)**0.5 and (X**2)**2.0 stay.  Where the exponent or
+                    # the product is past a float's normal range, which SymPy's Float holds, the power stays a power:
+                    # (X**1e-200)**1e-200 is no X**0.0)
+                    return _wrap(b ** _E.SR(f * x))
+        elif isinstance(x, float) and _finite(x) and x != 0 and _kind(self._e) == "mul":
+            c = _mul_coeff(self._e)
+            v = None if c is None else _num(c)
+            if c is not None and not (isinstance(v, int) and v in (1, -1)) and not (isinstance(v, float)
+                                                                                      and not _finite(v)):
+                # (a product to a Float power, as SymPy's Mul._eval_power: the number factor's absolute value comes
+                # out as a Float power of its own, its sign stays with the rest; (X*Y/2)**0.5 is
+                # 0.707106781186548*(X*Y)**0.5, (-2*X)**0.5 is 1.4142135623731*(-X)**0.5 and (1.0*X)**0.5 is
+                # 1.0*X**0.5)
+                from fractions import Fraction
+                r = _float_power(abs(Fraction(*v) if isinstance(v, tuple) else Fraction(v)), x,
+                                 not isinstance(v, float))
+                if r is not None:
+                    rest = _prod([f for f in self._e.operands() if _kind(f) != "num"])
+                    return r * _wrap(-rest if _sign(v) < 0 else rest) ** x
         return self._bin(o, lambda a, b: a ** b)
 
     def __rpow__(self, o):
@@ -1309,7 +1492,9 @@ class Expr(object):
         # (a positive t is another symbol than a plain t, as in SymPy, though the engine's t is the same)
         if isinstance(other, Expr) and _clash(self, other):
             return False
-        return str(self._e) == str(o)
+        # (by the engine's serialization, not the printed form: Symbol("x + y") prints as x + y does, and
+        # Symbol("1") as 1, but neither is equal to it in SymPy)
+        return self._e._s == o._s
 
     def __ne__(self, other):
         return not self.__eq__(other)
@@ -1416,15 +1601,19 @@ def _assumptions(args, what):
 
 
 _REAL_NAMES = set()  # (the names of the symbols made with real=True)
+_PLAIN_NAMES = set()  # (and those made without it)
 
 
 def _symbol(name, kinds=None):
     """The Symbol of a name found in an expression (free_symbols, the symbol
     solve infers): positive as the expression's symbol is; else real when a
-    real symbol of that name was made, as the engine keys symbols by name."""
+    real symbol of that name was made and no plain one: the engine keys
+    symbols by name, so this is the assumption the name carries.  A name made
+    both ways is taken as plain, so solve refuses complex roots rather than
+    dropping them for an expression in the plain symbol (#8522 final review)."""
     if kinds and kinds.get(name) == "positive":
         return Symbol(name, positive=True)
-    return Symbol(name, real=True) if name in _REAL_NAMES else Symbol(name)
+    return Symbol(name, real=True) if name in _REAL_NAMES and name not in _PLAIN_NAMES else Symbol(name)
 
 
 class Symbol(Expr):
@@ -1438,11 +1627,21 @@ class Symbol(Expr):
     def __init__(self, name, **assumptions):
         self._real = _assumptions(assumptions, "Symbol")
         self._positive = bool(assumptions.get("positive"))
-        if self._real and not self._positive:
-            _REAL_NAMES.add(name)
+        if not self._positive:
+            # (a positive t is another symbol than the plain or real t of its name, keyed by the expression)
+            (_REAL_NAMES if self._real else _PLAIN_NAMES).add(name)
         # (the engine's symbol itself: _E.var would also bind the name in the user's globals, as Sage's var does,
-        # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3))
-        _E._check_var_names((name,))
+        # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3)); SymPy's Symbol takes any
+        # str, not only a Python identifier as Sage's var does: symbols(r"x\:3") is the symbol x:3 (#5167)
+        if not isinstance(name, str):
+            raise TypeError("name should be a string, not %s" % repr(type(name)))
+        import unicodedata
+        if not name or any(unicodedata.category(c) in ("Cc", "Cs") for c in name):
+            # (the engine's symbols need a nonempty name without control characters or lone surrogates: "" lost
+            # its variable, a control character made a malformed expression and a surrogate couldn't be encoded;
+            # a format character such as the joiner U+200D is fine, as on master)
+            raise NotImplementedError("Symbol(%r): an empty name, or one with a control character or a lone "
+                                      "surrogate, is not part of Sagebrush's sympy, which covers %s" % (name, _COVERED))
         kind = "positive" if self._positive else "real" if self._real else None
         Expr.__init__(self, _E.Expression(_E._sym_s(name)), {name: kind} if kind else None)
         self.name = name
@@ -2075,12 +2274,30 @@ def _sort_key(e):
     return ((2, 0, "Symbol"), (1, (str(f),)), x, coeff)
 
 
+def _subs_plain(e, o, n):
+    """subs(o, n) of engine expression e, its symbols without assumptions."""
+    # (a symbol through the engine's own subs, which is SymPy's for one; anything else as SymPy's _subs)
+    if o.is_symbol():
+        try:
+            return e.subs({o: n})
+        except NotImplementedError as x:
+            # (a value on the way past a float's range, which SymPy's Float holds: ((1e150*X)**2.0).subs(X, 1e-200)
+            # is 1e300 times 1e-400, 1.00000000000000e-100 there; computed as SymPy's Floats when the result is a
+            # Float a float holds)
+            if "past the double range" not in str(x):
+                raise
+            v = _float_value(e, o, n)
+            if v is None or not v[1] or not (v[0] == 0 or 2.2250738585072014e-308 <= abs(v[0]) <= 1.7976931348623157e308):
+                raise
+            return _E.SR(float(v[0]))
+    return _sub(e, o, n)
+
+
 def _subs1(e, o, n, kinds, ko, kn):
     """subs(o, n) of engine expression e, whose symbols have the assumptions
     kinds, o's ko and n's kn: the result and its symbols' assumptions."""
     if not (kinds or ko or kn):
-        # (a symbol through the engine's own subs, which is SymPy's for one; anything else as SymPy's _subs)
-        return (e.subs({o: n}) if o.is_symbol() else _sub(e, o, n)), None
+        return _subs_plain(e, o, n), None
     names = set(e._names())
     if any((ko.get(m) == "positive") != (kinds.get(m) == "positive") for m in names.intersection(o._names())):
         # (o has another symbol than e's of a name, a plain t for a positive t: not in e, as in SymPy)
@@ -2090,7 +2307,7 @@ def _subs1(e, o, n, kinds, ko, kn):
         if b.is_symbol() and kinds.get(str(b)) == "positive" and _kind(x) == "num" and not x.is_zero():
             # (a positive t's power, as SymPy's: t**2 -> 9 is t -> 3, so (t**3).subs(t**2, 4) is 8)
             o, n = b, n ** (1 / x)
-    r = e.subs({o: n}) if o.is_symbol() else _sub(e, o, n)
+    r = _subs_plain(e, o, n)
     kept = names - set([str(o)]) if o.is_symbol() else names
     new = set(n._names())
     out = {}
@@ -2101,6 +2318,44 @@ def _subs1(e, o, n, kinds, ko, kn):
         if len(ks) == 1 and None not in ks:
             out[m] = ks.pop()
     return _settle(r, out, roots=True), out
+
+
+def _float_value(e, o, n):
+    """The value of e with symbol o replaced by number n as SymPy's numbers
+    compute it, (Fraction, whether a Float), with no bound on a Float's
+    exponent: sums, products and powers of rationals and Floats, a Float
+    rounded to 53 bits at each operation; None for anything else."""
+    from fractions import Fraction
+    k = _kind(e)
+    if k == "sym":
+        return _float_value(n, o, n) if _same(e, o) and _kind(n) == "num" else None
+    if k == "num":
+        v = _num(e)
+        if isinstance(v, float):
+            return (Fraction(v), True) if _finite(v) else None
+        return Fraction(*v) if isinstance(v, tuple) else Fraction(v), False
+    args = [_float_value(a, o, n) for a in e.operands()]
+    if None in args:
+        return None
+    if k in ("add", "mul"):
+        r, fl = args[0]
+        for a, af in args[1:]:
+            if fl or af:
+                r = _round53(_round53(r) + _round53(a) if k == "add" else _round53(r) * _round53(a))
+            else:
+                r = r + a if k == "add" else r * a
+            fl = fl or af
+        return r, fl
+    if k == "pow":
+        (b, bf), (x, xf) = args
+        if xf and b != 0 and (b > 0 or x.denominator == 1):
+            r = _mp_pow(_round53(b), float(x))
+        elif bf and not xf and x.denominator == 1 and b != 0:
+            r = _mp_pow_int(_round53(b), int(x))
+        else:
+            return None
+        return None if r is None else (r, True)
+    return None
 
 
 def _subs_all(e, args, kinds=None):
@@ -2375,13 +2630,19 @@ def _real_roots(cs, positive=False):
     return changes(left) - changes([p[-1] for p in seq])
 
 
-def solve(f, *symbols, **flags):
+def solve(*args, **kwds):
     """The solutions of f == 0 for one symbol, as SymPy's solve: for a
     polynomial in that symbol with numeric coefficients whose roots are
     rational, the distinct roots in increasing order (solve(x**2 - 4, x) is
     [-2, 2]); a float coefficient gives Float roots, as SymPy's.  Other
     roots (SymPy's sqrt, I and CRootOf) are not part of it, except that a
-    real symbol has only real roots and a positive one only positive roots."""
+    symbol made with real=True has no complex roots and a positive one only
+    positive roots."""
+    # (f taken from *args: the signature stays solve(*args, **flags), the Core
+    # API's from before solve was covered, so no existing call rebinds)
+    if not args:
+        raise TypeError("solve() missing 1 required positional argument: 'f'")
+    f, symbols, flags = args[0], args[1:], kwds
     as_dict = flags.pop("dict", False)
     if flags:
         raise _not_covered("solve with %s" % ", ".join("%s=%r" % (k, flags[k]) for k in sorted(flags)))
@@ -2405,7 +2666,7 @@ def solve(f, *symbols, **flags):
         x = symbols[0]
     name = str(x._e)
     positive = x._kinds.get(name) == "positive"
-    real = x._real if isinstance(x, Symbol) else positive or name in _REAL_NAMES
+    real = x._real if isinstance(x, Symbol) else positive or name in _REAL_NAMES and name not in _PLAIN_NAMES
     if not any(str(v) == name for v in vs) or isinstance(f, Expr) and _clash(f, x):
         # (a positive t is another symbol than a plain t: solve(Symbol('t')**2 - 4, t) is [], as SymPy's)
         # (no solution for a symbol f doesn't contain, as SymPy's: solve(5, x) and solve(x - 1, y) are [])
@@ -2466,10 +2727,145 @@ def solve(f, *symbols, **flags):
         tiny, huge = Fraction(2.2250738585072014e-308), Fraction(1.7976931348623157e308)
         roots = [Float(0.0) if r == 0 else Float(float(r)) if tiny <= abs(r) <= huge else _float53_from(r)
                  for r in roots]
+        # (roots that round to the same Float are one root, as SymPy's: 1e16 and 1e16 + 1 are both 1e16)
+        roots = [r for i, r in enumerate(roots) if not any(r == q for q in roots[:i])]
     else:
         roots = [Integer(int(r)) if r.denominator == 1 else _wrap(_sr(r)) for r in roots]
     # (dict=True: a list of {symbol: root}, as SymPy's)
     return [{x: r} for r in roots] if as_dict else roots
+
+
+def nsolve(*args, **kwargs):
+    """A root of one equation in one variable near a starting point, as SymPy's nsolve(f, x0) and
+    nsolve(f, x, x0): a Float (#4152, classroom's course A lab 6).
+
+    The secant method from x0 and x0 + 1/4, as SymPy's default, the points doubles and f at 100
+    bits; the root must make f vanish to the tolerance, as SymPy verifies it, else a ValueError.
+    Systems, complex starting points or intermediate values, points beyond the double range and
+    the solver= options are not part of Sagebrush's sympy (NotImplementedError).  Where f loses
+    digits to cancellation at 53 bits, SymPy's root has that error and this one hasn't:
+    nsolve((x + 1.0)**2 - 1.0000000000000002, 0) is 1.11022302462515e-16 (SymPy:
+    1.11022328932806e-16); and 10**22*(x - Rational(1, 3)) is about 1.8e5 at the double nearest
+    its root, a ValueError, where SymPy's 53-bit value of f there is 0.
+
+    EXAMPLES::
+
+        >>> from sympy import nsolve, symbols
+        >>> x = symbols('x')
+        >>> nsolve(x**2 - 2, 1), nsolve(x**3 - x - 1, 1.5), nsolve(x, 1)
+        (1.41421356237310, 1.32471795724475, 0)
+    """
+    if kwargs:
+        raise NotImplementedError("nsolve's options (%s) are not part of Sagebrush's sympy, which covers %s"
+                                  % (", ".join(sorted(kwargs)), _COVERED))
+    if len(args) == 2:
+        f, x0 = args
+        x = None
+    elif len(args) == 3:
+        f, x, x0 = args
+    else:
+        raise TypeError("nsolve takes (f, x0) or (f, x, x0)")
+    if isinstance(f, (list, tuple)) or isinstance(x0, (list, tuple)) or "Matrix" in type(f).__name__ or "Matrix" in type(x0).__name__:
+        raise NotImplementedError("nsolve of a system is not part of Sagebrush's sympy, which covers %s" % _COVERED)
+    f = f if isinstance(f, Expr) else sympify(f)
+    if not isinstance(f, Expr):
+        raise ValueError("nsolve needs an expression in one variable")
+    if x is None:
+        fs = f.free_symbols
+        if len(fs) != 1:
+            raise ValueError("nsolve: expected a one-dimensional and numerical function")
+        x = next(iter(fs))
+    if isinstance(x0, complex) or getattr(x0, "is_real", True) is False:
+        raise NotImplementedError("nsolve from a complex starting point is not part of Sagebrush's sympy, which covers %s"
+                                  % _COVERED)
+    try:
+        t0 = float(x0)
+    except OverflowError:
+        raise NotImplementedError("nsolve from a starting point beyond the double range is not part of "
+                                  "Sagebrush's sympy") from None
+    # (at 100 bits, each point substituted exactly and the function evaluated by the engine's MP
+    # evaluator, then the root rounded to a double, as SymPy's mpmath works past the double's
+    # precision: in doubles x**2 - 2 is +-4.4e-16 on both neighbours of sqrt(2), and the secant
+    # stopped at 1.41421356237309 where SymPy's is 1.41421356237310)
+    import math
+    from fractions import Fraction
+    import _sage_real
+    W = _sage_real.RealField(100)
+
+    # (the point as a 100-bit constant put in place of the variable in the expression's form, then
+    # evaluated at 100 bits: substituting an exact Rational made x**10000 an exact power, over 120 s, and
+    # a double was folded in doubles at substitution, x - 1e17 at 1/4 was -1e17 (ENGINE review of #12095))
+    name = str(x)
+    tok = "s%d:%s" % (len(name), name)
+    form = f._e._s
+
+    def g(t):
+        c = _E._expr(W(Fraction(float(t))))._s
+        s2 = c if form == tok else form.replace("{" + tok + "}", "{" + c + "}")
+        try:
+            r = _sage_real._ev(s2, W, 100)
+        except ZeroDivisionError:
+            raise ZeroDivisionError("nsolve: the function has a pole at %s" % float(t)) from None
+        if isinstance(r, _sage_real.RealNumberMP) and (r.is_infinity() or r.is_NaN()):
+            # (a pole at the point, as SymPy's ZeroDivisionError for nsolve(1/x, 0) (Codex review))
+            raise ZeroDivisionError("nsolve: the function is not finite at %s" % float(t))
+        if not isinstance(r, _sage_real.RealNumberMP):
+            raise NotImplementedError("nsolve: the function is not real at %s (complex roots are not part of "
+                                      "Sagebrush's sympy)" % float(t))
+        return W(r)
+
+    # (SymPy's secant, black box: from x0 and x0 + 1/4, the points doubles; at most 30 steps, stopping
+    # when a step is below 2^10 eps (relative). At a multiple root SymPy returns its 30th step,
+    # nsolve(x**3, 1) is 0.000224835521515931; iterated further, it was 3.9e-25 (TESTS review). The
+    # values of f are kept at 100 bits: rounded to doubles, x - 1e17 had f(0) == f(1/4), no step at all
+    # (ENGINE review))
+    tol = 2.0 ** -42
+    a, b = t0, t0 + 0.25
+    fa = g(a)
+    if fa == 0:
+        # (a start that is a root is the root, as SymPy's: the second point is not evaluated,
+        # nsolve((1 - x)**0.5, 1) is 1.0 (Codex review of #12095))
+        return Float(a) if a != 0 else Integer(0)
+    if b == a:
+        # (x0 + 1/4 rounds to x0: no secant from one point, where SymPy's finer points find
+        # nsolve((x - 2)/10**30, 10**16) at 2.0; the residual check accepted the start (Codex final round))
+        raise NotImplementedError("nsolve: from %r, the second starting point x0 + 1/4 is x0 as a double; "
+                                  "a start this large is not part of Sagebrush's sympy" % a)
+    fb = g(b)
+    if fb == fa and fb != 0:
+        # (equal values at both starting points: no secant step, SymPy's ValueError, not the start
+        # accepted on its residual (Codex final round))
+        raise ValueError("Could not find root using the given solver.\n"
+                         "Try another starting point or tweak arguments.")
+    for _ in range(30):
+        if fb == 0 or fb == fa:
+            break
+        # (the stop is on the step before this one, as SymPy's: one more step than the new step's
+        # stop, nsolve(x**2 - Rational(1, 10**10), 0.001) is 1.00000000000000e-5 (TESTS review))
+        step = abs(b - a)
+        cw = W(b) - fb * (W(b) - W(a)) / (fb - fa)
+        c = float(cw)
+        if c == 0 and cw != 0 or c != 0 and abs(c) < 2.0 ** -1022:
+            # (the double would lose the point: 1e-330 was 0.0 (Codex review))
+            raise NotImplementedError("nsolve: a point below the double range (%s) is not part of "
+                                      "Sagebrush's sympy" % cw)
+        a, fa = b, fb
+        b = c
+        if not math.isfinite(b):
+            break
+        fb = g(b)
+        if step < tol * max(1.0, abs(b)):
+            break
+    # (accepted when f(x)^2 is within SymPy's tolerance, 2^-62; else its ValueError: x**2 + 1 has no
+    # real root, and 1/x only tends to 0 as the secant runs off)
+    fv = float(fb) if math.isfinite(b) else float("inf")
+    fv = fv if math.isfinite(fv) else float("inf")
+    if fv * fv > 2.16840434497100886801e-19:
+        raise ValueError("Could not find root within given tolerance. (%r > 2.16840434497100886801e-19)\n"
+                         "Try another starting point or tweak arguments." % (fv * fv,))
+    # (an exact zero root is SymPy's Zero: nsolve(x, 1) is 0, not 0.0 (Codex review))
+    return Float(b) if b != 0 else Integer(0)
+
 
 
 # ---------------------------------------------------------------------------
@@ -2681,6 +3077,20 @@ def latex(expr):
     return _Printer(True).doprint(e)
 
 
+def _term_negative(t):
+    """Whether term t prints with a leading minus sign of its own: a
+    negative number, or a product with a negative coefficient."""
+    if t.is_numeric():
+        return _sign(_num(t)) < 0
+    if _opname(t) == "mul":
+        c = 1
+        for f in t.operands():
+            if f.is_numeric():
+                c = _num(f)
+        return _sign(c) < 0
+    return False
+
+
 class _Printer(object):
 
     def __init__(self, latex):
@@ -2765,7 +3175,8 @@ class _Printer(object):
         out = []
         for t in _ordered_terms(e):
             s = self.expr(t)
-            if s.startswith("-"):
+            # (a negative term by its value, not its printed form: a symbol named "- name" is not negated)
+            if _term_negative(t):
                 neg, s = True, s[1:].lstrip()
             else:
                 neg = False

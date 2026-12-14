@@ -1,0 +1,435 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// Annotations drawn as Matplotlib 3.11.1 draws them (CPython 3.14.10, NumPy 2.5.1; its SVG in points, here pixels at
+// 100 a inch, 100/72 of them): legend "best" placement around a turned text and an arrow
+// (test/mpl_annotate_legend_cases.py); the arrow leaving the text at its measured width; linewidth=None and
+// linestyle="None"; Annotation.xy set later; clip_on=True; zorder; a tight export holding the arrow.
+const TEST = __dirname + "/../../test/";
+const run = (args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
+const expected = "2 30 upper right\n2 0 upper right\n2 60 upper right\n2 90 upper right\n3 True upper left\n3 False upper right\n";
+const fig = `import matplotlib.pyplot as plt, re
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+`;
+
+test("legend 'best' avoids an annotation's turned text and its arrow, as Matplotlib's (test/mpl_annotate_legend_cases.py)", () => {
+  assert.equal(run([TEST + "mpl_annotate_legend_cases.py"]), expected);
+});
+
+test("the arrow leaves the text where its measured width ends: 'WWWWWWWW' and 'iiiiiiii' differ", () => {
+  // (Matplotlib: the shafts start at x = 138.697 and 81.823 points)
+  const out = run(["-c", `import matplotlib.pyplot as plt, re
+for t in ("WWWWWWWW", "iiiiiiii"):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate(t, (.9, .5), xytext=(.1, .5), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-", shrinkA=0, shrinkB=0))
+    d = re.search(r'<path d="M([-0-9.]+) [-0-9.]+Q', f._svg(background=False)).group(1)
+    print(round(float(d) * 0.72, 1))`]);
+  assert.equal(out, "138.7\n81.8\n");
+});
+
+test("arrowprops linewidth=None is a 1 point stroke, linestyle='None' no stroke, as Matplotlib's", () => {
+  const out = run(["-c", fig + `for kw in (dict(linewidth=None), dict(linestyle="None")):
+    a = ax.annotate("", (.9, .5), xytext=(.1, .5), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-", color="red", **kw))
+    m = re.findall(r'<path d="M[^"]*"([^/]*)/>', f._svg(background=False))[-1]
+    print(re.findall(r'stroke="([^"]*)" stroke-width="([^"]*)"', m))
+    a.set_visible(False)`]);
+  assert.equal(out, "[('red', '1.39')]\n[]\n");
+});
+
+test("Annotation.xy set after: the text drawn from the new point (Matplotlib: x = 198 points)", () => {
+  const out = run(["-c", fig + `a = ax.annotate("Q", (.25, .5), xycoords="axes fraction", xytext=(0, 0), textcoords="offset points")
+a.xy = (.75, .5)
+print(a.xy, float(re.search(r'<text x="([0-9.]+)"[^>]*>Q<', f._svg(background=False)).group(1)) * 0.72)`]);
+  assert.equal(out, "(0.75, 0.5) 198.0\n");
+});
+
+test("clip_on=True clips the annotation's text to the Axes, not its arrow (Matplotlib's arrow ends at 358 points)", () => {
+  const out = run(["-c", fig + `ax.annotate("A", (1.1, .5), xycoords="axes fraction", annotation_clip=False, clip_on=True)
+ax.annotate("", (1.5, .5), xytext=(.5, .5), xycoords="axes fraction", annotation_clip=False, clip_on=True, arrowprops=dict(arrowstyle="-"))
+s = f._svg(background=False)
+print(re.search(r'<clipPath id="[^"]*"><rect x="50" y="50" width="300" height="300"/></clipPath><g clip-path="url\\(#[^"]*\\)"><text[^>]*>A<', s) is not None)
+print([round(float(v) * 0.72, 3) for v in re.search(r'<path d="M([0-9.]+) [0-9.]+Q[0-9.]+ [0-9.]+ ([0-9.]+) ', s).groups()])`]);
+  assert.equal(out, "True\n[146.002, 357.998]\n");
+});
+
+test("annotations drawn in zorder order: B (zorder 1) under A (zorder 10)", () => {
+  const out = run(["-c", fig + `ax.annotate("A", (.5, .5), zorder=10)
+ax.annotate("B", (.5, .5), zorder=1)
+s = f._svg(background=False)
+print(s.find(">B<") < s.find(">A<"))`]);
+  assert.equal(out, "True\n");
+});
+
+test("bbox_inches='tight' holds an annotation's arrow reaching far past the figure (Matplotlib: 1231 x 328 pixels)", () => {
+  const out = run(["-c", fig + `import io, struct
+ax.annotate("A", (4, .5), xytext=(.5, .5), xycoords="axes fraction", textcoords="axes fraction", annotation_clip=False, arrowprops=dict(arrowstyle="-", shrinkA=0, shrinkB=0))
+b = io.BytesIO()
+f.savefig(b, format="png", bbox_inches="tight", pad_inches=0)
+w, h = struct.unpack(">II", b.getvalue()[16:24])
+s = io.StringIO()
+f.savefig(s, format="svg", bbox_inches="tight", pad_inches=0)
+x, _, vw, _ = (float(v) for v in re.search(r'viewBox="([^"]*)"', s.getvalue()).group(1).split())
+print(abs(w - 1231) <= 4, abs(h - 328) <= 2, x + vw >= 1250)`]);
+  assert.equal(out, "True True True\n");
+});
+
+test("round 1 review: tight bounds as Matplotlib measures annotations; turned, escaped-dollar and Greek labels measured; visible, zorder, patch.linewidth, a hidden stroke's head, a live xy", () => {
+  // (Matplotlib 3.11.1, tight PNGs with no padding: an empty text's straight arrow, or one clipped to the Axes, adds
+  // nothing (342 x 328); a zero-width arrow from 'A' counts to its end (751 x 328), Sagebrush's tick labels a few pixels
+  // narrower. Shaft starts: 'WWWWWWWW' turned 90 degrees 69.598 pt, r'\$100\$100' 110.503 pt, eight omegas 120.736
+  // pt. A hidden annotation leaves the best legend upper right; a text of zorder 20 over an annotation of 10; a
+  // linewidth=None arrow 4 pt under patch.linewidth 4; '-|>' with linewidth 8 and linestyle 'None' its tip at
+  // 221.456 pt; a list given as xy read when drawn (230.4 pt); a NaN point draws nothing)
+  const out = run(["-c", fig + `import io, struct, matplotlib
+def tight(text, xy, **kw):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ap = dict(arrowstyle="-", shrinkA=0, shrinkB=0)
+    ap.update(kw.pop("ap", {}))
+    ax.annotate(text, xy, xytext=(.5, .5), xycoords="axes fraction", textcoords="axes fraction", annotation_clip=False, arrowprops=ap, **kw)
+    b = io.BytesIO()
+    f.savefig(b, format="png", bbox_inches="tight", pad_inches=0)
+    return struct.unpack(">II", b.getvalue()[16:24])
+print([abs(a - b) <= 4 for a, b in zip(tight("", (4, .5)) + tight("A", (4, .5), clip_on=True) + tight("A", (2.4, .5), ap=dict(linewidth=0)), (342, 328) * 2 + (751, 328))])
+def start(t, **kw):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate(t, (.9, .5), xytext=(.1, .5), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-", shrinkA=0, shrinkB=0), **kw)
+    return float(re.search(r'<path d="M([-0-9.]+) [-0-9.]+Q', f._svg(background=False)).group(1)) * 0.72
+print([abs(start(t, **kw) - want) < 0.15 for t, kw, want in (("WWWWWWWW", dict(rotation=90), 69.598), (r"\\$100\\$100", {}, 110.503), ("\\u03a9" * 8, {}, 120.736))])
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+ax.plot([0, .1], [0, .1], "o", label="Series")
+ax.set_xlim(0, 1)
+ax.set_ylim(0, 1)
+ax.annotate("", (.98, .95), xytext=(.5, .5), xycoords="axes fraction", textcoords="axes fraction", visible=False, arrowprops=dict(arrowstyle="-", shrinkA=0, shrinkB=0))
+ax.legend(loc="best")
+print(float(re.search(r'<g class="sb-legend"><rect x="([0-9.]+)"', f._svg()).group(1)) > 200)
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+ax.annotate("AAA", (.5, .5), zorder=10)
+ax.text(.5, .5, "BBB", zorder=20)
+s = f._svg()
+print(s.find(">AAA<") < s.find(">BBB<"))
+with matplotlib.rc_context({"patch.linewidth": 4}):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("", (.9, .5), xytext=(.1, .5), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-", linewidth=None))
+    print(round(float(re.findall(r'stroke-width="([0-9.]+)"', f._svg(background=False))[-1]) * 0.72, 1))
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+ax.annotate("", (.9, .5), xytext=(.1, .5), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-|>", linewidth=8, linestyle="None", shrinkA=0, shrinkB=0))
+print(round(max(float(v) for v in re.findall(r'L([0-9.]+) [0-9.]+', re.search(r'<path d="(M[^"]*Z)"', f._svg(background=False)).group(1))) * 0.72, 1))
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+a = ax.annotate("Q", (.25, .5), xycoords="axes fraction", xytext=(0, 0), textcoords="offset points", annotation_clip=False)
+p = [.75, .5]
+a.xy = p
+p[0] = .9
+print(a.xy is p, round(float(re.search(r'<text x="([0-9.]+)"[^>]*>Q<', f._svg()).group(1)) * 0.72, 1))
+a.xy = (float("nan"), .5)
+print(">Q<" in f._svg(), 'x="nan"' in f._svg())`]);
+  assert.equal(out, "[True, True, True, True, True, True]\n[True, True, True]\nTrue\nTrue\n4.0\n221.5\nTrue 230.4\nFalse False\n");
+});
+
+test("final review: an empty text's arrow never counts in a tight box; a NaN point hides only text placed from it; a turned text's box; set_position moves offset text; visible=np.False_", () => {
+  // (Matplotlib 3.11.1: an empty annotation's tight box is null, so a short diagonal arrow far away leaves the export
+  // at 342 x 328 (Sagebrush's tick labels a few pixels narrower); 'Q' at its own axes-fraction place drawn with a NaN
+  // point, without an arrow; a 90-degree boxed label's box upright before its turn (10 x 79.1 pt drawn);
+  // set_position((10, 0)) on offset text at x = 60 px; visible=np.False_ leaves the best legend upper right)
+  const out = run(["-c", fig + `import io, struct, numpy as np
+ax.annotate("", (60.01, .5), xytext=(60, .6), xycoords="axes fraction", textcoords="axes fraction", annotation_clip=False, clip_on=False, arrowprops=dict(arrowstyle="-", shrinkA=0, shrinkB=0))
+b = io.BytesIO()
+f.savefig(b, format="png", bbox_inches="tight", pad_inches=0)
+w, h = struct.unpack(">II", b.getvalue()[16:24])
+print(abs(w - 342) <= 4, abs(h - 328) <= 2)
+for kw in ({}, dict(arrowprops=dict(arrowstyle="-"))):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("Q", (float("nan"), .5), xytext=(.6, .5), xycoords="axes fraction", textcoords="axes fraction", annotation_clip=False, **kw)
+    s = f._svg(background=False)
+    print(round(float(re.search(r'<text x="([0-9.]+)"[^>]*>Q<', s).group(1)) * 0.72, 1), len(re.findall(r'<path d="M[^"]*Q', s)))
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+ax.annotate("WWWWWWWW", (.1, .5), xycoords="axes fraction", rotation=90, bbox=dict(boxstyle="square,pad=0", facecolor="red"))
+m = re.search(r'<rect x="[^"]*" y="[^"]*" width="([0-9.]+)" height="([0-9.]+)"[^>]*transform="rotate\\(-90 ', f._svg(background=False))
+print(round(float(m.group(1)) * .72, 1), round(float(m.group(2)) * .72, 1))
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+a = ax.annotate("Q", (0, 0), xycoords="axes pixels", xytext=(0, 0), textcoords="offset pixels", annotation_clip=False)
+a.set_position((10, 0))
+print(re.search(r'<text x="([0-9.]+)"[^>]*>Q<', f._svg()).group(1))
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+ax.plot([0, .1], [0, .1], "o", label="Series")
+ax.set_xlim(0, 1)
+ax.set_ylim(0, 1)
+ax.annotate("", (.98, .95), xytext=(.5, .5), xycoords="axes fraction", textcoords="axes fraction", visible=np.bool_(False), arrowprops=dict(arrowstyle="-", shrinkA=0, shrinkB=0))
+ax.legend(loc="best")
+print(float(re.search(r'<g class="sb-legend"><rect x="([0-9.]+)"', f._svg()).group(1)) > 200)`]);
+  assert.equal(out, "True True\n165.6 0\n165.6 0\n79.1 10.0\n60\nTrue\n");
+});
+
+test("a turned, boxed label's arrow starts at its turned box, not at the upright rectangle drawn under the turn", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes [.125, .125, .75, .75], rotation=90 with bbox and arrowstyle '->':
+  // the box ends at x = 109.8 pt and the shaft starts at 112.301 pt, 2.5 pt on; Sagebrush's shrink leaves 2.16 pt.
+  // Clipped by the upright rectangle, the shaft started at 139.1 pt, 29.3 pt from the box)
+  const out = run(["-c", fig + `f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+ax.annotate("Sales growth", (.9, .5), xytext=(.3, .5), xycoords="axes fraction", ha="center", va="center", rotation=90, bbox=dict(facecolor="red"), arrowprops=dict(arrowstyle="->"))
+s = f._svg(background=False)
+r = re.search(r'<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"[^>]*transform="rotate\\(-90 ([0-9.]+) ([0-9.]+)\\)"', s)
+x, y, w, h, cx, cy = map(float, r.groups())
+right = cx + h / 2
+start = float(re.search(r'<path d="M([0-9.]+) [0-9.]+Q', s).group(1))
+print(round(right * .72, 1), 1.5 <= (start - right) * .72 <= 3.0)`]);
+  assert.equal(out, "109.8 True\n");
+});
+
+test("a boxed label turned at 45 and 30 degrees: its arrow starts at the turned box (its four corners), not at the turned text's upright extent", () => {
+  // (Matplotlib 3.11.1, item 7's input at 45 degrees: the shaft starts 2.53 pt along it from the box, at (106.17,
+  // 154.75) pt; clipped by the turned text's axis-aligned extent it started 26.6 pt away)
+  const out = run(["-c", fig + `import math
+for rot in (45, 30):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("Sales growth", (.5, .1), xytext=(.3, .5), xycoords="axes fraction", ha="center", va="center", rotation=rot, bbox=dict(facecolor="red"), arrowprops=dict(arrowstyle="->"))
+    s = f._svg(background=False)
+    r = re.search(r'<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"[^>]*transform="rotate\\((-?[0-9.]+) ([0-9.]+) ([0-9.]+)\\)"', s)
+    x, y, w, h, a, cx, cy = map(float, r.groups())
+    sx, sy = map(float, re.search(r'<path d="M([0-9.]+) ([0-9.]+)Q', s).groups())
+    t = math.radians(a)
+    dx, dy = sx - cx, sy - cy
+    ux, uy = cx + math.cos(t) * dx + math.sin(t) * dy, cy - math.sin(t) * dx + math.cos(t) * dy
+    gap = math.hypot(max(x - ux, 0, ux - x - w), max(y - uy, 0, uy - y - h)) * .72
+    print(rot, 1.0 <= gap <= 4.0)`]);
+  assert.equal(out, "45 True\n30 True\n");
+});
+
+test("a turned, boxed label aligned off-centre: the box drawn where matplotlib draws it, about the turned text, and the arrow starting outside it", () => {
+  // (Matplotlib 3.11.1: the box's centre in points, from its SVG bbox patch: 45 ha=right (74.43, 144.00), 270
+  // ha=left va=baseline (105.80, 114.11), 60 va=bottom (100.80, 113.53), 60 ha=left va=top (121.28, 174.47); the
+  // shaft starts outside the box, 2.58 pt (45 right) and 1.12 pt (270) from it. Aligned at the anchor before the turn,
+  // the box was misplaced and the arrow started 9 pt inside it at 45 and 24 pt away at 270)
+  const out = run(["-c", fig + `import math
+cases = [((.9, .3), "right", "center", 45, (74.43, 144.00)), ((.5, .1), "left", "baseline", 270, (105.80, 114.11)),
+         ((.5, .1), "center", "bottom", 60, (100.80, 113.53)), ((.9, .3), "left", "top", 60, (121.28, 174.47))]
+for xy, ha, va, rot, want in cases:
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("Sales growth", xy, xytext=(.3, .5), xycoords="axes fraction", ha=ha, va=va, rotation=rot, bbox=dict(facecolor="red"), arrowprops=dict(arrowstyle="->"))
+    s = f._svg(background=False)
+    x, y, w, h, a, cx, cy = map(float, re.search(r'<rect x="(-?[0-9.]+)" y="(-?[0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"[^>]*transform="rotate\\((-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+)\\)"', s).groups())
+    sx, sy = map(float, re.search(r'<path d="M(-?[0-9.]+) (-?[0-9.]+)Q', s).groups())
+    t = math.radians(a)
+    dx, dy = sx - cx, sy - cy
+    ux, uy = cx + math.cos(t) * dx + math.sin(t) * dy, cy - math.sin(t) * dx + math.cos(t) * dy
+    gap = math.hypot(max(x - ux, 0, ux - x - w), max(y - uy, 0, uy - y - h)) * .72
+    centre = ((x + w / 2) * .72, (y + h / 2) * .72)
+    print(rot, ha, va, 0.3 <= gap <= 4.0, abs(centre[0] - want[0]) <= 0.5 and abs(centre[1] - want[1]) <= 0.5)`]);
+  assert.equal(out, "45 right center True True\n270 left baseline True True\n60 center bottom True True\n60 left top True True\n");
+});
+
+test("a turned, boxed label aligned off-centre: its lettering drawn inside its box, where matplotlib draws it (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, the box's edge off so dark pixels are the lettering: rows and columns of
+  // the lettering 45 ha=right (167-233, 68-136), 270 ha=left va=baseline (113-201, 140-154), 60 va=bottom (118-196,
+  // 113-164); drawn about the anchor, the lettering left its box (rows 199-264 at 45))
+  const out = run(["-c", fig + `import io
+import numpy as np
+cases = [((.9, .3), "right", "center", 45, (167, 233, 68, 136)), ((.5, .1), "left", "baseline", 270, (113, 201, 140, 154)),
+         ((.5, .1), "center", "bottom", 60, (118, 196, 113, 164))]
+for xy, ha, va, rot, want in cases:
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("Sales growth", xy, xytext=(.3, .5), xycoords="axes fraction", ha=ha, va=va, rotation=rot, bbox=dict(facecolor="red", edgecolor="none"))
+    b = io.BytesIO()
+    f.savefig(b, format="png", dpi=100)
+    b.seek(0)
+    im = plt.imread(b)[..., :3]
+    dark = im.sum(axis=2) < 0.9
+    dark[:, :55] = False
+    dark[:, 345:] = False
+    dark[:55, :] = False
+    dark[345:, :] = False
+    r, c = np.nonzero(dark)
+    got = (int(r.min()), int(r.max()), int(c.min()), int(c.max()))
+    print(rot, ha, va, all(abs(g - w) <= 2 for g, w in zip(got, want)))`]);
+  assert.equal(out, "45 right center True\n270 left baseline True\n60 center bottom True\n");
+});
+
+test("a turned, boxed MULTILINE label keeps its lines' alignment (each line placed by ha), the block about its box's center (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, edge off: the lettering's rows and columns, then each line's span along
+  // the text: 90 default and ha=left both lines from row 203 up ("Q1" rows 186-203), 90 ha=right both from row 115 down
+  // ("Q1" rows 115-133), 10 ha=left "Q1" columns 204-223 under "Sales growth" 201-289, 10 ha=right rows 158-188,
+  // columns 106-197; a block drawn centered put "Q1" at the middle of the first line, about 35 px off)
+  const out = run(["-c", fig + `import io
+import numpy as np
+cases = [({}, 90, (115, 203, 201, 230), [(115, 203), (186, 203)]), ({"ha": "left"}, 90, (115, 203, 201, 230), [(115, 203), (186, 203)]),
+         ({"ha": "right"}, 90, (115, 203, 167, 197), [(115, 203), (115, 133)]), ({"ha": "left"}, 10, (158, 200, 201, 289), [(201, 289), (204, 223)]),
+         ({"ha": "right"}, 10, (158, 188, 106, 197), None)]
+for kw, rot, want, lines in cases:
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("Sales growth\\nQ1", (.5, .5), xycoords="axes fraction", rotation=rot, bbox=dict(facecolor="red", edgecolor="none"), **kw)
+    b = io.BytesIO()
+    f.savefig(b, format="png", dpi=100)
+    b.seek(0)
+    im = plt.imread(b)[..., :3]
+    dark = im.sum(axis=2) < 0.9
+    dark[:, :55] = False
+    dark[:, 345:] = False
+    dark[:55, :] = False
+    dark[345:, :] = False
+    r, c = np.nonzero(dark)
+    got = (int(r.min()), int(r.max()), int(c.min()), int(c.max()))
+    ok = all(abs(g - w) <= 2 for g, w in zip(got, want))
+    if lines:
+        along, other = (c, r) if rot == 90 else (r, c)
+        vals = np.unique(along)
+        cut = vals[np.nonzero(np.diff(vals) > 2)[0][0]]
+        spans = [(other[along <= cut].min(), other[along <= cut].max()), (other[along > cut].min(), other[along > cut].max())]
+        ok = ok and all(abs(int(g) - w) <= 2 for s, t in zip(spans, lines) for g, w in zip(s, t))
+    print(kw.get("ha", "default"), rot, ok)`]);
+  assert.equal(out, "default 90 True\nleft 90 True\nright 90 True\nleft 10 True\nright 10 True\n");
+});
+
+test("multialignment (ma) places each line of a multiline label within its block, ha placing the block: upright, at 10 and 90 degrees (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, the box's edge off: the lettering's rows and columns, and each line's span
+  // along the text where its lines separate; multialignment was ignored, each line placed by ha (#13452))
+  const cases = [[0, {"multialignment": "center"}, [172, 201, 201, 289], [[201, 289], [236, 253]]], [0, {"multialignment": "right"}, [172, 201, 201, 289], [[201, 289], [271, 289]]], [0, {"ha": "left", "multialignment": "right"}, [172, 201, 201, 289], [[201, 289], [271, 289]]], [0, {"ha": "right", "multialignment": "left"}, [172, 201, 110, 198], [[110, 198], [110, 127]]], [0, {"ma": "center"}, [172, 201, 201, 289], [[201, 289], [236, 253]]], [10, {"multialignment": "center"}, [158, 194, 201, 289], null], [10, {"multialignment": "right"}, [158, 188, 201, 292], null], [10, {"ha": "left", "multialignment": "right"}, [158, 188, 201, 292], null], [10, {"ha": "right", "multialignment": "left"}, [158, 200, 106, 194], [[106, 194], [109, 128]]], [10, {"ma": "center"}, [158, 194, 201, 289], null], [90, {"multialignment": "center"}, [115, 203, 201, 230], [[115, 203], [150, 168]]], [90, {"multialignment": "right"}, [115, 203, 201, 230], [[115, 203], [115, 133]]], [90, {"ha": "left", "multialignment": "right"}, [115, 203, 201, 230], [[115, 203], [115, 133]]], [90, {"ha": "right", "multialignment": "left"}, [115, 203, 167, 197], [[115, 203], [186, 203]]], [90, {"ma": "center"}, [115, 203, 201, 230], [[115, 203], [150, 168]]]];
+  const out = run(["-c", fig + `import io, json
+import numpy as np
+for rot, kw, want, lines in json.loads(${JSON.stringify(JSON.stringify(cases))}):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("Sales growth\\nQ1", (.5, .5), xycoords="axes fraction", rotation=rot, bbox=dict(facecolor="red", edgecolor="none"), **kw)
+    b = io.BytesIO()
+    f.savefig(b, format="png", dpi=100)
+    plt.close(f)
+    b.seek(0)
+    dark = plt.imread(b)[..., :3].sum(axis=2) < 0.9
+    dark[:, :55] = False
+    dark[:, 345:] = False
+    dark[:55, :] = False
+    dark[345:, :] = False
+    r, c = np.nonzero(dark)
+    got = (int(r.min()), int(r.max()), int(c.min()), int(c.max()))
+    ok = all(abs(g - w) <= 2 for g, w in zip(got, want))
+    if lines:
+        along, other = (c, r) if rot == 90 else (r, c)
+        vals = np.unique(along)
+        cut = vals[np.nonzero(np.diff(vals) > 2)[0][0]]
+        spans = [(other[along <= cut].min(), other[along <= cut].max()), (other[along > cut].min(), other[along > cut].max())]
+        ok = ok and all(abs(int(g) - w) <= 2 for s, t in zip(spans, lines) for g, w in zip(s, t))
+    if not ok:
+        print(rot, kw, got)`]);
+  assert.equal(out, "");
+});
+
+test("a turned label without a box, annotate's and ax.text's: turned, then its turned box aligned by ha and va, as matplotlib's default rotation_mode (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi: the lettering's rows and columns at 45, 90, 135 and 200 degrees,
+  // right/top, left/bottom and center/center, one line and two; drawn aligned and then turned about the anchor (as
+  // rotation_mode="anchor"), 135 and 200 degrees were up to 88 px off (#13452 item 2))
+  const cases = [["annot", 45, "right", "top", "Sales growth", [204, 269, 129, 195]], ["text", 45, "right", "top", "Sales growth", [204, 269, 129, 195]], ["annot", 45, "right", "top", "Sales growth\nQ1", [205, 270, 116, 193]], ["text", 45, "right", "top", "Sales growth\nQ1", [205, 270, 116, 193]], ["annot", 45, "left", "bottom", "Sales growth", [130, 195, 203, 270]], ["text", 45, "left", "bottom", "Sales growth", [130, 195, 203, 270]], ["annot", 45, "left", "bottom", "Sales growth\nQ1", [117, 193, 204, 270]], ["text", 45, "left", "bottom", "Sales growth\nQ1", [117, 193, 204, 270]], ["annot", 45, "center", "center", "Sales growth", [167, 232, 166, 232]], ["text", 45, "center", "center", "Sales growth", [167, 232, 166, 232]], ["annot", 45, "center", "center", "Sales growth\nQ1", [161, 226, 160, 226]], ["text", 45, "center", "center", "Sales growth\nQ1", [161, 226, 160, 226]], ["annot", 90, "right", "top", "Sales growth", [202, 289, 186, 198]], ["text", 90, "right", "top", "Sales growth", [202, 289, 186, 198]], ["annot", 90, "right", "top", "Sales growth\nQ1", [202, 289, 168, 196]], ["text", 90, "right", "top", "Sales growth\nQ1", [202, 289, 168, 196]], ["annot", 90, "left", "bottom", "Sales growth", [111, 198, 200, 213]], ["text", 90, "left", "bottom", "Sales growth", [111, 198, 200, 213]], ["annot", 90, "left", "bottom", "Sales growth\nQ1", [111, 198, 202, 230]], ["text", 90, "left", "bottom", "Sales growth\nQ1", [111, 198, 202, 230]], ["annot", 90, "center", "center", "Sales growth", [156, 243, 193, 206]], ["text", 90, "center", "center", "Sales growth", [156, 243, 193, 206]], ["annot", 90, "center", "center", "Sales growth\nQ1", [156, 243, 185, 213]], ["text", 90, "center", "center", "Sales growth\nQ1", [156, 243, 185, 213]], ["annot", 135, "right", "top", "Sales growth", [204, 270, 130, 195]], ["text", 135, "right", "top", "Sales growth", [204, 270, 130, 195]], ["annot", 135, "right", "top", "Sales growth\nQ1", [206, 283, 117, 182]], ["text", 135, "right", "top", "Sales growth\nQ1", [206, 283, 117, 182]], ["annot", 135, "left", "bottom", "Sales growth", [130, 196, 204, 269]], ["text", 135, "left", "bottom", "Sales growth", [130, 196, 204, 269]], ["annot", 135, "left", "bottom", "Sales growth\nQ1", [129, 195, 205, 281]], ["text", 135, "left", "bottom", "Sales growth\nQ1", [129, 195, 205, 281]], ["annot", 135, "center", "center", "Sales growth", [167, 233, 167, 232]], ["text", 135, "center", "center", "Sales growth", [167, 233, 167, 232]], ["annot", 135, "center", "center", "Sales growth\nQ1", [173, 239, 161, 226]], ["text", 135, "center", "center", "Sales growth\nQ1", [173, 239, 161, 226]], ["annot", 200, "right", "top", "Sales growth", [205, 241, 113, 197]], ["text", 200, "right", "top", "Sales growth", [205, 241, 113, 197]], ["annot", 200, "right", "top", "Sales growth\nQ1", [221, 258, 108, 196]], ["text", 200, "right", "top", "Sales growth\nQ1", [221, 258, 108, 196]], ["annot", 200, "left", "bottom", "Sales growth", [160, 196, 203, 287]], ["text", 200, "left", "bottom", "Sales growth", [160, 196, 203, 287]], ["annot", 200, "left", "bottom", "Sales growth\nQ1", [143, 195, 209, 293]], ["text", 200, "left", "bottom", "Sales growth\nQ1", [143, 195, 209, 293]], ["annot", 200, "center", "center", "Sales growth", [182, 219, 158, 242]], ["text", 200, "center", "center", "Sales growth", [182, 219, 158, 242]], ["annot", 200, "center", "center", "Sales growth\nQ1", [186, 226, 161, 245]], ["text", 200, "center", "center", "Sales growth\nQ1", [186, 226, 161, 245]]];
+  const out = run(["-c", fig + `import io, json
+import numpy as np
+for kind, rot, ha, va, s, want in json.loads(${JSON.stringify(JSON.stringify(cases))}):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    if kind == "annot":
+        ax.annotate(s, (.5, .5), xycoords="axes fraction", rotation=rot, ha=ha, va=va)
+    else:
+        ax.text(.5, .5, s, transform=ax.transAxes, rotation=rot, ha=ha, va=va)
+    b = io.BytesIO()
+    f.savefig(b, format="png", dpi=100)
+    plt.close(f)
+    b.seek(0)
+    dark = plt.imread(b)[..., :3].sum(axis=2) < 0.9
+    dark[:, :55] = False
+    dark[:, 345:] = False
+    dark[:55, :] = False
+    dark[345:, :] = False
+    r, c = np.nonzero(dark)
+    got = (int(r.min()), int(r.max()), int(c.min()), int(c.max()))
+    if not all(abs(g - w) <= 2 for g, w in zip(got, want)):
+        print(kind, rot, ha, va, repr(s), got)`]);
+  assert.equal(out, "");
+});
+
+test("multialignment and turned text, Codex's cases on #13470: mathtext measured as its symbols, spaces at a line's ends, ma over multialignment, rotation_mode='anchor' kept (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off: the lettering's rows and columns, and each line's columns for
+  // the upright multiline ones. Before: $\alpha$ measured as "alpha" (30 px off), "Q1    " right-aligned past its
+  // spaces, multialignment winning over ma, and an annotation clipped or boxed in rotation_mode="anchor" turned as
+  // the default mode)
+  const cases = [["text", "$\\alpha$\n$\\beta$", {"ma": "right"}, 0, [175, 201, 201, 208, [[201, 208], [201, 208]]]], ["text", "$\\alpha+\\beta$", {"rotation": 90, "va": "top"}, 90, [202, 234, 200, 211]], ["text", "Q1    \nQ2    ", {"ma": "right"}, 0, [174, 201, 201, 217, [[201, 216], [201, 217]]]], ["text", "  Q1\nSales growth", {"ma": "left", "ha": "right"}, 0, [173, 202, 110, 197, [[118, 135], [110, 197]]]], ["text", "Sales growth\nQ1", {"ma": "left", "multialignment": "right"}, 0, [173, 201, 201, 288, [[201, 288], [201, 217]]]], ["annot", "Sales growth\nQ1", {"ma": "left", "multialignment": "right"}, 0, [173, 201, 201, 288, [[201, 288], [201, 217]]]], ["annot", "Sales growth", {"rotation": 135, "rotation_mode": "anchor", "ha": "right", "va": "top", "clip_on": true}, 135, [194, 260, 204, 269]], ["annot", "Sales growth", {"rotation": 135, "rotation_mode": "anchor", "ha": "right", "va": "top", "bbox": {"facecolor": "none", "edgecolor": "none"}}, 135, [194, 260, 204, 269]]];
+  const out = run(["-c", fig + `import io, json
+import numpy as np
+for kind, s, kw, rot, want in json.loads(${JSON.stringify(JSON.stringify(cases))}):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.axis("off")
+    if kind == "text":
+        ax.text(.5, .5, s, **kw)
+    else:
+        ax.annotate(s, (.5, .5), **kw)
+    b = io.BytesIO()
+    f.savefig(b, format="png", dpi=100)
+    plt.close(f)
+    b.seek(0)
+    dark = plt.imread(b)[..., :3].sum(axis=2) < 0.9
+    r, c = np.nonzero(dark)
+    got = [int(r.min()), int(r.max()), int(c.min()), int(c.max())]
+    ok = all(abs(g - w) <= 3 for g, w in zip(got, want[:4]))
+    if len(want) > 4:
+        vals = np.unique(r)
+        cut = vals[np.nonzero(np.diff(vals) > 2)[0][0]]
+        spans = [(c[r <= cut].min(), c[r <= cut].max()), (c[r > cut].min(), c[r > cut].max())]
+        ok = ok and all(abs(int(g) - w) <= 2 for s2, t in zip(spans, want[4]) for g, w in zip(s2, t))
+    if not ok:
+        print(kind, repr(s), kw, got)`]);
+  assert.equal(out, "");
+});
+
+test("Codex's second round on #13470: rotation_mode='anchor' with a box and an arrow, mathtext minus and exponents, runs of spaces (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, axes off. An anchor-mode label's red box at rows 183-270, columns 193-280,
+  // and its arrow ending at column 197 beside lettering from 204 (the box and arrow were placed as the default mode's,
+  // 73 and 80 px off); "$R-C-T$" and "$10^{-10}$" under ma="right" (a minus measured as a hyphen, an exponent at full
+  // size); "Q1     Q2" with its five spaces kept (an SVG text collapses them). Lines within 2 px, the drawn "$R-C-T$" (a
+  // little wider than matplotlib's) within 6)
+  const cases = [["2a", "Net income\n$R-C-T$", {"ma": "right"}, [173, 198, 202, 279, [[202, 279], [220, 277]]]], ["2b", "Threshold\n$10^{-10}$", {"ma": "right"}, [170, 199, 200, 268, [[200, 268], [234, 268]]]], ["3", "Quarterly sales\nQ1     Q2", {"ma": "right"}, [174, 201, 201, 305, [[201, 305], [248, 304]]]]];
+  const out = run(["-c", fig + `import io, json
+import numpy as np
+def png(f):
+    fig = plt.figure(figsize=(4, 4), dpi=100)
+    ax = fig.add_axes([.125, .125, .75, .75])
+    ax.axis("off")
+    f(ax)
+    b = io.BytesIO()
+    fig.savefig(b, format="png", dpi=100)
+    plt.close(fig)
+    b.seek(0)
+    return plt.imread(b)[..., :3]
+im = png(lambda ax: ax.annotate("Sales growth", (.5, .5), rotation=135, rotation_mode="anchor", ha="right", va="top", color="white", bbox=dict(facecolor="red", edgecolor="none")))
+r, c = np.nonzero((im[..., 0] > 0.8) & (im[..., 1] < 0.3) & (im[..., 2] < 0.3))
+box = [int(r.min()), int(r.max()), int(c.min()), int(c.max())]
+print("box", all(abs(g - w) <= 2 for g, w in zip(box, [183, 270, 193, 280])))
+im = png(lambda ax: ax.annotate("Sales growth", (.1, .5), xytext=(.5, .5), rotation=135, rotation_mode="anchor", ha="right", va="top", arrowprops=dict(arrowstyle="-", color="blue", shrinkA=0, shrinkB=0, lw=2)))
+blue = (im[..., 2] > 0.7) & (im[..., 0] < 0.3)
+r, c = np.nonzero(blue)
+d = (im.sum(axis=2) < 0.9) & ~blue
+r2, c2 = np.nonzero(d)
+print("arrow", abs(int(c.max()) - 197) <= 2 and abs(int(c2.min()) - 204) <= 2)
+for name, s, kw, want in json.loads(${JSON.stringify(JSON.stringify(cases))}):
+    im = png(lambda ax: ax.text(.5, .5, s, **kw))
+    dark = im.sum(axis=2) < 0.9
+    r, c = np.nonzero(dark)
+    vals = np.unique(r)
+    cut = vals[np.nonzero(np.diff(vals) > 2)[0][0]]
+    spans = [(int(c[r <= cut].min()), int(c[r <= cut].max())), (int(c[r > cut].min()), int(c[r > cut].max()))]
+    tol = 6 if name == "2a" else 3
+    print(name, all(abs(g - w) <= tol for s2, t in zip(spans, want[4]) for g, w in zip(s2, t)), spans)`]);
+  assert.match(out, /^box True\narrow True\n2a True .*\n2b True .*\n3 True .*\n$/);
+});

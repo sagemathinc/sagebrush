@@ -34,6 +34,56 @@ print(m, round(m, 4), float(m) > 0)
   ].join("\n"));
 });
 
+test("sympy: a product to a Float power, its number factor out as a Float and its sign kept inside, as SymPy's Mul._eval_power", () => {
+  const out = py(`
+from sympy import Rational
+from sympy.abc import X, Y
+print((X*Y/2)**0.5, (2*X)**0.5, (-X/2)**0.5, (-2*X*Y)**1.5, (X/2)**-0.5, (-3*X)**-1.5)
+print((2*X)**2.0, (2.5*X)**0.5, (-1.5*X)**3.0, (1.0*X)**0.5, (-1.0*X)**0.5, (-X)**0.5, (X*Y)**0.5)
+print((2*X)**Rational(1, 2), (2*X**2)**0.5, (2*X + 1)**0.5, Rational(1, 2)**-0.5, Rational(78, 283)**0.3)
+print(((X*Y/2)**0.5)._repr_latex_())
+`);
+  assert.equal(out, [
+    "0.707106781186548*(X*Y)**0.5 1.4142135623731*X**0.5 0.707106781186548*(-X)**0.5 2.82842712474619*(-X*Y)**1.5 1.4142135623731/X**0.5 0.192450089729875/(-X)**1.5",
+    "4.0*X**2.0 1.58113883008419*X**0.5 3.375*(-X)**3.0 1.0*X**0.5 1.0*(-X)**0.5 (-X)**0.5 (X*Y)**0.5",
+    "sqrt(2)*sqrt(X) 1.4142135623731*(X**2)**0.5 (2*X + 1)**0.5 1.41421356237310 0.679348233030414",
+    "$\\displaystyle 0.707106781186548 \\left(X Y\\right)^{0.5}$",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a Float power of a number as SymPy's mpmath rounds it, a power of a power below 1 combined, values past a float's range through subs, and an infinite or NaN factor kept inside", () => {
+  const out = py(`
+from sympy import Rational, Float
+from sympy.abc import X, Y
+print((2*X**0.5)**0.5, (X**0.5)**0.5, (X**Rational(1, 3))**0.5, (2*X**0.5)**2.0, (X**1.5)**0.5, (X**-1.0)**0.5)
+print(((1e150*X)**2.0).subs(X, 1e-200), ((1e-150*X)**2.0).subs(X, 1e200), ((1e150*X)**2.0).subs(X, -1e-200), Rational(1, 2)**1075.0)
+print(((Float("inf")*X)**0.5).subs(X, 4), ((Float("nan")*X)**0.5).subs(X, 4))
+print(float(Rational(9384, 3007)**0.46938775510204084).hex(), float(((Rational(9384, 3007)*X)**0.46938775510204084).subs(X, 1)).hex(), float(Rational(9051, 5681)**2.306122448979592).hex())
+`);
+  assert.equal(out, [
+    "1.4142135623731*X**0.25 X**0.25 X**0.166666666666667 4.0*X**1.0 (X**1.5)**0.5 (X**(-1.0))**0.5",
+    "1.00000000000000e-100 1.00000000000000e+100 1.00000000000000e-100 2.47032822920623e-324",
+    "oo nan",
+    "0x1.b4c10de6b1088p+0 0x1.b4c10de6b1088p+0 0x1.76b0f027af117p+1",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a power of a power past a float's range stays one, and subs through values past it (a long integer power, a sum cancelling to 0), as SymPy", () => {
+  const out = py(`
+from sympy import Rational
+from sympy.abc import X
+print(((X**1e-200)**1e-200).subs(X, 0), ((X**Rational(1, 10**400))**1e300).subs(X, 0), ((X**(10**400))**0.5).subs(X, 1))
+print(((1e15*X)**20.0).subs(X, 1e-20), (((2.0**500*X)**2.0) - 2.0**-200).subs(X, 2.0**-600), (1.1*X)**40.0, Rational(7, 3)**31.0)
+`);
+  assert.equal(out, [
+    "0 0 1",
+    "9.99999999999999e-101 0 45.2592555681761*X**40.0 255434964471.606",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: Matrix data and jacobian's X read as SymPy 1.14's Matrix constructor reads them (NumPy vectors, nested lists, ragged rows, iterators)", () => {
   const out = py(`
 import numpy as np
@@ -148,7 +198,7 @@ class LocalSymbol(Symbol, metaclass=LocalType):
     pass
 ls = LocalSymbol("ls")
 print(Matrix([ls]), Matrix([ls*Y]).jacobian([ls]))
-print(Matrix([np.array(3), np.array(4)]), Matrix([np.array([1, 2]), np.array([3, 4])]).tolist(), Matrix([x]), Matrix([x*Y]).jacobian([x]), Matrix([w]), Matrix([w*Y]).jacobian([w]))
+print(Matrix([np.array([1, 2]), np.array([3, 4])]).tolist(), Matrix([x]), Matrix([x*Y]).jacobian([x]), Matrix([w]), Matrix([w*Y]).jacobian([w]))
 for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.array([True, False])), lambda: Matrix([np.array([[1], [2]])]),
           lambda: Matrix([[np.array([1, 2])]]), lambda: Matrix([np.array(0.1, dtype=np.float32)]), lambda: Matrix([[np.array(X, dtype=object)]]),
           lambda: Matrix([[np.array(True, dtype=object), np.array(False, dtype=object)]])):
@@ -162,7 +212,7 @@ for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.a
     "[[1.50000000000000], [2.00000000000000]] [[1, 2], [3, 4]]",
     "Matrix([[u]]) Matrix([[Y]])",
     "Matrix([[ls]]) Matrix([[Y]])",
-    "Matrix([[3], [4]]) [[1, 2], [3, 4]] Matrix([[x]]) Matrix([[Y]]) Matrix([[w]]) Matrix([[Y]])",
+    "[[1, 2], [3, 4]] Matrix([[x]]) Matrix([[Y]]) Matrix([[w]]) Matrix([[Y]])",
     "NotImplementedError",
     "TypeError",
     "NotImplementedError",
@@ -170,6 +220,46 @@ for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.a
     "NotImplementedError",
     "NotImplementedError",
     "NotImplementedError",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a 0-d NumPy array, of any dtype, is no number to Matrix or sympify (SymPy's Array), but is an operand (#5371)", () => {
+  const out = py(`
+import numpy as np
+import sympy
+from sympy import Matrix, Integer, Float
+from sympy.abc import X
+cases = [np.array(3), np.array(-3, dtype=np.int8), np.array(3, dtype=np.uint64), np.array(3.5), np.array(float("nan")), np.array(-0.0),
+         np.array(True), np.array(X, dtype=object), np.array(0.1, dtype=np.float32), np.array(1 + 2j)]
+for v in cases:
+    for f in (lambda: Matrix([v]), lambda: Matrix([[v]]), lambda: Matrix([[1, v]]), lambda: sympy.sympify(v)):
+        try:
+            print(type(f()[0]).__name__)
+        except NotImplementedError:
+            print("NotImplementedError", end=" ")
+    print()
+for f in (lambda: sympy.sympify(np.array([5])), lambda: sympy.sympify(np.empty(0)), lambda: sympy.sympify(np.array([[1, 2]]))):
+    try:
+        print(f())
+    except NotImplementedError:
+        print("NotImplementedError")
+# (an operand or a subs value is read as SymPy's strict sympify reads it, the 0-d array as its element; NumPy scalars are numbers)
+print(X.subs(X, np.array(3)), Float(0.5).subs(0.5, np.array(3)), X + np.array(3), Matrix([X]).subs(X, np.array(3)))
+print(Matrix([np.int64(3), np.float64(3.5)]), Matrix(np.array([3, 4])), sympy.sympify(np.int64(3)), sympy.sympify(np.float64(3.5)))
+# (a string subs value of a subnormal Float is still read as sympify reads one, as SymPy 1.14: Codex review of #8554)
+z = Float(2.0**-1022) / 3
+r = z.subs(z, "3")
+print(type(r).__name__, r, z.subs(z, "X + 1"), z.subs({z: "3"}), z.subs([(z, "2/4")]))
+`);
+  assert.equal(out, [
+    ...Array(10).fill("NotImplementedError NotImplementedError NotImplementedError NotImplementedError "),
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "3 3 X + 3 Matrix([[3]])",
+    "Matrix([[3], [3.50000000000000]]) Matrix([[3], [4]]) 3 3.50000000000000",
+    "Integer 3 X + 1 3 1/2",
     "",
   ].join("\n"));
 });
@@ -442,11 +532,11 @@ from sympy import Float
 print((X**Rational(1, 3)).subs(X, -8), (X**1.5).subs(X, 4), Integer(2)**Rational(1, 2), (X**0.5 + Y).subs(X, 4), (X**2).subs(X, -4))
 real = lambda c: (X**Rational(1, 2) - Y**Rational(1, 2) + c).subs([(X, -4), (Y, -4)])
 print(real(0.5), (X**0.5).subs(X, float("nan")), (Y + X**0.5 - X**0.5).subs(X, -4), Integer(4)**0.5, real(1.0) == 1, real(0.5) + 1)
-for f in (lambda: real(1e-200)**2, lambda: round(real(2.675), 2)):
+for f in (lambda: real(1e-200)**2, lambda: real(1e200)*1e200, lambda: round(real(2.675), 2)):
     try:
         f()
     except NotImplementedError:
-        print("NotImplementedError")  # (SymPy: 1.00000000000000e-400, 2.68; refused as before)
+        print("NotImplementedError")  # (SymPy: 1.00000000000000e-400, 1.00000000000000e+400, 2.68; refused as before)
 for f in (lambda: (X**0.5).subs(X, -4), lambda: (X**Rational(1, 2)).subs(X, -4), lambda: (X**1.5).subs(X, -1), lambda: (X**0.5 + Y).subs(X, -4),
           lambda: (Y*X**Rational(1, 2)).subs(X, -4), lambda: Integer(-4)**0.5, lambda: Float(-4)**0.5, lambda: (-4)**Float(0.5)):
     try:
@@ -457,6 +547,7 @@ for f in (lambda: (X**0.5).subs(X, -4), lambda: (X**Rational(1, 2)).subs(X, -4),
   assert.equal(out, [
     "2*(-1)**(1/3) 8.00000000000000 sqrt(2) Y + 2.0 16",
     "0.500000000000000 nan Y 2.00000000000000 False 1.50000000000000",
+    "NotImplementedError",
     "NotImplementedError",
     "NotImplementedError",
     "a complex number",
@@ -559,6 +650,7 @@ print(symbols("x:0, y"), symbols("y, x:0"), symbols("x,", seq=False), symbols("x
 print(symbols("x:1", seq=False), symbols("a:a", seq=False), symbols("x:0", seq=False), symbols("x:0, y", seq=False), symbols("y", seq=True), symbols("x(1:2)y", seq=False))
 b1, a, b2 = symbols("b a b")
 print(b1 == b2, b1 == a)
+print(type(symbols({"x"})).__name__, symbols({"x"}), symbols(frozenset(["y"])), symbols(("x", "y")), symbols({"x:2"}))
 for bad in ("", "x,,y", ",x", "x:"):
     try:
         symbols(bad)
@@ -572,6 +664,25 @@ print(Rational(Fraction(2, 3)), Rational(Rational(1, 2), Rational(3, 5)), Ration
 t = symbols("t")
 print((t + Rational(1, 2))**2, Rational(1, 3)*t)
 print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rational(2, None)).__name__)
+print(Rational("3/-4"), Rational("0.1/0.2"), Rational(2, "0.1/0.2"), Rational("-3/-4"), Rational("1 / 3"), Rational("0.5/-0.25"), Rational("1.5e-1/3"), Rational("1/2", "1/3"))
+try:
+    Rational("1/2/3")
+except TypeError:
+    print("TypeError")
+class Text(str):
+    def split(self, *args):
+        return ["2", "3"]
+    def __contains__(self, x):
+        raise RuntimeError
+print(Rational(Text("3/4")), Rational(Text("0.5")), Rational("1 / - 2"), Rational("0. 1/0.2"), Rational(2, "2 / + 4"), Rational("- 0.5"), Rational("1 2"))
+class RoundedDecimal(str):
+    def as_integer_ratio(self):
+        return (1, 3)
+    def replace(self, old, new):
+        text = super().replace(old, new)
+        return self if text == self else text
+x = RoundedDecimal("0.333")
+print(Rational(x), Rational(x, 2), Rational(2, x))
 `);
   assert.equal(out, [
     "x (x,) (x, y) (x, y, z) [x, y]",
@@ -580,6 +691,7 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
     "y y x (x0, x1, x2) (z, A, B) () (x1y, x2y) (u0, u1)",
     "(x0,) (a,) () y (y,) (x1y,)",
     "True False",
+    "set {x} frozenset({y}) (x, y) {(x0, x1)}",
     "ValueError no symbols given",
     "ValueError missing symbol between commas",
     "ValueError missing symbol between commas",
@@ -590,6 +702,49 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
     "2/3 5/6 5/6 5/6 5/6",
     "(t + 1/2)**2 t/3",
     "2 1/3 1/2 Integer",
+    "-3/4 1/2 4 3/4 1/3 -2 1/20 3/2",
+    "TypeError",
+    "3/4 1/2 -1/2 1/2 4 -1/2 12",
+    "1/3 1/6 6",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: symbols() with escaped literal separators names Symbols that are not Python identifiers, as SymPy 1.14 (#5167)", () => {
+  const out = py(String.raw`
+from sympy import symbols, Symbol, diff
+x = symbols(r"x\:3")
+print(x, x.name, symbols(r"x\,y").name, symbols(r"a\ b").name, symbols(r"x\:3, y"), Symbol("for"))
+print(x == Symbol("x:3"), diff(x**2, x), (x**2).subs(x, 3), (x + 1).free_symbols == {x})
+try:
+    Symbol(3)
+except TypeError as e:
+    print("TypeError", e)
+u, v = symbols("u v")
+w = symbols(r"u\ +\ v")
+print(w, w == u + v, len({w: 0, u + v: 1}), Symbol("1") == 1, 1 == Symbol("1"), u + v == v + u)
+print(symbols(r"-\ name") + Symbol("A"), -u - 2*v - 1)
+for bad in ("", "a\x1fb", "\ud800"):
+    try:
+        Symbol(bad)
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(" is not part")[0])
+for n in ("a\u200db", "a\u200cb", "\u0915\u094d\u200d\u0937"):
+    z = Symbol(n)
+    print(z.name == n, diff(z**2, z) == 2*z, (z + 1).subs(z, 4))
+`);
+  assert.equal(out, [
+    "x:3 x:3 x,y a b (x:3, y) for",
+    "True 2*x:3 9 True",
+    "TypeError name should be a string, not <class 'int'>",
+    "u + v False 2 False False True",
+    "- name + A -u - 2*v - 1",
+    "NotImplementedError Symbol(''): an empty name, or one with a control character or a lone surrogate,",
+    "NotImplementedError Symbol('a\\x1fb'): an empty name, or one with a control character or a lone surrogate,",
+    "NotImplementedError Symbol('\\ud800'): an empty name, or one with a control character or a lone surrogate,",
+    "True True 5",
+    "True True 5",
+    "True True 5",
     "",
   ].join("\n"));
 });
@@ -805,7 +960,7 @@ test("sympy: solve keeps a real symbol it finds by name, reads each Float before
   const out = py(`
 from sympy import Symbol, solve, expand, Integer, Float
 from sympy.abc import x
-r = Symbol("r", real=True)
+r = Symbol("rr", real=True)  # (not a letter: sympy.abc made each letter plain, and a name made both ways is taken as plain)
 def t(f):
     try:
         print(f())
@@ -857,7 +1012,8 @@ for f in (lambda: sp.symbols("n", integer=True), lambda: sp.Symbol("s", nonnegat
   // (#13899 review, item 7: the engine keys symbols by name, so an expression never has a positive t and another t)
   const assumptions = " is not part of Sagebrush's sympy, which takes the names, seq, real=True and positive=True";
   const covered = " is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols(), real=True and positive=True), " +
-    "sqrt, Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots and Matrix (jacobian, subs, NumPy arrays)";
+    "sqrt, Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots, " +
+    "nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)";
   const mixed = "an expression with both a positive symbol t and a t that isn't positive" +
     covered.replace("sympy, which", "sympy (its symbols are keyed by name), which");
   assert.equal(out, [
@@ -876,4 +1032,120 @@ for f in (lambda: sp.symbols("n", integer=True), lambda: sp.Symbol("s", nonnegat
     "sympy.solve of t**2 - 2, whose roots are not all rational (SymPy gives them with sqrt, I or CRootOf)" + covered,
     "",
   ].join("\n"));
+});
+
+test("sympy: solve refuses a name made both plain and real when the answer depends on it; Float roots are distinct and exact to 53 bits (#8522 final review)", () => {
+  const out = py(`
+from sympy import Symbol, solve
+x = Symbol("x")
+u = Symbol("u")
+f = (u - 1)*(u**2 + 1)
+ur = Symbol("u", real=True)
+v = Symbol("v", real=True)
+def t(g):
+    try:
+        print(g())
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(",")[0])
+t(lambda: solve(f)); t(lambda: solve(f, next(iter(f.free_symbols)))); t(lambda: solve(f, u)); t(lambda: solve(u**2 - 4))
+t(lambda: solve(v**4 - 1)); t(lambda: solve(v**2 + 1, next(iter((v + 1).free_symbols))))
+t(lambda: solve(0.5*(x - 10**16)*(x - (10**16 + 1)), x)); t(lambda: solve(0.5*(x - 1)*(x - 2), x))
+a = solve(10**200*x - 1e-200, x)[0]
+print(a, a*1 == a, 1*a == a, a + 0 == a, a*2 == 2*a, a == 1e-400 * 1)
+`);
+  assert.equal(out, [
+    "NotImplementedError sympy.solve of (u - 1)*(u**2 + 1)",
+    "NotImplementedError sympy.solve of (u - 1)*(u**2 + 1)",
+    "NotImplementedError sympy.solve of (u - 1)*(u**2 + 1)",
+    "[-2, 2]",
+    "[-1, 1]",
+    "[]",
+    "[1.00000000000000e+16]",
+    "[1.00000000000000, 2.00000000000000]",
+    "1.00000000000000e-400 True True True True False",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: nsolve, one equation in one variable from a starting point, as SymPy 1.14 (#4152)", () => {
+  const out = py(`
+from sympy import diff, nsolve, symbols, Rational
+from sympy.abc import X
+fx = 14*107**4.5/(107**4.5 + X**4.5)
+d_fx = diff(fx, X)
+r = nsolve(40*d_fx - (fx.subs(X, X + 40) - fx), 80)
+print(r, type(r).__name__)
+x = symbols('x')
+print(nsolve(x**2 - 2, 1))
+print(nsolve(x**2 - 2, -1))
+print(nsolve(x**3 - x - 1, 1.5))
+print(nsolve(x - Rational(1, 3), 0))
+print(nsolve(x**0.5 - 2, 3))
+print(nsolve(x**2 - 2, x, 1))
+print(nsolve(2.5*x**3.2/(1.5 + x**3.2) - 1, 1))
+for f, x0 in [(x**2 + 1, 1), (x**2 + 1, 0.5), (1/x, 1)]:
+    try:
+        print(nsolve(f, x0))
+    except ValueError as e:
+        m = str(e)
+        print("ValueError", m.split(" (")[0], "|", m.split("\\n")[-1])
+print(nsolve(x**3, 1))
+print(nsolve(x**2 - Rational(1, 10**20), 1))
+print(nsolve(x**4, 1))
+print(nsolve(x**2, 0.5))
+print(nsolve(x - 1e17, 0))
+print(nsolve(x - 1e20, 0))
+for n in (1000, 10000):
+    try:
+        print(nsolve(x**n - 2, 1.01))
+    except ValueError as e:
+        m = str(e)
+        print("ValueError", m.split(" (")[0], "|", m.split("\\n")[-1])
+print(nsolve(x**2 + x - Rational(1, 10**14), 1))
+print(nsolve(x**2 - Rational(1, 10**10), 0.001))
+print(nsolve((x - 1)*(4*x - 5), 1.0))
+print(nsolve((1 - x)**0.5, 1))
+print(nsolve(x, 1))
+print(nsolve((x + 1.0)**2 - 1.0000000000000002, 0))
+for f, x0 in [(1/x, 0), (x - Rational(1, 10**330), 1), (x - 2, 10**309), (x*x + 1, 1j), (x**0.5 - 1, 10), ((x - 2)/10**30, 10**16)]:
+    try:
+        print(nsolve(f, x0))
+    except (ZeroDivisionError, NotImplementedError) as e:
+        print(type(e).__name__)
+`);
+  assert.equal(out, [
+    "84.5805206973553 Float",
+    "1.41421356237310",
+    "-1.41421356237310",
+    "1.32471795724475",
+    "0.333333333333333",
+    "4.00000000000000",
+    "1.41421356237310",
+    "1.00000000000000",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "0.000224835521515931",
+    "5.23819328088735e-7",
+    "0.00267117593442144",
+    "2.89092092791624e-7",
+    "1.00000000000000e+17",
+    "1.00000000000000e+20",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "9.99999999999990e-15",
+    "1.00000000000000e-5",
+    "1.00000000000000",
+    "1.00000000000000",
+    "0",
+    // (the root to 100 bits; SymPy's, 1.11022328932806e-16, has f's cancellation at 53 bits)
+    "1.11022302462515e-16",
+    "ZeroDivisionError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    // (x0 + 1/4 is x0 as a double: SymPy's 2.0 needs finer points (Codex final round))
+    "NotImplementedError",
+  ].join("\n") + "\n");
 });
