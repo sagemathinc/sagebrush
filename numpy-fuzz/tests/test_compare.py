@@ -335,7 +335,7 @@ class Elements(unittest.TestCase):
         self.assertEqual((r["class"], r["first"]["path"]), ("metadata", "final.alias[v0,v1]"))
 
     def test_exact_powers(self):
-        # numeric-review: x**2 is correctly rounded, so one ulp off is wrong; x**3 is not.
+        # x**2 is correctly rounded, so one ulp off is wrong; x**3 is not.
         x = hex64(2.25)
         y = hex64(struct.unpack("<d", struct.pack("<q", struct.unpack("<q", struct.pack("<d", 2.25))[0] + 1))[0])
         for e, expected in [(lit("int", 2), "silent wrong"), (lit("int", 3), "match")]:
