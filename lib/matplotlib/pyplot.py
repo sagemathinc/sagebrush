@@ -3325,6 +3325,9 @@ class Axes:
         # (in the options, so clearing the Axes clears them)
         self._opts.setdefault("_titles", {})[loc] = s
         self._opts["title"] = s
+        if "s" in kw:
+            # (s= is not a Text property: matplotlib's error after the title is set, not a second value for the text)
+            raise AttributeError("Text.set() got an unexpected keyword argument 's'")
         size = kw.get("size", (fontsize or {}).get("fontsize") if isinstance(fontsize, dict) else fontsize)
         self._opts["title_size"] = _size_px(size, 12) if size is not None else _rc_size("axes.titlesize", "large")
         # (the title's distance from the Axes, in points, as matplotlib's pad=; tight_layout measures it)
@@ -3337,6 +3340,9 @@ class Axes:
 
     def set_xlabel(self, xlabel, fontsize=None, **kw):
         self._opts["xlabel"] = "" if xlabel is None else str(xlabel)
+        if "s" in kw:
+            # (s= is not a Text property: matplotlib's error after the label is set, not a second value for the text)
+            raise AttributeError("'Text' object has no property 's'")
         if (fontsize or kw.get("size")) is not None:
             self._opts["label_size"] = self._opts["_xlabel_size"] = _size_px(fontsize or kw.get("size"), 10)
 
@@ -3348,6 +3354,9 @@ class Axes:
 
     def set_ylabel(self, ylabel, fontsize=None, labelpad=None, **kw):
         self._opts["ylabel"] = "" if ylabel is None else str(ylabel)
+        if "s" in kw:
+            # (s= is not a Text property: matplotlib's error after the label is set, not a second value for the text)
+            raise AttributeError("'Text' object has no property 's'")
         if (fontsize or kw.get("size")) is not None:
             self._opts["label_size"] = self._opts["_ylabel_size"] = _size_px(fontsize or kw.get("size"), 10)
         if labelpad is not None:
