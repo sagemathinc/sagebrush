@@ -6236,7 +6236,7 @@ def _order_tuple(v, depth=0):
             if sub is None:
                 return None
             found = found or sub
-        elif isinstance(p, _MOrder):
+        elif isinstance(p, _MOrder) and not p.K._quadratic:
             found = True
         elif _multiline(p) or _extra(p) or "\n" in _inline(p, True):
             return None
@@ -6254,7 +6254,7 @@ def _order_tuple_tokens(v, out):
     for k, p in enumerate([v] if alone else v):
         if isinstance(p, MTuple) and _order_tuple(p):
             _order_tuple_tokens(p, out)
-        elif isinstance(p, _MOrder):
+        elif isinstance(p, _MOrder) and not p.K._quadratic:
             head, f, rest = p._parts()
             out.extend([w, "w"] for w in head.split(" "))
             if p._is_equation_order():
@@ -12291,10 +12291,14 @@ class _MNumberField(_snf.NumberField_absolute):
 
 
 class _MOrder:
-    _magma_block = True
-
     def __init__(self, K):
         self.K = K
+
+    @property
+    def _magma_block(self):
+        # (printed on lines of its own, except a quadratic field's order, which Magma 2.18-5 prints inline, named or
+        # not: print L.1, MaximalOrder(L); is "w Maximal Order of K")
+        return not self.K._quadratic
 
     def _is_equation_order(self):
         # (a non-monic polynomial's equation order isn't the maximal order, as Magma has it)
@@ -12310,6 +12314,12 @@ class _MOrder:
         return head + " with defining polynomial", f, "over its ground order"
 
     def __repr__(self):
+        K = self.K
+        if K._quadratic:
+            # (a quadratic field's: by the global variable holding the field now, else the field in full, as Magma
+            # 2.18-5 prints it; "Maximal Equation Order of" where it is Z[sqrt(d)], index 1)
+            head = "Maximal Equation Order of " if self._is_equation_order() else "Maximal Order of "
+            return head + (_global_name(K) or repr(K))
         return "%s %s %s" % self._parts()
 
     def _pieces(self, indent, plus):
@@ -12324,6 +12334,9 @@ class _MOrder:
     def _str(self, col, indent, tail):
         """Laid out as Magma prints a maximal equation order past WIDTH
         columns (_pieces); under printf's %o without the polynomial's 4."""
+        if self.K._quadratic:
+            # (a quadratic field's order wraps as text, as Magma's)
+            return repr(self) + tail if _making_string() or _IN_REC[0] else _wrap(repr(self) + tail, col, indent, indent)
         if _making_string() or _IN_REC[0] or (not self._is_equation_order() and _SPRINT[0] is not None):
             return repr(self) + tail
         if not self._is_equation_order() and _SPRINT[0] is None:
@@ -12399,6 +12412,10 @@ def _squarefree_part(d):
     raise MagmaError("QuadraticField: the squarefree part of %d was not found within the limit (its prime factors above %d are not known); this is not supported yet" % (d, _SQUAREFREE_TRIAL), "'QuadraticField'")
 
 
+# QuadraticField(d) for the session, by d's squarefree part (s -> field)
+_QUADRATIC_FIELDS = {}
+
+
 def QuadraticField(d):
     # (an integer only: int() would take 25/7 as 3)
     if isinstance(d, bool) or not isinstance(d, int):
@@ -12407,7 +12424,11 @@ def QuadraticField(d):
     s = _squarefree_part(d)
     if s in (0, 1):
         raise MagmaError("QuadraticField of a square (Magma's rational field) is not supported yet")
-    K = _MNumberField([-s, 0, 1], quadratic=True)
+    # (one field for each squarefree part, as Magma's: QuadraticField(12) is QuadraticField(3))
+    K = _QUADRATIC_FIELDS.get(s)
+    if K is not None:
+        return K
+    K = _QUADRATIC_FIELDS[s] = _MNumberField([-s, 0, 1], quadratic=True)
     # (its defining polynomial is in the session's polynomial ring over the integers, as Magma 2.18-5 has it: it
     # prints as $.1^2 - 5, P.1^2 - 5 for an unnamed ring a global P holds, w^2 - 5 once the ring is named w, even
     # later: the ring is found when it prints, _zz_poly_ring_named, and never remembered here; a function
