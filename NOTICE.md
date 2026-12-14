@@ -233,8 +233,10 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
 `numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
-`numpy/lib/_type_check_impl.py`; `r_` and `c_`, NumPy's `AxisConcatenator`, from
-`numpy/lib/_index_tricks_impl.py`, their complex-step points as `linspace` computes them
+`numpy/lib/_type_check_impl.py`; `mgrid` and `ogrid` from NumPy's `nd_grid`,
+and `r_` and `c_` from its `AxisConcatenator`, both in
+`numpy/lib/_index_tricks_impl.py`, the complex-step points of `r_` and `c_`
+as `linspace` computes them
 (`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in

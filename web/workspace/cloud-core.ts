@@ -55,8 +55,8 @@ export class CoreError extends Error {
 }
 
 /** The KDF floor for key files the core writes (the security and A1 reviews on #13507: rustic's default scrypt
- *  parameters or stronger). To be confirmed against the fork's defaults when the real core lands. */
-export const MIN_KDF = { N: 2 ** 15, r: 8, p: 1 } as const;
+ *  parameters or stronger). The fork's default is N = 2^17, r = 8, p = 1 (confirmed by the real core's tests), so that is the floor. */
+export const MIN_KDF = { N: 2 ** 17, r: 8, p: 1 } as const;
 
 /** The demo's per-file limit while whole files are read into memory. */
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
