@@ -57,8 +57,8 @@ import { inApp } from "../tauri-ipc";
 
 // (the /linux/ prototype's state, declared before anything renders: localhost only, see offerLinuxClaude below)
 const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
-let linuxClaude: { turn(prompt: string, emit: (d: import("../workspace/agent-chat/events").Draft) => void): import("./fake-agent").FakeTurn } | null = null;
-let linuxProtoOpen = false, linuxProtoStarted = false;
+let linuxClaude: { name: string; short: string; turn(prompt: string, emit: (d: import("../workspace/agent-chat/events").Draft) => void): import("./fake-agent").FakeTurn } | null = null;
+let linuxProtoOpen = false, linuxProtoStarted = false, linuxProtoName = "Claude";
 // (the message typed before Claude in browser was running: sent once it is signed in and ready)
 let pendingFirst: string | null = null;
 
@@ -198,7 +198,7 @@ const session = new ChatSession({
   demo: (prompt, emit) => (linuxClaude ? linuxClaude.turn(prompt, emit) : startFakeTurn(prompt, emit, speed())),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
   mayDemo: (t) => (LINUX_PROTO ? !!linuxClaude : mayDemo(t)),
-  localAgent: () => (linuxClaude ? "Claude in browser" : null),
+  localAgent: () => (linuxClaude ? linuxClaude.name : null),
   emitted(thread, d, replayed) {
     if (d.type === "artifact") {
       // (one replayed from the agent's log after a reconnect is recorded, but never moves the pane)
@@ -315,17 +315,18 @@ async function offerLinuxClaude(): Promise<void> {
         if (pendingFirst && editor.value.trim() === pendingFirst) submit("sent");
         pendingFirst = null;
       },
-      // (Sagebrush's tools for Claude in browser: the workspace as this agent sees it (forAgent: its changes credited to
-      //  agent:claude-in-browser), served to the guest as an MCP server; null until the page has a workspace)
-      workspace: () => (workspace ? workspace.forAgent("agent:claude-in-browser") : null),
+      // (Sagebrush's tools for the agent in browser: the workspace as that agent sees it (forAgent: its changes credited to
+      //  its own actor, agent:claude-in-browser or agent:codex-in-browser), served to the guest as an MCP server; null
+      //  until the page has a workspace)
+      workspace: (actor: string) => (workspace && /^agent:(claude|codex)-in-browser$/.test(actor) ? workspace.forAgent(actor) : null),
       // (chose nothing: the composer keeps the message; a later Send offers the choice again)
       closed: () => { linuxProtoOpen = false; renderHeader(); },
       // (Claude in browser chosen: starting; the header says so until it is ready)
-      started: () => { linuxProtoStarted = true; renderHeader(); },
+      started: (short: string) => { linuxProtoStarted = true; linuxProtoName = short === "Codex" ? "Codex" : "Claude"; renderHeader(); },
     });
   } catch (e) {
     linuxProtoOpen = false;
-    toast(`Couldn't load Claude in browser: ${String((e as Error)?.message ?? e)}`, 8000);
+    toast(`Couldn't load the agent in browser: ${String((e as Error)?.message ?? e)}`, 8000);
   }
 }
 
@@ -334,7 +335,7 @@ function submit(mode: UserEntry["mode"]) {
   if (mirrorOpen) return;
   if (LINUX_PROTO && !linuxClaude && !live() && mode !== "note") {
     pendingFirst = editor.value.trim() || null;
-    if (linuxProtoStarted) { toast("Claude is still starting: sign in in the terminal; your message is sent once it's ready.", 4000); return; }
+    if (linuxProtoStarted) { toast(`${linuxProtoName} is still starting: sign in in the terminal; your message is sent once it's ready.`, 4000); return; }
     void offerLinuxClaude();
     return;
   }
@@ -2234,9 +2235,9 @@ function renderHeader() {
   } else if (inert(current())) {
     who.innerHTML = `<span class="conn"></span>Claude <small>not connected</small>`;
   } else if (linuxClaude) {
-    who.innerHTML = `<span class="conn on"></span>Claude <small>in your browser</small>`;
+    who.innerHTML = `<span class="conn on"></span>${linuxClaude.short === "Codex" ? "Codex" : "Claude"} <small>in your browser</small>`;
   } else if (LINUX_PROTO) {
-    who.innerHTML = `<span class="conn"></span>Claude <small>${linuxProtoStarted ? "starting in your browser" : "not connected"}</small>`;
+    who.innerHTML = `<span class="conn"></span>${linuxProtoName} <small>${linuxProtoStarted ? "starting in your browser" : "not connected"}</small>`;
   } else {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
