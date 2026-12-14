@@ -13,7 +13,9 @@ import { fullGc } from "./gc";
 // jsHeapSizeLimit likewise; a nominal 1 GiB when the host cannot say.
 function oldSpaceFlag(): number | null {
   const g: any = globalThis;
-  const args = [...(g.process?.execArgv ?? []), ...String(g.process?.env?.NODE_OPTIONS ?? "").split(/\s+/)];
+  // (NODE_OPTIONS first and the command line after it, the last setting winning: Node's own precedence, the
+  // command line's over NODE_OPTIONS)
+  const args = [...String(g.process?.env?.NODE_OPTIONS ?? "").split(/\s+/), ...(g.process?.execArgv ?? [])];
   let mib: number | null = null;
   for (let i = 0; i < args.length; i++) {
     const m = /^--max[-_]old[-_]space[-_]size(?:=(\d+))?$/.exec(String(args[i]));

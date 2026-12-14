@@ -21,7 +21,7 @@ test("sys._sagebrush_heap_used collects twice and reads the used heap, or collec
   const f = Obj.getattr(R.importModule("sys"), "_sagebrush_heap_used");
   const g = gc as any;
   const fullGc = g.fullGc, getBuiltinModule = process.getBuiltinModule;
-  const near = Math.ceil(0.75 * heapLimit()) + 0.8, low = 1234.8;
+  const near = Math.ceil(0.75 * heapLimit()) + 0.8, low = 1234.8, band = Math.ceil(0.75 * heapLimit());
   // (each call: the collections' outcomes, the used heap each read gives, the value returned, the steps taken)
   const cases: [boolean[], number[], any, string[]][] = [
     [[true, true], [low, low], 1234, ["gc", "read", "gc", "read"]],
@@ -33,6 +33,10 @@ test("sys._sagebrush_heap_used collects twice and reads the used heap, or collec
     [[], [near], Math.floor(near), ["read"]],
     // (below it again: read, then collected twice as before)
     [[true, true], [low, low, low], 1234, ["read", "gc", "read", "gc", "read"]],
+    // (the first collection leaves the heap just under three quarters full, the second at it: near the limit
+    // all the same, so the next call collects nothing; in a 96 MiB heap 75497464, 75497472, then 75497480)
+    [[true, true], [band - 8, band], band, ["gc", "read", "gc", "read"]],
+    [[], [band + 8], band + 8, ["read"]],
   ];
   try {
     for (const [outcomes, reads, want, steps] of cases) {
@@ -53,4 +57,19 @@ test("sys._sagebrush_heap_used collects twice and reads the used heap, or collec
     g.fullGc = fullGc;
     (process as any).getBuiltinModule = getBuiltinModule;
   }
+});
+
+test("the heap limit takes --max-old-space-size from the command line over NODE_OPTIONS, as Node itself does", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  const limit = (env: string, args: string[]) => {
+    const r = spawnSync(process.execPath, [...args, cli, "-c", "import sys; print(sys._sagebrush_heap_limit >> 20)"],
+      { encoding: "utf8", env: { ...process.env, NODE_OPTIONS: env } });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  assert.equal(limit("--max-old-space-size=120", ["--max-old-space-size=96"]), "96");
+  assert.equal(limit("--max-old-space-size=96", ["--max-old-space-size=120"]), "120");
+  assert.equal(limit("--max-old-space-size=112", []), "112");
 });

@@ -109,11 +109,6 @@
   "owner": "magma",
   "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
  },
- "src/runtime/modules.ts :: importStar :: if (typeof n === \"number\" && n >= band) nearLimit = true; #0": {
-  "class": "none",
-  "owner": "magma",
-  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
- },
  "src/runtime/modules.ts :: importStar :: let nearLimit = false; #0": {
   "class": "none",
   "owner": "magma",
@@ -136,6 +131,11 @@
   "owner": "python"
  },
  "src/runtime/modules.ts :: importStar :: nearLimit = false; #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
+ },
+ "src/runtime/modules.ts :: importStar :: nearLimit = typeof n === \"number\" && n >= band; #0": {
   "class": "none",
   "owner": "magma",
   "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"

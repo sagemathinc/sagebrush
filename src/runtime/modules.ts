@@ -569,11 +569,12 @@ newBuiltinModule("sys", (m) => {
       // (Node only, and only where the collections ran: gc.ts)
       if (!fullGc()) return null;
       let n = v8.getHeapStatistics().used_heap_size;
-      if (typeof n === "number" && n >= band) nearLimit = true;
-      else {
+      if (!(typeof n === "number" && n >= band)) {
         if (!fullGc()) return null;
         n = v8.getHeapStatistics().used_heap_size;
       }
+      // (after either collection: a heap the second leaves three quarters full is near the limit too)
+      nearLimit = typeof n === "number" && n >= band;
       return typeof n === "number" && n > 0 ? Math.floor(n) : null;
     } catch {
       return null;
