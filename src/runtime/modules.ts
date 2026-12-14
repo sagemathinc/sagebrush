@@ -2441,7 +2441,7 @@ newBuiltinModule("_fs", (m) => {
   const fs = require("fs");
   fn(m, "read", (path: string) => {
     try {
-      return new PyBytes(new Uint8Array(fs.readFileSync(at(path))));
+      return new PyBytes(new Uint8Array((fs.readData ?? fs.readFileSync)(at(path))));
     } catch (e: any) {
       return oserr(e, path);
     }
@@ -2466,7 +2466,9 @@ newBuiltinModule("_fs", (m) => {
       return false;
     }
   };
-  fn(m, "exists", (path: string) => quiet(() => fs.existsSync(at(path))));
+  fn(m, "exists", (path: string) => quiet(() => (fs.existsRead ?? fs.existsSync)(at(path))));
+  // Exclusive creation is a write, even though it must first check for a collision.
+  fn(m, "exists_for_create", (path: string) => quiet(() => fs.existsSync(at(path))));
   // (open()'s "a": whether an existing file may be written, before its first flush writes it; one not there yet is
   // made at that flush, its error raised there)
   fn(m, "may_append", (path: string) => {
@@ -2477,7 +2479,6 @@ newBuiltinModule("_fs", (m) => {
     }
     return null;
   });
-  // open(..., "w") checks for a directory. An existsSync probe here would make the writer a reactive reader.
   fn(m, "isdir", (path: string) => quiet(() => fs.statSync(at(path)).isDirectory()));
   // (CPython's path_converter, for os.path (lib/posixpath.py): a path argument
   // of stat ("stat", allowFd), lstat ("lstat"), or posix._path_normpath and

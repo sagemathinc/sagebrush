@@ -3770,8 +3770,14 @@ export class Workspace {
   }
 
   /** Every data file not in Trash, with its bytes (where they are): what a notebook's interpreter is given when it starts. */
-  async dataFiles(): Promise<[string, Uint8Array][]> {
-    const all = (await this.list("/", { recursive: true })).filter((e) => e.kind === "file");
+  async dataFiles(folders?: string[]): Promise<[string, Uint8Array][]> {
+    const entries = await this.list("/", { recursive: true });
+    if (folders) for (const e of entries) if (e.kind === "folder") folders.push(e.path);
+    return this.readDataFiles(entries.filter((e) => e.kind === "file"));
+  }
+
+  /** Read the files of a listing together (also used in chunks for a folder move). */
+  async readDataFiles(all: Entry[]): Promise<[string, Uint8Array][]> {
     // (the bytes kept beside the index read in one transaction, not one each: what a kernel's start waits for;
     // any other, or all of them if that transaction fails, read one at a time as before)
     const kept = all.filter((e) => e.blob === undefined && e.migrated && !e.remote && e.fid !== undefined);

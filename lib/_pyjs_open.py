@@ -256,7 +256,7 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     # data is CPython's buffer, not yet on disk; open(f, "w").write(s) with
     # plain operands writes and closes at once instead, src/emit.ts's
     # fileOnceCall)
-    if "x" in mode and _fs.exists(file):
+    if "x" in mode and _fs.exists_for_create(file):
         raise FileExistsError(17, "File exists", file)
     if "r" in mode:
         data = _fs.read(file)

@@ -6,8 +6,8 @@
 // exception stops the cells below it; the budget leaves slow cells stale;
 // deleting a cell; Sage mode; edited cells; a reload.  Serve web/dist first:
 //   bun web/build.ts && bash web/run-tests.sh reactive
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort } from "./test-port.mjs";
@@ -263,6 +263,184 @@ try {
   await until("!sagebrush.files.queue().draining");
   await ev("window.__restorePost()");
   ok(await ev("sagebrush.workspace.stat('/own.txt').then(e => e?.size === 3 && !__puts.includes('/own.txt'))"), "a Python write is not posted back to its interpreter");
+
+  // Wait for the scheduler's actual response to each workspace change, including an empty run.
+  // A later sentinel also fences changes that should send nothing (a pending download).
+  await ev(`(() => {
+    const nb = sagebrush.notebook, changed = nb.filesChanged;
+    window.__events = [];
+    window.__restoreChanged = () => { nb.filesChanged = changed; };
+    nb.filesChanged = async (paths) => {
+      const result = await changed.call(nb, paths);
+      __events.push({ paths, ran: result?.ran ?? [] });
+      return result;
+    };
+  })()`);
+  const delivered = async (path) => {
+    await until(`__events.some(e => e.paths.includes(${JSON.stringify(path)}))`, 5000);
+    return ev("__events.splice(0)");
+  };
+  const create = async (path, content) => {
+    await ev(`sagebrush.workspace.create(${JSON.stringify(path)}, {content: ${JSON.stringify(content)}}).then(() => true)`);
+    return delivered(path);
+  };
+  const readText = (p) => ev(`sagebrush.workspace.read(${JSON.stringify(p)}).then(r => new TextDecoder().decode(r.content))`);
+
+  await fileNew();
+  await widen();
+  await set(["import os\nprint(os.path.exists('incoming'), os.path.exists('renamed'))", "import os as paths\nprint(paths.path.exists('.'))"]);
+  await run([0, 1]);
+  ok((await out(0)) === "False False" && (await out(1)) === "True" && !(await readInfo())[1][2], "an existing directory is found and its output cacheable");
+  await create("/incoming/q", "q");
+  ok((await out(0)) === "True False", "creating a file invalidates exists on its new parent");
+  await create("/incoming/r", "r");
+  await set([null, "print(open('incoming/q').read() if os.path.exists('incoming/q') else open('renamed/q').read() + open('renamed/r').read())"]);
+  await run(1);
+  await ev(`(() => {
+    const w = __sbTestWs, read = w.read;
+    window.__singles = [];
+    window.__restoreRead = () => { w.read = read; };
+    w.read = function(p, ...args) { if (p.startsWith("/renamed/")) __singles.push(p); return read.call(this, p, ...args); };
+  })()`);
+  await ev("sagebrush.workspace.rename('/incoming', '/renamed').then(() => true)");
+  const move = await delivered("/renamed/q");
+  await ev("__restoreRead()");
+  ok((await out(0)) === "False True" && (await out(1)) === "qr", "moving a folder updates both directory names and all children");
+  ok(await ev("!__singles.length"), "a folder move reads its files together");
+  ok(move.length === 1 && move[0].paths.includes("/incoming/q") && move[0].paths.includes("/renamed/r") && move[0].ran.length === 2, "one filesChanged after both ends of a folder move");
+  await run(0);
+  ok((await out(0)) === "False True", "a manual run also sees the old directory gone");
+
+  await fileNew();
+  await widen();
+  await set(["with open('created.txt', 'x') as f:\n    f.write('py')\nprint('created')"]);
+  await run(0);
+  await until("!sagebrush.files.queue().draining");
+  ok((await out(0)) === "created" && await readText("/created.txt") === "py", "exclusive creation succeeds once");
+  await ev("sagebrush.workspace.write('/created.txt', 'other').then(() => true)");
+  const over = await delivered("/created.txt");
+  ok(!over.some(e => e.ran.length) && (await out(0)) === "created", "uploading over an exclusive writer does not run it again");
+  await ev("sagebrush.workspace.remove('/created.txt').then(() => true)");
+  const removed = await delivered("/created.txt");
+  await until("!sagebrush.files.queue().draining");
+  ok(!removed.some(e => e.ran.length) && await ev("sagebrush.workspace.stat('/created.txt').then(e => !e)"), "deleting an exclusive writer's file does not recreate it");
+
+  await ev("window.__releaseSave = sagebrush.files.holdDrain(); true");
+  await set(["with open('race.txt', 'w') as f:\n    f.write('py')"]);
+  await run(0);
+  await until("sagebrush.files.queue().paths > 0");
+  await create("/race.txt", "sidebar");
+  await ev("__releaseSave()");
+  await until("!sagebrush.files.queue().draining");
+  await set([null, "print(open('race.txt').read())"]);
+  await run(1);
+  ok(await readText("/race.txt") === "py" && (await out(1)) === "py", `a queued writer sees its own last commit after an intervening put (got ${await out(1)})`);
+
+  // Hold the bytes, not the request. An own upload removes the pending ticket altogether.
+  await ev(`(async () => {
+    const w = __sbTestWs, read = w.read;
+    let release, held;
+    const gate = new Promise(r => release = r), ready = new Promise(r => held = r);
+    w.read = async function(p, ...args) {
+      const result = await read.call(this, p, ...args);
+      if (p === "/race.txt") { w.read = read; held(); await gate; }
+      return result;
+    };
+    await sagebrush.workspace.write("/race.txt", "old");
+    await ready;
+    await sagebrush.files.add([new File(["new"], "race.txt")]);
+    release();
+  })()`);
+  await create("/fence.txt", "done");
+  await run(1);
+  ok((await out(1)) === "new", `a newer upload supersedes a read already in flight (got ${await out(1)})`);
+
+  await fileNew();
+  await create("/state.txt", "before");
+  await set(["v = open('state.txt').read()\nprint(v)", "print(v.upper())", "print('unrelated')"]);
+  await run([0, 1, 2]);
+  await ev("sagebrush.notebook.saved().then(() => true)");
+  const parked = await ev("localStorage.getItem('sagebrush-current')");
+  await fileNew();
+  await ev("sagebrush.workspace.write('/state.txt', 'after').then(() => true)");
+  await delivered("/state.txt");
+  await ev(`sagebrush.open(${JSON.stringify(parked)}).then(() => true)`);
+  await until("sagebrush.kernel.ready && sagebrush.notebook.cells().length >= 3");
+  ok((await out(1)) === "BEFORE" && await has(0, "stale") && await has(1, "stale") && !(await has(2, "stale")), "only the parked reader and its dependent are marked stale");
+  await run(1);
+  ok((await out(1)) === "AFTER", "running the parked dependent refreshes its reader");
+
+  // No module search, successful or failed, may register reactive reads. With neither candidate
+  // listed the search skips the directory. A plain file named helper forces the actual probes.
+  await fileNew();
+  await widen();
+  await set(["import json\nprint('library')", "try:\n    import helper\n    print(helper.value)\nexcept ImportError:\n    print('missing')"]);
+  await run([0, 1]);
+  ok((await out(0)) === "library" && (await out(1)) === "missing", "library and missing imports in the initial directory");
+  const jsonDrop = await create("/json.py", "value = 1");
+  ok(!jsonDrop.some(e => e.ran.length), "adding json.py never reruns import json");
+  await create("/helper", "marker");
+  await run(1);
+  const moduleReads = () => ev("sagebrush.notebook.reactive.files.get(sagebrush.notebook.cells()[1].id)?.reads ?? []");
+  ok(!(await moduleReads()).length, `module probes stay out of reads (${JSON.stringify(await moduleReads())})`);
+  const helperDrop = await create("/helper.py", "value = 42");
+  ok(!helperDrop.some(e => e.ran.length) && (await out(1)) === "missing", "adding helper.py never reruns a missing import");
+  await run(1);
+  ok((await out(1)) === "42" && !(await moduleReads()).length, "a manual run imports helper without subscribing to its source");
+  await ev("sagebrush.workspace.write('/helper.py', 'value = 43').then(() => true)");
+  ok(!(await delivered("/helper.py")).some(e => e.ran.length), "changing an imported module does not rerun its importer");
+  for (const p of ["/json.py", "/helper.py", "/helper"]) {
+    await ev(`sagebrush.workspace.remove('${p}').then(() => true)`);
+    await delivered(p);
+  }
+
+  // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the
+  // test driver's imports for CDP, without exposing sync internals in the application.
+  await fileNew();
+  await widen();
+  const driver = join(profile, "sync.ts");
+  const workspaceModule = (name) => JSON.stringify(new URL("./workspace/" + name + ".ts", import.meta.url).pathname);
+  writeFileSync(driver, `import { switchTo, Outbox } from ${workspaceModule("sync-outbox")};
+    import { applyConfirmed } from ${workspaceModule("sync-confirmed")};
+    import { install } from ${workspaceModule("sync-fetch")};
+    window.__sync = { switchTo, Outbox, applyConfirmed, install };`);
+  await ev(execFileSync("bun", ["build", driver, "--target=browser", "--format=iife"], { encoding: "utf8" }));
+  await ev(`(async () => {
+    const w = __sbTestWs, ns = "a".repeat(32) + ":1:" + w.device;
+    const ob = new __sync.Outbox(w, await __sync.switchTo(w, ns));
+    await ob.begin(await w.lastSeq());
+    let seq = 0;
+    const fid = x => x.repeat(16), hash = x => x.repeat(64);
+    window.__apply = ops => __sync.applyConfirmed(w, ns, ops.map(([op, x, path, to, sha, base]) => ({
+      op, kind: "file", path, fid: fid(x), seq: ++seq, dseq: seq, device: "fedcba9876543210",
+      t: Date.now(), by: "person", ...(to && {to}), ...(sha && {sha256: hash(sha), size: 1}), ...(base && {base: hash(base)})
+    }))).then(() => true);
+    window.__install = (x, sha, rev) => __sync.install(w, ns, {fid: fid(x), sha256: hash(sha), rev, size: 1}, new TextEncoder().encode(sha.toUpperCase()));
+    await __apply([["create","a","/a.txt",null,"a"], ["create","b","/b.txt",null,"b"]]);
+    await __install("a","a",0);
+    await __install("b","b",0);
+  })()`);
+  await create("/synced.txt", "done");
+  await set(["print(open('a.txt').read(), open('b.txt').read())"]);
+  await run(0);
+  ok((await out(0)) === "A B", "both original downloads installed");
+  await ev(`__apply([["rename","a","/a.txt","/temp.txt"],["rename","b","/b.txt","/a.txt"],["rename","a","/temp.txt","/b.txt"]])`);
+  const swap = await delivered("/a.txt");
+  ok(swap.length === 1 && swap[0].paths.includes("/b.txt") && (await out(0)) === "B A", "a confirmed name swap reruns the reader once with both final values");
+  await run(0);
+  ok((await out(0)) === "B A", "the interpreter retains both swapped files");
+  await ev(`__apply([["rename","b","/a.txt","/temp.txt"],["rename","a","/b.txt","/a.txt"],["rename","b","/temp.txt","/b.txt"]])`);
+  await delivered("/a.txt");
+  await set(["import os\nif not os.path.exists('a.txt'):\n    open('a.txt', 'w').write('default')\nprint(open('a.txt').read())"]);
+  await run(0);
+  await ev(`__apply([["write","a","/a.txt",null,"c","a"]])`);
+  const pending = await create("/announced.txt", "done");
+  await until("!sagebrush.files.queue().draining");
+  ok(!pending.some(e => e.paths.includes("/a.txt")) && (await out(0)) === "A", "a pending sync replacement never looks absent");
+  const installed = await ev(`__install("a","c",1)`);
+  if (installed === "installed") await delivered("/a.txt");
+  ok(installed === "installed" && await readText("/a.txt") === "C" && (await out(0)) === "C", `the download wins over a conditional default (${installed}, ${await out(0)})`);
+  await ev("__restoreChanged()");
 
   // the controls: the auto-run time (kept in the notebook), Run stale, manual cells
   await fileNew();

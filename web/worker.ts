@@ -4,6 +4,7 @@
 // the page terminates it.
 //
 // Also in:  {files: [[path, bytes]]}   the page's saved files, as the worker starts
+//           {fsDir: path, present}     a workspace directory created or removed
 //           {fsPut: path, data, tok?}  a file uploaded (data) or deleted (null) in the page (tok: its version's, the journal's)
 //           {fsWrite: {epoch, state, trees}}  what this document may change (confinement phase 2: below)
 //           {fsAskable: true}          the page answers a change a run waits on ({fsAsk} below); else refused at once
@@ -73,7 +74,7 @@ declare const __SB_SKLTREE_HASH__: string;
 import "../build/cli/lib-meta.gen.js";
 import { onChunkInstalled, onOfflineMissing, prefetchMode } from "./lib-lazy";
 import { fetchMoving } from "./stall-fetch.js";
-import { __hooks, load as loadFiles, mount, mediate, put as putFile, scratch, setWritable, startIn } from "./shims/fs";
+import { __hooks, load as loadFiles, mount, mediate, put as putFile, putDir, scratch, setWritable, startIn } from "./shims/fs";
 import { relayChannel } from "./file-relay";
 import { consumeCtrlC } from "../src/runtime/interrupt";
 import { listingEpoch } from "../src/runtime/listing-epoch";
@@ -234,6 +235,7 @@ let policySet = false, running = false, delivered = 0;
 let held: Policy | null = null, pending: Policy | null = null;
 function adopt() { if (pending) { held = pending; pending = null; } }
 setWritable((p) => (policySet ? decide(held, epochWord ? Atomics.load(epochWord, 0) : delivered, p) : true));
+__hooks.source = (origin) => sources.add(origin);
 __hooks.read = (path, origin, missed) => {
   if (mine(path)) {
     if (missed && !reads.has(path)) missing.add(path);
@@ -424,7 +426,11 @@ self.onmessage = async (ev: MessageEvent) => {
     listingEpoch.n++;
     return;
   }
-  if (m.files) return loadFiles(m.files);
+  if (m.fsDir !== undefined) return putDir(m.fsDir, m.present);
+  if (m.files) {
+    for (const p of m.folders ?? []) putDir(p, true);
+    return loadFiles(m.files);
+  }
   if (m.fsPut !== undefined) return putFile(m.fsPut, m.data, typeof m.tok === "string" ? m.tok : undefined);
   if (m.mount) return mount(m.mount);
   const mode = modeOfFlags(m);
