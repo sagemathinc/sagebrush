@@ -34,6 +34,56 @@ print(m, round(m, 4), float(m) > 0)
   ].join("\n"));
 });
 
+test("sympy: a product to a Float power, its number factor out as a Float and its sign kept inside, as SymPy's Mul._eval_power", () => {
+  const out = py(`
+from sympy import Rational
+from sympy.abc import X, Y
+print((X*Y/2)**0.5, (2*X)**0.5, (-X/2)**0.5, (-2*X*Y)**1.5, (X/2)**-0.5, (-3*X)**-1.5)
+print((2*X)**2.0, (2.5*X)**0.5, (-1.5*X)**3.0, (1.0*X)**0.5, (-1.0*X)**0.5, (-X)**0.5, (X*Y)**0.5)
+print((2*X)**Rational(1, 2), (2*X**2)**0.5, (2*X + 1)**0.5, Rational(1, 2)**-0.5, Rational(78, 283)**0.3)
+print(((X*Y/2)**0.5)._repr_latex_())
+`);
+  assert.equal(out, [
+    "0.707106781186548*(X*Y)**0.5 1.4142135623731*X**0.5 0.707106781186548*(-X)**0.5 2.82842712474619*(-X*Y)**1.5 1.4142135623731/X**0.5 0.192450089729875/(-X)**1.5",
+    "4.0*X**2.0 1.58113883008419*X**0.5 3.375*(-X)**3.0 1.0*X**0.5 1.0*(-X)**0.5 (-X)**0.5 (X*Y)**0.5",
+    "sqrt(2)*sqrt(X) 1.4142135623731*(X**2)**0.5 (2*X + 1)**0.5 1.41421356237310 0.679348233030414",
+    "$\\displaystyle 0.707106781186548 \\left(X Y\\right)^{0.5}$",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a Float power of a number as SymPy's mpmath rounds it, a power of a power below 1 combined, values past a float's range through subs, and an infinite or NaN factor kept inside", () => {
+  const out = py(`
+from sympy import Rational, Float
+from sympy.abc import X, Y
+print((2*X**0.5)**0.5, (X**0.5)**0.5, (X**Rational(1, 3))**0.5, (2*X**0.5)**2.0, (X**1.5)**0.5, (X**-1.0)**0.5)
+print(((1e150*X)**2.0).subs(X, 1e-200), ((1e-150*X)**2.0).subs(X, 1e200), ((1e150*X)**2.0).subs(X, -1e-200), Rational(1, 2)**1075.0)
+print(((Float("inf")*X)**0.5).subs(X, 4), ((Float("nan")*X)**0.5).subs(X, 4))
+print(float(Rational(9384, 3007)**0.46938775510204084).hex(), float(((Rational(9384, 3007)*X)**0.46938775510204084).subs(X, 1)).hex(), float(Rational(9051, 5681)**2.306122448979592).hex())
+`);
+  assert.equal(out, [
+    "1.4142135623731*X**0.25 X**0.25 X**0.166666666666667 4.0*X**1.0 (X**1.5)**0.5 (X**(-1.0))**0.5",
+    "1.00000000000000e-100 1.00000000000000e+100 1.00000000000000e-100 2.47032822920623e-324",
+    "oo nan",
+    "0x1.b4c10de6b1088p+0 0x1.b4c10de6b1088p+0 0x1.76b0f027af117p+1",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a power of a power past a float's range stays one, and subs through values past it (a long integer power, a sum cancelling to 0), as SymPy", () => {
+  const out = py(`
+from sympy import Rational
+from sympy.abc import X
+print(((X**1e-200)**1e-200).subs(X, 0), ((X**Rational(1, 10**400))**1e300).subs(X, 0), ((X**(10**400))**0.5).subs(X, 1))
+print(((1e15*X)**20.0).subs(X, 1e-20), (((2.0**500*X)**2.0) - 2.0**-200).subs(X, 2.0**-600), (1.1*X)**40.0, Rational(7, 3)**31.0)
+`);
+  assert.equal(out, [
+    "0 0 1",
+    "9.99999999999999e-101 0 45.2592555681761*X**40.0 255434964471.606",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: Matrix data and jacobian's X read as SymPy 1.14's Matrix constructor reads them (NumPy vectors, nested lists, ragged rows, iterators)", () => {
   const out = py(`
 import numpy as np
