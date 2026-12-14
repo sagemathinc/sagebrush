@@ -12,12 +12,13 @@
 //     page made the entry's), not the site's or none.
 // Build web/dist first (bun web/build.ts), then
 //   node web/test-cocalc-entry-page.mjs
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "./test-port.mjs";
+import { runChild } from "./test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,12 +27,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const get = async (url) => { const r = await fetch(url); await r.arrayBuffer(); return r; };
 let failures = 0, count = 0;
 const ok = (c, what) => { count++; console.log((c ? "ok   " : "FAIL ") + what); if (!c) failures++; };
-let at = "building the entry";
-// (a cold engine on a shared runner can take minutes to start: the budget covers the waits below, 120 s + 240 s, and the rest)
-setTimeout(() => { console.log(`FAIL the test did not end within 480 s; it was at: ${at}`); process.exit(1); }, 480_000).unref();
+let at = "building the entry", build;
+// (a cold engine on a shared runner can take minutes to start: the budget covers the waits below, 120 s + 240 s, and the rest;
+//  the entry is built by a child awaited, not run synchronously, so this can fire during the build too and stop it, #5715)
+setTimeout(() => { console.log(`FAIL the test did not end within 480 s; it was at: ${at}`); build?.kill(); process.exit(1); }, 480_000).unref();
 
 const out = mkdtempSync(join(tmpdir(), "sb-entry-page-"));
-execFileSync(process.env.BUN ?? "bun", [join(here, "cocalc-entry.mts"), join(here, "dist"), out], { stdio: "inherit" });
+await (build = runChild(process.env.BUN ?? "bun", [join(here, "cocalc-entry.mts"), join(here, "dist"), out]));
 const server = spawn("python3", [join(here, "serve.py"), "0"], { env: { ...process.env, SB_DIST: out }, stdio: ["ignore", "pipe", "ignore"] });
 const port = await new Promise((r) => server.stdout.once("data", (d) => r(Number(String(d).trim()))));
 const base = `http://127.0.0.1:${port}/`;
@@ -130,7 +132,9 @@ try {
   const beforeAutosave = await ev(`(() => {
     const ta = sagebrush.notebook.cells()[0].ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
     if (!document.execCommand("insertText", false, " # kept")) return "no insertText";
-    const before = !sagebrush.notebook.store?.refusedDoc;
+    // (this edit's own autosave not run yet: the document a save refused, if any, doesn't hold it.  One may be there
+    //  already: the run's output, refused on a page the service worker didn't reload first (#8383))
+    const before = !sagebrush.notebook.store?.refusedDoc?.cells?.some((c) => (c.code ?? "").includes("# kept"));
     const b = [...document.querySelectorAll('.sb-trust-bar button')].find((x) => x.textContent === "Sign out of Sagebrush" && !x.hidden);
     if (!b) return "no Sign out button";
     b.click();
