@@ -36,9 +36,9 @@ from . import runtime
 _LOCK = threading.Lock()  # (one ensure at a time in this process; the state folder's lock file, between runners)
 
 AGENT = {
-    "version": "0.8.20",
-    "url": "https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.20.tgz",
-    "sha256": "367210c6217330c727cf15438c8173bc892858db4c8723d1431c0cc39b74c6e9",
+    "version": "0.8.21",
+    "url": "https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.21.tgz",
+    "sha256": "5092ce21b74745cae52bc7b2999d939830120687efc46f99f6032d767ab84d4d",
 }
 NODE_VERSION = "24.22.3"
 # (nodejs.org/dist/v24.22.3/SHASUMS256.txt, its release-key signature checked; picks up the Node 24.22.1 and 24.22.3
@@ -53,10 +53,10 @@ NODE = {
 # its MANIFEST.json, computed once at release by building all four on Linux (nothing runs), is pinned here; verify()
 # checks it before trusting the manifest's file list, so a tree is checked against something outside itself)
 TREE_PINS = {
-    "linux-x64-gnu": "0ed5a6fa5425da3afa0340c7ecdff58fa22172a9a71355db7c5ac8349a7e7da1",
-    "linux-arm64-gnu": "0e0376c3bcee95938665367ca71f4be62aa295ca7e7f87217e129e42e842b7e2",
-    "darwin-arm64": "d668b4a2a66f94554a51d0f8a8468295a82fef9cbe248e03b2cda5c39b755486",
-    "darwin-x64": "eac5ea6f7afba6784f81e7e5367a1f0f4d288cb34d357177a0d7d1ab81882065",
+    "linux-x64-gnu": "54904deb7f3a1265480dcb0f55c2553fcfc4c8ac654f35c8e0276d703dcbff02",
+    "linux-arm64-gnu": "c3a8af4e392456d570073cfb2d797e9486a7a56246a92d599c377e9daddde6b3",
+    "darwin-arm64": "d6d5d9282d15376093559c051e5e71731c63e04324e7f2cd60891d1d195da01e",
+    "darwin-x64": "6f8f27b32d0a3e51f061826a6977f52015190a154603b0de6b7e0dc7f10e9eb4",
 }
 NODE_ORIGIN = "https://nodejs.org"
 AGENT_ORIGIN = "https://agents.sagebrush.cloud"
@@ -71,7 +71,7 @@ _NPM_PLATFORM = {
 }
 LIMITS = {
     "fileBytes": runtime.LIMITS["fileBytes"],  # (one download; the largest, the SDK's Claude Code package, is ~175 MB)
-    "packages": 512,                           # (the shrinkwrap's entries; 0.8.20 has 113)
+    "packages": 512,                           # (the shrinkwrap's entries; 0.8.21 has 113)
     "files": 50000,                            # (files in the whole tree)
     "treeBytes": 2 * 1024 * 1024 * 1024,       # (the unpacked tree)
 }
