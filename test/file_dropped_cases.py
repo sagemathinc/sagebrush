@@ -548,3 +548,14 @@ def sig_first_chunk():
     b = open(p, "rb").read()
     return r, len(b), b[-6:]
 show("w+ utf-8-sig 'é'*8190 + CRLF lines: shown, flush, seek(0), read(8192), truncate()", sig_first_chunk)
+# (truncate() twice after reading lines: the second cuts where the first did, CPython's file position being unchanged
+# by a truncate, not at the text's position; generator seed 27266)
+def twice_after_lines(enc):
+    p = P("tw")
+    h = open(p, "w+", encoding=enc)
+    h.write("".join("L%d %s\n" % (i, "é" * (i % 7)) for i in range(600))); h.seek(0)
+    next(h); next(h)
+    a = h.truncate(); b = h.truncate(); h.close()
+    return a, b, len(open(p, "rb").read())
+for enc in ("latin-1", "utf-8"):
+    show("w+ %s: 600 lines, seek(0), two lines read, truncate() twice" % enc, lambda: twice_after_lines(enc))

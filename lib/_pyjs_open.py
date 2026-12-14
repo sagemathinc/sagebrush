@@ -546,7 +546,10 @@ class TextFile(_Mixin, io.StringIO):
                 super().seek(len(text))
                 super().write("\0" * (c - len(text)))
                 super().seek(p)
-            self._ahead = None
+            if cpos is not None:
+                self._ahead = None
+            # (with no size the read-ahead stays: CPython's truncate leaves the file position and what it has decoded,
+            # so a second truncate() cuts at the same place, not at the text's position)
             self._cut_src(n)
             if _unwritten and self._ino is not None:
                 _cut(self._ino, n)
