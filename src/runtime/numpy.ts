@@ -7342,6 +7342,9 @@ newBuiltinModule("_numpy", (m) => {
     if (isKeptFlat(k)) k = flatArg(k);
     const of: any = (a as any).flatOf;
     if (of === undefined) return isS(a) ? strGetitem(a, k) : isO(a) ? objGetitem(a, k) : getitem(a, k);
+    // (a kept .flat in a tuple or list key of a .flat read live before flatItems picks the items the key reads, and
+    // assigned, the items written back (#14829))
+    if (Array.isArray(k)) k = flatArgs([k])[0];
     k = flatSetKey(k, false);
     if (!(a as any).flatC) flatRefreshAt(a, of, flatItems(a.size, (k = flatKey(a.size, k))));
     const r = isS(a) ? strGetitem(a, k) : isO(a) ? objGetitem(a, k) : getitem(a, k);
@@ -7361,6 +7364,7 @@ newBuiltinModule("_numpy", (m) => {
     // (the array as it is now: read-only, the write refused in NumPy's words, else taken, whatever the array was when
     // its .flat was made (#14831))
     if (of.ro) raise(T.ValueError, "underlying array is read-only");
+    if (Array.isArray(k)) k = flatArgs([k])[0];
     k = flatSetKey(k);
     if (k === FLAT_NONE) return null;
     const cOrder = (a as any).flatC;

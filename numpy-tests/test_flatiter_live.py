@@ -223,3 +223,24 @@ for src in ["a = np.arange(4); f = a.flat; a.flags.writeable = False; f[0] = 9",
     except Exception as e:
         out = type(e).__name__ + " " + str(e)
     print("backlog", src, "|", out)
+
+# (#14829 round 2: a kept .flat in an index tuple (or list) of another .flat, the destination not C-contiguous, read
+# live before the items the key reads, or assigns and writes back, are picked; read and assigned)
+for src in ["a = np.ones((2, 3), int).T; idx = np.array([[1, 2], [3, 4]]).T.flat; r = a.flat[idx,]",
+            "a = np.ones((2, 3), int).T; idx = np.array([[1, 2], [3, 4]]).T.flat; a.flat[idx,] = 9; r = a",
+            "a = np.arange(6).reshape(2, 3).T; idx = np.array([[0, 5], [3, 1]]).T.flat; r = a.flat[idx,]",
+            "a = np.arange(6).reshape(2, 3).T; idx = np.array([[0, 5], [3, 1]]).T.flat; a.flat[idx,] = [7, 8, 9, 10]; r = a",
+            "a = np.arange(6.)[::-1]; idx = np.array([[2, 4], [0, 1]]).T.flat; r = a.flat[idx,]",
+            "a = np.arange(6.)[::-1]; idx = np.array([[2, 4], [0, 1]]).T.flat; a.flat[idx,] += 100; r = a",
+            "a = np.array(['a', 'b', 'c', 'd']).reshape(2, 2).T; idx = np.array([[3, 1], [0, 2]]).T.flat; r = a.flat[idx,]",
+            "a = np.array(['a', 'b', 'c', 'd']).reshape(2, 2).T; idx = np.array([[3, 1], [0, 2]]).T.flat; a.flat[idx,] = 'z'; r = a",
+            "a = np.arange(6).reshape(2, 3).T; idx = np.array([[0, 5], [3, 1]]).T.flat; r = a.flat[[idx]]",
+            "a = np.arange(6).reshape(2, 3).T; idx = np.array([[1, 2], [3, 4]]).T.flat; r = a.flat[idx]",
+            "a = np.arange(6).reshape(2, 3).T; idx = np.array([[1, 2], [3, 4]]).T.flat; a.flat[idx] = -1; r = a"]:
+    ns = dict(np=np)
+    try:
+        exec(src, ns)
+        out = ns["r"].tolist()
+    except Exception as e:
+        out = type(e).__name__ + " " + str(e)
+    print("flat key tuple", src, "|", out)
