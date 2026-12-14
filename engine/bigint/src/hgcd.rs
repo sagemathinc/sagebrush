@@ -249,10 +249,11 @@ pub const fn gcd_peak_fixed_bytes(bits: u64) -> u64 {
 ///   powers of two, at most 54.3;
 /// - near the dispatch sizes, dashu's Lehmer just below the half-gcd
 ///   threshold builds multiplication tables of a fixed size (operands of
-///   2^17 to 2^18 bits: 1.7 to 1.9 MB, up to 105 times the operand).  The
-///   most beyond 96 times the operand is 153,628 bytes (Fibonacci numbers
-///   of 2^17 bits), which the 1 MiB covers about 6.8 times over.  Below 2^16
-///   bits nothing is built, and the peak is at most 14 times the operand.
+///   2^17 to 2^18 bits: 1.7 to 3.5 MB, up to 105 times the operand).  The
+///   most beyond 96 times the operand is 307,256 bytes (xgcd of Fibonacci
+///   numbers of 2^18 bits: 3,452,984 bytes against 3,145,728), which the
+///   1 MiB covers about 3.4 times over.  Below 2^16 bits nothing is built,
+///   and the peak is at most 14 times the operand.
 pub const fn gcd_peak_bytes(bits_a: u64, bits_b: u64) -> Option<u64> {
     let bits = if bits_a > bits_b { bits_a } else { bits_b };
     let words = bits.div_ceil(64);
