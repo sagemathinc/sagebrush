@@ -18,8 +18,17 @@ import { spawnSync } from "node:child_process";
 const CLI = __dirname + "/../src/cli.js";
 
 test("a BCH parity check matrix too large for the heap is refused, not a crash, in 512 MiB", () => {
+  // (The refusal must come from the early admission, before any row is built:
+  // at 512 MiB, matrix() would refuse the rows too once they were all made
+  // (Codex review of #15638). The generator polynomial is the first thing read
+  // after the admission, so a sentinel in its place reports rows being built;
+  // with the admission removed this prints "rows built before the admission
+  // check" instead of the refusal.)
   const src = "C = codes.BCHCode(GF(65537), 16384, 450)\n" +
+    "class RowsBuilt:\n def __getattr__(self, name):\n  raise RuntimeError('rows built before the admission check')\n" +
+    "C._generator_polynomial = RowsBuilt()\n" +
     "try:\n C.parity_check_matrix()\n print('built')\nexcept MemoryError as e:\n print('refused', type(e).__name__)\n" +
+    "except RuntimeError as e:\n print(e)\n" +
     "print(codes.BCHCode(GF(2), 7, 3).parity_check_matrix().dimensions())\n";
   const r = spawnSync(process.execPath, ["--max-old-space-size=512", CLI, "--sage", "-c", src], { encoding: "utf8", timeout: 600000 });
   assert.ifError(r.error);
