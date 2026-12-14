@@ -36,7 +36,8 @@ _UNDERSCORE_NAMES = tuple(sorted(_underscore_names(_TREE, set()), key=len, rever
 
 def _bad_property(cls_path, valid, name):
     return ValueError("Invalid property specified for object of type plotly.graph_objs.%s: %r\n\nDid you mean \"%s\"?"
-                      % (cls_path, name, _v.find_closest_string(name, valid)))
+                      % (cls_path, name, _v.find_closest_string(name if isinstance(name, (str, tuple)) else str(name),
+                                                                valid)))
 
 
 class _Props:
@@ -142,24 +143,42 @@ def _chomp(strings):
 
 
 def _full_path(key):
-    """plotly's _str_to_dict_path_full: parts joined by '.' (an empty part, as in line..width, dropped), each split
-    at its underscores (line_width is line.width) unless it is a name that holds one, then each '-' read as '_'"""
+    """plotly's _str_to_dict_path_full: parts separated by '.', '[' or ']' (line.width, line[width]; an empty part,
+    as in line..width, dropped), each split at its underscores (line_width is line.width) unless it is a name that
+    holds one, then each '-' read as '_', and a number read as one"""
     parts = []
-    for piece in key.split("."):
+    for piece in key.replace("[", ".").replace("]", ".").split("."):
         if piece:
             if "_" in piece[1:]:
                 for name in _UNDERSCORE_NAMES:
                     piece = piece.replace(name, name.replace("_", "-"))
             parts.extend(p.replace("-", "_") for p in _chomp(piece.split("_")))
-    return parts
+    return [_int_part(p) for p in parts]
+
+
+def _int_part(part):
+    """a part read as a number where it is one, as plotly's (line[0] is line, 0: an index, not a name)"""
+    try:
+        return int(part)
+    except ValueError:
+        return part
 
 
 def _str_path(key):
-    """plotly's _str_to_dict_path: a key with no '.', '[' or '_' whole (its fast path: line-width is no
-    property), any other its full path"""
+    """plotly's _str_to_dict_path: a tuple its own parts (("line", "width")), a key with no '.', '[' or '_' whole
+    (its fast path: line-width and line]width are no property), any other its full path"""
+    if isinstance(key, tuple):
+        return list(key) or [key]
     if not isinstance(key, str):
         return [key]
     return _full_path(key) if any(c in key for c in ".[_") else [key]
+
+
+def _tuple_str(key):
+    """plotly's _remake_path_from_tuple, as its check reads a tuple key: the parts joined by '.', a number as
+    [n]"""
+    parts = ["[%d]" % p if isinstance(p, int) and not isinstance(p, bool) else str(p) for p in key]
+    return "".join(parts[:1] + [p if p.startswith("[") else "." + p for p in parts[1:]])
 
 
 def _expand(part):
@@ -181,7 +200,7 @@ def _key_path(key, how="set"):
            last as it is."""
     parts = _str_path(key)
     if how == "check":
-        parts = _full_path(key) if isinstance(key, str) else parts
+        parts = _full_path(_tuple_str(key) if isinstance(key, tuple) else key) if isinstance(key, (str, tuple)) else parts
         return [x for p in parts for x in _expand(p)]
     if how == "in" or (how == "set" and len(parts) == 1):
         return parts
@@ -289,6 +308,8 @@ def _set(obj, name, value, overwrite, path, node=None, before=None):
         cls, validator = _COMPOUNDS[name]
         if isinstance(value, dict) and not overwrite:
             _update(getattr(obj, name), value, before=before)
+        elif isinstance(value, dict) and not all(isinstance(k, str) for k in value):
+            raise TypeError("keywords must be strings")  # (plotly's Line(**value): a path key only merges in)
         elif value is None or isinstance(value, (dict, cls)):
             object.__setattr__(obj, name, cls(value._set if isinstance(value, cls) else value))
         else:
@@ -355,8 +376,8 @@ class _Trace:
     def update(self, dict1=None, overwrite=False, **kwargs):
         """plotly's trace update: dict1's properties, then the keywords' (line_width is line.width).  With
         overwrite, as plotly's batch applies them, a whole line or marker (line=...) is replaced first, from
-        either, and the paths into it (line_width) are set after, in whatever order they were given.  A key that
-        fails stops it there: the keys before it are applied, as plotly's batch applies them, and not those after."""
+        either, and the paths into it (line_width) are set after, in whatever order they were given.  A value
+        refused stops the batch there: the ones given before it are set, and none after."""
         if not overwrite:
             before = _snapshot(self)
             _update(self, dict1, before)
@@ -366,7 +387,8 @@ class _Trace:
         for part in (dict1, kwargs):
             for key in part or ():
                 _resolve(self, key, "check")
-        # (plotly sets each key in turn: which one fails, if any, found by setting them on a copy)
+        # (plotly's batch records the values in the order given and stops at the first it refuses: found by
+        # setting them in that order on a copy of the trace, so a refused value changes nothing after it)
         error, trial = None, self._copy()
         for i, (key, value) in enumerate(items):
             try:
@@ -374,10 +396,11 @@ class _Trace:
             except Exception as e:
                 error, items = e, items[:i]
                 break
-        first = [i for i, (k, _) in enumerate(items) if _str_path(k) in (["line"], ["marker"])]
-        # (a path set to the value it already has records nothing in plotly's batch, so the compound's value stands)
-        same = [i for i in range(len(items)) if i not in first and _unchanged(self, *items[i])]
-        for i in first + [i for i in range(len(items)) if i not in first and i not in same]:
+        first = [i for i, (k, _) in enumerate(items) if len(_str_path(k)) == 1 and _str_path(k)[0] in _COMPOUNDS]
+        # (a path, or a whole line or marker, set to the value it already has records nothing in plotly's batch,
+        # so another key's value for it stands)
+        same = [i for i in range(len(items)) if _unchanged(self, *items[i])]
+        for i in [i for i in first if i not in same] + [i for i in range(len(items)) if i not in first and i not in same]:
             _put(self, items[i][0], items[i][1], False)
         if error is not None:
             raise error
@@ -479,7 +502,7 @@ class Figure:
         def coords(values):
             if hasattr(values, "tolist"):
                 values = values.tolist()
-            return [v if v is None or math.isfinite(v) else None for v in values]
+            return [_json_value(v) for v in values]
         data = []
         for t in self.data:
             encoded = []
@@ -491,15 +514,14 @@ class Figure:
                 # distinguishes signed zero and integer/float substitutions.
                 if t._json_coords[i] is not None and repr(values) != t._json_snapshot[i]:
                     t._json_coords[i] = None
-                encoded.append(t._json_coords[i] if t._json_coords[i] is not None else
+                encoded.append(t._json_coords[i] if t._json_coords[i] is not None else None if values is None else
                                _json_column(values) if hasattr(values, "dtype") else coords(values))
-            x, y, z = encoded
-            trace = dict(type=t.type, x=x, y=y, z=z, scene="scene",
+            trace = dict(type=t.type)
+            # (an unset coordinate, trace.x = None, is left out, as plotly's to_dict)
+            trace.update((key, v) for key, v in zip(("x", "y", "z"), encoded) if v is not None)
+            trace.update(scene="scene",
                          line={k: _json_value(v) for k, v in t.line.to_plotly_json().items()},
                          marker={k: _json_value(v) for k, v in t.marker.to_plotly_json().items()})
-            for key in ("x", "y", "z"):
-                if getattr(t, key) is None:
-                    del trace[key]  # (a coordinate removed: left out, as plotly's to_json())
             for key in ("mode", "name", "showlegend", "legendgroup", "hovertemplate", "opacity", "visible",
                         "connectgaps"):
                 if getattr(t, key) is not None:
@@ -540,13 +562,21 @@ class Figure:
                 if rgb is not None:
                     return rgb
             return None
+        # (each axis typed and converted as the notebook's Plotly.js does, so the points sit where it draws them)
+        axes, ticks = [], {}
+        for k, key in enumerate(("x", "y", "z")):
+            cols = [_plotted(getattr(t, key)) for t in self.data]
+            to_c, labels = _axis_conversion(cols, [t.visible for t in self.data])
+            axes.append([[to_c(v) for v in c] for c in cols])
+            if labels is not None:
+                ticks[k] = labels
         prims, every = [], []
         for i, t in enumerate(self.data):
             if (t.visible is not None and t.visible is not True) or any(v is None for v in (t.x, t.y, t.z)):
                 continue  # (hidden, or missing a coordinate: Plotly.js draws nothing for it)
             own = _qualitative.Plotly[i % len(_qualitative.Plotly)]
             pts = [p if all(v is not None and math.isfinite(v) for v in p) else None
-                   for p in zip(t.x, t.y, t.z)]
+                   for p in zip(axes[0][i], axes[1][i], axes[2][i])]
             flags = (t.mode or "lines").split("+")
             if "lines" in flags:
                 prims.append(Lines(pts, color=color(t.line.color, own),
@@ -559,6 +589,9 @@ class Figure:
             every.extend(p for p in pts if p is not None)
         if not every:
             return Graphics3d(prims, axes_labels=self._axis_titles, title=self._title)
+        for k, labels in list(ticks.items()):
+            # (a category axis labels its categories, a date axis its dates, as Plotly's axis ticks)
+            ticks[k] = labels(min(p[k] for p in every), max(p[k] for p in every))
         lo = [min(p[k] for p in every) for k in range(3)]
         hi = [max(p[k] for p in every) for k in range(3)]
         span = [(b - a) or 1.0 for a, b in zip(lo, hi)]
@@ -572,7 +605,7 @@ class Figure:
                                    color=color(t.line.color, _qualitative.Plotly[0])))
         m = max(span)
         return Graphics3d(prims, axes_labels=self._axis_titles, title=self._title,
-                          aspect_ratio=[m / span[0], m / span[1], m / span[2]])
+                          aspect_ratio=[m / span[0], m / span[1], m / span[2]], _tick_labels=ticks)
 
     def _repr_mimebundle_(self, include=None, exclude=None):
         import json
@@ -634,7 +667,16 @@ def _unchanged(trace, key, value):
     except (ValueError, NotImplementedError):
         return False
     if isinstance(current, _Props):
-        return False
+        # (a whole line or marker: the same properties set, None as no properties; arrays compared as plotly's)
+        if value is None or (isinstance(value, dict) and all(isinstance(k, str) for k in value)):
+            try:
+                value = type(current)(value)
+            except Exception:
+                return False
+        try:
+            return isinstance(value, type(current)) and bool(_vals_equal(value._set, current._set))
+        except Exception:
+            return False
     try:
         return bool(_vals_equal(current, value))
     except Exception:
@@ -676,17 +718,243 @@ def _selector_matches(trace, selector):
 
 
 def _values(v):
-    """a column or an array as a list of plain numbers (None for a missing value)"""
+    """a column or an array as a list of plain numbers (None for a missing value); a column holding a string is
+    categorical, as plotly's: its values are kept as they are (a missing or NaN one None)"""
     if hasattr(v, "tolist"):
         v = v.tolist()
+    category = any(isinstance(a, str) for a in v)
     out = []
     for a in v:
-        if a is None:
-            out.append(None)
+        if a is None or (category and isinstance(a, str)):
+            out.append(a)
+            continue
+        if category and isinstance(a, int):
+            out.append(a)  # (an int among the categories keeps its own value, however large, as plotly's)
             continue
         f = float(a)
-        out.append(f if f == f else None)
+        if category:
+            # (a number among the categories keeps its own value; a NaN or an infinity is missing, as in the JSON)
+            out.append(a if f - f == 0 else None)
+        else:
+            out.append(f if f == f else None)
     return out
+
+
+# Plotly.js's axis types and data-to-position conversions, for the SVG fallback: ported from Plotly.js 3.1.0 (MIT,
+# the bundle in web/vendor/plotly): its axis autotype (date, category or linear from the first trace with values),
+# cleanNumber, fast-isnumeric, dateTime2ms and the category axis's map, applied to the values the figure's JSON holds.
+
+# (ECMAScript's Number(string): its white space, decimal, Infinity and 0x/0o/0b literals; no underscores, no nan)
+_JS_SPACE = "\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a" \
+            "\u2028\u2029\u202f\u205f\u3000\ufeff"
+# (JavaScript's regular-expression \s: Python's also matches \x1c-\x1f and \x85)
+_JS_S = "\\t\\n\\v\\f\\r \\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff"
+
+
+def _js_number(text):
+    import re
+    text = text.strip(_JS_SPACE)
+    if not text:
+        return 0.0
+    if re.fullmatch(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", text):
+        return float(text)
+    if re.fullmatch(r"[+-]?Infinity", text):
+        return float(text.replace("Infinity", "inf"))
+    m = re.fullmatch(r"0(?:([xX][0-9a-fA-F]+)|([oO][0-7]+)|([bB][01]+))", text)
+    if m:
+        try:
+            return float(int(text[2:], 16 if m.group(1) else 8 if m.group(2) else 2))
+        except OverflowError:
+            return float("inf")  # (Number("0x" + "f" * 257) is Infinity)
+    return float("nan")
+
+
+def _finite_number(v):
+    """v as a float when it is a finite number (a bool is not one), else None"""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    try:
+        f = float(v)
+    except OverflowError:
+        return None
+    return f if f - f == 0 else None
+
+
+def _js_isnumeric(v):
+    """fast-isnumeric: a finite number, or a string Number() reads as one (a blank string is not)"""
+    if isinstance(v, str):
+        if not v.strip(_JS_SPACE):
+            return False
+        f = _js_number(v)
+        return f - f == 0
+    return _finite_number(v) is not None
+
+
+def _js_clean_number(v):
+    """Plotly.js's cleanNumber: a string's quotes, %, $, #, commas and spaces dropped, then the number, or None"""
+    import re
+    if isinstance(v, str):
+        v = re.sub(r"^['\"%%,$#%s]+|[, ]|['\"%%,$#%s]+$" % (_JS_S, _JS_S), "", v)
+        return _js_number(v) if _js_isnumeric(v) else None
+    return _finite_number(v)
+
+
+def _js_string(v):
+    """JavaScript's String(v) of a JSON value: a category's name"""
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return "null"
+    if isinstance(v, (list, tuple)):
+        return ",".join("" if e is None else _js_string(e) for e in v)
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        try:
+            f = float(v)
+        except OverflowError:
+            return "Infinity" if v > 0 else "-Infinity"
+        if f != f:
+            return "NaN"
+        if f in (float("inf"), float("-inf")):
+            return "Infinity" if f > 0 else "-Infinity"
+        if f == 0:
+            return "0"
+        # (Number::toString: the shortest digits, in positional form for exponents -7 < e < 21)
+        mantissa, exp = ("%r" % abs(f)).lower().partition("e")[::2]
+        whole, _, frac = mantissa.partition(".")
+        digits = (whole + frac).lstrip("0")
+        point = len(whole.lstrip("0")) if whole.strip("0") else -(len(frac) - len(frac.lstrip("0")))
+        point += int(exp or 0)
+        digits = digits.rstrip("0")
+        if len(digits) <= point <= 21:
+            out = digits + "0" * (point - len(digits))
+        elif 0 < point <= 21:
+            out = digits[:point] + "." + digits[point:]
+        elif -6 < point <= 0:
+            out = "0." + "0" * -point + digits
+        else:
+            out = digits[0] + ("." + digits[1:] if len(digits) > 1 else "") + "e" + ("+" if point > 0 else "-") \
+                + str(abs(point - 1))
+        return ("-" if f < 0 else "") + out
+    return str(v)
+
+
+def _days_from_civil(y, m, d):
+    """days since 1970-01-01 of a proleptic Gregorian date (H. Hinnant's days_from_civil)"""
+    y -= m <= 2
+    era = y // 400  # (Python's // floors: Hinnant's C writes (y >= 0 ? y : y - 399) / 400)
+    yoe = y - era * 400
+    doy = (153 * (m + (-3 if m > 2 else 9)) + 2) // 5 + d - 1
+    return era * 146097 + yoe * 365 + yoe // 4 - yoe // 100 + doy - 719468
+
+
+def _civil_from_days(z):
+    z += 719468
+    era = z // 146097
+    doe = z - era * 146097
+    yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+    doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+    mp = (5 * doy + 2) // 153
+    d, m = doy - (153 * mp + 2) // 5 + 1, mp + (3 if mp < 10 else -9)
+    return yoe + era * 400 + (m <= 2), m, d
+
+
+def _js_date_ms(v):
+    """Plotly.js's dateTime2ms (no world calendar): a string or number read as a date, in ms since 1970, or None"""
+    import re
+    import datetime
+    if isinstance(v, bool) or not isinstance(v, (str, int, float)):
+        return None
+    m = re.search(r"^[%s]*(-?[0-9]{4}|[0-9]{2})(-([0-9]?[0-9])(-([0-9]?[0-9])([ Tt]([01]?[0-9]|2[0-3])(:([0-5][0-9])"
+                  r"(:([0-5][0-9](\.[0-9]+)?))?(Z|z|[+\-][0-9]{2}(:?[0-9]{2})?)?)?)?)?)?[%s]*$" % (_JS_S, _JS_S),
+                  _js_string(v), re.M)
+    if not m:
+        return None
+    year, month, day = m.group(1), int(m.group(3) or 1), int(m.group(5) or 1)
+    if len(year) == 2:
+        base = datetime.date.today().year - 70
+        year = (int(year) + 2000 - base) % 100 + base
+    else:
+        year = int(year)
+    if not 1 <= month <= 12 or not 1 <= day <= (_days_from_civil(year + (month == 12), month % 12 + 1, 1)
+                                                - _days_from_civil(year, month, 1)):
+        return None
+    return (_days_from_civil(year, month, day) * 86400000.0 + int(m.group(7) or 0) * 3600000.0
+            + int(m.group(9) or 0) * 60000.0 + float(m.group(11) or 0) * 1000.0)
+
+
+def _js_autotype(values):
+    """Plotly.js's autotype of an axis from its first trace's values: 'date', 'category' or 'linear'"""
+    n = len(values)
+    step, seen, sample, s = max(1, (n - 1) / 1000), set(), [], 0
+    while s < n:
+        v = values[int(s + 0.5)]
+        s += step
+        if _js_string(v) not in seen:
+            seen.add(_js_string(v))
+            sample.append(v)
+    if sum(_js_date_ms(v) is not None for v in sample) > 2 * sum(_js_isnumeric(v) for v in sample):
+        return "date"
+    numbers = sum(not isinstance(v, bool) and _js_clean_number(v) is not None for v in sample)
+    if sum(isinstance(v, (bool, str)) and _js_clean_number(v) is None for v in sample) > 2 * numbers:
+        return "category"
+    return "linear"
+
+
+def _plotted(values):
+    """a trace's coordinates as its figure JSON holds them (None when unset; a non-finite number null)"""
+    if values is None:
+        return []
+    return [_json_value(v) for v in (values.tolist() if hasattr(values, "tolist") else values)]
+
+
+def _axis_conversion(cols, visible):
+    """(a value's position, a function of the drawn range giving the axis's tick labels or None) for an axis whose
+    traces hold cols, as Plotly.js types it from the first trace that has values on it (not one with
+    visible=False) and places a category in the order the drawn traces (visible=True) first give it"""
+    kind = next((_js_autotype(c) for c, vis in zip(cols, visible) if vis is not False and c), "linear")
+    if kind == "category":
+        order, names = {}, []
+        for c, vis in zip(cols, visible):
+            if vis is None or vis is True:
+                for v in c:
+                    if v is not None and _js_string(v) not in order:
+                        order[_js_string(v)] = float(len(order))
+                        names.append(_js_string(v))
+        def labels(lo, hi):
+            shown = names[int(lo):int(hi) + 1]
+            every = max(1, -(-len(shown) // 12))
+            return [(float(int(lo) + i), name) for i, name in enumerate(shown) if i % every == 0]
+        return (lambda v: None if v is None else order.get(_js_string(v))), labels
+    if kind == "date":
+        def position(v):
+            ms = _js_date_ms(v)
+            return ms if ms is not None else _js_number(v) if _js_isnumeric(v) and isinstance(v, str) else \
+                _finite_number(v)
+        def labels(lo, hi):
+            from _graphics import nice_ticks
+            day = 86400000.0
+            scale = day if hi - lo >= 2 * day else 1000.0
+            out = []
+            for t in nice_ticks(lo / scale, hi / scale, 4)[0]:
+                ms = t * scale
+                us = round(ms * 1000)  # (in whole microseconds, so a millisecond tick keeps its digits)
+                y, mo, d = _civil_from_days(us // 86400000000)
+                text = "%04d-%02d-%02d" % (y, mo, d)
+                if scale != day:
+                    rest = us % 86400000000
+                    text += " %02d:%02d:%02d" % (rest // 3600000000, rest % 3600000000 // 60000000,
+                                                 rest % 60000000 // 1000000)
+                    if rest % 1000000:
+                        # (a tick within a second shows its fraction, as Plotly's 10:00:00.001)
+                        text += "." + ("%06d" % (rest % 1000000)).rstrip("0")
+                out.append((ms, text))
+            return out
+        return position, labels
+    # (a linear axis: a number keeps its own value, as the SVG before; a string is read by cleanNumber)
+    return (lambda v: int(v) if isinstance(v, bool) else (v if _finite_number(v) is not None else None)
+            if not isinstance(v, str) else _js_clean_number(v)), None
 
 
 _TYPED_INT = {"int8": "i1", "int16": "i2", "int32": "i4", "uint8": "u1", "uint16": "u2", "uint32": "u4"}
@@ -702,11 +970,16 @@ def _json_column(values, dtype=None):
     import base64
     import math
     import struct
+    if type(values).__name__ == "ndarray" and (values.ndim > 1 or str(values.dtype) in ("float32", "float64")):
+        return _json_ndarray(values)
     dtype = str(dtype if dtype is not None else getattr(values, "dtype", ""))
     values = values.tolist() if hasattr(values, "tolist") else list(values)
     # JSON has no NaN or infinity literals. Missing values remain explicit gaps,
     # including a column that mixes None with a non-finite floating-point value.
     values = [None if isinstance(v, float) and not math.isfinite(v) else v for v in values]
+    if any(type(v).__name__ == "Decimal" for v in values):
+        # (a Decimal is written as its number, as plotly's JSON encoder: a plain array)
+        return [_json_value(v) for v in values]
     if not values or any(v is None or isinstance(v, bool) for v in values):
         return values
     if dtype in ("float32", "float64"):
@@ -727,6 +1000,33 @@ def _json_column(values, dtype=None):
         return values
     fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u1": "B", "u2": "H", "u4": "I"}[code]
     return dict(dtype=code, bdata=base64.b64encode(struct.pack("<" + fmt * len(values), *values)).decode("ascii"))
+
+
+def _json_ndarray(a):
+    """An N-d (or float) ndarray as plotly's JSON writes it: a typed array of its values in C order (NaN and
+    infinities as they are) with an N-d one's shape ("2, 2"), int64 narrowed to i1/i2/i4 and uint64 to u1/u2/u4; nested lists for
+    any other dtype, an int64 or uint64 array that doesn't fit 32 bits, or an empty array."""
+    import base64
+    import struct
+    values = a.reshape(-1).tolist()
+    kind, dtype = a.dtype.kind, str(a.dtype)
+    code = None
+    if values and dtype in ("float32", "float64"):
+        code = "f4" if dtype == "float32" else "f8"
+    elif values and dtype in _TYPED_INT:
+        code = _TYPED_INT[dtype]
+    elif values and dtype in ("int64", "uint64"):
+        lo, hi = min(values), max(values)
+        ranges = (("i1", -128, 127), ("i2", -32768, 32767), ("i4", -2147483648, 2147483647)) if kind == "i" else \
+            (("u1", 0, 255), ("u2", 0, 65535), ("u4", 0, 4294967295))
+        code = next((c for c, low, high in ranges if low <= lo and hi <= high), None)
+    if code is None:
+        return a.tolist()
+    fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u1": "B", "u2": "H", "u4": "I"}[code]
+    out = dict(dtype=code, bdata=base64.b64encode(struct.pack("<" + fmt * len(values), *values)).decode("ascii"))
+    if a.ndim > 1:
+        out["shape"] = ", ".join(str(n) for n in a.shape)
+    return out
 
 
 def _column(data, key, what):
