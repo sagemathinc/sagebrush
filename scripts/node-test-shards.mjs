@@ -53,15 +53,15 @@ export function shardOf(test, files, weights) {
 }
 
 // The shards a change's paths need beyond shard 1: sorted, without duplicates.  A mapped test that isn't in node-tests'
-// list (renamed, deleted) selects every shard: never fewer than the rule meant.  Without a build, target/'s files are only
-// known from the weights, which can be stale (a weighted file the build no longer makes, or the reverse: Codex on #15521),
-// so each test's shard is taken under both lists, with and without them, and both are selected when they differ.
+// list (renamed, deleted) selects every shard: never fewer than the rule meant.  With no target/ directory the eventual
+// file list is unknown (the weights' target/ keys can be stale in any subset: Codex round 1 on #15547), so a mapped path
+// selects every shard.  (target/ is tracked in git, so the changes job's checkout always has it and reads it from disk.)
 export function pathShards(changed, { rules = readRules(), weights = readWeights(), files = null, root = ROOT } = {}) {
   const tests = new Set();
   for (const r of rules) if (changed.some((p) => r.paths.some((re) => re.test(p)))) r.tests.forEach((t) => tests.add(t));
   if (!tests.size) return [];
-  const built = existsSync(join(root, "target"));
-  const lists = files ? [files] : built ? [nodeTestFiles(root, weights)] : [nodeTestFiles(root, weights), nodeTestFiles(root, weights, [])];
+  if (!files && !existsSync(join(root, "target"))) return Array.from({ length: SHARDS }, (_, i) => i + 1);
+  const lists = [files ?? nodeTestFiles(root, weights)];
   const out = new Set();
   for (const t of tests) {
     for (const all of lists) {
