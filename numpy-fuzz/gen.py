@@ -622,6 +622,7 @@ class Ctx:
         self.anon = 0
         self.masked = []  # (out type, where= mask or None if not fixed by the AST)
         self.fresh_mask = True  # a fresh ufunc result's where= mask (True: no mask)
+        self.loop_dt = None  # the outermost ufunc's computation dtype (inputs, dtype=), not out='s
         self.static = static  # node -> (dtype, shape, value nodes) or None
 
     def own(self):
@@ -859,6 +860,7 @@ def infer_ufunc(name, args, kwnodes, cx):
                 dt = d if dt is None else promote(dt, d)
     out_dt = table_lookup(name, dt)
     forced = dt_of(kw.get("dtype")) or dt_of(kw.get("signature"))
+    cx.loop_dt = forced or dt
     if forced and out_dt is not None:
         out_dt = forced if kind(table_lookup(name, forced) or "object") != "b" else "bool"
     shape = broadcast(*[shape_of(t) for t in args])
@@ -1155,7 +1157,7 @@ def analyze_stmt(stmt, env, made, static=None):
             infer(node["e"]["l"], Ctx(env, stmt["id"], static))
     return {"type": t, "deps": deps, "writes": sorted(writes, key=_vkey), "tags": sorted(tags),
             "reads": sorted(cx.reads, key=_vkey), "undefined": cx.undefined,
-            "elems": elems, "wrote": wrote, "touched": touched, "base": base}
+            "elems": elems, "wrote": wrote, "touched": touched, "base": base, "loop_dt": cx.loop_dt}
 
 
 def _vkey(name):
@@ -2048,7 +2050,7 @@ def stmt_info(ast):
         out[st["id"]] = {"op": st["op"], "target": st["target"], "writes": info["writes"],
                          "tolerance_op": tolerance(st, entry, info["base"]), "elems": info["elems"],
                          "wrote": info["wrote"], "touched": info["touched"],
-                         "operands": operands(st["node"])}
+                         "operands": operands(st["node"]), "loop_dt": info["loop_dt"]}
     return out
 
 
