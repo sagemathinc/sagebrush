@@ -81,7 +81,8 @@ test("a read never writes over newer data, nor makes a renamed file's name again
 // (a seed of the TESTS generator: a text handle's read-ahead bookkeeping (lib/_pyjs_open.py _read_ahead) decoded the
 // file's bytes from offset 0 for every 8 KiB chunk, and encoded a written buffer whole for every readline(): reading a
 // file line by line was quadratic, 200,000 lines over two minutes where master takes 0.25 s. Pinned as work, not time:
-// the bytes _chars and _enc go over in a 1 MiB file read line by line stay within a few times its size)
+// the bytes _chars, _piece (the counter's decoding) and _enc go over in a 1 MiB file read line by line stay within
+// a few times its size)
 test("a text handle read line by line goes over its bytes a bounded number of times", () => {
   const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-work-"));
@@ -89,9 +90,12 @@ test("a text handle read line by line goes over its bytes a bounded number of ti
     `import os; os.chdir(${JSON.stringify(d)})`,
     "import _pyjs_open as M",
     "W = [0]",
-    "_c, _e = M.TextFile._chars, M._enc",
+    "_c, _e, _p = M.TextFile._chars, M._enc, M.TextFile._piece",
     "def chars(self, src, b):",
     "    W[0] += min(b, len(src)); return _c(self, src, b)",
+    "def piece(self, data, enc, final):",
+    "    W[0] += len(data); return _p(self, data, enc, final)",
+    "M.TextFile._piece = piece",
     "def enc(f, data):",
     "    W[0] += len(data); return _e(f, data)",
     "M.TextFile._chars = chars",

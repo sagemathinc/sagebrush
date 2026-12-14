@@ -217,13 +217,17 @@ are master's. Pinned by `test/file-dropped.test.ts` and the divergence test in `
 ## Text-file positions are characters
 
 CPython's text files give `tell()` an opaque cookie, which is the byte offset for a stateless encoding. Sagebrush's
-`tell()`, `seek()` and `truncate(size)` count positions in the text's characters, after newline translation.
+`tell()` and `seek()` count positions in the text's characters, after newline translation.
 
 These are the same for ASCII text without `"\r\n"`. In other text they differ: `'café'` is at 4 here and at 5 in
 CPython, and a `"\r\n"` read as `"\n"` is one position here and two in CPython. A position `tell()` gave is still the
-same place when it is passed back to `seek()` or `truncate()`, so saving a position and returning to it cuts nothing
-written before it.
+same place when it is passed back to `seek()`. This was so on master already.
 
-`truncate(size)` with a size counted by hand in bytes cuts at that many characters instead.
+`truncate(size)` takes both kinds of number. A size this handle's `tell()` gave (the newest 4,096 it gave) is that
+position, so saving a position and returning to it cuts nothing written before it. Any other size is the file's
+bytes, as CPython's, so a size from `os.path.getsize` or counted in bytes cuts there. A byte size that happens to
+equal a position `tell()` gave is taken as that position. Characters are never more than bytes, so that cut keeps at
+least the bytes asked for, never fewer.
 
-This was so on master already. `test/file_dropped_cases.py` pins the round trip in four encodings.
+`test/file_dropped_cases.py` pins both: the round trip in four encodings, and a byte size in three (an append rolled
+back to `getsize`) and in non-ASCII and CRLF text.
