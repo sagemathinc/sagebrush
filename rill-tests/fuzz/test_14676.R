@@ -20,3 +20,12 @@ summary(c(1e-12, 0, NA, NA, NA))
 summary(c(1, rep(NA, 100001)))
 summary(c(1e-12, 0, rep(NA, 123456)))
 summary(data.frame(x = c(1, rep(NA, 100001))))
+#-- fuzz-14676-summary-na-count-format
+summary(c(1, rep(NA, 100000)))
+summary(data.frame(x = c(1, rep(NA, 100000))))
+summary(c(0, 1e-8, rep(NA, 10)))
+x <- summary(c(1, NA)); x[7] <- 10000001; x
+x <- summary(c(1, NA)); x[7] <- 2.5; x
+x <- summary(c(1, NA)); x[7] <- 0; x
+s <- summary(c(10, 20, NA)); s["NA's"] <- NA; s
+options(scipen = -5); summary(c(1, NA))
