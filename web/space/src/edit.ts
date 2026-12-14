@@ -17,6 +17,7 @@ export function hasOutput(n) {
   return resultFields.some(k => n[k] != null);
 }
 export function clearOutput(n) {
+  delete n.ranAt;
   for (const k of resultFields) delete n[k];
 }
 
@@ -152,11 +153,31 @@ export function editSpace(root: HTMLElement, view) {
     pick.blur();
   };
 
+  // Drawer runs live on displayed copies. Carry their result fields through a
+  // redraw or save only for the same document node, never a replacement or undo.
+  function withRuns(next) {
+    const runs = new Map();
+    doc.nodes.forEach((n, i) => {
+      const shown = view.nodes[i];
+      if (view.runnable(n) && shown?.ranAt != null && shown.ranAt !== n.ranAt) runs.set(n, shown);
+    });
+    if (!runs.size) return next;
+    const nodes = next.nodes.map(n => {
+      const shown = runs.get(n);
+      if (!shown) return n;
+      const saved = { ...n };
+      clearOutput(saved);
+      for (const k of resultFields) if (shown[k] != null) saved[k] = shown[k];
+      saved.ranAt = shown.ranAt;
+      return saved;
+    });
+    return { ...next, nodes };
+  }
   function show(next, i, message) {
-    const prev = doc;
+    const prev = doc, displayed = withRuns(next);
     doc = next;
     index = i; edge = -1; linking = false;
-    view.render(doc, prev);
+    view.render(displayed, prev);
     if (doc.edges !== prev.edges || doc.nodes.length !== prev.nodes.length || doc.nodes.some((n, j) => n.title !== prev.nodes[j]?.title)) choices();
     refresh(message);
   }
@@ -412,8 +433,8 @@ export function editSpace(root: HTMLElement, view) {
     apply.disabled = part("cancel").disabled = true;
     status();
     try {
-      const data = fileData(savingDoc, withPicture);
-      if (pictures.size) checkSpace(view.display(data));
+      const data = fileData(withRuns(savingDoc), withPicture);
+      checkSpace(view.display(data));
       if (copy !== undefined) {
         const made = await copyOwn(copy, data);
         file = made.path;
@@ -539,7 +560,7 @@ export function editSpace(root: HTMLElement, view) {
       const program = doc[programs]?.find(p => p.id === n.id);
       if (!program || program.text !== n.text || program.lang !== n.lang) return;
       if (n.text === preset(n).text && n.lang === preset(n).lang) return;
-      pictures.set(n.id, { program, image: n.png ? { png: n.png } : { svg: n.svg } });
+      pictures.set(n.id, { program, image: { ranAt: n.ranAt, ...(n.png ? { png: n.png } : { svg: n.svg }) } });
     },
     get original() { return clean.textures ?? defaultBindings(clean[programs]); },
     reset(data, path, writer?: WriteSpace) {

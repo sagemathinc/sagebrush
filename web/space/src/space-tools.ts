@@ -24,7 +24,7 @@ export interface SpaceTools {
 
 export function sceneTools(editor: ReturnType<typeof editSpace>, focus: (id: string, distance?: number) => void,
   changed: (id: string) => void, status: (message: string) => void) {
-  let last: { code: string; result: Result } | undefined;
+  let last: { code: string; result: Result; ranAt: number } | undefined;
   let job: AbortController | undefined, kernel: ReturnType<typeof newKernel> | undefined, stopped = false;
   function check() {
     if (stopped) throw Error("Session closed");
@@ -32,17 +32,19 @@ export function sceneTools(editor: ReturnType<typeof editSpace>, focus: (id: str
   }
   function content(change: { text: string } | { code: string }) {
     if ("text" in change) return { text: change.text };
-    const r = last?.code === change.code ? last.result : null;
+    const match = last?.code === change.code ? last : null;
+    const r = match?.result;
     const display = (mime: string) => r?.displays.findLast((b) => b[mime])?.[mime];
     const scene = display(SCENE);
-    return { text: change.code, lang: "sage", output: r?.out.trimEnd() ?? "", outputError: !!r?.error,
+    return { text: change.code, lang: "sage", ...(match ? { ranAt: match.ranAt } : {}),
+      output: r?.out.trimEnd() ?? "", outputError: !!r?.error,
       scene: scene ? JSON.parse(scene) : null, svg: scene ? null : display("image/svg+xml") ?? null, png: display("image/png") ?? null };
   }
   const tools = (request?: symbol): SpaceTools => ({
     addObject(spec) {
       check();
       const data = content(spec);
-      const plot = spec.kind === "plot", solid = plot && !!data.scene;
+      const plot = spec.kind === "plot", solid = plot && "scene" in data && !!data.scene;
       const id = editor.insert({ title: spec.title, kind: solid ? "plot3d" : spec.kind === "note" ? "note" : "code",
         ...data, ...(plot && !solid ? { figure: true, size: spec.size ? [...spec.size] : [9, 7.2, 0.25] } : {}) }, spec.position, request);
       changed(id);
@@ -63,7 +65,7 @@ export function sceneTools(editor: ReturnType<typeof editSpace>, focus: (id: str
         const r = await run(code, "sage", { kernel, signal: controller.signal });
         const result = { out: r.stopped || r.out, displays: r.displays, error: !!(r.stopped || r.error) };
         if (r.stopped && !stopped) status(r.stopped);
-        if (!controller.signal.aborted) last = { code, result };
+        if (!controller.signal.aborted) last = { code, result, ranAt: Date.now() };
         return result;
       } catch (e) {
         close();

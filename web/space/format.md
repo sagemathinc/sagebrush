@@ -50,7 +50,9 @@ Press **I** or choose **Edit** to work on the ground. This releases mouse look a
 
 **Save a copy** puts an example in your files. Open a `.space.json` from the file browser with **Open in 3D**. **Save** updates that file, or the file shown in a chat. Generated rooms inside a space are for exploring. In a tree space, `nodes` and `edges` hold your additions alongside the generated top directory. The generated files, folders and import links stay out of the saved document.
 
-Changing code or its language clears the previous output. Each Run has a 30-second wall-clock limit including setup and preview. At the limit the interpreter restarts and loses its variables. Leaving the space interrupts a running program.
+A run stores `ranAt` with the object's output, in milliseconds since the Unix epoch (a finite number from 0 through 8,640,000,000,000,000). For the same code and language, the viewer shows the browser's result if it is newer than the saved one. A missing `ranAt` counts as zero. A tie shows the saved result and keeps the local copy.
+
+Changing code or its language clears the previous output and `ranAt`. Each Run has a 30-second wall-clock limit including setup and preview. At the limit the interpreter restarts and loses its variables. Leaving the space interrupts a running program.
 
 ## What each object is for: `summary`
 

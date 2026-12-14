@@ -19,7 +19,7 @@ import { waypoint } from "./waypoint.ts";
 import { navigation } from "./navigation.ts";
 import { sizeOf } from "./sizes.ts";
 import { treeRoom, resolveImport } from "./treeroom.ts";
-import { checkSpace, readText, readable, sameSite, utf8Bytes, ROOM_TEXT, LIMITS } from "./read.ts";
+import { checkSpace, readText, readable, sameSite, utf8Bytes, validRunTime, ROOM_TEXT, LIMITS } from "./read.ts";
 import { clearOutput, editSpace, hasOutput } from "./edit.ts";
 import { createAgent } from "./agent.ts";
 import { startDemoAgent } from "./demo-agent.ts";
@@ -1857,6 +1857,7 @@ async function runNode(nd) {
       return { ok: false, stopped: true };
     }
     clearOutput(nd);
+    nd.ranAt = Date.now();
     nd.output = r.out.replace(/\s+$/, "") + (r.stopped ? (r.out ? "\n" : "") + r.stopped : "");
     nd.outputError = r.error;
     const last = (mime) => [...r.displays].reverse().find((b) => b[mime])?.[mime];
@@ -1945,7 +1946,7 @@ function keep(nd) {
   const edited = String(nd.text ?? "") !== fileText(nd);
   const v = { base: fileText(nd), baseLang: nd._file?.lang ?? null, text: edited ? nd.text : null, ...Object.fromEntries(KEEP.map((k) => [k, nd[k] ?? null])) };
   if (!scopes.length && (edited || nd.lang !== nd._file?.lang)) draftKeys.add(keyOf(nd));
-  try { keepEdit(localStorage, keyOf(nd), { at: Date.now(), ...v }); } catch {}
+  try { keepEdit(localStorage, keyOf(nd), { at: nd.ranAt ?? Date.now(), ...v }); } catch {}
 }
 function restore(nodes, outer = false, extra = false) {
   for (const [i, nd] of nodes.entries()) {
@@ -1960,12 +1961,15 @@ function restore(nodes, outer = false, extra = false) {
       }
       const code = typeof v.text === "string" && v.text !== nd._file.text;
       const mode = v.lang != null && v.lang !== nd.lang;
-      // A local run can fill a missing result, never replace the file's result.
-      // Recover actual drafts (including their own output) as before.
-      if (!code && !mode && hasOutput(nd)) { localStorage.removeItem(key); continue; }
+      const at = validRunTime(v.at) ? v.at : 0;
+      // Only compare runs of the same program. A draft keeps its own output.
+      if (!code && !mode && hasOutput(nd) && (!hasOutput(v) || at <= (nd.ranAt ?? 0))) {
+        if (at < nd.ranAt) localStorage.removeItem(key);
+        continue;
+      }
+      clearOutput(nd);
       if (code || mode) {
         if (outer) draftKeys.add(key);
-        clearOutput(nd);
         if (code) nd.text = v.text;
         if (mode) nd.lang = v.lang;
         if (outer && runnable(nd)) {
@@ -1973,6 +1977,7 @@ function restore(nodes, outer = false, extra = false) {
           if (mode) editing.code(extra ? -1 : i, nd, true);
         }
       }
+      if (hasOutput(v)) nd.ranAt = at;
       for (const k of KEEP) if (v[k] !== null && v[k] !== undefined) nd[k] = v[k];
     } catch {}
   }

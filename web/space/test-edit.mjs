@@ -171,7 +171,7 @@ const copy = async (name) => {
 const fixture = { format: "sagebrush-space", version: 1, title: "Programs", textures: {}, nodes: [
   { id: "array", kind: "code", text: "[[1]]" },
   { id: "plot", kind: "plot3d", text: "sphere()" },
-  { id: "print", kind: "code", text: "print(1)", output: "1", outputError: false, displays: ["1"], scene: { objects: [] }, svg: "<svg/>", png: "AA==" },
+  { id: "print", kind: "code", text: "print(1)", output: "1", ranAt: 1, outputError: false, displays: ["1"], scene: { objects: [] }, svg: "<svg/>", png: "AA==" },
 ] };
 await ev(`space3d.load(${JSON.stringify(fixture)}, "Programs")`);
 await copy("Programs");
@@ -211,7 +211,7 @@ await ev('space3d.select("plot")');
 ok(language === "sage" && plot.title === "Globe" && plot.text === "sphere()" && !("lang" in plot) &&
   await ev('document.querySelector(".mode").value === "sage"'), "renaming preserves implicit Sage mode", plot);
 await ev('space3d.select("print")');
-ok(print.text === "print(2)" && !["output", "outputError", "displays", "png", "svg", "scene"].some(k => k in print)
+ok(print.text === "print(2)" && !["ranAt", "output", "outputError", "displays", "png", "svg", "scene"].some(k => k in print)
   && await ev('document.querySelector(".output").textContent.includes("Not run") && !space3d.objects[2].userData.plot'),
   "Text clears stale output in the file and drawer", print);
 await ev(`${el("overlay")}.querySelector(".close").click()`);
@@ -290,10 +290,15 @@ await copy("Clock");
 await ev(`space3d.select("clock"); document.querySelector(".run").click()`);
 ok(await until(`Number(${nodes}[0].output) > 0 && !document.querySelector(".run").disabled`, 30000), "drawer ran the clock");
 const earlier = await ev(`${nodes}[0].output`);
+const drawerAt = await ev(`${nodes}[0].ranAt`);
+ok(drawerAt > 0 && drawerAt === await ev('JSON.parse(localStorage.getItem("space3d:edit:/Clock.space.json:clock")).at'),
+  "drawer result and local entry share a timestamp");
 await ev(`window.tools = space3d.startAgent(); true`);
 await click("chatfold");
 const later = await ev(`(async () => {
   const code = ${nodes}[0].text, result = await tools.run(code);
+  window.finished = Date.now();
+  await new Promise(r => setTimeout(r, 20));
   tools.updateObject("clock", {code});
   return result.out.trim();
 })()`);
@@ -301,11 +306,60 @@ await click("edit");
 await click("save");
 ok(await until("!space3d.unsaved") && Number(later) > Number(earlier) &&
   await ev(`readSpace("/Clock.space.json").then(s => s.nodes[0].output)`) === later, "saved the newer clock reading", { earlier, later });
+const savedAt = await ev(`readSpace("/Clock.space.json").then(s => s.nodes[0].ranAt)`);
+ok(savedAt > drawerAt && savedAt <= await ev("finished"), "scene tools save the run time even after a delayed update");
 await ev("window.beforeReload = true");
 await send("Page.reload");
 ok(await until(`!window.beforeReload && space3d.frames > 3 && space3d.select("clock")`, 30000), "reopened the clock");
 const reopened = await ev(`document.querySelector(".output").textContent.trim()`);
-ok(reopened === later, "saved output wins over the earlier drawer run", { earlier, later, reopened });
+ok(reopened === later && await ev(`${nodes}[0].ranAt`) === savedAt, "saved output wins over the earlier drawer run", { earlier, later, reopened });
+// The second program hasn't changed, but its input from the first program has.
+await ev(`space3d.load({format:"sagebrush-space", version:1, textures:{}, nodes:[
+  {id:"x", kind:"code", lang:"sage", text:"x = 7"},
+  {id:"square", kind:"code", lang:"sage", text:"print(x^2)", output:"49", ranAt:1}]})`);
+await copy("Squares");
+await ev('space3d.select("x")');
+await fill(`${el("overlay")}.querySelector(".editor textarea")`, "x = 8");
+await ev('space3d.select("square"); window.started = performance.now()');
+await click("runall");
+const square = 'document.querySelector(".output").textContent.trim()';
+const local = 'JSON.parse(localStorage.getItem("space3d:edit:/Squares.space.json:square"))';
+ok(await until(`${square} === "64" && ${el("runall")}.textContent === "Run all"`, 30000),
+  "Run all computes 64", await ev("({ms:Math.round(performance.now()-started)})"));
+const kept = await ev(local);
+ok(kept?.output === "64" && kept.at === await ev(`${nodes}[1].ranAt`), "kept the run at its computation time");
+await ev("window.beforeReload = true");
+await send("Page.reload");
+ok(await until(`!window.beforeReload && space3d.frames > 3 && space3d.select("square")`, 30000), "reopened Squares");
+const restored = await ev(`({x:${nodes}[0].text, output:${square}, local:${local}?.output, ranAt:${nodes}[1].ranAt})`);
+ok(restored.x === "x = 8" && restored.output === "64" && restored.ranAt === kept.at, "newer Run all result and draft survive reload", restored);
+ok(restored.local === "64" && await ev(`${local}.at`) === kept.at, "reload keeps the newer local run", restored);
+
+await click("edit");
+await click("add");
+await click("note");
+await click("save");
+ok(await until("!space3d.unsaved") && await ev(`(async () => {
+  const ws = await (await import("/sagebrush-share-copy.js")).openWorkspace();
+  const file = JSON.parse(new TextDecoder().decode((await ws.readUpTo("/Squares.space.json", 1<<20)).content));
+  return file.nodes[0].text === "x = 8" && file.nodes[0].ranAt > 0 &&
+    file.nodes[1].output === "64" && file.nodes[1].ranAt === ${kept.at};
+})()`), "save includes the recovered Run all results and their original times");
+
+// Compare the same local result with a newer file and with an older, undated space.
+await ev(`window.confirm = () => true;
+  for (const id of ["newer", "legacy", "tie", "mode"]) localStorage.setItem("space3d:edit:Times:" + id,
+    JSON.stringify({at:2, base:"print(x)", lang:id === "mode" ? "python" : "sage", output:"8"}));
+  space3d.load({format:"sagebrush-space", version:1, textures:{}, nodes:[
+    {id:"newer", kind:"code", lang:"sage", text:"print(x)", output:"9", ranAt:3},
+    {id:"tie", kind:"code", lang:"sage", text:"print(x)", output:"9", ranAt:2},
+    {id:"mode", kind:"code", lang:"sage", text:"print(x)", output:"9", ranAt:3},
+    {id:"legacy", kind:"code", lang:"sage", text:"print(x)", output:"7", svg:"<svg/>"}]}, "Times")`);
+ok(await ev(`${nodes}[0].output === "9" && ${nodes}[0].ranAt === 3`), "newer file result wins");
+ok(await ev(`${nodes}[1].output === "9" && !!localStorage.getItem("space3d:edit:Times:tie")`), "equal times keep both copies");
+ok(await ev(`${nodes}[2].lang === "python" && ${nodes}[2].output === "8" && ${nodes}[2].ranAt === 2`), "mode draft keeps its own result");
+ok(await ev(`${nodes}[3].output === "8" && ${nodes}[3].ranAt === 2 && !${nodes}[3].svg`),
+  "local run replaces the whole undated result, including its old figure");
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
