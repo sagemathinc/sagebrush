@@ -84,6 +84,30 @@ try {
     ok(won.ok?.generation === 0 && JSON.parse(before).sealed_meta === "first" && (await config()) === "config first", "…the first create completes: its HEAD and its config");
     ok((await create("again")).error?.status === 409 && (await stored(id)) === before && (await config()) === "config first", "a repeated create: 409, HEAD and config unchanged");
   }
+  // ---- a create held at its first await (its HEAD check): another create of the same id meanwhile is refused and writes
+  // nothing, so the lock is taken before that await
+  {
+    const id = "e".repeat(26), v = volume(id);
+    await v.testHold({ name: "create-check" });
+    const held = v.create({ vid: id, owner: sha(A), device: "one", sealed_meta: "held", config: b64("config held"), key_commitment: "kc" });
+    await beforeResult(v.testReached(), held);
+    const other = await v.create({ vid: id, owner: sha(A), device: "one", sealed_meta: "other", config: b64("config other"), key_commitment: "kc" });
+    const objects = (await bucket.list({ prefix: `v/${id}/` })).objects.length;
+    ok(other.error?.status === 409 && objects === 0, "a create held at its HEAD check: another create of the id meanwhile is 409, nothing written: " + JSON.stringify({ other: other.error?.status ?? "ok", objects }));
+    await v.testOpen({ name: "create-check" });
+    const won = await held;
+    ok(won.ok?.generation === 0 && JSON.parse(await stored(id)).sealed_meta === "held" && (await (await bucket.get(`v/${id}/config`)).text()) === "config held", "…the held create then completes: its HEAD and config");
+  }
+  // ---- creates of one id all at once, none held: before any of them reaches its HEAD check. One wins, and HEAD and
+  // config are both its own (the lock is taken before the first await, so no other create writes anything)
+  {
+    const id = "b".repeat(26), v = volume(id);
+    const results = await Promise.all(Array.from({ length: 16 }, (_, i) => v.create({ vid: id, owner: sha(A), device: "one", sealed_meta: "m" + i, config: b64("config " + i), key_commitment: "kc" })));
+    const won = results.map((r, i) => (r.ok ? i : -1)).filter((i) => i >= 0);
+    const head = JSON.parse(await stored(id)), cfg = await (await bucket.get(`v/${id}/config`)).text();
+    ok(won.length === 1 && results.every((r) => r.ok || r.error?.status === 409) && head.sealed_meta === "m" + won[0] && cfg === "config " + won[0],
+      "16 creates of one id at once: one wins; HEAD and config are both its own: " + JSON.stringify({ won, head: head.sealed_meta, cfg }));
+  }
 
   // ---- a volume: created with its config; HEAD at generation 0
   const config = "restic-config-bytes";
