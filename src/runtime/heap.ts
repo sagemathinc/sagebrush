@@ -20,8 +20,10 @@ import { fullGc } from "./gc";
 // --max-old-space-size-percentage (=P or P as the next word; P a decimal or
 // hexadecimal floating-point number), wherever it is, takes precedence
 // (Node's --help), the last one winning: that percentage of the machine's
-// memory, or of the process's memory constraint where smaller, in whole MiB
-// (rounded down; none restores V8's own sizing).  NODE_OPTIONS is read up to
+// memory, or of the process's memory constraint where there is one, figured as
+// Node 24 figures it (src/node_options.cc, MIT): the memory in whole MiB
+// (rounded down) times P / 100, truncated to whole MiB (none restores V8's
+// own sizing) (#14031).  NODE_OPTIONS is read up to
 // its first word that is not an option or an option's value, as Node does.
 export function oldSpaceFlag(g: any = globalThis): number | null {
   const p = g.process;
@@ -58,9 +60,10 @@ export function oldSpaceFlag(g: any = globalThis): number | null {
     } catch {
       // (no os module: the size flag's figure, or V8's own)
     }
-    if (typeof constrained === "number" && constrained > 0 && (!(typeof total === "number" && total > 0) || constrained < total)) total = constrained;
+    // (as Node: the constraint wherever there is one, even past the machine's memory; libuv's "none" is 0 or 2**64 - 1)
+    if (typeof constrained === "number" && constrained > 0 && constrained < 2 ** 64) total = constrained;
     if (typeof total === "number" && total > 0) {
-      const mib = Math.floor((total * pct) / 100 / 2 ** 20);
+      const mib = Math.trunc((Math.floor(total / 2 ** 20) * pct) / 100);
       return mib > 0 ? mib * 2 ** 20 : null;
     }
   }
