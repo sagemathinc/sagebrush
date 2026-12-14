@@ -308,6 +308,8 @@ def nan_taint(info, n, s):
         gen._walk(e, lambda x, _: found.append(x["n"]) if x.get("k") == "var" else None)
         return found
 
+    views = {}  # id(node) -> (element keys, shape) of the current statement's operand views
+
     def shape_of(name):
         sid = made.get(name)
         return info[sid].get("shape") if sid is not None else None
@@ -328,20 +330,29 @@ def nan_taint(info, n, s):
         size = math.prod(shape)
         if not isinstance(e, dict):
             return [False] * size
+
+        def fn(x):
+            return cur.get(x, False) and not finite(before(x, sid))
+        if id(e) in views:
+            # a variable or a view of one (x.T, x[::-1].T, ...): element by element, through
+            # gen's element keys. A view that does not map onto the result is not excused.
+            ks, sh = views[id(e)]
+            got = _broadcast([fn(x) for x in ks], sh, shape)
+            return got if got is not None else [False] * size
         k = e.get("k")
         if k == "var":
             ks = keys(e["n"])
             if not ks:
                 return [var.get(e["n"], False)] * size
-            def fn(x):
-                return cur.get(x, False) and not finite(before(x, sid))
             got = leaf(e["n"], shape, sid, fn)
-            return got if got is not None else [any(fn(x) for x in ks)] * size
+            return got if got is not None else [False] * size
         if k in ("lit", "nps", "dt"):
             return [False] * size
+        if k == "build" and e.get("b") in ("F", "broadcast") and "src" in e:
+            return etaint(e["src"], shape, sid)  # a copy in the same logical order
         parts = _call_parts(e)
-        if parts is None:  # lists, builds and the rest: whatever their variables hold
-            return [any(tainted(v) for v in names(e))] * size
+        if parts is None:  # lists, literal builds, views gen cannot map: not excused
+            return [False] * size
         op, args, kw = parts
         rule = rule or NAN_DEFINED.get(op)
         if rule is None:
@@ -373,11 +384,14 @@ def nan_taint(info, n, s):
         unknown = [None] * size
         if not isinstance(e, dict):
             return unknown
+        def fn(x):
+            v = before(x, sid)
+            return None if v is None else bool(set(v) & set(NANS))
+        if id(e) in views:
+            ks, sh = views[id(e)]
+            return _broadcast([fn(x) for x in ks], sh, shape) or unknown
         k = e.get("k")
         if k == "var":
-            def fn(x):
-                v = before(x, sid)
-                return None if v is None else bool(set(v) & set(NANS))
             return leaf(e["n"], shape, sid, fn) or unknown
         if k in ("lit", "nps", "list", "tuple"):
             v = gen.litval(e)
@@ -410,6 +424,16 @@ def nan_taint(info, n, s):
         elif undefined:
             t = sid in nan_stmts
         elif node.get("s") == "assign":
+            views.clear()
+            table = st.get("views") or {}
+
+            def note(x, path):
+                key = "/".join(map(str, path))
+                # a variable or a view built from one; a call's type can be its out= array,
+                # whose old elements are not what the call computes
+                if key in table and x.get("k") in ("var", "build"):
+                    views[id(x)] = table[key]
+            gen._walk(node, note)
             per = etaint(node["e"], shape, sid, rule)
             t = any(per)
         else:

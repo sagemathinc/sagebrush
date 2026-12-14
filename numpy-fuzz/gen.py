@@ -622,6 +622,7 @@ class Ctx:
         self.anon = 0
         self.masked = []  # (out type, where= mask or None if not fixed by the AST)
         self.fresh_mask = True  # a fresh ufunc result's where= mask (True: no mask)
+        self.types = {}  # id(node) -> inferred type, for the element keys of every operand
         self.loop_dt = None  # the outermost ufunc's computation dtype (inputs, dtype=), not out='s
         self.static = static  # node -> (dtype, shape, value nodes) or None
 
@@ -652,6 +653,13 @@ def dt_of(node):
 
 
 def infer(e, cx):
+    t = _infer(e, cx)
+    if cx.types is not None:
+        cx.types[id(e)] = t
+    return t
+
+
+def _infer(e, cx):
     k = e["k"]
     if k == "var":
         n = e["n"]
@@ -1151,13 +1159,22 @@ def analyze_stmt(stmt, env, made, static=None):
     deps = sorted({made[n] for n in cx.reads if n in made})
     writes = aliases(env, [o for o in cx.outs if o.get("k") == "nd"])
     elems, wrote, touched = element_sets(stmt, t or {}, cx)
+    fresh = "anon:%d:" % stmt["id"]
+    views = {}
+
+    def view(x, path):
+        y = cx.types.get(id(x))
+        if isinstance(y, dict) and y.get("k") == "nd" and not y["own"].startswith(fresh):
+            views["/".join(map(str, path))] = [_keys(y), list(y["sh"])]
+    _walk(node, view)
     base = None
     if stmt["op"] in ("**", "**="):
         base = env.get(node["t"], UNKNOWN) if node["s"] == "aug" else \
             infer(node["e"]["l"], Ctx(env, stmt["id"], static))
     return {"type": t, "deps": deps, "writes": sorted(writes, key=_vkey), "tags": sorted(tags),
             "reads": sorted(cx.reads, key=_vkey), "undefined": cx.undefined,
-            "elems": elems, "wrote": wrote, "touched": touched, "base": base, "loop_dt": cx.loop_dt}
+            "elems": elems, "wrote": wrote, "touched": touched, "base": base, "loop_dt": cx.loop_dt,
+            "views": views}
 
 
 def _vkey(name):
@@ -2051,7 +2068,7 @@ def stmt_info(ast):
                          "tolerance_op": tolerance(st, entry, info["base"]), "elems": info["elems"],
                          "wrote": info["wrote"], "touched": info["touched"],
                          "operands": operands(st["node"]), "loop_dt": info["loop_dt"],
-                         "node": st["node"],
+                         "node": st["node"], "views": info["views"],
                          "shape": info["type"]["sh"] if isinstance(info["type"], dict)
                          and info["type"].get("k") == "nd" else None}
     return out
