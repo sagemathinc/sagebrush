@@ -2401,17 +2401,26 @@ class Axes:
         """an autoscale asked of this Axes on these axes (matplotlib's _request_autoscale_view): the shared view
         computed again by its next reader"""
         for a in axes:
+            if not self._pending(a):
+                # (the view the axis goes stale from not known here: _add keeps it, after this, for its data)
+                for g in self._group(a):
+                    g.__dict__.pop("_staleview_" + a, None)
             self.__dict__["_areq_" + a] = self.__dict__.get("_areq_" + a, 0) + 1
 
     def _add(self, p, scalex=True, scaley=True):
         self._prims.append(p)
         held = {}
-        if p.kind not in ("text", "arrow", "axline") and getattr(self, "_lim", None) is None:
+        if p.kind == "axline":
+            # (a reference line asks its own axis only, and only outside the view)
+            asks = (("x", p.vertical), ("y", not p.vertical)) if p.options.get("autoscale_request", True) else ()
+        else:
+            asks = (("x", scalex), ("y", scaley))
+        if p.kind not in ("text", "arrow") and getattr(self, "_lim", None) is None:
             # (a 2-D Axes' shared view read since it last changed goes stale: matplotlib keeps it as it is until the next read
             # works it out, lazily; kept (at the end, once this data has changed what it changes), as it is before
             # this data, for an Axes turning its autoscaling off)
             view = None
-            for a, on in (("x", scalex), ("y", scaley)):
+            for a, on in asks:
                 if on and len(self._group(a)) > 1 and not self._pending(a):
                     if view is None:
                         self._prims.pop()  # (the view before this data)
@@ -4745,6 +4754,7 @@ class Axes:
         # (its limits read first, as matplotlib's get_xlim in invert_xaxis: the pending autoscale of both axes)
         self._stale("x")
         self._stale("y")
+        self._unstale()
         # (as matplotlib's Axis.set_inverted: limits that were set are
         # swapped; an autoscaled axis stays autoscaled, the other way round)
         lo, hi = self._opts.get(a + "min"), self._opts.get(a + "max")
@@ -4833,7 +4843,9 @@ class Axes:
         _log_base(s, kw, "x")
         if _scale_lims_kind(s) != _scale_lims_kind(self._opts.get("xscale", "linear")):
             # (matplotlib autoscales on a scale set only when the major locator's default limits change: linear,
-            # symlog and asinh share theirs; log and logit have their own)
+            # symlog and asinh share theirs; log and logit have their own; its autoscale_view reads the view first,
+            # a pending one of either axis worked out: _unstale)
+            self._unstale()
             self._request("x")
         # (the scale's default locators and formatters, as matplotlib's set_xscale: of every Axes sharing the axis,
         # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
@@ -4851,7 +4863,9 @@ class Axes:
         _log_base(s, kw, "y")
         if _scale_lims_kind(s) != _scale_lims_kind(self._opts.get("yscale", "linear")):
             # (matplotlib autoscales on a scale set only when the major locator's default limits change: linear,
-            # symlog and asinh share theirs; log and logit have their own)
+            # symlog and asinh share theirs; log and logit have their own; its autoscale_view reads the view first,
+            # a pending one of either axis worked out: _unstale)
+            self._unstale()
             self._request("y")
         # (the scale's default locators and formatters, as matplotlib's set_yscale: of every Axes sharing the axis,
         # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
@@ -4945,6 +4959,8 @@ class Axes:
             labels = [t.get_text() if hasattr(t, "get_text") else str(t) for t in labels]
         except TypeError:
             raise TypeError("labels=%r must be a sequence" % (labels,)) from None
+        # (the tick locations read, as matplotlib's set_ticklabels: the view by the locator's axis, Axes._unstale)
+        self._unstale(ticks=a)
         fixed = self._opts.get("_" + a + "minor") if minor else self._opts.get(a + "ticks")
         if not labels:
             fmt = ("null",)

@@ -258,3 +258,26 @@ for opt in ("scaled", "tight", "image"):
     print("shared", opt, "drawn", shared_drawn(opt), shared_drawn(opt, emit=False))
 for opt in ("tight", "image"):
     print("shared", opt, "read first", shared_first(opt))
+
+
+# (#7082 review 3: what reads the view (an inversion or a scale change of the other axis, tick labels set, the bounds a
+# reference line reads) leaves no stale view behind, so autoscale(False) then keeps the view the data gave)
+def kept_after(share, op):
+    fig, (a, b) = plt.subplots(2, **{share: True})
+    a.plot([1, 5], [1, 5])
+    exec(op)
+    ax = "x" if share == "sharex" else "y"
+    a.autoscale(False, axis=ax)
+    fig.canvas.draw()
+    g = (lambda q: q.get_xlim()) if ax == "x" else (lambda q: q.get_ylim())
+    out = (r(g(a)), r(g(b)))
+    plt.close(fig)
+    return out
+
+
+for share, op in (("sharex", "a.invert_yaxis()"), ("sharex", "a.set_yscale('log')"), ("sharey", "a.invert_xaxis()"),
+                  ("sharey", "a.set_xscale('log')"), ("sharex", "a.set_yticklabels([])"),
+                  ("sharex", "a.set_xticklabels([])"), ("sharey", "b.set_yticklabels([])"),
+                  ("sharex", "a.get_xlim(); a.axvline(10)"), ("sharex", "b.get_xlim(); b.axvline(10)"),
+                  ("sharey", "a.get_ylim(); a.axhline(10)")):
+    print("kept after", share, op, kept_after(share, op))
