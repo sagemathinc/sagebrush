@@ -14,7 +14,7 @@
 // lets only the lander's App push there): the request is believed only because of who could push it, as its commits
 // aren't verified.  With no such rule active, nothing is run and it's logged.  The plan is Train-Base's own, and only
 // when Train-Base is on master and the head descends from it: no train content ever chooses what runs (C3).
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import * as C from "./controller.mjs";
@@ -26,10 +26,11 @@ export const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const SHA = /^[0-9a-f]{40}$/;
 const JOB = /^[a-z0-9][a-z0-9-]*$/;
 
-const git = (dir, args) =>
-  spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args], {
-    cwd: dir, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }, maxBuffer: 64 << 20,
-  });
+const GIT = ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper="];
+const gitOpts = (dir) => ({
+  cwd: dir, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }, maxBuffer: 64 << 20,
+});
+const git = (dir, args) => spawnSync("git", [...GIT, ...args], gitOpts(dir));
 
 // ---- the public API, anonymously
 async function getJson(url, f) {
@@ -38,11 +39,74 @@ async function getJson(url, f) {
   return r.json();
 }
 // The train/* branches: [{id, head}], ids of the form above only.  Read with git ls-remote, not the API: it's polled
-// between passes, and the anonymous API allows 60 calls an hour
-export function lsRemote(repo = C.REPO) {
-  const r = git(process.cwd(), ["ls-remote", "--refs", repo, "refs/heads/train/*"]);
-  if (r.status !== 0) throw new Error(`ls-remote failed: ${r.stderr.trim().split("\n").pop()}`);
-  return r.stdout;
+// between passes, and the anonymous API allows 60 calls an hour.  Asynchronous: it's polled while other lanes' runs
+// are in flight, and their deadline and cleanup timers must fire while the remote is slow to answer (#6540); a remote
+// that hasn't answered in timeoutMs is a failed look.  Git runs in its own process group, killed whole at the timeout
+// or when an output passes maxBytes, so no transport helper outlives the look; a failure is told by git's last stderr
+// line or its exit, never by the command line (it holds the remote's URL)
+// (its own group is out of reach of the terminal's Ctrl-C and of a signal to the service: so while a look is live, a
+//  SIGINT, SIGTERM or SIGHUP, or the process's exit, kills the live groups too; a signal nothing else listens for is
+//  then raised again, so the process ends by it as before (Codex on #11102))
+const lsLive = new Set();
+const ENDING = ["SIGINT", "SIGTERM", "SIGHUP"];
+const killLive = () => {
+  for (const pid of lsLive) { try { process.kill(-pid, "SIGKILL"); } catch { /* (the group is gone already) */ } }
+  lsLive.clear();
+};
+const onEnding = (sig) => {
+  killLive();
+  unwatchLive();
+  if (process.listenerCount(sig) === 0) process.kill(process.pid, sig);
+};
+const watchLive = () => { for (const s of ENDING) process.on(s, onEnding); process.on("exit", killLive); };
+const unwatchLive = () => { for (const s of ENDING) process.off(s, onEnding); process.off("exit", killLive); };
+const liveAdd = (pid) => { if (!lsLive.size) watchLive(); lsLive.add(pid); };
+const liveDelete = (pid) => { if (lsLive.delete(pid) && !lsLive.size) unwatchLive(); };
+export function lsRemote(repo = C.REPO, { timeoutMs = 60_000, maxBytes = 64 << 20 } = {}) {
+  return new Promise((resolve, reject) => {
+    const { cwd, env } = gitOpts(process.cwd());
+    let child;
+    try {
+      child = spawn("git", [...GIT, "ls-remote", "--refs", repo, "refs/heads/train/*"], { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (e) {
+      return reject(new Error(`ls-remote failed: ${e?.code ?? "git didn't start"}`));
+    }
+    const out = { stdout: [], stderr: [] }, size = { stdout: 0, stderr: 0 };
+    let done = false;
+    const fail = (why, kill) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (kill) {
+        try { process.kill(-child.pid, "SIGKILL"); } catch { /* (the group is gone already) */ }
+        liveDelete(child.pid);
+        child.stdout.destroy();
+        child.stderr.destroy();
+      }
+      reject(new Error(`ls-remote failed: ${why}`));
+    };
+    if (child.pid) liveAdd(child.pid);
+    const timer = setTimeout(() => fail(`no answer in ${timeoutMs} ms`, true), timeoutMs);
+    for (const k of ["stdout", "stderr"]) {
+      child[k].on("data", (b) => {
+        size[k] += b.length;
+        if (size[k] > maxBytes) fail(`${k} over ${maxBytes} bytes`, true);
+        else out[k].push(b);
+      });
+    }
+    child.on("error", (e) => fail(e?.code ?? "git didn't start", false));
+    child.on("close", (code, signal) => {
+      liveDelete(child.pid);
+      if (done) return;
+      if (code === 0) {
+        done = true;
+        clearTimeout(timer);
+        return resolve(Buffer.concat(out.stdout).toString("utf8"));
+      }
+      const last = Buffer.concat(out.stderr).toString("utf8").trim().split("\n").pop();
+      fail(last || (signal ? `git killed by ${signal}` : `git exited with status ${code}`), false);
+    });
+  });
 }
 export async function listTrains(ls = lsRemote) {
   const out = [];
