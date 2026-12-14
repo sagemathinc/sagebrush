@@ -111,7 +111,8 @@ export class LtiCourse extends DurableObject<Env> {
       placement: (pl) => getPlacement(env.LTI_DB as D1, pl),
       registration: async (rid) => {
         const r = await getRegistration(env.LTI_DB as D1, rid);
-        return r && r.policy && r.client_id ? { policy: r.policy, client_id: r.client_id, state: r.state } : null;
+        // (aud_staff: the approved policy is the one staff approved, so an audience on another origin may be signed for)
+        return r && r.policy && r.client_id ? { policy: r.policy, client_id: r.client_id, state: r.state, aud_staff: r.staff_digest !== null && r.staff_digest === r.approved_digest } : null;
       },
       // (amendment 3 r15: assignments are LtiContent's; read only here)
       assignment: (aid) => (env.LTI_CONTENT ? contentRead(env).first<{ title: string; max_points: number }>("SELECT title, max_points FROM assignments WHERE aid = ?", aid) : Promise.resolve(null)),

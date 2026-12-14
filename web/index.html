@@ -481,6 +481,9 @@
     body { background: #fff; font-size: 13px; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     header, footer, .bar, #nbline, #files, .about, #console, .menu, #announce { display: none !important; }
+    /* (the workspace's file browser, the side panel and their buttons: the page, not the app around it) */
+    #wssidebar, #hostfiles, #sbside, #wsfilesbtn, #sidebtn { display: none !important; }
+    body.wsfiles { padding-left: 0 !important; }
     main { max-width: none; padding: 0; }
     #printhead { display: block; margin: 0 0 10px; border-bottom: 1px solid var(--line); }
     #printhead h1 { font-size: 20px; margin: 0; }
@@ -798,7 +801,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 // (a ?pair= link, as an agent on this computer prints it: taken out of the address bar first, before anything reads
 // or reports the URL; the agent chunk, loaded later, is handed it)
 import { pairLink, adoptLink } from "./workspace/pair-link.ts";
-import { startCocalcEntry, finishCocalcEntry } from "./cocalc/entry-boot.js";
+import { startCocalcEntry, finishCocalcEntry, ENTRY_WRITES } from "./cocalc/entry-boot.js";
 // (the per-project CoCalc entry only: its session starts now, its landing fragment read and removed before anything
 // below reads location.hash; null elsewhere, so sagebrush.space's own boot is unchanged: web/cocalc/entry-boot.js)
 const ENTRY = startCocalcEntry();
@@ -2797,6 +2800,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   notebookView = null;
   const viewKey = notebookViewKey(id, kind);
   const restoreView = viewKey ? viewToRestore(viewKey, document) : null;
+  if (ENTRY_WRITES && current.kind === "cocalc") nb.store?.detachHistory?.();
   nb.detach();
   docGen++;
   pageRunGone?.();
@@ -2854,7 +2858,8 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
     else return fileNameWins(id, still);
   }).then(wsTrackCurrent);
   if (kind === "browser") recordOpened({ kind: "notebook", ref: id });
-  startHistory(id);
+  const ready = startHistory(id);
+  if (ENTRY_WRITES && kind === "cocalc") store.attachHistory(ready.then(() => nbHistory));
   presence.open(id);
   return doc;
   } finally {
