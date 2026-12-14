@@ -159,7 +159,7 @@ pub extern "C" fn sb_reply_len() -> usize {
 /// left behind (a trap runs no destructors) are forgotten.  Public for the
 /// native addon (engine/node), whose calls start the same way.
 pub fn new_run() {
-    sagebrush_ledger::set_cache_reclaimer(sagebrush_bigint::ntt::cache_clear);
+    sagebrush_ledger::set_cache_reclaimer(sagebrush_bigint::clear_transform_caches);
     sagebrush_interrupt::progress::reset_frames();
     sagebrush_arith::smith::progress::reset();
     sagebrush_poly::reset_binomial_units();
@@ -691,7 +691,7 @@ impl Drop for ReleaseHeld {
 
 /// The same JSON call natively (examples/atlas.rs builds the atlas with it).
 pub fn call(req: &str) -> String {
-    sagebrush_ledger::set_cache_reclaimer(sagebrush_bigint::ntt::cache_clear);
+    sagebrush_ledger::set_cache_reclaimer(sagebrush_bigint::clear_transform_caches);
     // (what an op held for its reply is released once the reply's text
     // exists, or as an interrupt unwinds; a wasm trap doesn't unwind, and
     // the next call's start releases it)

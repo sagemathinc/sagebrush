@@ -201,6 +201,21 @@ test("a second large exact division fits after a byte-policy fill on the nominal
   console.log("wasm committed and live after fill", committed, held, "after release", e.memory.buffer.byteLength, freed);
 });
 
+test("a small division evicts the wasm32 integer transform tables on the nominal total", { timeout: 900_000, skip: slowSkip }, () => {
+  const e = instance();
+  // Sage 10.10: resultant(10^(2^23), x^2 + 1) = 10^(2^24).
+  // The integer product leaves 192 MiB of tables in the 32-bit cache.
+  const reply = call(e, JSON.stringify({ fn: "poly_resultant", a: "1" + "0".repeat(2 ** 23), b: "1,0,1" }));
+  assert.ok(reply === `{"ok":"1${"0".repeat(2 ** 24)}"}`, reply.slice(0, 256));
+  assert.ok(e.sb_live_estimate() >= 192 * MIB + e.sb_reply_len());
+  // Sage 10.10: (x^2 + 2*x + 1).quo_rem(x + 1) = (x + 1, 0).
+  const small = JSON.stringify({ fn: "poly_divexact", a: "1,2,1", b: "1,1", wire: "csv" });
+  assert.equal(call(e, small), '{"ok":"1,1"}');
+  assert.ok(e.sb_live_estimate() < 192 * MIB);
+  assert.equal(e.sb_outstanding_bytes(), 0);
+  assert.equal(call(e, small), '{"ok":"1,1"}');
+});
+
 test("host reservations still observe wasm32 and the host total", () => {
   const e = instance();
   e.sb_set_memory_total(2 ** 40, 0, 0);

@@ -1,6 +1,8 @@
 //! The wasm ledger and allocator over native System, with committed pages
 //! held at their high-water mark. One test owns the global cache and heap.
 
+#![cfg(not(target_arch = "wasm32"))]
+
 use sagebrush_bigint::ntt::{cache_stats, conv_prime};
 use sagebrush_ledger::{self as ledger, hooks, live, live_estimate, outstanding_bytes, Total, TotalStatus};
 use sagebrush_web::{call, json_tree_bound};

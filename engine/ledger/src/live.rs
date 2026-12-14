@@ -10,7 +10,10 @@ static HEAP: AtomicU64 = AtomicU64::new(0);
 
 pub struct LiveAllocator;
 
-#[cfg(target_arch = "wasm32")]
+// The web integration tests link the library without cfg(test), but
+// enable test-hooks through their dev-dependency and own their allocators.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown", feature = "wasm-live",
+          not(any(feature = "test-hooks", feature = "ledger-audit"))))]
 #[global_allocator]
 static ALLOC: LiveAllocator = LiveAllocator;
 
@@ -29,8 +32,12 @@ fn baseline() -> u64 {
 }
 
 pub(super) fn usage(resident: u64) -> Option<u64> {
-    #[cfg(not(target_arch = "wasm32"))]
     if BASE.load(Relaxed) == 0 {
+        // Without this allocator (e.g. WASI tests), keep charging all
+        // committed pages. Only the allocator initializes BASE on wasm.
+        #[cfg(target_arch = "wasm32")]
+        return super::growth::paged_committed().map(|c| c.saturating_add(resident));
+        #[cfg(not(target_arch = "wasm32"))]
         return None; // fake pages without a counting allocator
     }
     Some(baseline().saturating_add(HEAP.load(Relaxed).max(resident)))
