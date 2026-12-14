@@ -481,6 +481,9 @@
     body { background: #fff; font-size: 13px; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     header, footer, .bar, #nbline, #files, .about, #console, .menu, #announce { display: none !important; }
+    /* (the workspace's file browser, the side panel and their buttons: the page, not the app around it) */
+    #wssidebar, #hostfiles, #sbside, #wsfilesbtn, #sidebtn { display: none !important; }
+    body.wsfiles { padding-left: 0 !important; }
     main { max-width: none; padding: 0; }
     #printhead { display: block; margin: 0 0 10px; border-bottom: 1px solid var(--line); }
     #printhead h1 { font-size: 20px; margin: 0; }
@@ -798,7 +801,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 // (a ?pair= link, as an agent on this computer prints it: taken out of the address bar first, before anything reads
 // or reports the URL; the agent chunk, loaded later, is handed it)
 import { pairLink, adoptLink } from "./workspace/pair-link.ts";
-import { startCocalcEntry, finishCocalcEntry } from "./cocalc/entry-boot.js";
+import { startCocalcEntry, finishCocalcEntry, ENTRY_WRITES } from "./cocalc/entry-boot.js";
 // (the per-project CoCalc entry only: its session starts now, its landing fragment read and removed before anything
 // below reads location.hash; null elsewhere, so sagebrush.space's own boot is unchanged: web/cocalc/entry-boot.js)
 const ENTRY = startCocalcEntry();
@@ -2223,7 +2226,7 @@ function ttRefresh(toEnd) {
 }
 function ttShowVersion() {
   const vs = nbHistory?.versions() ?? [], v = vs[+ttSlider.value];
-  $("#ttrevert").disabled = !v || v.index === vs.length - 1 || !pageMay().history;
+  $("#ttrevert").disabled = !v || v.index === vs.length - 1 || !pageMay().history || nb.runOnly;
   $("#ttprev").disabled = !v || v.index === 0;
   $("#ttnext").disabled = !v || v.index === vs.length - 1;
   if (!v) { $("#ttinfo").textContent = ttUnavailable || (nbHistory ? "No versions yet." : "Loading the history…"); ttView?.load({ mode: nb.mode, cells: [] }); return; }
@@ -2797,6 +2800,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   notebookView = null;
   const viewKey = notebookViewKey(id, kind);
   const restoreView = viewKey ? viewToRestore(viewKey, document) : null;
+  if (ENTRY_WRITES && current.kind === "cocalc") nb.store?.detachHistory?.();
   nb.detach();
   docGen++;
   pageRunGone?.();
@@ -2854,7 +2858,8 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
     else return fileNameWins(id, still);
   }).then(wsTrackCurrent);
   if (kind === "browser") recordOpened({ kind: "notebook", ref: id });
-  startHistory(id);
+  const ready = startHistory(id);
+  if (ENTRY_WRITES && kind === "cocalc") store.attachHistory(ready.then(() => nbHistory));
   presence.open(id);
   return doc;
   } finally {
@@ -5255,7 +5260,7 @@ $("#docinsert").onclick = () => {
   // (each with the imports it needs, its setup: it runs in a fresh notebook, CORR-012-1)
   const code = docOpen ? entryExamples(docOpen) : "";
   docDlg.close();
-  if (!code || docOpen.lang !== nb.mode) return;
+  if (!code || docOpen.lang !== nb.mode || nb.runOnly) return;
   const cell = nb.addCell(code, null, true);
   cell.el.scrollIntoView({ block: "center" });
   announce(`Inserted the examples of ${docOpen.name} into a new cell`);
@@ -5816,9 +5821,15 @@ function showWriter(store, id) {
   $("#ttclear").disabled = !c.history;
   if (!c.history) $("#ttrevert").disabled = true;
   nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload);
+  // (a store that can't write here, the CoCalc entry's in M1 (its runOnly): its edits locked, the page's ones below
+  //  too, its cells still running as ever (Run, input(), the prompts), so nothing is offered and then refused, #6276)
+  const runOnly = !!store?.runOnly;
+  nb.setRunOnly(runOnly);
+  for (const b of [$("#add"), $("#addmd")]) b.disabled = runOnly;
+  if (runOnly) $("#ttrevert").disabled = true;
   // (the page's own controls too: the name (and with it the workspace file's), the language, reproducibility)
-  nbName.readOnly = !c.name;
-  modeEl.disabled = !c.mode;
+  nbName.readOnly = !c.name || runOnly;
+  modeEl.disabled = !c.mode || runOnly;
   $("#ttrepro").disabled = !c.repro;
   if (c.readOnly && store.onTakeover) store.onTakeover(() => takeOver(store, id));
 }
@@ -6468,7 +6479,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     };
     e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
       // (with ENTRY_WRITES on: the notebook whose edits and runs reach the store; the dialog and offers go by the bar)
-      notebook: nb,
+      notebook: nb, historyAfter: ttBtn,
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a
       //  rejection is something not saved, and sign-out offers Download and discard)
       flushEdits: () => nb.saved(),
