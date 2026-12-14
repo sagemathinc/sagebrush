@@ -23,8 +23,7 @@ t('log with base 0 of a negative real or zero', lambda: [(log(RR(-2), 0), log(RR
 t('log of e^x', lambda: [N(log(e^727.951346801, 10)), log(e^727.951346801)])
 t('back and forth', lambda: [(e^727.951346801).log(), (e^RR(-800)).log(), e^RR(1000) / e^RR(999)])
 t('symbolic stays symbolic', lambda: [e^2, e^x, (e^2).parent(), log(8, 2), log(x, 10), log(2, 10)])
-# Make Sage 10.10's intermediate RR roundings explicit where they
-# differ. The original symbolic inputs and their single roundings
-# are pinned in test/sage-certified-n.test.ts.
+# RR reproduces Sage 10.10's intermediate rounding. The original symbolic
+# inputs are documented deviations from Sage 10.10 in test_exp_field.deviations.md.
 t('n past the doubles', lambda: [N(10^400*pi), N(-10^400*pi), N(10^-400*pi), N(RR(sqrt(10^800))*RR(e)), N(exp(728)), N(RR(pi)^-700)])
 t('n parent', lambda: [N(10^400*pi).parent(), N(10^400*pi) == RR(10)^400 * RR(pi)])

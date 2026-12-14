@@ -69,17 +69,23 @@ print([SR(t/1024).n(10).exact_rational() for t in (1025,1027)])
 `);
 });
 
-// Sage 10.10 at 2500 and 3200 bits, rounded back to RR. These
-// expressions round differently if the operands first round to RR.
+// Original symbolic inputs from test_exp_field and test_rr_range.
+// Sage 10.10 RealField(53)(x.n(1200)), checked again at 2400 bits.
+// Scaling by powers of two shows every bit even when the prints agree.
 test("single rounding past the double range", () => {
   const out = sage(`
-for x, k in [(pi^-700,1209), (10^-400*pi,1380), (sqrt(10^800)*e,-1278)]:
-    v = N(x)
+for v, k in [(N(pi^-700),1209), (N(10^-400*pi),1380), (N(sqrt(10^800)*e),-1278)]:
     print(v, v.exact_rational()*2^k)
+print(n(pi^-700), n(10^-400 * pi))
+print(n(pi^-700).exact_rational() * 2^1209)
+print(n(10^-400 * pi).exact_rational() * 2^1380)
 `);
   assert.equal(out, `9.88755959459469e-349 8716735577769903
 3.14159265358979e-400 8289796871771115
 2.71828182845905e400 5223481048142427
+9.88755959459469e-349 3.14159265358979e-400
+8716735577769903
+8289796871771115
 `);
 });
 
