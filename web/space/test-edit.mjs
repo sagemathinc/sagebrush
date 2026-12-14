@@ -409,6 +409,56 @@ for (const edit of ["Title", "Position"]) {
     await ev(`${square} === "64" && ${current}`), edit + " reload keeps 64 and its time");
 }
 
+// Older history revisions still hold the result from before Run all. Undo
+// across a save, then a delete or a code edit, must not bring that one back.
+for (const way of ["Delete", "Code"]) {
+  const name = "Undo" + way, board = `${nodes}[1]`;
+  await ev(`space3d.load(${squares}, "${name}")`);
+  await ev('space3d.select("x")');
+  await fill(`${el("overlay")}.querySelector(".editor textarea")`, "x = 8");
+  await click("runall");
+  ok(await until(`${board}.output === "64" && ${el("runall")}.textContent === "Run all"`, 30000), way + " ran both programs");
+  const at = await ev(`${board}.ranAt`);
+  const current = `${board}.text === "print(x^2)" && ${board}.output === "64" && ${board}.ranAt === ${at}`;
+  const bytes = () => ev(`(async () => {
+    const ws = await (await import("/sagebrush-share-copy.js")).openWorkspace();
+    const r = await ws.readUpTo("/${name}.space.json", 1<<20);
+    return JSON.parse(new TextDecoder().decode(r.content)).nodes[1];
+  })()`);
+  await click("edit");
+  await choose("n1");
+  await click("text");
+  await fill(el("name"), "Squared");
+  await click("apply");
+  await click("edit");
+  await copy(name);
+  const first = await bytes();
+  ok(first.title === "Squared" && first.output === "64" && first.ranAt === at, way + " copy saved 64", first);
+  await click("edit");
+  await click("undo");
+  ok(await ev(`!${board}.title && ${current}`), way + " undoing the rename shows 64");
+  await choose("n1");
+  if (way === "Delete") {
+    await click("delete");
+    ok(await ev(`${nodes}.length === 1`), "removed the square object");
+  } else {
+    await click("text");
+    await fill(`${el("draft")}.querySelector("textarea")`, "print(x^3)");
+    await click("apply");
+    ok(await ev(`${board}.text === "print(x^3)" && !("output" in ${board})`), "code edit clears the run");
+  }
+  await click("undo");
+  ok(await ev(current), way + " undo brings back 64, not 49");
+  await click("save");
+  ok(await until("!space3d.unsaved"), way + " saved");
+  const second = await bytes();
+  ok(!second.title && second.output === "64" && second.ranAt === at, way + " save writes 64 and its time", second);
+  await ev("window.beforeReload = true");
+  await send("Page.reload");
+  ok(await until(`!window.beforeReload && space3d.frames > 3 && space3d.select("square")`, 30000) &&
+    await ev(`${square} === "64" && ${current}`), way + " reload keeps 64 and its time");
+}
+
 // Compare the same local result with a newer file and with an older, undated space.
 await ev(`window.confirm = () => true;
   for (const id of ["newer", "legacy", "tie", "mode"]) localStorage.setItem("space3d:edit:Times:" + id,

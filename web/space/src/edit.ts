@@ -154,26 +154,49 @@ export function editSpace(root: HTMLElement, view) {
   };
 
   // Drawer runs live on displayed copies. An edit or history step may replace
-  // the node, but the same program on the same object keeps its latest run.
-  function withRuns(next) {
-    const runs = new Map();
+  // the node, and older history revisions keep older results, so remember the
+  // newest run of each program (object id, language and code) seen on screen.
+  // A revision shows that run whenever its own result is older or missing.
+  const latest = new Map<string, any>();
+  const keys = new WeakMap<object, string>();
+  const runKey = (n): string => {
+    let k = keys.get(n);
+    if (k === undefined) keys.set(n, k = JSON.stringify([n.id, n.lang ?? null, n.text ?? null]));
+    return k;
+  };
+  // Keep only programs some revision can still show.
+  function prune() {
+    if (!latest.size) return;
+    const live = new Set<string>();
+    for (const r of [doc, clean, ...past.flatMap(s => [s.before, s.after]), ...future.flatMap(s => [s.before, s.after])])
+      for (const n of r?.nodes ?? []) live.add(runKey(n));
+    for (const k of latest.keys()) if (!live.has(k)) latest.delete(k);
+  }
+  function record() {
     doc.nodes.forEach((n, i) => {
       const shown = view.nodes[i];
-      if (view.runnable(n) && shown?.id === n.id && shown.ranAt != null) runs.set(n.id, { program: n, shown });
+      if (!view.runnable(n) || shown?.id !== n.id || typeof shown.ranAt !== "number") return;
+      const k = runKey(n), had = latest.get(k);
+      if (had && had.ranAt >= shown.ranAt) return;
+      const run = { ranAt: shown.ranAt };
+      for (const f of resultFields) if (shown[f] != null) run[f] = shown[f];
+      latest.set(k, run);
     });
-    if (!runs.size) return next;
+  }
+  function withRuns(next) {
+    record();
+    if (!latest.size) return next;
+    let carried = false;
     const nodes = next.nodes.map(n => {
-      const run = runs.get(n.id);
-      if (!run || run.program.text !== n.text || run.program.lang !== n.lang) return n;
-      const { shown } = run;
-      if (n.ranAt != null && shown.ranAt <= n.ranAt) return n;
+      const run = latest.get(runKey(n));
+      if (!run || (n.ranAt != null && run.ranAt <= n.ranAt)) return n;
       const saved = { ...n };
       clearOutput(saved);
-      for (const k of resultFields) if (shown[k] != null) saved[k] = shown[k];
-      saved.ranAt = shown.ranAt;
+      Object.assign(saved, run);
+      carried = true;
       return saved;
     });
-    return { ...next, nodes };
+    return carried ? { ...next, nodes } : next;
   }
   function show(next, i, message) {
     const prev = doc, displayed = withRuns(next);
@@ -211,7 +234,8 @@ export function editSpace(root: HTMLElement, view) {
     while (past.length > 1 && bytes > LIMITS.bytes) bytes -= past.shift().cost;
     future.length = 0;
     if (draw) show(next, i, message);
-    else { doc = next; status(); }
+    else { record(); doc = next; status(); }
+    prune();
     return true;
   }
   function replace(i, patch, message, draw = true, request?: symbol) {
@@ -574,6 +598,7 @@ export function editSpace(root: HTMLElement, view) {
       if (active) mode(false);
       if (dialog.open) dismiss();
       pictures.clear();
+      latest.clear();
       doc = clean = data.textures == null ? { ...data, [programs]: defaults(view.display(data).nodes) } : { ...data };
       file = path; write = writer;
       index = edge = -1;
