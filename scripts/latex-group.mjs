@@ -226,7 +226,11 @@ export const LATEX_LAZY = {
 //  341,939 / 117,486 measured on the shipped build (+1,933 / +791 over 340,006 / 116,695's build), + 64)
 // (343,490 raw / 118,052 gzip: Dec 13 2026, the TeX Live class names a \documentclass is checked against (#10220) merged with master (its switches mid-paragraph and tabularx's width above): 343,426 / 117,988
 //  measured on the shipped build, with bun 1.4.4 and node 24.21.0, + 64)
-export const LATEX_CAPS = { raw: 343490, gzip: 118052 };
+// (345,220 raw / 118,816 gzip: Dec 14 2026, a tabular's preamble and \\multicolumn as LaTeX2e's (#13122) on master: 345,156 / 118,752 measured on the shipped build of
+//  its merge with master, + 64)
+// (347,217 raw / 119,666 gzip: Dec 14 2026, the TeX Live class names a \documentclass is checked against (#10220) merged with master (#13122's tabular preamble and \multicolumn above): 347,153 / 119,602
+//  measured on the shipped build, with bun 1.4.4 and node 24.21.0, + 64)
+export const LATEX_CAPS = { raw: 347217, gzip: 119666 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -237,7 +241,10 @@ export const LATEX_LAZY_CAPS = {
   //  a comments file or someone comments in it. 16 KiB gzip, was 14: Oct 31, for the shared pass
   //  in the comments' core, measured 35,707 / 14,289 at master 7ff6d103 -> 39,564 / 15,774 at its head; it holds only
   //  with the pass's measured benefit on VM3)
-  COMMENTS_DOC: { label: "the LaTeX document comments' chunk", raw: 40 * 1024, gzip: 16 * 1024 },
+  //  41,864 / 16,405: Dec 10, audit B1312's fixes in the core (a write's own registers checked before it is called
+  //  saved, the pairs found from the suffix's side, a long span found by its tail, the merge's unknown fields and one
+  //  message order): 41,800 / 16,341 measured on the shipped build, + 64; lazy)
+  COMMENTS_DOC: { label: "the LaTeX document comments' chunk", raw: 41864, gzip: 16405 },
   // (the agent pairing: web/workspace/agent-ui.ts, the shared module, through web/latex/agent.ts, fetched only to connect
   //  an agent (the Agent button, a ?pair= link, a remembered one). 44 KiB / 15.5 KiB: 2026-11-04, for the
   //  pairing's growth (30.3K -> 43.6K); split notebook-edit and reload/restore behind options with the git-proto
