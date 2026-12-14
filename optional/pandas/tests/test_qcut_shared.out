@@ -1,0 +1,6 @@
+== self-twice
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 64 dimensions. The detected shape was (2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2) + inhomogeneous part.
+== shared-deep
+!! ValueError: Input array must be 1 dimensional
+== shared-deep-empty
+!! ValueError: Input array must be 1 dimensional
