@@ -107,24 +107,42 @@ export class CocalcProjectStore {
     ready.then((history) => {
       if (!history || this.historyReady !== ready || this.session.caps?.write === false ||
           ["readOnly", "refused", "missing"].includes(this.state)) return;
-      this.recorder = new HistoryRecorder({
+      const recorder = new HistoryRecorder({
         files: this.files, session: this.session, path: this.path, history, store: this, env: this.env,
-        onNotice: (notice) => this.historyStatus?.(true, notice),
+        onNotice: (notice) => { if (this.recorder === recorder) this.historyStatus?.(true, notice); },
       });
+      this.recorder = recorder;
       this.historyStatus?.(true);
     }).catch(() => {});
   }
   detachHistory() {
     this.historyReady = null;
-    // (sealed on the way out, in the background: a switch never waits for it, and an unsealed remainder is written again
-    //  by the next writer of this notebook)
+    // A switch never waits for the background seal.
     this.recorder?.retire();
     this.recorder = null;
     this.historyStatus?.(false);
   }
-  async sealHistory() {
-    await this.historyReady?.catch(() => {});
-    await this.recorder?.seal();
+  async sealHistory({ strict = false } = {}) {
+    if (!this.historyReady) return;
+    const unsaved = () => {
+      if (strict) throw Object.assign(new Error("edit history hasn't been saved to the project yet"), { code: "HISTORY_UNSAVED" });
+    };
+    if (this.session.lapsed || this.session.caps?.write === false) {
+      if (this.recorder?.hasUnsealed()) unsaved();
+      return;
+    }
+    let timer;
+    try {
+      const deadline = new Promise((_, reject) => {
+        timer = this.env.setTimeout(reject, this.env.historyReadyMs ?? 3000);
+      });
+      await Promise.race([this.historyReady, deadline]);
+    } catch { return unsaved(); }
+    finally { this.env.clearTimeout(timer); }
+    const recorder = this.recorder;
+    if (!recorder) return;
+    await recorder.seal();
+    if (strict && recorder.hasUnsealed()) unsaved();
   }
 
   // ---- the notebook's store interface (as TextFileStore's, web/index.html)
@@ -346,7 +364,8 @@ export class CocalcProjectStore {
       by: { name: accountOf(this.session).name },
       history: { project_id: this.session.projectId, path },
     };
-    return JSON.stringify(file, null, 1);
+    const stamped = JSON.stringify(file, null, 1);
+    return new TextEncoder().encode(stamped).length > MAX_NOTEBOOK_BYTES ? source : stamped;
   }
 
   // (sends the pending document when it may: one write on the wire, at most one per MIN_WRITE_GAP_MS)
@@ -365,7 +384,9 @@ export class CocalcProjectStore {
     if (this.matchesDisk(text)) { this.landed(gen, "saved"); return; }
     // A requeued write has its final text already. Only a fresh snapshot gets a stamp.
     if (doc && this.writes) {
-      this.stamped = { source: text, text: this.stampHistory(text, this.path) };
+      // A second autosave can replace the retry while its lost reply is still unverified.
+      if (!this.verifyBeforeRetry || this.stamped?.source !== text)
+        this.stamped = { source: text, text: this.stampHistory(text, this.path) };
       this.write(this.stamped.text, gen);
     } else this.write(text, gen);
   }
@@ -869,6 +890,9 @@ export class CocalcProjectStore {
     // (a touch, or our own echo; the file as we last knew it, on this placement, also ends a host change: review note P3)
     if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); this.hostChanged = false; return; }
     if (this.inflight && text === this.inflight.text) return; // (our write, seen before its reply: annex §1.5 echo rule)
+    // A poll can see that same echo during the retry backoff, before verification.
+    if (this.verifyBeforeRetry && this.pending && text === this.stamped?.text &&
+        (this.pending.text === text || this.pending.text === this.stamped.source)) return;
     let doc;
     try { doc = fromFile(this.name, text); } catch (e) {
       // (never a silent reload of a file that isn't a notebook any more; M2's dialog offers Overwrite or a copy)
