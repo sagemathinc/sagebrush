@@ -278,6 +278,13 @@ class NumberField_absolute:
             c = self._from_user([_F(a) for a in x])
             c += [_F(0)] * (self._n - len(c))
             return self._element_class(self, _reduce(c, self._f))
+        order = getattr(self, "_cyclotomic_order", None)
+        if order is not None:
+            from _sage_modular import _Cyc
+            if isinstance(x, _Cyc):
+                if x.m != order:
+                    raise TypeError("no coercion between different number fields")
+                return self(x.c)
         from _sage_poly import Polynomial
         if isinstance(x, Polynomial):
             return self(x.list())

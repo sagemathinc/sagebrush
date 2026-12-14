@@ -1,4 +1,32 @@
 {
+ "lib/_sage_modular.py :: DirichletCharacter.__pow__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s %d over Ring of integers modulo %d'\" #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_sage_modular.py :: DirichletCharacter._sagebrush_chi :: raise NotImplementedError(\"modular forms with finite-field-valued Dirichlet characters\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_modular.py :: DirichletCharacter.gauss_sum :: raise NotImplementedError(\"Gauss sums only currently implemented when the base ring is a cyclotomic field, QQ, QQbar, or a complex field\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_modular.py :: DirichletCharacter.gauss_sum_numerical :: raise NotImplementedError(\"complex Gauss sums of finite-field-valued Dirichlet characters\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_modular.py :: DirichletGroup.__init__ :: raise NotImplementedError(\"Dirichlet characters over %r\" % (base_ring,)) #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_modular.py :: DirichletGroup.__init__ :: raise NotImplementedError(\"Dirichlet characters require a root of unity of finite order\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_modular.py :: DirichletGroup._root_phase :: raise NotImplementedError(\"embedding this character root into a cyclotomic field\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
  "lib/_sage_modular.py :: EllipticCurvePoint._multiplier :: raise TypeError(\"unsupported operand parent(s) for *: %s and %s\" % (names if left else names[::-1])) #0": {
   "class": "none",
   "owner": "elliptic curves/modular arithmetic",
