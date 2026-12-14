@@ -30,6 +30,14 @@ def _is_homogeneous_array(v):
     return False
 
 
+def _numpy_scalar(v, *names):
+    """Whether v is a NumPy scalar, or an instance of a subclass of one, whose NumPy class is one of names (any
+    NumPy scalar when none is given). Sagebrush's NumPy scalars subclass int or float, but in NumPy only float64
+    subclasses a builtin and bool is not a Number."""
+    np_bases = [b.__name__ for b in type(v).__mro__ if b.__module__ == "numpy"]
+    return "generic" in np_bases and (not names or any(n in names for n in np_bases))
+
+
 def _is_array(v):
     return isinstance(v, (list, tuple)) or _is_homogeneous_array(v)
 
@@ -103,7 +111,7 @@ class Number(_Validator):
         if v is None:
             return v
         self.refuse_array(v)
-        if not isinstance(v, numbers.Number):
+        if not isinstance(v, numbers.Number) or _numpy_scalar(v, "bool", "bool_"):
             self.raise_invalid_val(v)
         if self.has_min_max and not (self.min_val <= v <= self.max_val):
             self.raise_invalid_val(v)
@@ -136,7 +144,7 @@ class String(_Validator):
         if v is None or isinstance(v, str):
             return v
         self.refuse_array(v)
-        if isinstance(v, (int, float)):
+        if isinstance(v, (int, float)) and (not _numpy_scalar(v) or _numpy_scalar(v, "float64")):
             return str(v)
         self.raise_invalid_val(v)
 
@@ -262,7 +270,14 @@ class Color(_Validator):
             return v
         if self.array_ok and _is_array(v):
             # (a color per point, or a number per point through the colorscale: a list, as plotly's JSON has it)
-            items = v.tolist() if hasattr(v, "tolist") else list(v)
+            nd = type(v).__name__ == "ndarray"
+            if nd and v.ndim == 0:
+                # (plotly keeps a 0-d array of numbers as a one-element array, and refuses any other 0-d array)
+                if not (self.colorscale_path and v.dtype.kind in "iuf"):
+                    raise TypeError("iteration over a 0-d array")
+                v = v.reshape(1)
+            # (an N-d array's elements flattened, checked one by one)
+            items = v.reshape(-1).tolist() if nd else v.tolist() if hasattr(v, "tolist") else list(v)
             if _is_homogeneous_array(v) and self.colorscale_path and all(
                     isinstance(e, numbers.Number) and not isinstance(e, bool) for e in items):
                 # (an array of numbers kept as the trace's own array: plotly's JSON writes it typed)
@@ -271,6 +286,8 @@ class Color(_Validator):
             bad = [e for e, c in zip(items, checked) if c is None]
             if bad:
                 self.raise_invalid_elements(bad)
+            if nd and v.ndim > 1:
+                return v.copy()  # (an N-d array of colors kept with its shape: plotly's JSON writes nested lists)
             return tuple(checked)  # (a list or tuple presented as a tuple, as plotly's)
         c = self.scalar(v)
         if c is None:

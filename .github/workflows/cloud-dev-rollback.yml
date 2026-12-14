@@ -1,0 +1,102 @@
+name: cloud-dev-rollback
+# A person's rollback of one DEV Worker to a version id they name, read back and recorded (dispatch only, on master;
+# Dec 9 2026; web/cloud/deploy/dev-rollback.mjs).  DEV is recovered without a change made by hand in Cloudflare: on
+# Dec 9 2026 cloud-dev.yml run 48350159035 halted DEV on an "unknown" outcome while its own version was live, and only a
+# rollback of sagebrush-site-dev to the baseline's version let a dispatch with resume pass the prior-state check.
+#   worker   sagebrush-site-dev or sagebrush-keys-dev (the DEV Workers the DEV Worker token covers today)
+#   version  the version id to make live, a full lowercase uuid (checked by dev-rollback.mjs, never by the shell)
+#   reason   free text, for the record only
+# rollback (Environment dev, the DEV Worker token, contents: read only): the inputs checked before the token is in any
+# step; the live version read; the version named already live: nothing to do; else one rollback (dev-state.mjs's cfApi
+# rollbackTo), then the live version read every 5 s for up to 90 s until it is the one named, else a failure.
+# record (no environment, no secret; issues: write for one comment): DEV's public answer, reported only (the site's
+# /api/version, the keys Worker's /healthz); the job summary; a comment on the open auto-dev issue, never a new one.
+# It clears no halt, writes no deployment record and moves no baseline: the next step is a person's dispatch of
+# cloud-dev.yml (mode deploy, resume true), whose prior-state check compares the live version with the baseline's.
+# The lock is cloud-dev.yml's own concurrency group, so a rollback never runs while a DEV deploy does.  (GitHub keeps one
+# pending run per group: a rollback dispatched while a cloud-dev run is running and another is pending replaces that
+# pending one, and a person's cloud-dev dispatch can replace a pending rollback; either shows as cancelled.)
+on:
+  workflow_dispatch:
+    inputs:
+      worker:
+        description: "the DEV Worker to roll back"
+        type: choice
+        options: [sagebrush-site-dev, sagebrush-keys-dev]
+        required: true
+      version:
+        description: "the version id to make live (a full lowercase uuid, as Cloudflare lists it)"
+        type: string
+        required: true
+      reason:
+        description: "why (for the job summary and the auto-dev issue only)"
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: cloud-dev
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: dev
+    permissions:
+      contents: read
+    outputs:
+      result: ${{ steps.roll.outputs.result }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: the inputs (a DEV Worker, a full version id, a reason), before any step holds the token
+        env:
+          ROLLBACK_WORKER: ${{ inputs.worker }}
+          ROLLBACK_VERSION: ${{ inputs.version }}
+          ROLLBACK_REASON: ${{ inputs.reason }}
+        run: node web/cloud/deploy/dev-rollback.mjs validate
+      - name: the live version, the rollback (unless the version is already live), and the read-back
+        id: roll
+        env:
+          # (the DEV Worker token for now: switch to CF_DEV_OPS_TOKEN, the scoped token (Workers editor on the five DEV
+          # Workers only; no DNS, no token edits), once it exists in Environment dev, and drop this one here)
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          ROLLBACK_WORKER: ${{ inputs.worker }}
+          ROLLBACK_VERSION: ${{ inputs.version }}
+          ROLLBACK_REASON: ${{ inputs.reason }}
+        run: node web/cloud/deploy/dev-rollback.mjs roll
+
+  record:
+    needs: rollback
+    if: always() && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: the record (DEV's public answer, the job summary, a comment on the open auto-dev issue)
+        env:
+          ROLLBACK_WORKER: ${{ inputs.worker }}
+          ROLLBACK_VERSION: ${{ inputs.version }}
+          ROLLBACK_REASON: ${{ inputs.reason }}
+          ROLLBACK_RESULT: ${{ needs.rollback.outputs.result }}
+          ROLLBACK_JOB: ${{ needs.rollback.result }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node web/cloud/deploy/dev-rollback.mjs report
