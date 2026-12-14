@@ -190,7 +190,8 @@ class MockRepo implements Repo {
     const objects: StagedObject[] = [];
     const newBlobs = new Map<string, string>(); // blob id -> pack id
     const packs: string[] = [];
-    for (const c of last.values()) {
+    // (every delete before every write, so distinct paths never depend on their order)
+    for (const c of [...last.values()].sort((x, y) => Number(x.bytes !== null) - Number(y.bytes !== null))) {
       if (c.bytes === null) {
         // (a directory is deleted file by file: deleting its path is refused, never a silent no-op)
         if (isDir(c.path)) throw new CoreError("Unsupported", `${c.path} is a directory: delete its files`);
