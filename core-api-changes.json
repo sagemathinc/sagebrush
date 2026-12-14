@@ -183,6 +183,34 @@
    "new": "(x1, x2, *args=, out=, **kw=)",
    "reason": "NumPy's ufunc call parses its output positionally and by keyword differently (NumPy 2.5.1): a positional output must be an array or None (np.nextafter(1.0, 2.0, (o,)) is a TypeError, 'return arrays must be of ArrayType', leaving o untouched), a keyword out= may be a tuple of one, both together are refused, and a fourth positional argument is refused; one parameter can't tell a positional tuple from a keyword one. Every call the recorded signature took is still taken with its meaning, except the positional tuple NumPy refuses (Codex review of daedaa16).",
    "pr": 9980
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.axis",
+   "old": "(self, arg=, **kw=)",
+   "new": "(self, arg=, /, *, emit=, **kwargs=)",
+   "reason": "Matplotlib's own Axes.axis signature (3.11.1): axis(self, arg=None, /, *, emit=True, **kwargs). arg is positional-only and emit keyword-only, so a second positional argument is refused with Matplotlib's arity TypeError; every call valid in Matplotlib stays valid.",
+   "pr": 6831
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.axis",
+   "old": "(self, arg=, **kw=)",
+   "new": "(self, arg=, /, *, emit=, **kwargs=)",
+   "reason": "Matplotlib's own Axes.axis signature (3.11.1): axis(self, arg=None, /, *, emit=True, **kwargs). arg is positional-only and emit keyword-only, so a second positional argument is refused with Matplotlib's arity TypeError; every call valid in Matplotlib stays valid.",
+   "pr": 6831
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.axis",
+   "old": "(self, arg=, **kw=)",
+   "new": "(self, arg=, /, *, emit=, **kwargs=)",
+   "reason": "Matplotlib's own Axes.axis signature (3.11.1): axis(self, arg=None, /, *, emit=True, **kwargs). arg is positional-only and emit keyword-only, so a second positional argument is refused with Matplotlib's arity TypeError; every call valid in Matplotlib stays valid.",
+   "pr": 6831
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.axis",
+   "old": "(self, arg=, **kw=)",
+   "new": "(self, arg=, /, *, emit=, **kwargs=)",
+   "reason": "Matplotlib's own Axes.axis signature (3.11.1): axis(self, arg=None, /, *, emit=True, **kwargs). arg is positional-only and emit keyword-only, so a second positional argument is refused with Matplotlib's arity TypeError; every call valid in Matplotlib stays valid.",
+   "pr": 6831
   }
  ]
 }
