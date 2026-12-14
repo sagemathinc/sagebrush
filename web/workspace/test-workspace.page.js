@@ -2174,7 +2174,11 @@ async function durabilityAstraProbes99(){
   const o=await named();let a=await openAs(o);await a.create('/a.txt',{content:'A'});await a.flushOpfs();a.close();
   const witness=localW(o.name);W.writeLocal(W.placeOf(o.name),{...witness,seq:witness.seq+10});a=await openAs(o);
   W.RESET_HOOK.afterPage=(st)=>{if(st==='entries')throw Error('killed reset')};await a.reset('new').catch(()=>{});W.RESET_HOOK.afterPage=undefined;a.close();
-  a=await openAs(o);const save=await new W.IdbStore(a.main,'new-nb').save({id:'new-nb',name:'New',cells:[]});out(!!save?.saved,'resumed-reset-flag',{state:a.durability,flag:localStorage.getItem('sagebrush-quarantined:'+a.main.name),save});a.close();
+  // (the resumed reset runs on open for at most RESET_HOOK.openBudgetMs, then on in the background: awaited to its end
+  // before the save, never timed, so a slow runner can't catch it still 'resetting')
+  // (its open budget 0 here: the reset always goes on in the background, so the check holds on any runner's speed)
+  W.RESET_HOOK.openBudgetMs=0;try{a=await openAs(o)}finally{W.RESET_HOOK.openBudgetMs=undefined}
+  await a.settled();const save=await new W.IdbStore(a.main,'new-nb').save({id:'new-nb',name:'New',cells:[]});out(!!save?.saved,'resumed-reset-flag',{state:a.durability,flag:localStorage.getItem('sagebrush-quarantined:'+a.main.name),save});a.close();
  }
 }
 
