@@ -44,6 +44,9 @@ export const UNPLACED = {
   "web/test-pathlib-worker.mjs :: mkdir(parents=True)": "words in a check's message (Python's Path.mkdir), not a call",
   "web/test-port-devtools.mjs :: mkdirSync(process.argv[2])": "a fake Chrome's source; its argv[2] is a profile under the suite's mkdtempSync(join(tmpdir(), ...)) dir",
   "web/workspace/test-workspace-pages.mjs :: mkdirSync(${JSON.stringify(profile)})": "a watchdog's source; profile is the suite's Chrome profile under tmpdir()",
+  "web/workspace/test-cloud-core-interop.mjs :: mkdirSync(join(root, \"keys\"))": "DIR from the command line (write DIR / read DIR): the dir the person running it names, or the mktemp -d dir ci.yml's cloud-core job passes to both the .wasm side and cargo test --test review",
+  "web/workspace/test-cloud-core-interop.mjs :: mkdirSync(dirname(join(root, name)))": "DIR from the command line (write DIR / read DIR): the dir the person running it names, or the mktemp -d dir ci.yml's cloud-core job passes to both the .wasm side and cargo test --test review",
+  "web/workspace/test-cloud-core-interop.mjs :: mkdirSync(join(dir, \"wasm-expected\"))": "DIR from the command line (write DIR / read DIR): the dir the person running it names, or the mktemp -d dir ci.yml's cloud-core job passes to both the .wasm side and cargo test --test review",
 };
 
 // (the web/ tests: test-*.mjs/js/ts and *.test.*, helpers named test-* included)

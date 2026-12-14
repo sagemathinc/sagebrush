@@ -1,0 +1,53 @@
+[
+  {
+    "name": "scipy.signal.find_peaks",
+    "kind": "function",
+    "signature": "(x, height=None, threshold=None, distance=None, prominence=None, width=None, wlen=None, rel_height=0.5, plateau_size=None)",
+    "summary": "The indices of a 1-D signal's local maxima that meet the conditions given, and a dict of their properties.",
+    "examples": [
+      {
+        "code": "from scipy.signal import find_peaks\nx = np.sin(np.linspace(0, 20, 400))\npeaks, props = find_peaks(x, height=0.5)\npeaks",
+        "expected": "array([ 31, 157, 282])\n"
+      },
+      {
+        "code": "from scipy.signal import find_peaks\nfind_peaks([0, 2, 1, 3, 3, 3, 0, 5, 5, 1, 4, 0], distance=3, prominence=2)",
+        "expected": "(array([ 4,  7, 10]), {'prominences': array([3., 5., 3.]), 'left_bases': array([0, 6, 9]), 'right_bases': array([ 6, 11, 11])})\n"
+      }
+    ],
+    "differs": [
+      "With distance, of equal peaks closer than distance the later is kept; SciPy 1.18.1's choice between them follows NumPy's unstable sort, which differs by CPU, and may be an earlier one (#11663)."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.peak_prominences",
+    "kind": "function",
+    "signature": "(x, peaks, wlen=None)",
+    "summary": "How far each peak of a signal stands out from its surroundings, with the bases on either side.",
+    "examples": [
+      {
+        "code": "from scipy.signal import peak_prominences\npeak_prominences([0, 2, 1, 3, 3, 3, 0, 5, 5, 1, 4, 0], [1, 4, 7, 10])",
+        "expected": "(array([1., 3., 5., 3.]), array([0, 0, 6, 9]), array([ 2,  6, 11, 11]))\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.peak_widths",
+    "kind": "function",
+    "signature": "(x, peaks, rel_height=0.5, prominence_data=None, wlen=None)",
+    "summary": "The width of each peak of a signal at a height relative to its prominence, with the interpolated crossings.",
+    "examples": [
+      {
+        "code": "from scipy.signal import peak_widths\npeak_widths([0, 2, 1, 3, 3, 3, 0, 5, 5, 1, 4, 0], [1, 4, 7, 10])",
+        "expected": "(array([0.75 , 3.25 , 2.125, 0.875]), array([1.5, 1.5, 2.5, 2.5]), array([0.75, 2.25, 6.5 , 9.5 ]), array([ 1.5  ,  5.5  ,  8.625, 10.375]))\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]
