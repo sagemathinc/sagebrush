@@ -435,11 +435,12 @@ class NaNSign(unittest.TestCase):
             self.assertEqual(self.flip(stmts, [NEG, "nan", "nan"]), ("silent wrong", {}), f)
 
     def test_sign_is_defined_on_real_dtypes_only(self):
-        # sign(complex(nan, 0.)) of a literal: the result's NaN sign is unspecified.
+        # sign(complex(nan, 0.)) of a literal is nan+nanj in NumPy 2.5.1: its NaN sign is
+        # unspecified.
         stmts = [("build.C", build("complex128", [clit(math.nan, 0.)])),
                  ("sign", call("sign", var("v0")))]
-        numpy = [[["nan", hex64(0.)]], [["nan", hex64(0.)]]]
-        sagebrush = [[["nan", hex64(0.)]], [["-nan", hex64(0.)]]]
+        numpy = [[["nan", hex64(0.)]], [["nan", "nan"]]]
+        sagebrush = [[["nan", hex64(0.)]], [["-nan", "nan"]]]
         r = self.check(stmts, numpy, sagebrush, dtype="complex128")
         self.assertEqual((r["class"], r["noise"]), ("noise", {RULE: 1}))
 
@@ -589,10 +590,17 @@ class NaNSignWriters(unittest.TestCase):
         return compare(n, s, info), (info, n, s)
 
     def assert_found(self, stmts, numpy, sagebrush, path):
-        r, _ = self.run_case(stmts, numpy, sagebrush)
+        r, (info, n, s) = self.run_case(stmts, numpy, sagebrush)
         self.assertNotEqual(r["class"], "noise")
         self.assertEqual(r["first"]["path"], path)
+        # #14784: the per-PR gate, master matching NumPy, fails head on the same field.
+        self.assertIn(path, c.gate(info, n, n, s)["fail"])
         return r
+
+    def assert_noise(self, stmts, numpy, sagebrush, msg=None):
+        r, (info, n, s) = self.run_case(stmts, numpy, sagebrush)
+        self.assertEqual(r["class"], "noise", msg)
+        self.assertEqual(c.gate(info, n, n, s)["fail"], [], msg)
 
     NAN = ("build.C", build("float64", [flit(math.nan)]))
     NEGATED = ("negative", call("negative", var("v0")))      # v1: a defined -nan
@@ -610,9 +618,9 @@ class NaNSignWriters(unittest.TestCase):
         self.assert_found(stmts, n, s, "s3.result.bits[0][0]")
         # complex input: sign's NaN is unspecified there
         stmts[1] = ("build.C", build("complex128", [clit(math.nan, 0.)]))
-        n = [["nan"], array(["-nan", z], dtype="complex128"), out(z), out("-nan")]
-        r, _ = self.run_case(stmts, n, n[:3] + [out("nan")])
-        self.assertEqual(r["class"], "noise")
+        nans = array(["nan", "nan"], dtype="complex128")
+        n = [["nan"], array(["-nan", z], dtype="complex128"), out(z), nans]
+        self.assert_noise(stmts, n, n[:3] + [array(["-nan", "nan"], dtype="complex128")])
 
     def test_complete_replacement_and_no_write(self):
         # #14763-2, #14784-4: positive(-nan, out=b) replaces b's tainted NaN; a where=False
@@ -630,9 +638,8 @@ class NaNSignWriters(unittest.TestCase):
         # a mask-free arithmetic write still taints: add(-nan, 0.) into b
         added = replaced[:3] + [("add", call("add", var("v1"), flit(0.), out=var("v2"))),
                                 replaced[4]]
-        r, _ = self.run_case(added, n[:2] + [["nan"], ["-nan"], ["-nan"]],
-                             n[:2] + [["nan"], ["-nan"], ["nan"]])
-        self.assertEqual(r["class"], "noise")
+        self.assert_noise(added, n[:2] + [["nan"], ["-nan"], ["-nan"]],
+                          n[:2] + [["nan"], ["-nan"], ["nan"]])
 
     def test_computed_mask_resolved_from_numpy(self):
         # #14763-3, #14784-5: where=isnan(b) is True, so sign(-nan) wrote b.
@@ -648,8 +655,7 @@ class NaNSignWriters(unittest.TestCase):
             stmts = [("build.C", build("float64", [flit(-1.)])), ("less", call("less", var("v0"), flit(0.))),
                      ("log10", call("log10", var("v0"), where=var("v1"), **kw))]
             n = [[NEG], true, ["nan"]]
-            r, _ = self.run_case(stmts, n, n[:2] + [["-nan"]])
-            self.assertEqual(r["class"], "noise", out)
+            self.assert_noise(stmts, n, n[:2] + [["-nan"]], out)
 
     def test_full_like_takes_the_fill_sign(self):
         # #14763-4, #14784-3: full_like(tainted, nan) holds the literal NaN.
@@ -668,8 +674,7 @@ class NaNSignWriters(unittest.TestCase):
             # a NaN-free first operand: the tainted second NaN is the result
             stmts[1] = ("build.C", build("float64", [flit(1.)]))
             n = [["nan"], [hex64(1.)], ["nan"], ["nan"]]
-            r, _ = self.run_case(stmts, n, n[:3] + [["-nan"]])
-            self.assertEqual(r["class"], "noise", f)
+            self.assert_noise(stmts, n, n[:3] + [["-nan"]], f)
 
 
 class Algorithms(unittest.TestCase):
