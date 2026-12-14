@@ -3881,6 +3881,9 @@ class Axes:
             if labels is None:
                 # (entry_label: an artist whose handle has a label of its own, a 3-D collection's)
                 labels = [p.options.get("entry_label", p.options.get("label_given", p.options.get("label"))) for p in prims]
+            else:
+                # (read once, one label per handle, as matplotlib's zip(handles, labels): an iterator keeps the rest)
+                labels = [s for _, s in zip(prims, labels)]
             entries = [(p, str(s)) for p, s in zip(prims, labels) if s is not None]
             # (the handles matplotlib's Legend draws: any but a '_' label given, an artist's own set and not '_')
             shown = [p for p, s in zip(prims, labels)

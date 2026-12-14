@@ -164,3 +164,24 @@ test("a 3-D wireframe's width reset, its style keywords in matplotlib's order, '
   ].join("\n"));
   assert.equal(out, "[1.5] ['w', 's'] 1.5\n([1.0, 0.0, 0.0, 1.0], 1.5)\n([0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1.0], 2.0)\n([0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1.0], 2.0)\n[('Rectangle', 'a')]\n['a']\nTypeError ValueError IndexError\nIndexError\n");
 });
+
+test("legend(handles, labels) reads one label per handle, as matplotlib's zip: an iterator of labels keeps the rest, and a wireframe with no color still raises (Codex on #8570)", () => {
+  // (matplotlib 3.11.1: ax.legend([w], iter(['a', 'b', 'c'])) and the figure's leave ['b', 'c'] in the iterator, a
+  // 2-D legend of two lines and a generator of four leaves two; a labelled wireframe with colors=[] or linewidths=[]
+  // raises IndexError with an iterator of labels as with a list)
+  const out = run([
+    "import numpy as np, matplotlib.pyplot as plt",
+    "X, Y = np.meshgrid([0, 1], [0, 1]); Z = X + Y",
+    "ax = plt.figure().add_subplot(projection='3d'); w = ax.plot_wireframe(X, Y, Z)",
+    "names = iter(['a', 'b', 'c']); L = ax.legend([w], names); print([t.get_text() for t in L.get_texts()], list(names))",
+    "names = iter(['a', 'b', 'c']); L = ax.figure.legend([w], names); print([t.get_text() for t in L.get_texts()], list(names))",
+    "plt.close('all'); fig, ax = plt.subplots(); l1, = ax.plot([0, 1]); l2, = ax.plot([1, 0])",
+    "names = (s for s in ['p', 'q', 'r', 's']); L = ax.legend([l1, l2], names); print([t.get_text() for t in L.get_texts()], list(names))",
+    "plt.close('all'); ax = plt.figure().add_subplot(projection='3d')",
+    "for kw in ({'colors': []}, {'linewidths': []}):",
+    "    w = ax.plot_wireframe(X, Y, Z, label='w', **kw)",
+    "    try: ax.legend([w], iter(['x'])); print('no error')",
+    "    except IndexError: print('IndexError')",
+  ].join("\n"));
+  assert.equal(out, "['a'] ['b', 'c']\n['a'] ['b', 'c']\n['p', 'q'] ['r', 's']\nIndexError\nIndexError\n");
+});
