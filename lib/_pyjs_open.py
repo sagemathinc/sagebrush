@@ -278,10 +278,26 @@ class BinaryFile(_Mixin, io.BytesIO):
         # (a read of nothing reads nothing: CPython's buffered read(0) writes nothing pending, nor does readline(0); a
         # bad size raises before anything is written)
         if size != 0 and (size is None or _intarg(size)):
+            kind = "all" if size is None or size < 0 else "read"
+            if self._served(kind, size):
+                return super().read(size)
             self._before_read()
+            r = super().read(size)
+            self._filled(kind, size, len(r))
+            return r
         return super().read(size)
 
-    read1 = read
+    def read1(self, size=-1):
+        self._readcheck("read1")
+        if size != 0 and (size is None or _intarg(size)):
+            kind = "all" if size is None or size < 0 else "read1"
+            if self._served(kind, size):
+                return super().read(min(size, self._rend - io.BytesIO.tell(self)))
+            self._before_read()
+            r = super().read(size)
+            self._filled(kind, size, len(r))
+            return r
+        return super().read(size)
 
     def readinto(self, b):
         self._readcheck("readinto")
@@ -289,14 +305,71 @@ class BinaryFile(_Mixin, io.BytesIO):
             # (a buffer it cannot write into raises before anything is written, its position as it was, CPython's
             # error)
             raise TypeError("readinto() argument must be read-write bytes-like object, not %s" % type(b).__name__)
+        if self._served("read", len(b)):
+            return super().readinto(b)
         self._before_read()
-        return super().readinto(b)
+        n = super().readinto(b)
+        self._filled("read", len(b), n or 0)
+        return n
 
     def readline(self, size=-1):
         self._readcheck("readline")
         if size != 0 and (size is None or _intarg(size)):
+            if self._served("line", size):
+                return super().readline(size)
             self._before_read()
+            # (at the end of what it holds a line is empty, without searching the buffer)
+            r = b"" if io.BytesIO.tell(self) >= self._buflen() else super().readline(size)
+            self._filled("line", size, len(r))
+            return r
         return super().readline(size)
+
+    def _served(self, kind, n):
+        # (a read the live read buffer can serve whole: CPython's buffered reader then writes nothing pending and reads
+        # nothing from the file)
+        if self._pend is None or not self._rbuf:
+            return False
+        p = io.BytesIO.tell(self)
+        a = self._rend - p
+        if a <= 0:
+            return False
+        if kind in ("read", "read1"):
+            ok = kind == "read1" or (n is not None and 0 <= n <= a)
+        elif kind == "line":
+            v = self.getvalue()[p:self._rend]
+            lim = a if n is None or n < 0 else min(a, n)
+            ok = b"\n" in v[:lim] or (n is not None and 0 <= n <= a)
+        else:
+            ok = False
+        return ok
+
+    def _filled(self, kind, n, got):
+        # (where CPython's read buffer ends after the read, _rend: a read of n past what the buffer holds reads whole
+        # buffer-sized blocks from the file itself and fills the buffer only for the rest; a read to the end leaves it
+        # empty; read1 and readline fill it a block at a time. A buffer with nothing ahead is empty)
+        if self._pend is None:
+            return
+        B = _BUFFER
+        end = self._buflen()
+        q, a = self._rq, self._ra
+        if kind == "all":
+            rend = q + got
+        elif kind == "read1":
+            rend = q + a if a > 0 else (q + got if n > B else min(end, q + B))
+        elif kind == "read":
+            if n <= a:
+                rend = q + a
+            else:
+                m = n - a
+                k = m - m % B
+                rend = q + a + k + (B if m % B else 0)
+        else:
+            if got <= a:
+                rend = q + a
+            else:
+                need = got - a
+                rend = q + a + B * (-(-need // B))
+        self._rend = min(rend, end)
 
     def __next__(self):
         line = self.readline()
@@ -309,15 +382,21 @@ class BinaryFile(_Mixin, io.BytesIO):
             raise io.UnsupportedOperation("write")
         b = io._bytes_like(b)  # (then closed, as CPython's BufferedWriter)
         self._closed_check("write to closed file")
-        return self._write(b)
+        r = self._write(b)
+        if self._pend is not None and len(b):
+            # (the end of the writes held, as CPython's write buffer's end)
+            e = io.BytesIO.tell(self)
+            self._wend = e if self._wend is None else max(self._wend, e)
+        return r
 
     def seek(self, pos, whence=0):
         self._closed_check("seek of closed file")
         if not _intarg(pos) or not _intarg(whence) or whence not in (0, 1, 2):
             # (a bad argument raises before anything is written, as CPython's checks come first)
             return super().seek(pos, whence)
-        if (self._pend and self._rbuf and whence in (0, 1) and super().tell() < self._buflen()
+        if (self._pend is not None and self._rbuf and whence in (0, 1) and super().tell() < self._rend
                 and self._same()):
+            # (with no writes pending too: the read buffer stays, and still starts where it was filled)
             # (writes pending since a read, the read buffer not used up, and a target within what it holds: CPython's
             # seek moves within the buffer, its writes written at the file's end, and the file position stays where
             # O_APPEND left it: _skew, the file's position less the buffer's, so a later truncate() cuts there. A write
@@ -327,10 +406,8 @@ class BinaryFile(_Mixin, io.BytesIO):
             except (AttributeError, TypeError):
                 target = -1
             # (the read buffer starts where the read that filled it began, _rstart: a target before it is not in it)
-            if self._rstart <= target <= self._buflen():
-                p = super().tell()
-                if self._write_pending():
-                    self._skew = self._at - p
+            if self._rstart <= target <= self._rend:
+                # (the writes stay pending, as CPython's seek within its buffer writes nothing)
                 return super().seek(target)
         self._refresh()
         if self._pend is not None and self._whole and whence in (0, 1, 2):
@@ -355,15 +432,17 @@ class BinaryFile(_Mixin, io.BytesIO):
         data = self._file_now()
         if data is None:
             return
-        p = super().tell() + self._skew
+        q = super().tell()
+        p = q + self._skew
         self._skew = 0
         io.BytesIO.__init__(self, data)
         # (holding none of the file yet, it is where it was opened or last flushed, _at: CPython's position, even if
         # another writer has changed the file since)
-        super().seek(self._at if moved or not self._whole else p)
+        super().seek(q + self._wskew if moved else self._at if not self._whole else p)
         self._whole = True
         self._rbuf = False
         self._rstart = 0
+        self._rend = 0
 
     def _before_read(self):
         # (CPython's buffered appender writes what it holds before it reads. Its read buffer, filled by a read since its
@@ -373,10 +452,13 @@ class BinaryFile(_Mixin, io.BytesIO):
         if self._pend is None:
             return
         p = super().tell()
+        # (a read buffer is live while it holds bytes ahead of the position, _rend)
+        live = self._rbuf and p < self._rend
+        self._rq, self._ra = p, (self._rend - p if live else 0)
         wrote = self._write_pending()
-        if wrote and self._rbuf:
-            self._skew = self._at - p
-        elif (wrote or not self._whole or not self._rbuf or p >= self._buflen()) and self._same():
+        if wrote and live:
+            self._skew = self._wskew
+        elif (wrote or not self._whole or not live) and self._same():
             # (a read buffer read to its end is empty, as CPython's after a read at EOF: the next read reads the file)
             # (it reads the file itself: from where O_APPEND left it after a write, or, holding none of the file yet,
             # from where it was opened or last flushed. Holding the file since a seek or truncate but no read buffer,
@@ -394,12 +476,15 @@ class BinaryFile(_Mixin, io.BytesIO):
                 # (where the file position is: O_APPEND's end after a write, where it was opened or flushed before it
                 # holds the file, else the buffer's position moved on by _skew, what pending writes made with a read
                 # buffer left)
-                pos = self._at if (wrote or not self._whole) else p + self._skew
+                pos = p + self._wskew if wrote else self._at if not self._whole else p + self._skew
                 self._rstart = pos
                 io.BytesIO.__init__(self, data)
                 self._whole = True
                 self._skew = 0
                 super().seek(pos)
+                self._rq, self._ra = pos, 0
+            elif not live:
+                self._rq, self._ra = super().tell(), 0
         self._rbuf = True
 
     def _buflen(self):
@@ -440,6 +525,10 @@ class BinaryFile(_Mixin, io.BytesIO):
         if self._fid is None:
             self._fid = _fileid(self.name)
         self._at = _size(self.name)
+        # (CPython's flush leaves the file position at O_APPEND's end less how far the buffer's position is from the
+        # end of the writes it held, _wend: the buffer's position plus _wskew)
+        self._wskew = self._at - (self._wend if self._wend is not None else io.BytesIO.tell(self))
+        self._wend = None
         self._pend = []
         self._dirty = False
         _unwritten.pop(id(self), None)
@@ -448,7 +537,7 @@ class BinaryFile(_Mixin, io.BytesIO):
     def tell(self):
         self._closed_check(_PLAIN)
         p = super().tell()
-        if self._pend is not None and self._skew and p >= self._buflen():
+        if self._pend is not None and self._skew and not (self._rbuf and p < self._rend):
             # (its read buffer used up, CPython's appender reports its file position, _before_read)
             return p + self._skew
         return p
@@ -491,10 +580,18 @@ class BinaryFile(_Mixin, io.BytesIO):
         self._rbuf = False
         self._skew = 0
         self._rstart = 0
+        self._rend = 0
+        self._rq = self._ra = 0
+        self._wend = None
+        self._wskew = 0
         if not hasattr(self, "_fid"):
             self._fid = None
         if not hasattr(self, "_at"):
             self._at = 0
+
+
+# (CPython 3.14's buffer size for a file, io.DEFAULT_BUFFER_SIZE: what a buffered read fills at a time)
+_BUFFER = 131072
 
 
 def _intarg(x):

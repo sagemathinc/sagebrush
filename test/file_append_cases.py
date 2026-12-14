@@ -533,3 +533,36 @@ def reads_after_buffered_write():
     out.append((h.readline(), h.readline(), h.truncate())); h.close(); out.append(got(p))
     return out
 show("append ab+: seek(0), read, write, reads, truncate()", reads_after_buffered_write)
+def second_seek_in_buffer():
+    # (a seek within the read buffer keeps it, as CPython's: a second seek and read, a write, seek(0) and truncate()
+    # cut where CPython's does; Codex 15)
+    p = seeded("s2", b"abcdefgh")
+    with open(p, "ab+") as h:
+        h.write(b"XYZ"); h.seek(0); h.read(1); h.seek(2); h.read(1); h.write(b"!"); h.seek(0); r = h.truncate()
+    return r, got(p)
+show("append ab+: write, seek(0), read(1), seek(2), read(1), write, seek(0), truncate()", second_seek_in_buffer)
+def full_block_then_lines():
+    # (a read of a whole buffer-sized block (CPython 3.14's 128 KiB) leaves the read buffer empty: a write, then lines
+    # read to the end, read nothing, and the file gets no zero bytes; Codex 16)
+    p = seeded("fb", b"A" * 131072 + b"B" * 4096)
+    with open(p, "ab+") as h:
+        h.seek(0); h.read(131072); h.write(b"X"); lines = [len(x) for x in h]; r = h.truncate()
+    b = got(p)
+    return lines, r, len(b), b.count(0), b[-2:]
+show("append ab+: seek(0), read(131072), write, lines to the end, truncate()", full_block_then_lines)
+def pending_after_buffered_read():
+    # (a read or seek the read buffer serves writes nothing pending, as CPython's: another handle's write comes first,
+    # this appender's at its close; TESTS at 38a37004)
+    out = []
+    for how in ("read", "seek", "readinto", "readline"):
+        for other in ("wb", "ab"):
+            p = seeded("pb" + how + other, b"ab\ncdef")
+            h = open(p, "ab+"); h.seek(0); h.read(2); h.write(b"Q")
+            if how == "read": h.read(1)
+            elif how == "seek": h.seek(1)
+            elif how == "readinto": h.readinto(bytearray(1))
+            else: h.readline()
+            g = open(p, other); g.write(b"new"); g.close()
+            h.close(); out.append(got(p))
+    return out
+show("append ab+: read(2), write, a read or seek the buffer serves, another handle writes, close", pending_after_buffered_read)

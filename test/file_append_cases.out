@@ -73,3 +73,6 @@ append ab+: read(), write, another appender, read(2) twice, truncate() (b'', b''
 append ab+: write, seek(1), another appender, read(2), write, seek(0), read() (b'bc', b'abc\nOTHERZ', b'abc\nOTHERZ')
 append ab+: write then read(), and a read() alone, on b'xy' [(b'', 5), (b'', 2)]
 append ab+: seek(0), read, write, reads, truncate() [(b'', b'', 6), b'abcdXY', (b'', b'', 9), b'ab\ncd\nXY\n']
+append ab+: write, seek(0), read(1), seek(2), read(1), write, seek(0), truncate() (8, b'abcdefgh')
+append ab+: seek(0), read(131072), write, lines to the end, truncate() ([], 135169, 135169, 0, b'BX')
+append ab+: read(2), write, a read or seek the buffer serves, another handle writes, close [b'newQ', b'ab\ncdefnewQ', b'newQ', b'ab\ncdefnewQ', b'newQ', b'ab\ncdefnewQ', b'new', b'ab\ncdefQnew']
