@@ -348,3 +348,15 @@ for _read in ("b.get_xticks(minor=True)", "b.get_xticklabels()", "b.get_xticklab
         b.get_xlim(); b.plot([1, 10], [1, 5]); eval(_read); b.get_ylim()
         return (t(a.get_xlim()),)
     apart("apart, %s then sibling's y read" % _read, _f)
+# (errorbar reads the axis's direction only for limits given (lolims, xlolims), as matplotlib's: without them the
+# view set apart with emit=False stays, with them the read autoscales it)
+for _kw in ("yerr=0.2", "xerr=0.2", "yerr=0.2, lolims=True", "xerr=0.2, xlolims=True"):
+    for _read in ("draw", "a first", "b first"):
+        fig, (a, b) = plt.subplots(2, sharex=True)
+        a.plot([0, 10], [0, 1]); b.plot([0, 10], [1, 3]); a.set_xlim(1, 2, emit=False)
+        eval("b.errorbar([1, 2], [1, 3], %s)" % _kw)
+        if _read == "draw":
+            fig.canvas.draw()
+        _first = t((a if _read != "b first" else b).get_xlim())
+        print("apart, errorbar %s, %s" % (_kw, _read), _first, t((b if _read != "b first" else a).get_xlim()))
+        plt.close(fig)
