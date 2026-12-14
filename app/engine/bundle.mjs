@@ -21,12 +21,12 @@
 // unpacked; a mismatch, or a failed download, fails this (never skipped). The same for the agent's release tarball.
 // --cache DIR keeps the downloads (default: ~/.cache/sagebrush-node).
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, chmodSync, copyFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync, copyFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { bundleAgent } from "./agent-bundle.mjs";
+import { bundleAgent, fetchChecked } from "./agent-bundle.mjs";
 
 // Node 24.22.3, from nodejs.org/dist/v24.22.3/SHASUMS256.txt (its signature checked against the Node.js release keys):
 // the security releases 24.22.1 and 24.22.3 (the HTTP/1.1 parser, undici's brotli) for the Node the app ships
@@ -55,19 +55,9 @@ const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 function fetchPinned(cache, file, url, want) {
   const at = join(cache, file);
   if (existsSync(at) && sha256(readFileSync(at)) === want) return at;
-  // (a partial file in a folder of this build's own, mkdtemp: unique even when two builds have the same PID, as PID 1 in
-  //  separate PID namespaces; renamed into place once checked: builds sharing a cache can't remove or overwrite each
-  //  other's, and a reader never sees a half-written file; the agent's tarball the same, fetchAgent)
-  const dir = mkdtempSync(`${at}.part-`), part = join(dir, file);
-  try {
-    execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, url], { stdio: "inherit" });
-    const got = sha256(readFileSync(part));
-    if (got !== want) throw new Error(`${file}: SHA-256 ${got}, not the pinned ${want}`);
-    renameSync(part, at);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  return at;
+  // (no rmSync of `at` first: the rename replaces a file with other bytes, and a checked one another build sharing the
+  //  cache has just put there is never deleted, #5819; the .part is this call's own and removed on any failure)
+  return fetchChecked(at, want, file, (part) => execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, url], { stdio: "inherit" }));
 }
 
 function main(argv) {
