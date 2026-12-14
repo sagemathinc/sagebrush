@@ -269,6 +269,27 @@ test("§9: read.csv(text =) never opens a file", () => {
   }
 });
 
+// (#3528) a length-1 numeric header or stringsAsFactors flag is coerced as R's as.logical does: nonzero is TRUE;
+// NA, NaN and longer flags stay refused
+test("read.csv coerces a numeric header flag", () => {
+  const same = (num: string, lgl: string) => {
+    const a = rill(`str(read.csv(text = "a,b\\n1,x", ${num}))`, ROOT), b = rill(`str(read.csv(text = "a,b\\n1,x", ${lgl}))`, ROOT);
+    assert.equal(a.status, 0, a.stderr);
+    assert.deepEqual(a, b, num);
+  };
+  same("header = 1", "header = TRUE");
+  same("header = 1L", "header = TRUE");
+  same("header = -2.5", "header = TRUE");
+  same("header = 0", "header = FALSE");
+  same("header = 0L", "header = FALSE");
+  same("stringsAsFactors = 0", "stringsAsFactors = FALSE");
+  for (const flag of ["header = NA_real_", "header = NaN", "header = NA_integer_", "header = c(1, 2)"]) {
+    const r = rill(`read.csv(text = "a,b\\n1,x", ${flag})`, ROOT);
+    assert.equal(r.status, 1, flag);
+    assert.match(r.stderr, /doesn't support read\.csv\(\) with this header/, flag);
+  }
+});
+
 // (#3527) a missing element of text = is read as the line NA, as R 4.5.3 reads it, not refused
 test("§9: read.csv(text =) reads an NA element as the line NA", () => {
   assert.deepEqual(rill('str(read.csv(text = c("x", NA_character_, "2")))', ROOT),
@@ -360,6 +381,94 @@ test("max() or min() of a Date and a function or formula is refused, not a host 
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, /doesn't support (max|min)\(\) of this kind of value yet/, src);
+  }
+});
+
+// (#6696) x[i] <- value kept only x's names: a Date, a difftime, a factor and a matrix lost their class, units,
+// levels and dim.  R's methods: a Date takes the value as as.Date() reads it, a factor by its levels (NA, with a
+// warning, for one it lacks), a difftime in its units; anything else keeps x's attributes, its dim lost only when
+// x grows.  The outputs are R's, from black-box runs (R 4.3.3; the issue's R 4.5.3 rows agree).
+test("x[i] <- value keeps x's class, levels, units and dim, as R's [<- methods do", () => {
+  const cases: [string, string, string, number][] = [
+    ["x <- as.Date(1:3); x[2] <- NA; x; class(x); typeof(x)",
+     "[1] \"1970-01-02\" NA           \"1970-01-04\"\n[1] \"Date\"\n[1] \"double\"\n", "", 0],
+    ["z <- as.Date(c(1, 2, 3)); z[c(1, 3)] <- NA; z; y <- as.Date(1:3); y[c(1, 3)] <- as.Date(NA); class(y)",
+     "[1] NA           \"1970-01-03\" NA          \n[1] \"Date\"\n", "", 0],
+    ["x <- as.Date((1:400 * 53) %% 1000); x[c(4, 99)] <- NA; sort(x)[1:3]",
+     "[1] \"1970-01-04\" \"1970-01-07\" \"1970-01-08\"\n", "", 0],
+    ["x <- as.Date(1:3); x[5] <- as.Date(10); x; x[2] <- \"2020-01-01\"; x; x[1] <- 2.5; typeof(x); x[1] <- numeric(0); x",
+     "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\" NA           \"1970-01-11\"\n[1] \"1970-01-02\" \"2020-01-01\" \"1970-01-04\" NA           \"1970-01-11\"\n[1] \"double\"\n[1] \"1970-01-03\" \"2020-01-01\" \"1970-01-04\" NA           \"1970-01-11\"\n", "", 0],
+    ["m <- matrix(1:4, 2); m[1] <- 9L; m; m[m > 3] <- 0L; m; m[2] <- \"z\"; m; m[5] <- \"e\"; m; dim(m)",
+     "     [,1] [,2]\n[1,]    9    3\n[2,]    2    4\n     [,1] [,2]\n[1,]    0    3\n[2,]    2    0\n     [,1] [,2]\n[1,] \"0\"  \"3\" \n[2,] \"z\"  \"0\" \n[1] \"0\" \"z\" \"3\" \"0\" \"e\"\nNULL\n", "", 0],
+    ["f <- factor(c(\"a\", \"b\", \"a\")); f[2] <- \"a\"; f; f[[3]] <- \"b\"; f; f[5] <- \"b\"; f; f[1] <- factor(\"b\"); f; f[2] <- NA; f",
+     "[1] a a a\nLevels: a b\n[1] a a b\nLevels: a b\n[1] a    a    b    <NA> b   \nLevels: a b\n[1] b    a    b    <NA> b   \nLevels: a b\n[1] b    <NA> b    <NA> b   \nLevels: a b\n", "", 0],
+    ["f <- factor(c(\"a\", \"b\")); g <- f; g[1] <- \"b\"; f; g; o <- factor(c(\"lo\", \"hi\"), levels = c(\"lo\", \"hi\"), ordered = TRUE); o[1] <- \"hi\"; o",
+     "[1] a b\nLevels: a b\n[1] b b\nLevels: a b\n[1] hi hi\nLevels: lo < hi\n", "", 0],
+    ["f <- factor(c(\"a\", \"b\", \"a\")); f[c(1, 3)] <- c(\"z\", \"b\"); f",
+     "[1] <NA> b    b   \nLevels: a b\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, c(1, 3), value = c(\"z\", \"b\")) :\n  invalid factor level, NA generated\n", 0],
+    ["f <- factor(c(\"a\", \"b\", \"a\")); f[1:2] <- c(\"z\", \"b\", \"a\")",
+     "", "Warning messages:\n1: In `[<-.factor`(`*tmp*`, 1:2, value = c(\"z\", \"b\", \"a\")) :\n  invalid factor level, NA generated\n2: In x[...] <- m :\n  number of items to replace is not a multiple of replacement length\n", 0],
+    ["d <- as.Date(c(1, 2)) - as.Date(0); d[1] <- 5; d; d[2] <- difftime(as.Date(14), as.Date(0), units = \"weeks\"); d; w <- difftime(as.Date(10), as.Date(0), units = \"weeks\"); w[2] <- 3; w",
+     "Time differences in days\n[1] 5 2\nTime differences in days\n[1]  5 14\nTime differences in weeks\n[1] 1.428571 3.000000\n", "", 0],
+    ["d <- as.Date(0) + table(c(\"u\", \"v\")); d[\"v\"] <- as.Date(9); d; d[3] <- as.Date(1); d",
+     "           u            v \n\"1970-01-02\" \"1970-01-10\" \n           u            v              \n\"1970-01-02\" \"1970-01-10\" \"1970-01-02\" \n", "", 0],
+    ["x <- as.Date(1:3); x[c(NA, 1)] <- c(1, 2)",
+     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+    ["f <- factor(c(\"a\", \"b\", \"a\")); f[c(NA, 1)] <- c(\"a\", \"b\")",
+     "", "Error in x[...] <- m : NAs are not allowed in subscripted assignments\nCalls: [<- -> [<-.factor\n", 1],
+  ];
+  for (const [src, stdout, stderr, status] of cases) {
+    assert.deepEqual(rill(src, ROOT), { stdout, stderr, status }, src);
+  }
+});
+
+// (#11159's review) the Codex review of the [<- methods: `[<-` by name on a one-way array drops its dim (`[[<-` keeps
+// it); a Date's empty value returns it before the subscripts are forced (and `[<-`(d, 2, numeric(0)) is R's missing
+// value); a factor's empty value keeps its codes; empty values, `[[<-` of a factor with two values and an unknown
+// integer level are under the method's call and frames; a long "Calls:" line is elided as R's.  The outputs are R's,
+// from black-box runs (R 4.3.3; the review's R 4.5.3 rows agree).
+test("x[i] <- value: one-way arrays by name, empty values and method diagnostics, as R's [<- methods", () => {
+  const cases: [string, string, string, number][] = [
+    ["d <- as.Date(0) + table(c(\"u\", \"v\")); d[\"v\"] <- 9L; is.array(d); names(d); x <- d - as.Date(0); x[[\"v\"]] <- 9; is.array(x)",
+     "[1] FALSE\n[1] \"u\" \"v\"\n[1] FALSE\n", "", 0],
+    ["y <- (as.Date(0) + table(c(\"u\", \"v\"))) - as.Date(0); y[\"v\"] <- 9; is.array(y); y[rep(FALSE, 3)] <- numeric(0); names(y)",
+     "[1] FALSE\n[1] \"u\" \"v\" \"\" \n", "", 0],
+    ["d <- as.Date(1:3); `[<-`(d, 2, numeric(0))",
+     "", "Error in `[<-.Date`(d, 2, numeric(0)) : \n  argument \"value\" is missing, with no default\nCalls: [<- -> [<-.Date\n", 1],
+    ["d <- as.Date(1:3); n <- 0; d[{n <- n + 1; 2}] <- numeric(0); n; d[stop(\"forced\")] <- numeric(0); d[2] <- list(); d",
+     "[1] 0\n[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n", "", 0],
+    ["f <- factor(c(\"a\", \"b\")); f[1:2] <- c(1L, 3L); as.integer(f); f[2:1] <- 2:1; f[1:2] <- c(5L, NA)",
+     "[1] NA NA\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(1L, 3L)) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2:1, value = 2:1) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(5L, NA)) :\n  invalid factor level, NA generated\n", 0],
+    ["f <- factor(c(\"a\", \"b\")); f[rep(FALSE, 3)] <- character(0); typeof(f); f; f[] <- \"q\"",
+     "[1] \"integer\"\n[1] a    b    <NA>\nLevels: a b\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, , value = \"q\") :\n  invalid factor level, NA generated\n", 0],
+    ["f <- factor(c(\"a\", \"b\")); f[1] <- character(0)",
+     "", "Error in x[...] <- m : replacement has length zero\nCalls: [<- -> [<-.factor\n", 1],
+    ["d <- as.Date(1:3) - as.Date(0); d[1] <- numeric(0)",
+     "", "Error in NextMethod(\"[<-\") : replacement has length zero\nCalls: [<- -> [<-.difftime -> NextMethod\n", 1],
+    ["f <- factor(c(\"a\", \"b\")); f[[1]] <- c(\"a\", \"z\")",
+     "", "Error in x[[...]] <- m : more elements supplied than there are to replace\nCalls: [[<- -> [[<-.factor\nIn addition: Warning message:\nIn `[[<-.factor`(`*tmp*`, 1, value = c(\"a\", \"z\")) :\n  invalid factor level, NA generated\n", 1],
+    ["f <- factor(c(\"a\", \"b\")); f[[1]] <- character(0)",
+     "", "Error in x[[...]] <- m : replacement has length zero\nCalls: [[<- -> [[<-.factor\n", 1],
+    ["a <- function() b(); b <- function() g(); g <- function() h(); h <- function() j(); j <- function() { d <- as.Date(1:3); d[c(NA, 1)] <- 1:2 }; a()",
+     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+  ];
+  for (const [src, stdout, stderr, status] of cases) {
+    assert.deepEqual(rill(src, ROOT), { stdout, stderr, status }, src);
+  }
+});
+
+// (#11159's second review) a Date's empty value: `value` named anywhere among `[<-`'s arguments is the method's value
+// (R 4.5.3 returns d); a subscript named x or value, which R's method takes as its own formal (d[x = as.Date(9)] <-
+// list() is as.Date(9), d[value = 2] <- list() an error), is refused, never d as it was
+test("a Date's empty replacement matches value and x by name as R's method, or refuses", () => {
+  assert.deepEqual(rill("d <- as.Date(1:3); `[<-`(d, value = numeric(0), numeric(0))", ROOT),
+    { stdout: "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n", stderr: "", status: 0 });
+  for (const src of ["d <- as.Date(1:3); d[x = as.Date(9)] <- list(); d", "d <- as.Date(1:3); d[value = 2] <- list(); d",
+                     "d <- as.Date(1:3); `[<-`(d, x = as.Date(9), value = numeric(0))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support \[<- of a Date with an argument named x or value yet/, src);
   }
 });
 
@@ -539,6 +648,51 @@ test("print(max =) of a named matrix it doesn't shorten prints the matrix and it
   assert.equal(short.status, 1);
   assert.equal(short.stdout, "");
   assert.match(short.stderr, /print\(max =\) of this kind of value/);
+});
+
+test("matrix() and array() keep dimnames of only NULL or empty parts, so they take precedence in arithmetic (#5039)", () => {
+  // (R 4.5.3: a dimnames list of one or more parts is kept even when every part is NULL or empty, and the first
+  // operand's dimnames win; only an empty list() gives none, so the second operand's names show)
+  const named = 'matrix(1:4, 2, dimnames = list(NULL, c("x", "y")))';
+  const unnamed = "     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n";
+  for (const first of [
+    "matrix(1:4, 2, dimnames = list(NULL, NULL))",
+    "matrix(1:4, 2, dimnames = list(NULL))",
+    "matrix(1:4, 2, dimnames = list(character(0), NULL))",
+    "array(1:4, c(2, 2), dimnames = list(NULL, NULL))",
+    "array(1:4, c(2, 2), dimnames = list(NULL))",
+    "array(1:4, c(2, 2), dimnames = list(character(0), character(0)))",
+  ]) {
+    assert.deepEqual(rill(first + " + " + named, ROOT), { stdout: unnamed, stderr: "", status: 0 }, first);
+  }
+  for (const first of ["matrix(1:4, 2)", "matrix(1:4, 2, dimnames = list())", "array(1:4, c(2, 2), dimnames = list())"]) {
+    assert.deepEqual(rill(first + " + " + named, ROOT), { stdout: "     x y\n[1,] 2 6\n[2,] 4 8\n", stderr: "", status: 0 }, first);
+  }
+  // (the named operand first keeps its names; a comparison and three extents follow the same rule)
+  assert.deepEqual(rill('matrix(1:4, 2, dimnames = list(c("r", "s"), c("x", "y"))) - matrix(1:4, 2, dimnames = list(NULL, NULL))', ROOT),
+    { stdout: "  x y\nr 0 0\ns 0 0\n", stderr: "", status: 0 });
+  assert.deepEqual(rill('matrix(1:4, 2, dimnames = list(NULL, NULL)) == ' + named, ROOT),
+    { stdout: "     [,1] [,2]\n[1,] TRUE TRUE\n[2,] TRUE TRUE\n", stderr: "", status: 0 });
+  assert.deepEqual(rill("array(1:8, c(2, 2, 2), dimnames = list(NULL)) * array(1:8, c(2, 2, 2), dimnames = list(c('a', 'b'), NULL, NULL))", ROOT),
+    { stdout: ", , 1\n\n     [,1] [,2]\n[1,]    1    9\n[2,]    4   16\n\n, , 2\n\n     [,1] [,2]\n[1,]   25   49\n[2,]   36   64\n\n", stderr: "", status: 0 });
+  // (the attribute itself; t() and apply() across both margins keep it, and an empty list() part is NULL, R 4.5.3)
+  const nulls = "[[1]]\nNULL\n\n[[2]]\nNULL\n\n";
+  const x = "x <- matrix(1:4, 2, dimnames = list(NULL)); ";
+  for (const expr of [
+    "matrix(1:4, 2, dimnames = list(NULL, NULL))", "array(1:4, c(2, 2), dimnames = list(NULL))", "t(x)", "t(t(x))",
+    "t(matrix(integer(0), 0, 2, dimnames = list(NULL)))", "apply(x, c(1, 2), function(v) v)", "apply(x, c(2, 1), function(v) v * 1.5)",
+    "apply(x, c(1, 2), function(v) v, simplify = FALSE)", "matrix(1:4, 2, dimnames = list(list()))",
+    "matrix(1:4, 2, dimnames = list(list(), list()))", "array(1:4, c(2, 2), dimnames = list(list()))",
+  ]) {
+    assert.deepEqual(rill(x + 'attr(' + expr + ', "dimnames")', ROOT), { stdout: nulls, stderr: "", status: 0 }, expr);
+  }
+  for (const expr of ["matrix(1:4, 2, dimnames = list())", "t(matrix(1:4, 2))", "t(1:3)", "apply(matrix(1:4, 2), c(1, 2), function(v) v)", "crossprod(x)", "x %*% x"]) {
+    assert.deepEqual(rill(x + 'attr(' + expr + ', "dimnames")', ROOT), { stdout: "NULL\n", stderr: "", status: 0 }, expr);
+  }
+  assert.deepEqual(rill(x + "t(x) + " + named, ROOT), { stdout: "     [,1] [,2]\n[1,]    2    5\n[2,]    5    8\n", stderr: "", status: 0 });
+  assert.deepEqual(rill(x + "apply(x, c(1, 2), function(v) v) + " + named, ROOT), { stdout: unnamed, stderr: "", status: 0 });
+  assert.deepEqual(rill('attr(matrix(1:4, 2, dimnames = list(list(), c("x", "y"))), "dimnames")', ROOT),
+    { stdout: '[[1]]\nNULL\n\n[[2]]\n[1] "x" "y"\n\n', stderr: "", status: 0 });
 });
 
 // A two-way table's gap padding is reserved for the rows and columns max lets through, not every cell
