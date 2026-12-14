@@ -19,12 +19,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 state=$(mktemp -d)
 sbvm=$TOOLS/sbvm.py
 
-# Keep fresh processes. Match the pilot's ratio of one worker per two vCPUs.
-# The provider lifetime is a second bound if this machine fails.
-python3 "$sbvm" create "$VM" --type n2-standard-64 --image "$IMAGE" \
-    --hours "$(( (minutes + 59) / 60 ))" --purpose rill-fuzz
-# Independent process, independent session and no inherited pipes. Delete
-# promptly on completion, or at the deadline even if the driver disappears.
+# Independent process, independent session and no inherited pipes. It starts
+# before the VM is created, so a failure during or after creation still ends
+# in a delete. It deletes promptly on completion, or at the deadline even if
+# the driver disappears; a VM that never existed shows null and ends it.
 nohup setsid bash -c '
     until [[ -e "$1/finished" ]] || (( SECONDS >= $4 )); do sleep 1; done
     until python3 "$2" delete "$3"; do
@@ -34,19 +32,27 @@ nohup setsid bash -c '
 ' watcher "$state" "$sbvm" "$VM" "$((minutes * 60))" </dev/null >"$state/teardown.log" 2>&1 &
 trap 'touch "$state/finished"' EXIT
 echo "Watcher log in $state"
+# Keep fresh processes. Match the pilot's ratio of one worker per two vCPUs.
+# The provider lifetime is a second bound if this machine fails.
+python3 "$sbvm" create "$VM" --type n2-standard-64 --image "$IMAGE" \
+    --hours "$(( (minutes + 59) / 60 ))" --purpose rill-fuzz
+# A per-run host key file, and no agent or port forwarding to the VM.
+opts=(-o UserKnownHostsFile="$state/known_hosts" -o StrictHostKeyChecking=accept-new
+      -o ForwardAgent=no -o ClearAllForwardings=yes)
+ssh_cmd="ssh ${opts[*]}"
 remote="user@$(python3 "$sbvm" ip "$VM")"
 for attempt in {1..30}; do
-    if ssh -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new "$remote" true; then break; fi
+    if ssh "${opts[@]}" -o ConnectTimeout=5 "$remote" true; then break; fi
     sleep 2
 done
 
-# BUNDLES contains the complete pinned prefix, including copied loader,
-# libraries, locale, packages and the canonical stdin launcher.
-ssh "$remote" "mkdir -p '$PIN' job"
-rsync -a "$BUNDLES/" "$remote:$PIN/"
-rsync -a --exclude __pycache__ "$here/" "$remote:job/rill-fuzz/"
-scp "$KNOWN" "$remote:job/known.json"
-ssh "$remote" bash -s -- "$PIN" "$LAUNCHER" "$LOCALE" "$SEED" "${COST:--}" "$shrink_until" <<'REMOTE'
+# BUNDLES holds only the pinned prefix (copied loader, libraries, locale,
+# packages and the canonical stdin launcher): nothing else is staged to the VM.
+ssh "${opts[@]}" "$remote" "mkdir -p '$PIN' job"
+rsync -a -e "$ssh_cmd" "$BUNDLES/" "$remote:$PIN/"
+rsync -a -e "$ssh_cmd" --exclude __pycache__ "$here/" "$remote:job/rill-fuzz/"
+scp "${opts[@]}" "$KNOWN" "$remote:job/known.json"
+ssh "${opts[@]}" "$remote" bash -s -- "$PIN" "$LAUNCHER" "$LOCALE" "$SEED" "${COST:--}" "$shrink_until" <<'REMOTE'
 set -euo pipefail
 cd job
 repo=https://github.com/sagemathinc/sagebrush.git
@@ -72,6 +78,7 @@ python3 rill-fuzz/triage.py run/shrunk.jsonl --out reports --known known.json "$
 cp run/provenance.json reports/
 REMOTE
 # Upload drafts and summaries only. Filing remains a separate review step.
-rsync -a "$remote:job/reports/" "$state/reports/"
-rsync -a "$state/reports/" "$REPORTS/"
-cat "$state/reports/summary.txt"
+# Links from the VM are not followed or recreated.
+rsync -a --no-links -e "$ssh_cmd" "$remote:job/reports/" "$state/reports/"
+rsync -a --no-links "$state/reports/" "$REPORTS/"
+cat -v "$state/reports/summary.txt"

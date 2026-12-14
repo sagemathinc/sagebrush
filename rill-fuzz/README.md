@@ -115,6 +115,14 @@ gets its own process and working directory. For capacity planning,
 multiply the sum of the three mean process times by 20,000 / 32.
 The one-hour target also needs room for staging, builds and reporting.
 
+`BUNDLES` must hold only the pinned prefix: the copied loader and C
+libraries, the C.UTF-8 locale, R with its packages, and the canonical
+launcher. Everything in it is copied to the VM. Keep credentials and keys
+out of it. The VM gets no credentials and is deleted, never stopped. The
+watcher starts before the VM is created. ssh, scp and rsync use a per-run
+known-hosts file with agent and port forwarding off. Reports come back
+without links, and the summary is printed through `cat -v`.
+
 The driver passes a Unix deadline to `shrink.py --until` so no new
 shrink attempt starts after minute 55. Triage uses the best reproducer
 so far or the original program for every remaining row. The independent
