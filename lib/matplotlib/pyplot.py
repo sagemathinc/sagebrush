@@ -27,7 +27,8 @@ from _graphics import Primitive as _Primitive, _fmt as _svg_num
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, AxLine, Image, Quiver, render_svg, render_frame,
                        show as _show, save_svg, TAB10, to_color as _css, colormap, describe_svg, mpl_ticks, DASHES,
                        LEGEND_LOCS as _LEGEND_LOCS, pixel_size as _pixel_size)
-from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, Colormap as _Colormap
+from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, Colormap as _Colormap, \
+    _named_changed
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
 from matplotlib import style
@@ -59,7 +60,7 @@ def to_color(c, default=None):
     if isinstance(c, str) and c.lower() == "none":
         return "none"
     rgba = _to_rgba(c)
-    if isinstance(c, str):
+    if isinstance(c, str) and not _named_changed(c):  # (a name given another color in the map: its numbers)
         css = _css(c, default)
         if isinstance(css, str) and (css.startswith("#") or css.lower() in _CSS4_COLORS):
             return css
@@ -1477,9 +1478,18 @@ def _lim_args(axis, lo, hi, kw):
             raise TypeError("Cannot pass both '%s' and '%s'" % (names[1], names[3]))
         hi = vmax
     for v in (lo, hi):
+        _text_lim(axis, v)
         if isinstance(v, Real) and not math.isfinite(v):
             raise ValueError("Axis limits cannot be NaN or Inf")
     return lo, hi, auto, emit
+
+
+def _text_lim(axis, v):
+    """A str or bytes limit refused: matplotlib converts it through the axis's units, a category's position, never
+    parsing it as a number; Sagebrush's axes have no category units, so it is refused rather than read as one."""
+    if isinstance(v, (str, bytes)):
+        raise NotImplementedError("set_%slim: a limit of %s (matplotlib's unit conversion: categories) is not "
+                                  "supported by Sagebrush's matplotlib" % (axis, type(v).__name__))
 
 
 def _lim_result(log, given, kept, view):
@@ -2022,18 +2032,24 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     when the points are made (a list changed later, or a 'C0' under another cycle, doesn't change them); mapped values
     through the norm and colormap as they are when read, a point left out (a value, position or size not finite) the
     transparent "bad" color"""
+    import array
     import copy
     import math
     import numpy as np
     from matplotlib.colors import Colormap as _Colormap
     art._offsets = np.array([tuple(p)[:2] for p in xy], dtype=float).reshape(-1, 2)
     # (an alpha array is matplotlib's own: read when the colors are, so a change before the drawing changes them,
-    # its float type kept; any other sequence read now; one value per point, flattened)
+    # its float type kept; a buffer (array.array, memoryview) through a view of its own (one the caller releases
+    # still reads it), read when the figure is drawn: given colors at the first drawing only, an alpha out of [0, 1]
+    # then the drawing's ValueError, mapped ones at each; float32 kept; any other sequence read now; one value per
+    # point, flattened)
     alpha_given = alpha
 
     def flat(a):
         if isinstance(a, memoryview):
-            a = a.tolist()
+            a = np.asarray(a.tolist(), dtype=np.float32 if a.format == "f" else float)
+        elif isinstance(a, array.array) and a.typecode == "f":
+            a = np.asarray(a.tolist(), dtype=np.float32)
         if isinstance(a, np.ndarray) and a.dtype.kind == "f":
             return a.ravel()
         try:
@@ -2043,8 +2059,13 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
 
     if alpha is not None and not isinstance(alpha, (int, float)):
         alpha = flat(alpha)
+    buf = memoryview(alpha_given) if isinstance(alpha_given, (array.array, memoryview)) else None
+    # (a buffer's alphas as the drawings read them: for given colors, for mapped ones; those it had when made before)
+    seen = {"given": alpha, "mapped": alpha, "drawn": False}
 
-    def alpha_now():
+    def alpha_now(kind="given"):
+        if buf is not None:
+            return seen[kind]
         return flat(alpha_given) if isinstance(alpha_given, np.ndarray) else alpha
     sizes = _scatter_sizes_given(s)
     unfilled = _unfilled(marker)
@@ -2084,7 +2105,7 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
             # value for a colormap's own)
             own = type(cmap_obj).__call__ is not _Colormap.__call__
             bad = invalid if own else invalid | dropped
-            return np.array(cmap_obj(np.where(bad, np.nan, t), alpha=alpha_now()), dtype=float).reshape(-1, 4)
+            return np.array(cmap_obj(np.where(bad, np.nan, t), alpha=alpha_now("mapped")), dtype=float).reshape(-1, 4)
         return face_now().copy()
 
     def edge():
@@ -2092,6 +2113,20 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
             return face()
         return edge_now().copy()
 
+    def on_draw():
+        now = flat(buf)
+        if now.size != alpha.size:
+            # (matplotlib's array holds the buffer: it can't be resized; the alphas stay one per point)
+            return
+        # (given colors read at the first drawing; edges given on mapped ones at each, as their faces)
+        if (not seen["drawn"] or mapped is not None) and (face_now is not None or edge_now is not None):
+            if np.any((now < 0) | (now > 1)):
+                raise ValueError("'alpha' must be between 0 and 1, inclusive")
+            seen["given"] = now
+        seen["mapped"], seen["drawn"] = now, True
+
+    if buf is not None:
+        art._prim._on_draw = on_draw
     art.get_offsets = lambda: art._offsets.copy()
     art.get_sizes = sizes
     art.get_array = lambda: None if values is None else np.asarray(values, dtype=float).ravel().copy()
@@ -2355,6 +2390,9 @@ class Axes:
         _rc_margins(self._opts)
         self._ci = self._pi = self._lcx = 0
         self._style = _axes_style()
+        # (get_facecolor's default, read as the Axes is made: a 'C<n>' from the cycle then, a list not followed)
+        from matplotlib.colors import to_rgba as _to_rgba_
+        self.__dict__["_facecolor0"] = _to_rgba_(rcParams["axes.facecolor"])
         # (the Axes this one shares its x or y axis with, itself included,
         # one list for all of them; and the one it joined, as matplotlib's
         # _sharex/_sharey)
@@ -3057,6 +3095,18 @@ class Axes:
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
         xs, ys = _list(x), _list(y)
         n = len(xs)
+        from matplotlib.colors import _iterable
+
+        def check_alpha(a):
+            # (a single alpha, checked as matplotlib's set_alpha: within [0, 1]; a numpy float reported as a Python
+            # float, as matplotlib reports it, but the alpha itself kept as given, so a colormap still gets its type.
+            # Checked where matplotlib makes the collection: after c is parsed, the marker's warnings and the cycle's
+            # color taken)
+            if a is None or _iterable(a):
+                return a
+            import numpy as np
+            _alpha_checked(float(a) if isinstance(a, np.floating) else a)
+            return a
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
         if marker is None:
@@ -3091,6 +3141,7 @@ class Axes:
                 xs = [v for v, k in zip(xs, keep) if k]
                 ys = [v for v, k in zip(ys, keep) if k]
                 vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
+                alpha = check_alpha(alpha)  # (before the norm, as matplotlib's collection is made before it is scaled)
                 # (an alpha per point: each color's own, kept in the colors, as matplotlib's alpha array; checked before the
                 # norm or anything else changes)
                 per_point = alpha is not None and not isinstance(alpha, (int, float))
@@ -3143,6 +3194,7 @@ class Axes:
             col = colors[0] if colors and colors[0] is not None else self._cycle()[0]
         else:
             col = self._color(color if color is not None else (c if isinstance(c, (str, tuple)) else None), True)
+        alpha = check_alpha(alpha)
         if alpha is not None:
             col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
         sizes = None
@@ -3384,7 +3436,13 @@ class Axes:
         else:
             _, edges = self._hist_counts(sets[0], bins, range, False, False, None)
         e32 = f32 and isinstance(bins, int) or str(getattr(bins, "dtype", "")) == "float32"
-        tops = [self._hist_counts(xi, edges, None, density and not stacked, False, wi, edges32=e32)[0]
+        # (integer edges given: each dataset counted over them as integers, as NumPy's bin edges keep them)
+        given = edges
+        if not isinstance(bins, (int, str)):
+            raw = bins.tolist() if hasattr(bins, "tolist") else list(bins)
+            if raw and _hist_int64(raw):
+                given = raw
+        tops = [self._hist_counts(xi, given, None, density and not stacked, False, wi, edges32=e32)[0]
                 for xi, wi in zip(sets, wsets)]
         nb = len(edges) - 1
         widths = [edges[i + 1] - edges[i] for i in builtin_range(nb)]
@@ -3393,7 +3451,10 @@ class Axes:
                 tops[k] = [a + b for a, b in zip(tops[k - 1], tops[k])]
             if density:
                 total = _pairwise_sum(tops[-1], float)
-                tops = [[_hist_fdiv(_hist_fdiv(c, widths[i]), total) for i, c in enumerate(row)] for row in tops]
+                # (matplotlib's (tops / widths) / total: two divisions over the whole 2-D array)
+                flat = _hist_divide([c for row in tops for c in row], widths * nx)
+                flat = _hist_divide(flat, [total] * len(flat))
+                tops = [flat[k * nb:(k + 1) * nb] for k in builtin_range(nx)]
         if cumulative:
             back = isinstance(cumulative, numbers.Number) and cumulative < 0
             order = builtin_range(nb - 1, -1, -1) if back else builtin_range(nb)
@@ -3490,6 +3551,9 @@ class Axes:
                 raise ValueError("`bins` must increase monotonically, when an array")
             edges = [float(b) for b in raw]
             first, last = (edges[0], edges[-1]) if edges else (0.0, 0.0)
+            # (integer edges NumPy holds as int64: a density's widths are their int64 differences, so edges 2**53
+            # and 2**53 + 1, equal as doubles, still make a bin 1 wide; edges past int64 are NumPy's float64 array)
+            iedges = raw if cmp is raw and _hist_int64(raw) else None
         nb = max(len(edges) - 1, 0)
 
         def place(v):
@@ -3513,8 +3577,7 @@ class Axes:
                     counts[k] += 1.0
         if density:
             # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
-            # total is IEEE's inf or nan, not an error)
-            fdiv = _hist_fdiv
+            # total is IEEE's inf or nan, reported under np.seterr as NumPy's two array divisions report it)
             # (the total as NumPy's sum of its counts: exact for integers, else its pairwise sum, in float32 for
             # float32 weights; the widths are float32 differences for float32 edges, divided by in double)
             if wkind == "i":
@@ -3523,7 +3586,10 @@ class Axes:
                 total = _pairwise_sum(counts, _f32 if wkind == "f4" else float)
             w32 = f32 and isinstance(bins, int) or edges32 or str(getattr(bins, "dtype", "")) == "float32"
             width = (lambda i: _f32(edges[i + 1] - edges[i])) if w32 else (lambda i: edges[i + 1] - edges[i])
-            counts = [fdiv(fdiv(float(c), width(i)), float(total)) for i, c in enumerate(counts)]
+            if not isinstance(bins, int) and iedges is not None:
+                width = lambda i: float((iedges[i + 1] - iedges[i] + 2**63) % 2**64 - 2**63)  # (int64's, wrapping)
+            counts = _hist_divide([float(c) for c in counts], [width(i) for i in builtin_range(nb)], numpy=True)
+            counts = _hist_divide(counts, [float(total)] * nb, numpy=True)
         counts = [float(c) for c in counts]  # (floats, as matplotlib's: integer weights' counts too)
         if cumulative:
             # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums
@@ -4384,6 +4450,28 @@ class Axes:
         return art
 
     # ---------------------------------------------------------------- settings
+    def set_facecolor(self, color):
+        """The Axes' background color, as matplotlib's Axes.set_facecolor (an invalid color its ValueError)."""
+        from matplotlib.colors import to_rgba
+        if color is None:
+            color = rcParams["patch.facecolor"]  # (None: matplotlib's default patch face)
+        rgba = to_rgba(color)  # (read now: a list changed later, or 'C0' under a later cycle, doesn't change it)
+        self.__dict__["_facecolor_rgba"] = rgba
+        self._style["facecolor"] = "none" if rgba[3] == 0 else to_color(rgba)
+
+    set_fc = set_facecolor
+
+    def get_facecolor(self):
+        """The Axes' background color as RGBA: set_facecolor's, else rcParams' axes.facecolor as the Axes was
+        made, as matplotlib's."""
+        from matplotlib.colors import to_rgba
+        rgba = self.__dict__.get("_facecolor_rgba")
+        if rgba is None:
+            rgba = to_rgba(self.__dict__.get("_facecolor0", rcParams["axes.facecolor"]))
+        return rgba
+
+    get_fc = get_facecolor
+
     def set_title(self, s, fontsize=None, **kw):
         # (the title at loc, rcParams['axes.titlelocation'] by default, kept for get_title; None is '', as
         # matplotlib's Text)
@@ -5184,11 +5272,24 @@ class Axes:
                 limits = {"x": tuple(arg[0:2]), "y": tuple(arg[2:4])}
             else:
                 limits = {a: (kw.pop(a + "min", None), kw.pop(a + "max", None)) for a in ("x", "y")}
-            for a, (lo, hi) in limits.items():
-                # (a limit given turns that axis's autoscaling off, as matplotlib's; none given leaves the axis as it
-                # is, autoscaling on with the Axes sharing it)
-                if lo is not None or hi is not None:
-                    (self.set_xlim if a == "x" else self.set_ylim)(lo, hi, emit=emit, auto=False)
+            # (a text limit refused by set_ylim after set_xlim took its limits: every Axes sharing either axis put
+            # back as it was, so the refusal changes neither axis; set_xlim and set_ylim themselves are called, as
+            # matplotlib's, so a subclass's own may convert such limits)
+            saved = [(ax, dict(ax.__dict__), dict(ax._opts)) for ax in {id(ax): ax for a in ("x", "y")
+                                                                        for ax in self._group(a)}.values()]
+            try:
+                for a, (lo, hi) in limits.items():
+                    # (a limit given turns that axis's autoscaling off, as matplotlib's; none given leaves the axis
+                    # as it is, autoscaling on with the Axes sharing it)
+                    if lo is not None or hi is not None:
+                        (self.set_xlim if a == "x" else self.set_ylim)(lo, hi, emit=emit, auto=False)
+            except NotImplementedError:
+                for ax, d, o in saved:
+                    ax.__dict__.clear()
+                    ax.__dict__.update(d)
+                    ax._opts.clear()
+                    ax._opts.update(o)
+                raise
         if kw:
             raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kw)))
         # (four values whatever the getters return, as matplotlib's: a getter overridden to return a tuple subclass
@@ -5506,96 +5607,221 @@ class _AxesFraction:
     _axes_fraction = True
 
 
+def _axes_bool(k):
+    # (Python's bool or numpy's, by identity: a class of the user's is an index as any other; numpy not imported, no
+    # key can be its bool)
+    import sys
+    np_bool = getattr(sys.modules.get("numpy"), "bool_", None)
+    return type(k) is bool or (np_bool is not None and type(k) is np_bool)
+
+
+def _axes_key(k):
+    # (one entry of an index into a subplots array, read once, as numpy reads it: ('i', n) an integer (an int subclass by
+    # its value), ('s', slice), ('b', flag) a bool (Python's or numpy's: a 0-d mask, never the row 0 or 1), ('n',) None,
+    # numpy.newaxis, and ('e',) '...'. A list, tuple or array inside the index is numpy's fancy indexing, refused here)
+    if k is Ellipsis:
+        return ("e",)
+    if k is None:
+        return ("n",)
+    if isinstance(k, slice):
+        return ("s", k)
+    if _axes_bool(k):
+        return ("b", bool(k))
+    if isinstance(k, int):
+        return ("i", int.__index__(k))
+    if isinstance(k, (list, tuple)) or getattr(k, "ndim", 0):
+        raise TypeError("sagebrush: a subplots array is indexed only by integers, slices, booleans, '...' and None "
+                        "here, not by %r (numpy's fancy indexing isn't supported)" % (k,))
+    if hasattr(type(k), "__index__"):
+        return ("i", operator.index(k))
+    raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean "
+                     "arrays are valid indices")
+
+
+def _axes_value(v, depth):
+    # (the shape and items, in order, of what is assigned to depth axes of a subplots array, as numpy reads it into an
+    # object array: an axes array or numpy array as it is, a list or tuple of equal-shaped ones an axis more, down to
+    # depth axes; anything else, a list deeper down too, one item)
+    import sys
+    if isinstance(v, _AxesArray):
+        return v.shape, v._flat()
+    nd = getattr(sys.modules.get("numpy"), "ndarray", None)
+    if nd is not None and isinstance(v, nd):
+        return tuple(v.shape), list(v.flat)
+    if not depth or not isinstance(v, (list, tuple)):
+        return (), [v]
+    parts = [_axes_value(x, depth - 1) for x in v]
+    if parts and all(p[0] == parts[0][0] for p in parts):
+        return (len(v),) + parts[0][0], [x for p in parts for x in p[1]]
+    return (len(v),), list(v)
+
+
+def _shape_str(shape):
+    # (a shape as numpy's messages write it: (3,), (2,3))
+    return "(%s)" % (",".join(str(d) for d in shape) + ("," if len(shape) == 1 else ""))
+
+
 class _AxesArray:
     """What subplots() returns for several axes: indexable like a numpy array."""
 
-    _0d = False
-
     def __init__(self, rows, squeeze_1d, ncols=None):
-        self._rows = rows
-        self._1d = squeeze_1d
-        # (kept apart from the rows: a grid sliced down to no rows still has its columns, a[:0].shape == (0, ncols))
-        self._ncols = len(rows[0]) if ncols is None and rows else (ncols or 0)
+        # (a grid of rows, or with squeeze_1d one axis of the rows' Axes in order; ncols kept apart from the rows: a
+        # grid with no rows still has its columns)
+        ncols = len(rows[0]) if ncols is None and rows else (ncols or 0)
+        shape = (sum(len(r) for r in rows),) if squeeze_1d else (len(rows), ncols)
+        self._init(shape, [(r, c) for r in rows for c in range(len(r))])
 
-    def _flat(self):
-        return [a for r in self._rows for a in r]
+    def _init(self, shape, cells):
+        # (each item a place (list, position) in the lists it shares, in numpy's C order: indexed by integers, slices,
+        # '...' and None the array is a view as numpy's, s = a[:, 0]; s[1] = x sets a[1, 0])
+        self._shape = shape
+        self._cells = cells
 
-    def __getitem__(self, i):
-        if i is Ellipsis or isinstance(i, tuple) or self._0d:
-            return self._getitem_tuple(i if isinstance(i, tuple) else (i,))
-        if self._1d:
-            return self._flat()[i]
-        # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
-        # has shape (1,); a slice of rows is a grid)
-        if isinstance(i, slice):
-            return _AxesArray(self._rows[i], False, self._ncols)
-        return _AxesArray([self._rows[i]], True)
-
-    def _getitem_tuple(self, key):
-        # (a tuple of ints and slices, one '...' standing for the axes not given, as numpy's: an int drops its axis, a
-        # slice keeps it, so a[:, 0] is a column and a[0, ...] a row; a bare Axes only when every axis has an int and
-        # there is no '...', a 0-d grid with one, a[..., 0, 0].shape == ())
-        shape = self.shape
-        ndim = len(shape)
-        ell = [j for j, k in enumerate(key) if k is Ellipsis]
-        if len(ell) > 1:
-            raise IndexError("an index can only have a single ellipsis ('...')")
-        n = len(key) - len(ell)
-        if n > ndim:
-            raise IndexError("too many indices for array: array is %d-dimensional, but %d were indexed" % (ndim, n))
-        if ell:
-            key = key[:ell[0]] + (slice(None),) * (ndim - n) + key[ell[0] + 1:]
-        key = key + (slice(None),) * (ndim - len(key))
-        # (each index read once, against its axis's size: an int out of bounds is numpy's IndexError even when
-        # another axis is empty, a[:0, 2]; a slice becomes the range of positions it picks)
-        picks = []
-        for axis, (k, size) in enumerate(zip(key, shape)):
-            if isinstance(k, slice):
-                picks.append(range(*k.indices(size)))
-                continue
-            j = operator.index(k)
-            if not -size <= j < size:
-                raise IndexError("index %d is out of bounds for axis %d with size %d" % (j, axis, size))
-            picks.append(j % size)
-        if self._0d:
-            return self if ell else self._rows[0][0]
-        if self._1d:
-            k = picks[0]
-            flat = self._flat()
-            if isinstance(k, range):
-                return _AxesArray([[flat[j] for j in k]], True)
-            return _AxesArray._scalar(flat[k]) if ell else flat[k]
-        r, c = picks
-        if not isinstance(r, range):
-            if not isinstance(c, range):
-                return _AxesArray._scalar(self._rows[r][c]) if ell else self._rows[r][c]
-            return _AxesArray([[self._rows[r][j] for j in c]], True)
-        if not isinstance(c, range):
-            return _AxesArray([[self._rows[i][c] for i in r]], True)
-        return _AxesArray([[self._rows[i][j] for j in c] for i in r], False, len(c))
-
-    @staticmethod
-    def _scalar(ax):
-        # (a 0-d grid holding one Axes: what numpy gives when '...' stands for no axes, a[..., -1, 0])
-        a = _AxesArray([[ax]], True)
-        a._0d = True
+    @classmethod
+    def _of(cls, shape, cells):
+        a = cls.__new__(cls)
+        a._init(shape, cells)
         return a
 
+    def _flat(self):
+        return [r[c] for r, c in self._cells]
+
+    def _select(self, key):
+        # (numpy's indexing of this array by key: the shape of the result and its places in this array's lists, whether
+        # it is a single item (integers on every axis, no '...') and whether numpy's result is a copy (a bool in the
+        # key, numpy's advanced indexing; ints, slices, '...' and None give a view))
+        ks = [_axes_key(k) for k in (key if isinstance(key, tuple) else (key,))]
+        shape = self._shape
+        ndim = len(shape)
+        ell = [j for j, k in enumerate(ks) if k[0] == "e"]
+        if len(ell) > 1:
+            raise IndexError("an index can only have a single ellipsis ('...')")
+        n = sum(k[0] in "is" for k in ks)
+        if n > ndim:
+            raise IndexError("too many indices for array: array is %d-dimensional, but %d were indexed" % (ndim, n))
+        fill = [("s", slice(None))] * (ndim - n)
+        ks = ks[:ell[0]] + fill + ks[ell[0] + 1:] if ell else ks + fill
+        # (each entry against its axis: an int out of bounds is numpy's IndexError even when another axis is empty,
+        # a[:0, 2]; a slice becomes the range of positions it picks)
+        picks, axis = [], 0
+        for k in ks:
+            if k[0] in "is":
+                size = shape[axis]
+                if k[0] == "s":
+                    picks.append(range(*k[1].indices(size)))
+                else:
+                    j = k[1]
+                    if not -size <= j < size:
+                        raise IndexError("index %d is out of bounds for axis %d with size %d" % (j, axis, size))
+                    picks.append(j % size)
+                axis += 1
+            else:
+                picks.append(None)
+        bools = [k[1] for k in ks if k[0] == "b"]
+        # (the result's axes: a slice's, one for each None; with a bool, the ints and bools are numpy's advanced
+        # indices, one axis as long as all the bools are True (1) or not (0), where the first of them is when they are
+        # side by side, else first)
+        adv = [j for j, k in enumerate(ks) if bools and k[0] in "ib"]
+        together = adv and adv == list(range(adv[0], adv[-1] + 1))
+        axes = [] if not adv or together else [("a", None)]
+        for j, k in enumerate(ks):
+            if k[0] == "s":
+                axes.append(("s", j))
+            elif k[0] == "n":
+                axes.append(("n", None))
+            elif together and j == adv[0]:
+                axes.append(("a", None))
+        dims = [len(picks[j]) if t == "s" else (int(all(bools)) if t == "a" else 1) for t, j in axes]
+        # (the result's places: from the item the ints pick, a slice's axis stepping by its stride in this array)
+        strides, s = [], 1
+        for size in reversed(shape):
+            strides.insert(0, s)
+            s *= size
+        stride_of, base, a = {}, 0, 0
+        for j, k in enumerate(ks):
+            if k[0] in "is":
+                stride_of[j] = strides[a]
+                if k[0] == "i":
+                    base += picks[j] * strides[a]
+                a += 1
+        cells = []
+
+        def walk(d, pos):
+            if d == len(axes):
+                cells.append(self._cells[pos])
+                return
+            t, j = axes[d]
+            if t == "s":
+                for p in picks[j]:
+                    walk(d + 1, pos + p * stride_of[j])
+            else:
+                for _ in range(dims[d]):
+                    walk(d + 1, pos)
+
+        walk(0, base)
+        single = not dims and not ell and not bools and all(k[0] == "i" for k in ks)
+        return tuple(dims), cells, single, bool(bools)
+
+    def __getitem__(self, i):
+        shape, cells, single, copy = self._select(i)
+        if single:
+            r, c = cells[0]
+            return r[c]
+        if copy:
+            vals = [r[c] for r, c in cells]
+            cells = [(vals, k) for k in range(len(vals))]
+        return _AxesArray._of(shape, cells)
+
+    def __setitem__(self, i, v):
+        # (as numpy's: one item, a 0-d one too, takes v as it is; several take v broadcast to their shape, an Axes to all
+        # of them, a list or tuple of Axes along the last axis)
+        shape, cells, _, _ = self._select(i)
+        if not shape:
+            r, c = cells[0]
+            r[c] = v
+            return
+        keys = i if isinstance(i, tuple) else (i,)
+        # (a 0-d array's bool is a mask of the whole array, numpy's boolean assignment: v read as numpy.asarray reads it)
+        mask = not self._shape and len(keys) == 1 and _axes_bool(keys[0])
+        given, vals = _axes_value(v, 32 if mask else len(shape))
+        if mask and len(given) > 1:
+            raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has %d "
+                            "dimensions" % len(given))
+        if mask and len(vals) not in (1, len(cells)):
+            raise ValueError("NumPy boolean array indexing assignment cannot assign %d input values to the %d output "
+                             "values where the mask is true" % (len(vals), len(cells)))
+        extra = max(0, len(given) - len(shape))
+        vshape, lead = given[extra:], max(0, len(shape) - len(given))
+        if any(d != 1 for d in given[:extra]) or any(d not in (1, shape[lead + j]) for j, d in enumerate(vshape)):
+            raise ValueError("could not broadcast input array from shape %s into shape %s"
+                             % (_shape_str(given), _shape_str(shape)))
+        vstrides, s = [], 1
+        for d in reversed(vshape):
+            vstrides.insert(0, 0 if d == 1 else s)
+            s *= d
+        # (all of v read before any of it is set: s[:] = s[::-1] reverses, as numpy's)
+        for k, (r, c) in enumerate(cells):
+            pos, rest = 0, k
+            for j in range(len(shape) - 1, lead - 1, -1):
+                rest, q = divmod(rest, shape[j])
+                pos += q * vstrides[j - lead]
+            r[c] = vals[pos]
+
     def __iter__(self):
-        if self._0d:
+        if not self._shape:
             raise TypeError("iteration over a 0-d array")
-        if self._1d:
+        if len(self._shape) == 1:
             return iter(self._flat())
-        return iter(_AxesArray([r], True) for r in self._rows)
+        return iter([self[k] for k in range(self._shape[0])])
 
     def __bool__(self):
         # (a 0-d grid is as true as its Axes, as numpy's; otherwise by its length, as before)
-        return bool(self._rows[0][0]) if self._0d else len(self) > 0
+        return bool(self._cells[0][0][self._cells[0][1]]) if not self._shape else len(self) > 0
 
     def __len__(self):
-        if self._0d:
+        if not self._shape:
             raise TypeError("len() of unsized object")
-        return len(self._flat()) if self._1d else len(self._rows)
+        return self._shape[0]
 
     @property
     def flat(self):
@@ -5608,9 +5834,7 @@ class _AxesArray:
 
     @property
     def shape(self):
-        if self._0d:
-            return ()
-        return (len(self._flat()),) if self._1d else (len(self._rows), self._ncols)
+        return self._shape
 
 
 class Figure:
@@ -6072,6 +6296,10 @@ class Figure:
             for p in getattr(ax, "_prims", ()):
                 if getattr(p, "_stale", None):
                     p._proc, p._stale = None, set()
+                # (a scatter's buffer alpha read again, as matplotlib's drawing reads its alpha array; a hidden one
+                # isn't drawn, so not read)
+                if getattr(p, "_on_draw", None) is not None and not p.options.get("hidden"):
+                    p._on_draw()
 
     def savefig(self, fname, *, transparent=None, dpi=None, format=None, metadata=None, bbox_inches=None,
                 pad_inches=None, facecolor=None, edgecolor=None, **kw):
@@ -6525,11 +6753,52 @@ def _quiver_single(du, dv):
     return fits(dv, 0) and fits(du, 2) and dv.kind != "b"
 
 
-def _hist_fdiv(a, b):
-    """a / b as IEEE's: a zero b gives nan (0 / 0, nan / 0) or a signed inf, not an error, as NumPy's divide."""
-    if b:
-        return a / b
-    return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
+def _hist_int64(raw):
+    """integer edges NumPy's array of them holds as int64 (else float64)"""
+    return all(isinstance(b, int) and -2**63 <= b < 2**63 for b in raw)
+
+
+_hist_warned = {}  # (the registry of the warnings issued as np.histogram's)
+
+
+def _hist_divide(nums, dens, numpy=False):
+    """nums[i] / dens[i] as one NumPy float divide over an array: a zero divisor gives IEEE's inf or nan, and the
+    division's "divide by zero" (a finite nonzero over 0), then its "invalid value" (0 over 0), are each reported
+    once under np.geterr(), as NumPy's ufunc reports them; numpy: the division is np.histogram's, so its warning
+    comes from NumPy's module, else from matplotlib's own frame (its stacked density)"""
+    out, div, inv = [], False, False
+    for a, b in zip(nums, dens):
+        if b:
+            q = a / b
+            out.append(q)
+            if q != q and a == a and b == b:  # (inf over inf)
+                inv = True
+        elif a != a or math.isinf(a):
+            out.append(a * math.copysign(1.0, b))
+        elif a == 0:
+            out.append(math.nan)
+            inv = True
+        else:
+            out.append(math.copysign(math.inf, a) * math.copysign(1.0, b))
+            div = True
+    for kind, flag, what in (("divide", div, "divide by zero"), ("invalid", inv, "invalid value")):
+        if flag:
+            import numpy as np
+            mode, msg = np.geterr()[kind], what + " encountered in divide"
+            if mode == "raise":
+                raise FloatingPointError(msg)
+            if mode == "warn":
+                import warnings
+                code = getattr(np.histogram, "__code__", None)
+                if numpy and code is not None:
+                    warnings.warn_explicit(msg, RuntimeWarning, code.co_filename, code.co_firstlineno,
+                                           module=np.histogram.__module__, registry=_hist_warned)
+                else:
+                    warnings.warn(msg, RuntimeWarning, stacklevel=2)  # (_hist_many's line in matplotlib)
+            elif mode == "print":
+                import sys
+                print("Warning: " + msg, file=sys.stderr)
+    return out
 
 
 def _pairwise_sum(vals, rnd):
@@ -6801,6 +7070,12 @@ def imread(fname, format=None):
     """matplotlib's imread, for PNG files (lib/_png.py)."""
     import _png
     return _png.read(fname, format)
+
+
+def imsave(fname, arr, **kwargs):
+    """matplotlib's imsave: an array saved as a PNG image (matplotlib.image.imsave)."""
+    from matplotlib.image import imsave as _imsave
+    return _imsave(fname, arr, **kwargs)
 
 
 def _flush_figures():
