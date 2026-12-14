@@ -12296,18 +12296,21 @@ class _MNumberField(_snf.NumberField_absolute):
 
 
 def _defining_poly_str(v, col, indent, tail):
-    """Only terms after the first continue four spaces deeper in a field or
-    order description. Under printf's %o they keep the base indentation."""
+    """A polynomial continues four spaces deeper, even on its first term.
+    On an already full line it starts afresh at the base indentation.
+    Under printf's %o all terms keep the base indentation."""
     head, f, rest = v._parts()
-    first = f.split(" ")[0]
+    prefix = _flow([(w, True) for w in head.split(" ")], col, indent)
+    col = len(prefix) - prefix.rfind("\n") - 1 if "\n" in prefix else col + len(prefix)
+    if col >= WIDTH:
+        prefix += "\n" + " " * indent
+        col = indent
     plus = 0 if _SPRINT[0] is not None else 4
-    pieces = [(head + " " + first, indent), (f[len(first):], indent + plus), (" " + rest + tail, indent)]
-    return _flow(_cont_words(pieces), col, indent, indent)
+    pieces = [(f, indent + plus), (" " + rest + tail, indent)]
+    return prefix + _flow(_cont_words(pieces), col, indent, indent)
 
 
 class _MOrder:
-    _magma_block = True
-
     def __init__(self, K):
         self.K = K
 
