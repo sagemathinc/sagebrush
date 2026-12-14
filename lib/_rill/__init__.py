@@ -40,8 +40,24 @@ def _error_text(message, call, frames=None):
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
     if frames and not (len(frames) == 1 and getattr(call.fn, "name", None) == frames[0]):
-        text += "\nCalls: " + " -> ".join(frames)
+        text += "\nCalls: " + _calls_line(frames)
     return text
+
+
+# R's "Calls:" line is elided past this many bytes (options("showNCalls"), 50 by default)
+SHOW_N_CALLS = 50
+
+
+def _calls_line(frames):
+    """The frames as R's "Calls:" line lists them (R 4.5.3, observed): taken from the innermost outward while the
+    line so far is at most SHOW_N_CALLS bytes; past it, the outermost and " ... " (a -> b -> g -> h -> j -> [<- ->
+    [<-.Date -> .Date -> NextMethod is "a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod")."""
+    line = ""
+    for f in reversed(frames):
+        if len(line.encode("utf-8")) > SHOW_N_CALLS:
+            return frames[0] + " ... " + line
+        line = f + " -> " + line if line else f
+    return line
 
 
 def _warning_lines(warnings, scipen=None):
