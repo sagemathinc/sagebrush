@@ -196,7 +196,9 @@ polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `numpy/lib/_index_tricks_impl.py`, their complex-step points as `linspace` computes them
 (`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
-complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
+complex64 multiply and square dispatch from `numpy/_core/src/umath/ufunc_object.c`,
+`loops_arithm_fp.dispatch.c.src` and `numpy/_core/src/multiarray/nditer_constr.c`
+and `nditer_api.c`; complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
 `numpy/_core/src/npymath/npy_math_complex.c.src`; the complex reciprocal,
 `crecip`, from `numpy/_core/src/umath/loops.c.src`; and the `**` operator's
 routes, `fastScalarPower`, from `fast_scalar_power` in
