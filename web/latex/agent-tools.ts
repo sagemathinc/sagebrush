@@ -27,7 +27,8 @@ export interface ToolTarget {
 // (a failed fetch is forgotten, so the next page's mount fetches again, by a URL of its own)
 const toolsUrl = new URL("sagebrush-latex-tools.js", import.meta.url).href;
 let work: Promise<typeof import("./tools")> | null = null, tries = 0;
-const load = () => (work ??= (import(tries++ ? `${toolsUrl}?try=${tries}` : toolsUrl) as Promise<typeof import("./tools")>).catch((e) => { work = null; throw e; }));
+/** The tools' chunk, fetched once (the agent tools', and the source's marks: editor.ts). */
+export const loadTools = () => (work ??= (import(tries++ ? `${toolsUrl}?try=${tries}` : toolsUrl) as Promise<typeof import("./tools")>).catch((e) => { work = null; throw e; }));
 let target: ToolTarget | null = null;
 let registered = false;
 
@@ -40,5 +41,5 @@ export function clearTarget(t: ToolTarget) { if (target === t) target = null; }
 export function registerLatexTools() {
   if (registered || !(navigator as any).modelContext) return;
   registered = true;
-  load().then((m) => m.register(() => target), (e) => { registered = false; console.warn("WebMCP (LaTeX):", e); });
+  loadTools().then((m) => m.register(() => target), (e) => { registered = false; console.warn("WebMCP (LaTeX):", e); });
 }

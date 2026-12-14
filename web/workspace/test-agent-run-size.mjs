@@ -123,7 +123,10 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  +1,583 over master's 173,897 / 63,629), + 64)
 // (178,717 / 65,433: Dec 14 2026, how unsupported things fail (#5837) on master: 178,653 / 65,369 measured on the shipped
 //  build of its merge with master, + 64)
-const AGG_RAW = 178717, AGG_GZIP = 65433;
+// (178,785 / 65,567: Dec 14 2026, #5837's source-mark code moved from the page module to the tools chunk (#15468): both
+//  are in this first use, so it pays the split's own +68 / +134 (178,721 / 65,503 measured, + 64); every .tex open
+//  fetches 2,215 / 820 less)
+const AGG_RAW = 178785, AGG_GZIP = 65567;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

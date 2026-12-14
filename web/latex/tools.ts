@@ -8,6 +8,8 @@ import type { ToolTarget } from "./agent-tools";
 import { applyStep, stepsOf } from "./overlay";
 // (latex_build's engine driver, here, out of the page module; its shared rules handed in: page.ts buildDeps)
 export { latexBuild } from "./build";
+// (the source's marks, the editor's when a check has one: diags.ts, here out of the page module)
+export { place, decorate, undecorate, markers } from "./diags";
 
 type Content = ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
 const SLIDE_W = 1024, PAGE_W = 816, MAX_SHOTS = 40;

@@ -227,7 +227,9 @@ export const LATEX_LAZY = {
 //  its merge with master, + 64)
 // (352,953 raw / 121,816 gzip: Dec 14 2026, how unsupported things fail (#5837) on master: 352,889 / 121,752 measured on the shipped build of
 //  its merge with master, + 64)
-export const LATEX_CAPS = { raw: 352953, gzip: 121816 };
+// (350,738 raw / 120,996 gzip: Dec 14 2026, how unsupported things fail (#5837), its source-mark code (diags.ts's place, decorate and markers) moved to the tools chunk, fetched when a check has a mark (#15468): 350,674 / 120,932 measured on the shipped build of
+//  its merge with master, + 64)
+export const LATEX_CAPS = { raw: 350738, gzip: 120996 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -358,7 +360,9 @@ export const LATEX_LAZY_CAPS = {
   //  master 20fa7425, + 64)
   // (18,564 / 7,749: Dec 7 2026, check's messages for a missing or unsupported package and an undefined control
   //  sequence (diags.ts): 18,500 / 7,685 measured, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18564, gzip: 7749 },
+  // (20,871 / 8,719: Dec 14 2026, the source's marks (diags.ts's place, decorate and markers) here, out of the page
+  //  module, fetched when a check has a mark (#15468): 20,807 / 8,655 measured, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 20871, gzip: 8719 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
