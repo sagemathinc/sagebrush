@@ -179,5 +179,9 @@ ok(["sprig", "sprig-more", "sprig-plot"].every((g) => itemOfGroup(g) === "sprig"
   try { familyViolation("posixpath.py", "sci") && (() => { throw new Error(familyViolation("posixpath.py", "sci")); })(); } catch (e) { refused = String(e.message); }
   ok(/posixpath\.py is in the sci group, but isn't one of sci's own files/.test(refused), "...and says which file and group: " + refused);
 }
+// (numpy._ufunc_loops, which numpy imports on a ufunc call's first dtype=, signature= or casting='no' or 'equiv': its
+// own group, neither numpy's other lazy files' (mod-numpy) nor, while sci's start doesn't import it, sci's)
+ok(groupOf("numpy/_ufunc_loops.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-ufunc-loops" && groupOf("numpy/_linalg_complex.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy",
+  "numpy._ufunc_loops is mod-numpy-ufunc-loops, numpy's other lazy files mod-numpy");
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);
