@@ -111,6 +111,8 @@ class _Mixin:
         self._crlf = None
         self._ahead = None
         self._nlnone = True
+        self._src_disk = False
+        self._b2c = 0.0
 
     def flush(self):
         if self._dirty:
@@ -216,9 +218,12 @@ class TextFile(_Mixin, io.StringIO):
     # (readline 8192), until it has the characters or the file ends, and truncate() with no size cuts at the bytes
     # consumed: a file of 8 KiB or less whole after any read, a larger one at its first 8192 bytes after read(1))
     def _src(self):
-        # (the file's bytes as this handle knows them)
+        # (the file's bytes as this handle knows them: what it read, or, once written, what it holds; _src_disk: the
+        # former, whose newlines the buffer holds translated)
         if not self._dirty and self._disk is not None:
+            self._src_disk = True
             return self._disk
+        self._src_disk = False
         return self.getvalue().encode(self.encoding, self.errors)
 
     def _chars(self, src, b):
@@ -239,7 +244,7 @@ class TextFile(_Mixin, io.StringIO):
                     break
         if t is None:
             t = data.decode(self.encoding, "replace")
-        if self._nlnone:
+        if self._nlnone and self._src_disk:
             if b < len(src) and t.endswith("\r"):
                 t = t[:-1]
             return len(t) - t.count("\r\n")
@@ -269,8 +274,10 @@ class TextFile(_Mixin, io.StringIO):
         st[1] -= take
         while need > 0 and st[0] < len(src):
             prev = st[0]
-            st[0] = min(len(src), prev + (chunk or max(8192, need)))
+            # (CPython's chunk: max(8192, the characters still needed scaled by the last chunk's bytes per character))
+            st[0] = min(len(src), prev + (chunk or max(8192, int(max(1.0, self._b2c) * need))))
             new = self._chars(src, st[0]) - self._chars(src, prev)
+            self._b2c = (st[0] - prev) / new if new > 0 else 0.0
             take = min(new, need)
             need -= take
             st[1] += new - take
@@ -333,12 +340,21 @@ class TextFile(_Mixin, io.StringIO):
         # characters than the file has bytes, so its position would cut too much)
         n = size
         pos = super().tell()
-        if size is None and self._ahead is not None and not self._append:
-            # (after a read: at the bytes the read-ahead consumed, _read_ahead; past the end, zero bytes are added. Not
-            # for an appender, whose buffer holds only what it appends, not the file: its positions are master's,
-            # #14313/#14316)
+        if size is None and self._ahead is not None and self._append:
+            # (an appender after a read: its buffer holds only what it appends, not the file, so where CPython's
+            # read-ahead stopped is not known here; nothing is cut (CPython's read-ahead reaches at least as far as
+            # what it read), #14313/#14316)
+            self._ahead = None
+            return len(self.getvalue().encode(self.encoding, self.errors))
+        if size is None and self._ahead is not None:
+            # (after a read: at the bytes the read-ahead consumed, _read_ahead; past the end, zero bytes are added. Text
+            # this handle wrote with a "\r" in it reads back here untranslated, where CPython's read translates it, so
+            # the characters read are not CPython's: nothing is cut then, as CPython's read-ahead reaches at least as
+            # far)
             src = self._src()
             n = self._ahead[0]
+            if not self._src_disk and self._nlnone and "\r" in self.getvalue():
+                n = len(src)
             text = self.getvalue()
             c = self._chars(src, n) if n <= len(src) else len(text) + (n - len(src))
             p = super().tell()

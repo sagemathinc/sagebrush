@@ -195,6 +195,34 @@ show("10 bytes: seek(20), read(2) (past the end: grows)", lambda: ahead(b"x" * 1
 show("CRLF 15000 bytes: read(5), read(9000) apart", lambda: (ahead(b"a\r\n" * 5000, [5]), ahead(b"a\r\n" * 5000, [9000])))
 show("UTF-8 12000 bytes: read(5), read(5000) apart", lambda: (ahead("\u00e9".encode() * 6000, [5]), ahead("\u00e9".encode() * 6000, [5000])))
 show("20000 bytes: read()", lambda: ahead(b"x" * 20000, ["A"]))
+# the same through a handle that wrote the text itself (w+, a+), so the cut is what the file keeps: the persisted bytes,
+# their count and last bytes. CPython's chunks after the first scale by the last chunk's bytes per character
+def ahead_written(text, ops, mode="w+"):
+    p = P("rw")
+    open(p, "wb").close()
+    f = open(p, mode)
+    f.write(text)
+    f.seek(0)
+    got = []
+    for op in ops:
+        got.append(len(f.readline()) if op == "L" else len(f.read(op)))
+    t = f.truncate()
+    f.close()
+    with open(p, "rb") as r:
+        data = r.read()
+    return got, t, len(data), data[-6:]
+for label, text, ops, mode in (
+        ("CRLF, read(1)", "first\r\nsecond", [1], "w+"),
+        ("UTF-8 then ASCII, read(10000)", "\u00e9" * 5000 + "x" * 9000, [10000], "w+"),
+        ("UTF-8 then ASCII, read(1), read(6000)", "\u00e9" * 5000 + "x" * 9000, [1, 6000], "w+"),
+        ("ASCII then UTF-8, read(10000)", "x" * 9000 + "\u00e9" * 5000, [10000], "w+"),
+        ("UTF-8 then ASCII, readline()", "\u00e9" * 5000 + "x" * 9000, ["L"], "w+"),
+        ("UTF-8, read(100), read(5000) twice", "\u00e9" * 10000, [100, 5000, 5000], "w+"),
+        ("CRLF 15000 bytes, read(9000)", "a\r\n" * 5000, [9000], "w+"),
+        ("10000 bytes, read(8192)", "x" * 10000, [8192], "w+"),
+        ("20000 bytes, read(1)", "x" * 20000, [1], "w+"),
+        ("a+ 'abcdef', read(1)", "abcdef", [1], "a+")):
+    show("written %s: truncate(), what the file keeps" % label, lambda: ahead_written(text, ops, mode))
 # (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
 # "rel.txt" above was opened by a relative name)
 os.chdir(d)
