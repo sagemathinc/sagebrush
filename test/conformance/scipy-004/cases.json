@@ -129,14 +129,14 @@
     "family": "roots",
     "feature": "explicit xtol and rtol",
     "setup": "from scipy import optimize as opt\n",
-    "expr": "opt.brentq(lambda x: x*x-5, 0, 3, xtol=1e-14, rtol=1e-14)",
+    "expr": "opt.brentq(lambda x: x*x-5, 0, 10, xtol=1e-14, rtol=1e-14)",
     "observe": "plain",
     "tolerances": [
       {
         "path": "value",
-        "rtol": 2e-12,
-        "atol": 3e-12,
-        "reason": "Root location only: default bracketing absolute stopping tolerance is 2e-12; convergence flags, iteration/function counts and types remain exact."
+        "rtol": 1e-14,
+        "atol": 1e-14,
+        "reason": "Root location only, at the requested xtol=rtol=1e-14 (documented |x - x0| <= xtol + rtol*|x0|). On bracket [0, 10] the default-tolerance root differs by 2e-13, so ignoring xtol/rtol must fail."
       }
     ],
     "source": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.brentq.html"
@@ -243,7 +243,7 @@
     "family": "roots",
     "feature": "explicit method kwargs and exact status fields",
     "setup": "from scipy import optimize as opt\n",
-    "expr": "opt.root_scalar(lambda x: x*x*x-7, method=\"brentq\", bracket=[0,3], xtol=1e-13, rtol=1e-13)",
+    "expr": "opt.root_scalar(lambda x: x*x*x-7, method=\"brentq\", bracket=[0,8], xtol=1e-13, rtol=1e-13)",
     "observe": "root",
     "tolerances": [
       {
