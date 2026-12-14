@@ -238,6 +238,22 @@ def appender_after_truncate():
     with open(p, "rb") as r:
         return a, t, b, r.read()
 show("a+: write, seek(0), read(1), truncate(), read()", appender_after_truncate)
+# a writer whose bytes a reader has seen, then more writes, a truncate and a rename before close: the file keeps the
+# cut under its new name (CPython flushes before it cuts, so the close has nothing left to write; master's close wrote
+# its buffer by the old name and left the new one empty). The old name written again at close is #14541's
+def shown_then_truncated(mode, size):
+    p, q = P("sh1"), P("sh2")
+    f = open(p, mode)
+    f.write(b"\r\rYYYY" if "b" in mode else "\r\rYYYY")
+    open(p, "rb").read()
+    f.write(b"\r\n" if "b" in mode else "\r\n")
+    f.truncate(size)
+    os.replace(p, q)
+    f.close()
+    with open(q, "rb") as r:
+        return r.read()
+for mode, size in (("w+", 0), ("w", 0), ("w+", 3), ("wb+", 0), ("wb", 2)):
+    show("%s: write, shown, write, truncate(%d), rename, close" % (mode, size), lambda: shown_then_truncated(mode, size))
 # (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
 # "rel.txt" above was opened by a relative name)
 os.chdir(d)

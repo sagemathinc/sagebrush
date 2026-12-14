@@ -87,6 +87,7 @@ def _show(file, _u=_unwritten):
         except Exception:
             continue
         f._disk = cur = data
+        f._shown = True
 
 
 def _flush_all():
@@ -114,6 +115,22 @@ class _Mixin:
         self._src_disk = False
         self._b2c = 0.0
         self._wrote = False
+
+    def _reshow(self):
+        # (a writer shown on its file (_show) that is then truncated: the file cut too, as CPython's truncate cuts it,
+        # while the file still holds what this writer showed there; else what was shown would outlive the cut)
+        if not getattr(self, "_shown", False) or self._append or self._ino is None or _ident(self.name) != self._ino:
+            return
+        try:
+            if _fs.read(self.name) != self._disk:
+                return
+            data = self.getvalue()
+            if isinstance(data, str):
+                data = data.encode(self.encoding, self.errors)
+            _fs.write(self.name, data, False)
+        except Exception:
+            return
+        self._disk = data
 
     def flush(self):
         if self._dirty:
@@ -375,6 +392,7 @@ class TextFile(_Mixin, io.StringIO):
             if _unwritten and self._ino is not None:
                 _cut(self._ino, n)
                 self._trunc = len(_truncs[self._ino])
+            self._reshow()
             return n
         if n is None and (self._crlf is None or pos <= self._crlf):
             n = len(self.getvalue()[:pos].encode(self.encoding, self.errors))
@@ -383,6 +401,7 @@ class TextFile(_Mixin, io.StringIO):
         if _unwritten and self._ino is not None and n is not None:
             _cut(self._ino, n)
             self._trunc = len(_truncs[self._ino])
+        self._reshow()
         return r
 
     def flush(self):
@@ -455,6 +474,7 @@ class BinaryFile(_Mixin, io.BytesIO):
         if _unwritten and self._ino is not None:
             _cut(self._ino, n)
             self._trunc = len(_truncs[self._ino])
+        self._reshow()
         return r
 
     def flush(self):

@@ -78,3 +78,8 @@ written 10000 bytes, read(8192): truncate(), what the file keeps ([8192], 8192, 
 written 20000 bytes, read(1): truncate(), what the file keeps ([1], 8192, 8192, b'xxxxxx')
 written a+ 'abcdef', read(1): truncate(), what the file keeps ([1], 6, 6, b'abcdef')
 a+: write, seek(0), read(1), truncate(), read() ('X', 6, 'XXXXX', b'XXXXXX')
+w+: write, shown, write, truncate(0), rename, close b''
+w: write, shown, write, truncate(0), rename, close b''
+w+: write, shown, write, truncate(3), rename, close b'\r\rY'
+wb+: write, shown, write, truncate(0), rename, close b''
+wb: write, shown, write, truncate(2), rename, close b'\r\r'
