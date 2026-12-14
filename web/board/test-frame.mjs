@@ -32,7 +32,7 @@ const board = (title, code) => JSON.stringify({ format: "sagebrush-board", versi
 const parent = createServer((req, res) => {
   res.writeHead(200, { "content-type": "text/html" });
   res.end(`<!doctype html><title>parent</title><body style="margin:0">
-<iframe id="f" src="${site}frame/board/" style="width:1000px;height:700px;border:0"></iframe>
+<iframe id="f" src="${site}frame/board/?fallback-runtimes" style="width:1000px;height:700px;border:0"></iframe>
 <script>
 window.got = [];
 window.post = (m) => document.getElementById("f").contentWindow.postMessage(m, "*");
@@ -152,6 +152,14 @@ try {
   await top(`post({ sagebrush: "board", version: 2, text: ${JSON.stringify(board("Version 2", "1"))} }); post("hello"); post({ text: 1 })`);
   await sleep(1000);
   check(await frame("document.title.startsWith('Second board')"), "other messages are ignored");
+
+  // The frame never offers or starts website-only runtimes, even with the menu preference.
+  await top(`show(${JSON.stringify(JSON.stringify({ mode: "gnur", nodes: [{ id: "r", code: "print(3)" }] }))})`);
+  check(!!(await until(() => top("got.filter((m) => m.data?.sagebrush === 'ready').length === 3"))), "the runtime board opened");
+  frame = null;
+  await findFrame();
+  check(!!(await until(() => frame(`document.querySelector(".board-code-refused")?.textContent.includes("can't run here")`))), "a GNU R item explains why it cannot run in the frame");
+  check(await frame(`!document.querySelector('[data-mode=gnur], [data-mode=cpython], iframe[src*="/fallback/"]')`), "no runtime choices or runtime frame in an embed");
 
   // opened on its own: an empty board saying what the page is for, still sandboxed
   frame = null;
