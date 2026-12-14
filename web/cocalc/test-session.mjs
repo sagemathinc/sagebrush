@@ -19,8 +19,8 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const timers = new Map(); let tid = 0;
   const w = {
     log: [], requests: [], hosts: [], opened: [], replaced: [], answers: {}, wire: {},
+    skew: 0, // (the wall clock's step from the monotonic one: now() is t + skew, elapsed() is t)
     tokenN: 0, exchangedN: 0, host: { id: "host-a", connect_url: "https://host-a.cocalc.test" },
-    skew: 0, // (the wall clock's step from the monotonic clock: a clock correction)
     now: () => t + w.skew,
     elapsed: () => t,
     setTimer: (f, ms) => { timers.set(++tid, { f, at: t + ms }); return tid; },
@@ -29,6 +29,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
       for (;;) { const due = [...timers].filter(([, x]) => x.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
         if (!due) break; t = Math.max(t, due[1].at); timers.delete(due[0]); due[1].f(); await settle(); }
       t = end; },
+    jump(ms) { t += ms; }, // (the clock moves on, the due timers not yet run: a timer that fires late)
     storage: new Map(saved ? [["sb-cocalc-session", saved]] : []),
     location: { hash, pathname: "/", search: "" },
     chans: new Map(),
@@ -165,6 +166,58 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   w3.answers["/api/sagebrush/renew"] = [{ status: 409, body: { code: "ARCHIVED" } }];
   const r3 = await w3.open();
   ok(r3.session.lapsed && r3.session.lapseReason === "ARCHIVED", "reload of an archived project: lapsed, its reason ARCHIVED", r3.session.lapseReason);
+}
+
+// ---- the exchange's capabilities (#6244): kept through a renew, a reload and a re-auth
+{
+  const w = world();
+  w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "tok-x", exp: w.now() + 900_000, sid: "sid-1", project: { id: PROJECT, title: "Lab" },
+    account: { account_id: ACCOUNT, name: "Student" }, host: w.host, path: "hw/lab1.ipynb", caps: { write: false } } }];
+  const { session } = await w.open();
+  ok(session.caps.write === false, "exchange answering caps {write: false}: session.caps.write false", session.caps);
+  ok(JSON.parse(w.storage.get("sb-cocalc-session")).caps?.write === false, "…and stored with the session", w.storage.get("sb-cocalc-session"));
+  await w.advance(900_000 - RENEW_LEAD_MS);
+  ok(w.requests.at(-1).url.endsWith("/renew") && session.caps.write === false && JSON.parse(w.storage.get("sb-cocalc-session")).caps?.write === false, "a renew (no caps in its answer): still read-only");
+  // (a reload of the tab: the stored caps, its renew answering none)
+  const w2 = world({ hash: "", saved: w.storage.get("sb-cocalc-session") });
+  const r2 = await w2.open();
+  ok(w2.requests[0].url.endsWith("/renew") && !r2.session.lapsed && r2.session.caps.write === false, "reload: the stored caps {write: false} kept", r2.session.caps);
+  // (a re-auth whose exchange answers write: true: the session is writable from then on)
+  w2.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w2.advance(900_000);
+  w2.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "tok-y", exp: w2.now() + 900_000, sid: "sid-2", project: { id: PROJECT, title: "Lab" },
+    account: { account_id: ACCOUNT, name: "Student" }, host: w2.host, caps: { write: true } } }];
+  const p = r2.session.reauth();
+  w2.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "R1", project: PROJECT });
+  await p;
+  ok(!r2.session.lapsed && r2.session.caps.write === true, "re-auth answering caps {write: true}: writable", r2.session.caps);
+  // (an exchange naming no caps, and a session stored before caps were kept: writable, as in the fake)
+  ok((await world().open()).session.caps.write === true, "an exchange with no caps: writable");
+  const old = JSON.stringify({ token: "old", exp_ms: 1, sid: "sid-1", project: { id: PROJECT, title: "Lab" }, account: { account_id: ACCOUNT, name: "Student" }, host: { id: "host-a" }, path: "x.ipynb" });
+  ok((await world({ hash: "", saved: old }).open()).session.caps.write === true, "a reload of a session stored without caps: writable");
+}
+
+// ---- a re-auth whose exchange names no caps: a new session, writable, not the old one's read-only (#6244)
+{
+  const w = world();
+  w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "tok-x", exp: w.now() + 900_000, sid: "sid-1", project: { id: PROJECT, title: "Lab" },
+    account: { account_id: ACCOUNT, name: "Student" }, host: w.host, path: "hw/lab1.ipynb", caps: { write: false } } }];
+  const { session } = await w.open();
+  ok(session.caps.write === false, "read-only before the re-auth");
+  w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000);
+  w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "tok-y", exp: w.now() + 900_000, sid: "sid-2", project: { id: PROJECT, title: "Lab" },
+    account: { account_id: ACCOUNT, name: "Student" }, host: w.host } }];
+  let inCallback = null; session.on("reconnected", () => { inCallback = session.caps.write; });
+  const p = session.reauth();
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "R1", project: PROJECT });
+  await p;
+  const stored = JSON.parse(w.storage.get("sb-cocalc-session"));
+  ok(!session.lapsed && inCallback === true && session.caps.write === true, "re-auth exchange without caps: writable, in the reconnected callback and after", { inCallback, caps: session.caps });
+  ok(stored.sid === "sid-2" && stored.caps?.write !== false, "…and the old read-only caps not stored under the new sid", stored);
+  // (a reload of that tab: still writable)
+  const w2 = world({ hash: "", saved: w.storage.get("sb-cocalc-session") });
+  ok((await w2.open()).session.caps.write === true, "…and after a reload of the tab");
 }
 
 // ---- calls: one timeout, refusals as the contract's codes
@@ -731,6 +784,64 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   ok(st === "OFFLINE", "unlink: OFFLINE at 30 s", st);
   await w.advance(5000); renewGo(); await settle();
   ok(sent === 1, "…and no second unlink when the renew answers at 35 s", sent);
+}
+for (const reason of ["PLACEMENT_STALE", "TOKEN_EXPIRED"]) {
+  // (a read refused at 35 s, after the caller saw OFFLINE at 30 s: no renew, no second read, #6209)
+  const w = world();
+  const { files } = await w.open();
+  let refuse; const refusedAt = new Promise((r) => { refuse = r; });
+  w.wire.read = [{ after: refusedAt, err: { code: reason } }];
+  let st = "pending"; code(files.read("a.txt")).then((x) => { st = x; });
+  const renews = () => w.requests.filter((r) => r.url.endsWith("/renew")).length;
+  const hosts = w.hosts.length;
+  await w.advance(CALL_TIMEOUT_MS); await settle();
+  ok(st === "OFFLINE" && renews() === 0, `read: OFFLINE at 30 s, no renew yet (${reason})`, { st, renews: renews() });
+  await w.advance(5000); refuse(); await settle();
+  ok(renews() === 0 && w.hosts.length === hosts, `…and ${reason} landing at 35 s sends no renew and opens no connection`, { renews: renews(), hosts: w.hosts.length - hosts });
+}
+for (const reason of ["PLACEMENT_STALE", "TOKEN_EXPIRED"]) {
+  // (the same with the timeout's callback still pending when the refusal lands at 35 s, as a late native timer
+  //  leaves it: OFFLINE, no renew, one unlink, #6209)
+  const w = world();
+  const { files } = await w.open();
+  let refuse; const refusedAt = new Promise((r) => { refuse = r; });
+  w.wire.unlink = [{ after: refusedAt, err: { code: reason } }, { ret: {} }];
+  let st = "pending"; code(files.unlink("x")).then((x) => { st = x; });
+  const renews = () => w.requests.filter((r) => r.url.endsWith("/renew")).length;
+  await settle(); w.jump(35_000); refuse(); await settle();
+  ok(st === "OFFLINE" && renews() === 0 && w.wire.unlink.length === 1, `unlink: ${reason} at 35 s with the timeout not yet run: OFFLINE, no renew, one unlink`, { st, renews: renews(), left: w.wire.unlink.length });
+  await w.advance(0);
+}
+{
+  // (a renew begun at 25 s answering at 35 s, the timeout's callback still pending: OFFLINE and no second unlink)
+  const w = world();
+  const { files } = await w.open();
+  let stale; const staleAt = new Promise((r) => { stale = r; });
+  let renewGo; w.answers["/api/sagebrush/renew"] = [{ defer: new Promise((r) => { renewGo = r; }), res: { status: 200, body: { token: "t2", exp: w.now() + 1_800_000, host: w.host } } }];
+  w.wire.unlink = [{ after: staleAt, err: { code: "PLACEMENT_STALE" } }, { ret: {} }];
+  let st = "pending"; code(files.unlink("x")).then((x) => { st = x; });
+  await w.advance(25_000); stale(); await settle();
+  ok(w.requests.filter((r) => r.url.endsWith("/renew")).length === 1, "unlink: PLACEMENT_STALE at 25 s renews");
+  w.jump(10_000); renewGo(); await settle();
+  ok(st === "OFFLINE" && w.wire.unlink.length === 1, "…and the renew answering at 35 s, the timeout not yet run: OFFLINE, no second unlink", { st, left: w.wire.unlink.length });
+  await w.advance(0);
+}
+for (const reason of ["PLACEMENT_STALE", "TOKEN_EXPIRED"]) for (const during of [false, true]) {
+  // (the wall clock stepping 60 s forward at 1 s, before the refusal or while its renew is out, doesn't end the call:
+  //  its deadline is on the monotonic clock, so it renews and reads again)
+  const w = world();
+  const { files } = await w.open();
+  let refuse; const refusedAt = new Promise((r) => { refuse = r; });
+  let renewGo; w.answers["/api/sagebrush/renew"] = [{ defer: new Promise((r) => { renewGo = r; }), res: { status: 200, body: { token: "t2", exp: w.now() + 1_800_000, host: w.host } } }];
+  w.wire.read = [{ after: refusedAt, err: { code: reason } }, { ret: "the contents" }];
+  let st = "pending"; files.read("sample.txt").then((x) => { st = x; }, (e) => { st = e.code; });
+  await w.advance(1000);
+  if (!during) w.skew = 60_000;
+  refuse(); await settle();
+  if (during) w.skew = 60_000;
+  await w.advance(1000); renewGo(); await settle();
+  const renews = w.requests.filter((r) => r.url.endsWith("/renew")).length;
+  ok(st === "the contents" && renews === 1 && w.wire.read.length === 0, `read: ${reason} with the wall clock 60 s ahead ${during ? "during the renew" : "before the refusal"}: renewed once and read again`, { st, renews, left: w.wire.read.length });
 }
 {
   // (a renew whose body stalls after the headers: timed out at 30 s, retried 1 s later)
