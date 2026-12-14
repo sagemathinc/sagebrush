@@ -334,21 +334,108 @@ for label, mode, data, k, fl, sh in (
         ("a+ 10000 x, read(8192)", "a+", "x" * 10000, 8192, False, False),
         ("a+ CRLF lines, read(1)", "a+", "ab\r\n" * 5000, 1, False, False)):
     show("written %s: truncate(), what the file keeps" % label, lambda: written_ahead(mode, data, k, fl, sh))
-# a held writer in another encoding: a reader that could not decode what it holds opens the file as it is
+# a held writer in another encoding, and a reader of that file opened, not read: the open succeeds, as CPython's
+# (a read would see the held writer's text, shown, and raise: the documented held-writer divergence)
 def held_undecodable(enc, renc):
     p = P("hu")
     h = open(p, "w+", encoding=enc)
     h.write("caf\u00e9 \u00fc\n")
     try:
         g = open(p, "r", encoding=renc)
-        got = g.read()
         g.close()
+        got = "opened"
     except Exception as e:
         got = type(e).__name__
     h.close()
     return got, open(p, "rb").read()
 for enc, renc in (("latin-1", "utf-8"), ("utf-16", "utf-8"), ("latin-1", "ascii")):
-    show("w+ %s writer held, %s reader" % (enc, renc), lambda: held_undecodable(enc, renc))
+    show("w+ %s writer held, %s reader opened" % (enc, renc), lambda: held_undecodable(enc, renc))
+# a shown writer, flushed, then a newer writer rewrites the file: the first's truncate() has nothing to write, and
+# cuts the file as it is now, the newer bytes kept
+def flushed_then_rewritten(size):
+    p = P("fr")
+    with open(p, "w") as t:
+        t.write("AAAA")
+        open(p, "rb").read()
+        t.flush()
+        with open(p, "w") as u:
+            u.write("BBBBBB")
+        n = t.truncate(size)
+    return n, open(p, "rb").read()
+for size in (None, 2, 8):
+    show("w: written, shown, flushed, rewritten by another, truncate(%r)" % (size,), lambda: flushed_then_rewritten(size))
+# the read-ahead with a byte-order mark: the mark is the first chunk's first bytes
+def bom_ahead(enc, k):
+    p = P("bo")
+    with open(p, "w+", encoding=enc) as t:
+        t.write("x" * 10000)
+        t.seek(0)
+        got = len(t.read(k))
+        n = t.truncate()
+    return got, n, os.path.getsize(p)
+for enc, k in (("utf-8-sig", 8192), ("utf-8-sig", 1), ("utf-16", 4096), ("utf-16", 1), ("utf-16", 9000)):
+    show("w+ %s: 10000 x, read(%d), truncate()" % (enc, k), lambda: bom_ahead(enc, k))
+# a dropped writer in another encoding: the reader's read raises, as CPython's, so a fallback to that encoding reads it
+def dropped_latin1():
+    p = P("dl")
+    print("caf\u00e9", file=open(p, "w", encoding="latin-1"))
+    try:
+        s = open(p, encoding="utf-8").read()
+    except UnicodeDecodeError:
+        s = open(p, encoding="latin-1").read()
+    return s
+show("a dropped latin-1 writer, read as utf-8, then latin-1", dropped_latin1)
+# newline="" reads universal newlines untranslated: a "\r" ending a chunk waits for the next, so the cut after
+# read(8192) is past the "\r\n" at 8191, as with newline=None; "\n" and "\r\n" do not wait
+def crlf_at_chunk(nl, enc):
+    p = P("cc")
+    with open(p, "w+", newline=nl, encoding=enc) as t:
+        t.write("x" * 8191 + "\r\nyy")
+        t.seek(0)
+        open(p, "rb").read()
+        t.flush()
+        t.read(8192)
+        n = t.truncate()
+    data = open(p, "rb").read()
+    return n, len(data), data[-4:]
+for nl, enc in (("", "utf-8"), ("", "latin-1"), (None, "utf-8"), ("\n", "utf-8"), ("\r\n", "utf-8")):
+    show("w+ newline=%r %s: CRLF at 8191, shown, flush, read(8192), truncate()" % (nl, enc), lambda: crlf_at_chunk(nl, enc))
+# truncate(size): size is the file's bytes, also in non-ASCII text, and past the end adds zero bytes
+def sized_cut(data, size, more):
+    p = P("sc")
+    open(p, "wb").write(data)
+    h = open(p, "r+", encoding="utf-8")
+    a = h.truncate(size)
+    h.seek(0, 2)
+    b = h.read(5)
+    c = h.truncate() if more else None
+    h.write("Z")
+    h.close()
+    return a, b, c, open(p, "rb").read()
+show("r+ utf-8 '\u00e9'*50: truncate(20), seek(0, 2), read(5), truncate(), write", lambda: sized_cut(("\u00e9" * 50).encode(), 20, True))
+show("r+ 'abc': truncate(10), seek(0, 2), read(5), write", lambda: sized_cut(b"abc", 10, False))
+# readline's read-ahead, CRLF lines written by this handle: 8192-byte chunks of the file's bytes, newlines translated
+def crlf_readlines(k):
+    p = P("cr")
+    with open(p, "w+") as t:
+        t.write("ab\r\n" * 6000)
+        t.seek(0)
+        for i in range(k):
+            t.readline()
+        n = t.truncate()
+    return n, os.path.getsize(p)
+for k in (2046, 2047, 2048, 2049):
+    show("w+ CRLF lines: %d readline(), truncate()" % k, lambda: crlf_readlines(k))
+# a byte-order mark is the first chunk's first bytes after a write too
+def bom_after_write():
+    p = P("bw")
+    with open(p, "w+", encoding="utf-16") as t:
+        t.write("x" * 9000)
+        t.seek(0)
+        t.read(1)
+        n = t.truncate()
+    return n, os.path.getsize(p)
+show("w+ utf-16 9000 x: read(1), truncate()", bom_after_write)
 # an appender's flushed write is the file's, its byte-order mark too: cut by another open, the appender's truncate()
 # gives the empty file's 0
 def appender_flushed_bom(enc):

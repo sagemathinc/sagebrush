@@ -52,7 +52,7 @@ def _enc(f, data):
     return data
 
 
-def _show(file, encoding=None, errors=None, _u=_unwritten):
+def _show(file, _u=_unwritten):
     # (a file dropped without close() is closed at once by CPython's reference counting, so json.dump(x, open(p, "w"))
     # then json.load(open(p)) reads x. Without reference counts, before a file is opened for reading, each unclosed
     # writer that would write it (not an appender) writes what it holds there, as its flush() would, but stays
@@ -90,10 +90,6 @@ def _show(file, encoding=None, errors=None, _u=_unwritten):
             data = _enc(f, f.getvalue())
             if lim is not None:
                 data = data[:lim]
-            # (nor one the reader could not decode: CPython's held writer leaves the file as it was, and its open()
-            # decodes nothing; here the open would raise)
-            if encoding is not False:
-                data.decode(encoding or "utf-8", errors or "strict")
             _fs.write(f.name, data, False)
         except Exception:
             continue
@@ -126,20 +122,28 @@ class _Mixin:
         self._crlf = None
         self._ahead = None
         self._nlnone = True
+        self._nlempty = False
         self._src_disk = False
         self._b2c = 0.0
         self._wrote = False
 
-    def _reshow(self):
+    def _reshow(self, n=None):
         # (a writer shown on its file (_show) that is then truncated: the file cut too, at once, as CPython's truncate
         # flushes and cuts it; else what was shown would outlive the cut. Only the file it opened, still at its name
         # (device and inode): a file renamed or replaced over that name since is not written. Whatever another writer
         # has written there since is overwritten, as CPython's flush-then-cut overwrites it from this writer's
-        # position, and as this writer's own close() overwrites it anyway)
+        # position, and as this writer's own close() overwrites it anyway. With nothing unwritten (flushed since), the
+        # flush writes nothing: the file itself is cut to n bytes, what another writer wrote there since kept)
         if not getattr(self, "_shown", False) or self._append or self._ino is None or _ident(self.name) != self._ino:
             return
         try:
-            data = _enc(self, self.getvalue())
+            if self._dirty:
+                data = _enc(self, self.getvalue())
+            elif n is None:
+                return
+            else:
+                cur = _fs.read(self.name)
+                data = bytes(cur[:n]) + b"\0" * max(0, n - len(cur))
             _fs.write(self.name, data, False)
         except Exception:
             return
@@ -246,6 +250,8 @@ class TextFile(_Mixin, io.StringIO):
         self._closed_check()
         if not self._r():
             raise io.UnsupportedOperation("not readable")
+        if getattr(self, "_derr", None) is not None:
+            raise self._derr
 
     # (_ahead: CPython's TextIOWrapper's read-ahead since the last seek or write, [bytes consumed from the file,
     # decoded characters not yet returned]; None before any. It reads max(8192, characters still needed) bytes at a time
@@ -279,9 +285,11 @@ class TextFile(_Mixin, io.StringIO):
                     break
         if t is None:
             t = data.decode(self.encoding, "replace")
+        # (newline=None and newline="" read universal newlines: a final "\r" waits for the next chunk; only None
+        # translates "\r\n" to one character)
+        if (self._nlnone or self._nlempty) and b < len(src) and t.endswith("\r"):
+            t = t[:-1]
         if self._nlnone:
-            if b < len(src) and t.endswith("\r"):
-                t = t[:-1]
             return len(t) - t.count("\r\n")
         return len(t)
 
@@ -303,6 +311,9 @@ class TextFile(_Mixin, io.StringIO):
         # (the file offset of buffer position p: CPython's characters for read bytes, the buffer's encoding for written)
         if self._src_disk:
             return self._byte_at(src, p)
+        # (the file's start is offset 0, a byte-order mark after it: a prefix of no text is no bytes)
+        if p <= 0:
+            return 0
         text = self.getvalue()
         return len(_enc(self, text[:p])) + max(0, p - len(text))
 
@@ -376,7 +387,10 @@ class TextFile(_Mixin, io.StringIO):
         if not self._w():
             raise io.UnsupportedOperation("not writable")
         self._ahead = None
-        self._wrote = self._wcut = True
+        # (an empty write moves nothing, an appender's neither)
+        self._wcut = True
+        if s:
+            self._wrote = True
         return self._write(s)
 
     def seek(self, pos, whence=0):
@@ -410,11 +424,20 @@ class TextFile(_Mixin, io.StringIO):
             return len(_enc(self, self.getvalue()))
         # (anything else cuts: a byte-order mark written before goes with it, _enc)
         self._wcut = False
-        if size is None and self._ahead is not None:
+        if size is not None and not self._append:
+            # (a size is the file's bytes: the buffer is cut where those bytes end, not at as many characters)
+            try:
+                n = size.__index__()
+            except AttributeError:
+                return super().truncate(size)
+            if n < 0:
+                return super().truncate(size)
+        if (size is None and self._ahead is not None) or (size is not None and not self._append):
             # (after a read: at the bytes the read-ahead consumed, _read_ahead, cut in the buffer where those bytes end;
             # past the end, zero bytes are added)
             src = self._src()
-            n = self._ahead[0]
+            if size is None:
+                n = self._ahead[0]
             text = self.getvalue()
             c = self._buf_at(src, n) if n <= len(src) else len(text) + (n - len(src))
             p = super().tell()
@@ -429,7 +452,7 @@ class TextFile(_Mixin, io.StringIO):
             if _unwritten and self._ino is not None:
                 _cut(self._ino, n)
                 self._trunc = len(_truncs[self._ino])
-            self._reshow()
+            self._reshow(n)
             return n
         if n is None and (self._crlf is None or pos <= self._crlf):
             n = len(_enc(self, self.getvalue()[:pos]))
@@ -439,7 +462,7 @@ class TextFile(_Mixin, io.StringIO):
         if _unwritten and self._ino is not None and n is not None:
             _cut(self._ino, n)
             self._trunc = len(_truncs[self._ino])
-        self._reshow()
+        self._reshow(n)
         return r
 
     def _whole(self):
@@ -528,7 +551,7 @@ class BinaryFile(_Mixin, io.BytesIO):
         if _unwritten and self._ino is not None:
             _cut(self._ino, n)
             self._trunc = len(_truncs[self._ino])
-        self._reshow()
+        self._reshow(n)
         return r
 
     def flush(self):
@@ -559,7 +582,7 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     # (opened for reading: an unclosed file that would write it shows what it holds first, _show; open(f, "w").write(s)
     # with plain operands writes and closes at once, src/emit.ts's fileOnceCall)
     if "r" in mode and "+" not in mode:
-        _show(file, False if binary else encoding, errors)
+        _show(file)
     if "x" in mode and _fs.exists(file):
         raise FileExistsError(17, "File exists", file)
     if "r" in mode:
@@ -581,7 +604,15 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
         f._disk = data
         f._trunc = len(_truncs.get(f._ino, ()))
         return f
-    text = data.decode(encoding or "utf-8", errors or "strict")
+    # (for a reader, bytes the encoding cannot decode raise at its first read, as CPython's, not at the open)
+    derr = None
+    try:
+        text = data.decode(encoding or "utf-8", errors or "strict")
+    except UnicodeDecodeError as e:
+        # (a reader only: a handle that can write would write its buffer back over the bytes it could not hold)
+        if "+" in mode or "r" not in mode:
+            raise
+        text, derr = "", e
     # (where the first "\r\n" read as "\n" is: past it, the buffer's positions are not the file's bytes, _show's cuts.
     # Before it the text is as long as the file, a lone "\r" being read as one "\n")
     crlf = text.find("\r\n") if newline is None else -1
@@ -589,8 +620,10 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
         text = text.replace("\r\n", "\n").replace("\r", "\n")
     f = TextFile(file, mode, text, append, encoding, errors)
     f._disk = f._srcb = data
+    f._derr = derr
     f._crlf = crlf if crlf >= 0 else None
     f._nlnone = newline is None
+    f._nlempty = newline == ""
     f._trunc = len(_truncs.get(f._ino, ()))
     if newline == "" or newline == "\r" or newline == "\r\n":
         # (a line ends at newline, or for "" at any of "\r\n", "\r" and "\n")
