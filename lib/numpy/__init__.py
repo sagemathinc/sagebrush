@@ -789,14 +789,41 @@ def arange(start, stop=None, step=None, dtype=None, *, like=None):
     return _np.arange(start, stop, step, dtype)
 
 
+def _linspace_kind(x):
+    # (an endpoint as result_type sees it: a NumPy scalar or array itself; a Python number, or a subclass of one, as a
+    # plain one of its type, so a subclass's attributes, a dtype property, are not read; anything else None, object)
+    if isinstance(x, (generic, ndarray)):
+        return x
+    for t, v in ((_builtins.bool, False), (_builtins.int, 0), (_builtins.float, 0.0), (_builtins.complex, 0j)):
+        if isinstance(x, t):
+            return v
+    return None
+
+
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
-    a = _np.linspace(start, stop, num, endpoint, dtype)
-    # (as NumPy's: an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move
-    # that leaves the layout as it was, the samples' own axis by another name, keeps the array its own, not a view)
+    # (num's __index__ called once, as NumPy's: the index passed on; a num that has none, a float, to the runtime's
+    # refusal)
+    try:
+        n = _operator.index(num)
+    except TypeError:
+        n = num
+    a = _np.linspace(start, stop, n, endpoint, dtype)
+    # (as NumPy's: its samples are a view of the buffer it computes in, result_type(start, stop, float(num)), when
+    # there is a step (num - 1 with the endpoint, else num, above 0) or the axis is moved; a dtype other than that one
+    # is a cast, and the result its own)
+    # (num taken through its index, as NumPy's: an __index__ object, or an unsigned 0 without wrapping round; endpoints
+    # other than numbers, a Fraction or a Decimal, are computed in object, so any dtype given is a cast)
+    s, t = _linspace_kind(start), _linspace_kind(stop)
+    computed = result_type(s, t, float(n)) if s is not None and t is not None else _dtype_of(object)
+    view = ((n - 1 if endpoint else n) > 0 or axis != 0) and (dtype is None or _dtype_of(dtype) == computed)
+    # (an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move that leaves the
+    # layout as it was, the samples' own axis by another name, keeps an array that is not a view its own)
     if axis != 0:
         moved = moveaxis(a, 0, axis)
-        if moved.shape != a.shape or moved.strides != a.strides:
+        if view or moved.shape != a.shape or moved.strides != a.strides:
             a = moved
+    elif view:
+        a = a.view()
     if retstep:
         div = (num - 1) if endpoint else num
         return a, ((stop - start) / div if div > 0 else nan)
@@ -2281,10 +2308,34 @@ def _reduce_axes(a, axis):
     return tuple(axes)
 
 
+_NO_ARRAY_METHOD = object()
+
+
+def _where_array_method(where):
+    # (a where= mask's __array__, as NumPy takes it (#3941), or _NO_ARRAY_METHOD: never for an array, a NumPy scalar,
+    # a type, a Python scalar or a subclass of one, or a buffer (a bytearray, a memoryview, or any type with __buffer__);
+    # nor for an object with __array_struct__ or __array_interface__: NumPy reads those and buffers ahead of __array__
+    # (not read here: such an object keeps its truth value).
+    # Looked up on the object itself, so an __array__ of None is called, and refused, as NumPy's)
+    if isinstance(where, (ndarray, generic, type, _builtins.int, _builtins.float, _builtins.complex, _builtins.str,
+                          _builtins.bytes, _builtins.bytearray, _builtins.memoryview)) \
+            or hasattr(where, "__array_struct__") or hasattr(where, "__array_interface__") \
+            or hasattr(type(where), "__buffer__"):
+        return _NO_ARRAY_METHOD
+    return getattr(where, "__array__", _NO_ARRAY_METHOD)
+
+
 def _where_mask(a, where, axis):
     # (a reduction's where=: a bool mask. An array is converted by the safe rule (an int or float one refused, a 0-d one
     # as a scalar in NumPy's words), anything else by its truth values, below. Then the reduction's axes are checked,
     # and then the mask must broadcast to the operand without stretching it, refused in NumPy's words: NumPy's order)
+    m = _where_array_method(where)
+    if m is not _NO_ARRAY_METHOD:
+        # (an array-protocol object is its array, as NumPy's: its __array__ asked for bool positionally, the result
+        # then converted by the safe rule below, not the object's own truth value, #3941)
+        where = m(_np_dtype("bool"))
+        if not isinstance(where, ndarray):
+            raise ValueError("object __array__ method not producing an array")
     if isinstance(where, ndarray):
         w = where
         if w.dtype != bool_:
@@ -2438,6 +2489,7 @@ def _no_identity(a, axis, where, name):
 
 def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     _high_out(out)
+    where = _where_once(where)  # (the mask converted before the operand, as NumPy's, #3941)
     # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
     a = asarray(a)
     if out is not None:
@@ -2470,6 +2522,7 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
 def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     # (initial starts the product, as NumPy's reduction: not a last factor)
     _high_out(out)
+    where = _where_once(where)  # (the mask converted before the operand, as sum's)
     a = asarray(a)  # (converted once, as sum's)
     if out is not None:
         # (NumPy's prod into out is multiply.reduce's (B74): out's shape checked, the loop resolved from out's dtype)
@@ -2642,7 +2695,9 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
     if mean is None:
         if where is True:
             _count(a, axis)  # (the axis first, as NumPy's _var: a 0-d operand's 0 its AxisError)
-        out = _reduction_out("add", a, axis, keepdims, out, where)  # (a given mean's broadcast decides out's shape)
+            out = _reduction_out("add", a, axis, keepdims, out)  # (a given mean's broadcast decides out's shape)
+        # (with a mask, as NumPy's _var, out is checked by the last sum only: after the count and the mean have taken
+        # the mask, so an __array__ mask is called as often and its errors come in NumPy's order, #3941)
     if where is not True or mean is not None or dtype is not None or out is not None:
         # (a dtype computes in it, as NumPy's _var (B74): int16 var of [0, 2, 3] is int16(2); out holds the sum, then
         # the quotient: [0., 20.] into int8 is -56 / 2)
@@ -2977,12 +3032,16 @@ def _nan_minmax(a, axis, out, keepdims, initial, where, is_max):
     # (NumPy's nanmax/nanmin reduce with fmax/fmin, the names in their errors; a where mask needs initial first)
     # (the runtime's first-wins fold skips a NaN element itself; only a complex array is filled first)
     name = "fmax" if is_max else "fmin"
-    where = _where_once(where)
-    if isinstance(a, ndarray) and a.dtype.kind != "O":
+    given_array = isinstance(a, ndarray)
+    if given_array:
+        where = _where_once(where)
+    if given_array and a.dtype.kind != "O":
         out = None if out is None else _one_out(out)  # (fmax's reduce takes out= by keyword: a tuple of one too)
     else:
         _high_out(out)  # (anything else goes to amax's, which refuses a tuple, B74)
     a = asarray(a)  # (converted once, after the branch on what was given, as sum's)
+    if not given_array:
+        where = _where_once(where)  # (anything but an array converted before its mask, as NumPy's, #3941)
     if out is not None and initial is not None and not _backwards(a):
         # (into out from initial: fmax's or fmin's reduce, its loop resolved from out's dtype, B74)
         _FOLD.append("fold")
@@ -4782,6 +4841,11 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
     w = asarray(weights).ravel().tolist() if weights is not None else None
     lo, hi = e[0], e[-1]
     uniform = isinstance(bins, int)
+    if weights is not None:
+        hist = _weighted_histogram(a, asarray(weights).ravel(), e, uniform)
+        if density:
+            hist = hist / diff(edges) / sum(hist)
+        return hist, edges
     for i, v in enumerate(a.tolist()):
         if v < lo or v > hi or v != v:
             continue
@@ -4802,6 +4866,61 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
     if density:
         hist = hist / diff(edges) / sum(hist)
     return hist, edges
+
+
+def _weighted_histogram(a, wa, e, uniform):
+    """NumPy's weighted histogram, in the weights' dtype: for a number of bins, each bin's weights summed in
+    float64 in order (its bincount) and cast back; for edges, blocks of 65536 values sorted by value, their weights'
+    running sums in the weights' dtype read at each edge and added up, then differenced, so a sum rounds as NumPy's
+    (a weight of 1.0 after 1e16 is lost) and an infinite weight makes NaN in later bins. Bool weights with edges
+    raise NumPy's UFuncTypeError, its running sum being int64."""
+    import bisect
+    if wa.shape != a.shape:
+        raise ValueError("weights should have the same shape as a.")
+    nb, lo, hi, kind = len(e) - 1, e[0], e[-1], wa.dtype.kind
+    av, wv = a.tolist(), wa.tolist()
+    if uniform and kind != "O":
+        # (NumPy's bincount, a block of 65536 values at a time, each block's sums cast to the weights' dtype and
+        # added up in it)
+        total = zeros(nb, dtype=wa.dtype)
+        for s in _builtins.range(0, len(av), 65536):
+            sums = [0.0] * nb
+            for v, x in zip(av[s:s + 65536], wv[s:s + 65536]):
+                if not lo <= v <= hi:
+                    continue
+                k = _builtins.min(int((v - lo) / (hi - lo) * nb), nb - 1)
+                if v < e[k]:
+                    k -= 1
+                elif k < nb - 1 and v >= e[k + 1]:
+                    k += 1
+                sums[k] += complex(x) if kind == "c" else float(x)
+            total = total + array(sums).astype(wa.dtype)
+        return total
+    if kind == "b":
+        raise _UFuncTypeError("Cannot cast ufunc 'add' output from dtype('int64') to dtype('bool') with casting rule "
+                              "'same_kind'")
+    # (object weights, for a number of bins too, take this path in NumPy, summed as Python sums them)
+    exact = kind in "iuO"
+    cum = [0] * (nb + 1) if exact else zeros(nb + 1, dtype=wa.dtype)
+    for s in _builtins.range(0, len(av), 65536):
+        pairs = sorted(((v, x) for v, x in zip(av[s:s + 65536], wv[s:s + 65536]) if v == v), key=lambda p: p[0])
+        sa = [p[0] for p in pairs]
+        if exact:
+            cw = [0]
+            for p in pairs:
+                cw.append(cw[-1] + p[1])
+        else:
+            cw = concatenate((zeros(1, dtype=wa.dtype), cumsum(array([p[1] for p in pairs], dtype=wa.dtype))))
+        idx = [bisect.bisect_left(sa, x) for x in e[:-1]] + [bisect.bisect_right(sa, hi)]
+        if exact:
+            cum = [c + cw[i] for c, i in zip(cum, idx)]
+        else:
+            cum = cum + cw[array(idx, dtype=int64)]
+    if kind == "O":
+        return array([cum[i + 1] - cum[i] for i in _builtins.range(nb)], dtype=object)
+    if exact:
+        return array([cum[i + 1] - cum[i] for i in _builtins.range(nb)], dtype=int64).astype(wa.dtype)
+    return diff(cum)
 
 
 def histogram_bin_edges(a, bins=10, range=None, weights=None):
