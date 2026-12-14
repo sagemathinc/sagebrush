@@ -724,6 +724,9 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
         s = c.spec()
         s["name"] = name
         s["label"] = c.label if c.label is not None else name
+        # (the boxes it is in (ipywidgets' HBox, VBox, GridBox): how the page lays it out with the others)
+        if getattr(c, "box", None):
+            s["box"] = c.box
         # (an integer slider's default past 2^53: its exact digits too, as the function gets it, for the Jupyter
         # kernel's note; the page's numbers stay floats. Only this module's sliders are asked their value here: another
         # Control's conversion runs once, when the function runs)
