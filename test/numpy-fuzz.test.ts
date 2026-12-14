@@ -289,7 +289,7 @@ test("numpy-fuzz: the observer keeps where=True scalars, fills uint64 and snapsh
       "    except Exception as e:",
       "        O.fail(e)",
       "    else:",
-      "        O.done({'a': a}, 1, {'a': a, 'b': b})",
+      "        O.done({'a': a}, 1, globals(), ('a', 'b', 'unbound'))",
       "O.end(globals(), ('a', 'b'))",
       "O.emit()",
     ].join("\n") + "\n");

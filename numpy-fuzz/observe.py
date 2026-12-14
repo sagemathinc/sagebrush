@@ -477,14 +477,15 @@ class Obs:
         except Exception as e:
             self.errors.append("s%d: %s: %s" % (self.sid, type(e).__name__, e))
 
-    def done(self, inputs, probe, written=None):
-        """An augmented assignment: snapshot every array it wrote, so a later
-        statement can't erase a difference before the end of the program."""
+    def done(self, inputs, probe, ns=None, names=()):
+        """An augmented assignment: snapshot every array it wrote (names bound in ns;
+        one whose statement failed is not), so a later statement can't erase a
+        difference before the end of the program."""
         rec = {"status": "ok", "warnings": self._warnings()}
         self.stmts[str(self.sid)] = rec
-        if written:
+        if ns is not None and names:
             try:
-                rec["writes"] = {k: enc(written[k]) for k in sorted(written)}
+                rec["writes"] = {k: enc(ns[k]) for k in sorted(names) if k in ns}
             except Exception as e:
                 self.errors.append("s%d: %s: %s" % (self.sid, type(e).__name__, e))
 

@@ -113,7 +113,7 @@ class Model(unittest.TestCase):
         a = program(("build.C", build("float64", [flit(1.)])),
                     ("build.reversed", {"k": "build", "b": "reversed", "src": var("v0"), "axes": [0]}),
                     ("+=", aug("v0", "+=", flit(1.))))
-        self.assertIn("_O.done({'v0': v0}, 1, {'v0': v0, 'v1': v1})", gen.render(a))
+        self.assertIn("_O.done({'v0': v0}, 1, globals(), ('v0', 'v1'))", gen.render(a))
 
 
 class Shrink(unittest.TestCase):

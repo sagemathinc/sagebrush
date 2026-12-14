@@ -318,6 +318,22 @@ class Elements(unittest.TestCase):
             n["stmts"]["1"] = s["stmts"]["1"] = done
             self.assertEqual(compare(n, s, info, absent=("fmod",))["class"], expected, where)
 
+    def test_refusal_is_not_blamed_for_final_metadata(self):
+        # A refused out= write next to a real alias difference: metadata, not a crash.
+        refused = {"status": "error", "warnings": [], "exc": {
+            "type": "AttributeError", "mro": ["AttributeError", "Exception"],
+            "msg": "module 'numpy' has no attribute 'fmod'"}}
+        info = gen.stmt_info(program(
+            ("build.C", build("float64", [flit(1.), flit(2.)])),
+            ("build.reversed", {"k": "build", "b": "reversed", "src": var("v0"), "axes": [0]}),
+            ("fmod", call("fmod", var("v0"), flit(2.), out=var("v1")))))
+        x, y = array(hex64(1.), hex64(2.)), array(hex64(2.), hex64(1.))
+        n = run([x, y, y], {"v0": x, "v1": y, "v2": y})
+        s = run([x, y], {"v0": x, "v1": y}, {2: refused})
+        n["final"]["alias"], s["final"]["alias"] = {"v0,v1": True, "v0,v2": True}, {"v0,v1": False}
+        r = compare(n, s, info, absent=("fmod",))
+        self.assertEqual((r["class"], r["first"]["path"]), ("metadata", "final.alias[v0,v1]"))
+
     def test_exact_powers(self):
         # numeric-review: x**2 is correctly rounded, so one ulp off is wrong; x**3 is not.
         x = hex64(2.25)

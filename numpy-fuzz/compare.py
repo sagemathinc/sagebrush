@@ -253,10 +253,28 @@ def refusals(info, n, s, absent):
     return skipped, missing, gaps
 
 
-def field_class(p, info, n, s):
-    # An element is classed by the statement that wrote it, not by a later one that left it alone.
-    sid = (writer(info, p) if element(info, p) else None)
-    sid = owner(info, p) if sid is None else sid
+def final_owner(info, p, n, s, skipped):
+    """The statement a final field's difference comes from: the one that defined a variable
+    present on one side only, else the latest writer of its variables that was not refused."""
+    m = FINAL.match(p)
+    names = p[12:-1].split(",") if p.startswith("final.alias[") else [m[1]] if m else []
+    have = [o.get("final", {}).get("vars", {}) for o in (n, s)]
+    for v in names:
+        if (v in have[0]) != (v in have[1]):
+            return next((i for i, st in info.items() if st["target"] == v), None)
+    for sid in sorted(info, reverse=True):
+        st = info[sid]
+        if sid not in skipped and any(st["target"] == v or v in st["writes"] for v in names):
+            return sid
+    return None
+
+
+def field_class(p, info, n, s, skipped=()):
+    # An element is classed by the statement that wrote it, not by a later one that left it
+    # alone; no final field is blamed on a refused statement.
+    sid = writer(info, p) if element(info, p) else None
+    if sid is None:
+        sid = final_owner(info, p, n, s, skipped) if p.startswith("final.") else owner(info, p)
     a, b = stmt(n, sid), stmt(s, sid)
     if p.startswith(("process.", "fatal.", "observer_errors[", "order.")):
         return "crash"
@@ -314,7 +332,7 @@ def differences(info, n, s, absent=()):
         if (m := FINAL.match(p)) and m[1] in missing and p not in right[0]:
             continue
         diffs.append({"path": p, "numpy": left[0].get(p, ABSENT),
-                      "sagebrush": right[0].get(p, ABSENT), "class": field_class(p, info, n, s)})
+                      "sagebrush": right[0].get(p, ABSENT), "class": field_class(p, info, n, s, skipped)})
     return diffs, gaps
 
 

@@ -2198,8 +2198,7 @@ def render_stmt(st, info):
     lines = ["# s%d: %s" % (sid, st["op"]), "if _O.go(%d, %s):" % (sid, deps), "    try:"]
     if node["s"] == "aug":
         lines.append("        %s %s %s" % (node["t"], node["op"], rx(node["e"])))
-        written = "{" + ", ".join("%r: %s" % (v, v) for v in st["writes"]) + "}"
-        tail = "_O.done(%s, 1, %s)" % (inputs, written)
+        tail = "_O.done(%s, 1, globals(), %s)" % (inputs, r_tuple([repr(v) for v in st["writes"]]))
     else:
         e = node["e"]
         v = st["target"]
