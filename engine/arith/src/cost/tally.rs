@@ -103,13 +103,17 @@ impl Progress {
     }
 }
 
+/// Tests only: a publish hook, if one is set.
+#[cfg(feature = "test-hooks")]
+type Hook = Option<Box<dyn FnMut(&Units)>>;
+
 #[cfg(feature = "test-hooks")]
 thread_local! {
     /// Tests only: every value this thread's regions publish, while recording.
     static PUBLISHED: RefCell<Option<Vec<Units>>> = const { RefCell::new(None) };
     /// Tests only: called with each value this thread's regions publish,
     /// after the progress cell holds it.
-    static ON_PUBLISH: RefCell<Option<Box<dyn FnMut(&Units)>>> = const { RefCell::new(None) };
+    static ON_PUBLISH: RefCell<Hook> = const { RefCell::new(None) };
 }
 
 /// Tests (feature `test-hooks`): runs `f` with `hook` called at each publish
@@ -123,7 +127,6 @@ thread_local! {
 #[cfg(feature = "test-hooks")]
 #[doc(hidden)]
 pub fn with_publish_hook<T>(hook: impl FnMut(&Units) + 'static, f: impl FnOnce() -> T) -> T {
-    type Hook = Option<Box<dyn FnMut(&Units)>>;
     /// Puts the enclosing hook back.
     struct Restore(Option<Hook>);
     impl Drop for Restore {
