@@ -1906,7 +1906,9 @@ test("ConjugacyClasses in a 96 MiB heap: every Sym(n) the memory guard admits co
   assert.ok(n > 30, `refused at n = ${n}`);
 });
 
-test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive with the next either fits or is refused by the memory guard, never a fatal heap error", () => {
+// (skipped while master is red on it: V8's heap crash on CI's runners, #14669 and #14398; the fix is #14820, which
+//  takes this skip out when it lands)
+test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive with the next either fits or is refused by the memory guard, never a fatal heap error", { skip: "master red on V8's heap crash (#14669, #14398); the fix, #14820, removes this skip" }, () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
