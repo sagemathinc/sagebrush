@@ -34,6 +34,56 @@ print(m, round(m, 4), float(m) > 0)
   ].join("\n"));
 });
 
+test("sympy: a product to a Float power, its number factor out as a Float and its sign kept inside, as SymPy's Mul._eval_power", () => {
+  const out = py(`
+from sympy import Rational
+from sympy.abc import X, Y
+print((X*Y/2)**0.5, (2*X)**0.5, (-X/2)**0.5, (-2*X*Y)**1.5, (X/2)**-0.5, (-3*X)**-1.5)
+print((2*X)**2.0, (2.5*X)**0.5, (-1.5*X)**3.0, (1.0*X)**0.5, (-1.0*X)**0.5, (-X)**0.5, (X*Y)**0.5)
+print((2*X)**Rational(1, 2), (2*X**2)**0.5, (2*X + 1)**0.5, Rational(1, 2)**-0.5, Rational(78, 283)**0.3)
+print(((X*Y/2)**0.5)._repr_latex_())
+`);
+  assert.equal(out, [
+    "0.707106781186548*(X*Y)**0.5 1.4142135623731*X**0.5 0.707106781186548*(-X)**0.5 2.82842712474619*(-X*Y)**1.5 1.4142135623731/X**0.5 0.192450089729875/(-X)**1.5",
+    "4.0*X**2.0 1.58113883008419*X**0.5 3.375*(-X)**3.0 1.0*X**0.5 1.0*(-X)**0.5 (-X)**0.5 (X*Y)**0.5",
+    "sqrt(2)*sqrt(X) 1.4142135623731*(X**2)**0.5 (2*X + 1)**0.5 1.41421356237310 0.679348233030414",
+    "$\\displaystyle 0.707106781186548 \\left(X Y\\right)^{0.5}$",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a Float power of a number as SymPy's mpmath rounds it, a power of a power below 1 combined, values past a float's range through subs, and an infinite or NaN factor kept inside", () => {
+  const out = py(`
+from sympy import Rational, Float
+from sympy.abc import X, Y
+print((2*X**0.5)**0.5, (X**0.5)**0.5, (X**Rational(1, 3))**0.5, (2*X**0.5)**2.0, (X**1.5)**0.5, (X**-1.0)**0.5)
+print(((1e150*X)**2.0).subs(X, 1e-200), ((1e-150*X)**2.0).subs(X, 1e200), ((1e150*X)**2.0).subs(X, -1e-200), Rational(1, 2)**1075.0)
+print(((Float("inf")*X)**0.5).subs(X, 4), ((Float("nan")*X)**0.5).subs(X, 4))
+print(float(Rational(9384, 3007)**0.46938775510204084).hex(), float(((Rational(9384, 3007)*X)**0.46938775510204084).subs(X, 1)).hex(), float(Rational(9051, 5681)**2.306122448979592).hex())
+`);
+  assert.equal(out, [
+    "1.4142135623731*X**0.25 X**0.25 X**0.166666666666667 4.0*X**1.0 (X**1.5)**0.5 (X**(-1.0))**0.5",
+    "1.00000000000000e-100 1.00000000000000e+100 1.00000000000000e-100 2.47032822920623e-324",
+    "oo nan",
+    "0x1.b4c10de6b1088p+0 0x1.b4c10de6b1088p+0 0x1.76b0f027af117p+1",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a power of a power past a float's range stays one, and subs through values past it (a long integer power, a sum cancelling to 0), as SymPy", () => {
+  const out = py(`
+from sympy import Rational
+from sympy.abc import X
+print(((X**1e-200)**1e-200).subs(X, 0), ((X**Rational(1, 10**400))**1e300).subs(X, 0), ((X**(10**400))**0.5).subs(X, 1))
+print(((1e15*X)**20.0).subs(X, 1e-20), (((2.0**500*X)**2.0) - 2.0**-200).subs(X, 2.0**-600), (1.1*X)**40.0, Rational(7, 3)**31.0)
+`);
+  assert.equal(out, [
+    "0 0 1",
+    "9.99999999999999e-101 0 45.2592555681761*X**40.0 255434964471.606",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: Matrix data and jacobian's X read as SymPy 1.14's Matrix constructor reads them (NumPy vectors, nested lists, ragged rows, iterators)", () => {
   const out = py(`
 import numpy as np
@@ -614,6 +664,25 @@ print(Rational(Fraction(2, 3)), Rational(Rational(1, 2), Rational(3, 5)), Ration
 t = symbols("t")
 print((t + Rational(1, 2))**2, Rational(1, 3)*t)
 print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rational(2, None)).__name__)
+print(Rational("3/-4"), Rational("0.1/0.2"), Rational(2, "0.1/0.2"), Rational("-3/-4"), Rational("1 / 3"), Rational("0.5/-0.25"), Rational("1.5e-1/3"), Rational("1/2", "1/3"))
+try:
+    Rational("1/2/3")
+except TypeError:
+    print("TypeError")
+class Text(str):
+    def split(self, *args):
+        return ["2", "3"]
+    def __contains__(self, x):
+        raise RuntimeError
+print(Rational(Text("3/4")), Rational(Text("0.5")), Rational("1 / - 2"), Rational("0. 1/0.2"), Rational(2, "2 / + 4"), Rational("- 0.5"), Rational("1 2"))
+class RoundedDecimal(str):
+    def as_integer_ratio(self):
+        return (1, 3)
+    def replace(self, old, new):
+        text = super().replace(old, new)
+        return self if text == self else text
+x = RoundedDecimal("0.333")
+print(Rational(x), Rational(x, 2), Rational(2, x))
 `);
   assert.equal(out, [
     "x (x,) (x, y) (x, y, z) [x, y]",
@@ -633,6 +702,49 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
     "2/3 5/6 5/6 5/6 5/6",
     "(t + 1/2)**2 t/3",
     "2 1/3 1/2 Integer",
+    "-3/4 1/2 4 3/4 1/3 -2 1/20 3/2",
+    "TypeError",
+    "3/4 1/2 -1/2 1/2 4 -1/2 12",
+    "1/3 1/6 6",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: symbols() with escaped literal separators names Symbols that are not Python identifiers, as SymPy 1.14 (#5167)", () => {
+  const out = py(String.raw`
+from sympy import symbols, Symbol, diff
+x = symbols(r"x\:3")
+print(x, x.name, symbols(r"x\,y").name, symbols(r"a\ b").name, symbols(r"x\:3, y"), Symbol("for"))
+print(x == Symbol("x:3"), diff(x**2, x), (x**2).subs(x, 3), (x + 1).free_symbols == {x})
+try:
+    Symbol(3)
+except TypeError as e:
+    print("TypeError", e)
+u, v = symbols("u v")
+w = symbols(r"u\ +\ v")
+print(w, w == u + v, len({w: 0, u + v: 1}), Symbol("1") == 1, 1 == Symbol("1"), u + v == v + u)
+print(symbols(r"-\ name") + Symbol("A"), -u - 2*v - 1)
+for bad in ("", "a\x1fb", "\ud800"):
+    try:
+        Symbol(bad)
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(" is not part")[0])
+for n in ("a\u200db", "a\u200cb", "\u0915\u094d\u200d\u0937"):
+    z = Symbol(n)
+    print(z.name == n, diff(z**2, z) == 2*z, (z + 1).subs(z, 4))
+`);
+  assert.equal(out, [
+    "x:3 x:3 x,y a b (x:3, y) for",
+    "True 2*x:3 9 True",
+    "TypeError name should be a string, not <class 'int'>",
+    "u + v False 2 False False True",
+    "- name + A -u - 2*v - 1",
+    "NotImplementedError Symbol(''): an empty name, or one with a control character or a lone surrogate,",
+    "NotImplementedError Symbol('a\\x1fb'): an empty name, or one with a control character or a lone surrogate,",
+    "NotImplementedError Symbol('\\ud800'): an empty name, or one with a control character or a lone surrogate,",
+    "True True 5",
+    "True True 5",
+    "True True 5",
     "",
   ].join("\n"));
 });
@@ -774,4 +886,87 @@ for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I
     "sympify of 'I' (a SymPy constant, function or class)", "sympify of 'E' (a SymPy constant, function or class)",
     "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
     "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
+});
+
+test("sympy: nsolve, one equation in one variable from a starting point, as SymPy 1.14 (#4152)", () => {
+  const out = py(`
+from sympy import diff, nsolve, symbols, Rational
+from sympy.abc import X
+fx = 14*107**4.5/(107**4.5 + X**4.5)
+d_fx = diff(fx, X)
+r = nsolve(40*d_fx - (fx.subs(X, X + 40) - fx), 80)
+print(r, type(r).__name__)
+x = symbols('x')
+print(nsolve(x**2 - 2, 1))
+print(nsolve(x**2 - 2, -1))
+print(nsolve(x**3 - x - 1, 1.5))
+print(nsolve(x - Rational(1, 3), 0))
+print(nsolve(x**0.5 - 2, 3))
+print(nsolve(x**2 - 2, x, 1))
+print(nsolve(2.5*x**3.2/(1.5 + x**3.2) - 1, 1))
+for f, x0 in [(x**2 + 1, 1), (x**2 + 1, 0.5), (1/x, 1)]:
+    try:
+        print(nsolve(f, x0))
+    except ValueError as e:
+        m = str(e)
+        print("ValueError", m.split(" (")[0], "|", m.split("\\n")[-1])
+print(nsolve(x**3, 1))
+print(nsolve(x**2 - Rational(1, 10**20), 1))
+print(nsolve(x**4, 1))
+print(nsolve(x**2, 0.5))
+print(nsolve(x - 1e17, 0))
+print(nsolve(x - 1e20, 0))
+for n in (1000, 10000):
+    try:
+        print(nsolve(x**n - 2, 1.01))
+    except ValueError as e:
+        m = str(e)
+        print("ValueError", m.split(" (")[0], "|", m.split("\\n")[-1])
+print(nsolve(x**2 + x - Rational(1, 10**14), 1))
+print(nsolve(x**2 - Rational(1, 10**10), 0.001))
+print(nsolve((x - 1)*(4*x - 5), 1.0))
+print(nsolve((1 - x)**0.5, 1))
+print(nsolve(x, 1))
+print(nsolve((x + 1.0)**2 - 1.0000000000000002, 0))
+for f, x0 in [(1/x, 0), (x - Rational(1, 10**330), 1), (x - 2, 10**309), (x*x + 1, 1j), (x**0.5 - 1, 10), ((x - 2)/10**30, 10**16)]:
+    try:
+        print(nsolve(f, x0))
+    except (ZeroDivisionError, NotImplementedError) as e:
+        print(type(e).__name__)
+`);
+  assert.equal(out, [
+    "84.5805206973553 Float",
+    "1.41421356237310",
+    "-1.41421356237310",
+    "1.32471795724475",
+    "0.333333333333333",
+    "4.00000000000000",
+    "1.41421356237310",
+    "1.00000000000000",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "0.000224835521515931",
+    "5.23819328088735e-7",
+    "0.00267117593442144",
+    "2.89092092791624e-7",
+    "1.00000000000000e+17",
+    "1.00000000000000e+20",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "9.99999999999990e-15",
+    "1.00000000000000e-5",
+    "1.00000000000000",
+    "1.00000000000000",
+    "0",
+    // (the root to 100 bits; SymPy's, 1.11022328932806e-16, has f's cancellation at 53 bits)
+    "1.11022302462515e-16",
+    "ZeroDivisionError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    // (x0 + 1/4 is x0 as a double: SymPy's 2.0 needs finer points (Codex final round))
+    "NotImplementedError",
+  ].join("\n") + "\n");
 });

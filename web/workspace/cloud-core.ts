@@ -24,8 +24,8 @@ export interface Node {
 export interface Change {
   path: string; // "/"-separated, relative to the volume root, no leading "/"
   bytes: Bytes | null;
-  mtime_ms: number;
-  mode?: number;
+  mtime_ms: number; // an integer (negative is before 1970); a fraction is Unsupported
+  mode?: number;     // permission bits with setuid, setgid and sticky, at most 0o7777 (default 0o644)
 }
 
 export interface DiffEntry { path: string; kind: "added" | "changed" | "removed"; node?: Node }
@@ -55,8 +55,8 @@ export class CoreError extends Error {
 }
 
 /** The KDF floor for key files the core writes (the security and A1 reviews on #13507: rustic's default scrypt
- *  parameters or stronger). To be confirmed against the fork's defaults when the real core lands. */
-export const MIN_KDF = { N: 2 ** 15, r: 8, p: 1 } as const;
+ *  parameters or stronger). The fork's default is N = 2^17, r = 8, p = 1 (confirmed by the real core's tests), so that is the floor. */
+export const MIN_KDF = { N: 2 ** 17, r: 8, p: 1 } as const;
 
 /** The demo's per-file limit while whole files are read into memory. */
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
@@ -67,6 +67,8 @@ export const MAX_STAGED_PACKS = 1000;
 export const MAX_INDEX_FILES = 1000;
 
 export interface Repo {
+  /** Replaces the loaded index with these files. A successful edit() adds its own new index file to the loaded set, so a
+   *  next edit() on the same repo keeps naming it; call loadIndex with HEAD's list after any push that didn't commit. */
   loadIndex(indexIds: string[], fetch: Fetch): Promise<void>;
   snapshot(id: string, fetch: Fetch): Promise<Snapshot>;
   list(snap: Snapshot, dir: string, fetch: Fetch): Promise<Node[]>;

@@ -60,17 +60,23 @@ function parseJson(bytes: Bytes, what: string): unknown {
 
 const isHex64 = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{64}$/.test(s);
 const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+/** A time in ms the real core can store: an integer within the restic timestamp range (years -9999 to 9999). Negative
+ *  times (before 1970) are valid. */
+const MAX_TIME_MS = 253_402_207_200_000;
+const isTime = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && Math.abs(n) <= MAX_TIME_MS;
+/** Permission bits, with setuid, setgid and sticky (what restic keeps for a file). */
+const isMode = (n: unknown): n is number => isCount(n) && n <= 0o7777;
 
 /** A snapshot file's tree, checked entry by entry (sizes and chunk lists). */
 function parseSnapshot(bytes: Bytes, id: string): Loaded {
   const s = parseJson(bytes, `snapshots/${id}`) as { v?: unknown; time_ms?: unknown; parent?: unknown; tree?: unknown } | null;
   if (s === null || typeof s !== "object" || s.v !== 1) throw corrupt(`snapshots/${id} isn't a snapshot (version)`);
   if (s.tree === null || typeof s.tree !== "object" || Array.isArray(s.tree)) throw corrupt(`snapshots/${id} isn't a snapshot (tree)`);
-  if (!isCount(s.time_ms) || (s.parent !== undefined && !isHex64(s.parent))) throw corrupt(`snapshots/${id} has bad fields`);
+  if (!isTime(s.time_ms) || (s.parent !== undefined && !isHex64(s.parent))) throw corrupt(`snapshots/${id} has bad fields`);
   const tree: Tree = new Map();
   for (const [path, e] of Object.entries(s.tree as Record<string, unknown>)) {
     const x = e as Partial<Entry> | null;
-    if (!validPath(path) || x === null || typeof x !== "object" || !isCount(x.size) || !isCount(x.mtime_ms) || !isCount(x.mode)
+    if (!validPath(path) || x === null || typeof x !== "object" || !isCount(x.size) || !isTime(x.mtime_ms) || !isMode(x.mode)
       || !Array.isArray(x.blobs) || !x.blobs.every(isHex64))
       throw corrupt(`snapshots/${id}: a bad entry for ${JSON.stringify(path)}`);
     tree.set(path, { size: x.size, mtime_ms: x.mtime_ms, mode: x.mode, blobs: x.blobs });
@@ -92,7 +98,8 @@ class MockRepo implements Repo {
     const next = new Map<string, string>();
     for (const id of indexIds) {
       const file = parseJson(await fetchChecked(fetch, `index/${id}`), `index/${id}`) as { blobs?: unknown } | null;
-      if (file === null || typeof file !== "object" || file.blobs === null || typeof file.blobs !== "object") throw corrupt(`index/${id} isn't an index`);
+      if (file === null || typeof file !== "object" || file.blobs === null || typeof file.blobs !== "object" || Array.isArray(file.blobs))
+        throw corrupt(`index/${id} isn't an index`);
       for (const [blob, pack] of Object.entries(file.blobs as Record<string, unknown>)) {
         if (!isHex64(blob) || !isHex64(pack)) throw corrupt(`index/${id}: a bad entry`);
         next.set(blob, pack);
@@ -167,11 +174,15 @@ class MockRepo implements Repo {
   }
 
   async edit(base: Snapshot | null, changes: Change[], fetch: Fetch, opts: { device: string; time_ms: number }): Promise<Staged> {
+    if (!isTime(opts.time_ms)) throw new CoreError("Unsupported", `time_ms ${opts.time_ms} isn't an integer time`);
     const tree: Tree = base ? new Map([...(await this.load(base.id, fetch)).tree].map(([p, e]) => [p, { ...e, blobs: [...e.blobs] }])) : new Map();
     // (one final change per path: a write followed by a delete in the same batch stages nothing for it)
     const last = new Map<string, Change>();
     for (const c of changes) {
       if (!validPath(c.path)) throw new CoreError("Unsupported", `bad path ${JSON.stringify(c.path)}`);
+      // (checked before anything is staged: a value the snapshot can't hold would make the committed snapshot unreadable)
+      if (!isTime(c.mtime_ms)) throw new CoreError("Unsupported", `${c.path}: mtime_ms ${c.mtime_ms} isn't an integer time`);
+      if (c.mode !== undefined && !isMode(c.mode)) throw new CoreError("Unsupported", `${c.path}: mode ${c.mode} isn't permission bits`);
       last.delete(c.path);
       last.set(c.path, c);
     }
@@ -179,7 +190,8 @@ class MockRepo implements Repo {
     const objects: StagedObject[] = [];
     const newBlobs = new Map<string, string>(); // blob id -> pack id
     const packs: string[] = [];
-    for (const c of last.values()) {
+    // (every delete before every write, so distinct paths never depend on their order)
+    for (const c of [...last.values()].sort((x, y) => Number(x.bytes !== null) - Number(y.bytes !== null))) {
       if (c.bytes === null) {
         // (a directory is deleted file by file: deleting its path is refused, never a silent no-op)
         if (isDir(c.path)) throw new CoreError("Unsupported", `${c.path} is a directory: delete its files`);
@@ -224,12 +236,20 @@ class MockRepo implements Repo {
     const snapshot = await sha256(bytes);
     objects.push({ key: `snapshots/${snapshot}`, bytes, sha256: snapshot, role: "snapshot" });
     const declared_bytes = [...tree.values()].reduce((n, e) => n + e.size, 0);
+    // (the staged index counts as loaded: a next edit on this repo before a loadIndex keeps naming it and dedups against
+    //  it, so two pushes in a row never drop the first one's index; loadIndex replaces the whole set as before)
+    for (const [blob, pack] of newBlobs) this.index.set(blob, pack);
+    this.indexIds = index;
     return { objects, snapshot, index, packs, declared_bytes };
   }
 }
 
+/** scrypt parameters the real core can hold: N a power of two from 2 to 2^31, r and p integers from 1 to 2^32 - 1. */
 const validKdf = (k: { N: number; r: number; p: number }) =>
-  [k.N, k.r, k.p].every((x) => Number.isSafeInteger(x) && x > 0) && (k.N & (k.N - 1)) === 0;
+  [k.N, k.r, k.p].every((x) => Number.isSafeInteger(x) && x > 0 && x <= 0xffffffff)
+  && k.N >= 2 && k.N <= 2 ** 31 && Number.isInteger(Math.log2(k.N));
+/** The real core's scrypt memory and work budgets (the fork's), checked before deriving. */
+const kdfTooLarge = (k: { N: number; r: number; p: number }) => 128 * k.r * (k.N + k.p) > 2 ** 30 || 128 * k.r * k.N * k.p > 2 ** 32;
 
 export const mockCore: Core = {
   async createConfig() {
@@ -238,6 +258,7 @@ export const mockCore: Core = {
   async createKey(passphrase, kdf = MIN_KDF) {
     if (!validKdf(kdf) || kdf.N < MIN_KDF.N || kdf.r < MIN_KDF.r || kdf.p < MIN_KDF.p)
       throw new CoreError("WeakKey", `scrypt N=${kdf.N} r=${kdf.r} p=${kdf.p} is invalid or below the floor`);
+    if (kdfTooLarge(kdf)) throw new CoreError("TooLarge", `scrypt N=${kdf.N} r=${kdf.r} p=${kdf.p} needs too much memory or work`);
     const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
     return json({ kdf: "scrypt", N: kdf.N, r: kdf.r, p: kdf.p, salt, check: await sha256(enc.encode(salt + passphrase)), mock: true });
   },
@@ -250,6 +271,9 @@ export const mockCore: Core = {
     } catch {
       throw new CoreError("BadKey", "the config or key file doesn't parse");
     }
+    if (key !== null && typeof key === "object" && validKdf({ N: key.N as number, r: key.r as number, p: key.p as number })
+      && kdfTooLarge({ N: key.N as number, r: key.r as number, p: key.p as number }))
+      throw new CoreError("TooLarge", "the key file's scrypt cost is over the budget");
     if (key === null || typeof key !== "object" || key.kdf !== "scrypt" || typeof key.salt !== "string"
       || !validKdf({ N: key.N as number, r: key.r as number, p: key.p as number })
       || key.check !== (await sha256(enc.encode(key.salt + passphrase))))
