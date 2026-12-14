@@ -85,7 +85,7 @@ try {
     } finally { cleanup(a); }
   }
 
-  // ---- the OPFS stand-in fails as Chromium's does (tests6's probes against a Chromium worker, Dec 14): what the rows
+  // ---- the OPFS stand-in fails as Chromium's does (as probed against a Chromium worker, Dec 14 2026): what the rows
   // above and the caps and abort rows rely on
   {
     const root = mkdtempSync(join(tmpdir(), "sb-export-opfs-"));
