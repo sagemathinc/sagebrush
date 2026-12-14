@@ -131,5 +131,79 @@ for i in range(0, a.size, 500):
     f[i] = -1.0
 dt = time.perf_counter() - t0
 print("timing", s, a[0, 0], a[500, 0], dt < 1.0)
+
+# (#14829: a kept .flat read live wherever it is consumed: nested in a list, in an index tuple, as an assigned value or
+# a part setter's; stored as itself into an object array; its slice bounds read once; float32 bits kept; the keys
+# NumPy's flatiter refuses to assign through refused; np.array/np.asarray(copy=True)/np.copy as its __array__; a NumPy
+# integer scalar key costing what an int key does)
+HOLD = [
+    # (an object array nested in a list is refused here on master too: not this program's)
+    ("nested array", lambda f, a: np.array([[f]]).tolist() if a.dtype != object else "-"),
+    ("nested concatenate", lambda f, a: np.concatenate([[f], [f]]).tolist() if a.dtype != object else "-"),
+    ("index tuple", lambda f, a: np.arange(a.size)[f, ].tolist() if a.dtype.kind in "iu" else "-"),
+    ("assign list", lambda f, a: (lambda b: (b.__setitem__(slice(None), [f]), b.tolist())[1])(np.zeros((1, a.size), a.dtype))),
+    ("asarray copy=True", lambda f, a: (lambda r: (r.tolist(), r.flags.writeable, r.base is None))(np.asarray(f, copy=True))),
+    ("array", lambda f, a: (lambda r: (r.flags.writeable, r.base is None))(np.array(f))),
+    ("np.copy flags", lambda f, a: (lambda r: (r.flags.writeable, r.base is None))(np.copy(f))),
+    ("array float", lambda f, a: (lambda r: (r.flags.writeable, r.base is None))(np.array(f, dtype=float)) if a.dtype.kind in "iufb" else "-"),
+]
+for lab, mk, v in LAYOUTS:
+    for name, op in HOLD:
+        a = mk()
+        f = a.flat
+        first(a, v)
+        try:
+            row("hold " + name, lab, op(f, a))
+        except Exception as e:
+            row("hold " + name, lab, type(e).__name__)
+for lab, mk in [("T", lambda: np.arange(4).reshape(2, 2).T), ("C", lambda: np.arange(4).reshape(2, 2))]:
+    a = mk()
+    f = a.flat
+    a[0, 0] = 3
+    row("hold index tuple small", lab, np.arange(10, 14)[f, ].tolist())
+    b = np.zeros((1, a.size), int)
+    b[:, f] = 5
+    z = np.zeros(a.size, complex)
+    z.imag = f
+    w = np.zeros(a.size, complex)
+    w.real = f
+    row("hold part setters", lab, b.tolist(), z.tolist(), w.tolist())
+    o = np.array([None], object)
+    o[0] = f
+    p = np.array([None], object)
+    p.fill(f)
+    q = np.array([None], object)
+    q.flat[0] = f
+    row("hold object identity", lab, o[0] is f, p[0] is f, q[0] is f)
+    o = np.array([None, None], object)
+    s = o[1:]
+    o[0] = s
+    row("hold object view element", lab, o.flat[0] is s, o.flat[(0,)] is s)
+    it = iter([1, 2])
+    I = type("I", (), {"__index__": lambda self: next(it)})
+    row("hold slice bounds once", lab, f[I():].tolist())
+    x = np.arange(4)
+    r = np.asarray(x.flat, copy=True)
+    x[0] = 8
+    row("hold asarray copy=True aliasing", lab, r.tolist())
+    for key in [True, False, None, (), (Ellipsis,), (None,), np.True_, (True,), [True, False]]:
+        a = mk()
+        try:
+            a.flat[key] = 9
+            out = a.tolist()
+        except Exception as e:
+            out = type(e).__name__ + " " + str(e)
+        row("hold set key " + repr(key), lab, out)
+x = np.frombuffer(bytes.fromhex("0100807f" * 2), np.float32)[::-1]
+print("hold float32 bits", x.flat[:].tobytes().hex(), x.flat[...].tobytes().hex(), x.flat[np.array([0, 1])].tobytes().hex(),
+      x.flat[[0, 1]].tobytes().hex(), np.asarray(x.flat).tobytes().hex(), x.flat[1:].tobytes().hex())
+# (a NumPy integer scalar key, alone or in a list, reads one element of a large non-C array: 200 reads well under 0.2 s)
+f = np.arange(250000, dtype=float)[::-1].flat
+t0 = time.perf_counter()
+s = 0.0
+for i in range(100):
+    s += f[np.int64(i)] + f[[np.int64(i)]][0]
+    f[np.int64(i)] = 1.0
+print("hold int64 key timing", s, time.perf_counter() - t0 < 0.2)
 for k, vals in ROWS.items():
     print(k, "|", "; ".join(vals))
