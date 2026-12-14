@@ -302,7 +302,7 @@ print(_sbraster.loaded())
   assert.equal(out, "False\nTrue\n");
 });
 
-test("what PNG output and imread do not do is an error, and a character the font lacks is named", () => {
+test("what PNG output and imread do not do is an error", () => {
   const out = py(`
 import io, matplotlib.pyplot as plt
 plt.plot([1, 2])
@@ -312,11 +312,6 @@ for kw in [dict(format="pdf"), dict(format="jpg"), dict(bbox_inches=[0, 0, 1, 1]
         print("no error", kw)
     except NotImplementedError as e:
         print("NotImplementedError", e)
-plt.title("\\u3042 and \\u2603")
-try:
-    plt.savefig(io.BytesIO())
-except NotImplementedError as e:
-    print("NotImplementedError", e)
 for f in [${file("x.jpg", Buffer.from("\xff\xd8\xff\xe0 a JPEG", "latin1"))}, "http://example.com/a.png"]:
     try:
         plt.imread(f)
@@ -337,13 +332,66 @@ except SyntaxError as e:
     "NotImplementedError savefig: bbox_inches=[0, 0, 1, 1] is not implemented in Sagebrush",
     "NotImplementedError savefig: orientation is not implemented in Sagebrush",
     "NotImplementedError savefig: metadata for SVG is not implemented in Sagebrush",
-    "NotImplementedError savefig: PNG output in Sagebrush supports Latin-1, Greek and common math symbols, and this figure has 'あ' (U+3042), '☃' (U+2603); save it as SVG (a .svg file name) to keep them",
     "NotImplementedError imread: Sagebrush reads PNG files only, and this file is not",
     "ValueError Please open the URL for reading and pass the result to Pillo",
     "NotImplementedError imread: Sagebrush reads PNG files only, and this file is not one (.jpeg)",
     "SyntaxError not a PNG file",
     "",
   ].join("\n"));
+});
+
+test("a PNG of text the font lacks is written, with matplotlib's missing-glyph warning for each character, at the caller (#6094)", () => {
+  const out = py(`
+import io, warnings, matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+ax.set_title("\\u6f22\\u5b57 \\U0002a700 \\U00031350 \\uf900 \\u6f22")
+b = io.BytesIO()
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    fig.savefig(b, format="png")
+for x in w:
+    print(x.category.__name__, x.message, x.filename == __file__)
+print(b.getvalue()[:8] == b"\\x89PNG\\r\\n\\x1a\\n")
+# (plt.savefig's warning is the caller's too, not matplotlib's)
+plt.figure()
+plt.title("\\u6587")
+b = io.BytesIO()
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    warnings.filterwarnings("error", message="Glyph ", module=r"^matplotlib(?:\\.|$)")
+    plt.savefig(b)
+print([(str(x.message), x.filename == __file__) for x in w], len(b.getvalue()) > 0)
+`);
+  assert.equal(out, [
+    "UserWarning Glyph 28450 (\\N{CJK UNIFIED IDEOGRAPH-6F22}) missing from font(s) DejaVu Sans. True",
+    "UserWarning Glyph 23383 (\\N{CJK UNIFIED IDEOGRAPH-5B57}) missing from font(s) DejaVu Sans. True",
+    "UserWarning Glyph 173824 (\\N{CJK UNIFIED IDEOGRAPH-2A700}) missing from font(s) DejaVu Sans. True",
+    "UserWarning Glyph 201552 (\\N{CJK UNIFIED IDEOGRAPH-31350}) missing from font(s) DejaVu Sans. True",
+    "UserWarning Glyph 63744 (\\N{CJK COMPATIBILITY IDEOGRAPH-F900}) missing from font(s) DejaVu Sans. True",
+    "True",
+    "[('Glyph 25991 (\\\\N{CJK UNIFIED IDEOGRAPH-6587}) missing from font(s) DejaVu Sans.', True)] True",
+    "",
+  ].join("\n"));
+});
+
+test("where sys._getframe can't verify the stack (as on Bun), a PNG with missing glyphs is still written, with the warning (#6094)", () => {
+  const out = py(`
+import io, sys, warnings, matplotlib.pyplot as plt
+def no_frames(*a):
+    raise AttributeError("sys._getframe is not available on this JavaScript engine (frames can't be verified)")
+plt.title("\\u6587")
+b = io.BytesIO()
+saved = sys._getframe
+sys._getframe = no_frames
+try:
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        plt.savefig(b, format="png")
+finally:
+    sys._getframe = saved
+print([str(x.message) for x in w], b.getvalue()[:8] == b"\\x89PNG\\r\\n\\x1a\\n")
+`);
+  assert.equal(out, "['Glyph 25991 (\\\\N{CJK UNIFIED IDEOGRAPH-6587}) missing from font(s) DejaVu Sans.'] True\n");
 });
 
 test("savefig(bbox_inches='tight') cuts the figure to what it draws, padded by pad_inches, a legend outside it included", () => {
