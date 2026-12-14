@@ -640,6 +640,20 @@ class NaNSignPerElement(unittest.TestCase):
                  ["-nan", hex64(4.)], ["-nan", hex64(1.)]]
             self.assert_found(stmts, n, n[:4] + [["nan", hex64(1.)]], "s4.result.bits[0]")
 
+    def test_codex_round2_masked_square_then_masked_sign(self):
+        # Codex round 2 on #14763, finding 2, as written: x = -[nan, 2.];
+        # square(x, out=x, where=isfinite(x)); sign(x, out=a, where=not_equal(x, 0.)) is [-nan, 1.].
+        stmts = [("build.C", build("float64", [flit(math.nan), flit(2.)])),
+                 ("negative", call("negative", var("v0"))),
+                 ("isfinite", call("isfinite", var("v1"))),
+                 ("square", call("square", var("v1"), out=var("v1"), where=var("v2"))),
+                 ("not_equal", call("not_equal", var("v1"), flit(0.))),
+                 ("sign", call("sign", var("v1"), out=var("v0"), where=var("v4")))]
+        true2 = array("01", "01", dtype="bool")
+        n = [["nan", hex64(2.)], ["-nan", hex64(-2.)], array("00", "01", dtype="bool"),
+             ["-nan", hex64(4.)], true2, ["-nan", hex64(1.)]]
+        self.assert_found(stmts, n, n[:5] + [["nan", hex64(1.)]], "s5.result.bits[0]")
+
     def test_keyword_fill_value_carries_its_taint(self):
         # full_like(x, fill_value=log10(-1.)): the fill's sign is unspecified; a -x fill's is not.
         for fill, numpy, expect in [(("log10", call("log10", var("v0"))), "nan", "noise"),
