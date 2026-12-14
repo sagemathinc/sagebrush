@@ -275,7 +275,9 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def read(self, size=-1):
         self._readcheck("read")
-        self._before_read()
+        # (a read of nothing reads nothing: CPython's buffered read(0) writes nothing pending, nor does readline(0))
+        if size != 0:
+            self._before_read()
         return super().read(size)
 
     read1 = read
@@ -287,7 +289,8 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def readline(self, size=-1):
         self._readcheck("readline")
-        self._before_read()
+        if size != 0:
+            self._before_read()
         return super().readline(size)
 
     def __next__(self):
@@ -305,6 +308,19 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def seek(self, pos, whence=0):
         self._closed_check("seek of closed file")
+        if self._pend and self._rbuf and whence in (0, 1) and self._same():
+            # (writes pending since a read, and a target within what the read buffer holds: CPython's seek moves within
+            # the buffer, its writes written at the file's end, and the file position stays where O_APPEND left it:
+            # _skew, the file's position less the buffer's, so a later truncate() cuts there)
+            try:
+                target = (0 if whence == 0 else super().tell()) + pos.__index__()
+            except (AttributeError, TypeError):
+                target = -1
+            if 0 <= target <= len(self.getvalue()):
+                p = super().tell()
+                if self._write_pending():
+                    self._skew = self._at - p
+                return super().seek(target)
         self._refresh()
         if self._pend is not None and self._whole and whence in (0, 1, 2):
             # (a position before the file's start is refused, as CPython's raw seek: OSError, the file and position

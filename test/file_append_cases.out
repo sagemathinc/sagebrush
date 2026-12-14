@@ -57,3 +57,5 @@ append ab+: opened on an empty file, another writer, read(), seek(0, 1), readlin
 append a+: seek writes, then truncate(2); a write then truncate(0) [b'CZ', b'']
 append ab, ab+: a new file, written, then truncated [(1, b'a'), b'abc\x00Z', (2, b'abY'), (1, b'a'), b'abc\x00Z', (2, b'abY')]
 append ab, ab+: seek(0, 2), the file replaced, truncate() [(3, b'new'), (3, b'new')]
+append ab+: a seek within the read buffer with writes pending, then truncate() [('a', [3, 0, b'a', 1, 2, 4], b'abcZ'), ('a0', [3, 0, b'a', 1, 2, 4], b'abcZ'), ('e', [3, 0, b'a', 1, 2, 4], b'abcZ'), ('f', [3, 0, b'a', 1, 5, 5], b'abcZ\x00'), ('i', [3, 0, b'a', 1, 1, 3], b'abc'), ('j', [0, b'a', 1, 2, 7], b'abcdefZ'), ('k', [0, b'a', 1, 2, b'c', 8], b'abcdefZ\x00'), ('d', [3, 0, b'a', 2, 2], b'ab')]
+append ab+: write, read(0) or readline(0), another writer, close [('n', 'read', b'', b'Xabc'), ('n', 'read', 'wb', b'Xabc'), ('n', 'readline', b'', b'Xabc'), ('n', 'readline', 'wb', b'Xabc'), ('e', 'read', b'', b'Xabc'), ('e', 'read', 'wb', b'Xabc'), ('e', 'readline', b'', b'Xabc'), ('e', 'readline', 'wb', b'Xabc')]

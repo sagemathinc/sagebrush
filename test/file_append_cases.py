@@ -316,3 +316,62 @@ def replaced_then_truncated():
         rows.append((r, got(p)))
     return rows
 show("append ab, ab+: seek(0, 2), the file replaced, truncate()", replaced_then_truncated)
+def seek_in_read_buffer():
+    # (ab+: writes pending since a read, then a seek within what the read buffer holds: CPython's seek moves in the
+    # buffer and its file position stays where O_APPEND left the writes, so truncate() cuts there; a target past the
+    # buffer seeks the file. New files and existing ones alike)
+    rows = []
+    cases = (
+        ("a", ["w:abc", "s:0", "r:1", "w:Z", "s:2", "t"], None),
+        ("a0", ["w:abc", "s:0", "r:1", "w:Z", "s:2", "t"], b""),
+        ("e", ["w:abc", "s:0", "r:1", "w:Z", "c", "t"], b""),
+        ("f", ["w:abc", "s:0", "r:1", "w:Z", "s:5", "t"], b""),
+        ("i", ["w:abc", "s:0", "r:1", "w:Z", "s:1", "t"], b""),
+        ("j", ["s:0", "r:1", "w:Z", "s:2", "t"], b"abcdef"),
+        ("k", ["s:0", "r:1", "w:Z", "s:2", "r:1", "t"], b"abcdef"),
+        ("d", ["w:abc", "s:0", "r:1", "s:2", "t"], b""),
+    )
+    for name, ops, pre in cases:
+        p = P("sb" + name)
+        if pre is not None:
+            seeded("sb" + name, pre)
+        h = open(p, "ab+")
+        out = []
+        for op in ops:
+            k, _, a = op.partition(":")
+            if k == "w": out.append(h.write(a.encode()))
+            elif k == "s": out.append(h.seek(int(a)))
+            elif k == "r": out.append(h.read(int(a)))
+            elif k == "c": out.append(h.seek(0, 1))
+            else: out.append(h.truncate())
+        h.close()
+        rows.append((name, out, got(p)))
+    return rows
+show("append ab+: a seek within the read buffer with writes pending, then truncate()", seek_in_read_buffer)
+def empty_reads_write_nothing():
+    # (read(0) and readline(0) read nothing and write nothing pending: another writer's bytes come first)
+    rows = []
+    for name, pre in (("n", None), ("e", b"")):
+        for how in ("read", "readline"):
+            p = P("er" + name + how)
+            if pre is not None:
+                seeded("er" + name + how, pre)
+            h = open(p, "ab+")
+            h.write(b"abc")
+            r = getattr(h, how)(0)
+            with open(p, "ab") as g:
+                g.write(b"X")
+            h.close()
+            rows.append((name, how, r, got(p)))
+            # (the other writer truncating: the appends written at close come after its bytes)
+            p = P("ew" + name + how)
+            seeded("ew" + name + how, b"old")
+            h = open(p, "ab+")
+            h.write(b"abc")
+            getattr(h, how)(0)
+            with open(p, "wb") as g:
+                g.write(b"X")
+            h.close()
+            rows.append((name, how, "wb", got(p)))
+    return rows
+show("append ab+: write, read(0) or readline(0), another writer, close", empty_reads_write_nothing)
