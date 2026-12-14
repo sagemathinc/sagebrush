@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -70,6 +70,22 @@ test("fail safe: a mapped test missing from node-tests' list selects every shard
   const rules = [{ why: "", paths: [/^x\//], tests: ["dist/test/no-such.test.js"], examples: ["x/a"] }];
   assert.deepEqual(m.pathShards(["x/a"], { rules, weights: {}, files: ["dist/test/a.test.js"] }), [1, 2, 3, 4, 5]);
   assert.deepEqual(m.pathShards(["y/a"], { rules, weights: {}, files: ["dist/test/a.test.js"] }), []);
+});
+
+test("no build: target/'s files come from the weights, and a shard that differs with and without them selects both (stale weights)", async () => {
+  const m = await load();
+  const root = mkdtempSync(join(tmpdir(), "nts-root-"));
+  mkdirSync(join(root, "test"));
+  for (const f of ["a.test.ts", "b.test.ts"]) writeFileSync(join(root, "test", f), "");
+  // (packed heaviest first, 5 shards: with target/t (5 s) a lands in shard 2, without it in shard 1)
+  const weights = { "dist/test/a.test.js": 1, "dist/test/b.test.js": 1, "target/t.test.js": 5 };
+  const rules = [{ why: "", paths: [/^x\//], tests: ["dist/test/a.test.js"], examples: ["x/a"] }];
+  assert.deepEqual(m.targetFiles(root, weights), ["target/t.test.js"]);
+  assert.deepEqual(m.pathShards(["x/a"], { rules, weights, root }), [1, 2]);
+  // (a built tree: target/ read from disk, one list, one shard)
+  mkdirSync(join(root, "target"));
+  assert.deepEqual(m.targetFiles(root, weights), []);
+  assert.deepEqual(m.pathShards(["x/a"], { rules, weights, root }), [1]);
 });
 
 test("the derived file list is node-tests' own: dist/test and target's *.test.js at depth 1, less magma, matlab and sprig* (built trees only)", async (t) => {

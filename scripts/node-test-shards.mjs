@@ -4,7 +4,7 @@
 // #11098, each breaking a shard-3 test its own fast run never ran.  The coordinator's ruling: select the shards by
 // path -> test -> shard.  The shard of a test is computed exactly as node-tests' run step plans it (scripts/quarantine.mjs
 // shardFiles, the tracked weights, SHARD_SLOTS), over node-tests' file list derived without a build.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SHARD_SLOTS, WEIGHTS, shardFiles } from "./quarantine.mjs";
@@ -32,12 +32,16 @@ export function readRules(file = PATHS) {
 
 // node-tests' files as its run step finds them (ci.yml: *.test.js at depth 1 of dist/test and target, less magma.test.js,
 // matlab.test.js and sprig*.test.js), without a build: dist/test/X.test.js for each test/X.test.ts (tsc: rootDir ".",
-// outDir "dist"), and target/'s from the weights (the build generates them).  test/node-test-shards.test.ts checks this
-// list against the built one, so a drift fails there, deterministically.
+// outDir "dist").  target/'s files are the build's own: read from disk when target/ exists (a built tree), else taken from
+// the weights' keys (the changes job has no build).  test/node-test-shards.test.ts checks this list against the built one.
 const skipped = (b) => b === "magma.test.js" || b === "matlab.test.js" || /^sprig.*\.test\.js$/.test(b);
-export function nodeTestFiles(root = ROOT, weights = readWeights()) {
+export function targetFiles(root = ROOT, weights = readWeights()) {
+  const dir = join(root, "target");
+  if (existsSync(dir)) return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith(".test.js")).map((e) => `target/${e.name}`);
+  return Object.keys(weights).filter((k) => /^target\/[^/]+\.test\.js$/.test(k));
+}
+export function nodeTestFiles(root = ROOT, weights = readWeights(), target = targetFiles(root, weights)) {
   const dist = readdirSync(join(root, "test")).filter((f) => f.endsWith(".test.ts")).map((f) => `dist/test/${f.slice(0, -3)}.js`);
-  const target = Object.keys(weights).filter((k) => /^target\/[^/]+\.test\.js$/.test(k));
   return [...dist, ...target].filter((f) => !skipped(f.split("/").pop())).sort();
 }
 
@@ -49,17 +53,22 @@ export function shardOf(test, files, weights) {
 }
 
 // The shards a change's paths need beyond shard 1: sorted, without duplicates.  A mapped test that isn't in node-tests'
-// list (renamed, deleted) selects every shard: never fewer than the rule meant.
-export function pathShards(changed, { rules = readRules(), weights = readWeights(), files = null } = {}) {
+// list (renamed, deleted) selects every shard: never fewer than the rule meant.  Without a build, target/'s files are only
+// known from the weights, which can be stale (a weighted file the build no longer makes, or the reverse: Codex on #15521),
+// so each test's shard is taken under both lists, with and without them, and both are selected when they differ.
+export function pathShards(changed, { rules = readRules(), weights = readWeights(), files = null, root = ROOT } = {}) {
   const tests = new Set();
   for (const r of rules) if (changed.some((p) => r.paths.some((re) => re.test(p)))) r.tests.forEach((t) => tests.add(t));
   if (!tests.size) return [];
-  const all = files ?? nodeTestFiles(ROOT, weights);
+  const built = existsSync(join(root, "target"));
+  const lists = files ? [files] : built ? [nodeTestFiles(root, weights)] : [nodeTestFiles(root, weights), nodeTestFiles(root, weights, [])];
   const out = new Set();
   for (const t of tests) {
-    const k = shardOf(t, all, weights);
-    if (k === null) return Array.from({ length: SHARDS }, (_, i) => i + 1);
-    out.add(k);
+    for (const all of lists) {
+      const k = shardOf(t, all, weights);
+      if (k === null) return Array.from({ length: SHARDS }, (_, i) => i + 1);
+      out.add(k);
+    }
   }
   return [...out].sort((a, b) => a - b);
 }
