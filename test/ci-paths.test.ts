@@ -1525,7 +1525,7 @@ test("live plan: plan_skip only under the switch, for a mapped pull request; nev
   const { plan_skip: b, ...restOff } = off;
   assert.deepEqual(restOn, restOff);
   for (const v of ["false", "1", "TRUE", " true", ""]) assert.equal(classify(files, "", { CI_PATH_AWARE: v }).plan_skip, "", String(v));
-  assert.equal(classify(files, "full-ci", { CI_PATH_AWARE: "true" }).plan_skip, "", "full-ci");
+  assert.equal(classify(files, "full-ci", { CI_PATH_AWARE: "true" }).plan_skip, ",engine-native,", "full-ci: no plan; only the native rule skips engine-native (ruling (d), test/ci-paths-native.test.ts)");
   assert.equal(classify([...files, "README.md"], "", { CI_PATH_AWARE: "true" }).plan_skip, "", "an unmapped path");
   assert.equal(classify([...files, ".github/pr-ci-path-aware"], "", { CI_PATH_AWARE: "true" }).plan_skip, "", "the switch itself is unmapped");
   assert.equal(classify(files, "", { CI_PATH_AWARE: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).plan_skip, "", "a push");

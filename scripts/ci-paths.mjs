@@ -743,5 +743,30 @@ export function planSkip(ev, p, env, lbls, fullTier) {
   return skip.length ? `,${skip.join(",")},` : "";
 }
 outputs.plan_skip = planSkip(event, plan, process.env, labels, outputs.full === true || matches(lightKeepsFull));
+// engine-native under full-ci (the coordinator's ruling (d), Dec 14 2026): a pull request labelled full-ci ran the
+// native addon's whole CI (three legs, GitHub's runners only: not on the runner list, #7784/#7917) whatever it changed,
+// and with 124 full-ci pull requests that crowded master's own GitHub-runner jobs out for an hour.  Native and wasm differ
+// only in the engine build, so a full-ci pull request skips engine-native unless it changes the addon or anything the job
+// builds from or reads.  Fail-safe: every changed path must be on NATIVE_FREE and none on NATIVE_INPUTS; an unknown
+// path, an empty list or any error keeps it.  Trains (batch/*), master pushes, merge groups and every other event keep it.
+// (lib/ is native-free: it runs the same on either engine, and the same full-ci run tests it on wasm in node-tests and
+//  language-node; the corpora's goldens themselves are inputs.)
+export const NATIVE_INPUTS = [
+  /^engine\//, /(^|\/)\.cargo\//, /(^|\/)rust-toolchain(\.toml)?$/, /^\.node-version$/,
+  /^scripts\/native-ci\.sh$/, /^scripts\/build-cli\.mjs$/, /^\.github\/workflows\/ci\.yml$/, /^scripts\/ci-paths\.mjs$/,
+  /^src\//, /^web\/build\.ts$/, /^package\.json$/, /^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^tsconfig[^/]*\.json$/,
+  /^(sage-tests|magma-tests|matlab-tests|conformance)\//, /^test\/(doctest|doctest-coverage|doctest-oracle|doctest-oracle-cases|local-gateway|native-select)\./,
+];
+export const NATIVE_FREE = [
+  /^lib\//, /^web\//, /^test\//, /^design\//, /^docs?\//, /\.md$/, /^examples\//, /^numpy-tests\//, /^scipy-tests\//, /^optional\//,
+  /^catalog\//, /^bench\//, /^articles\//, /^app\//, /^ci\//, /^scripts\//, /^\.github\//, /^site\//, /^packages\//,
+];
+export function nativeSkip(ev, lbls, train, changed) {
+  if (ev !== "pull_request" || train || !lbls.includes("full-ci") || !changed.length) return false;
+  return changed.every((f) => !NATIVE_INPUTS.some((re) => re.test(f)) && NATIVE_FREE.some((re) => re.test(f)));
+}
+try {
+  if (nativeSkip(event, labels, trainPr, files)) outputs.plan_skip = (outputs.plan_skip || ",") + "engine-native,";
+} catch { /* (fail-safe: engine-native stays) */ }
 for (const [key, value] of Object.entries(outputs)) console.log(`${key}=${value}`);
 console.error(`ci paths (${event}, ${files.length} files): ${JSON.stringify(outputs)}`);
