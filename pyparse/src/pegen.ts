@@ -77,9 +77,12 @@ export abstract class BaseParser {
   abstract keywords: Record<string, number>;
   abstract soft_keywords: string[];
   filename = "<string>";
+  /** sys.get_int_max_str_digits() (0: no limit), which CPython's parser applies to a decimal int literal. */
+  int_max_str_digits: number;
 
-  constructor(source: string, opts: { sage?: boolean } = {}) {
+  constructor(source: string, opts: { sage?: boolean; intMaxStrDigits?: number } = {}) {
     this.tok = new TokState(source, opts);
+    this.int_max_str_digits = opts.intMaxStrDigits ?? 0;
   }
 
   errorOccurred(): boolean {
@@ -221,6 +224,19 @@ export abstract class BaseParser {
   number_token(): any {
     const t = this.expect(T.NUMBER);
     if (t === null) return null;
+    // (CPython converts the literal as it parses it: a decimal int over the digit limit is a SyntaxError at its
+    // line, offset 0, raised there, so before a syntax error later in the source; never a hexadecimal, octal or
+    // binary one, a float or an imaginary)
+    const limit = this.int_max_str_digits;
+    if (limit > 0 && t.str.length > limit) {
+      const digits = t.str.replace(/_/g, "");
+      if (/^[0-9]+$/.test(digits) && digits.length > limit && /[1-9]/.test(digits)) {
+        RAISE_ERROR_KNOWN_LOCATION(this, "SyntaxError", t.lineno, -1, t.end_lineno, -1,
+          `Exceeds the limit (${limit} digits) for integer string conversion: value has ${digits.length} digits; ` +
+          "use sys.set_int_max_str_digits() to increase the limit - Consider hexadecimal for huge integer literals " +
+          "to avoid decimal conversion limits.");
+      }
+    }
     return { _type: "Constant", value: parseNumber(t.str), kind: null, lineno: t.lineno, col_offset: t.col_offset, end_lineno: t.end_lineno, end_col_offset: t.end_col_offset };
   }
 

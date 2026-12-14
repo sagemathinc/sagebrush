@@ -302,40 +302,8 @@ def _parse_eval(source):
         raise SyntaxError("source code string cannot contain null bytes")
     if source.startswith("\ufeff"):
         raise SyntaxError("invalid non-printable character U+FEFF", ("<unknown>", 1, 1, _line(source, 1), 1, 1))
-    tree = _build(_tree(source, "<unknown>", "eval"))
-    _check_digits(tree, source)
-    return tree
-
-
-def _check_digits(tree, source):
-    # (CPython's parser converts a decimal literal under sys.get_int_max_str_digits(): one with more digits is a
-    # SyntaxError at its line, offset 0, the first in the source; a hexadecimal, octal or binary one never is)
-    import sys
-    limit = sys.get_int_max_str_digits()
-    if not limit:
-        return
-    found = []
-    todo = [tree]
-    while todo:
-        node = todo.pop()
-        if isinstance(node, list):
-            todo.extend(node)
-        elif isinstance(node, AST):
-            if type(node) is Constant and type(node.value) is int and node.value.bit_length() > 3 * limit:
-                found.append(node)
-            todo.extend(getattr(node, f, None) for f in node._fields)
-    for node in sorted(found, key=lambda n: (n.lineno, n.col_offset)):
-        line = _line(source, node.lineno)
-        if node.end_lineno != node.lineno:
-            continue
-        text = line.encode("utf-8")[node.col_offset:node.end_col_offset].decode("utf-8").replace("_", "")
-        if text[:2].lower() in ("0x", "0o", "0b"):
-            continue
-        if len(text) > limit:
-            raise SyntaxError(f"Exceeds the limit ({limit} digits) for integer string conversion: value has "
-                              f"{len(text)} digits; use sys.set_int_max_str_digits() to increase the limit - "
-                              "Consider hexadecimal for huge integer literals to avoid decimal conversion limits.",
-                              ("<unknown>", node.lineno, 0, line, node.lineno, 0))
+    # (the parser applies sys.get_int_max_str_digits() to a decimal int literal as it reads it, as CPython's does)
+    return _build(_tree(source, "<unknown>", "eval"))
 
 
 def literal_eval(node_or_string):
