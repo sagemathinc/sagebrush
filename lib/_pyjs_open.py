@@ -446,7 +446,9 @@ class TextFile(_Mixin, io.StringIO):
         # (an appender whose buffer is its whole file: the file it opened, still at its name, still empty, nothing
         # flushed; CPython's read-ahead then reads what the buffer holds)
         try:
-            return (self.getvalue() != "" and self._ino is not None and _ident(self.name) == self._ino
+            # (and no write since its last seek: CPython's appender writes at the end, where this buffer wrote at its
+            # position, so after one the buffer is not the file)
+            return (not self._wrote and self.getvalue() != "" and self._ino is not None and _ident(self.name) == self._ino
                     and _fs.read(self.name) == b"")
         except Exception:
             return False
