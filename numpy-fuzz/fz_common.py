@@ -117,7 +117,7 @@ def provenance(args, env=ORACLE):
 
 
 def parse(stdout, stderr, code, timeout, paths):
-    begun, obs, ended, bad = set(), {}, set(), set()
+    begun, obs, ended, bad, seconds = set(), {}, set(), set(), {}
     current = None
     for line in stdout.splitlines():
         if line.startswith("NPFUZZ-BEGIN "):
@@ -129,6 +129,13 @@ def parse(stdout, stderr, code, timeout, paths):
                 value = json.loads(payload)
                 if current == key and isinstance(value, dict) and value.get("id") == key:
                     obs[key] = value
+            except ValueError:
+                pass
+        elif line.startswith("NPFUZZ-TIME "):
+            key, _, value = line[12:].partition(" ")
+            try:
+                if key == current:
+                    seconds[key] = float(value)
             except ValueError:
                 pass
         elif line.startswith("NPFUZZ-END "):
@@ -148,6 +155,8 @@ def parse(stdout, stderr, code, timeout, paths):
         if key in incomplete or key in bad:
             status = "timeout" if timeout else "crash"
         states[key] = {"status": status, "observation": obs.get(key, {})}
+        if key in seconds:
+            states[key]["seconds"] = seconds[key]
     canaries = []
     for key in ("canary-start", "canary-end"):
         canaries.append({k: v for k, v in obs[key].items() if k != "id"} if key in ended else None)
@@ -162,6 +171,8 @@ class Batch:
         self.commands = commands
         self.seconds = Counter()
         self.isolated = 0
+        self.confirmations = 0
+        self.seconds_of = {}  # (engine, program) -> seconds from the batch protocol
         self.leaks = []
         self.canary_mismatch = set()
         self.truncated = False
@@ -197,8 +208,13 @@ class Batch:
                 stdout, stderr, code = exc.stdout or b"", exc.stderr or b"", -1
                 timed_out = True
             self.seconds[engine] += time.monotonic() - start
-        return parse(stdout.decode(errors="replace"), stderr.decode(errors="replace"),
-                     code, timed_out, paths)
+        states, canaries = parse(stdout.decode(errors="replace"), stderr.decode(errors="replace"),
+                                 code, timed_out, paths)
+        # Timings stay out of the states: those are compared across runs.
+        for key, state in states.items():
+            if "seconds" in state:
+                self.seconds_of[(engine, key)] = state.pop("seconds")
+        return states, canaries
 
     def single(self, engine, path, env=None):
         result = self.execute(engine, [path], env, alone=True)
@@ -228,13 +244,54 @@ class Batch:
         if leaks:
             self.leaks.append({"batch": paths[0].stem, "engines": leaks})
         for name in states:
+            pending, alone = [], {}
             for p in paths:
-                if leaks or states[name][p.stem]["status"] != "ok":
-                    retry = self.single(name, p)
-                    if retry is None:
-                        return None
+                state = states[name][p.stem]
+                # The per-program limit holds inside a batch that finished in time, too.
+                slow = self.seconds_of.get((name, p.stem), 0) > self.args.timeout
+                if not (leaks or slow or state["status"] != "ok"):
+                    continue
+                retry = self.single(name, p)
+                if retry is None:
+                    return None
+                if state["status"] != "ok" and retry["status"] == "ok" and not leaks:
+                    pending.append(p.stem)
+                    alone[p.stem] = retry
+                else:
                     states[name][p.stem] = retry
+            if pending:
+                confirmed = self.confirm(name, paths, states[name], pending)
+                if confirmed is None:
+                    return None
+                for key in pending:
+                    if key in confirmed:
+                        states[name][key]["batch_only"] = {"context": confirmed[key]}
+                    else:
+                        states[name][key] = alone[key]
         return states
+
+    def confirm(self, name, paths, states, pending, rounds=4):
+        """Failures that went away in isolation: re-run the batch without the programs that
+        fail alone. A program that fails again keeps its batch state, with that context."""
+        pending = list(pending)
+        failing = {p.stem for p in paths if states[p.stem]["status"] != "ok" and p.stem not in pending}
+        confirmed = {}
+        for _ in range(rounds):
+            if not pending:
+                break
+            context = [p for p in paths if p.stem not in failing]
+            again = self.execute(name, context)
+            if again is None:
+                return None
+            self.confirmations += 1
+            bad = [p.stem for p in context if again[0][p.stem]["status"] != "ok"]
+            if not bad or bad[0] not in pending:
+                break
+            stems = [p.stem for p in context]
+            confirmed[bad[0]] = stems[:stems.index(bad[0]) + 1]
+            failing.add(bad[0])
+            pending.remove(bad[0])
+        return confirmed
 
 
 def commands(args):

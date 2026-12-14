@@ -7,12 +7,17 @@ import time
 from stub_gen import ast_ops, dump_ast, load_ast, observation
 
 
+START = {}
+
+
 def begin(key):
+    START[key] = time.monotonic()
     print("NPFUZZ-BEGIN", key, flush=True)
 
 
 def emit(key, obs):
     print("NPFUZZ-OBS", key, dump_ast(obs))
+    print("NPFUZZ-TIME", key, "%.6f" % (time.monotonic() - START[key]))
     print("NPFUZZ-END", key, flush=True)
 
 
@@ -27,6 +32,10 @@ for i, line in enumerate(Path(sys.argv[-1]).read_text().splitlines()):
     obs = observation(ast)
     st = obs["stmts"]["0"]
     op = ast_ops(ast)[0]
+    if mode == "batchonly" and i == 1:
+        sys.exit(1)  # the second program of every batch, in any order; never alone
+    if mode == "slow" and key.endswith("-1"):
+        time.sleep(0.8)
     if mode == "transient" and i:
         obs["observer_errors"] = ["transient restore failure"]
     if mode == "buggy":

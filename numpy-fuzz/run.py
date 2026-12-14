@@ -85,7 +85,7 @@ def main():
             if order == chunks[i]:
                 order.reverse()
             orders[i] = order
-    stats = dict(programs=0, batches=0, isolated_reruns=0, shuffle_batches=0,
+    stats = dict(programs=0, batches=0, isolated_reruns=0, batch_confirmations=0, shuffle_batches=0,
                  canary_leaks=[], generator_bugs=[], truncated=False)
     seconds = Counter(dict.fromkeys(cmds, 0.))
     mismatch = set()
@@ -106,6 +106,7 @@ def main():
             stats["batches"] += 1
             stats["shuffle_batches"] += int(shuffled)
             stats["isolated_reruns"] += batch.isolated
+            stats["batch_confirmations"] += batch.confirmations
             stats["canary_leaks"].extend(batch.leaks)
             mismatch.update(batch.canary_mismatch)
             stats["truncated"] |= batch.truncated

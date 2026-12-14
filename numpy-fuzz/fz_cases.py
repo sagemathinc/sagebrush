@@ -105,7 +105,8 @@ class Cases:
             for attempt in range(2):
                 s = cmp.evidence(state["observation"], state)
                 diffs, gaps = cmp.differences(info, n, s, self.absent)
-                if attempt or state.get("order") or not any(d["class"] == "crash" for d in diffs):
+                if attempt or state.get("order") or state.get("batch_only") or \
+                        not any(d["class"] == "crash" for d in diffs):
                     break
                 retry = batch.single(name, path)
                 if retry is None:

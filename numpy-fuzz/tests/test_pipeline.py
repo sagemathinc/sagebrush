@@ -114,6 +114,68 @@ class Pipeline(unittest.TestCase):
         self.assertIn("provenance failure", result.stderr)
         self.assertFalse((self.out / "results.jsonl").exists())
 
+    def test_batch_only_crash(self):
+        # Codex fd5 and 68-7: the engine exits on the second program of every batch, never alone.
+        records = self.run_suite(2, "batchonly")
+        state = records[1]["engines"]["master"]
+        self.assertEqual((records[0]["engines"]["master"]["class"], state["class"]), ("match", "crash"))
+        self.assertEqual(state["batch_only"], {"context": ["9-0", "9-1"]})
+        self.assertEqual(read(self.out / "run-stats.json")["batch_confirmations"], 1)
+        records = self.run_suite(2, "batchonly", "--shuffle-frac", "1")
+        self.assertIn("crash", [r["engines"]["master"]["class"] for r in records])
+
+    def test_program_timeout_in_batch(self):
+        # Codex fd8: one program takes 0.8 s against a 0.3 s limit inside a batch that finishes.
+        records = self.run_suite(2, "slow", "--timeout", "0.3")
+        self.assertEqual(records[0]["engines"]["master"]["class"], "match")
+        self.assertEqual(records[1]["engines"]["master"]["status"], "timeout")
+        self.assertEqual(records[1]["engines"]["master"]["class"], "crash")
+
+    def test_retriage_keeps_independent_differences(self):
+        # Codex fd4: the reduced add case is known; the fromiter difference must stay.
+        def stmt(i, op):
+            return {"id": i, "op": op, "deps": [], "target": "v%d" % i, "writes": [], "tags": [],
+                    "node": {"n": 0}}
+
+        def obs(pid, add, it):
+            stmts = {"0": {"status": "ok", "warnings": [], "result": {"t": "numpy.int64", "v": add}}}
+            if it is not None:
+                stmts["1"] = {"status": "ok", "warnings": [], "result": {
+                    "t": "ndarray", "dtype": "int64", "shape": [len(it)], "bits": it}}
+            return {"id": pid, "stmts": stmts, "final": {"vars": {}, "alias": {}}}
+
+        def record(ops, n, s):
+            return {"id": "9-0", "seed": 9, "ops": ops, "tags": [], "master": "master",
+                    "engines": {"numpy": {"status": "ok", "observation": n},
+                                "master": {"status": "ok", "observation": s, "noise_fields": {}}}}
+
+        big = {"version": 1, "id": "9-0", "seed": 9, "index": 0, "final": [],
+               "stmts": [stmt(0, "add"), stmt(1, "fromiter")]}
+        small = dict(big, stmts=[stmt(0, "add")])
+        for d in ("programs", "shrunk"):
+            (self.out / d).mkdir()
+        (self.out / "programs/9-0.ast.json").write_text(json.dumps(big))
+        (self.out / "shrunk/9-0.ast.json").write_text(json.dumps(small))
+        (self.out / "results.jsonl").write_text(json.dumps(record(
+            ["add", "fromiter"], obs("9-0", 3, [0, 1]), obs("9-0", 4, [0, 1, 2]))) + "\n")
+        (self.out / "shrunk/index.jsonl").write_text(json.dumps(record(
+            ["add"], obs("9-0", 3, None), obs("9-0", 4, None))) + "\n")
+        (self.out / "provenance.json").write_text(json.dumps(
+            {"noise_rules": read(ROOT / "noise.json"), "sagebrush_commits": {}}))
+        (self.out / "registry.json").write_text(json.dumps({"add": {}, "fromiter": {}}))
+        (self.out / "run-stats.json").write_text("{}")
+        import compare
+        diff = {"path": "s0.result.v", "numpy": 3, "sagebrush": 4}
+        sig = compare.signature("silent wrong", ["add"], [], diff)
+        known = self.out / "known.json"
+        known.write_text(json.dumps({sig: {"owner": "numeric", "backlog": "1", "reason": "fixture",
+                                           "observed": {"s0.result.v": 4}}}))
+        self.invoke("triage", "--known", known)
+        summary = (self.out / "summary.txt").read_text()
+        self.assertIn("known 1", summary)
+        self.assertIn("unshrunk 1", summary)
+        self.assertIn("- silent wrong fromiter 1", (self.out / "report.md").read_text())
+
     def test_protocol(self):
         path = [Path("a.py")]
         good = 'NPFUZZ-BEGIN a\nNPFUZZ-OBS a {"id":"a"}\nNPFUZZ-END a\n'

@@ -29,6 +29,10 @@ def issue(record, state, source, provenance):
             "## Standalone program", block("python", source)]
     if state.get("order"):
         text.extend(["## Reproduction requires the recorded batch orders", block("json", state["order"])])
+    batch_only = record["engines"][record["master"]].get("batch_only")
+    if batch_only:
+        text.extend(["## Fails only after these programs in one process (confirmed by a re-run)",
+                     block("json", batch_only)])
     for name in ("numpy", record["master"]):
         engine = record["engines"][name]
         text.extend([f"## {name} ({engine['status']})", block("json", engine["observation"])])
@@ -37,12 +41,14 @@ def issue(record, state, source, provenance):
     return "\n\n".join(text)
 
 
-def reclassify(gen, ast, record, known, rules, absent, defaults):
+def reclassify(gen, ast, record, known, rules, absent, defaults, explained=()):
+    """explained: (class, operation) pairs a known reduced reproducer accounts for."""
     state = record["engines"][record["master"]]
     n = record["engines"]["numpy"]["observation"]
     s = compare.evidence(state["observation"], state)
     info = gen.stmt_info(ast)
     diffs, gaps = compare.differences(info, n, s, absent)
+    diffs = [d for d in diffs if (d["class"], compare.operation(info, d["path"])) not in explained]
     # Only reuse evidence obtained on the oracle side under the same rule.
     noise = {p: k for p, k in state["noise_fields"].items()
              if k in rules and rules[k] == defaults.get(k)}
@@ -107,6 +113,12 @@ def report(args):
             if after["class"] in ("known", "noise"):
                 seen.update(after["known"])
                 counts.update(after["noise"])
+                # The reduced reproducer accounts only for the difference it was shrunk for
+                # (its class and operation). Independent differences stay, unshrunk.
+                rest = reclassify(gen, raw, original, known, rules, absent, defaults,
+                                  explained={(state["class"], state["op"])})
+                if rest["class"] in compare.PRIORITY:
+                    waiting[(rest["class"], rest["op"])] += 1
                 continue
             if (after["class"], after.get("op")) == (state["class"], state["op"]):
                 record, ast, state = candidate, small, after
