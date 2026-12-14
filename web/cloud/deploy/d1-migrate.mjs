@@ -45,10 +45,10 @@ export const DB_DIRS = { share: SHARE_MIGRATION_DIRS, fleet: FLEET_MIGRATION_DIR
 export const CONFIG = "web/cloud/site/cloudflare.config.ts";
 export const SHARE_NAME = { dev: "sagebrush-share-dev", prod: "sagebrush-share" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-// (a migration's file name: what the DEV gate's inventory and acknowledgment accept, since a name never reaches a shell
-// (only the dirs do): anything but "/", "\\", NUL and other control characters (newlines included), ending in .sql, with
-// no ".." and no leading "-")
-const FILE = /^(?!-)(?!.*\.\.)[^/\\\x00-\x1f\x7f]+\.sql$/;
+// (a migration's file name: four digits, "_", then lower-case letters, digits and "_", ending in .sql, as every migration
+// in the repository is named (test-d1-migrate.mjs lints the dirs).  Nothing cf's file match could skip (a leading ".":
+// its glob doesn't match dot files) or a shell could read; a dir holding any other .sql name is refused by plan)
+export const FILE = /^[0-9]{4}_[a-z0-9_]+\.sql$/;
 const base = (p) => p.slice(p.lastIndexOf("/") + 1);
 
 // The config text's tokens, its comments and whitespace dropped: { text } (every string re-quoted with ", so the text
@@ -144,7 +144,10 @@ export function dbIds(config, mode) {
   for (const m of MODES) if (ids[m] !== "" && !UUID.test(ids[m])) return { reason: `FLEET_DB_ID.${m} isn't empty or a uuid: ${JSON.stringify(ids[m])}` };
   if (ids.dev !== "" && ids.dev === ids.prod) return { reason: "FLEET_DB_ID's dev and prod are the same database" };
   // (a fleet id in use: the fleet's binding takes its id from FLEET_DB_ID, by mode, exactly once)
-  if (ids[mode] && (bs.fleet !== 1 || bs.text.split(FLEET_SELECT).length !== 2)) return { reason: `${CONFIG}'s fleet binding doesn't take FLEET_DB_ID.${mode} as its id (${FLEET_SELECT}, and the fleet's bindings.d1 once)` };
+  // (the selector is looked for in the code, never inside a string; a string naming FLEET_DB_ID is refused, #5749)
+  const code = bs.text.replace(/"[^"]*"/g, '""');
+  if ((bs.text.match(/"[^"]*"/g) ?? []).some((x) => x.includes("FLEET_DB_ID"))) return { reason: `${CONFIG} has a string naming FLEET_DB_ID: refused (fail closed)` };
+  if (ids[mode] && (bs.fleet !== 1 || code.split(FLEET_SELECT).length !== 2)) return { reason: `${CONFIG}'s fleet binding doesn't take FLEET_DB_ID.${mode} as its id (${FLEET_SELECT}, and the fleet's bindings.d1 once)` };
   // (no database of this mode is one of the other mode's, share or fleet, nor its own share and fleet one database: a
   // PROD id can never alias a DEV database, or the reverse.  Ids compare in lower case: a uuid's letter case doesn't
   // change the database it names, Codex #5665 narrow check item 3)
@@ -258,6 +261,8 @@ export function plan(root, mode, raw) {
   for (const [db, dirs] of Object.entries(DB_DIRS)) {
     if (!ids[db]) continue;
     const files = dirs.flatMap((d) => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter((f) => f.endsWith(".sql")).map((f) => `${d}/${f}`) : []));
+    const odd = files.map(base).find((f) => !FILE.test(f));
+    if (odd) return { reason: `migration ${JSON.stringify(odd)} in ${dirs.join(", ")} isn't named NNNN_name.sql (lower case, digits, _)` };
     const dup = files.map(base).find((n, i, a) => a.indexOf(n) !== i);
     if (dup) return { reason: `migration ${dup} is in two of ${dirs.join(", ")}` };
     dbs[db] = { id: ids[db], files: files.sort((a, b) => (base(a) < base(b) ? -1 : 1)), named: p.named.filter((m) => dbOf(m.name) === db).map((m) => base(m.name)), namedFiles: p.named.filter((m) => dbOf(m.name) === db).map((m) => m.name) };

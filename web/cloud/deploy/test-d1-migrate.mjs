@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dbIds, dbOf, parseNamed, filesRefusal, parseList, pendingRefusal, plan, CONFIG, MAX_SPANS, d1Bindings, fleetIds, canonical } from "./d1-migrate.mjs";
+import { dbIds, dbOf, parseNamed, filesRefusal, parseList, pendingRefusal, plan, CONFIG, MAX_SPANS, d1Bindings, fleetIds, canonical, FILE, DB_DIRS } from "./d1-migrate.mjs";
 import { PROD } from "./worker-config.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -78,16 +78,34 @@ test("the input: empty for none, else exactly [{name, sha256}] by full path, eac
     assert.equal(dbOf(name), null, name);
     assert.match(parseNamed(JSON.stringify([{ name, sha256: H }])).reason ?? "", /by its full path/, name);
   }
-  // (a file name matches the base gate (its inventory and migrations_applied accept any tracked name, and cf lists it);
-  // names never reach a shell, only the dirs do: a space, brackets and other punctuation are accepted; "/", "\\", a
-  // newline or other control character, "..", a leading "-", or no .sql: refused)
-  for (const f of ["0001_add column.sql", "0021_[x].sql", "0021_a,b;c(d)'e\"f$g.sql", "x.sql"]) {
+  // (a file name is NNNN_name.sql, lower case: anything else refused, a leading "." too (cf's glob skips dot files))
+  for (const f of ["0001_add_column.sql", "0021_x2.sql"]) {
     assert.equal(dbOf(`web/cloud/share/migrations/${f}`), "share", f);
     assert.deepEqual(parseNamed(JSON.stringify([{ name: `web/cloud/share/migrations/${f}`, sha256: H }])).named?.length, 1, f);
   }
-  for (const f of ["0021_a\nb.sql", "0021_a\u0007.sql", "0021_a\u007f.sql", "0021_a\u0000.sql", "x/0021_a.sql", "0021\\a.sql", "a..b.sql", "-0021_a.sql", "0021_a.txt", ".sql"]) {
+  for (const f of ["0001_add column.sql", "0021_[x].sql", "0021_a,b;c(d)'e\"f$g.sql", "x.sql", ".0021_a.sql", "0021_A.sql", "021_a.sql", "0021-a.sql", "0021_a\nb.sql", "0021_a\u0007.sql", "0021_a\u007f.sql", "0021_a\u0000.sql", "x/0021_a.sql", "0021\\a.sql", "a..b.sql", "-0021_a.sql", "0021_a.txt", ".sql"]) {
     assert.equal(dbOf(`web/cloud/share/migrations/${f}`), null, JSON.stringify(f));
     assert.match(parseNamed(JSON.stringify([{ name: `web/cloud/share/migrations/${f}`, sha256: H }])).reason ?? "", /by its full path/, JSON.stringify(f));
+  }
+});
+
+test("the migration-name lint: every .sql file in the migration dirs is NNNN_name.sql, and plan refuses a dir holding another", () => {
+  for (const d of Object.values(DB_DIRS).flat()) {
+    if (!existsSync(ROOT + d)) continue;
+    for (const f of readdirSync(ROOT + d)) if (f.endsWith(".sql") || f.startsWith(".")) assert.match(f, FILE, `${d}/${f}`);
+  }
+  const dir = mkdtempSync(join(tmpdir(), "d1-lint-"));
+  try {
+    for (const d of ["web/cloud/site", ...Object.values(DB_DIRS).flat()]) mkdirSync(join(dir, d), { recursive: true });
+    writeFileSync(join(dir, CONFIG), config);
+    const sql = "select 1;\n";
+    writeFileSync(join(dir, "web/cloud/share/migrations/0099_ok.sql"), sql);
+    const raw = JSON.stringify([{ name: "web/cloud/share/migrations/0099_ok.sql", sha256: sha(sql) }]);
+    assert.equal(plan(dir, "prod", raw).reason, undefined);
+    writeFileSync(join(dir, "web/share/migrations/.0098_hidden.sql"), sql);
+    assert.match(plan(dir, "prod", raw).reason ?? "", /isn't named NNNN_name\.sql/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -490,6 +508,14 @@ test("the config, the narrow check's 2: a commented-out fleet selector doesn't s
     const c = setDevFleet(setProdFleet(config, F2), F1).replace(SELECT, `${hidden}\n  const id = dev ? FLEET_DB_ID.prod : FLEET_DB_ID.dev;`);
     for (const mode of ["dev", "prod"]) assert.match(dbIds(c, mode).reason ?? "", /doesn't take FLEET_DB_ID|fail closed/, `${mode} ${hidden}`);
   }
+});
+test("the config: the compact selector inside a plain string doesn't satisfy the selector check (#5749)", () => {
+  const compact = "const id=dev?FLEET_DB_ID.dev:FLEET_DB_ID.prod;";
+  const c = setDevFleet(setProdFleet(config, F2), F1).replace(SELECT, `const s = "${compact}";\n  const id = dev ? FLEET_DB_ID.prod : FLEET_DB_ID.dev;`);
+  for (const mode of ["dev", "prod"]) assert.match(dbIds(c, mode).reason ?? "", /a string naming FLEET_DB_ID|doesn't take FLEET_DB_ID/, mode);
+  // (and with the live selector right, a string naming FLEET_DB_ID is still refused: nothing may imitate it)
+  const d = config.replace(SELECT, `${SELECT}\n  const note = "FLEET_DB_ID";`);
+  for (const mode of ["dev", "prod"]) assert.match(dbIds(d, mode).reason ?? "", /a string naming FLEET_DB_ID/, mode);
 });
 test("the config, the narrow check's 3: a uuid's letter case hides no alias, in either direction", () => {
   assert.match(dbIds(UPPER, "prod").reason ?? "", /other mode's database/);
