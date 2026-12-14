@@ -54,3 +54,19 @@ for args in ((10**400,), (10**400, 1), (1, 10**400), ([0, 1], [1, 10**400])):
     plt.close(fig)`]);
   assert.equal(out, "OverflowError: int too large to convert to float (np.float64(0.0), np.float64(1.0)) (np.float64(0.0), np.float64(1.0))\n".repeat(4));
 });
+
+test("an int subclass whose __float__ raises is plotted by its value, as Matplotlib's: the overflow check doesn't call it", () => {
+  // (Matplotlib 3.11.1 returns one line for each: NumPy converts the int by its value)
+  const out = run(["-c", `import matplotlib.pyplot as plt
+class T(int):
+    def __float__(self):
+        raise ValueError("float unavailable")
+for args in ((T(7),), (T(7), 1)):
+    fig, ax = plt.subplots()
+    try:
+        print(len(ax.plot(*args)))
+    except Exception as e:
+        print(type(e).__name__, e)
+    plt.close(fig)`]);
+  assert.equal(out, "1\n1\n");
+});
