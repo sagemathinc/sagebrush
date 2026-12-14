@@ -328,5 +328,36 @@ async function atlasLacking(server) {
   ok(scriptSrcProblems("page", "default-src 'self'").length === 1, "checker: a policy without script-src is refused");
 }
 
+// The framed runtime pages the preview publishes as built (prepare.mjs's UNINJECTED_DIRS: no /preview-config.js,
+// no banner script, no <head>/<body> required) are exactly the routes web/csp.ts gives a runtime policy of its own
+// (runnerPolicy, framePolicy, fallbackPolicy), read from csp.ts's own source, so a new framed page can't break a
+// publish ("Preview page lacks head/body", as /fallback/ did) or get a script its policy refuses
+{
+  const { UNINJECTED_DIRS } = await import(join(here, "..", "scripts", "preview", "prepare.mjs"));
+  const src = readFileSync(join(here, "csp.ts"), "utf8");
+  const runnerLine = src.split("\n").find((l) => /const runner = /.test(l)) ?? "";
+  const routed = new Set([
+    ...[...runnerLine.matchAll(/"\/([a-z0-9-]+)\/\*"/g)].map((m) => m[1]),
+    ...[...src.matchAll(/"\/([a-z0-9-]+)\/\*" \? (?:\(h: string\[\]\) => )?(?:fallbackPolicy|framePolicy|runnerPolicy)\b/g)].map((m) => m[1]),
+  ]);
+  ok(routed.size >= 4, `csp.ts's runtime routes read from its source: ${[...routed].sort().join(", ")}`);
+  ok(JSON.stringify([...routed].sort()) === JSON.stringify([...UNINJECTED_DIRS].sort()), `the preview's uninjected dirs (${[...UNINJECTED_DIRS].sort().join(", ")}) are csp.ts's runtime routes`);
+  // (and it is what prepare does: a page with no <head>/<body> in each of them is published as built; elsewhere refused)
+  const d = mkdtempSync(join(tmpdir(), "preview-uninjected-"));
+  try {
+    writeFileSync(join(d, "index.html"), "<!doctype html><html><head></head><body></body></html>");
+    for (const dir of UNINJECTED_DIRS) { mkdirSync(join(d, dir)); writeFileSync(join(d, dir, "index.html"), "<!doctype html>\n<title>x</title>\n<script src=\"a.js\"></script>\n"); }
+    writeFileSync(join(d, "_headers"), headersFor(d));
+    let files = null, err = "";
+    try { files = prepare(d, "agents.sagebrush.cloud", []).files; } catch (e) { err = e.message; }
+    ok(files && UNINJECTED_DIRS.every((dir) => files.get(`${dir}/index.html`)?.bytes.toString("utf8") === readFileSync(join(d, dir, "index.html"), "utf8")), `prepare publishes a head/body-less page in ${UNINJECTED_DIRS.join("/, ")}/ as built${err ? `: ${err}` : ""}`);
+    mkdirSync(join(d, "docs")); writeFileSync(join(d, "docs", "index.html"), "<!doctype html>\n<title>x</title>\n");
+    writeFileSync(join(d, "_headers"), headersFor(d));
+    let refused = "";
+    try { prepare(d, "agents.sagebrush.cloud", []); } catch (e) { refused = e.message; }
+    ok(refused === "Preview page lacks head/body", `prepare still refuses a head/body-less page elsewhere (docs/): ${refused || "accepted"}`);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+}
+
 if (bad) { console.log("FAIL: test-frame-ancestors"); process.exit(1); }
 console.log("ok: every HTML route says who may frame it, and every policy takes scripts from this site only");
