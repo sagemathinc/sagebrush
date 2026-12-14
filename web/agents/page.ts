@@ -934,6 +934,11 @@ function mountHost(threadId: string, a: Artifact, h: Host) {
     let m: SpaceHost | null = null, gone = false;
     h.copy = () => m?.copy() ?? "";
     h.dispose = async () => { gone = true; await m?.dispose(); };
+    h.release = async () => {
+      if (m?.dirty()) return { ok: false, why: "Unsaved changes in the 3D view. Save the space before closing." };
+      await h.dispose();
+      return { ok: true };
+    };
     void (import(new URL("../sagebrush-space3d.js", import.meta.url).href) as Promise<typeof import("../workspace/space3d")>).then(
       (mod) => { if (!gone) m = mod.mountSpace(ws, path, h.el); },
       (e) => { if (!gone) h.el.replaceChildren(`Couldn't load the 3D view: ${String(e?.message ?? e)}`); });
