@@ -771,18 +771,23 @@ class MPolynomialRing_:
                 return x
             return _map_vars(x, self, convert=True)
         if isinstance(x, dict):
-            # exponents nonnegative integers, coefficients in the base (an
-            # exponent -1 printed as x, 3/2 became 1, 1/2 entered ZZ[x, y]:
-            # the systematic review's MUL-F1, F2)
+            from _sage_poly import _dict_coefficient, _dict_int
+            from _sage_rpoly import is_inexact_field
             d = {}
             for e, c in x.items():
-                e = tuple(e) if isinstance(e, (tuple, list)) else (e,)
-                if len(e) != self._n or any(_F(t).denominator != 1 or t < 0 for t in e):
-                    raise ValueError("exponents must be %d nonnegative integers: %r" % (self._n, e))
-                c = dom._conv(c)
-                if self._base is _sa().ZZ and _F(c).denominator != 1:
-                    raise TypeError("no conversion of this rational to integer")
-                d[tuple(int(t) for t in e)] = c
+                c = _dict_coefficient(self._base, c)
+                if not c:
+                    continue
+                if isinstance(e, tuple) and len(e) != self._n and is_inexact_field(self._base):
+                    if any(e[self._n:]):
+                        raise IndexError("tuple index out of range")
+                    e = e[:self._n] + (0,) * (self._n - len(e))
+                if not isinstance(e, tuple) or len(e) != self._n:
+                    raise TypeError("tuple key must have same length as ngens")
+                e = tuple(_dict_int(t) for t in e)
+                if any(t < 0 for t in e):
+                    raise OverflowError("can't convert negative value to unsigned long")
+                d[e] = c if dom.generic else dom._conv(c)
             return MPolynomial(self, d)
         if isinstance(x, str):
             return _eval_string(self, x)

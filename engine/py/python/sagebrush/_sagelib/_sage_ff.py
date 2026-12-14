@@ -4044,6 +4044,9 @@ class PolynomialRing_ff_:
             (3*x^2 + 2*x + 1, 2)
         """
         B = self._base
+        if isinstance(x, dict):
+            from _sage_poly import _dict_coeffs
+            return Polynomial_ff(self, _dict_coeffs(B, x))
         if isinstance(x, Polynomial_ff):
             if x._ring is self:
                 return x
