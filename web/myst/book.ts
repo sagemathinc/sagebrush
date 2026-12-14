@@ -143,6 +143,14 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
   // (jupyter-book refuses a jb-book without its root (MalformedError), with or without chapters or parts: so here)
   if (toc.root === null) return { refused: 'no "root"' };
   if (toc.parts.reduce((n, p) => n + p.chapters.length, 0) + (toc.root ? 1 : 0) > BOUNDS.chapters) return { refused: "large" };
+  // (a name listed twice, the root's included, as written: jupyter-book refuses the TOC, "document file used multiple
+  // times"; "a" and "a.md" it takes as two)
+  const docs = new Set<string>();
+  for (const name of [toc.root, ...toc.parts.flatMap((p) => p.chapters)]) {
+    if (name === null) continue;
+    if (docs.has(name)) return { refused: `a document listed twice (${name})` };
+    docs.add(name);
+  }
   return { toc };
 }
 
@@ -182,6 +190,12 @@ export const hold = (phase: string): unknown => (globalThis as any).__sbBookHold
 let cache: { book: string; files: Map<string, { key: string; title: string; labels: [string, string, string, string?][]; markdown: boolean; counts: [string, number][] }> } | null = null;
 const sha = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource))].map((x) => x.toString(16).padStart(2, "0")).join("");
 
+// A plain chapter's body: after its front matter as myst-parser (markdown-it's front-matter rule) reads it: a byte-order
+// mark before it, a first line of three or more dashes (trailing blanks allowed), up to a line of dashes or "..."
+const PLAIN_FM = /^\uFEFF?-{3,}[ \t]*\n[^]*?^(?:-{3,}|\.{3})[ \t]*(?:\n|(?![^]))/m;
+// (only at the file's start: a later "---" is a rule or a directive's options, never front matter)
+const plainBody = (t: string) => { const m = PLAIN_FM.exec(t); return t.slice(m?.index === 0 ? m[0].length : 0).replace(/^\uFEFF/, ""); };
+
 /** The book `cap`'s folder is, built one chapter at a time; null if stopped (another document opened: `signal`, or
  * the capability not live), refused if its TOC isn't read or it's past a bound. */
 export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<BookResult> {
@@ -207,13 +221,18 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   const own = cap.self.replace(/(?: \(\d+\))?\.ipynb$/i, "");
   // (a notebook in a folder below the book's that the TOC doesn't list: not this book's chapter, no book, before any
   // chapter is read, so none of them can refuse it)
-  if (own.includes("/") && !entries.some((e) => chapterFile(e.entry)?.replace(/\.md$/i, "") === own)) return null;
+  if (own.includes("/") && !entries.some((e) => e.entry === cap.self || chapterFile(e.entry)?.replace(/\.md$/i, "") === own)) return null;
+  const stem = entries.findIndex((e) => chapterFile(e.entry)?.replace(/\.md$/i, "") === own);
+  const exact = entries.findIndex((e) => e.entry === cap.self);
   for (const e of entries) {
     const numbered = !e.root && toc.parts[e.part].numbered;
     const file = chapterFile(e.entry);
     const ch: BookChapter = { entry: e.entry, file, number: 0, title: "", present: false, myst: false, part: e.part, root: e.root };
     book.chapters.push(ch);
-    if (file && file.replace(/\.md$/i, "") === own) book.own = book.chapters.length - 1;
+    // (the .md whose copy the open notebook is, as on master; else a notebook the TOC names as itself, "a.ipynb", that
+    // chapter, present, with its number, never read here (the page indexes its own cells))
+    if (stem >= 0 ? e === entries[stem] : e === entries[exact]) book.own = book.chapters.length - 1;
+    if (stem < 0 && e === entries[exact]) ch.present = true;
     // (a chapter of another kind: listed, never read; a missing one: listed, keeps its number, never read: a folder
     // with some of a published book's chapters numbers them as the book does)
     const n = numbered ? ++number : 0;
@@ -246,12 +265,16 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
         got.labels = [...idx.labels].map(([l, x]) => (x.number ? [l, x.kind, x.display, x.number] : [l, x.kind, x.display]));
         if (!n) got.counts = [...idx.counts];
         got.title = titleOf(body);
+      } else if (!n) {
+        // (a non-MyST .md in an unnumbered part: no labels, but jupyter-book reads it through myst-parser too, so its
+        // boxes and equations count, and the chapters after it number on from them)
+        got.counts = [...buildIndex([{ id: "b", text: plainBody(lf(text)) }], 0, flat).counts];
       }
       cache.files.set(file, got);
     }
     ch.title = got.title;
     ch.myst = got.markdown;
-    if (!n && got.markdown) { ch.counts = flat; flat = got.counts; }
+    if (!n) { ch.counts = flat; flat = got.counts; }
     for (const [l, kind, display, num] of got.labels) {
       if (++labels > BOUNDS.labels) return { refused: "large", why: `over ${BOUNDS.labels} labels` };
       // (a label two chapters define: the first in the TOC's order, the reference saying so)

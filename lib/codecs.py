@@ -1,4 +1,4 @@
-"""A small codecs module: BOM constants, encode/decode, lookup."""
+"""A small codecs module: BOM constants, encode/decode, lookup, open."""
 
 BOM_UTF8 = b"\xef\xbb\xbf"
 BOM_LE = BOM_UTF16_LE = b"\xff\xfe"
@@ -17,6 +17,37 @@ def __getattr__(name):
     if name == "escape_decode":
         raise NotImplementedError("codecs.escape_decode is unavailable")
     raise AttributeError(f"module 'codecs' has no attribute {name!r}")
+
+
+def open(filename, mode="r", encoding=None, errors="strict", buffering=-1):
+    """Open an encoded file (deprecated since Python 3.14: use open()). As CPython's: the file is opened in binary
+    mode first (so a missing file, a bad mode or truncation comes before the encoding's check), then read and written
+    as text in the encoding, its bytes as they are (no newline translation); without an encoding, the file itself."""
+    import builtins
+    import warnings
+    warnings.warn("codecs.open() is deprecated. Use open() instead.", DeprecationWarning, stacklevel=2)
+    if encoding is not None and "b" not in mode:
+        mode = mode + "b"
+    # (the mode as CPython's open() checks it, in its order and words)
+    modes = set(mode)
+    if modes - set("axrwb+t") or len(mode) > len(modes):
+        raise ValueError("invalid mode: %r" % mode)
+    if "t" in modes and "b" in modes:
+        raise ValueError("can't have text and binary mode at once")
+    kinds = sum(c in modes for c in "xrwa")
+    if kinds > 1:
+        raise ValueError("must have exactly one of create/read/write/append mode")
+    if kinds == 0:
+        raise ValueError("Must have exactly one of create/read/write/append mode and at most one plus")
+    file = builtins.open(filename, mode, buffering)
+    if encoding is None:
+        return file
+    # (the file opened in binary mode first, so a missing file, a bad mode or truncation comes before the encoding's
+    # check, then opened again as text in the encoding, its newlines as they are, its position as reads and writes
+    # leave it)
+    file.close()
+    tmode = mode.replace("b", "").replace("x", "w")
+    return builtins.open(filename, tmode, buffering, encoding=encoding, errors=errors, newline="")
 
 
 class CodecInfo(tuple):

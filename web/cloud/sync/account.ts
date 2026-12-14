@@ -204,6 +204,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private e2eMail = new Bucket(E2E.mailPerMinute, E2E.mailPerMinute / 60);
   private e2eResets = new Bucket(E2E.resetsPerMinute, E2E.resetsPerMinute / 60);
   private e2eResetWork = new Bucket(E2E.resetWorkPerMinute, E2E.resetWorkPerMinute / 60);
+  private e2eVolumeKeyPuts = new Bucket(E2E.volumeKeyPutsPerMinute, E2E.volumeKeyPutsPerMinute / 60);
   private e2eStore: E2EStore | null = null;
   /** tests only: the E2E clock (the rate buckets' and the mailbox's), shifted (ms) or frozen at a moment; and the next E2E
    * write's transaction made to fail after its writes */
@@ -873,6 +874,20 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private clearNotify() {
     if (this.notifyTimer) clearTimeout(this.notifyTimer);
     this.notifyTimer = null;
+  }
+
+  /** A cloud volume of this account's moved its HEAD (web/cloud/sync/volume.ts, DEV): its open sockets are told, so a
+   * tab on the volume pulls.  Called only by the volume's own object; nothing a client sends reaches it. */
+  async volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> {
+    if (!this.exists() || this.state() === "deleting") return;
+    const msg = JSON.stringify({ t: "volume_head", vid: a.vid, generation: a.generation, snapshot: a.snapshot, device: a.device });
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState !== 1) continue;
+      if (!(ws.deserializeAttachment() as Attachment | null)?.device) continue;
+      try {
+        if (live(ws)) wireText(ws, msg);
+      } catch {}
+    }
   }
 
   /** A client's binding (§5.2 hello, §5.4's headers): the account's hash and its generation, each if given,
@@ -4061,6 +4076,21 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
   }
 
+  /** A storage volume's wrapped master key, signed by a current device of the chain (volume-key.mjs). */
+  async e2eVolumeKeyPut(a: { account: string; bind?: { account?: string; generation?: number }; volume: string; body: Record<string, unknown> }): Promise<Result<Awaited<ReturnType<E2EStore["volumeKeyPut"]>>>> {
+    return attemptAsync(async () => {
+      const store = this.e2e(a.account, a.bind);
+      const wait = this.e2eVolumeKeyPuts.take(1, this.e2eNow());
+      if (wait) throw new SyncError("rate", "too many volume-key writes; wait", { retry_after: wait });
+      return store.volumeKeyPut(a.volume, a.body);
+    });
+  }
+
+  /** A storage volume's wrapped master keys. */
+  async e2eVolumeKeys(a: { account: string; bind?: { account?: string; generation?: number }; volume: string }): Promise<Result<ReturnType<E2EStore["volumeKeys"]>>> {
+    return attempt(() => this.e2e(a.account, a.bind).volumeKeys(a.volume));
+  }
+
   /** The enrollment mailbox: post one phase's message. */
   async e2eMailPost(a: { account: string; bind?: { account?: string; generation?: number }; session: unknown; phase: unknown; msg: unknown }): Promise<Result<{ expires: number }>> {
     return attempt(() => {
@@ -4116,7 +4146,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_keys"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }
