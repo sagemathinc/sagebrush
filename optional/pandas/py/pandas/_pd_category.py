@@ -74,10 +74,16 @@ class CategoricalDtype(object):
     def __repr__(self):
         if self._pd_categories is None:
             return "CategoricalDtype(categories=None, ordered=%s, categories_dtype=None)" % self._pd_ordered
-        cats = self._pd_categories.tolist()
-        from ._pd_interval import IntervalIndex
-        # (Intervals as they print, '(0.5, 1.0]')
-        text = "[%s]" % ", ".join(str(v) for v in cats) if isinstance(self._pd_categories, IntervalIndex) else repr(cats)
+        from ._pd_index import RangeIndex
+        from ._pd_repr import index_format_data
+        # (the categories as their Index repr shows them, wrapped under 'CategoricalDtype', with the trailing ', '
+        # taken off: a wrapped list keeps the newline after its ',', so ', ordered=' starts a line, as in pandas;
+        # a RangeIndex as its range)
+        cats = self._pd_categories
+        if isinstance(cats, RangeIndex):
+            text = str(range(cats.start, cats.stop, cats.step))
+        else:
+            text = index_format_data(cats, name=type(self).__name__).rstrip(", ")
         return "CategoricalDtype(categories=%s, ordered=%s, categories_dtype=%s)" % (
             text, self._pd_ordered, self._pd_categories.dtype)
 

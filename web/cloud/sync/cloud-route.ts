@@ -72,8 +72,8 @@ async function tokenOk(key: string, session: string, header: string | null): Pro
  * The device-membership hook (§3: every call re-checks live membership).  DEV: the session is the device, so a live
  * session is a member.  A1 replaces this with the verified chain's check (the device not removed); every route calls it.
  */
-export async function memberOf(_env: CloudEnv, who: { id: string; session: string }): Promise<{ device: string } | null> {
-  return { device: who.session.slice(0, 32) };
+export async function memberOf(env: CloudEnv, who: { id: string; session: string }): Promise<{ device: string } | null> {
+  return { device: (await hmacHex(env.SYNC_URL_KEY!, `cloud-device\n${who.session}`)).slice(0, 32) };
 }
 
 /**
@@ -135,17 +135,19 @@ async function getObject(bucket: CloudBucket, key: string, req: Request): Promis
 const unsatisfiable = (size: number) =>
   new Response(JSON.stringify({ error: { code: "invalid", message: "the range is outside the object" } }), { status: 416, headers: { ...HEADERS, "content-type": "application/json", "content-range": `bytes */${size}` } });
 
-async function body(req: Request): Promise<Record<string, unknown> | null> {
-  const cl = Number(req.headers.get("content-length") ?? "0");
-  if (cl > CLOUD.jsonMax) return null;
+async function body(req: Request, allowEmpty = false): Promise<Record<string, unknown> | Response> {
+  const cl = req.headers.get("content-length");
+  if (req.headers.get("transfer-encoding") || cl === null || !/^\d{1,9}$/.test(cl)) return no(411, "invalid", "a length is required");
+  if (Number(cl) > CLOUD.jsonMax) return no(400, "invalid", "a JSON body");
+  if (allowEmpty && Number(cl) === 0) return {};
   try {
     const t = await req.text();
-    if (t.length > CLOUD.jsonMax) return null;
-    const v = JSON.parse(t);
-    return v && typeof v === "object" && !Array.isArray(v) ? v : null;
-  } catch {
-    return null;
-  }
+    if (t.length <= CLOUD.jsonMax) {
+      const v = JSON.parse(t);
+      if (v && typeof v === "object" && !Array.isArray(v)) return v;
+    }
+  } catch {}
+  return no(400, "invalid", "a JSON body");
 }
 
 /**
@@ -189,7 +191,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   if (path.length === 1) {
     if (req.method !== "POST") return no(405, "invalid", "method");
     const b = await body(req);
-    if (!b) return no(400, "invalid", "a JSON body");
+    if (b instanceof Response) return b;
     const vid = randomId();
     return fromVol(await vol(vid).create({ owner, vid, device: member.device, sealed_meta: b.sealed_meta as string, config: b.config as string, key_commitment: b.key_commitment as string }), (v) => json(201, v));
   }
@@ -199,11 +201,14 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   if (req.method === "GET" && rest === "head") return fromVol(await vol(vid).head({ owner }), (v) => json(200, v));
   if (req.method === "POST" && rest === "pushes") {
     const b = await body(req);
-    if (!b) return no(400, "invalid", "a JSON body");
+    if (b instanceof Response) return b;
     return fromVol(await vol(vid).push({ owner, device: member.device, base_generation: b.base_generation as number }), (v) => json(201, v));
   }
-  if (req.method === "POST" && path.length === 5 && path[2] === "pushes" && path[4] === "renew")
+  if (req.method === "POST" && path.length === 5 && path[2] === "pushes" && path[4] === "renew") {
+    const b = await body(req, true);
+    if (b instanceof Response) return b;
     return fromVol(await vol(vid).renew({ owner, device: member.device, push_id: path[3] }), (v) => json(200, v));
+  }
   if (req.method === "PUT" && path.length === 6 && path[2] === "pushes" && path[4] === "objects") {
     // (the lease first: live, this device's, on this account's volume; then the bytes)
     const lease = await vol(vid).lease({ owner, device: member.device, push_id: path[3] });
@@ -223,7 +228,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   }
   if (req.method === "POST" && rest === "commit") {
     const b = await body(req);
-    if (!b) return no(400, "invalid", "a JSON body");
+    if (b instanceof Response) return b;
     return fromVol(
       await vol(vid).commit({ owner, device: member.device, push_id: b.push_id as string, base_generation: b.base_generation as number, snapshot: b.snapshot as string, index: b.index as string[], packs: b.packs as string[], locator: b.locator, declared_bytes: b.declared_bytes as number, on_conflict: b.on_conflict as string | undefined }),
       (v) => json(200, v),
