@@ -24,7 +24,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector, has_class
+from .values import NULL, PartNA, RList, RVector, has_class
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 INT_MAX = 2147483647
@@ -442,7 +442,10 @@ def _part(v):
 def _key(e, t):
     """An element as a matching key: NA and NaN each match only themselves; a complex number by its parts, an NaN
     part matching an NaN part (match(NaN+1i, NaN+1i) is 1) and -0 matching 0."""
-    if e is None:
+    # (a complex with an NA part is NA, matching any NA, R 4.5.3: match(c(1i, NA_complex_), NA) is NA 1 and
+    # match(complex(real = NA, imaginary = 1), NA) is 1; a NaN part is not NA, so complex(real = NaN, imaginary = 0)
+    # doesn't match NA)
+    if e is None or type(e) is PartNA:
         return ("NA",)
     if isinstance(e, complex):
         return ("C", _part(e.real), _part(e.imag))
