@@ -345,7 +345,7 @@ A board: one page (its own `nodes`, `edges` and `steps`), or several (`pages`).
 | `format` | `"sagebrush-board"` | `"sagebrush-board"`: write it first |
 | `version` | number | `1`: write it second |
 | `title` | string | the board's title (plain text) |
-| `mode` | `"python"` \| `"sage"` \| `"magma"` \| `"matlab"` | the language of its code items, one per board (default `python`) |
+| `mode` | `"python"` \| `"sage"` \| `"magma"` \| `"matlab"` \| `"cpython"` \| `"gnur"` | the default language of its code items (default `python`). On the website `cpython` runs Python (CPython) through Pyodide and `gnur` runs R (GNU R) through webR |
 | `engine` | `"latest"` | `"latest"`, in a downloaded file: run with the newest engine when online (written by Sagebrush) |
 | `seed` | string | 64 hex digits: the seed of its code's random numbers; without it a fixed default is used, so a board's random numbers are always repeatable |
 | `tools` | [string] | the toolbar's tools in Edit mode, in order (written by Sagebrush) |
@@ -395,7 +395,7 @@ A note: the default item. Every part is optional; a note with `code` is a code i
 | `text` | string | Markdown with math (`$...$`), shown at every zoom |
 | `code` | string | code in the board's language (`mode`), run in the reader's browser, its output under it; it makes the note a code item |
 | `hideCode` | boolean | `true`: show only the code's output, not the code |
-| `mode` | `"python"` \| `"sage"` \| `"magma"` \| `"matlab"` | a code item's language, when it is not the board's (`"python"`, `"sage"`, `"magma"` or `"matlab"`; default: the board's `mode`). Each language runs in its own interpreter: languages share no values, so copy data from one to another as literals |
+| `mode` | `"python"` \| `"sage"` \| `"magma"` \| `"matlab"` \| `"cpython"` \| `"gnur"` | a code item's language, when it is not the board's (`"python"`, `"sage"`, `"magma"`, `"matlab"`, or on the website `"cpython"` (Pyodide) or `"gnur"` (webR). Default: the board's `mode`). Each language runs in its own interpreter: languages share no values, so copy data from one to another as literals |
 | `preview` | object | a slow code item's output, kept to show before it runs (written by Sagebrush) |
 | `detail` | string | Markdown shown only when zoomed in |
 | `ref` | string | a link: a URL, a paper, or a path (`src/file.py#L10`) resolved against `refBase`; or a place on the board: `#p2` (page 2), `#p2-3` (its step 3), `#3` (this page's step 3), `#id` (the page with that id, or the item), `#page-id/item-id` (an item on a page); in Markdown text too, as `[see Boards](#boards)` |
@@ -601,6 +601,11 @@ A picture a note shows, by its name in the document's `images`.
    stored them, in NAME.previews.board.json: render that file.
 
 ## What's new
+
+- **2026-12-13** Board format version 1 now accepts `cpython` (Pyodide) and
+  `gnur` (webR) on a board or a code item. Run these on the website.
+  Open `/board/?fallback-runtimes` to add them to the language menu.
+  Saved boards keep their language when the preference is off.
 
 - **2026-11-07:** pictures may be SVG (`data:image/svg+xml`).
 - **2026-10-17:** `decide`: what a reader's own words may show.

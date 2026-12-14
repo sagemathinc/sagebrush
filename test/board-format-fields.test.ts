@@ -23,7 +23,7 @@ test("the field reference: every field of every item, its type written out", () 
   const r = run(["--stdout"]);
   assert.equal(r.status, 0, r.stderr);
   for (const h of ["### The document", "### A page (in `pages`)", "### A note (the default item)", "### A group", "### An edge", "### A tour step", "### A sticker", "### Ink", "### A picture (in `images`)"]) assert.ok(r.stdout.includes(h + "\n"), h);
-  assert.match(r.stdout, /\| `mode` \| `"python"` \\\| `"sage"` \\\| `"magma"` \\\| `"matlab"` \|/);
+  assert.match(r.stdout, /\| `mode` \| `"python"` \\\| `"sage"` \\\| `"magma"` \\\| `"matlab"` \\\| `"cpython"` \\\| `"gnur"` \|/);
   assert.match(r.stdout, /\| `nodes` \| \[item\] \| required: the page's items \|/);
   assert.match(r.stdout, /\| `images` \| \{name: picture\} \|/);
 });

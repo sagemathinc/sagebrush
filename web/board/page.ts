@@ -38,7 +38,8 @@
 // (§8.2), its changes credited to agent:page.
 import { synthetic } from "./board";
 import { termKeep } from "../shell/term-keep.ts";
-import { anyCode, isBoard, type BoardDoc, type BoardMode } from "./doc";
+import { ITEM_MODES, anyCode, isBoard, type BoardDoc, type BoardMode } from "./doc";
+import { FallbackKernel, fallbackMenus } from "../notebook/fallback-kernel.js";
 import { BoardCode, siteEngine } from "./code";
 import { createRunnerPill } from "../notebook/runner-pill.js";
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
@@ -134,7 +135,7 @@ const q = new URLSearchParams(location.search);
 // language and when last written) so that the notebook's Whiteboard opens
 // its language's latest: `?recent=MODE` (or a new one, if there is none);
 // `?new=MODE`, a new one.
-const LOCAL_LIST = "sagebrush-boards", MODES = ["python", "sage", "magma", "matlab"];
+const LOCAL_LIST = "sagebrush-boards", MODES: readonly string[] = ITEM_MODES;
 // (the list's bounds: its newest records, each title cut, HARD-7F9-2)
 const LOCAL_MAX = 200, TITLE_MAX = 200;
 // (why nothing is kept: said, and no board presented as kept, HARD-7F9-1)
@@ -1300,7 +1301,17 @@ async function openAsHere(w: Workspace, e: Entry, as: DocKind, mode: string): Pr
 let exportAllHere: (() => void) | null = null;
 // (the Storage panel, from the account's menu: the files' own, opened, where this page has them)
 let storageHere: (() => void) | null = null;
+// An embedded or downloaded board never loads the site's runtimes. Check once, on
+// first use, for a partial site (including a server returning its home page for a missing URL).
+const fallbackPage = file ? "" : new URL("../fallback/", import.meta.url).href;
+let fallbackAvailable: Promise<boolean> | undefined;
 const host: BoardHost = {
+  fallbacks: !NO_SYNC && !file && !TAURI && window === top && window.isSecureContext ? {
+    enabled: fallbackMenus(),
+    available: () => fallbackAvailable ??= fetch(fallbackPage, { redirect: "error", signal: AbortSignal.timeout(15000) })
+      .then(async (r) => r.ok && (await r.text()).includes("<title>Sagebrush fallback runtimes</title>")).catch(() => false),
+    make: (options = {}) => new FallbackKernel({ src: fallbackPage, ...options }),
+  } : undefined,
   // (this browser's boards open in View, except one made here or last left in Edit: web/doc-mode.ts)
   mode: local ? { start: modeOf(modeKey("board", source.slice(6))) === "edit", toggled: (on) => rememberMode(modeKey("board", source.slice(6)), on ? "edit" : "view") } : undefined,
   // (Sagebrush's board page: the one File menu as the notebook's, what it can't do here disabled)
@@ -1545,7 +1556,7 @@ const host: BoardHost = {
   // the latest (engine.ts)
   // (?runner=0 only on a loopback host, for tests: elsewhere a link could add
   // it to someone else's code; in every browser but WebKit's, as on the notebook page: notebook/runner-browser.js)
-  code: !file ? () => new BoardCode(siteEngine(new URL("../", import.meta.url), runnerHere), { gate: holdsStorage ? { mayRun } : undefined, observeRunner: (kernel, mod) => runnerPill.watch(kernel, (w: any) => { const x = w?.raw ?? w; return x instanceof mod.RunnerWorker && !x.inner; }) })
+  code: !file ? () => new BoardCode({ ...siteEngine(new URL("../", import.meta.url), runnerHere), makeFallback: host.fallbacks?.make }, { gate: holdsStorage ? { mayRun } : undefined, observeRunner: (kernel, mod) => runnerPill.watch(kernel, (w: any) => { const x = w?.raw ?? w; return x instanceof mod.RunnerWorker && !x.inner; }) })
     // (a frame's, always the engine it was built with: a posted board can't ask for another, DOC-A75-3)
     // (one for each language the board's items are in: Sage's with its library, item 16)
     : ref ? (d, mode) => new BoardCode(engineRecovery.track(mode, (unavailable) => fileEngine(() => (publicEngine ? publicLatestEngine() : chooseEngine(ref, fromParent ? "pinned" : d.engine)).then((e) => ((chosen = e.id), e)), { sage: mode === "sage", math: document.getElementById("sb-math")?.textContent, unavailable }))) : undefined,

@@ -42,7 +42,7 @@ import { matlabSpellings } from "./rename-matlab";
 import { oneLine, textLines } from "./terminal-text";
 import { CLI_READER, pictureWarning, previewsPath } from "./board-cli";
 import { DISPLAY_ENVELOPE, displayCost } from "./output-cost";
-import { isTranslated, modeFlags } from "./modes";
+import { isModeName, isTranslated, modeFlags } from "./modes";
 import { nameTaken } from "./fs-write";
 
 const USAGE = `usage: sagebrush board run FILE [--json] [--timeout S] [--figures DIR] [--store-previews [-o OUT] [--preview-ms MS]]
@@ -250,6 +250,7 @@ const LANGUAGE: Record<string, string> = { python: "Python", sage: "Sage", magma
  * wrong (astra's CORR-C5A-2).  null: one language, run as before. */
 export function otherLanguage(doc: BoardDoc): string | null {
   const mode = doc.mode ?? "python";
+  if (!isModeName(mode)) return `${mode} code runs only on the website. The command line can't run this board.`;
   const order = codeOrder(doc), i = order.findIndex((c) => c.mode !== mode);
   if (i < 0) return null;
   const c = order[i], n = codeNotes(pageView(doc, c.page)).get(c.item);
@@ -273,7 +274,7 @@ const clamp = (ms: number) => Math.min(ms, 2 ** 31 - 1);
 export async function runBoard(doc: BoardDoc, timeout: number, after?: (evaluate: Evaluate, run: BoardRun) => Promise<void>): Promise<BoardRun> {
   const mode = doc.mode ?? "python";
   const other = otherLanguage(doc);
-  if (other) throw new Error(other);
+  if (other || !isModeName(mode)) throw new Error(other ?? "Unknown board language");
   const seed = typeof doc.seed === "string" && /^[0-9a-f]{64}$/.test(doc.seed) ? doc.seed : BOARD_SEED;
   // the code items, as the board runs them (doc.ts codeOrder): page by page,
   // each page in reading order; one cell for each, `key` (an id items on
