@@ -24,3 +24,13 @@ export function disarmStop(cell) {
 export function stopIgnored(armedAt, now, detail) {
   return detail > 1 || (armedAt != null && now - armedAt < STOP_GUARD_MS);
 }
+
+// The Run button and Ctrl+Enter share this guard, even before a cell shows
+// Stop. Capture consent synchronously, once per distinct text in flight.
+export function requestRemoteRun(cell, start) {
+  const text = cell.ta.value;
+  const asked = (cell.runsAsked ??= new Set());
+  if (asked.has(text)) return Promise.resolve();
+  asked.add(text);
+  return start().finally(() => asked.delete(text));
+}

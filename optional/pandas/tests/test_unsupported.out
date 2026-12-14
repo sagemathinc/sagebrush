@@ -78,12 +78,48 @@
 !! NotImplementedError: pandas: dtype='Int64' is not in Sagebrush's pandas 0.x subset
 == value.int-beyond-int64
 !! NotImplementedError: pandas: an integer outside int64 (9223372036854775808) is not in Sagebrush's pandas 0.x subset
+== value.int-beyond-int64-complex
+!! NotImplementedError: pandas: an integer outside int64 (9223372036854775809) is not in Sagebrush's pandas 0.x subset
 == value.int64-beyond-2-53
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == value.sum-beyond-2-53
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == frame.ragged-rows
 !! NotImplementedError: pandas.DataFrame of rows of different lengths (deprecated in pandas 3) is not in Sagebrush's pandas 0.x subset
+== value.complex-assign
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-assign-list
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-assign-array
+!! NotImplementedError: pandas: an array of dtype complex128 is not in Sagebrush's pandas 0.x subset
+== value.complex-with-missing
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex64
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-rows
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-enlarge
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-enlarge-row
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-enlarge-empty
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-enlarge-empty-row
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-nested-dict
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-empty-assign
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-empty-series
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-empty-frame-dict
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-dict
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-apply
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-frame-apply
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
 == name.pd.NA
 !! NotImplementedError: pandas.NA is not in Sagebrush's pandas 0.x subset
 == name.pd.merge
@@ -100,8 +136,6 @@
 !! NotImplementedError: pandas.DataFrame.pivot is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.merge
 !! NotImplementedError: pandas.DataFrame.merge is not in Sagebrush's pandas 0.x subset
-== name.DataFrame.cov
-!! NotImplementedError: pandas.DataFrame.cov is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.rank
 !! NotImplementedError: pandas.DataFrame.rank is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.query
@@ -220,18 +254,16 @@
 !! NotImplementedError: pandas.Series.describe of a datetime64[us] column is not in Sagebrush's pandas 0.x subset
 == stats.describe-include-unknown
 !! NotImplementedError: pandas.DataFrame.describe(include=, exclude=) with 'timedelta' is not in Sagebrush's pandas 0.x subset
-== stats.corr-spearman
-!! NotImplementedError: pandas.DataFrame.corr(method='spearman') (a rank correlation) is not in Sagebrush's pandas 0.x subset
-== stats.corr-kendall
-!! NotImplementedError: pandas.DataFrame.corr(method='kendall') (a rank correlation) is not in Sagebrush's pandas 0.x subset
 == stats.series-corr-spearman
 !! NotImplementedError: pandas.Series.corr(method='spearman') (a rank correlation) is not in Sagebrush's pandas 0.x subset
+== stats.series-corr-kendall
+!! NotImplementedError: pandas.Series.corr(method='kendall') (a rank correlation) is not in Sagebrush's pandas 0.x subset
 == stats.corr-datetime
 !! NotImplementedError: pandas.DataFrame.corr of a datetime64[us] column is not in Sagebrush's pandas 0.x subset
 == stats.series-corr-frame
 !! NotImplementedError: pandas.Series.corr of a DataFrame is not in Sagebrush's pandas 0.x subset
-== stats.series-corr-repeated-labels
-!! NotImplementedError: pandas.Series.corr of Series with repeated labels is not in Sagebrush's pandas 0.x subset
+== stats.series-cov-missing-labels
+!! NotImplementedError: pandas.Series.cov aligning labels None, NaN and NaT of different kinds is not in Sagebrush's pandas 0.x subset
 == groupby.several-keys
 !! NotImplementedError: pandas.DataFrame.groupby by several keys (a MultiIndex) is not in Sagebrush's pandas 0.x subset
 == groupby.frame-agg-list
@@ -599,7 +631,13 @@
 == qcut.datetime
 !! NotImplementedError: pandas.qcut of a datetime64 column is not in Sagebrush's pandas 0.x subset
 == qcut.object
-!! NotImplementedError: pandas.qcut of an object column is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.qcut of an object column holding None is not in Sagebrush's pandas 0.x subset
+== qcut.object-float32
+!! NotImplementedError: pandas.qcut of an object column holding numpy float32 values is not in Sagebrush's pandas 0.x subset
+== qcut.object-uint8
+!! NotImplementedError: pandas.qcut of an object column holding numpy uint8 values is not in Sagebrush's pandas 0.x subset
+== qcut.object-mixed-bools
+!! NotImplementedError: pandas.qcut of an object column of Python and numpy bools is not in Sagebrush's pandas 0.x subset
 == qcut.float32
 !! NotImplementedError: pandas.qcut of float32 values is not in Sagebrush's pandas 0.x subset
 == qcut.int32-column
