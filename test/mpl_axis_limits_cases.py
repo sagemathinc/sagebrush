@@ -281,3 +281,29 @@ for share, op in (("sharex", "a.invert_yaxis()"), ("sharex", "a.set_yscale('log'
                   ("sharex", "a.get_xlim(); a.axvline(10)"), ("sharex", "b.get_xlim(); b.axvline(10)"),
                   ("sharey", "a.get_ylim(); a.axhline(10)")):
     print("kept after", share, op, kept_after(share, op))
+
+
+# (#7082 review 4: set_yticklabels reads the view only through an automatic major locator; labels on fixed ticks
+# (set_yticks) leave a pending shared view to its next reader, which autoscales it; minor labels always read it)
+def labels_after(first_plot, ticks, labels):
+    fig, (a, b) = plt.subplots(2, sharex=True)
+    if first_plot:
+        b.plot([1, 5], [0, 1])
+    if ticks:
+        exec(ticks)
+    b.autoscale(False, axis="x")
+    a.plot([2, 10], [2, 10])
+    exec(labels)
+    fig.canvas.draw()
+    out = (r(a.get_xlim()), r(b.get_xlim()))
+    plt.close(fig)
+    return out
+
+
+for first_plot in (True, False):
+    for ticks, labels in (("b.set_yticks([0, 1])", "b.set_yticklabels(['off', 'on'])"),
+                          (None, "b.set_yticklabels(['off', 'on'])"),
+                          ("b.set_xticks([2, 4])", "b.set_xticklabels(['p', 'q'])"),
+                          (None, "b.set_xticklabels([])"),
+                          ("b.set_yticks([0.5], minor=True)", "b.set_yticklabels(['m'], minor=True)")):
+        print("labels after", first_plot, ticks, labels, labels_after(first_plot, ticks, labels))

@@ -4959,9 +4959,12 @@ class Axes:
             labels = [t.get_text() if hasattr(t, "get_text") else str(t) for t in labels]
         except TypeError:
             raise TypeError("labels=%r must be a sequence" % (labels,)) from None
-        # (the tick locations read, as matplotlib's set_ticklabels: the view by the locator's axis, Axes._unstale)
-        self._unstale(ticks=a)
         fixed = self._opts.get("_" + a + "minor") if minor else self._opts.get(a + "ticks")
+        # (the tick locations read, as matplotlib's set_ticklabels: the major ones read the view, by the locator's
+        # axis (Axes._unstale), only from the automatic locator: fixed ones (set_xticks) read nothing; the minor ones
+        # always, as get_minorticklocs reads the major locations and the view)
+        if minor or fixed is None:
+            self._unstale(ticks=a)
         if not labels:
             fmt = ("null",)
         elif fixed is not None:
