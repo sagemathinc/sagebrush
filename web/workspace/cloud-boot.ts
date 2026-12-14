@@ -1,13 +1,14 @@
 // The DEV drive on the notebook page, loaded only for ?cloud=.
 import type { Workspace } from "./api.ts";
 import { mockCore } from "./cloud-core-mock.ts";
+import { wasmCore } from "./cloud-core-wasm.ts";
 import type { Core } from "./cloud-core.ts";
 import { cloudParam, mountCloud, PASSPHRASE_COPY, type MountHost } from "./cloud-mount.ts";
 import type { SyncState } from "./cloud-volume.ts";
 import { workspaceFiles } from "./cloud-volume-ws.ts";
 
-export const CORE: Core = mockCore;
-/** the stand-in core stores files unencrypted: the dialog says so while it is the one in use */
+export const CORE: Core = wasmCore;
+/** the stand-in core (tests only now) stores files unencrypted: the dialog would say so if it were the one in use */
 const UNENCRYPTED = (CORE as unknown) === mockCore;
 
 const askPassphrase: MountHost["askPassphrase"] = ({ creating, again }) =>
