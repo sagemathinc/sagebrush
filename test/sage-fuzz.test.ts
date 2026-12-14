@@ -103,6 +103,23 @@ triage.brush = brush
 trials = [(None, {"v0": s}), (None, {"v4": s})]
 assert all(a == b for a, b, _ in triage.evaluate(trials, oracle, None))
 assert len(requests) == 2
+
+# A partial last record must be retried. A complete one must not be reissued.
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from types import SimpleNamespace
+with TemporaryDirectory() as tmp:
+    out = Path(tmp)
+    path = out / "cases.jsonl"
+    path.write_bytes(b'{"seed": 1, "label": "v0"}\n{"seed":')
+    args = SimpleNamespace(out=out, resume=True)
+    def remaining(rows, args, pin):
+        assert rows[0]["cases"] == ["v1"]
+        yield {"seed": 1, "label": "v1"}
+    triage.reduce_all = remaining
+    rows = [{"seed": 1, "cases": ["v0", "v1"]}]
+    cases = list(triage.reductions(rows, args, None))
+    assert cases == list(triage.checkpoint(path)) and len(cases) == 2
 `;
   const p = spawnSync("python3", ["-c", checks], { encoding: "utf8", cwd: "sage-fuzz" });
   assert.equal(p.status, 0, p.stderr);

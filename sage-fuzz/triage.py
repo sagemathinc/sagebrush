@@ -13,7 +13,7 @@ from pathlib import Path
 
 from gen import generate, render
 from registry import OPS
-from run import ROOT, brush, oracle
+from run import ROOT, brush, checkpoint, oracle
 from shrink import shrink
 
 KNOWN = json.loads(Path(__file__).with_name("known.json").read_text())
@@ -165,6 +165,8 @@ def reduce_all(rows, args, pin):
         queue.append((task, p))
 
     for row in rows:
+        if not row["cases"]:
+            continue
         p = generate(row["seed"], args.area)[1]
         for k in row["cases"]:
             task = reduce_case(row, p, k)
@@ -223,6 +225,21 @@ Provenance
 """
 
 
+def reductions(rows, args, pin):
+    # run.py verifies provenance before allowing a resume.
+    path = args.out / "cases.jsonl"
+    pending = {(r["seed"], k) for r in rows for k in r["cases"]}
+    if args.resume:
+        for case in checkpoint(path):
+            pending.remove((case["seed"], case["label"]))
+            yield case
+    remaining = [dict(r, cases=[k for k in r["cases"] if (r["seed"], k) in pending]) for r in rows]
+    with path.open("a" if args.resume else "x", buffering=1) as f:
+        for case in reduce_all(remaining, args, pin):
+            f.write(json.dumps(case) + "\n")
+            yield case
+
+
 def report(args, info, start):
     out = args.out
     rows = sorted(map(json.loads, (out / "results.jsonl").read_text().splitlines()), key=lambda r: r["seed"])
@@ -239,13 +256,11 @@ def report(args, info, start):
     grouped = defaultdict(list)
     issues = out / "issues"
     issues.mkdir(exist_ok=True)
-    with (out / "cases.jsonl").open("w", buffering=1) as f:
-        for c in reduce_all(rows, args, info["pin"]):
-            f.write(json.dumps(c) + "\n")
-            grouped[c["signature"]].append(c)
-            classes[c["group"]] += 1
-            if c["group"] == "Refusal":
-                gaps[c["op"]] += 1
+    for c in reductions(rows, args, info["pin"]):
+        grouped[c["signature"]].append(c)
+        classes[c["group"]] += 1
+        if c["group"] == "Refusal":
+            gaps[c["op"]] += 1
     previous = getattr(args, "seen", None)
     seen = Counter(json.loads(previous.read_text()) if previous else {})
     for sig, cases in grouped.items():

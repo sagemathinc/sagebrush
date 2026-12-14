@@ -123,6 +123,17 @@ def commit(tree):
     return sp.check_output(["git", "rev-parse", "HEAD"], cwd=tree, text=True).strip()
 
 
+def checkpoint(path):
+    """Read complete JSON records, discarding a partially transferred final line."""
+    if path.exists():
+        with path.open("rb+") as f:
+            while line := f.readline():
+                if not line.endswith(b"\n"):
+                    f.truncate(f.tell() - len(line))
+                    break
+                yield json.loads(line)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("out", type=Path)
@@ -156,10 +167,7 @@ def main():
             json.dump(dict(info, start=start), f, indent=2)
     seeds = range(args.seed, args.seed + args.count)
     results = out / "results.jsonl"
-    done = set()
-    if args.resume and results.exists():
-        with results.open() as f:
-            done.update(json.loads(line)["seed"] for line in f)
+    done = {row["seed"] for row in checkpoint(results)} if args.resume else set()
     todo = iter([i for i in seeds if i not in done])
 
     lock = threading.Lock()
