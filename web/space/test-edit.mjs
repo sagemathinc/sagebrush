@@ -459,6 +459,39 @@ for (const way of ["Delete", "Code"]) {
     await ev(`${square} === "64" && ${current}`), way + " reload keeps 64 and its time");
 }
 
+// Typing a program back is a fresh edit, not undo: its old run stays gone.
+{
+  const name = "Retyped", board = `${nodes}[1]`;
+  await ev(`space3d.load(${squares}, "${name}")`);
+  await ev('space3d.select("x")');
+  await fill(`${el("overlay")}.querySelector(".editor textarea")`, "x = 8");
+  const program = async (text) => {
+    await click("edit");
+    await choose("n1");
+    await click("text");
+    await fill(`${el("draft")}.querySelector("textarea")`, text);
+    await click("apply");
+    await click("edit");
+  };
+  await program("print(x^3)");
+  await click("runall");
+  ok(await until(`${board}.output === "512" && ${el("runall")}.textContent === "Run all"`, 30000), "cube ran");
+  await program("print(x^2)");
+  const fresh = `${nodes}[0].text === "x = 8" && ${board}.text === "print(x^2)" && !("output" in ${board}) && !("ranAt" in ${board})`;
+  ok(await ev(fresh), "retyped square shows no run");
+  await copy(name);
+  const saved = await ev(`(async () => {
+    const ws = await (await import("/sagebrush-share-copy.js")).openWorkspace();
+    const r = await ws.readUpTo("/${name}.space.json", 1<<20);
+    return JSON.parse(new TextDecoder().decode(r.content)).nodes[1];
+  })()`);
+  ok(saved.text === "print(x^2)" && !("output" in saved) && !("ranAt" in saved), "retyped copy saves no old run", saved);
+  await ev("window.beforeReload = true");
+  await send("Page.reload");
+  ok(await until(`!window.beforeReload && space3d.frames > 3 && space3d.select("square")`, 30000) && await ev(fresh),
+    "retyped reload shows no run", await ev(`${board}`));
+}
+
 // Compare the same local result with a newer file and with an older, undated space.
 await ev(`window.confirm = () => true;
   for (const id of ["newer", "legacy", "tie", "mode"]) localStorage.setItem("space3d:edit:Times:" + id,
