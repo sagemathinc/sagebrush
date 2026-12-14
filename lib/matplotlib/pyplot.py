@@ -1182,6 +1182,33 @@ def _pair_edges(c, n, left_out=None):
     return items
 
 
+def _scatter_edge_css(e):
+    """scatter's edgecolors as drawn: None for the face's ('face') or none; one CSS color, or a list, one per point in
+    turn (a sequence of colors, as matplotlib's; a (color, alpha) pair in it one color, ('none', alpha) none)"""
+    if hasattr(e, "tolist") and getattr(e, "ndim", 0) >= 1:
+        e = e.tolist()
+    if e is None or isinstance(e, str) and e.lower() in ("none", "face"):
+        return None
+    if isinstance(e, str):
+        return to_color(e)
+    if _color_alpha_pair(e):
+        rgba = _pair_rgba(e)
+        return None if rgba is None else to_color(rgba)
+    if isinstance(e, (list, tuple)) and any(isinstance(v, str) or _color_alpha_pair(v) for v in e):
+        css = []
+        for v in e:
+            if _color_alpha_pair(v):
+                rgba = _pair_rgba(v)
+                css.append("none" if rgba is None else to_color(rgba))
+            else:
+                css.append(to_color(_rgba_list([v] if isinstance(v, str) else [tuple(v)])[0]))
+    else:
+        css = [to_color(r) for r in _rgba_list(e)]
+    if not css:
+        return None
+    return css[0] if len(css) == 1 else css
+
+
 def _rgba_list(c):
     """matplotlib's to_rgba_array: one color (a name, an RGB(A) tuple, a (color, alpha) pair) or a sequence of them,
     as RGBA tuples"""
@@ -3207,7 +3234,7 @@ class Axes:
                           "not necessarily 1 pixel in size. Use the square marker 's' instead to suppress this warning.",
                           UserWarning, stacklevel=2)
             marker = "s"
-        colors = clim = None
+        colors = clim = kept = None
         # (the edges the getters report: color= when no edgecolors= is given, as matplotlib's; a (color, alpha) pair
         # for two points read as two colors there)
         # (an unfilled marker's edges are its face color: the pair one color there, as matplotlib's)
@@ -3227,7 +3254,8 @@ class Axes:
                 try:
                     import numpy as np
                     cvals = np.asarray(c, dtype=float)
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, NotImplementedError):
+                    # (a Decimal among names: numpy's NotImplementedError, not numbers to mask by)
                     cvals = None
                 if cvals is not None and cvals.ndim == 1 and cvals.size == n:
                     pair_left_out = [d or not math.isfinite(v) for d, v in zip(pair_left_out, cvals.tolist())]
@@ -3249,6 +3277,7 @@ class Axes:
                 if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
                     keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]
                     s = [v for v, k in zip(_list(s), keep) if k]
+                kept = keep
                 xs = [v for v, k in zip(xs, keep) if k]
                 ys = [v for v, k in zip(ys, keep) if k]
                 vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
@@ -3315,8 +3344,21 @@ class Axes:
         if s is not None and not isinstance(s, (int, float)):
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
         r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
+        # (the edges as drawn: each point's in turn (edgecolor= and ec= lists too), a (color, alpha) pair on two
+        # points split as the getters read it, a point left out taking its own with it, alpha= replacing theirs, as
+        # matplotlib's)
+        # (color='s pair for two points split too: its two edges drawn, as the getters read them)
+        edge_css = _scatter_edge_css(edge_spec if edge_masked else edgecolors)
+        if isinstance(edge_css, list) and edge_css and kept is not None:
+            edge_css = [edge_css[i % len(edge_css)] for i, k in enumerate(kept) if k]
+        if alpha is not None and edge_css is not None:
+            edge_css = [_opaque(v) for v in edge_css] if isinstance(edge_css, list) else _opaque(edge_css)
+        if colors is None and _color_alpha_pair(color) and _pair_rgba(color) is None:
+            # (color=('none', alpha) no color, as c='s: no marker drawn unless an edge is, as matplotlib's empty
+            # facecolors)
+            colors = [None if edge_css is None else "none"] * len(xs)
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
-                   label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
+                   label=label, edgecolor=edge_css,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
         art = _Artist(self._add(p), "collections.PathCollection")
         # (its alpha, a number, as a colorbar's extensions take it)

@@ -328,6 +328,44 @@ for label, kw in [("color rgb pair nan first refused", dict(color=((0, 0, 1), 0.
         print(label, "accepted")
     except (TypeError, ValueError) as err:
         print(label, type(err).__name__, err)
+# edges given as a list (edgecolors=, edgecolor= or ec=): one per point in turn, as drawn; a (color, alpha) pair as the
+# edges for one or three points one color; a Decimal alpha in c='s pair for two points, or a list of a name and a
+# Decimal; a Decimal outer alpha of a pair in a pair
+
+
+def tryshow(label, args, kw):
+    try:
+        s = ax.scatter(*args, **kw)
+    except Exception as e:
+        print(label, "%s: %s" % (type(e).__name__, e))
+        return
+    show(label, s)
+    fig.canvas.draw()
+    show(label + ", drawn", s)
+
+
+fig, ax = plt.subplots()
+for label, args, kw in [("ec list", ([0, 1], [0, 1]), dict(color="lime", ec=["red", "blue"])),
+                        ("edgecolor list rgb", ([0, 1, 2], [0, 1, 2]), dict(color="lime",
+                                                                          edgecolor=["red", (0, 1, 0), "red"])),
+                        ("edgecolors list cycled", ([0, 1, 2], [0, 1, 2]), dict(edgecolors=["red", "blue"])),
+                        ("edgecolors list alpha", ([0, 1], [0, 1]), dict(color="lime", edgecolors=["red", "blue"],
+                                                                        alpha=0.5)),
+                        ("edgecolors list nan x", ([0, nan, 2], [0, 1, 2]), dict(edgecolors=["red", "blue", "k"])),
+                        ("edgecolors pair one point", ([0], [0]), dict(color="lime", edgecolors=("red", 0.25))),
+                        ("edgecolors pair three points", ([0, 1, 2], [0, 1, 2]), dict(color="lime",
+                                                                                     edgecolors=("red", 0.25))),
+                        ("ec pair three points alpha", ([0, 1, 2], [0, 1, 2]), dict(color="lime", ec=("red", 0.25),
+                                                                                   alpha=0.6)),
+                        ("edgecolors Decimal pair three points", ([0, 1, 2], [0, 1, 2]),
+                         dict(color="lime", edgecolors=("red", Decimal("0.25")))),
+                        ("c Decimal pair two points", ([0, 1], [0, 1]), dict(c=("red", Decimal("0.5")))),
+                        ("c Decimal list two points", ([0, 1], [0, 1]), dict(c=["red", Decimal("0.5")])),
+                        ("c Decimal pair two points alpha", ([0, 1], [0, 1]), dict(c=("red", Decimal("0.5")), alpha=0.6)),
+                        ("c pair in a pair Decimal outer", ([0], [0]), dict(c=(("red", 0.3), Decimal("0.25")))),
+                        ("c pair in a pair Decimal outer two points", ([0, 1], [0, 1]),
+                         dict(c=(("red", 0.3), Decimal("0.25"))))]:
+    tryshow(label, args, kw)
 # what .tolist() hides: the sizes' dtype and shape (a float32 buffer stays float32), the colors' shape and dtype
 # ('none' is (0, 4), not (0,)), edges given apart from the faces, before and after the drawing; mapped colors after it
 

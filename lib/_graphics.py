@@ -851,7 +851,7 @@ class Points(Primitive):
         face, edge = _marker_colors(o, to_color(o.get("color"), "#1f77b4"))
         return _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker", "o"), o.get("size", 3.5),
                         o.get("colors") or face, o.get("alpha"),
-                        o.get("sizes"), edge or to_color(o.get("edgecolor")),
+                        o.get("sizes"), edge or _edge_css(o.get("edgecolor")),
                         o.get("marker_edge_width", o.get("linewidth")), _line_stroke(o, edge))
 
     def describe(self):
@@ -859,12 +859,21 @@ class Points(Primitive):
         return "%d point%s%s" % (n, "" if n == 1 else "s", _label(self))
 
 
+def _edge_css(edge):
+    """the points' edge as drawn: one color, or a list of them, one per point in turn (matplotlib's edgecolors as a
+    sequence)"""
+    return [to_color(e) for e in edge] if isinstance(edge, list) else to_color(edge)
+
+
 def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None, line_stroke=None):
-    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given)
+    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given; edge: one color, or a list, one per point in
+    # turn, none for an empty one)
     ew = 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
-    plain = not many and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
+    edges = edge if isinstance(edge, list) else None
+    plain = not many and edges is None and sizes is None and marker in (",", "o", ".", None, True, "circle", "s",
+                                                                          "square")
     # (circles: their centers' text in one loop, _mapped_text, where it applies)
     sx, sy = _mapped_text(P, xs, ys) if plain and marker not in (",", "s", "square") else (None, None)
     pts = None if sx is not None else P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]
@@ -920,7 +929,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
-            out.append(_marker(marker, p[0], p[1], rr, c, edge, ew, line_stroke))
+            e = edge if edges is None else edges[i % len(edges)] if edges else None
+            out.append(_marker(marker, p[0], p[1], rr, c, e, ew, line_stroke))
     if not out:
         return ""
     return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))
