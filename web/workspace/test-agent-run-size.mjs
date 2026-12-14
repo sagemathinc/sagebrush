@@ -124,7 +124,10 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  styles): 174,273 / 63,710 measured on the shipped build at 2026-12-10's head (+376 / +81 over 173,897 / 63,629), + 64)
 // (176,236 / 64,164: Dec 9 2026, beamer's metropolis theme (its slides' styles in the page's): 176,172 / 64,100 measured
 //  on the shipped build of its merge with master 7052dae8 (after #7878) + 64 (the cap before: 173,961 / 63,693))
-const AGG_RAW = 176236, AGG_GZIP = 64164;
+// (176,411 / 64,278: Dec 14 2026, reactive notebooks numbered by position (PR #15106: run-verbs.ts reports each code
+//  cell's n) in sagebrush-agent-run.js: 176,347 / 64,214 measured by CI on the shipped build of its merge with master
+//  81d9657a, 31b35b03 (+175 / +114 over 176,172 / 64,100), + 64)
+const AGG_RAW = 176411, AGG_GZIP = 64278;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
