@@ -349,6 +349,44 @@ test("an array of three and more extents past max.print is refused, not printed 
   }
 });
 
+// (the Codex review of #10799 at d3d5d1fb) names<- gave a data frame an NA column name or no names, which printing,
+// summary(), [[, $'s partial match and [ read as strings: host errors or a wrong "None.1" name; refused
+test("names<- giving a data frame an NA column name or no names is refused, not a host error", () => {
+  const df = "d <- data.frame(a = 1, b = 2); ";
+  for (const [src, what] of [[df + 'names(d) <- "x"; d', "giving a data frame an NA column name"],
+                             [df + 'names(d) <- c("x", NA); summary(d)', "giving a data frame an NA column name"],
+                             [df + "names(d) <- character(0); d", "giving a data frame an NA column name"],
+                             [df + 'names(d) <- "hello"; d$he', "giving a data frame an NA column name"],
+                             [df + 'names(d)[2] <- NA; names(d[c(2, 2)])', "giving a data frame an NA column name"],
+                             [df + 'names(d) <- "x"; ncol(d[NA_character_])', "giving a data frame an NA column name"],
+                             [df + "names(d) <- NULL; d[[2]]", "removing a data frame's names"]]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.equal(r.stderr, `Error: Sagebrush's R doesn't support names<- ${what} yet\n`, src);
+  }
+});
+
+// (the Codex review of #10799 at f2e5b01c) names<- of a grouped data frame left its grouping variables under the
+// old names: renaming the grouping column was a host KeyError, and swapping two columns' names silently grouped by
+// the wrong one. The grouping variables are renamed with their columns (R 4.5.3, dplyr 1.2.1: "x" and 2 1, "b" and
+// 2 1); a name that would make the grouping ambiguous is refused
+test("names<- of a grouped data frame renames its grouping variables with their columns", () => {
+  const d = "library(dplyr); d <- group_by(data.frame(a = c(1, 1, 2), b = 1:3), a); ";
+  for (const [names, want] of [['c("x", "y")', "x 2 1 \n"], ['c("b", "a")', "b 2 1 \n"]]) {
+    const src = d + `names(d) <- ${names}; cat(group_vars(d), summarise(d, n = n())$n, "\\n")`;
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 0, src + r.stderr);
+    assert.equal(r.stdout, want, src);
+  }
+  for (const names of ['c("x", "x")', 'c("", "y")', 'c(".rows", "y")']) {
+    const r = rill(d + `names(d) <- ${names}; d`, ROOT);
+    assert.equal(r.status, 1, names);
+    assert.equal(r.stdout, "", names);
+    assert.match(r.stderr, /doesn't support names<- giving a grouping column an empty, \.rows or repeated name yet\n$/, names);
+  }
+});
+
 // (the automatic Codex review of #3580 at 211f8b52) a complex Date, from arithmetic with a complex value, was a host
 // error when formatted; refused
 test("formatting a complex Date is refused", () => {
