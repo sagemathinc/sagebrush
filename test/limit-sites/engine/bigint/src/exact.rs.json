@@ -1,0 +1,12 @@
+{
+ "engine/bigint/src/exact.rs :: heap_bytes :: const SUM_TERMS_MAX: u64 = 1 << 20; #0": {
+  "class": "none",
+  "owner": "bigint exact",
+  "reason": "a switch between two upper bounds of the Bernoulli table's bytes (the exact sum, or m times the largest term past 2^20 terms, where the sum would be an unpolled loop); refuses nothing: the bound is admitted or refused by the memory ledger"
+ },
+ "engine/bigint/src/exact.rs :: sum_terms :: if m > SUM_TERMS_MAX { #0": {
+  "class": "none",
+  "owner": "bigint exact",
+  "reason": "a switch between two upper bounds of the Bernoulli table's bytes (the exact sum, or m times the largest term past 2^20 terms, where the sum would be an unpolled loop); refuses nothing: the bound is admitted or refused by the memory ledger"
+ }
+}
