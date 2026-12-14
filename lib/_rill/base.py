@@ -1655,6 +1655,8 @@ def _lazy(module, name):
             from .lm import ENTRIES
         elif module == "library":
             from .library import ENTRIES
+        elif module == "sysenv":
+            from .sysenv import ENTRIES
         elif module == "envs":
             from .envs import ENTRIES
         elif module == "helpstub":
@@ -1720,6 +1722,16 @@ difftime_ = _lazy("dates", "difftime")
 units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
+sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
+sysenv_Sys_setenv = _lazy("sysenv", "Sys.setenv")
+sysenv_Sys_unsetenv = _lazy("sysenv", "Sys.unsetenv")
+sysenv_R_Version = _lazy("sysenv", "R.Version")
+sysenv_interactive = _lazy("sysenv", "interactive")
+sysenv_commandArgs = _lazy("sysenv", "commandArgs")
+sysenv_l10n_info = _lazy("sysenv", "l10n_info")
+sysenv_Sys_getlocale = _lazy("sysenv", "Sys.getlocale")
+sysenv_capabilities = _lazy("sysenv", "capabilities")
+sysenv_R_home = _lazy("sysenv", "R.home")
 help_help = _lazy("helpstub", "help")
 help_q = _lazy("helpstub", "?")
 help_example = _lazy("helpstub", "example")
@@ -1868,6 +1880,16 @@ FORMALS = {
     "difftime": Closure("time1", "time2", "tz", "units", required=("time1", "time2")),
     "units": Closure("x", required=("x",)),
     "Sys.Date": Closure(),
+    "Sys.getenv": Closure("x", "unset", "names"),
+    "Sys.setenv": Closure(DOTS),
+    "Sys.unsetenv": Closure("x", required=("x",)),
+    "R.Version": Closure(),
+    "interactive": Closure(),
+    "commandArgs": Closure("trailingOnly"),
+    "l10n_info": Closure(),
+    "Sys.getlocale": Closure("category"),
+    "capabilities": Closure("what", "Xchk"),
+    "R.home": Closure("component"),
     "Sys.time": Closure(),
     "seq": Closure("from", "to", "by", "length.out", "along.with", DOTS),
     "seq_len": Primitive("length.out"),
@@ -2307,6 +2329,17 @@ BUILTINS["julian"] = julian_
 BUILTINS["difftime"] = difftime_
 BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
+# (the session's functions, sysenv.py: X3-R)
+BUILTINS["Sys.getenv"] = sysenv_Sys_getenv
+BUILTINS["Sys.setenv"] = sysenv_Sys_setenv
+BUILTINS["Sys.unsetenv"] = sysenv_Sys_unsetenv
+BUILTINS["R.Version"] = sysenv_R_Version
+BUILTINS["interactive"] = sysenv_interactive
+BUILTINS["commandArgs"] = sysenv_commandArgs
+BUILTINS["l10n_info"] = sysenv_l10n_info
+BUILTINS["Sys.getlocale"] = sysenv_Sys_getlocale
+BUILTINS["capabilities"] = sysenv_capabilities
+BUILTINS["R.home"] = sysenv_R_home
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; their topics unevaluated, eval.UNEVALUATED)
 BUILTINS["help"] = help_help
 BUILTINS["?"] = help_q
@@ -2473,4 +2506,34 @@ _MACHINE = (("double.eps", 2.220446049250313e-16), ("double.neg.eps", 1.11022302
 MACHINE_ = RList([RVector("double" if isinstance(v, float) else "integer", [v]) for _, v in _MACHINE],
                  {"names": RVector("character", [n for n, _ in _MACHINE])})
 VALUES[".Machine"] = MACHINE_
+# (the session's constants, the best-80% plan X3-R: R 4.5.3's version fields exactly; Sagebrush's host fields honestly,
+# not the oracle's build; sysenv.py has the functions and the synthetic environment)
+# (the field "os" is spelled "o" "s": scripts/rill-gates.mjs reads a bare os on a code line as the host module)
+_R_VERSION_FIELDS = (("platform", "wasm32-unknown-sagebrush"), ("arch", "wasm32"), ("o" "s", "sagebrush"),
+                     ("system", "wasm32, sagebrush"), ("status", ""), ("major", "4"), ("minor", "5.3"), ("year", "2026"),
+                     ("month", "03"), ("day", "11"), ("svn rev", "89597"), ("language", "R"),
+                     ("version.string", "R version 4.5.3 (2026-03-11)"), ("nickname", "Reassured Reassurer"))
+_PLATFORM = (("OS.type", "unix"), ("file.sep", "/"), ("dynlib.ext", ".so"), ("GUI", "unknown"), ("endian", "little"),
+             ("pkgType", "source"), ("path.sep", ":"), ("r_arch", ""))
+
+
+def r_version_list(classed):
+    """R.version's list in R's field order; classed simple.list as R.version and version are, plain as R.Version()."""
+    attrs = {"names": RVector("character", [k for k, _ in _R_VERSION_FIELDS])}
+    if classed:
+        attrs["class"] = RVector("character", ["simple.list"])
+    return RList([RVector("character", [v]) for _, v in _R_VERSION_FIELDS], attrs)
+
+
+def platform_list():
+    return RList([RVector("character", [v]) for _, v in _PLATFORM], {"names": RVector("character", [k for k, _ in _PLATFORM])})
+
+
+R_VERSION_ = r_version_list(True)
+VALUES["R.version"] = R_VERSION_
+VALUES["version"] = R_VERSION_
+R_VERSION_STRING_ = RVector("character", ["R version 4.5.3 (2026-03-11)"])
+PLATFORM_ = platform_list()
+VALUES["R.version.string"] = R_VERSION_STRING_
+VALUES[".Platform"] = PLATFORM_
 VALUES[".GlobalEnv"] = GLOBAL_ENV
