@@ -156,7 +156,7 @@ def run(blocks, files=None):
     return dict(status=0, stdout=out, stderr=err, normalized=normalize(err), files=files or {}, timeout=False)
 # 1: v0 <- xor(...) refused on Rill; 2: guarded v1 <- v0 (prints nothing on both, binds on R only);
 # 3: guarded v1 + 1 (R prints, Rill skips); 4: unrelated 1 + 1 differs (a real silent wrong).
-flow = [({"v0"}, set(), True), ({"v1"}, {"v0"}, False), (set(), {"v1"}, False), (set(), set(), False)]
+flow = [({"v0"}, set(), {"a.txt"}), ({"v1"}, {"v0"}, set()), (set(), {"v1"}, set()), (set(), set(), set())]
 ops = ["xor", "assign", "+", "+"]
 ref = run(["", "", "[1] 2", "[1] 2"])
 rill = run(["\n#1 ERROR simpleError", "", "", "[1] 3"])
@@ -173,9 +173,27 @@ assert compare(ref_f, rill_f, ops, flow)[0] == "Refusal"
 # ...but an independent wrong result in the same program is still the program's class (Codex, #14680).
 rill_fw = run(["\n#1 ERROR simpleError", "[1] 2", "", "[1] 3"])
 assert compare(ref_f, rill_fw, ops, flow)[0] == "Silent wrong"
-# A refusal that does no file I/O doesn't excuse a missing file.
-nofile = [(b, r, False) for b, r, _ in flow]
+# A refusal that writes no file (file.exists, list.files, ...) doesn't excuse a
+# missing file, nor does a refused writer of a different file (Codex, #14680).
+nofile = [(b, r, set()) for b, r, _ in flow]
 assert compare(ref_f, rill_f, ops, nofile)[0] == "Data loss"
+def first(writes):
+    return [(b, r, writes if i == 0 else w) for i, (b, r, w) in enumerate(flow)]
+assert compare(ref_f, rill_f, ops, first({"b.txt"}))[0] == "Data loss"
+# A refused writer that names the file, or names no literal path, excuses it;
+# so does one naming the file's directory, but not a mere prefix.
+for writes in ({"a.txt"}, {"*"}):
+    assert compare(ref_f, rill_f, ops, first(writes))[0] == "Refusal", writes
+from gen import file_writes
+# Writers are found in the rendered statement, templated blocks included; readers write nothing.
+assert file_writes('writeLines("a", "rows.csv")') == {"a", "rows.csv"}
+assert file_writes('{ write.csv(d,".hidden",row.names=FALSE); read.csv(".hidden") }') == {".hidden"}
+assert file_writes('cat(c(1, 2),file="o.txt")') == {"o.txt"} and file_writes('cat(c(1, 2), sep=" ")') == set()
+assert file_writes('file.exists("data")') == set() == file_writes('readLines("data")') == file_writes('list.files()')
+assert file_writes('writeLines(v1, con)') == {"*"}
+ref_d = run(["", "[1] 2", "", ""], {"d/x.bin": {"size": 1, "sha256": "y"}})
+assert compare(ref_d, rill_f, ops, first({"d"}))[0] == "Refusal"
+assert compare(ref_d, rill_f, ops, first({"dx"}))[0] == "Data loss"
 ref_ok = run(["", "[1] 2", "", ""], {"a.txt": {"size": 2, "sha256": "x"}})
 assert compare(ref_ok, run(["", "[1] 2", "", ""]), ops, flow)[0] == "Data loss"
 `);
@@ -192,7 +210,7 @@ def run(blocks):
     return dict(status=0, stdout=out, stderr=err, normalized=normalize(err), files={}, timeout=False)
 ops = ["%%", "/"]
 ref, out = run(["[1] 2", "[1] 2.5"]), run(["[1] -1", "[1] 2"])
-cls, first, view = compare(ref, out, ops, [(set(), set(), False)] * 2)
+cls, first, view = compare(ref, out, ops, [(set(), set(), set())] * 2)
 row = dict(seed=7, source="-7L %% 3L\n5L / 2L\n", ops=ops, body=None, reference=dict(ref, provenance=None),
            engines={"track": out}, diff={"track": cls}, first_difference={"track": first},
            statements={"track": view}, commits={}, maps_checked=False)

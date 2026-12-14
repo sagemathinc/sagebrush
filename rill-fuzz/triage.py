@@ -7,7 +7,7 @@ from collections import Counter
 from itertools import zip_longest
 from pathlib import Path
 
-from gen import REGISTRY, dataflow
+from gen import READ_ONLY_FILE_OPS, REGISTRY, dataflow
 
 FILE_BUGS = ("Data loss", "file-extra")
 BUGS = ("Crash", *FILE_BUGS, "Silent wrong", "Error vs value")
@@ -104,6 +104,7 @@ def downstream(view, flow):
     tainted = set()
     for stmt, (binds, reads, _) in zip(view, flow):
         upstream = bool(reads & tainted)
+        stmt["upstream"] = upstream
         if stmt["cls"] != "Match" and upstream:
             stmt["cls"], stmt["action"] = "Dependent", "count"
         if stmt["cls"] != "Match" or upstream:
@@ -126,10 +127,19 @@ def compare(ref, out, ops, flow=None):
         view.append(dict(index=i, op=op, cls=cls, action=action(cls, a)))
     if flow is not None and ref:
         downstream(view, flow)
-    # Only a refused statement that does file I/O can explain a missing file.
-    file_refused = any(s["cls"] == "Refusal" and (flow[s["index"] - 1][2] if flow is not None
-                                                  else REGISTRY.get(s["op"], {}).get("area") == "File I/O")
-                       for s in view)
+    # Only a refused statement that writes a file can explain that file missing:
+    # the paths each refused writer names (or "*" when it names none).
+    # (a statement skipped on Rill because its input was refused counts as refused here)
+    refused_writes = set()
+    for st in view:
+        if st["cls"] in ("Refusal", "Dependent") or st.get("upstream"):
+            if flow is not None:
+                refused_writes |= flow[st["index"] - 1][2]
+            elif REGISTRY.get(st["op"], {}).get("area") == "File I/O" and st["op"] not in READ_ONLY_FILE_OPS:
+                refused_writes.add("*")
+
+    def unwritten(name):
+        return "*" in refused_writes or any(name == p or name.startswith(p.rstrip("/") + "/") for p in refused_writes)
     first = next((s["index"] for s in view if s["cls"] != "Match"), None) if ref else None
     expected = set(range(1, len(ops) + 1))
     if ref and (crashed(ref) or ref["status"] or left.keys() != expected):
@@ -141,8 +151,8 @@ def compare(ref, out, ops, flow=None):
             # coverage gap; the statements still decide the program's class, so
             # an independent wrong result is still reported. Changed content
             # and extra files are bugs whatever else was refused.
-            file_refused and not (out["files"].keys() - ref["files"].keys())
-            and all(name not in out["files"] for name, data in ref["files"].items()
+            not (out["files"].keys() - ref["files"].keys())
+            and all(name not in out["files"] and unwritten(name) for name, data in ref["files"].items()
                     if out["files"].get(name) != data)):
         cls = difference
     elif ref and first:

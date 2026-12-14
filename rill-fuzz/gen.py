@@ -405,12 +405,30 @@ def units(body):
         yield expr.get("op", expr["type"]), line
 
 
+# File operations that only read or inspect: refusing one can't leave a file unwritten.
+READ_ONLY_FILE_OPS = {"file.exists", "list.files", "readLines", "read.csv", "readRDS"}
+# R calls that can create or change a file, matched in the rendered statement
+# (templated blocks carry their code as text, so the AST alone can miss them).
+WRITER = re.compile(r"(?<![\w.])(?:writeLines|writeBin|write\.csv|write\.table|saveRDS|save|sink|"
+                    r"file\.copy|file\.rename|file\.create|file\.append|dir\.create|file)\s*\(|"
+                    r"(?<![\w.])cat\s*\(.*\bfile\s*=")
+LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
+
+
+def file_writes(line):
+    """The paths a statement may write: its string literals if it calls a writing
+    file operation, {"*"} if it does with no literal path, else nothing."""
+    if not WRITER.search(line):
+        return set()
+    return set(LITERAL.findall(line)) or {"*"}
+
+
 def dataflow(body):
-    """Per unit: (names it binds, earlier names it reads, whether it does file I/O), from the AST."""
+    """Per unit: (names it binds, earlier names it reads, paths it may write)."""
     return [({stmt["bind"]} if "bind" in stmt else set(),
              {n["var"] for n in walk(stmt["expr"]) if "var" in n},
-             any(REGISTRY[n["op"]]["area"] == "File I/O" for n in walk(stmt["expr"]) if n.get("op") in REGISTRY))
-            for stmt in body]
+             file_writes(line))
+            for stmt, (_, line) in zip(body, units(body))]
 
 
 def render(body):
