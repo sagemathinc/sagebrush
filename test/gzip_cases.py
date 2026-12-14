@@ -23,6 +23,12 @@ print("z1", zlib.Z_SYNC_FLUSH, zlib.Z_FULL_FLUSH, zlib.Z_FINISH, zlib.Z_NO_FLUSH
 data = b"hello world " * 40
 print("z2", zlib.compress(b"abc", 0, wbits=31).hex(), zlib.compress(b"abc", 0, -15).hex())
 print("z2", zlib.compress(b"", level=0, wbits=-9).hex(), zlib.compress(b"x" * 70000, 0, 31)[-8:].hex())
+# (a zlib header's FLEVEL, by level and strategy, and its window: issue 6372)
+print("z2h", [zlib.compress(b"abc", level)[:2].hex() for level in range(-1, 10)], zlib.compress(b"abc")[:2].hex(),
+      zlib.compress(bytearray(b"abc"))[:2].hex(), zlib.compress(b"", 6, 9)[:2].hex())
+print("z2h", [zlib.compressobj(level).flush()[:2].hex() for level in range(-1, 10)])
+print("z2h", [zlib.compressobj(level, 8, wbits, 8, strategy).flush()[:2].hex()
+              for level in (-1, 0, 3, 6, 9) for wbits in (8, 12, 15) for strategy in range(5)])
 for wbits in (9, 15, -9, -15, 25, 31):
     for level in (-1, 0, 1, 6, 9):
         show("z3 %d %d" % (wbits, level), lambda: zlib.decompress(zlib.compress(data, level, wbits), wbits) == data)
