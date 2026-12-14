@@ -66,7 +66,8 @@ await click("undo");
 // Drag the centre of One by one world unit and a tenth, then try to move it onto Two.
 const mouse = (type, x) => send("Input.dispatchMouseEvent", { type, x, y: 450, button: "left", buttons: type === "mouseReleased" ? 0 : 1 });
 const drag = async (a, b) => { await mouse("mousePressed", a); await mouse("mouseMoved", b); await mouse("mouseReleased", b); };
-await sleep(450);
+// Undo rebuilt the meshes. Wait for a frame to update the transforms used for picking.
+ok(await until(`space3d.frames > ${await ev("space3d.frames")}`), "the restored boards have rendered");
 await drag(700, 746);
 ok(await ev(`${pos}.x === 1 && ${nodes}[0].groundPosition[0] === 1 && space3d.objects[1].position.x === 10`), "drag snaps and leaves its neighbour fixed", await ev(`${pos}.toArray()`));
 await drag(742, 1119);

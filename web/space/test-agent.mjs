@@ -84,7 +84,7 @@ await ev(`window.svg = ${plot}.svg; window.started = performance.now()`);
 // Sage 10.10 gives 20 with gens = [E(0,-1), E(1,-1)]. Sampling a box depends on the basis.
 await ask("draw its rational points");
 ok(await until(`${ready} && ${last}.includes("20 rational points: small combinations of the generators (0, -1) and (1, -1)")`, 40000), "20 points with the displayed basis", await ev(last));
-ok(await ev(`${nodes}.length === 2 && ${plot}.text.includes("E.gens()") && ${plot}.svg !== window.svg`), "updates in place", { ms: await ev("Math.round(performance.now() - started)") });
+ok(await ev(`${nodes}.length === 2 && ${plot}.text.includes("E.gens()") && ${plot}.svg?.includes("<svg") && ${plot}.svg !== window.svg`), "updates in place", { ms: await ev("Math.round(performance.now() - started)") });
 await until("space3d.objects[1].scale.x === 1");
 await shot("points");
 await click("edit");
