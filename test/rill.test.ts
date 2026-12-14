@@ -269,6 +269,33 @@ test("§9: read.csv(text =) never opens a file", () => {
   }
 });
 
+// (#3528) a length-1 numeric header or stringsAsFactors flag is coerced as R's as.logical does: nonzero is TRUE;
+// NA, NaN and longer flags stay refused
+test("read.csv coerces a numeric header flag", () => {
+  const same = (num: string, lgl: string) => {
+    const a = rill(`str(read.csv(text = "a,b\\n1,x", ${num}))`, ROOT), b = rill(`str(read.csv(text = "a,b\\n1,x", ${lgl}))`, ROOT);
+    assert.equal(a.status, 0, a.stderr);
+    assert.deepEqual(a, b, num);
+  };
+  same("header = 1", "header = TRUE");
+  same("header = 1L", "header = TRUE");
+  same("header = -2.5", "header = TRUE");
+  same("header = 0", "header = FALSE");
+  same("header = 0L", "header = FALSE");
+  same("stringsAsFactors = 0", "stringsAsFactors = FALSE");
+  for (const flag of ["header = NA_real_", "header = NaN", "header = NA_integer_", "header = c(1, 2)"]) {
+    const r = rill(`read.csv(text = "a,b\\n1,x", ${flag})`, ROOT);
+    assert.equal(r.status, 1, flag);
+    assert.match(r.stderr, /doesn't support read\.csv\(\) with this header/, flag);
+  }
+});
+
+// (#3527) a missing element of text = is read as the line NA, as R 4.5.3 reads it, not refused
+test("§9: read.csv(text =) reads an NA element as the line NA", () => {
+  assert.deepEqual(rill('str(read.csv(text = c("x", NA_character_, "2")))', ROOT),
+    { stdout: "'data.frame':\t2 obs. of  1 variable:\n $ x: int  NA 2\n", stderr: "", status: 0 });
+});
+
 // (design §9's pins: exists() and ls() are supported introspection) they answer with R's own values from the R
 // session's names only: the host's names are R's FALSE, as R 4.5.3 gives them (rill-tests/env/test_1.R
 // #env-exists-host-names), and ls() lists only the person's variables
@@ -357,6 +384,94 @@ test("max() or min() of a Date and a function or formula is refused, not a host 
   }
 });
 
+// (#6696) x[i] <- value kept only x's names: a Date, a difftime, a factor and a matrix lost their class, units,
+// levels and dim.  R's methods: a Date takes the value as as.Date() reads it, a factor by its levels (NA, with a
+// warning, for one it lacks), a difftime in its units; anything else keeps x's attributes, its dim lost only when
+// x grows.  The outputs are R's, from black-box runs (R 4.3.3; the issue's R 4.5.3 rows agree).
+test("x[i] <- value keeps x's class, levels, units and dim, as R's [<- methods do", () => {
+  const cases: [string, string, string, number][] = [
+    ["x <- as.Date(1:3); x[2] <- NA; x; class(x); typeof(x)",
+     "[1] \"1970-01-02\" NA           \"1970-01-04\"\n[1] \"Date\"\n[1] \"double\"\n", "", 0],
+    ["z <- as.Date(c(1, 2, 3)); z[c(1, 3)] <- NA; z; y <- as.Date(1:3); y[c(1, 3)] <- as.Date(NA); class(y)",
+     "[1] NA           \"1970-01-03\" NA          \n[1] \"Date\"\n", "", 0],
+    ["x <- as.Date((1:400 * 53) %% 1000); x[c(4, 99)] <- NA; sort(x)[1:3]",
+     "[1] \"1970-01-04\" \"1970-01-07\" \"1970-01-08\"\n", "", 0],
+    ["x <- as.Date(1:3); x[5] <- as.Date(10); x; x[2] <- \"2020-01-01\"; x; x[1] <- 2.5; typeof(x); x[1] <- numeric(0); x",
+     "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\" NA           \"1970-01-11\"\n[1] \"1970-01-02\" \"2020-01-01\" \"1970-01-04\" NA           \"1970-01-11\"\n[1] \"double\"\n[1] \"1970-01-03\" \"2020-01-01\" \"1970-01-04\" NA           \"1970-01-11\"\n", "", 0],
+    ["m <- matrix(1:4, 2); m[1] <- 9L; m; m[m > 3] <- 0L; m; m[2] <- \"z\"; m; m[5] <- \"e\"; m; dim(m)",
+     "     [,1] [,2]\n[1,]    9    3\n[2,]    2    4\n     [,1] [,2]\n[1,]    0    3\n[2,]    2    0\n     [,1] [,2]\n[1,] \"0\"  \"3\" \n[2,] \"z\"  \"0\" \n[1] \"0\" \"z\" \"3\" \"0\" \"e\"\nNULL\n", "", 0],
+    ["f <- factor(c(\"a\", \"b\", \"a\")); f[2] <- \"a\"; f; f[[3]] <- \"b\"; f; f[5] <- \"b\"; f; f[1] <- factor(\"b\"); f; f[2] <- NA; f",
+     "[1] a a a\nLevels: a b\n[1] a a b\nLevels: a b\n[1] a    a    b    <NA> b   \nLevels: a b\n[1] b    a    b    <NA> b   \nLevels: a b\n[1] b    <NA> b    <NA> b   \nLevels: a b\n", "", 0],
+    ["f <- factor(c(\"a\", \"b\")); g <- f; g[1] <- \"b\"; f; g; o <- factor(c(\"lo\", \"hi\"), levels = c(\"lo\", \"hi\"), ordered = TRUE); o[1] <- \"hi\"; o",
+     "[1] a b\nLevels: a b\n[1] b b\nLevels: a b\n[1] hi hi\nLevels: lo < hi\n", "", 0],
+    ["f <- factor(c(\"a\", \"b\", \"a\")); f[c(1, 3)] <- c(\"z\", \"b\"); f",
+     "[1] <NA> b    b   \nLevels: a b\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, c(1, 3), value = c(\"z\", \"b\")) :\n  invalid factor level, NA generated\n", 0],
+    ["f <- factor(c(\"a\", \"b\", \"a\")); f[1:2] <- c(\"z\", \"b\", \"a\")",
+     "", "Warning messages:\n1: In `[<-.factor`(`*tmp*`, 1:2, value = c(\"z\", \"b\", \"a\")) :\n  invalid factor level, NA generated\n2: In x[...] <- m :\n  number of items to replace is not a multiple of replacement length\n", 0],
+    ["d <- as.Date(c(1, 2)) - as.Date(0); d[1] <- 5; d; d[2] <- difftime(as.Date(14), as.Date(0), units = \"weeks\"); d; w <- difftime(as.Date(10), as.Date(0), units = \"weeks\"); w[2] <- 3; w",
+     "Time differences in days\n[1] 5 2\nTime differences in days\n[1]  5 14\nTime differences in weeks\n[1] 1.428571 3.000000\n", "", 0],
+    ["d <- as.Date(0) + table(c(\"u\", \"v\")); d[\"v\"] <- as.Date(9); d; d[3] <- as.Date(1); d",
+     "           u            v \n\"1970-01-02\" \"1970-01-10\" \n           u            v              \n\"1970-01-02\" \"1970-01-10\" \"1970-01-02\" \n", "", 0],
+    ["x <- as.Date(1:3); x[c(NA, 1)] <- c(1, 2)",
+     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+    ["f <- factor(c(\"a\", \"b\", \"a\")); f[c(NA, 1)] <- c(\"a\", \"b\")",
+     "", "Error in x[...] <- m : NAs are not allowed in subscripted assignments\nCalls: [<- -> [<-.factor\n", 1],
+  ];
+  for (const [src, stdout, stderr, status] of cases) {
+    assert.deepEqual(rill(src, ROOT), { stdout, stderr, status }, src);
+  }
+});
+
+// (#11159's review) the Codex review of the [<- methods: `[<-` by name on a one-way array drops its dim (`[[<-` keeps
+// it); a Date's empty value returns it before the subscripts are forced (and `[<-`(d, 2, numeric(0)) is R's missing
+// value); a factor's empty value keeps its codes; empty values, `[[<-` of a factor with two values and an unknown
+// integer level are under the method's call and frames; a long "Calls:" line is elided as R's.  The outputs are R's,
+// from black-box runs (R 4.3.3; the review's R 4.5.3 rows agree).
+test("x[i] <- value: one-way arrays by name, empty values and method diagnostics, as R's [<- methods", () => {
+  const cases: [string, string, string, number][] = [
+    ["d <- as.Date(0) + table(c(\"u\", \"v\")); d[\"v\"] <- 9L; is.array(d); names(d); x <- d - as.Date(0); x[[\"v\"]] <- 9; is.array(x)",
+     "[1] FALSE\n[1] \"u\" \"v\"\n[1] FALSE\n", "", 0],
+    ["y <- (as.Date(0) + table(c(\"u\", \"v\"))) - as.Date(0); y[\"v\"] <- 9; is.array(y); y[rep(FALSE, 3)] <- numeric(0); names(y)",
+     "[1] FALSE\n[1] \"u\" \"v\" \"\" \n", "", 0],
+    ["d <- as.Date(1:3); `[<-`(d, 2, numeric(0))",
+     "", "Error in `[<-.Date`(d, 2, numeric(0)) : \n  argument \"value\" is missing, with no default\nCalls: [<- -> [<-.Date\n", 1],
+    ["d <- as.Date(1:3); n <- 0; d[{n <- n + 1; 2}] <- numeric(0); n; d[stop(\"forced\")] <- numeric(0); d[2] <- list(); d",
+     "[1] 0\n[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n", "", 0],
+    ["f <- factor(c(\"a\", \"b\")); f[1:2] <- c(1L, 3L); as.integer(f); f[2:1] <- 2:1; f[1:2] <- c(5L, NA)",
+     "[1] NA NA\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(1L, 3L)) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2:1, value = 2:1) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(5L, NA)) :\n  invalid factor level, NA generated\n", 0],
+    ["f <- factor(c(\"a\", \"b\")); f[rep(FALSE, 3)] <- character(0); typeof(f); f; f[] <- \"q\"",
+     "[1] \"integer\"\n[1] a    b    <NA>\nLevels: a b\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, , value = \"q\") :\n  invalid factor level, NA generated\n", 0],
+    ["f <- factor(c(\"a\", \"b\")); f[1] <- character(0)",
+     "", "Error in x[...] <- m : replacement has length zero\nCalls: [<- -> [<-.factor\n", 1],
+    ["d <- as.Date(1:3) - as.Date(0); d[1] <- numeric(0)",
+     "", "Error in NextMethod(\"[<-\") : replacement has length zero\nCalls: [<- -> [<-.difftime -> NextMethod\n", 1],
+    ["f <- factor(c(\"a\", \"b\")); f[[1]] <- c(\"a\", \"z\")",
+     "", "Error in x[[...]] <- m : more elements supplied than there are to replace\nCalls: [[<- -> [[<-.factor\nIn addition: Warning message:\nIn `[[<-.factor`(`*tmp*`, 1, value = c(\"a\", \"z\")) :\n  invalid factor level, NA generated\n", 1],
+    ["f <- factor(c(\"a\", \"b\")); f[[1]] <- character(0)",
+     "", "Error in x[[...]] <- m : replacement has length zero\nCalls: [[<- -> [[<-.factor\n", 1],
+    ["a <- function() b(); b <- function() g(); g <- function() h(); h <- function() j(); j <- function() { d <- as.Date(1:3); d[c(NA, 1)] <- 1:2 }; a()",
+     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+  ];
+  for (const [src, stdout, stderr, status] of cases) {
+    assert.deepEqual(rill(src, ROOT), { stdout, stderr, status }, src);
+  }
+});
+
+// (#11159's second review) a Date's empty value: `value` named anywhere among `[<-`'s arguments is the method's value
+// (R 4.5.3 returns d); a subscript named x or value, which R's method takes as its own formal (d[x = as.Date(9)] <-
+// list() is as.Date(9), d[value = 2] <- list() an error), is refused, never d as it was
+test("a Date's empty replacement matches value and x by name as R's method, or refuses", () => {
+  assert.deepEqual(rill("d <- as.Date(1:3); `[<-`(d, value = numeric(0), numeric(0))", ROOT),
+    { stdout: "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n", stderr: "", status: 0 });
+  for (const src of ["d <- as.Date(1:3); d[x = as.Date(9)] <- list(); d", "d <- as.Date(1:3); d[value = 2] <- list(); d",
+                     "d <- as.Date(1:3); `[<-`(d, x = as.Date(9), value = numeric(0))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support \[<- of a Date with an argument named x or value yet/, src);
+  }
+});
+
 // (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
 // aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
 // value, which is refused, never the global function's value
@@ -368,6 +483,22 @@ test("aggregate() with FUN = \"array\" shadowed globally is refused, not the glo
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, /doesn't support aggregate\(\) whose FUN returns other than one value yet/, src);
+  }
+});
+
+// (#4219) a name R has in its own packages but Sagebrush has no builtin for (eigen, kronecker) is refused by
+// aggregate()'s default and formula methods, never the global function of that name: with eigen <- sum, R 4.5.3 finds
+// its own eigen() and errors (a non-square matrix), where the global sum would print the groups' totals 7 and 17
+test("aggregate() with FUN = a name of R's own packages shadowed globally is refused, not the global function's value", () => {
+  for (const name of ["eigen", "kronecker"]) {
+    for (const call of ['aggregate(7:9, list(g = c(1, 2, 2)), FUN = "NAME")',
+                        'aggregate(x ~ g, data.frame(x = 7:9, g = c(1, 2, 2)), FUN = "NAME")']) {
+      const src = name + " <- sum; " + call.replace("NAME", name);
+      const r = rill(src, ROOT);
+      assert.equal(r.status, 1, src);
+      assert.equal(r.stdout, "", src);
+      assert.equal(r.stderr, `Error: Sagebrush's R doesn't support aggregate(FUN = "${name}") through the default or formula method yet\n`, src);
+    }
   }
 });
 
@@ -517,6 +648,51 @@ test("print(max =) of a named matrix it doesn't shorten prints the matrix and it
   assert.equal(short.status, 1);
   assert.equal(short.stdout, "");
   assert.match(short.stderr, /print\(max =\) of this kind of value/);
+});
+
+test("matrix() and array() keep dimnames of only NULL or empty parts, so they take precedence in arithmetic (#5039)", () => {
+  // (R 4.5.3: a dimnames list of one or more parts is kept even when every part is NULL or empty, and the first
+  // operand's dimnames win; only an empty list() gives none, so the second operand's names show)
+  const named = 'matrix(1:4, 2, dimnames = list(NULL, c("x", "y")))';
+  const unnamed = "     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n";
+  for (const first of [
+    "matrix(1:4, 2, dimnames = list(NULL, NULL))",
+    "matrix(1:4, 2, dimnames = list(NULL))",
+    "matrix(1:4, 2, dimnames = list(character(0), NULL))",
+    "array(1:4, c(2, 2), dimnames = list(NULL, NULL))",
+    "array(1:4, c(2, 2), dimnames = list(NULL))",
+    "array(1:4, c(2, 2), dimnames = list(character(0), character(0)))",
+  ]) {
+    assert.deepEqual(rill(first + " + " + named, ROOT), { stdout: unnamed, stderr: "", status: 0 }, first);
+  }
+  for (const first of ["matrix(1:4, 2)", "matrix(1:4, 2, dimnames = list())", "array(1:4, c(2, 2), dimnames = list())"]) {
+    assert.deepEqual(rill(first + " + " + named, ROOT), { stdout: "     x y\n[1,] 2 6\n[2,] 4 8\n", stderr: "", status: 0 }, first);
+  }
+  // (the named operand first keeps its names; a comparison and three extents follow the same rule)
+  assert.deepEqual(rill('matrix(1:4, 2, dimnames = list(c("r", "s"), c("x", "y"))) - matrix(1:4, 2, dimnames = list(NULL, NULL))', ROOT),
+    { stdout: "  x y\nr 0 0\ns 0 0\n", stderr: "", status: 0 });
+  assert.deepEqual(rill('matrix(1:4, 2, dimnames = list(NULL, NULL)) == ' + named, ROOT),
+    { stdout: "     [,1] [,2]\n[1,] TRUE TRUE\n[2,] TRUE TRUE\n", stderr: "", status: 0 });
+  assert.deepEqual(rill("array(1:8, c(2, 2, 2), dimnames = list(NULL)) * array(1:8, c(2, 2, 2), dimnames = list(c('a', 'b'), NULL, NULL))", ROOT),
+    { stdout: ", , 1\n\n     [,1] [,2]\n[1,]    1    9\n[2,]    4   16\n\n, , 2\n\n     [,1] [,2]\n[1,]   25   49\n[2,]   36   64\n\n", stderr: "", status: 0 });
+  // (the attribute itself; t() and apply() across both margins keep it, and an empty list() part is NULL, R 4.5.3)
+  const nulls = "[[1]]\nNULL\n\n[[2]]\nNULL\n\n";
+  const x = "x <- matrix(1:4, 2, dimnames = list(NULL)); ";
+  for (const expr of [
+    "matrix(1:4, 2, dimnames = list(NULL, NULL))", "array(1:4, c(2, 2), dimnames = list(NULL))", "t(x)", "t(t(x))",
+    "t(matrix(integer(0), 0, 2, dimnames = list(NULL)))", "apply(x, c(1, 2), function(v) v)", "apply(x, c(2, 1), function(v) v * 1.5)",
+    "apply(x, c(1, 2), function(v) v, simplify = FALSE)", "matrix(1:4, 2, dimnames = list(list()))",
+    "matrix(1:4, 2, dimnames = list(list(), list()))", "array(1:4, c(2, 2), dimnames = list(list()))",
+  ]) {
+    assert.deepEqual(rill(x + 'attr(' + expr + ', "dimnames")', ROOT), { stdout: nulls, stderr: "", status: 0 }, expr);
+  }
+  for (const expr of ["matrix(1:4, 2, dimnames = list())", "t(matrix(1:4, 2))", "t(1:3)", "apply(matrix(1:4, 2), c(1, 2), function(v) v)", "crossprod(x)", "x %*% x"]) {
+    assert.deepEqual(rill(x + 'attr(' + expr + ', "dimnames")', ROOT), { stdout: "NULL\n", stderr: "", status: 0 }, expr);
+  }
+  assert.deepEqual(rill(x + "t(x) + " + named, ROOT), { stdout: "     [,1] [,2]\n[1,]    2    5\n[2,]    5    8\n", stderr: "", status: 0 });
+  assert.deepEqual(rill(x + "apply(x, c(1, 2), function(v) v) + " + named, ROOT), { stdout: unnamed, stderr: "", status: 0 });
+  assert.deepEqual(rill('attr(matrix(1:4, 2, dimnames = list(list(), c("x", "y"))), "dimnames")', ROOT),
+    { stdout: '[[1]]\nNULL\n\n[[2]]\n[1] "x" "y"\n\n', stderr: "", status: 0 });
 });
 
 // A two-way table's gap padding is reserved for the rows and columns max lets through, not every cell
@@ -882,9 +1058,13 @@ def spy(self):
     return r
 mem.Reservation.__enter__ = spy
 out = {}
+loaded = []
 for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 'r <- d[rep(1L, 8192)]',
              'r <- d[, rep(1L, 3), drop = TRUE]', 'r <- d[, rep(1L, 3)]', 'r <- d[1, rep(1L, 3), drop = TRUE]']:
     reserved[0] = 0
+    # (no module may be first imported inside the measured window: its import is memory no reservation counts,
+    # and whether it happens there depends on what ran before, #4231's track/r report)
+    before = set(sys.modules)
     tracemalloc.start()
     try:
         s.evaluate(parse(code)[0])
@@ -895,6 +1075,8 @@ for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     out[code].append(peak <= max(reserved[0], 1 << 16))
+    loaded += sorted(set(sys.modules) - before)
+out["loaded"] = loaded
 print(json.dumps(out))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
@@ -906,6 +1088,7 @@ print(json.dumps(out))
   assert.deepEqual(got["r <- d[, rep(1L, 3), drop = TRUE]"], ["admitted", [2500, 2502, 2502], false, true]);
   assert.deepEqual(got["r <- d[, rep(1L, 3)]"], ["admitted", [2500, 2502, 2502], false, true]);
   assert.deepEqual(got["r <- d[1, rep(1L, 3), drop = TRUE]"], ["admitted", [2500, 2500, 2500], true, true]);
+  assert.deepEqual(got.loaded, [], "modules first imported inside a measured window");
 });
 
 // (review of rank: inputs well below the fixed cap are admitted, #3223's ruling) one long string among 882,999 NAs,
@@ -1424,7 +1607,8 @@ print(json.dumps({"peaks": out, "rankGuard": guard}))
 
 // (the SEC and Codex reviews of #3354) read.csv's measured peak stays within its reservation, taken before the text is
 // joined or split: one long quoted field of "" fragments, wide characters, text vectors of many short elements, and
-// short records under a wide header (their NA cells reserved before the columns are built); one byte
+// short records under a wide header (their NA cells reserved before the columns are built), and missing elements
+// (read as the line NA); one byte
 // short, it is refused before it builds anything, with nothing left reserved
 test("§8.5: read.csv's measured peak stays within its reservation, and a refusal comes before the join", () => {
   const src = `
@@ -1444,6 +1628,9 @@ s.globals["many"] = RVector("character", ["x"] + ["1.5"] * (L // 2))
 s.globals["pairs"] = RVector("character", ["a,b"] + ["xy,zw"] * (L // 4))
 # (the Codex review: short records filled with NA cells the separators don't count)
 s.globals["ragged"] = RVector("character", [",".join("c%d" % k for k in range(500))] + ["1"] * 500)
+# (the Codex review of #8031: missing elements, read as the line NA, are not copied before the reservation)
+s.globals["missing"] = RVector("character", ["x"] + [None] * (L // 2))
+s.globals["mixed"] = RVector("character", ["a,b"] + [None, "xy,zw"] * (L // 8))
 mem.SMALL_BYTES = 0
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -1463,7 +1650,7 @@ def measured(sess, call, args):
         tracemalloc.stop()
 C.ENTRIES["read.csv"] = measured
 out = {}
-for v in ["quoted", "wide", "many", "pairs", "ragged"]:
+for v in ["quoted", "wide", "many", "pairs", "ragged", "missing", "mixed"]:
     code = "d <- read.csv(text = %s)" % v
     reserved[0] = peak[0] = 0
     s.evaluate(parse(code)[0])
@@ -3929,4 +4116,143 @@ for src in ('seq(x, length.out = 1000000, by = "month")', 'format(x, "%999999999
 print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
+});
+
+test("the dplyr family loads at the first library() of one of its packages, never at Rill's start", () => {
+  const got = py(`
+import json, sys, io
+import _rill
+from _rill.eval import Session
+from _rill.parse import parse
+fam = lambda: sorted(m for m in sys.modules if m.startswith("_rill.dplyr") or m == "_rill.tibble")
+out = io.StringIO()
+s = Session(out.write, out.write)
+s.evaluate(parse("x <- data.frame(a = 1:2); print(x)")[0])
+s.evaluate(parse("print(x)")[0])
+cold = fam()
+s.evaluate(parse("library(tibble)")[0])
+warm = fam()
+print(json.dumps([cold, "_rill.dplyr.attach" in warm, "_rill.tibble" in warm]))
+`);
+  assert.deepEqual(got, [[], true, true]);
+});
+
+// (#7763's final-round review, item 1, and #7842's round 1) filter(), arrange() and mutate() admit their whole peak
+// before building anything, as `[` does: with the frame already built and a 64 KiB allowance, each is refused where
+// d[TRUE, , drop = FALSE] is, filter() even when no row is kept (its mask and positions are n long), and nothing
+// stays reserved; columns recycled by one mutate(), tibble() or as_tibble() are admitted together
+test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+out = io.StringIO()
+s = Session(out.write, out.write)
+for src in ("library(dplyr, warn.conflicts = FALSE)", "d <- data.frame(x = 1:50000)", "e <- data.frame(x = 1:10)",
+            "flags <- rep(TRUE, 50000)", "none <- rep(FALSE, 50000)", "w <- data.frame(x = 1:150000)", "wx <- w$x"):
+    s.evaluate(parse(src)[0])
+real = mem._allowance
+def run(srcs, allowance):
+    mem._allowance = lambda: (allowance - mem.open_bytes(), None)
+    r = {}
+    for src in srcs:
+        try:
+            v = s.evaluate(parse(src)[0])
+            r[src] = v.data[0]
+        except Exception as e:
+            r[src] = "refused" if "allocate" in str(e) or type(e).__name__ == "SagebrushMemoryError" else type(e).__name__ + ": " + str(e)
+        r[src + " open"] = mem.open_bytes()
+    mem._allowance = real
+    return r
+r = run(("nrow(d[TRUE, , drop = FALSE])", "nrow(filter(d, TRUE))", "nrow(filter(d, flags))", "nrow(filter(d, none))",
+         "nrow(arrange(d, x))", "nrow(mutate(d, y = 1L))", "nrow(filter(e, x > 5))", "nrow(arrange(e, x))",
+         "nrow(mutate(e, y = 1L))", "nrow(arrange(d))"), 64 * 1024)
+r.update(run(("ncol(mutate(w, y = TRUE))", "ncol(mutate(w, y = TRUE, z = FALSE))", "ncol(tibble(x = wx, y = TRUE))",
+              "ncol(tibble(x = wx, y = TRUE, z = FALSE))", "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))",
+              "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))", "ncol(mutate(w, y = TRUE, y = FALSE))",
+              "ncol(mutate(w, y = TRUE, z = y, y = NULL, t = FALSE))",
+              "ncol(mutate(w, y = TRUE, z = y, y = NULL, z = NULL, t = FALSE))",
+              "ncol(mutate(w, y = TRUE, z = \`names<-\`(y, NULL), y = NULL, t = FALSE))"),
+             3 * 1024 * 1024 // 2))
+# (every way Rill shares a column's data list inside mutate(): the alias stays reserved while live, and once both
+# references are gone nothing is left reserved)
+shares = ["y", "(y)", "invisible(y)", "y[]", "\`names<-\`(y, NULL)",
+          "{v <- y; names(v) <- NULL; v}", "{v <- y; v}"]
+r.update(run(tuple("ncol(mutate(w, y = TRUE, z = %s, y = NULL, t = FALSE))" % e for e in shares)
+             + tuple("ncol(mutate(w, y = TRUE, z = %s, y = NULL, z = NULL, t = FALSE))" % e for e in shares),
+             3 * 1024 * 1024 // 2))
+# (with room for both buffers, the replacement is admitted and every reservation is given back)
+ok = run(("ncol(mutate(w, y = TRUE, y = FALSE))",), 4 * 1024 * 1024)
+r.update({"roomy " + k: v for k, v in ok.items()})
+print(json.dumps(r))
+`);
+  const want: Record<string, unknown> = {
+    "nrow(d[TRUE, , drop = FALSE])": "refused", "nrow(filter(d, TRUE))": "refused",
+    "nrow(filter(d, flags))": "refused", "nrow(filter(d, none))": "refused", "nrow(arrange(d, x))": "refused",
+    "nrow(mutate(d, y = 1L))": "refused",
+    // (small results are admitted under the same allowance)
+    "nrow(filter(e, x > 5))": 5, "nrow(arrange(e, x))": 10, "nrow(mutate(e, y = 1L))": 10,
+    // (#7842's round 2: arrange() with no keys sorts nothing and reserves nothing)
+    "nrow(arrange(d))": 50000,
+    // (one recycled column of 150000 fits 1.5 MiB; two, held together, don't)
+    "ncol(mutate(w, y = TRUE))": 2, "ncol(mutate(w, y = TRUE, z = FALSE))": "refused",
+    "ncol(tibble(x = wx, y = TRUE))": 2, "ncol(tibble(x = wx, y = TRUE, z = FALSE))": "refused",
+    "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))": "refused",
+    // (#7842's round 2: a removed column gives its reservation back)
+    "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))": 2,
+    // (a replaced column stays reserved until its replacement is installed: old and new y are live together)
+    "ncol(mutate(w, y = TRUE, y = FALSE))": "refused",
+    // (#7842's final-round delta: a buffer stays reserved while any live column aliases it; once the last one
+    // goes, it is given back)
+    "ncol(mutate(w, y = TRUE, z = y, y = NULL, t = FALSE))": "refused",
+    "ncol(mutate(w, y = TRUE, z = y, y = NULL, z = NULL, t = FALSE))": 2,
+    // (an alias through a wrapper on the same data counts too)
+    "ncol(mutate(w, y = TRUE, z = \`names<-\`(y, NULL), y = NULL, t = FALSE))": "refused",
+    "roomy ncol(mutate(w, y = TRUE, y = FALSE))": 2,
+  };
+  for (const e of ["y", "(y)", "invisible(y)", "y[]", "`names<-`(y, NULL)",
+                   "{v <- y; names(v) <- NULL; v}", "{v <- y; v}"]) {
+    want[`ncol(mutate(w, y = TRUE, z = ${e}, y = NULL, t = FALSE))`] = "refused";
+    want[`ncol(mutate(w, y = TRUE, z = ${e}, y = NULL, z = NULL, t = FALSE))`] = 2;
+  }
+  for (const k of Object.keys(want)) want[k + " open"] = 0;
+  assert.deepEqual(got, want);
+});
+
+// dplyr's grouping and n_distinct() reserve their peak before building it (design/rill.md §8.5): at a 1 MiB
+// allowance, 10,000 groups are refused, and with room each possible group is reserved (CPython's tracemalloc
+// measured 4.2 MB for this split against the 5.6 MB reserved).
+test("dplyr: group_by(), count() and n_distinct() reserve their peak before building", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+for src in ("library(dplyr, warn.conflicts = FALSE)", "df <- data.frame(g = seq_len(10000L))"):
+    s.evaluate(parse(src)[0])
+mem._allowance = lambda: ((1 << 20) - mem.open_bytes(), None)
+out = []
+for src in ("group_by(df, g)", "count(df, g)", "n_distinct(df$g)"):
+    try:
+        s.evaluate(parse(src)[0])
+        out.append("admitted")
+    except _memguard.SagebrushMemoryError:
+        out.append(mem.open_bytes())
+from _rill.dplyr import groups
+mem._allowance = lambda: (1 << 40, None)
+reserved = []
+real = mem.Reservation.__enter__
+def spy(self):
+    reserved.append(self.nbytes)
+    return real(self)
+mem.Reservation.__enter__ = spy
+df = s.evaluate(parse("df")[0])
+split = groups.split_rows(df, ["g"])
+print(json.dumps([out, len(split), max(reserved) >= 10000 * groups.GROUP_BYTES]))
+`);
+  assert.deepEqual(got, [[0, 0, 0], 10000, true]);
 });

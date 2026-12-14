@@ -17,6 +17,7 @@ cut), are not in the subset.
 import numpy as np
 
 from ._pd_column import Column
+from ._pd_datetime import Timestamp
 from ._pd_index import Index
 
 __all__ = ["Interval", "IntervalDtype", "IntervalIndex"]
@@ -38,9 +39,14 @@ class Interval(object):
     __slots__ = ("_pd_left", "_pd_right", "_pd_closed")
 
     def __init__(self, left, right, closed="right"):
+        # (pandas' order: the ends' types, then closed, then the ends' order)
+        # (pandas' own error for ends that are not numbers, Timestamps or Timedeltas: bools, strings, None, ...)
+        if not all(_number(v) or isinstance(v, Timestamp) for v in (left, right)):
+            raise ValueError("Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.")
         if closed not in _CLOSED:
             raise ValueError("invalid option for 'closed': %s" % (closed,))
         if not (_number(left) and _number(right)):
+            # (Timestamp ends are valid in pandas but not in the subset)
             raise _refuse("Interval of %s and %s ends (numbers only)" % (type(left).__name__, type(right).__name__))
         if not left <= right:
             raise ValueError("left side of interval must be <= right side")
@@ -78,10 +84,8 @@ class Interval(object):
 
     @property
     def mid(self):
-        try:
-            return 0.5 * (self._pd_left + self._pd_right)
-        except OverflowError:
-            return self._pd_left + 0.5 * (self._pd_right - self._pd_left)
+        # (as pandas: no fallback, so Python int ends past float's range raise its OverflowError)
+        return 0.5 * (self._pd_left + self._pd_right)
 
     @property
     def length(self):
@@ -214,6 +218,38 @@ class IntervalIndex(Index):
     def right(self):
         return Index(np.array([v.right if isinstance(v, Interval) else np.nan for v in self.tolist()], dtype=np.float64))
 
+    def _pd_ends(self):
+        return [(v.left, v.right) if isinstance(v, Interval) else (np.nan, np.nan) for v in self.tolist()]
+
+    @property
+    def is_monotonic_increasing(self):
+        # (the intervals in order of (left, right); a missing one makes it False, as for any Index)
+        e = self._pd_ends()
+        return all(a == a for a, _ in e) and all(e[i] <= e[i + 1] for i in range(len(e) - 1))
+
+    @property
+    def is_monotonic_decreasing(self):
+        e = self._pd_ends()
+        return all(a == a for a, _ in e) and all(e[i] >= e[i + 1] for i in range(len(e) - 1))
+
+    @property
+    def is_overlapping(self):
+        # (in order of (left, right), missing ones left out, an interval overlaps another only if it overlaps the
+        # next; ends that meet overlap when both are closed, so only for closed='both'; unless closed='both', an
+        # interval with left == right is empty and overlaps nothing, so it is left out too)
+        both = self._pd_closed == "both"
+        e = sorted((a, b) for a, b in self._pd_ends() if a == a and (both or a != b))
+        return any(e[i + 1][0] <= e[i][1] if both else e[i + 1][0] < e[i][1] for i in range(len(e) - 1))
+
+    @property
+    def is_non_overlapping_monotonic(self):
+        # (each interval ends before the next starts, or starts after the next ends; a missing one compares False)
+        e = self._pd_ends()
+        r = range(len(e) - 1)
+        if self._pd_closed == "both":
+            return all(e[i][1] < e[i + 1][0] for i in r) or all(e[i][0] > e[i + 1][1] for i in r)
+        return all(e[i][1] <= e[i + 1][0] for i in r) or all(e[i][0] >= e[i + 1][1] for i in r)
+
     def copy(self, name=None):
         return IntervalIndex._pd_new(self.tolist(), self._pd_closed, self._pd_name if name is None else name)
 
@@ -231,16 +267,9 @@ class IntervalIndex(Index):
         return isinstance(other, IntervalIndex) and self.tolist() == other.tolist() and self._pd_closed == other._pd_closed
 
     def __repr__(self):
-        from ._pd_repr import _opt
-        strs = ["NaN" if not isinstance(v, Interval) else str(v) for v in self.tolist()]
-        head = "IntervalIndex(["
-        attrs = "dtype='%s'" % self.dtype
-        if self._pd_name is not None:
-            attrs += ", name=%r" % (self._pd_name,)
-        body = head + ", ".join(strs) + "],"
-        width = _opt("width") or 80
-        if len(body) + 1 + len(attrs) + 1 <= width:
-            return body + " " + attrs + ")"
-        return body + "\n" + " " * len("IntervalIndex(") + attrs + ")"
+        # (pandas' Index repr: the Intervals padded to one width and wrapped at the display width, then dtype=, name=
+        # and length= past max_seq_items)
+        from ._pd_repr import index_repr
+        return index_repr(self)
 
     __str__ = __repr__

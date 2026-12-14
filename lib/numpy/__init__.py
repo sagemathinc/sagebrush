@@ -486,12 +486,34 @@ class complex64(complex, complexfloating):
     __slots__ = ()
     __hash__ = complex.__hash__
 
+    def __new__(cls, *args, **kwargs):
+        # (each part rounded to float32, as NumPy stores it: np.complex64(1.1 + 2.2j).real is float32's 1.1)
+        z = complex.__new__(cls, *args, **kwargs)
+        re, im = _f32(z.real), _f32(z.imag)
+        if re == z.real and im == z.imag:
+            return z
+        return complex.__new__(cls, re, im)
+
     def __repr__(self):
-        r = complex.__repr__(self)
+        r = _c64_text(self)
         return "np.complex64(%s)" % (r[1:-1] if r.startswith("(") else r)
 
     def __str__(self):
-        return complex.__repr__(self)
+        return _c64_text(self)
+
+
+def _c64_text(z):
+    """complex's repr of z with each part in float32's shortest digits (NumPy's: 3.0000002+0j, not
+    3.000000238418579+0j): no '.0' on an integral part, and no parentheses for a positive zero real part."""
+    def part(x):
+        s = _np.format_f32(x)
+        return s[:-2] if s.endswith(".0") else s
+    re, im = z.real, z.imag
+    ims = part(im)
+    if re == 0 and _math.copysign(1.0, re) > 0:
+        return ims + "j"
+    sign = "" if ims.startswith("-") else "+"
+    return "(%s%s%sj)" % (part(re), sign, ims)
 
 
 True_ = bool_(True)
@@ -687,6 +709,10 @@ asfarray = _removed_alias(_asfarray, "asfarray", "np.asarray(a, dtype=float)")
 def _contiguous(a, forward):
     # (each axis's stride is the item size times the sizes of the axes after
     # it, C order, or before it, Fortran order; axes of size 1 don't matter)
+    # (an array with no elements is both C and F contiguous, whatever its
+    # strides, as NumPy's flags)
+    if a.size == 0:
+        return True
     step = a.itemsize
     axes = list(zip(a.shape, a.strides))
     for n, st in (axes if forward else reversed(axes)):
@@ -763,14 +789,41 @@ def arange(start, stop=None, step=None, dtype=None, *, like=None):
     return _np.arange(start, stop, step, dtype)
 
 
+def _linspace_kind(x):
+    # (an endpoint as result_type sees it: a NumPy scalar or array itself; a Python number, or a subclass of one, as a
+    # plain one of its type, so a subclass's attributes, a dtype property, are not read; anything else None, object)
+    if isinstance(x, (generic, ndarray)):
+        return x
+    for t, v in ((_builtins.bool, False), (_builtins.int, 0), (_builtins.float, 0.0), (_builtins.complex, 0j)):
+        if isinstance(x, t):
+            return v
+    return None
+
+
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
-    a = _np.linspace(start, stop, num, endpoint, dtype)
-    # (as NumPy's: an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move
-    # that leaves the layout as it was, the samples' own axis by another name, keeps the array its own, not a view)
+    # (num's __index__ called once, as NumPy's: the index passed on; a num that has none, a float, to the runtime's
+    # refusal)
+    try:
+        n = _operator.index(num)
+    except TypeError:
+        n = num
+    a = _np.linspace(start, stop, n, endpoint, dtype)
+    # (as NumPy's: its samples are a view of the buffer it computes in, result_type(start, stop, float(num)), when
+    # there is a step (num - 1 with the endpoint, else num, above 0) or the axis is moved; a dtype other than that one
+    # is a cast, and the result its own)
+    # (num taken through its index, as NumPy's: an __index__ object, or an unsigned 0 without wrapping round; endpoints
+    # other than numbers, a Fraction or a Decimal, are computed in object, so any dtype given is a cast)
+    s, t = _linspace_kind(start), _linspace_kind(stop)
+    computed = result_type(s, t, float(n)) if s is not None and t is not None else _dtype_of(object)
+    view = ((n - 1 if endpoint else n) > 0 or axis != 0) and (dtype is None or _dtype_of(dtype) == computed)
+    # (an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move that leaves the
+    # layout as it was, the samples' own axis by another name, keeps an array that is not a view its own)
     if axis != 0:
         moved = moveaxis(a, 0, axis)
-        if moved.shape != a.shape or moved.strides != a.strides:
+        if view or moved.shape != a.shape or moved.strides != a.strides:
             a = moved
+    elif view:
+        a = a.view()
     if retstep:
         div = (num - 1) if endpoint else num
         return a, ((stop - start) / div if div > 0 else nan)
@@ -878,6 +931,21 @@ def triu_indices_from(arr, k=0):
     if arr.ndim != 2:
         raise ValueError("input array must be 2-d")
     return triu_indices(arr.shape[-2], k, arr.shape[-1])
+
+
+def diag_indices(n, ndim=2):
+    # (as NumPy's: the same index array once per axis)
+    idx = arange(n)
+    return (idx,) * ndim
+
+
+def diag_indices_from(arr):
+    # (arr as given, as NumPy's: a list has no ndim)
+    if not arr.ndim >= 2:
+        raise ValueError("input array must be at least 2-d")
+    if not _builtins.all(d == arr.shape[0] for d in arr.shape):
+        raise ValueError("All dimensions of input must be of equal length")
+    return diag_indices(arr.shape[0], arr.ndim)
 
 
 def meshgrid(*xi, indexing="xy", sparse=False, copy=True):
@@ -1932,6 +2000,19 @@ def angle(z, deg=False):
     return rad2deg(a) if deg else a
 
 
+def real_if_close(a, tol=100):
+    """a's real part when every imaginary part is below tol (in machine epsilons of a's dtype when tol > 1), as
+    NumPy's; a itself otherwise, and for a real a."""
+    a = asanyarray(a)
+    if a.dtype.kind != "c":
+        return a
+    if tol > 1:
+        tol = finfo(a.dtype).eps * tol
+    if all(absolute(a.imag) < tol):
+        a = a.real
+    return a
+
+
 def iscomplexobj(x):
     return asarray(x).dtype.kind == "c"
 
@@ -2227,10 +2308,34 @@ def _reduce_axes(a, axis):
     return tuple(axes)
 
 
+_NO_ARRAY_METHOD = object()
+
+
+def _where_array_method(where):
+    # (a where= mask's __array__, as NumPy takes it (#3941), or _NO_ARRAY_METHOD: never for an array, a NumPy scalar,
+    # a type, a Python scalar or a subclass of one, or a buffer (a bytearray, a memoryview, or any type with __buffer__);
+    # nor for an object with __array_struct__ or __array_interface__: NumPy reads those and buffers ahead of __array__
+    # (not read here: such an object keeps its truth value).
+    # Looked up on the object itself, so an __array__ of None is called, and refused, as NumPy's)
+    if isinstance(where, (ndarray, generic, type, _builtins.int, _builtins.float, _builtins.complex, _builtins.str,
+                          _builtins.bytes, _builtins.bytearray, _builtins.memoryview)) \
+            or hasattr(where, "__array_struct__") or hasattr(where, "__array_interface__") \
+            or hasattr(type(where), "__buffer__"):
+        return _NO_ARRAY_METHOD
+    return getattr(where, "__array__", _NO_ARRAY_METHOD)
+
+
 def _where_mask(a, where, axis):
     # (a reduction's where=: a bool mask. An array is converted by the safe rule (an int or float one refused, a 0-d one
     # as a scalar in NumPy's words), anything else by its truth values, below. Then the reduction's axes are checked,
     # and then the mask must broadcast to the operand without stretching it, refused in NumPy's words: NumPy's order)
+    m = _where_array_method(where)
+    if m is not _NO_ARRAY_METHOD:
+        # (an array-protocol object is its array, as NumPy's: its __array__ asked for bool positionally, the result
+        # then converted by the safe rule below, not the object's own truth value, #3941)
+        where = m(_np_dtype("bool"))
+        if not isinstance(where, ndarray):
+            raise ValueError("object __array__ method not producing an array")
     if isinstance(where, ndarray):
         w = where
         if w.dtype != bool_:
@@ -2384,6 +2489,7 @@ def _no_identity(a, axis, where, name):
 
 def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     _high_out(out)
+    where = _where_once(where)  # (the mask converted before the operand, as NumPy's, #3941)
     # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
     a = asarray(a)
     if out is not None:
@@ -2416,6 +2522,7 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
 def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     # (initial starts the product, as NumPy's reduction: not a last factor)
     _high_out(out)
+    where = _where_once(where)  # (the mask converted before the operand, as sum's)
     a = asarray(a)  # (converted once, as sum's)
     if out is not None:
         # (NumPy's prod into out is multiply.reduce's (B74): out's shape checked, the loop resolved from out's dtype)
@@ -2588,7 +2695,9 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
     if mean is None:
         if where is True:
             _count(a, axis)  # (the axis first, as NumPy's _var: a 0-d operand's 0 its AxisError)
-        out = _reduction_out("add", a, axis, keepdims, out, where)  # (a given mean's broadcast decides out's shape)
+            out = _reduction_out("add", a, axis, keepdims, out)  # (a given mean's broadcast decides out's shape)
+        # (with a mask, as NumPy's _var, out is checked by the last sum only: after the count and the mean have taken
+        # the mask, so an __array__ mask is called as often and its errors come in NumPy's order, #3941)
     if where is not True or mean is not None or dtype is not None or out is not None:
         # (a dtype computes in it, as NumPy's _var (B74): int16 var of [0, 2, 3] is int16(2); out holds the sum, then
         # the quotient: [0., 20.] into int8 is -56 / 2)
@@ -2923,12 +3032,16 @@ def _nan_minmax(a, axis, out, keepdims, initial, where, is_max):
     # (NumPy's nanmax/nanmin reduce with fmax/fmin, the names in their errors; a where mask needs initial first)
     # (the runtime's first-wins fold skips a NaN element itself; only a complex array is filled first)
     name = "fmax" if is_max else "fmin"
-    where = _where_once(where)
-    if isinstance(a, ndarray) and a.dtype.kind != "O":
+    given_array = isinstance(a, ndarray)
+    if given_array:
+        where = _where_once(where)
+    if given_array and a.dtype.kind != "O":
         out = None if out is None else _one_out(out)  # (fmax's reduce takes out= by keyword: a tuple of one too)
     else:
         _high_out(out)  # (anything else goes to amax's, which refuses a tuple, B74)
     a = asarray(a)  # (converted once, after the branch on what was given, as sum's)
+    if not given_array:
+        where = _where_once(where)  # (anything but an array converted before its mask, as NumPy's, #3941)
     if out is not None and initial is not None and not _backwards(a):
         # (into out from initial: fmax's or fmin's reduce, its loop resolved from out's dtype, B74)
         _FOLD.append("fold")
@@ -3389,7 +3502,9 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
         axis = _normalize_axis_tuple(axis, a.ndim, argname="axis")
     if weights is None:
         avg = mean(a, axis, keepdims=keepdims)
-        scl = float64(_count(a, axis))
+        # (as NumPy: the weight count in the average's own type, sum_of_weights being of retval's type; a.size over
+        # avg.size, so an average with no elements raises ZeroDivisionError as NumPy's does)
+        scl = avg.dtype.type(a.size / avg.size)
     else:
         w = asarray(weights)
         if w.shape != a.shape:
@@ -3409,7 +3524,12 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
         if any(scl == 0.0):
             raise ZeroDivisionError("Weights sum to zero, can't be normalized")
         avg = sum(a.astype(rd) * w, axis, keepdims=keepdims) / scl
-    return (avg, scl) if returned else avg
+    if returned:
+        # (as NumPy: returned's truth taken once; the sum of weights broadcast to the average's shape, a writable copy)
+        if scl.shape != avg.shape:
+            scl = broadcast_to(scl, avg.shape).copy()
+        return avg, scl
+    return avg
 
 
 def cov(m, y=None, rowvar=True, bias=False, ddof=None):
@@ -3492,8 +3612,53 @@ def _m_reshape(self, *shape, order="C", copy=None):
     return _reshape(self, shape[0] if len(shape) == 1 else shape, order, copy)
 
 
+def _ravel_order(a, order):
+    # (the axis order NumPy's ravel/flatten read the elements in: 'C' as is; 'F' reversed; 'A' as 'F' for a
+    # Fortran-contiguous array that isn't C-contiguous; 'K' NumPy's nditer memory order; the argument read as
+    # NumPy's order converter reads it: a str or bytes value, a subclass's own methods never consulted, any
+    # other type TypeError naming the type as its C tp_name does)
+    if order is None:
+        return a
+    if isinstance(order, bytes):
+        shown = bytes.__getitem__(order, slice(None))
+        o = bytes.decode(shown, "latin-1")
+    elif isinstance(order, str):
+        shown = o = str.__getitem__(order, slice(None))
+        str.encode(o, "utf-8")
+    else:
+        t = type(order)
+        mod = getattr(t, "__module__", "builtins")
+        raise TypeError("order must be str, not %s" % ("numpy." + t.__name__ if isinstance(mod, str) and mod.split(".")[0] == "numpy" else t.__name__))
+    o = str.upper(o)
+    if o not in ("C", "F", "A", "K"):
+        raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (shown,))
+    if a.ndim <= 1 or o == "C":
+        return a
+    if o == "A":
+        if not (a.flags.f_contiguous and not a.flags.c_contiguous):
+            return a
+        o = "F"
+    if o == "F":
+        return a.transpose()
+    # (NumPy's nditer axis order, npyiter_find_best_axis_ordering: an insertion sort, innermost axis first, by
+    # |stride|, where a zero stride (a broadcast or length-1 axis) is ambiguous and never decides a move)
+    st = [0 if a.shape[i] == 1 else a.strides[i] for i in range(a.ndim)]
+    perm = list(range(a.ndim - 1, -1, -1))
+    for i0 in range(1, len(perm)):
+        ipos, s0 = i0, st[perm[i0]]
+        for i1 in range(i0 - 1, -1, -1):
+            s1 = st[perm[i1]]
+            if s0 != 0 and s1 != 0:
+                if abs(s1) <= abs(s0):
+                    break
+                ipos = i1
+        perm.insert(ipos, perm.pop(i0))
+    return a.transpose(perm[::-1])
+
+
 def ravel(a, order="C"):
-    return _np.ravel(asarray(a))
+    a = asarray(a)
+    return _np.ravel(_ravel_order(a, order))
 
 
 def transpose(a, axes=None):
@@ -4223,10 +4388,44 @@ def argsort(a, axis=-1, kind=None, order=None, *, stable=None):
 
 
 def lexsort(keys, axis=-1):
-    keys = [asarray(k).tolist() for k in keys]
-    n = len(keys[0])
-    return array(sorted(range(n), key=lambda i: tuple(k[i] for k in reversed(keys))), dtype=int64)
-
+    # (as NumPy's: the last key primary; a stable argsort by each key in turn, the first key first, so each key's
+    # order is argsort's (NaN last, -0 equal to 0, complex and strings as argsort orders them) and ties keep the
+    # earlier keys' order; along axis, each 1-d slice on its own. keys: a sequence of arrays, or an array whose
+    # first axis holds them (an object array's items made arrays); a mapping, an iterator or a scalar refused)
+    import collections.abc as _abc
+    if isinstance(keys, ndarray):
+        if keys.ndim == 0:
+            raise TypeError("need sequence of keys with len > 0 in lexsort")
+        ks = [asarray(keys[i]) for i in range(keys.shape[0])]
+    elif isinstance(keys, (list, tuple)):
+        ks = [asarray(k) for k in keys]
+    elif not isinstance(keys, _abc.Mapping) and hasattr(type(keys), "__getitem__") and hasattr(type(keys), "__len__"):
+        # (any sequence, as NumPy's PySequence_Check: range, str, a class with __len__ and __getitem__)
+        ks = [asarray(keys[i]) for i in range(len(keys))]
+    else:
+        raise TypeError("need sequence of keys with len > 0 in lexsort")
+    if not ks:
+        raise TypeError("need sequence of keys with len > 0 in lexsort")
+    shape = ks[0].shape
+    for k in ks[1:]:
+        if k.shape != shape:
+            raise ValueError("all keys need to be the same shape")
+    axis = _operator.index(axis)
+    if len(shape) == 0:
+        # (0-d keys: NumPy's own case, axis 0 or -1 only)
+        if axis not in (0, -1):
+            raise _AxisError(axis, 0)
+        return int64(0)
+    axis = _normalize_axis_index(axis, len(shape))
+    if ks[0].size == 0:
+        # (no elements: an empty index array of the keys' shape, nothing allocated along the sorted axis)
+        return empty(shape, dtype=int64)
+    ks = [moveaxis(k, axis, -1) for k in ks]
+    order = broadcast_to(arange(shape[axis], dtype=int64), ks[0].shape)
+    for k in ks:
+        order = take_along_axis(order, argsort(take_along_axis(k, order, -1), axis=-1, kind="stable"), -1)
+    # (a new array owning its data, as NumPy's)
+    return array(moveaxis(order, -1, axis), dtype=int64, order="C")
 
 def searchsorted(a, v, side="left", sorter=None):
     import bisect
@@ -4642,6 +4841,11 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
     w = asarray(weights).ravel().tolist() if weights is not None else None
     lo, hi = e[0], e[-1]
     uniform = isinstance(bins, int)
+    if weights is not None:
+        hist = _weighted_histogram(a, asarray(weights).ravel(), e, uniform)
+        if density:
+            hist = hist / diff(edges) / sum(hist)
+        return hist, edges
     for i, v in enumerate(a.tolist()):
         if v < lo or v > hi or v != v:
             continue
@@ -4662,6 +4866,61 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
     if density:
         hist = hist / diff(edges) / sum(hist)
     return hist, edges
+
+
+def _weighted_histogram(a, wa, e, uniform):
+    """NumPy's weighted histogram, in the weights' dtype: for a number of bins, each bin's weights summed in
+    float64 in order (its bincount) and cast back; for edges, blocks of 65536 values sorted by value, their weights'
+    running sums in the weights' dtype read at each edge and added up, then differenced, so a sum rounds as NumPy's
+    (a weight of 1.0 after 1e16 is lost) and an infinite weight makes NaN in later bins. Bool weights with edges
+    raise NumPy's UFuncTypeError, its running sum being int64."""
+    import bisect
+    if wa.shape != a.shape:
+        raise ValueError("weights should have the same shape as a.")
+    nb, lo, hi, kind = len(e) - 1, e[0], e[-1], wa.dtype.kind
+    av, wv = a.tolist(), wa.tolist()
+    if uniform and kind != "O":
+        # (NumPy's bincount, a block of 65536 values at a time, each block's sums cast to the weights' dtype and
+        # added up in it)
+        total = zeros(nb, dtype=wa.dtype)
+        for s in _builtins.range(0, len(av), 65536):
+            sums = [0.0] * nb
+            for v, x in zip(av[s:s + 65536], wv[s:s + 65536]):
+                if not lo <= v <= hi:
+                    continue
+                k = _builtins.min(int((v - lo) / (hi - lo) * nb), nb - 1)
+                if v < e[k]:
+                    k -= 1
+                elif k < nb - 1 and v >= e[k + 1]:
+                    k += 1
+                sums[k] += complex(x) if kind == "c" else float(x)
+            total = total + array(sums).astype(wa.dtype)
+        return total
+    if kind == "b":
+        raise _UFuncTypeError("Cannot cast ufunc 'add' output from dtype('int64') to dtype('bool') with casting rule "
+                              "'same_kind'")
+    # (object weights, for a number of bins too, take this path in NumPy, summed as Python sums them)
+    exact = kind in "iuO"
+    cum = [0] * (nb + 1) if exact else zeros(nb + 1, dtype=wa.dtype)
+    for s in _builtins.range(0, len(av), 65536):
+        pairs = sorted(((v, x) for v, x in zip(av[s:s + 65536], wv[s:s + 65536]) if v == v), key=lambda p: p[0])
+        sa = [p[0] for p in pairs]
+        if exact:
+            cw = [0]
+            for p in pairs:
+                cw.append(cw[-1] + p[1])
+        else:
+            cw = concatenate((zeros(1, dtype=wa.dtype), cumsum(array([p[1] for p in pairs], dtype=wa.dtype))))
+        idx = [bisect.bisect_left(sa, x) for x in e[:-1]] + [bisect.bisect_right(sa, hi)]
+        if exact:
+            cum = [c + cw[i] for c, i in zip(cum, idx)]
+        else:
+            cum = cum + cw[array(idx, dtype=int64)]
+    if kind == "O":
+        return array([cum[i + 1] - cum[i] for i in _builtins.range(nb)], dtype=object)
+    if exact:
+        return array([cum[i + 1] - cum[i] for i in _builtins.range(nb)], dtype=int64).astype(wa.dtype)
+    return diff(cum)
 
 
 def histogram_bin_edges(a, bins=10, range=None, weights=None):
@@ -4694,32 +4953,91 @@ def digitize(x, bins, right=False):
 
 # ------------------------------------------------------------------ products
 
+def _blas_scalar(x):
+    # (NumPy's _select_matrix_shape: a 1-D array of at most one element, or a 2-D one of one row of at most one)
+    return x.ndim == 1 and x.shape[0] <= 1 or x.ndim == 2 and x.shape[0] <= 1 and x.shape[1] == 1
+
+
+def _dot2(a, b):
+    # (a 1-D or 2-D product as NumPy's dot computes it, cblas_matrixproduct: matmul's, but where one operand is a
+    # lone element (a (1,), or a (1, 1)) it scales the other. One output element is that product, each operation
+    # rounded in the dtype, a -0.0 kept; more are an axpy into zeros, and OpenBLAS's axpy does nothing for a zero
+    # scale: zeros, though the other holds inf or nan. matmul does not do this.  For float and complex only, the
+    # types BLAS is called for. A matrix times a vector is OpenBLAS's gemv as dot calls it, not as matmul does)
+    r = _np.matmul(a, b, False, "dot")
+    if r.dtype.kind not in "fc" or not r.size or not (_blas_scalar(a) or _blas_scalar(b)):
+        return r
+    s, x = (b, a) if _blas_scalar(b) else (a, b)
+    if s.size != 1:
+        return r
+    s, x = s.reshape(()).astype(r.dtype), x.astype(r.dtype).reshape(r.shape)
+    if r.size == 1:
+        if r.dtype.kind == "f":
+            return multiply(x, s)
+        xr, xi, sr, si = x.real, x.imag, s.real, s.imag
+        p = empty(r.shape, r.dtype)
+        p.real = xr * sr - xi * si
+        p.imag = xr * si + xi * sr
+        return p
+    if s == 0:
+        return zeros(r.shape, r.dtype)
+    return r
+
+
 def dot(a, b, out=None):
     a, b = asarray(a), asarray(b)
     if a.ndim == 0 or b.ndim == 0:
         r = multiply(a, b)
         return _out(r if r.ndim else r[()], out)
     if b.ndim > 2:
-        return _out(tensordot(a, b, axes=([a.ndim - 1], [b.ndim - 2])), out)
-    return _out(_np.matmul(a, b), out)
+        return _out(_tensordot(a, b, [a.ndim - 1], [b.ndim - 2], False), out)
+    if a.ndim > 2:
+        # (matmul's sums, but C-contiguous, as NumPy's dot allocates its result: not matmul's batched layout)
+        return _out(_np.matmul(a, b, True), out)
+    r = asarray(_dot2(a, b))
+    return _out(r if r.ndim else r[()], out)
 
 
-def matmul(a, b, out=None):
-    a, b = asarray(a), asarray(b)
+def matmul(*args, out=_NoValue, **kw):
+    # (a ufunc's call, as NumPy's: the operands positional only, counted first, out= the third positional too)
+    if len(args) not in (2, 3):
+        raise TypeError("matmul() takes from 2 to 3 positional arguments but %d %s given"
+                        % (len(args), "was" if len(args) == 1 else "were"))
+    if kw:
+        raise TypeError("matmul() got an unexpected keyword argument '%s'" % next(iter(kw)))
+    if len(args) == 3:
+        if out is not _NoValue:
+            raise TypeError("cannot specify 'out' as both a positional and keyword argument")
+        out = args[2]
+    elif out is _NoValue:
+        out = None
+    a, b = asarray(args[0]), asarray(args[1])
     # (matmul is a ufunc in NumPy: its out= takes the loop's dtype only under same_kind casting, checked before computing)
     _out_cast("matmul", result_type(a.dtype, b.dtype), out, "same_kind")
     return _out(_np.matmul(a, b), out, "matmul")
 
 
 def vdot(a, b):
-    return dot(asarray(a).ravel().conj(), asarray(b).ravel())
+    # (NumPy's vdot is a dot of the flattened operands, a BLAS dot: not dot's scaling of a lone element)
+    r = asarray(_np.matmul(asarray(a).ravel().conj(), asarray(b).ravel()))
+    return r[()]
 
 
-def inner(a, b):
+def inner(a, b, /):
     a, b = asarray(a), asarray(b)
     if a.ndim == 0 or b.ndim == 0:
         return a * b
-    return tensordot(a, b, axes=([a.ndim - 1], [b.ndim - 1]))
+    # (NumPy's inner is its dot of a with b's last axis made its second last: of 1-D and 2-D operands, dot's
+    # product; its error names that transposed shape)
+    if a.shape[-1] != b.shape[-1]:
+        bt = b.shape[:-2] + (b.shape[-1],) + b.shape[-2:-1] if b.ndim > 1 else b.shape
+        shape = lambda t: "(" + ",".join(str(n) for n in t) + ("," if len(t) == 1 else "") + ")"
+        raise ValueError("shapes %s and %s not aligned: %d (dim %d) != %d (dim %d)"
+                         % (shape(a.shape), shape(bt), a.shape[-1], a.ndim - 1, b.shape[-1], _builtins.max(b.ndim - 2, 0)))
+    if a.ndim <= 2 and b.ndim <= 2:
+        r = asarray(_dot2(a, b.T))
+        return r if r.ndim else r[()]
+    return _tensordot(a, b, [a.ndim - 1], [b.ndim - 1], False)
 
 
 def outer(a, b, out=None):
@@ -4737,16 +5055,29 @@ def tensordot(a, b, axes=2):
         axa, axb = axes
         axa = [axa] if isinstance(axa, int) else list(axa)
         axb = [axb] if isinstance(axb, int) else list(axb)
+    # (each pair of summed axes of one length, as NumPy's, its error before any is normalized)
+    if len(axa) != len(axb) or _builtins.any(a.shape[x] != b.shape[y] for x, y in zip(axa, axb)):
+        raise ValueError("shape-mismatch for sum")
+    return _tensordot(a, b, axa, axb, True)
+
+
+def _tensordot(a, b, axa, axb, blas):
+    # (blas: the 2-D product as NumPy's tensordot has it, its dot of the reshaped operands; else matmul's, the sums
+    # of NumPy's dot of more than two dimensions)
     axa = [x % a.ndim for x in axa]
     axb = [x % b.ndim for x in axb]
     fa = [i for i in range(a.ndim) if i not in axa]
     fb = [i for i in range(b.ndim) if i not in axb]
-    k = 1
+    k = m = n = 1
     for x in axa:
         k *= a.shape[x]
-    A = transpose(a, fa + axa).reshape(-1, k)
-    B = transpose(b, axb + fb).reshape(k, -1)
-    r = asarray(A @ B).reshape(tuple(a.shape[i] for i in fa) + tuple(b.shape[i] for i in fb))
+    for x in fa:
+        m *= a.shape[x]
+    for x in fb:
+        n *= b.shape[x]
+    A = transpose(a, fa + axa).reshape(m, k)
+    B = transpose(b, axb + fb).reshape(k, n)
+    r = asarray(_dot2(A, B) if blas else A @ B).reshape(tuple(a.shape[i] for i in fa) + tuple(b.shape[i] for i in fb))
     return r if r.ndim else r[()]
 
 
@@ -4759,9 +5090,58 @@ def einsum(subscripts, *operands, optimize=False):
         ins = subscripts
         letters = "".join(ins.split(","))
         out = "".join(sorted(c for c in set(letters) if letters.count(c) == 1))
+    if optimize:
+        # (the optimizing path's checks, einsum_path's, in its order and words: the output's letters, the operand
+        # count, each operand's subscripts against its dimensions (naming the subscripts string's character at the
+        # operand's number, as NumPy's does), then each letter's length across the operands, a length 1 broadcasting)
+        for c in out:
+            if out.count(c) != 1:
+                raise ValueError("Output character %s appeared more than once in the output." % c)
+            if c not in ins:
+                raise ValueError("Output character %s did not appear in the input" % c)
+        if len(ins.split(",")) != len(ops):
+            raise ValueError("Number of einsum subscripts must be equal to the number of operands.")
+        sizes = {}
+        for k, (spec, op) in enumerate(zip(ins.split(","), ops)):
+            if len(spec) != op.ndim:
+                raise ValueError("Einstein sum subscript %s does not contain the correct number of indices for "
+                                 "operand %d." % (ins[k], k))
+            for c, n in zip(spec, op.shape):
+                if sizes.get(c, 1) == 1:
+                    sizes[c] = n
+                elif n not in (1, sizes[c]):
+                    raise ValueError("Size of label '%s' for operand %d (%d) does not match previous terms (%d)."
+                                     % (c, k, sizes[c], n))
+        # (two operands: one contraction, NumPy's bmm_einsum, of the second operand with the first, as its path
+        # takes them; one, or every letter kept: its plain einsum. Not complex operands: NumPy's matmul runs
+        # OpenBLAS's zgemv/cgemv for them, which Sagebrush's complex matmul does not follow; they keep the products
+        # and sums below, as before)
+        if len(ops) == 2 and _builtins.all(op.dtype.kind in "biuf" for op in ops):
+            a_term, b_term = ins.split(",")
+            return _bmm_einsum(b_term + "," + a_term + "->" + out, ops[1], ops[0])
+        # (three or more operands, a letter summed: NumPy's path of contractions (einsum_path's greedy or optimal,
+        # its memory limit the largest operand or output), each pair by bmm_einsum and any other step by its plain
+        # einsum, so each intermediate, and the result, are laid out as NumPy's. Not complex operands, as above)
+        path = _einsum_opt_path(ins, out, sizes, ops, optimize)
+        if path is not None and _builtins.all(op.dtype.kind in "biuf" for op in ops):
+            terms, pending = ins.split(","), list(ops)
+            for num, inds in enumerate(path):
+                inds = tuple(sorted(inds, reverse=True))
+                tmp = [pending.pop(x) for x in inds]
+                tmp_terms = [terms.pop(x) for x in inds]
+                if num == len(path) - 1:
+                    res = out
+                else:
+                    keep = set(out).union(*[set(t) for t in terms])
+                    res = "".join(sorted(set("".join(tmp_terms)) & keep, key=lambda c: (sizes[c], c)))
+                eq = ",".join(tmp_terms) + "->" + res
+                pending.append(_bmm_einsum(eq, tmp[0], tmp[1]) if len(tmp) == 2 else einsum(eq, *tmp))
+                terms.append(res)
+            # (as NumPy's: the last step's result as it is, a 0-d matmul product left a 0-d array)
+            return pending[0]
     ins = ins.split(",")
     # (NumPy's checks, in its order and words: the operand count (its two messages as NumPy has them), then each
-    # operand's subscripts against its dimensions)
+    # operand's subscripts against its dimensions, then the output's letters)
     if len(ops) < len(ins):
         raise ValueError("more operands provided to einstein sum function than specified in the subscripts string")
     if len(ops) > len(ins):
@@ -4772,6 +5152,12 @@ def einsum(subscripts, *operands, optimize=False):
         if len(spec) < op.ndim:
             raise ValueError("operand has more dimensions than subscripts given in einstein sum, but no '...' "
                              "ellipsis provided to broadcast the extra dimensions.")
+    for i, c in enumerate(out):
+        if c in out[i + 1:]:
+            raise ValueError("einstein sum subscripts string includes output subscript '%s' multiple times" % c)
+        if not _builtins.any(c in spec for spec in ins):
+            raise ValueError("einstein sum subscripts string included output subscript '%s' which never appeared in "
+                             "an input" % c)
     # (a repeated index in one operand, 'ii->i' or 'iij->j': that operand's diagonal over it, its axis last, as
     # NumPy's.  The lengths are checked first, axis by axis, each repeat against the index's first axis, with NumPy's
     # message: the optimizing path's wording, or the plain one's, which names a lone operand that is only viewed)
@@ -4790,9 +5176,10 @@ def einsum(subscripts, *operands, optimize=False):
             c = next(c for c in spec if spec.count(c) > 1)
             i = spec.index(c)
             j = spec.index(c, i + 1)
-            shape = op.shape[:i] + op.shape[i + 1:j] + op.shape[j + 1:] + (op.shape[i],)
-            # (an empty operand's diagonal is empty: made, not gathered)
-            op = empty(shape, op.dtype) if op.size == 0 else diagonal(op, 0, i, j).copy()
+            # (a view of the diagonal, as NumPy's, for every dtype: a lone operand's result left a view of it, writes
+            # going through, read-only where it is; where letters are summed or operands multiplied, the sums run
+            # over the view's strides, as NumPy's)
+            op = _np.diagonal_view(op, i, j)
             spec = spec[:i] + spec[i + 1:j] + spec[j + 1:] + c
         ins[k], ops[k] = spec, op
     # (each index's length across the operands, a length 1 broadcasting, as NumPy's; else its error)
@@ -4813,9 +5200,21 @@ def einsum(subscripts, *operands, optimize=False):
     common = result_type(*ops) if numeric else None
     # (an operand with no elements: the result is empty, or zeros where the empty letters are summed, made at its
     # size; nothing is cast or multiplied)
-    if numeric and _builtins.any(op.size == 0 for op in ops):
-        r = zeros(tuple(dims[c] for c in out), dtype=common)
-        return r if r.ndim else r[()]
+    # (not for a lone operand only viewed, no letter summed: that stays a view, read-only where it is, as NumPy's)
+    viewed = len(ops) == 1 and set(out) == set(ins[0]) and (common is None or ops[0].dtype == common)
+    if numeric and not viewed and _builtins.any(op.size == 0 for op in ops):
+        # (laid out as NumPy's einsum allocates its output: its axes in the iterator's order)
+        return _np.einsum_zeros(ops, ",".join(ins) + "->" + out, common)
+    # (float and complex: NumPy's sums of products, in its iterator's order and its kernels' (einsum_sop); the result
+    # laid out as NumPy allocates it. Not an optimized einsum of three or more operands, whose path of pairwise
+    # contractions is not followed here, nor an optimized complex one of two, whose matmul is zgemv's or cgemv's:
+    # those are summed as before)
+    # (summed as before: an optimized complex contraction, its products and sums left as they come out, transposed to
+    # the output, as before; NumPy's matmul of its path's last step leaves its result much the same way)
+    summed_before = optimize and ((len(ops) > 2 and set(out) != set(letters)) or (len(ops) == 2 and common is not None
+                                                                                   and common.kind == "c"))
+    if numeric and not viewed and common.kind in "fc" and not summed_before:
+        return _np.einsum_sop(ops, ",".join(ins) + "->" + out, common)
     acc = None
     for spec, op in zip(ins, ops):
         if numeric and op.dtype != common:
@@ -4830,7 +5229,193 @@ def einsum(subscripts, *operands, optimize=False):
     remaining = [c for c in letters if c in out]
     if remaining:
         r = transpose(r, [remaining.index(c) for c in out])
+    # (a result computed, not a lone operand's view: a fresh array owning its data, laid out as NumPy's einsum
+    # allocates it)
+    if not viewed and numeric and not summed_before:
+        r = _np.einsum_laid(r, ops, ",".join(ins) + "->" + out)
+    if not viewed and r.base is not None and not summed_before:
+        r = _np.copy_k(r)
     return r if r.ndim else r[()]
+
+
+def _einsum_opt_path(ins, out, sizes, ops, optimize):
+    # (einsum_path's path, numpy/_core/einsumfunc.py (NumPy 2.5.1, BSD-3-Clause): None for one or two operands, where
+    # every letter is kept, or where the optimize argument is not one followed here; else a list of tuples of operand
+    # positions)
+    import itertools as _it
+    terms = ins.split(",")
+    if len(terms) < 3:
+        return None
+    kind, limit = optimize, None
+    if kind is True:
+        kind = "greedy"
+    if isinstance(kind, (list, tuple)) and len(kind) and kind[0] == "einsum_path":
+        return [tuple(p) for p in kind[1:]]
+    if isinstance(kind, (list, tuple)) and len(kind) == 2 and isinstance(kind[0], str) \
+            and isinstance(kind[1], (int, float)) and not isinstance(kind[1], bool):
+        kind, limit = kind[0], int(kind[1])
+    if kind not in ("greedy", "optimal"):
+        return None
+    sets, oset = [set(t) for t in terms], set(out)
+    if set("".join(terms)) == oset:
+        return None
+    def size(ix):
+        n = 1
+        for c in ix:
+            n *= sizes[c]
+        return n
+    if limit is None:
+        limit = _builtins.max(size(t) for t in terms + [out])
+    def flops(contract, inner, nterms):
+        f = _builtins.max(1, nterms - 1)
+        return size(contract) * (f + 1 if inner else f)
+    def find(pos, isets):
+        contract, remain, rest = set(), set(oset), []
+        for i, s in enumerate(isets):
+            if i in pos:
+                contract |= s
+            else:
+                rest.append(s)
+                remain |= s
+        new = remain & contract
+        rest.append(new)
+        return new, rest, contract - new, contract
+    n = len(sets)
+    if kind == "optimal":
+        full = [(0, [], sets)]
+        for it in range(n - 1):
+            results = []
+            for cost, positions, remaining in full:
+                for con in _it.combinations(range(n - it), 2):
+                    new, nsets, removed, contract = find(con, remaining)
+                    if size(new) > limit:
+                        continue
+                    results.append((cost + flops(contract, removed, len(con)), positions + [con], nsets))
+            if results:
+                full = results
+            else:
+                return _builtins.min(full, key=lambda x: x[0])[1] + [tuple(range(n - it))]
+        return _builtins.min(full, key=lambda x: x[0])[1]
+    _, _, removed, contract = find(range(n), sets)
+    naive = flops(contract, removed, n)
+    def parse(pos, isets, path_cost):
+        new, nsets, removed, contract = find(pos, isets)
+        nsize = size(new)
+        if nsize > limit:
+            return None
+        cost = flops(contract, removed, len(pos))
+        if path_cost + cost > naive:
+            return None
+        return [(-(_builtins.sum(size(isets[p]) for p in pos) - nsize), cost), pos, nsets]
+    combos = _it.combinations(range(n), 2)
+    known, path, path_cost = [], [], 0
+    for it in range(n - 1):
+        for pos in combos:
+            if sets[pos[0]].isdisjoint(sets[pos[1]]):
+                continue
+            r = parse(pos, sets, path_cost)
+            if r is not None:
+                known.append(r)
+        if not known:
+            for pos in _it.combinations(range(len(sets)), 2):
+                r = parse(pos, sets, path_cost)
+                if r is not None:
+                    known.append(r)
+            if not known:
+                path.append(tuple(range(len(sets))))
+                break
+        best = _builtins.min(known, key=lambda x: x[0])
+        bx, by = best[1]
+        moved = []
+        for cost, (x, y), csets in known:
+            if x in best[1] or y in best[1]:
+                continue
+            del csets[by - int(by > x) - int(by > y)]
+            del csets[bx - int(bx > x) - int(bx > y)]
+            csets.insert(-1, best[2][-1])
+            moved.append((cost, (x - int(x > bx) - int(x > by), y - int(y > bx) - int(y > by)), csets))
+        known = moved
+        sets = best[2]
+        last = len(sets) - 1
+        combos = ((i, last) for i in range(last))
+        path.append(best[1])
+        path_cost += best[0][1]
+    return path
+
+
+def _bmm_einsum(eq, a, b):
+    # (NumPy's bmm_einsum and _parse_eq_to_batch_matmul, numpy/_core/einsumfunc.py (NumPy 2.5.1, BSD-3-Clause, after
+    # jcmgray/einsum_bmm): a two-operand contraction as a matmul of the operands each made 3-D or 2-D (each first
+    # given its diagonals, sums and transpose by a one-operand einsum), the product reshaped and transposed to the
+    # output; with no letter contracted, a broadcast multiply)
+    lhs, out = eq.split("->")
+    a_term, b_term = lhs.split(",")
+    sizes, singletons, left, right = {}, set(), {}, {}
+    for ix, d in zip(a_term, a.shape):
+        if d == 1:
+            singletons.add(ix)
+            continue
+        sizes.setdefault(ix, d)
+        left[ix] = True
+    for ix, d in zip(b_term, b.shape):
+        if d == 1:
+            if ix not in left:
+                singletons.add(ix)
+            continue
+        singletons.discard(ix)
+        sizes.setdefault(ix, d)
+        right[ix] = True
+    bat, con, a_keep, b_keep = [], [], [], []
+    for ix in left:
+        if right.pop(ix, False):
+            (bat if ix in out else con).append(ix)
+        elif ix in out:
+            a_keep.append(ix)
+    for ix in right:
+        if ix in out:
+            b_keep.append(ix)
+    def size(group):
+        n = 1
+        for ix in group:
+            n *= sizes[ix]
+        return n
+    if not con:
+        desired_a = "".join(ix for ix in out if ix in a_term)
+        desired_b = "".join(ix for ix in out if ix in b_term)
+        shape_a = [a.shape[a_term.index(ix)] if ix in a_term else 1 for ix in out]
+        shape_b = [b.shape[b_term.index(ix)] if ix in b_term else 1 for ix in out]
+        if desired_a != a_term:
+            a = einsum(a_term + "->" + desired_a, a)
+        a = reshape(a, shape_a)
+        if desired_b != b_term:
+            b = einsum(b_term + "->" + desired_b, b)
+        b = reshape(b, shape_b)
+        # (a ufunc's 0-d result is a scalar; the product laid out as NumPy's multiply allocates it, order 'K': its axes
+        # in the iterator's order over the two operands' strides)
+        r = multiply(a, b)
+        if r.ndim < 2:
+            return r if r.ndim else r[()]
+        return _np.einsum_laid(r, [a, b], out + "," + out + "->" + out)
+    singletons = [ix for ix in out if ix in singletons]
+    desired_a = "".join(bat + a_keep + con)
+    desired_b = "".join(bat + con + b_keep)
+    if a_term != desired_a:
+        a = einsum(a_term + "->" + desired_a, a)
+    if b_term != desired_b:
+        b = einsum(b_term + "->" + desired_b, b)
+    lgroups, rgroups, ogroups = ((bat, a_keep, con), (bat, con, b_keep), (bat, a_keep, b_keep)) if bat else \
+        ((a_keep, con), (con, b_keep), (a_keep, b_keep))
+    if _builtins.any(len(g) != 1 for g in lgroups):
+        a = reshape(a, tuple(size(g) for g in lgroups))
+    if _builtins.any(len(g) != 1 for g in rgroups):
+        b = reshape(b, tuple(size(g) for g in rgroups))
+    ab = _np.matmul(a, b)
+    if _builtins.any(len(g) != 1 for g in ogroups) or singletons:
+        ab = reshape(ab, (1,) * len(singletons) + tuple(sizes[ix] for g in ogroups for ix in g))
+    produced = "".join(singletons + bat + a_keep + b_keep)
+    if produced != out:
+        ab = asarray(ab).transpose(tuple(produced.index(ix) for ix in out))
+    return ab
 
 
 def kron(a, b):
@@ -5264,72 +5849,355 @@ def isscalar(element):
             or isinstance(element, numbers.Number))
 
 
-def _nextafter32(a, b):
-    import struct
-    if a != a or b != b:
-        return float("nan")
-    if a == b:
-        return b
-    if a == 0.0:
-        tiny = struct.unpack("<f", struct.pack("<I", 1))[0]
-        return tiny if b > 0 else -tiny
-    i = struct.unpack("<I", struct.pack("<f", a))[0]
-    i = i + 1 if (b > a) == (a > 0) else i - 1
-    return struct.unpack("<f", struct.pack("<I", i))[0]
-
-
 _NEXTAFTER_UNSUPPORTED = ("ufunc 'nextafter' not supported for the input types, and the inputs could not be safely "
                           "coerced to any supported types according to the casting rule ''safe''")
 
 
-def _nextafter_dtype(x1, x2):
-    """NumPy 2's loop for nextafter: the first of float16, float32 and float64
-    that both operands cast to safely, a Python int, float or complex being
-    weak (NEP 50): an int counts as the other operand's type (int64 for a
-    bool), a float as the other's if that is a float, else float64."""
-    def weak(x):
-        if isinstance(x, (ndarray, generic)) or isinstance(x, _builtins.bool):
-            return None
-        return "i" if isinstance(x, int) else "f" if isinstance(x, float) else "c" if isinstance(x, complex) else None
-    w1, w2 = weak(x1), weak(x2)
-    if "c" in (w1, w2):
-        raise TypeError(_NEXTAFTER_UNSUPPORTED)
-    if w1 and w2:
-        kinds = [dtype(int64) if w == "i" else dtype(float64) for w in (w1, w2)]
-    elif w1 or w2:
-        w, strong = (w1, x2) if w1 else (w2, x1)
-        s = asarray(strong).dtype
-        if w == "i":
-            t = dtype(int64) if s.kind == "b" else s
+def _fp_report(name, over=False, under=False, invalid=False):
+    """A ufunc call's floating-point errors as NumPy reports them after its loop: each kind once, in NumPy's order
+    (overflow, underflow, invalid), under the error state (np.errstate): a RuntimeWarning, a FloatingPointError at the
+    first kind set to raise, a message printed, or nothing. Called from _float_ufunc, itself called by the public
+    function: the warning is attributed to that function's caller (stacklevel 4), so a caller's warnings filter by
+    module sees it, as NumPy's C ufunc warns from its caller's frame (Codex review of daedaa16)"""
+    for kind, hit, what in (("over", over, "overflow"), ("under", under, "underflow"), ("invalid", invalid, "invalid value")):
+        if not hit:
+            continue
+        mode, msg = _err[kind], what + " encountered in " + name
+        if mode == "warn":
+            import warnings
+            warnings.warn(msg, RuntimeWarning, stacklevel=4)
+        elif mode == "raise":
+            raise FloatingPointError(msg)
+        elif mode == "print":
+            import sys
+            print("Warning: " + msg, file=sys.stderr)
+        elif mode == "call":
+            raise NameError("python callback specified for %s (in  %s) but no function found." % (what, name))
+        elif mode == "log":
+            raise NameError("log specified for %s (in %s) but no object with write method found." % (what, name))
+
+
+def _float_operand(x, unsupported, alone):
+    """A float-only ufunc's operand (nextafter's, spacing's) as NumPy takes it: (value, weak, dtype), dtype None for a
+    weak one. An exact Python int, float or complex is weak (NEP 50), but a lone Python int (spacing's) takes the first
+    of int64 and uint64 that holds it, else is an object (refused). A subclass of int or float is not weak: an int
+    subclass is an int64 or a uint64 by its value (never its __float__; refused past uint64), never materialized as an
+    integer array (Sagebrush's int64 holds 2**53 at most); a float subclass is a float64 of its __float__, as NumPy
+    converts it (Codex review of daedaa16). Anything else is converted once (an array-like's __array__ called once,
+    B1410), a NumPy scalar's subclass in its scalar type's precision (a float32 subclass is a float32); a number of
+    another kind (Fraction, Decimal), alone or in a list, is an object to NumPy, which has no loop for it, unless it
+    has __array__"""
+    t = type(x)
+    if t is int:
+        if alone and not -2**63 <= x < 2**64:
+            raise TypeError(unsupported)
+        return x, True, None
+    if t is float or t is complex:
+        return x, True, None
+    if isinstance(x, generic):
+        for c in t.__mro__:
+            if c.__module__ == __name__ and c.__name__ in _SCALAR_NAMES:
+                a = asarray(x, c)
+                return a, False, a.dtype
+    elif not isinstance(x, ndarray) and not hasattr(t, "__array__"):
+        if isinstance(x, int) and t is not _builtins.bool:
+            v = _builtins.int.__int__(x)
+            if not -2**63 <= v < 2**64:
+                raise TypeError(unsupported)
+            return float(v), False, dtype(int64 if v < 2**63 else uint64)
+        if isinstance(x, float):
+            return float(x), False, dtype(float64)
+        if isinstance(x, complex):
+            raise TypeError(unsupported)
+        if _float_object(x):
+            raise TypeError(unsupported)
+    a = asarray(x)
+    return a, False, a.dtype
+
+
+def _float_object(x):
+    # (whether x, or a list or tuple nested in it, holds a number NumPy makes an object of: not a bool, int, float,
+    # complex or NumPy scalar, nor anything with __array__ (Fraction, Decimal); Sagebrush's asarray takes those as
+    # floats (Codex review of daedaa16)). A list or tuple with __array__ is an array-like, not looked into, and each
+    # list or tuple is looked into once, so a cyclic one ends here and asarray refuses it as NumPy does (more than 64
+    # dimensions) (Codex review of 3736ae21)
+    import numbers
+    stack, seen = [x], set()
+    while stack:
+        v = stack.pop()
+        if isinstance(v, (list, tuple)):
+            if id(v) not in seen and not hasattr(type(v), "__array__"):
+                seen.add(id(v))
+                stack.extend(v)
+        elif (isinstance(v, numbers.Number) and not isinstance(v, (int, float, complex, generic))
+              and not hasattr(type(v), "__array__")):
+            return True
+    return False
+
+
+_SCALAR_NAMES = frozenset(_INT_NAMES + ("float32", "float64", "complex64", "complex128", "bool"))
+
+
+def _float_loop(ops, unsupported, name):
+    """NumPy 2's loop for a float-only ufunc (nextafter, spacing): the first of float16, float32 and float64 that
+    every operand casts to safely, a weak Python int counting as the other operand's type (int64 for a bool, or alone),
+    a weak float as the other's if that is a float, else float64; a complex, string or object operand refused"""
+    strong = [k for v, w, k in ops if not w]
+    weak = [v for v, w, k in ops if w]
+    if _builtins.any(isinstance(v, complex) for v in weak) or _builtins.any(k.kind not in "biuf" for k in strong):
+        raise TypeError(unsupported)
+    kinds = list(strong)
+    for v in weak:
+        s = strong[0] if strong else None
+        if isinstance(v, int):
+            kinds.append(dtype(int64) if s is None or s.kind == "b" else s)
         else:
-            t = s if s.kind == "f" else dtype(float64)
-        kinds = [s, t]
-    else:
-        kinds = [asarray(x1).dtype, asarray(x2).dtype]
-    if _builtins.any(k.kind == "c" for k in kinds):
-        raise TypeError(_NEXTAFTER_UNSUPPORTED)
+            kinds.append(s if s is not None and s.kind == "f" else dtype(float64))
     if _builtins.all(k.kind == "b" or (k.kind in "iu" and k.itemsize == 1) for k in kinds):
-        raise NotImplementedError("nextafter: NumPy computes this in float16 (for bool, int8 and uint8 inputs), "
-                                  "which Sagebrush does not have")
+        raise NotImplementedError("%s: NumPy computes this in float16 (for bool, int8 and uint8 inputs), "
+                                  "which Sagebrush does not have" % name)
     if _builtins.all(k == float32 or k.kind == "b" or (k.kind in "iu" and k.itemsize <= 2) for k in kinds):
         return dtype(float32)
     return dtype(float64)
 
 
-def nextafter(x1, x2, out=None, **kw):
-    """The next floating-point value after x1 towards x2, elementwise, in
-    NumPy 2's dtype (float32 for float32 with a Python float, for instance)."""
+def _float_weak(v, dt):
+    """A weak Python operand converted to the loop's type, as NumPy converts it before its loop: (array, overflowed).
+    An int goes straight to the loop's type (70000 with an int16), its float() raising OverflowError past float64 as
+    NumPy's does; into float32, a finite value that rounds past float32's largest is an infinity and overflows (NumPy's
+    'overflow encountered in cast', Codex review of daedaa16; the halfway value _F32_INF itself included, Codex review
+    of 3736ae21); a value that rounds to zero does not underflow, as in NumPy. Strings are refused (_np.numeric), never
+    parsed by astype"""
+    if isinstance(v, int):
+        v = float(v)
+    over = False
+    if dt == float32 and isinstance(v, float) and v - v == 0 and _builtins.abs(v) >= _F32_INF:
+        v, over = _math.copysign(_math.inf, v), True
+    return _np.numeric(v).astype(dt), over
+
+
+# (the least float64 that rounds to float32's infinity: halfway between float32's largest and 2**128, a tie rounded
+# to even, so up; compared exactly, not found by struct.pack's OverflowError, which Sagebrush's struct does not raise
+# at the tie itself (Codex review of 3736ae21))
+_F32_INF = float.fromhex("0x1.ffffffp+127")
+
+
+def _float_args(name, nin, args, out):
+    """A ufunc's out= given positionally or by keyword, as NumPy's argument parsing takes it: one positional output at
+    most, an array or None, never a tuple (Codex review of daedaa16); not both ways"""
+    if len(args) > 1:
+        raise TypeError("%s() takes from %d to %d positional arguments but %d were given"
+                        % (name, nin, nin + 1, nin + len(args)))
+    if args:
+        if out is not _NoValue:
+            raise TypeError("cannot specify 'out' as both a positional and keyword argument")
+        if args[0] is not None and not isinstance(args[0], ndarray):
+            raise TypeError("return arrays must be of ArrayType")
+        return args[0]
+    return None if out is _NoValue else out
+
+
+def _float_out(out):
+    """A ufunc's out= as NumPy parses it, before anything is computed: None, an array, or a tuple of one of those"""
+    if isinstance(out, tuple):
+        if len(out) != 1:
+            raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
+        out = out[0]
+    if out is not None and not isinstance(out, ndarray):
+        raise TypeError("return arrays must be of ArrayType")
+    return out
+
+
+def _float_out_shape(shapes, out):
+    # (NumPy's iterator: the operands broadcast together, and with out if given, out itself not stretched)
+    shapes = shapes + ([] if out is None else [out.shape])
+    try:
+        b = broadcast_shapes(*shapes)
+    except ValueError:
+        raise ValueError("operands could not be broadcast together with shapes %s "
+                         % " ".join(_shape_text(s) for s in shapes)) from None
+    if out is not None and b != out.shape:
+        raise ValueError("non-broadcastable output operand with shape %s doesn't match the broadcast shape %s"
+                         % (_shape_text(out.shape), _shape_text(b)))
+    return b
+
+
+def _fbits_layout(dt):
+    # (array code, sign bit, exponent mask, quiet bit, mantissa bits)
+    return ("I", 1 << 31, 0xFF << 23, 1 << 22, 23) if dt.itemsize == 4 else ("Q", 1 << 63, 0x7FF << 52, 1 << 51, 52)
+
+
+def _fbits(a, code):
+    """An array's elements' bit patterns, C order, as Python ints (uint64 arrays can't hold them all). Read through a
+    memoryview, not struct: struct caches a compiled format per element count, kept after the call, so every new
+    length retained memory (Codex review of daedaa16)"""
+    return memoryview(a.tobytes()).cast(code).tolist()
+
+
+def _from_fbits(bits, dt, shape, code):
+    if not bits:
+        return empty(shape, dt)  # (NumPy's empty result: strides all 0)
+    import array
+    return frombuffer(array.array(code, bits).tobytes(), dt).reshape(shape).copy()
+
+
+def _snan32(a):
+    # (whether a float32 array holds a signalling NaN: widened to float64, NumPy's cast quiets it and reports invalid)
+    return _builtins.any((b & 0x7FFFFFFF) > 0x7F800000 and not b & 0x400000 for b in _fbits(a, "I"))
+
+
+def _narrow_flags(res):
+    """The floating-point errors of storing a float64 result into a float32 (or complex64) out, as the C cast meets
+    them, which NumPy reports with the loop's (Codex review of daedaa16): overflow where a finite value rounds past
+    float32's largest (from _F32_INF on, Codex review of 3736ae21); underflow where a value is inexact in float32 and tiny after rounding (rounded to 24 bits with
+    an unbounded exponent, below 2**-126), as x86's conversion detects it"""
+    import struct
+    over = under = False
+    tiny = 2.0 ** -126
+    for v in res.ravel().tolist():
+        if v == 0 or v - v != 0:
+            continue
+        if _builtins.abs(v) >= _F32_INF:
+            over = True
+        elif _builtins.abs(v) < tiny and struct.unpack("<f", struct.pack("<f", v))[0] != v:
+            mm, e = _math.frexp(_builtins.abs(v))
+            under = under or _math.ldexp(_builtins.round(_math.ldexp(mm, 24)), e - 24) < tiny
+    return over, under
+
+
+def _float_ufunc(name, xs, args, out, kw, step):
+    """A float-only ufunc (nextafter, spacing) computed on its operands' bits, so a NaN keeps its sign and payload,
+    in NumPy's order (Codex review of daedaa16): out= parsed (positional or keyword) and refused where read-only; the
+    operands converted once and promoted as NumPy's; the weak operands converted to the loop's type (an overflow
+    reported as 'in cast'); out='s same-kind cast and shape checked (out untouched where refused); the operands
+    broadcast to the result's shape, out's if given (an empty out computes nothing, so its loop reports nothing); a
+    float32 operand's signalling NaN widened to float64 reported as NumPy's cast reports it (below); the result
+    stored, then the floating-point errors of the loop and of narrowing into out reported under np.errstate"""
     if kw:
-        raise NotImplementedError("nextafter: %s are not implemented in Sagebrush" % ", ".join(sorted(kw)))
-    dt = _nextafter_dtype(x1, x2)
-    # a weak Python int goes straight to the loop's type (70000 with an int16);
-    # strings refused (_np.numeric), never parsed by astype
-    a, b = (_np.numeric(float(x) if isinstance(x, int) and not isinstance(x, _builtins.bool) else x).astype(dt) for x in (x1, x2))
-    a, b = broadcast_arrays(a, b)
-    step = _nextafter32 if dt == float32 else _math.nextafter
-    vals = [step(p, q) for p, q in zip(a.ravel().tolist(), b.ravel().tolist())]
-    res = array(vals, dtype=dt).reshape(a.shape)
-    return _out(res[()] if res.ndim == 0 else res, out, "nextafter")
+        raise NotImplementedError("%s: %s are not implemented in Sagebrush" % (name, ", ".join(sorted(kw))))
+    out = _float_out(_float_args(name, len(xs), args, out))
+    _out_writeable(out)
+    unsupported = ("ufunc '%s' not supported for the input types, and the inputs could not be safely coerced to any "
+                   "supported types according to the casting rule ''safe''" % name)
+    ops = [_float_operand(x, unsupported, len(xs) == 1) for x in xs]
+    dt = _float_loop(ops, unsupported, name)
+    arrs, over = [], False
+    for v, w, k in ops:
+        if w:
+            a, o = _float_weak(v, dt)
+            over = over or o
+            arrs.append(a)
+        else:
+            arrs.append(v if isinstance(v, ndarray) else _np.numeric(v))
+    _fp_report("cast", over=over)
+    if out is not None and out.dtype.kind not in "OUS":
+        # (a float result into an object or string out is a same-kind cast to NumPy, written as its str(); into a
+        # datetime, timedelta or void out it is refused, as a bool or integer out is)
+        if out.dtype.kind not in "buifc":
+            raise _UFuncTypeError("Cannot cast ufunc '%s' output from %r to %r with casting rule 'same_kind'"
+                                  % (name, dt, out.dtype))
+        _out_cast(name, dt, out, "same_kind")
+    shape = _float_out_shape([a.shape for a in arrs], out)
+    # (a float32 operand's signalling NaN, widened to a float64 loop: NumPy casts an operand of at most one dimension
+    # and 8192 elements ahead, whole, reporting its invalid as 'in cast' before the loop, even where nothing is
+    # iterated; any other operand is cast as it is iterated, its invalid reported with the loop's, after the store,
+    # where anything is iterated (every element is, then) (Codex review of daedaa16; NumPy 2.5.1's behaviour, probed)
+    ahead = late = False
+    if dt == float64:
+        for a, (v, w, k) in zip(arrs, ops):
+            if not w and k == float32:
+                if a.ndim <= 1 and a.size <= 8192:
+                    ahead = ahead or _snan32(a)
+                else:
+                    late = late or (_math.prod(shape) > 0 and _snan32(a))
+    if ahead:
+        _fp_report("cast", invalid=True)
+    arrs = [broadcast_to(a, shape).astype(dt) for a in arrs]
+    code, S, E, Q, m = _fbits_layout(dt)
+    bits, flags = step(*[_fbits(a, code) for a in arrs], S=S, E=E, Q=Q, m=m)
+    flags = (flags[0], flags[1], flags[2] or late)
+    res = _from_fbits(bits, dt, shape, code)
+    if out is not None:
+        _store(out, res, name)
+        if dt == float64 and out.dtype in (float32, complex64):
+            o, u = _narrow_flags(res)
+            flags = (flags[0] or o, flags[1] or u, flags[2])
+        res = out
+    elif res.ndim == 0:
+        res = res[()]
+    _fp_report(name, *flags)
+    return res
+
+
+def _nextafter_bits(xs, ys, S, E, Q, m):
+    # (NumPy's npy_nextafter on bit patterns: a NaN target, else a NaN x, quieted (a signalling one is invalid); equal
+    # values give y (its zero's sign); a zero steps to the smallest subnormal of y's sign; else one step towards y.
+    # A finite x stepped to an infinity overflows; a step to a subnormal or zero underflows)
+    M = S - 1
+    over = under = invalid = False
+    r = []
+    for x, y in zip(xs, ys):
+        ax, ay = x & M, y & M
+        if ax > E or ay > E:
+            if (ax > E and not x & Q) or (ay > E and not y & Q):
+                invalid = True
+            r.append((y if ay > E else x) | Q)
+            continue
+        if x == y or (ax == 0 and ay == 0):
+            r.append(y)
+            continue
+        if ax == 0:
+            v = (y & S) | 1
+        else:
+            neg = x & S
+            # (x's magnitude grows where y is beyond it, away from zero)
+            grows = ((-ay if y & S else ay) > (-ax if neg else ax)) != (neg != 0)
+            v = x + 1 if grows else x - 1
+        e = v & E
+        if e == E:
+            over = True
+        elif e == 0:
+            under = True
+        r.append(v)
+    return r, (over, under, invalid)
+
+
+def _spacing_bits(xs, S, E, Q, m):
+    # (NumPy's npy_spacing on bit patterns: the next value away from zero, less x, exactly; an infinity gives NaN, a
+    # NaN itself quieted (a signalling one is invalid), a zero of either sign the smallest positive subnormal, the
+    # largest finite magnitude an infinity of its sign, with overflow; a nonzero x whose next value is subnormal
+    # underflows, as NumPy's step reports it (a zero does not))
+    M = S - 1
+    over = under = invalid = False
+    r = []
+    for x in xs:
+        ax = x & M
+        if ax > E:
+            invalid = invalid or not x & Q
+            r.append(x | Q)
+        elif ax == E:
+            r.append(E | Q)
+        elif ax == 0:
+            r.append(1)
+        elif (ax + 1) & E == E:
+            over = True
+            r.append((x & S) | E)
+        else:
+            e = ax >> m
+            under = under or not (ax + 1) & E
+            r.append((x & S) | (1 if e <= 1 else ((e - m) << m if e > m else 1 << (e - 1))))
+    return r, (over, under, invalid)
+
+
+def nextafter(x1, x2, *args, out=_NoValue, **kw):
+    """The next floating-point value after x1 towards x2, elementwise, in NumPy 2's dtype (float32 for float32 with a
+    Python float, for instance), bit for bit (a NaN's sign and payload kept), with NumPy's floating-point errors"""
+    return _float_ufunc("nextafter", (x1, x2), args, out, kw, _nextafter_bits)
+
+
+def spacing(x, *args, out=_NoValue, **kw):
+    """The distance from x to the nearest adjacent number away from zero (its sign x's), elementwise, as NumPy's"""
+    return _float_ufunc("spacing", (x,), args, out, kw, _spacing_bits)
 
 
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
@@ -5450,11 +6318,15 @@ def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None):
 
 
 def _m_flatten(self, order="C"):
-    return _np.copy(_np.ravel(self))
+    # (one copy: ravel already copies an array whose order isn't contiguous)
+    # (one copy: ravel returns a view only of a C-contiguous array, and copies any other, object arrays included)
+    t = _ravel_order(self, order)
+    r = _np.ravel(t)
+    return _np.copy(r) if t.flags.c_contiguous else r
 
 
 def _m_ravel(self, order="C"):
-    return _np.ravel(self)
+    return _np.ravel(_ravel_order(self, order))
 
 
 def frombuffer(buffer, dtype=float, count=-1, offset=0):
