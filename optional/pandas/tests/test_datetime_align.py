@@ -261,6 +261,16 @@ case("scalar.beside", lambda: cols(setcol(pd.DataFrame({"v": []}), np.int8(2))))
 for x, q, d in [(["a", "b"], [], "bad"), (["a", "b"], [], "raise"), ([1, 2], [], "bad"), (["a", "b"], [0, 1], "bad")]:
     case("qcut %r %r %r" % (x, q, d), lambda: pd.qcut(x, q, duplicates=d))
 
+# ... except of a str column with no strings, which fails first (with no quantiles, naming their float64 dtype)
+QCUT_STRS = [("str", lambda: pd.Series(["a", "b"])), ("object", lambda: pd.Series(["a", "b"], dtype=object)),
+             ("str-index", lambda: pd.Index(["a", "b"])), ("str-empty", lambda: pd.Series([], dtype="str")),
+             ("str-none", lambda: pd.Series([None, None], dtype="str")),
+             ("str-index-none", lambda: pd.Index([None], dtype="str"))]
+for xn, xf in QCUT_STRS:
+    for qn, qf in [("[]", lambda: []), ("array", lambda: np.array([])), ("[0.5]", lambda: [0.5])]:
+        for d in ["raise", "drop", "bad"]:
+            case("qcut.strs %s %s %s" % (xn, qn, d), lambda: pd.qcut(xf(), qf(), labels=False, duplicates=d))
+
 
 # An empty operand has no labels to join: the other side's index is the result (a DatetimeIndex stays one,
 # sorted with NaT last; dates beside an empty DatetimeIndex converted first), as pandas' join with an empty

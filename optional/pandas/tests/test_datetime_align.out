@@ -648,6 +648,114 @@ RangeIndex(start=0, stop=2, step=1, name='nm')
 !! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
 == qcut ['a', 'b'] [0, 1] 'bad'
 !! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== qcut.strs str [] raise
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs str [] drop
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs str [] bad
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== qcut.strs str array raise
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs str array drop
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs str array bad
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== qcut.strs str [0.5] raise
+!! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== qcut.strs str [0.5] drop
+!! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== qcut.strs str [0.5] bad
+!! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== qcut.strs object [] raise
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs object [] drop
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs object [] bad
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== qcut.strs object array raise
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs object array drop
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs object array bad
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== qcut.strs object [0.5] raise
+!! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== qcut.strs object [0.5] drop
+!! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== qcut.strs object [0.5] bad
+!! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== qcut.strs str-index [] raise
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs str-index [] drop
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs str-index [] bad
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== qcut.strs str-index array raise
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs str-index array drop
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs str-index array bad
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== qcut.strs str-index [0.5] raise
+!! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== qcut.strs str-index [0.5] drop
+!! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== qcut.strs str-index [0.5] bad
+!! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== qcut.strs str-empty [] raise
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-empty [] drop
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-empty [] bad
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-empty array raise
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-empty array drop
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-empty array bad
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-empty [0.5] raise
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== qcut.strs str-empty [0.5] drop
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== qcut.strs str-empty [0.5] bad
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== qcut.strs str-none [] raise
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-none [] drop
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-none [] bad
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-none array raise
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-none array drop
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-none array bad
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-none [0.5] raise
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== qcut.strs str-none [0.5] drop
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== qcut.strs str-none [0.5] bad
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== qcut.strs str-index-none [] raise
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-index-none [] drop
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-index-none [] bad
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-index-none array raise
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-index-none array drop
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-index-none array bad
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== qcut.strs str-index-none [0.5] raise
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== qcut.strs str-index-none [0.5] drop
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== qcut.strs str-index-none [0.5] bad
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
 == empty.add days float
 ('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
 == empty.rsub days float
