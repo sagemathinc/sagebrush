@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // scripts/node-test-shards.mjs and its use in scripts/ci-paths.mjs: under PR CI fast, a change to a path in
-// test/node-test-paths.json also runs the node-tests shard holding each test the path can trip (the queue's 18:00Z
+// test/node-test-paths.json also runs the node-tests shard holding each test the path can trip (the queue's 17:30Z
 // analysis, Dec 14 2026: #7659 and #11098 broke a shard-3 test their own fast runs, shard 1 alone, never ran).
 const root = join(__dirname, "..", "..");
 const script = join(root, "scripts", "ci-paths.mjs");
