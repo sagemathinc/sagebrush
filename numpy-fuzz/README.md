@@ -35,6 +35,8 @@ The sign is **unspecified** for a NaN that an invalid operation makes fresh. For
 
 The rule works on the element model. The statement that wrote the element is found as for tolerances. If that op is in the `defined` table of `noise.json`, the element takes the taint of the operands it gets its sign from: all of them, the second for `copysign`, and none for `absolute`. Any other op is tainted as soon as either engine sees a NaN in its fields. A statement that raised in either engine still counts as the writer of its elements, so it takes the taint of everything it reads or writes. Taint follows variables, so a defined op that reads a tainted variable is tainted on every element. This loses only sign checks, never value checks.
 
+TODO: v0's registry draws no data-movement op beyond those listed. When it gains `where`, `concatenate`, `take`, `copy` or indexing, add each to the `defined` table with `"from": "all"` after probing it with `nan_sign_probe.py`. NumPy 2.5.1 keeps the NaN sign through all of them, so until they are listed their sign bugs are counted as noise.
+
 The table lives only in `noise.json`. `nan_sign_probe.py` derives the evidence from NumPy as a black box. It covers scalars, 0-d arrays, contiguous, strided and vector-loop arrays, every floating dtype, both signs and several quiet payloads. Run it in the oracle environment:
 
 ```bash

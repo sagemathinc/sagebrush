@@ -395,18 +395,76 @@ class NaNSign(unittest.TestCase):
     """NaN signs count only where NumPy defines them (README.md, NaN signs)."""
 
     @staticmethod
-    def observe(bits, final=()):
-        results = [array(*b) if b is not None else None for b in bits]
+    def observe(bits, final=(), dtype="float64"):
+        results = [array(*b, dtype=dtype) if b is not None else None for b in bits]
         obs = run(results, {"v%d" % i: results[i] for i in final})
         for i, r in enumerate(results):
             if r is None:
                 obs["stmts"][str(i)] = {"status": "ok", "warnings": []}
         return obs
 
-    def check(self, stmts, numpy, sagebrush, final=()):
+    def check(self, stmts, numpy, sagebrush, final=(), dtype="float64"):
         """stmts: (op, node); numpy, sagebrush: each statement's result bits (None: no result)."""
         info = gen.stmt_info(program(*stmts))
-        return compare(self.observe(numpy, final), self.observe(sagebrush, final), info)
+        return compare(self.observe(numpy, final, dtype), self.observe(sagebrush, final, dtype), info)
+
+    # log(-1.) makes a fresh NaN, so v1 is tainted; v2 is a literal NaN, untainted.
+    TAINTED = [("build.C", build("float64", [flit(-1.)])), ("log", call("log", var("v0"))),
+               ("build.C", build("float64", [flit(math.nan)]))]
+
+    def flip(self, stmts, results):
+        """NumPy gives results (one element per statement); Sagebrush flips the last NaN."""
+        numpy = [[x] for x in results]
+        sagebrush = copy.deepcopy(numpy)
+        sagebrush[-1] = ["-nan" if results[-1] == "nan" else "nan"]
+        r = self.check(stmts, numpy, sagebrush)
+        return r["class"], r["noise"]
+
+    def test_copysign_takes_the_sign_from_x2_only(self):
+        # copysign(tainted, literal nan): the sign comes from x2 alone, so a flip is a finding.
+        stmts = self.TAINTED + [("copysign", call("copysign", var("v1"), var("v2")))]
+        self.assertEqual(self.flip(stmts, [NEG, "nan", "nan", "nan"]), ("silent wrong", {}))
+        # copysign(literal nan, tainted): the sign is the fresh NaN's, unspecified.
+        stmts = self.TAINTED + [("copysign", call("copysign", var("v2"), var("v1")))]
+        self.assertEqual(self.flip(stmts, [NEG, "nan", "nan", "nan"]), ("noise", {RULE: 1}))
+
+    def test_absolute_takes_no_taint(self):
+        # absolute of a fresh NaN is +nan in NumPy 2.5.1 (always +): -nan is a finding.
+        for f in ("absolute", "abs"):
+            stmts = self.TAINTED[:2] + [(f, call(f, var("v1")))]
+            self.assertEqual(self.flip(stmts, [NEG, "nan", "nan"]), ("silent wrong", {}), f)
+
+    def test_sign_is_defined_on_real_dtypes_only(self):
+        # sign(complex(nan, 0.)) of a literal: the result's NaN sign is unspecified.
+        stmts = [("build.C", build("complex128", [clit(math.nan, 0.)])),
+                 ("sign", call("sign", var("v0")))]
+        numpy = [[["nan", hex64(0.)]], [["nan", hex64(0.)]]]
+        sagebrush = [[["nan", hex64(0.)]], [["-nan", hex64(0.)]]]
+        r = self.check(stmts, numpy, sagebrush, dtype="complex128")
+        self.assertEqual((r["class"], r["noise"]), ("noise", {RULE: 1}))
+
+    def test_out_keeps_the_taint_of_what_it_writes_into(self):
+        # negative(literal, out=v1, where=[False]): v1 keeps log's fresh NaN, and so does v3,
+        # the out array; a later untainted write never clears that taint.
+        mask = {"k": "list", "v": [lit("bool", False)]}
+        stmts = self.TAINTED + [("negative", call("negative", var("v2"), out=var("v1"), where=mask))]
+        for v in ("v1", "v3"):
+            tail = [("negative", call("negative", var(v)))]
+            self.assertEqual(self.flip(stmts + tail, [NEG, "nan", "nan", "nan", "-nan"]),
+                             ("noise", {RULE: 1}), v)
+
+    def test_raised_in_one_engine_keeps_the_taint(self):
+        # v1 = log(-1.); v1 += 1. raises in Sagebrush only, so v1 still holds the fresh NaN:
+        # its sign is unspecified (the raise itself is the finding).
+        stmts = self.TAINTED[:2] + [("+=", aug("v1", "+=", flit(1.)))]
+        info = gen.stmt_info(program(*stmts))
+        failed = {"status": "error", "warnings": [], "exc": {"type": "TypeError", "msg": "no",
+                                                             "mro": ["TypeError", "Exception"]}}
+        n = run([array(NEG), array("nan"), None], {"v1": array("nan")})
+        n["stmts"]["2"] = {"status": "ok", "warnings": []}
+        s = run([array(NEG), array("nan"), None], {"v1": array("-nan")}, {2: failed})
+        r = compare(n, s, info)
+        self.assertEqual((r["class"], r["noise"]), ("error vs value", {RULE: 1}))
 
     def gate(self, stmts, numpy, master, head, final=()):
         info = gen.stmt_info(program(*stmts))
