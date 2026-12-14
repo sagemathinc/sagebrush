@@ -2389,6 +2389,9 @@ class Axes:
         _rc_margins(self._opts)
         self._ci = self._pi = self._lcx = 0
         self._style = _axes_style()
+        # (get_facecolor's default, read as the Axes is made: a 'C<n>' from the cycle then, a list not followed)
+        from matplotlib.colors import to_rgba as _to_rgba_
+        self.__dict__["_facecolor0"] = _to_rgba_(rcParams["axes.facecolor"])
         # (the Axes this one shares its x or y axis with, itself included,
         # one list for all of them; and the one it joined, as matplotlib's
         # _sharex/_sharey)
@@ -4446,6 +4449,28 @@ class Axes:
         return art
 
     # ---------------------------------------------------------------- settings
+    def set_facecolor(self, color):
+        """The Axes' background color, as matplotlib's Axes.set_facecolor (an invalid color its ValueError)."""
+        from matplotlib.colors import to_rgba
+        if color is None:
+            color = rcParams["patch.facecolor"]  # (None: matplotlib's default patch face)
+        rgba = to_rgba(color)  # (read now: a list changed later, or 'C0' under a later cycle, doesn't change it)
+        self.__dict__["_facecolor_rgba"] = rgba
+        self._style["facecolor"] = "none" if rgba[3] == 0 else to_color(rgba)
+
+    set_fc = set_facecolor
+
+    def get_facecolor(self):
+        """The Axes' background color as RGBA: set_facecolor's, else rcParams' axes.facecolor as the Axes was
+        made, as matplotlib's."""
+        from matplotlib.colors import to_rgba
+        rgba = self.__dict__.get("_facecolor_rgba")
+        if rgba is None:
+            rgba = to_rgba(self.__dict__.get("_facecolor0", rcParams["axes.facecolor"]))
+        return rgba
+
+    get_fc = get_facecolor
+
     def set_title(self, s, fontsize=None, **kw):
         # (the title at loc, rcParams['axes.titlelocation'] by default, kept for get_title; None is '', as
         # matplotlib's Text)
@@ -6921,6 +6946,12 @@ def imread(fname, format=None):
     """matplotlib's imread, for PNG files (lib/_png.py)."""
     import _png
     return _png.read(fname, format)
+
+
+def imsave(fname, arr, **kwargs):
+    """matplotlib's imsave: an array saved as a PNG image (matplotlib.image.imsave)."""
+    from matplotlib.image import imsave as _imsave
+    return _imsave(fname, arr, **kwargs)
 
 
 def _flush_figures():
