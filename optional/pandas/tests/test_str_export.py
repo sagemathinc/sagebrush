@@ -75,3 +75,12 @@ class NoHash(object):
 
 case("value_counts.hash-type-error", lambda: pd.Series([HashTypeError(), HashTypeError()], dtype=object).value_counts())
 case("value_counts.hash-none", lambda: pd.Series([NoHash(), NoHash()], dtype=object).value_counts())
+
+# (an object column with a numeric or bool neighbor through dtype=str and na_value: each column's own text, never a
+# common numeric dtype first; pandas gives '<U4' [['3', 'True']] and [['3.5', '5']]. A NaN in the numeric neighbor is
+# refused: pandas fills it with na_value's own text, '3' where Sagebrush would give 'nan' or '3.0'. A True fill of
+# a bool neighbor: NumPy's bool width '<U5' where pandas gives '<U4', as the int64 rows above give '<U21')
+case("object-none-bool.str-True", lambda: vals(pd.DataFrame({"a": [None], "c": [True]}).to_numpy(dtype=str, na_value=True)))
+case("object-none-float.str-3", lambda: vals(pd.DataFrame({"a": [None], "c": [1.5]}).to_numpy(dtype=str, na_value=3)))
+case("object-none-int64.str-True", lambda: vals(pd.DataFrame({"a": [None], "c": [5]}).to_numpy(dtype=str, na_value=True)))
+case("object-none-float-nan.str-3", lambda: vals(pd.DataFrame({"a": [None, True], "c": [1.0, np.nan]}).to_numpy(dtype=str, na_value=3)))

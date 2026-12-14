@@ -76,3 +76,11 @@ array([1, 'a'], dtype=object)
 !! TypeError: cannot use 'HashTypeError' as a dict key (no hash)
 == value_counts.hash-none
 !! TypeError: cannot use 'NoHash' as a dict key (unhashable type: 'NoHash')
+== object-none-bool.str-True
+('<U5', [['True', 'True']])
+== object-none-float.str-3
+('<U3', [['3', '1.5']])
+== object-none-int64.str-True
+('<U4', [['True', '5']])
+== object-none-float-nan.str-3
+!! NotImplementedError: pandas.DataFrame.to_numpy(dtype=str, na_value=) of object columns with missing values in numeric columns is not in Sagebrush's pandas 0.x subset

@@ -598,8 +598,19 @@ class DataFrame(object):
         if na_value is not RS.NO_VALUE and not numeric_kind(dtype):
             # (a str or object target: master's, the missing values filled, then the export)
             string_target = dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U"))
-            filled = [with_na_value(c, na_value) for c in cols] if filling else cols
-            if string_target and filled and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in filled):
+            if string_target and filling and any(c.dtype == "object" for c in cols):
+                # (object columns with numeric or bool neighbors: pandas' object block of the values, so each value's
+                # own text, the object columns' missing values filled; never a common numeric dtype first, which
+                # the filled object columns would otherwise get below: '1' for True, '5.0' for 5). A NaN of a numeric
+                # neighbor is filled too in pandas, as the text of na_value itself ('3' for 3): refused, as the
+                # base refused it, rather than 'nan' or '3.0'
+                if any((c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") and c.isna().any() for c in cols):
+                    raise _unsupported("DataFrame.to_numpy(dtype=str, na_value=) of object columns with missing values in numeric columns")
+                filled =[c if c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" else with_na_value(c, na_value) for c in cols]
+            else:
+                filled = [with_na_value(c, na_value) for c in cols] if filling else cols
+            if string_target and filled and not any(c.dtype == "object" for c in cols) and \
+                    all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in filled):
                 # Extension neighbors retain the base's common-dtype conversion before Unicode casting.
                 target = np.result_type(*[c._pd_values.dtype for c in filled])
                 a = export_as(filled, target, what, len(self)).astype(str)
