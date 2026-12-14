@@ -96,9 +96,10 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
 /**
  * Step 2: the session's file opened, and the trust bar shown.
  * @param entry what startCocalcEntry returned; o.open(store, path) the page's own open of a store in its notebook;
+ * o.shown(path) whether the page still shows that file (a reopen on reconnect is skipped once another notebook is shown,
+ * #6278; the page's open is then given {reopen: true} to check it again holding its navigation lease);
  * o.root the trust bar's element; o.doc the document; o.status(text) the page's status line; o.onDownload, o.flushEdits, o.lockEdits,
- * o.onSignedOut the trust bar's (web/cocalc/trust-bar.js); o.shown(store) whether the page's notebook shows the store
- * (default yes); o.flushWait how long a reconnect waits for o.flushEdits (ms, tests); o.createStore(opts) the store (tests); with writes on
+ * o.onSignedOut the trust bar's (web/cocalc/trust-bar.js); o.flushWait how long a reconnect waits for o.flushEdits (ms, tests); o.createStore(opts) the store (tests); with writes on
  * (o.writes, ENTRY_WRITES by default): o.notebook the page's notebook (on, snapshot, applyRemote), o.dialogRoot where the
  * "changed on disk" dialog and the offers go (o.root by default), o.kv the drafts' storage (tests)
  * @returns {{files, session, store, bar} | {handedOff: true} | {failed: Error}}
@@ -144,15 +145,16 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
       //  and never over edits made here meanwhile: to the placeholder as the page shows it (#13713), or held by the store,
       //  a refused edit of the placeholder (an undone one isn't), a document queued behind a save or a save not answered
       //  yet (#6279). The editor's edits are flushed first, waited for flushWait at most (a refused save keeps its document
-      //  in the store). Another notebook shown: the edits went with it when it was left: nothing read, flushed or said.
-      //  The page's edit lock is never touched)
+      //  in the store). Never over a notebook the person opened meanwhile (#6278): the file no longer shown, nothing is read,
+      //  flushed or said, and a reopen is told so ({reopen: true}) for the page's open to check again holding its
+      //  navigation lease. The page's edit lock is never touched)
       const edited = () => shownPlaceholder !== null && snap() !== shownPlaceholder;
       const keptEdits = () => status("Reconnected, but this notebook wasn't read again from CoCalc: it has changes made here that would be replaced. Download it to keep them, then open the notebook from CoCalc again.");
       let retrying = false;
       session.on("reconnected", async () => {
         if (store.state !== "refused" || store.closed || retrying) return;
         let here = true;
-        try { here = shown(store) !== false; } catch {}
+        try { here = shown(path) !== false; } catch {}
         if (!here) return;
         retrying = true;
         try {
@@ -171,7 +173,7 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
           //  refused, and the placeholder compared stays the one shown, so a later reconnect doesn't read over it either)
           let kept = false;
           store.loadGuard = () => { if (!edited()) return null; kept = true; return notebook.snapshot(); };
-          await Promise.resolve(open(store, path)).then(() => { if (kept) keptEdits(); else notePlaceholder(); }, () => {
+          await Promise.resolve(open(store, path, { reopen: true })).then(() => { if (kept) keptEdits(); else notePlaceholder(); }, () => {
             store.loadGuard = null;
             if (kept) keptEdits(); else notePlaceholder();
           });
