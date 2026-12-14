@@ -206,8 +206,18 @@ async function exportOnce(file, { refuseAtReady = false, picked = false, keep = 
   return { name: await ev(`window.__exp.name`), summary, stats: await ev(`window.__SB_EXPORT_TEST__?.stats ?? null`) };
 }
 
-/** The workspace's bytes of a data file, base64 (the real Workspace's read, in the page). */
-const wsBytes = (p) => ev(`${W}.read(${JSON.stringify(p)}).then((r) => { const b = new Uint8Array(r.content); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); })`);
+/** The data files' bytes as the setup seeds them (base64), computed here, outside the page: a member is compared with
+ * what was put in, never with a read through the same code that captured it (a K7 mutant: corrupting readNow, which
+ * read and readLocked share, slipped through a comparison with the workspace's own read). blob.xyz varies, so a chunk
+ * shifted or dropped shows (K4). */
+const SEEDED = {
+  "/data/primes.csv": Buffer.from("n,p\n1,2\n2,3\n3,5\n".repeat(200)),
+  "/data/pic.png": Buffer.from(new Uint8Array(4096).map((_, i) => (i * 7919) & 255)),
+  "/data/blob.xyz": Buffer.from(new Uint8Array(100000).map((_, i) => (i + (i >> 8) * 37) & 255)),
+  "/Ünïcode/naïve résumé.txt": Buffer.from("accents"),
+  "/names/caf\u00e9.txt": Buffer.from("nfc"),
+  "/names2/cafe\u0301.txt": Buffer.from("nfd"),
+};
 /** Each document's member size in a plain export now (the caps' tests set their caps from these). */
 async function docSizes() {
   await hooks();
@@ -255,7 +265,7 @@ try {
     await w.create("/Plan.board.json");
     await w.create("/data/primes.csv", { content: "n,p\\n1,2\\n2,3\\n3,5\\n".repeat(200) });
     await w.create("/data/pic.png", { content: new Uint8Array(4096).map((_, i) => (i * 7919) & 255) });
-    await w.create("/data/blob.xyz", { content: new Uint8Array(100000).fill(65) });
+    await w.create("/data/blob.xyz", { content: new Uint8Array(100000).map((_, i) => (i + (i >> 8) * 37) & 255) });
     await w.mkdir("/empty/inner");
     await w.create("/Ünïcode/naïve résumé.txt", { content: "accents" });
     await w.create("/names/caf\\u00e9.txt", { content: "nfc" });
@@ -327,11 +337,10 @@ try {
       // (what the exporter writes, row by row, is test-export-unit.mjs's (rows 1-3, 9). Kept here: the page's own export
       // whole, through Chromium's CompressionStream and OPFS; what crosses the real Workspace (its readLocked's bytes, its
       // normPath's names), which the unit rows' workspace in memory doesn't; and the manifest last, control C4's check)
-      const want = {};
-      for (const p of ["/data/primes.csv", "/data/pic.png", "/data/blob.xyz", "/Ünïcode/naïve résumé.txt", "/names/caf\u00e9.txt", "/names2/cafe\u0301.txt"]) want[p] = await wsBytes(p);
+      const want = Object.fromEntries(Object.entries(SEEDED).map(([p, b]) => [p, b.toString("base64")]));
       const z = inspect(join(out, "a.zip"), want);
       check(!z.error && z.bad === null && z.unzip === 0 && z.mismatch?.length === 0, "the page's archive: Python's zipfile and unzip -t read it, every manifest entry's member there with its size and SHA-256: " + (z.error ?? z.bad ?? z.unzipOut?.trim()) + " " + JSON.stringify(z.mismatch));
-      check(Object.keys(want).every((p) => z.workspace?.[p] === true), "every data file's member is byte for byte the workspace's bytes (not only the manifest's): " + JSON.stringify(z.workspace));
+      check(Object.keys(want).every((p) => z.workspace?.[p] === true), "every data file's member is byte for byte the bytes the workspace was given (not only the manifest's, nor a read of them): " + JSON.stringify(z.workspace));
       check(z.last_local === "manifest.json" && z.last_central === "manifest.json", "manifest.json is the last local member and its central record the last one: " + z.last_local + " / " + z.last_central);
       check(z.names?.includes("files/Ünïcode/naïve résumé.txt"), "a non-ASCII name keeps its exact characters");
       check(z.names?.includes("files/names/caf\u00e9.txt") && z.names.includes("files/names2/cafe\u0301.txt") && z.entries.some((e) => e.path === "/names/caf\u00e9.txt") && z.entries.some((e) => e.path === "/names2/cafe\u0301.txt"), "NFC and NFD forms of one name keep their exact characters, in zip names and manifest (T9; in two folders: the workspace refuses lookalike siblings)");
