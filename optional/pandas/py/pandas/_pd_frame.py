@@ -90,10 +90,12 @@ def _row_values(cols, i, dtype, python=False):
     if dtype == "object" and python:
         # (python: an object row as DataFrame.T makes it, through astype(object) of each column: Python scalars
         # (int, float, bool), not NumPy's; a row read by iloc keeps NumPy's, as pandas' fast_xs does)
+        # (only the values of numeric and bool columns: an object column's items stay as they are, NumPy scalars too)
         out = []
         for c in cols:
             v = c.value(i)
-            out.append(v.item() if isinstance(v, (np.integer, np.floating, np.bool_, np.complexfloating)) else v)
+            numeric = c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"
+            out.append(v.item() if numeric and isinstance(v, (np.integer, np.floating, np.bool_, np.complexfloating)) else v)
         return out
     return [c.value(i) for c in cols]
 

@@ -66,3 +66,15 @@ int-bool T.T ['object', 'object']
   col 1 ['bool', 'bool'] ['True', 'False']
   iloc[0, 0] int 1
   rows [['int', 'bool'], ['int', 'bool']]
+object of NumPy scalars-int ['object', 'object']
+  col 0 ['int64', 'int'] ['np.int64(5)', '1']
+  col 1 ['str', 'int'] ["'x'", '2']
+  iloc[0, 0] int64 np.int64(5)
+  rows [['int64', 'str'], ['int', 'int']]
+object of NumPy scalars-bool ['object', 'object']
+  col 0 ['float32', 'bool'] ['np.float32(1.5)', 'True']
+  col 1 ['bool', 'bool'] ['np.True_', 'False']
+  iloc[0, 0] float32 np.float32(1.5)
+  rows [['float32', 'bool'], ['bool', 'bool']]
+stored float32 True 16777216.0
+stored float32 True 16777216.0

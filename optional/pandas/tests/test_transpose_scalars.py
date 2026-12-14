@@ -24,3 +24,11 @@ show("uint8-bool", pd.DataFrame({"a": np.array([200, 1], dtype=np.uint8), "b": [
 show("int-int", pd.DataFrame({"a": [1, 2], "b": [3, 4]}).T)
 show("bool-bool", pd.DataFrame({"a": [True, False], "b": [False, False]}).T)
 show("int-bool T.T", pd.DataFrame({"a": [1, 0], "b": [True, False]}).T.T)
+show("object of NumPy scalars-int", pd.DataFrame({"o": pd.Series([np.int64(5), "x"], dtype=object), "n": [1, 2]}).T)
+show("object of NumPy scalars-bool", pd.DataFrame({"o": pd.Series([np.float32(1.5), np.True_], dtype=object), "b": [True, False]}).T)
+# (a NumPy scalar already stored as an object, in an object column or as a categorical label, is kept as it is:
+# the same object, its arithmetic NumPy's)
+x = np.float32(2 ** 24)
+for a in ([x, "s"], pd.Categorical([x, "s"])):
+    v = pd.DataFrame({"a": a, "b": [True, False]}).T.iloc[0, 0]
+    print("stored", type(v).__name__, v is x, float(v + 1))
