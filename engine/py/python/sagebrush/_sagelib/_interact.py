@@ -19,6 +19,7 @@ function simply runs once with the defaults, as in Sage's text mode.
 
 import builtins
 import json
+import re
 
 _interacts = {}
 _next = [0]
@@ -39,7 +40,7 @@ class Control:
         self.default, self.label = default, label
 
     def __repr__(self):
-        return "%s(%s)" % (type(self).__name__, ", ".join("%s=%r" % kv for kv in sorted(self.spec().items()) if kv[0] != "kind"))
+        return "%s(%s)" % (type(self).__name__, ", ".join("%s=%r" % kv for kv in sorted(self.spec().items()) if kv[0] not in ("kind", "hex")))
 
     def spec(self):
         """The control's description sent to the page (kind, value, ...).
@@ -324,8 +325,10 @@ class _ColorSelector(Control):
 
     def __init__(self, default="#1f77b4", label=None, widget=None, hide_box=False):
         from _graphics import to_color
+        # (a CSS color as given, a name as well as hex: the page draws any (web/color-picker.ts); else the default)
         c = to_color(default)
-        super().__init__(c if c.startswith("#") and len(c) == 7 else "#1f77b4", label)
+        css = isinstance(c, str) and (re.fullmatch(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|(?:rgba?|hsla?)\([^()]*\)", c.strip()) is not None)
+        super().__init__(c.strip() if css else "#1f77b4", label)
 
 
 class _TextControl(Control):
@@ -535,6 +538,10 @@ class color_selector(_ColorSelector):
 
     def convert(self, v):
         return _si()._color_selector.convert(self, v)
+
+    def spec(self):
+        # (Sage's Color takes hex and names, not rgb() or hsl(): the page sends what is typed as #rrggbb)
+        return {**super().spec(), "hex": True}
 
 
 class text_control(_TextControl):

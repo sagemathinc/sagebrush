@@ -18,6 +18,7 @@ import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
+import { closePickerWithin, openColorPicker, openPicker, parseColor, toHex } from "../color-picker.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
@@ -984,7 +985,7 @@ export function createNotebook(root, opts = {}) {
   // (an interact's output gone: its rerun, if one shows on the cell, no longer does)
   // (only its own entry: one of another notebook's run with the same key, drawn off the page, never takes the place of
   // the page's, nor is the page's forgotten with it)
-  const forgetInteracts = (box) => box.querySelectorAll(".interact").forEach((el) => {
+  const forgetInteracts = (box) => (closePickerWithin(box), box).querySelectorAll(".interact").forEach((el) => {
     if (el.sbIt && away.get(el.dataset.key) === el.sbIt) away.delete(el.dataset.key);
     const it = interacts.get(el.dataset.key);
     if (!it || (el.sbIt && it !== el.sbIt)) return;
@@ -1094,6 +1095,8 @@ export function createNotebook(root, opts = {}) {
       if (!old?.parentNode || !spec || typeof spec !== "object") continue;
       const w = h("div", "ctl");
       drawControl(w, { ...spec, name }, it);
+      // (a color picker open for the old control closes with it: the corrected value is what is shown)
+      closePickerWithin(old);
       old.replaceWith(w);
       it.ctls[name] = w;
     }
@@ -1543,9 +1546,32 @@ export function createNotebook(root, opts = {}) {
       box.onchange = () => set(box.checked);
       it.setters[c.name] = (x) => { box.checked = !!x; it.values[c.name] = !!x; };
     } else if (c.kind === "color") {
-      const inp = v.appendChild(h("input", "", { type: "color", id, value: c.value }));
-      inp.oninput = () => set(inp.value);
-      it.setters[c.name] = (x) => { inp.value = x; it.values[c.name] = x; };
+      // (the color as text, typed as hex or a CSS name, and its swatch, which opens Sagebrush's color picker
+      // (web/color-picker.ts): the color follows a drag in it, as a slider's value does)
+      const box = v.appendChild(h("span", "colorpick"));
+      const txt = box.appendChild(h("input", "", { type: "text", id, spellcheck: false, autocomplete: "off" }));
+      const swatch = box.appendChild(h("button", "swatch", { type: "button" }));
+      swatch.setAttribute("aria-haspopup", "dialog");
+      let cur = "", picker = null;
+      const show = (x) => {
+        cur = String(x ?? "");
+        txt.value = cur;
+        swatch.style.background = parseColor(cur) ? cur : "transparent";
+        swatch.setAttribute("aria-label", `${c.label ? c.label + ": " : ""}${cur}. Choose a color`);
+      };
+      show(c.value);
+      // (Sage's color_selector takes hex only (its spec says so): what is typed is sent as #rrggbb, and shown so)
+      const pick = (x) => { const v = c.hex ? toHex(parseColor(x) ?? { r: 0, g: 0, b: 0 }) : x; show(v); set(v); };
+      swatch.onclick = () => {
+        if (picker && openPicker() === picker) { picker.close(); picker = null; return; }
+        // (Esc puts back the color it opened with as it was written: "blue", not its hex)
+        const opened = cur, openedHex = parseColor(opened) ? toHex(parseColor(opened)) : null;
+        picker = openColorPicker({ anchor: swatch, value: cur, label: c.label, input: pick, close: (x, reverted) => { if (reverted && x === openedHex && cur !== opened) pick(opened); } });
+      };
+      txt.onchange = () => { const x = txt.value.trim(); if (!parseColor(x)) { txt.value = cur; return; } pick(x); };
+      // (Python's correction of a value sent from the page redraws the whole control (updateInteract), which closes a
+      // picker open for it: closePickerWithin; this setter is for a redraw in place)
+      it.setters[c.name] = (x) => { show(x); it.values[c.name] = x; };
     } else {
       // (a text box: Text, a Textarea (rows), a Password, a Combobox (options suggested))
       const inp = v.appendChild(c.rows ? h("textarea", "", { id, value: c.value, rows: Math.max(1, Math.min(40, +c.rows)), spellcheck: false })
