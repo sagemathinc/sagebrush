@@ -285,17 +285,33 @@ for f in ["np.asarray(s, s.dtype) is s", "np.asanyarray(s, str) is s", "np.asarr
           "np.array(s, dtype=np.dtype('U2'), copy=True).base is None", "s.astype(np.dtype('U2'), copy=False) is s", "np.array(np.arange(2), dtype='i8', copy=None).base"]:
     show(f, {"s": s})
 
-# (#14780: longlong named as a string, or the type np.array(copy=None) is given (the same object as np.int64 here,
-# #4349): a view, never x itself, so a flag set on the result leaves x's alone; 'l', 'i8', 'int64', int and x's own
-# descriptor: x)
-for dt in ["np.longlong", "'q'", "'<q'", "'=q'", "'longlong'", "'l'", "'i8'", "'int64'", "'long'", "int", "x.dtype", "np.dtype('l')"]:
+# (#14780: longlong named as a string ('q', '<q', '=q', 'longlong'): a view, never x itself, so a flag set on the
+# result leaves x's alone; 'l', 'i8', 'int64', int and x's own descriptor: x. The type np.longlong is the same object as
+# np.int64 here (#4349), so it is left out: it gives x, as np.int64 does, where NumPy gives a view (documented #4349
+# deviation, not printed), and np.dtype('q') is x's own descriptor here (#4349 too, not printed))
+for dt in ["'q'", "'<q'", "'=q'", "'longlong'", "'l'", "'i8'", "'int64'", "'long'", "int", "x.dtype", "np.dtype('l')"]:
     x = np.arange(4)
     r = eval("np.array(x, dtype=%s, copy=None)" % dt); r.flags.writeable = False
     print("14780", dt, x.flags.writeable)
-    if not dt.startswith("np.longlong"):
-        x = np.arange(4)
-        print("14780 asarray", dt, eval("np.asarray(x, %s)" % dt) is x, eval("np.array(x, dtype=%s, copy=False, order='C')" % dt) is x)
-x = np.arange(4); r = np.array(x, dtype=np.longlong, copy=None, order='C', ndmin=1); r.flags.writeable = False; print("14780 C", r.base is x, x.flags.writeable)
+    x = np.arange(4)
+    print("14780 asarray", dt, eval("np.asarray(x, %s)" % dt) is x, eval("np.array(x, dtype=%s, copy=False, order='C')" % dt) is x)
+x = np.arange(4); r = np.array(x, dtype='q', copy=None, order='C', ndmin=1); r.flags.writeable = False; print("14780 C", r.base is x, x.flags.writeable)
+# (#14829 review round 2: a type object (np.int64, np.intp, np.int_, int) is x's own dtype: x itself through asarray,
+# with or without order=, asanyarray and np.array(copy=None), so a write through it after x is made read-only is
+# refused, as NumPy's; the string 'q' a view, whose write goes through (NumPy's too))
+for dt in ["np.int64", "np.intp", "np.int_", "int", "'q'"]:
+    for call in ["np.asarray(x, dtype=%s)", "np.asarray(x, dtype=%s, order='C')", "np.asanyarray(x, dtype=%s)", "np.asanyarray(x, dtype=%s, order='C')",
+                 "np.array(x, dtype=%s, copy=None)", "np.array(x, dtype=%s, copy=None, order='C')"]:
+        f = call % dt
+        x = np.arange(4); r = eval(f)
+        s = r is x
+        r.flags.writeable = False; flag = x.flags.writeable; r.flags.writeable = True
+        x.flags.writeable = False
+        try:
+            r[0] = 99; w = "wrote x[0]=%s" % x[0]
+        except ValueError as e:
+            w = type(e).__name__
+        print("14829r2", f, s, flag, w)
 # (#14801: each string array made from data has its own descriptor; another array's of the same size, or np.dtype('U2'),
 # gives a view of a in that descriptor, never a itself; a's own (or a view's or copy's of a) gives a)
 a = np.array(["ab"]); b = np.array(["cd"])

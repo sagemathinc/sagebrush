@@ -4711,15 +4711,13 @@ function sameView(a: NDArray): NDArray {
   return viewOf(new NDArray(a.dt, a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
 }
 // (a dtype argument naming int64 as NumPy's longlong, another descriptor than an int64 array's own ('l'), so that
-// NumPy's np.array and np.asarray give a view of the array, not the array (#14780): 'q', '<q', '=q' and 'longlong'
-// told apart exactly. The type np.longlong is the same object here as np.int64, np.int_, np.intp and np.long (#4349),
-// which NumPy keep the array for: with typeToo (np.array's copy=None, which copied before #14641) that type gives a
-// view too, never the array, so that a flag set on the result can't reach the array; np.asarray's call and copy=False
-// keep the array (their result before #14641, and NumPy's for four of the five names). np.dtype('q') is int64's one
-// descriptor here, the array's own: kept)
-function longlongSpec(x: any, typeToo: boolean): boolean {
-  if (typeof x === "string") return /^[<=]?q$/.test(x) || x === "longlong";
-  return typeToo && x !== null && x !== undefined && x === scalarCtors.int64;
+// NumPy's np.array and np.asarray give a view of the array, not the array (#14780): only the strings 'q', '<q', '=q'
+// and 'longlong', told apart exactly. A type object never: np.longlong is the same object here as np.int64, np.int_,
+// np.intp and np.long (#4349), which NumPy keep the array for, so every type gives the array itself, as NumPy's for
+// all but np.longlong (a view there in NumPy, the #4349 deviation). np.dtype('q') is int64's one descriptor here, the
+// array's own: kept too)
+function longlongSpec(x: any): boolean {
+  return typeof x === "string" && (/^[<=]?q$/.test(x) || x === "longlong");
 }
 // (np.array's ndmin as NumPy reads it, a C int: one no C long holds, or no C int, NumPy's OverflowError (#14839))
 function ndminRange(ndmin: any): void {
@@ -4736,10 +4734,10 @@ const copyMode = (c: any): CopyMode => (c === null || c === undefined ? "ifneede
 // order, unless a copy is asked for (a view of it for an equivalent descriptor, sameView); else a copy, laid out as
 // copyOrder lays it, or NumPy's error for copy=False: its own words when the dtype given is the array's and only the
 // order needs the copy)
-function arrayOf(a: NDArray, dtype: any, mode: CopyMode, order: string, typeToo = false): NDArray {
+function arrayOf(a: NDArray, dtype: any, mode: CopyMode, order: string): NDArray {
   const dt = dtype === null ? a.dt : toDtype(dtype);
   const same = dt === a.dt;
-  if (mode !== "always" && same && fitsOrder(a, order)) return longlongSpec(dtype, typeToo) ? sameView(a) : a;
+  if (mode !== "always" && same && fitsOrder(a, order)) return longlongSpec(dtype) ? sameView(a) : a;
   if (mode === "never") raise(T.ValueError, same && dtype !== null ? "Unable to avoid copy while creating a new array." : NO_COPY_ERROR);
   return copyOrder(a, dt, order);
 }
@@ -7584,7 +7582,7 @@ newBuiltinModule("_numpy", (m) => {
     else if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) r = (converting(mode), toObj(obj));
     else if (obj instanceof StrArray) r = strArrayOf(obj, dtype, mode, ord);
     else if (obj instanceof NDArray && dtype !== null && strSpec(dtype) !== null) r = (converting(mode), numToStr(obj, strSpec(dtype)!));
-    else if (obj instanceof NDArray) r = arrayOf(obj, dtype, mode, ord, mode === "ifneeded");
+    else if (obj instanceof NDArray) r = arrayOf(obj, dtype, mode, ord);
     else if (mode === "never") r = noCopyOf(obj, dtype, ord);
     else {
       // (copy=None: __array__ called without copy=, as NumPy's; copy=True passed)
