@@ -302,8 +302,11 @@ try {
   git("checkout", "-q", "integration");
   mkdirSync(join(dir, "scripts"));
   const source = readFileSync(new URL("./size-measure.mjs", import.meta.url));
+  // (with the LaTeX group's measure, which it imports: #14607)
+  const latexSource = readFileSync(new URL("./latex-group.mjs", import.meta.url));
   const script = join(dir, "scripts", "size-measure.mjs");
   writeFileSync(script, source);
+  writeFileSync(join(dir, "scripts", "latex-group.mjs"), latexSource);
   const eventPath = join(dir, "event.json"), summary = join(dir, "summary.md");
   writeFileSync(eventPath, JSON.stringify({ pull_request: { head: { sha: head } } }));
   const make = (sizes, commit, job) => ({ ...record(sizes, commit, { ...key, measure_sha256: sha256(source) }),
@@ -340,6 +343,7 @@ try {
     const { trackTip, syncHead, syncMerge } = trackCase;
     git("checkout", "-q", "sync-pr");
     writeFileSync(script, source);
+    writeFileSync(join(dir, "scripts", "latex-group.mjs"), latexSource);
     const trackEvent = join(dir, "track-event.json");
     writeFileSync(trackEvent, JSON.stringify({ pull_request: { head: { sha: syncHead }, base: { ref: "track/x" } } }));
     writeFileSync(join(dir, "base-record.json"), JSON.stringify(make({ x: 1_000_000 }, trackTip, "size-base")));
@@ -363,6 +367,7 @@ try {
     writeFileSync(join(dir, "base-record.json"), JSON.stringify(make({ x: 1_000_000 }, base, "size-base")));
     git("checkout", "-q", "integration");
     writeFileSync(script, source);
+    writeFileSync(join(dir, "scripts", "latex-group.mjs"), latexSource);
   }
   rmSync(join(dir, "base-record.json"));
   assert.equal(run().status, 1, "missing records fail closed");
