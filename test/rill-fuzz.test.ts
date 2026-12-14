@@ -224,6 +224,30 @@ assert drafts == [found[1][0]], drafts
 `);
 });
 
+test("Rill fuzz: a file() connection writes only when opened for writing; a reworded warning taints nothing", () => {
+  python("-c", String.raw`
+from gen import file_writes
+from triage import compare, normalize
+# #15184 (seed 1910): a read-only connection writes nothing, so it can't excuse a missing file.
+assert file_writes('{ con <- file("data"); close(con) }') == set()
+assert file_writes('readLines(file("data"))') == set()
+assert "data" in file_writes('{ con <- file("data","a"); close(con) }')
+assert "rows.csv" in file_writes('{ con <- file("rows.csv"); open(con,"a"); close(con) }')
+assert "d" in file_writes('x <- file("d", open = "w")')
+# An Error text producer (same value, reworded warning) binds the same value on both
+# sides: a later wrong value that reads it is still Silent wrong, not Dependent.
+def side(blocks, errs):
+    out = "".join("\n#%d BEGIN\n%s\n#%d END\n" % (i, b, i) for i, b in enumerate(blocks, 1))
+    err = "".join("\n#%d BEGIN\n%s\n#%d END\n" % (i, e, i) for i, e in enumerate(errs, 1))
+    return dict(status=0, stdout=out, stderr=err, normalized=normalize(err), files={}, timeout=False)
+ref = side(["\n#1 WARNING simpleWarning", "[1] 2"], ["NaNs produced", ""])
+rill = side(["\n#1 WARNING simpleWarning", "[1] 3"], ["NaNs were produced", ""])
+cls, first, view = compare(ref, rill, ["sqrt", "+"], [({"v0"}, set(), set()), (set(), {"v0"}, set())])
+assert [v["cls"] for v in view] == ["Error text", "Silent wrong"], view
+assert cls == "Silent wrong"
+`);
+});
+
 test("Rill fuzz records file changes, groups repeats and suppresses known drafts", () => {
   python("-c", String.raw`
 import json, sys, tempfile
