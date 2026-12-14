@@ -189,7 +189,9 @@ def data_frame(sess, call, args):
         names.append(name)
     if check_names:
         names = _repair_names(names)
-    n = max(lengths) if lengths else 0
+    # (with no arguments but row.names, the rows are the row names: data.frame(row.names = c("a", "b")) is a frame of
+    # 2 rows and no columns, R 4.5.3)
+    n = max(lengths) if lengths else len(row_names.data) if isinstance(row_names, RVector) else 0
     if any(L != n and (L == 0 or n % L) for L in lengths):
         seen = []
         for L in lengths:
@@ -222,7 +224,7 @@ def data_frame(sess, call, args):
         if row_names is NULL:
             rn = _auto_rows(n)
         elif row_names is not None:
-            rn = _row_names_arg(row_names, n, call)
+            rn = _row_names_arg(row_names, n, bool(lengths), call)
         elif first_names is not None and len(first_names.data) == n:
             rn = RVector("character", [str(r) for r in first_names.data])
         else:
@@ -230,10 +232,15 @@ def data_frame(sess, call, args):
         return make_df(out, names, rn)
 
 
-def _row_names_arg(v, n, call):
+def _row_names_arg(v, n, has_args, call):
     if isinstance(v, RVector) and v.type in ("character", "integer") and len(v.data) == n and not v.attrs \
             and None not in v.data and len(set(v.data)) == n:
         return RVector(v.type, list(v.data))
+    # (names of the wrong length are R's error, checked before their duplicates or NAs; a single string or number
+    # beside arguments picks a column, not done here, R 4.5.3)
+    if isinstance(v, RVector) and v.type in ("character", "integer") and len(v.data) != n \
+            and not (has_args and len(v.data) == 1):
+        raise RError("row names supplied are of the wrong length", call)
     raise NotSupported("data.frame(row.names =) other than n distinct names")
 
 
