@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
-import { binCall } from "../src/runtime/engine";
+import { binCall, binCallPieces, binPiecesTest, engineInfo, retireTest } from "../src/runtime/engine";
 import { SLOW } from "./slow-tests";
 
 // GF(p) echelon on the binary route (nmod_echelon over SBW1) in pyjs: the cases of test/ffmat_echelon_bin.py (shared with CPython,
@@ -24,9 +24,7 @@ function run(c: string, timeout = 900000) {
   return spawnSync(process.execPath, [...HEAP, CLI, "--sage", CASES, c], { encoding: "utf8", timeout, maxBuffer: 1 << 24 });
 }
 
-// (an engine build without the binary echelon answers its frame with an
-// unknown-op error record)
-function binaryEchelon(): boolean {
+function identityRankRequest(n: number, p: bigint) {
   const name = new TextEncoder().encode("nmod_echelon");
   const u641 = (w: bigint[]) => {
     const b = new Uint8Array(12 + 8 * w.length);
@@ -36,12 +34,15 @@ function binaryEchelon(): boolean {
     w.forEach((x, i) => v.setBigUint64(12 + 8 * i, x, true));
     return b;
   };
-  const mat = new Uint8Array(12 + 20);
+  const mat = new Uint8Array(24 + 8 * n * n);
+  const m = new DataView(mat.buffer);
   mat.set(new TextEncoder().encode("MAT1"));
-  new DataView(mat.buffer).setUint32(4, 1, true);
-  new DataView(mat.buffer).setUint32(8, 1, true);
-  mat.set(u641([1n]), 12);
-  const args = [u641([7n]), mat, u641([0n])];
+  m.setUint32(4, n, true);
+  m.setUint32(8, n, true);
+  mat.set(new TextEncoder().encode("U641"), 12);
+  m.setBigUint64(16, BigInt(n * n), true);
+  for (let i = 0; i < n; i++) m.setBigUint64(24 + 8 * i * (n + 1), 1n, true);
+  const args = [u641([p]), mat, u641([0n])];
   const len = 4 + 4 + name.length + 4 + args.reduce((n, a) => n + 4 + a.length, 0);
   const req = new Uint8Array(len);
   const dv = new DataView(req.buffer);
@@ -56,9 +57,56 @@ function binaryEchelon(): boolean {
     req.set(a, at + 4);
     at += 4 + a.length;
   }
-  const r = binCall(req);
+  return req;
+}
+
+// (an engine build without the binary echelon answers its frame with an
+// unknown-op error record)
+function binaryEchelon(): boolean {
+  const r = binCall(identityRankRequest(1, 7n));
   return r !== null && new TextDecoder().decode(r.subarray(4, 6)) === "ok";
 }
+
+test("binary echelon in wasm: rank 1100x1100 copies the pieces straight into wasm memory", (t) => {
+  if (engineInfo().backend !== "wasm") return t.skip("the native addon takes a gathered request");
+  if (!binaryEchelon()) return t.skip("this engine build predates the binary nmod_echelon");
+  const memory = retireTest.live()!.memory;
+  const req = identityRankRequest(1100, 9223372036854775783n);
+  assert.equal(req.length, 9_680_100);
+  const pieces: Uint8Array[] = [];
+  const piece = 1 << 16; // _ech_pack's word runs
+  for (let i = 0; i < req.length; i += piece) pieces.push(req.slice(i, i + piece));
+  const sources = new Set(pieces.map((p) => p.buffer));
+
+  // Count the destinations of writes from the pieces, even when a warm
+  // allocator can supply a whole extra frame without raising VmHWM.
+  function copies(call: () => Uint8Array[] | null) {
+    const set = Uint8Array.prototype.set;
+    let host = 0, wasm = 0;
+    let result: Uint8Array[] | null;
+    Uint8Array.prototype.set = function (this: Uint8Array, a, offset) {
+      if (a instanceof Uint8Array && sources.has(a.buffer)) {
+        if (this.buffer === memory.buffer) wasm += a.length;
+        else host += a.length;
+      }
+      set.call(this, a, offset);
+    };
+    try {
+      result = call();
+    } finally {
+      Uint8Array.prototype.set = set;
+    }
+    assert.ok(result);
+    const reply = Buffer.concat(result);
+    assert.equal(reply.toString("ascii", 0, 6), "SBW1ok");
+    // Sage 10.10: identity_matrix(GF(9223372036854775783), 1100).rank()
+    assert.equal(reply.readBigUInt64LE(18), 1100n); // first U641's pivot count
+    return { host, wasm };
+  }
+  // The gather-and-split mutant uses the same wasm call after staging.
+  assert.deepEqual(copies(() => binPiecesTest.runVia((r) => binCall(r)!, pieces)), { host: req.length, wasm: 0 });
+  assert.deepEqual(copies(() => binCallPieces(pieces)), { host: 0, wasm: req.length });
+});
 
 for (const [c, full] of [
   ["lazy", false], ["route", false], ["correct", false], ["json", false], ["probe", false], ["preflight", false],
