@@ -2580,7 +2580,11 @@ export function createNotebook(root, opts = {}) {
       tabIndents: true,
       // (the person's own edit: the block editor's paste, a block split or joined, has no input event of its own, so it
       // counts as typed here, for the leave prompt)
-      onChange: (v) => { typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input")); },
+      // (read-only (setReadOnly, an edit lock): nothing typed is taken, the blocks shown as the cell's text again)
+      onChange: (v) => {
+        if (opts.readOnly) { queueMicrotask(() => { if (cell.blocks && cell.blocks.value !== cell.ta.value) cell.blocks.value = cell.ta.value; }); return; }
+        typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input"));
+      },
       onKey: (e) => mdKey(cell, e),
       onEdge: (up) => { const to = up ? prevCell(cell) : nextCell(cell); if (!to) return false; edit(to, up ? "end" : "start"); return true; },
     });
@@ -2640,6 +2644,8 @@ export function createNotebook(root, opts = {}) {
     next.el.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
   function move(cell, d) {
+    // (read-only: the cells stay in their order, whichever editor the keys came from)
+    if (opts.readOnly) return;
     const sib = d < 0 ? cell.el.previousElementSibling : cell.el.nextElementSibling;
     if (!sib) return;
     const hadFocus = cell.el.contains(document.activeElement) ? document.activeElement : null;

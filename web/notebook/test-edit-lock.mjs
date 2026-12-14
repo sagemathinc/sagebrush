@@ -52,6 +52,27 @@ window.run = async () => {
   r.text = cell.ta.value;
   return r;
 };
+// (#7736 review round 3: asked read-only by itself, no hold: a Markdown cell's block editor open before stays shown, but
+// nothing typed into it is taken and Alt+Down moves no cell, so nothing reordered or edited is saved)
+window.run2 = async () => {
+  const saved = [];
+  const store = { load: async () => ({ name: "ro", mode: "python", cells: [{ id: "m1", type: "markdown", code: "# first" }, { id: "c1", type: "code", code: "second = 2" }, { id: "m2", type: "markdown", code: "Last" }] }), save: async (d) => { saved.push(d); return "saved"; } };
+  const root = document.body.appendChild(document.createElement("div"));
+  const nb = createNotebook(root, {});
+  await nb.attach(store);
+  const cell = nb.cells()[0];
+  cell.md.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  await sleep(50);
+  const field = () => root.querySelector(".mb textarea");
+  const opened = !!field();
+  nb.setReadOnly(true);
+  const f = field();
+  if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); document.execCommand("insertText", false, " edited"); }
+  (field() ?? f)?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
+  await sleep(700);
+  const cells = nb.snapshot().cells.map((c) => c.code);
+  return { opened, cells, savedCells: saved.map((d) => d.cells.map((c) => c.code)) };
+};
 window.ready = true;
 `;
 try {
@@ -92,6 +113,10 @@ try {
   check(r?.released && !r.released.readonly && !r.released.taReadOnly && r.released.blocks, "…the last let go (sign-out refused): editable, as the open asked, the block editor open again", r?.released);
   check(r?.askedReadOnly?.readonly, "asked read-only: a hold let go keeps it read-only", r?.askedReadOnly);
   check(r?.text === "Draft", "the cell's text kept throughout", r?.text);
+  const r2 = await ev("window.run2()", 30000);
+  const orig = J(["# first", "second = 2", "Last"]);
+  check(r2?.opened && J(r2.cells) === orig && r2.savedCells.every((c) => J(c) === orig),
+    "asked read-only by itself (no hold), a block editor open: typing and Alt+Down change nothing, nothing reordered or edited saved", r2);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
