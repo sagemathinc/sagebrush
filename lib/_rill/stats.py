@@ -21,11 +21,11 @@ What R gives, observed:
   (low, high or usual) median of the absolute deviations from the centre, which defaults to the median of x after
   its NAs are dropped.
 - summary: a numeric vector's quartiles, mean and NA count (class summaryDefault), printed with digits =
-  max(3, digits - 3): the finite values rounded to digits + 4 decimal digits below the largest (zapsmall), then a
-  named numeric vector whose NA and NaN print blank, or with an NA count, each value formatted and the count
-  apart; a logical vector's counts; anything else's length, class and mode.  round() of R 4: the nearer of
-  floor(x 10^d) / 10^d and the next, ties to the even one, and x itself when 10^-d is within about six units in
-  the last place of x.
+  max(3, digits - 3): the finite values rounded to digits + 4 decimal digits below the largest, an NA count
+  among them (zapsmall), then a named numeric vector whose NA and NaN print blank, or with an NA count, each
+  value formatted and the count apart; a logical vector's counts; anything else's length, class and mode.
+  round() of R 4: the nearer of floor(x 10^d) / 10^d and the next, ties to the even one, and x itself when 10^-d
+  is within about six units in the last place of x.
 
 Memory (design §8.5): each reserves its peak before it computes: a sorted copy of x as doubles and the result.
 """
@@ -1070,13 +1070,24 @@ def _is_data_frame(v):
     return cls is not None and "data.frame" in cls.data
 
 
-def _numeric_strings(vals, nas, d, scipen):
-    """format.summaryDefault's strings: the six values zapped and formatted together, an NA count apart."""
+def _numeric_strings(vals, nas, d, scipen, shown=None):
+    """format.summaryDefault's strings: the six values zapped and formatted together, an NA count apart (shown
+    when nas is nonzero, or when shown is True: a printed summary whose last name is NA's)."""
     from . import fmt
-    vals = zapsmall(vals, d + 4)
+    if shown is None:
+        shown = bool(nas)
+    # (the NA count is one of the values zapsmall scales to, R 4.5.3: summary(c(1e-12, 0, NA)) prints six 0s, as
+    # its largest is the count 1, while summary(c(1e-12, 0)) keeps 2.5e-13 and the rest)
+    counted = shown and nas is not None and nas == nas
+    vals = zapsmall(list(vals) + [float(nas)], d + 4)[:-1] if counted else zapsmall(vals, d + 4)
     strs = fmt.format_real(vals, d, scipen)
     w = max(fmt.width(t) for t in strs)
-    return [t.rjust(w) for t in strs] + (fmt.format_real([float(nas)], d, scipen) if nas else [])
+    if not shown:
+        return [t.rjust(w) for t in strs]
+    # (the count formatted on its own at full precision, R 4.5.3: NA's 100001, 10000001 and 2.5 show whole, 1e+05
+    # for 100000, 1e+00 at options(scipen = -5); a count set to NA shows blank)
+    count = "" if nas is None else fmt.format_real([float(nas)], 15, scipen)[0]
+    return [t.rjust(w) for t in strs] + [count]
 
 
 def _summary_df(sess, df, digits, maxsum, qtype, call):
@@ -1241,7 +1252,7 @@ def print_summary_default(sess, v, digits=None):
         elif v.type == "double":
             has_na = bool(names) and names[-1] == "NA's"
             if has_na:
-                strs = _numeric_strings(v.data[:-1], v.data[-1], d, opts.scipen)
+                strs = _numeric_strings(v.data[:-1], v.data[-1], d, opts.scipen, True)
             else:
                 vals = zapsmall(v.data, d + 4)
                 strs = ["" if _missing(e) else s for e, s in zip(vals, fmt.format_real(vals, d, opts.scipen))]
