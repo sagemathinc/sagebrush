@@ -808,10 +808,10 @@ export function createNotebook(root, opts = {}) {
     return outs;
   }
   // (a code cell's outputs as saved: saveOutputs', a run's value (execute_result) with the cell's execution count)
-  function cellOutputs(c) {
-    const outs = saveOutputs(c.out, countOfCell(c));
+  function cellOutputs(c, positions = true) {
+    const outs = saveOutputs(c.out, countOfCell(c, positions));
     // Loaded bundles can carry an old count, including after a move. Keep their data and metadata intact.
-    if (c.position != null) for (const o of outs) if (o.output_type === "execute_result") o.execution_count = c.position;
+    if (positions && c.position != null) for (const o of outs) if (o.output_type === "execute_result") o.execution_count = c.position;
     return outs;
   }
   const joinText = (t) => (Array.isArray(t) ? t.join("") : t ?? "");
@@ -1645,6 +1645,11 @@ export function createNotebook(root, opts = {}) {
         return /^SyntaxError\b/.test(e.message ?? "") ? e.message : `SyntaxError: ${e.message}`;
     }
   }
+  // Only our diagnostics carry a formatter. Never rewrite ordinary stderr that happens to mention a cell.
+  function diagnostic(cell, format) {
+    const span = appendText(cell.out, format() + "\n", true).lastChild;
+    span.sbRelabel = () => { span.textContent = format() + "\n"; };
+  }
   function showStatus(cell, st) {
     const cls = cell.el.classList;
     // (a Run waiting behind another action: what the action before its own says (the one in flight: done; a reset after
@@ -1691,7 +1696,7 @@ export function createNotebook(root, opts = {}) {
       cls.remove("error");
       cls.add("cancelled");
       const what = { exception: "raised an error", error: "has an error", interrupted: "was interrupted" }[st.why];
-      appendText(cell.out, `Not run: ${label(st.by)}, which this cell depends on, ${what}.\n`, true);
+      diagnostic(cell, () => `Not run: ${label(st.by)}, which this cell depends on, ${what}.`);
     } else if (st.state === "error") {
       cls.remove("cancelled");
       cls.add("error");
@@ -1704,7 +1709,7 @@ export function createNotebook(root, opts = {}) {
         markEdited(cell);
         return;
       }
-      for (const e of st.errors) appendText(cell.out, errorText(e) + "\n", true);
+      for (const e of st.errors) diagnostic(cell, () => errorText(e));
       // the fix of a name several cells define: the later definitions get new names, in page order
       const names = [...new Set(st.errors.filter((e) => e.kind === "multiple-definition").map((e) => e.name))];
       if (names.length && opts.analyzer?.rename && !opts.readOnly) {
@@ -2613,9 +2618,9 @@ export function createNotebook(root, opts = {}) {
     const text = c.position == null ? classic : `[${c.position}]`;
     if (c.n.textContent !== text) c.n.textContent = text;
   }
-  function countOfCell(c) {
-    if (c.position != null) return c.position;
-    const m = /\[(\d+)\]/.exec(c.n.textContent);
+  function countOfCell(c, positions) {
+    if (positions && c.position != null) return c.position;
+    const m = /\[(\d+)\]/.exec(c.position == null ? c.n.textContent : c.classicPrompt);
     return m ? Number(m[1]) : null;
   }
   function relabel() {
@@ -2634,6 +2639,8 @@ export function createNotebook(root, opts = {}) {
       c.runb.setAttribute("aria-label", numbered && c.type !== "code" ? `Show ${name}` : `Run cell ${c.position ?? i + 1}`);
       c.menuBtn.setAttribute("aria-label", `${name} actions`);
     });
+    // A reader can precede its definition, so finish numbering before formatting any references.
+    for (const span of cellsEl.querySelectorAll(".out > pre > .e")) span.sbRelabel?.();
   }
   // Move to the next cell, making one at the end.
   function advance(cell) {
@@ -2817,7 +2824,10 @@ export function createNotebook(root, opts = {}) {
     gateCfg = null;
     schedule();
   }
-  function snapshot() {
+  // Workspace records and revision checks keep the original execution counts. File stores
+  // and exports use the displayed positions, including on results loaded from a file.
+  const storeSnapshot = (source = store) => snapshot(!source?.loadRecord);
+  function snapshot(positions = true) {
     return {
       ...meta, mode,
       cells: cells().map((c) => ({
@@ -2825,7 +2835,7 @@ export function createNotebook(root, opts = {}) {
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: c.ta.value }
-            : { id: c.id, code: c.ta.value, outputs: cellOutputs(c), n: countOfCell(c)?.toString() ?? null, ...(c.ms != null ? { ms: c.ms } : {}) }),
+            : { id: c.id, code: c.ta.value, outputs: cellOutputs(c, positions), n: countOfCell(c, positions)?.toString() ?? null, ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
       })),
     };
@@ -2849,7 +2859,7 @@ export function createNotebook(root, opts = {}) {
     // (a journal's store that follows another tab's (focus takeover): nothing saved from here, nothing refused to say;
     // this page is read-only, so nothing typed waits, and it reloads the document when it writes)
     if (store?.journaled && store.readOnly === "other") return;
-    const doc = snapshot(), json = JSON.stringify(doc), mine = shown, seen = mine.remoteSeen;
+    const doc = storeSnapshot(), json = JSON.stringify(doc), mine = shown, seen = mine.remoteSeen;
     if (json === lastJson) return;
     lastJson = json;
     emit("change", doc, mine.synced?.doc ?? null);
@@ -2876,7 +2886,7 @@ export function createNotebook(root, opts = {}) {
       // (the document and its base taken together, when the save starts: the base is the one the document derives
       // from, never a later one (a change from elsewhere applied meanwhile is in both, or in neither))
       const start = () => {
-        if (mine === shown && seen !== mine.remoteSeen) { sent = snapshot(); try { stamp = st.stamp?.() ?? stamp; } catch {} }
+        if (mine === shown && seen !== mine.remoteSeen) { sent = storeSnapshot(); try { stamp = st.stamp?.() ?? stamp; } catch {} }
         const base = mine.synced?.rev;
         // (`stamp`: where this document is in its store's one order (I1): an older one never replaces a newer one there,
         //  whichever showing of the document asked for it)
@@ -3020,7 +3030,7 @@ export function createNotebook(root, opts = {}) {
   // (armed at once: such a key or click may change nothing that schedules a save, so nothing else would call guard())
   for (const t of ["keydown", "pointerdown", "paste", "drop"]) root.addEventListener(t, (e) => { if (e.isTrusted && store && (failed.has(shown) || busy.size)) { typed = true; guard(); } }, true);
   function onBeforeUnload(ev) {
-    if (!unsaved(() => timer && JSON.stringify(snapshot()) !== lastJson)) return;
+    if (!unsaved(() => timer && JSON.stringify(storeSnapshot()) !== lastJson)) return;
     if (timer) flush();
     ev.preventDefault();
     ev.returnValue = "";
@@ -3051,7 +3061,7 @@ export function createNotebook(root, opts = {}) {
     }
   }
   // Show a document, replacing what is there.
-  function load(doc) {
+  function load(doc, source = store) {
     // (another document, or this one again: the images held for the last one let go, read again as shown)
     fileFolder = images?.folder?.() ?? null;
     imageUrls?.clear(fileFolder);
@@ -3071,7 +3081,7 @@ export function createNotebook(root, opts = {}) {
     // made at random: the history matches cells by id; and saved once by the writer, below, so the ids are stored)
     const stored = list ?? [], given = withCellIds(rest.id, stored), idsGiven = given !== stored;
     for (const c of given.length ? given : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id), c);
-    const snap = snapshot();
+    const snap = storeSnapshot(source);
     lastJson = JSON.stringify(snap);
     // (the base: the document as loaded, not as shown: an empty one is shown with a blank cell it doesn't have; and
     // its cells as stored, without the ids given here, so the save that stores them is a change of the base)
@@ -3243,7 +3253,8 @@ export function createNotebook(root, opts = {}) {
             setPrompt(c, rc.n != null ? `[${rc.n}]` : "[ ]");
           }
         } else {
-          setPrompt(c, rc.n != null ? `[${rc.n}]` : "[ ]");
+          // An unchanged result can arrive with its position as the count. Keep the local run prompt.
+          if (!reactive() || !keepLocal || textChanged) setPrompt(c, rc.n != null ? `[${rc.n}]` : "[ ]");
           const mark = baseMark === null ? localMark || remoteMark : localMark !== baseMark ? localMark : remoteMark;
           // (set even when unchanged: the metadata merged above may be the other side's; the same outputs, now marked
           //  otherwise than they were drawn: drawn again as the mark says (redrawAs))
@@ -3286,7 +3297,7 @@ export function createNotebook(root, opts = {}) {
     relabel();
     // (a revert is not the store's document: the base stays until it is saved)
     if (keepLocal) setSynced(rev, list, mode);
-    lastJson = dirty ? null : JSON.stringify(snapshot()); // a merged change still has to be saved
+    lastJson = dirty ? null : JSON.stringify(storeSnapshot()); // a merged change still has to be saved
     Promise.resolve().then(() => { loading = false; if (dirty) schedule(); });
     // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
     if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync();
@@ -3596,7 +3607,7 @@ export function createNotebook(root, opts = {}) {
     warm,
     /** Measure every editor again now (after the notebook was hidden). */
     resize() { cellsEl.querySelectorAll(".ed textarea").forEach(autosize); },
-    load, snapshot, applyRemote, replace, adopt, flush, saved,
+    load, snapshot, storeSnapshot, applyRemote, replace, adopt, flush, saved,
     setMeta(patch) { meta = { ...meta, ...patch }; gateCfg = null; schedule(); },
     /** Count this document's pictures in `budget` (a board's: shared by its
      * pictures, notes and code, afresh for each document shown, image-size.ts). */
@@ -3618,7 +3629,8 @@ export function createNotebook(root, opts = {}) {
       unsubscribe?.();
       unsubscribe = null;
       store = null;
-      load(doc);
+      // The initial revision must use the incoming store's counts even before we attach it.
+      load(doc, s);
       store = s;
       // (another document now shown, said even when no cell is active (no "active" event then): what follows a document
       //  (the CoCalc entry's "changed on disk" dialog) puts itself away or comes back, web/cocalc/entry-writes.js)

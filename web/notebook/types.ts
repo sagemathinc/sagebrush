@@ -97,6 +97,8 @@ export interface Notebook {
   setInput(cell: any, text: string): void;
   load(doc: NotebookDoc): void;
   snapshot(): NotebookDoc;
+  /** As saved in the current store, for equality and revision checks. */
+  storeSnapshot(): NotebookDoc;
   /** Every image file the Markdown cells refer to, loaded: before an export (#1872). */
   imagesReady(): Promise<void>;
   /** A document with its file images embedded for export, and the attachment names that couldn't be. */

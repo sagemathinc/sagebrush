@@ -128,9 +128,11 @@ try {
     const p = "/w3.ipynb";
     await create(A, p, nbJson(["u = 1"]));
     const ref = await refOf(A, p);
-    await A.go(`${base}?nb=${ref}`);
+    await A.go(`${base}?nb=${ref}&reactive=1`);
     const writer = await A.until(`!!(${NB}.store.journaled && ${NB}.store.writer && ${NB}.store.ready)`, 15000);
     const r = await read(A, p);
+    check(await A.ev(`${NB}.reactiveOn && ${NB}.cells()[0].n.textContent === "[1]"`) && r.content.cells[0].n == null,
+      "W3: an unrun cell has a position but no stored count");
     const w = await write(A, p, nbJson(["u = 2  # agent"]), r.rev);
     const seen = await A.until(`${NB}.snapshot().cells[0]?.code === "u = 2  # agent"`, 5000);
     check(writer && w.ok && seen, "W3: the agent's own page shows the notebook: the write is saved and shown there at once", { writer, w, shown: await shown(A) });
@@ -138,6 +140,12 @@ try {
     const w2 = await write(A, p, nbJson(["u = 3  # stale"]), r.rev);
     const r2 = await read(A, p);
     check(!w2.ok && w2.code === "conflict" && J(codesOf(r2)) === J(["u = 2  # agent"]), "W4: a write from an old revision is a conflict, nothing changed", { w2, read: codesOf(r2) });
+    await A.ev(`${NB}.setInput(${NB}.cells()[0], "u = 11"), ${NB}.flush(), ${NB}.saved()`);
+    const local = await read(A, p);
+    const again = await write(A, p, nbJson(["u = 2"]), local.rev);
+    const after = await read(A, p);
+    check(codesOf(local)[0] === "u = 11" && local.content.cells[0].n == null && again.ok && again.rev === after.rev && codesOf(after)[0] === "u = 2",
+      "W4b: after a local save a current write returns the revision it actually saved", { again, read: codesOf(after) });
   }
   // ---- the holder's protocol (design r3): S1 writer lifetime, S2 validation and the grant, S3 one outcome per request,
   // the ok always read from the record, and the workspace's lock never held across the exchange

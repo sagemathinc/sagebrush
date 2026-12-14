@@ -203,6 +203,41 @@ try {
   })()`);
   ok(JSON.stringify(cancelled) === JSON.stringify([["[1]", "", "[2]", "[3]"], ["", "[1]", "[2]"],
     "Not run: cell 1, which this cell depends on, raised an error."]), "clear, failure and cancellation " + JSON.stringify(cancelled));
+  const renumbered = await ev(`(() => {
+    const nb = sagebrush.notebook;
+    nb.setType(nb.cells()[0], "code");
+    return [nb.cells()[2].out.textContent, nb.snapshot().cells[2].outputs[0].text];
+  })()`);
+  ok(renumbered.every(s => s.trim() === "Not run: cell 2, which this cell depends on, raised an error."), "renumbered cancellation shown and saved " + JSON.stringify(renumbered));
+  const view = await ev(`(async () => {
+    const nb = sagebrush.notebook;
+    nb.load({ mode: "python", cells: [{ id: "md", type: "markdown", code: "text" },
+      { id: "empty", code: "" }, { id: "last", code: "print(42)" }] });
+    const [md, empty, last] = nb.cells();
+    const stale = [empty, last].map(c => c.el.classList.contains("stale"));
+    nb.setReadOnly(true);
+    const visible = empty.n.textContent === "[1]" && empty.n.getBoundingClientRect().width > 0 &&
+      getComputedStyle(empty.n).visibility === "visible" && !empty.runb.getBoundingClientRect().width;
+    nb.setReadOnly(false);
+    empty.ta.focus();
+    const height = empty.el.offsetHeight, gap = empty.n.getBoundingClientRect().left - empty.runb.getBoundingClientRect().right;
+    nb.setExecCount(0);
+    await nb.run(last);
+    const doc = nb.snapshot();
+    doc.cells[0].code = "changed";
+    nb.applyRemote(doc);
+    nb.setReactive(false);
+    const classic = [empty.n.textContent, last.n.textContent], baseline = empty.el.offsetHeight;
+    const edit = JSON.parse((await __tools.edit_notebook.execute({ set: [{ id: "md", code: "text" }] })).content[0].text);
+    const verify = JSON.parse((await __tools.verify_notebook.execute()).content[0].text);
+    nb.setReactive(true);
+    return { stale, visible, height, gap, baseline, classic, maps: ["cell_numbers" in edit, "cell_numbers" in verify] };
+  })()`);
+  ok(JSON.stringify(view.stale) === "[false,false]", "digits alone do not make unrun cells stale " + JSON.stringify(view.stale));
+  ok(view.visible, "read-only shows the code position and hides Run");
+  ok(view.height === view.baseline && view.height > 0 && view.gap > 0, "one-line height matches classic with space beside Run " + JSON.stringify(view));
+  ok(JSON.stringify(view.classic) === '["[ ]","[1]"]', "remote text edit preserves classic prompts " + JSON.stringify(view.classic));
+  ok(!view.maps.some(Boolean), "classic edit and verify omit cell_numbers");
   await ev('sagebrush.notebook.load({ mode: "python", cells: [{ id: "input", code: "" }] })');
   const hint = "a reactive notebook has no Out[]/_N: give the value a name (x = ...) and use x";
   for (const code of ["Out[1]", "In[0]", "_123", "_i42", "_i", "_12a", "Other", "raise ValueError('Out')"]) {
@@ -213,8 +248,16 @@ try {
       await nb.run(c);
       return [c.out.textContent, nb.snapshot().cells[0].outputs[0]];
     })()`);
+    if (code === "_i42") ok(error.evalue === "name '_i42' is not defined\n" + hint, "saved NameError uses the name as written " + error.evalue);
     ok(error?.ename === (code.startsWith("raise") ? "ValueError" : "NameError") && text.includes(hint) === want && error.evalue.includes(hint) === want, code + " hint=" + want + " " + text.trim());
   }
+  const own = await ev(`(async () => {
+    const nb = sagebrush.notebook;
+    nb.load({ mode: "python", cells: [{ id: "first", code: '_1 = "mine"' }, { id: "second", code: "print(_1)" }] });
+    await nb.runAll();
+    return [nb.cells()[1].out.textContent, nb.snapshot().cells[1].outputs[0]?.evalue];
+  })()`);
+  ok(own[0].includes("NameError") && own[1] === "name '_1' is not defined" && !own[0].includes(hint), "a private binding is not missing history " + JSON.stringify(own));
   await ev(`(async () => { const nb = sagebrush.notebook, c = nb.cells()[0]; nb.setReactive(false); nb.setInput(c, "Out[1]"); await nb.run(c); })()`);
   ok((await out(0)).includes("NameError") && !(await out(0)).includes(hint), "classic NameError has no reactive hint");
 } catch (e) {

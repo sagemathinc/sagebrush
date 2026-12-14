@@ -95,6 +95,9 @@ try {
   // ---- run_notebook on main: its outputs come back, the person's notebook stays byte for byte as it was
   check(await evaluate(`(async () => {
     await window.__ws.create("/rv/nb.ipynb", { content: { mode: "python", cells: [{ id: "c1", code: "print(1+1)" }, { id: "t1", type: "markdown", code: "text" }, { id: "c2", code: "open('/rv/nbout.txt','w').write('y')\\nprint('w')" }] } });
+    await window.__ws.create("/rv/positions.ipynb", { content: { mode: "python", cells: [
+      { id: "a", code: "print(2)", n: "9" }, { id: "m", type: "markdown", code: "text" }, { id: "b", code: "" }
+    ] } });
     window.__nb0 = JSON.stringify((await window.__ws.read("/rv/nb.ipynb")).content);
     return true; })()`) === true, "a notebook made on main");
   r = await evaluate(`window.__run("workspace.run_notebook", { path: "/rv/nb.ipynb" })`);
@@ -132,6 +135,13 @@ try {
   const wt = await evaluate(`(async () => ({ branch: !!(await window.__ws.stat("/Branches/w1/rv/nbout.txt")), main: !!(await window.__ws.stat("/rv/nbout.txt")), outs: (await window.__ws.read("/Branches/w1/rv/nb.ipynb")).content.cells.map((c) => (c.outputs ?? []).map((o) => o.text ?? "").join("")) }))()`);
   check(r?.ok === true && r.saved === "saved" && wt?.branch === true && wt.main === false && wt.outs?.[0] === "2\n" && wt.outs[2] === "w\n",
     `a worktree notebook: runs, writes in its branch only, outputs saved in the branch's copy: ${JSON.stringify({ r, wt })}`);
+  const positions = await evaluate(`(async () => {
+    const path = "/Branches/w1/rv/positions.ipynb";
+    const run = await window.__run("workspace.run_notebook", { path });
+    const { toIpynb } = await import("/sagebrush-notebook.js");
+    return [run.saved, run.cells.map(c => c.n), JSON.parse(toIpynb((await window.__ws.read(path)).content)).cells.map(c => c.execution_count)];
+  })()`);
+  check(JSON.stringify(positions) === '["saved",[1,2],[1,null,2]]', `worktree report and export agree, including an empty cell: ${JSON.stringify(positions)}`);
   // (ownership isn't write permission: under a read-only grant, nothing is written or saved (AUTH-1))
   check(await evaluate(`window.__ws.runHost("agent:Test-agent", () => window.__grant.id).remove("/Branches/w1/rv/nbout.txt", () => {}).then(() => true)`) === true, "(the branch's output file removed)");
   r = await evaluate(`window.__run("workspace.run_notebook", { path: "/Branches/w1/rv/nb.ipynb" }, { ...window.__grant, write: false })`);
@@ -144,7 +154,7 @@ try {
   // it, by the blob id of its canonical bytes; a refused run, a failed one and a run on main note nothing
   const runsNow = () => evaluate(`(async () => { const b = await window.__ws.branchAtName("w1"); const x = await window.__ws.branchRuns(b.fid, "w1"); return { seq: x.seq, runs: Object.fromEntries(x.runs) }; })()`);
   const n1 = await runsNow();
-  check(/^[0-9a-f]{40}$/.test(n1?.runs?.["/rv/nb.ipynb"]?.oid ?? "") && /^[0-9a-f]{40}$/.test(n1.runs["/rv/reads.py"]?.oid ?? "") && Object.keys(n1.runs).length === 2 && n1.runs["/rv/nb.ipynb"].at >= n1.runs["/rv/reads.py"].at,
+  check(/^[0-9a-f]{40}$/.test(n1?.runs?.["/rv/nb.ipynb"]?.oid ?? "") && /^[0-9a-f]{40}$/.test(n1.runs["/rv/reads.py"]?.oid ?? "") && Object.keys(n1.runs).length === 3 && n1.runs["/rv/nb.ipynb"].at >= n1.runs["/rv/reads.py"].at,
     `run notes: the branch's finished runs, by path within it, newest last run first: ${JSON.stringify(n1)}`);
   r = await evaluate(`window.__run("workspace.run_file", { path: "/Branches/w1/rv/boom.py" })`);
   r = await evaluate(`window.__run("workspace.run_file", { path: "/Branches/w1/rv/reads.py" }, { ...window.__grant, id: "b".repeat(32) })`);

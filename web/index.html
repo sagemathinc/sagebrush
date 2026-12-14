@@ -1978,7 +1978,7 @@ const handover = writerHandover({
   notApplied: (n) => { inputNotAppliedCount += n; sayWriterBar(journalPage.pageControls(nb.store).bar); },
   // (a whole write of the notebook asked of this tab while it writes it (an agent's, through any page of this browser):
   // made as a revert is, a change made here, saved and recorded)
-  shownDoc: () => (nb.store ? nb.snapshot() : null),
+  shownDoc: () => (nb.store ? nb.storeSnapshot() : null),
   replaceDoc: (doc) => nb.replace(doc),
 });
 // Images in this notebook's Markdown cells (#1872): saved in the workspace under /Attachments/nb-<its ref>, by the
@@ -6099,7 +6099,7 @@ function agentPageRun(ref, path, gone) {
       const w = here() ? await wsNow() : null;
       const r = w ? await w.read(path).catch(() => null) : null;
       const outs = (d) => JSON.stringify((d?.cells ?? []).filter((c) => (c.type ?? "code") === "code").map((c) => [c.id, String(c.code ?? ""), c.outputs ?? []]));
-      return here() && r?.entry?.kind === "notebook" && r.entry.ref === ref && outs(r.content) === outs(nb.snapshot());
+      return here() && r?.entry?.kind === "notebook" && r.entry.ref === ref && outs(r.content) === outs(nb.storeSnapshot());
     },
     // (the cell running, in the notebook shown, or in its own interpreter if another is shown now)
     stop: () => { if (here()) nb.interrupt(); else kernels.get(ref)?.kernel?.interrupt?.(); },

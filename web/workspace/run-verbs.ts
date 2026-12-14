@@ -846,7 +846,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     //  (RUN-BOUND-3); bounded() still decides the whole)
     let resultLeft = RUN_LIMITS.result, resultCut = 0;
     let fileOut: Awaited<ReturnType<typeof exec>> | null = null;
-    const ran = new Map<string, any[]>();
+    const ran = new Map<number, any[]>();
     if (doc) {
       const mode = typeof doc.mode === "string" ? doc.mode : "python";
       let failed = false;
@@ -858,7 +858,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
         co.status = r.status === "stopped" ? "skipped" : r.status;
         const o = r.out.text(), n = enc.encode(JSON.stringify({ index: co.index, n: co.n, status: co.status, out: o, images: r.images })).length;
         if (n <= resultLeft) { co.out = o; co.images = r.images; resultLeft -= n; } else resultCut++;
-        if (saving) ran.set(String(co.c.id ?? co.index), r.saved);
+        if (saving) ran.set(co.index, r.saved);
         if (r.status === "error") failed = true;
       }
       if (phase === "open") cause = failed ? "error" : "done";
@@ -878,10 +878,13 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     let saved: string | undefined;
     if (doc) saved = root ? "conflict" : "not saved: main";
     if (finished && !stopped && doc && root && ctx.live()) {
-      const cells = (doc.cells ?? []).map((c: any) => {
-        const o = ran.get(String(c?.id ?? ""));
-        return o ? { ...c, outputs: o } : c;
-      });
+      const cells = [...(doc.cells ?? [])];
+      for (const { index, n, c } of cellsOut) {
+        // Skipped cells keep their outputs, but their positions change just as for cells that ran.
+        const outputs = ran.get(index) ?? c.outputs?.map((o: any) =>
+          o.output_type === "execute_result" ? { ...o, execution_count: n } : o);
+        cells[index] = { ...c, n: String(n), outputs };
+      }
       await host.hold?.("save");
       try {
         if (stopped) throw new RunError("fenced", "the run ended");

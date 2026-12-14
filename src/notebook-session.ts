@@ -498,9 +498,15 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       // name such as _i2 may have had its cell prefix added by mangleLocals.
       const missing = reactive && ty === R.T.NameError ? R.getattr(exc, "name") : null;
       if (typeof missing === "string" && /^(?:Out|In|(?:_cell_[A-Za-z0-9]+)?_i?\d+)$/.test(missing)) {
+        const name = missing.replace(/^_cell_[A-Za-z0-9]+(?=_)/, "");
+        // A private _1 in a different cell is a scope error, not a request for output history.
+        const privateName = name.startsWith("_") && Object.keys(ns).some(k => k.endsWith(name) && /^_cell_[A-Za-z0-9]+_i?\d+$/.test(k));
         const hint = "a reactive notebook has no Out[]/_N: give the value a name (x = ...) and use x";
-        text += hint + "\n";
-        evalue = evalue.replace(/\b_cell_[A-Za-z0-9]+(?=_\w)/g, "") + "\n" + hint;
+        evalue = evalue.replace(/\b_cell_[A-Za-z0-9]+(?=_\w)/g, "");
+        if (!privateName) {
+          text += hint + "\n";
+          evalue += "\n" + hint;
+        }
       }
       tagged({ exception: { ename: typeName(exc), evalue } }, () => R.stderr.write(text));
       return false;
