@@ -824,11 +824,13 @@ test("E1.1: typescript-api is named only by the gates' scripts and their tests (
   // (test/local-gateway.test.ts: test-only static analysis with the pinned typescript-api, its L41 import-closure check;
   // scripts/test-blob-census.mjs: test-only too, the workspace blob stores' static census;
   // test/magma-malformed.test.ts: the same, the Magma parser's recursion audit;
+  // web/preview/test-preview.mjs: the same, the preview Worker's deploy configs (wrangler.jsonc as JSONC, and the R2
+  // bindings cloudflare.config.ts wires into defineConfig's worker.env), parsed to compare them with the deploy guide;
   // and, in the MS-RSL tree (CLOUD; this MIT file may not spell its path), the keys Worker's test-session-lookup-census.mjs
   // and test-signer-gate-census.mjs: test-only too, the signer gate's two static censuses (the one session lookup and its
   // kind sets; SignerGate's binding and its context's maker and sinks), which read every SQL statement and config whole
   // with the parser)
-  assert.deepEqual(out.filter((p) => !CLOUD.test(p)), ["scripts/arraybuffer-sites.mjs", "scripts/site-asset-budget.mjs", "scripts/test-blob-census.mjs", "scripts/test-line3-measure.mjs", "scripts/test-line3-size.mjs", "test/arraybuffer-sites.test.ts", "test/local-gateway.test.ts", "test/magma-malformed.test.ts"]);
+  assert.deepEqual(out.filter((p) => !CLOUD.test(p)), ["scripts/arraybuffer-sites.mjs", "scripts/site-asset-budget.mjs", "scripts/test-blob-census.mjs", "scripts/test-line3-measure.mjs", "scripts/test-line3-size.mjs", "test/arraybuffer-sites.test.ts", "test/local-gateway.test.ts", "test/magma-malformed.test.ts", "web/preview/test-preview.mjs"]);
   assert.deepEqual(out.filter((p) => CLOUD.test(p)).map((p) => p.split("/").slice(2).join("/")), ["keys/test-session-lookup-census.mjs", "keys/test-signer-gate-census.mjs"]);
   const pkg = JSON.parse(readFileSync(join(ROOT, "node_modules/typescript-api/package.json"), "utf8"));
   assert.equal(pkg.version, "5.9.3");
