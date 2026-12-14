@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gateInputs } from "./size-measure.mjs";
@@ -759,7 +759,7 @@ outputs.plan_skip = planSkip(event, plan, process.env, labels, outputs.full === 
 export const NATIVE_INPUTS = [
   /^engine\//, /(^|\/)\.cargo\//, /(^|\/)rust-toolchain(\.toml)?$/, /^\.node-version$/,
   /^scripts\//, /^\.github\//, /^app\//, /^packages\//, /^lib\/sagebrush\//, /^build\//,
-  /^src\//, /^web\/build\.ts$/, /^web\/worker\.ts$/, /^package\.json$/, /^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^tsconfig[^/]*\.json$/,
+  /^src\//, /^web\/build\.ts$/, /^web\/worker\.ts$/, /^web\/shims\//, /^package\.json$/, /^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^tsconfig[^/]*\.json$/,
   /^(sage-tests|magma-tests|matlab-tests|conformance)\//, /^test\/(doctest|doctest-coverage|doctest-oracle|doctest-oracle-cases|local-gateway|native-select)\./,
 ];
 export const NATIVE_FREE = [
@@ -770,7 +770,11 @@ export const NATIVE_FREE = [
 //  dynamic import of a literal), each resolved as written or with .ts, .tsx, .js, .mjs, or /index.*.  Any file that
 //  can't be read or resolved throws, and the caller then keeps engine-native: fail-safe)
 export function workerInputs(root = ROOT) {
-  const seen = new Set(), todo = ["web/worker.ts"];
+  // (seeded with web/shims/ too: web/build.ts's node-shims plugin redirects fs, vm, path, os, crypto and unames.gen
+  //  there, which no relative import shows (Codex round 2 on #15549); web/shims/ is an input wholesale above, and its own
+  //  imports are followed here)
+  const shimDir = join(root, "web", "shims");
+  const seen = new Set(), todo = ["web/worker.ts", ...(existsSync(shimDir) ? readdirSync(shimDir).filter((f) => /\.(ts|js|mjs)$/.test(f)).map((f) => `web/shims/${f}`) : [])];
   const exts = ["", ".ts", ".tsx", ".js", ".mjs", "/index.ts", "/index.js"];
   while (todo.length) {
     const f = todo.pop();

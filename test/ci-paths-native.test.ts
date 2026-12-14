@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 // scripts/ci-paths.mjs: a full-ci pull request skips engine-native (plan_skip ",engine-native,") unless it changes the
 // native addon or anything the job builds from or reads; fail-safe on unknown paths (the coordinator's ruling (d), Dec 14
@@ -24,6 +25,16 @@ function classify(files: string[], labels = "full-ci", env: Record<string, strin
   return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
 }
 const skips = (o: Record<string, string>) => (o.plan_skip ?? "").includes(",engine-native,");
+// (workerInputs runs in its own ESM process: this suite compiles to CommonJS, where import() becomes require(), and
+//  ci-paths.mjs has top-level await, so require() throws ERR_REQUIRE_ASYNC_MODULE (Codex round 2 on #15549))
+function workerInputs(at?: string): { ok: boolean; files: string[]; error: string } {
+  const src = `import(${JSON.stringify(pathToFileURL(script).href)}).then((m) => { try { console.log("WI:" + JSON.stringify({ ok: true, files: [...m.workerInputs(${at ? JSON.stringify(at) : ""})] })); } catch (e) { console.log("WI:" + JSON.stringify({ ok: false, error: String(e && e.message) })); } });`;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", src], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: join(dir, "empty.txt") } });
+  const line = r.stdout.split("\n").find((l) => l.startsWith("WI:"));
+  assert.ok(line, `workerInputs produced nothing: ${r.stderr.slice(-400)}`);
+  return { files: [], error: "", ...JSON.parse(line.slice(3)) };
+}
+writeFileSync(join(dir, "empty.txt"), "");
 
 test("full-ci pull request: native-free paths skip engine-native", () => {
   for (const files of [["lib/_sage_matrix.py"], ["lib/numpy/__init__.py", "test/numpy-x.test.ts"], ["web/notebook/x.ts", "design/x.md"], ["examples/a/b.py", "numpy-tests/expected-pass.json"]])
@@ -44,9 +55,10 @@ test("Codex round 1: the job's own execution, build and setup paths keep engine-
     for (const pins of ["current", "pending"]) assert.ok(!skips(classify(["lib/a.py", f], "full-ci", { CI_PATHS_PINS: pins })), `${f} (${pins} pins)`);
 });
 
-test("web/: the worker bundle's inputs keep engine-native, derived from web/worker.ts's imports; the rest of web/ is native-free", async () => {
-  const m = await import(script);
-  const inputs = [...m.workerInputs()].filter((f: string) => f.startsWith("web/"));
+test("web/: the worker bundle's inputs keep engine-native, derived from web/worker.ts's imports; the rest of web/ is native-free", () => {
+  const w = workerInputs();
+  assert.ok(w.ok, w.error);
+  const inputs = w.files.filter((f: string) => f.startsWith("web/"));
   assert.ok(inputs.includes("web/worker.ts") && inputs.length > 5, JSON.stringify(inputs));
   for (const f of inputs) assert.ok(!skips(classify(["lib/a.py", f])), f);
   for (const f of ["web/notebook/x.ts", "web/board/b.ts"]) {
@@ -55,14 +67,26 @@ test("web/: the worker bundle's inputs keep engine-native, derived from web/work
   }
 });
 
-test("fail-safe: an import the worker walk can't resolve throws, and the classifier then keeps engine-native", async () => {
-  const m = await import(script);
+test("fail-safe: an import the worker walk can't resolve throws, and the classifier then keeps engine-native", () => {
   const fake = mkdtempSync(join(tmpdir(), "ci-paths-worker-"));
   mkdirSync(join(fake, "web"));
   writeFileSync(join(fake, "web", "worker.ts"), 'import { x } from "./missing";\n');
-  assert.throws(() => m.workerInputs(fake), /doesn't resolve/);
+  let w = workerInputs(fake);
+  assert.ok(!w.ok && /doesn't resolve/.test(w.error), JSON.stringify(w));
   writeFileSync(join(fake, "web", "worker.ts"), 'import { x } from "../../outside";\n');
-  assert.throws(() => m.workerInputs(fake), /leaves the tree/);
+  w = workerInputs(fake);
+  assert.ok(!w.ok && /leaves the tree/.test(w.error), JSON.stringify(w));
+});
+
+test("independent list: every file web/build.ts's worker plugin redirects to (the shims map, unames.gen) keeps engine-native", () => {
+  // (read from web/build.ts itself, not from the walk: Codex round 2's five missed inputs were exactly these)
+  const build = readFileSync(join(root, "web", "build.ts"), "utf8");
+  const map = /const shims: Record<string, string> = \{([^}]*)\}/.exec(build);
+  assert.ok(map, "web/build.ts's shims map");
+  const targets = [...map[1].matchAll(/"([\w.-]+\.ts)"/g)].map((m) => m[1]);
+  for (const m of build.matchAll(/join\(here, "shims", "([\w.-]+)"\)/g)) targets.push(m[1]);
+  assert.ok(targets.length >= 6 && ["path.ts", "vm.ts", "crypto.ts", "os.ts", "unames.ts"].every((t) => targets.includes(t)), JSON.stringify(targets));
+  for (const t of new Set(targets)) assert.ok(!skips(classify(["lib/a.py", `web/shims/${t}`])), `web/shims/${t}`);
 });
 
 test("fail-safe: an unknown path keeps engine-native", () => {
