@@ -15,9 +15,33 @@ Version 0 draws constructors, ufuncs and operators. The observer records array v
 | `triage.py` | Classify and group results, write reports and drafts | |
 | `tolerance.json` | Per-operation and dtype ULP bounds | Numeric lead |
 | `noise.json` | Explained differences and referee rules | Numeric lead |
+| `nan_sign_probe.py` | Black-box NumPy probe behind the `nan-sign-unspecified` table | |
 | `KNOWN.json` | Known signatures and expected observations | Numeric lead |
 | `nightly.sh` | Run all three phases locally or provision a spot VM | |
 | `teardown-watch.sh` | Independent VM deletion timer | |
+
+## NaN signs
+
+The observer keeps the sign of every NaN. The comparator counts a NaN-sign difference only where NumPy defines that sign. Every other NaN-sign difference is counted under the `nan-sign-unspecified` noise rule. It is never dropped, so the noise-jump alarm still sees it.
+
+The sign is **defined** for:
+
+- the sign-bit operations: `negative` and `-x`, `positive` and `+x`, `absolute` and `abs` (always +), `copysign` (the sign of the second operand) and `conjugate`;
+- `sign` on real dtypes;
+- operations that pass an input NaN through unchanged: `maximum` and `minimum` (with two NaNs, the first), `array`, `asarray`, `asanyarray`, `astype`, `full`, `full_like`, `fromiter`, the layout builders and views, and the elements that `where=`, `out=` and assignment leave alone;
+- NaN literals the program wrote.
+
+The sign is **unspecified** for a NaN that an invalid operation makes fresh. For example, NumPy 2.5.1 gives `nan` for `log10(-1.)` and `-nan` for `log1p(-3.)`. It is also unspecified for a NaN carried through any other operation, such as arithmetic, `floor`, `exp`, `fmax` or `linspace`. IEEE 754 leaves that sign open, and NumPy's own results vary. For example, `exp` and `sin` clear the sign for float32 but keep it for float64. `add(nan, -nan)` returns the second NaN for float16 and the first for float32. `fmax` of two NaNs varies with the layout.
+
+The rule works on the element model. The statement that wrote the element is found as for tolerances. If that op is in the `defined` table of `noise.json`, the element takes the taint of the operands it gets its sign from: all of them, the second for `copysign`, and none for `absolute`. Any other op is tainted as soon as either engine sees a NaN in its fields. A statement that raised in either engine still counts as the writer of its elements, so it takes the taint of everything it reads or writes. Taint follows variables, so a defined op that reads a tainted variable is tainted on every element. This loses only sign checks, never value checks.
+
+The table lives only in `noise.json`. `nan_sign_probe.py` derives the evidence from NumPy as a black box. It covers scalars, 0-d arrays, contiguous, strided and vector-loop arrays, every floating dtype, both signs and several quiet payloads. Run it in the oracle environment:
+
+```bash
+"$PY" numpy-fuzz/nan_sign_probe.py --check
+```
+
+The check fails if a listed ufunc makes a fresh NaN or has more than one sign relation on any dtype it covers. It also fails if a copy changes the sign.
 
 ## Run by hand
 

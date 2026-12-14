@@ -113,14 +113,16 @@ class Numeric(unittest.TestCase):
         self.assertEqual(c.ulps(n, "0x1.01c2a80000000p+1", "float32", "s0.result.v"), 1)
 
     def test_scalar_nan_sign(self):
+        # A NaN written by -x of a literal has a defined sign (NaNSign below has the rule).
+        neg = {0: dict(info("-x"), operands=[[]])}
         for t in ("float", "numpy.float64"):
             x, y = obs({"t": t, "v": "nan"}), obs({"t": t, "v": "-nan"})
-            self.assertEqual(compare(x, y)["class"], "silent wrong")
-            self.assertEqual(compare(y, y)["class"], "match")
+            self.assertEqual(compare(x, y, neg)["class"], "silent wrong")
+            self.assertEqual(compare(y, y, neg)["class"], "match")
         self.assertEqual(math.copysign(1., c.decode("-nan", "float64", "s0.result.v")), -1.)
         x, y = obs(array("nan")), obs(array("-nan"))
-        self.assertEqual(compare(x, y)["class"], "silent wrong")
-        self.assertEqual(compare(y, y)["class"], "match")
+        self.assertEqual(compare(x, y, neg)["class"], "silent wrong")
+        self.assertEqual(compare(y, y, neg)["class"], "match")
         self.assertEqual(math.copysign(1., c.decode("-nan", "float64", "s0.result.bits[0]")), -1.)
         self.assertIsNone(c.ulps("-nan", hex64(1.), "float64", "s0.result.bits[0]"))
 
@@ -345,6 +347,31 @@ class Elements(unittest.TestCase):
             r = compare(run([start, array(x)], {}), run([start, array(y)], {}), info)
             self.assertEqual(r["class"], expected, e)
 
+    def test_writer_is_bounded_by_the_field(self):
+        # tests4 on #14608: exp(v0, out=v0) then add(v0, 1., out=v0). s1's own result is exp's
+        # value: one ulp is within exp's tolerance, not filed under add's exact comparison.
+        info = gen.stmt_info(program(("build.C", build("float64", [flit(.5)])),
+                                     ("exp", call("exp", var("v0"), out=var("v0"))),
+                                     ("add", call("add", var("v0"), flit(1.), out=var("v0")))))
+        e = math.exp(.5)
+        start, last = array(hex64(.5)), array(hex64(e + 1.))
+        n = run([start, array(hex64(e)), last], {"v0": last, "v1": last, "v2": last})
+        s = run([start, array(hex64(math.nextafter(e, 3.))), last], {"v0": last, "v1": last, "v2": last})
+        self.assertEqual(compare(n, s, info)["class"], "match")
+        s["stmts"]["2"]["result"] = array(hex64(math.nextafter(e + 1., 3.)))
+        self.assertEqual(compare(n, s, info)["class"], "silent wrong")
+
+    def test_power_calls_keep_the_tolerance(self):
+        # numeric-review: x ** 0.5 is NumPy's sqrt, exact; np.power(x, 0.5) is pow, one ulp allowed.
+        up = struct.unpack("<d", struct.pack("<q", struct.unpack("<q", struct.pack("<d", 1.5))[0] + 1))[0]
+        for form, expected in [("**", "silent wrong"), ("power", "match")]:
+            node = {"k": "bin", "op": "**", "l": var("v0"), "r": flit(.5)} if form == "**" else \
+                call("power", var("v0"), flit(.5))
+            info = gen.stmt_info(program(("build.C", build("float64", [flit(2.25)])), (form, node)))
+            start = array(hex64(2.25))
+            r = compare(run([start, array(hex64(1.5))], {}), run([start, array(hex64(up))], {}), info)
+            self.assertEqual(r["class"], expected, form)
+
     def test_augmented_snapshot(self):
         # Codex 68-2: a later statement erases the difference; the snapshot keeps it.
         info = gen.stmt_info(program(("build.C", build("complex64", [clit(0.1, 0.)])),
@@ -357,6 +384,100 @@ class Elements(unittest.TestCase):
             o["stmts"]["2"] = {"status": "ok", "warnings": [], "writes": {"v0": zero}}
         r = compare(n, s, info)
         self.assertEqual((r["class"], r["first"]["path"]), ("silent wrong", "s1.writes.v0.bits[0][0]"))
+
+
+NEG = struct.pack("<d", -1.).hex()
+RULE = "nan-sign-unspecified"
+
+
+class NaNSign(unittest.TestCase):
+    """NaN signs count only where NumPy defines them (README.md, NaN signs)."""
+
+    def check(self, stmts, numpy, sagebrush, final=()):
+        """stmts: (op, node); numpy, sagebrush: each statement's result bits (None: no result)."""
+        info = gen.stmt_info(program(*stmts))
+        def observe(bits):
+            results = [array(*b) if b is not None else None for b in bits]
+            obs = run(results, {"v%d" % i: results[i] for i in final})
+            for i, r in enumerate(results):
+                if r is None:
+                    obs["stmts"][str(i)] = {"status": "ok", "warnings": []}
+            return obs
+        return compare(observe(numpy), observe(sagebrush), info)
+
+    def test_fresh_nan_sign_is_noise(self):
+        # NumPy 2.5.1: log10(-1.) is nan and log1p(-3.) is -nan; the other sign is no finding,
+        # but every such field is counted under the rule.
+        for f, x, numpy, other in [("log10", -1., "nan", "-nan"), ("log1p", -3., "-nan", "nan")]:
+            stmts = [("build.C", build("float64", [flit(x)])), (f, call(f, var("v0")))]
+            r = self.check(stmts, [[hex64(x)], [numpy]], [[hex64(x)], [other]], final=[1])
+            self.assertEqual((r["class"], r["noise"]), ("noise", {RULE: 2}), f)
+            self.assertNotIn("first", r)
+            r = self.check(stmts, [[hex64(x)], [numpy]], [[hex64(x)], [hex64(1.)]], final=[1])
+            self.assertEqual(r["class"], "silent wrong", f)  # a number for a NaN still counts
+
+    def test_sign_and_negative_define_the_sign(self):
+        # np.sign(-nan) is -nan and np.negative(nan) is -nan: the other sign is silently wrong.
+        # The same ops on a fresh NaN (log10(-1.)) inherit its unspecified sign: noise.
+        literal = [("build.C", build("float64", [flit(math.nan)]))], [], ["nan"]
+        fresh = [("build.C", build("float64", [flit(-1.)])),
+                 ("log10", call("log10", var("v0")))], [[NEG]], ["nan"]
+        for source, before, nan in (literal, fresh):
+            v = "v%d" % (len(source) - 1)
+            cases = {"sign": ([("-x", {"k": "un", "op": "-x", "x": var(v)}),
+                               ("sign", call("sign", var("v%d" % len(source))))], [["-nan"], ["-nan"]]),
+                     "negative": ([("negative", call("negative", var(v)))], [["-nan"]])}
+            for f, (tail, results) in cases.items():
+                numpy = before + [nan] + results
+                sagebrush = copy.deepcopy(numpy)
+                sagebrush[-1] = ["nan"]
+                r = self.check(source + tail, numpy, sagebrush)
+                expected = ("noise", None, {RULE: 1}) if source is fresh[0] else ("silent wrong", f, {})
+                self.assertEqual((r["class"], r.get("op"), r["noise"]), expected, (f, nan, before))
+
+    def test_propagated_nan_keeps_its_sign(self):
+        # -x of a literal NaN, then maximum(., 0.) and astype: each passes that NaN through.
+        stmts = [("build.C", build("float64", [flit(math.nan), flit(2.)])),
+                 ("-x", {"k": "un", "op": "-x", "x": var("v0")}),
+                 ("maximum", call("maximum", var("v1"), flit(0.))),
+                 ("astype", {"k": "meth", "o": var("v2"), "m": "astype",
+                             "a": [{"k": "dt", "d": "float64"}], "kw": []})]
+        n = [["nan", hex64(2.)], ["-nan", hex64(-2.)], ["-nan", hex64(0.)], ["-nan", hex64(0.)]]
+        for k in (2, 3):
+            s = copy.deepcopy(n)
+            s[k][0] = "nan"
+            r = self.check(stmts, n, s)
+            self.assertEqual((r["class"], r["first"]["path"], r["noise"]),
+                             ("silent wrong", "s%d.result.bits[0]" % k, {}), k)
+        # sqrt(v0, out=v1, where=[False, True]): v1[0] keeps the -nan of -x (a finding when it
+        # changes sign); v1[1] is sqrt(-1.), fresh (noise).
+        mask = {"k": "list", "v": [lit("bool", False), lit("bool", True)]}
+        stmts = [("build.C", build("float64", [flit(math.nan), flit(-1.)])),
+                 ("-x", {"k": "un", "op": "-x", "x": var("v0")}),
+                 ("sqrt", call("sqrt", var("v0"), out=var("v1"), where=mask))]
+        n = [["nan", NEG], ["-nan", hex64(1.)], ["-nan", "-nan"]]
+        for flip, expected in [((1,), ("noise", None, {RULE: 2})),
+                               ((0, 1), ("silent wrong", "s2.result.bits[0]", {RULE: 2}))]:
+            s = copy.deepcopy(n)
+            for i in flip:
+                s[2][i] = "nan"
+            r = self.check(stmts, n, s, final=[2])
+            got = (r["class"], r.get("first", {}).get("path"), r["noise"])
+            self.assertEqual(got, expected, flip)
+
+
+    def test_failed_writer_keeps_the_taint(self):
+        # Seed 20261214, program 537: v1 = log1p(...); v1 += <raises in both>; v1[::-1] shows
+        # log1p's fresh NaN. The failed += is the model's last writer; it wrote nothing.
+        stmts = [("build.C", build("float64", [flit(-3.)])), ("log1p", call("log1p", var("v0"))),
+                 ("+=", aug("v1", "+=", lit("int", 1))),
+                 ("build.reversed", {"k": "build", "b": "reversed", "src": var("v1"), "axes": [0]})]
+        info = gen.stmt_info(program(*stmts))
+        failed = {"status": "error", "warnings": [], "exc": {"type": "TypeError", "msg": "no",
+                                                             "mro": ["TypeError", "Exception"]}}
+        n, s = [run([array(hex64(-3.)), array(x), None, array(x)], {}, {2: failed}) for x in ("-nan", "nan")]
+        r = compare(n, s, info)
+        self.assertEqual((r["class"], r["noise"]), ("noise", {RULE: 2}))
 
 
 class Algorithms(unittest.TestCase):

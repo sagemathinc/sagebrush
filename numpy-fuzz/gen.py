@@ -1149,9 +1149,13 @@ def analyze_stmt(stmt, env, made, static=None):
     deps = sorted({made[n] for n in cx.reads if n in made})
     writes = aliases(env, [o for o in cx.outs if o.get("k") == "nd"])
     elems, wrote, touched = element_sets(stmt, t or {}, cx)
+    base = None
+    if stmt["op"] in ("**", "**="):
+        base = env.get(node["t"], UNKNOWN) if node["s"] == "aug" else \
+            infer(node["e"]["l"], Ctx(env, stmt["id"], static))
     return {"type": t, "deps": deps, "writes": sorted(writes, key=_vkey), "tags": sorted(tags),
             "reads": sorted(cx.reads, key=_vkey), "undefined": cx.undefined,
-            "elems": elems, "wrote": wrote, "touched": touched}
+            "elems": elems, "wrote": wrote, "touched": touched, "base": base}
 
 
 def _vkey(name):
@@ -1984,30 +1988,55 @@ def ast_tags(ast):
     return sorted(tags)
 
 
-# NumPy computes x**2, x**0.5 and x**-1 as square, sqrt and reciprocal: correctly
-# rounded, so the provisional power tolerance must not cover them.
+# Probed from NumPy 2.5.1 as a black box against square, sqrt and reciprocal: the ** and **=
+# operators on an array of ndim >= 1 are bit-identical to them for these exponents (complex
+# only for the int exponents 2 and -1, and 0.5), so the power tolerance must not cover them.
+# np.power(x, e) calls, NumPy scalar bases and complex x**2.0 or x**-1.0 go through pow
+# and keep the power tolerance.
 EXACT_POWERS = (2, 0.5, -1)
 
 
-def _exponent(node):
+def exact_power(st, base):
+    node = st["node"]
+    x = node["e"] if node["s"] == "aug" else node["e"].get("r")
+    if st["op"] not in ("**", "**=") or not isinstance(x, dict) or x.get("k") != "lit" \
+            or x["t"] not in ("int", "float"):
+        return False
+    if not isinstance(base, dict) or base.get("k") != "nd" or not base.get("sh"):
+        return False
+    v = litval(x)
+    if base.get("dt") in ("float16", "float32", "float64"):
+        return v in EXACT_POWERS
+    if base.get("dt") in ("complex64", "complex128"):
+        return v == 0.5 or (x["t"] == "int" and v in (2, -1))
+    return False
+
+
+def tolerance(st, entry, base=None):
+    if exact_power(st, base):
+        return None
+    return entry.get("tolerance_op")
+
+
+def operands(node):
+    """The variables each positional operand reads: [[names], ...] (aug: target, then value)."""
+    def names(x):
+        found = []
+        _walk(x, lambda n, _: found.append(n["n"]) if n.get("k") == "var" and n["n"] not in found else None)
+        return found
     if node["s"] == "aug":
-        return node["e"]
+        return [[node["t"]], names(node["e"])]
     e = node["e"]
-    if e.get("k") == "bin":
-        return e["r"]
-    if e.get("k") == "call" and len(e.get("a", [])) > 1:
-        return e["a"][1]
-    return None
-
-
-def tolerance(st, entry):
-    tol = entry.get("tolerance_op")
-    if tol == "power" and st["op"] != "logspace":
-        x = _exponent(st["node"])
-        v = litval(x) if x is not None else None
-        if isinstance(v, (int, float)) and not isinstance(v, bool) and v in EXACT_POWERS:
-            return None
-    return tol
+    k = e.get("k")
+    if k == "call":
+        return [names(a) for a in e["a"]]
+    if k == "meth":
+        return [names(e["o"])] + [names(a) for a in e["a"]]
+    if k == "bin":
+        return [names(e["l"]), names(e["r"])]
+    if k == "un":
+        return [names(e["x"])]
+    return [names(e)]
 
 
 def stmt_info(ast):
@@ -2017,8 +2046,9 @@ def stmt_info(ast):
         entry = BY_NAME.get(st["op"], {})
         info = infos[st["id"]]
         out[st["id"]] = {"op": st["op"], "target": st["target"], "writes": info["writes"],
-                         "tolerance_op": tolerance(st, entry), "elems": info["elems"],
-                         "wrote": info["wrote"], "touched": info["touched"]}
+                         "tolerance_op": tolerance(st, entry, info["base"]), "elems": info["elems"],
+                         "wrote": info["wrote"], "touched": info["touched"],
+                         "operands": operands(st["node"])}
     return out
 
 

@@ -22,6 +22,10 @@ BOUNDS = {(op, dtype): row["bound"]
           for row in json.loads((ROOT / "tolerance.json").read_text())
           for op in row["ops"]
           for dtype in ([row["dtype"]] if isinstance(row["dtype"], str) else row["dtype"])}
+# The sign of a NaN counts only where NumPy defines it (README.md, NaN signs).
+NAN_RULE = "nan-sign-unspecified"
+NAN_DEFINED = json.loads((ROOT / "noise.json").read_text()).get(NAN_RULE, {}).get("defined", {})
+NANS = ("nan", "-nan")
 STMT = re.compile(r"s(\d+)\.")
 FINAL = re.compile(r"final\.([^.[]+)\.")
 # One array element: a statement's result, its snapshot of a written variable, or a final variable.
@@ -187,6 +191,56 @@ def equal(info, path, left, right):
     return False
 
 
+def nan_taint(info, n, s):
+    """{sid: True when a NaN the statement returns or writes may carry a sign NumPy leaves
+    unspecified}, by variable, in program order.
+
+    A listed op (noise.json, nan-sign-unspecified) passes on the taint of the operands it takes
+    the sign from. Any other op is tainted when either engine saw a NaN in its fields: it may
+    have made the NaN fresh (log(-1)) or carried one through arithmetic, and neither IEEE 754
+    nor NumPy defines that sign. A statement that did not complete in both engines still counts
+    as the writer of its elements, which then hold whatever its variables held: it takes the
+    taint of everything it reads or writes.
+    """
+    nan_stmts, complex_nan = set(), set()
+    for obs in (n, s):
+        fields, types = flatten(obs)
+        for p, v in fields.items():
+            m = STMT.match(p)
+            if m and v in NANS:
+                nan_stmts.add(int(m[1]))
+                if types.get(p, "").startswith("complex"):
+                    complex_nan.add(int(m[1]))
+    var, taint = {}, {}
+    for sid in sorted(info):
+        st = info[sid]
+        rule = NAN_DEFINED.get(st["op"])
+        if any(stmt(o, sid).get("status", "ok") != "ok" for o in (n, s)):
+            t = sid in nan_stmts or any(var.get(v, False) for names in st.get("operands", [])
+                                        for v in names) or any(var.get(w, False) for w in st["writes"])
+        elif rule is None or "operands" not in st or (rule.get("real_only") and sid in complex_nan):
+            t = sid in nan_stmts
+        else:
+            ops = st["operands"]
+            src = {"all": ops, "x2": ops[1:2], "none": []}[rule["from"]]
+            t = any(var.get(v, False) for names in src for v in names)
+        taint[sid] = t
+        for w in st["writes"]:
+            var[w] = var.get(w, False) or t
+        if st["target"]:
+            # An out= result is the out array: it keeps the elements a mask left alone.
+            var[st["target"]] = t or any(var[w] for w in st["writes"])
+    return taint
+
+
+def nan_sign_noise(info, path, a, b, taint):
+    """A NaN-sign difference whose element was written where the sign is unspecified."""
+    if {a, b} != set(NANS):
+        return False
+    sid = writer(info, path)
+    return sid is not None and taint.get(sid, False)
+
+
 def gate(info, n, m, h):
     n, m, h = map(flatten, (n, m, h))
     result = {"fail": [], "changed": [], "fix": []}
@@ -312,6 +366,7 @@ def evidence(obs, state):
 def differences(info, n, s, absent=()):
     skipped, missing, gaps = refusals(info, n, s, absent)
     left, right = flatten(n), flatten(s)
+    taint = nan_taint(info, n, s)
     diffs = []
     for p in sorted(left[0].keys() | right[0].keys(), key=order):
         if p == "id":
@@ -331,8 +386,11 @@ def differences(info, n, s, absent=()):
             continue
         if (m := FINAL.match(p)) and m[1] in missing and p not in right[0]:
             continue
-        diffs.append({"path": p, "numpy": left[0].get(p, ABSENT),
-                      "sagebrush": right[0].get(p, ABSENT), "class": field_class(p, info, n, s, skipped)})
+        d = {"path": p, "numpy": left[0].get(p, ABSENT), "sagebrush": right[0].get(p, ABSENT),
+             "class": field_class(p, info, n, s, skipped)}
+        if nan_sign_noise(info, p, d["numpy"], d["sagebrush"], taint):
+            d["noise"] = NAN_RULE  # counted, never dropped: the noise-jump alarm watches it
+        diffs.append(d)
     return diffs, gaps
 
 
@@ -345,12 +403,13 @@ def classify(info, ops, tags, diffs, gaps, known, noise, actual=None):
     remaining, seen, drift, counts = [], set(), set(), {}
     covered = {}
     actual_fields = flatten(actual)[0] if known and actual is not None else None
-    overall = min((d["class"] for d in diffs if d["path"] not in noise),
+    overall = min((d["class"] for d in diffs if d["path"] not in noise and "noise" not in d),
                   key=PRIORITY.index, default=None)
     for d in diffs:
         p = d["path"]
-        if p in noise:
-            counts[noise[p]] = counts.get(noise[p], 0) + 1
+        rule = noise.get(p, d.get("noise"))
+        if rule:
+            counts[rule] = counts.get(rule, 0) + 1
             continue
         if not known:
             remaining.append(d)

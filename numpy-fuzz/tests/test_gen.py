@@ -100,14 +100,27 @@ class Model(unittest.TestCase):
         self.assertEqual(gen.stmt_info(a)[2]["wrote"], gen.stmt_info(a)[0]["elems"][""][1:])
 
     def test_exact_powers(self):
+        # numeric-review, probed on NumPy 2.5.1: only the ** and **= operators on an array take
+        # the square/sqrt/reciprocal fast path; np.power(x, e) calls keep the power tolerance.
         for e, tol in [(lit("int", 2), None), (flit(0.5), None), (lit("int", -1), None),
-                       (lit("int", 3), "power"), (flit(2.5), "power")]:
+                       (flit(2.), None), (flit(-1.), None), (lit("int", 3), "power"), (flit(2.5), "power")]:
             a = program(("build.C", build("float64", [flit(1.5)])),
                         ("**", {"k": "bin", "op": "**", "l": var("v0"), "r": e}),
                         ("power", call("power", var("v0"), e)),
                         ("**=", aug("v0", "**=", e)))
             info = gen.stmt_info(a)
-            self.assertEqual([info[i]["tolerance_op"] for i in (1, 2, 3)], [tol] * 3, e)
+            self.assertEqual([info[i]["tolerance_op"] for i in (1, 2, 3)], [tol, "power", tol], e)
+        # Complex: exact only for the int exponents 2 and -1, and 0.5. A NumPy scalar or 0-d
+        # base goes through pow.
+        for base, e, tol in [(build("complex128", [gen.clit(1.5, 1.)]), lit("int", 2), None),
+                             (build("complex128", [gen.clit(1.5, 1.)]), flit(0.5), None),
+                             (build("complex128", [gen.clit(1.5, 1.)]), flit(2.), "power"),
+                             (build("complex64", [gen.clit(1.5, 1.)]), flit(-1.), "power"),
+                             (dict(build("float64", [flit(1.5)]), b="scalar"), lit("int", 2), "power"),
+                             (dict(build("float64", [flit(1.5)]), b="0d"), lit("int", 2), "power")]:
+            a = program(("build." + base["b"], base),
+                        ("**", {"k": "bin", "op": "**", "l": var("v0"), "r": e}))
+            self.assertEqual(gen.stmt_info(a)[1]["tolerance_op"], tol, (base, e))
 
     def test_augmented_snapshot(self):
         a = program(("build.C", build("float64", [flit(1.)])),

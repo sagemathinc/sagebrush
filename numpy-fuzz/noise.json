@@ -8,5 +8,15 @@
   "blas-order": {
     "ops": ["matmul", "@", "@="],
     "reason": "The Sandybridge kernel sums products without Haswell FMA rounding."
+  },
+  "nan-sign-unspecified": {
+    "defined": {
+      "negative": {"from": "all"}, "-x": {"from": "all"}, "positive": {"from": "all"}, "+x": {"from": "all"}, "absolute": {"from": "none"}, "abs": {"from": "none"},
+      "copysign": {"from": "x2"}, "sign": {"from": "all", "real_only": true}, "conjugate": {"from": "all"}, "maximum": {"from": "all"}, "minimum": {"from": "all"},
+      "array": {"from": "all"}, "asarray": {"from": "all"}, "asanyarray": {"from": "all"}, "astype": {"from": "all"}, "full": {"from": "all"}, "full_like": {"from": "all"}, "fromiter": {"from": "all"},
+      "build.C": {"from": "all"}, "build.0d": {"from": "all"}, "build.scalar": {"from": "all"}, "build.F": {"from": "all"}, "build.reversed": {"from": "all"}, "build.strided": {"from": "all"},
+      "build.transposed": {"from": "all"}, "build.moveaxis": {"from": "all"}, "build.swapaxes": {"from": "all"}, "build.broadcast": {"from": "all"}
+    },
+    "reason": "A NaN's sign is compared only where NumPy defines it: the element's writer is listed here and the operands it takes the sign from (\"all\", \"x2\" or \"none\") hold no unspecified NaN. Any other NaN-sign difference is counted under this rule. nan_sign_probe.py checks the table against NumPy; README.md, NaN signs."
   }
 }
