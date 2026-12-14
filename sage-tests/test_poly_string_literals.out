@@ -1,0 +1,15 @@
+nf 1/10+2/10-3/10 | x - a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+nf 1/3 | 1/3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+nf y^2 + a | x^2 + a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+nf exponents | 1/3*a*x^2 - 1/2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+nf shared name | a^2 - 3 | Univariate Polynomial Ring in a over Number Field in a with defining polynomial t^2 - 2
+nf shared name factor | a^2 - 3 | 1 1
+nf shared name degree | 1 | Integer Ring
+QQ 1/10+2/10 | 3/10 | Univariate Polynomial Ring in y over Rational Field
+QQ y^2/3 | 1/3*y^2 | Univariate Polynomial Ring in y over Rational Field
+QQ 3 | 3 | Univariate Polynomial Ring in y over Rational Field
+ZZ 1/2 | ERR TypeError
+ZZ z/2 | ERR TypeError
+ZZ 4/2*z | 2*z | Univariate Polynomial Ring in z over Integer Ring
+ZZ (z+1)^2 | z^2 + 2*z + 1 | Univariate Polynomial Ring in z over Integer Ring
+ZZ -3 | -3 | Univariate Polynomial Ring in z over Integer Ring
