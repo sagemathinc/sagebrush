@@ -484,3 +484,14 @@ show("F3 two of a type", lambda: af(append=AO()))
 show("F3 three of a type", lambda: af(prepend=AO(), append=AO()))
 show("F3 a subclass", lambda: af(append=BO()))
 show("F3 one", lambda: af())
+
+# F4: ragged data with a float where Sage mode's rational sits (sage-tests/test_numpy_sage_numbers.sage gives the
+# rational the same rows): NumPy's ValueError, the float a scalar at its depth
+show("F4 float then list", lambda: np.array([0.5, [3, 4]]))
+show("F4 float then empty list", lambda: np.array([0.5, []]))
+show("F4 list then float", lambda: np.array([[3, 4], 0.5]))
+show("F4 nested float then float", lambda: np.array([[0.5], 0.5]))
+show("F4 float beside a deeper list", lambda: np.array([[0.5, [3]]]))
+show("F4 integral float then list", lambda: np.array([3.0, [3, 4]]))
+show("F4 float with a dtype", lambda: np.array([0.5, [3, 4]], dtype=float))
+show("F4 float then list as objects", lambda: np.array([0.5, [3, 4]], dtype=object))

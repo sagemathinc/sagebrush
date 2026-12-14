@@ -45,3 +45,18 @@ float32 arange + 3/1 :: array([3., 4., 5.]) float64
 ufunc add :: array([0.5, 1.5, 2.5]) float64
 sin of a rational :: np.float64(0.479425538604203) float64
 float32 arange < 1/2 :: array([ True, False, False]) bool
+rational then list :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+rational then list as a float :: same
+rational then empty list :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+rational then empty list as a float :: same
+list then rational :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+list then rational as a float :: same
+nested rational then rational :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+nested rational then rational as a float :: same
+rational beside a deeper list :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (1, 2) + inhomogeneous part.
+rational beside a deeper list as a float :: same
+integral rational then list :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+integral rational then list as a float :: same
+rational with a dtype :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+rational with a dtype as a float :: same
+rational then list as objects :: array([1/2, list([3, 4])], dtype=object) object

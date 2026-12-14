@@ -60,3 +60,26 @@ t('float32 arange + 3/1', lambda: np.arange(3, dtype=np.float32) + 3/1)
 t('ufunc add', lambda: np.add(np.arange(3), 1/2))
 t('sin of a rational', lambda: np.sin(1/2))
 t('float32 arange < 1/2', lambda: np.arange(3, dtype=np.float32) < 1/2)
+
+# Ragged data with a rational where a float would sit: NumPy's ValueError, the
+# message a Python float in the same place gives (the rational a scalar at its
+# depth, never an array spread into the data).
+def ragged(label, f, g):
+    def err(h):
+        try:
+            return 'no error: ' + repr(h())
+        except Exception as e:
+            return '%s: %s' % (type(e).__name__, e)
+    a, b = err(f), err(g)
+    print(label, '::', a)
+    print(label, 'as a float ::', 'same' if a == b else b)
+
+half = float(0.5)
+ragged('rational then list', lambda: np.array([1/2, [3, 4]]), lambda: np.array([half, [3, 4]]))
+ragged('rational then empty list', lambda: np.array([1/2, []]), lambda: np.array([half, []]))
+ragged('list then rational', lambda: np.array([[3, 4], 1/2]), lambda: np.array([[3, 4], half]))
+ragged('nested rational then rational', lambda: np.array([[1/2], 1/2]), lambda: np.array([[half], half]))
+ragged('rational beside a deeper list', lambda: np.array([[1/2, [3]]]), lambda: np.array([[half, [3]]]))
+ragged('integral rational then list', lambda: np.array([3/1, [3, 4]]), lambda: np.array([float(3), [3, 4]]))
+ragged('rational with a dtype', lambda: np.array([1/2, [3, 4]], dtype=float), lambda: np.array([half, [3, 4]], dtype=float))
+t('rational then list as objects', lambda: np.array([1/2, [3, 4]], dtype=object))
