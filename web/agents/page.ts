@@ -315,6 +315,9 @@ async function offerLinuxClaude(): Promise<void> {
         if (pendingFirst && editor.value.trim() === pendingFirst) submit("sent");
         pendingFirst = null;
       },
+      // (Sagebrush's tools for Claude in browser: the workspace as this agent sees it (forAgent: its changes credited to
+      //  agent:claude-in-browser), served to the guest as an MCP server; null until the page has a workspace)
+      workspace: () => (workspace ? workspace.forAgent("agent:claude-in-browser") : null),
       // (chose nothing: the composer keeps the message; a later Send offers the choice again)
       closed: () => { linuxProtoOpen = false; renderHeader(); },
       // (Claude in browser chosen: starting; the header says so until it is ready)
