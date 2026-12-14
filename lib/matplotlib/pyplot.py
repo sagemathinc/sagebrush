@@ -2410,6 +2410,8 @@ class Axes:
         flag (of each Axes sharing it, with emit; of this one only without)"""
         for g in (self._group(a) if group else [self]):
             g.__dict__["_aread_" + a] = g.__dict__.get("_areq_" + a, 0)
+            # (and the autoscale data asked of a view another Axes keeps its limits on, answered by them)
+            g._opts.pop("_" + a + "stale", None)
 
     def _pending(self, a):
         """whether an Axes sharing the a axis has asked for an autoscale not yet read (matplotlib's stale view)"""
@@ -2447,7 +2449,16 @@ class Axes:
             finite = b is not None and b[i] is not None
             if not finite and not data:
                 continue
-            for ax in self._group(a):
+            group = self._group(a)
+            if finite and len(group) > 1 and any(g._opts.get("_" + a + "fixed") for g in group):
+                # (an Axes sharing the axis keeps its limits: the view held stays, and the first Axes to read it
+                # autoscales it if that one autoscales, else it stays, as matplotlib's lazy autoscale_view of the
+                # Axes read first, its flag alone deciding)
+                for g in group:
+                    g.__dict__["_mfrom_" + a] = self
+                    g._opts["_" + a + "stale"] = True
+                continue
+            for ax in group:
                 ax.__dict__["_mfrom_" + a] = self
                 if finite:
                     ax._opts.pop("_" + a + "view", None)
@@ -2620,8 +2631,10 @@ class Axes:
         # (a view still to autoscale, not read yet: the limits of an Axes whose autoscaling alone is off stay, as
         # nothing has changed matplotlib's view; an Axes not autoscaling with the others takes the limits as they are)
         off = bool(self._opts.get("_" + a + "off"))
-        pending = not off and not self._opts.get("_" + a + "fixed") and self._opts.get("_" + a + "view") is None \
-            and self._opts.get(a + "min") is None and self._opts.get(a + "max") is None
+        # (a view held while data asked to autoscale it, not read yet, is still to autoscale too)
+        pending = not off and not self._opts.get("_" + a + "fixed") and (
+            self._opts.get("_" + a + "stale") or self._opts.get("_" + a + "view") is None
+            and self._opts.get(a + "min") is None and self._opts.get(a + "max") is None)
         def convert(ax):
             return bool(ax._opts.get("_" + a + "off")) != off and (ax._opts.get("_" + a + "off")
                                                                     or not ax._opts.get("_" + a + "fixed"))
@@ -4406,9 +4419,10 @@ class Axes:
                     self._opts.pop(k, None)
                 self._opts[a + "invert"] = hi_ < lo_
                 self._opts["_" + a + "view"] = (min(lo_, hi_), max(lo_, hi_))
-                self._sync(a)
-                # (as matplotlib's set_extent sets it with set_xlim(auto=None): the axis's requests answered)
+                # (as matplotlib's set_extent sets it with set_xlim(auto=None): the axis's requests answered, then the
+                # view given to the Axes sharing it)
                 self._mark_read_axis(a)
+                self._sync(a)
         self._opts["_image"] = True
         if aspect is None:
             pass

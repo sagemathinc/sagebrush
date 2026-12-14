@@ -341,3 +341,35 @@ for then, more in (("inverted", ""), ("autoscaled", ""), ("autoscaled", "sibling
     for axis in ("x", "y"):
         res = [tight_after(opt, axis, then, more) for opt in ("tight", "image", "scaled")]
         print("tight after", then, more or "-", "share" + axis, res[0] if res[1:] == res[:-1] else res)
+
+
+def set_then_autoscale(axis, how, order, emit=True):
+    # (Codex on #7085: limits set on a (set_xlim, with or without emit, or axis('square')), then b autoscaling again
+    # and plotted through 20: the view stays until an Axes autoscaling reads it, as Matplotlib's; drawn or read by a
+    # first, the set limits stay, read by b first, both autoscale; Matplotlib 3.11.1's values and flags)
+    fig = plt.figure()
+    a = fig.add_subplot(3, 1, 1)
+    b = fig.add_subplot(3, 1, 2, **{"share" + axis: a})
+    lim = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+    a.plot([1, 5], [1, 5])
+    if how == "set":
+        (a.set_xlim if axis == "x" else a.set_ylim)(0, 12, emit=emit)
+    else:
+        a.axis("square")
+    b.autoscale(True)
+    b.plot([1, 20], [1, 20])
+    if order == "drawn":
+        fig.canvas.draw()
+    first, second = (b, a) if order == "b first" else (a, b)
+    out = (r(lim(first)), r(lim(second)))
+    flags = tuple(ax.get_autoscalex_on() if axis == "x" else ax.get_autoscaley_on() for ax in (a, b))
+    plt.close(fig)
+    return out, flags
+
+
+for how in ("set", "square"):
+    for order in ("drawn", "a first", "b first"):
+        for axis in ("x", "y"):
+            print("autoscale after", how, order, "share" + axis, *set_then_autoscale(axis, how, order))
+for order in ("drawn", "a first", "b first"):
+    print("autoscale after set emit False", order, *set_then_autoscale("x", "set", order, False))
