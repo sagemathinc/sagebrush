@@ -304,6 +304,36 @@ for enc in ("utf-8", "latin-1", "utf-16", "utf-8-sig"):
         show("%s %s: read, seek(0), truncate(), write, seek(0), truncate(), close" % (mode, enc), lambda: cut_to_empty(mode, enc))
     show("a+ %s: write 'abcdef', seek(0), read(1), truncate()" % enc, lambda: appender_bom(enc, "abcdef", 1))
     show("a+ %s: write '', seek(0), read(), truncate()" % enc, lambda: appender_bom(enc, "", -1))
+# text this handle wrote, flushed or not, as CPython's read-ahead reads it back: from the file, newlines translated,
+# read(size) asking for size characters; the cut is where those bytes end in what it wrote
+def written_ahead(mode, data, k, flush=False, shown=False):
+    p, q = P("wa1"), P("wa2")
+    for n in (p, q):
+        if os.path.exists(n): os.remove(n)
+    with open(p, mode) as t:
+        t.write(data)
+        t.seek(0)
+        if shown:
+            open(p, "rb").read()
+        if flush:
+            t.flush()
+        got = t.read(k)
+        n = t.truncate()
+        # (renamed only once flushed: an unflushed writer renamed before its close is #14541's)
+        if flush:
+            os.rename(p, q)
+    data = open(q if flush else p, "rb").read()
+    return len(got), n, len(data), data[-6:]
+for label, mode, data, k, fl, sh in (
+        ("CRLF, shown, flush, read(1)", "w+", "first\r\nsecond", 1, True, True),
+        ("CRLF, flush, read(1)", "w+", "first\r\nsecond", 1, True, False),
+        ("10000 x + CRLF, read(8192)", "w+", "x" * 10000 + "\r\n", 8192, False, False),
+        ("CRLF lines 24000 bytes, read(8192)", "w+", "ab\r\ncd\r\n" * 3000, 8192, False, False),
+        ("CRLF lines 24000 bytes, read(9000)", "w+", "ab\r\ncd\r\n" * 3000, 9000, False, False),
+        ("CRLF at 8191, read(8192)", "w+", "x" * 8191 + "\r\n" + "y" * 100, 8192, False, False),
+        ("a+ 10000 x, read(8192)", "a+", "x" * 10000, 8192, False, False),
+        ("a+ CRLF lines, read(1)", "a+", "ab\r\n" * 5000, 1, False, False)):
+    show("written %s: truncate(), what the file keeps" % label, lambda: written_ahead(mode, data, k, fl, sh))
 # an appender's flushed write is the file's, its byte-order mark too: cut by another open, the appender's truncate()
 # gives the empty file's 0
 def appender_flushed_bom(enc):
