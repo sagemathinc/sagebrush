@@ -353,7 +353,7 @@
   dialog.arts-dlg .arts-item small { color: var(--muted); }
   dialog.arts-dlg menu { display: flex; justify-content: flex-end; padding: 0; margin: 10px 0 0; }
   /* (dictation, #1791: the mic by Send, red while listening, and what is being heard) */
-  #mic { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 4px 9px; cursor: pointer; font-size: 15px; line-height: 1; }
+  #mic { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 12px; cursor: pointer; font: inherit; } /* (the same size as Note and Send) */
   #mic.rec { background: #b3261e; border-color: #b3261e; color: #fff; animation: mic-pulse 1.2s ease-in-out infinite; }
   @keyframes mic-pulse { 50% { opacity: .65; } }
   @media (prefers-reduced-motion: reduce) { #mic.rec { animation: none; } }
@@ -489,6 +489,8 @@
       <div data-sbag-slot="1"></div>
       <div class="composer">
         <div id="editor"></div>
+        <!-- (the attach hint above the buttons: the Note, mic and Send row is the composer's bottom edge) -->
+        <div id="attach-hint"></div>
         <div class="row">
           <!-- (the agent's access, an icon at the start of the composer's footer row: click it for the details, Turn off
                running code and Revoke; workspace/agent-ui.ts, [data-sbag-footer]. A1, #1546) -->
@@ -501,7 +503,6 @@
           <span id="send-hint" hidden><span id="send-hint-text">Not connected: Connect Claude to send</span> <button id="send-hint-act">Connect</button></span>
           <button id="send" title="Send (Shift+Enter)">Send</button>
         </div>
-        <div id="attach-hint"></div>
       </div>
       <div id="conn-bar">
         <span id="conn-alert" role="alert"></span><span id="conn-status" role="status"></span>

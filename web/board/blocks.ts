@@ -210,6 +210,14 @@ export class BlockEditor {
     this.views = this.blocks.map((b) => this.view(b));
     this.el.replaceChildren(...this.views);
   }
+  /** A new placeholder (the chat names its agent, "Message Codex…"): kept for later renders, and shown now on the empty
+   *  block and in the box being written in. */
+  setPlaceholder(text: string) {
+    this.o.placeholder = text;
+    const one = this.blocks.length <= 1;
+    for (const v of this.views) if (v !== this.box && v.dataset.placeholder !== undefined) v.dataset.placeholder = one ? text : "";
+    if (this.blocks.length === 1) this.ta.placeholder = text;
+  }
   private view(b: Block): HTMLElement {
     const v = document.createElement("div");
     v.className = "mb-block mb-" + kindOf(b.src);

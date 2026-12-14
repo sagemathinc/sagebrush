@@ -61,6 +61,8 @@ let linuxClaude: { name: string; short: string; turn(prompt: string, emit: (d: i
 let linuxProtoOpen = false, linuxProtoStarted = false, linuxProtoName = "Claude";
 // (the message typed before Claude in browser was running: sent once it is signed in and ready)
 let pendingFirst: string | null = null;
+// (the composer's placeholder, once the composer is mounted: renderHeader names the agent in it, for later renders too)
+let placeholderTo: ((text: string) => void) | null = null;
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -171,7 +173,8 @@ let pairing: AgentPairing | null = null;
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
 let workspace: Workspace | null = null; // this browser's workspace: where the paired agent's files are
 // The paired agent's name, as it says (Claude, Codex, ...): the demo is Claude.
-const agentName = () => (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || "Claude";
+// (the /linux/ prototype's agent in browser names itself: "Message Codex…", "Stop Codex")
+const agentName = () => (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxClaude ? (linuxClaude.short === "Codex" ? "Codex" : "Claude") : linuxProtoName) : "Claude");
 let openArtifact: string | null = null;
 let fullscreen = false;
 
@@ -309,8 +312,8 @@ async function offerLinuxClaude(): Promise<void> {
     m.offer({
       ready: (c: typeof linuxClaude) => {
         linuxClaude = c;
-        renderHeader();
         renderComposer();
+        renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
         // (the message that opened the choice, still in the composer: sent now, to Claude)
         if (pendingFirst && editor.value.trim() === pendingFirst) submit("sent");
         pendingFirst = null;
@@ -1560,13 +1563,14 @@ function toast(text: string, ms = 1500) {
 // ---------------------------------------------------------------------------
 // The page
 
-const editor = mountComposer({
+const editor: ReturnType<typeof mountComposer> = mountComposer({
   submit,
   stop: () => interrupt(current()),
   render: md,
   typeset: (el) => typeset(el),
   changed: (v) => { if (draftOf) putDraft(draftOf, v); },
 });
+placeholderTo = (text) => editor.setPlaceholder(text);
 // (dictation into the draft, #1791: a mic by Send where the browser turns speech into text)
 const dictation = mountDictation({
   before: $("#send"),
@@ -2242,6 +2246,7 @@ function renderHeader() {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
   for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = `Message ${agentName()}…`;
+  placeholderTo?.(`Message ${agentName()}…`);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
   $("#connect").textContent = live() ? "Connected" : "Connect Claude";
   $("#stop").textContent = stopLabel(agentName());
