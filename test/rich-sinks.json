@@ -681,6 +681,11 @@
    "owner": "phase-5",
    "readers": []
   },
+  "web/space/src/main.ts :: renderChat :: log.innerHTML = chat.messages.slice(-8).map((m) => { #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
   "web/space/src/main.ts :: search :: if (!q || !space) { ul.innerHTML = \"\"; return; } #0": {
    "kind": "host",
    "owner": "host"

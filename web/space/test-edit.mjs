@@ -215,6 +215,8 @@ ok(print.text === "print(2)" && !["output", "outputError", "displays", "png", "s
   "Text clears stale output in the file and drawer", print);
 await ev(`${el("overlay")}.querySelector(".close").click()`);
 
+await ev("window.sceneTools = space3d.startAgent(); true");
+await click("chatfold");
 // Hold the response until after the attempted edit. No timing race with the server.
 await ev(`const fetchNow = window.fetch;
   window.fetch = (...args) => new Promise(resolve => {
@@ -237,6 +239,11 @@ const refused = await ev(`import("./space.js").then(({ editorForTests: api }) =>
   api && [api.code(-1, { id: "missing", text: "pending" }), api.code(0, { text: "pending" }), api.bindings({ ground: "array" })])`);
 ok(refused?.[0] === false && refused[1] === false, "pending load refuses code at the editor boundary");
 ok(refused?.[2] === false, "pending load refuses a binding commit");
+ok(await ev(`[
+  () => sceneTools.addObject({ kind: "note", title: "Pending", text: "wait" }),
+  () => sceneTools.updateObject("print", { code: "print(3)" })
+].every(edit => { try { edit(); return false; } catch (e) { return e.message.includes("load"); } })`),
+  "pending load refuses both scene edits before lookup or placement");
 const accepted = await ev("space3d.unsaved");
 await ev("releaseLoad()");
 ok(await until(`space3d.space.title !== "Programs" && !${el("edit")}.disabled`) && locked && !accepted,

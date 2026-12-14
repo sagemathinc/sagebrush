@@ -21,6 +21,10 @@ import { sizeOf } from "./sizes.ts";
 import { treeRoom, resolveImport } from "./treeroom.ts";
 import { checkSpace, readText, readable, sameSite, utf8Bytes, ROOM_TEXT, LIMITS } from "./read.ts";
 import { clearOutput, editSpace } from "./edit.ts";
+import { createAgent } from "./agent.ts";
+import { startDemoAgent } from "./demo-agent.ts";
+import { conversation, type AgentSession } from "./session.ts";
+import { sceneTools } from "./space-tools.ts";
 import { hostWriter, readOwn, type WriteSpace } from "./files.ts";
 import { textures } from "./textures.ts";
 import { preset, defaults } from "./patterns.ts";
@@ -270,9 +274,9 @@ function faceTexture(nd) {
   const fs = mono ? c.height * (nd.kind === "file" ? 0.05 : 0.04) : c.height * 0.045;
   // (a figure's face (`figure`: an agent's plot): the picture, as large as it fits; its code is in the drawer)
   if (nd.figure) {
-    if (!nd.svg) {
+    if (!nd.svg && !nd.png) {
       g.font = `italic ${c.height * 0.05}px system-ui, sans-serif`; g.globalAlpha = 0.6;
-      g.fillText(nd.outputError ? "it failed: open it to see why" : "working…", pad, y + c.height * 0.05); g.globalAlpha = 1;
+      g.fillText(nd.outputError ? "it failed: open it to see why" : "Run to see the plot", pad, y + c.height * 0.05); g.globalAlpha = 1;
       return texture(c);
     }
     const img = new Image(), top = y, tex = { ref: null };
@@ -283,7 +287,7 @@ function faceTexture(nd) {
       // (not if the texture was let go meanwhile: it would be uploaded again, with no owner)
       if (tex.ref && !tex.ref.userData.gone) tex.ref.needsUpdate = true;
     };
-    img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(nd.svg)));
+    img.src = nd.svg ? "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(nd.svg))) : "data:image/png;base64," + nd.png;
     const t = texture(c);
     tex.ref = t;
     return t;
@@ -789,6 +793,8 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   } else if (opts.edit) next = display(next);
   else if (next.tree && !next.room) next = checkSpace(display(next, treeRoom(structuredClone(next.tree))));
   if (!Array.isArray(next.nodes)) throw new Error(name + " has no objects");
+  if (!opts.edit) stopAgent();
+  growing = null;
   // (the file written again while you are inside one of its rooms: it is what you'll come back out to)
   if (again && scopes.length && !opts.room) {
     if (tour && tour.space === scopes[0].space) { refreshTour(next); renderTours(); }
@@ -904,6 +910,8 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   ui.status.textContent = `${nodes.length} objects, ${pairs.length} links · ${r3.laid ? "laid out in " + Math.round(performance.now() - t0) + " ms" : "at their saved places"}`;
   if (!view || selected === null) closeOverlay();
   else if (!ui.overlay.hidden) showOverlay(nodes.find((n) => n.id === selected));
+  chatButton.disabled = false;
+  if (!opts.edit && outer && space.agent === "demo") showAgent(false);
 }
 
 // the camera: everything in view
@@ -1166,6 +1174,10 @@ canvas.addEventListener("pointerup", (ev) => {
   // (a click, not the end of a drag)
   if (!start || Math.hypot(ev.clientX - start[0], ev.clientY - start[1]) > 4) return;
   const nd = pick(ev.clientX, ev.clientY);
+  if (agent) {
+    const hit = ray.intersectObject(agent.figure.group, true).find((h) => h.object.isMesh);
+    if (hit && hit.distance < (ray.intersectObjects(pickables, false)[0]?.distance ?? Infinity)) { setChat(!!chatBox.hidden); return; }
+  }
   if (nd && nd === destination?.nd) { tourStep(1); return; }
   if (nd) { openOverlay(nd); return; }
   // (a click beside the open drawer closes it, and only that; walking, a click on the floor goes there)
@@ -2082,6 +2094,7 @@ function stepFly(dt) {
   flight = null;
 }
 addEventListener("keydown", (e) => {
+  if (xr.presenting && xr.chatOpen) return;
   if (helpShown && (e.key === "Escape" || e.key === "?")) { showHelp(false); return; }
   if (e.key === "Escape" && patternsPanel.open && ui.overlay.hidden) {
     patternsPanel.open = false;
@@ -2525,6 +2538,7 @@ const editing = editSpace(root, {
   },
   mode(on) {
     if (!space) return;
+    if (on) setChat(false);
     flight = morph = down = null;
     floorMark.visible = false;
     held.clear();
@@ -2551,6 +2565,8 @@ const editing = editSpace(root, {
     place(p);
   },
   render(doc, prev) {
+    agent?.scene.cancel();
+    agent?.figure.work(null);
     // A nudge or drag on a flat floor changes only one transform and the links.
     // Leave the textures and the computed layouts alone, even in a large space.
     if (doc.edges === prev.edges && !blocks.length && doc.nodes.length === prev.nodes.length) {
@@ -2588,6 +2604,164 @@ const editing = editSpace(root, {
 });
 // Exercise the editor boundary independently of disabled UI controls.
 export const editorForTests = { code: editing.code, bindings: editing.bindings };
+
+// One session per space. Folding either chat keeps it alive. A room change or
+// a replacement document retires it, including its worker and any queued input.
+const chatBox = part("chat"), chatButton = part<HTMLButtonElement>("agent"), fab = part("chatfab");
+const chatInput = part<HTMLInputElement>("chatin"), mic = part("chatmic");
+type Figure = ReturnType<typeof createAgent>;
+let agent: { figure: Figure; chat: ReturnType<typeof conversation>; scene: ReturnType<typeof sceneTools> } | null = null;
+let recognition, seen = 0, spoken = 0, previousState: AgentSession["state"] | undefined;
+let growing: { object: THREE.Group; start: number } | null = null;
+
+function stopAgent() {
+  if (!agent) return;
+  const { chat, figure, scene: tools } = agent;
+  agent = null;
+  tools.stop();
+  chat.stop();
+  recognition?.abort();
+  growing?.object.scale.setScalar(1);
+  growing = null;
+  figure.stop();
+  scene.remove(figure.group);
+  dispose(figure.group);
+  seen = spoken = 0;
+  previousState = undefined;
+  chatInput.value = "";
+  setChat(false);
+  xr.chatChanged?.();
+}
+
+function stepAgent(now: number, dt: number) {
+  if (!agent) return;
+  agent.figure.step(dt, eye());
+  if (!growing) return;
+  const u = reduced.matches ? 1 : Math.min(1, Math.max(0, now - growing.start) / 700);
+  growing.object.scale.setScalar(Math.max(0.01, 1 - (1 - u) ** 3));
+  if (u === 1) { growing = null; agent.figure.work(null); }
+}
+
+export function startAgent(session?: AgentSession) {
+  return showAgent(true, session);
+}
+
+function showAgent(open: boolean, session?: AgentSession) {
+  if (session) stopAgent();
+  if (!agent) {
+    if (!space) throw Error("Open a space first");
+    const figure = createAgent();
+    figure.group.scale.setScalar(1.15);
+    if (space.agent === "demo") {
+      const h = homeView(positions);
+      figure.group.position.set(h.toT.x - 6, h.toT.y - 1, h.toT.z + 7);
+    } else {
+      const dir = camera.getWorldDirection(new THREE.Vector3());
+      const left = new THREE.Vector3(dir.z, 0, -dir.x).normalize();
+      figure.group.position.copy(eye()).addScaledVector(dir, 10).addScaledVector(left, 3);
+      figure.group.position.y -= 1.6;
+    }
+    scene.add(figure.group);
+    figure.wave();
+    const index = (id: string) => {
+      const i = space.nodes.findIndex((n) => n.id === id);
+      if (i < 0) throw new RangeError("Object no longer in the space");
+      return i;
+    };
+    const tools = sceneTools(editing, (id, distance) => {
+      const i = index(id);
+      const dist = distance ?? (space.nodes[i].figure ? 17 : undefined);
+      if (xr.presenting) xr.look(space.nodes[i], dist);
+      else flyTo(i, dist);
+    }, (id) => {
+      const i = index(id), object = objects[i], pos = object.position.clone();
+      // Keep the bubble clear of the plot title and the corner map.
+      const [width] = sizeOf(space.nodes[i]);
+      const beside = pos.clone().add(new THREE.Vector3(width / 2 + 2.6, -2.6, 1.5));
+      const ms = reduced.matches ? 0 : Math.min(1200, figure.group.position.distanceTo(beside) * 75);
+      if (ms) void figure.moveTo(beside, pos, ms);
+      else figure.group.position.copy(beside);
+      figure.work(pos);
+      growing = { object, start: performance.now() + ms };
+      if (!reduced.matches) object.scale.setScalar(0.01);
+    }, (message) => { ui.status.textContent = message; });
+    const chat = conversation(session ?? startDemoAgent(tools.tools), renderChat);
+    agent = { figure, chat, scene: tools };
+  }
+  if (xr.presenting) { renderChat(); xr.openChat(open); }
+  else setChat(open);
+  return agent.scene.tools;
+}
+
+function setChat(open: boolean) {
+  chatBox.hidden = !open || !agent;
+  chatButton.setAttribute("aria-expanded", String(!chatBox.hidden));
+  fab.hidden = !agent || !chatBox.hidden;
+  if (!chatBox.hidden) {
+    releaseLook();
+    held.clear();
+    chatInput.focus();
+  } else chatInput.blur();
+  renderChat();
+}
+function submitChat(text: string) {
+  if (!agent || !text.trim() || agent.chat.state === "offline") return;
+  chatInput.value = "";
+  if (agent.chat.state === "ready") setChat(false);
+  agent.chat.send(text);
+}
+function renderChat() {
+  if (!agent) return;
+  const { chat, figure } = agent;
+  figure.think(chat.state === "busy" || chat.state === "starting");
+  const last = chat.messages.at(-1);
+  if (chat.state === "starting" || chat.state === "offline") figure.say(chat.status);
+  else if (last?.from === "agent" && (spoken !== chat.messages.length || previousState === "starting")) {
+    figure.say(last.text, 12000);
+    spoken = chat.messages.length;
+  } else if (chat.state !== previousState) {
+    if (chat.state === "busy") figure.say("Let me work on that…");
+    else if (last?.from !== "agent" || previousState === "offline") figure.hush();
+  }
+  previousState = chat.state;
+  xr.chatChanged?.();
+  if (!chatBox.hidden) seen = spoken;
+  fab.classList.toggle("new", seen < spoken);
+  if (chatBox.hidden) return;
+  part("chatstate").textContent = chat.status;
+  chatInput.disabled = chat.state === "offline";
+  const log = part("chatlog");
+  log.innerHTML = chat.messages.slice(-8).map((m) => {
+    const you = m.from === "you";
+    return `<div class="msg${you ? " you" : ""}"><b>${you ? "You" : "Agent"}</b> <span class="md">${markdown(m.text, { remote: false })}</span></div>`;
+  }).join("");
+  typeset(log);
+  log.scrollTop = log.scrollHeight;
+  part("chatchips").replaceChildren(...chat.suggestions.slice(0, 3).map((s) => {
+    const button = document.createElement("button");
+    button.textContent = s;
+    button.onclick = () => submitChat(s);
+    return button;
+  }));
+}
+chatButton.onclick = () => { if (chatBox.hidden) startAgent(); else setChat(false); };
+fab.onclick = () => setChat(true);
+part("chatfold").onclick = () => setChat(false);
+part("chatform").onsubmit = (e) => { e.preventDefault(); submitChat(chatInput.value); };
+chatBox.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); setChat(false); } };
+const Speech = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
+if (Speech) {
+  mic.hidden = false;
+  mic.onclick = () => {
+    if (recognition) return recognition.abort();
+    const owner = agent, r = recognition = new Speech();
+    mic.classList.add("on");
+    r.onresult = (e) => { if (agent === owner) submitChat(e.results[0]?.[0]?.transcript ?? ""); };
+    r.onend = r.onerror = () => { recognition = null; mic.classList.remove("on"); };
+    r.start();
+  };
+}
+addEventListener("pagehide", stopAgent);
 
 function embed() {
   root.classList.add("embed");
@@ -2653,7 +2827,9 @@ start().catch(fail);
 //  click enters at once, as the browser asks of a session; until then, and elsewhere, never presenting)
 let xr: any = { presenting: false, step(_dt: number) {}, roomChanged() {} };
 const xrApi = {
-  renderer, scene, camera, controls, runnable,
+  renderer, scene, camera, controls, runnable, startAgent,
+  chat: () => agent?.chat,
+  agentFigure: () => agent?.figure.group,
   pickables: () => pickables,
   select: (nd) => setSelected(nd ? nd.id : null),
   // (the views the desktop goes to: an object's, and everything's)
@@ -2687,6 +2863,7 @@ const xrApi = {
   glow: (nd, v) => setGlow(nd, v),
   theme: () => T,
   changed(on, mode) {
+    if (on) setChat(false);
     if (space) shadows(objects, onGround() && !morph && ground.visible);
     ui.vr.textContent = on && mode === "immersive-vr" ? "Exit VR" : "Enter VR";
     ui.ar.textContent = on && mode === "immersive-ar" ? "Exit AR" : "Enter AR";
@@ -2770,6 +2947,7 @@ function tick(now) {
   const dt = Math.max(0, Math.min(0.1, (now - lastTick) / 1000));
   if (!renderer.xr.isPresenting && space) quality(now - lastTick);
   lastTick = now;
+  stepAgent(now, dt);
   if (xr.presenting) xr.step(dt);
   else {
     stepFlight(now);
@@ -2817,6 +2995,9 @@ renderer.setAnimationLoop(tick);
 // (the API for an agent driving the page, and for tests: what is selected, select an object (and fly to it), the
 // space, Back and Forward)
 window.space3d = {
+  startAgent,
+  get agent() { return agent?.chat ?? null; },
+  get agentFigure() { return agent?.figure.group ?? null; },
   get unsaved() { return editing.dirty; },
   get space() { return space; }, get objects() { return objects; }, camera, controls,
   // (a space given directly: checked as one read from a file)

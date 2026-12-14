@@ -344,6 +344,46 @@ await ev(`space3d.xr.menuPress('exit'), true`);
 ok(await until(restored, 5000), "and leaves");
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
 
+// ---- an agent in the space (the demo): its chat panel in the headset, a suggestion pointed at, the keyboard typing
+await send("Page.navigate", { url: `http://127.0.0.1:${port}/space/?space=agent-lab.space.json` });
+ok(await until(`!!space3d.agent && space3d.agent.messages.length > 0 && !${VR}.hidden`, 30000), "the agent lab loads, and the agent greets");
+await ev(`${VR}.click(), true`);
+ok(await until(`space3d.xr.presenting`, 10000) && (await ev(`space3d.xr.chat`)) === null, "in VR the chat is folded away at first");
+// (pointing at the agent and pulling the trigger: its chat, on the left wrist)
+await ev(`(() => { const W = space3d, rig = W.xr.rig, V = rig.position.constructor, Q = rig.quaternion.constructor;
+  const t = rig.worldToLocal(W.agentFigure.getWorldPosition(new V()).add(new V(0, 1.8, 0)));
+  const c = window.__xrDevice.controllers.right, from = new V(c.position.x, c.position.y, c.position.z);
+  const q = new Q().setFromUnitVectors(new V(0, 0, -1), t.sub(from).normalize()); c.quaternion.set(q.x, q.y, q.z, q.w); return true; })()`);
+await frames(3);
+await tap("right", "trigger");
+ok(await until(`!!space3d.xr.chat`, 5000), "pointing at the agent opens its chat", await ev(`space3d.xr.chat`));
+const sugg = await ev(`space3d.xr.chat.buttons`);
+ok(sugg.length >= 1 && /plot/i.test(sugg[0]), "it offers a suggestion to point at", sugg);
+await ev(`(() => {
+  const W = space3d, rig = W.xr.rig, V = rig.position.constructor, Q = rig.quaternion.constructor;
+  const t = rig.worldToLocal(W.xr.chat.targets[0]);
+  const c = window.__xrDevice.controllers.right, from = new V(c.position.x, c.position.y, c.position.z);
+  const q = new Q().setFromUnitVectors(new V(0, 0, -1), t.sub(from).normalize());
+  c.quaternion.set(q.x, q.y, q.z, q.w);
+})()`);
+await frames(2);
+await tap("right", "trigger");
+ok(await until(`space3d.xr.chat === null`, 3000), "sent: the chat folds away while the agent works");
+ok(await until(`space3d.agent.messages.some((m) => /conductor is 389 and its rank is 2/.test(m.text)) && space3d.agent.state === "ready"`, 90000), "pointing at it: the agent plots 389a, computed by the engine", await ev(`space3d.agent.messages.slice(-1)[0]`));
+ok(await ev(`!!space3d.space.nodes.find((n) => n.figure)?.svg`), "the plot is an object in the space, with its figure");
+// (typing on the keyboard, as a Bluetooth one does in a headset; the chat opened from the wrist menu)
+await ev(`space3d.xr.menuPress('agent'), true`);
+ok(await until(`!!space3d.xr.chat`, 3000), "the wrist menu's Agent opens it");
+for (const ch of "show its complex points in 3d") await send("Input.dispatchKeyEvent", { type: "keyDown", key: ch, text: ch });
+ok((await ev(`space3d.xr.chat.typed`)) === "show its complex points in 3d", "the keyboard types into the chat", await ev(`space3d.xr.chat.typed`));
+await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+ok(await until(`space3d.agent.messages.some((m) => /two square roots/.test(m.text)) && space3d.agent.state === "ready"`, 120000), "Enter sends it: the complex points in 3D", await ev(`space3d.agent.messages.slice(-1)[0]`));
+ok(await ev(`!!space3d.space.nodes.find((n) => n.kind === 'plot3d')?.scene`), "a 3D object with its scene");
+await ev(`space3d.xr.menuPress('exit'), true`);
+ok(await until(`!space3d.xr.presenting`), "leave the lab");
+ok(errors.length === 0, "no page errors in the lab", errors.slice(0, 3));
+await ev(`document.querySelector('[data-c="edit"]').click(); document.querySelector('[data-c="undo"]').click(); document.querySelector('[data-c="undo"]').click()`);
+
 // ---- without a headset: neither button is offered, and the headset's code isn't loaded
 await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: added.result.identifier });
 await send("Page.navigate", { url: `http://127.0.0.1:${port}/space/?space=intro.space.json` });

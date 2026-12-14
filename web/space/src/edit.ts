@@ -183,8 +183,12 @@ export function editSpace(root: HTMLElement, view) {
   }
   function replace(i, patch, message, draw = true) {
     const nodes = doc.nodes.slice();
-    nodes[i] = { ...nodes[i], ...patch };
-    if (view.runnable(nodes[i]) && (nodes[i].text !== doc.nodes[i].text || nodes[i].lang !== doc.nodes[i].lang)) clearOutput(nodes[i]);
+    // Discard old displays before merging any output computed for the new program.
+    const old = nodes[i];
+    nodes[i] = { ...old };
+    const changed = ("text" in patch && patch.text !== old.text) || ("lang" in patch && patch.lang !== old.lang);
+    if (view.runnable(old) && (changed || "output" in patch)) clearOutput(nodes[i]);
+    Object.assign(nodes[i], patch);
     return commit({ ...doc, nodes }, i, message, draw);
   }
   function undo(redo = false) {
@@ -222,19 +226,25 @@ export function editSpace(root: HTMLElement, view) {
       return Math.abs(x - a) < (w + ow) / 2 + 0.6 && Math.abs(z - b) < (d + od) / 2 + 2;
     });
   }
+  // Titles can fill gaps. Identity must survive deletion, history eviction and reopening.
+  function newId(kind: string) {
+    return kind + "-" + Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(16).padStart(8, "0")).join("");
+  }
   function add(kind: string) {
     let k = 1;
     const prefix = kind === "note" ? "Note " : "Code ";
     const titles = new Set(doc.nodes.map((n) => n.title));
     while (titles.has(prefix + k)) k++;
-    // Titles can fill gaps. Identity must survive deletion, history eviction and reopening.
-    const id = kind + "-" + Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(16).padStart(8, "0")).join("");
-    const n = { id, kind, title: prefix + k, text: "", ...(kind === "code" ? { lang: "python" } : {}) };
-    const dir = camera.getWorldDirection(new THREE.Vector3()), eye = camera.position;
+    const n = { id: newId(kind), kind, title: prefix + k, text: "", ...(kind === "code" ? { lang: "python" } : {}) };
+    placeNew(n);
+  }
+  function placeNew(n, position?: [number, number, number]) {
+    if (position && (position.length !== 3 || !position.every(Number.isFinite))) throw Error("Invalid position");
+    const dir = camera.getWorldDirection(new THREE.Vector3()), eye = camera.getWorldPosition(new THREE.Vector3());
     const t = dir.y < -0.05 ? Math.max(8, (SIGN - eye.y) / dir.y) : 12;
     const x = snap(eye.x + t * dir.x), z = snap(eye.z + t * dir.z);
     // Square spiral from the sight, trying the closest spots first.
-    let a = x, b = z, dx = 0, dz = 3;
+    let a = position?.[0] ?? x, b = position?.[2] ?? z, dx = 0, dz = 3;
     for (let length = 1; !free(n, a, b); length++) {
       for (let side = 0; side < 2 && !free(n, a, b); side++) {
         for (let step = 0; step < length && !free(n, a, b); step++) {
@@ -244,8 +254,9 @@ export function editSpace(root: HTMLElement, view) {
         [dx, dz] = [dz, -dx];
       }
     }
-    const nodes = [...doc.nodes, { ...n, groundPosition: [snap(a), snap(b)], position: [a, 0, b] }];
-    commit({ ...doc, nodes }, nodes.length - 1, "Placed · Text to write, drag to move");
+    const at = position && !doc.room ? { position: [a, position[1], b] } : { groundPosition: [snap(a), snap(b)], position: [a, 0, b] };
+    const nodes = [...doc.nodes, { ...n, ...at }];
+    return commit({ ...doc, nodes }, nodes.length - 1, "Placed · Text to write, drag to move");
   }
   part("add").onclick = () => menu(!!kinds.hidden);
   part("note").onclick = () => add("note");
@@ -475,7 +486,27 @@ export function editSpace(root: HTMLElement, view) {
     e.preventDefault();
   }, true);
 
+  // Agent changes use the same document as the tools above. Never redirect an open
+  // draft or drag to an object that just arrived, or edit the parent from a room.
+  function editable() {
+    if (loading) throw Error("Wait for the space to load");
+    if (!doc || toggle.hidden) throw Error("Return to an editable space first");
+    if (dialog.open || drag) throw Error("Finish the current edit first");
+  }
   return {
+    insert(data, position?: [number, number, number]) {
+      editable();
+      const id = newId(data.kind);
+      if (!placeNew({ ...data, id }, position)) throw Error("Cannot place this object within the space limits");
+      return id;
+    },
+    update(id: string, patch) {
+      editable();
+      const i = doc.nodes.findIndex((n) => n.id === id), n = doc.nodes[i];
+      if (!n) throw new RangeError("Object no longer in the space");
+      if (n.cell || !(patch.lang ? ["code", "plot3d"].includes(n.kind) : n.kind === "note")) throw Error("Wrong object kind");
+      if (!replace(i, patch, "Object updated")) throw Error("Change exceeds the space limits");
+    },
     get active() { return active; },
     get dirty() { return dirty() || saving; },
     get saving() { return saving; },

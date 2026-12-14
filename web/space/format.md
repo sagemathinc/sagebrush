@@ -35,6 +35,11 @@ A space is a board in 3D: notes, code with its output, files and 3D plots, place
 - By default the layout is computed and is the same each time for the same file. To pin an object on the ground, give it `"groundPosition": [12, -3.5]`. These are finite numbers in world units, x to the right and z toward the front. This overrides the computed plan (including any `position2d` or `position`) after spacing, at standing height on the floor or terrace. Float still uses the 3D layout. Remove the pair to use the plan again.
 - The space stands on the ground: each object on a post at eye height, where a person walks among them. A space whose objects should float in the air, seen from all sides (3D plots, say), can say so at the top level: `"layout": "floating"`.
 
+The optional top-level `"agent": "demo"` brings in the scripted figure when the space opens.
+The Agent button also opens it in other spaces. Asking for a plot runs Sage locally. The result
+is an ordinary undoable edit, a `code` object with `figure: true` for a 2D picture or a
+`plot3d` object with its scene. Use Edit to undo or save. Opening a saved plot does not run it.
+
 Sage 3D graphics that run in the space (checked Nov 20 2026; each becomes the object): `plot3d`, `parametric_plot3d`, `implicit_plot3d`, `spherical_plot3d`, `cylindrical_plot3d`, `revolution_plot3d`, `sphere`, `cube`, `tetrahedron`, `octahedron`, `icosahedron`, `dodecahedron`, `point3d`, `line3d`, `arrow3d`, `polygon3d`, `text3d`, sums of these (`P + Q`), and the options `color=` (names such as 'seagreen', or 'rainbow' as a colormap), `opacity=`, `mesh=`, `frame=`. Not yet: `list_plot3d`, and `polytopes.X().plot()`.
 
 Notes are Markdown with math (`$...$`, `$$...$$`) typeset by KaTeX; raw HTML is limited to formatting, and pictures from other sites aren't shown.

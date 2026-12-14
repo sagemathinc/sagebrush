@@ -100,7 +100,7 @@ export async function run(code, mode, on: RunOptions = {}): Promise<any> {
   });
   try {
     const work = async () => {
-      kernel = on.kernel ?? await engine(mode);
+      kernel = await (on.kernel ?? engine(mode));
       return compute(kernel, code, mode, { ...on, signal }, deadline.signal);
     };
     return await Promise.race([work(), timeout]);
