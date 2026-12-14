@@ -282,8 +282,9 @@ try:
 except ValueError:
     print("s iterator", "ValueError")
 # exported to SVG: one size given before set_offsets adds a point, and one size that isn't finite (a marker of no
-# size, its radius finite)
-import math, re
+# size): the export succeeds and writes no number that isn't finite (Matplotlib's markers are <use> of a path, a
+# degenerate one for those sizes, so the check reads the SVG's numbers, not any one element's attribute)
+import re
 fig, ax = plt.subplots()
 e1 = ax.scatter([], [], s=[10])
 e1.set_offsets([[1, 3]])
@@ -291,8 +292,7 @@ ax.scatter([1, 2], [3, 4], s=[[float("nan")]], c=[0, 1], cmap="gray")
 ax.scatter([1, 2], [3, 4], s=[[float("inf")]], c=[0, 1], cmap="gray")
 svg = io.BytesIO()
 fig.savefig(svg, format="svg")
-radii = [float(r) for r in re.findall(r'\br="([^"]*)"', svg.getvalue().decode())]
-print("one size exported", len(radii), all(math.isfinite(r) for r in radii))
+print("one size exported", re.findall(r'(?i)\b(?:nan|inf|infinity)\b', svg.getvalue().decode()))
 # what .tolist() hides: the sizes' dtype and shape (a float32 buffer stays float32), the colors' shape and dtype
 # ('none' is (0, 4), not (0,)), edges given apart from the faces, before and after the drawing; mapped colors after it
 
