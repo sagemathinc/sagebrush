@@ -21,11 +21,12 @@ const { port: cdpPort } = await startChrome(profile, () => (chrome = spawn(proce
 const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
 const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
-let id = 0;
+let id = 0, paused = false;
 const pending = new Map(), errors = [];
 ws.addEventListener("message", (e) => {
   const m = JSON.parse(e.data);
   if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  if (m.method === "Fetch.requestPaused") paused = true;
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description?.slice(0, 300) ?? m.params.exceptionDetails.text);
 });
 const send = (method, params = {}, ms = 30000) => Promise.race([new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); }), sleep(ms).then(() => ({ timeout: method }))]);
@@ -34,7 +35,7 @@ const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now(
 await send("Runtime.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: 1360, height: 800, deviceScaleFactor: 1, mobile: false });
 await send("Page.enable");
-setTimeout(() => process.exit(1), 120000).unref();
+setTimeout(() => process.exit(1), 240000).unref();
 async function screenshot(name) {
   if (!process.env.SPACE_MEDIA) return;
   const shot = await send("Page.captureScreenshot");
@@ -45,7 +46,10 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: `
   localStorage.setItem("space3d:folded", "1");
   window.created = window.closedJobs = 0;
   window.Worker = class extends Worker {
-    constructor(...args) { super(...args); created++; }
+    constructor(...args) {
+      super(...args); created++;
+      if (window.hold) this.addEventListener("message", e => e.stopImmediatePropagation());
+    }
     postMessage(data, ...args) {
       if (typeof data.code === "string" && data.code.startsWith("plot_points = 20")) window.finer = true;
       super.postMessage(data, ...args);
@@ -55,7 +59,7 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: `
   window.q = s => document.querySelector(s);
   window.click = id => q('[data-c="'+id+'"]').click();
   window.state = () => q(".runstate")?.textContent;
-  window.plot = () => space3d.objects.at(-1)?.userData.plot;
+  window.plot = () => space3d.objects[0]?.userData.plot;
   window.mesh = () => plot()?.children[0].children[0];
   window.observe = () => {
     window.first = null; window.blanks = 0; window.overlap = false; window.counts = [];
@@ -194,6 +198,96 @@ ok(await until('state() === "60 points · cached" && mesh()?.geometry.attributes
 await load({ ...cubic, resolution: 10 });
 ok(await until('!!plot() && entries().length === 200 && !!localStorage[kept] && !localStorage["space3d:edit:test:1"]'),
   "touching a mesh protects it from eviction");
+
+// Hold the real module request in a fresh realm. All three cancellations must
+// finish before the download is released, including the Run all loop on delete.
+await ev("localStorage.clear(); window.oldPage = true");
+await send("Page.addScriptToEvaluateOnNewDocument", { source: 'Object.defineProperty(navigator, "xr", { value: { isSessionSupported: async () => true } })' });
+await send("Page.reload");
+ok(await until("!window.oldPage && space3d.xr.open && " + ready, 30000), "fresh viewer with headset panel");
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/sagebrush-notebook.js" }] });
+await ev("window.confirm = () => true");
+const addNote = 'q(".close").click(); click("edit"); click("add"); click("note"); click("edit"); space3d.select(space3d.space.nodes[0].id)';
+const stall = { ...py, resolution: 20, budget: 5, code: "if plot_points > 10:\n    while True: pass\n" + py.code };
+for (const phase of ["download", "worker startup", "pass"]) {
+  for (const action of ["Stop", "delete", "language"]) {
+    const during = phase === "pass", hold = phase === "worker startup";
+    await load(stall);
+    await ev(`space3d.select("m"); window.finer = false; window.hold = ${hold}; window.before = created;
+      ${action === "delete" ? 'click("runall")' : 'q(".run").click()'}`);
+    if (phase === "download") {
+      for (let i = 0; !paused && i < 100; i++) await sleep(20);
+      ok(paused && await ev('state() === "Starting…" && !created'), action + " during module download");
+    } else {
+      ok(await until(during ? 'finer && state() === "10 points · refining…"' : 'created > before && state() === "Starting…"'),
+        action + " during " + phase, await ev("[state(),created,closedJobs]"));
+    }
+    if (during && action === "Stop") {
+      await ev(addNote);
+      ok(await ev('state() === "10 points · refining…" && !q(".stop").hidden && closedJobs === before && created === before + 1'),
+        "manual refinement survives a redraw and still offers Stop");
+    }
+    await ev(`window.cancelAt = performance.now(); ` + ({
+      Stop: 'q(".stop").click()',
+      delete: 'q(".close").click(); click("edit"); var pick = q("[data-c=pick]"); pick.value = "n0"; pick.onchange(); click("delete"); click("edit")',
+      language: 'q(".mode").value = "sage"; q(".mode").dispatchEvent(new Event("change"))',
+    })[action]);
+    const done = action === "delete" ? '!space3d.space.nodes.length && q("[data-c=runall]").textContent === "Run all"'
+      : '!q(".run").disabled && q(".stop").hidden && ' + (action === "Stop" ? 'state() === "Stopped"' : 'q(".mode").value === "sage" && state().endsWith("Press Run")');
+    ok(await until(`closedJobs === created && ${done}`, 1200), action + " cancels " + phase + " immediately",
+      await ev("[state(),created,closedJobs,Math.round(performance.now()-cancelAt)]"));
+    if (during && action !== "delete") ok(await ev("mesh()?.geometry.attributes.position.count === 121"), "keeps last completed pass");
+  }
+  if (phase === "download") {
+    await send("Fetch.disable");
+    await ev('import("/sagebrush-notebook.js").then(() => true)');
+    ok(await ev('created === 0 && !plot() && state() === "Press Run"'), "late module completion cannot restart or overwrite an edit");
+  }
+}
+
+// The resolution overrides the program's global, including on a cache hit.
+const override = { ...py, resolution: 12, code: "plot_points=5\n" + py.code };
+for (const cached of [false, true]) {
+  await load(override);
+  await ev('space3d.select("m"); window.before = created');
+  if (!cached) await ev('q(".run").click()');
+  const label = cached ? "12 points · cached" : "12 points";
+  ok(await until(`state() === "${label}"`) && await ev(`mesh()?.geometry.attributes.position.count === 169 && created === before + ${cached ? 0 : 1}`),
+    "global cannot override " + label, await ev("[state(),mesh()?.geometry.attributes.position.count]"));
+}
+
+await load();
+await ev('window.before = created; click("edit"); click("add"); click("math"); click("edit"); space3d.select(space3d.space.nodes[0].id)');
+ok(await until('state() === "10 points · refining…" && created > before'), "starter is refining");
+await ev(addNote);
+ok(await ev('space3d.space.nodes.length === 2 && closedJobs === before') &&
+  await until('state() === "40 points" && mesh()?.geometry.attributes.position.count === 10963 && created === before + 1', 25000),
+  "adding a note leaves starter refinement running", await ev("[state(),created,closedJobs,mesh()?.geometry.attributes.position.count]"));
+
+await load({ ...py, resolution: 320, budget: 60 });
+await ev('space3d.select("m"); window.start = performance.now(); q(".run").click()');
+ok(await until('state() === "320 points" && mesh()?.geometry.attributes.position.count === 103041', 60000),
+  "plane larger than the edit cache", await ev("[state(),Math.round(performance.now()-start)]"));
+await ev('window.finished = mesh(); window.before = created; ' + addNote);
+await sleep(500);
+ok(await ev('space3d.space.nodes.length === 2 && state() === "320 points" && mesh() === finished && created === before && mesh()?.geometry.attributes.position.count === 103041'),
+  "redraw keeps the finest live mesh", await ev("[state(),mesh()?.geometry.attributes.position.count]"));
+
+// Read the text painted on the actual headset canvas, including syntax-coloured fragments.
+for (const text of ["Old caption", undefined]) {
+  await load({ ...py, title: "Plane", text, lang: "sage" });
+  const drawn = await ev(`(() => {
+    const p = CanvasRenderingContext2D.prototype, paint = p.fillText, words = [];
+    p.fillText = function(word, ...args) { words.push(word); return paint.call(this, word, ...args); };
+    try { space3d.xr.open(space3d.space.nodes[0]); } finally { p.fillText = paint; }
+    return words.join("");
+  })()`);
+  ok(drawn.includes("math · python") && drawn.includes(py.code) && !drawn.includes("Old caption") && drawn.includes("▶ Run"),
+    "headset shows runnable program and language", drawn);
+  await ev('window.before = created; space3d.xr.press("run")');
+  ok(await until('space3d.xr.panel?.state === "done" && created === before + 1 && mesh()?.geometry.attributes.position.count === 64'), "headset runs the displayed plane");
+  await ev('space3d.xr.press("close")');
+}
 ok(!errors.length, "no page errors", errors);
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

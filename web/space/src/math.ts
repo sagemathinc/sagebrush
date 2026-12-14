@@ -46,11 +46,17 @@ const install = `def _space_install():
     def bundle(self, **kw):
         return {p.SCENE_MIME: json.dumps(self._scene(), separators=(',', ':'))}
     p.Graphics3d._repr_mimebundle_ = bundle
+    # Keep the pass size private even when the program assigns plot_points.
+    points = None
+    def set_grid(n):
+        nonlocal points
+        points = n
+    p._space_grid = set_grid
     def grid(fn):
         def draw(*a, **kw):
             if fn.__name__ == 'implicit_plot3d' and len(a) == 6:
                 a = a[:5]
-            kw['plot_points'] = plot_points
+            kw['plot_points'] = points
             return fn(*a, **kw)
         return draw
     for name in ('implicit_plot3d', 'plot3d', 'parametric_plot3d'):
@@ -60,22 +66,42 @@ const install = `def _space_install():
 _space_install()
 del _space_install`;
 
-export function mathObjects({ objects, show, status }) {
-  const states = new Map();
+export function mathObjects({ show, status }) {
+  let states = new Map();
   let gone = false, bytes = 0;
   let queue = Promise.resolve(), preview: Promise<string | null>;
-  for (const o of objects) {
-    const nd = o.userData.node;
-    if (nd.kind !== "math" || nd.cell) continue;
-    const state = { o, points: 0, bytes: 0, message: "Press Run", job: null, changed: false };
-    states.set(nd, state);
-    void restore(nd, state);
+  // An editor redraw replaces the scene nodes, but unchanged surfaces still
+  // own their workers, pending restores and share of the scene byte budget.
+  function redraw(objects, move) {
+    const next = new Map();
+    for (const o of objects) {
+      const nd = o.userData.node;
+      if (nd.kind !== "math" || nd.cell) continue;
+      const state = states.get(nd.id);
+      const old = state?.o.userData.node;
+      if (old && old.code === nd.code && (old.mode ?? "sage") === (nd.mode ?? "sage") &&
+          resolution(old) === resolution(nd) && seconds(old) === seconds(nd)) {
+        if (state.o.userData.plot) move(state.o, o);
+        state.o = o;
+        next.set(nd.id, state);
+      } else {
+        const fresh = { o, points: 0, bytes: 0, message: "Press Run", job: null, changed: false };
+        next.set(nd.id, fresh);
+        void restore(nd, fresh);
+      }
+    }
+    for (const [id, state] of states) {
+      if (next.get(id) === state) continue;
+      cancel(state.o.userData.node);
+      bytes -= state.bytes;
+    }
+    states = next;
   }
-  function say(nd, state, message) {
+  function say(state, message) {
     state.message = message;
-    if (!gone) status(nd, state.bytes && !state.points ? "Earlier surface · " + message : message, !!state.job);
+    if (!gone) status(state.o.userData.node, state.bytes && !state.points ? "Earlier surface · " + message : message, !!state.job);
   }
-  function display(nd, state, result: Result) {
+  function display(state, result: Result) {
     const size = utf8Bytes(result.scene);
     if (bytes - state.bytes + size > LIMITS.bytes) throw Error("Meshes exceed the space byte budget");
     const scene = JSON.parse(result.scene);
@@ -94,9 +120,9 @@ export function mathObjects({ objects, show, status }) {
       const hit = cached(key);
       if (hit && typeof hit.scene === "string" && Number.isSafeInteger(hit.points) && hit.points > 0 && hit.points <= resolution(nd)) {
         try {
-          if (!display(nd, state, hit)) throw Error("Empty cache entry");
+          if (!display(state, hit)) throw Error("Empty cache entry");
           remember(key, hit);
-          say(nd, state, hit.points + " points · cached");
+          say(state, hit.points + " points · cached");
           return;
         } catch { memory.delete(key); }
       }
@@ -105,31 +131,31 @@ export function mathObjects({ objects, show, status }) {
         preview ??= fetch("/space/cayley.json").then((r) => r.ok ? r.text() : null).catch(() => null);
         const scene = await preview;
         if (!valid()) return;
-        if (scene && display(nd, state, { points: 10, scene })) {
+        if (scene && display(state, { points: 10, scene })) {
           remember(key, { points: 10, scene });
-          say(nd, state, "10 points");
+          say(state, "10 points");
           if (resolution(nd) === 10) return;
         }
       }
       queue = queue.then(async () => {
         if (!valid()) return;
         const hit = cached(key);
-        if (hit?.points === resolution(nd) && display(nd, state, hit)) {
-          say(nd, state, hit.points + " points · cached");
+        if (hit?.points === resolution(nd) && display(state, hit)) {
+          say(state, hit.points + " points · cached");
           return;
         }
         await compute(nd, true);
-      }).catch((e) => { if (valid()) say(nd, state, e.message); });
-    } catch (e) { if (valid()) say(nd, state, e.message); }
+      }).catch((e) => { if (valid()) say(state, e.message); });
+    } catch (e) { if (valid()) say(state, e.message); }
   }
   function cancel(nd) {
-    const state = states.get(nd);
+    const state = states.get(nd.id);
     if (!state) return;
     state.changed = true;
     state.job?.abort();
   }
   async function compute(nd, automatic = false) {
-    const state = states.get(nd);
+    const state = states.get(nd.id);
     if (gone || !state || state.job) return { ok: false, stopped: true };
     state.changed = true;
     const code = nd.code, mode = nd.mode ?? "sage";
@@ -139,7 +165,7 @@ export function mathObjects({ objects, show, status }) {
     let message = "", budget = false;
     try {
       const key = keyFor(nd);
-      const progress = () => say(nd, state, state.points ? state.points + " points · refining…" : "Starting…");
+      const progress = () => say(state, state.points ? state.points + " points · refining…" : "Starting…");
       progress();
       const r = await run(code, mode, {
         signal: job.signal, budgetMs: seconds(nd) * 1000,
@@ -150,7 +176,7 @@ export function mathObjects({ objects, show, status }) {
             if (gone || job.signal.aborted || state.job !== job || points < state.points) return;
             const result = { points, scene };
             // A small component can fall between every sample of the first grid.
-            if (display(nd, state, result)) remember(id, result);
+            if (display(state, result)) remember(id, result);
             else if (points === target) throw Error("Expected a nonempty surface");
             if (points < target) progress();
           },
@@ -162,26 +188,29 @@ export function mathObjects({ objects, show, status }) {
       return { ok: true, stopped: false };
     } catch (e) { message = e.message; }
     finally {
-      state.job = null;
-      say(nd, state, budget ? `stopped at ${state.points} points (budget)` : job.signal.aborted ? "Stopped" : message);
+      if (state.job === job) {
+        state.job = null;
+        say(state, budget ? `stopped at ${state.points} points (budget)` : job.signal.aborted ? "Stopped" : message);
+      }
     }
     return { ok: false, stopped: budget || job.signal.aborted };
   }
   return {
-    compute, cancel,
+    compute, cancel, redraw,
     refresh(nd) {
-      const state = states.get(nd);
-      if (state) say(nd, state, state.message);
+      const state = states.get(nd.id);
+      if (state) say(state, state.message);
     },
     edited(nd) {
       cancel(nd);
-      const state = states.get(nd);
+      const state = states.get(nd.id);
+      state.job = null;
       state.points = 0;
-      say(nd, state, "Press Run");
+      say(state, "Press Run");
     },
     close() {
       gone = true;
-      for (const nd of states.keys()) cancel(nd);
+      for (const state of states.values()) cancel(state.o.userData.node);
     },
   };
 }

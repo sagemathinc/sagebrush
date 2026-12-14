@@ -190,6 +190,7 @@ export function setupXR(api) {
   scene.add(panel);
   let shown = null, scroll = 0, state = "", buttons = [], stop = null; // (stop: the tour's, when the panel shows one)
 
+  const language = (nd) => nd.kind === "math" ? api.language(nd) : nd.lang;
   function lines(nd) {
     const out = [];
     const add = (text, style) => { for (const l of String(text ?? "").split("\n")) out.push({ text: l, style }); };
@@ -212,9 +213,11 @@ export function setupXR(api) {
     if (nd.kind === "note") add(texToText(nd.text).replace(/^#+\s*/gm, "").replace(/\*\*|`/g, ""), "prose");
     else {
       // (a long file: its first lines here, each as its coloured runs; the drawer on a screen has more)
-      const ls = String(nd.text ?? "").split("\n");
-      for (const runs of codeRuns(nd.text ?? "", nd.lang ?? "", api.theme().fg !== "#1f2328", PANEL_LINES)) out.push({ style: "code", runs, text: runs.map((r) => r.text).join("") });
-      if (ls.length > PANEL_LINES) add(`(its first ${PANEL_LINES} lines of ${ls.length})`, "hint");
+      const code = nd.kind === "math" ? nd.code : nd.text ?? "";
+      const count = String(code).split("\n").length;
+      const limit = nd.kind === "math" ? count : PANEL_LINES;
+      for (const runs of codeRuns(code, language(nd), api.theme().fg !== "#1f2328", limit)) out.push({ style: "code", runs, text: runs.map((r) => r.text).join("") });
+      if (count > limit) add(`(its first ${PANEL_LINES} lines of ${count})`, "hint");
     }
     if (nd.output) { out.push({ text: "", style: "prose" }); out.push({ text: "OUTPUT", style: "label" }); add(nd.output, nd.outputError ? "error" : "output"); }
     if (nd.kind === "plot3d" || nd.scene) { out.push({ text: "", style: "prose" }); out.push({ text: "Its 3D plot is the object in the space.", style: "hint" }); }
@@ -243,7 +246,7 @@ export function setupXR(api) {
     let y = pad + 40;
     for (const row of wrap(g, texToText(nd.title), PW - 2 * pad).slice(0, 2)) { g.fillText(row, pad, y); y += 56; }
     g.fillStyle = C.muted; g.font = "28px system-ui, sans-serif";
-    g.fillText([nd.kind, nd.lang, nd.group].filter(Boolean).join(" · "), pad, y); y += 30;
+    g.fillText([nd.kind, language(nd), nd.group].filter(Boolean).join(" · "), pad, y); y += 30;
     // (the body: wrapped rows, from `scroll`)
     const rows = [];
     for (const l of lines(nd)) {
@@ -308,7 +311,7 @@ export function setupXR(api) {
   }
   // (a file whose text is elsewhere is fetched when its panel opens, as the drawer does; not a notebook's or a board's,
   //  which are read only when entered)
-  const fetches = (nd) => !!nd.src && !nd._full && nd.doc !== "notebook" && nd.doc !== "board";
+  const fetches = (nd) => nd.kind !== "math" && !!nd.src && !nd._full && nd.doc !== "notebook" && nd.doc !== "board";
   function open(nd, fly = true, tourStop = null) {
     shown = nd; scroll = 0; state = ""; stop = tourStop;
     draw();

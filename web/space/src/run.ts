@@ -90,11 +90,18 @@ type RunOptions = {
 // interrupt, so at the deadline terminate its worker, even if it hasn't yielded.
 const RUN_MS = 30000;
 export async function run(code, mode, on: RunOptions = {}): Promise<any> {
-  let kernel, timer;
+  let kernel, timer, cancel;
   const ms = on.budgetMs ?? RUN_MS;
   const deadline = new AbortController();
   const signal = on.signal ? AbortSignal.any([on.signal, deadline.signal]) : deadline.signal;
-  const timeout = new Promise((resolve) => {
+  const interruption = new Promise((resolve) => {
+    // An import cannot be interrupted. Release the caller now, and let
+    // newKernel's signal check prevent a late import from starting a worker.
+    if (on.surface && on.signal) {
+      cancel = () => resolve({ stopped: "stopped", error: true, displays: [], out: "" });
+      if (on.signal.aborted) cancel();
+      else on.signal.addEventListener("abort", cancel, { once: true });
+    }
     timer = setTimeout(() => {
       const stopped = `Time limit (${ms / 1000} s) · interpreter restarted`;
       resolve({ stopped, timedOut: true, error: true, displays: [], out: "" });
@@ -117,7 +124,8 @@ export async function run(code, mode, on: RunOptions = {}): Promise<any> {
           if (ready.error || ready.stopped) return ready;
           for (let n = Math.min(first, target); ; n = Math.min(n * 2, target)) {
             signal.throwIfAborted();
-            const r = await execute(kernel, "plot_points = " + n + "\n" + code, mode, {});
+            const grid = "plot_points = " + n + "\nfrom sage_plot3d import _space_grid\n_space_grid(" + n + ")\ndel _space_grid\n";
+            const r = await execute(kernel, grid + code, mode, {});
             signal.throwIfAborted();
             if (r.error || r.stopped) return r;
             const scene = r.displays.at(-1)?.[SCENE];
@@ -133,8 +141,9 @@ export async function run(code, mode, on: RunOptions = {}): Promise<any> {
       kernel = on.kernel ?? await engine(mode);
       return compute(kernel, code, mode, { ...on, signal }, deadline.signal);
     };
-    return await Promise.race([work(), timeout]);
+    return await Promise.race([work(), interruption]);
   } finally {
+    if (cancel) on.signal.removeEventListener("abort", cancel);
     clearTimeout(timer);
   }
 }

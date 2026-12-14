@@ -468,23 +468,27 @@ function setPlot(group, obj) {
 // Grids generally have different topology. Fade the previous drawables out
 // from their current opacities, including when a third pass arrives mid-fade.
 const fading = new Map();
-function showMath(o, scene) {
-  const u = o.userData, nd = u.node;
-  const plot = sceneObject(scene, Math.min(...sizeOf(nd)), true);
-  plot.rotation.x = -Math.PI / 2;
-  const previous = fading.get(o)?.old ?? [];
-  if (u.plot) previous.push(u.plot);
-  else {
+function attachMath(o, plot) {
+  const u = o.userData;
+  if (!u.plot) {
     for (const m of [o.children[0], u.glyph]) {
       m.visible = false;
       pickables.splice(pickables.indexOf(m), 1);
     }
   }
   plot.traverse((m) => {
-    if (m.isMesh) { m.userData.node = nd; pickables.push(m); }
+    if (m.isMesh) { m.userData.node = u.node; pickables.push(m); }
   });
   o.add(plot);
   u.plot = plot;
+}
+function showMath(o, scene) {
+  const u = o.userData;
+  const plot = sceneObject(scene, Math.min(...sizeOf(u.node)), true);
+  plot.rotation.x = -Math.PI / 2;
+  const previous = fading.get(o)?.old ?? [];
+  if (u.plot) previous.push(u.plot);
+  attachMath(o, plot);
   if (!previous.length) return;
   const materials = [];
   for (const g of [...previous, plot]) g.traverse((m) => {
@@ -498,6 +502,15 @@ function showMath(o, scene) {
     mat.needsUpdate = true;
   });
   fading.set(o, { old: previous, materials, progress: 0 });
+}
+// Move the live mesh and any unfinished cross-fade before disposing the old slab.
+function moveMath(from, to) {
+  const fade = fading.get(from);
+  if (fade) {
+    fading.set(to, fade);
+    for (const old of fade.old) attachMath(to, old);
+  }
+  attachMath(to, from.userData.plot);
 }
 function stepMath(dt) {
   for (const [o, fade] of fading) {
@@ -643,18 +656,18 @@ function dispose(obj) {
   for (const t of obj.userData?.tex ?? []) if (t) { t.userData.gone = true; t.dispose(); }
 }
 function clear() {
-  fading.clear();
   focus.clear();
   hovered = null; ui.hover.textContent = ""; renderer.domElement.style.cursor = "";
   for (const o of objects) {
     o.userData.side.map = null; // (the palette belongs to the viewer, shared across rooms)
+    fading.delete(o);
     scene.remove(o); dispose(o);
   }
   for (const l of landmarks) { scene.remove(l.sprite); dispose(l.sprite); }
   if (edgeLines) { scene.remove(edgeLines); dispose(edgeLines); }
   if (floorEdges) { scene.remove(floorEdges); dispose(floorEdges); }
   if (arrowHeads) { scene.remove(arrowHeads); arrowHeads.material.dispose(); arrowHeads.dispose(); }
-  objects = []; pickables = []; edgeLines = null; floorEdges = null; landmarks = []; arrowHeads = null;
+  objects = []; edgeLines = null; floorEdges = null; landmarks = []; arrowHeads = null;
 }
 
 // Arrows, in a space whose links have a direction (`directed`: a room's calls and imports): each link runs from the
@@ -858,9 +871,12 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   // (the same space written again, on a tour of it: the tour goes on in the new copy, if it is still there)
   if (view && tour && tour.space === space) refreshTour(next);
   if (runAll) runAll.stop = true;
-  runAbort?.abort();
+  if (!opts.edit || runningNode?.kind !== "math") runAbort?.abort();
   layers?.close();
-  math?.close();
+  if (!opts.edit) {
+    math?.close();
+    math = mathObjects({ show: showMath, status: runState });
+  }
   hover(null);
   // Keep an unmodified file model. Rendering adds cyclic links and replaces previews with
   // downloaded text. Only shallow copies of the nodes enter that path.
@@ -868,7 +884,6 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   editing.available(outer && next.tree?.base !== "workspace:");
   space = { ...next, nodes: next.nodes.map((n) => ({ ...n })) };
   if (tour?.space === next) tour.space = space;
-  clear();
   const nodes = space.nodes, index = new Map(nodes.map((n, i) => [n.id, i]));
   for (const nd of nodes) {
     const p = preset(nd);
@@ -876,9 +891,12 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   }
   const stored = opening || (opts.room && (!outer || part("edit").hidden));
   if (stored) restore(nodes, outer);
-  objects = nodes.map(makeObject);
+  pickables = [];
+  const nextObjects = nodes.map(makeObject);
+  math.redraw(nextObjects, moveMath);
+  clear();
+  objects = nextObjects;
   objects.forEach((o) => scene.add(o));
-  math = mathObjects({ objects, show: showMath, status: runState });
   // The room stack holds a rendered space. The editor owns the current outer
   // bindings and programs, even when the saved snapshot differs after Undo.
   const programs = outer ? editing.programs : space.textures == null ? defaults(nodes) : [];
@@ -1363,7 +1381,7 @@ function showOverlay(nd) {
   for (const b of ui.overlay.querySelectorAll<HTMLElement>("button[data-tour]")) b.onclick = () => tourAction(b.dataset.tour);
   // A default program has no board to select or report to an embedding page.
   setSelected(space.nodes.includes(nd) ? nd.id : null);
-  if (runningNode === nd) runState(nd, "running…", true);
+  if (runningNode === nd && nd.kind !== "math") runState(nd, "running…", true);
 }
 // ---------------------------------------------------------------- guided tours (the space's `tours`)
 // i is the stop last shown (-1 at launch). Back revisits a stop without losing earned progress.
@@ -2748,7 +2766,7 @@ start().catch(fail);
 //  click enters at once, as the browser asks of a session; until then, and elsewhere, never presenting)
 let xr: any = { presenting: false, step(_dt: number) {}, roomChanged() {} };
 const xrApi = {
-  renderer, scene, camera, controls, runnable,
+  renderer, scene, camera, controls, runnable, language,
   pickables: () => pickables,
   select: (nd) => setSelected(nd ? nd.id : null),
   // (the views the desktop goes to: an object's, and everything's)
