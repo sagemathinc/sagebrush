@@ -406,8 +406,10 @@
 !! NotImplementedError: pandas.Series.sum(min_count=) is not in Sagebrush's pandas 0.x subset
 == param.Series.sum-axis
 !! NotImplementedError: pandas.Series.sum(axis=1) is not in Sagebrush's pandas 0.x subset
-== param.DataFrame.sum-axis1
-!! NotImplementedError: pandas.DataFrame.sum(axis=1) is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis1-str
+!! NotImplementedError: pandas.DataFrame.sum(axis=1) of a frame with non-numeric columns is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis1-unsigned
+!! NotImplementedError: pandas.DataFrame.sum(axis=1) of unsigned integer columns (pandas gives uint64) is not in Sagebrush's pandas 0.x subset
 == param.sample-frac
 !! NotImplementedError: pandas.Series.sample(frac=, replace=, weights=, axis=, ignore_index=) is not in Sagebrush's pandas 0.x subset
 == param.sample-unseeded-random_state
@@ -631,15 +633,21 @@
 == qcut.datetime
 !! NotImplementedError: pandas.qcut of a datetime64 column is not in Sagebrush's pandas 0.x subset
 == qcut.object
-!! NotImplementedError: pandas.qcut of an object column is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.qcut of an object column holding None is not in Sagebrush's pandas 0.x subset
+== qcut.object-float32
+!! NotImplementedError: pandas.qcut of an object column holding numpy float32 values is not in Sagebrush's pandas 0.x subset
+== qcut.object-uint8
+!! NotImplementedError: pandas.qcut of an object column holding numpy uint8 values is not in Sagebrush's pandas 0.x subset
+== qcut.object-mixed-bools
+!! NotImplementedError: pandas.qcut of an object column of Python and numpy bools is not in Sagebrush's pandas 0.x subset
 == qcut.float32
 !! NotImplementedError: pandas.qcut of float32 values is not in Sagebrush's pandas 0.x subset
 == qcut.int32-column
 !! NotImplementedError: pandas.qcut of int32 values is not in Sagebrush's pandas 0.x subset
 == qcut.list-none
 !! NotImplementedError: pandas.qcut of a list or tuple holding None (use NaN) is not in Sagebrush's pandas 0.x subset
-== interval.str-ends
-!! NotImplementedError: pandas.Interval of str and str ends (numbers only) is not in Sagebrush's pandas 0.x subset
+== interval.timestamp-ends
+!! NotImplementedError: pandas.Interval of Timestamp and Timestamp ends (numbers only) is not in Sagebrush's pandas 0.x subset
 == interval.dtype-new
 !! NotImplementedError: pandas.IntervalDtype(...) is not in Sagebrush's pandas 0.x subset
 == interval.index-new

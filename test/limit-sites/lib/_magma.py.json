@@ -318,6 +318,11 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
+ "lib/_magma.py :: _MOrder.__repr__ :: head = \"Maximal Equation Order of \" if self._is_equation_order() else \"Maximal Order of \" #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the word Maximal (a quadratic field's maximal order printed by its field's name), not a limit: nothing is refused"
+ },
  "lib/_magma.py :: _MOrder._parts :: head = \"Maximal Equation Order\" if self._is_equation_order() else \"Maximal Order of Equation Order\" #0": {
   "class": "none",
   "owner": "Magma compatibility",

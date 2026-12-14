@@ -84,6 +84,64 @@ test("B1307 #5: unnumbered chapters number on through the book", async () => {
   assert.deepEqual(["eq-b", "lem-b"].map((l) => idx.labels.get(l)?.display), ["(2)", "Lemma 2"]);
 });
 
+test("#5505: a plain Markdown chapter's equations and boxes count for the unnumbered chapters after it", async () => {
+  const body = (k: string) => `# ${k}\n` + `\`\`\`{math}\n:label: eq-${k}\nx\n\`\`\`\n` + lemma(`lem-${k}`);
+  const toc = "format: jb-book\nroot: a\nchapters:\n- file: b\n";
+  const book = await bookOf({ "_toc.yml": toc, "a.md": body("a"), "b.md": MYST_FM + body("b") }, "b.ipynb");
+  // (a plain chapter: still no labels in the book, and not a notebook to open)
+  assert.deepEqual(["eq-a", "lem-a", "eq-b", "lem-b"].map((l) => book.labels.get(l)?.display), [undefined, undefined, "(2)", "Lemma 2"]);
+  assert.equal(book.chapters[0].myst, false);
+  const own = book.chapters[book.own];
+  const idx = buildIndex([{ id: "x", text: body("b") }], own.number, own.counts);
+  assert.deepEqual(["eq-b", "lem-b"].map((l) => idx.labels.get(l)?.display), ["(2)", "Lemma 2"]);
+});
+
+test("#5505 review: a plain chapter's front matter, a bad escape, and raw HTML blocks count nothing", async () => {
+  const eqlem = (k: string) => `\`\`\`{math}\n:label: ${k}\nx\n\`\`\`\n` + lemma(`lem-${k}`);
+  const toc = "format: jb-book\nroot: a\nchapters:\n- file: b\n";
+  const b = MYST_FM + "# b\n" + eqlem("eq-b");
+  const shown = async (a: string) => {
+    const book = await bookOf({ "_toc.yml": toc, "a.md": a, "b.md": b }, "b.ipynb");
+    return ["eq-b", "lem-eq-b"].map((l) => book.labels.get(l)?.display);
+  };
+  // (front matter as myst-parser reads it: trailing blanks, a byte-order mark, longer dashes, a "..." closer)
+  const inFm = (eq: string) => "x: |\n" + eqlem(eq).replace(/^(?=.)/gm, "  ");
+  for (const [open, close] of [["--- ", "---"], ["\uFEFF---", "---"], ["----", "----"], ["---", "..."]]) {
+    assert.deepEqual(await shown(`${open}\n${inFm("eq-a")}${close}\n# a\n`), ["(1)", "Lemma 1"], JSON.stringify(open + close));
+  }
+  // (an escape past U+10FFFF: no throw that stops the book)
+  assert.deepEqual(await shown(`--- \n${inFm('"\\U00110000"')}---\n# a\n`), ["(1)", "Lemma 1"]);
+  assert.equal(buildIndex([{ id: "x", text: eqlem('"\\U00110000"') }], 0).labels.has('"\\U00110000"'), true);
+  // (CommonMark's HTML blocks 3 to 5: their text isn't Markdown)
+  for (const [o, c] of [["<?example", "?>"], ["<![CDATA[", "]]>"], ["<!DOCTYPE x", ">"]]) {
+    assert.deepEqual(await shown(`# a\n${o}\n${eqlem("eq-a")}${c}\n`), ["(1)", "Lemma 1"], o);
+  }
+  // (still counted after a block that closes on its own line)
+  assert.deepEqual(await shown(`# a\n<?x ?>\n\n${eqlem("eq-a")}`), ["(2)", "Lemma 2"]);
+});
+
+test("#5505 review 2: a later \"---\", a lower-case declaration and \"<?>\" hide nothing", async () => {
+  const eqlem = (k: string) => `\`\`\`{math}\n:label: ${k}\nx\n\`\`\`\n\n` + lemma(`lem-${k}`);
+  const toc = "format: jb-book\nroot: a\nchapters:\n- file: b\n";
+  const b = MYST_FM + "# b\n" + eqlem("eq-b");
+  const shown = async (a: string) => {
+    const book = await bookOf({ "_toc.yml": toc, "a.md": a, "b.md": b }, "b.ipynb");
+    return ["eq-b", "lem-eq-b"].map((l) => book.labels.get(l)?.display);
+  };
+  // (horizontal rules after a code sample: not front matter, so the sample stays a sample)
+  const sample = "# A\n\n````markdown\nsample\n" + eqlem("eq-a") + "````\n\n---\n\nA short break.\n\n---\n";
+  assert.deepEqual(await shown(sample), ["(1)", "Lemma 1"]);
+  // (a {math} with a "---" options block, then a lemma: both count)
+  const opts = "# A\n\n```{math}\n---\nlabel: eq-a\n---\nx\n```\n\n" + lemma("lem-a");
+  assert.deepEqual(await shown(opts), ["(2)", "Lemma 2"]);
+  // (markdown-it's declaration block wants an upper-case letter; "<?>" closes on its own line)
+  for (const o of ["<!doctype x", "<?>"]) {
+    const body = `# A\n\n${o}\n\n${eqlem("eq-a")}\n>\n`;
+    assert.deepEqual(await shown(MYST_FM + body), ["(2)", "Lemma 2"], "MyST " + o);
+    assert.deepEqual(await shown(body), ["(2)", "Lemma 2"], "plain " + o);
+  }
+});
+
 test("B1307 #6: a quoted YAML label names its equation", () => {
   for (const q of ["'eq-a'", '"eq-a"']) {
     const { html } = one(`\`\`\`{math}\n---\nlabel: ${q}\n---\nx\n\`\`\`\n\nSee {eq}\`eq-a\`.\n`);
@@ -116,7 +174,8 @@ test("B1307 #10: a named admonition is a reference's target", () => {
   const e = idx.labels.get("note-a");
   assert.ok(e, "indexed");
   assert.match(html, new RegExp(`<aside class="myst-box myst-info" role="note" aria-label="Note" data-myst-anchor="${e!.anchor}">`));
-  assert.match(html, /<a href="#" class="myst-ref" data-myst-ref="note-a">Read<\/a> and <a href="#" class="myst-ref" data-myst-ref="note-a">Note<\/a>/);
+  // (with a title, a link; without one, its label as text: Sphinx can't title an admonition (Jupyter Book 1.0.4))
+  assert.match(html, /<a href="#" class="myst-ref" data-myst-ref="note-a">Read<\/a> and <span class="myst-ref-other">note-a<\/span>/);
 });
 
 test("B1307 #11: a role's content in double backticks", () => {
@@ -418,6 +477,53 @@ test("B1307 last round (#5473) 8: a comment after a key, and block scalars", asy
   const { fromMyst } = await load();
   const d = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\ntags: # render options\n- hide-input\ndescription: >\n  first line\n  second line\nliteral: |-\n  a\n  b\n---\nx\n```\n", newId);
   assert.deepEqual(d.cells[0].metadata, { tags: ["hide-input"], description: "first line second line\n", literal: "a\nb" });
+});
+
+test("#5504: thousands of nested quotes render, their nesting bounded, instead of overflowing the stack", () => {
+  for (const levels of [5000, 10000]) {
+    const { html } = one(">".repeat(levels) + " (lab)=\n");
+    assert.equal((html.match(/<blockquote>/g) ?? []).length, 64);
+    const plain = render("> ".repeat(levels) + "x\n");
+    assert.equal((plain.match(/<blockquote>/g) ?? []).length, 64);
+    assert.match(plain, /<p>x<\/p>/);
+  }
+  // (64 levels or fewer are untouched, and a line just short of the bound with text after it is matched in linear time)
+  assert.equal((render("> ".repeat(64) + "y\n").match(/<blockquote>/g) ?? []).length, 64);
+  assert.equal((render(">".repeat(3) + " z\n").match(/<blockquote>/g) ?? []).length, 3);
+});
+
+test("#5504 (review): the bound counts Marked's quotes, so a deep quote after a list marker is bounded and literal \">\" elsewhere is kept", () => {
+  const quotes = (h: string) => (h.match(/<blockquote>/g) ?? []).length;
+  const gts = (h: string) => (h.match(/&gt;/g) ?? []).length;
+  // (literal ">" in fenced code, in fenced code in a quote, and after U+2028 in a paragraph: all 65 kept)
+  for (const s of ["~~~text\n" + ">".repeat(65) + " x\n~~~\n", "> ~~~text\n> " + ">".repeat(65) + " x\n> ~~~\n", "middle\u2028" + ">".repeat(65) + " x\n"]) {
+    const h = render(s);
+    assert.equal(gts(h), 65, s);
+    assert.ok(quotes(h) <= 1, s);
+  }
+  // (quotes in a list item, or in an ordered list's indented continuation, too deep to read: bounded at 64, text kept)
+  for (const s of ["- " + ">".repeat(5000) + " x\n", "1. a\n\n   " + ">".repeat(5000) + " x\n"]) {
+    const h = render(s);
+    assert.equal(quotes(h), 64, s);
+    assert.match(h, /<p>x<\/p>/);
+  }
+});
+
+test("#5504 (final review): a source Marked can read is read as it reads it; one too deep even bounded is shown escaped", () => {
+  const quotes = (h: string) => (h.match(/<blockquote>/g) ?? []).length;
+  const listQuote = (rows: [number, string][]) => "10. item\n\n" + rows.map(([d, t]) => "    " + "> ".repeat(d) + t + "\n").join("");
+  // (65 levels: no bound, so a fence's ">>>" and a lazy "===" past level 64 stay as written)
+  let h = render(listQuote([[65, "~~~text"], [65, ">>> literal"], [65, "~~~"]]));
+  assert.equal(quotes(h), 65);
+  assert.match(h, /<code data-lang="text">&gt;&gt;&gt; literal<\/code>/);
+  h = render(listQuote([[65, "text"], [64, "==="]]));
+  assert.match(h, /<p>text\n===<\/p>/);
+  assert.doesNotMatch(h, /<h1>/);
+  assert.equal(quotes(render("- " + ">".repeat(65) + " x\n")), 65);
+  // (quotes and list items alternating 2000 deep: no stack overflow, the source shown escaped)
+  h = render("> ".repeat(64) + "> - ".repeat(2000) + "x\n");
+  assert.match(h, /nested too deeply/);
+  assert.match(h, /<pre><code>&gt; &gt; /);
 });
 
 test("#5511: a target indented under a list item's text is read there, and the next one keeps its own anchor", () => {
