@@ -471,3 +471,28 @@ def other_writer_after_seek():
             out.append((r, t, got(p)))
     return out
 show("append ab+: seek, another appender writes, read(), truncate()", other_writer_after_seek)
+def other_writer_after_eof_read():
+    # (a read at the end leaves CPython's read buffer empty: the next read reads the file, another appender's bytes
+    # since included, and a truncate() after it keeps them; read, readline, read1 and readinto, on a new file, an
+    # existing empty one and one read to its end, Codex 13)
+    out = []
+    for start in (None, b"", b"xy"):
+        for how in ("read", "readline", "read1", "readinto"):
+            p = P("eo%s%s" % ("n" if start is None else len(start), how))
+            if start is not None:
+                with open(p, "wb") as w:
+                    w.write(start)
+            h = open(p, "ab+")
+            if start:
+                h.seek(0)
+            def rd():
+                if how == "readinto":
+                    b = bytearray(8); n = h.readinto(b); return bytes(b[:n])
+                return getattr(h, how)()
+            a = rd()
+            with open(p, "ab") as g:
+                g.write(b"abc")
+            r = rd(); t = h.truncate(); h.close()
+            out.append((a, r, t, got(p)))
+    return out
+show("append ab+: a read to the end, another appender writes, read again, truncate()", other_writer_after_eof_read)
