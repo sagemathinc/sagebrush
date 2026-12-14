@@ -70,7 +70,7 @@ function fakeWin({ Bus = channelBus(), text = nbText("x = 1") } = {}) {
   w.open = () => null;
   w.connect = () => {
     const f = project.files;
-    return { close() {}, read: (p) => f.read(p), versions: (ps) => f.versions(ps), list: async (d) => ({ entries: await f.list(d) }),
+    return { close() {}, read: (p) => f.read(p), versions: (ps) => f.versions(ps), list: async (d) => ({ entries: await f.list(d) }), mkdir: (p) => f.mkdir(p),
       writeIfUnchanged: (p, b, s) => f.writeIfUnchanged(p, b, s), create: (p, b) => f.create(p, b) };
   };
   return w;
@@ -115,9 +115,43 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   const r = await t.store.save(t.nb.doc);
   await settle();
   ok(r === "saved" && /x = 2/.test(await t.disk()) && t.store.state === "clean", "writes on: an edit is saved to the project's file", r);
+  ok(JSON.parse(await t.disk()).metadata.sagebrush?.last_saved?.history?.project_id === PROJECT, "writes on: the entry enables last_saved");
   const kept = await t.kv.get(t.store.drafts.recoveryKey);
   ok(kept?.kind === "recovery" && kept.doc.cells[0].code === "x = 2", "…and kept as a recovery copy until the project confirms it");
   t.store.close();
+}
+// The page passes the promise of its TimeTravel history without waiting on it to open the notebook.
+function timeTravel(id) {
+  const listeners = new Set();
+  return { listeners, patches: () => [{ time: id, wall: 123, patch: [], parents: [], userId: 0, version: 1 }],
+    on(f) { listeners.add(f); return () => listeners.delete(f); } };
+}
+{
+  const t = await openEntry(), old = timeTravel("old"), late = gated();
+  t.store.attachHistory(late.gate.then(() => old));
+  t.store.detachHistory();
+  late.release(); await settle();
+  ok(old.listeners.size === 0, "switch: a late history cannot start recording the previous document");
+  t.store.attachHistory(Promise.resolve(old)); await settle();
+  ok(old.listeners.size === 1 && textOf(t.root).includes(".local/share/sagebrush"), "writes on: the recorder listens and the bar says where history goes");
+  t.store.detachHistory();
+  ok(old.listeners.size === 0 && !textOf(t.root).includes(".local/share/sagebrush"), "switch: the recorder stops and the bar follows the page");
+  t.store.close();
+}
+{
+  const t = await openEntry(), h = timeTravel("first"), late = gated(), steps = [];
+  t.store.attachHistory(late.gate.then(() => h));
+  const push = t.store.push.bind(t.store), clear = t.store.clearOrigin.bind(t.store);
+  t.store.push = async () => { await push(); steps.push("pushed"); };
+  t.store.clearOrigin = async () => {
+    steps.push([...t.w.project.disk.keys()].some((p) => p.includes("/seg-123-")) ? "sealed" : "missing");
+    await clear(); steps.push("cleared");
+  };
+  const done = click(t.root, "Sign out of Sagebrush");
+  await settle();
+  ok(steps.join() === "pushed", "sign-out: notebook pushed before waiting for TimeTravel");
+  late.release(); await done;
+  ok(steps.join() === "pushed,sealed,cleared" && t.store.closed && !h.listeners.size, "sign-out: seal reaches the project before clearing, then the recorder closes", steps);
 }
 // an edit whose save can't reach the project yet is kept in this browser as a draft (the drafts' session marker written)
 {
