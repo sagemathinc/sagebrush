@@ -1,19 +1,21 @@
 """sympy in Sagebrush: a small subset of SymPy's interface over Sagebrush's
 own symbolic engine.
 
-It covers symbols (sympy.abc's letters and symbols()), exact Rational
-numbers, sympify of a string, comparisons of numbers, arithmetic with integer
-and float powers, diff (partial derivatives too), subs, expand, solve of a
-polynomial in one symbol with rational roots, Matrix with jacobian and subs,
-conversion to NumPy arrays, and SymPy's printed and LaTeX forms of these
+It covers symbols (sympy.abc's letters and symbols(), including real=True
+and positive=True), sqrt, exact Rational numbers, sympify of a string,
+comparisons of numbers, arithmetic with integer and float powers, diff
+(partial derivatives too), subs, expand, solve of a polynomial in one
+symbol with rational roots, Matrix with jacobian and subs, conversion
+to NumPy arrays, and SymPy's printed and LaTeX forms of these
 expressions.  Anything else is not part of it, and raises NotImplementedError
 when called.
 """
 
 import _sage_expr as _E
 
-_COVERED = ("symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, "
-            "subs, expand, solve of a polynomial with rational roots, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)")
+_COVERED = ("symbols (sympy.abc and symbols(), real=True and positive=True), sqrt, Rational, sympify of a string, "
+            "numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots, nsolve of "
+            "one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)")
 
 
 def _not_covered(name):
@@ -104,8 +106,8 @@ class Float(float):
 
     def subs(self, *args):
         # (a number is replaced too, as SymPy's: Float(2.5).subs(2.5, 1) is 1)
-        r = _subs_all(_E.SR(float(self)), args)
-        return self if _same(r, _E.SR(float(self))) else _wrap(r)
+        r, kinds = _subs_all(_E.SR(float(self)), args)
+        return self if _same(r, _E.SR(float(self))) else _wrap(r, kinds)
 
     def expand(self, **hints):
         # (a number expands to itself, as SymPy's Float(0.5).expand())
@@ -604,7 +606,7 @@ class Integer(int):
 
     def subs(self, *args):
         # (a number is replaced too, as SymPy's: Matrix([2, X]).subs(2, 5) has 5)
-        return _wrap(_subs_all(_E.SR(int(self)), args))
+        return _wrap(*_subs_all(_E.SR(int(self)), args))
 
     def expand(self, **hints):
         return expand(self, **hints)
@@ -789,9 +791,12 @@ def _round_rational(f, n, approx=None):
     return Float(x, text=(m if "." in m else m + ".") + "e%d" % int(k))
 
 
-def _wrap(e):
+def _wrap(e, kinds=None):
     """A SymPy value for engine expression e: an int or Float when it is a
-    number, an Expr otherwise."""
+    number, an Expr otherwise (whose symbols have the assumptions kinds)."""
+    if kinds:
+        # (what they decide: a real r's Abs(r)**2 is r**2, a positive t's sign(t) is 1)
+        e = _settle(e, kinds)
     if e.is_numeric():
         try:
             v = e.pyobject()
@@ -810,7 +815,7 @@ def _wrap(e):
             raise _complex_refused(e)
     elif _has_complex(e):
         raise _complex_refused(e)
-    return Expr(e)
+    return Expr(e, kinds)
 
 
 def _exact_value(x):
@@ -1364,10 +1369,14 @@ def _float_power(q, x, exact=True):
 class Expr(object):
     """A symbolic expression."""
 
-    __slots__ = ("_e",)
+    __slots__ = ("_e", "_kinds")
 
-    def __init__(self, e):
+    def __init__(self, e, kinds=None):
         self._e = e
+        # (the assumptions of its symbols, name -> "positive" or "real", for roots, subs, diff and solve: the
+        # engine keys symbols by name, so they travel with the expression, never with the name, and a plain r
+        # stays plain however many real r there are (Codex review of #13899))
+        self._kinds = kinds or {}
 
     def _bin(self, other, f, name=None):
         if isinstance(other, _Float53):
@@ -1388,7 +1397,8 @@ class Expr(object):
                     return _float53_from(_round53(Fraction(other) * _round53(1 / q)))
                 if not (other == 0 and name == "__truediv__") and not (q == 0 and name == "__rtruediv__"):
                     return _float53_from(_with_float53(name, q, Fraction(other)))
-        return _wrap(f(self._e, o))
+        kinds = _kinds_of(self, other)
+        return _wrap(f(self._e, o), kinds)
 
     def __add__(self, o):
         return self._bin(o, lambda a, b: a + b, "__add__")
@@ -1403,6 +1413,9 @@ class Expr(object):
         return self._bin(o, lambda a, b: b - a, "__rsub__")
 
     def __mul__(self, o):
+        # The engine keeps separate integer radicals in a product.
+        if isinstance(o, Expr) and _integer_root(self._e) and _integer_root(o._e):
+            return _wrap((self._e.operands()[0] * o._e.operands()[0]).sqrt())
         return self._bin(o, lambda a, b: a * b, "__mul__")
 
     def __rmul__(self, o):
@@ -1415,6 +1428,11 @@ class Expr(object):
         return self._bin(o, lambda a, b: b / a, "__rtruediv__")
 
     def __pow__(self, o):
+        if isinstance(o, Expr) and _kind(o._e) == "num":
+            v = _num(o._e)
+            if isinstance(v, tuple) and v[1] == 2:
+                root = sqrt(self)
+                return root if v[0] == 1 else root ** v[0]
         x = None if isinstance(o, _Float53) else _number(o)
         if isinstance(x, float) and _finite(x) and x != 0 and not self._e.variables() and self._e.is_numeric():
             q = _frac(self._e)
@@ -1438,7 +1456,7 @@ class Expr(object):
                     # multiplied, (X**0.5)**0.5 is X**0.25; (X**1.5)**0.5 and (X**2)**2.0 stay.  Where the exponent or
                     # the product is past a float's normal range, which SymPy's Float holds, the power stays a power:
                     # (X**1e-200)**1e-200 is no X**0.0)
-                    return _wrap(b ** _E.SR(f * x))
+                    return _wrap(b ** _E.SR(f * x), self._kinds)
         elif isinstance(x, float) and _finite(x) and x != 0 and _kind(self._e) == "mul":
             c = _mul_coeff(self._e)
             v = None if c is None else _num(c)
@@ -1453,14 +1471,14 @@ class Expr(object):
                                  not isinstance(v, float))
                 if r is not None:
                     rest = _prod([f for f in self._e.operands() if _kind(f) != "num"])
-                    return r * _wrap(-rest if _sign(v) < 0 else rest) ** x
+                    return r * _wrap(-rest if _sign(v) < 0 else rest, self._kinds) ** x
         return self._bin(o, lambda a, b: a ** b)
 
     def __rpow__(self, o):
         return self._bin(o, lambda a, b: b ** a)
 
     def __neg__(self):
-        return _wrap(-self._e)
+        return _wrap(-self._e, self._kinds)
 
     def __pos__(self):
         return self
@@ -1470,6 +1488,9 @@ class Expr(object):
             return False  # (a rational is never equal to a Float, as in SymPy)
         o = _engine(other)
         if o is None:
+            return False
+        # (a positive t is another symbol than a plain t, as in SymPy, though the engine's t is the same)
+        if isinstance(other, Expr) and _clash(self, other):
             return False
         # (by the engine's serialization, not the printed form: Symbol("x + y") prints as x + y does, and
         # Symbol("1") as 1, but neither is equal to it in SymPy)
@@ -1536,7 +1557,8 @@ class Expr(object):
         # (one pair after another, as SymPy substitutes: a list in its order, a dict in SymPy's order; all at once,
         # (X*Y).subs([(X, Y), (Y, 2)]) gave 2*Y where SymPy gives 4 (TESTS review of e8e719b3); each pair, a
         # repeated old included: (X + 1).subs([(X, 1), (X, 2)]) is 2, as SymPy's (TESTS review of c7f53a87))
-        return _wrap(_subs_all(self._e, args))
+        e, kinds = _subs_all(self._e, args, self._kinds)
+        return _wrap(e, kinds)
 
     def diff(self, *symbols):
         return diff(self, *symbols)
@@ -1545,8 +1567,17 @@ class Expr(object):
         return expand(self, **hints)
 
     @property
+    def is_positive(self):
+        # (what the assumptions decide, as SymPy's: True, False, or None when they don't)
+        return True if _positive(self._e, self._kinds) else False if _positive(-self._e, self._kinds) else None
+
+    @property
+    def is_real(self):
+        return True if _root_sign(self._e, self._kinds) is not None else None
+
+    @property
     def free_symbols(self):
-        return set(_symbol(str(v)) for v in self._e.variables())
+        return set(_symbol(str(v), self._kinds) for v in self._e.variables())
 
     def __str__(self):
         return _Printer(False).doprint(self._e)
@@ -1561,11 +1592,11 @@ class Expr(object):
 
 
 def _assumptions(args, what):
-    """Whether assumptions args make a real symbol: real=True is the one
-    assumption taken (solve gives such a symbol no complex roots)."""
-    if any(k != "real" or args[k] is not True for k in args):
-        raise NotImplementedError("%s(..., %s) is not part of Sagebrush's sympy, which takes the names, seq and "
-                                  "real=True" % (what, ", ".join("%s=%r" % (k, args[k]) for k in sorted(args))))
+    """A positive symbol is real too. Other assumptions aren't covered."""
+    if any(k not in ("real", "positive") or args[k] is not True for k in args):
+        flags = ", ".join("%s=%r" % (k, args[k]) for k in sorted(args))
+        raise NotImplementedError("%s(..., %s) is not part of Sagebrush's sympy, which takes the names, seq, "
+                                  "real=True and positive=True" % (what, flags))
     return bool(args)
 
 
@@ -1573,25 +1604,32 @@ _REAL_NAMES = set()  # (the names of the symbols made with real=True)
 _PLAIN_NAMES = set()  # (and those made without it)
 
 
-def _symbol(name):
+def _symbol(name, kinds=None):
     """The Symbol of a name found in an expression (free_symbols, the symbol
-    solve infers), real when a real symbol of that name was made and no plain
-    one: the engine keys symbols by name, so this is the assumption the name
-    carries.  A name made both ways is taken as plain, so solve refuses
-    complex roots rather than dropping them for an expression in the plain
-    symbol (#8522 final review)."""
+    solve infers): positive as the expression's symbol is; else real when a
+    real symbol of that name was made and no plain one: the engine keys
+    symbols by name, so this is the assumption the name carries.  A name made
+    both ways is taken as plain, so solve refuses complex roots rather than
+    dropping them for an expression in the plain symbol (#8522 final review)."""
+    if kinds and kinds.get(name) == "positive":
+        return Symbol(name, positive=True)
     return Symbol(name, real=True) if name in _REAL_NAMES and name not in _PLAIN_NAMES else Symbol(name)
 
 
 class Symbol(Expr):
     """A symbol; sympy.abc has one for every letter.  Symbol(name,
-    real=True) is a real symbol (but equal to the plain one of its name)."""
+    real=True) is a real symbol (but equal to the plain one of its name);
+    Symbol(name, positive=True) a positive one, another symbol than the plain
+    or real one of its name, which an expression can't have both of."""
 
-    __slots__ = ("name", "_real")
+    __slots__ = ("name", "_real", "_positive")
 
     def __init__(self, name, **assumptions):
         self._real = _assumptions(assumptions, "Symbol")
-        (_REAL_NAMES if self._real else _PLAIN_NAMES).add(name)
+        self._positive = bool(assumptions.get("positive"))
+        if not self._positive:
+            # (a positive t is another symbol than the plain or real t of its name, keyed by the expression)
+            (_REAL_NAMES if self._real else _PLAIN_NAMES).add(name)
         # (the engine's symbol itself: _E.var would also bind the name in the user's globals, as Sage's var does,
         # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3)); SymPy's Symbol takes any
         # str, not only a Python identifier as Sage's var does: symbols(r"x\:3") is the symbol x:3 (#5167)
@@ -1604,8 +1642,213 @@ class Symbol(Expr):
             # a format character such as the joiner U+200D is fine, as on master)
             raise NotImplementedError("Symbol(%r): an empty name, or one with a control character or a lone "
                                       "surrogate, is not part of Sagebrush's sympy, which covers %s" % (name, _COVERED))
-        Expr.__init__(self, _E.Expression(_E._sym_s(name)))
+        kind = "positive" if self._positive else "real" if self._real else None
+        Expr.__init__(self, _E.Expression(_E._sym_s(name)), {name: kind} if kind else None)
         self.name = name
+
+
+def _kinds_of(*xs):
+    """The assumptions of the symbols of an expression made from operands xs:
+    a real and a plain symbol of a name make a plain one (the engine can't
+    tell them apart); a positive and another of its name are refused."""
+    xs = [x for x in xs if isinstance(x, Expr)]
+    if not any(x._kinds for x in xs):
+        return None
+    if len(xs) == 1:
+        return xs[0]._kinds
+    seen = {}
+    for x in xs:
+        for n in x._e._names():
+            seen.setdefault(n, set()).add(x._kinds.get(n))
+    for n, ks in seen.items():
+        if "positive" in ks and len(ks) > 1:
+            raise _mixed(n)
+    return dict((n, ks.pop()) for n, ks in seen.items() if len(ks) == 1 and None not in ks)
+
+
+def _mixed(name):
+    return NotImplementedError("an expression with both a positive symbol %s and a %s that isn't positive is not "
+                               "part of Sagebrush's sympy (its symbols are keyed by name), which covers %s"
+                               % (name, name, _COVERED))
+
+
+def _clash(x, y):
+    """Whether Exprs x and y have symbols of a name of which one is positive
+    and the other isn't: SymPy's distinct symbols."""
+    if not (x._kinds or y._kinds):
+        return False
+    common = set(x._e._names()).intersection(y._e._names())
+    return any((x._kinds.get(n) == "positive") != (y._kinds.get(n) == "positive") for n in common)
+
+
+def _integer_root(e):
+    """Is e the square root of a positive integer?"""
+    if _kind(e) != "pow":
+        return False
+    b, x = e.operands()
+    return (b.is_numeric() and isinstance(_num(b), int) and _num(b) > 0
+            and x.is_numeric() and _num(x) == (1, 2))
+
+
+def _is_sgn(e):
+    return e.operator() is _SGN
+
+
+_SGN = _E.sgn(_E.Expression(_E._sym_s("x"))).operator()
+
+
+def _positive(e, kinds):
+    """Whether the assumptions make e positive (not zero)."""
+    k = _kind(e)
+    if k == "num":
+        return _num_sign(e) > 0
+    if k == "sym":
+        return kinds.get(str(e)) == "positive"
+    if k == "pow":
+        b, x = e.operands()
+        return _positive(b, kinds) and _root_sign(x, kinds) is not None
+    if k in ("add", "mul"):
+        return all(_positive(f, kinds) for f in e.operands())
+    if k == "abs":
+        return _positive(e.operands()[0], kinds)
+    return False
+
+
+def _root_sign(e, kinds):
+    """What the assumptions establish for a real expression: nonnegative
+    (1), nonpositive (-1), either (0), or not known to be real (None); a
+    real r's 1/r**2 isn't real at r = 0."""
+    if _positive(e, kinds):
+        return 1
+    k = _kind(e)
+    if k == "num":
+        return _num_sign(e)
+    if k == "sym":
+        return 0 if kinds.get(str(e)) == "real" else None
+    if k == "abs":
+        return 1 if _root_sign(e.operands()[0], kinds) is not None else None
+    if k == "pow":
+        b, x = e.operands()
+        sign = _root_sign(b, kinds)
+        if sign is not None and _kind(x) == "num":
+            n = _num(x)
+            if isinstance(n, int) and n > 0:
+                return 1 if n % 2 == 0 else sign
+    if k in ("add", "mul"):
+        signs = [_root_sign(f, kinds) for f in e.operands()]
+        if None not in signs:
+            if k == "add":
+                return signs[0] if all(s == signs[0] for s in signs) else 0
+            return 0 if 0 in signs else (-1) ** signs.count(-1)
+    return None
+
+
+def _abs_power(b, m):
+    """Abs(b)**m for real b and integer m. Even powers drop the Abs."""
+    if m % 2 == 0:
+        return b ** m
+    if _kind(b) == "add":
+        # Abs(1 - t) is Abs(t - 1): take out a minus when most terms are negative,
+        # breaking a tie with the leading nonconstant term.
+        terms = _ordered_terms(b)
+        coeffs = [_mul_coeff(t) if _kind(t) == "mul" else t for t in terms]
+        negative = [c is not None and c.is_numeric() and _num_sign(c) < 0 for c in coeffs]
+        balance = 2 * sum(negative) - len(terms)
+        leading = 1 if terms[0].is_numeric() else 0
+        if balance > 0 or balance == 0 and negative[leading]:
+            b = -b
+    if m == -1:
+        return 1 / abs(b)
+    return b ** (m - 1) * abs(b)
+
+
+def _sqrt(e, kinds):
+    """Principal square root. Only nonnegative factors can come out of
+    the radical independently: sqrt(x*y) needn't be sqrt(x)*sqrt(y)."""
+    k = _kind(e)
+    if _root_sign(e, kinds) == -1:
+        raise _not_covered("sqrt of %s (a complex result)" % _show(e))
+    if k == "num":
+        v = _num(e)
+        if isinstance(v, tuple):
+            n, d = v
+            return _E.SR(n * d).sqrt() / d
+    if k == "mul":
+        outside, inside = [], []
+        for f in e.operands():
+            if _kind(f) == "num" and _num_sign(f) < 0:
+                outside.append(_sqrt(-f, kinds))
+                inside.append(_E.SR(-1))
+            elif _root_sign(f, kinds) == 1:
+                # (SymPy keeps such a root grouped, sqrt(4*r**6) is 2*(r**2*Abs(r)); the engine's is flat)
+                outside.append(_sqrt(f, kinds))
+            else:
+                inside.append(f)
+        if outside:
+            return _prod(outside + [_prod(inside).sqrt()])
+    if k == "pow":
+        b, x = e.operands()
+        sign = _root_sign(b, kinds)
+        if _positive(b, kinds) and _root_sign(x, kinds) is not None:
+            return b ** (x / 2)
+        if _kind(x) == "num":
+            n = _num(x)
+            # An inner exponent strictly between -1 and 1 keeps the principal argument in range.
+            if (abs(n[0]) < n[1] if isinstance(n, tuple) else abs(n) < 1):
+                return b ** (x / 2)
+            if sign is not None and isinstance(n, int) and n % 2 == 0:
+                return _abs_power(b, n // 2)
+            if sign == 1 and isinstance(n, int):
+                return b ** (x / 2)
+    return e.sqrt()
+
+
+def _settle(e, kinds, roots=False):
+    """Engine expression e with what its symbols' assumptions decide: a real
+    b's Abs(b)**2 is b**2, the Abs or sign of a nonnegative or positive
+    expression goes; with roots, after a replacement, its square roots and
+    a positive p's (p**m)**q are taken again, sqrt(t**x) at x = 2 is t."""
+    if not kinds:
+        return e
+    k = _kind(e)
+    if k in ("num", "sym") or not set(e._names()).intersection(kinds):
+        return e
+    args = e.operands()
+    new = [_settle(a, kinds, roots) for a in args]
+    if k == "pow":
+        b, x = new
+        if _kind(b) == "abs" and _kind(x) == "num" and isinstance(_num(x), int) and _num(x) != -1:
+            c = b.operands()[0]
+            if _root_sign(c, kinds) is not None:
+                return _settle(_abs_power(c, _num(x)), kinds, roots)
+        if roots and _kind(x) == "num":
+            if _num(x) == (1, 2):
+                return _sqrt(b, kinds)
+            if _kind(b) == "pow" and _positive(b.operands()[0], kinds) and _kind(b.operands()[1]) == "num":
+                return b.operands()[0] ** (b.operands()[1] * x)
+    if k == "abs" and _root_sign(new[0], kinds) == 1:
+        return new[0]
+    if _is_sgn(e) and _positive(new[0], kinds):
+        return _E.SR(1)
+    if all(a is b for a, b in zip(args, new)):
+        return e
+    return _sum(new) if k == "add" else _prod(new) if k == "mul" else e.operator()(*new)
+
+
+def sqrt(arg, evaluate=None):
+    """The principal square root, as for an exact exponent of 1/2."""
+    if evaluate is not None and evaluate is not True:
+        raise _not_covered("sqrt with evaluate=%r" % evaluate)
+    e = _engine(arg)
+    if e is None or isinstance(arg, bool):
+        raise _not_covered("sqrt of %r" % (arg,))
+    if isinstance(arg, float):
+        if not _finite(arg) or arg < 0:
+            raise _not_covered("sqrt of %r" % (arg,))
+        import math
+        return Float(math.sqrt(arg))
+    kinds = arg._kinds if isinstance(arg, Expr) else None
+    return _wrap(_sqrt(e, kinds or {}), kinds)
 
 
 # ---------------------------------------------------------------------------
@@ -2031,7 +2274,8 @@ def _sort_key(e):
     return ((2, 0, "Symbol"), (1, (str(f),)), x, coeff)
 
 
-def _subs1(e, o, n):
+def _subs_plain(e, o, n):
+    """subs(o, n) of engine expression e, its symbols without assumptions."""
     # (a symbol through the engine's own subs, which is SymPy's for one; anything else as SymPy's _subs)
     if o.is_symbol():
         try:
@@ -2047,6 +2291,33 @@ def _subs1(e, o, n):
                 raise
             return _E.SR(float(v[0]))
     return _sub(e, o, n)
+
+
+def _subs1(e, o, n, kinds, ko, kn):
+    """subs(o, n) of engine expression e, whose symbols have the assumptions
+    kinds, o's ko and n's kn: the result and its symbols' assumptions."""
+    if not (kinds or ko or kn):
+        return _subs_plain(e, o, n), None
+    names = set(e._names())
+    if any((ko.get(m) == "positive") != (kinds.get(m) == "positive") for m in names.intersection(o._names())):
+        # (o has another symbol than e's of a name, a plain t for a positive t: not in e, as in SymPy)
+        return e, kinds
+    if _kind(o) == "pow":
+        b, x = o.operands()
+        if b.is_symbol() and kinds.get(str(b)) == "positive" and _kind(x) == "num" and not x.is_zero():
+            # (a positive t's power, as SymPy's: t**2 -> 9 is t -> 3, so (t**3).subs(t**2, 4) is 8)
+            o, n = b, n ** (1 / x)
+    r = _subs_plain(e, o, n)
+    kept = names - set([str(o)]) if o.is_symbol() else names
+    new = set(n._names())
+    out = {}
+    for m in r._names():
+        ks = set([kinds.get(m)] if m in kept else []) | set([kn.get(m)] if m in new else [])
+        if "positive" in ks and len(ks) > 1:
+            raise _mixed(m)
+        if len(ks) == 1 and None not in ks:
+            out[m] = ks.pop()
+    return _settle(r, out, roots=True), out
 
 
 def _float_value(e, o, n):
@@ -2087,10 +2358,11 @@ def _float_value(e, o, n):
     return None
 
 
-def _subs_all(e, args):
-    """Engine expression e with subs(*args) applied, as SymPy's subs."""
+def _subs_all(e, args, kinds=None):
+    """Engine expression e, whose symbols have the assumptions kinds, with
+    subs(*args) applied, as SymPy's subs: the result and its assumptions."""
     try:
-        return _subs_pairs(e, args)
+        return _subs_pairs(e, args, kinds or {})
     except (ValueError, ZeroDivisionError) as x:
         if "division by zero" not in str(x):
             raise
@@ -2100,7 +2372,7 @@ def _subs_all(e, args):
                             "another way)") from None
 
 
-def _subs_pairs(e, args):
+def _subs_pairs(e, args, kinds):
     import itertools
     unordered = False
     if len(args) == 2:
@@ -2120,17 +2392,24 @@ def _subs_pairs(e, args):
             raise TypeError("subs: cannot substitute %r for %r" % (new, old))
         if _kind(o) == "num" and isinstance(_num(o), float) and not abs(_num(o)) < float("inf"):
             raise _subs_refused("of %s (an infinity or nan)" % _show(o))
-        # (SymPy skips a pair that changes nothing)
-        if not _same(o, n):
-            seq.append((o, n, isinstance(new, float) and not abs(new) < float("inf")))
+        ko, kn = getattr(old, "_kinds", None) or {}, getattr(new, "_kinds", None) or {}
+        # (SymPy skips a pair that changes nothing; a plain t for a positive or real t changes the symbol, though
+        # the engine's expressions are the same: sympify('t**2 - 4').subs(Symbol('t'), t) is in the positive t,
+        # whose root is 2 (the second review of #13899))
+        if not _same(o, n) or any(ko.get(m) != kn.get(m) for m in o._names()):
+            seq.append((o, n, isinstance(new, float) and not abs(new) < float("inf"), ko, kn))
     orders = [seq]
     if unordered:
         # (SymPy's order for a dict: more nodes first, so (X*Y).subs({X: 2, X*Y: 5}) is 5, then its sort key; a
         # later value for an equal key replacing an earlier)
+        # (a positive t and a plain t are different keys, though the engine's are the same: (t + 1).subs({t: 2,
+        # Symbol('t'): 3}) is 3 (the second review of #13899))
+        def dkey(p):
+            return _key(p[0]), tuple(sorted((m, p[3].get(m) == "positive") for m in p[0]._names()))
         last = {}
-        for i, (o, n, inf) in enumerate(seq):
-            last[_key(o)] = i
-        seq = [p for i, p in enumerate(seq) if last[_key(p[0])] == i]
+        for i, p in enumerate(seq):
+            last[dkey(p)] = i
+        seq = [p for i, p in enumerate(seq) if last[dkey(p)] == i]
 
         seq.sort(key=lambda p: -_nodes(p[0]))
         # (ties by SymPy's sort key where it is here; a group of one size with an expression it isn't for (a sum,
@@ -2155,11 +2434,11 @@ def _subs_pairs(e, args):
         orders = [[p for p in s if p[2]] + [p for p in s if not p[2]] for s in orders]
     results = []
     for s in orders:
-        r = e
-        for o, n, _ in s:
-            r = _subs1(r, o, n)
-        results.append(r)
-    if any(not _same(r, results[0]) for r in results[1:]):
+        r, rk = e, kinds
+        for o, n, _, ko, kn in s:
+            r, rk = _subs1(r, o, n, rk or {}, ko, kn)
+        results.append((r, rk))
+    if any(not _same(r, results[0][0]) for r, _ in results[1:]):
         raise _subs_refused("with a dict whose keys of the same size give different results in different orders "
                             "(SymPy orders them by its sort key; pass a list of pairs)")
     return results[0]
@@ -2202,7 +2481,7 @@ def diff(f, *symbols):
             return Integer(0)
         if len(vs) != 1:
             raise ValueError("diff of an expression of %d symbols needs the symbol" % len(vs))
-        return _wrap(_E.diff(e, vs[0]))
+        symbols = (_symbol(str(vs[0]), f._kinds),)
     # (each variable with its order, as SymPy reads them: X, X 2, or (X, 2); a number follows only a bare symbol)
     spec = []
     last = None
@@ -2231,12 +2510,64 @@ def diff(f, *symbols):
             # an order 0 is skipped, as there: diff(X**2, X, (X + 1, 0)) is 2*X)
             raise ValueError("\nCan't calculate derivative wrt %s." % v)
     # (one derivative at a time, stopping at a constant: diff(X**4, (X, 2**32)) is 0 at once, as SymPy's)
+    kinds = f._kinds if isinstance(f, Expr) else {}
     for v, n in spec:
+        if n and isinstance(f, Expr) and _clash(f, v):
+            # (a positive t is another symbol than f's plain t: diff(t, Symbol('t')) is 0, as SymPy's)
+            return Integer(0)
         for _ in range(n):
             if not e.variables():
                 return Integer(0)
-            e = _E.diff(e, v._e)
-    return _wrap(e)
+            e = _settle(_diff1(e, v._e, kinds), kinds)
+    return _wrap(e, kinds)
+
+
+def _diff1(e, v, kinds):
+    """The derivative of engine expression e in symbol v; the Abs of a real
+    b has derivative sign(b)*b', as SymPy's (the engine's, through the
+    conjugate, isn't SymPy's form)."""
+    found = []
+
+    def walk(g):
+        if _kind(g) == "abs":
+            if not any(_same(g, h) for h in found):
+                found.append(g)
+        elif _kind(g) not in ("num", "sym"):
+            for a in g.operands():
+                walk(a)
+    walk(e)
+    found = [g for g in found if str(v) in g._names()]
+    if not found:
+        return _E.diff(e, v)
+    marks = [_E.Expression(_E._sym_s("abs!%d" % i)) for i in range(len(found))]
+    for g in found:
+        b = g.operands()[0]
+        if _root_sign(b, kinds) is None or any(_kind(a) == "abs" for a in _subexprs(b)):
+            raise _not_covered("diff of %s (Abs of an expression not known to be real)" % _show(g))
+
+    def mark(g):
+        for h, m in zip(found, marks):
+            if _same(g, h):
+                return m
+        if _kind(g) in ("num", "sym"):
+            return g
+        new = [mark(a) for a in g.operands()]
+        k = _kind(g)
+        return _sum(new) if k == "add" else _prod(new) if k == "mul" else g.operator()(*new)
+    m = mark(e)
+    d = _E.diff(m, v)
+    for g, a in zip(found, marks):
+        b = g.operands()[0]
+        d = d + _E.diff(m, a) * _E.sgn(b) * _E.diff(b, v)
+    return d.subs(dict(zip(marks, found)))
+
+
+def _subexprs(e):
+    yield e
+    if _kind(e) not in ("num", "sym"):
+        for a in e.operands():
+            for b in _subexprs(a):
+                yield b
 
 
 def _expand(e, inner=False):
@@ -2268,13 +2599,13 @@ def expand(e, **hints):
         raise NotImplementedError("expand(..., %s) is not part of Sagebrush's sympy, which takes the expression alone"
                                   % ", ".join(sorted(hints)))
     e = sympify(e)
-    return _wrap(_expand(e._e)) if isinstance(e, Expr) and not isinstance(e, Symbol) else e
+    return _wrap(_expand(e._e), e._kinds) if isinstance(e, Expr) and not isinstance(e, Symbol) else e
 
 
-def _real_roots(cs):
+def _real_roots(cs, positive=False):
     """The number of distinct real roots of the polynomial with Fraction
     coefficients cs (constant first), by Sturm's theorem: the sign changes
-    of its Sturm sequence at -oo less those at +oo."""
+    of its Sturm sequence at -oo (0 for positive roots) less those at +oo."""
     def rem(a, b):
         a = list(a)
         while len(a) >= len(b):
@@ -2295,7 +2626,8 @@ def _real_roots(cs):
     def changes(signs):
         signs = [v for v in signs if v]
         return sum(1 for a, b in zip(signs, signs[1:]) if (a < 0) != (b < 0))
-    return changes([p[-1] * (-1) ** (len(p) - 1) for p in seq]) - changes([p[-1] for p in seq])
+    left = [p[0] for p in seq] if positive else [p[-1] * (-1) ** (len(p) - 1) for p in seq]
+    return changes(left) - changes([p[-1] for p in seq])
 
 
 def solve(*args, **kwds):
@@ -2304,7 +2636,8 @@ def solve(*args, **kwds):
     rational, the distinct roots in increasing order (solve(x**2 - 4, x) is
     [-2, 2]); a float coefficient gives Float roots, as SymPy's.  Other
     roots (SymPy's sqrt, I and CRootOf) are not part of it, except that a
-    symbol made with real=True has no complex roots."""
+    symbol made with real=True has no complex roots and a positive one only
+    positive roots."""
     # (f taken from *args: the signature stays solve(*args, **flags), the Core
     # API's from before solve was covered, so no existing call rebinds)
     if not args:
@@ -2328,12 +2661,14 @@ def solve(*args, **kwds):
             raise _not_covered("solve of an expression in several symbols without the symbol to solve for")
         if not vs:
             return []
-        x = _symbol(str(vs[0]))
+        x = _symbol(str(vs[0]), getattr(f, "_kinds", None))
     else:
         x = symbols[0]
     name = str(x._e)
-    real = x._real if isinstance(x, Symbol) else name in _REAL_NAMES and name not in _PLAIN_NAMES
-    if not any(str(v) == name for v in vs):
+    positive = x._kinds.get(name) == "positive"
+    real = x._real if isinstance(x, Symbol) else positive or name in _REAL_NAMES and name not in _PLAIN_NAMES
+    if not any(str(v) == name for v in vs) or isinstance(f, Expr) and _clash(f, x):
+        # (a positive t is another symbol than a plain t: solve(Symbol('t')**2 - 4, t) is [], as SymPy's)
         # (no solution for a symbol f doesn't contain, as SymPy's: solve(5, x) and solve(x - 1, y) are [])
         return []
     from fractions import Fraction
@@ -2379,8 +2714,10 @@ def solve(*args, **kwds):
     for g, _ in p.factor():
         gs = [Fraction(str(c)) for c in g.list()]
         if len(gs) == 2:
-            roots.append(-gs[0] / gs[1])
-        elif not (real and _real_roots(gs) == 0):
+            root = -gs[0] / gs[1]
+            if not positive or root > 0:
+                roots.append(root)
+        elif not (real and _real_roots(gs, positive) == 0):
             raise _not_covered("solve of %s, whose roots are not all rational (SymPy gives them with sqrt, I or "
                                "CRootOf)" % _show(e))
     roots.sort()
@@ -2438,6 +2775,11 @@ def nsolve(*args, **kwargs):
         if len(fs) != 1:
             raise ValueError("nsolve: expected a one-dimensional and numerical function")
         x = next(iter(fs))
+    elif isinstance(x, Expr) and x not in f.free_symbols and any(str(s) == str(x) for s in f.free_symbols):
+        # (a symbol of the variable's name but other assumptions is SymPy's different symbol, so f does
+        # not depend on x: SymPy's TypeError, not the other symbol's root (Codex review of #13899))
+        raise TypeError("nsolve: %s is not a variable of %s (a symbol of that name with other assumptions is)"
+                        % (x, f))
     if isinstance(x0, complex) or getattr(x0, "is_real", True) is False:
         raise NotImplementedError("nsolve from a complex starting point is not part of Sagebrush's sympy, which covers %s"
                                   % _COVERED)
@@ -2592,7 +2934,9 @@ def _factor_key(g):
     and exponent, (X - 1) before (X + 2), (X*Y)**0.5 before (X + 1), 2**(1/3)
     first), then anything without one by its text."""
     k = _expr_sort_key(g)
-    return (1, k) if k is not None else (2, str(g))
+    if k is not None:
+        return (1, k)
+    return (3 if _opname(g) == "abs" else 2, str(g))
 
 
 _KEY_CACHE = {}
@@ -2709,6 +3053,9 @@ def _ordered_terms(e, gen_key=None):
     keyed = [(tuple(m[s][1] if s in m else 0 for s in order), i) for i, m in enumerate(mons)]
     keyed.sort(key=lambda p: p[0], reverse=True)
     out = [terms[i] for _, i in keyed]
+    # Constant radicals are ordered by value, e.g. 1 + sqrt(2) but sqrt(2) + 2.
+    if any(g.is_numeric() for g in gens.values()) and not e.variables():
+        out.sort(key=float)
     if len(out) == 2 and out[1].is_numeric() and _sign(_num(out[1])) > 0 and _single_negative(out[0]):
         out.reverse()
     return out
@@ -2725,6 +3072,14 @@ def _single_negative(t):
 
 
 PREC_ADD, PREC_MUL, PREC_POW, PREC_ATOM = 40, 50, 60, 1000
+
+
+def latex(expr):
+    """The LaTeX form of a scalar expression, without display delimiters."""
+    e = _engine(expr)
+    if e is None:
+        raise _not_covered("latex of %r" % (expr,))
+    return _Printer(True).doprint(e)
 
 
 def _term_negative(t):
@@ -2808,6 +3163,11 @@ class _Printer(object):
         if e.is_symbol():
             return str(e)
         op = _opname(e)
+        if op == "abs":
+            return ("\\left|{%s}\\right|" if self.latex else "Abs(%s)") % self.expr(e.operands()[0])
+        if _is_sgn(e):
+            arg = self.expr(e.operands()[0])
+            return ("\\operatorname{sign}{\\left(%s \\right)}" if self.latex else "sign(%s)") % arg
         if op == "add":
             return self.add(e)
         if op == "mul":
@@ -2864,6 +3224,8 @@ class _Printer(object):
     def pow_str(self, b, x):
         if isinstance(x, tuple) and x == (1, 2):
             return ("\\sqrt{%s}" if self.latex else "sqrt(%s)") % self.expr(b)
+        if self.latex and isinstance(x, tuple) and x[0] == 1:
+            return "\\sqrt[%d]{%s}" % (x[1], self.expr(b))
         bs = self.paren(b, PREC_POW, strict=True)
         if self.latex:
             if isinstance(x, tuple):
