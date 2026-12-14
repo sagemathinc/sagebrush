@@ -665,9 +665,14 @@ outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_requ
 if (event === "pull_request") outputs.census = true;
 outputs.pr_light = prLight;
 outputs.pr_fast = prFast;
-// (node-tests' shards: all five, or under PR CI fast the first alone, still 1 of 5 by the packed weights, so a fast
-// shard is the same files as shard 1 of a full run)
-outputs.node_tests_shards = JSON.stringify(prFast ? [1] : [1, 2, 3, 4, 5]);
+// (node-tests' shards: all five, or under PR CI fast the first alone (unless the change touches R, below), still 1 of
+// 5 by the packed weights, so a fast shard is the same files as shard 1 of a full run)
+// A fast pull request touching R (Rill's modules, its recorded R outputs, the R conformance profile, Rill's tests and their data, src/rill.ts, the R gates or the R catalog) runs
+// all five: R's tests are spread over every shard by weight (the conf-r-001 module-hash test sat in shard 2), so a
+// shard-1 run left a Rill module change green alone and red in every train it joined (#10798, #8234, Dec 13 2026).
+export const RILL_SHARD_PATHS = [/^lib\/_rill\//, /^rill-tests\//, /^test\/conformance\/r\//, /^test\/(?:precompile-)?rill[^/]*$/,
+  /^src\/rill\.ts$/, /^scripts\/rill-/, /^catalog\/rill\//];
+outputs.node_tests_shards = JSON.stringify(prFast && !matches(RILL_SHARD_PATHS) ? [1] : [1, 2, 3, 4, 5]);
 // engine-clippy's own flag: engine-cpython's selection, but never under PR CI light (light keeps engine-cpython for
 // its tests, #5267's lesson; clippy's lint passes stay with the master push, as before)
 outputs.engine_clippy = outputs.engine_cpython === true && !prLight && !prFast;
