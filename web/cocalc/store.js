@@ -622,6 +622,9 @@ export class CocalcProjectStore {
   markEdited() { this.editGen++; if (this.state === "clean") this.setState("dirty"); }
   runStarted() { this.running++; }
   runEnded() { this.running = Math.max(0, this.running - 1); }
+  /** This file isn't writable here: the page then locks the notebook's edits (its cells, title and language) while its
+   *  cells still run as ever, so nothing is offered as an edit only to be refused as a save (#6276). */
+  get runOnly() { return this.session?.caps?.write === false; }
   /** Typing not yet handed to a save (the notebook saves 500 ms after the last change): counted as unsaved, so a
    *  change from elsewhere seen meanwhile asks instead of merging over it.  On until the page says otherwise. */
   markTyping(on) { this.typing = !!on; }
