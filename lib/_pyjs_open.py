@@ -487,14 +487,7 @@ class TextFile(_Mixin, io.StringIO):
 
     def tell(self):
         self._closed_check()
-        p = super().tell()
-        # (positions given out, so truncate(size) knows a saved position from a size in bytes; kept bounded, the newest)
-        told = self.__dict__.setdefault("_told", {})
-        told.pop(p, None)
-        told[p] = True
-        if len(told) > 4096:
-            del told[next(iter(told))]
-        return p
+        return super().tell()
 
     def truncate(self, size=None):
         self._closed_check()
@@ -519,28 +512,22 @@ class TextFile(_Mixin, io.StringIO):
         self._wcut = False
         cpos = None
         if size is not None and not self._append:
-            # (a size is the file's bytes, as CPython's: the buffer is cut where those bytes end; except a position this
-            # handle's tell() gave, its buffer's characters (Sagebrush's positions are characters, not CPython's byte
-            # cookies): the buffer is cut there, and the file where those characters end, so truncate(tell()) cuts
-            # nothing written before. The two differ only past non-ASCII or CRLF text)
+            # (a size is a position as this handle's tell() gives it, its buffer's characters: the buffer is cut there,
+            # and the file where those characters end, zero bytes added past it; so truncate(tell()) cuts nothing
+            # written before)
             try:
-                n = size.__index__()
+                cpos = size.__index__()
             except AttributeError:
                 return super().truncate(size)
-            if n < 0:
+            if cpos < 0:
                 return super().truncate(size)
-            if n in self.__dict__.get("_told", ()):
-                cpos = n
-        if (size is None and self._ahead is not None) or (size is not None and not self._append):
+        if (size is None and self._ahead is not None) or cpos is not None:
             # (after a read: at the bytes the read-ahead consumed, _read_ahead, cut in the buffer where those bytes end;
             # past the end, zero bytes are added)
             src = self._src()
             text = self.getvalue()
             if cpos is not None:
                 c, n = cpos, self._pos_b(src, cpos)
-            elif size is not None:
-                # (a size is where the file ends: its last bytes are final, a "\r" there is not held back for a "\n")
-                c = self._buf_at(src[:n], n) if n <= len(src) else len(text) + (n - len(src))
             else:
                 n = self._ahead[0]
                 c = self._buf_at(src, n) if n <= len(src) else len(text) + (n - len(src))

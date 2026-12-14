@@ -119,3 +119,24 @@ test("a text handle read line by line goes over its bytes a bounded number of ti
   const rows = ["utf-8", "utf-16", "utf-8-sig"].flatMap((e) => [`('buffer', '${e}', 87381, True)`, `('disk', '${e}', 87381, True)`]);
   assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), `[${rows.join(", ")}, ('a+ readline', True)]`);
 });
+
+// (not oracle rows: design/python-deviations.md, "Text-file positions are characters". A text truncate(size) takes a
+// position in the text's characters, as tell() gives them, as on master; a size counted in bytes past non-ASCII text
+// cuts at that many characters. CPython: b'caf\xc3\xa9\n' and 21 bytes (seed 6934). These pin master's results, so a change to
+// the units is a deliberate one)
+test("a text truncate(size) counts characters, as on master (a documented divergence)", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-units-"));
+  const src = [
+    `import os; os.chdir(${JSON.stringify(d)})`,
+    "with open('draft', 'w', encoding='utf-8') as t: t.write('caf\\u00e9\\n')",
+    "size = os.path.getsize('draft')",
+    "with open('draft', 'r+', encoding='utf-8') as t:",
+    "    t.seek(0, 2); t.write('extra\\n'); t.truncate(size)",
+    "print(open('draft', 'rb').read())",
+    "open('sc', 'wb').write(('\\u00e9' * 50).encode())",
+    "h = open('sc', 'r+', encoding='utf-8'); h.truncate(20); h.seek(0, 2); h.write('Z'); h.close()",
+    "print(len(open('sc', 'rb').read()))",
+  ].join("\n");
+  assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), "b'caf\\xc3\\xa9\\ne'\n41");
+});

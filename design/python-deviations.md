@@ -217,17 +217,17 @@ are master's. Pinned by `test/file-dropped.test.ts` and the divergence test in `
 ## Text-file positions are characters
 
 CPython's text files give `tell()` an opaque cookie, which is the byte offset for a stateless encoding. Sagebrush's
-`tell()` and `seek()` count positions in the text's characters, after newline translation.
+`tell()`, `seek()` and `truncate(size)` count positions in the text's characters, after newline translation.
 
 These are the same for ASCII text without `"\r\n"`. In other text they differ: `'café'` is at 4 here and at 5 in
 CPython, and a `"\r\n"` read as `"\n"` is one position here and two in CPython. A position `tell()` gave is still the
-same place when it is passed back to `seek()`. This was so on master already.
+same place when it is passed back to `seek()` or `truncate()`, so saving a position and returning to it cuts nothing
+written before it.
 
-`truncate(size)` takes both kinds of number. A size this handle's `tell()` gave (the newest 4,096 it gave) is that
-position, so saving a position and returning to it cuts nothing written before it. Any other size is the file's
-bytes, as CPython's, so a size from `os.path.getsize` or counted in bytes cuts there. A byte size that happens to
-equal a position `tell()` gave is taken as that position. Characters are never more than bytes, so that cut keeps at
-least the bytes asked for, never fewer.
+`truncate(size)` with a size counted in bytes cuts at that many characters instead. So rolling an append back to
+`os.path.getsize` keeps the size's count of characters: after `'café\n'`, `truncate(6)` keeps `'café\ne'` here, where
+CPython keeps `'café\n'`. A size from `tell()` or `seek()` is in the same units, before or after a reopen.
 
-`test/file_dropped_cases.py` pins both: the round trip in four encodings, and a byte size in three (an append rolled
-back to `getsize`) and in non-ASCII and CRLF text.
+This was so on master already. `test/file_dropped_cases.py` pins the round trip in four encodings, and a position from
+`seek(0, 2)` or one saved before a reopen; `test/file-dropped.test.ts` pins the byte-counted results above. Making
+positions CPython's byte cookies, `tell()`, `seek()` and `truncate()` together, is its own change (#15565).

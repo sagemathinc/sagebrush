@@ -401,8 +401,8 @@ def crlf_at_chunk(nl, enc):
 for nl, enc in (("", "utf-8"), ("", "latin-1"), (None, "utf-8"), ("\n", "utf-8"), ("\r\n", "utf-8")):
     show("w+ newline=%r %s: CRLF at 8191, shown, flush, read(8192), truncate()" % (nl, enc), lambda: crlf_at_chunk(nl, enc))
 # truncate(size) at a position tell() gave: nothing written before it is cut, in any encoding (a saved position rolled
-# back to); past the end adds zero bytes. (Sagebrush's positions are characters, not CPython's byte cookies,
-# design/python-deviations.md; a size tell() gave is taken as one, any other size as the file's bytes, as CPython's)
+# back to); past the end adds zero bytes. (A size in a text file is a position as tell() gives it: in non-ASCII or
+# CRLF text Sagebrush's positions are characters, not CPython's byte cookies, design/python-deviations.md)
 def rollback(enc, mode):
     p = P("rb")
     with open(p, mode, encoding=enc) as t:
@@ -414,6 +414,40 @@ def rollback(enc, mode):
 for enc in ("utf-8", "utf-16", "utf-8-sig", "latin-1"):
     for mode in ("w", "w+"):
         show("%s %s: write, tell(), write, truncate(tell)" % (mode, enc), lambda: rollback(enc, mode))
+# (a position from seek(0, 2), one saved before a reopen, and one saved before many tell() calls: each rolled back to)
+def seek_rollback(enc):
+    p = P("sk")
+    with open(p, "w", encoding=enc) as t:
+        t.write("caf\u00e9")
+    with open(p, "r+", encoding=enc) as t:
+        end = t.seek(0, 2)
+        t.write("X")
+        t.truncate(end)
+    return open(p, "rb").read()
+def reopen_rollback(enc):
+    p = P("ro")
+    with open(p, "w", encoding=enc) as t:
+        t.write("caf\u00e9")
+        keep = t.tell()
+    with open(p, "r+", encoding=enc) as t:
+        t.seek(0, 2)
+        t.write("X")
+        t.truncate(keep)
+    return open(p, "rb").read()
+def many_tells_rollback():
+    p = P("mt")
+    with open(p, "w", encoding="utf-8") as t:
+        t.write("caf\u00e9")
+        keep = t.tell()
+        for i in range(4097):
+            t.write("x\n")
+            t.tell()
+        t.truncate(keep)
+    return open(p, "rb").read()
+for enc in ("utf-8", "utf-16"):
+    show("r+ %s: seek(0, 2), write, truncate(the seek's result)" % enc, lambda: seek_rollback(enc))
+    show("r+ %s: a tell() saved, reopened, seek(0, 2), write, truncate(it)" % enc, lambda: reopen_rollback(enc))
+show("w utf-8: tell() saved, 4,097 records each with tell(), truncate(it)", many_tells_rollback)
 def sized_cut(data, size, more):
     p = P("sc")
     open(p, "wb").write(data)
@@ -426,21 +460,6 @@ def sized_cut(data, size, more):
     h.close()
     return a, b, c, open(p, "rb").read()
 show("r+ 'abc': truncate(10), seek(0, 2), read(5), write", lambda: sized_cut(b"abc", 10, False))
-# truncate(size): size is the file's bytes, also in non-ASCII text, and past the end adds zero bytes
-show("r+ utf-8 'é'*50: truncate(20), seek(0, 2), read(5), truncate(), write", lambda: sized_cut(("é" * 50).encode(), 20, True))
-# (an append rolled back to the file's size, os.path.getsize: a size in bytes, not a position tell() gave)
-def size_rollback(enc):
-    p = P("sz")
-    with open(p, "w", encoding=enc) as t:
-        t.write("café\n")
-    size = os.path.getsize(p)
-    with open(p, "r+", encoding=enc) as t:
-        t.seek(0, 2)
-        t.write("extra\n")
-        r = t.truncate(size)
-    return size, r, open(p, "rb").read()
-for enc in ("utf-8", "utf-16", "latin-1"):
-    show("r+ %s: seek(0, 2), write, truncate(getsize)" % enc, lambda: size_rollback(enc))
 # truncate(size) ending at a "\r": the file ends there, so the "\r" reads as a newline (what the file keeps after a
 # truncate and close with no write is the backlog's: an r+ handle that writes nothing does not cut its file)
 def sized_cut_cr(data, size):
@@ -452,7 +471,6 @@ def sized_cut_cr(data, size):
     h.close()
     return n, s
 show("r+ 'xy\\r\\nz': truncate(3), read()", lambda: sized_cut_cr(b"xy\r\nz", 3))
-show("r+ 'xy\\r\\nz': truncate(4), read()", lambda: sized_cut_cr(b"xy\r\nz", 4))
 # readline's read-ahead, CRLF lines written by this handle: 8192-byte chunks of the file's bytes, newlines translated
 def crlf_readlines(k):
     p = P("cr")
