@@ -73,6 +73,16 @@ class _Frame:
         self.via_recall = via_recall
 
 
+class _AliasCall(Lang):
+    """A builtin's call through another name (g <- mean; g(x)): the builtin's own call for its lookup, and written,
+    the call as written, which R names in a warning (R 4.5.3: g(as.integer("a")) warns in g(as.integer("a")))."""
+    __slots__ = ("written",)
+
+    def __init__(self, fn, args, written):
+        Lang.__init__(self, fn, args)
+        self.written = written
+
+
 class EnvFrame:
     """An environment new.env(), local(), list2env() or as.environment() made (envs.py), in _Frame's shape: its
     bindings and parent (a frame, None for the global environment, or a SpecialFrame).  size is R's hash table
@@ -258,13 +268,15 @@ class Session:
         # (each running evaluate()'s continuation stack, outermost first: the calls whose arguments are being
         # evaluated, which with() reads for R's frames)
         self.stacks = []
+        # (the evaluator depth, len(stacks), at which each closure-in-R builtin's body began, innermost last)
+        self._bodies = []
 
     def warn(self, message, call=None):
         if call is None and self.scopes:
             from .withdata import warning_call
             call = warning_call(self)
         if call is None:
-            call = self._callback_call()
+            call = self._context_call()
         # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
         # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
@@ -645,8 +657,8 @@ class Session:
             return self._enter_closure(target, call, konts)
         if isinstance(target, RBuiltin):
             if target.name == "ifelse":
-                return self._closure_special(target.name, Lang(sym(target.name), call.args), konts)
-            return self._enter_builtin(target.name, Lang(sym(target.name), call.args), konts)
+                return self._closure_special(target.name, _AliasCall(sym(target.name), call.args, call), konts)
+            return self._enter_builtin(target.name, _AliasCall(sym(target.name), call.args, call), konts)
         raise RError("attempt to apply non-function")
 
     def _enter_closure(self, closure, call, konts, recall=None):
@@ -750,7 +762,9 @@ class Session:
     def _closure_special(self, name, call, konts):
         if name == "ifelse":
             from .apply import ifelse
-            return self._resume(Callback(ifelse(self, call)), None, konts)
+            # (a closure in R: its arguments' errors and call-less warnings are under its call, R 4.5.3)
+            return self._resume(Callback(ifelse(self, call), frame_call=getattr(call, "written", call),
+                                         frame_names=("ifelse",)), None, konts)
         if name == "tryCatch":
             args = call.args
             vals = {tag or "expr": value for tag, value in args}
@@ -949,6 +963,33 @@ class Session:
 
     def stop_call(self):
         return self._callback_call() or (self.frame.call if self.frame is not None else None)
+
+    def _context_call(self):
+        """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_3.R): the
+        innermost function running, a promise's forcing included (f(as.integer("a")) is under f's call), a builtin
+        that is a closure in R while its arguments run (mean(as.integer("a"))), or a closure-in-R builtin's frame
+        call; None at top level.  A function or builtin a builtin called (lapply()'s FUN,
+        do.call("as.integer", ...)) R names by that builtin's own call, which Rill doesn't keep: None there too."""
+        if self._bodies and self._bodies[-1] == len(self.stacks):
+            # (a closure-in-R builtin's body is running, with no evaluation inside it since: its warning is its own)
+            return None
+        for konts in reversed(self.stacks):
+            for k in reversed(konts):
+                if k[0] in ("closure", "closure_exit"):
+                    # (the call as written: f(), (function() x)(), fs$f(), (h)(), mk()(); a call a builtin made
+                    # for a callback has a function value, not an expression, and isn't named)
+                    c = k[1].call
+                    return c if isinstance(c.fn, (Sym, Lang)) else None
+                if k[0] == "args" and isinstance(k[1].fn, Sym) and self._r_closure(k[1].fn.name):
+                    # (an argument of a builtin that is a closure in R runs in that closure's context: R 4.5.3,
+                    # f <- function() mean(as.integer("a")) warns in mean(as.integer("a")), sum(...) in f(); through
+                    # another name, the call as written, g(as.integer("a")))
+                    return getattr(k[1], "written", k[1])
+                if k[0] == "callback":
+                    # (a closure-in-R builtin's frame call; another builtin running callbacks, lapply() or do.call()
+                    # calling as.integer, R names by its own call, which Rill doesn't keep (#11572): no call)
+                    return k[1].frame_call
+        return None
 
     def _callback_call(self):
         """The frame call of a closure-in-R builtin's callback running innermost, above any closure: or None."""
@@ -1284,12 +1325,16 @@ class Session:
         error_call = closure or (call if sequence and not uncalled else None)
         raise RError("no loop for break/next, jumping to top level", error_call)
 
+    def _r_closure(self, fn):
+        """Whether builtin fn is a closure in R (its arguments run in its own context), not a primitive."""
+        from .args import Closure
+        return (fn in CLOSURES_WITHOUT_CLOSURE_MATCHING or
+                isinstance(self.formals.get(fn), Closure) and fn not in PRIMITIVES_WITH_CLOSURE_MATCHING)
+
     def _jump_kind(self, frame):
         _, e, _, _, i, _, order = frame
         fn = e.fn.name
-        from .args import Closure
-        if (fn in CLOSURES_WITHOUT_CLOSURE_MATCHING or
-                isinstance(self.formals.get(fn), Closure) and fn not in PRIMITIVES_WITH_CLOSURE_MATCHING):
+        if self._r_closure(fn):
             return "closure"
         if fn in UNCALLED_JUMP_CALLS:
             return "uncalled"
@@ -1381,12 +1426,19 @@ class Session:
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
                 _array_checked(self, f, e)
         before = len(self.warnings)
+        # (a builtin that is a closure in R names its own call-less warnings, outer()'s FUN(X, Y, ...) among them:
+        # while its body runs, _context_call leaves them call-less for it)
+        body = name is not None and self._r_closure(name)
+        if body:
+            self._bodies.append(len(self.stacks))
         try:
             return f(self, e, args)
         except RError as err:
             _as_method(e, err)
             raise
         finally:
+            if body:
+                self._bodies.pop()
             method = _method_of(e)
             if method is not None:
                 # (a method's warnings name the method: "In mean.default("a") :")

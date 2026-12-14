@@ -1174,6 +1174,26 @@
    "decision": "internal",
    "why": "evaluates its expr, read unevaluated, with what attaching a package writes dropped: no host effect"
   },
+  "builtin:set.seed": {
+   "decision": "internal",
+   "why": "writes .Random.seed in Rill's own global environment only (rng.py)"
+  },
+  "builtin:runif": {
+   "decision": "internal",
+   "why": "draws from the stream in Rill's own .Random.seed; an unseeded stream is seeded through import:random only"
+  },
+  "builtin:rnorm": {
+   "decision": "internal",
+   "why": "draws from the stream in Rill's own .Random.seed; an unseeded stream is seeded through import:random only"
+  },
+  "import:_nprandom": {
+   "decision": "internal",
+   "why": "the runtime's MT19937 (numpy_random.ts): arithmetic on the generator's words only"
+  },
+  "import:random": {
+   "decision": "gated",
+   "why": "Sagebrush's random module (lib/random.py), used only for 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown"
+  },
   "builtin:new.env": {
    "decision": "internal",
    "why": "makes an R environment in Rill's own session: no host effect"
