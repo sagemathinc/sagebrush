@@ -5508,7 +5508,7 @@ async function docsUnderSealedHalt() {
   let link = null;
   ds.connected = (l) => { link = l; return was(l); };
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit }, docs: ds });
-  check(await until(() => settled(wb, b) && link !== null), "docs under a sealed halt: B synced, its notebooks' sync connected");
+  check(await until(async () => (await settled(wb, b)) && link !== null), "docs under a sealed halt: B synced, its notebooks' sync connected");
   const ask = () => link.ask(link.reserve(), { t: "pull", owner: link.owner, doc: "d0c5d0c5d0c5", epoch: 1, after: 0 });
   const before = await ask();
   await ctl("set", { set: { tamperIndexEnv: 1, tamperFor: wb.device, serverNotices: true } });
@@ -5528,7 +5528,7 @@ async function docsUnderSealedHalt() {
   let linkf = null;
   dsf.connected = (l) => { linkf = l; return wasf(l); };
   const cf = client(wf, { e2e: { keys: f.provider, kit: f.kit }, docs: dsf });
-  check(await until(() => settled(wf, cf) && linkf !== null), "docs under a full sealed log: synced, its notebooks' sync connected");
+  check(await until(async () => (await settled(wf, cf)) && linkf !== null), "docs under a full sealed log: synced, its notebooks' sync connected");
   const askf = () => linkf.ask(linkf.reserve(), { t: "pull", owner: linkf.owner, doc: "d0c5d0c5d0c7", epoch: 1, after: 0 });
   const beforeF = await askf();
   await ctl("sealedCap", { n: 0 });
@@ -5734,7 +5734,7 @@ async function releaseSweep() {
     // (each device's keys are under its own namespace's index generation: compared without it)
     const bare = async (w) => (await ledgerOf(w.ws)).replace(/sync:[^"]*?#\d+:refs:/g, "refs:");
     const same = async () => (await bare(wa)) === (await bare(wb));
-    check(await until(async () => settled(wb, b) && b.debug().cursor === a.debug().cursor && (await same()), 15_000) && b.debug().halted === undefined, "release sweep: B reads the release ops, checks each against what it verified before it, and goes on: " + J({ b: b.debug(), a: a.debug().cursor, why: b.stats.sealedHalt }));
+    check(await until(async () => (await settled(wb, b)) && b.debug().cursor === a.debug().cursor && (await same()), 15_000) && b.debug().halted === undefined, "release sweep: B reads the release ops, checks each against what it verified before it, and goes on: " + J({ b: b.debug(), a: a.debug().cursor, why: b.stats.sealedHalt }));
     check((await ledgerOf(wa.ws)).length > 2 && (await same()), "release sweep: A's ledger and B's are the same");
     await ctl("set", { set: { serverNotices: false } });
     await stop(a);
@@ -5757,7 +5757,7 @@ async function releaseHistory() {
   const rows = await refRows(id), live = rows.filter(([, , rel]) => rel === null);
   check(done && live.length === 1 && live[0][1] === adds[2].add, "release history: delete old versions released the file's two older adds at once, its current bytes' add live: " + J(rows));
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(async () => settled(wb, b) && (await contentOf(wb, "/h.txt")) === "three", 15_000) && b.debug().halted === undefined, "release history: B accepts the release (history of a live file) and has the file as it is: " + J({ halted: b.debug().halted, why: b.stats.sealedHalt }));
+  check(await until(async () => (await settled(wb, b)) && (await contentOf(wb, "/h.txt")) === "three", 15_000) && b.debug().halted === undefined, "release history: B accepts the release (history of a live file) and has the file as it is: " + J({ halted: b.debug().halted, why: b.stats.sealedHalt }));
   await stop(a);
   await stop(b);
 }
@@ -5799,15 +5799,15 @@ async function releaseHistoryView() {
   }
   const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit }, WebSocket: Holding });
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(() => settled(wa, a) && settled(wb, b)), "release history view: A and B synced");
+  check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), "release history view: A and B synced");
   await ctl("set", { set: { serverNotices: true } });
   const adds = await threeAdds(id, wa, a, "/v.txt");
-  check(await until(async () => settled(wb, b) && (await contentOf(wb, "/v.txt")) === "three", 15_000), "release history view: B has the third version");
+  check(await until(async () => (await settled(wb, b)) && (await contentOf(wb, "/v.txt")) === "three", 15_000), "release history view: B has the third version");
   holdSops = true;
   await wa.mkdir("/v-held");
   await wa.dropVersions("/v.txt");
   await wb.write("/v.txt", "four");
-  check(await until(async () => settled(wb, b) && (await contentOf(wa, "/v.txt")) === "four", 15_000), "release history view: B's fourth version written, and verified by A, while A's request waits");
+  check(await until(async () => (await settled(wb, b)) && (await contentOf(wa, "/v.txt")) === "four", 15_000), "release history view: B's fourth version written, and verified by A, while A's request waits");
   holdSops = false;
   for (const go of held.splice(0)) go();
   check(await until(async () => (await refRows(id)).filter(([x, sq, rel]) => adds.some((p) => p.address === x && p.add === sq) && rel !== null).length >= 2 && settled(wa, a), 20_000), "release history view: A's request made into releases");
@@ -5837,18 +5837,33 @@ async function releaseBacklog() {
     await wa.write("/k.txt", "two");
     await wa.write("/k.txt", "three");
     await wa.dropVersions("/k.txt");
-    await wa.mkdir("/k-after");
+    const folder = await wa.mkdir("/k-after");
+    // (let the writes reach the server but drop their acks, even if sent separately: the scan must
+    // still be waiting at the request when the first client stops)
+    await ctl("set", { set: { dropAcks: 3 } });
     const a1 = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } });
-    await sleep(300);
+    check(await until(ackDropped), "release backlog: a write reached the server before the reload");
     await stop(a1);
+    await ctl("set", { set: { dropAcks: 0 } });
     const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } });
-    const done = await until(async () => settled(wa, a) && (await refRows(id)).filter(([, , rel]) => rel !== null).length === 2, 20_000);
+    const done = await until(async () => (await settled(wa, a)) && (await refRows(id)).filter(([, , rel]) => rel !== null).length === 2, 20_000);
     const rows = (await refRows(id)).sort((x, y) => x[1] - y[1]);
     check(done && rows.length === 3 && rows[0][2] !== null && rows[1][2] !== null && rows[2][2] === null && a.debug().halted === undefined,
       "release backlog: two ops a page, a reload in the middle: the writes sent, then the request's two older adds released, the current one live: " + J(rows));
     // (the mkdir after the request went too, after it)
     const log = (await ctl("indexRefs", { account: id })).rows.length;
-    check(log === 3 && !!(await wa.stat("/k-after")) && (await outbox(wa)) === 0, "release backlog: the op after the request sent too; nothing left");
+    const stat = await wa.stat("/k-after");
+    const records = await all(wa.ws, "outbox");
+    check(log === 3, "release backlog: reference count: " + log);
+    check(!!stat, "release backlog: /k-after: " + J(stat));
+    check(records.length === 0, "release backlog: remaining outbox records: " + J({ count: records.length, records }));
+    // (the echo clears the outbox before its page is applied to the confirmed index)
+    let confirmed;
+    const sent = await until(async () => {
+      confirmed = await W.confirmedEntry(wa, nsOf(a), folder.fid);
+      return confirmed?.path === "/k-after" && confirmed.seq > rows[0]?.[2] && confirmed.seq > rows[1]?.[2];
+    });
+    check(sent, "release backlog: mkdir confirmed after both releases: " + J({ confirmed, rows }));
     await stop(a);
   } finally {
     W.OUTBOX.page = page;
@@ -5871,13 +5886,13 @@ async function releaseGeneration() {
   check(del.status === 202, "(release generation: the synced data deleted)");
   check((await post("/api/sync/v1/enable", {})).ok, "(release generation: sync on again)");
   const a2 = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } });
-  check(await until(() => settled(wa, a2) && nsOf(a2) !== ns1, 20_000), "release generation: A synced in the new generation: " + J({ ns: nsOf(a2), status: a2.status }));
+  check(await until(async () => (await settled(wa, a2)) && nsOf(a2) !== ns1, 20_000), "release generation: A synced in the new generation: " + J({ ns: nsOf(a2), status: a2.status }));
   // (the file adopted into the new generation first, then two writes, each settled)
-  check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 1, 15_000), "(release generation: the file adopted into the new generation)");
+  check(await until(async () => (await settled(wa, a2)) && (await refRows(id)).length >= 1, 15_000), "(release generation: the file adopted into the new generation)");
   await wa.write("/g.txt", "four");
-  check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 2, 15_000), "(release generation: a write in the new generation)");
+  check(await until(async () => (await settled(wa, a2)) && (await refRows(id)).length >= 2, 15_000), "(release generation: a write in the new generation)");
   await wa.write("/g.txt", "five");
-  check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 3, 15_000), "(release generation: another)");
+  check(await until(async () => (await settled(wa, a2)) && (await refRows(id)).length >= 3, 15_000), "(release generation: another)");
   const rows0 = await refRows(id);
   check(rows0.length >= 2 && rows0.some(([, sq]) => sq <= view1), "(release generation: the new generation's adds have seqs within the old view): " + J({ rows0, view1, refused: await metaGet(wa.ws, `sync:${nsOf(a2)}:refused`), debug: a2.debug(), stats: { opsSent: a2.stats.opsSent, puts: a2.stats.puts }, entry: await wa.stat("/g.txt") }));
   // (the old generation's request, as it would be if asked before the switch and scanned after it)
@@ -5888,7 +5903,7 @@ async function releaseGeneration() {
     tx.onerror = () => no(tx.error);
   });
   await wa.mkdir("/g-after");
-  check(await until(async () => settled(wa, a2) && !!(await wa.stat("/g-after")), 15_000), "(release generation: the op after it sent)");
+  check(await until(async () => (await settled(wa, a2)) && !!(await wa.stat("/g-after")), 15_000), "(release generation: the op after it sent)");
   await sleep(500);
   check((await refRows(id)).every(([, , rel]) => rel === null), "release generation: the old generation's request released nothing in the new one: " + J(await refRows(id)));
   // (and one asked now releases this generation's history)
@@ -5936,13 +5951,13 @@ async function releaseGenerationMid() {
   const logged = ops.filter((o) => o.op === "dropVersions").at(-1);
   check(logged?.viewNs === ns1 && Number.isInteger(logged?.view) && logged.view >= viewBefore && logged.view <= viewAtHold, "release generation mid: the request names the namespace and view it was asked in (A's: its view between A's cursor just before it and at its hold), not the one current when it was logged: " + J({ logged, ns1, viewBefore, viewAtHold, ns2: nsOf(a2) }));
   // (B's history made after: adopted, then two writes, each settled; then an op after the request, and nothing released)
-  check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 1, 15_000), "(release generation mid: the file adopted into the new generation)");
+  check(await until(async () => (await settled(wa, a2)) && (await refRows(id)).length >= 1, 15_000), "(release generation mid: the file adopted into the new generation)");
   await wa.write("/m.txt", "four");
-  check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 2, 15_000), "(release generation mid: a write in the new generation)");
+  check(await until(async () => (await settled(wa, a2)) && (await refRows(id)).length >= 2, 15_000), "(release generation mid: a write in the new generation)");
   await wa.write("/m.txt", "five");
-  check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 3, 15_000), "(release generation mid: another)");
+  check(await until(async () => (await settled(wa, a2)) && (await refRows(id)).length >= 3, 15_000), "(release generation mid: another)");
   await wa.mkdir("/m-after");
-  check(await until(async () => settled(wa, a2) && !!(await wa.stat("/m-after")), 15_000), "(release generation mid: the op after it sent)");
+  check(await until(async () => (await settled(wa, a2)) && !!(await wa.stat("/m-after")), 15_000), "(release generation mid: the op after it sent)");
   await sleep(500);
   check((await refRows(id)).every(([, , rel]) => rel === null), "release generation mid: the request asked in A released nothing in B: " + J(await refRows(id)));
   await stop(a2);
@@ -5959,7 +5974,7 @@ async function releaseCurrent() {
   check(await until(() => settled(wa, a)), "release current: A synced");
   const adds = await threeAdds(id, wa, a, "/c.txt");
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(async () => settled(wb, b) && (await contentOf(wb, "/c.txt")) === "three", 15_000), "release current: B has the file");
+  check(await until(async () => (await settled(wb, b)) && (await contentOf(wb, "/c.txt")) === "three", 15_000), "release current: B has the file");
   const ns = nsOf(b), cursor0 = await metaGet(wb.ws, `sync:${ns}:cursor`), ledger0 = await ledgerOf(wb.ws);
   await ctl("set", { set: { serverNotices: true } });
   await a.testRelease([adds[0], adds[2]]);
@@ -5993,7 +6008,7 @@ async function releaseRace() {
   await wa.emptyTrash();
   check(await until(() => settled(wa, a), 15_000), "release race: the file forgotten");
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(async () => settled(wb, b) && !(await wb.stat("/x.txt")), 15_000), "release race: B has read it all");
+  check(await until(async () => (await settled(wb, b)) && !(await wb.stat("/x.txt")), 15_000), "release race: B has read it all");
   const dB = await b.testRelease([adds[1]]);
   check(await until(async () => (await refRows(id)).some(([address, add, rel]) => address === adds[1].address && add === adds[1].add && rel !== null), 15_000), "release race: B's release of the middle add accepted: " + J({ dB, adds, rows: await refRows(id) }));
   await ctl("log", { reset: true });
@@ -6057,7 +6072,7 @@ async function releasePlaintext() {
   await threeAdds(id, wa, a, "/p.txt");
   await ctl("set", { set: { serverNotices: true } });
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(async () => settled(wb, b) && (await contentOf(wb, "/p.txt")) === "three", 15_000), "release plaintext: B has the file");
+  check(await until(async () => (await settled(wb, b)) && (await contentOf(wb, "/p.txt")) === "three", 15_000), "release plaintext: B has the file");
   const nsB = nsOf(b), fid = (await wb.stat("/p.txt")).fid, gen = `${nsB}#${(await metaGet(wb.ws, `sync:${nsB}:indexGen`)) ?? 0}`;
   check(typeof (await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) === "number" && (await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) > 0, "release plaintext: B's ledger: the file's current bytes held by its last sealed add");
   plain = true;
@@ -6079,7 +6094,7 @@ async function forgottenThree(id, wa, a, wb, b, path) {
   await wa.remove(path);
   await wa.emptyTrash();
   check(await until(() => settled(wa, a), 15_000), `(${path} forgotten)`);
-  check(await until(async () => settled(wb, b) && !(await wb.stat(path)), 15_000), `(${path}: B has read it all)`);
+  check(await until(async () => (await settled(wb, b)) && !(await wb.stat(path)), 15_000), `(${path}: B has read it all)`);
   return adds;
 }
 const refusedOf = (w, c) => metaGet(w.ws, `sync:${nsOf(c)}:releaseRefused`);
@@ -6102,7 +6117,7 @@ async function releaseRetry() {
   }
   const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } });
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(() => settled(wa, a) && settled(wb, b)), "release retry: A and B synced");
+  check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), "release retry: A and B synced");
   const adds = await forgottenThree(id, wa, a, wb, b, "/y.txt");
   await b.testRelease([adds[1]]);
   check(await until(async () => (await refRows(id)).some(([x, s, rel]) => x === adds[1].address && s === adds[1].add && rel !== null), 15_000), "release retry: B ended the middle add");
@@ -6122,7 +6137,7 @@ async function releaseRetry() {
     for (const go of held.splice(0)) go();
     await ctl("set", { set: { serverNotices: true } });
     await wb.mkdir("/nudge");
-    check(await until(async () => settled(wa, a2) && (await refusedOf(wa, a2)) === undefined && a2.stats.releasesDropped === 1, 15_000),
+    check(await until(async () => (await settled(wa, a2)) && (await refusedOf(wa, a2)) === undefined && a2.stats.releasesDropped === 1, 15_000),
       "release retry: the resend refused (a second race): never sent a third time, its pair still live dropped, nothing stopped: " + J({ debug: a2.debug(), dropped: a2.stats.releasesDropped, why: a2.stats.sealedHalt, refused: await refusedOf(wa, a2) }));
     await sleep(500);
     const rows = await refRows(id), first = rows.find(([x, s]) => x === adds[0].address && s === adds[0].add);
@@ -6155,7 +6170,7 @@ async function releaseRoom() {
   }
   const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit }, WebSocket: Holding });
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(() => settled(wa, a) && settled(wb, b)), "release room: A and B synced");
+  check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), "release room: A and B synced");
   const adds = await forgottenThree(id, wa, a, wb, b, "/z.txt");
   await b.testRelease([adds[0]]);
   check(await until(async () => (await refRows(id)).some(([x, s, rel]) => x === adds[0].address && s === adds[0].add && rel !== null), 15_000), "release room: B ended the first add");
@@ -6290,7 +6305,7 @@ async function docKeyRace() {
   const pb = await f.device();
   const wa = await fresh(), wb = await fresh();
   const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } }), b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(() => settled(wa, a) && settled(wb, b)), "doc key race: A and B synced");
+  check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), "doc key race: A and B synced");
   await ctl("set", { set: { serverNotices: true } });
   const doc = crypto.randomUUID(), DA = await declFor(f, f.provider, doc, 1), DB = await declFor(f, pb, doc, 1);
   const [ra, rb] = await Promise.all([outcome(a.docDeclarations().declare(DA), 20_000), outcome(b.docDeclarations().declare(DB), 20_000)]);
@@ -6342,7 +6357,7 @@ async function docKeyExact() {
   const pb = await f.device();
   const wa = await fresh(), wb = await fresh();
   const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } }), b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(() => settled(wa, a) && settled(wb, b)), "doc key exact: A and B synced");
+  check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), "doc key exact: A and B synced");
   const doc = crypto.randomUUID(), D = await declFor(f, f.provider, doc, 1);
   check((await outcome(a.docDeclarations().declare(D), 15_000)).ok?.cekId === D.cekId, "(doc key exact: A declared)");
   const db = b.docDeclarations(), n0 = b.stats.dkCatchUps;
