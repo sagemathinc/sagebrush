@@ -6660,10 +6660,12 @@ def _hist_divide(nums, dens, numpy=False):
                 raise NameError("log specified for %s (in divide) but no object with write method found." % what)
             if mode == "warn":
                 import warnings
-                code = getattr(np.histogram, "__code__", None)
-                if numpy and code is not None:
-                    warnings.warn_explicit(msg, RuntimeWarning, code.co_filename, code.co_firstlineno,
-                                           module=np.histogram.__module__, registry=_hist_warned)
+                if numpy:
+                    # (from NumPy's histogram's own module and line, as NumPy 2.5.1 reports it)
+                    import os
+                    warnings.warn_explicit(msg, RuntimeWarning,
+                                           os.path.join(os.path.dirname(np.__file__), "lib", "_histograms_impl.py"),
+                                           897, module="numpy.lib._histograms_impl", registry=_hist_warned)
                 else:
                     warnings.warn(msg, RuntimeWarning, stacklevel=2)  # (_hist_many's line in matplotlib)
             elif mode == "print":
