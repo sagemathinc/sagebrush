@@ -64,3 +64,15 @@ print(sp.sqrt(u**2).subs(u, t), sp.sqrt(u**2).subs(u, t).is_positive, u.subs(u, 
 print(sp.sqrt(v**2).subs(v, r), sp.sqrt(r**2).subs(r, v), sp.sqrt(r**2).subs(r, sp.Symbol('r', positive=True)))
 print(sp.solve((v**2 - 4).subs(v, r), r), t.subs(t, u) == u, u.subs(u, t) == t)
 print((t + 1).subs({t: 2, u: 3}), (t + 1).subs({u: 3, t: 2}), (u + 1).subs({t: 2, u: 3}))
+
+# The review of the master merge (#13899): a Float power of a product or of a
+# power keeps the symbols' assumptions, so subs still finds them.
+print(((2*a)**2.0).subs(a, 3), ((-2*a)**2.0).subs(a, 3), ((a**half)**0.5).subs(a, 16))
+print(((a**half)**0.5).is_positive, ((3*a)**0.5).is_positive, sp.sqrt(((2*a)**2.0)**2).subs(a, 1))
+for f in ((4*a)**0.5, (a**0.5)**0.5):
+    print(f.subs(a, 16), sp.diff(f, a).subs(a, 16), f.free_symbols == {a})
+try:
+    print(sp.nsolve(sp.sympify('a**2 - 2'), a, 1))
+except TypeError:
+    print("TypeError")
+print(sp.nsolve(a**2 - 2, a, 1), sp.nsolve(sp.sympify('a**2 - 2'), sp.Symbol('a'), 1))
