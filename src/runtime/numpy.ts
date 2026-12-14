@@ -1885,6 +1885,11 @@ function itemPos(a: { shape: number[]; strides: number[]; offset: number; size: 
   return p;
 }
 
+// (an index with an Ellipsis: its result an array, 0-d too, never the element, as NumPy's)
+function hasEllipsis(key: any): boolean {
+  return key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t && key.includes(Obj.Ellipsis));
+}
+
 function getitem(a: NDArray, key: any): any {
   // a[i] on a 1-D array
   if (typeof key === "number" && a.ndim === 1 && Number.isInteger(key)) {
@@ -1893,7 +1898,8 @@ function getitem(a: NDArray, key: any): any {
     if (i >= 0 && i < n) return pyScalarOf(a.dt, a.data, a.offset + i * a.strides[0]);
   }
   // a[idx] on a 1-D array with an integer index array (a resampling loop's gather): each index wrapped once and
-  // bounded, with resolveIndex's error, the values copied as they are stored (float32 by its bits)
+  // bounded, with resolveIndex's error, the values copied as they are stored (float32 by its bits; a 0-d index's
+  // result the element, as an integer's)
   if (key instanceof NDArray && a.ndim === 1 && key.dt.isInt && key.dt.name !== "uint64" && !a.dt.cplx
       && a.shape[0] <= Number.MAX_SAFE_INTEGER && key.size > 0 && (key.ndim === 1 || key.isC())) {
     const n = a.shape[0], kd = key.data, ad = f32Bits(a.data), ao = a.offset, as = a.strides[0];
@@ -1907,7 +1913,7 @@ function getitem(a: NDArray, key: any): any {
       od[k] = ad[ao + v * as];
       if (((k + 1) & 1023) === 0) O.pollInterrupt();
     }
-    return out;
+    return out.ndim === 0 ? pyScalarOf(out.dt, out.data, 0) : out;
   }
   // a[mask] with a boolean mask of a's shape
   if (key instanceof NDArray && key.dt.kind === "b" && key.ndim === a.ndim && key.shape.every((v, i) => v === a.shape[i]) && !a.dt.cplx) {
@@ -1931,15 +1937,18 @@ function getitem(a: NDArray, key: any): any {
   }
   const r = resolveIndex(a, key);
   if ("view" in r) {
+    // (an element is the scalar; an index with an Ellipsis stays an array, a 0-d view too, as NumPy's: writes through
+    // a[...] reach a, #14753)
     const v = r.view;
-    return v.ndim === 0 ? pyScalarOf(v.dt, v.data, v.offset) : v;
+    return v.ndim === 0 && !hasEllipsis(key) ? pyScalarOf(v.dt, v.data, v.offset) : v;
   }
   const out = empty(r.shape, a.dt);
   // (float32 by its bits, as assign's)
   const od = f32Bits(out.data), ad = f32Bits(a.data);
   if (a.dt.cplx) r.offsets.forEach((p, k) => ((od[2 * k] = ad[2 * p]), (od[2 * k + 1] = ad[2 * p + 1])));
   else r.offsets.forEach((p, k) => (od[k] = ad[p]));
-  return out;
+  // (a 0-d integer array index alone, a[np.array(1)]: the element, as an integer's; with an Ellipsis a 0-d array)
+  return out.ndim === 0 && !hasEllipsis(key) ? pyScalarOf(out.dt, out.data, 0) : out;
 }
 
 function setitem(a: NDArray, key: any, value: any) {
@@ -5978,12 +5987,11 @@ function strGetitem(a: StrArray, key: any): any {
   if ("view" in r) {
     // (an element is the np.str_; a[...] stays an array, 0-d too, as NumPy's)
     const v = r.view;
-    const ell = key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t && key.includes(Obj.Ellipsis));
-    return v.ndim === 0 && !ell ? strScalarOf(v.data[v.offset]) : strView(v);
+    return v.ndim === 0 && !hasEllipsis(key) ? strScalarOf(v.data[v.offset]) : strView(v);
   }
   const out = strEmpty(r.shape, a.dt);
   r.offsets.forEach((p, k) => (out.data[k] = a.data[p]));
-  return out;
+  return out.ndim === 0 && !hasEllipsis(key) ? strScalarOf(out.data[0]) : out;
 }
 function strSetitem(a: StrArray, key: any, value: any) {
   writable(N(a));
@@ -6488,12 +6496,11 @@ function objGetitem(a: ObjArray, key: any): any {
   if ("view" in r) {
     // (an element is the object itself; a[...] stays an array, 0-d too, as NumPy's)
     const v = r.view;
-    const ell = key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t && key.includes(Obj.Ellipsis));
-    return v.ndim === 0 && !ell ? v.data[v.offset] : objView(v);
+    return v.ndim === 0 && !hasEllipsis(key) ? v.data[v.offset] : objView(v);
   }
   const out = objEmpty(r.shape);
   r.offsets.forEach((p, k) => (out.data[k] = a.data[p]));
-  return out;
+  return out.ndim === 0 && !hasEllipsis(key) ? out.data[0] : out;
 }
 function objSetitem(a: ObjArray, key: any, value: any) {
   writable(NO(a));

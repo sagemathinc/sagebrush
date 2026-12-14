@@ -48,31 +48,6 @@
       "reason": "Required scalar method argument is not supported: generic.astype() got an unexpected keyword argument 'copy'",
       "work_item": "numpy/scalar-methods/scalar-astype-copy-keyword-negative-zero"
     },
-    "NP251-C3-boxing-005": {
-      "area": "numpy",
-      "issue": 4153,
-      "kind": "behavior-gap",
-      "observed": {
-        "id": "NP251-C3-boxing-005",
-        "value": {
-          "dtype": "int64",
-          "kind": "numpy-scalar",
-          "ndim": 0,
-          "shape": [],
-          "type": {
-            "module": "numpy",
-            "name": "int64"
-          },
-          "value": {
-            "kind": "int",
-            "value": "17"
-          }
-        },
-        "warnings": []
-      },
-      "reason": "Original scalar/0-d container boxing differs, despite identical encoded numeric value. Retain the returned NumPy scalar versus 0-d ndarray distinction.",
-      "work_item": "numpy/scalar-methods/zero-d-ellipsis-indexing-retains-array"
-    },
     "NP251-C3-item-005": {
       "area": "numpy",
       "issue": 4153,
