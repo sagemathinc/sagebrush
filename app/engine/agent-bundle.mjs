@@ -11,7 +11,7 @@
 //
 // Every file is a regular file, mode 0644 (Node runs the scripts; nothing is executed directly), every folder 0755;
 // a link or anything else fails the build. The manifest's bytes depend only on the files: paths sorted, no times.
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, cpSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,6 +88,33 @@ export function manifestBytes({ agent, node, root }) {
 }
 
 /**
+ * Fill `dest` with checked bytes: `fill(part)` writes a `.part` file beside `dest` (a copy or a download), and only
+ * bytes with SHA-256 `want` are moved to `dest`. The `.part`'s name is this call's own (process id and random bytes),
+ * so two builds sharing a cache never write, check or remove each other's transfer, and the move is one rename, so
+ * `dest` is never seen half-written. On any failure (a failed or interrupted download, curl exiting non-zero after
+ * writing some bytes, or a mismatch) the `.part` is removed and the original error is rethrown; removing it is best
+ * effort and its own error never replaces that one. Returns `dest`. (app/engine/bundle.mjs fetches its pinned
+ * downloads with this too.)
+ */
+export function fetchChecked(dest, want, what, fill) {
+  const part = `${dest}.${process.pid}-${randomBytes(6).toString("hex")}.part`;
+  try {
+    fill(part);
+    const got = sha256(readFileSync(part));
+    if (got !== want) throw new Error(`${what}: SHA-256 ${got}, not the pinned ${want}`);
+    renameSync(part, dest);
+  } catch (e) {
+    try {
+      rmSync(part, { force: true });
+    } catch {
+      // (left as it is: the error that stopped the build is the one to report)
+    }
+    throw e;
+  }
+  return dest;
+}
+
+/**
  * Put the agent into `<tauri>/agent/`: the tarball (from `cache`, else the committed fixture, else downloaded, each checked against AGENT.sha256 before
  * it is unpacked), its dependencies installed with the pinned Node's own npm (`nodeBin`, `npmCli`) from the
  * shrinkwrap, no optional packages, no scripts, no bin links; then the modes, then MANIFEST.json. Returns the
@@ -100,18 +127,12 @@ export function bundleAgent({ tauri, cache, nodeBin, npmCli, node }) {
   const archive = join(cache, `sagebrush-agent-${AGENT.version}.tgz`);
   if (!existsSync(archive) || sha256(readFileSync(archive)) !== AGENT.sha256) {
     rmSync(archive, { force: true });
-    const part = archive + ".part";
-    const fixture = agentFixture(AGENT.version);
-    if (existsSync(fixture)) cpSync(fixture, part);
-    // (https only, also on a redirect: the SHA-256 check below is what makes the bytes safe, this keeps the transfer private)
-    else execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
-    const got = sha256(readFileSync(part));
-    if (got !== AGENT.sha256) {
-      rmSync(part, { force: true });
-      throw new Error(`sagebrush-agent ${AGENT.version}: SHA-256 ${got}, not the pinned ${AGENT.sha256}`);
-    }
-    cpSync(part, archive);
-    rmSync(part, { force: true });
+    fetchChecked(archive, AGENT.sha256, `sagebrush-agent ${AGENT.version}`, (part) => {
+      const fixture = agentFixture(AGENT.version);
+      if (existsSync(fixture)) cpSync(fixture, part);
+      // (https only, also on a redirect: the SHA-256 check is what makes the bytes safe, this keeps the transfer private)
+      else execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
+    });
   }
   const agent = join(tauri, "agent");
   rmSync(agent, { recursive: true, force: true });
