@@ -151,10 +151,7 @@ export class BoardCodes {
     const allowed = new Set(used.slice(0, MAX_LANGUAGES));
     // Free the slots before starting any new interpreters. A retired
     // language has no approval for another dispatch, even an empty sync.
-    for (const [m, e] of this.engines) if (!allowed.has(m)) {
-      this.engines.delete(m);
-      e.close();
-    }
+    this.retain(allowed);
     const runs: Promise<string[]>[] = [];
     for (const [m, its] of parts) {
       if (!allowed.has(m)) {
@@ -214,9 +211,15 @@ export class BoardCodes {
     const e = this.engine(mode);
     return e ? e.exclusive(f) : Promise.resolve(null);
   }
+  /** Retire languages no longer in use without giving any engine new code. */
+  retain(allowed: Set<BoardMode>) {
+    for (const [m, e] of this.engines) if (!allowed.has(m)) {
+      this.engines.delete(m);
+      e.close();
+    }
+  }
   close() {
-    for (const e of this.engines.values()) e.close();
-    this.engines.clear();
+    this.retain(new Set());
   }
 
   usePictures(budget: unknown) {

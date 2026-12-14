@@ -513,7 +513,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // Whether the board's code may run where it runs (capability.ts; Codex S14 F1, William's ruling of Nov 28): in the
   // runner always; unconfined only if this code, its digest, is approved. Decided on the very cells given to the
   // engine; an edit of the person's carries the approval of the code it edited, never over code it didn't approve (D4).
-  let gateGen = 0, lastIds: string[] = [];
+  let gateGen = 0, codeEpoch = -1, lastIds: string[] = [];
   // (each document shown decided after the one shown before it, in that order: an edit of the person's carries the
   // approval of its exact predecessor's decision, that document's, even one overtaken before it was drawn, never an
   // earlier one's (Codex F1 on #2477))
@@ -565,10 +565,18 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       shownDigest = digest;
       lastIds = cells.map((x) => x.id);
       const any = order.length > 0 || !empty;
+      const sameBoard = codeEpoch === board.epoch;
+      codeEpoch = board.epoch;
       if (stoppedHere || (!confinedNow() && !mayRun(digest))) {
-        // No sync will replace the previous cells. Retire them even if the
-        // new board has no code left (and so offers no Run button).
-        if (code) { code.close(); board.setCode(board.code); }
+        // On a write to this board, keep the last outputs and the cells to
+        // diff against on approval. Never sync held code. Retire a language
+        // when its last item goes, even if there's no Run button left.
+        if (code) {
+          const keep = new Set<BoardMode>();
+          if (sameBoard && !stoppedHere) for (const c of order) if (code.modeFor(c.id) === c.mode) keep.add(c.mode);
+          code.retain(keep);
+          board.setCode(board.code);
+        }
         return holdCode(stoppedHere ? "stopped" : "unconfined", any);
       }
       if (paused) { paused = false; $("runpaused").hidden = true; }

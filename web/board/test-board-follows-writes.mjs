@@ -131,6 +131,7 @@ try {
   await sleep(1500);
   check(/^at \d/.test(await A.ev(outOf("keep"))), "…the unchanged item has its output");
   // (a change to its code and a new item: shown, not run, until the person runs them, once)
+  const beforeChange = await A.ev(outOf("keep"));
   const rev3 = await write({ title: "Followed", nodes: [KEEP, { id: "intro", title: "About", text: "Its square: $x^2$." }, { id: "sq", title: "A square", code: "x = 6\nprint(x * 8)" }, { id: "more", title: "More", code: "print(x + 100)" }], edges: [] });
   check(rev3 === rev2 + 1, "tab B writes it again: changed code and a new item", rev3);
   check(await A.until(`${items} === 4`, 15000), "the changed board is shown at once");
@@ -138,6 +139,7 @@ try {
   check(/42/.test(await A.ev(outOf("sq"))) && !/106/.test(await A.ev(outOf("more"))) && !(await A.ev(`${runBtn}.hidden`)), "…its changed and new code not run until the person runs it", { sq: await A.ev(outOf("sq")), more: await A.ev(outOf("more")) });
   await runIt();
   check(await A.until(`${outOf("sq")}.then((o) => /48/.test(o))`, 60000) && await A.until(`${outOf("more")}.then((o) => /106/.test(o))`, 60000), "the person's Run runs the changed code and the new item", { sq: await A.ev(outOf("sq")), more: await A.ev(outOf("more")) });
+  check((await A.ev(outOf("keep"))) === beforeChange, "…approval runs only what changed or was added, keeping the original timestamp");
   // (F1: code the person ran runs at the next open)
   await A.send("Page.navigate", { url: unconfined });
   check(await A.until(`!!window.sagebrush?.board?.snapshot?.()?.doc && ${items} === 4`, 60000) && await A.until(`${outOf("more")}.then((o) => /106/.test(o))`, 60000) && await A.ev(`${runBtn}.hidden`), "reloaded: the code the person ran runs by itself, no Run offered", { more: await A.ev(outOf("more")).catch(() => null) });

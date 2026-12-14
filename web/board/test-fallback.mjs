@@ -98,6 +98,10 @@ try {
   await ev('B.edit(d => { d.nodes[1].code = "print(FALSE)"; })');
   await ev("B.outputs()");
   check(await ev('!document.querySelector("[data-sbb=runpaused]").hidden && !calls.some(x => x[1] === "print(FALSE)")'), "changed fallback code needs fresh approval");
+  const held = await ev("B.run()");
+  check(held.find(o => o.id === "p")?.output.trim() === "42" && held.find(o => o.id === "r")?.output.trim() === "webr print(TRUE)",
+    "while approval is pending, Run keeps the unchanged and changed items' previous outputs");
+  check(await ev('calls.filter(x => x[0] === "webr").length === 1'), "no fallback dispatch while held");
   const count = await ev("openedFrames");
   await ev("page.mounted.destroy()");
   await until("!frames()", 5000).catch(() => {});
@@ -123,6 +127,9 @@ try {
   await edited.until('!document.querySelector("[data-sbb=runpaused]").hidden', 10000);
   await edited.ev("new Promise((r) => setTimeout(r, 500))");
   check(await edited.ev('!calls.some(Array.isArray)'), "an item's Run right after an edit sends nothing until the changed board is approved: " + await edited.ev("JSON.stringify(calls)"));
+  await edited.ev('B.load({ mode: "cpython", nodes: [{ id: "a", code: "print(3)" }] })');
+  await edited.until("!frames()", 5000);
+  check(await edited.ev('B.outputs().then(o => !o[0].output && calls.length === 1 && calls[0] === "close")'), "another document reusing the item id inherits neither output nor runtime");
   await edited.close();
 
   // (Shift+Enter in an unapproved fallback item's own editor neither approves the board nor runs it: only the approval
