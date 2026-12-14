@@ -496,3 +496,28 @@ def other_writer_after_eof_read():
             out.append((a, r, t, got(p)))
     return out
 show("append ab+: a read to the end, another appender writes, read again, truncate()", other_writer_after_eof_read)
+def own_append_then_eof_reads():
+    # (its own append made with a read buffer, then another appender, then reads at the end: the file position is the
+    # file's end, so the reads read nothing and truncate() cuts nothing; TESTS at 10dc5d53)
+    p = seeded("oa", b"xy\n")
+    h = open(p, "ab+"); h.read(); h.write(b"own\n")
+    g = open(p, "ab"); g.write(b"O" * 9000); g.close()
+    x = h.read(2); y = h.read(2); t = h.tell(); r = h.truncate(); h.close()
+    b = got(p)
+    return x, y, t, r, len(b), b[-6:]
+show("append ab+: read(), write, another appender, read(2) twice, truncate()", own_append_then_eof_reads)
+def seek_before_read_buffer():
+    # (a read buffer filled from a position starts there: a seek before it writes the appends and reads the file)
+    p = seeded("sv", b"")
+    h = open(p, "ab+"); h.write(b"abc\n"); h.seek(1)
+    g = open(p, "ab"); g.write(b"OTHER"); g.close()
+    x = h.read(2); h.write(b"Z"); h.seek(0); y = h.read(); h.close()
+    return x, y, got(p)
+show("append ab+: write, seek(1), another appender, read(2), write, seek(0), read()", seek_before_read_buffer)
+def first_reads_from_end():
+    # (a first read reads from where O_APPEND left the file, after a write or not)
+    out = []
+    p = seeded("f1", b"xy"); h = open(p, "ab+"); h.write(b"abc"); out.append((h.read(), h.tell())); h.close()
+    p = seeded("f2", b"xy"); h = open(p, "ab+"); out.append((h.read(), h.tell())); h.close()
+    return out
+show("append ab+: write then read(), and a read() alone, on b'xy'", first_reads_from_end)
