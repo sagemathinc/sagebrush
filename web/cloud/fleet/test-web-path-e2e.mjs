@@ -37,7 +37,7 @@
 //   node web/cloud/fleet/test-web-path-e2e.mjs        (CHROME=... another browser; AGENT_TGZ=... the agent's tarball)
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { createServer as httpsServer } from "node:https";
 import { createRequire } from "node:module";
@@ -113,11 +113,24 @@ async function stablePort() {
   }
   return freePort();
 }
-/** Hold a loopback port (the guard's test): a server bound to it, and close() to let it go. */
+/** Hold a loopback port from another process (the guard's test), as the job's other processes did; close() ends it. */
 async function holdPort(port) {
-  const srv = createNetServer((c) => c.destroy());
-  await new Promise((r, j) => { srv.once("error", j); srv.listen(port, "127.0.0.1", r); });
-  return { close: () => new Promise((r) => srv.close(() => r())) };
+  const child = spawn(process.execPath, ["-e", `require("node:net").createServer((c) => c.destroy()).listen(${port}, "127.0.0.1", () => console.log("held"))`], { stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise((r, j) => { child.stdout.on("data", (b) => { if (/held/.test(String(b))) r(); }); child.once("exit", (c) => j(new Error(`the port holder exited (${c})`))); });
+  return { close: () => new Promise((r) => { child.once("exit", () => r()); child.kill("SIGKILL"); }) };
+}
+/** Whether this process holds a LISTEN socket on 127.0.0.1:port (Linux: /proc/net/tcp's inodes against this process's
+ *  descriptors), or null where that can't be read. */
+function boundHere(port) {
+  let table;
+  try { table = readFileSync("/proc/net/tcp", "utf8"); } catch { return null; }
+  const want = `0100007F:${port.toString(16).toUpperCase().padStart(4, "0")}`;
+  const inodes = new Set(table.split("\n").slice(1).map((l) => l.trim().split(/\s+/)).filter((f) => f[1] === want && f[3] === "0A").map((f) => f[9]));
+  if (!inodes.size) return false;
+  let fds;
+  try { fds = readdirSync("/proc/self/fd"); } catch { return null; }
+  for (const fd of fds) { let t; try { t = readlinkSync(`/proc/self/fd/${fd}`); } catch { continue; } const m = /^socket:\[(\d+)\]$/.exec(t); if (m && inodes.has(m[1])) return true; }
+  return false;
 }
 let chrome = null, serve = null;
 try {
@@ -357,19 +370,27 @@ try {
   cleanup.push(async () => { term(); await run.catch(() => {}); });
   const listenFailed = () => lines.slice(from).find((l) => l.warning === "listener_failed");
   const accepts = () => new Promise((r) => { const c = netConnect(listenPort, "127.0.0.1"); c.once("connect", () => { c.destroy(); r(true); }); c.once("error", () => r(false)); });
+  // (the bind's outcome, for sure: the host runs in this process, so its listener is bound exactly when this process
+  //  holds a LISTEN socket on the port. Something else holding the port accepts connections too, so a connect can't
+  //  tell them apart. Where /proc can't say (not Linux), a connect is all there is)
+  const bound = async () => { const here = boundHere(listenPort); return here === null ? accepts() : here; };
+  const candidatesRev = async () => Number((await rows("SELECT rev FROM fleet_host_candidates WHERE host = ?1", host).catch(() => []))[0]?.rev ?? 0);
+  let starts = 0;
   for (let start = 1; ; start++) {
+    starts = start;
     listenPort = await stablePort();
     from = lines.length;
+    const revBefore = await candidatesRev();
     const terminated = new Promise((r) => { term = r; });
     const d = await userDeps(s, { fetch: hostFetch, terminated, out: (l) => lines.push(JSON.parse(l)), listen: [`127.0.0.1:${listenPort}`], shm: join(s, "handoff"), caCheck: () => true });
-    // (the test of this guard: E2E2_TAKE_PORT=1 holds the first start's port, as the job's other processes once did)
+    // (the test of this guard: E2E2_TAKE_PORT=1 has another process hold the first start's port, as the job's did)
     const squat = start === 1 && process.env.E2E2_TAKE_PORT === "1" ? await holdPort(listenPort) : null;
     run = hostRun(d);
     await until(() => lines.slice(from).some((l) => l.serving || l.refused), 60_000, "the host serving");
-    await until(async () => !!listenFailed() || await accepts(), 30_000, "the host's listener");
-    // (its candidates list at the Worker: put beside the listener's start, so by then the listener has bound or said it
-    //  couldn't; something else holding the port accepts too, so only listener_failed tells them apart)
-    await until(async () => !!listenFailed() || (await rows("SELECT host FROM fleet_host_candidates WHERE host = ?1", host).catch(() => [])).length > 0, 60_000, "the host's candidates list at the Worker");
+    await until(async () => !!listenFailed() || await bound(), 30_000, "the host's listener bound, or its failure said");
+    // (this start's own candidates list at the Worker: a rev above any earlier start's, as the host puts a strictly
+    //  higher one each time)
+    if (!listenFailed()) await until(async () => (await candidatesRev()) > revBefore, 60_000, "this start's candidates list at the Worker");
     await squat?.close();
     const failed = listenFailed();
     if (!failed) break;
@@ -381,6 +402,7 @@ try {
   const applied = () => { try { return JSON.parse(readFileSync(join(s, "grants", "accepted"), "utf8")).gen; } catch { return null; } };
   // (a listener that failed after the wait above is said as what it is, not as a refusal that never came)
   if (listenFailed()) throw new Error(`the host's listener on 127.0.0.1:${listenPort} failed (${listenFailed().code}) after it started`);
+  if (process.env.E2E2_TAKE_PORT === "1") ok(starts >= 2, "the guard's test: with the first port held by another process, the host's listener failed to bind there and the host was started again on another port", { starts });
   ok(lines.slice(from).some((l) => l.state === "PAIRED" && l.serving) && !applied(), "2: the host runs PAIRED and serving, its candidates list put to the Worker, with no grant", { applied: applied(), lines: lines.slice(-3) });
 
   // ==== 3. negative: no grant, the site's open refused by the host; a stranger's Origin refused before the upgrade
