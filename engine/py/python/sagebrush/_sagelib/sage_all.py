@@ -534,7 +534,12 @@ def _q(x):
     # QQ(1/3)*3 is 1 in QQ (an int there made (q*3)/3 a float in ordinary
     # Python under pyjs: the systematic review's API-F7).
     if type(x) is _Fraction:
-        return Rational._from_coprime_ints(x._numerator, x._denominator)
+        n, d = x._numerator, x._denominator
+        if type(n) is not int or type(d) is not int:
+            # (plain ints: Python's fractions keep a numbers.Rational's own numerator, so QQ of a NumPy uint64
+            # held one, and adding QQ(np.int64(1)) promoted it to float64, 2^53 + 1 read as 2^53; audit B1404)
+            n, d = int(n), int(d)
+        return Rational._from_coprime_ints(n, d)
     return x
 
 
@@ -798,6 +803,15 @@ class Rational(_Fraction):
 
         sage: Rational('1/ff', 16), Rational('-0x1f'), Rational((6, -4)), Rational(1, 3)
         (1/255, -31, -3/2, 1)
+
+    Python's math.floor and math.ceil of a rational are its exact floor and
+    ceiling, as its floor() and ceil() methods are. Known difference from
+    Sage, by ruling (correctness over bug-compatibility, #9814): Sage's go
+    through float(q), so for q = 2^53 + 1 it gives 2^53 for both::
+
+        sage: import math; q = QQ(2^53 + 1)
+        sage: math.floor(q) == math.ceil(q) == q.floor() == 2^53 + 1
+        True
     """
 
     __slots__ = ()
@@ -822,6 +836,13 @@ class Rational(_Fraction):
             return _simplest_rational(x, "Rational of a real number", literal=True)
         if isinstance(x, (tuple, list, complex)):
             raise TypeError("unable to convert %r to a rational" % (x,))
+        if not isinstance(x, (int, _Fraction)):
+            import numbers
+            if isinstance(x, numbers.Rational):
+                # (plain ints: Python's fractions keep a numbers.Rational's own numerator, so QQ of a NumPy
+                # uint64 held one, and adding QQ(np.int64(1)) promoted it to float64, 2^53 + 1 read as 2^53;
+                # audit B1404)
+                return _Fraction.__new__(cls, int(x.numerator), int(x.denominator))
         return _Fraction.__new__(cls, x)
 
     def __repr__(self):
@@ -3637,14 +3658,15 @@ def binomial(n, k):
     # (integer text for k reaches _binom_general's int(k), as Sage's
     # binomial(3, '2') is 3; a real n refuses text there)
     if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
-        return _int_kind(n)(_math.comb(n, k))
+        return _int_kind(n, k)(_math.comb(n, k))
     return _binom_general(n, k)
 
 
-def _int_kind(n):
-    """The type of an integer result from an integer n: a Python int's an
-    int, an Integer's an Integer, as Sage's binomial."""
-    return int if type(n) is int else Integer
+def _int_kind(n, k=None):
+    """The type of an integer result from an integer n and k: Python ints
+    give an int, an Integer n or k an Integer, as Sage's binomial(int(5),
+    Integer(2)) is Integer(10) (#4673)."""
+    return int if type(n) is int and type(k) is not _Integer else Integer
 
 
 def _symbolic(a):
@@ -3676,6 +3698,8 @@ def _real_of(one, v):
 
 
 def _binom_general(n, k):
+    # (k as given, for the result's type: k is made an int below)
+    k0 = k
     # (a residue or a finite-field element is refused, as Sage refuses it
     # in its symbolic binomial; a real n keeps a real result, even at k = 0:
     # binomial(0.5, 0) is 1.00000000000000, B71-F25/F26)
@@ -3832,12 +3856,12 @@ def _binom_general(n, k):
             return par()(value)
         return type(n)(value) if isinstance(n, (float, complex)) else value
     if k < 0:
-        return _q(_Fraction(0)) if rational else _int_kind(n)(0)
+        return _q(_Fraction(0)) if rational else _int_kind(n, k0)(0)
     if isinstance(n, int) and 0 <= n < k:
         # (a factor n - i is 0, before any product or bound: a complement
         # rounded to n + 1 or past it, as binomial(999999, RealField(16)(-1.5))
         # and binomial(2^55 - 1, RR(-1.5)), is 0, as Sage's)
-        return _int_kind(n)(0)
+        return _int_kind(n, k0)(0)
     if isinstance(n, int) and n >= 0 and n - k < k:
         # (the shorter product n - k: binomial(2^25, RR(2^25)) is 1 and
         # binomial(2^25, RDF(2^25 - 1)) is 2^25, as Sage's, not past the
@@ -3852,8 +3876,8 @@ def _binom_general(n, k):
         r = r * (n - i)
     if isinstance(n, int):
         # (an integer n: an Integer, as Sage's binomial(3, '2') and
-        # binomial(-3, 2) are; a Python int's an int)
-        return _int_kind(n)(r // _math.factorial(k))
+        # binomial(-3, 2) are; Python ints an int, as _int_kind)
+        return _int_kind(n, k0)(r // _math.factorial(k))
     if rational:
         return _q(_Fraction(r) / _math.factorial(k))
     return r / _math.factorial(k)
