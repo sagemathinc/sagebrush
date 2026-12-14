@@ -1501,8 +1501,9 @@ export function createNotebook(root, opts = {}) {
         picker = openColorPicker({ anchor: swatch, value: cur, label: c.label, input: pick, close: (x, reverted) => { if (reverted && x === openedHex && cur !== opened) pick(opened); } });
       };
       txt.onchange = () => { const x = txt.value.trim(); if (!parseColor(x)) { txt.value = cur; return; } pick(x); };
-      // (Python's correction of a value sent from the page: shown, and in the picker too if it is open)
-      it.setters[c.name] = (x) => { show(x); if (picker && openPicker() === picker) picker.quiet(String(x)); it.values[c.name] = x; };
+      // (Python's correction of a value sent from the page redraws the whole control (updateInteract), which closes a
+      // picker open for it: closePickerWithin; this setter is for a redraw in place)
+      it.setters[c.name] = (x) => { show(x); it.values[c.name] = x; };
     } else {
       // (a text box: Text, a Textarea (rows), a Password, a Combobox (options suggested))
       const inp = v.appendChild(c.rows ? h("textarea", "", { id, value: c.value, rows: Math.max(1, Math.min(40, +c.rows)), spellcheck: false })

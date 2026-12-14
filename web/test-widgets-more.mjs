@@ -373,6 +373,13 @@ try {
   // (#0000e6, which the observer corrects to red: the control is redrawn with red, and the picker open for it closes)
   const corrected = [await pyOf("co"), await ev(`${pickAt(1)}.querySelector('input').value`), await ev("!document.querySelector('.sbcp')")];
   ok(corrected[0] === "red" && corrected[1] === "red" && corrected[2], "a value Python corrects while the picker is open is shown, and the picker closes with the old control: Python and the page agree: " + JSON.stringify(corrected));
+  // (and when its output is cleared: the cell run again, the picker open for its old control closes, never left on a
+  // control no longer shown, whose choices would reach nothing)
+  await ev(`(${pickAt(0)}.querySelector('.swatch').click(), 1)`);
+  await until("!!document.querySelector('.sbcp')");
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  ok(await ev("!document.querySelector('.sbcp')"), "the picker closes when the cell runs again and its output is cleared");
   // (a slider whose reader cell reruns as it moves: nothing below moves (the rerun's output is drawn in the place of
   // the one it replaces; every slider move used to drop it and put it back, the page below jumping up and down))
   await ev(`(sagebrush.notebook.load(${JSON.stringify({ mode: "python", cells: [{ id: "j0", code: "import ipywidgets as w\nnj = w.IntSlider(value=5, min=0, max=20, description='nj')\nnj" }, { id: "j1", code: "print(f'nj = {nj.value}, squared = {nj.value ** 2}')\nprint('a second line, as a taller reader')" }, { id: "j2", type: "markdown", code: "## Below" }] })}), 1)`);
