@@ -164,7 +164,7 @@ UNCATALOGED = set("""asanyarray empty_like true_divide remainder float_power neg
 reciprocal equal not_equal less less_equal greater greater_equal fmin logical_or logical_xor signbit
 bitwise_and bitwise_or bitwise_xor invert left_shift right_shift exp2 arcsinh arccosh arctanh
 deg2rad rad2deg copysign logaddexp conjugate asfortranarray ndarray generic""".split())
-ABSENT = set("mgrid ogrid fmod divmod ldexp frexp modf logaddexp2".split())
+ABSENT = set("fmod divmod ldexp frexp modf logaddexp2".split())
 # Registry entries that can leave storage uninitialized (census rule 5).
 UNINIT_SOURCES = {"empty", "empty_like"} | set(UFUNC_TABLE)
 
