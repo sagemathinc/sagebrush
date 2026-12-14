@@ -449,3 +449,56 @@ print("L6", [isinstance(h, Line2D) for h in plt.gcf().legend().legend_handles])
     "L6 [False]",
   ]);
 });
+
+test("errorbar's data line: its styles as given (fmt, lw, alpha, marker, ls; the cycle's color an RGB tuple), label '_nolegend_', a legend entry of its own apart from the container's, whose handle is a LineCollection, as Matplotlib 3.11.1's (#4045)", () => {
+  // (expected: CPython 3.14.10 + Matplotlib 3.11.1 + NumPy 2.5.1, Agg)
+  const out = run(`
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+def st(l): return (l.get_color(), l.get_linestyle(), l.get_linewidth(), l.get_alpha(), l.get_marker(), l.get_markersize(), l.get_label())
+l = plt.errorbar([1,2], [3,4], yerr=.2, fmt='r--', lw=3, alpha=.5)[0]; print("S1", st(l)); plt.close("all")
+l = plt.errorbar([1,2], [3,4], yerr=.2, fmt='o')[0]; print("S2", st(l)); plt.close("all")
+l = plt.errorbar([1,2], [3,4], yerr=.2)[0]; print("S3", st(l)); plt.close("all")
+l = plt.errorbar([1,2], [3,4], yerr=.2, color='green', marker='s', ms=8, ls=':')[0]; print("S4", st(l)); plt.close("all")
+l = plt.errorbar([1,2], [3,4], yerr=.2, fmt='g^-', linewidth=2, label='x')[0]; print("S5", st(l)); plt.close("all")
+ax = plt.gca(); eb = ax.errorbar([1,2], [3,4], yerr=.2, label='errors'); eb[0].set_label('data')
+print("T1", [t.get_text() for t in ax.legend().get_texts()]); plt.close("all")
+ax = plt.gca(); eb = ax.errorbar([1,2], [3,4], yerr=.2)
+print("T2", [isinstance(h, Line2D) for h in ax.legend([eb[0], eb], ['data', 'errors']).legend_handles]); plt.close("all")
+ax = plt.gca(); ax.errorbar([1,2], [3,4], yerr=.2, label='errors')
+print("T3", type(ax.legend().legend_handles[0]).__name__); plt.close("all")
+ax = plt.gca(); ax.errorbar([1,2],[3,4],fmt='o',label='points')
+print("T4", isinstance(ax.legend().legend_handles[0],Line2D)); plt.close("all")
+ax = plt.gca(); l = ax.errorbar([1,2],[3,4],yerr=.2,fmt='o')[0]
+check = lambda: isinstance(ax.legend(handles=[l],labels=['data']).legend_handles[0],Line2D)
+print("T5", check()); l.get_marker(); print("T5b", check()); plt.close("all")
+ax = plt.gca(); eb = ax.errorbar([1,2],[3,4],yerr=.2,label='errors')
+print("T6", [t.get_text() for t in ax.legend(handles=[eb]).get_texts()], [t.get_text() for t in ax.legend(handles=[eb[0]]).get_texts()]); plt.close("all")
+ax = plt.gca(); eb = ax.errorbar([1,2],[3,4],yerr=.2,label='errors'); ax.plot([1,2],label='p')
+L = ax.legend(); print("T7", [t.get_text() for t in L.get_texts()], [type(h).__name__ for h in L.legend_handles]); plt.close("all")
+ax = plt.gca(); eb = ax.errorbar([1,2],[3,4],yerr=.2,fmt='none',label='nofmt')
+L = ax.legend(); print("T8", [t.get_text() for t in L.get_texts()], [type(h).__name__ for h in L.legend_handles]); plt.close("all")
+ax = plt.gca(); eb = ax.errorbar([1,2],[3,4],yerr=.2,label='_hidden')
+print("T9", [t.get_text() for t in ax.legend().get_texts()]); plt.close("all")
+fig = plt.figure(); ax = fig.gca(); eb = ax.errorbar([1,2],[3,4],yerr=.2,label='e'); eb[0].set_label('d')
+L = fig.legend(); print("T10", [t.get_text() for t in L.get_texts()], [type(h).__name__ for h in L.legend_handles]); plt.close("all")
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "S1 ('r', '--', 3.0, 0.5, 'None', 6.0, '_nolegend_')",
+    "S2 ((0.12156862745098039, 0.4666666666666667, 0.7058823529411765), 'None', 1.5, None, 'o', 6.0, '_nolegend_')",
+    "S3 ((0.12156862745098039, 0.4666666666666667, 0.7058823529411765), '-', 1.5, None, 'None', 6.0, '_nolegend_')",
+    "S4 ('green', ':', 1.5, None, 's', 8.0, '_nolegend_')",
+    "S5 ('g', '-', 2.0, None, '^', 6.0, '_nolegend_')",
+    "T1 ['data', 'errors']",
+    "T2 [True, False]",
+    "T3 LineCollection",
+    "T4 True",
+    "T5 True",
+    "T5b True",
+    "T6 ['errors'] ['_nolegend_']",
+    "T7 ['p', 'errors'] ['Line2D', 'LineCollection']",
+    "T8 ['nofmt'] ['LineCollection']",
+    "T9 []",
+    "T10 ['d', 'e'] ['Line2D', 'LineCollection']",
+  ]);
+});

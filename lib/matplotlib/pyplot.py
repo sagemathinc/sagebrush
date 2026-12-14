@@ -1363,12 +1363,27 @@ def _snapshot(p):
     return q
 
 
+def _eb_entry(p):
+    """an errorbar container's legend entry: a copy of the primitive its legend draws (the data line, else the first
+    bars) with the container's label, as matplotlib's legend takes the ErrorbarContainer apart from its data line"""
+    import copy
+    q = copy.copy(p)
+    q.options = type(p.options)(p.options)
+    q.options["label"] = p.options.get("container_label")
+    q.options["label_given"] = p.options.get("container_label_given")
+    q._eb_entry = True
+    return q
+
+
 def _handle_artist(p):
     """the artist for a primitive a legend shows, as its legend_handles lists it: a Line2D for a line (markers
     alone too, plot's or a Line2D's), a Rectangle with the shape's face, edge, fill and alpha for a patch, as
     matplotlib's legend handles"""
-    if getattr(p, "_eb_handle", False):
-        return _Artist(p, "collections.LineCollection")
+    if getattr(p, "_eb_entry", False):
+        if p._eb_has_bars:
+            return _EbLegendBars(p, "collections.LineCollection")
+        # (no bars: the data line, a Line2D)
+        return Line2D(p)
     if p.kind == "line" or (p.kind == "points" and hasattr(p, "_style_spec")):
         return Line2D(p)
     if p.kind == "polygon":
@@ -1529,6 +1544,9 @@ def _handle_prim(h):
     shape it would draw, as matplotlib's legend takes it"""
     if isinstance(h, ErrorbarContainer):
         h = h[0] if h[0] is not None else (h[2][0] if h[2] else None)
+        p = getattr(h, "_prim", None)
+        # (the container's own entry, its label and handle, not its data line's)
+        return _eb_entry(p) if p is not None and hasattr(p, "_eb_has_bars") else p
     p = getattr(h, "_prim", None)
     if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
         # (a plain Patch, a legend proxy with no shape of its own: its swatch alone, as matplotlib's legend draws it)
@@ -2024,6 +2042,15 @@ def _errorevery_mask(n, errorevery):
     mask = np.zeros(n, bool)
     mask[errorevery] = True
     return [bool(v) for v in mask.tolist()]
+
+
+class _EbLegendBars(_Artist):
+    """an errorbar's legend handle when it has bars: matplotlib's LineCollection of them, the first artist its
+    HandlerErrorbar draws"""
+
+
+_EbLegendBars.__module__, _EbLegendBars.__name__, _EbLegendBars.__qualname__ = ("matplotlib.collections",
+                                                                               "LineCollection", "LineCollection")
 
 
 class _ErrorbarLines(_Artist):
@@ -4001,12 +4028,37 @@ class Axes:
         # the errors; drawn above the bars, as its zorder puts it)
         data_prim = None
         if not none:
+            # (the data line's own style keywords, as matplotlib's errorbar passes them to it: line style, width,
+            # marker, marker size and alpha, over fmt's; the style as given kept for Line2D's getters)
+            ls = kw.get("linestyle", kw.get("ls", ls))
+            marker = kw.get("marker", marker)
+            lw, ms, alpha = kw.get("linewidth", kw.get("lw")), kw.get("markersize", kw.get("ms")), kw.get("alpha")
             if ls is None:
                 ls = "-"
-            if ls != "None":
-                data_prim = Line(xs, ys, color=col, thickness=1.5 * PT, marker=marker, markersize=3, label=label)
+            no_line = ls in ("None", "none", " ", "")
+            has_marker = marker not in (None, "", " ", "none", "None")
+            dcol, extra = col, {}
+            if alpha is not None:
+                dcol, extra = _opaque(col), {"alpha": alpha}
+            if not no_line:
+                if ls not in ("-", "solid"):
+                    extra["linestyle"] = ls
+                data_prim = Line(xs, ys, color=dcol, thickness=(float(lw) if lw is not None else 1.5) * PT,
+                                 marker=marker if has_marker else None,
+                                 markersize=float(ms) * PT / 2 if ms is not None else 3, **extra)
             else:
-                data_prim = Points(xs, ys, color=col, marker=marker or "o", size=3.5, label=label)
+                data_prim = Points(xs, ys, color=dcol, marker=marker if has_marker else "o",
+                                   size=float(ms) * PT / 2 if ms is not None else 3.5, **extra)
+            lname = {"solid": "-", "dashed": "--", "dashdot": "-.", "dotted": ":"}
+            # (its label matplotlib's '_nolegend_': the legend entry is the container's; one set since is the line's)
+            data_prim.options.update(label=None, label_given="_nolegend_")
+            # (no color given: the cycle's, as an RGB tuple, as matplotlib's errorbar takes it from get_next_color)
+            from matplotlib.colors import to_rgb as _to_rgb
+            data_prim._style_spec = {"color": color if color is not None else (fcolor if fcolor is not None else _to_rgb(col)),
+                                     "linestyle": "None" if no_line else lname.get(ls, ls),
+                                     "marker": marker if has_marker else "None",
+                                     "linewidth": float(lw) if lw is not None else float(rcParams["lines.linewidth"]),
+                                     "markersize": float(ms) if ms is not None else float(rcParams["lines.markersize"])}
         # (barsabove: the bars and caps drawn over the data line, as matplotlib's zorder below them puts it)
         data = None
         if barsabove and data_prim is not None:
@@ -4019,9 +4071,13 @@ class Axes:
             if data_prim is not None:
                 data = Line2D(self._add(data_prim))
         # (the legend's entry is the ErrorbarContainer's, after the other artists)
+        # (the data line a child of the Axes too, its own label shown once one is set, as matplotlib's; the container's
+        # label kept apart from it)
         handle = data or (barlines[0] if barlines else None)
         if handle is not None:
-            handle._prim.options.update(legend_role="container", label=label)
+            handle._prim.options.update(legend_role="both" if data is not None else "container",
+                                        container_label=None if label is None or str(label).startswith("_") else str(label),
+                                        container_label_given=None if label is None else str(label))
             # (its legend handle: the first of the artists matplotlib's HandlerErrorbar draws, a LineCollection of
             # the bars when there are any, else the data line, a Line2D)
             handle._prim._eb_has_bars = bool(barlines)
@@ -5332,10 +5388,17 @@ class Axes:
             if p.kind in ("text", "arrow", "image") or role == "none":
                 continue
             label = p.options.get("label")
-            if role in ("child", "both"):
+            # (an artist labelled '_nolegend_' left out, an errorbar's data line's until relabelled, as matplotlib's
+            # _get_legend_handles skips it)
+            if role in ("child", "both") and p.options.get("label_given") != "_nolegend_":
                 children.append((p, label))
             if role in ("container", "both"):
-                containers.append((p, label if role == "container" else None))
+                if hasattr(p, "_eb_has_bars"):
+                    # (an errorbar's container: its own entry, apart from its data line's)
+                    q = _eb_entry(p)
+                    containers.append((q, q.options.get("label")))
+                else:
+                    containers.append((p, label if role == "container" else None))
         return children + containers
 
     def legend(self, *args, loc=None, **kw):
@@ -5353,12 +5416,8 @@ class Axes:
             handles, labels = args
         elif len(args) > 2:
             raise TypeError("legend() takes from 0 to 2 positional arguments but %d were given" % len(args))
-        # (an errorbar's entry: its container, the Axes' own or one given in handles=, not its data line given alone)
-        errorbars = None
         if handles is not None:
-            handles = list(handles)
             prims = [_handle_prim(h) for h in handles]
-            errorbars = {id(p) for h, p in zip(handles, prims) if isinstance(h, ErrorbarContainer)}
             if labels is None:
                 # (entry_label: an artist whose handle has a label of its own, a 3-D collection's)
                 labels = [p.options.get("entry_label", p.options.get("label_given", p.options.get("label"))) for p in prims]
@@ -5431,13 +5490,7 @@ class Axes:
             _font_size(title_fontsize if title_fontsize is not None else default)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
-        snaps = []
-        for p, s in entries:
-            q = _snapshot(p)
-            if getattr(p, "_eb_has_bars", False) and (errorbars is None or id(p) in errorbars):
-                q._eb_handle = True
-            snaps.append((q, s))
-        leg = Legend(self, snaps, title, loc,
+        leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
                      None if anchor is None else tuple(anchor), pad, size, tsize)
         self.__dict__["_legend_obj"] = leg
         return leg
