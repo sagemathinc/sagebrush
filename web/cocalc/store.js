@@ -88,6 +88,9 @@ export class CocalcProjectStore {
     // (writes of ours landed so far: a read during which one landed is older than what we know, even if the text is
     //  the same again)
     this.landedSeq = 0;
+    // (reads of the file so far, numbered as they're sent, and the number of the newest one whose finding was taken:
+    //  replies can arrive out of order, and a question only ever moves to what a later read found (#5650, Codex reviews))
+    this.readSeq = 0; this.seenSeq = 0;
   }
 
   // The page opens TimeTravel asynchronously. A switch or sign-out can win that race.
@@ -442,7 +445,7 @@ export class CocalcProjectStore {
       //  counts as on the wire until this read is answered, so a newer save waits for it and an older conflict is never
       //  answered after a newer write: a Codex review)
       this.inflight = { text, gen };
-      const at = this.placement(), moves = this.moves, visit = this.visit;
+      const at = this.placement(), moves = this.moves, ticket = ++this.readSeq, visit = this.visit;
       let r;
       try { r = await this.files.read(this.path); } catch (e2) {
         this.inflight = null;
@@ -467,6 +470,9 @@ export class CocalcProjectStore {
         return this.landed(gen, "saved");
       }
       this.requeue(text, gen);
+      // (a question about what a later read found stands: what this read found is older than the version it offers
+      //  (#5650), and a poll reads any newer one.  A question from an earlier read takes what this one found: Codex reviews)
+      if (this.asking && ticket < this.seenSeq) return;
       if (disk === this.diskText && r.sha256 && !this.hostChanged) {
         // (the file is again the version this edit was made on (changed and changed back): no question to ask; the
         //  newest edit is written against it, after a backoff)
@@ -476,6 +482,7 @@ export class CocalcProjectStore {
       }
       let doc = null;
       try { doc = fromFile(this.name, disk); } catch {}
+      this.seenSeq = ticket;
       this.ask("diskChanged", CHANGED, { text: disk, key: versionKey(r.version), sha256: r.sha256, doc });
       // (I2: read before this file was shown again: what it asks about isn't known to be the disk now; read again at once)
       if (visit !== this.visit) { this.markUnknown(); this.checkSoon(0); }
@@ -781,7 +788,7 @@ export class CocalcProjectStore {
       this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
       return;
     }
-    const at = this.placement(), seq = this.landedSeq;
+    const at = this.placement(), seq = this.landedSeq, ticket = ++this.readSeq;
     let r;
     try { r = await this.files.read(this.path); } catch (e) { if (this.stale(epoch)) return; if (this.asking) this.markUnknown(); return this.failed(e); }
     if (this.stale(epoch)) return;
@@ -790,7 +797,7 @@ export class CocalcProjectStore {
     //  again: a Codex review)
     if (this.landedSeq !== seq) return;
     this.observed(r.sha256, false, at, epoch);
-    this.changed(decode(r.bytes), versionKey(r.version), r.sha256);
+    this.changed(decode(r.bytes), versionKey(r.version), r.sha256, ticket);
     // (I2: read before this file was shown again: what it asks about isn't known to be the disk now; read again at once)
     if (this.asking && visit !== this.visit) { this.markUnknown(); this.checkSoon(0); }
   }
@@ -800,7 +807,7 @@ export class CocalcProjectStore {
   //  (kept due, and tried again, after a failure (with the check's backoff), a move while it was out, or a write of ours
   //  landing meanwhile: a Codex review)
   async confirmRead(epoch) {
-    const at = this.placement(), moves = this.moves, seq = this.landedSeq;
+    const at = this.placement(), moves = this.moves, seq = this.landedSeq, ticket = ++this.readSeq;
     let r;
     try { r = await this.files.read(this.path); } catch (e) { return this.stale(epoch) ? undefined : this.failed(e); }
     if (this.stale(epoch)) return;
@@ -808,7 +815,7 @@ export class CocalcProjectStore {
     if (this.landedSeq !== seq || this.movedSince(at, moves) || this.pendingMoves > 0) return;
     const text = decode(r.bytes);
     // (a file changed between the version check and this read is handled as any change, at once (no wait between))
-    if (text !== this.diskText) { this.observed(r.sha256, false, at, epoch); return this.changed(text, versionKey(r.version), r.sha256); }
+    if (text !== this.diskText) { this.observed(r.sha256, false, at, epoch); return this.changed(text, versionKey(r.version), r.sha256, ticket); }
     const due = this.confirmAt;
     this.confirmAt = null;
     await this.observed(r.sha256, false, at, epoch);
@@ -817,9 +824,12 @@ export class CocalcProjectStore {
   }
 
   /** The file on disk is `text` (its version's key `key`), and differs from the version last read. */
-  changed(text, key, sha256 = null) {
+  changed(text, key, sha256 = null, ticket = ++this.readSeq) {
     // (already asking, or held by Cancel: the newest disk version, whatever it is (the original again, or not a notebook
     //  any more), is the one the dialog offers, never an older one; the question stays until it's answered)
+    // (a reply overtaken by a later read's, already taken: it decides nothing; the next check reads again)
+    if (this.asking && ticket < this.seenSeq) return;
+    this.seenSeq = Math.max(this.seenSeq, ticket);
     if (this.asking) {
       let d = null;
       try { d = fromFile(this.name, text); } catch {}
