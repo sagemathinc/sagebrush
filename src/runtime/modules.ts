@@ -27,6 +27,9 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
   load: (name: string) => any | null;
+  // Notebook import dependencies, including negative searches and sys.modules hits.
+  search?: (base: string, isPackage: boolean) => void;
+  cached?: (module: any, name?: string) => void;
   exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean }) => any;
   graded: (name: string, m: any) => void;
   astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
@@ -185,6 +188,7 @@ export function importModule(name: string): any {
     // (an import while a grading allowance is armed: a module already loaded is checked too, not only one
     // being loaded; bit 3 read as src/compile.ts reads it, not an interrupt poll; daybreak3's Q7 ruling on #628)
     if (Atomics.load(INTR, 0) & INTR_GRADING) loader.graded(name, existing);
+    loader.cached?.(existing, name);
     return existing;
   }
   const dot = name.lastIndexOf(".");
@@ -453,7 +457,11 @@ export function importFrom(m: any, name: string): any {
     raise(T.ImportError, `cannot import name '${name}' from '${typeName(m)}' object`);
   }
   const v = m[name];
-  if (v !== undefined && Object.prototype.hasOwnProperty.call(m, name)) return v;
+  if (v !== undefined && Object.prototype.hasOwnProperty.call(m, name)) {
+    // A previously imported child can already be bound on the package.
+    loader.cached?.(v);
+    return v;
+  }
   // (a session's module, Sage mode's __main__: a Sage name not loaded yet, `from __main__ import X`)
   if (m[NS_LAZY] !== undefined) {
     const lv = lazyName(m[NS_LAZY], name);

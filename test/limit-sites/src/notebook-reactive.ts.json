@@ -1,8 +1,8 @@
 {
- "src/notebook-reactive.ts ::  :: | { state: \"stale\"; why: \"budget\" | \"manual\" | \"ancestor\" | \"loaded\" | \"restart\" | \"interrupted\" | \"approval\"; note?: string } #0": {
+ "src/notebook-reactive.ts ::  :: | { state: \"stale\"; why: \"module\" | \"budget\" | \"manual\" | \"ancestor\" | \"loaded\" | \"restart\" | \"interrupted\" | \"approval\"; note?: string } #0": {
   "class": "none",
   "owner": "remote compute",
-  "reason": "The scheduler's existing automatic-run time budget, passed through a signature changed to carry a consent; it refuses nothing."
+  "reason": "The existing automatic-run budget is one reason for staleness. The added reason records a module change and sets no limit."
  },
  "src/notebook-reactive.ts :: families :: private async execute(required: Set<string>, optional: string[], budget: number, all: boolean, followAgain = false, initialForget: { names: string[]; cells: string[] } | null = null): Promise<RunReport> { #0": {
   "class": "none",
@@ -13,6 +13,11 @@
   "class": "none",
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through the wave plan's signatures and policy (the waves design r3); it refuses nothing."
+ },
+ "src/notebook-reactive.ts :: filesChanged :: const r = await this.execute(new Set(), optional, this.budget, false); #0": {
+  "class": "none",
+  "owner": "notebook",
+  "reason": "Passes the existing automatic-run time budget to data readers. The caller includes stale imports in the same report."
  },
  "src/notebook-reactive.ts :: forgetFirst :: budget: number, all: boolean, followAgain: boolean): Promise<RunReport> { #0": {
   "class": "none",

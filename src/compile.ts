@@ -736,10 +736,14 @@ R.loader.load = (name: string) => {
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {
-    if (absentFrom(d, leaf)) continue;
+    const absent = absentFrom(d, leaf);
     const pkg = pathJoin(d, leaf, "__init__.py");
+    const isPackage = !absent && fileExists(pkg);
+    // A negative listing skips both probes. A package wins over a sibling .py.
+    if (R.loader.search && !isVirtual(d)) R.loader.search(resolvePath(process.cwd(), cwdPath(pathJoin(d, leaf))), isPackage);
+    if (absent) continue;
     // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
-    if (fileExists(pkg)) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(pkg), pkg, name, true);
+    if (isPackage) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(pkg), pkg, name, true);
     const file = pathJoin(d, leaf + ".py");
     if (fileExists(file)) return isLibraryPackageFile(name, file) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(file), file, name, false);
     // (absolute, as CPython's: a relative sys.path entry against the current directory)

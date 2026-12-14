@@ -4866,13 +4866,8 @@ function filePut(path, data, changed) {
 // cells in parked notebooks stale, without executing code in the background.
 function filesChanged(paths, from = null) {
   if (kernel !== from) nb.filesChanged(paths);
-  const changed = new Set(paths);
   for (const { kernel: k } of kernels.values()) {
-    const r = k.reactive;
-    if (!r || k === kernel || k === from) continue;
-    const readers = [];
-    for (const [id, io] of r.files) if (io.reads.some((p) => changed.has(p))) readers.push(id);
-    for (const id of r.graph.closure(readers)) r.staleFromElsewhere(id);
+    if (k !== kernel && k !== from) k.reactive?.filesChanged(paths, true);
   }
 }
 // The workspace appends each local op's sequence to its call's collector before telling watchers.

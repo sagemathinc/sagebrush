@@ -67,7 +67,7 @@ export type CellState =
   | { state: "queued" }
   | { state: "running" }
   | { state: "done"; ok: boolean; ms: number }
-  | { state: "stale"; why: "budget" | "manual" | "ancestor" | "loaded" | "restart" | "interrupted" | "approval"; note?: string }
+  | { state: "stale"; why: "module" | "budget" | "manual" | "ancestor" | "loaded" | "restart" | "interrupted" | "approval"; note?: string }
   | { state: "cancelled"; by: string; why: "exception" | "error" | "interrupted" }
   // (submitted: the cell was just run, so a syntax error can be shown by running it)
   | { state: "error"; errors: CellError[]; submitted?: boolean };
@@ -190,7 +190,7 @@ export interface ExecResult {
   ms: number;
   stopped?: boolean;
   interrupted?: boolean;
-  files?: { reads: string[]; writes: string[] };
+  files?: { reads: string[]; writes: string[]; imports?: string[] };
   /** whether it showed a value (its last expression's): undefined when the kernel doesn't say (a remote one) */
   shown?: boolean;
   notRun?: "skip" | "wait";
@@ -267,7 +267,8 @@ export class Reactive {
   /** page-order scoping's names in the code that runs, and the names as written (xʹ2 -> x): replaced, never written */
   private scoped = new Map<string, string>();
   /** the files each cell read and wrote in its last run */
-  files = new Map<string, { reads: string[]; writes: string[] }>();
+  files = new Map<string, NonNullable<ExecResult["files"]>>();
+  private moduleStale = new Set<string>();
   /** the cells that showed a value in their last run (the output names' edges) */
   shown = new Set<string>();
   /** ms of automatic runs allowed after an action; Infinity = autorun, 0 = lazy */
@@ -425,6 +426,7 @@ export class Reactive {
       this.stale.clear();
       this.outcome.clear();
       this.files.clear();
+      this.moduleStale.clear();
       this.shown.clear();
       this.widgetDriven.clear();
       this.graph = new NotebookGraph();
@@ -532,13 +534,30 @@ export class Reactive {
     return this.serial(() => this.mutateAndRun([], [], this.budget, false));
   }
 
-  /** Files changed outside the cells (an upload): the cells that read them rerun, within the budget. */
-  filesChanged(paths: string[]): Promise<RunReport> {
+  // A module appearing, changing or disappearing must never run a cell. Hold
+  // its importers for an explicit run, even if the same change also touched
+  // data they read. Their descendants keep their last output, marked stale.
+  private modulesChanged(changed: Set<string>): string[] {
+    const importers: string[] = [];
+    for (const [id, io] of this.files) if (io.imports?.some((p) => changed.has(p))) {
+      this.moduleStale.add(id);
+      importers.push(id);
+    }
+    const stale = [...this.graph.closure(importers)].filter((id) => !this.errors.has(id));
+    for (const id of stale) this.markStale(id, "module");
+    return stale;
+  }
+
+  /** External file changes rerun data readers within budget, unless the notebook is parked. */
+  filesChanged(paths: string[], parked = false): Promise<RunReport> {
     return this.serial(async () => {
+      const stale = this.modulesChanged(new Set(paths));
       const readers = new Set(paths.flatMap((p) => this.graph.readersOf(p)).filter((id) => !this.errors.has(id)));
-      if (!readers.size) return this.report([], [], [], []);
       const optional = [...this.graph.closure(readers)].filter((id) => !this.errors.has(id));
-      return this.execute(new Set(), optional, this.budget, false);
+      if (parked) for (const id of optional) this.staleFromElsewhere(id);
+      if (parked || !optional.length) return this.report([], [...new Set([...stale, ...optional])], [], []);
+      const r = await this.execute(new Set(), optional, this.budget, false);
+      return { ...r, stale: [...new Set([...stale, ...r.stale])] };
     });
   }
 
@@ -795,6 +814,7 @@ export class Reactive {
       this.times.delete(id);
       this.outcome.delete(id);
       this.files.delete(id);
+      this.moduleStale.delete(id);
       this.shown.delete(id);
       // (and its run record: put back with the same ID, whether it shows a value is unknown until it runs again, #5603)
       this.graph.forgetRan(id);
@@ -919,7 +939,7 @@ export class Reactive {
     const manual = new Set(this.host.cells().filter((c) => c.manual).map((c) => c.id));
     // optional cells not run: manual ones, and everything downstream of them
     const held = new Set<string>();
-    for (const id of optional) if (manual.has(id) && !all) for (const d of this.graph.closure([id])) if (!required.has(d)) held.add(d);
+    for (const id of optional) if ((manual.has(id) || this.moduleStale.has(id)) && !all) for (const d of this.graph.closure([id])) if (!required.has(d)) held.add(d);
     // and those downstream of a stale cell not run now (a manual one left stale before, one over the budget): run, they
     // would use its old values, and look current
     const running = new Set([...required, ...optional.filter((id) => !held.has(id))]);
@@ -932,7 +952,7 @@ export class Reactive {
     const stale = new Set<string>(dropped);
     for (const id of held) {
       stale.add(id);
-      this.markStale(id, manual.has(id) ? "manual" : "ancestor");
+      this.markStale(id, this.moduleStale.has(id) ? "module" : manual.has(id) ? "manual" : "ancestor");
     }
     for (const id of order) this.host.status(id, { state: "queued" });
     // remote approval: the action's plan, before anything runs (the precount; the person's consent)
@@ -1051,19 +1071,7 @@ export class Reactive {
       }
       ran.push(id);
       this.stale.delete(id);
-      // files: what it read and wrote this time; a file it wrote, read by
-      // cells not in this run, makes them run after it (within the budget)
-      const io = r.files ?? { reads: [], writes: [] };
-      const prevIo = this.files.get(id);
-      if (io.reads.length || io.writes.length || prevIo) {
-        if (io.reads.length || io.writes.length) this.files.set(id, io);
-        else this.files.delete(id);
-        this.graph.setFiles(this.files);
-        // (a reader that ran before this write, in this run, read the old file: it reruns too)
-        for (const f of io.writes) for (const reader of this.graph.readersOf(f)) {
-          if (reader !== id && (!order.includes(reader) || ran.includes(reader)) && !this.errors.has(reader)) followUp.add(reader);
-        }
-      }
+      this.rememberFiles(id, r.files, order, ran, followUp);
       this.noteShown(id, r, order, ran, outFollow);
       this.times.set(id, r.ms);
       if (isAuto) autoMs += r.ms;
@@ -1189,16 +1197,7 @@ export class Reactive {
       const r = w.results[k] ?? { ok: false, ms: 0, stopped: true };
       ran.push(id);
       this.stale.delete(id);
-      const io = r.files ?? { reads: [], writes: [] };
-      const prevIo = this.files.get(id);
-      if (io.reads.length || io.writes.length || prevIo) {
-        if (io.reads.length || io.writes.length) this.files.set(id, io);
-        else this.files.delete(id);
-        this.graph.setFiles(this.files);
-        for (const f of io.writes) for (const reader of this.graph.readersOf(f)) {
-          if (reader !== id && (!order.includes(reader) || ran.includes(reader)) && !this.errors.has(reader)) followUp.add(reader);
-        }
-      }
+      this.rememberFiles(id, r.files, order, ran, followUp);
       this.noteShown(id, r, order, ran, outFollow);
       this.times.set(id, r.ms);
       if (isAuto) autoMs += r.ms;
@@ -1224,6 +1223,21 @@ export class Reactive {
       return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
     return this.report(ran, [...stale], failed, cancelled);
+  }
+
+  // Import searches stay out of the graph's writer-to-reader edges.
+  private rememberFiles(id: string, io: ExecResult["files"], order: string[], ran: string[], followUp: Set<string>) {
+    this.moduleStale.delete(id);
+    const prev = this.files.get(id);
+    if (io?.reads.length || io?.writes.length || io?.imports?.length) this.files.set(id, io);
+    else this.files.delete(id);
+    if (io?.reads.length || io?.writes.length || prev?.reads.length || prev?.writes.length) this.graph.setFiles(this.files);
+    if (!io?.writes.length) return;
+    this.modulesChanged(new Set(io.writes));
+    // A reader that ran before this write read the old file: it reruns too.
+    for (const f of io.writes) for (const reader of this.graph.readersOf(f)) {
+      if (reader !== id && (!order.includes(reader) || ran.includes(reader)) && !this.errors.has(reader)) followUp.add(reader);
+    }
   }
 
   // Mutation tracking: an updater in a run runs with its family, however it

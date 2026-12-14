@@ -78,7 +78,7 @@ import { __hooks, load as loadFiles, mount, mediate, put as putFile, putDir, scr
 import { relayChannel } from "./file-relay";
 import { consumeCtrlC } from "../src/runtime/interrupt";
 import { listingEpoch } from "../src/runtime/listing-epoch";
-import { raise, T } from "../src/runtime/object";
+import { dictDelete, raise, T } from "../src/runtime/object";
 import { decide, policyOf } from "./notebook/confine.js";
 import { startDirOf } from "./start-dir";
 import { ndWarm, ndWarmAsked } from "../src/runtime/nd";
@@ -99,6 +99,67 @@ import { brokerFetcher, BROKER_WAIT_MS } from "./broker-fetch";
 // library, under /$pyjs, is not a file of the notebook.)
 let reads = new Set<string>(), missing = new Set<string>(), writes = new Set<string>(), sources = new Set<string>();
 const mine = (p: string) => !p.startsWith("/$pyjs");
+// Module source is a stale-only dependency. Never treat a search as a data read:
+// putting a Python file in the workspace must not cause code to run.
+const modulePaths = new WeakMap<object, Set<string>>();
+let imports = new Set<string>(), namespaceDirs: string[] = [];
+R.loader.search = (base: string, isPackage: boolean) => {
+  if (!mine(base)) return;
+  if (!isPackage) imports.add(base + ".py");
+  namespaceDirs.push(base);
+  imports.add(base + "/__init__.py");
+};
+function includeModule(m: any) {
+  const paths = modulePaths.get(m);
+  if (paths) for (const p of paths) imports.add(p);
+}
+R.loader.cached = (m: any, name = "") => {
+  includeModule(m);
+  // A cached dotted import skips loading its parents too.
+  for (let dot = name.indexOf("."); dot >= 0; dot = name.indexOf(".", dot + 1)) {
+    includeModule(R.sysModules.$m.get(name.slice(0, dot)));
+  }
+};
+// Remember a module's own search and the imports its initialization used.
+// Pass them to the enclosing import (or cell), even on an ImportError.
+const loadModule = R.loader.load;
+R.loader.load = (name: string) => {
+  const outer = imports, dirs = namespaceDirs;
+  imports = new Set();
+  namespaceDirs = [];
+  try {
+    const m = loadModule(name);
+    // Only without a regular module can a directory alone supply a
+    // namespace package, including a missing parent of a dotted import.
+    if (m === null || m.$ns) for (const dir of namespaceDirs) imports.add(dir);
+    if (m && imports.size) modulePaths.set(m, imports);
+    return m;
+  } finally {
+    for (const p of imports) outer.add(p);
+    imports = outer;
+    namespaceDirs = dirs;
+  }
+};
+
+const changedModules = new Set<string>();
+function forgetChangedModules() {
+  if (!changedModules.size) return;
+  // Drop whole packages, including attributes bound by "from . import child".
+  const roots = new Set<string>();
+  for (const [name, m] of R.sysModules.$m) {
+    const paths = modulePaths.get(m);
+    if (typeof name !== "string" || !paths) continue;
+    for (const p of paths) if (changedModules.has(p)) {
+      roots.add(name.split(".")[0]);
+      break;
+    }
+  }
+  if (roots.size) for (const name of R.sysModules.$m.keys()) {
+    if (typeof name === "string" && roots.has(name.split(".")[0])) dictDelete(R.sysModules, name);
+  }
+  changedModules.clear();
+}
+
 // The init gate: awaiting-init -> validating -> ready | failed.  The session's
 // runtime waits for the init message's limits, and runs nothing before it is
 // given them (src/notebook-session.ts); runs that come earlier wait; failed
@@ -155,6 +216,9 @@ const session = notebookSession((m) => postMessage(m), {
       adopt();
       running = true;
       askRun = Number.isInteger(m.id) ? m.id : null;
+      if (m.mangle) forgetChangedModules();
+      else if (m.cell) changedModules.clear();
+      imports = new Set();
       reads = new Set();
       missing = new Set();
       writes = new Set();
@@ -168,10 +232,11 @@ const session = notebookSession((m) => postMessage(m), {
       // The graph needs every path, even a failed lookup. Only files actually found can be shared.
       const files = {
         reads: [...reads], writes: [...writes],
+        ...(imports.size ? { imports: [...imports] } : {}),
         ...(missing.size ? { found: [...reads].filter((p) => !missing.has(p)) } : {}),
         ...(sources.size ? { sources: [...sources] } : {}),
       };
-      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size ? { files } : {}) };
+      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size ? { files } : {}) };
     },
   },
 });
@@ -180,6 +245,7 @@ __hooks.changed = (path, data) => {
   // (scratch, for a document that may not change everything: kept in this worker only, never sent to the page)
   if (policySet && held?.state !== "on" && scratch(path)) return;
   if (mine(path)) writes.add(path);
+  if (path.endsWith(".py")) changedModules.add(path);
   postMessage({ fsChanged: path, data });
 };
 // (a change refused: the page shows its prompt for that path; `why` "changed": the permissions changed meanwhile)
@@ -426,12 +492,18 @@ self.onmessage = async (ev: MessageEvent) => {
     listingEpoch.n++;
     return;
   }
-  if (m.fsDir !== undefined) return putDir(m.fsDir, m.present);
+  if (m.fsDir !== undefined) {
+    changedModules.add(m.fsDir);
+    return putDir(m.fsDir, m.present);
+  }
   if (m.files) {
     for (const p of m.folders ?? []) putDir(p, true);
     return loadFiles(m.files);
   }
-  if (m.fsPut !== undefined) return putFile(m.fsPut, m.data, typeof m.tok === "string" ? m.tok : undefined);
+  if (m.fsPut !== undefined) {
+    if (m.fsPut.endsWith(".py")) changedModules.add(m.fsPut);
+    return putFile(m.fsPut, m.data, typeof m.tok === "string" ? m.tok : undefined);
+  }
   if (m.mount) return mount(m.mount);
   const mode = modeOfFlags(m);
   if (mode) {

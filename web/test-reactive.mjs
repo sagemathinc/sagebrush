@@ -374,25 +374,98 @@ try {
   // listed the search skips the directory. A plain file named helper forces the actual probes.
   await fileNew();
   await widen();
-  await set(["import json\nprint('library')", "try:\n    import helper\n    print(helper.value)\nexcept ImportError:\n    print('missing')"]);
+  await set(["import json\nprint(getattr(json, 'value', 'library'))", "try:\n    import helper\n    print(helper.value)\nexcept ImportError:\n    print('missing')"]);
   await run([0, 1]);
   ok((await out(0)) === "library" && (await out(1)) === "missing", "library and missing imports in the initial directory");
+  const staleCells = async (expected, why) => {
+    // Status events update the toolbar on the next animation frame.
+    const [ids, marked, button] = await ev(`new Promise(resolve => requestAnimationFrame(() => {
+      const nb = sagebrush.notebook, cells = nb.cells(), b = document.querySelector("#runstale");
+      resolve([nb.reactive.staleSummary().cells.map(id => cells.findIndex(c => c.id === id)).sort(),
+        cells.flatMap((c, i) => c.el.classList.contains("stale") ? [i] : []), b.hidden ? "" : b.textContent]);
+    }))`);
+    ok(JSON.stringify(ids) === JSON.stringify(expected) && JSON.stringify(marked) === JSON.stringify(expected)
+      && (ids.length ? button.startsWith(`Run ${ids.length} stale`) : !button), `${why} (${JSON.stringify([ids, marked, button])})`);
+  };
   const jsonDrop = await create("/json.py", "value = 1");
   ok(!jsonDrop.some(e => e.ran.length), "adding json.py never reruns import json");
+  await staleCells([0], "a new module shadowing a library makes its importer stale");
+  await run(0);
+  ok((await out(0)) === "1", "a manual import sees the new json.py");
   await create("/helper", "marker");
   await run(1);
   const moduleReads = () => ev("sagebrush.notebook.reactive.files.get(sagebrush.notebook.cells()[1].id)?.reads ?? []");
   ok(!(await moduleReads()).length, `module probes stay out of reads (${JSON.stringify(await moduleReads())})`);
   const helperDrop = await create("/helper.py", "value = 42");
   ok(!helperDrop.some(e => e.ran.length) && (await out(1)) === "missing", "adding helper.py never reruns a missing import");
+  await staleCells([1], "a failed import becomes stale when the source appears");
   await run(1);
   ok((await out(1)) === "42" && !(await moduleReads()).length, "a manual run imports helper without subscribing to its source");
+  await set([null, "import helper\nprint(helper.value)", "print(helper.value * 2)"]);
+  await run([1, 2]);
   await ev("sagebrush.workspace.write('/helper.py', 'value = 43').then(() => true)");
   ok(!(await delivered("/helper.py")).some(e => e.ran.length), "changing an imported module does not rerun its importer");
-  for (const p of ["/json.py", "/helper.py", "/helper"]) {
+  ok((await out(1)) === "42" && (await out(2)) === "84", "the last results stay visible");
+  await staleCells([1, 2], "only the importer below and its dependent are stale");
+  await ev("document.querySelector('#runstale').click(); true");
+  await until("document.querySelector('#runstale').hidden", 5000);
+  ok((await out(1)) === "43" && (await out(2)) === "86", `Run stale reads the edit (${await out(1)}, ${await out(2)})`);
+  await staleCells([], "Run stale clears both marks");
+  await set([null, "from helper import value\nprint(value)", "print(value * 2)"]);
+  await run([1, 2]);
+  await ev("sagebrush.files.add([new File(['value = 44'], 'helper.py')])");
+  ok(!(await delivered("/helper.py")).some(e => e.ran.length), "uploading a module runs no cells");
+  await staleCells([1, 2], "from-import on a cache hit tracks uploads too");
+  await run(1);
+  ok((await out(1)) === "44" && (await out(2)) === "88", "a manual run reads the upload");
+  // A simultaneous data dependency must not turn the import into an automatic run.
+  await set([null, "from helper import value\nprint(value)\nsource = open('helper.py').read()"]);
+  await run(1);
+  await ev("sagebrush.workspace.remove('/helper.py').then(() => true)");
+  ok(!(await delivered("/helper.py")).some(e => e.ran.length), "removing a module runs no cells");
+  await staleCells([1, 2], "removing the module makes both cells stale");
+  ok((await run(1)).failed.includes(1) && /ModuleNotFoundError/.test(await out(1)), "the deleted module cannot be imported from cache");
+  for (const p of ["/json.py", "/helper"]) {
     await ev(`sagebrush.workspace.remove('${p}').then(() => true)`);
     await delivered(p);
   }
+
+  await fileNew();
+  await widen();
+  await create("/mods/helper/__init__.py", "offset = 0\nfrom .child import value");
+  await create("/mods/helper/child.py", "value = 21");
+  await set(["import sys\nsys.path.insert(0, 'mods')", "import helper\nprint(helper.value)", "from helper.child import value\nprint(value)"]);
+  await run([0, 1, 2]);
+  ok((await out(1)) === "21" && (await out(2)) === "21", "a package on a relative search path");
+  await ev("sagebrush.workspace.write('/mods/helper/child.py', 'from . import offset\\nvalue = 22 + offset').then(() => true)");
+  ok(!(await delivered("/mods/helper/child.py")).some(e => e.ran.length), "a changed submodule runs no cells");
+  await staleCells([1, 2], "the package and cached submodule imports are stale");
+  await run([1, 2]);
+  ok((await out(1)) === "22" && (await out(2)) === "22", "the package initializer sees the new child");
+  await ev("sagebrush.workspace.write('/mods/helper/__init__.py', 'offset = 1\\nfrom .child import value\\nvalue *= 2').then(() => true)");
+  ok(!(await delivered("/mods/helper/__init__.py")).some(e => e.ran.length), "a changed initializer runs no cells");
+  await staleCells([1, 2], "both imports depend on the initializer");
+  await run([1, 2]);
+  ok((await out(1)) === "46" && (await out(2)) === "23", "the updated initializer and child both run on request");
+
+  // A second from-import can find a child already bound on the package.
+  await create("/mods/helper/extra.py", "value = 7");
+  await set([null, "from helper import extra", "from helper import extra as cached\nprint(cached.value)"]);
+  await run([1, 2]);
+  await ev("sagebrush.workspace.write('/mods/helper/extra.py', 'value = 8').then(() => true)");
+  ok(!(await delivered("/mods/helper/extra.py")).some(e => e.ran.length) && (await out(2)) === "7", "a cached child stays put until asked");
+  await staleCells([1, 2], "both from-imports track a child bound on the package");
+  await run(2);
+  ok((await out(2)) === "8", "a manual from-import reads the new child");
+
+  // Missing parent, then a namespace package (no __init__.py).
+  await set([null, "import nspkg.child\nprint(nspkg.child.value)", "print(nspkg.child.value * 2)"]);
+  ok((await run([1, 2])).failed.includes(1) && /ModuleNotFoundError/.test(await out(1)), "a missing parent fails the import");
+  const nsDrop = await create("/nspkg/child.py", "value = 23");
+  ok(!nsDrop.some(e => e.ran.length), "adding a namespace package runs no cells");
+  await staleCells([1, 2], "the failed import and cancelled dependent become stale");
+  await run(2);
+  ok((await out(2)) === "46", "running the dependent finds the new namespace package");
 
   // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the
   // test driver's imports for CDP, without exposing sync internals in the application.
