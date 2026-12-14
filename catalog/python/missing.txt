@@ -256,7 +256,6 @@ numpy.nanstd
 numpy.nanvar
 numpy.ndarray
 numpy.negative
-numpy.nextafter
 numpy.not_equal
 numpy.number
 numpy.polynomial.Chebyshev
