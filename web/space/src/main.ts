@@ -2007,7 +2007,7 @@ ui.runall.onclick = async () => {
     const r = await runNode(nd);
     // (the one Stop interrupted is stopped, not failed)
     if (runAll.stop) break;
-    if (r.failed) { failed++; break; }
+    if ("failed" in r && r.failed) { failed++; break; }
     if (r.ok) done++; else if (!r.stopped) failed++;
   }
   const stopped = runAll.stop;

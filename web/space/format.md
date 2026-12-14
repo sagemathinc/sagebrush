@@ -64,8 +64,9 @@ Use **Save** to keep the program and position in the file. Here is a sphere for 
 - `budget` is positive wall-clock seconds for the entire Run including startup and all passes.
   The default is 20 and the site maximum is 60. At the deadline the worker stops and the best
   surface stays visible. **Stop**, editing the program or leaving the space cancels the job.
-- Opening restores the finest cached grid without running code. Only the exact starter can run
-  automatically on a miss. Its first grid ships with the site. Custom code needs **Run** or **Run all**.
+- Opening restores the finest cached grid. Only the exact starter runs automatically, resuming
+  refinement under the budget if the grid is below the target. Its first grid ships with the site.
+  Custom code always needs **Run** or **Run all** to compute a new grid.
   Cache keys include the engine build, code, mode and target resolution. Browser storage shares
   the edit limits (200 entries and 4 MiB total), evicting least recently used entries first.
   Oversized meshes or unavailable storage can prevent reuse. Scenes in a space share an 8 MiB budget.

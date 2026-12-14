@@ -18,14 +18,40 @@ async function keyFor(nd) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
   return EDIT + "mesh:" + Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
 }
-function cached(key): Result | undefined {
+// Check every stored mesh before handing its arrays to three.js. Converting to
+// typed arrays would silently coerce bad coordinates and truncate indices.
+function validScene(scene) {
+  if (!Array.isArray(scene?.objects)) return false;
+  let surface = false;
+  for (const m of scene.objects) {
+    const { pos, idx, colors } = m;
+    if (!Array.isArray(pos) || pos.length % 3 || !pos.every((x) => Number.isFinite(x) && Number.isFinite(Math.fround(x)))) return false;
+    if (m.type !== "mesh") continue;
+    if (!Array.isArray(idx) || idx.length % 3 || (!idx.length && pos.length) ||
+        !idx.every((i) => Number.isInteger(i) && i >= 0 && i < pos.length / 3)) return false;
+    if (colors != null && (!Array.isArray(colors) || colors.length !== pos.length || !colors.every(Number.isFinite))) return false;
+    if (idx.length) surface = true;
+  }
+  return surface;
+}
+function cached(key, target): Result | undefined {
   if (!key) return;
-  try { return memory.get(key) ?? JSON.parse(localStorage.getItem(key) ?? "null"); } catch {}
+  const hit = memory.get(key);
+  if (hit) return hit;
+  try {
+    const text = localStorage.getItem(key);
+    if (text === null) return;
+    const value = JSON.parse(text);
+    if (Number.isSafeInteger(value?.points) && value.points >= 3 && value.points <= target &&
+        typeof value.scene === "string" && value.scene.length <= KEPT.bytes && validScene(JSON.parse(value.scene))) return value;
+  } catch {}
+  // Invalid entries must not win the finest-pass comparison on a later Run.
+  try { localStorage.removeItem(key); } catch {}
 }
 // Touch both LRU lists on a hit. Scenes can be larger than an individual code edit,
-// but still share the total keep budget. Keep the finest pass on a short rerun.
+// but still share the total keep budget.
 function remember(key, value: Result) {
-  if (!key || value.scene.length > KEPT.bytes || (cached(key)?.points ?? 0) > value.points) return;
+  if (!key || value.scene.length > KEPT.bytes) return;
   memory.delete(key);
   memory.set(key, value);
   let bytes = 0;
@@ -117,34 +143,32 @@ export function mathObjects({ show, status }) {
     try {
       const key = await keyFor(nd);
       if (!valid()) return;
-      const hit = cached(key);
-      if (hit && typeof hit.scene === "string" && Number.isSafeInteger(hit.points) && hit.points > 0 && hit.points <= resolution(nd)) {
-        try {
-          if (!display(state, hit)) throw Error("Empty cache entry");
+      const target = resolution(nd);
+      const restoreBest = () => {
+        const hit = cached(key, target);
+        if (hit && hit.points > state.points && display(state, hit)) {
           remember(key, hit);
           say(state, hit.points + " points · cached");
-          return;
-        } catch { memory.delete(key); }
-      }
+        }
+        return state.points === target;
+      };
+      if (restoreBest()) return;
       if (nd.code !== cayley || (nd.mode ?? "sage") !== "sage") return;
-      if (resolution(nd) >= 10) {
+      if (state.points < 10 && target >= 10) {
         preview ??= fetch("/space/cayley.json").then((r) => r.ok ? r.text() : null).catch(() => null);
         const scene = await preview;
         if (!valid()) return;
         if (scene && display(state, { points: 10, scene })) {
-          remember(key, { points: 10, scene });
           say(state, "10 points");
-          if (resolution(nd) === 10) return;
+          if (target === 10) {
+            remember(key, { points: 10, scene });
+            return;
+          }
         }
       }
       queue = queue.then(async () => {
-        if (!valid()) return;
-        const hit = cached(key);
-        if (hit?.points === resolution(nd) && display(state, hit)) {
-          say(state, hit.points + " points · cached");
-          return;
-        }
-        await compute(nd, true);
+        // Another starter may have finished a finer pass while we waited.
+        if (valid() && !restoreBest()) await compute(nd, true);
       }).catch((e) => { if (valid()) say(state, e.message); });
     } catch (e) { if (valid()) say(state, e.message); }
   }
@@ -170,14 +194,15 @@ export function mathObjects({ show, status }) {
       const r = await run(code, mode, {
         signal: job.signal, budgetMs: seconds(nd) * 1000,
         surface: {
-          setup: install, first: automatic && state.points ? 20 : 10, target,
+          setup: install, first: automatic && state.points ? state.points * 2 : 10, target,
           async show(points, scene) {
             const id = await key;
             if (gone || job.signal.aborted || state.job !== job || points < state.points) return;
             const result = { points, scene };
             // A small component can fall between every sample of the first grid.
-            if (display(state, result)) remember(id, result);
-            else if (points === target) throw Error("Expected a nonempty surface");
+            if (display(state, result)) {
+              if ((cached(id, target)?.points ?? 0) <= points) remember(id, result);
+            } else if (points === target) throw Error("Expected a nonempty surface");
             if (points < target) progress();
           },
         },

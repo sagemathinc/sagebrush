@@ -51,6 +51,11 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: `
       if (window.hold) this.addEventListener("message", e => e.stopImmediatePropagation());
     }
     postMessage(data, ...args) {
+      if (window.grids && data.code?.startsWith("plot_points = ")) {
+        const n = parseInt(data.code.slice("plot_points = ".length));
+        grids.push(n);
+        if (window.hold40 && n === 40) return;
+      }
       if (typeof data.code === "string" && data.code.startsWith("plot_points = 20")) window.finer = true;
       super.postMessage(data, ...args);
     }
@@ -288,6 +293,121 @@ for (const text of ["Old caption", undefined]) {
   ok(await until('space3d.xr.panel?.state === "done" && created === before + 1 && mesh()?.geometry.attributes.position.count === 64'), "headset runs the displayed plane");
   await ev('space3d.xr.press("close")');
 }
+
+// Run all counts a math error and continues to the next object.
+const pair = space({ ...py, id: "bad", code: "raise ValueError('bad surface')" });
+pair.nodes.push(py);
+await ev(`space3d.load(${JSON.stringify(pair)}, "Surfaces")`);
+await ev('window.before = created; click("runall")');
+ok(await until('q("[data-c=runall]").textContent === "Run all"') &&
+  await ev('created === before + 2 && q("[data-c=status]").textContent === "ran 2 of 2, 1 failed" && !!space3d.objects[1].userData.plot'),
+  "Run all continues after a math error", await ev('q("[data-c=status]").textContent'));
+
+// Seed the actual storage key on its first read, without duplicating the build hash.
+async function fresh() {
+  await ev("localStorage.clear(); window.oldPage = true");
+  await send("Page.reload");
+  ok(await until("!window.oldPage && " + ready, 30000), "fresh mesh cache");
+  await ev(`window.grids = [];
+    const request = window.fetch;
+    window.fetch = (...args) => {
+      if (args[0] === "/space/cayley.json") window.requestedPreview = true;
+      return request(...args);
+    };
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function(k) {
+      if (k.startsWith("space3d:edit:mesh:")) {
+        window.key ??= k;
+        if (window.seed) { this.setItem(k, JSON.stringify(seed)); window.seed = null; }
+      }
+      return get.call(this, k);
+    };`);
+}
+async function openMesh(node, seed = "null") {
+  await ev(`window.key = null; window.seed = ${seed}; window.before = created`);
+  await load(node);
+  await ev('space3d.select("m")');
+}
+await fresh();
+for (const suffix of [" ", "\n"]) {
+  await openMesh({ ...cubic, code: cubic.code + suffix });
+  ok(await until("!!key") && await ev('state() === "Press Run" && !plot() && created === before && !window.requestedPreview'),
+    "only the exact starter runs on open", suffix);
+}
+
+const triangle = { type: "mesh", pos: [0,0,0, 1,0,0, 0,1,0], idx: [0,1,2] };
+const plane = { ...py, resolution: 12 };
+for (const [i, bad] of [
+  { pos: "garbage" }, { idx: "012" }, { colors: [255,0,0] }, { pos: [0,0,0, 1,0,0, 0,1,0,0] },
+  { idx: [0,1,2,0] }, { idx: [0,1,3] }, { idx: [0,1,1.5] }, { idx: [-1,1,2] },
+  { pos: [NaN,0,0, 1,0,0, 0,1,0] }, { idx: [0,1,NaN] },
+].entries()) {
+  // JSON storage turns NaN into null. A good first mesh must not hide a bad second one.
+  const scene = JSON.stringify({ objects: [triangle, { ...triangle, ...bad }] });
+  await openMesh({ ...plane, code: plane.code + "\n# " + i }, JSON.stringify({ points: 12, scene }));
+  ok(await until("!!key") && await ev('!plot() && !localStorage[key] && state() === "Press Run" && created === before'),
+    "reject corrupt mesh " + i, await ev("[state(),!!plot()]"));
+}
+await ev('q(".run").click()');
+ok(await until('state() === "12 points" && mesh()?.geometry.attributes.position.count === 169 && JSON.parse(localStorage[key]).points === 12'),
+  "Run replaces corrupt storage with the requested plane");
+await ev("window.good = JSON.parse(localStorage[key])");
+const corrupt = JSON.stringify({ objects: [{ ...triangle, idx: [0,1,3] }] });
+await openMesh({ ...cubic, resolution: 12 }, JSON.stringify({ points: 12, scene: corrupt }));
+ok(await until('state() === "12 points" || state() === "12 points · cached"') &&
+  await ev('state() === "12 points" && created === before + 1 && grids.at(-1) === 12 && mesh()?.geometry.attributes.position.count > 757 && JSON.parse(localStorage[key]).points === 12'),
+  "starter recomputes a corrupt hit on open", await ev("[state(),mesh()?.geometry.attributes.position.count]"));
+
+await openMesh(plane, "({...good, points: 13})");
+ok(await until("!!key") && await ev('!plot() && !localStorage[key] && state() === "Press Run"'), "remove over-resolution entry");
+await ev('q(".run").click()');
+ok(await until('state() === "12 points"') && await ev("JSON.parse(localStorage[key]).points === 12"),
+  "over-resolution entry cannot block replacement", await ev("JSON.parse(localStorage[key]).points"));
+await openMesh(plane);
+ok(await until('state() === "12 points · cached" && mesh()?.geometry.attributes.position.count === 169 && created === before', 2000),
+  "replacement is reusable");
+
+// Two padded scenes fit the memory byte budget, three do not. Clear storage
+// between opens so it cannot turn a memory miss into a hit.
+const padded = "({...good, scene: good.scene.padEnd(1536 * 1024)})";
+for (const [name, seed, hit] of [["A", padded, true], ["B", padded, true], ["A", null, true],
+  ["C", padded, true], ["B", null, false], ["A", null, true], ["C", null, true]]) {
+  await ev("localStorage.clear()");
+  await openMesh({ ...plane, code: plane.code + "\n# " + name }, seed);
+  ok(await until("!!key || !!plot()", 2000) && await ev(`created === before && ${hit
+    ? 'state() === "12 points · cached" && mesh()?.geometry.attributes.position.count === 169'
+    : 'state() === "Press Run" && !plot()'}`), "memory LRU " + name + (hit ? " hit" : " miss"), await ev("state()"));
+}
+
+// Leave before 20, then reopen a legacy 10-point entry. Hold the last pass
+// so the next reload can only restore the completed 20-point mesh.
+await fresh();
+await ev("window.hold = true");
+await openMesh(cubic);
+ok(await until('state() === "10 points · refining…" && created === 1') && await ev("!localStorage[key]"),
+  "unfinished starter does not persist the bundled preview", await ev("state()"));
+await load();
+ok(await until("closedJobs === 1"), "leaving the preview cancels its worker");
+await fresh();
+await ev('fetch("/space/cayley.json").then(r => r.text()).then(s => { window.preview = s; window.hold = true; })');
+await openMesh({ ...cubic, budget: 1 }, "({points: 10, scene: preview})");
+ok(await until('state() === "stopped at 10 points (budget)" && closedJobs === 1 && mesh()?.geometry.attributes.position.count === 757', 3000),
+  "resumed starter keeps the cached grid at the deadline", await ev("state()"));
+await ev("window.previewKey = key; window.hold = false; window.hold40 = true; grids.length = 0");
+await openMesh(cubic);
+ok(await until('grids.includes(40) || state() === "10 points · cached"') &&
+  await ev('grids.join() === "20,40" && state() === "20 points · refining…" && mesh()?.geometry.attributes.position.count === 2595 && JSON.parse(localStorage[previewKey]).points === 20'),
+  "resume a cached preview from 20 and save only the finished grid", await ev("[state(),grids]"));
+await screenshot("resume20");
+await ev("window.oldPage = true");
+await send("Page.reload");
+ok(await until("!window.oldPage && " + ready, 30000), "fresh viewer after interrupted refinement");
+await ev("window.grids = []; window.start = performance.now()");
+await openMesh(cubic);
+ok(await until('state() === "40 points" || state()?.endsWith("cached")', 25000) &&
+  await ev('grids.join() === "40" && state() === "40 points" && mesh()?.geometry.attributes.position.count === 10963 && created === 1'),
+  "resume from 20 directly to 40", await ev("[state(),grids,Math.round(performance.now()-start)]"));
+await screenshot("resume40");
 ok(!errors.length, "no page errors", errors);
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
