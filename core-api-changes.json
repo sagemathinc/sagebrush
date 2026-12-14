@@ -176,6 +176,13 @@
    "upstream": "matplotlib 3.11.1",
    "reason": "Matplotlib 3.11.1's own errorbar signature (inspect.signature: fmt then keyword-only ecolor, elinewidth, capsize, barsabove, lolims, uplims, xlolims, xuplims, errorevery, capthick, elinestyle; color and label among **kwargs). The recorded order put color and label where matplotlib has barsabove and lolims, so a positional call such as errorbar(x, y, 1, None, '', None, None, 0, False, False, True) drew the wrong one-sided bar (backlog #12944, item 4, a silent wrong plot). The parameters after fmt are still taken positionally in matplotlib's order, with matplotlib's deprecation warning naming ecolor, as matplotlib 3.11.1 takes them; color and label are keywords, as in matplotlib. Every keyword call keeps its meaning.",
    "pr": 13378
+  },
+  {
+   "name": "numpy.nextafter",
+   "old": "(x1, x2, out=, **kw=)",
+   "new": "(x1, x2, *args=, out=, **kw=)",
+   "reason": "NumPy's ufunc call parses its output positionally and by keyword differently (NumPy 2.5.1): a positional output must be an array or None (np.nextafter(1.0, 2.0, (o,)) is a TypeError, 'return arrays must be of ArrayType', leaving o untouched), a keyword out= may be a tuple of one, both together are refused, and a fourth positional argument is refused; one parameter can't tell a positional tuple from a keyword one. Every call the recorded signature took is still taken with its meaning, except the positional tuple NumPy refuses (Codex review of daedaa16).",
+   "pr": 9980
   }
  ]
 }
