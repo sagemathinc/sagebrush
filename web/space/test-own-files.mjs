@@ -74,6 +74,7 @@ const JSC = "import { helper } from \"./d.js\";\n\nexport function main() {\n  r
 const seeded = await ev(`(async () => {
   const w = window.sagebrush.workspace;
   await w.mkdir("/proj/sub");
+  await w.create("/My sketch.space.json", { content: JSON.stringify({ format: "sagebrush-space", version: 1, nodes: [] }) });
   await w.create("/proj/b.py", { content: "def f(x):\\n    \\"\\"\\"One more than x.\\"\\"\\"\\n    return x + 1\\n" });
   await w.create("/proj/a.py", { content: "from b import f\\n\\n\\ndef g():\\n    return f(2)\\n\\n\\nprint(g())\\n" });
   await w.create("/proj/sub/c.sage", { content: "R.<t> = QQ[]\\nprint(t^2 + 1)\\n" });
@@ -104,6 +105,8 @@ const showFiles = async () => {
 await showFiles();
 await until(`!!document.querySelector('#wssidebar .frow[data-path="/proj"]')`, 10000);
 const FOLDER_MORE = `[...(document.querySelector('#wssidebar .frow[data-path="/proj"]')?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "⋯")`;
+const SPACE_MORE = FOLDER_MORE.replace("/proj", "/My sketch.space.json");
+ok((await menuOf(SPACE_MORE))?.includes("Open in 3D"), "a space file can be opened in 3D from its menu");
 const ALL_MORE = `[...document.querySelectorAll('#wssidebar button')].find((b) => b.textContent.trim() === "⋯" && b.title.startsWith("Trash"))`;
 ok((await menuOf(FOLDER_MORE))?.includes("Open in 3D"), "on DEV, a folder's ⋯ has Open in 3D");
 ok((await menuOf(ALL_MORE))?.includes("Open all files in 3D"), "and the files' ⋯ has Open all files in 3D");
