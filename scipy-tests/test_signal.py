@@ -58,6 +58,10 @@ show("threshold", lambda: find_peaks(s, threshold=0.5))
 show("threshold-pair", lambda: find_peaks(s, threshold=(0.2, 1.0)))
 show("threshold-max", lambda: find_peaks(s, threshold=(None, 0.3)))
 show("threshold-array", lambda: find_peaks(s, threshold=np.linspace(0, 1, s.size)))
+# (a threshold equal to a peak's smallest or largest step keeps it)
+show("threshold-equal-min", lambda: find_peaks([0, 3, 1, 4, 0], threshold=2))
+show("threshold-equal-max", lambda: find_peaks([0, 3, 1, 4, 0], threshold=(None, 3)))
+show("threshold-equal-both", lambda: find_peaks([0, 3, 1, 4, 0], threshold=(2, 4)))
 show("distance", lambda: find_peaks(s, distance=10))
 show("distance-1", lambda: find_peaks(s, distance=1))
 show("distance-float", lambda: find_peaks(s, distance=7.2))
@@ -73,6 +77,8 @@ show("prominence-wlen", lambda: find_peaks(s, prominence=1, wlen=11))
 show("prominence-wlen-even", lambda: find_peaks(s, prominence=1, wlen=10))
 show("prominence-wlen-float", lambda: find_peaks(s, prominence=1, wlen=6.5))
 show("prominence-wlen-2", lambda: find_peaks(s, prominence=0, wlen=2))
+show("prominence-wlen-1.5", lambda: find_peaks(s, prominence=0, wlen=1.5))
+show("prom-wlen-1.5", lambda: peak_prominences([0, 1, 3, 1, 0], [2], wlen=1.5))
 show("width", lambda: find_peaks(s, width=3))
 show("width-pair", lambda: find_peaks(s, width=(1, 2.5)))
 show("width-max", lambda: find_peaks(s, width=(None, 1)))
@@ -102,15 +108,15 @@ show("plateau-step", lambda: find_peaks([0, 1, 1, 2, 2, 1]))
 show("plateau-wide", lambda: find_peaks(np.r_[0, np.ones(10), 0], plateau_size=1, width=0))
 show("plateau-wlen", lambda: find_peaks([0, 1, 1, 1, 1, 1, 0], prominence=0, wlen=3))
 
-# Distance: the highest kept first; ties between equal heights
-show("ties-3", lambda: find_peaks([0, 1, 0, 1, 0, 1, 0], distance=3))
+# Distance: the highest kept first.  Equal peaks closer than distance are
+# not here: which SciPy keeps follows NumPy's unstable sort and changes with
+# the CPU (#11663; Sagebrush's order is pinned in test/scipy-signal-ties.test.ts).
+# These ties are never closer than distance to each other, so every order
+# gives one answer.
 show("ties-2", lambda: find_peaks([0, 1, 0, 1, 0, 1, 0], distance=2))
-show("ties-5", lambda: find_peaks([0, 1, 0, 1, 0, 1, 0, 1, 0], distance=5))
 show("ties-mixed", lambda: find_peaks([0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 0], distance=4))
-show("ties-many", lambda: find_peaks(np.tile([0.0, 1.0], 40), distance=3))
-show("ties-many-4", lambda: find_peaks(np.tile([0.0, 1.0, 0.0], 30), distance=4.5))
 show("ties-two-levels", lambda: find_peaks(np.tile([0.0, 1.0, 0.0, 2.0], 25), distance=3))
-show("ties-plateaus", lambda: find_peaks(np.tile([0.0, 1.0, 1.0, 0.0], 12), distance=5))
+show("ties-apart", lambda: find_peaks(np.tile([0.0, 1.0, 0.0, 0.0], 20), distance=4))
 show("distance-height", lambda: find_peaks(s, height=2, distance=15))
 
 # Edge cases
