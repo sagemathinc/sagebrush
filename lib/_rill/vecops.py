@@ -526,7 +526,12 @@ def _incomparable_keys(inc, t):
     is refused."""
     from .base import coerce
     if inc.type == t or ORDER.index(inc.type) < ORDER.index(t):
-        return set(_key(e, t) for e in (inc.data if inc.type == t else coerce(inc, t)))
+        keys = set(_key(e, t) for e in (inc.data if inc.type == t else coerce(inc, t)))
+        # (with two NA or NaN keys, R's exclusion depends on their order and on the table, R 4.5.3:
+        # match(NaN, c(NA, NaN), incomparables = c(NA, NaN)) is 2 but with c(NaN, NA) is NA; one alone is exact)
+        if sum(1 for k in keys if k == ("NA",) or k == ("NaN",) or (type(k) is tuple and "NaN" in k)) > 1:
+            raise NotSupported("incomparables with more than one NA or NaN value")
+        return keys
     if inc.type == "double" and t in ("logical", "integer"):
         keys = set()
         for e in inc.data:
