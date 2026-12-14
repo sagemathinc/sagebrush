@@ -13,7 +13,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from gen import operations, render, units
+from gen import dataflow, operations, render, units
 from triage import compare, normalize
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rill-tests"))
@@ -148,7 +148,7 @@ def evaluate(args, body, seed, engines=None):
         # Use the same CLI in Python mode to drive Rill's prompt API.
         cmd = [arg for arg in args.engines[name] if arg not in ("--rill", "--r")]
         outputs[name] = execute(cmd, script)
-        diffs[name], first[name], views[name] = compare(ref, outputs[name], ops)
+        diffs[name], first[name], views[name] = compare(ref, outputs[name], ops, dataflow(body))
     return dict(seed=seed, source=source, body=body, ops=operations(body), reference=ref,
                 engines=outputs, diff=diffs, first_difference=first, statements=views,
                 commits=args.commits, maps_checked=args.provenance_check)

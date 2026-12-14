@@ -405,6 +405,12 @@ def units(body):
         yield expr.get("op", expr["type"]), line
 
 
+def dataflow(body):
+    """Per unit: (names it binds, earlier names it reads), from the AST."""
+    return [({stmt["bind"]} if "bind" in stmt else set(),
+             {n["var"] for n in walk(stmt["expr"]) if "var" in n}) for stmt in body]
+
+
 def render(body):
     lines = [PRELUDE]
     for i, (_, line) in enumerate(units(body), 1):

@@ -7,7 +7,7 @@ from collections import Counter
 from itertools import zip_longest
 from pathlib import Path
 
-from gen import REGISTRY
+from gen import REGISTRY, dataflow
 
 FILE_BUGS = ("Data loss", "file-extra")
 BUGS = ("Crash", *FILE_BUGS, "Silent wrong", "Error vs value")
@@ -94,7 +94,23 @@ def primary(view):
                 return stmt
 
 
-def compare(ref, out, ops):
+def downstream(view, flow):
+    # A statement that reads a binding whose producer did not match R (refused,
+    # errored, or itself downstream) differs only because its input differs:
+    # count it as Dependent, never as a bug of its own operation.
+    # A guarded statement whose input is unbound on one side prints nothing on
+    # both, so it can match while binding its name on R's side only: taint
+    # passes through any statement that reads a tainted name.
+    tainted = set()
+    for stmt, (binds, reads) in zip(view, flow):
+        upstream = bool(reads & tainted)
+        if stmt["cls"] != "Match" and upstream:
+            stmt["cls"], stmt["action"] = "Dependent", "count"
+        if stmt["cls"] != "Match" or upstream:
+            tainted |= binds
+
+
+def compare(ref, out, ops, flow=None):
     left = statements(ref) if ref else {}
     right = statements(out)
     view = []
@@ -108,6 +124,9 @@ def compare(ref, out, ops):
         else:
             cls = classify(a, b)
         view.append(dict(index=i, op=op, cls=cls, action=action(cls, a)))
+    if flow is not None and ref:
+        downstream(view, flow)
+    refused = any(s["cls"] == "Refusal" for s in view)
     first = next((s["index"] for s in view if s["cls"] != "Match"), None) if ref else None
     expected = set(range(1, len(ops) + 1))
     if ref and (crashed(ref) or ref["status"] or left.keys() != expected):
@@ -115,7 +134,11 @@ def compare(ref, out, ops):
     elif crashed(out) or out["status"] or right.keys() != expected:
         cls = "Crash"
     elif ref and (difference := file_difference(ref["files"], out["files"])):
-        cls = difference
+        # A file missing because a statement was refused is a coverage gap.
+        # Changed content and extra files are bugs whatever else was refused.
+        missing_only = all(name not in out["files"] for name, data in ref["files"].items()
+                           if out["files"].get(name) != data) and not (out["files"].keys() - ref["files"].keys())
+        cls = "Refusal" if refused and missing_only else difference
     elif ref and first:
         cls = primary(view)["cls"]
     else:
@@ -203,6 +226,14 @@ def triage(results, dest, known, cost):
         for line in records:
             original = json.loads(line)
             programs += 1
+            if "statements" in original and original.get("body") is not None:
+                flow = dataflow(original["body"])
+                for name, side in original["engines"].items():
+                    (original["diff"][name], original["first_difference"][name],
+                     original["statements"][name]) = compare(original["reference"], side, [
+                        v["op"] for v in original["statements"][name]], flow)
+                # Shrinks were made under the rules of their own run; re-shrink, don't reuse.
+                original.pop("shrunk", None)
             draws.update(original["ops"])
             for name, side in [("R 4.5.3", original["reference"]), *original["engines"].items()]:
                 if side and side.get("startup") is not None:

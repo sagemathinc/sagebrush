@@ -146,6 +146,34 @@ for broken in [maps[:-1], maps+[maps[0].replace("pin/", "pins/")]]:
 `);
 });
 
+test("Rill fuzz counts statements downstream of a refusal as Dependent, and refused file writes as Refusal", () => {
+  python("-c", String.raw`
+from triage import compare, normalize
+def run(blocks, files=None):
+    out = "".join("\n#%d BEGIN\n%s\n#%d END\n" % (i, b, i) for i, b in enumerate(blocks, 1))
+    err = "".join("\n#%d BEGIN\n%s\n#%d END\n" % (i, e, i) for i, e in enumerate(
+        ['could not find function "xor" (R has it: not implemented in Sagebrush yet)' if "ERROR" in b else "" for b in blocks], 1))
+    return dict(status=0, stdout=out, stderr=err, normalized=normalize(err), files=files or {}, timeout=False)
+# 1: v0 <- xor(...) refused on Rill; 2: guarded v1 <- v0 (prints nothing on both, binds on R only);
+# 3: guarded v1 + 1 (R prints, Rill skips); 4: unrelated 1 + 1 differs (a real silent wrong).
+flow = [({"v0"}, set()), ({"v1"}, {"v0"}), (set(), {"v1"}), (set(), set())]
+ops = ["xor", "assign", "+", "+"]
+ref = run(["", "", "[1] 2", "[1] 2"])
+rill = run(["\n#1 ERROR simpleError", "", "", "[1] 3"])
+cls, first, view = compare(ref, rill, ops, flow)
+assert [v["cls"] for v in view] == ["Refusal", "Match", "Dependent", "Silent wrong"], view
+assert view[2]["action"] == "count" and view[3]["action"] == "bug" and cls == "Silent wrong"
+# Without the dataflow, the guarded skip would be reported as a bug of "+".
+assert [v["cls"] for v in compare(ref, rill, ops)[2]][2] == "Silent wrong"
+# A file R wrote is missing because Rill refused the writer: Refusal, not Data loss.
+ref_f = run(["", "[1] 2", "", ""], {"a.txt": {"size": 2, "sha256": "x"}})
+rill_f = run(["\n#1 ERROR simpleError", "[1] 2", "", ""])
+assert compare(ref_f, rill_f, ops, flow)[0] == "Refusal"
+ref_ok = run(["", "[1] 2", "", ""], {"a.txt": {"size": 2, "sha256": "x"}})
+assert compare(ref_ok, run(["", "[1] 2", "", ""]), ops, flow)[0] == "Data loss"
+`);
+});
+
 test("Rill fuzz records file changes, groups repeats and suppresses known drafts", () => {
   python("-c", String.raw`
 import json, sys, tempfile
@@ -320,12 +348,16 @@ if os.getenv("RILL_FUZZ_RSCRIPT"):
     ref = execute([os.environ["RILL_FUZZ_RSCRIPT"], "--vanilla", "-"], render([{"expr":literal(program)}]), True)
     assert ref["files"] == manifest
 # Exercise the real Rill cell path too. Simulate an adapter that persists
-# only the first write. Even a refusal must not mask the missing file.
+# only the first write. The rest of the statement was refused, so the missing
+# file is a refusal's effect (a coverage gap); a changed file is still Data loss.
 script = "statements = " + json.dumps([program]) + "\n" + CELLS
 script += '\nwith open("out.txt", "wb") as f:\n    f.write(b"2")\n'
 dropped = execute(sys.argv[1:], script)
 assert dropped["files"] == {"out.txt":manifest["out.txt"]}, dropped
-assert compare(ref, dropped, ["cat.file"])[0] == "Data loss"
+assert compare(ref, dropped, ["cat.file"])[0] == "Refusal"
+script2 = script.replace('f.write(b"2")', 'f.write(b"3")')
+changed = execute(sys.argv[1:], script2)
+assert compare(ref, changed, ["cat.file"])[0] == "Data loss", changed["files"]
 extra = [("extra", b"")]
 for mutant, expected in [(files[:1], "Data loss"), (files[:1]+extra, "Data loss"),
                          ([("out.txt", b"3"), files[1]], "Data loss"), (files+extra, "file-extra")]:
