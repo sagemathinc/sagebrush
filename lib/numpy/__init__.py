@@ -1502,6 +1502,38 @@ def _loop_checks(op, name, nin, codes, sig, loop, casting, out):
                               % (name, _LOOP_NAMES[loop[nin]], _LOOP_NAMES[oc], casting))
 
 
+def _default_loop(op, name, args, uniform=False):
+    """The loop NumPy selects for a binary call of only its operands (no dtype=, signature= or out=), as type codes,
+    the inputs then the output; None where an operand has no numeric dtype (object, string). A Python scalar is weak
+    (NEP 50): beside an operand of its kind or a higher one it takes that operand's type (an int an int8 array's
+    int8), beside a lower one (an int beside a bool array, a float beside an int array) its default dtype, int64,
+    float64 or complex128, as two Python scalars do. The loop is the first to which every operand casts safely; or,
+    uniform (gcd's and lcm's), the loop of the type the operands promote to, as np.result_type promotes them, so
+    two bools have none. NumPy's TypeError (uniform: its UFuncTypeError naming the operands' DTypes) where there is
+    no loop (#14616, #14617)"""
+    codes = [_operand_code(x, 2) for x in args]
+    if None in codes:
+        return None
+    if uniform:
+        p = _loop_promote_operands(codes[0], codes[1])
+        loop = next((t for t in _LOOPS[op] if p is not None and t == p * 3), None)
+        if loop is None:
+            names = ["<class 'numpy.dtypes.%s'>" % {"pyb": "BoolDType", "pyi": "_PyLongDType", "pyf": "_PyFloatDType",
+                                                    "pyc": "_PyComplexDType"}[c] if c in _WEAK_TO else
+                     _dtype_class(_LOOP_NAMES[c]) for c in codes]
+            raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s) -> None"
+                                  % (name, ", ".join(names)))
+        return loop
+    strong = [c for c in codes if c not in _WEAK_TO]
+    codes = [c if c not in _WEAK_TO or _builtins.any(_LOOP_KIND[s] in _WEAK_TO[c] for s in strong) else _WEAK_DEFAULT[c]
+             for c in codes]
+    loop = next((t for t in _LOOPS[op] if _builtins.all(_loop_safe(c, t[i]) for i, c in enumerate(codes))), None)
+    if loop is None:
+        raise TypeError("ufunc '%s' not supported for the input types, and the inputs could not be safely coerced to any "
+                        "supported types according to the casting rule ''safe''" % name)
+    return loop
+
+
 def _round_half(a):
     """a's values rounded to float16's, ties to even (an overflow inf, a subnormal kept), held in float32, which holds
     each exactly: a float16 loop's inputs where its output isn't float16; and whether a finite value overflowed"""
@@ -2547,9 +2579,27 @@ def isneginf(x):
     return logical_and(isinf(x), less(x, 0))
 
 
+_set_loops("heaviside", 2, "efdg")
+
+
 def heaviside(x1, x2):
-    x1 = _floats(x1)
-    return where(x1 < 0, 0.0, where(x1 > 0, 1.0, x2))
+    """0 where x1 < 0, 1 where x1 > 0, x2 where x1 is 0 (NaN where x1 is), in the loop NumPy selects (#14616): the
+    first float loop both operands cast to safely, a Python scalar weak (NEP 50), so a uint16 array with a Python
+    int computes in float32; NumPy's float16 loop (of bools and 8-bit ints) is refused explicitly"""
+    loop = _default_loop("heaviside", "heaviside", (x1, x2))
+    if loop is None:
+        x1 = _floats(x1)  # (an object or string operand: as before)
+        return where(x1 < 0, 0.0, where(x1 > 0, 1.0, x2))
+    if loop[2] == "e":
+        raise NotImplementedError("np.heaviside of %s (NumPy computes it in float16): float16 (half precision) is not "
+                                  "supported yet" % " and ".join("a Python scalar" if isinstance(
+                                      x, (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex)) and not
+                                      isinstance(x, generic) else str(asarray(x).dtype) for x in (x1, x2)))
+    dt = _dtype_of(_LOOP_NAMES[loop[2]])
+    a, b = [asarray(x).astype(t) for x, t in ufunc("heaviside", 2)._admit((x1, x2), [dt, dt], "same_kind")]
+    _float_out_shape([a.shape, b.shape], None)  # (NumPy's broadcast error)
+    r = asarray(where(isnan(a), a, where(a < 0, dt.type(0), where(a > 0, dt.type(1), b)))).astype(dt)
+    return r[()] if r.ndim == 0 else r
 
 
 def sinc(x):
@@ -2558,20 +2608,40 @@ def sinc(x):
     return sin(y) / y
 
 
-def gcd(a, b):
-    a, b = asarray(a), asarray(b)
-    shape = broadcast_shapes(a.shape, b.shape)
+_set_loops("gcd lcm", 2, _LOOP_INTS + "O")
+
+
+def _gcd_lcm(name, f, a, b):
+    """gcd or lcm (f, of two Python ints) elementwise, in the loop NumPy selects (#14616): the integer type the
+    operands promote to, a Python scalar weak (NEP 50), so an int32 array with a Python int is int32; the result of
+    the exact values wrapped to the loop's width, as NumPy's C arithmetic wraps it; NumPy's UFuncTypeError for
+    bools, floats or a uint64 with a signed int, which promote to no integer loop"""
+    loop = _default_loop(name, name, (a, b), uniform=True)
+    if loop is None or loop[2] == "O":
+        a, b = asarray(a), asarray(b)  # (an object or string operand: as before)
+        dt = result_type(a, b)
+    else:
+        dt = _dtype_of(_LOOP_NAMES[loop[2]])
+        for x in (a, b):
+            # (a Python int past a C long is NumPy's OverflowError in these words, but in a uint32 or uint64 loop one
+            # below 2**64, which is in range there or refused as out of bounds as any other)
+            if (isinstance(x, _builtins.int) and not isinstance(x, (_builtins.bool, generic))
+                    and not -2 ** 63 <= x < 2 ** 63 and not (loop[2] in "IL" and 0 <= x < 2 ** 64)):
+                raise OverflowError("Python int too large to convert to C long")
+        a, b = [asarray(x) for x, _ in ufunc(name, 2)._admit((a, b), [dt, dt], "same_kind")]
+    shape = _float_out_shape([a.shape, b.shape], None)  # (NumPy's broadcast error)
     av, bv = broadcast_to(a, shape).ravel().tolist(), broadcast_to(b, shape).ravel().tolist()
-    out = array([_math.gcd(int(x), int(y)) for x, y in zip(av, bv)], dtype=result_type(a, b))
+    vals = [f(_builtins.int(x), _builtins.int(y)) for x, y in zip(av, bv)]
+    out = array([_scalar_cast(v, dt) for v in vals] if dt.kind in "iu" else vals, dtype=dt)
     return out.reshape(shape) if shape else out[0]
+
+
+def gcd(a, b):
+    return _gcd_lcm("gcd", _math.gcd, a, b)
 
 
 def lcm(a, b):
-    a, b = asarray(a), asarray(b)
-    shape = broadcast_shapes(a.shape, b.shape)
-    av, bv = broadcast_to(a, shape).ravel().tolist(), broadcast_to(b, shape).ravel().tolist()
-    out = array([_math.lcm(int(x), int(y)) for x, y in zip(av, bv)], dtype=result_type(a, b))
-    return out.reshape(shape) if shape else out[0]
+    return _gcd_lcm("lcm", _math.lcm, a, b)
 
 
 # ------------------------------------------------------------------ reductions
