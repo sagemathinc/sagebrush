@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renameInCell, renameRedefinitions, takeInitLines, forwardRefers } from "../src/rename";
+import { renameInCell, renameRedefinitions, takeInitLines, forwardRefers, restoreDefNames } from "../src/rename";
+import { parse } from "../pyparse/src/index";
 import { analyzeCell } from "../src/dataflow";
 import { spawnSync } from "node:child_process";
 
@@ -26,6 +27,68 @@ test("Sage cells are renamed through the preparser", () => {
   assert.equal(renameInCell("x = 2^3\nprint(x/2)", "x", "x_2", { mode: "sage" }), "x_2 = 2^3\nprint(x_2/2)");
   assert.equal(renameInCell("x = x^2 + 1", "x", "x_2", { mode: "sage", from: "definition" }), "x_2 = x^2 + 1");
   assert.equal(renameInCell("x := 1;", "x", "y", { mode: "magma" }), null);
+});
+
+test("Sage cells: names read in f-string fields are renamed as in Python (#5499)", () => {
+  const codes = ["x=1", "x=2", 'print(f"{x}")'];
+  const cells = codes.map((code, i) => { const a = analyzeCell(code, "c", { mode: "sage" }); return { id: `c${i}`, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
+  assert.deepEqual(Object.fromEntries(renameRedefinitions(cells, "x", new Set(["x"]), "sage")!), { c1: "x_2=2", c2: 'print(f"{x_2}")' });
+  // (fields with a conversion, a spec and nested fields, `{{` as text, PEP 701's nested quotes, prefixes, triple
+  // quotes, t-strings, \N{...}; a spec's text, a keyword argument and a plain string are not the name)
+  for (const [code, want] of [
+    ['y = f"{x}"', 'y = f"{x2}"'],
+    ['print(f"{x+1}")', 'print(f"{x2+1}")'],
+    ['y = f"{x!r:>{x}}"', 'y = f"{x2!r:>{x2}}"'],
+    ['y = f"{{x}} {x}"', 'y = f"{{x}} {x2}"'],
+    ['print(f"{d["x"], x}")', 'print(f"{d["x"], x2}")'],
+    ["print(f'{x:{x}.{x}}', Rf\"\\{x}\", F'''{x}''')", "print(f'{x2:{x2}.{x2}}', Rf\"\\{x2}\", F'''{x2}''')"],
+    ['print(t"{x}", f"\\N{DIGIT ONE}{x}")', 'print(t"{x2}", f"\\N{DIGIT ONE}{x2}")'],
+    ['print(f"{v:x} {f(x=1)} { {1: x}[1] }", "{x}", 0x1)', 'print(f"{v:x} {f(x=1)} { {1: x2}[1] }", "{x}", 0x1)'],
+  ]) {
+    assert.equal(renameInCell(code, "x", "x2", { mode: "sage" }), want, code);
+    assert.equal(renameInCell(code, "x", "x2", { mode: "python" }), want, code);
+  }
+});
+
+test("#5499 review: Sage ranges, lines inside a triple-quoted string, escapes in a spec, many fields, `{x=}` labels", () => {
+  const P = "\u02b9";
+  const sage = (codes: string[], name: string) => {
+    const cells = codes.map((code, i) => { const a = analyzeCell(code, "c", { mode: "sage" }); return { id: `c${i}`, code, defines: a.defs.has(name), reads: a.refs.has(name) }; });
+    const r = renameRedefinitions(cells, name, new Set([name]), "sage", P);
+    return r && r.get("c2");
+  };
+  // 1: a range's end, `[1..r]` (preparsed to ellipsis_range(1,Ellipsis,r)), with or without an f-string, and in a field
+  assert.equal(sage(["r=1", "r=2", 'print([1..r], f"{r}")'], "r"), `print([1..r${P}2], f"{r${P}2}")`);
+  assert.equal(sage(["r=1", "r=2", 'print(f"{[1..r]}")'], "r"), `print(f"{[1..r${P}2]}")`);
+  assert.equal(sage(["j=1", "j=2", "print([1..j])"], "j"), `print([1..j${P}2])`);
+  // 3: a line starting inside a triple-quoted string; and a `#` in one, which is text
+  assert.equal(sage(["g=1", "g=2", 'print("""a\nb""", f"{g}")'], "g"), `print("""a\nb""", f"{g${P}2}")`);
+  assert.equal(sage(["m=1", "m=2", 'print(f"""first\n# total: {m}\n""")'], "m"), `print(f"""first\n# total: {m${P}2}\n""")`);
+  // 4: an escaped quote in a format spec is text, not the string's end
+  assert.equal(sage(["u=1", "u=2", `print(f"{'a':\\">4} # {u}")`], "u"), `print(f"{'a':\\">4} # {u${P}2}")`);
+  // 5: 4,000 fields on a line, in linear time
+  const t0 = Date.now();
+  assert.equal(sage(["x=1", "x=2", `print(f"${"{x}".repeat(4000)}")`], "x"), `print(f"${`{x${P}2}`.repeat(4000)}")`);
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+  // 2: a `{x=}` label joined to the text before it shows the name as written
+  const tree = parse(`print(f"value{v${P}2=}", f"{v${P}2=}", f"a{v${P}2 = !r:>3}", f"{v${P}23=}")`, "exec");
+  restoreDefNames(tree, { [`v${P}2`]: "v", [`v${P}23`]: "v" });
+  assert.deepEqual(tree.body[0].value.args.map((a: any) => a.values[0].value), ["valuev=", "v=", "av = ", "v="]);
+});
+
+test("#5499 review 2: text that only contains an internal name is kept; a backslash before a field's `}` in a spec", () => {
+  const P = "\u02b9";
+  // 1: only a `{x=}` label (the text's end inside the next field, by position) is written back; text before it, and
+  // text that is not a label (`ampʹ2`, `ampʹ2={pʹ2!r}`, which parses as `{pʹ2=}` does), is kept
+  const tree = parse(`print(f"amp${P}2", f"amp${P}2{p${P}2=}", f"amp${P}2={p${P}2!r}", f"""x\nval{p${P}2=}""", t"amp{p${P}2=}")`, "exec");
+  restoreDefNames(tree, { [`p${P}2`]: "p" });
+  assert.deepEqual(tree.body[0].value.args.map((a: any) => a.values[0].value), [`amp${P}2`, `amp${P}2p=`, `amp${P}2=`, "x\nvalp=", "ampp="]);
+  // 2: `\}` in a raw format spec is a backslash and the field's end (the non-raw one is the parser's error, base too)
+  const cells = (codes: string[]) => codes.map((code, i) => { const a = analyzeCell(code, "c", { mode: "sage" }); return { id: `c${i}`, code, defines: a.defs.has("d"), reads: a.refs.has("d") }; });
+  for (const r of ["rf", "Rf", "fr"]) {
+    const code = `from datetime import date\nprint(${r}"{date(2026, 1, 1):%Y\\}{{it's}}", d)`;
+    assert.equal(renameRedefinitions(cells(["d = 1", "d = 2", code]), "d", new Set(["d"]), "sage", P)?.get("c2"), code.replace(/d\)$/, `d${P}2)`));
+  }
 });
 
 test("a notebook in Jupyter's order: each later definition gets a new name", () => {
@@ -377,6 +440,26 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
   assert.deepEqual(r("x=2\nmatch 3:\n    case x: pass", "print(x)"), { c1: `x${P}2=2\nmatch 3:\n    case x${P}2: pass`, c2: `print(x${P}2)` });
   assert.deepEqual(r("x=2\nmatch [3]:\n    case [*x]: pass", "print(x)")?.c1, `x${P}2=2\nmatch [3]:\n    case [*x${P}2]: pass`);
   assert.deepEqual(r("x=2\nmatch {}:\n    case {**x}: pass", "print(x)")?.c1, `x${P}2=2\nmatch {}:\n    case {**x${P}2}: pass`);
+  // (#5496: `**x` on a line before the `}`, after comments and commas, the name on a later line than `**`;
+  // not a `**x` in a key's string or in a comment after the capture)
+  assert.ok(r('match {"a":3}:\n    case {\n        **x,\n    }: pass', "print(x)")?.c1.endsWith(`\nmatch {"a":3}:\n    case {\n        **x${P}2,\n    }: pass`));
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {\n        **x,\n    }: pass', "print(x)"), { c1: `x${P}2=2\nmatch {"a":3}:\n    case {\n        **x${P}2,\n    }: pass`, c2: `print(x${P}2)` });
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {"b": 1,\n          **x  # rest\n          ,  # done\n    }: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {"b": 1,\n          **x${P}2  # rest\n          ,  # done\n    }: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {"**x#": 1, ** \\\n x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {"**x#": 1, ** \\\n x${P}2}: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {\n        # **x\n        **x, # **x\n    }: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {\n        # **x\n        **x${P}2, # **x\n    }: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {"k": [x2, *_],\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {"k": [x2, *_],\n        **x${P}2}: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {\n        **\n        x\n    }: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {\n        **\n        x${P}2\n    }: pass`);
+  assert.deepEqual(r('é=2\nmatch {"a":3}:\n    case {"é": 1,\n      **é}: pass', "print(é)", "python", "é")?.c1, `é${P}2=2\nmatch {"a":3}:\n    case {"é": 1,\n      **é${P}2}: pass`);
+  // (a `)` closing a parenthesized value before the capture; CRLF line ends, with a comment or a `\` before or
+  // after `**`; U+2028/9 inside a comment: still renamed, as on one line before)
+  assert.deepEqual(r('x=2\nmatch {"a": 1, "b": 3}:\n    case {"a": (1), **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a": 1, "b": 3}:\n    case {"a": (1), **x${P}2}: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a": 1, "b": 3}:\n    case {"a": ((1 | 2)),\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a": 1, "b": 3}:\n    case {"a": ((1 | 2)),\n        **x${P}2}: pass`);
+  assert.deepEqual(r('x=2\r\nmatch {"a": 1, "b": 3}:\r\n    case {\r\n        # capture\r\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\r\nmatch {"a": 1, "b": 3}:\r\n    case {\r\n        # capture\r\n        **x${P}2}: pass`);
+  assert.deepEqual(r('x=2\r\nmatch {"a": 1, "b": 3}:\r\n    case {"a": 1, \\\r\n        ** \\\r\n x}: pass', "print(x)")?.c1, `x${P}2=2\r\nmatch {"a": 1, "b": 3}:\r\n    case {"a": 1, \\\r\n        ** \\\r\n x${P}2}: pass`);
+  // (a lone \r ends a line for Python only: the capture's line is not the one the scan would read, where a
+  // `**x` in a comment is not the capture; refused, as on master, not renamed in the comment)
+  assert.equal(r('x=2\nmatch {"a": 1, "b": 3}:\r    case {"a": (1),\n        # (extras) **x\n        **x}: pass', "print(x)"), null);
+  assert.deepEqual(r('x=2\nmatch {"a": 1, "b": 3}:\n    case {\n        # before\u2028after\u2029\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a": 1, "b": 3}:\n    case {\n        # before\u2028after\u2029\n        **x${P}2}: pass`);
   // 2: `global x` in a function inside one with its own x: the module's x
   assert.deepEqual(r("x=2", "def f(x):\n    def g():\n        global x\n        return x\n    return g()\nprint(f(x))")?.c2, `def f(x):\n    def g():\n        global x${P}2\n        return x${P}2\n    return g()\nprint(f(x${P}2))`);
   // 3: a class body's own name read before it binds it is the module's, not the enclosing function's

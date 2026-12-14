@@ -55,6 +55,8 @@ export function headerOk(h: Header): boolean {
 export type FilePort = Pick<CommandPort, "live" | "turn" | "canon" | "check" | "mutating" | "readCapped" | "commit" | "mkdir" | "rm" | "mv" | "flush" | "list" | "refuse" | "over" | "limits" | "ledger"> & {
   // (fresh: not from a cache that may lag the file, as a project's listing does; a workspace's stat always is)
   ws(): { stat(p: string, o: { admit: CommandPort["check"]; fresh?: boolean }): Promise<unknown> };
+  /** whether ws().stat answers "/" too (its folder's time, web/project/project-port.ts): else "/" is a folder, time 0 */
+  statsRoot?: boolean;
   // (a port that tracks refused saves: a read of p begins; the clear it returns is called by the read's `taken`, once
   // the worker has p's content)
   seen?(p: string): () => void;
@@ -77,7 +79,7 @@ export function fileHandler(port: FilePort) {
   let inflight = 0;
   const ws = () => port.ws();
   // (fresh: looked up now, not from a cached listing: what a change is decided on, as the ports' own checks are)
-  const stat = async (p: string, fresh = false): Promise<Entry | undefined> => (p === "/" ? { kind: "folder", fid: "/", rev: 0, size: 0, updated: 0 } : ((await ws().stat(p, { admit: port.check, fresh })) as any));
+  const stat = async (p: string, fresh = false): Promise<Entry | undefined> => (p === "/" && !port.statsRoot ? { kind: "folder", fid: "/", rev: 0, size: 0, updated: 0 } : ((await ws().stat(p, { admit: port.check, fresh })) as any));
   // (the slots other than keep dropped, the oldest first, until they and `extra` more bytes are within the bounds)
   const trim = (keep: string, extra: number) => {
     for (const k of slots.keys()) if (k !== keep && (slots.size > HELD_FILES || heldBytes() + extra > HELD_BYTES)) slots.delete(k);

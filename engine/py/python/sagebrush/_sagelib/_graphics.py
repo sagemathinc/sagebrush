@@ -1555,7 +1555,10 @@ class Text(Primitive):
         p = _anchor(P, self.x, self.y, o)
         if p is None:
             return ""
-        if o.get("box") or o.get("arrow") or o.get("clip_axes"):
+        # (pyplot's text turned in its default rotation_mode: turned, then the turned box aligned by ha and va, as
+        # matplotlib's; drawn as its annotations are)
+        turned = o.get("rotation_mode") == "default" and float(o.get("rotation", 0) or 0) % 360
+        if o.get("box") or o.get("arrow") or o.get("clip_axes") or turned:
             from matplotlib._annotations import annotation_svg  # (pyplot's bbox= and arrowprops=, loaded when used)
             return annotation_svg(self, P, p)
         return self._svg_at(P, p)
@@ -1597,9 +1600,35 @@ class Text(Primitive):
         rich = (lambda s: P.markup.svg(s, fs)) if getattr(P, "markup", None) else _rich
         if "\n" in self.string:
             # (several lines: each its own text, at its baseline)
-            texts = [(y, rich(s), "auto") for s, y in zip(self.string.split("\n"), self._box(p)[0])]
+            lines = self.string.split("\n")
+            texts = [(p[0], y, rich(s), "auto", anchor) for s, y in zip(lines, self._box(p)[0])]
+            ha, ma = o.get("horizontal_alignment", "center"), o.get("multialignment")
+            if ma in ("left", "center", "right") and ma != ha:
+                # (multialignment: each line placed by it within the block, which ha places by its widest line, as
+                # matplotlib's)
+                # (each line drawn from its own left, its spaces kept (as no-break spaces, outside mathtext): an SVG
+                # text drops spaces at its ends and runs of them, which matplotlib's layout counts)
+                from matplotlib._annotations import line_widths
+                ws = line_widths(self)
+                W = max(ws)
+                left = {"left": p[0], "right": p[0] - W}.get(ha, p[0] - W / 2)
+                share = {"left": 0.0, "right": 1.0}.get(ma, 0.5)
+
+                def kept(s):
+                    import re
+                    parts = re.split(r"(?<!\\)(\$)", s)
+                    inside, out = False, []
+                    for part in parts:
+                        if part == "$":
+                            inside = not inside
+                            out.append(part)
+                        else:
+                            out.append(part if inside else part.replace(" ", "\u00a0"))
+                    return "".join(out) if not inside else s
+                texts = [(left + share * (W - w), y, rich(kept(s)), b, "start")
+                         for s, w, (_, y, _, b, _) in zip(lines, ws, texts)]
         else:
-            texts = [(p[1], rich(self.string), base)]
+            texts = [(p[0], p[1], rich(self.string), base, anchor)]
         # (background_color: a box behind the text, as wide as its
         # characters at about 0.6 em each, placed by the same alignment and
         # turned by the same rotation, CORR-896-6)
@@ -1613,10 +1642,10 @@ class Text(Primitive):
                 _fmt(x0), _fmt(y0), _fmt(w), _fmt(hh), _esc(bg),
                 ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "")
         return box + "".join('<text x="%s" y="%s" font-size="%s" text-anchor="%s" dominant-baseline="%s"%s%s>%s</text>' % (
-            _fmt(p[0]), _fmt(y), _fmt(fs), anchor, base,
+            _fmt(x), _fmt(y), _fmt(fs), a, base,
             ' fill="%s"' % _esc(color) if color else "",
             ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "", body)
-            for y, body, base in texts)
+            for x, y, body, base, a in texts)
 
     def describe(self):
         return 'text "%s"' % self.string
