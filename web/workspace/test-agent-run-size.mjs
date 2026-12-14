@@ -122,7 +122,11 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (174,467 / 63,818: Dec 13 2026, a control sequence KaTeX doesn't know in math said at its line (#5907, render.mjs and
 //  latex_check's message): 174,403 / 63,754 measured on the shipped build of its merge with master (+130 / +44 over
 //  174,273 / 63,710), + 64)
-const AGG_RAW = 174467, AGG_GZIP = 63818;
+// (176,236 / 64,164: Dec 9 2026, beamer's metropolis theme (its slides' styles in the page's): 176,172 / 64,100 measured
+//  on the shipped build of its merge with master 7052dae8 (after #7878) + 64 (the cap before: 173,961 / 63,693))
+// (176,424 / 64,261: Dec 14 2026, a control sequence KaTeX doesn't know in math said at its line merged with master (beamer's metropolis theme above): 176,360 / 64,197
+//  measured on the shipped build, + 64)
+const AGG_RAW = 176424, AGG_GZIP = 64261;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

@@ -235,7 +235,11 @@ export const LATEX_LAZY = {
 //  its merge with master, + 64)
 // (346,146 raw / 119,230 gzip: Dec 14 2026, a control sequence KaTeX doesn't know in math said at its line (#10779) merged with master (#13122's tabular preamble and \multicolumn above): 346,082 / 119,166
 //  measured on the shipped build, with bun 1.4.4 and node 24.21.0, + 64)
-export const LATEX_CAPS = { raw: 346146, gzip: 119230 };
+// (348,416 raw / 119,633 gzip: Dec 14 2026, beamer's metropolis theme (#9143) on master: 348,352 / 119,569 measured on the shipped build of
+//  its merge with master, + 64)
+// (349,342 raw / 120,044 gzip: Dec 14 2026, a control sequence KaTeX doesn't know in math said at its line merged with master (beamer's metropolis theme above): 349,278 / 119,980
+//  measured on the shipped build, with bun 1.4.4 and node 24.21.0, + 64)
+export const LATEX_CAPS = { raw: 349342, gzip: 120044 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -378,7 +382,9 @@ export const LATEX_LAZY_CAPS = {
   //  8 KiB / 3.5 KiB: Nov 4, beamer's furniture (6,107 / 2,681) plus
   //  the fixes its review required (7,566 / 3,312), about 7.6% room
   //  on each; lazy: no growth for other documents)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 8 * 1024, gzip: 3.5 * 1024 },
+  //  12,371 / 5,125: Dec 9, the metropolis theme, \setbeamercolor, the title frame and standout frames (12,307 / 5,061
+  //  measured, + 64; lazy: a document without slides never pays for it)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 12371, gzip: 5125 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
