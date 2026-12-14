@@ -71,7 +71,7 @@ _NPM_PLATFORM = {
 }
 LIMITS = {
     "fileBytes": runtime.LIMITS["fileBytes"],  # (one download; the largest, the SDK's Claude Code package, is ~175 MB)
-    "packages": 512,                           # (the shrinkwrap's entries; 0.9.0 has 113)
+    "packages": 512,                           # (the shrinkwrap's entries; 0.9.0 has 117, the root included)
     "files": 50000,                            # (files in the whole tree)
     "treeBytes": 2 * 1024 * 1024 * 1024,       # (the unpacked tree)
 }
@@ -232,13 +232,15 @@ def _wanted(entry, plat):
     return True
 
 
-def _resolve(pk, frm, name):
-    """The shrinkwrap entry Node would load for `name` required from package `frm` ("" for the agent itself): the
-    package's own node_modules first, then each one above it, as Node's module resolution walks."""
+def _resolve(present, frm, name):
+    """The entry Node would load for `name` required from package `frm` ("" for the agent itself), among the entries
+    present on disk (`present`: this platform's installed packages and, as npm would leave them in a development
+    install, the skipped dev ones): the package's own node_modules first, then each one above it, as Node walks. An
+    entry not installed on this platform isn't there, so Node walks past it."""
     base = frm
     while True:
         cand = (base + "/node_modules/" if base else "node_modules/") + name
-        if cand in pk:
+        if cand in present:
             return cand
         if not base:
             return None
@@ -246,8 +248,9 @@ def _resolve(pk, frm, name):
         base = base[:i] if i >= 0 else ""
 
 
-def packages(shrinkwrap, plat):
-    """The shrinkwrap's packages for this platform: [(key, resolved, integrity)], each checked."""
+def packages(shrinkwrap, plat, manifest=None):
+    """The shrinkwrap's packages for this platform: [(key, resolved, integrity)], each checked; `manifest` is the
+    agent's own package.json (its dependencies are checked against the shrinkwrap too)."""
     if not isinstance(shrinkwrap, dict) or shrinkwrap.get("lockfileVersion") not in (2, 3) or not isinstance(shrinkwrap.get("packages"), dict):
         _refuse("the agent's shrinkwrap isn't one this runner reads")
     pk = shrinkwrap["packages"]
@@ -255,6 +258,7 @@ def packages(shrinkwrap, plat):
         _refuse("the agent's shrinkwrap has more packages than its limit")
     out = []
     dev = set()
+    kept = set()
     for key, e in pk.items():
         if key == "":
             continue
@@ -281,11 +285,16 @@ def packages(shrinkwrap, plat):
         if not isinstance(r, str) or not r.startswith(NPM_ORIGIN + "/"):
             _refuse("the agent's shrinkwrap names a package not on the npm registry: %s" % key)
         out.append((key, r, e.get("integrity")))
-    # (a package that is installed can't need one that isn't: each non-dev entry's dependencies, and the agent's own,
-    #  resolved as Node resolves them, never land on a skipped dev entry; the install fails here, not at run time)
-    for key, e in pk.items():
-        if key in dev or not isinstance(e, dict):
-            continue
+        kept.add(key)
+    # (a package that is installed can't need one that isn't: the agent's own dependencies (its package.json, and the
+    #  shrinkwrap's root entry) and each installed package's, resolved as Node resolves them among the entries present
+    #  here, never land on a skipped dev entry, and a required one is there at all; the install fails here, not at
+    #  run time)
+    present = kept | dev
+    if manifest is not None and not isinstance(manifest, dict):
+        _refuse("the agent's package.json isn't one this runner reads")
+    consumers = [("", manifest or {}), ("", pk.get("") if isinstance(pk.get(""), dict) else {})] + [(k, pk[k]) for k in sorted(kept)]
+    for key, e in consumers:
         for field in ("dependencies", "optionalDependencies", "peerDependencies"):
             deps = e.get(field)
             if deps is None:
@@ -293,9 +302,11 @@ def packages(shrinkwrap, plat):
             if not isinstance(deps, dict):
                 _refuse("the agent's shrinkwrap has dependencies this runner doesn't read: %s" % (key or "the agent"))
             for name in deps:
-                hit = _resolve(pk, key, name)
+                hit = _resolve(present, key, name)
                 if hit in dev:
                     _refuse("the agent's shrinkwrap has a package that needs a development-only one: %s needs %s" % (key or "the agent", hit))
+                if hit is None and field == "dependencies":
+                    _refuse("the agent's shrinkwrap doesn't install a package %s needs: %s" % (key or "the agent", name))
     return out
 
 
@@ -486,7 +497,12 @@ def build(root, plat, get=None, say=None):
                 shrink = json.load(f)
         except (OSError, ValueError):
             _refuse("the agent's tarball has no readable npm-shrinkwrap.json")
-        pk = packages(shrink, plat)
+        try:
+            with open(os.path.join(tree, "package", "package.json")) as f:
+                manifest = json.load(f)
+        except (OSError, ValueError):
+            _refuse("the agent's tarball has no readable package.json")
+        pk = packages(shrink, plat, manifest)
         say("Fetching the agent's %d packages (once; about 200 MB)…" % len(pk))
         for key, url, integrity in pk:
             b = _fetch(url, LIMITS["fileBytes"], get)

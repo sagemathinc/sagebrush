@@ -93,7 +93,7 @@ class Release:
     """A fake release: a Node archive, an agent tarball whose shrinkwrap names two packages (one this platform's, one
     another's), served by get(origin, path, max_bytes)."""
 
-    def __init__(self, shrink_edit=None, node=None, agent_extra=None, packages=None):
+    def __init__(self, shrink_edit=None, node=None, agent_extra=None, packages=None, manifest=None):
         self.files = {}
         self.node = node if node is not None else node_archive()
         self.files["https://nodejs.org/dist/v%s/%s.tar.xz" % (T.NODE_VERSION, NODE_DIR)] = self.node
@@ -110,7 +110,8 @@ class Release:
             shrink["packages"]["node_modules/" + name] = e
         if shrink_edit:
             shrink_edit(shrink)
-        self.agent = tar([("package/package.json", "file", b'{"name":"sagebrush-agent","version":"0.0.1"}'),
+        man = {"name": "sagebrush-agent", "version": "0.0.1", **(manifest or {})}
+        self.agent = tar([("package/package.json", "file", json.dumps(man).encode()),
                           ("package/bin/sagebrush-agent.mjs", "file", AGENT_JS, 0o755),
                           ("package/npm-shrinkwrap.json", "file", json.dumps(shrink).encode())] + (agent_extra or []))
         self.files["https://agents.sagebrush.cloud/agents/sagebrush-agent-0.0.1.tgz"] = self.agent
@@ -260,6 +261,32 @@ def test_shrinkwrap_entries_refused():
         rel = Release(edit)
         rel.install_pins()
         refused(lambda: ensure(rel), words)
+    dev_entry = {"version": "1.0.0", "dev": True}
+    nested_dev = lambda s: s["packages"].__setitem__("node_modules/ws/node_modules/x", dict(dev_entry))
+    for edit, words in (
+            # (a dev flag that isn't exactly the boolean true, or that is also peer: refused)
+            (lambda s: s["packages"]["node_modules/ws"].update(dev=1), "dev entry this runner doesn't read"),
+            (lambda s: s["packages"]["node_modules/ws"].update(dev=True, peer=True), "dev entry this runner doesn't read"),
+            # (a peer dependency landing on a dev entry)
+            (lambda s: (s["packages"].__setitem__("node_modules/devonly", dict(dev_entry)),
+                        s["packages"]["node_modules/ws"].__setitem__("peerDependencies", {"devonly": "1"})), "node_modules/ws needs node_modules/devonly"),
+            # (an intermediate ancestor: a needs x, found at ws's level, the one between a and the top)
+            (lambda s: (s["packages"].__setitem__("node_modules/ws/node_modules/a", dict(s["packages"]["node_modules/ws"], dependencies={"x": "1"})), nested_dev(s)),
+             "node_modules/ws/node_modules/a needs node_modules/ws/node_modules/x"),
+            # (a platform-excluded nested entry is not on disk: Node walks past it, onto the root's dev entry)
+            (lambda s: (s["packages"].__setitem__("node_modules/ws/node_modules/demo-x", dict(s["packages"]["node_modules/ws"], os=["darwin"])),
+                        s["packages"].__setitem__("node_modules/demo-x", dict(dev_entry)),
+                        s["packages"]["node_modules/ws"].__setitem__("optionalDependencies", {"demo-x": "2"})), "node_modules/ws needs node_modules/demo-x")):
+        rel = Release(edit)
+        rel.install_pins()
+        refused(lambda: ensure(rel), words)
+    # (the agent's own package.json: a runtime dependency the shrinkwrap has only as dev, or doesn't install at all)
+    rel = Release(lambda s: s["packages"].__setitem__("node_modules/devonly", dict(dev_entry)), manifest={"dependencies": {"devonly": "1.0.0"}})
+    rel.install_pins()
+    refused(lambda: ensure(rel), "the agent needs node_modules/devonly")
+    rel = Release(manifest={"dependencies": {"missing": "1.0.0"}})
+    rel.install_pins()
+    refused(lambda: ensure(rel), "doesn't install a package the agent needs: missing")
 
 
 
