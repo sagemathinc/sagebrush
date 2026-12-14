@@ -1913,6 +1913,10 @@ jobs:
         env:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
+          # (no report left from an earlier run on a reused checkout, and this job's mark that its test run started: the
+          #  job's last step reads a report only after it, never one an earlier job left when this one failed before here)
+          rm -f target/nextest/default/junit.xml
+          : > "$RUNNER_TEMP/nextest-started"
           # (the flake quarantine, test/quarantine.json: its rust tests filtered out here, run in the long tier)
           node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"
           # (a read loop, not mapfile: macOS's bash 3.2 has none, and make test runs this there too)
@@ -1979,6 +1983,28 @@ jobs:
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+      # (the job's last output: the tests nextest failed, named again from its JUnit report (engine/.config/nextest.toml),
+      #  timeouts and signal kills included. A pretest worker keeps only the end of a job's output, and the steps above,
+      #  which run after a failed test run too, push nextest's own FAIL lines and summary out of it (#9191's image-10
+      #  reds: exit 100, no test named). Report-only)
+      - name: nextest's failing tests, again
+        if: always()
+        continue-on-error: true
+        working-directory: engine
+        run: |
+          [ -f "$RUNNER_TEMP/nextest-started" ] || { echo "nextest: the test run didn't start in this job"; exit 0; }
+          python3 - target/nextest/default/junit.xml <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          try:
+              root = ET.parse(sys.argv[1]).getroot()
+          except (OSError, ET.ParseError):
+              print("nextest: no JUnit report (the test run didn't finish)"); sys.exit(0)
+          bad = [(c.get("classname", ""), c.get("name", ""), k.tag, " ".join(x for x in (k.get("type"), k.get("message")) if x)[:120])
+                 for c in root.iter("testcase") for k in c if k.tag in ("failure", "error")]
+          print(f"nextest: {root.get('tests')} tests, {len(bad)} failed")
+          for cls, name, tag, why in bad[:40]:
+              print(f"  {tag.upper()} {cls} {name} ({why})")
+          PY
 
   # (numerics-core P2a, r4.2 §12: no microkernel ships that no CI host has executed. engine/nd's NEON kernel
   # runs only on aarch64; this job executes its oracle, thread-determinism and bit-family tests on Apple

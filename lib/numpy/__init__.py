@@ -2333,6 +2333,8 @@ def _normalize_axis_tuple(axis, ndim, argname=None, allow_duplicate=False):
     try:
         it = iter(axis)
     except TypeError:
+        if isinstance(axis, ndarray):
+            raise  # (a 0-d array's own words, as NumPy's: "iteration over a 0-d array")
         t = type(axis)
         raise TypeError("'%s' object is not iterable" % (t.__name__ if t.__module__ == "builtins" else t.__module__ + "." + t.__name__)) from None
     axis = tuple(_normalize_axis_index(ax, ndim, argname) for ax in it)
@@ -5203,12 +5205,148 @@ def matmul(*args, out=_NoValue, **kw):
         if out is not _NoValue:
             raise TypeError("cannot specify 'out' as both a positional and keyword argument")
         out = args[2]
+        # (a tuple is out='s form only: a positional one is refused before anything is written, as NumPy's
+        # TypeError)
+        if isinstance(out, tuple):
+            raise TypeError("return arrays must be of ArrayType")
     elif out is _NoValue:
         out = None
     a, b = asarray(args[0]), asarray(args[1])
+    if out is not None:
+        return _matmul_into(a, b, out)
+    return _np.matmul(a, b)
+
+
+_MATMUL_SIG = "signature (n?,k),(k,m?)->(n?,m?)"
+
+
+def _matmul_dims(shape, ndim=0):
+    # (a shape as NumPy's iterator prints it in its messages: no spaces, no comma after a lone entry but in an iterator
+    # of one dimension)
+    return "(" + ",".join(str(d) for d in shape) + ("," if ndim == 1 and len(shape) == 1 else "") + ")"
+
+
+def _matmul_shape(shape):
+    # (a shape as a tuple prints, without spaces: (2,) for one entry)
+    return str(tuple(shape)).replace(" ", "")
+
+
+def _matmul_into(a, b, out, inplace=False):
+    """matmul of the arrays a and b into out, as NumPy's gufunc writes an out=, and a @= b (inplace, out a): refused
+    before anything is written, in NumPy's order and words (out read-only; the operands' dtypes with no loop; the loop's
+    dtype not same_kind into out's; an operand of no dimensions; for @=, b of one; the core dimensions, the operands'
+    then out's; the loop dimensions, all three broadcast together, then out's against them, which out can't be
+    broadcast up to); else the product computed whole, then stored into out: an operand sharing out's memory (a @= a,
+    a @= a.T) is read before out is written, as NumPy buffers it, and every view of out sees the result (#14708)"""
+    if isinstance(out, tuple):
+        if len(out) != 1:
+            raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
+        out = out[0]
+    if not isinstance(out, ndarray):
+        raise TypeError("return arrays must be of ArrayType")
+    _out_writeable(out)
+    ka, kb = a.dtype.kind, b.dtype.kind
+    if ka in "USVMm" or kb in "USVMm":
+        raise _UFuncTypeError("ufunc 'matmul' did not contain a loop with signature matching types (%r, %r) -> None"
+                              % (a.dtype, b.dtype))
     # (matmul is a ufunc in NumPy: its out= takes the loop's dtype only under same_kind casting, checked before computing)
-    _out_cast("matmul", result_type(a.dtype, b.dtype), out, "same_kind")
-    return _out(_np.matmul(a, b), out, "matmul")
+    # (an object operand: object's loop, whose result only an object out takes)
+    if "O" in (ka, kb):
+        if out.dtype.kind != "O":
+            raise _UFuncTypeError("Cannot cast ufunc 'matmul' output from dtype('O') to %r with casting rule "
+                                  "'same_kind'" % out.dtype)
+    else:
+        _out_cast("matmul", result_type(a.dtype, b.dtype), out, "same_kind")
+    for i, x in enumerate((a, b)):
+        if x.ndim == 0:
+            raise ValueError("matmul: Input operand %d does not have enough dimensions (has 0, gufunc core with %s "
+                             "requires 1)" % (i, _MATMUL_SIG))
+    if inplace and b.ndim == 1:
+        raise ValueError("inplace matrix multiplication requires the first operand to have at least one and the second "
+                         "at least two dimensions.")
+    # (the optional core dimensions: n of a and out, m of b and out, absent for a 1-D operand; and where out has fewer
+    # dimensions than its core takes, n then m as well)
+    has_n, has_m = a.ndim >= 2, b.ndim >= 2
+    if out.ndim < has_n + has_m:
+        has_n = False
+        has_m = has_m and out.ndim >= 1
+    ca, cb, co = 1 + has_n, 1 + has_m, has_n + has_m
+    k, k1 = a.shape[-1], b.shape[-2] if has_m else b.shape[-1]
+    if k1 != k:
+        raise ValueError("matmul: Input operand 1 has a mismatch in its core dimension 0, with gufunc %s (size %d is "
+                         "different from %d)" % (_MATMUL_SIG, k1, k))
+    core = ((a.shape[-2],) if has_n else ()) + ((b.shape[-1],) if has_m else ())
+    got = out.shape[out.ndim - co:]
+    for i in range(co):
+        if got[i] != core[i]:
+            raise ValueError("matmul: Output operand 0 has a mismatch in its core dimension %d, with gufunc %s (size "
+                             "%d is different from %d)" % (i, _MATMUL_SIG, got[i], core[i]))
+    # (the loop dimensions: the operands' and out's broadcast together, then out's, which must be all of them)
+    ba, bb, bo = a.shape[:a.ndim - ca], b.shape[:b.ndim - cb], out.shape[:out.ndim - co]
+    n = _builtins.max(len(ba), len(bb), len(bo))
+    loop = []
+    for j in range(n):
+        big = {s[len(s) - n + j] for s in (ba, bb, bo) if len(s) - n + j >= 0} - {1}
+        if len(big) > 1:
+            remap = [_matmul_dims(list(s) + ["newaxis"] * co, n + co) if s else "()" for s in (ba, bb)]
+            raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
+                             "%s->%s %s->%s %s->%s  and requested shape %s"
+                             % (_matmul_shape(a.shape), remap[0], _matmul_shape(b.shape), remap[1],
+                                _matmul_shape(out.shape), _matmul_dims(out.shape), _matmul_dims(core)))
+        loop.append(big.pop() if big else 1)
+    pad = n - len(bo)
+    if _builtins.any(bo[j] == 1 and loop[pad + j] != 1 for j in range(len(bo))):
+        raise ValueError("non-broadcastable output operand with shape %s [remapped to %s] doesn't match the broadcast "
+                         "shape %s" % (_matmul_shape(out.shape),
+                                       _matmul_dims(list(reversed(out.shape)) + ["newaxis"] * pad),
+                                       _matmul_dims(loop + list(core))))
+    if _builtins.any(d != 1 for d in loop[:pad]):
+        raise ValueError("output operand requires a reduction along dimension -1, but the reduction is not enabled. "
+                         "The dimension size of 1 does not match the expected output shape.")
+    r = asarray(_np.matmul(a, b))
+    # (the loop's floating-point errors under np.errstate, reported before out is written, so a FloatingPointError
+    # leaves out and its views as they were, as NumPy's buffered a @= a does: an overflow where every operand is finite
+    # and the product is not, an invalid value where it is a NaN (inf - inf of two overflows). With an operand not
+    # finite nothing is reported, as before; underflow is not detected)
+    if r.dtype.kind in "fc" and r.size and (_err["over"] != "ignore" or _err["invalid"] != "ignore"):
+        fin = isfinite(r)
+        if not fin.all() and isfinite(a).all() and isfinite(b).all():
+            _fp_report("matmul", over=True, invalid=bool(isnan(r).any()))
+    return _out(r, out, "matmul")
+
+
+def _imatmul_operand(self, other):
+    """a @= other's other as NumPy's ndarray.__imatmul__ takes it, before converting it: NotImplemented (Python then
+    tries a @ other, rebinding a, the original untouched) for an operand not an ndarray whose __array_priority__ is
+    higher than a's, unless its type sets __array_ufunc__; refused, in NumPy's words, for one whose type sets
+    __array_ufunc__ = None (Codex review of da4d4aac); else other as an array"""
+    if isinstance(other, ndarray):
+        return other
+    t = type(other)
+    au = getattr(t, "__array_ufunc__", _NoValue)
+    if au is None:
+        raise TypeError("operand '%s' does not support ufuncs (__array_ufunc__=None)" % t.__name__)
+    if au is _NoValue and t not in (_builtins.int, _builtins.float, _builtins.complex, _builtins.bool, list, tuple):
+        try:
+            p = _builtins.float(getattr(other, "__array_priority__"))
+        except Exception:
+            p = None
+        if p is not None and p > _builtins.float(getattr(self, "__array_priority__", 0.0)):
+            return NotImplemented
+    return asarray(other)
+
+
+def _imatmul(self, *args, **kw):
+    # (a @= b: matmul into a itself, a kept and written in place, as NumPy's ndarray.__imatmul__, #14708; its
+    # operand positional only, as the C slot's wrapper takes it)
+    if kw:
+        raise TypeError("wrapper __imatmul__() takes no keyword arguments")
+    if len(args) != 1:
+        raise TypeError("expected 1 argument, got %d" % len(args))
+    other = _imatmul_operand(self, args[0])
+    if other is NotImplemented:
+        return other
+    return _matmul_into(self, other, self, True)
 
 
 def vdot(a, b):
@@ -6703,6 +6841,7 @@ def _round_dunder(self, ndigits=None):
 _np.install("__contains__", _contains)
 _np.install("__format__", _format)
 _np.install("__round__", _round_dunder)
+_np.install("__imatmul__", _stands_for_c(_imatmul, True))
 
 
 # ------------------------------------------------------------------ text files
