@@ -566,3 +566,45 @@ def pending_after_buffered_read():
             h.close(); out.append(got(p))
     return out
 show("append ab+: read(2), write, a read or seek the buffer serves, another handle writes, close", pending_after_buffered_read)
+def read1_empty_buffer():
+    # (read1 with an empty buffer is one read of the file and leaves the buffer empty, as CPython 3.14's: a write and
+    # lines after it read nothing and add no zero bytes; read1 of more than a block returns it whole; TESTS at eb47991d)
+    out = []
+    for k in (1, 2):
+        p = seeded("r1e%d" % k, b"ab\ncd\nef\n")
+        h = open(p, "ab+"); h.seek(0); h.read1(k); h.write(b"X"); out.append((list(h), h.truncate())); h.close()
+        out.append(got(p))
+    p = seeded("r1b", bytes(range(256)) * 782)
+    h = open(p, "ab+"); h.seek(0); x = h.read1(100); y = h.read1(200000); z = h.read(10); out.append((len(x), len(y), len(z), h.tell()))
+    h.close()
+    return out
+show("append ab+: seek(0), read1, write, lines, truncate(); read1(100), read1(200000), read(10)", read1_empty_buffer)
+def read_past_live_buffer():
+    # (a read past what the live read buffer holds reads the rest from the file: another appender's bytes are read and
+    # a truncate() after keeps them)
+    out = []
+    for how in ("read", "read(50)", "readline", "readinto"):
+        p = seeded("rp" + how.replace("(", "").replace(")", ""), b"abcdef")
+        h = open(p, "ab+"); h.seek(0); h.read(1)
+        with open(p, "ab") as g:
+            g.write(b"OTHER")
+        if how == "read": r = h.read()
+        elif how == "read(50)": r = h.read(50)
+        elif how == "readline": r = h.readline()
+        else:
+            b = bytearray(50); n = h.readinto(b); r = bytes(b[:n])
+        out.append((how, r, h.truncate())); h.close(); out.append(got(p))
+    return out
+show("append ab+: seek(0), read(1), another appender, a read past the buffer, truncate()", read_past_live_buffer)
+def read1_all_defers():
+    # (read1() and read1(-1) serve what is buffered and write nothing pending)
+    out = []
+    for sz in (None, -1):
+        for other in ("wb", "ab"):
+            p = seeded("rd%s%s" % (sz, other), b"abcdef")
+            h = open(p, "ab+"); h.seek(0); h.read(2); h.write(b"Q")
+            if sz is None: h.read1()
+            else: h.read1(-1)
+            g = open(p, other); g.write(b"P" if other == "ab" else b"new"); g.close(); h.close(); out.append(got(p))
+    return out
+show("append ab+: read(2), write, read1() or read1(-1), another handle writes, close", read1_all_defers)

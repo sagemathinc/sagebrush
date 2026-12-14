@@ -76,3 +76,6 @@ append ab+: seek(0), read, write, reads, truncate() [(b'', b'', 6), b'abcdXY', (
 append ab+: write, seek(0), read(1), seek(2), read(1), write, seek(0), truncate() (8, b'abcdefgh')
 append ab+: seek(0), read(131072), write, lines to the end, truncate() ([], 135169, 135169, 0, b'BX')
 append ab+: read(2), write, a read or seek the buffer serves, another handle writes, close [b'newQ', b'ab\ncdefnewQ', b'newQ', b'ab\ncdefnewQ', b'newQ', b'ab\ncdefnewQ', b'new', b'ab\ncdefQnew']
+append ab+: seek(0), read1, write, lines, truncate(); read1(100), read1(200000), read(10) [([], 10), b'ab\ncd\nef\nX', ([], 10), b'ab\ncd\nef\nX', (100, 200000, 10, 200110)]
+append ab+: seek(0), read(1), another appender, a read past the buffer, truncate() [('read', b'bcdefOTHER', 11), b'abcdefOTHER', ('read(50)', b'bcdefOTHER', 11), b'abcdefOTHER', ('readline', b'bcdefOTHER', 11), b'abcdefOTHER', ('readinto', b'bcdefOTHER', 11), b'abcdefOTHER']
+append ab+: read(2), write, read1() or read1(-1), another handle writes, close [b'newQ', b'abcdefPQ', b'newQ', b'abcdefPQ']

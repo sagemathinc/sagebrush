@@ -281,7 +281,7 @@ class BinaryFile(_Mixin, io.BytesIO):
             kind = "all" if size is None or size < 0 else "read"
             if self._served(kind, size):
                 return super().read(size)
-            self._before_read()
+            self._before_read(past=True)
             r = super().read(size)
             self._filled(kind, size, len(r))
             return r
@@ -290,12 +290,13 @@ class BinaryFile(_Mixin, io.BytesIO):
     def read1(self, size=-1):
         self._readcheck("read1")
         if size != 0 and (size is None or _intarg(size)):
-            kind = "all" if size is None or size < 0 else "read1"
-            if self._served(kind, size):
-                return super().read(min(size, self._rend - io.BytesIO.tell(self)))
+            # (read1() is read1 of a buffer's size, as CPython's: what is buffered, else one read of the file)
+            n = _BUFFER if size is None or size < 0 else size
+            if self._served("read1", n):
+                return super().read(min(n, self._rend - io.BytesIO.tell(self)))
             self._before_read()
-            r = super().read(size)
-            self._filled(kind, size, len(r))
+            r = super().read(n)
+            self._filled("read1", n, len(r))
             return r
         return super().read(size)
 
@@ -307,7 +308,7 @@ class BinaryFile(_Mixin, io.BytesIO):
             raise TypeError("readinto() argument must be read-write bytes-like object, not %s" % type(b).__name__)
         if self._served("read", len(b)):
             return super().readinto(b)
-        self._before_read()
+        self._before_read(past=True)
         n = super().readinto(b)
         self._filled("read", len(b), n or 0)
         return n
@@ -317,7 +318,7 @@ class BinaryFile(_Mixin, io.BytesIO):
         if size != 0 and (size is None or _intarg(size)):
             if self._served("line", size):
                 return super().readline(size)
-            self._before_read()
+            self._before_read(past=True)
             # (at the end of what it holds a line is empty, without searching the buffer)
             r = b"" if io.BytesIO.tell(self) >= self._buflen() else super().readline(size)
             self._filled("line", size, len(r))
@@ -355,7 +356,8 @@ class BinaryFile(_Mixin, io.BytesIO):
         if kind == "all":
             rend = q + got
         elif kind == "read1":
-            rend = q + a if a > 0 else (q + got if n > B else min(end, q + B))
+            # (an empty buffer: one read of the file, the buffer left empty)
+            rend = q + a if a > 0 else q + got
         elif kind == "read":
             if n <= a:
                 rend = q + a
@@ -444,7 +446,7 @@ class BinaryFile(_Mixin, io.BytesIO):
         self._rstart = 0
         self._rend = 0
 
-    def _before_read(self):
+    def _before_read(self, past=False):
         # (CPython's buffered appender writes what it holds before it reads. Its read buffer, filled by a read since its
         # last seek or truncate (_rbuf), still shows what it read, and its file position is then where O_APPEND left it,
         # the file's end, moved on by what is read from the buffer: _skew, the file's position less the buffer's.
@@ -455,6 +457,14 @@ class BinaryFile(_Mixin, io.BytesIO):
         # (a read buffer is live while it holds bytes ahead of the position, _rend)
         live = self._rbuf and p < self._rend
         self._rq, self._ra = p, (self._rend - p if live else 0)
+        if live and past and not self._pend and self._whole and self._same():
+            # (a read past what the live buffer holds reads the rest from the file, as CPython's does after copying what
+            # is buffered: the bytes after the buffer's end are the file's as it is now, another writer's included)
+            data = self._file_now()
+            if data is not None:
+                at = self._rend + self._skew
+                io.BytesIO.__init__(self, self.getvalue()[:self._rend] + data[at:])
+                io.BytesIO.seek(self, p)
         wrote = self._write_pending()
         if wrote and live:
             self._skew = self._wskew
