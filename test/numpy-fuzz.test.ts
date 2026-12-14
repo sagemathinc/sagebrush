@@ -90,6 +90,8 @@ test("numpy-fuzz: 50 programs run under Sagebrush without an internal error", ()
       assert.ok(o, `${id}: no observation`);
       assert.equal(o.fatal, undefined, `${id}: escaped its try blocks: ${JSON.stringify(o.fatal)}`);
       assert.deepEqual(o.observer_errors, [], `${id}: observer errors`);
+      // Per-program timings, so the runner can hold each program to its limit inside a batch.
+      assert.match(out, new RegExp(`\\nNPFUZZ-TIME ${id} \\d+\\.\\d+\\nNPFUZZ-END ${id}\\n`), `${id}: no TIME`);
     }
     const { id: _a, ...start } = obs.get("canary-start");
     const { id: _b, ...end } = obs.get("canary-end");
@@ -255,4 +257,56 @@ test("numpy-fuzz: the Python unit suites pass", () => {
     assert.equal(r.status, 0, `python3 ${args.join(" ")}\n${r.stdout}${r.stderr}`);
     assert.match(r.stderr, /\nRan [1-9]\d* tests? in /, "ran no tests");
   }
+});
+
+test("numpy-fuzz: the observer keeps where=True scalars, fills uint64 and snapshots augmented writes", () => {
+  withTmp((dir) => {
+    const fixture = join(dir, "fixes.py");
+    writeFileSync(fixture, [
+      "import sys",
+      `sys.path.insert(0, ${JSON.stringify(FUZZ)})`,
+      "import numpy as np",
+      "import observe",
+      "O = observe.Obs('fixes')",
+      "def stmt(sid, f, mask=None):",
+      "    if O.go(sid, ()):",
+      "        try:",
+      "            r = f()",
+      "            if mask is not None:",
+      "                r = O.where(r, mask)",
+      "        except Exception as e:",
+      "            O.fail(e)",
+      "        else:",
+      "            O.ok(r, {}, 0)",
+      "stmt(0, lambda: np.maximum(np.float64(0.), -0., where=True), True)",
+      "stmt(1, lambda: np.maximum(np.float64(0.), -0., where=False), False)",
+      "stmt(2, lambda: np.add(np.array([3, 1], np.uint64), 2, where=[True, False]), [True, False])",
+      "if O.go(3, ()):",
+      "    try:",
+      "        a = np.array([1.0, 2.0])",
+      "        b = a[::-1]",
+      "        a += 1",
+      "    except Exception as e:",
+      "        O.fail(e)",
+      "    else:",
+      "        O.done({'a': a}, 1, {'a': a, 'b': b})",
+      "O.end(globals(), ('a', 'b'))",
+      "O.emit()",
+    ].join("\n") + "\n");
+    const o = observations(sagebrush([fixture])).get("fixes");
+    assert.deepEqual(o.observer_errors, []);
+    // where=True defines the scalar (it was recorded as undefined); where=False leaves it undefined.
+    assert.equal(o.stmts["0"].result.t, "numpy.float64");
+    assert.equal(o.stmts["0"].result.undefined, undefined);
+    assert.equal(typeof o.stmts["0"].result.v, "string");
+    // (Sagebrush boxes this one as a 0-d array, which gets the float sentinel -7.25.)
+    const masked = o.stmts["1"].result;
+    assert.ok(masked.undefined === true || masked.bits?.[0] === "0000000000001dc0", JSON.stringify(masked));
+    // The unwritten uint64 lane gets a sentinel Sagebrush can store (2**64 - 7 made it refuse).
+    assert.equal(o.stmts["2"].status, "ok", JSON.stringify(o.stmts["2"]));
+    assert.deepEqual(o.stmts["2"].result.bits, [5, 7]);
+    // The augmented assignment's writes, as they were right after it.
+    assert.deepEqual(o.stmts["3"].writes.a.bits, ["0000000000000040", "0000000000000840"]);
+    assert.deepEqual(o.stmts["3"].writes.b.bits, ["0000000000000840", "0000000000000040"]);
+  });
 });

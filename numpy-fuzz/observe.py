@@ -24,6 +24,7 @@ import json
 import math
 import re
 import sys
+import time
 import warnings
 
 import numpy as np
@@ -366,7 +367,7 @@ def sentinel(dtype):
     if kind == "i":
         return -7
     if kind == "u":
-        return 2 ** (8 * dtype.itemsize) - 1 - 6
+        return 7  # (2**64 - 7 made Sagebrush refuse uint64 fills)
     if kind == "f":
         return -7.25
     if kind == "c":
@@ -476,8 +477,16 @@ class Obs:
         except Exception as e:
             self.errors.append("s%d: %s: %s" % (self.sid, type(e).__name__, e))
 
-    def done(self, inputs, probe):
-        self.stmts[str(self.sid)] = {"status": "ok", "warnings": self._warnings()}
+    def done(self, inputs, probe, written=None):
+        """An augmented assignment: snapshot every array it wrote, so a later
+        statement can't erase a difference before the end of the program."""
+        rec = {"status": "ok", "warnings": self._warnings()}
+        self.stmts[str(self.sid)] = rec
+        if written:
+            try:
+                rec["writes"] = {k: enc(written[k]) for k in sorted(written)}
+            except Exception as e:
+                self.errors.append("s%d: %s: %s" % (self.sid, type(e).__name__, e))
 
     # section 6.1.3
     def define(self, x):
@@ -494,6 +503,8 @@ class Obs:
             return tuple(self.where(y, mask) for y in x)
         if not isinstance(x, np.ndarray):
             if isinstance(x, np.generic):
+                if all(bool(m) for m in _shape_of(mask)[1]):
+                    return x  # the mask is True: NumPy computed this scalar
                 self.undefined = x
                 s = sentinel(x.dtype)
                 return type(x)(s) if s is not None else x
@@ -606,6 +617,7 @@ def run_source(pid, src, path):
     _STATE["current"] = None
     _STATE["emitted"] = None
     ns = {"__name__": "__npfuzz__", "__file__": path}
+    start = time.monotonic()
     try:
         _reset()
         exec(compile(src, path, "exec"), ns)
@@ -619,6 +631,7 @@ def run_source(pid, src, path):
         if _STATE["emitted"] != pid:
             obs["fatal"] = exc(e)
             _print_obs(pid, obs)
+    print("NPFUZZ-TIME %s %.6f" % (pid, time.monotonic() - start), flush=True)
     print("NPFUZZ-END " + pid, flush=True)
 
 
