@@ -4046,7 +4046,10 @@ class PolynomialRing_ff_:
         B = self._base
         if isinstance(x, dict):
             from _sage_poly import _dict_coeffs
-            return Polynomial_ff(self, _dict_coeffs(B, x))
+            # Moduli beyond an unsigned word use the list-indexed
+            # constructor, with scalar coefficients rather than blocks.
+            indexed = isinstance(B, IntegerModRing_) and B._n.bit_length() > 64
+            return Polynomial_ff(self, _dict_coeffs(B, x, indexed=indexed))
         if isinstance(x, Polynomial_ff):
             if x._ring is self:
                 return x

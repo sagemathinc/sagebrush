@@ -773,21 +773,31 @@ class MPolynomialRing_:
         if isinstance(x, dict):
             from _sage_poly import _dict_coefficient, _dict_int
             from _sage_rpoly import is_inexact_field
+            inexact = is_inexact_field(self._base)
             d = {}
             for e, c in x.items():
                 c = _dict_coefficient(self._base, c)
-                if not c:
+                # Exact rings discard zero terms before reading the key.
+                # Inexact rings convert every component, even beyond ngens.
+                if not inexact and not c:
                     continue
-                if isinstance(e, tuple) and len(e) != self._n and is_inexact_field(self._base):
+                if not isinstance(e, tuple) or (not inexact and len(e) != self._n):
+                    raise TypeError("tuple key must have same length as ngens")
+                e = tuple(_dict_int(t) for t in e)
+                if inexact and len(e) != self._n:
+                    if not c:
+                        continue
                     if any(e[self._n:]):
                         raise IndexError("tuple index out of range")
                     e = e[:self._n] + (0,) * (self._n - len(e))
-                if not isinstance(e, tuple) or len(e) != self._n:
-                    raise TypeError("tuple key must have same length as ngens")
-                e = tuple(_dict_int(t) for t in e)
-                if any(t < 0 for t in e):
+                if c and any(t < 0 for t in e):
                     raise OverflowError("can't convert negative value to unsigned long")
-                d[e] = c if dom.generic else dom._conv(c)
+                # In exact rings, terms coinciding after truncation drop
+                # out in pairs, irrespective of their nonzero coefficients.
+                if not inexact and e in d:
+                    del d[e]
+                else:
+                    d[e] = c if dom.generic else dom._conv(c)
             return MPolynomial(self, d)
         if isinstance(x, str):
             return _eval_string(self, x)

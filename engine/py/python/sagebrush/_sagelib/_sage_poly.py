@@ -826,7 +826,30 @@ def _dict_coefficient(B, c):
     import _sage_nfpoly
     if isinstance(c, _sage_ff.IntegerMod) and (B is QQ or _sage_nfpoly.is_number_field(B)):
         c = c.lift()
-    if c is None and (_sage_ff._is_ff_base(B) or _sage_nfpoly.is_number_field(B)
+    if isinstance(B, _sage_ff.FiniteField_ext):
+        # Large binary extensions use a different coefficient conversion
+        # from the small fields (orders below 2^16).
+        binary = B._p == 2 and B._n >= 16
+        if c is None and not binary:
+            return B(0)
+        if isinstance(c, _sage_ff.Polynomial_ff):
+            A = c.base_ring()
+            if isinstance(A, _sage_ff.FiniteField_ext):
+                # An extension polynomial used as a scalar must be constant.
+                if c.degree() > 0:
+                    raise TypeError("not a constant polynomial")
+                return B(c[0])
+            if A._n % B._p and (not binary or c.degree() > 0):
+                raise TypeError("incompatible coefficient rings")
+        if binary and isinstance(c, Polynomial) and c.base_ring() is QQ and c.degree() > 0:
+            raise TypeError("cannot convert a rational polynomial to this field")
+        if isinstance(c, _sage_nfpoly.Polynomial_nf):
+            raise TypeError("cannot convert a number field polynomial to this field")
+        from _sage_rpoly import PolynomialInexact
+        if isinstance(c, PolynomialInexact):
+            raise TypeError("cannot convert an inexact polynomial to this field")
+        return B(c)
+    if c is None and (isinstance(B, _sage_ff.IntegerModRing_) or _sage_nfpoly.is_number_field(B)
                       or type(B).__name__ in ("ComplexField_", "ComplexDoubleField_")):
         c = 0
     if isinstance(c, (list, tuple)):
@@ -855,16 +878,16 @@ def _dict_coefficient(B, c):
 
 def _dict_coeffs(B, terms, indexed=False, padic=False):
     """Dense coefficients from an exponent dictionary. Over real, complex,
-    number and p-adic fields, keys index a list of length max(key) + 1,
-    including Python's indexing from the end. ZZ and finite rings instead
-    require integer indices, and QQ converts numeric keys with int()."""
+    number and p-adic fields and large modular rings, keys index a list
+    of length max(key) + 1, including Python's indexing from the end.
+    QQ converts numeric keys with int()."""
     import operator
     import _sage_ff
     import _sage_rpoly
     if not terms:
         return []
     cs = {}
-    finite = _sage_ff._is_ff_base(B)
+    blocks = not indexed and _sage_ff._is_ff_base(B)
     tuples = indexed and not padic and isinstance(next(iter(terms)), tuple)
     for k, c in terms.items():
         if indexed and isinstance(k, tuple) != tuples:
@@ -877,10 +900,9 @@ def _dict_coeffs(B, terms, indexed=False, padic=False):
         if i < 0 and not indexed:
             # Extension fields and GF(2) ignore negative degrees. Some
             # other backends crash in Sage 10.10; refuse those as for ZZ.
-            if isinstance(B, _sage_ff.FiniteField_ext) or (isinstance(B, _sage_ff.IntegerModRing_) and B.order() == 2):
-                continue
-            raise ValueError("Negative monomial degrees not allowed: %d" % i)
-        if finite:
+            if not blocks or (isinstance(B, _sage_ff.IntegerModRing_) and B.order() != 2):
+                raise ValueError("Negative monomial degrees not allowed: %d" % i)
+        if blocks:
             # A list or polynomial here adds a shifted polynomial. Blocks
             # may overlap and cancel, in either insertion order.
             if isinstance(c, (Polynomial, _sage_ff.Polynomial_ff)):
@@ -888,7 +910,9 @@ def _dict_coeffs(B, terms, indexed=False, padic=False):
             block = c if isinstance(c, (list, tuple)) else (c,)
             for j, a in enumerate(block, i):
                 v = _dict_coefficient(B, a)
-                cs[j] = cs[j] + v if j in cs else v
+                # Validate even an ignored block, including its tail.
+                if i >= 0:
+                    cs[j] = cs[j] + v if j in cs else v
         else:
             cs[i] = _dict_coefficient(B, c)
     # Zero terms do not force a large dense allocation. For list indexing
