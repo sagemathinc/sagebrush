@@ -185,6 +185,14 @@ show("full seq 2**63 Fraction", lambda: np.full(2, [2 ** 63, Fraction(3, 2)], dt
 show("full seq below int64 Fraction", lambda: np.full(2, [-2 ** 63 - 1, Fraction(1)], dtype=np.int64))
 show("full seq Fractions", lambda: np.full(2, [Fraction(7, 2), Fraction(-7, 2)], dtype=np.int64))
 show("full seq int wraps", lambda: np.full(2, [2 ** 63, 1], dtype=np.int64))
+# merge with order='F' full: a list fill holding an object item is an object array first, as NumPy discovers it
+show("full seq 2**63 Fraction F", lambda: np.full((2, 2), [2 ** 63, Fraction(3, 2)], dtype=np.int64, order="F"))
+show("full seq int Fraction", lambda: np.full(2, [1, Fraction(3, 2)], dtype=np.int64))
+show("full seq Fraction float", lambda: np.full(2, [Fraction(7, 2)], dtype=np.float64))
+show("full seq Fraction U4", lambda: np.full(2, [Fraction(7, 2)], dtype="U4"))
+show("full seq None float", lambda: np.full(2, [None, 1.5], dtype=np.float64))
+show("full seq objects U8 F", lambda: np.full((2, 3), [Fraction(7, 2), None, 1], dtype="U8", order="F"))
+show("full seq nested Fraction F", lambda: np.full((2, 2), [[Fraction(1, 2)], [3]], dtype=np.float64, order="F"))
 
 # geomspace into a complex dtype from real endpoints of one sign
 show("geomspace complex64", lambda: np.geomspace(1, 100, 3, dtype=np.complex64))

@@ -809,6 +809,19 @@ def empty(shape, dtype=float, order="C", *, like=None):
     return _ordered(_np.empty, shape, dtype, order)
 
 
+def _holds_object_item(v):
+    # (a list or tuple, nested, holding an item NumPy discovers as an object:
+    # no Python or NumPy scalar, string, array or object with __array__)
+    for x in v:
+        if isinstance(x, (list, tuple)):
+            if _holds_object_item(x):
+                return True
+        elif not isinstance(x, (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex, _builtins.str,
+                                _builtins.bytes, generic, ndarray)) and not hasattr(x, "__array__"):
+            return True
+    return False
+
+
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
     given = dtype is not None
     if not given:
@@ -832,16 +845,20 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
         fill_value = str(fill_value)
     if given and isinstance(fill_value, (list, tuple)):
         # (a list fill with the dtype given: read as its own array first, as
-        # NumPy's copyto does, then cast)
-        fill_value = asarray(fill_value)
+        # NumPy's copyto does, then cast; one holding an item NumPy discovers
+        # as an object, such as a Fraction or None, is an object array, its
+        # items then converted one by one: [2**63, Fraction(3, 2)] into int64
+        # is NumPy's OverflowError, not a float64 array cast)
+        fill_value = asarray(fill_value, dtype=object) if _holds_object_item(fill_value) else asarray(fill_value)
     v = fill_value
     many = isinstance(v, ndarray) and v.ndim > 0
 
     def filled(dims, v):
-        # (an object array cast to another dtype as its list, item by item;
-        # an object one into object as itself, its items never read again)
+        # (an object array cast to another dtype as its list, item by item,
+        # into a string dtype as astype casts it, each item's str; an object
+        # one into object as itself, its items never read again)
         if many and v.dtype == object and dtype != object:
-            v = v.tolist()
+            v = v.astype(dtype) if dtype.kind in ("U", "S") else v.tolist()
         return _np.full(dims, v, dtype)
 
     if not f or 0 in dims:
