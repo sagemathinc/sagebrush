@@ -285,6 +285,33 @@ for f in ["np.asarray(s, s.dtype) is s", "np.asanyarray(s, str) is s", "np.asarr
           "np.array(s, dtype=np.dtype('U2'), copy=True).base is None", "s.astype(np.dtype('U2'), copy=False) is s", "np.array(np.arange(2), dtype='i8', copy=None).base"]:
     show(f, {"s": s})
 
+# (#14780: longlong named as a string, or the type np.array(copy=None) is given (the same object as np.int64 here,
+# #4349): a view, never x itself, so a flag set on the result leaves x's alone; 'l', 'i8', 'int64', int and x's own
+# descriptor: x)
+for dt in ["np.longlong", "'q'", "'<q'", "'=q'", "'longlong'", "'l'", "'i8'", "'int64'", "'long'", "int", "x.dtype", "np.dtype('l')"]:
+    x = np.arange(4)
+    r = eval("np.array(x, dtype=%s, copy=None)" % dt); r.flags.writeable = False
+    print("14780", dt, x.flags.writeable)
+    if not dt.startswith("np.longlong"):
+        x = np.arange(4)
+        print("14780 asarray", dt, eval("np.asarray(x, %s)" % dt) is x, eval("np.array(x, dtype=%s, copy=False, order='C')" % dt) is x)
+x = np.arange(4); r = np.array(x, dtype=np.longlong, copy=None, order='C', ndmin=1); r.flags.writeable = False; print("14780 C", r.base is x, x.flags.writeable)
+# (#14801: each string array made from data has its own descriptor; another array's of the same size, or np.dtype('U2'),
+# gives a view of a in that descriptor, never a itself; a's own (or a view's or copy's of a) gives a)
+a = np.array(["ab"]); b = np.array(["cd"])
+c = np.asarray(a, b.dtype); c.flags.writeable = False
+print("14801", c is a, c.base is a, c.dtype is b.dtype, a.flags.writeable, a.dtype is b.dtype, a.dtype == b.dtype)
+for f in ["np.asarray(a, b.dtype) is a", "np.array(a, dtype=b.dtype, copy=None).dtype is b.dtype", "np.asarray(a, a[...].dtype) is a",
+          "np.asarray(a, a.copy().dtype) is a", "np.asarray(a.T, a.dtype) is a", "np.array(a, dtype=b.dtype, copy=True).dtype is b.dtype",
+          "a.astype(b.dtype, copy=False) is a", "a.astype(b.dtype).dtype is b.dtype", "np.array(a, dtype=b.dtype, copy=False).base is a",
+          "np.asarray(np.array([['ab', 'c'], ['d', 'ef']]).T, b.dtype).base is not None"]:
+    show(f, {"a": a, "b": b})
+# (#14829 finding 11: an array made with a string descriptor has that descriptor itself as its dtype)
+for f in ["np.array(['a'], dtype=d).dtype is d", "np.asarray(['a'], dtype=d).dtype is d", "np.zeros(2, dtype=d).dtype is d", "np.full(2, 'x', dtype=d).dtype is d",
+          "np.array(['b']).astype(d).dtype is d", "np.array(np.arange(2), dtype=d).dtype is d", "np.array(['abc'], dtype=d).dtype is d", "np.array(['a'], dtype=d).tolist()"]:
+    for spec in ["'U1'", "'U3'"]:
+        show(f, {"d": eval("np.dtype(%s)" % spec)})
+
 # (ndmin keeps exact strides, a size-0 array's past 2**53 too; ndmin an integer as NumPy reads it)
 show("np.array(np.zeros(0, 'i1').reshape(0, 100000001, 100000001), copy=False, ndmin=4).strides")
 for nd in ["1.5", "2.0", "np.int64(2)", "True", "-1", "'2'", "None", "np.float64(2.0)", "65"]:

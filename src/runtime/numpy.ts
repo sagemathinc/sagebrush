@@ -4710,9 +4710,17 @@ function fitsOrder(a: NDArray, order: string, astypeA = false): boolean {
 function sameView(a: NDArray): NDArray {
   return viewOf(new NDArray(a.dt, a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
 }
-// (a dtype argument naming int64 as NumPy's longlong: another descriptor than an int64 array's own, np.longlong and
-// np.dtype('q') included there; only the character code is told apart here)
-const longlongSpec = (x: any): boolean => typeof x === "string" && /^[<=]?q$/.test(x);
+// (a dtype argument naming int64 as NumPy's longlong, another descriptor than an int64 array's own ('l'), so that
+// NumPy's np.array and np.asarray give a view of the array, not the array (#14780): 'q', '<q', '=q' and 'longlong'
+// told apart exactly. The type np.longlong is the same object here as np.int64, np.int_, np.intp and np.long (#4349),
+// which NumPy keep the array for: with typeToo (np.array's copy=None, which copied before #14641) that type gives a
+// view too, never the array, so that a flag set on the result can't reach the array; np.asarray's call and copy=False
+// keep the array (their result before #14641, and NumPy's for four of the five names). np.dtype('q') is int64's one
+// descriptor here, the array's own: kept)
+function longlongSpec(x: any, typeToo: boolean): boolean {
+  if (typeof x === "string") return /^[<=]?q$/.test(x) || x === "longlong";
+  return typeToo && x !== null && x !== undefined && x === scalarCtors.int64;
+}
 // (np.array's ndmin as NumPy reads it, a C int: one no C long holds, or no C int, NumPy's OverflowError (#14839))
 function ndminRange(ndmin: any): void {
   if (!((typeof ndmin === "number" && Number.isInteger(ndmin)) || typeof ndmin === "bigint")) return;
@@ -4728,20 +4736,26 @@ const copyMode = (c: any): CopyMode => (c === null || c === undefined ? "ifneede
 // order, unless a copy is asked for (a view of it for an equivalent descriptor, sameView); else a copy, laid out as
 // copyOrder lays it, or NumPy's error for copy=False: its own words when the dtype given is the array's and only the
 // order needs the copy)
-function arrayOf(a: NDArray, dtype: any, mode: CopyMode, order: string): NDArray {
+function arrayOf(a: NDArray, dtype: any, mode: CopyMode, order: string, typeToo = false): NDArray {
   const dt = dtype === null ? a.dt : toDtype(dtype);
   const same = dt === a.dt;
-  if (mode !== "always" && same && fitsOrder(a, order)) return longlongSpec(dtype) ? sameView(a) : a;
+  if (mode !== "always" && same && fitsOrder(a, order)) return longlongSpec(dtype, typeToo) ? sameView(a) : a;
   if (mode === "never") raise(T.ValueError, same && dtype !== null ? "Unable to avoid copy while creating a new array." : NO_COPY_ERROR);
   return copyOrder(a, dt, order);
 }
-// (the same for a string array: its own dtype (None, its dtype object, an unsized string one) itself, a string dtype of
-// its size named another way a view of it, as NumPy's; any other dtype a new array, refused for copy=False)
+// (the same for a string array: its own dtype (None, its own descriptor object, an unsized string one) itself, a string
+// dtype of its size named another way (another array's descriptor, np.dtype('U2'), 'U2') a view of it in that
+// descriptor, as NumPy's (#14801); any other dtype a new array, refused for copy=False)
 function strArrayOf(a: StrArray, dtype: any, mode: CopyMode, order: string): any {
   const sd = dtype === null ? null : strSpec(dtype);
   const own = dtype === null || dtype === a.dt || (sd !== null && sd.n === 0);
   if (!own && (sd === null || sd.n !== a.dt.n)) return (converting(mode, dtype), strAstype(a, dtype));
-  if (mode !== "always" && fitsOrder(N(a), order)) return own ? a : strView(sameView(N(a)));
+  if (mode !== "always" && fitsOrder(N(a), order)) {
+    if (own) return a;
+    const v = strView(sameView(N(a)));
+    v.dt = sd!;
+    return v;
+  }
   if (mode === "never") raise(T.ValueError, dtype !== null ? "Unable to avoid copy while creating a new array." : NO_COPY_ERROR);
   return seqCopyOrder(a, order);
 }
@@ -6090,11 +6104,11 @@ function strView(v: NDArray): StrArray {
   s.ro = v.ro;
   return s;
 }
-const STR_DTS = new Map<number, StrDType>();
+// (a new string descriptor: each array made from data has its own, as NumPy's (np.array(['ab']).dtype is not
+// np.array(['cd']).dtype), so that np.asarray(a, b.dtype) can tell b's descriptor from a's (#14801); a view or copy
+// keeps its array's)
 function strDtype(n: number): StrDType {
-  let d = STR_DTS.get(n);
-  if (d === undefined) STR_DTS.set(n, (d = new StrDType(n)));
-  return d;
+  return new StrDType(n);
 }
 // NumPy's scalar type for an element (np.str_, registered by lib/numpy)
 let strScalar: any = null;
@@ -6106,8 +6120,8 @@ const strLike = (x: any): boolean => typeof x === "string" || (x instanceof Obj.
 // is not one: toDtype refuses it)
 function strSpec(x: any): StrDType | null {
   if (x === null || x === undefined || x instanceof DType) return null;
-  // (the arrays' own descriptor for one np.dtype made: an array's dtype is always one of strDtype's)
-  if (x instanceof StrDType) return strDtype(x.n);
+  // (a descriptor itself, so that an array made with it has it as its dtype, as NumPy's)
+  if (x instanceof StrDType) return x;
   if (x === T.str || (strScalar !== null && x === strScalar)) return strDtype(0);
   if (typeof x !== "string") return null;
   if (x === "str" || x === "str_" || x === "unicode") return strDtype(0);
@@ -6218,7 +6232,7 @@ function strReshape(a: StrArray, shape: number[]): StrArray {
 }
 function numToStr(a: NDArray, sd: StrDType): StrArray {
   const n = sd.n || defaultLen(a.dt);
-  const out = strEmpty(a.shape, strDtype(n)), od = out.data;
+  const out = strEmpty(a.shape, sd.n ? sd : strDtype(n)), od = out.data;
   loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = strStore(numStr(a.dt, a.data, p), n)));
   return out;
 }
@@ -6282,7 +6296,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
   };
   walk(x, 0);
   const n = sized ? sd.n : Math.max(1, len);
-  const out = new StrArray(strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), allocStrides(shape));
+  const out = new StrArray(sized ? sd : strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), allocStrides(shape));
   admitArray(shape, out.dt as unknown as DType);
   return given || dtype === null || dtype === undefined ? out : strAstype(out, dtype);
 }
@@ -7566,7 +7580,7 @@ newBuiltinModule("_numpy", (m) => {
     else if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) r = (converting(mode), toObj(obj));
     else if (obj instanceof StrArray) r = strArrayOf(obj, dtype, mode, ord);
     else if (obj instanceof NDArray && dtype !== null && strSpec(dtype) !== null) r = (converting(mode), numToStr(obj, strSpec(dtype)!));
-    else if (obj instanceof NDArray) r = arrayOf(obj, dtype, mode, ord);
+    else if (obj instanceof NDArray) r = arrayOf(obj, dtype, mode, ord, mode === "ifneeded");
     else if (mode === "never") r = noCopyOf(obj, dtype, ord);
     else {
       // (copy=None: __array__ called without copy=, as NumPy's; copy=True passed)
@@ -8024,9 +8038,13 @@ newBuiltinModule("_numpy", (m) => {
     }
     if ((a instanceof NDArray || a instanceof StrArray) && objSpec(dtype)) return toObj(a);
     if (a instanceof StrArray) {
-      const n = strSpec(dtype)?.n;
-      if (n !== 0 && n !== a.dt.n) return strAstype(a, dtype);
-      return keep && fitsOrder(N(a), o, true) ? a : seqCopyOrder(a, o);
+      const sd = strSpec(dtype);
+      if (sd?.n !== 0 && sd?.n !== a.dt.n) return strAstype(a, dtype);
+      if (keep && fitsOrder(N(a), o, true)) return a;
+      // (a copy in a descriptor of a's size given itself: that descriptor its dtype, as NumPy's astype's)
+      const c = seqCopyOrder(a, o);
+      if (dtype instanceof StrDType && dtype.n === a.dt.n) c.dt = dtype;
+      return c;
     }
     const sd = strSpec(dtype);
     if (sd !== null) return numToStr(asarray(a), sd);
