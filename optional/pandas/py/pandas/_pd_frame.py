@@ -845,7 +845,7 @@ class DataFrame(object):
         if all(d in INTS or d in FLOATS for d in ds) or all(d == "bool" for d in ds):
             d = "bool" if ds[0] == "bool" else str(np.result_type(*ds))
             arrs = [c._pd_values.astype(d) for c in sel]
-            if d in FLOATS and skipna and any(bool(R._scalar((a != a).any())) for a in arrs):
+            if d in FLOATS and skipna and any(bool((a != a).any()) for a in arrs):
                 flat = np.empty(n * len(arrs), dtype=d)
                 for j, a in enumerate(arrs):
                     flat[j::len(arrs)] = a
@@ -854,7 +854,7 @@ class DataFrame(object):
             return R.reduce_column(Column(d, flat), op, skipna)
         if all(d is STR for d in ds):
             return R.reduce_column(Column(STR, [v for c in sel for v in c._pd_values]), op, skipna)
-        if any(bool(R._scalar(c.isna().any())) for c in sel):
+        if any(bool(c.isna().any()) for c in sel):
             raise _unsupported("DataFrame.%s(axis=None) of a frame of mixed dtypes with missing values" % op)
         cols = [c.tolist() for c in sel]
         vals = [v for c in cols for v in c]
