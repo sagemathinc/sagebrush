@@ -275,8 +275,9 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def read(self, size=-1):
         self._readcheck("read")
-        # (a read of nothing reads nothing: CPython's buffered read(0) writes nothing pending, nor does readline(0))
-        if size != 0:
+        # (a read of nothing reads nothing: CPython's buffered read(0) writes nothing pending, nor does readline(0); a
+        # bad size raises before anything is written)
+        if size != 0 and (size is None or _intarg(size)):
             self._before_read()
         return super().read(size)
 
@@ -284,12 +285,16 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def readinto(self, b):
         self._readcheck("readinto")
+        if isinstance(b, (bytes, str)) or not hasattr(b, "__setitem__"):
+            # (a buffer it cannot write into raises before anything is written, its position as it was, CPython's
+            # error)
+            raise TypeError("readinto() argument must be read-write bytes-like object, not %s" % type(b).__name__)
         self._before_read()
         return super().readinto(b)
 
     def readline(self, size=-1):
         self._readcheck("readline")
-        if size != 0:
+        if size != 0 and (size is None or _intarg(size)):
             self._before_read()
         return super().readline(size)
 
@@ -308,10 +313,15 @@ class BinaryFile(_Mixin, io.BytesIO):
 
     def seek(self, pos, whence=0):
         self._closed_check("seek of closed file")
-        if self._pend and self._rbuf and whence in (0, 1) and self._same():
-            # (writes pending since a read, and a target within what the read buffer holds: CPython's seek moves within
-            # the buffer, its writes written at the file's end, and the file position stays where O_APPEND left it:
-            # _skew, the file's position less the buffer's, so a later truncate() cuts there)
+        if not _intarg(pos) or not _intarg(whence) or whence not in (0, 1, 2):
+            # (a bad argument raises before anything is written, as CPython's checks come first)
+            return super().seek(pos, whence)
+        if (self._pend and self._rbuf and whence in (0, 1) and super().tell() < len(self.getvalue())
+                and self._same()):
+            # (writes pending since a read, the read buffer not used up, and a target within what it holds: CPython's
+            # seek moves within the buffer, its writes written at the file's end, and the file position stays where
+            # O_APPEND left it: _skew, the file's position less the buffer's, so a later truncate() cuts there. A write
+            # that reached the buffer's end leaves nothing ahead in it: CPython then flushes and seeks the file)
             try:
                 target = (0 if whence == 0 else super().tell()) + pos.__index__()
             except (AttributeError, TypeError):
@@ -341,9 +351,8 @@ class BinaryFile(_Mixin, io.BytesIO):
         if self._pend is None or not self._same():
             return
         moved = self._write_pending()
-        try:
-            data = _fs.read(self.name)
-        except Exception:
+        data = self._file_now()
+        if data is None:
             return
         p = super().tell() + self._skew
         self._skew = 0
@@ -378,6 +387,16 @@ class BinaryFile(_Mixin, io.BytesIO):
                 self._skew = 0
                 super().seek(self._at)
         self._rbuf = True
+
+    def _file_now(self):
+        # (the file's bytes; a file that does not exist and never has for this appender is empty: CPython's open made
+        # it, so a truncate extends it with zero bytes. None if it cannot be read)
+        try:
+            return _fs.read(self.name)
+        except Exception:
+            if self._fid is None and _fileid(self.name) is None:
+                return b""
+            return None
 
     def _same(self):
         # (its name still names the file it opened, by device and inode. Writes go by name (#14541), so after the file
@@ -426,6 +445,8 @@ class BinaryFile(_Mixin, io.BytesIO):
         r = super().truncate(size)
         new = old[:r] + bytes(max(0, r - len(old)))
         _fs.write(self.name, new, False)
+        if self._fid is None:
+            self._fid = _fileid(self.name)
         io.BytesIO.__init__(self, new)
         super().seek(p)
         return r
@@ -452,6 +473,15 @@ class BinaryFile(_Mixin, io.BytesIO):
             self._fid = None
         if not hasattr(self, "_at"):
             self._at = 0
+
+
+def _intarg(x):
+    # (an argument CPython's buffered file takes as an integer)
+    try:
+        x.__index__()
+        return True
+    except (AttributeError, TypeError):
+        return False
 
 
 def _fileid(file):

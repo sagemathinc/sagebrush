@@ -375,3 +375,83 @@ def empty_reads_write_nothing():
             rows.append((name, how, "wb", got(p)))
     return rows
 show("append ab+: write, read(0) or readline(0), another writer, close", empty_reads_write_nothing)
+def used_up_read_buffer():
+    # (a write that reaches the read buffer's end leaves nothing ahead in it: a seek then writes the appends and seeks
+    # the file, so truncate() cuts at the target and a reread reads the whole file, Codex 11)
+    out = []
+    p = P("ub1")
+    h = open(p, "ab+"); h.write(b"abc"); h.seek(0); h.read(2); h.write(b"Z"); h.seek(0); out.append(h.truncate()); h.close()
+    out.append(got(p))
+    p = P("ub2")
+    h = open(p, "ab+"); h.write(b"abc"); h.seek(0); h.read(2); h.write(b"Z"); h.seek(0); out.append(h.read()); h.close()
+    p = P("ub3")
+    h = open(p, "ab+"); h.write(b"a\nb\n"); h.seek(0); out.append(h.readline()); h.write(b"new\n"); h.seek(0)
+    out.append(h.read()); h.close()
+    return out + [got(p)]
+show("append ab+: a write to the read buffer's end, seek(0), truncate() or reread", used_up_read_buffer)
+def new_file_extended():
+    # (a file that does not exist yet: CPython's open made it, so an extending truncate writes its zero bytes)
+    out = []
+    for m in ("ab", "ab+"):
+        for n in (2, 16384):
+            p = P("ne%s%d" % (m.replace("+", "p"), n))
+            h = open(p, m); h.seek(n); out.append(h.truncate()); h.write(b"Z"); h.close()
+            b = got(p)
+            out.append((len(b), b.count(0), b[-1:]))
+    return out
+show("append ab, ab+: a new file, seek(n), truncate(), write", new_file_extended)
+def bad_arguments_first():
+    # (a bad argument raises before the pending appends are written: another appender's bytes then come first)
+    out = []
+    for what in ("seek", "read", "readline", "readinto"):
+        p = P("ba" + what)
+        a = open(p, "ab+"); a.write(b"A")
+        try:
+            if what == "seek": a.seek("x")
+            elif what == "read": a.read("x")
+            elif what == "readline": a.readline("x")
+            else: a.readinto(b"x")
+        except TypeError:
+            out.append(what + " TypeError")
+        b = open(p, "ab"); b.write(b"B"); b.close()
+        out.append(a.tell()); a.close(); out.append(got(p))
+    return out
+show("append ab+: write, a bad seek/read/readline/readinto argument, another appender", bad_arguments_first)
+def flushed_then_truncated():
+    # (a flush moves where O_APPEND left the appender: truncate() after it cuts nothing written)
+    p = seeded("ft", b"xy")
+    h = open(p, "ab"); h.write(b"abc"); h.flush(); r = h.truncate(); h.close()
+    return r, got(p)
+show("append ab: write, flush, truncate()", flushed_then_truncated)
+def text_truncate_then_write():
+    # (a text appender's truncate cuts what it has written too: a write after it is written whole)
+    p = seeded("tt", b"")
+    h = open(p, "a+"); h.write("abc"); t = h.tell(); r = h.truncate(1); h.write("Z"); h.close()
+    return t, r, got(p)
+show("append a+: write, tell, truncate(1), write", text_truncate_then_write)
+def text_reads_write_pending():
+    # (a text appender's read, readline and tell write what it holds first: a later "w" writer then replaces it)
+    out = []
+    for what in ("read", "readline", "tell"):
+        p = seeded("tr" + what, b"")
+        h = open(p, "a+"); h.write("abc")
+        getattr(h, what)()
+        w = open(p, "w"); w.write("X"); w.close()
+        h.close(); out.append(got(p))
+    return out
+show("append a+: write, read/readline/tell, a 'w' writer, close", text_reads_write_pending)
+def bom_once():
+    # (a text appender holding writes in an encoding with a byte-order mark writes none early: one mark, at the start)
+    out = []
+    for enc in ("utf-16", "utf-8-sig"):
+        for what in ("tell", "read", "readline"):
+            p = seeded("bo" + enc + what, b"")
+            h = open(p, "a+", encoding=enc); h.write("a"); getattr(h, what)(); h.write("b"); h.close()
+            out.append(got(p))
+    return out
+show("append a+: utf-16 and utf-8-sig, write, tell/read/readline, write", bom_once)
+def truncate_keeps_position():
+    p = seeded("tp", b"hello")
+    h = open(p, "ab+"); h.seek(3); r = h.truncate(); t = h.tell(); h.close()
+    return r, t, got(p)
+show("append ab+: seek(3), truncate(), tell()", truncate_keeps_position)

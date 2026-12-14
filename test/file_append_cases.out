@@ -59,3 +59,11 @@ append ab, ab+: a new file, written, then truncated [(1, b'a'), b'abc\x00Z', (2,
 append ab, ab+: seek(0, 2), the file replaced, truncate() [(3, b'new'), (3, b'new')]
 append ab+: a seek within the read buffer with writes pending, then truncate() [('a', [3, 0, b'a', 1, 2, 4], b'abcZ'), ('a0', [3, 0, b'a', 1, 2, 4], b'abcZ'), ('e', [3, 0, b'a', 1, 2, 4], b'abcZ'), ('f', [3, 0, b'a', 1, 5, 5], b'abcZ\x00'), ('i', [3, 0, b'a', 1, 1, 3], b'abc'), ('j', [0, b'a', 1, 2, 7], b'abcdefZ'), ('k', [0, b'a', 1, 2, b'c', 8], b'abcdefZ\x00'), ('d', [3, 0, b'a', 2, 2], b'ab')]
 append ab+: write, read(0) or readline(0), another writer, close [('n', 'read', b'', b'Xabc'), ('n', 'read', 'wb', b'Xabc'), ('n', 'readline', b'', b'Xabc'), ('n', 'readline', 'wb', b'Xabc'), ('e', 'read', b'', b'Xabc'), ('e', 'read', 'wb', b'Xabc'), ('e', 'readline', b'', b'Xabc'), ('e', 'readline', 'wb', b'Xabc')]
+append ab+: a write to the read buffer's end, seek(0), truncate() or reread [0, b'', b'abcZ', b'a\n', b'a\nb\nnew\n', b'a\nb\nnew\n']
+append ab, ab+: a new file, seek(n), truncate(), write [2, (3, 2, b'Z'), 16384, (16385, 16384, b'Z'), 2, (3, 2, b'Z'), 16384, (16385, 16384, b'Z')]
+append ab+: write, a bad seek/read/readline/readinto argument, another appender ['seek TypeError', 1, b'BA', 'read TypeError', 1, b'BA', 'readline TypeError', 1, b'BA', 'readinto TypeError', 1, b'BA']
+append ab: write, flush, truncate() (5, b'xyabc')
+append a+: write, tell, truncate(1), write (3, 1, b'aZ')
+append a+: write, read/readline/tell, a 'w' writer, close [b'X', b'X', b'X']
+append a+: utf-16 and utf-8-sig, write, tell/read/readline, write [b'\xff\xfea\x00b\x00', b'\xff\xfea\x00b\x00', b'\xff\xfea\x00b\x00', b'\xef\xbb\xbfab', b'\xef\xbb\xbfab', b'\xef\xbb\xbfab']
+append ab+: seek(3), truncate(), tell() (3, 3, b'hel')
