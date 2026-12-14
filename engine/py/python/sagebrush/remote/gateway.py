@@ -130,6 +130,28 @@ KIND_SLACK = 6 * (EVALUE_MAX + 64) + 1024
 # going on without its metadata)
 META_KEY = "metadata"
 RUN_METADATA_MAX = 256 * 1024
+# (one event's frame to the page, at most this: the relay's frame for a kernel page.  A display's bundle is at most
+# child.DISPLAY_MAX as JSON, but the frame carries that JSON again as a string, so quote-heavy text can double past
+# it; such a display goes to that page as its note, the stream going on (#6199).  Measured on the frame itself, its
+# id and seq included, so a display whose frame fits is sent whole)
+DISPLAY_FRAME_MAX = MiB
+
+
+def _event_chunk(rid, e):
+    """An event's frame to the page (subscription rid): its SSE chunk; a display whose frame would be over
+    DISPLAY_FRAME_MAX as its note instead (its text/plain's start and its size), without its metadata."""
+    chunk = frame_text({"id": rid, "chunk": "id: %d\ndata: %s\n\n" % (e["seq"], frame_text(e))})
+    if e.get("type") != "display":
+        return chunk
+    n = len(chunk.encode("utf-8", "surrogatepass"))
+    if n <= DISPLAY_FRAME_MAX:
+        return chunk
+    data = e.get("data")
+    plain = data.get("text/plain") if isinstance(data, dict) else None
+    note = "(an output of %d bytes, over this remote's limit of %d for one output)" % (n, DISPLAY_FRAME_MAX)
+    text = (plain[:4096] + "\n" if isinstance(plain, str) else "") + note
+    e = {**{k: v for k, v in e.items() if k != META_KEY}, "data": {"text/plain": text}}
+    return frame_text({"id": rid, "chunk": "id: %d\ndata: %s\n\n" % (e["seq"], frame_text(e))})
 
 
 def _charge(e):
@@ -1080,7 +1102,7 @@ class Gateway:
                 return done()
             if e["seq"] <= after:
                 return
-            chunk = frame_text({"id": req.id, "chunk": "id: %d\ndata: %s\n\n" % (e["seq"], frame_text(e))})
+            chunk = _event_chunk(req.id, e)
             if not c.fits(len(chunk.encode("utf-8", "surrogatepass")), "data"):
                 done()
                 return self._send_control(c, {"id": req.id, "streamError": "slow"})

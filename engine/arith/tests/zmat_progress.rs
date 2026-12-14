@@ -1,12 +1,14 @@
 //! A metered region's progress moves during zmat's and the Smith form's own
 //! work (published at their Stop checks), as it does for nmod's kernels: a
-//! watcher thread sees a value strictly between 0 and the final charge.
+//! watcher thread sees a value strictly between 0 and the final charge,
+//! and the values recorded on the computing thread show a publish at each
+//! step, not one near the end only nor at some steps only.
 //! (A file of its own: zmat_meter's Stop-check counts are global.  Native
 //! only: it needs a second thread.)
 
 #![cfg(not(target_arch = "wasm32"))]
 
-use sagebrush_arith::cost::{metered_with, Meter, Progress};
+use sagebrush_arith::cost::{metered_with, with_publishes_recorded, Meter, Progress};
 use sagebrush_arith::snf;
 use sagebrush_arith::zmat::{self, ZMat};
 use sagebrush_bigint::BigInt;
@@ -68,12 +70,30 @@ fn seen_mid(floor: u64, mut f: impl FnMut()) -> bool {
     false
 }
 
+/// How many values above `floor` were published during `f` before the
+/// end's, recorded on the computing thread (the same on any machine,
+/// unlike a watcher's samples), after checking that they never fall and
+/// that the last is the end's, equal to the charge.
+fn published_mid(floor: u64, f: impl FnOnce()) -> usize {
+    let mut meter = Meter::accounting(u64::MAX);
+    let ((), seen) = with_publishes_recorded(|| metered_with(&mut meter, Some(Progress::new()), f));
+    let total = meter.used();
+    let t: Vec<u64> = seen.iter().map(|u| u.total().unwrap()).collect();
+    assert_eq!(t.last(), Some(&total), "the end's publish equals the charge: {t:?}");
+    assert!(t.windows(2).all(|w| w[0] <= w[1]), "published progress never falls: {t:?}");
+    t[..t.len() - 1].iter().filter(|&&x| floor < x).count()
+}
+
 #[test]
 fn progress_moves_during_bareiss_and_the_smith_big_path() {
     // det's Bareiss route (n <= 12 with entries over 200 bits): zmat's own
     // products and divisions, flushed at each elimination step
     let a = big(12, 12, 300, 3);
     assert!(seen_mid(0, || drop(zmat::det(&a))), "Bareiss: progress seen mid-call");
+    // (one publish at each of the 11 elimination steps, not a single one
+    // before the exit, nor at some steps only)
+    let n = published_mid(0, || drop(zmat::det(&a)));
+    assert!(n >= 11, "Bareiss: {n} values published before the end's, for 11 steps");
     // the Smith form's big path (e above 2^62), flushed at each pass: above
     // the setup's residue charge (16 x 16 reductions of one limb modulo a
     // four-limb e, 4 units each, published before the elimination starts),
@@ -81,4 +101,7 @@ fn progress_moves_during_bareiss_and_the_smith_big_path() {
     let b = big(16, 16, 40, 5);
     let e = (BigInt::from(1) << 200) + BigInt::from(3);
     assert!(seen_mid(16 * 16 * 4, || drop(snf::smith_mod(&b, &e))), "the Smith big path: progress seen mid-elimination");
+    // (one publish at each of the 16 passes, after the setup's)
+    let n = published_mid(16 * 16 * 4, || drop(snf::smith_mod(&b, &e)));
+    assert!(n >= 16, "the Smith big path: {n} values published before the end's, for 16 passes");
 }

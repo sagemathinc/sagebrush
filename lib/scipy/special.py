@@ -1112,20 +1112,30 @@ xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) 
 
 
 def _expit(x):
-    if x >= 0:
-        return 1.0 / (1.0 + _math.exp(-x))
-    e = _math.exp(x)
-    return e / (1.0 + e)
+    # (xsf's expit, 1 / (1 + exp(-x)), wherever exp(-x) is finite, so SciPy's values to the last bit; below about
+    # -709.78, where xsf's 1 / inf is 0, exp(x) / (1 + exp(x)) = exp(x) to the last bit: the subnormal tail down to
+    # -745.13, which SciPy flushes to 0 (correctness over cloning))
+    try:
+        e = _math.exp(-x)
+    except OverflowError:
+        return _math.exp(x)
+    return 1.0 / (1.0 + e)
 
 
 def _logit(p):
-    if p < 0 or p > 1:
-        return _NAN
-    if p == 0:
-        return -_INF
-    if p == 1:
-        return _INF
-    return _math.log(p / (1 - p))
+    # (xsf's logit: log(p / (1 - p)) away from 1/2, and log1p(s) - log1p(-s), s = 2 (p - 1/2), on [0.3, 0.65],
+    # where the quotient's rounding would cost the result's low bits)
+    if p != p or p < 0 or p > 1:
+        # (at +-inf, xsf's inf / -inf is x86's default NaN, whose sign bit is set)
+        return -_NAN if p in (_INF, -_INF) else _NAN
+    if p < 0.3 or p > 0.65:
+        if p == 0:
+            return -_INF
+        if p == 1:
+            return _INF
+        return _math.log(p / (1 - p))
+    s = 2 * (p - 0.5)
+    return _math.log1p(s) - _math.log1p(-s)
 
 
 def _log_expit(x):
@@ -1134,7 +1144,41 @@ def _log_expit(x):
     return -_math.log1p(_math.exp(-x))
 
 
-expit = _ufunc("expit", 1, _guard("expit", _expit))
+_expit_values = _ufunc("expit", 1, _guard("expit", _expit))
+
+
+def expit(*args, **kw):
+    # (a NaN x: xsf's exp(-x) carries -x's NaN through, quieted, so SciPy's NaN is x's payload with its sign bit
+    # flipped and its quiet bit set. Done on the bytes: a NaN carried as a JavaScript number may lose its sign or
+    # payload)
+    y = _expit_values(*args, **kw)
+    r = np.asarray(y)
+    if r.dtype.kind != "f":
+        return y
+    x = np.broadcast_to(np.asarray(args[0]), r.shape).astype(r.dtype)
+    nans = np.flatnonzero(np.isnan(x)).tolist()
+    if not nans:
+        return y
+    w = r.dtype.itemsize
+    q = 0x08 if w == 8 else 0x40
+    xb = x.tobytes()
+    rb = r.tobytes()
+    # (the result as one join of its pieces: a slice assignment into a bytearray here copies the whole buffer)
+    parts = []
+    j = 0
+    for i in nans:
+        b = bytearray(xb[i * w:(i + 1) * w])
+        b[w - 1] ^= 0x80
+        b[w - 2] |= q
+        parts.append(rb[j * w:i * w])
+        parts.append(bytes(b))
+        j = i + 1
+    parts.append(rb[j * w:])
+    # (a copy: frombuffer's array is read-only, a ufunc's result is not)
+    res = np.frombuffer(b"".join(parts), dtype=r.dtype).reshape(r.shape).copy()
+    return res[()] if r.shape == () else res
+
+
 logit = _ufunc("logit", 1, _guard("logit", _logit))
 log_expit = _ufunc("log_expit", 1, _guard("log_expit", _log_expit))
 
