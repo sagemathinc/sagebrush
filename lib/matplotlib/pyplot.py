@@ -4673,6 +4673,10 @@ class Axes:
     def _set_lim(self, a, lo, hi, auto=False, emit=True):
         # (emit False: the Axes sharing the axis not told, as matplotlib's)
         sync = self._sync if emit else (lambda a: None)
+        if lo is None or hi is None:
+            # (a limit not given: the view read first, its pending autoscale taken, as matplotlib's _set_lim reads
+            # viewLim before the limits set answer the requests)
+            self._xlim() if a == "x" else self._ylim()
         self._mark_read_axis(a, group=emit)
         # (a nonpositive limit of a log axis: matplotlib's warning for each, and that limit ignored, the view's kept;
         # then the identical-limits warning, if the limits are now equal)
@@ -4694,6 +4698,7 @@ class Axes:
         _same_limits(lo, hi, a)
         # (auto: True autoscales the axis again from the next data, the limits given its view until then; None keeps
         # it as it was, autoscaling or not; False, the default, stops it, as matplotlib's)
+        given = auto
         if auto is None:
             # (this Axes' own flag, which a set_xlim(emit=False) on an Axes sharing the axis leaves as it was)
             auto = self._autoscale_on(a)
@@ -4703,12 +4708,12 @@ class Axes:
             hi = view[1] if hi is None else hi
             for k in (a + "min", a + "max", "_" + a + "fixed", "_" + a + "view_auto"):
                 self._opts.pop(k, None)
-            if emit:
-                # (an Axes sharing the axis whose autoscaling alone was off autoscales again, as matplotlib's set_xlim
-                # passes auto on to them)
+            if emit and given:
+                # (the Axes sharing the axis autoscale again too, those whose limits were set or whose autoscaling
+                # alone was off, as matplotlib's set_xlim passes auto on to them; auto=None leaves their flags)
                 for ax in self._group(a):
-                    if ax is not self and ax._opts.pop("_" + a + "off", None):
-                        for k in (a + "min", a + "max", "_" + a + "fixed", "_" + a + "auto_kept"):
+                    if ax is not self:
+                        for k in ("_" + a + "off", a + "min", a + "max", "_" + a + "fixed", "_" + a + "auto_kept"):
                             ax._opts.pop(k, None)
             self._opts[a + "invert"] = bool(hi < lo)
             self._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))

@@ -373,3 +373,53 @@ for how in ("set", "square"):
             print("autoscale after", how, order, "share" + axis, *set_then_autoscale(axis, how, order))
 for order in ("drawn", "a first", "b first"):
     print("autoscale after set emit False", order, *set_then_autoscale("x", "set", order, False))
+
+
+def one_bound(bound, axis, mode=None, order="drawn", auto=False):
+    # (Codex on #7085: one bound set (left=/right=, bottom=/top=) takes the other from the view autoscaled first with
+    # the data plotted since, as Matplotlib's _set_lim reads viewLim; data plotted after it doesn't move either bound.
+    # Unshared, and shared with a held by axis('tight'/'image'/'scaled') or set limits, drawn or read in either order;
+    # and set_xlim(auto=True/None) passing on, or not, its flag to an Axes sharing the axis whose limits were set;
+    # Matplotlib 3.11.1's values)
+    setlim = (lambda ax: ax.set_xlim) if axis == "x" else (lambda ax: ax.set_ylim)
+    lim = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+    kw = {("left" if axis == "x" else "bottom") if bound == "low" else ("right" if axis == "x" else "top"):
+          0 if bound == "low" else 25}
+    fig = plt.figure()
+    a = fig.add_subplot(2, 1, 1)
+    if mode is None:
+        a.plot([1, 5], [1, 5])
+        a.plot([1, 10], [1, 10])
+        setlim(a)(**kw)
+        a.plot([1, 20], [1, 20])
+        out = r(lim(a))
+    else:
+        b = fig.add_subplot(2, 1, 2, **{"share" + axis: a})
+        a.plot([1, 5], [1, 5])
+        a.axis(mode) if mode != "set" else setlim(a)(0, 12)
+        if order != "plot after":
+            b.plot([1, 20], [1, 20])
+        if auto is not False:
+            setlim(b)(**kw, auto=auto)
+            b.plot([1, 30], [1, 30])
+        else:
+            setlim(b)(**kw)
+        if order == "plot after":
+            b.plot([1, 20], [1, 20])
+        if order in ("drawn", "plot after"):
+            fig.canvas.draw()
+        first, second = (b, a) if order == "b first" else (a, b)
+        out = (r(lim(first)), r(lim(second)))
+    plt.close(fig)
+    return out
+
+
+for axis in ("x", "y"):
+    for bound in ("low", "high"):
+        print("one bound", bound, "unshared", axis, one_bound(bound, axis))
+        for mode in ("tight", "image", "scaled", "set"):
+            for order in ("drawn", "a first", "b first", "plot after"):
+                print("one bound", bound, mode, order, "share" + axis, one_bound(bound, axis, mode, order))
+    for mode in ("tight", "set"):
+        for auto in (True, None):
+            print("one bound auto", auto, mode, "share" + axis, one_bound("low", axis, mode, "a first", auto))
