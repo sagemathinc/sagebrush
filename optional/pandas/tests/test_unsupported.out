@@ -428,8 +428,10 @@
 !! NotImplementedError: pandas.Series.sum(min_count=) is not in Sagebrush's pandas 0.x subset
 == param.Series.sum-axis
 !! NotImplementedError: pandas.Series.sum(axis=1) is not in Sagebrush's pandas 0.x subset
-== param.DataFrame.sum-axis1
-!! NotImplementedError: pandas.DataFrame.sum(axis=1) is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis1-str
+!! NotImplementedError: pandas.DataFrame.sum(axis=1) of a frame with non-numeric columns is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis1-unsigned
+!! NotImplementedError: pandas.DataFrame.sum(axis=1) of unsigned integer columns (pandas gives uint64) is not in Sagebrush's pandas 0.x subset
 == param.sample-frac
 !! NotImplementedError: pandas.Series.sample(frac=, replace=, weights=, axis=, ignore_index=) is not in Sagebrush's pandas 0.x subset
 == param.sample-unseeded-random_state
@@ -666,8 +668,8 @@
 !! NotImplementedError: pandas.qcut of int32 values is not in Sagebrush's pandas 0.x subset
 == qcut.list-none
 !! NotImplementedError: pandas.qcut of a list or tuple holding None (use NaN) is not in Sagebrush's pandas 0.x subset
-== interval.str-ends
-!! NotImplementedError: pandas.Interval of str and str ends (numbers only) is not in Sagebrush's pandas 0.x subset
+== interval.timestamp-ends
+!! NotImplementedError: pandas.Interval of Timestamp and Timestamp ends (numbers only) is not in Sagebrush's pandas 0.x subset
 == interval.dtype-new
 !! NotImplementedError: pandas.IntervalDtype(...) is not in Sagebrush's pandas 0.x subset
 == interval.index-new

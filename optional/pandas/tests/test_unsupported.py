@@ -260,7 +260,8 @@ case("frame-arith.object-block-object-row", lambda: pd.DataFrame({"a": [1], "b":
 # parameters outside the subset
 case("param.Series.sum-min_count", lambda: s.sum(min_count=1))
 case("param.Series.sum-axis", lambda: s.sum(axis=1))
-case("param.DataFrame.sum-axis1", lambda: df.sum(axis=1))
+case("param.DataFrame.sum-axis1-str", lambda: dfs.sum(axis=1))
+case("param.DataFrame.sum-axis1-unsigned", lambda: pd.DataFrame({"a": np.array([255], dtype="uint8"), "b": np.array([2], dtype="uint8")}).sum(axis=1))
 case("param.sample-frac", lambda: s.sample(frac=0.5))
 case("param.sample-unseeded-random_state", lambda: s.sample(1, random_state=np.random.RandomState(0)))
 case("param.to_string", lambda: df.to_string(index=False))
@@ -516,7 +517,7 @@ case("qcut.object-mixed-bools", lambda: pd.qcut(np.array([np.bool_(False), True]
 case("qcut.float32", lambda: pd.qcut(np.array([1, 2, 3], dtype="float32"), 2))
 case("qcut.int32-column", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("int32"), 2))
 case("qcut.list-none", lambda: pd.qcut([1.0, None, 3.0], 2))
-case("interval.str-ends", lambda: pd.Interval("a", "b"))
+case("interval.timestamp-ends", lambda: pd.Interval(pd.Timestamp("2020-01-01"), pd.Timestamp("2020-01-02")))
 case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
 case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
 case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
