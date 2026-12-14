@@ -106,7 +106,7 @@ import { esc, highlight, highlightMarkdown } from "./highlight.js";
 import { highlightMatlab } from "./highlight-matlab.js";
 import { highlightMagma } from "./highlight-magma.js";
 import { highlightR } from "./highlight-r.js";
-import { armStop, disarmStop, stopIgnored } from "./stop-guard.js";
+import { armStop, disarmStop, stopIgnored, requestRemoteRun } from "./stop-guard.js";
 export { esc, highlight, highlightMarkdown };
 
 // ------------------------------------------------------------ page-wide pieces
@@ -1298,11 +1298,8 @@ export function createNotebook(root, opts = {}) {
     // is a double click: nothing more.  A Run of any other text is their new run: it is queued behind the ones
     // in flight, with their consent to the text as it is now.  (A local kernel keeps the rule below.)
     if (remoteRuns() && gesture && reactive()) {
-      const text = cell.ta.value;
-      const asked = (cell.runsAsked ??= new Set());
-      if (asked.has(text)) return Promise.resolve();
-      asked.add(text);
-      return engine().run([cell.id], consentFor([cell.id])).finally(() => asked.delete(text)).then(async (report) => { if (report) await saySkipped(cell); return report; });
+      return requestRemoteRun(cell, () => engine().run([cell.id], consentFor([cell.id])))
+        .then(async (report) => { if (report) await saySkipped(cell); return report; });
     }
     // (a cell showing an interact's rerun isn't being run: it can be)
     if (!cell.interactRun && (cell.el.classList.contains("queued") || cell.el.classList.contains("running"))) return Promise.resolve();
