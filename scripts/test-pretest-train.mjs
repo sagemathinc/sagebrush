@@ -62,7 +62,7 @@ const git = (cwd, ...args) => {
 {
   const bin = mkdtempSync(join(tmpdir(), "pretest-lsremote-"));
   const args = join(bin, "args"), kid = join(bin, "kid");
-  writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\ncase "$FAKE_LS" in\n  slow) sleep 0.3; printf '%s\\trefs/heads/train/12\\n' ${sha("a")} ;;\n  fail) echo 'fatal: repository not found' >&2; exit 128 ;;\n  hang) exec sleep 30 ;;\n  tree) sleep 30 & echo $! > '${kid}'; wait ;;\n  bigout) echo 'warning: a transport warning' >&2; head -c 5000 /dev/zero ;;\n  bigerr) head -c 5000 /dev/zero >&2; sleep 30 ;;\n  quiet) exit 1 ;;\n  killed) kill -9 $$ ;;\nesac\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\ncase "$FAKE_LS" in\n  slow) sleep 0.3; printf '%s\\trefs/heads/train/12\\n' ${sha("a")} ;;\n  fail) echo 'fatal: repository not found' >&2; exit 128 ;;\n  hang) exec sleep 30 ;;\n  tree) sleep 30 & echo $! > '${kid}.tmp' && mv '${kid}.tmp' '${kid}'; wait ;;\n  bigout) echo 'warning: a transport warning' >&2; head -c 5000 /dev/zero ;;\n  bigerr) head -c 5000 /dev/zero >&2; sleep 30 ;;\n  quiet) exit 1 ;;\n  killed) kill -9 $$ ;;\nesac\n`, { mode: 0o755 });
   const path = process.env.PATH;
   process.env.PATH = `${bin}:${path}`;
   try {
@@ -92,7 +92,7 @@ const git = (cwd, ...args) => {
     try { await T.lsRemote("https://example.invalid/x.git", { timeoutMs: 300 }); } catch (e) { err = e; }
     const pid = Number(readFileSync(kid, "utf8"));
     const alive = () => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
-    for (let k = 0; k < 50 && alive(); k++) await new Promise((r) => setTimeout(r, 20));
+    for (const until = performance.now() + 5000; alive() && performance.now() < until; ) await new Promise((r) => setTimeout(r, 20));
     ok(err?.message === "ls-remote failed: no answer in 300 ms" && pid > 0 && !alive(), "at the timeout, git's descendants are killed with it");
     // (an output past the bound is said so, whatever stderr holds)
     process.env.FAKE_LS = "bigout";
@@ -131,7 +131,7 @@ const git = (cwd, ...args) => {
       if (sig) node.kill(sig);
       const [c, s] = await Promise.race([exited, new Promise((r) => setTimeout(() => (node.kill("SIGKILL"), r([null, "timeout"])), 5000))]);
       const alive = () => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
-      for (let k = 0; k < 50 && alive(); k++) await new Promise((r) => setTimeout(r, 20));
+      for (const until = performance.now() + 5000; alive() && performance.now() < until; ) await new Promise((r) => setTimeout(r, 20));
       if (alive()) try { process.kill(pid, "SIGKILL"); } catch { /* (gone) */ }
       ok(pid > 0 && ended(c, s, out) && !alive(), `${what}, and a live look's git and its helpers end with it (exit ${c}, ${s})`);
     }
