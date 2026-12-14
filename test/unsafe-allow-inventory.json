@@ -358,6 +358,12 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. The audit allocator (feature ledger-audit, tests/CI only) forwards to the inner allocator; it reads the thread's CHAIN and COVER cells and the O/RES mirror atomics and writes only its own counters. It constructs, moves or mutates no ledger object; it is not generic over any ledger type."
   },
   {
+   "file": "engine/ledger/src/live.rs",
+   "item": "impl GlobalAlloc for LiveAllocator",
+   "hash": "fefc686e2024180de5573e5555fb932701c85a173f28fcc7952dc3553dc1b09c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Forwards the original arguments to System and updates only its own byte counters. No locks, callbacks or ledger objects."
+  },
+  {
    "file": "engine/ledger/tests/alloc_moving.rs",
    "item": "impl GlobalAlloc for Moving",
    "hash": "a19703cfb1dcb31344e5388402365066fdab5d9b5ba8d7d3428929679170cfa2",

@@ -9,7 +9,7 @@
 //!   `held`.  g = 0 is success (the block must come from free memory).
 //! - Before each `memory.grow` of k bytes the budgeted allocator asks
 //!   `permit(k)`; after the grow succeeded it calls `commit()`, which
-//!   releases the full k from O (the watermark L >= M now covers it); a
+//!   releases the full k from O (new blocks are counted by the allocator); a
 //!   permit dropped without commit (the grow failed, or any early exit)
 //!   changes nothing.  At most one permit is in flight per instance; no lock
 //!   is held across the grow.
@@ -47,8 +47,11 @@ pub(crate) fn paged_committed() -> Option<u64> {
     }
 }
 
-/// L on pages: max(committed, B_w + R_res) (C r12 section 3).
+/// Live blocks for admission. Synthetic page-only tests model every page as live.
 pub(crate) fn paged_live(s: &mut State, committed: u64) -> u64 {
+    if let Some(l) = tracked_live(s) {
+        return l;
+    }
     let b = *s.baseline.get_or_insert(committed);
     committed.max(b.saturating_add(s.resident))
 }
@@ -75,12 +78,17 @@ impl Bind {
 fn room_locked(s: &mut State, t: Total, committed: u64) -> (u64, Bind) {
     let l = paged_live(s, committed);
     let (outstanding, retired) = (s.outstanding, s.retired);
-    let room = |e: u64, ret: u64| {
+    let room = |total: Total, ret: u64| {
+        let e = allowance(total);
         let e_over_phi = (e as u128 * FRAG_DEN as u128 / FRAG_NUM as u128) as u64;
-        e_over_phi.saturating_sub(l).saturating_sub(ret).saturating_sub(outstanding)
+        // A growth grant is for *new pages*. Unlike reuse, it must fit
+        // above the current high-water mark as well as in the live budget.
+        let ceiling = total.bytes.saturating_sub(ret).min(WASM_BYTES);
+        let headroom = ceiling.saturating_sub(committed).saturating_sub(outstanding);
+        e_over_phi.saturating_sub(l).saturating_sub(ret).saturating_sub(outstanding).min(headroom)
     };
-    let shared = shared_row(t, s.instance.is_some()).map(|sh| (room(allowance(sh), retired), Bind { row: "shared", total: sh }));
-    let inst = s.instance.map(|i| (room(allowance(i), 0), Bind { row: "instance", total: i }));
+    let shared = shared_row(t, s.instance.is_some()).map(|sh| (room(sh, retired), Bind { row: "shared", total: sh }));
+    let inst = s.instance.map(|i| (room(i, 0), Bind { row: "instance", total: i }));
     match (shared, inst) {
         (Some(a), Some(b)) => if b.0 < a.0 { b } else { a },
         (Some(a), None) => a,
@@ -130,6 +138,10 @@ pub fn reserve_growth(what: &str, block: u64) -> Result<Growth, EngineError> {
     if paged_committed().is_none() {
         return reserve(what, block).map(|r| Growth { kind: Kind::Native(r) });
     }
+    reserve_pages(what, block, true)
+}
+
+fn reserve_pages(what: &str, block: u64, retry: bool) -> Result<Growth, EngineError> {
     let chain = current_chain();
     let t = total();
     let w = growth_envelope(block);
@@ -141,6 +153,15 @@ pub fn reserve_growth(what: &str, block: u64) -> Result<Growth, EngineError> {
     let outstanding = s.outstanding;
     let (room, bind) = room_locked(&mut s, t, committed);
     if let (Some(w), false) = (w, protected && uncertified) {
+        // A partial grant may later refuse a permit. Reclaim before
+        // fixing the grant, never while a permit is in flight.
+        if retry && room < w && s.permit_in_flight == 0 {
+            if let Some(reclaim) = RECLAIM.get() {
+                drop(s);
+                reclaim();
+                return reserve_pages(what, block, false);
+            }
+        }
         let g = w.min(room);
         if g > 0 {
             if s.chain_add(chain, g).is_err() {
@@ -237,8 +258,7 @@ pub struct GrowPermit<'a> {
 
 impl GrowPermit<'_> {
     /// Phase two (C r15 section 2.1): the full k leaves O and the handle
-    /// (the old watermark covers k - Delta-L, the new one Delta-L, since
-    /// L >= M after the grow); Delta-L is recorded for audit only.
+    /// (the allocator tracks the resulting block); Delta-L is recorded for audit only.
     pub fn commit(mut self) {
         self.done = true;
         let k = self.k;

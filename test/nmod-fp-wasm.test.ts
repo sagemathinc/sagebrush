@@ -14,7 +14,8 @@ import { join } from "node:path";
 //   freed at entry; and nmod_echelon at its 1024 x 1024 envelope within
 //   ECH_PEAK = 50,369,536 bytes the same way;
 // - the shared transform cache, filled by another op (poly_divexact's check
-//   product) to its 64-table policy and to its 2^28-byte policy, is neither used nor changed by them, and
+//   product) to its 64-table policy and to its 2^28-byte policy, is not used by them. A parse under
+//   pressure evicts the tables before retrying, and
 //   100 NTT primes in a row do not grow memory;
 // - Stop: the host's interrupt flag is asked at least once per 2^16
 //   multiply-adds, and a Stop at the middle of a run traps;
@@ -163,20 +164,52 @@ test("the nmod ops' largest requests stay within their peaks in wasm, after a la
     assert.ok(e.memory.buffer.byteLength - before < peak * 1.25, label);
     assert.deepEqual(stats(e), cache, `${label}: the shared cache at its count policy`);
   }
-  // and with the cache at its byte policy (one long-lived instance, every
-  // op right after the fill): the same replies, the cache unchanged
+  // At the byte policy the tables alone exceed the nominal share.
+  // Each next parse must evict them. Querying stats before the op would
+  // itself evict them and replace the large prior reply.
   const f = instance();
-  // JSON parsing now reserves against committed wasm pages. Even the
-  // cache alone exceeds the nominal 1 GiB total's share after allocator
-  // overhead, so model a 16 GiB host here as in bin_echelon_alloc.rs.
-  f.sb_set_memory_total(2 ** 34, 0, 0);
   let lookups = 0;
   for (const [label, , req] of cases) {
     fillBytes(f);
+    assert.ok(f.sb_live_estimate() >= (1 << 28) + f.sb_reply_len());
     lookups += 9;
     // (compared without printing megabytes on a failure)
     assert.ok(call(f, req) === replies[label], `${label}: a different reply with the cache at its byte policy`);
-    assert.deepEqual(stats(f), [lookups, 8, 1 << 28], `${label}: the shared cache at its byte policy`);
+    assert.deepEqual(stats(f), [lookups, 0, 0], `${label}: eviction without another lookup`);
+  }
+});
+
+test("a second large exact division fits after a byte-policy fill on the nominal total", { timeout: 900_000, skip: slowSkip }, () => {
+  const e = instance();
+  fillBytes(e);
+  const committed = e.memory.buffer.byteLength;
+  const held = e.sb_live_estimate();
+  assert.ok(held >= (1 << 28) + e.sb_reply_len() && held < committed);
+  // Sage 10.10: with b = 1 + ... + x^32 and q as below,
+  // (b*q).quo_rem(b) == (q, 0). The input and its plain copy are live
+  // together. Even on a fresh instance 21/8 on both would refuse them.
+  const q = Array<bigint>(1 << 19).fill(125n * 10n ** 150n);
+  const request = divexactFill(q);
+  assert.equal(request.length, 81_269_699);
+  const reply = call(e, request);
+  assert.ok(reply === `{"ok":"${q.join(",")}"}`, reply.slice(0, 256));
+  assert.equal(e.sb_outstanding_bytes(), 0);
+  // The stats query drops the reply and encounters a full cache again.
+  assert.deepEqual(stats(e), [18, 0, 0]);
+  const freed = e.sb_live_estimate();
+  assert.ok(freed < held - (1 << 28));
+  console.log("wasm committed and live after fill", committed, held, "after release", e.memory.buffer.byteLength, freed);
+});
+
+test("host reservations still observe wasm32 and the host total", () => {
+  const e = instance();
+  e.sb_set_memory_total(2 ** 40, 0, 0);
+  for (const [row, need] of [["instance", 2 ** 32], ["shared", 1 << 20]] as const) {
+    if (row === "shared") e.sb_set_memory_total(1 << 20, 0, 0);
+    assert.equal(e.sb_reserve(0, 0, need), 0);
+    const m = JSON.parse(new TextDecoder().decode(new Uint8Array(e.memory.buffer, e.sb_reply_ptr(), e.sb_reply_len()))).memory;
+    assert.deepEqual([m.row, m.need, m.outstanding], [row, need, 0]);
+    assert.equal(e.sb_outstanding_bytes(), 0);
   }
 });
 
