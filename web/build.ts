@@ -747,7 +747,10 @@ copyFileSync(join(here, "manifest.webmanifest"), join(here, "dist", "manifest.we
 // (the Files panel's PDF preview, sagebrush-pdf.js, its worker and its data (PDF_FILES), among the LAZY: kept once a PDF is first previewed)
 // (PDF for Gradescope… among them: the student's PDF is made on this computer, so its first use works offline too)
 const SHELL = ["./", `sagebrush-app.js?h=${appHash}`, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-gradescope.js", "manifest.webmanifest", "offline-inventory.json", ...ICONS, ...KATEX];
-const LAZY = ["docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, `sagebrush-engine.wasm?h=${engineHash}`, ...LIB_CHUNKS];
+// (online only for now, neither kept nor in the offline catalog: networkx 3.6.1's chunks, which take LAZY over its 64 MiB
+// stored cap, plan-b8-offline §3; #15402. Fetched from the network as any file outside SHELL and LAZY)
+const ONLINE_ONLY = new Set(["pkg-pypi-networkx"]);
+const LAZY = ["docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, `sagebrush-engine.wasm?h=${engineHash}`, ...LIB_CHUNKS.filter((p) => !ONLINE_ONLY.has(/^lib\/([a-z0-9][a-z0-9-]*)\.(?:src|pre)\./.exec(p)?.[1] ?? ""))];
 // What "Storage -> Offline" lists and "download all" fetches (plan-b8-offline §2-§3): LAZY as items, with each one's
 // file count, stored bytes (exact) and transfer bytes (brotli at quality 5 here, the build's estimate of the wire); the
 // build refuses a catalog over its caps (web/offline-inventory.mts), and the inventory over its own size caps.
