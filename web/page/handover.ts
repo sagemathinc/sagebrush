@@ -202,13 +202,20 @@ export function writerHandover(page: HandoverPage) {
   }
   // (a person's use of this tab: only real input (isTrusted) while this window has the focus; a page's own focus, a
   // tab opened in the background or one just shown isn't a use)
-  function used(ev: Event) {
+  // (used()'s answer while taking over: keep only what types into a cell's field; every other key (a shortcut, Tab, a
+  // command-mode key, Ctrl+C or Ctrl+A) left to the page, as before)
+  const TAKING = "taking" as const;
+  function used(ev: Event): boolean | typeof TAKING {
     if (!ev.isTrusted || !document.hasFocus()) return false;
     lastUse = Date.now();
     // (letting go: the key kept, and typed in where it was typed once this tab keeps the lock or has it again)
     if (handing) return true;
     // (writing, nothing kept: typed in as usual; keys still kept, waiting for their field: this one kept after them)
     if (!follows() && writes()) return buffer.length > 0;
+    // (granted the lock and still taking over (its recovery not done, the field still read-only): TAKING, kept only for
+    // typing into a cell's field (the keydown and paste listeners say which), and typed in by taken() once it writes, as
+    // a key typed while it waited. A takeover that failed has let the lock go (writer false): nothing kept then)
+    if (store?.journaled && store.writer && !store.ready) return TAKING;
     // (used again while it still wants it: asked again now with the new time, at most every quarter second)
     if (follows()) { if (!wanting) startWanting(); else if (Date.now() - lastPost > 250) want(); }
     return wanting;
@@ -229,15 +236,19 @@ export function writerHandover(page: HandoverPage) {
   const listen = (target: EventTarget, type: string, f: (ev: any) => void, capture = false) => { target.addEventListener(type, f, capture); listening.push([target, type, f, capture]); };
   listen(page.view, "pointerdown", (ev) => { used(ev); }, true);
   listen(page.view, "keydown", (ev: KeyboardEvent) => {
-    if (!used(ev)) return;
+    const u = used(ev);
+    if (!u) return;
     // (a cursor key before anything is typed moves the cursor where it is, read-only as the cell still is)
     const op = opOf(ev);
     if (!op || ("move" in op && !buffer.length)) return;
+    // (taking over: only typing in a cell's field (text, Enter, Backspace, Delete, and cursor keys among them) is kept)
+    if (u === TAKING && ("key" in op || !fieldIn(document.activeElement))) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
     keep(op);
   }, true);
   listen(page.view, "paste", (ev: ClipboardEvent) => {
-    if (!used(ev)) return;
+    const u = used(ev);
+    if (!u || (u === TAKING && !fieldIn(document.activeElement))) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
     const text = ev.clipboardData?.getData("text/plain") ?? "";
     if (text) keep({ text });
