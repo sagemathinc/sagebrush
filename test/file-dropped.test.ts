@@ -77,3 +77,41 @@ test("a read never writes over newer data, nor makes a renamed file's name again
   // (still-at-name: CPython "'AAA' False"; master "'' False"; without the check the read makes p again)
   assert.deepEqual(run(`a = open("p", "w"); a.write("AAA"); a = None\nos.rename("p", "q")\nprint(repr(open("q").read()), os.path.exists("p"))`), ["'' False", ["p", "q"]]);
 });
+
+// (a seed of the TESTS generator: a text handle's read-ahead bookkeeping (lib/_pyjs_open.py _read_ahead) decoded the
+// file's bytes from offset 0 for every 8 KiB chunk, and encoded a written buffer whole for every readline(): reading a
+// file line by line was quadratic, 200,000 lines over two minutes where master takes 0.25 s. Pinned as work, not time:
+// the bytes _chars and _enc go over in a 1 MiB file read line by line stay within a few times its size)
+test("a text handle read line by line goes over its bytes a bounded number of times", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dropped-work-"));
+  const src = [
+    `import os; os.chdir(${JSON.stringify(d)})`,
+    "import _pyjs_open as M",
+    "W = [0]",
+    "_c, _e = M.TextFile._chars, M._enc",
+    "def chars(self, src, b):",
+    "    W[0] += min(b, len(src)); return _c(self, src, b)",
+    "def enc(f, data):",
+    "    W[0] += len(data); return _e(f, data)",
+    "M.TextFile._chars = chars",
+    "M._enc = enc",
+    "N = 1 << 20",
+    "body = ''.join('row %06d\\r\\n' % i for i in range(N // 12))",
+    "res = []",
+    "for e in ('utf-8', 'utf-16', 'utf-8-sig'):",
+    "    W[0] = 0",
+    "    f = open('b', 'w+', encoding=e); f.write(body); f.seek(0); n = sum(1 for _ in f); f.close()",
+    "    res.append(('buffer', e, n, W[0] <= 8 * N))",
+    "    with open('d', 'w', encoding=e, newline='') as w: w.write(body)",
+    "    W[0] = 0",
+    "    f = open('d', 'r+', encoding=e); n = sum(1 for _ in f); f.close()",
+    "    res.append(('disk', e, n, W[0] <= 8 * N))",
+    "W[0] = 0",
+    "h = open('q', 'a+'); h.write('\\r' * N); h.seek(0); h.readline(); h.close()",
+    "res.append(('a+ readline', W[0] <= 4 * N))",
+    "print(res)",
+  ].join("\n");
+  const rows = ["utf-8", "utf-16", "utf-8-sig"].flatMap((e) => [`('buffer', '${e}', 87381, True)`, `('disk', '${e}', 87381, True)`]);
+  assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), `[${rows.join(", ")}, ('a+ readline', True)]`);
+});

@@ -265,7 +265,16 @@ class TextFile(_Mixin, io.StringIO):
             self._src_disk = True
             return self._srcb
         self._src_disk = False
-        return _enc(self, self.getvalue())
+        # (the last encoding is kept while the buffer is the same text: a loop of readline() over a large buffer
+        # encodes it once)
+        text = self.getvalue()
+        key = (self.encoding, self.errors, bool(getattr(self, "_wcut", False)))
+        c = getattr(self, "_src_memo", None)
+        if c is not None and c[0] is text and c[1] == key:
+            return c[2]
+        src = _enc(self, text)
+        self._src_memo = (text, key, src)
+        return src
 
     def _chars(self, src, b):
         # (the characters CPython has decoded from the first b bytes: newlines translated (it reads the file's bytes,
@@ -292,6 +301,71 @@ class TextFile(_Mixin, io.StringIO):
         if self._nlnone:
             return len(t) - t.count("\r\n")
         return len(t)
+
+    def _counter(self, src):
+        # (_chars(src, b) for rising b, each byte decoded once: a chunked read-ahead over a large file stays linear)
+        f = self
+        # (after the first bytes, pieces decode without a byte-order mark: the stateless form of the encoding; an
+        # encoding not listed is counted by _chars)
+        e = str(self.encoding).lower().replace("_", "-")
+        if e in ("utf-8", "utf8", "utf-8-sig", "utf8-sig"):
+            rest = "utf-8"
+        elif e in ("latin-1", "latin1", "iso-8859-1", "iso8859-1", "ascii", "us-ascii", "cp1252", "windows-1252",
+                   "utf-16-le", "utf-16le", "utf-16-be", "utf-16be"):
+            rest = self.encoding
+        elif e in ("utf-16", "utf16"):
+            rest = "utf-16-be" if bytes(src[:2]) == b"\xfe\xff" else "utf-16-le"
+        else:
+            return lambda b: f._chars(src, b)
+
+        def piece(data, enc, final):
+            # (as _chars decodes: a cut multibyte character waits for the next piece; anything else raises)
+            if final:
+                return data.decode(enc), b""
+            for k in range(4):
+                if k > len(data):
+                    break
+                try:
+                    return data[:len(data) - k].decode(enc), data[len(data) - k:]
+                except UnicodeDecodeError as x:
+                    if x.end < len(data) - k:
+                        raise
+            raise ValueError("undecodable")
+
+        st = {"b": 0, "carry": b"", "first": True, "n": 0, "crlf": 0, "last": "", "slow": False}
+        # (utf-8-sig after its mark: _chars finds a cut character's error offset counted from after the mark, so it
+        # decodes the bytes with "replace", the cut character one U+FFFD; counted the same here)
+        sig = e in ("utf-8-sig", "utf8-sig") and bytes(src[:3]) == b"\xef\xbb\xbf"
+        if sig:
+            st["b"], st["first"] = 3, False
+
+        def at(b):
+            if st["slow"] or b < st["b"] or (sig and b <= 3):
+                return f._chars(src, b)
+            final = b >= len(src)
+            try:
+                if st["first"]:
+                    # (the first bytes, with any byte-order mark, decode from offset 0 each time, as _chars does)
+                    t, carry = piece(bytes(src[:b]), f.encoding, final)
+                    st["n"], st["crlf"], st["last"] = 0, 0, ""
+                    st["first"] = b - len(carry) < 4 and not final
+                else:
+                    t, carry = piece(st["carry"] + bytes(src[st["b"]:b]), rest, final)
+            except Exception:
+                # (an undecodable byte: _chars's own fallback decides)
+                st["slow"] = True
+                return f._chars(src, b)
+            if t:
+                st["crlf"] += t.count("\r\n") + (1 if st["last"] == "\r" and t[0] == "\n" else 0)
+                st["n"] += len(t)
+                st["last"] = t[-1]
+            st["b"], st["carry"] = b, carry
+            if sig and carry and not final:
+                # (the text then ends in U+FFFD: no "\r" held back)
+                return st["n"] + len(carry.decode("utf-8", "replace")) - (st["crlf"] if f._nlnone else 0)
+            held = 1 if (f._nlnone or f._nlempty) and not final and st["last"] == "\r" else 0
+            return st["n"] - held - (st["crlf"] if f._nlnone else 0)
+        return at
 
     def _byte_at(self, src, c):
         # (the byte offset of character position c: the fewest bytes decoding to c characters; past the end, beyond it)
@@ -338,11 +412,20 @@ class TextFile(_Mixin, io.StringIO):
         take = min(st[1], need)
         need -= take
         st[1] -= take
+        chars = None
+        if need > 0 and st[0] < len(src):
+            # (one counter per source, kept: reading on continues from where the last read-ahead stopped)
+            c = getattr(self, "_chars_memo", None)
+            if c is None or c[0] is not src or c[1] != (self.encoding, self._nlnone, self._nlempty):
+                c = (src, (self.encoding, self._nlnone, self._nlempty), self._counter(src))
+                self._chars_memo = c
+            chars = c[2]
         while need > 0 and st[0] < len(src):
             prev = st[0]
             # (CPython's chunk: max(8192, the characters still needed scaled by the last chunk's bytes per character))
             st[0] = min(len(src), prev + (chunk or max(8192, int(max(1.0, self._b2c) * need))))
-            new = self._chars(src, st[0]) - self._chars(src, prev)
+            before = chars(prev)
+            new = chars(st[0]) - before
             self._b2c = (st[0] - prev) / new if new > 0 else 0.0
             take = min(new, need)
             need -= take
