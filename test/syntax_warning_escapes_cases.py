@@ -68,6 +68,8 @@ with warnings.catch_warnings(record=True) as w:
     c = compile(src("x = '|z'"), "c.py", "exec")
     exec(c, {})
     exec(c, {})
+    eval(c, {})
+    eval(c, {})
     e = compile(src("'|q'"), "e.py", "eval")
     print("code object", eval(e), eval(e), [(x.filename, x.lineno) for x in w])
 
