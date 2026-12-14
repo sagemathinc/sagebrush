@@ -95,11 +95,6 @@
    "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
    "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
   },
-  "rill-tests/arith/test_5.R#mat-dimnames-all-null-first": {
-   "class": "not-implemented",
-   "reason": "matrix(dimnames = list(NULL, NULL)) keeps that list in R (so the first operand's empty dimnames take precedence); Rill's matrix() drops it (A1.6)",
-   "sha256": "fcc3ac59a7bb8bc2d171ba46aa3202ca9a6114c3a5c5a80869a6df1511aaa7c4"
-  },
   "rill-tests/closures/test_1.R#apply-zero-extent": {
    "class": "not-implemented",
    "reason": "The zero-extent array callback rules (A3).",

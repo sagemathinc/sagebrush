@@ -36,26 +36,27 @@ from . import runtime
 _LOCK = threading.Lock()  # (one ensure at a time in this process; the state folder's lock file, between runners)
 
 AGENT = {
-    "version": "0.8.18",
-    "url": "https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.18.tgz",
-    "sha256": "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237",
+    "version": "0.8.19",
+    "url": "https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.19.tgz",
+    "sha256": "b02136f31bfda002c755a53ca617f653ffbb7f87feabcd30904e49f54b553169",
 }
-NODE_VERSION = "24.21.0"
-# (nodejs.org/dist/v24.21.0/SHASUMS256.txt)
+NODE_VERSION = "24.22.3"
+# (nodejs.org/dist/v24.22.3/SHASUMS256.txt, its release-key signature checked; picks up the Node 24.22.1 and 24.22.3
+#  security releases)
 NODE = {
-    "linux-x64-gnu": ("node-v24.21.0-linux-x64", "fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6"),
-    "linux-arm64-gnu": ("node-v24.21.0-linux-arm64", "6ad1325edbdb5649c379b75a237147a666c95d4f9ae8d340fef2d1575d289ad2"),
-    "darwin-arm64": ("node-v24.21.0-darwin-arm64", "6239d4cf92d864487ec8cd3615038f7b67e7f58b77b21cd2f09ea9fbd68065fe"),
-    "darwin-x64": ("node-v24.21.0-darwin-x64", "0ae5a24c24bb7d015cd816c5036b3f90f2945aa872fcf54e58da054753b3a299"),
+    "linux-x64-gnu": ("node-v24.22.3-linux-x64", "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb"),
+    "linux-arm64-gnu": ("node-v24.22.3-linux-arm64", "6e51a2ada00f0011cc266f65d98922b403d7ad88f809ca2aa615a5fe1ce6e86c"),
+    "darwin-arm64": ("node-v24.22.3-darwin-arm64", "1d64136c8a43d648d1b3bad10797a4c995b1ca032d2bde8799de43b37f058fe5"),
+    "darwin-x64": ("node-v24.22.3-darwin-x64", "4daeec962855c1a6e66cda398a25037319dc1bbd4a0939188b3547afbbfb6490"),
 }
 # (each platform's tree, as ensure() builds it from the pins above, is a pure function of those bytes: the SHA-256 of
 # its MANIFEST.json, computed once at release by building all four on Linux (nothing runs), is pinned here; verify()
 # checks it before trusting the manifest's file list, so a tree is checked against something outside itself)
 TREE_PINS = {
-    "linux-x64-gnu": "cfda345569b8b953469ce595b7e070ebd442f9ccd132a3ae12fef5651fe7eddb",
-    "linux-arm64-gnu": "498e9c9cc85bf52fd15517cc454adfce704668719dd55dbc165341185402168e",
-    "darwin-arm64": "92ef8b90c16d0b842644825e501b4ecf1fd949459b723659553f86f0b0dae97c",
-    "darwin-x64": "b6bcfe617af3c85deca8b6a3324ee135e22dd22e1543653e3a217acf99124eaf",
+    "linux-x64-gnu": "dffb2a68b079ba9b19fd64d90e0de8cb4893e7d58bd2afe0768df3d932e05ec2",
+    "linux-arm64-gnu": "26ebca208bf6980bd4e6790c120fcf35ddd735f936e03dcb2231c8032bbb003b",
+    "darwin-arm64": "d27c5ace583de63d8247b0db6187c3f280ae0146783bcd297f1a73e3d2881a71",
+    "darwin-x64": "155da5979345aa480fead020d44c7f3ea85f114a001241f48392846fc2d4a087",
 }
 NODE_ORIGIN = "https://nodejs.org"
 AGENT_ORIGIN = "https://agents.sagebrush.cloud"
@@ -70,7 +71,7 @@ _NPM_PLATFORM = {
 }
 LIMITS = {
     "fileBytes": runtime.LIMITS["fileBytes"],  # (one download; the largest, the SDK's Claude Code package, is ~175 MB)
-    "packages": 512,                           # (the shrinkwrap's entries; 0.8.18 has 113)
+    "packages": 512,                           # (the shrinkwrap's entries; 0.8.19 has 113)
     "files": 50000,                            # (files in the whole tree)
     "treeBytes": 2 * 1024 * 1024 * 1024,       # (the unpacked tree)
 }

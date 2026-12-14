@@ -233,8 +233,10 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
 `numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
-`numpy/lib/_type_check_impl.py`; `r_` and `c_`, NumPy's `AxisConcatenator`, from
-`numpy/lib/_index_tricks_impl.py`, their complex-step points as `linspace` computes them
+`numpy/lib/_type_check_impl.py`; `mgrid` and `ogrid` from NumPy's `nd_grid`,
+and `r_` and `c_` from its `AxisConcatenator`, both in
+`numpy/lib/_index_tricks_impl.py`, the complex-step points of `r_` and `c_`
+as `linspace` computes them
 (`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
@@ -826,6 +828,11 @@ made: rewritten in plain Python without NumPy, for a vertical z axis and linear 
 `lib/matplotlib/pyplot.py`'s `_hist_many` follows matplotlib 3.11.1's `Axes.hist` for several datasets: one
 set of bins from all of them, the counts stacked as running sums, and the bars side by side in 0.8 of a bin or
 stacked; rewritten in plain Python.
+`lib/matplotlib/pyplot.py`'s `_fill_between_rings` is ported from matplotlib 3.11.1's `fill_between`
+(`FillBetweenPolyCollection._make_verts`, `_get_data_mask`, `_validate_shapes`, `_make_verts_for_region`,
+`_get_interpolating_points` and `cbook`'s `contiguous_regions` and `pts_to_prestep`, `pts_to_poststep` and
+`pts_to_midstep`), so that its polygons are matplotlib's. The changes made: rewritten for Python lists, a point's
+values not finite left out where matplotlib masks them, and strings and dates refused (no unit conversion).
 `lib/matplotlib/pyplot.py`'s `errorbar` (with `_errorbar_bars`, `_eb_errors` and `_errorevery_mask`) follows
 matplotlib 3.11.1's `Axes.errorbar` and `Axes._errorevery_to_mask` (ported): the errors broadcast to (2, N),
 their checks, each bar's ends as the data plus or minus its errors with a limit's side at the data, the caps
@@ -1498,6 +1505,8 @@ scatter3d and mesh3d; Plotly's subplot machinery remains included.
 input and output hashes. `scripts/vendor-plotly.mjs` reproduces the bundle.
 Transitive bundled dependencies and their complete license texts are listed
 in `web/vendor/plotly/THIRD-PARTY-NOTICES.txt`.
+`lib/plotly/express/__init__.py`'s SVG fallback ports Plotly.js 3.1.0's axis autotype, `cleanNumber`,
+fast-isnumeric, `dateTime2ms` and category map to Python, so it places points as Plotly.js does.
 
 Source: https://github.com/plotly/plotly.js/tree/v3.1.0
 

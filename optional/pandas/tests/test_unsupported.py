@@ -66,6 +66,41 @@ case("value.int-beyond-int64-complex", lambda: pd.Series([2 ** 63 + 1, 1 + 2j]))
 case("value.int64-beyond-2-53", lambda: pd.Series([2 ** 53 + 1]))
 case("value.sum-beyond-2-53", lambda: pd.Series([2 ** 52, 2 ** 52, 1]).sum())
 case("frame.ragged-rows", lambda: pd.DataFrame([[1, 2], [3]]))
+# (complex values with only numbers and missing values: pandas infers complex128, or complex64 from numpy's
+# complex64 with float32; with a str, bool, time or other value it gives object, as Sagebrush does)
+def _enlarged(v):
+    t = pd.Series([1, 2])
+    t.loc[5] = v
+    return t
+case("value.complex-assign", lambda: df.assign(b=1 + 2j))
+case("value.complex-assign-list", lambda: df.assign(b=[1 + 2j, 3 + 4j]))
+case("value.complex-assign-array", lambda: df.assign(b=np.array([1 + 2j, 3 + 4j])))
+case("value.complex-with-missing", lambda: pd.Series([1j, None, float("nan"), 2]))
+case("value.complex64", lambda: pd.Series([np.complex64(1j), np.float32(2)]))
+case("value.complex-rows", lambda: pd.DataFrame([[1j, 2]]))
+case("value.complex-enlarge", lambda: _enlarged(1j))
+def _row_enlarged(v):
+    t = pd.DataFrame({"a": [1], "s": ["x"]})
+    t.loc[5] = v
+    return t
+case("value.complex-enlarge-row", lambda: _row_enlarged(1j))
+def _empty_enlarged(v):
+    t = pd.Series([], dtype=bool)
+    t.loc[0] = v
+    return t
+def _empty_row_enlarged(v):
+    t = pd.DataFrame({"a": pd.Series([], dtype=bool)})
+    t.loc[0] = v
+    return t
+case("value.complex-enlarge-empty", lambda: _empty_enlarged(1j))
+case("value.complex-enlarge-empty-row", lambda: _empty_row_enlarged(1j))
+case("value.complex-nested-dict", lambda: pd.DataFrame({"a": {0: 1j, 1: 2}}))
+case("value.complex-empty-assign", lambda: pd.DataFrame().assign(b=1j))
+case("value.complex-empty-series", lambda: pd.Series(1j, index=[]))
+case("value.complex-empty-frame-dict", lambda: pd.DataFrame({"a": 1j}, index=[]))
+case("value.complex-dict", lambda: pd.Series({"x": 1j, "y": 2}))
+case("value.complex-apply", lambda: s.apply(lambda x: x * 1j))
+case("value.complex-frame-apply", lambda: df.apply(lambda c: c.sum() * 1j))
 
 # names outside the subset
 for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet"]:
@@ -212,7 +247,8 @@ case("frame-arith.object-row", lambda: pd.DataFrame({"a": [1], "b": [2]}) + [1, 
 # parameters outside the subset
 case("param.Series.sum-min_count", lambda: s.sum(min_count=1))
 case("param.Series.sum-axis", lambda: s.sum(axis=1))
-case("param.DataFrame.sum-axis1", lambda: df.sum(axis=1))
+case("param.DataFrame.sum-axis1-str", lambda: dfs.sum(axis=1))
+case("param.DataFrame.sum-axis1-unsigned", lambda: pd.DataFrame({"a": np.array([255], dtype="uint8"), "b": np.array([2], dtype="uint8")}).sum(axis=1))
 case("param.sample-frac", lambda: s.sample(frac=0.5))
 case("param.sample-unseeded-random_state", lambda: s.sample(1, random_state=np.random.RandomState(0)))
 case("param.to_string", lambda: df.to_string(index=False))
@@ -461,11 +497,14 @@ case("apply.changing-frame-partial-write-axis1", _partial_write)
 # constructors beyond qcut's
 case("qcut.category", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("category"), 2))
 case("qcut.datetime", lambda: pd.qcut(pd.to_datetime(pd.Series(["2020-01-01", "2020-02-01"])), 2))
-case("qcut.object", lambda: pd.qcut(pd.Series([1, 2.5, True], dtype=object), 2))
+case("qcut.object", lambda: pd.qcut(pd.Series([1, None, True], dtype=object), 2))
+case("qcut.object-float32", lambda: pd.qcut(np.array([False, np.float32(1), np.float32(2)], dtype=object), 2))
+case("qcut.object-uint8", lambda: pd.qcut(np.array([False, np.uint8(254), 256], dtype=object), 2))
+case("qcut.object-mixed-bools", lambda: pd.qcut(np.array([np.bool_(False), True], dtype=object), 2))
 case("qcut.float32", lambda: pd.qcut(np.array([1, 2, 3], dtype="float32"), 2))
 case("qcut.int32-column", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("int32"), 2))
 case("qcut.list-none", lambda: pd.qcut([1.0, None, 3.0], 2))
-case("interval.str-ends", lambda: pd.Interval("a", "b"))
+case("interval.timestamp-ends", lambda: pd.Interval(pd.Timestamp("2020-01-01"), pd.Timestamp("2020-01-02")))
 case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
 case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
 case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
