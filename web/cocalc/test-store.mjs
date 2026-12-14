@@ -1505,6 +1505,48 @@ for (const outside of [true, false]) {
   t.store.close();
 }
 
+// #13293: both snapshots have the same counted generation. The older landing can't speak for the queued one.
+{
+  const t = await openWithDrafts(memKv());
+  t.store.markEdited();
+  const save = t.store.save(docOf("x = 2"));
+  t.store.noteQueued(docOf("x = 3"));
+  await save; await t.drafts.queue;
+  const draft = await t.kv.get(t.drafts.key);
+  ok(t.p.text.includes("x = 2") && draft?.doc.cells[0].code === "x = 3" && !(await t.kv.get(t.drafts.recoveryKey)), "landing with a newer document queued: keep its draft, no recovery copy");
+  t.store.close();
+}
+// (an older queue notification, then an older save: inspect the actual draft before a landing can remove it)
+{
+  const t = await openWithDrafts(memKv());
+  t.s.emit("authLapse");
+  t.store.markEdited();
+  const old = t.store.stamp(), latest = t.store.stamp();
+  t.store.noteQueued(docOf("x = 5"), latest);
+  t.store.noteQueued(docOf("x = 4"), old);
+  await t.drafts.queue;
+  const queued = await t.kv.get(t.drafts.key);
+  const save = t.store.save(docOf("x = 4"), { stamp: old });
+  await t.drafts.queue;
+  const pending = await t.kv.get(t.drafts.key);
+  ok(queued?.doc.cells[0].code === "x = 5" && pending?.doc.cells[0].code === "x = 5" && t.store.pending?.text.includes("x = 5"), "older noteQueued and save: the newer queued draft survives both and is sent instead");
+  t.s.emit("reconnected"); await save;
+  t.store.close();
+}
+// (sign out and discard while a write is on the wire: come back before its reply)
+{
+  const t = await open();
+  const g = gated(), write = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (...args) => { await g.gate; return write(...args); };
+  t.store.markEdited();
+  const save = t.store.save(docOf("x = 2"));
+  t.store.discardUnsaved();
+  const back = await t.store.load();
+  ok(t.store.inflight?.text.includes("x = 2") && back.cells[0].code === "x = 1", "discard while writing: reattach never restores the discarded text");
+  g.release(); await save;
+  t.store.close();
+}
+
 // I1 (#13225): one order per store, by stamp: an older document's save never replaces a newer one, nor is written after it
 {
   const t = await open();
@@ -1551,6 +1593,24 @@ for (const outside of [true, false]) {
   t.store.close();
 }
 
+// A fresh module load (another page) has its own marker. Each refusal here gets the same one.
+{
+  const t = await open("{bad");
+  const { CocalcProjectStore: OtherPage } = await import("./store.js?otherPage");
+  const other = new OtherPage({ files: t.p.files, session: t.s, path: t.store.path, env: t.c.env });
+  const id = t.doc.cells[0].id;
+  ok((await t.store.load()).cells[0].id === id && (await other.load()).cells[0].id !== id, "the placeholder id is stable on one page and different on another");
+  t.store.close(); other.close();
+}
+// A real cell can have the old placeholder id, or another id with the same prefix.
+for (const id of ["cocalc-refused", "cocalc-refused-deadbeef"]) {
+  const t = await open(nb("x = 1").replace('"c1"', JSON.stringify(id)));
+  t.doc.cells[0].code = "x = 2"; t.store.markEdited();
+  const saved = await t.store.save(t.doc).catch(() => false);
+  ok(saved === "saved" && JSON.parse(t.p.text).cells[0].id === id && t.p.text.includes("x = 2"), `real cell ${id} saves normally`);
+  t.store.close();
+}
+
 // R6-1 (#13225, Codex round 6; the harness's seeds 10 and 6): a re-open that can't read the file shows the placeholder.
 // Whatever follows, the placeholder is never written: Overwrite, save and Save as copy of it are refused.
 //  - gone (seed 10): when the file comes back changed, the question may be asked (Reload then shows the file);
@@ -1559,7 +1619,7 @@ for (const how of ["gone", "unreadable"]) {
   const t = await open();
   if (how === "gone") t.p.missing = true; else t.p.fail.versions = [Object.assign(new Error("offline"), { code: "OFFLINE" })];
   const ph = await t.store.load();
-  const shownPh = /Can't open/.test(ph.cells[0].code) && ["missing", "refused"].includes(t.last().state);
+  const shownPh = /^cocalc-refused-[0-9a-f]+$/.test(ph.cells[0].id) && /Can't open/.test(ph.cells[0].code) && ["missing", "refused"].includes(t.last().state);
   t.p.missing = false; t.p.edit(nb("x = 3"));
   t.store.markEdited();
   await t.c.advance(CHECK_VISIBLE_MS + 1);
