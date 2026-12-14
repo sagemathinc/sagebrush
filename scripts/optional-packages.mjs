@@ -245,7 +245,7 @@ const readonlyModule = (name) => READONLY_SUBMODULES.some((m) => name === m || n
 const bannedModule = (name) => BANNED_MODULES.has(name.split(".")[0]) && !readonlyModule(name);
 // (importlib.metadata's read-only names: a distribution's version, metadata, requirements and files. Its other names
 // reach code: EntryPoint(...).load(), entry_points(), a Distribution's entry_points, and its own import of
-// import_module are a dynamic import and a getattr; engine-review's security review of #11110)
+// import_module are a dynamic import and a getattr; the branch's security review)
 const METADATA_READONLY = new Set(["version", "metadata", "requires", "files", "packages_distributions", "PackageNotFoundError"]);
 const metadataName = (target) => (target.startsWith("importlib.metadata.") ? target.slice("importlib.metadata.".length).split(".")[0] : null);
 const BANNED_ATTRS = new Set(["__dict__", "__getattribute__", "__setattr__", "__delattr__", "__globals__", "__code__", "__closure__", "__builtins__", "__subclasses__", "__mro__", "__bases__", "_getframe"]);

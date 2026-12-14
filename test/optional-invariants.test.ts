@@ -84,7 +84,7 @@ test("the contract lint flags reflection, private access and monkeypatching, and
     ["files passed on", "from importlib.resources import files\ng = files\n"],
     ["importlib.resources passed on", "import importlib.resources as r\ndef f(m):\n    return m.files('x')\nf(r)\n"],
     // (importlib.metadata's names that reach code: an entry point's load imports a module and takes a name of it
-    // (engine-review's security review of #11110))
+    // (the branch's security review))
     ["EntryPoint.load", "from importlib.metadata import EntryPoint\nEntryPoint(name='n', value='os:system', group='g').load()\n"],
     ["EntryPoint through the module", "import importlib.metadata as md\nmd.EntryPoint(name='n', value='os:system', group='g').load()\n"],
     ["EntryPoints", "from importlib.metadata import EntryPoints\n"],
