@@ -50,19 +50,6 @@
   },
   {
     "suite": "node",
-    "name": "a PNG that can't be drawn falls back to the SVG, with nothing said, in auto and in png mode; no line is left for the next figure",
-    "file": "dist/test/jupyter-figures.test.js",
-    "issue": 15439,
-    "since": "2026-12-14",
-    "expires": "2026-12-21",
-    "evidence": [
-      49259940433,
-      49276719284,
-      49291030541
-    ]
-  },
-  {
-    "suite": "node",
     "name": "pretest vm: capacity counts live pretest-w-* VMs from the API and the day's spend from the ledger; create refuses at either bound",
     "file": "dist/test/pretest-vm.test.js",
     "issue": 15440,
