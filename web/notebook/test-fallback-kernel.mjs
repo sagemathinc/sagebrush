@@ -5,7 +5,8 @@
 // cell; a remote interpreter doesn't take a fallback language's cells; the run's options (key, private names, cells
 // above, scoped names) reach the runtime; a restart (history replay) restarts the runtime and makes outputs stale;
 // Stop interrupts with variables kept, skips what was queued, restarts a run that doesn't stop, and ends a cell once;
-// choosing the language starts its runtime; output is capped; R's stale marks survive switching notebooks.
+// choosing the language starts its runtime; output is capped; R's stale marks survive switching notebooks; GNU R's Run
+// all stops at a cell that fails.
 // The runtimes themselves (Pyodide, webR, from their CDNs): web/fallback/test-fallback-runtimes.mjs.
 //   CHROME=google-chrome bun web/notebook/test-fallback-kernel.mjs
 import { spawn } from "node:child_process";
@@ -62,6 +63,8 @@ try {
   const e = r?.errors;
   check(e?.failed === "failed" && e?.ok === "ok" && /ValueError/.test(e?.text), "errors: a run that raises fails its cell (not only stderr); one that succeeds is ok", e);
   check(e?.r === "failed", "…in R (GNU R) too", e);
+  const gr = r?.gnurRunAll;
+  check(J(gr?.before) === J(["[2]1", "[3]1"]) && J(gr?.after) === J(gr?.before) && gr?.first === "failed", "GNU R's Run all stops at a cell that fails: the cells after it keep their outputs and counts", gr);
   check(J(r?.streams) === J(["prefix", "suffix"]), "streams: a partial line stays in its own run's cell", r?.streams);
   const m = r?.remote;
   check(m?.out === "7" && J(m?.inner) === J([]) && m?.state === "ok", "routing: with a remote interpreter selected, a fallback language's cells run in the browser's runtime, never sent to the remote one", m);

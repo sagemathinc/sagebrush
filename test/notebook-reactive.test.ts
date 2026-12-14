@@ -1301,6 +1301,27 @@ test("R: running a cell doesn't run a stale manual cell above it (the cells abov
   assert.equal(failing.shown.get("c2"), "[1] 2");
 });
 
+test("R: Run all stops at a cell that fails, as Jupyter's does: the cells below it wait, stale, with what they showed", async () => {
+  const nb = rNotebook(["y <- 2", "y", "z <- 3", "z"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  assert.equal(nb.shown.get("c1"), "[1] 2");
+  // (the first cell now fails: Run all runs it, and nothing after it; a Run of it alone runs the cells below all the same)
+  nb.set(0, "undefined_name");
+  nb.log.length = 0;
+  const all = await nb.r.runAll();
+  assert.deepEqual(nb.log, ["c0"]);
+  assert.deepEqual(all.ran, ["c0"]);
+  assert.deepEqual(all.failed, ["c0"]);
+  assert.deepEqual([...all.stale].sort(), ["c1", "c2", "c3"]);
+  for (const id of ["c1", "c2", "c3"]) assert.deepEqual(nb.states.get(id), { state: "stale", why: "raised" }, id);
+  assert.equal(nb.shown.get("c1"), "[1] 2");
+  nb.log.length = 0;
+  const one = await nb.r.run(["c0"]);
+  assert.deepEqual(one.ran, ["c0", "c1", "c2", "c3"]);
+});
+
 test("R: a cell left stale by the budget keeps the cells below it stale too (they would read its old values), and an R action is never a wave", async () => {
   // (x <- 1; a slow cell y <- 10 (3 s); y.  Under a 2 s budget, rerunning x <- 2 leaves the slow cell stale: y is
   // stale with it, not rerun against the old y and shown as current)

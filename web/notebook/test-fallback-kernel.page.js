@@ -121,6 +121,18 @@ window.run = async () => {
     r.errors.r = stateOf(nbR, 0);
   }
 
+  // 2b. GNU R's Run all stops at the first cell that fails, as Jupyter's does: the cells after it keep their outputs and
+  // counts
+  {
+    const nb = notebook(routeFallback(innerKernel(), maker()), "gnur", ["set x 1", "get x", "get x"]);
+    await nb.runAll();
+    const before = [1, 2].map((i) => nb.cells()[i].n.textContent + outOf(nb, i));
+    nb.setInput(nb.cells()[0], "fail");
+    await nb.runAll();
+    await sleep(10);
+    r.gnurRunAll = { before, after: [1, 2].map((i) => nb.cells()[i].n.textContent + outOf(nb, i)), first: stateOf(nb, 0) };
+  }
+
   // 3. a run's output is that run's: a partial line stays in its own cell
   {
     const nb = notebook(routeFallback(innerKernel(), maker()), "cpython", ["partial prefix", "partial suffix"]);
