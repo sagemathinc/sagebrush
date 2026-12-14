@@ -1952,6 +1952,10 @@ export function createNotebook(root, opts = {}) {
         resolve({ ok: false, ms: 0, stopped: true });
       },
       skipped(info) {
+        // (a deferred clear (a widget's rerun) that never started: the old output goes now, as without one, never left
+        //  under a [ ] as if this run had made it)
+        clearTimeout(swapClear);
+        if (deferClear) clear();
         settle(cell);
         cell.n.textContent = "[ ]";
         // (not sent at all: a remote run that wasn't approved, or changed; the scheduler marks it stale)

@@ -296,13 +296,15 @@ try {
   const tops = await ev("(() => { __jumpObs.disconnect(); return __tops; })()");
   ok(tops.length > 4 && Math.max(...tops) === Math.min(...tops), "moving a slider whose reader cell reruns moves nothing below it: " + JSON.stringify([...new Set(tops)]));
   // (its reader, rerun many times a second, keeps its prompt: Stop and the ring only once a run has lasted a second)
-  await ev(`(() => { const el = sagebrush.notebook.cells()[1].el; globalThis.__flash = { running: 0, slow: 0 }; globalThis.__slowObs = new MutationObserver(() => { if (el.classList.contains('running')) __flash.running++; if (el.classList.contains('slow')) __flash.slow++; }); __slowObs.observe(el, { attributes: true, attributeFilter: ['class'] }); return 1; })()`);
+  await ev(`(() => { const el = sagebrush.notebook.cells()[1].el; globalThis.__flash = { running: 0, slow: 0, empty: 0, outs: 0 }; globalThis.__slowObs = new MutationObserver(() => { if (el.classList.contains('running')) __flash.running++; if (el.classList.contains('slow')) __flash.slow++; }); __slowObs.observe(el, { attributes: true, attributeFilter: ['class'] }); const out = sagebrush.notebook.cells()[1].out; globalThis.__emptyObs = new MutationObserver(() => { __flash.outs++; if (!out.childNodes.length) __flash.empty++; }); __emptyObs.observe(out, { childList: true }); return 1; })()`);
   for (const v of [10, 11, 12, 13]) {
     await ev(`(() => { ${fire("sagebrush.notebook.cells()[0].out.querySelector('.interact input[type=range]')", String(v), "input")}; return 1; })()`);
     await until(`/nj = ${v},/.test(sagebrush.notebook.cells()[1].out.textContent)`);
     await until(idleAll);
   }
-  const flash = await ev("(__slowObs.disconnect(), __flash)");
+  const flash = await ev("(__slowObs.disconnect(), __emptyObs.disconnect(), __flash)");
+  // (and its old output stays until the new one replaces it in one step: the cell is never seen empty between)
+  ok(flash.outs > 0 && flash.empty === 0, "a reader rerun by a slider's move is never seen empty: its old output is replaced in one step: " + JSON.stringify(flash));
   // (a slider's own ▶, as Play's: while it plays it says Pause and draws the two bars; pressed again, Play again)
   const sliderPlay = await ev(`(() => { const b = sagebrush.notebook.cells()[0].out.querySelector('.interact button.play'); b.click(); const on = { label: b.getAttribute('aria-label'), pause: b.classList.contains('pause'), text: b.textContent }; b.click(); return { on, off: { label: b.getAttribute('aria-label'), pause: b.classList.contains('pause'), text: b.textContent } }; })()`);
   await until(idleAll);
