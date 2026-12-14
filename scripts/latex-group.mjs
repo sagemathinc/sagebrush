@@ -228,7 +228,11 @@ export const LATEX_LAZY = {
 //  start> or <li value> with a sign or leading zeros, column and row spans as the browser clamps them, a font's size as
 //  written: safe-markup.ts, which the preview's sanitizer shares): 345,421 / 118,853 measured on the shipped build of its
 //  merge with master a53f09e4, + 64 (the cap before: 345,220 / 118,816))
-export const LATEX_CAPS = { raw: 345485, gzip: 118917 };
+// (348,416 raw / 119,633 gzip: Dec 14 2026, beamer's metropolis theme (#9143) on master: 348,352 / 119,569 measured on the shipped build of
+//  its merge with master, + 64)
+// (348,681 raw / 119,739 gzip: Dec 14 2026, notebook HTML's integer attributes in safe-markup.ts merged with master (beamer's metropolis theme above): 348,617 / 119,675
+//  measured on the shipped build, with bun 1.4.4 and node 24.21.0, + 64)
+export const LATEX_CAPS = { raw: 348681, gzip: 119739 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -369,7 +373,9 @@ export const LATEX_LAZY_CAPS = {
   //  8 KiB / 3.5 KiB: Nov 4, beamer's furniture (6,107 / 2,681) plus
   //  the fixes its review required (7,566 / 3,312), about 7.6% room
   //  on each; lazy: no growth for other documents)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 8 * 1024, gzip: 3.5 * 1024 },
+  //  12,371 / 5,125: Dec 9, the metropolis theme, \setbeamercolor, the title frame and standout frames (12,307 / 5,061
+  //  measured, + 64; lazy: a document without slides never pays for it)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 12371, gzip: 5125 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
