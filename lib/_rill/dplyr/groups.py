@@ -528,7 +528,8 @@ def summarise_steps(sess, call, args):
     result = keys + [(k, c) for k, c in out if k not in names]
     n = len(groups)
     if not names:
-        return like(data, result, n) if not classed(data, "tbl_df") else tibble_of(result, n)
+        # (one summary row has an automatic row name, even from a one-row frame named "p")
+        return like(data, result, n, auto=True) if not classed(data, "tbl_df") else tibble_of(result, n)
     if how is None:
         how = "drop_last"
         if len(names) > 1:
