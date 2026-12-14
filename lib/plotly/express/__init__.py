@@ -375,6 +375,44 @@ class Figure:
             layout["legend"] = dict(title=dict(text=self._legend_title))
         return dict(data=data, layout=layout, config=dict(responsive=True))
 
+    def to_dict(self):
+        """The figure as plotly's dict: {"data": [...], "layout": {...}}, each trace's properties in plotly's order
+        (by name, its "type" last), the layout with plotly express's defaults and plotly's default template, as
+        plotly 7.1.0's Figure.to_dict() gives for this figure; a copy, so changing it doesn't change the figure."""
+        import copy
+        from plotly._template_plotly import PLOTLY
+        f = self._figure()
+        data = []
+        for t in f["data"]:
+            data.append({k: t[k] for k in sorted(t) if k != "type"})
+            data[-1]["type"] = t["type"]
+        lay = f["layout"]
+        scene = {"domain": {"x": [0.0, 1.0], "y": [0.0, 1.0]}}
+        scene.update(lay["scene"])
+        layout = {"template": copy.deepcopy(PLOTLY), "scene": scene}
+        legend = dict(lay.get("legend", {}))
+        legend["tracegroupgap"] = 0
+        layout["legend"] = legend
+        if "title" in lay:
+            layout["title"] = lay["title"]
+        else:
+            layout["margin"] = {"t": 60}  # (plotly express's room at the top for an untitled figure)
+        return copy.deepcopy({"data": data, "layout": layout})
+
+    def to_plotly_json(self):
+        """As to_dict(), plotly's name for it."""
+        return self.to_dict()
+
+    def to_json(self, *args, **kwargs):
+        """plotly.io.to_json of this figure."""
+        from plotly.io import to_json
+        return to_json(self, *args, **kwargs)
+
+    def write_json(self, *args, **kwargs):
+        """plotly.io.write_json of this figure."""
+        from plotly.io import write_json
+        return write_json(self, *args, **kwargs)
+
     def show(self, renderer=None, **kwargs):
         """Display the figure through the notebook's Plotly JSON renderer."""
         import builtins
@@ -790,6 +828,15 @@ def _axis_conversion(cols, visible):
 _TYPED_INT = {"int8": "i1", "int16": "i2", "int32": "i4", "uint8": "u1", "uint16": "u2", "uint32": "u4"}
 
 
+def _list_dtype(values):
+    """The dtype plotly express's DataFrame gives a list of numbers: float64 when any is a float (so every group split
+    from it keeps f8, as plotly's), else none (its integers narrowed by range, group by group)."""
+    if values and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values) and \
+            any(isinstance(v, float) for v in values):
+        return "float64"
+    return ""
+
+
 def _json_column(values, dtype=None):
     """Plotly's public typed-array JSON representation, observed through to_dict().
 
@@ -901,14 +948,14 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
             # Series integer keys are labels; groups below contain positions.
             # tolist also converts NumPy scalars to JSON-serializable Python values.
             values = original.tolist() if hasattr(original, "tolist") else original
-            originals.append((values, dtype))
+            originals.append((values, dtype or _list_dtype(values)))
             cols.append(_values(values))
         else:
             names.append(labels.get(key, key))
             v = v if hasattr(v, "tolist") else list(v)
             dtype = str(getattr(v, "dtype", ""))
             values = v.tolist() if hasattr(v, "tolist") else v
-            originals.append((values, dtype))
+            originals.append((values, dtype or _list_dtype(values)))
             cols.append(_values(values))
     n = len(cols[0])
     for k, (key, before) in enumerate((("y", "['x']"), ("z", "['x', 'y']")), 1):

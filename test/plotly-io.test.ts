@@ -1,0 +1,16 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+// Figure.to_dict and plotly.io's to_json and write_json (#15191): the figure as plotly's dict (traces' properties in
+// plotly's order, plotly express's layout defaults, plotly's default template) and as plotly's JSON, compact or
+// pretty, with <, > and / escaped. The fixture program's output is recorded from plotly 7.1.0
+// (test/fixtures/plotly/plotly-io.py, plotly-io-7.1.0.txt; not io.py, which would shadow the io module).
+const fixtures = join(__dirname, "../../test/fixtures/plotly");
+
+test("Figure.to_dict and plotly.io.to_json / write_json: plotly 7.1.0's output, line for line", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io.py")], { encoding: "utf8" });
+  assert.equal(out, readFileSync(join(fixtures, "plotly-io-7.1.0.txt"), "utf8"));
+});
