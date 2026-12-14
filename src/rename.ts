@@ -461,11 +461,31 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
         walk(n._type === "MatchMapping" ? [n.keys, n.patterns] : n.pattern, shadowed, stmt, under("pattern"), fn);
         const bound = n._type === "MatchMapping" ? n.rest : n.name;
         if (bound === name && !shadowed) {
-          const ln = n.end_lineno ?? n.lineno, text = lines[ln - 1] ?? "";
+          let ln = n.end_lineno ?? n.lineno, text = lines[ln - 1] ?? "";
           let e = n.end_col_offset;
           if (n._type === "MatchMapping") {
-            const m = new RegExp(`(${name})\\s*,?\\s*\\}$`, "u").exec(byteSlice(text, 0, e));
-            e = m ? bytesLen(byteSlice(text, 0, e).slice(0, m.index + name.length)) : -1;
+            // (`**x` follows the last value pattern (or the brace), after commas, blanks, comments and line breaks,
+            // and the name may be on a later line than `**`: scanned forward from there, not back from the `}`,
+            // so neither a string before it nor a comment after it is taken for it, #5496)
+            const last = n.patterns.at(-1);
+            ln = last ? last.end_lineno : n.lineno;
+            let from = last ? last.end_col_offset : n.col_offset + 1, stars = false;
+            e = -1;
+            // (a lone `\r` ends a line for Python, not in `lines`: the AST's line numbers would point at other
+            // lines, where a `**x` in a comment could be taken for the capture; not renamable then, as before)
+            if (lines.some((l) => /\r(?!$)/.test(l))) ln = Infinity;
+            for (; ln <= (n.end_lineno ?? n.lineno); ln++, from = 0) {
+              text = lines[ln - 1] ?? "";
+              // (before `**`: commas and the `)` closing a parenthesized value too; after it, only blanks; a
+              // comment runs to the `\n`, over a `\r` (CRLF) or U+2028/9 in it, and a `\` may end a CRLF line)
+              const m = new RegExp(`^(${stars ? "\\s*()" : "[\\s,)]*(\\*\\*\\s*)?"})(?:(${name})(?![\\p{L}\\p{N}\\p{Mn}\\p{Mc}\\p{Pc}_\u02b9])|(?:#[^\\n]*|\\\\\\r?)?$)`, "u").exec(byteSlice(text, from));
+              if (!m) break;
+              if (m[3] !== undefined) {
+                if (stars || m[2] !== undefined) e = from + bytesLen(m[1]) + bytesLen(name);
+                break;
+              }
+              stars ||= m[2] !== undefined;
+            }
           }
           const s0 = e - bytesLen(name);
           if (e >= 0 && byteSlice(text, s0, e) === name) out.push({ line: ln, col: s0, end: e, store: true, stmt, path });
