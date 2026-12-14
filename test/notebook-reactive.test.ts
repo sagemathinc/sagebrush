@@ -1395,3 +1395,65 @@ test("R's opaque cells leave Python notebooks as they were: a cell no other read
   assert.equal(analysisFromWire(analysisToWire(analyzeCell("v <- 5", "c", { mode: "r" }))).opaque, true);
   assert.equal(analysisFromWire(analysisToWire(analyzeCell("a = 1"))).opaque, undefined);
 });
+
+// ---- plan: what a Run needs run first (the page says it, and asks before a slow one: web/notebook/notebook.js's
+// upstreamFirst). The planning rows of web/test-reactive-upstream.mjs, here on the scheduler itself.
+test("plan: a cell never run that the cell reads comes first; through a chain, in page order", async () => {
+  const nb = notebook(["a = 10", "b = a + 1", "print(b)"]);
+  // (nothing run, nothing registered: every cell's text is pending, as on a fresh page)
+  assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c0", "c1"]);
+  assert.deepEqual(await nb.r.plan(["c1"], ["c0", "c1", "c2"]), ["c0"]);
+  assert.deepEqual(nb.log, [], "planning runs nothing");
+});
+
+test("plan: a never-run cell the cell doesn't need stays as it is", async () => {
+  const nb = notebook(["a = 1", "z = 5", "print(a)"]);
+  assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c0"]);
+});
+
+test("plan: a cell that ran and was edited since (its new text pending) comes first", async () => {
+  const nb = notebook(["a = 1", "print(a)"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.run(["c0"]);
+  assert.deepEqual(await nb.r.plan(["c1"]), [], "nothing stale, nothing pending: nothing first");
+  nb.set(0, "a = 2");
+  assert.deepEqual(await nb.r.plan(["c1"], ["c0"]), ["c0"]);
+});
+
+test("plan: a cell edited to define another name comes first for that name's reader (its new text, not the old)", async () => {
+  const nb = notebook(["a = 1", "print(b)"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.run(["c0"]);
+  nb.set(0, "b = 2");
+  assert.deepEqual(await nb.r.plan(["c1"], ["c0"]), ["c0"]);
+});
+
+test("plan: independent parents come in the page's order, before and after a move", async () => {
+  const nb = notebook(["x = 2", "y = 4", "print(x + y)"]);
+  assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c0", "c1"]);
+  nb.move(1, 0); // y = 4, x = 2, print(x + y)
+  assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c1", "c0"]);
+});
+
+test("plan: a stale ancestor comes first; the cell itself never does", async () => {
+  const nb = notebook(["a = 1", "b = a + 1", "c = b + 1"]);
+  nb.r.budget = 0;
+  await nb.r.load();
+  await nb.r.run(["c0"]);
+  assert.deepEqual(await nb.r.plan(["c2"]), ["c1"]);
+  assert.deepEqual(await nb.r.plan(["c2"], ["c2"]), ["c1"], "the cell run isn't its own need, pending or not");
+});
+
+test("plan: a name defined only below the cell isn't run first (a run from the top hasn't reached it)", async () => {
+  const nb = notebook(["print(a)", "a = 1"]);
+  assert.deepEqual(await nb.r.plan(["c0"], ["c0", "c1"]), []);
+});
+
+test("plan: each name resolves to its nearest definition above; a cell that doesn't parse is left out", async () => {
+  const nb = notebook(["a = 1", "a = 2", "print(a)"]);
+  assert.deepEqual(await nb.r.plan(["c2"], ["c0", "c1", "c2"]), ["c1"]);
+  const bad = notebook(["a = (", "print(a)"]);
+  assert.deepEqual(await bad.r.plan(["c1"], ["c0", "c1"]), []);
+});
