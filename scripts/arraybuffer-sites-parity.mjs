@@ -48,9 +48,25 @@ type __SbWalk<T, D extends unknown[], P extends unknown[] = []> = __SbOn<T, P> e
     | (T extends MapIterator<infer E> | SetIterator<infer E> | ArrayIterator<infer E> | IterableIterator<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
     | (T extends ReadableStream<infer E> | ReadableStreamDefaultReader<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
     | (T extends FinalizationRegistry<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
+    | __SbIterArgs<T, R, [T, ...P]>
     | __SbProps<T, R, [T, ...P]>
   : "unresolved";
 type __SbProps<T, R extends unknown[], P extends unknown[]> = { [K in keyof T]-?: __SbWalk<T[K], R, P> }[keyof T];
+// An iterator, generator or iterable as the lib declares one (no member of its own besides the lib's): its TReturn
+// and TNext are type arguments, which TypeScript 5.9's walk reads (Generator<string> is Generator<string, any, any>:
+// opaque, #15566). A generator's three are all its own; another iterator's or iterable's TNext of unknown is the
+// lib's (a builtin iterator is IteratorObject<T, BuiltinIteratorReturn, unknown>, clean to 5.9), any is opaque.
+// (A class whose only member is [Symbol.iterator] is an Iterable here, as types can't tell them apart: a disagreement
+// the check reports, never a site it misses)
+type __SbIterKeys = keyof Generator<unknown, unknown, unknown> | keyof AsyncGenerator<unknown, unknown, unknown> | keyof IteratorObject<unknown, unknown, unknown> | keyof AsyncIteratorObject<unknown, unknown, unknown>;
+type __SbNext<N, R extends unknown[], P extends unknown[]> = 0 extends 1 & N ? "opaque" : unknown extends N ? never : __SbWalk<N, R, P>;
+type __SbIterArgs<T, R extends unknown[], P extends unknown[]> = [Exclude<keyof T, __SbIterKeys>] extends [never]
+  ? T extends Generator<infer Y, infer V, infer N> | AsyncGenerator<infer Y, infer V, infer N>
+    ? __SbWalk<Y, R, P> | __SbWalk<V, R, P> | __SbWalk<N, R, P>
+    : T extends Iterator<infer Y, infer V, infer N> | AsyncIterator<infer Y, infer V, infer N> | Iterable<infer Y, infer V, infer N> | AsyncIterable<infer Y, infer V, infer N>
+    ? __SbWalk<Y, R, P> | __SbWalk<V, R, P> | __SbNext<N, R, P>
+    : never
+  : never;
 type __SbKind<T> = [__SbWalk<T, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]>] extends [infer W]
   ? "store" extends W ? "store" : "opaque" extends W ? "opaque" : "unresolved" extends W ? "unresolved" : "clean"
   : never;

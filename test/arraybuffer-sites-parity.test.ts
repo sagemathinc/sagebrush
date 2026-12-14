@@ -168,6 +168,39 @@ test("checkParity reuses the early pass 2 when pass 1 flags exactly the table's 
   }
 });
 
+test("#15566: tsc 7 reads an iterator's, generator's and iterable's TReturn and TNext as TypeScript 5.9's walk does", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ab-parity-iter-"));
+  try {
+    const opts = JSON.parse(readFileSync(join(ROOT, "tsconfig.json"), "utf8")).compilerOptions;
+    writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: opts, include: ["src/**/*.ts", "web/**/*.ts"] }));
+    symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"));
+    // (each call's kind to 5.9: a defaulted any or unknown argument is opaque, a store anywhere is a store, the builtin
+    // iterators' own unknown TNext isn't an argument, and a class with members of its own is its members)
+    const cases: [string, string, string][] = [
+      ["gen1", "Generator<string>", "opaque"], ["gen3", "Generator<string, void, undefined>", "clean"], ["genU", "Generator<string, void, unknown>", "opaque"],
+      ["genRet", "Generator<string, Uint8Array, undefined>", "store"], ["agen1", "AsyncGenerator<string>", "opaque"], ["agen3", "AsyncGenerator<string, void, undefined>", "clean"],
+      ["ii1", "IterableIterator<string>", "opaque"], ["ii3", "IterableIterator<string, undefined, undefined>", "clean"], ["it1", "Iterator<string>", "opaque"],
+      ["io1", "IteratorObject<string>", "opaque"], ["iter", "Iterable<string>", "opaque"], ["aii", "AsyncIterableIterator<string>", "opaque"],
+      ["ai", "ArrayIterator<string>", "clean"], ["mi", "MapIterator<[string, number]>", "clean"], ["aiBuf", "ArrayIterator<Uint8Array>", "store"],
+      ["own", "OwnIt", "clean"],
+    ];
+    let src = "declare function mk<T>(): T;\nexport class OwnIt { n = 1; [Symbol.iterator](): IterableIterator<string> { return mk<IterableIterator<string>>(); } }\n";
+    for (const [n, t] of cases) src += `export function ${n}(): ${t} { return mk<${t}>(); }\n`;
+    src += `export function uses() { return [${cases.map(([n]) => `${n}()`).join(", ")}, (function* () { yield "a"; })()]; }\n`;
+    for (const [p, t] of Object.entries({ "web/worker.ts": "export {};\n", "src/runtime/c.ts": src })) {
+      mkdirSync(dirname(join(dir, p)), { recursive: true });
+      writeFileSync(join(dir, p), t);
+    }
+    const kinds = new Map(S.census(dir).spans.filter((x: any) => x.file === "src/runtime/c.ts").map((x: any) => [src.slice(x.start, x.end), x.kind]));
+    for (const [n, , k] of cases) assert.equal(kinds.get(`${n}()`), k, `5.9's kind of ${n}()`);
+    assert.equal(kinds.get(`(function* () { yield "a"; })()`), "opaque", "an unannotated generator's TNext is unknown");
+    const r = P.parity(dir);
+    assert.equal(r.mismatch.length, 0, r.errors.join("\n"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("E1r2.2.4: the parity check rejects a clean site made any, a store expected clean, and a store replaced by a concrete non-store", () => {
   const dir = mkdtempSync(join(tmpdir(), "ab-parity-fx-"));
   try {
