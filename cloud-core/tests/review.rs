@@ -820,3 +820,124 @@ fn same_bytes_under_other_chunk_boundaries_is_no_change() {
         (Some("d/b"), Some("changed"))
     );
 }
+
+fn fresh_core(password: &[u8]) -> (Repo, Vec<u8>, Vec<u8>) {
+    let (key, config) = Key::create().unwrap();
+    let file = key
+        .wrap(
+            password,
+            Kdf {
+                n: 1 << 17,
+                r: 8,
+                p: 1,
+            },
+        )
+        .unwrap();
+    (Repo::new(Key::open(&config, &file, password).unwrap()), config, file)
+}
+
+// A replacement 65,536 directories deep (the folder-replace check walks the whole emptied subtree): no stack
+// overflow and no trap, the file replaces the chain, and the core keeps answering afterwards.
+#[test]
+fn deep_emptied_chain_replaced_without_overflow() {
+    std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(|| {
+            let (mut core, _, _) = fresh_core(b"deep");
+            let dir = tempdir().unwrap();
+            let root = dir.path();
+            let mut fetch =
+                async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+            let deep = format!("{}a", "d/".repeat(65536));
+            let first = run(core.edit(None, vec![change(&deep, Some(vec![1]))], "", 1, &mut fetch));
+            save(root, &first);
+            run(core.load_index(first.index.clone(), &mut fetch));
+            let second = run(core.edit(
+                Some(&first.snapshot),
+                vec![change(&deep, None), change("d", Some(vec![2]))],
+                "",
+                2,
+                &mut fetch,
+            ));
+            save(root, &second);
+            run(core.load_index(second.index.clone(), &mut fetch));
+            assert_eq!(run(core.read(&second.snapshot, "d", &mut fetch)), vec![2]);
+            assert_eq!(run(core.read(&first.snapshot, &deep, &mut fetch)), vec![1]);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+// A delete of a path that isn't there removes nothing, so it never makes an untouched directory replaceable:
+// rustic-made empty directories d/e and z, with d/f beside e.  Writing d after deleting d/e/absent is refused, also
+// with d/f really deleted in the same batch; writing z after deleting z/e/absent is refused.  Nothing is lost.
+#[test]
+fn missing_delete_never_widens_a_replacement() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let password = "missing-delete".to_string();
+    let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .init(
+            &Credentials::password(&password),
+            &KeyOptions::default(),
+            &ConfigOptions::default(),
+        )
+        .unwrap()
+        .to_indexed_ids()
+        .unwrap();
+    let source = tempdir().unwrap();
+    fs::create_dir_all(source.path().join("d/e")).unwrap();
+    fs::write(source.path().join("d/f"), b"f").unwrap();
+    fs::create_dir(source.path().join("z")).unwrap();
+    let snap = repo
+        .backup(
+            &BackupOptions::default().as_path(std::path::PathBuf::from("/volume")),
+            &PathList::from_iter([source.path()]),
+            SnapshotFile::default(),
+        )
+        .unwrap();
+    let id = snap.id.to_hex().as_str().to_owned();
+    let key_file = fs::read_dir(root.join("keys"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let key = Key::open(
+        &fs::read(root.join("config")).unwrap(),
+        &fs::read(key_file).unwrap(),
+        password.as_bytes(),
+    )
+    .unwrap();
+    let mut core = Repo::new(key);
+    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let ids = fs::read_dir(root.join("index"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    run(core.load_index(ids, &mut fetch));
+    for batch in [
+        vec![change("d/e/absent", None), change("d", Some(vec![2]))],
+        vec![change("d", Some(vec![2])), change("d/e/absent", None)],
+        vec![
+            change("d/f", None),
+            change("d/e/absent", None),
+            change("d", Some(vec![2])),
+        ],
+        vec![change("z/e/absent", None), change("z", Some(vec![2]))],
+        vec![change("z", Some(vec![2]))],
+    ] {
+        let what = format!("{:?}", batch.iter().map(|c| c.path.clone()).collect::<Vec<_>>());
+        let refused = std::pin::pin!(core.edit(Some(&id), batch, "", 2, &mut fetch))
+            .poll(&mut Context::from_waker(Waker::noop()));
+        assert!(
+            matches!(refused, Poll::Ready(Err(Error::Unsupported))),
+            "an untouched directory was replaced: {what}"
+        );
+    }
+    assert_eq!(run(core.read(&id, "d/f", &mut fetch)), b"f");
+    let listed = run(core.list(&id, "d", &mut fetch));
+    assert!(listed.iter().any(|n| n["name"] == "e" && n["type"] == "dir"));
+}

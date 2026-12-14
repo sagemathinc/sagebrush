@@ -529,11 +529,23 @@ impl Repo {
             }
             // A directory this batch emptied may become a file; any other directory may not.  Emptied counts
             // nested directories too: what's left in it is only directories this batch emptied (sagebrush#13615).
+            // An empty directory counts only if this batch removed something from it: a delete of a missing
+            // path loads the directories on its way without touching them, and an untouched empty directory
+            // is still content.  Iterative, so any nesting depth is a plain loop, never a stack overflow.
             fn hollow(dirs: &[Branch], i: usize) -> bool {
-                dirs[i]
-                    .tree
-                    .values()
-                    .all(|n| n.kind == "dir" && n.child.is_some_and(|j| hollow(dirs, j)))
+                let mut stack = vec![i];
+                while let Some(i) = stack.pop() {
+                    if dirs[i].tree.is_empty() && !dirs[i].removed {
+                        return false;
+                    }
+                    for n in dirs[i].tree.values() {
+                        match (n.kind == "dir", n.child) {
+                            (true, Some(j)) => stack.push(j),
+                            _ => return false,
+                        }
+                    }
+                }
+                true
             }
             let emptied = dirs[at]
                 .tree

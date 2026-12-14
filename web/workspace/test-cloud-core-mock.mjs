@@ -454,6 +454,16 @@ for (const core of process.argv.includes("--both") ? [mockCore, wasmCore] : [moc
   const two = await save(await repo.edit(null, [ch("d/e/a", Uint8Array.of(1)), ch("d/f/x", Uint8Array.of(7))], fetch, opts));
   ok(await kindOf(repo.edit(two, [ch("d/e/a", null), ch("d", Uint8Array.of(9))], fetch, opts)) === "Unsupported" &&
     same(await repo.read(two, "d/f/x", fetch), Uint8Array.of(7)), `review ${name}: a file never replaces a directory with untouched contents (d/f/x kept)`);
+  // (an emptied chain 65,536 directories deep replaced by a file: no trap or stack overflow, and the core keeps
+  //  answering, both snapshots readable; the rows after this one run on the same core)
+  const deep = "d/".repeat(65536) + "a";
+  let deepGot;
+  try {
+    const s1 = await save(await repo.edit(null, [ch(deep, Uint8Array.of(1))], fetch, opts));
+    const s2 = await save(await repo.edit(s1, [ch(deep, null), ch("d", Uint8Array.of(2))], fetch, opts));
+    deepGot = same(await repo.read(s2, "d", fetch), Uint8Array.of(2)) && same(await repo.read(s1, deep, fetch), Uint8Array.of(1));
+  } catch (e) { deepGot = e?.kind ?? String(e?.message ?? e); }
+  ok(deepGot === true, `review ${name}: an emptied chain 65,536 deep becomes a file, no trap (got ${deepGot})`);
   // (the index-file cap: 1000 distinct loaded index files, then one edit more is TooLarge; 999 plus one fits, an edit
   //  adding nothing writes no index file at the cap, and a refused edit leaves the committed data readable)
   const ids = [];
