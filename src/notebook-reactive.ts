@@ -270,7 +270,7 @@ export class Reactive {
   /** the files each cell read and wrote in its last run */
   files = new Map<string, NonNullable<ExecResult["files"]>>();
   private moduleCache: CachedModule[] = [];
-  private moduleStale = new Set<string>();
+  private moduleStale = new Map<string, Set<string>>();
   /** the cells that showed a value in their last run (the output names' edges) */
   shown = new Set<string>();
   /** ms of automatic runs allowed after an action; Infinity = autorun, 0 = lazy */
@@ -504,12 +504,13 @@ export class Reactive {
       for (const k of definedAt.get(n) ?? []) if (k < pos && (above === undefined || k > above)) above = k;
       return above === undefined ? undefined : order[above];
     };
+    const moduleParents = this.moduleParents();
     const outPending = new Set<string>(), outStale = new Set<string>(), seen = new Set<string>(ids);
     const queue = [...ids];
     while (queue.length) {
       const id = queue.shift()!;
-      for (const n of an.get(id)?.refs ?? []) {
-        const d = resolve(n, at.get(id)!);
+      const names = [...(an.get(id)?.refs ?? [])].map((n) => resolve(n, at.get(id)!));
+      for (const d of [...names, ...(moduleParents.get(id) ?? [])]) {
         if (d === undefined || seen.has(d)) continue;
         seen.add(d);
         if (pend.has(d)) outPending.add(d);
@@ -543,14 +544,53 @@ export class Reactive {
   // data they read. Their descendants keep their last output, marked stale.
   private modulesChanged(changed: Set<string>): string[] {
     const roots = affectedRoots(this.moduleCache, changed);
+    const hold = (id: string, affected: Iterable<string>) => {
+      const pending = this.moduleStale.get(id) ?? new Set<string>();
+      for (const root of affected) pending.add(root);
+      this.moduleStale.set(id, pending);
+    };
     const importers: string[] = [];
-    for (const [id, io] of this.files) if (io.imports?.some((p) => changed.has(p)) || io.roots?.some((r) => roots.has(r))) {
-      this.moduleStale.add(id);
+    for (const [id, io] of this.files) {
+      const affected = io.roots?.filter((r) => roots.has(r)) ?? [];
+      if (!affected.length && !io.imports?.some((p) => changed.has(p))) continue;
+      hold(id, affected);
       importers.push(id);
     }
+    if (!importers.length) return [];
     const stale = [...this.graph.closure(importers)].filter((id) => !this.errors.has(id));
+    // A separate cell can configure the module, even through an alias.
+    // Follow bindings to their updaters. Ordinary readers stay downstream.
+    const bindings = new Map<string, Set<string>>();
+    for (const id of this.graph.order(stale)) {
+      const a = this.registered.get(id)?.analysis;
+      const used = new Set(this.moduleStale.get(id));
+      for (const n of a?.refs ?? []) for (const d of this.graph.definers.get(n) ?? []) {
+        const from = bindings.get(d);
+        if (!from) continue;
+        for (const root of from) used.add(root);
+        if (a?.mutations?.has(n)) hold(id, from);
+      }
+      if (used.size) bindings.set(id, used);
+    }
     for (const id of stale) this.markStale(id, "module");
     return stale;
+  }
+
+  // An import can depend on state set by an earlier importer without
+  // reading any of its names. Until each runs, link the users of each
+  // evicted package in Run stale order. These are upstream requirements
+  // for an explicit run only, never edges that trigger automatic runs.
+  private moduleParents(): Map<string, Set<string>> {
+    const parents = new Map<string, Set<string>>(), last = new Map<string, string>();
+    if (!this.moduleStale.size) return parents;
+    for (const id of this.graph.order(this.stale)) {
+      for (const root of this.moduleStale.get(id) ?? []) {
+        const prev = last.get(root);
+        if (prev !== undefined) (parents.get(id) ?? parents.set(id, new Set()).get(id)!).add(prev);
+        last.set(root, id);
+      }
+    }
+    return parents;
   }
 
   /** External file changes rerun data readers within budget, unless the notebook is parked. */
@@ -905,9 +945,11 @@ export class Reactive {
 
     // what runs: the roots and their stale ancestors; then, automatically,
     // everything downstream of them and of `auto`
-    const required = new Set(roots);
-    for (const a of this.graph.closure(roots, { children: false, inclusive: false })) {
-      if (this.stale.has(a) && !errors.has(a)) required.add(a);
+    const required = new Set(roots), ancestors = new Set(roots), moduleParents = this.moduleParents();
+    for (const id of ancestors) {
+      for (const p of this.graph.parents(id)) ancestors.add(p);
+      for (const p of moduleParents.get(id) ?? []) ancestors.add(p);
+      if (this.stale.has(id) && !errors.has(id)) required.add(id);
     }
     const downstreamAll = this.graph.closure([...required, ...auto]);
     const optional = [...downstreamAll].filter((id) => !required.has(id) && !errors.has(id));

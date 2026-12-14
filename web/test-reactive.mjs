@@ -503,6 +503,70 @@ try {
   await run(3);
   await editFactory("/stock/factory.py", "from .items import Item\nrevision = 3", "2 True", "3 True");
 
+  // CPython 3.14.10, fresh Run all. The price importer has no name edge
+  // to the cell that sets the rate. Ask for it before clicking Run stale.
+  await create("/shop/__init__.py", "DEFAULT_RATE = 1");
+  await create("/config.py", "from shop import DEFAULT_RATE\nrate = DEFAULT_RATE");
+  await create("/shop/prices.py", "import config\nprice = config.rate * 42");
+  for (const [mod, source, first] of [
+    ["store", "store.factory", "importer"],
+    ["config", "shop.prices", "importer"],
+    ["config", "shop.prices", "last"],
+    ["config", "shop.prices", "indirect last"],
+    ["config", "shop.prices", "split setter"],
+    ["config", "shop.prices", "alias setter"],
+  ]) {
+    await fileNew();
+    await widen();
+    const path = "/" + source.replace(".", "/") + ".py";
+    const writePrice = async (factor) => {
+      const code = `import ${mod}\nprice = ${mod}.rate * ${factor}`;
+      await ev(`sagebrush.workspace.write(${JSON.stringify(path)}, ${JSON.stringify(code)}).then(() => true)`);
+      return delivered(path);
+    };
+    await writePrice(42);
+    const setup = [`import ${mod}`, `${mod}.rate = 2`];
+    const cells = first === "alias setter" ? ["import config", "alias = config", "alias.rate = 2"]
+      : first === "split setter" ? setup : [setup.join("\n")];
+    const importer = cells.length, last = importer + 1;
+    // With the re-export only the importer reads the configured module.
+    const indirect = first === "indirect last";
+    cells.push(`from ${source} import price${indirect ? ", config as used" : ""}\nprint(price)`, `print(${indirect ? "used" : mod}.rate, price)`);
+    await set(cells);
+    const ids = cells.map((_, i) => i), label = `${source} (${first})`;
+    await run(ids);
+    if (indirect) await run(ids); // cached imports must retain the shared package roots
+    ok((await out(importer)) === "84" && (await out(last)) === "2 84", `${label} before the edit`);
+    ok(!(await writePrice(43)).some(e => e.ran.length), `editing ${label} runs no cells`);
+    await staleCells(ids, `${label} marks the configuration and readers stale`);
+    await ev("sagebrush.notebook.setBudget(0); true");
+    const target = first === "last" || indirect ? last : importer;
+    const plan = await ev(`(async () => {
+      const nb = sagebrush.notebook, ids = nb.cells().map(c => c.id);
+      return (await nb.reactive.plan([ids[${target}]])).map(id => ids.indexOf(id));
+    })()`);
+    ok(JSON.stringify(plan) === JSON.stringify(ids.slice(0, target)), `${label} previews the upstream runs (${plan})`);
+    const result = await run(target);
+    ok(JSON.stringify(result.ran) === JSON.stringify(ids.slice(0, target + 1)) && (await out(importer)) === "86"
+      && (target !== last || (await out(last)) === "2 86"), `manual ${label} restores the rate first (${result.ran}, price ${await out(importer)}, result ${await out(last)})`);
+    await staleCells(target === last ? [] : [last], `${label} only leaves unrun readers stale`);
+    if (target !== last) {
+      await ev("document.querySelector('#runstale').click(); true");
+      await until("document.querySelector('#runstale').hidden", 5000);
+    }
+    ok((await out(importer)) === "86" && (await out(last)) === "2 86", `${label} matches Run all (${await out(importer)}, ${await out(last)})`);
+    await staleCells([], `${label} is current`);
+  }
+
+  // The facade imports Item before the package initializer finishes.
+  await fileNew();
+  await widen();
+  await create("/goods/__init__.py", "class Item: pass\nimport facade");
+  await create("/facade.py", "from goods import Item");
+  await create("/goods/factory.py", "from . import Item\nrevision = 1");
+  await set(["import goods\nfrom facade import Item as Product\nproduct = Product()", "from goods.factory import Item, revision", "print(revision, isinstance(product, Item))"]);
+  await editFactory("/goods/factory.py", "from . import Item\nrevision = 2", "1 True", "2 True");
+
   // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the
   // test driver's imports for CDP, without exposing sync internals in the application.
   await fileNew();

@@ -103,6 +103,7 @@ const mine = (p: string) => !p.startsWith("/$pyjs");
 // Module source is a stale-only dependency. Never treat a search as a data read:
 // putting a Python file in the workspace must not cause code to run.
 const moduleDeps = new WeakMap<object, CachedModule>();
+const loading = new Set<string>();
 let cacheChanged = false;
 let imports = new Set<string>(), roots = new Set<string>(), namespaceDirs: string[] = [];
 R.loader.search = (base: string, isPackage: boolean) => {
@@ -115,10 +116,13 @@ function includeModule(m: any) {
   const dep = moduleDeps.get(m);
   if (!dep) return;
   roots.add(dep.root);
+  for (const root of dep.uses) roots.add(root);
   for (const p of dep.paths) imports.add(p);
 }
 R.loader.cached = (m: any, name = "") => {
   includeModule(m);
+  // A circular import sees the module before its dependency record exists.
+  if (loading.has(name)) roots.add(name.split(".")[0]);
   // A cached dotted import skips loading its parents too.
   for (let dot = name.indexOf("."); dot >= 0; dot = name.indexOf(".", dot + 1)) {
     includeModule(R.sysModules.$m.get(name.slice(0, dot)));
@@ -132,6 +136,7 @@ R.loader.load = (name: string) => {
   imports = new Set();
   roots = new Set();
   namespaceDirs = [];
+  loading.add(name);
   try {
     const m = loadModule(name);
     // Only without a regular module can a directory alone supply a
@@ -145,6 +150,7 @@ R.loader.load = (name: string) => {
     }
     return m;
   } finally {
+    loading.delete(name);
     for (const p of imports) outer.add(p);
     for (const root of roots) outerRoots.add(root);
     imports = outer;
