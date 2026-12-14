@@ -65,19 +65,29 @@ def cascade(s, refs, gots):
     return False
 
 
-def same_but_class_name(a, b):
-    """Both values print alike and both parents are Python classes (not Sage parents) that
-    differ only by module path or name, e.g. IntegerFactorization vs Factorization."""
-    # Only dotted class paths (library classes such as sage.structure...Factorization or
-    # sage_all.Factorization) qualify; builtins (tuple, list, set, frozenset, bytes, ...) are real
-    # parent differences.
+# Library classes that behave alike for an operation (same methods and values), checked
+# against Sage 10.10; any other class difference is a parent difference (Codex review of #15489:
+# a general rule hid a factorization whose .unit() failed).
+EQUIVALENT_CLASSES = {
+    "exact.factor": {frozenset({"sage.structure.factorization_integer.IntegerFactorization",
+                                "sage_all.Factorization"})},
+    "poly.factor": {frozenset({"sage.structure.factorization.Factorization",
+                               "_sage_poly.PolyFactorization"})},
+}
+
+
+def same_but_class_name(op, a, b):
+    """Both parents are Python classes that this operation's allowlist pairs as equivalent."""
     x, y = PYCLASS.fullmatch(a), PYCLASS.fullmatch(b)
-    return bool(x and y) and "." in x.group(1) and "." in y.group(1)
+    return bool(x and y) and frozenset({x.group(1), y.group(1)}) in EQUIVALENT_CLASSES.get(op, ())
 
 
 def classify(s, ref, got, refused=False, refs=None, gots=None):
     if ref == got:
         return None
+    if got in ("ERR EnginePanic", "ERR Timeout"):
+        # (a process fault is never a cascade or a refusal: it keeps its own identity)
+        return "Crash/hang"
     if refused:
         return "Refusal"
     if "SKIP" in (ref, got) or (refs is not None and cascade(s, refs, gots)):
@@ -98,7 +108,7 @@ def classify(s, ref, got, refused=False, refs=None, gots=None):
         return "Error vs value"
     (a, x, p), (b, y, q) = parts(ref), parts(got)
     if (a, x) == (b, y):
-        if same_but_class_name(p, q):
+        if same_but_class_name(s.op, p, q):
             return "Class name"
         return "Silent wrong (parent)"
     if p == q and adjacent(a, b, p, x, y):

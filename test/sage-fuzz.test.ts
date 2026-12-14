@@ -81,7 +81,14 @@ assert classify(uses, "4*x + 1 | ZZ['x']", "ERR AttributeError", False,
                 {"v1": "ERR TypeError"}, {"v1": "ERR TypeError"}) == "Crash/hang"
 assert not actionable("Cascade", one)
 fac = ("1 | <class 'sage.structure.factorization_integer.IntegerFactorization'>", "1 | <class 'sage_all.Factorization'>")
-assert classify(s, *fac) == "Class name" and not actionable("Class name", fac[0])
+efac = Statement("exact.factor", "factor({})", (Value("ZZ", "12"),))
+assert classify(efac, *fac) == "Class name" and not actionable("Class name", fac[0])
+assert classify(s, *fac) == "Silent wrong (parent)"  # only for the operation that lists the pair
+pfac = Statement("poly.factor", "({}).factor()", (Value("ZZ['x']", "ZZ['x']([3,0])"),))
+assert classify(pfac, "3 | <class 'sage.structure.factorization.Factorization'>", "3 | <class '_sage_poly.PolyFactorization'>") == "Class name"
+assert classify(pfac, "3 | <class 'sage.structure.factorization.Factorization'>", "3 | <class 'sage_all.Factorization'>") == "Silent wrong (parent)"
+for fault in ("ERR Timeout", "ERR EnginePanic"):
+    assert classify(uses, "4*x + 1 | ZZ['x']", fault, False, {"v1": "2*x^2 + x | ZZ['x']"}, {"v1": "ERR TypeError"}) == "Crash/hang"
 assert classify(s, "(0, 0) | <class 'tuple'>", "(0, 0) | <class 'list'>") == "Silent wrong (parent)"
 assert classify(s, "{1} | <class 'set'>", "{1} | <class 'frozenset'>") == "Silent wrong (parent)"
 assert classify(s, "b'a' | <class 'bytes'>", "b'a' | <class 'bytearray'>") == "Silent wrong (parent)"
