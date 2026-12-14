@@ -376,7 +376,21 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/notebook/notebook.js :: appendHtml :: el.innerHTML = safeHtml(b[\"text/html\"], { remote: false, pixels }); #0": {
+  "web/notebook/notebook.js :: appendHtml :: el.innerHTML = safe ?? safeHtml(b[\"text/html\"], { remote: false, pixels }); #0": {
+   "kind": "rich",
+   "owner": "phase-2",
+   "readers": [
+    "web/notebook/notebook.js :: outputText",
+    "web/notebook/notebook.js :: pictures",
+    "web/notebook/notebook.js :: recountPictures",
+    "web/notebook/notebook.js :: whole",
+    "web/notebook/notebook.js :: applyEdits",
+    "web/index.html :: result",
+    "web/index.html :: until",
+    "web/board/code.ts :: text"
+   ]
+  },
+  "web/notebook/notebook.js :: showsSomething :: t.innerHTML = html; #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": [
@@ -456,7 +470,7 @@
    "kind": "renderer",
    "owner": "renderer"
   },
-  "web/notebook/remote-terminal-view.ts :: start :: term.loadAddon(fit); #0": {
+  "web/notebook/remote-terminal-view.ts :: attachXterm :: term.loadAddon(fit); #0": {
    "kind": "rich",
    "owner": "terminal",
    "readers": []
@@ -654,10 +668,6 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/space/src/main.ts :: embed :: if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
   "web/space/src/main.ts :: last :: if (box) box.querySelector<HTMLElement>(\".output\").innerHTML = `<pre class=\"out err\">${esc(\"couldn't start Sagebrush's engine: \" + (e?.message ?? e))}</pre>`; #0": {
    "kind": "host",
    "owner": "host"
@@ -671,14 +681,6 @@
    "owner": "phase-5",
    "readers": []
   },
-  "web/space/src/main.ts :: renderTours :: sel.innerHTML = `<option value=\"\">${tour ? \"On a tour: \" + esc(tour.t.title ?? \"\") : \"Guided tours…\"}</option>` + #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/space/src/main.ts :: runNode :: update: (r) => { const box = shownRunner(nd); if (box) box.querySelector<HTMLElement>(\".output\").innerHTML = liveHtml(r); }, #0": {
-   "kind": "host",
-   "owner": "host"
-  },
   "web/space/src/main.ts :: search :: if (!q || !space) { ul.innerHTML = \"\"; return; } #0": {
    "kind": "host",
    "owner": "host"
@@ -688,10 +690,6 @@
    "owner": "host"
   },
   "web/space/src/main.ts :: start :: sel.innerHTML = list.map((f) => `<option${f === want ? \" selected\" : \"\"}>${esc(f)}</option>`).join(\"\"); #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/space/src/main.ts :: tourPill :: el.innerHTML = `<span>On a tour: ${esc(tour.t.title ?? \"Tour\")} · stop ${tour.i + 1} of ${tour.t.steps.length}</span>` + #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -847,6 +845,39 @@
    "owner": "host"
   },
   "web/agents/pilot/views/memory.ts :: show :: const show = () => { const xs = pick(); $(\"#cu-prev\", box).innerHTML = `<p class=\"muted\">${xs.length} note${xs.length === 1 ? \"\" : \"s\"}, ${kb(xs.reduce((x, n) => x + n.size, 0))}. They're deleted for good, for every agent that reads them: export them first if you may need them.</p><div class=\"cu-list\">${xs.slice(0, 50).map((n) => `<div class=\"small\"><b>${esc(n.name)}</b> <span class=\"muted\">used ${ta(n.accessed)}</span></div>`).join(\"\")}${xs.length > 50 ? `<div class=\"muted small\">and ${xs.length - 50} more</div>` : \"\"}</div>`; ($(\"#cu-go\", box) as HTMLButtonElement).disabled = !xs.length; $(\"#cu-go\", box).textContent = `Delete ${xs.length} note${xs.length === 1 ? \"\" : \"s\"}`; }; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/edit.ts :: paint :: md.innerHTML = markdown(ta.value, { remote: false }); #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/space/src/main.ts :: refresh :: if (box) box.querySelector<HTMLElement>(\".output\").innerHTML = outputHtml(nd); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: renderTours :: sel.innerHTML = `<option value=\"\">${tour ? \"Quest · \" + esc(tour.t.title ?? \"\") : \"◆  Guided tours · Choose a quest…\"}</option>` + #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: tourPill :: el.innerHTML = meter() + (destination ? `<div class=\"destination\">${esc(destination.nd.title ?? destination.nd.id)}</div>` : \"\") + #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: edited :: out.innerHTML = '<p class=\"hint\">Run to update the output.</p>'; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: runNode :: update: (r) => { if (abort.signal.aborted) return; const box = shownRunner(nd); if (box) box.querySelector<HTMLElement>(\".output\").innerHTML = liveHtml(r); }, #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: aim :: ui.keys.innerHTML = locked() #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: receive :: if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`; #0": {
    "kind": "host",
    "owner": "host"
   }

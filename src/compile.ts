@@ -6,6 +6,8 @@ import { runInThisContext, Script } from "vm";
 import { createHash } from "crypto";
 import { homedir } from "os";
 import { initParser, parse, PySyntaxError } from "./parse";
+import { rawTree } from "./frontend";
+import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { analyze, SyntaxErr } from "./scope";
@@ -19,6 +21,7 @@ import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
+import { sourceText } from "./runtime/source-coding";
 
 const builtinNames = new Set(Object.keys(R.builtins));
 
@@ -403,6 +406,9 @@ export function execModule(source: string, filename: string, name: string, isPac
   try {
     ({ compiled, script } = compileCached(source, filename, name, sage, jsName));
   } catch (e) {
+    // (a module that doesn't compile leaves sys.modules too, as one whose exec raised: else the next import
+    // returns the empty module instead of raising the SyntaxError again)
+    for (const k of keys) dictDelete(R.sysModules, k);
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
@@ -499,6 +505,40 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState);
 };
 
+// importlib.resources over the files Sagebrush carries (lib/importlib/resources): a file of the embedded library or of
+// a mounted package, by its virtual path, its text, or null; a virtual directory's entries, or null if none is there
+R.loader.resource = (p: string): string | null => {
+  if (!isVirtual(p)) return null;
+  const m = mounted.get(p);
+  if (m !== undefined) return m;
+  if (embedded !== undefined && p.startsWith(LIB_VIRTUAL + "/")) {
+    const rel = p.slice(LIB_VIRTUAL.length + 1);
+    if (Object.hasOwn(embedded, rel)) return fileRead(p);
+  }
+  return null;
+};
+R.loader.resourceNames = (dir: string): string[] | null => {
+  if (!isVirtual(dir)) return null;
+  const pre = dir.endsWith("/") ? dir : dir + "/";
+  const names = new Set<string>();
+  for (const k of mounted.keys()) if (k.startsWith(pre)) names.add(k.slice(pre.length).split("/")[0]);
+  if (embedded !== undefined && pre.startsWith(LIB_VIRTUAL + "/")) {
+    const rel = pre.slice(LIB_VIRTUAL.length + 1);
+    for (const k of Object.keys(embedded)) if (k.startsWith(rel)) names.add(k.slice(rel.length).split("/")[0]);
+  }
+  return names.size ? [...names].sort() : null;
+};
+
+// CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
+R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
+  try {
+    return astValue(rawTree(src, filename, mode));
+  } catch (e) {
+    if (e instanceof PySyntaxError) throw syntaxError(e);
+    throw e;
+  }
+};
+
 // The pure-Python library (../lib) can be embedded in a single-file build:
 // the bundler defines globalThis.__PYJS_LIB__ (relative path -> source),
 // served under the virtual directory LIB_VIRTUAL.
@@ -583,11 +623,15 @@ const fileRead = (p: string) => {
   if (embedded === undefined || !p.startsWith(LIB_VIRTUAL + "/")) {
     // (a file there that can't be read, a shared file whose bytes are not the ones shared say: the OSError open()
     // raises on it, as CPython's loader does, not an internal error)
+    let bytes: Uint8Array;
     try {
-      return readFileSync(cwdPath(p), "utf8");
+      bytes = readFileSync(cwdPath(p));
     } catch (e) {
       return fsOSError(e, p);
     }
+    // (in the codec a coding declaration names, PEP 263, else UTF-8; a Buffer in Node, a plain Uint8Array from the
+    // browser's fs, web/shims/fs.ts, so decoded with TextDecoder, never Buffer's toString)
+    return sourceText(bytes);
   }
   try {
     return embedded[p.slice(LIB_VIRTUAL.length + 1)];
