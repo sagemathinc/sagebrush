@@ -492,3 +492,60 @@ show("less(int8, 2**53 + 1, ('f', None, None))", lambda: np.less(i8, 2**53 + 1, 
 show("isnan(2**53 + 1, 'd->?')", lambda: np.isnan(2**53 + 1, signature="d->?"))
 show("isinf(2**53 + 1, 'l->?')", lambda: np.isinf(2**53 + 1, signature="l->?"))
 show("logical_and(complex128, 2**53 + 1, ('l', None, None))", lambda: np.logical_and(c128, 2**53 + 1, signature=("l", None, None)))
+
+print("== review of #14731: a comparison of a wide integer array with a Python int past 2**53, by its values")
+# (an int64 or uint64 array holding integers past 2**53 (each a double's), compared with a Python int near 2**53,
+# 2**54, 2**55, 2**63 and 2**64, of either sign, on either side, under dtype=bool and bool signatures)
+i64w = np.array([-2**63, -2**55, -2**54, -2**53, 0, 2**53, 2**54, 2**55, 2**62, 2**63 - 1024])
+u64w = np.array([0, 2**53, 2**54, 2**55, 2**62, 2**63, 2**64 - 2048], np.uint64)
+f64w = np.array([2.0**54, -2.0**54, 2.0**62])
+show("less([0, 2**54, 2**55], 2**54, dtype=bool)", lambda: np.less(np.array([0, 2**54, 2**55]), 2**54, dtype=bool))
+for name in ("equal", "not_equal", "less", "less_equal", "greater", "greater_equal"):
+    f = getattr(np, name)
+    for x in (2**53 + 1, 2**54 - 1, 2**54, 2**54 + 1, 2**55, 2**62 + 1, 2**63 - 1024, 2**63 - 1023, 2**63 - 1, 2**63,
+              2**64 - 2048, 2**64 - 1, -2**53 - 1, -2**54, -2**54 - 1, -2**63, -2**63 + 1):
+        show("%s(int64 wide, %d, dtype=bool)" % (name, x), lambda: f(i64w, x, dtype=bool))
+        show("%s(%d, uint64 wide, dtype=bool)" % (name, x), lambda: f(x, u64w, dtype=bool))
+        show("%s(%d, int64 wide, (None, None, '?'))" % (name, x), lambda: f(x, i64w, signature=(None, None, "?")))
+        show("%s(uint64 wide, %d, (None, None, '?'))" % (name, x), lambda: f(u64w, x, signature=(None, None, "?")))
+        show("%s(float64 wide, %d, ('l', None, '?')) unsafe" % (name, x), lambda: f(f64w, x, signature=("l", None, "?"), casting="unsafe"))
+
+print("== review of #14731: a NumPy integer scalar past 2**53 in a loop")
+show("equal(int64 2**53 + 1, 2**53 + 1, dtype=bool)", lambda: np.equal(np.int64(2**53 + 1), 2**53 + 1, dtype=bool))
+show("less(int64 2**53 + 1, 2**53 + 2, dtype=bool)", lambda: np.less(np.int64(2**53 + 1), 2**53 + 2, dtype=bool))
+show("less([1, 2], int64 2**53 + 1, dtype=bool)", lambda: np.less(np.array([1, 2]), np.int64(2**53 + 1), dtype=bool))
+show("greater_equal(int64 wide, uint64 2**64 - 1, dtype=bool)", lambda: np.greater_equal(i64w, np.uint64(2**64 - 1), dtype=bool))
+show("equal(uint64 2**63 + 1, int64 wide, 'qQ'?)", lambda: np.equal(i64w, np.uint64(2**63 + 1), signature=(None, None, "?")))
+show("power(3, int64 -2**53 - 1, 'll->l')", lambda: np.power(3, np.int64(-2**53 - 1), signature="ll->l"))
+show("power(3, -2**53 - 1, dtype=int64)", lambda: np.power(3, -2**53 - 1, dtype=np.int64))
+show("power([3], -2**53 - 1, dtype=int64)", lambda: np.power(np.array([3]), -2**53 - 1, dtype=np.int64))
+
+print("== review of #14731: a comparison with an int out of the loop's range still casts the other input")
+with np.errstate(invalid="raise"):
+    show("equal([nan], 300, ('b', None, '?')) unsafe, invalid='raise'",
+         lambda: np.equal(np.array([np.nan]), 300, signature=("b", None, "?"), casting="unsafe"))
+show("equal([1+1j], 300, ('b', None, '?')) unsafe", lambda: np.equal(np.array([1 + 1j]), 300, signature=("b", None, "?"), casting="unsafe"))
+show("less([1.5, -1e30], 2**53 + 1, ('l', None, '?')) unsafe",
+     lambda: np.less(np.array([1.5, -1e30]), 2**53 + 1, signature=("l", None, "?"), casting="unsafe"))
+
+print("== review of #14731: a unary call's Python int past uint64's range is an object operand")
+for x in (2**70, 2**64, -2**63 - 1):
+    for name in ("logical_not", "isnan", "isfinite", "absolute"):
+        show("%s(%d, dtype=bool)" % (name, x), lambda: getattr(np, name)(x, dtype=bool))
+        show("%s(%d, dtype=bool) unsafe" % (name, x), lambda: getattr(np, name)(x, dtype=bool, casting="unsafe"))
+    show("negative(%d, dtype=int64)" % x, lambda: np.negative(x, dtype=np.int64))
+    show("isnan(%d, 'd->?')" % x, lambda: np.isnan(x, signature="d->?"))
+    show("isnan(%d, 'd->?') unsafe" % x, lambda: np.isnan(x, signature="d->?", casting="unsafe"))
+
+print("== review of #14731: scalars past 2**53 computed in their loop (found by the widened sweep)")
+show("power(3, int64 2**53 + 1, 'll->l')", lambda: np.power(3, np.int64(2**53 + 1), signature="ll->l"))
+show("power(3, int64 2**53 + 1, (None, 'l', None))", lambda: np.power(3, np.int64(2**53 + 1), signature=(None, "l", None)))
+for x in (2**53 + 1, -2**53 - 1, 2**64 - 1):
+    for name in ("isnan", "isinf", "isfinite", "logical_not"):
+        show("%s(%d, '?->?') unsafe" % (name, x), lambda: getattr(np, name)(x, signature="?->?", casting="unsafe"))
+show("negative(2**63, 'l->l')", lambda: np.negative(2**63, signature="l->l"))
+show("negative(2**63, 'l->l') unsafe", lambda: np.negative(2**63, signature="l->l", casting="unsafe"))
+show("power(3, -2**53 - 1, 'll->l')", lambda: np.power(3, -2**53 - 1, signature="ll->l"))
+show("power([3], -2**53 - 1, (None, 'l', None))", lambda: np.power(np.array([3]), -2**53 - 1, signature=(None, "l", None)))
+show("add(3, 2**53 + 1, 'll->l')", lambda: np.add(3, 2**53 + 1, signature="ll->l"))
+show("logical_and([1, 0], 2**53 + 1, ('l', 'l', '?'))", lambda: np.logical_and(np.array([1, 0]), 2**53 + 1, signature=("l", "l", "?")))
