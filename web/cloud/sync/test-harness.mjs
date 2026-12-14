@@ -147,7 +147,12 @@ export class SyncVolume extends Volume {
   bucket() {
     const b = super.bucket();
     return {
-      head: (...a) => b.head(...a), get: (...a) => b.get(...a), list: (...a) => b.list(...a),
+      head: async (...a) => {
+        // (a create held at its HEAD check, its first await, when a test holds "create-check")
+        if (String(a[0]).endsWith("/HEAD") && this.gates.has("create-check") && !this.waitingAt.has("create-check")) await this.gate("create-check");
+        return b.head(...a);
+      },
+      get: (...a) => b.get(...a), list: (...a) => b.list(...a),
       put: async (key, value, options) => {
         if (this.failCopy && value instanceof ReadableStream) {
           this.failCopy = false;
