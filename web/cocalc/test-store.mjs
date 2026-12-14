@@ -3,6 +3,7 @@
 // is a row of the document-layer annex's test matrix (S-xx), so a store that reloads over unsaved work, polls at the
 // wrong rate, or writes in M1 fails here.
 //   bun web/cocalc/test-store.mjs
+import { toIpynb } from "../notebook/ipynb.js";
 import { Drafts, SESSION_MARKER } from "./drafts.js";
 import { CocalcProjectStore, CHECK_HIDDEN_MS, CHECK_VISIBLE_MS, MAX_NOTEBOOK_BYTES, MIN_WRITE_GAP_MS as MIN_GAP } from "./store.js";
 
@@ -82,7 +83,7 @@ function session({ write = true } = {}) {
 }
 async function open(text = nb("x = 1"), o = {}) {
   const p = project(text, o), c = clock(), s = session(o);
-  const store = new CocalcProjectStore({ files: p.files, session: s, path: "hw/lab1.ipynb", env: c.env });
+  const store = new CocalcProjectStore({ files: p.files, session: s, path: "hw/lab1.ipynb", env: c.env, writes: o.writes });
   const states = [], docs = [];
   store.onState((st) => states.push(st));
   store.subscribe((d) => docs.push(d));
@@ -333,6 +334,57 @@ for (const outcome of ["ok", "AUTH_LAPSED"]) {
 }
 // ---- the save path (M2; annex §1.5, §1.7)
 const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: src }] });
+// The stamp is part of a real save only. A clock change alone never makes another write.
+{
+  const t = await open(undefined, { writes: true });
+  t.s.projectId = "p";
+  t.s.account = { account_id: "a", name: "A", extra: "private" };
+  const doc = { ...docOf("edited"), metadata: { sagebrush: { keep: 17 }, other: 3 } };
+  await t.store.save(doc);
+  ok(t.p.count("write") === 0 && !JSON.parse(t.p.text).metadata.sagebrush, "last_saved: no edit, no stamp or write");
+  t.c.now = Date.parse("2026-11-30T15:01:02.987Z");
+  t.store.markEdited(); await t.store.save(doc);
+  const md = JSON.parse(t.p.text).metadata, stamp = md.sagebrush?.last_saved;
+  ok(t.p.count("write") === 1 && JSON.stringify(stamp) === JSON.stringify({
+    at: "2026-11-30T15:01:02Z", by: { name: "A" }, history: { project_id: "p", path: "hw/lab1.ipynb" },
+  }), "last_saved: same write, UTC seconds, the account's name only (no account id) and project path");
+  ok(md.sagebrush?.keep === 17 && md.other === 3 && !doc.metadata.sagebrush.last_saved, "last_saved: existing metadata kept and editor snapshot untouched");
+  t.c.now += MIN_GAP;
+  await t.store.save(doc);
+  t.store.markEdited(); await t.store.save(doc);
+  ok(t.p.count("write") === 1, "last_saved: a later unchanged save does not restamp even after a change event");
+  t.store.markEdited(); await t.store.save(docOf("another"));
+  ok(t.p.count("write") === 2 && JSON.parse(t.p.text).metadata.sagebrush?.last_saved?.at === "2026-11-30T15:01:07Z", "last_saved: the next edit gets a new stamp");
+  t.store.close();
+}
+// Save as copy writes the notebook, stamped with the copy's own path (a store method named like another one would not)
+{
+  const t = await open(undefined, { writes: true });
+  t.s.projectId = "p"; t.s.account = { account_id: "a", name: "A" };
+  const made = [];
+  t.p.files.create = async (path, bytes) => { made.push({ path, text: new TextDecoder().decode(bytes) }); };
+  const path = await t.store.saveAsCopy(docOf("copied"));
+  const copy = JSON.parse(made[0]?.text ?? "null");
+  ok(made.length === 1 && made[0].path === path && copy?.cells?.[0]?.source?.join?.("") === "copied" &&
+    copy.metadata.sagebrush?.last_saved?.history?.path === path, "last_saved: Save as copy writes the notebook, stamped with the copy's path", made[0]?.text?.slice(0, 40));
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: false }), doc = docOf("edited");
+  t.s.projectId = "p"; t.s.account = { account_id: "a", name: "A" };
+  t.store.markEdited(); await t.store.save(doc);
+  ok(t.p.text === toIpynb(doc) && !JSON.parse(t.p.text).metadata.sagebrush?.last_saved, "last_saved: writes flag off, original bytes");
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: true });
+  t.p.fail.write = [{ land: true, err: { code: "OFFLINE" } }];
+  t.store.markEdited(); const saved = t.store.save(docOf("reply lost"));
+  await t.c.settle(); await t.c.advance(MIN_GAP);
+  ok((await saved) === "saved" && t.p.count("write") === 1 && JSON.parse(t.p.text).metadata.sagebrush?.last_saved?.at === "1970-01-01T00:00:00Z", "last_saved: retry recognizes exact stamped bytes");
+  t.store.close();
+}
+
 // S-02 / D2: a save with nothing edited sends nothing
 {
   const t = await open();
@@ -1144,6 +1196,76 @@ for (const eventFirst of [false, true]) {
   ok(t.store.state === "diskChanged" && (await pending(t.c, p))?.policy === "ask", "a newer poll asks about the restored file");
   g.release(); await t.c.settle();
   ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "restored" && t.store.unsynced(), "the stale NOT_FOUND changes nothing: still asking about the restored file");
+  t.store.close();
+}
+// a conflict's re-read that succeeds, held while a newer poll asks: its older version never replaces the newer one
+// the dialog offers (#5650); one showing our own write landed still counts as saved
+for (const landed of [false, true]) {
+  const t = await open();
+  if (!landed) t.p.edit(nb("theirs-old"));
+  const g = gated(), r = t.p.files.read;
+  let hold = false;
+  t.p.files.read = async (path) => { if (hold) { hold = false; const x = await r(path); await g.gate; return x; } return r(path); };
+  const w = t.p.files.writeIfUnchanged;
+  // (landed: the write lands, its reply lost as a CONFLICT)
+  t.p.files.writeIfUnchanged = async (...a) => {
+    hold = true;
+    if (!landed) return w(...a);
+    await w(...a); throw Object.assign(new Error("conflict"), { code: "CONFLICT" });
+  };
+  t.store.markEdited();
+  const p = t.store.save(docOf("mine")); await t.c.settle();
+  t.p.edit(nb("theirs-new")); await t.store.check(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "theirs-new" && (await pending(t.c, p))?.policy === "ask", `${landed ? "landed" : "older edit"}: a newer poll asks about theirs-new`);
+  g.release(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "theirs-new", `${landed ? "landed" : "older edit"}: the stale re-read leaves the question about theirs-new`);
+  if (landed) ok(!t.store.unsynced(), "landed: the edit counts as saved");
+  else ok(t.store.unsynced(), "older edit: the edit is kept, unsynced");
+  t.store.close();
+}
+// ...but a conflict's re-read that begins after the question was asked is newer than it: the dialog, and Reload, take
+// what it found (a Codex review)
+{
+  const t = await open();
+  t.p.edit(nb("theirs-old"));
+  const g = gated(), w = t.p.files.writeIfUnchanged;
+  let first = true;
+  t.p.files.writeIfUnchanged = async (...a) => { if (first) { first = false; try { return await w(...a); } catch (e) { await g.gate; throw e; } } return w(...a); };
+  t.store.markEdited();
+  const p = t.store.save(docOf("mine")); await t.c.settle();
+  await t.store.check(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "theirs-old" && (await pending(t.c, p))?.policy === "ask", "a poll asks about theirs-old while the CONFLICT reply is held");
+  t.p.edit(nb("theirs-new"));
+  g.release(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "theirs-new" && t.store.unsynced(), "the re-read after it finds theirs-new: the question offers it");
+  const d = t.store.reload();
+  ok(d?.cells[0].code === "theirs-new" && !t.store.unsynced(), "Reload opens theirs-new");
+  t.store.close();
+}
+// ...and a poll's read sent before that re-read is older than it, whichever reply arrives first: the dialog, and
+// Reload, take the re-read's (a Codex review, round 2)
+for (const order of ["poll first", "re-read first"]) {
+  const t = await open();
+  t.p.edit(nb("first"));
+  const gw = gated(), w = t.p.files.writeIfUnchanged;
+  let first = true;
+  t.p.files.writeIfUnchanged = async (...a) => { if (first) { first = false; try { return await w(...a); } catch (e) { await gw.gate; throw e; } } return w(...a); };
+  const holds = [], r = t.p.files.read;
+  t.p.files.read = async (path) => { const g = holds.shift(); const x = await r(path); if (g) await g.gate; return x; };
+  t.store.markEdited();
+  t.store.save(docOf("mine")).catch(() => {}); await t.c.settle();
+  await t.store.check(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "first", `${order}: a poll asks about first`);
+  t.p.edit(nb("intermediate"));
+  const gp = gated(), gr = gated();
+  holds.push(gp); const chk = t.store.check(); await t.c.settle();   // (a second poll reads intermediate; its reply held)
+  t.p.edit(nb("latest"));
+  holds.push(gr); gw.release(); await t.c.settle();                  // (the CONFLICT: its re-read reads latest; held)
+  for (const g of order === "poll first" ? [gp, gr] : [gr, gp]) { g.release(); await t.c.settle(); }
+  await chk;
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "latest" && t.store.unsynced(), `${order}: the question offers latest`);
+  const d = t.store.reload();
+  ok(d?.cells[0].code === "latest", `${order}: Reload opens latest`);
   t.store.close();
 }
 // the file deleted, then back: the kept edit is written again
