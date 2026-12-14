@@ -1502,6 +1502,38 @@ def _loop_checks(op, name, nin, codes, sig, loop, casting, out):
                               % (name, _LOOP_NAMES[loop[nin]], _LOOP_NAMES[oc], casting))
 
 
+def _default_loop(op, name, args, uniform=False):
+    """The loop NumPy selects for a binary call of only its operands (no dtype=, signature= or out=), as type codes,
+    the inputs then the output; None where an operand has no numeric dtype (object, string). A Python scalar is weak
+    (NEP 50): beside an operand of its kind or a higher one it takes that operand's type (an int an int8 array's
+    int8), beside a lower one (an int beside a bool array, a float beside an int array) its default dtype, int64,
+    float64 or complex128, as two Python scalars do. The loop is the first to which every operand casts safely; or,
+    uniform (gcd's and lcm's), the loop of the type the operands promote to, as np.result_type promotes them, so
+    two bools have none. NumPy's TypeError (uniform: its UFuncTypeError naming the operands' DTypes) where there is
+    no loop (#14616, #14617)"""
+    codes = [_operand_code(x, 2) for x in args]
+    if None in codes:
+        return None
+    if uniform:
+        p = _loop_promote_operands(codes[0], codes[1])
+        loop = next((t for t in _LOOPS[op] if p is not None and t == p * 3), None)
+        if loop is None:
+            names = ["<class 'numpy.dtypes.%s'>" % {"pyb": "BoolDType", "pyi": "_PyLongDType", "pyf": "_PyFloatDType",
+                                                    "pyc": "_PyComplexDType"}[c] if c in _WEAK_TO else
+                     _dtype_class(_LOOP_NAMES[c]) for c in codes]
+            raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s) -> None"
+                                  % (name, ", ".join(names)))
+        return loop
+    strong = [c for c in codes if c not in _WEAK_TO]
+    codes = [c if c not in _WEAK_TO or _builtins.any(_LOOP_KIND[s] in _WEAK_TO[c] for s in strong) else _WEAK_DEFAULT[c]
+             for c in codes]
+    loop = next((t for t in _LOOPS[op] if _builtins.all(_loop_safe(c, t[i]) for i, c in enumerate(codes))), None)
+    if loop is None:
+        raise TypeError("ufunc '%s' not supported for the input types, and the inputs could not be safely coerced to any "
+                        "supported types according to the casting rule ''safe''" % name)
+    return loop
+
+
 def _round_half(a):
     """a's values rounded to float16's, ties to even (an overflow inf, a subnormal kept), held in float32, which holds
     each exactly: a float16 loop's inputs where its output isn't float16; and whether a finite value overflowed"""
@@ -2351,8 +2383,20 @@ acos, asin, atan, atan2 = arccos, arcsin, arctan, arctan2
 acosh, asinh, atanh = arccosh, arcsinh, arctanh
 
 
+_set_loops("float_power", 2, "dgDG")
+
+
 def float_power(x, y):
-    return power(_floats(x), y)
+    """x ** y elementwise in the loop NumPy selects, float64 or complex128 (#14617): an operand of a complex dtype
+    or a Python complex computes in complex128 (float_power(1j, 1j) is exp(-pi/2), float_power([2+0j], 0.5) a
+    complex128 array), anything else in float64; operands that are all 0-d give a NumPy scalar"""
+    loop = _default_loop("float_power", "float_power", (x, y))
+    if loop is None:
+        return power(_floats(x), y)  # (an object or string operand: as before)
+    dt = _dtype_of(_LOOP_NAMES[loop[2]])
+    pairs = ufunc("float_power", 2)._admit((x, y), [dt, dt], "same_kind")
+    r = asarray(power(*[asarray(a).astype(t) for a, t in pairs]))
+    return r[()] if r.ndim == 0 else r
 
 
 def conjugate(x):

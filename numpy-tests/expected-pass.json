@@ -32,6 +32,7 @@
   "test_float_int_cast.py",
   "test_float_int_cast_positions.py",
   "test_float_int_cast_warn.py",
+  "test_float_power_complex.py",
   "test_genfromtxt.py",
   "test_indexing.py",
   "test_int_dtype_reduce.py",
