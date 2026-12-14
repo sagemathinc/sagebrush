@@ -10,6 +10,9 @@ r7).
 """
 
 from datetime import date, datetime
+import math
+
+import numpy as np
 
 from ._pd_errors import unsupported_name, NotInSagebrushYet, context, hint
 from ._pd_column import Column, column_from
@@ -675,10 +678,19 @@ class RangeIndex(Index):
 
     def _pd_positions(self, label):
         r = range(self._pd_start, self._pd_stop, self._pd_step)
-        if isinstance(label, bool) or not isinstance(label, int):
+        # (an integer, a numpy one too, or an integral float finds its
+        # label, as pandas' RangeIndex.get_loc: never a bool; looked up as
+        # a Python int)
+        if isinstance(label, (bool, np.bool_)):
+            raise KeyError(label)
+        if isinstance(label, (int, np.integer)):
+            key = int(label)
+        elif isinstance(label, (float, np.floating)) and math.isfinite(label) and float(label).is_integer():
+            key = int(label)
+        else:
             raise KeyError(label)
         try:
-            return r.index(label)
+            return r.index(key)
         except ValueError:
             raise KeyError(label) from None
 
