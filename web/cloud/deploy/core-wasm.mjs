@@ -7,13 +7,19 @@
 // With --release (build-release.sh): the core's pins must be its own source's build (core's own pinsState, at the
 // checkout), checked before anything is fetched.  Pending pins name another source's modules: the engine built from
 // them would be this core's JavaScript with that source's WebAssembly, an engine core never publishes, so a release
-// refuses it.  Without --release core's fetch only warns, as before.
+// refuses it, unless master has built and published this very source: its source manifest (design/wasm-artifacts.md
+// section 14), fetched from core's SOURCE_BASE under the name core's sourceOf gives this checkout, must be exactly
+// that source's pins (core's parseSourceManifest); it is then written as the checkout's wasm/pins.json (the one tracked
+// file this changes: build-release.sh allows exactly it), the pins are checked again to be this source's, and the
+// fetch and the byte checks below hold every module to it as to any pin.  A manifest alone never makes a build: a
+// module it names that isn't published as named fails it.  Without --release core's fetch only warns, as before.
 //   node web/cloud/deploy/core-wasm.mjs <checkout> [--release]
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { readCapped } from "./read-capped.mjs";
 
 const core = process.argv[2];
 const release = process.argv.slice(3).includes("--release");
@@ -27,13 +33,41 @@ if (!existsSync(pinsPath)) {
   console.error("core-wasm: this core has no wasm/pins.json (its modules are committed); nothing to fetch");
   process.exit(0);
 }
-let pins;
-try {
-  pins = Object.entries(JSON.parse(readFileSync(pinsPath, "utf8")).modules);
-} catch (e) {
-  fail(`wasm/pins.json: ${e.message}`);
+const readPins = () => {
+  let pins;
+  try {
+    pins = Object.entries(JSON.parse(readFileSync(pinsPath, "utf8")).modules);
+  } catch (e) {
+    fail(`wasm/pins.json: ${e.message}`);
+  }
+  if (!pins.length) fail("wasm/pins.json pins no module");
+  return pins;
+};
+readPins();
+// The source manifest of this checkout's own source, or the reason there is none (core's helpers, read from it)
+async function sourceManifest(mod) {
+  if (typeof mod.sourceOf !== "function" || typeof mod.parseSourceManifest !== "function" || typeof mod.SOURCE_BASE !== "string") return { why: "this core has no source manifests (scripts/wasm-modules.mjs: sourceOf, parseSourceManifest, SOURCE_BASE)" };
+  const source = mod.sourceOf(core);
+  if (typeof source !== "string" || !/^[0-9a-f]{64}$/.test(source)) return { why: "this checkout's wasm source is unknown" };
+  const url = `${mod.SOURCE_BASE}${source}.json`, max = Number.isSafeInteger(mod.SOURCE_MANIFEST_MAX) ? mod.SOURCE_MANIFEST_MAX : 16 << 10;
+  let res, text;
+  try {
+    res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
+    if (res.status === 404) return { why: `master hasn't published this source's manifest (${url}: 404)` };
+    if (res.status !== 200) return { why: `${url}: HTTP ${res.status}` };
+    const body = await readCapped(res, max);
+    if (!body.ok) return { why: `${url}: ${body.reason}` };
+    text = body.bytes.toString("utf8");
+  } catch (e) {
+    return { why: `${url}: ${e.message}` };
+  }
+  try {
+    mod.parseSourceManifest(text, source);
+  } catch (e) {
+    return { why: `${url}: ${e.message}` };
+  }
+  return { source, url, text };
 }
-if (!pins.length) fail("wasm/pins.json pins no module");
 if (release) {
   let mod;
   try {
@@ -48,9 +82,23 @@ if (release) {
   } catch (e) {
     fail(`a release can't tell whether this core's pins are its own build (pinsState: ${e.message})`);
   }
-  if (state !== "current") fail(`this core's wasm pins are ${state}: they record another source's build, so its engine would mix this core's JavaScript with that source's WebAssembly, and core publishes no such engine. A release waits for master's pin`);
-  console.error("core-wasm: the pins are this core's own build");
+  if (state !== "current") {
+    const man = await sourceManifest(mod);
+    if (!man.text) fail(`this core's wasm pins are ${state}: they record another source's build, so its engine would mix this core's JavaScript with that source's WebAssembly, and core publishes no such engine; and ${man.why}. A release waits for master's pin or this source's manifest`);
+    const tmp = `${pinsPath}.manifest-${process.pid}`;
+    writeFileSync(tmp, man.text);
+    renameSync(tmp, pinsPath);
+    let again;
+    try {
+      again = mod.pinsState(core);
+    } catch (e) {
+      fail(`the source manifest, written as wasm/pins.json, can't be read back (pinsState: ${e.message})`);
+    }
+    if (again !== "current") fail(`the source manifest, written as wasm/pins.json, isn't this core's own build (${again})`);
+    console.error(`core-wasm: the pins are this core's own build, from master's source manifest ${man.url}`);
+  } else console.error("core-wasm: the pins are this core's own build");
 }
+const pins = readPins();
 const r = spawnSync(process.execPath, [join("scripts", "wasm-fetch.mjs")], { cwd: core, stdio: ["ignore", 2, 2] });
 if (r.status !== 0) fail(`core's scripts/wasm-fetch.mjs failed (${r.error?.code ?? `exit ${r.status ?? r.signal}`})`);
 const bad = [];

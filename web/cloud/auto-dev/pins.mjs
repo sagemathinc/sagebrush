@@ -8,7 +8,14 @@
 // wasm/pins.json, as core's own pinsState has it (it reads the file): every commit since the pins has one.
 //   pinsStateAt(git, rev) -> { state: "current" | "pending", reason? }
 //   git: { show(rev, path) (throws when absent), revParse(spec) ("-" when absent) }
+// And, for a commit whose pins are pending, master's source manifest of its source (core's
+// design/wasm-artifacts.md section 14: the pins of that source, published once by master's push run with the modules):
+//   sourceManifestAt(git, rev, { fetchImpl, base }) -> { ok: true, url } | { ok: false, reason }
+// The plan only reads it (no credential) and checks its shape and source; the release build fetches it again, takes
+// it as the checkout's pins and holds every module to it (web/cloud/deploy/core-wasm.mjs --release), so a manifest
+// alone never deploys anything.
 import { createHash } from "node:crypto";
+import { readCapped } from "../deploy/read-capped.mjs";
 
 const TAG = "wasm-source v1";
 
@@ -28,6 +35,21 @@ export function sourcePathsOf(text) {
   return paths.length ? paths : null;
 }
 
+// The source at rev by core's rule (read as data), or the reason it can't be told
+export function sourceAt(git, rev) {
+  let rule;
+  try {
+    rule = git.show(rev, "scripts/wasm-modules.mjs");
+  } catch {
+    return { reason: "no scripts/wasm-modules.mjs: core's pin rule can't be read" };
+  }
+  const paths = sourcePathsOf(rule);
+  if (!paths || !rule.includes(`"${TAG}\\n"`)) return { reason: "core's wasm source rule isn't the one this cloud reads (SOURCE_PATHS and \"wasm-source v1\")" };
+  const h = createHash("sha256").update(`${TAG}\n`);
+  for (const p of paths) h.update(`${p} ${git.revParse(`${rev}:${p}`)}\n`);
+  return { source: h.digest("hex") };
+}
+
 export function pinsStateAt(git, rev) {
   // (the commit itself readable, or nothing is decided from it)
   if (!/^[0-9a-f]{40}$/.test(git.revParse(`${rev}^{commit}`))) return { state: "pending", reason: `${String(rev).slice(0, 8)} isn't a commit here` };
@@ -45,18 +67,56 @@ export function pinsStateAt(git, rev) {
     return { state: "pending", reason: `wasm/pins.json isn't JSON: ${e.message}` };
   }
   if (typeof recorded !== "string" || !/^[0-9a-f]{64}$/.test(recorded)) return { state: "pending", reason: "wasm/pins.json records no source" };
-  let rule;
-  try {
-    rule = git.show(rev, "scripts/wasm-modules.mjs");
-  } catch {
-    return { state: "pending", reason: "no scripts/wasm-modules.mjs: core's pin rule can't be read" };
-  }
-  const paths = sourcePathsOf(rule);
-  if (!paths || !rule.includes(`"${TAG}\\n"`)) return { state: "pending", reason: "core's wasm source rule isn't the one this cloud reads (SOURCE_PATHS and \"wasm-source v1\")" };
-  const h = createHash("sha256").update(`${TAG}\n`);
-  for (const p of paths) h.update(`${p} ${git.revParse(`${rev}:${p}`)}\n`);
-  const source = h.digest("hex");
+  const at = sourceAt(git, rev);
+  if (!at.source) return { state: "pending", reason: at.reason };
+  const source = at.source;
   return source === recorded
     ? { state: "current" }
     : { state: "pending", reason: `its wasm/pins.json records another source's build (${recorded.slice(0, 12)}, not ${source.slice(0, 12)}): master's pin is pending` };
+}
+
+// Where master publishes source manifests: core's SOURCE_BASE (scripts/wasm-modules.mjs; test-plan holds the two equal)
+export const SOURCE_BASE = "https://get.sagebrush.space/wasm/source/";
+const MANIFEST_MAX = 16 << 10;
+
+export async function sourceManifestAt(git, rev, { fetchImpl = fetch, base = SOURCE_BASE } = {}) {
+  const at = sourceAt(git, rev);
+  if (!at.source) return { ok: false, reason: at.reason };
+  // (the module names it must pin: exactly those of the commit's own wasm/pins.json, whatever source that records)
+  let names;
+  try {
+    const m = JSON.parse(git.show(rev, "wasm/pins.json")).modules;
+    names = m && typeof m === "object" && !Array.isArray(m) ? Object.keys(m).sort() : [];
+  } catch (e) {
+    return { ok: false, reason: `no readable wasm/pins.json to name the modules (${String(e?.message ?? e).split("\n")[0]})` };
+  }
+  if (!names.length) return { ok: false, reason: "wasm/pins.json names no module" };
+  const url = `${base}${at.source}.json`;
+  let text;
+  try {
+    const res = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
+    if (res.status === 404) return { ok: false, reason: `master hasn't published the source manifest of ${at.source.slice(0, 12)} (404)` };
+    if (res.status !== 200) return { ok: false, reason: `the source manifest of ${at.source.slice(0, 12)}: HTTP ${res.status}` };
+    const body = await readCapped(res, MANIFEST_MAX);
+    if (!body.ok) return { ok: false, reason: `the source manifest of ${at.source.slice(0, 12)}: ${body.reason}` };
+    text = body.bytes.toString("utf8");
+  } catch (e) {
+    return { ok: false, reason: `the source manifest of ${at.source.slice(0, 12)}: ${e?.message ?? e}` };
+  }
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch (e) {
+    return { ok: false, reason: `the source manifest of ${at.source.slice(0, 12)} isn't JSON: ${e.message}` };
+  }
+  const bad = (why) => ({ ok: false, reason: `the source manifest of ${at.source.slice(0, 12)}: ${why}` });
+  if (!doc || typeof doc !== "object" || Array.isArray(doc) || Object.keys(doc).sort().join() !== "modules,source,v" || doc.v !== 1) return bad('not {"v": 1, "source", "modules"}');
+  if (doc.source !== at.source) return bad(`it records ${String(doc.source).slice(0, 12)}`);
+  const mods = doc.modules;
+  if (!mods || typeof mods !== "object" || Array.isArray(mods) || Object.keys(mods).sort().join() !== names.join()) return bad(`it doesn't pin exactly ${names.join(", ")}`);
+  for (const n of names) {
+    const p = mods[n];
+    if (!p || typeof p !== "object" || Object.keys(p).sort().join() !== "bytes,sha256" || typeof p.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(p.sha256) || !Number.isSafeInteger(p.bytes) || p.bytes <= 0) return bad(`${n} isn't {"sha256", "bytes"}`);
+  }
+  return { ok: true, url };
 }

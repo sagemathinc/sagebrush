@@ -21,6 +21,7 @@ import { mkdtempSync, copyFileSync, existsSync } from "node:fs";
 import { sandboxEntry } from "./sandbox-env.mjs";
 import { assertNoCloudInputs } from "./check-no-server-imports.mjs";
 import { fileURLToPath } from "node:url";
+import { cleanCommit } from "./wasm-modules.mjs";
 
 // deno compile embeds node_modules when it finds a package.json above the
 // entry point; compile a copy of the bundle from an empty directory.  With
@@ -168,11 +169,11 @@ for (const mode of existsSync(catalogDir) ? readdirSync(catalogDir).sort() : [])
 }
 // (and the commit it is built from, for the catalog's links to the source,
 // lib/_catalog.py source_url: only from a clean tree, whose lines are that
-// commit's; none otherwise)
+// commit's, the one exception its own source's pins from master's source manifest, wasm-modules.mjs cleanCommit;
+// none otherwise)
 let commit = null;
 try {
-  const git = (...a) => execFileSync("git", a, { cwd: root, encoding: "utf8" }).trim();
-  if (git("status", "--porcelain", "--untracked-files=no") === "") commit = git("rev-parse", "HEAD");
+  commit = cleanCommit(root);
 } catch {
   // (no git: no links)
 }
