@@ -940,6 +940,17 @@ function seqItems(x: any): any[] {
   return Array.isArray(x) ? x : O.toArray(x);
 }
 // (a sequence holding an item NumPy discovers as an object, such as a Fraction or None: an object array to it)
+// (the same for full's list fill, read in one pass to NumPy's 64 dimensions: an item that is no Python or NumPy
+// scalar, string, bytes, array or object with __array__, such as a Fraction, a Decimal or None)
+function holdsObjectItem(x: any, depth: number): boolean {
+  if (depth >= MAX_DIMS) return false;
+  for (const v of seqItems(x)) {
+    if (isSeq(v) && !strLike(v) && !protocolSeq(v)) {
+      if (holdsObjectItem(v, depth + 1)) return true;
+    } else if (!anyArray(v) && !strLike(v) && !(v instanceof Obj.PyBytes) && pyScalar(v, true) === null && !hasArrayProtocol(v)) return true;
+  }
+  return false;
+}
 function hasObjectItem(x: any): boolean {
   for (const v of seqItems(x)) {
     if (isSeq(v) && !strLike(v) ? hasObjectItem(v) : !(v instanceof NDArray) && !strLike(v) && pyScalar(v, true) === null) return true;
@@ -7869,6 +7880,10 @@ newBuiltinModule("_numpy", (m) => {
   });
   // (a shape's dimensions as NumPy reads them, exact Python ints: lib/numpy's broadcast_to and broadcast_shapes)
   fn("shape_dims", (s: any) => tuple(shapeBig(s).map((b) => O.normBig(b))));
+  // (lib/numpy's full: whether a list fill holds an item NumPy discovers as an object, and that list as the object
+  // array NumPy's discovery makes of it, ragged data refused)
+  fn("holds_object_item", (x: any) => holdsObjectItem(x, 0));
+  fn("objects_discovered", (x: any) => objFromPy(x, true));
   fn("broadcast_shapes", (...shapes: any[]) => tuple(broadcastShapes(...shapes.map(shapeArg))));
   // (lib/numpy's: a view over a copy no one else holds, made the owner of
   // that copy's data, as NumPy's asfortranarray result is)

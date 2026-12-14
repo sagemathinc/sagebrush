@@ -202,6 +202,46 @@ show("full seq self int", lambda: np.full(1, rec_list(), dtype=np.int64))
 show("full seq self float F", lambda: np.full((1, 1), rec_list(), dtype=np.float64, order="F"))
 show("full seq nested Fraction F", lambda: np.full((2, 2), [[Fraction(1, 2)], [3]], dtype=np.float64, order="F"))
 
+
+# into object a list fill's Decimals and Fractions stay themselves, into a string dtype each is its str (NumPy's
+# discovery makes the list an object array first); a plain number list into object is its discovered array's items
+def show_items(label, f):
+    try:
+        r = f()
+        print(label, r.dtype, r.shape, r.flags.f_contiguous,
+              [(type(x).__name__, x) for x in r.ravel().tolist()] if r.dtype == object else r.tolist())
+    except Exception as e:
+        print(label, "raises", type(e).__name__, e)
+
+
+D1, D2, F1, F2 = Decimal("0.10"), Decimal("0.20"), Fraction(1, 3), Fraction(2, 3)
+for o in ("C", "F"):
+    show_items("full dec obj " + o, lambda: np.full((2, 2), [D1, D2], dtype=object, order=o))
+    show_items("full frac obj " + o, lambda: np.full((2, 2), [F1, F2], dtype=object, order=o))
+    show_items("full frac U4 " + o, lambda: np.full((2, 2), [F1, F2], dtype="U4", order=o))
+    show_items("full frac rev U4 " + o, lambda: np.full((2, 2), [F2, F1], dtype="U4", order=o))
+show_items("full dec sum", lambda: np.array([sum(np.full(2, [D1, D2], dtype=object).tolist())], dtype=object))
+show_items("full dec int obj", lambda: np.full(2, [D1, 1], dtype=object))
+show_items("full int dec obj", lambda: np.full(2, [1, D1], dtype=object))
+show_items("full int float obj", lambda: np.full(2, [1, 2.5], dtype=object))
+show_items("full int frac U8", lambda: np.full(2, [1, F1], dtype="U8"))
+show_items("full frac int U8", lambda: np.full(2, [F1, 1], dtype="U8"))
+show_items("full float frac U8", lambda: np.full(2, [0.5, F1], dtype="U8"))
+show_items("full none frac U8", lambda: np.full(2, [None, F1], dtype="U8"))
+show_items("full str frac U8", lambda: np.full(2, ["ab", F1], dtype="U8"))
+show_items("full frac str U8", lambda: np.full(2, [F1, "ab"], dtype="U8"))
+show_items("full str frac obj", lambda: np.full(2, ["ab", F1], dtype=object))
+show_items("full nested frac obj", lambda: np.full((2, 2), [[F1, 2]], dtype=object))
+show_items("full nested frac U8", lambda: np.full((2, 2), [[F1], [2]], dtype="U8"))
+show_items("full nested dec F obj", lambda: np.full((2, 2), [[D1], [1]], dtype=object, order="F"))
+show_items("full ragged frac obj", lambda: np.full(2, [[F1], 3], dtype=object))
+show_items("full ragged frac U8", lambda: np.full(2, [[F1], 3], dtype="U8"))
+show_items("full ragged frac int", lambda: np.full(2, [[F1], 3], dtype=np.int64))
+show_items("full dec float", lambda: np.full(2, [D1, 1], dtype=float))
+show_items("full tuple dec obj", lambda: np.full(2, (D1, D2), dtype=object))
+show_items("full plain int list", lambda: np.full((2, 3), [1, 2, 3], dtype=np.int64, order="F"))
+show_items("full np scalars list", lambda: np.full(2, [np.float32(1.5), np.int8(2)], dtype=np.float64))
+
 # geomspace into a complex dtype from real endpoints of one sign
 show("geomspace complex64", lambda: np.geomspace(1, 100, 3, dtype=np.complex64))
 show("geomspace complex", lambda: np.geomspace(1, 100, 3, dtype=complex))

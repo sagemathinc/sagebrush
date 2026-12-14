@@ -809,23 +809,6 @@ def empty(shape, dtype=float, order="C", *, like=None):
     return _ordered(_np.empty, shape, dtype, order)
 
 
-def _holds_object_item(v, depth=0):
-    # (a list or tuple, nested, holding an item NumPy discovers as an object:
-    # no Python or NumPy scalar, string, array or object with __array__.
-    # Read to NumPy's 64 dimensions, no deeper: a list that holds itself
-    # is left to asarray's error)
-    if depth >= 64:
-        return False
-    for x in v:
-        if isinstance(x, (list, tuple)):
-            if _holds_object_item(x, depth + 1):
-                return True
-        elif not isinstance(x, (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex, _builtins.str,
-                                _builtins.bytes, generic, ndarray)) and not hasattr(x, "__array__"):
-            return True
-    return False
-
-
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
     given = dtype is not None
     if not given:
@@ -852,18 +835,24 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
         # NumPy's copyto does, then cast; one holding an item NumPy discovers
         # as an object, such as a Fraction or None, is an object array, its
         # items then converted one by one: [2**63, Fraction(3, 2)] into int64
-        # is NumPy's OverflowError, not a float64 array cast. Not into a
-        # string or object dtype: those read the items as they are)
-        held = dtype.kind not in ("U", "S", "O") and _holds_object_item(fill_value)
-        fill_value = asarray(fill_value, dtype=object) if held else asarray(fill_value)
+        # is NumPy's OverflowError, not a float64 array cast; into object a
+        # Decimal stays itself, into a string dtype a Fraction is its str.
+        # Ragged data is NumPy's inhomogeneous-shape error. A list of plain
+        # numbers is read by the runtime once, at no Python cost per item)
+        held = _np.holds_object_item(fill_value)
+        fill_value = _np.objects_discovered(fill_value) if held else asarray(fill_value)
+    else:
+        held = False
     v = fill_value
     many = isinstance(v, ndarray) and v.ndim > 0
 
     def filled(dims, v):
         # (an object array cast to another dtype as its list, item by item;
-        # an object one into object as itself, its items never read again)
+        # an object one into object as itself, its items never read again;
+        # a list fill's object items into a string dtype each as its str, as
+        # NumPy's cast from object)
         if many and v.dtype == object and dtype != object:
-            v = v.tolist()
+            v = v.astype(dtype) if held and dtype.kind in ("U", "S") else v.tolist()
         return _np.full(dims, v, dtype)
 
     if not f or 0 in dims:
