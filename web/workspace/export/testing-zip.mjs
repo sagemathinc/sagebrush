@@ -36,7 +36,7 @@ for e in m["entries"]:
         continue
     b = z.read(n)
     if hashlib.sha256(b).hexdigest() != e["sha256"] or len(b) != e["size"]: mismatch.append("hash/size " + n)
-workspace = {p: z.read("files/" + p[1:]) == base64.b64decode(b) for p, b in want.items()}
+workspace = {p: ("files/" + p[1:]) in names and z.read("files/" + p[1:]) == base64.b64decode(b) for p, b in want.items()}
 print(json.dumps({"bad": bad, "names": names, "last_local": locs[-1] if locs else None, "last_central": names[-1], "count": len(names),
   "manifest": {k: m[k] for k in m if k != "entries"}, "entries": m["entries"], "mismatch": mismatch, "folders_hashless": folders_hashless,
   "workspace": workspace, "methods": {i.filename: i.compress_type for i in infos}}))
