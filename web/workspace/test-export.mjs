@@ -495,6 +495,58 @@ try {
     }
   });
 
+  // The dependency runs first. Check the record after a real save, then export it with the editor closed.
+  await scenario("positions", async () => {
+    const path = "/Positions.ipynb";
+    const ref = await ev(`${W}.create("${path}", { content: { mode: "python", cells: [
+      { id: "use", code: "y + 1" }, { id: "define", code: "y = 5" }
+    ] } }).then(e => e.ref)`);
+    await go(base + "?reactive=1&nb=" + encodeURIComponent(ref));
+    if (!(await until(`window.sagebrush?.kernel?.ready && sagebrush.notebook?.cells()[0]?.id === "use"`, 60000))) throw new Error("notebook not ready");
+    const r = await ev(`(async () => {
+      const nb = sagebrush.notebook, w = ${W};
+      await nb.runAll();
+      nb.flush();
+      await nb.saved();
+      const { entry, content } = await w.read("${path}");
+      const { toIpynb } = await import("./sagebrush-notebook.js");
+      return { prompts: nb.cells().map(c => c.n.textContent), record: content.cells,
+        download: await sagebrush.imagesTest.exportIpynb(), folder: toIpynb(await window.__sbTestWs.contents(entry)), file: toIpynb(content) };
+    })()`);
+    check(JSON.stringify(r.prompts) === '["[1]","[2]"]', "reactive prompts in document order");
+    const counts = (cells) => JSON.stringify([cells.map(c => c.n == null ? c.execution_count : Number(c.n)), cells[0].outputs[0]?.execution_count]);
+    check(counts(r.record) === "[[1,2],1]", "workspace record " + counts(r.record));
+    const downloaded = counts(JSON.parse(r.download).cells);
+    check(downloaded === "[[1,2],1]", "Download " + downloaded);
+    check(r.folder === r.download, "folder share from contents matches Download");
+    check(r.file === r.download, "file from workspace.read matches Download");
+    const other = await ev(`${W}.stat("/Algebra.ipynb").then(e => e.ref)`);
+    await go(base + "?nb=" + encodeURIComponent(other));
+    await openFiles();
+    await hooks("reference: true");
+    const file = join(out, "positions.zip"), e = await exportOnce(file);
+    if (e.stopped) throw new Error(e.stopped);
+    const bytes = member(file, "files" + path), zip = counts(JSON.parse(bytes).cells);
+    check(zip === "[[1,2],1]" && bytes.equals(Buffer.from(r.download)), "ZIP matches Download " + zip);
+    check(e.stats?.refs?.[path] === sha(Buffer.from(r.download)), "disk mirror and Git file bytes match Download");
+    // A record written before positional counts. Classic keeps it, reactive updates it without a rerun.
+    await ev(`(async () => {
+      const w = ${W}, { content, rev } = await w.read("${path}");
+      content.cells[0].n = "9";
+      content.cells[0].outputs[0].execution_count = 7;
+      await w.write("${path}", content, { base: rev });
+    })()`);
+    for (const [reactive, expected] of [[0, "[[9,2],7]"], [1, "[[1,2],1]"]]) {
+      await go(base + "?reactive=" + reactive + "&nb=" + encodeURIComponent(ref));
+      if (!(await until(`window.sagebrush?.notebook?.cells()[0]?.id === "use"`))) throw new Error("record not loaded");
+      const cells = await ev(`sagebrush.notebook.saved().then(() => ${W}.read("${path}")).then(r => r.content.cells)`);
+      check(counts(cells) === expected, "loaded record, reactive=" + reactive + " " + counts(cells));
+    }
+    await go(base + "?nb=" + encodeURIComponent(other));
+    await openFiles();
+    await ev(`${W}.remove("${path}").then(() => 1)`);
+  });
+
   // ---- 5. files not on this device: left out, the rest exported, and what is left out named in the panel, in the
   // archive's not-included.txt and in manifest.json's `omitted` (William's B3)
   await scenario("unavailable", async () => {
