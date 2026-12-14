@@ -39,6 +39,12 @@ function fakeConnect({ silent = false } = {}) {
       const m = e.data;
       page.got.push(m);
       if (silent) return;
+      if (m.op === "complete") {
+        if (m.line === "timeout") return;
+        if (m.line === "error") post({ t: "complete", id: m.id });
+        else post({ t: "complete", id: m.id, prefix: m.line, matches: [...page.vars.keys()].filter((n) => n.startsWith(m.line)) });
+        return;
+      }
       if (m.op === "close") { page.closed = true; return; }
       if (m.op === "interrupt") {
         // (the run going, if it can be stopped, and every run queued up to `through`: skipped)
@@ -58,7 +64,7 @@ function fakeConnect({ silent = false } = {}) {
   };
 }
 const made = [];
-const maker = (o = {}) => () => { const k = new FallbackKernel({ connect: fakeConnect(o), silentMs: o.silentMs ?? 150, stopMs: o.stopMs ?? 150 }); made.push(k); return k; };
+const maker = (o = {}) => () => { const k = new FallbackKernel({ connect: fakeConnect(o), completeMs: o.completeMs, silentMs: o.silentMs ?? 150, stopMs: o.stopMs ?? 150 }); made.push(k); return k; };
 
 // Sagebrush's own interpreter, as the router sees it: what it is asked, and its events
 function innerKernel({ remote = false } = {}) {
@@ -89,6 +95,56 @@ async function runCell(nb, i, code) {
   await nb.run(nb.cells()[i]);
   await sleep(10);
 }
+
+// A real trusted Tab (sent by the driver) is important: a synthetic key
+// would miss editKey's warm-up, which mustn't start a runtime on Tab.
+window.prepareTabs = () => {
+  const inner = innerKernel();
+  inner.ask = async ({ complete }, mode, fallback) => {
+    if (complete === "reject") throw new Error("unavailable");
+    return mode === "sage" && complete === "pri" ? { prefix: "pri", matches: ["print"] } : fallback;
+  };
+  const router = routeFallback(inner, maker({ completeMs: 100 }));
+  let answer;
+  const kernel = new Proxy(router, {
+    get(t, p) { return p === "ask" ? (...args) => answer = t.ask(...args) : t[p]; },
+  });
+  const nb = notebook(kernel, "cpython", ["set my_long_name 1", "my_lo"]);
+  const ta = nb.cells()[1].ta;
+  ta.focus();
+  ta.setSelectionRange(5, 5);
+  window.cold = () => [ta.value, pages.length];
+  window.tabs = async () => {
+    const tab = async (code) => {
+      answer = null;
+      nb.setInput(nb.cells()[1], code);
+      ta.focus();
+      ta.setSelectionRange(code.length, code.length);
+      ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+      await Promise.resolve(answer).catch(() => {});
+      return ta.value;
+    };
+    await runCell(nb, 0);
+    const page = pages.at(-1);
+    const name = await tab("first\nmy_lo");
+    const empty = await tab("unknown");
+    const timeout = await tab("timeout");
+    const stale = tab("timeout");
+    nb.setInput(nb.cells()[1], "changed");
+    const changed = await stale;
+    const error = await tab("error");
+    nb.setInput(nb.cells()[0], "loop");
+    const loop = nb.run(nb.cells()[0]);
+    await sleep(20);
+    const busy = await tab("my_lo");
+    router.interrupt();
+    await loop;
+    nb.setMode("sage");
+    const sage = await tab("pri");
+    const rejected = await tab("reject");
+    return { name, empty, timeout, changed, error, busy, sage, rejected, lines: page.got.filter((m) => m.op === "complete").map((m) => m.line) };
+  };
+};
 
 window.run = async () => {
   const r = {};

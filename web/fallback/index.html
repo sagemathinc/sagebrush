@@ -25,9 +25,9 @@ checked at build time (the CSP's two CDN entries then become 'self' paths).
 Licenses: Pyodide is MPL-2.0 and webR ships GNU R (GPL), both as separate, unmodified downloads (William, Dec 11 2026).
 
 Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr"} with one MessagePort. Then, on the port:
-in: {op: "run", id, code, key, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
+in: {op: "complete", id, line} | {op: "run", id, code, key, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
     (Stop: the run going and every run up to `through` stopped) | {op: "close"} (the runtime ended, before the frame goes)
-out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
+out: {t: "complete", id, prefix?, matches?} | {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
      | {t: "done", id, ms, error, shown, interrupted} | {t: "failed", text}
      | {t: "uninterruptible"} (Stop reached a run this runtime can't interrupt: restart it now) (the runtime didn't load)
 -->
@@ -76,7 +76,7 @@ out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "
   //    the reactive notebook, the last three values shown.
   // run() gives ["value", repr] | ["", None] | ["error", traceback from the cell on] | ["interrupted", text] (Stop).
   const PY_HELPER = String.raw`
-import ast, builtins, re, sys, types, traceback
+import ast, builtins, inspect, re, rlcompleter, sys, types, traceback
 from pyodide.code import CodeRunner
 OUT = ("_", "__", "___")
 shown = {}
@@ -448,6 +448,60 @@ def figures():
     plt.close("all")
     return out
 
+# rlcompleter normally evaluates the receiver, calls dir/getattr and inspects
+# callable signatures. Give it only names, never a person's objects or expression.
+def attributes(obj):
+    names = set()
+    def classes(cls):
+        for base in type.__dict__["__mro__"].__get__(cls):
+            yield type.__dict__["__dict__"].__get__(base)
+    # Read actual instance storage, bypassing __getattribute__ and any property
+    # named __dict__. For a class, include its bases' attributes too.
+    for d in classes(type(obj)):
+        names.update(n for n in d if type(n) is str)
+        slot = d.get("__dict__")
+        if type(slot) is types.GetSetDescriptorType or type(slot) is types.MemberDescriptorType:
+            data = slot.__get__(obj)
+            if type(data) is dict:
+                names.update(n for n in data if type(n) is str)
+    if issubclass(type(obj), type):
+        for d in classes(obj):
+            names.update(n for n in d if type(n) is str)
+    return names
+
+def complete(line):
+    token = re.search(r"(?<![\w.])[\w.]+$", line)
+    prefix = token[0] if token else ""
+    before = line[:len(line)-len(prefix)]
+    parts = prefix.split(".")
+    if not all(n.isidentifier() for n in parts[:-1]) or (parts[-1] and not parts[-1].isidentifier()):
+        return ["", []]
+    # No imports or filesystem scans on Tab. Only offer members of loaded modules.
+    source = re.fullmatch(r"\s*from\s+([\w.]+)\s+import\s+", before)
+    if source:
+        module = sys.modules.get(source[1])
+        words = sorted(n for n in attributes(module) if n.isidentifier() and n.startswith(prefix)) if module is not None else []
+    elif re.fullmatch(r"\s*(?:from|import)\s+", before):
+        words = sorted(n for n in sys.stdlib_module_names.union(sys.modules) if type(n) is str and n.startswith(prefix))
+    elif not prefix:
+        words = []
+    elif len(parts) == 1:
+        names = dict.fromkeys(n for n in G if type(n) is str and n.isidentifier())
+        words = rlcompleter.Completer(names).global_matches(prefix)
+    else:
+        try:
+            obj = G[parts[0]] if parts[0] in G else vars(builtins)[parts[0]]
+            for name in parts[1:-1]:
+                obj = inspect.getattr_static(obj, name)
+        except (KeyError, AttributeError):
+            return [prefix, []]
+        names = {n for n in attributes(obj) if n.isidentifier()}
+        view = types.SimpleNamespace(**dict.fromkeys(names))
+        matches = rlcompleter.Completer({"x": view}).attr_matches("x." + parts[-1])
+        receiver = prefix[:prefix.rindex(".")+1]
+        words = [receiver + m[2:] for m in matches if m[2:] in names]
+    return [prefix, [w.rstrip(" (:") for w in words[:500]]]
+
 def forget(names):
     for n in names:
         G.pop(n, None)
@@ -481,7 +535,7 @@ def forget(names):
       H.set("G", py.globals);
       py.runPython(PY_HELPER, { globals: H });
       postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
-      return { py, H };
+      return { py, H, complete: H.get("complete") };
     }
     async function run({ py, H }, o) {
       id = o.id;
@@ -524,6 +578,15 @@ def forget(names):
         return;
       }
       chain = chain.then(async (rt) => {
+        if (msg.op === "complete") {
+          const reply = { t: "complete", id: msg.id };
+          try {
+            const result = rt.complete(msg.line);
+            try { [reply.prefix, reply.matches] = result.toJs(); } finally { result.destroy(); }
+          } catch { /* unavailable */ }
+          postMessage(reply);
+          return rt;
+        }
         if (msg.op === "forget") {
           const l = rt.py.toPy(msg.names);
           try { rt.H.get("forget")(l); } finally { l.destroy(); }
@@ -583,6 +646,51 @@ def forget(names):
     }
   })`;
 
+  // Give utils only a simple name, namespace or $ chain, plus the enclosing
+  // function name for argument suggestions. Never pass an argument expression.
+  async function completeR(R, line) {
+    const token = line.split(/[^\p{ID_Continue}.$:]/u).at(-1);
+    const name = /^(?:[\p{ID_Continue}.]+::)?[\p{ID_Continue}.]*$/u;
+    const [root, ...fields] = token.split("$");
+    if (!name.test(root) || (fields.length && !root) || fields.some((x) => x.includes(":"))) return ["", []];
+    const before = line.slice(0, line.length - token.length);
+    const open = before.lastIndexOf("(");
+    const fn = open <= before.lastIndexOf(")") ? "" : before.slice(0, open).trimEnd().split(/[^\p{ID_Continue}.:]/u).at(-1);
+    const shelter = await new R.Shelter();
+    try {
+      const result = await shelter.evalR(`base::local({
+        # Argument completion looks up the function. Do not trigger an
+        # active binding or force a delayed assignment to find its formals.
+        if (base::nzchar(fn) && base::exists(fn, base::globalenv(), inherits = FALSE)) {
+          if (base::bindingIsActive(fn, base::globalenv())) fn <- ""
+          else {
+            # substitute leaves global names unchanged. Take a shallow
+            # copy of the bindings and detach it before inspecting one.
+            snapshot <- base::suspendInterrupts({
+              base::attach(base::globalenv(), name = "completion", warn.conflicts = FALSE)
+              base::detach(pos = 2L)
+            })
+            value <- base::do.call(base::substitute, base::list(base::as.name(fn), snapshot))
+            if (!base::is.function(value)) fn <- ""
+          }
+        }
+        input <- if (base::nzchar(fn)) base::paste0(fn, "(", token) else token
+        if (!base::nzchar(input)) "" else {
+          utils:::.assignLinebuffer(input)
+          utils:::.assignEnd(base::nchar(input))
+          prefix <- utils:::.guessTokenFromLine()
+          utils:::.completeToken()
+          words <- utils:::.retrieveCompletions()
+          base::c(prefix, utils::head(words, 500L))
+        }
+      })`, { env: { token, fn: name.test(fn) ? fn : "" } });
+      const [prefix, ...matches] = await result.toArray();
+      return [prefix, matches];
+    } finally {
+      await shelter.purge();
+    }
+  }
+
   function webr(port, say, t0) {
     let R = null, through = 0, current = null;
     let chain = (async () => {
@@ -631,6 +739,12 @@ def forget(names):
     return {
       send(msg) {
         chain = chain.then(async () => {
+          if (msg.op === "complete") {
+            const reply = { t: "complete", id: msg.id };
+            try { [reply.prefix, reply.matches] = await completeR(R, msg.line); } catch { /* unavailable */ }
+            port.postMessage(reply);
+            return;
+          }
           if (msg.op === "forget") {
             try { await R.evalRVoid(`rm(list = intersect(${JSON.stringify(msg.names).replace(/^\[/, "c(").replace(/\]$/, ")")}, ls(globalenv())), envir = globalenv())`); } catch { /* (nothing to remove) */ }
             port.postMessage({ t: "done", id: msg.id, ms: 0 });
@@ -678,7 +792,8 @@ def forget(names):
           // (an empty name is no name: dropped, never replaced everywhere in a traceback)
           scoped: msg.scoped && typeof msg.scoped === "object" ? Object.fromEntries(Object.entries(msg.scoped).map(([k, v]) => [String(k), String(v)]).filter(([k]) => k)) : null,
         });
-      } else if (msg.op === "forget" && Array.isArray(msg.names)) rt.send({ op: "forget", id: msg.id, names: msg.names.filter((n) => typeof n === "string") });
+      } else if (msg.op === "complete" && typeof msg.line === "string") rt.send({ op: "complete", id: msg.id, line: msg.line });
+      else if (msg.op === "forget" && Array.isArray(msg.names)) rt.send({ op: "forget", id: msg.id, names: msg.names.filter((n) => typeof n === "string") });
       else if (msg.op === "interrupt" && Number.isSafeInteger(msg.through)) rt.interrupt(msg.through);
       else if (msg.op === "close") rt.close();
     };

@@ -54,6 +54,17 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+  await ev("prepareTabs()");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  const cold = await ev("cold()");
+  check(J(cold) === J(["my_lo    ", 0]), "Tab before a run indents without starting a runtime", cold);
+  const tabs = await ev("tabs()");
+  check(tabs.name === "first\nmy_long_name", "Tab sends only the current line and inserts its match", tabs);
+  check(tabs.empty === "unknown", "a capable completer with no match leaves the input alone", tabs);
+  check(tabs.error === "error    " && tabs.timeout === "timeout    " && tabs.rejected === "reject    ", "failed, timed out and rejected questions indent", tabs);
+  check(tabs.changed === "changed", "a stale timeout never indents edited text", tabs);
+  check(tabs.busy === "my_lo    " && J(tabs.lines) === J(["my_lo", "unknown", "timeout", "timeout", "error"]), "a busy runtime is never asked", tabs);
+  check(tabs.sage === "print", "Sage Tab still asks the inner interpreter", tabs);
   const r = await ev("window.run()", 60000);
   const s = r?.separate;
   check(s?.a === "42" && /NameError/.test(s?.b) && s?.bState === "failed", "separate notebooks: one defines v, the other doesn't see it (NameError, failed)", s);
