@@ -411,3 +411,48 @@ for f in (
     lambda: np.array([orow, [3, "z"]]),
 ):
     t(lambda: tl(f()))
+
+
+# objects whose __array__ gives an array, in a list: the arrays' shapes kept, an object one (SymPy's Matrix gives a
+# 2-D object array) makes an object array of the converted data, never of the objects themselves
+class MatLike:
+    def __init__(self, rows, obj=True):
+        self.rows, self.obj = rows, obj
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array(self.rows, dtype=object if self.obj else dtype)
+
+
+m = MatLike([[1, 2], [3, 4]])
+mn = MatLike([[1, 2], [3, 4]], obj=False)
+mf = MatLike([1.5, 2.5], obj=False)
+for f in (
+    lambda: np.asarray([m, m]),
+    lambda: np.array([m, m]),
+    lambda: np.array([[m], [m]]),
+    lambda: np.asarray([m, mn]),
+    lambda: np.asarray([mn, m]),
+    lambda: np.asarray([mn, mn]),
+    lambda: np.array([mf, mf, mf]),
+    lambda: np.array([mf, [1, 2]]),
+    lambda: np.asarray([orow, m]),
+    lambda: np.asarray([m, [[orow[0], 2], [3, 4]]]),
+    lambda: np.asarray((orow,)),
+    lambda: np.array([[orow]]),
+):
+    t(lambda: (tl(f()), f().shape, isinstance(f().flat[0], MatLike)))
+t(lambda: np.asarray([m, m])[0, 1, 1] is not m)
+# the reversed mixed order, and empty object tables in a list: their trailing dimensions kept
+oe = oa[:0]
+for f in (
+    lambda: np.array([[3, "z"], orow]),
+    lambda: np.array([["z", 3], orow, orow]),
+    lambda: np.array([[3, 4], orow]),
+    lambda: np.asarray([oe]),
+    lambda: np.asarray([oe, oe]),
+    lambda: np.array([[oe]]),
+    lambda: np.asarray([np.zeros((0, 3)), np.zeros((0, 3))], dtype=object),
+    lambda: np.asarray([oa[:, :0]]),
+):
+    t(lambda: (tl(f()), f().shape))
+t(lambda: np.array([orow, orow], dtype=object).shape)

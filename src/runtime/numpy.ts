@@ -1275,11 +1275,16 @@ function protocolSeq(x: any): boolean {
 function isArrayLike(v: any): boolean {
   return v instanceof NDArray || Array.isArray(v) || hasArrayProtocol(v);
 }
+// (a list or tuple, nested to MAX_DIMS levels, holding an object array)
+function holdsObjArray(x: any, depth = 0): boolean {
+  return depth < MAX_DIMS && isSeq(x) && !strLike(x) && !anyArray(x) && seqItems(x).some((v) => v instanceof ObjArray || holdsObjArray(v, depth + 1));
+}
 // (objOK: the caller takes an object array the method returns, at the top only; elsewhere it is refused)
 // (method: __array__ already looked up by the caller, so it is looked up once, as NumPy's)
 // (inObjOK: x lies inside the data of a caller that takes an object array (objOK at the top): an object array its
-// method gives there makes the whole data an object array (OBJS), as NumPy's np.asarray([orow]) of an object array's
-// row is a (1, n) object array; elsewhere it is refused)
+// method gives there is kept in place of x, as a numeric one is, and fromPy makes the whole data an object array of
+// the converted items (objFromPy, which goes into them): NumPy's np.asarray([orow]) of an object array's row is a
+// (1, n) object array, and a list of two 2x2 SymPy matrices a (2, 2, 2) one; elsewhere it is refused)
 function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, method: any = undefined, inObjOK = false): any {
   // (a method already found: x has the protocol, a list or tuple subclass too; not looked up again)
   if (method === undefined && isSeq(x) && !protocolSeq(x)) {
@@ -1316,7 +1321,7 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
   }
   if (r instanceof StrArray) throw STRS;
   if (objOK && r instanceof ObjArray) return legacy && O.truth(copyKw) ? objCopy(r) : r;
-  if (inObjOK && r instanceof ObjArray) throw OBJS;
+  if (inObjOK && r instanceof ObjArray) return r;
   if (!(r instanceof NDArray)) raise(T.ValueError, "object __array__ method not producing an array");
   // (a method that can't promise a copy: np.array's copy=True copies its result)
   if (legacy && O.truth(copyKw)) r = copy(r);
@@ -1440,6 +1445,9 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     }
     // (an object array from the method, for a caller that takes one and gave no dtype: kept)
     if (y instanceof ObjArray) return y as any;
+    // (data holding an object array a nested method gave (inObjOK): an object array of the converted data, the
+    // arrays' shapes kept, as NumPy's)
+    if (strOK && !given && holdsObjArray(y)) return objFromPy(y, true) as any;
     if (y instanceof NDArray) return asarray(y, dtype);
     return fromPy(y, dtype, undefined, strOK);
   }
@@ -6067,6 +6075,9 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
     if (shape.leaf !== d) inhomogeneous(Math.min(d, shape.leaf), shape);
   };
   const walk = (v: any, d: number) => {
+    // (an object array among strings: NumPy's object array, for a caller that takes one; np.array([[3, "z"], orow])
+    // of an object array's row is a (2, 2) one)
+    if (v instanceof ObjArray && objOK && dtype === null) throw OBJS;
     if (v instanceof StrArray || v instanceof NDArray) {
       for (let i = 0; i < v.ndim; i++) setDim(shape, d + i, v.shape[i]);
       leafAt(d + v.ndim);
@@ -6594,9 +6605,16 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
         }
       else at = rangeInto(v, next, at, poll);
     }
+    // (no items left, every one of this level an array the walk went into, all of one shape: their further
+    // dimensions kept, as NumPy's np.asarray([t[:0]]) of a (0, 2) object table is (1, 0, 2))
+    if (n === 0) {
+      const f = level[0];
+      if (anyArray(f) && f.ndim > 1 && !some((v, k) => inArr[k] === 2 || !anyArray(v) || v.ndim !== f.ndim || v.shape.some((d: number, i: number) => d !== f.shape[i])))
+        for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) shape.push(f.shape[i]);
+      break;
+    }
     level = next;
     inArr = nextIn;
-    if (n === 0) break;
   }
   const out = objEmpty(shape);
   if (out.size > 0) {
