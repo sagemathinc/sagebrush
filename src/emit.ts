@@ -2,7 +2,7 @@
 // the shapes of generated code.
 
 import * as A from "./ast";
-import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, annotationOnly } from "./scope";
+import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, annotationOnly, closureNames, sortedNames } from "./scope";
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
@@ -460,10 +460,10 @@ export class Emitter {
       case "Slice":
         return `new PySlice(${this.opt(e.lower)}, ${this.opt(e.upper)}, ${this.opt(e.step)})`;
       case "List":
-        return this.items(e.elts);
+        return this.items(e.elts, true);
       case "Tuple":
         if (e.elts.every((x) => x.k === "Const")) return this.hoist(`R.tuple(${this.items(e.elts)})`);
-        return `tuple(${this.items(e.elts)})`;
+        return `tuple(${this.items(e.elts, true)})`;
       case "Set":
         return `newSet(${this.items(e.elts)})`;
       case "Dict": {
@@ -509,8 +509,9 @@ export class Emitter {
     return `truth(${this.ex(e)})`;
   }
 
-  items(elts: A.Expr[]): string {
-    return `[${elts.map((x) => (x.k === "Starred" ? `...toArray(${this.ex(x.value)})` : this.ex(x))).join(", ")}]`;
+  // (hint: a list or tuple display, whose starred items are CPython's LIST_EXTEND, with its length hint)
+  items(elts: A.Expr[], hint = false): string {
+    return `[${elts.map((x) => (x.k === "Starred" ? `...${hint ? "listItems" : "toArray"}(${this.ex(x.value)})` : this.ex(x))).join(", ")}]`;
   }
 
   constant(c: A.Constant): string {
@@ -839,7 +840,15 @@ export class Emitter {
         });
         return `R.localsDict(${JSON.stringify(names)}, [${vals.join(", ")}])`;
       }
-      const ls = [...scope.bound].filter((x) => !scope.globals.has(x));
+      // (in CPython's frame locals' order: the parameters, the other local variables, then the cells sorted by name,
+      // then the free variables, those it reads and those a scope inside it reads, sorted by name; a free name it
+      // binds (nonlocal), a free variable)
+      // (a name an inlined comprehension's own cell shares: where that comprehension begins)
+      const { cells, frees, moved } = closureNames(scope);
+      const own = [...scope.bound].filter((x) => !scope.globals.has(x) && !frees.has(x));
+      const at = (x: string, i: number) => (!scope.params.has(x) && moved.has(x) ? moved.get(x)! - 0.5 : i);
+      const plain = own.map((x, i) => [x, at(x, i)] as const).filter(([x]) => scope.params.has(x) || moved.has(x) || !cells.has(x));
+      const ls = [...plain.sort((a, b) => a[1] - b[1]).map(([x]) => x), ...sortedNames(own.filter((x) => !scope.params.has(x) && !moved.has(x) && cells.has(x)))];
       const vs = ls.map((x) => (resolve(scope, x).kind === "global" ? "undefined" : js(x)));
       // (an annotation scope's: its format parameter, and in a class the
       // class's namespace, __classdict__, as CPython's)
@@ -848,9 +857,8 @@ export class Emitter {
         ls.unshift(...(cd ? ["format", "__classdict__"] : ["format"]));
         vs.unshift(...(cd ? [ANNOT_FORMAT, js("__classdict__")] : [ANNOT_FORMAT]));
       }
-      // (then the free variables it reads, as CPython's frame locals; a name it has already, its own)
-      for (const x of scope.before.keys())
-        if (!ls.includes(x) && x !== "__class__" && resolve(scope, x).kind === "free") {
+      for (const x of sortedNames(frees))
+        if (!ls.includes(x)) {
           ls.push(x);
           vs.push(js(x));
         }
@@ -1757,7 +1765,7 @@ const RUNTIME_NAMES = [
   "sagediv", "isagediv", "sagepow", "isagepow",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
-  "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "formatConvert", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",
+  "iter", "DONE", "unpack", "unpackEx", "toArray", "listItems", "fmt", "formatConvert", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",
   "defn", "dflt", "kwdflt", "tooManyArgs", "gname", "unboundLocal", "unboundFree", "yieldFrom", "yfr", "awaitIter", "markCoro",
   "raiseExc", "toPyExc", "excMatch", "withEnter", "withExit", "reraise", "excEnter", "excLeave", "classDef",
   "importModule", "importTop", "importAs", "importFromStmt", "importFrom", "importStar", "resolveRelative", "delattr", "Ellipsis", "T", "typeOf",

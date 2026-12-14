@@ -43,16 +43,21 @@ const fails = [];
 const check = (ok, what) => { console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) fails.push(what); };
 
 // The session's file-sync client, in the page, its exact shape (web/project/file-sync.ts): the project's files in
-// window.__proj (path -> bytes), each call counted in window.__projCalls; no mkdir (not in the service yet)
+// window.__proj (path -> bytes), each call counted in window.__projCalls; no mkdir (not in the service yet). The project
+// outlives a reload (sessionStorage, as a real project would), and pushes are refused RATE_LIMITED while
+// localStorage.fakeRL is "1"; the session's project and account are given, so writes are kept in the browser too
 const FAKE = `(() => {
   const enc = (s) => new TextEncoder().encode(s);
-  const files = new Map(Object.entries({
+  const saved = JSON.parse(sessionStorage.getItem("fakeProj") ?? "null");
+  const files = saved ? new Map(saved.map(([p, b, n]) => [p, { bytes: new Uint8Array(b), n }])) : new Map(Object.entries({
     "course/hw1/_code/__init__.py": "",
     "course/hw1/_code/helpers.py": "def f(n):\\n    return 2 ** 2 ** n + 1\\n",
     "course/hw1/data/fermat.txt": "3 5 17 257 65537\\n",
     "course/shared/notes.txt": "shared\\n",
   }).map(([p, s]) => [p, { bytes: enc(s), n: 1 }]));
-  let n = 1;
+  let n = Math.max(1, ...[...files.values()].map((f) => f.n));
+  const persist = () => sessionStorage.setItem("fakeProj", JSON.stringify([...files].map(([p, f]) => [p, [...f.bytes], f.n])));
+  const limited = () => localStorage.getItem("fakeRL") === "1";
   const calls = {};
   const count = (k) => (calls[k] = (calls[k] ?? 0) + 1);
   const sha = async (b) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -73,14 +78,14 @@ const FAKE = `(() => {
     },
     async versions(paths) { count("versions"); return paths.map((path) => files.has(path) ? { path, size: files.get(path).bytes.length, mtime_ns: files.get(path).n, ino: 1 } : { path, missing: true }); },
     async read(p) { count("read"); const f = files.get(p); if (!f) throw err("NOT_FOUND", p); return { bytes: f.bytes.slice(), version: "v" + f.n, sha256: await sha(f.bytes) }; },
-    async writeIfUnchanged(p, b, base) { count("writeIfUnchanged"); const f = files.get(p); if (!f || (await sha(f.bytes)) !== base) throw err("CONFLICT", p); files.set(p, { bytes: b.slice(), n: ++n }); return { version: "v" + n, sha256: await sha(b) }; },
-    async create(p, b) { count("create"); if (files.has(p) || isDir(p)) throw err("EEXIST", p); if (!isDir(parent(p))) throw err("NOT_FOUND", parent(p)); files.set(p, { bytes: b.slice(), n: ++n }); return { version: "v" + n, sha256: await sha(b) }; },
+    async writeIfUnchanged(p, b, base) { count("writeIfUnchanged"); if (limited()) throw { code: "RATE_LIMITED", retryMs: 50 }; const f = files.get(p); if (!f || (await sha(f.bytes)) !== base) throw err("CONFLICT", p); files.set(p, { bytes: b.slice(), n: ++n }); persist(); return { version: "v" + n, sha256: await sha(b) }; },
+    async create(p, b) { count("create"); if (limited()) throw { code: "RATE_LIMITED", retryMs: 50 }; if (files.has(p) || isDir(p)) throw err("EEXIST", p); if (!isDir(parent(p))) throw err("NOT_FOUND", parent(p)); files.set(p, { bytes: b.slice(), n: ++n }); persist(); return { version: "v" + n, sha256: await sha(b) }; },
     async rename(a, b) { count("rename"); const f = files.get(a); if (!f) throw err("NOT_FOUND", a); files.delete(a); files.set(b, f); },
     async trash(p) { count("trash"); files.delete(p); return { trashedAs: ".local/share/sagebrush/trash/" + p }; },
   };
   window.__proj = files;
   window.__projCalls = calls;
-  globalThis.__sagebrushProject = { files: filesApi };
+  globalThis.__sagebrushProject = { files: filesApi, projectId: "P-test", accountId: "A-test" };
 })();`;
 
 const W = "window.sagebrush.workspace";
@@ -168,6 +173,21 @@ try {
   const asked0 = dialogs.length;
   await go(base);
   check(dialogs.slice(asked0).includes("beforeunload"), `leaving the page with a project write pending asks first (${dialogs.slice(asked0)})`);
+
+  // ---- a write the project asks to wait for, then a reload with no prompt answered: the write is kept in the browser,
+  // and the reloaded page pushes it once the project takes writes again (web/project/drafts.ts)
+  await go(base + "?nb=" + encodeURIComponent(ref));
+  await ev(`(() => { localStorage.setItem("fakeRL", "1"); return 1; })()`);
+  const fourth = out((await runAll())[1]);
+  const drafts = () => ev(`new Promise((r) => { const q = indexedDB.open("sb-project-drafts"); q.onsuccess = () => { const t = q.result.transaction("drafts").objectStore("drafts").getAll(); t.onsuccess = () => { r(t.result.map((d) => d.path + ":" + d.accountId)); q.result.close(); }; }; q.onerror = () => r([]); })`);
+  check(fourth.split("|")[0] === String(want.length) && (await until(`new Promise((r) => { const q = indexedDB.open("sb-project-drafts"); q.onsuccess = () => { const t = q.result.transaction("drafts").objectStore("drafts").getAll(); t.onsuccess = () => { r(t.result.length > 0); q.result.close(); }; }; q.onerror = () => r(false); })`, 15000)),
+    `a write the project asks to wait for is kept in the browser (${await drafts()})`);
+  const nBefore = await ev(`window.__proj.get("course/hw1/out.csv")?.n ?? 0`);
+  await go(base + "?nb=" + encodeURIComponent(ref));
+  await ev(`(() => { localStorage.setItem("fakeRL", "0"); return 1; })()`);
+  check(await until(`(window.__projCalls.writeIfUnchanged ?? 0) + (window.__projCalls.create ?? 0) > 0`, 30000), "…and the reloaded page pushes it again, with no cell run");
+  check((await until(`new Promise((r) => { const q = indexedDB.open("sb-project-drafts"); q.onsuccess = () => { const t = q.result.transaction("drafts").objectStore("drafts").getAll(); t.onsuccess = () => { r(t.result.length === 0); q.result.close(); }; }; q.onerror = () => r(false); })`, 30000)) && (await projText("/course/hw1/out.csv")) === want && (await until(`(window.__proj.get("course/hw1/out.csv")?.n ?? 0) > ${nBefore}`, 5000)),
+    `…it is in the project, and no longer kept (${await drafts()})`);
 
   // ---- a page that isn't cross-origin isolated (no shared memory for the worker to wait on): the notebook's files are its
   // workspace's, as without a project, and nothing is asked of the project

@@ -19,9 +19,11 @@ An int in [2^63, 2^64) is uint64 in pandas, and beyond that object: neither
 is in the 0.x subset (NotImplementedError), rather than another dtype.
 """
 
+import decimal
+
 import numpy as np
 
-__all__ = ["StringDtype", "STR", "SMALL_INTS", "INTS", "FLOATS", "is_missing", "infer", "resolve_dtype"]
+__all__ = ["StringDtype", "STR", "SMALL_INTS", "INTS", "FLOATS", "is_missing", "infer", "refuse_complex", "resolve_dtype"]
 
 # (numpy's smaller integers: a column of one holds a numpy array of that dtype, as int64 does; astype gives them)
 SMALL_INTS = ("int8", "int16", "int32", "uint8", "uint16", "uint32")
@@ -101,13 +103,17 @@ def _string_dtype():
 
 
 def is_missing(v):
-    """None, a float NaN, numpy's NaN or NaT: pandas' missing values."""
+    """None, a float NaN, numpy's NaN, a complex or Decimal NaN, or NaT:
+    pandas' missing values."""
     if v is None or v is _NaT():
         return True
-    if isinstance(v, float):
+    if isinstance(v, (float, complex)):
         return v != v
-    if isinstance(v, np.floating):
+    if isinstance(v, (np.floating, np.complexfloating)):
         return bool(v != v)
+    if isinstance(v, decimal.Decimal):
+        # (v != v, not is_nan(): a signaling NaN raises InvalidOperation in the default context, as in pandas)
+        return v != v
     return False
 
 
@@ -190,6 +196,23 @@ def _infer(values, big):
     if has_int or has_float:
         return "float64"
     return "object"   # (only None)
+
+
+def refuse_complex(values):
+    """Raise NotImplementedError when pandas 3.1 infers a complex dtype from
+    values that infer() makes object: complex values (Python's, numpy's
+    complex64 or complex128) with only ints, floats and None or NaN.
+    pandas makes those complex128 (complex64 for numpy complex64 values with
+    float32 ones), which is not in the subset; with a bool, str, time, NaT or
+    other value, pandas too gives object."""
+    found = False
+    for v in values:
+        if isinstance(v, (complex, np.complexfloating)):
+            found = True
+        elif not (v is None or _is_int(v) or _is_float(v)):
+            return
+    if found:
+        raise NotImplementedError("pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset")
 
 
 def _all_nan_floats(values):

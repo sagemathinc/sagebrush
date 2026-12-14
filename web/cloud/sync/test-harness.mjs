@@ -50,6 +50,7 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
     const waiting = [];
     let closed = null;
     let revoked = false;
+    const onClose = [];
     ws.addEventListener("message", (e) => {
       const m = JSON.parse(e.data);
       if (m.t === "revoked") revoked = true;
@@ -57,7 +58,10 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
       if (w >= 0) waiting.splice(w, 1)[0].resolve(m);
       else queue.push(m);
     });
-    ws.addEventListener("close", (e) => (closed = e.code));
+    ws.addEventListener("close", (e) => {
+      closed = e.code;
+      for (const f of onClose.splice(0)) f(closed);
+    });
     let req = 0;
     const s = {
       status: 101,
@@ -66,6 +70,15 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
       /** Every automatic claim sent, in send order: { doc, client, req, answer } (answer undefined until it comes; test-sync.mjs's #5986 case). */
       claims: [],
       get closed() { return closed; },
+      /** The close code once the socket is closed, or null if it is still open after `ms` (a bound for a failure, never
+       *  a wait for success: a close that comes sooner returns at once, so no test depends on how fast the box is). */
+      whenClosed(ms = 15000) {
+        if (closed !== null) return Promise.resolve(closed);
+        return new Promise((resolve) => {
+          const t = setTimeout(() => resolve(null), ms);
+          onClose.push((code) => (clearTimeout(t), resolve(code)));
+        });
+      },
       send: (m) => ws.send(JSON.stringify(m)),
       /** The next message `match` accepts, or null after 3 seconds. */
       next(match = () => true) {
@@ -145,7 +158,8 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
  * - `socket(cookie)`: a raw account socket in Node (makeSocket's), if wanted;
  * - `stop()`.
  */
-export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 } = {}) {
+// (cloud: true adds the cloud volumes' bindings, web/cloud/sync/cloud-route.ts: the bucket, the volume objects, the flag)
+export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0, cloud = false } = {}) {
   if (!Array.isArray(accounts) || accounts.length === 0) throw new Error("startCloud: name the accounts to allowlist");
   const require = createRequire(join(here, "../../site/package.json"));
   const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
@@ -159,10 +173,10 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 
         script: buildEntry(),
         compatibilityDate: "2026-10-01",
         d1Databases: ["SHARE_DB"],
-        r2Buckets: ["SHARE_BUCKET"],
+        r2Buckets: cloud ? ["SHARE_BUCKET", "CLOUD_BUCKET"] : ["SHARE_BUCKET"],
         name: "sync",
-        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(",") },
-        durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
+        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(","), ...(cloud ? { CLOUD_VOLUMES: "1", SYNC_URL_KEY: "cloud-url-key", SYNC_TEST_PIN_MS: "60000" } : {}) },
+        durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true }, ...(cloud ? { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true } } : {}) },
         ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } } },
       },
     ],
@@ -179,6 +193,7 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 
   return {
     url,
     mf,
+    fetchAt,
     signIn: (account_id) => signIn(account_id, url),
     enable: (cookie) => fetchAt(url, "/api/sync/v1/enable", { method: "POST", headers: { cookie, origin: url, "content-type": "application/json" }, body: "{}" }),
     socket: makeSocket(fetchAt, url, (id) => id.slice(id.indexOf("_") + 1)),

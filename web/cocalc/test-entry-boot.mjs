@@ -226,6 +226,110 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   e.store.close?.();
 }
 {
+  // (#13713) a refused open: the placeholder is read again on reconnect only while it's unchanged. Anything typed there,
+  // a rename or a cell added keeps the file from being read over it, and the page says why; the edit lock is never used
+  const run = async (edit, { lapses = 1 } = {}) => {
+    const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+    f.fail("AUTH_LAPSED", { times: lapses });
+    const doc = fakeDoc(true), root = doc.createElement("div");
+    const opened = [], statuses = [], locks = [];
+    const nb = { doc: null, snapshot() { return structuredClone(this.doc); } };
+    const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+    const e = await finishCocalcEntry(entry, { doc, root, notebook: nb, status: (t) => statuses.push(t), lockEdits: (on) => locks.push(on),
+      open: async (store) => { const d = await store.load(); opened.push(d); nb.doc = structuredClone(d); } });
+    const settle = async (n) => { for (let i = 0; i < 20 && opened.length < n; i++) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 5)); };
+    if (lapses > 1) { f.emit("reconnected"); await settle(2); } // (the second read refused too: a second placeholder)
+    edit?.(nb.doc);
+    f.emit("reconnected");
+    await settle(opened.length + 1);
+    e.store.close?.();
+    return { opened, statuses, locks };
+  };
+  const plain = await run(null);
+  ok(plain.opened.length === 2 && plain.opened[1]?.cells?.[0]?.code === "# Lab 1" && plain.locks.length === 0, "an unchanged placeholder: the file is read again on reconnect (the edit lock untouched)", plain.opened.length);
+  for (const [what, edit] of [["a cell typed", (d) => d.cells.push({ id: "n", type: "code", code: "# Keep this offline note" })],
+    ["the notebook renamed", (d) => { d.name = "New work"; }], ["the placeholder's text edited", (d) => { d.cells[0].code += " USER-NOTE"; }]]) {
+    const r = await run(edit);
+    ok(r.opened.length === 1 && r.statuses.some((t) => /wasn't read again from CoCalc: it has changes made here/.test(t)) && r.locks.length === 0, `${what} in the placeholder: not read over on reconnect, and the page says why`, r);
+  }
+  {
+    // (a second refused read with a different placeholder (the file unreadable as a notebook meanwhile), left unchanged:
+    //  once it's fixed, the next reconnect reads it: what's compared is the placeholder shown last, not the first one)
+    const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+    f.fail("AUTH_LAPSED", { times: 1 });
+    const doc = fakeDoc(true), root = doc.createElement("div");
+    const opened = [];
+    const nb = { doc: null, snapshot() { return structuredClone(this.doc); } };
+    const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+    const e = await finishCocalcEntry(entry, { doc, root, notebook: nb, open: async (store) => { const d = await store.load(); opened.push(d); nb.doc = structuredClone(d); } });
+    const wait = async (n) => { for (let i = 0; i < 20 && opened.length < n; i++) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 5)); };
+    f.touch("hw/lab1.ipynb", "{not json");
+    f.emit("reconnected"); await wait(2);
+    const first = opened[0]?.cells?.[0]?.code ?? "", second = opened[1]?.cells?.[0]?.code ?? "";
+    f.touch("hw/lab1.ipynb", NB);
+    f.emit("reconnected"); await wait(3);
+    ok(/Can't open/.test(second) && second !== first && opened.length === 3 && opened[2]?.cells?.[0]?.code === "# Lab 1", "a second, different placeholder left unchanged: read again on the next reconnect", { first, second, n: opened.length });
+    e.store.close?.();
+  }
+  {
+    // (a cell typed while the reconnect's read is out: checked again after the read, before anything is shown, so the
+    //  file isn't shown over it and the page says why (a TESTS review))
+    const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+    f.fail("AUTH_LAPSED", { times: 1 });
+    let held = null;
+    const files = { ...f.files, read: async (...a) => { if (held) await held.p; return f.files.read(...a); } };
+    const doc = fakeDoc(true), root = doc.createElement("div");
+    const opened = [], statuses = [];
+    const nb = { doc: null, snapshot() { return structuredClone(this.doc); } };
+    const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+    const e = await finishCocalcEntry(entry, { doc, root, notebook: nb, status: (t) => statuses.push(t),
+      open: async (store) => { const d = await store.load(); opened.push(d); nb.doc = structuredClone(d); } });
+    let release; held = { p: new Promise((r) => (release = r)) };
+    f.emit("reconnected");
+    await new Promise((r) => setTimeout(r, 10));
+    nb.doc.cells.push({ id: "n", type: "code", code: "# typed while the read was out" });
+    release();
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+    ok(opened.length === 2 && opened[1].cells.some((c) => c.code === "# typed while the read was out") && nb.doc.cells.some((c) => c.code === "# typed while the read was out") && statuses.some((t) => /changes made here/.test(t)) && e.store.loadGuard == null, "a cell typed while the reconnect's read is out: the file isn't shown over it, and the page says why", { n: opened.length, statuses });
+    e.store.close?.();
+  }
+  {
+    // (the same, with the page's open as it is: it detaches the notebook before the read and attaches the store's answer.
+    //  The edited placeholder is what the read gives, so the notebook is attached again, the store stays refused and
+    //  holds the edits as unsaved: a later edit is refused too, and sign-out asks; nothing is written (a Codex review:
+    //  a refused load left the editor detached, and sign-out dropped its edits unasked))
+    const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+    f.fail("AUTH_LAPSED", { times: 1 });
+    let held = null;
+    const files = { ...f.files, read: async (...a) => { if (held) await held.p; return f.files.read(...a); } };
+    const doc = fakeDoc(true), root = doc.createElement("div");
+    const statuses = [];
+    const nb = { doc: null, store: null, snapshot() { return structuredClone(this.doc); } };
+    const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+    const e = await finishCocalcEntry(entry, { doc, root, notebook: nb, status: (t) => statuses.push(t),
+      open: async (store) => { nb.store = null; const d = await store.load(); nb.store = store; nb.doc = structuredClone(d); } });
+    let release; held = { p: new Promise((r) => (release = r)) };
+    f.emit("reconnected");
+    await new Promise((r) => setTimeout(r, 10));
+    nb.doc.cells[0].code += " USER-NOTE";
+    release();
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+    const attached = nb.store === e.store && /USER-NOTE/.test(nb.doc.cells[0].code);
+    ok(attached && e.store.state === "refused" && e.store.unsynced() && statuses.some((t) => /changes made here/.test(t)), "an edit during the reconnect's read: the notebook attached again with it, the store refused, the edit unsaved (sign-out asks)", { attached, state: e.store.state, unsynced: e.store.unsynced() });
+    nb.doc.cells.push({ id: "t", type: "markdown", code: "ANOTHER-NOTE" });
+    e.store.markEdited(); // (as the attached notebook does on each change)
+    const saved = await e.store.save(nb.snapshot()).then(() => "saved", (x) => (x?.refused ? "refused" : String(x)));
+    const onDisk = new TextDecoder().decode(f.disk.get("hw/lab1.ipynb").bytes);
+    ok(saved === "refused" && e.store.unsynced() && !/USER-NOTE|ANOTHER-NOTE/.test(onDisk) && !f.calls.writeIfUnchanged, "…a later edit is refused and stays unsaved, and nothing reaches the file", { saved, calls: f.calls });
+    f.emit("reconnected");
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+    ok(/ANOTHER-NOTE/.test(JSON.stringify(nb.doc)) && e.store.state === "refused", "…and a later reconnect doesn't read over them either");
+    e.store.close?.();
+  }
+  const twice = await run((d) => { d.cells[0].code += " USER-NOTE"; }, { lapses: 2 });
+  ok(twice.opened.length === 2 && /Can't open/.test(twice.opened[1]?.cells?.[0]?.code ?? "") && twice.statuses.some((t) => /changes made here/.test(t)), "a second refused read, then an edit to that placeholder: not read over either", twice.opened.length);
+}
+{
   // (9) a malformed answer (a path that isn't a string): said in the status, never thrown
   const w = fakeWin();
   const real = w.fetch;
@@ -256,7 +360,8 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   ok(/if \(!ENTRY && qs\.has\("resume"\)\)/.test(src) && /if \(!ENTRY && remote && !opened\)/.test(src), "…never opens ?resume= or ?open= on the entry (a refused exchange opens nothing)");
   ok(/const signedOut = \(\) => \{[\s\S]{0,1500}ttShow\(false\); ttView\?\.destroy\(\);[\s\S]{0,200}\$\("#ttview"\)\.replaceChildren\(\)[\s\S]{0,200}kernels\.delete\(oid\)[\s\S]{0,200}consoleKernel = null;/.test(src) && /flushEdits: \(\) => nb\.saved\(\),/.test(src), "…sign-out tears down every view (TimeTravel, the interpreters, the console), and the editor's edits are flushed before sign-out decides");
   ok(/function startKernel\(e\) \{\n  if \(e\.started \|\| !kernelsMayStart \|\| entryGone\) return;/.test(src) && /async function toggleConsole\(show = consoleEl\.hidden\) \{\n  if \(entryGone\) return;/.test(src) && /sagebrush-console\.js", location\.href\)\.href\);[^\n]*\n[^\n]*\n  if \(entryGone\) \{ consoleEl\.hidden = true;/.test(src) && /const signedOut = \(\) => \{\n      entryGone = true;/.test(src) && /lockEdits: \(on\) => \{ if \(on\) \{[^}]*nb\.setReadOnly\(true\); \} else if \(!entryGone\) nb\.setReadOnly\(editsWereReadOnly\); \},/.test(src), "…signed out, no interpreter or console starts again (one still loading included), and the editor is locked while sign-out runs");
-  ok(/onSignedOut: signedOut/.test(src) && /const signedOut = \(\) => \{[\s\S]{0,600}\.close\?\.\(\)[\s\S]{0,1500}nbHistory = null;\s*try \{ nb\.discardUnsaved\(\); \} catch \{\}[\s\S]{0,200}replaceChildren\(\);[\s\S]{0,400}void Promise\.race\(\[dropEntryNotebook\(\), new Promise\(\(r\) => setTimeout\(r, 5000\)\)\]\)\.finally\(\(\) => \{ historyQueue = \[\]; location\.reload\(\); \}\);/.test(src) && /async function dropEntryNotebook\(\) \{\n  const endSwitch = await navLease\(\);\n  try \{\n    try \{ nb\.discardUnsaved\(\); nb\.detach\(\); nb\.load\(\{ mode: nb\.mode, cells: \[\] \}\); \} catch \{\}\n  \} finally \{ endSwitch\(\); \}/.test(src), "…after sign-out closes the store and history, forgets the unsaved edits, removes the view, empties the model holding the navigation lease, then loads the page again (a cancelled leave prompt keeps nothing of it)");
+  ok(/onSignedOut: signedOut/.test(src) && /const signedOut = \(\) => \{[\s\S]{0,1000}\.close\?\.\(\)[\s\S]{0,1500}nbHistory = null;\s*try \{ nb\.discardUnsaved\(\); \} catch \{\}[\s\S]{0,200}replaceChildren\(\);[\s\S]{0,700}void Promise\.race\(\[Promise\.all\(\[dropEntryNotebook\(\), draftsGone\]\), new Promise\(\(r\) => setTimeout\(r, 5000\)\)\]\)\.finally\(\(\) => \{ historyQueue = \[\]; location\.reload\(\); \}\);/.test(src) && /async function dropEntryNotebook\(\) \{\n  const endSwitch = await navLease\(\);\n  try \{\n    try \{ nb\.discardUnsaved\(\); nb\.detach\(\); nb\.load\(\{ mode: nb\.mode, cells: \[\] \}\); \} catch \{\}\n  \} finally \{ endSwitch\(\); \}/.test(src), "…after sign-out closes the store and history, forgets the unsaved edits, removes the view, empties the model holding the navigation lease, then loads the page again (a cancelled leave prompt keeps nothing of it)");
+  ok(/const signedOut = \(\) => \{[\s\S]{0,400}const draftsGone = who \? clearDrafts\(null, who\.accountId\)/.test(src) && /const signedOut = \(\) => \{[\s\S]{0,2500}document\.getElementById\("projlost"\)\?\.remove\(\);/.test(src), "…and removes the account's project drafts kept in this browser, and any offer of a refused draft's bytes, before the reload");
   ok(/entryBar\?\.setPath\(kind === "cocalc" \? id\.slice\("cocalc:"\.length\) : ""\);/.test(src) && /entryBar = e\.bar \?\? null;/.test(src), "…and keeps the trust bar's Open in CoCalc on the document shown");
 }
 
