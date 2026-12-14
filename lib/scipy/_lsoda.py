@@ -6,6 +6,8 @@ copyright, BSD license and ODEPACK attribution. The floating-point order is
 pinned by design/odeint-lsoda.md. Banded Jacobians are not implemented.
 """
 import math
+import sys
+import warnings
 from bisect import bisect_right
 import numpy as np
 
@@ -648,6 +650,18 @@ def _intdy(st, t, yh, dky):
     tp = st.tn - hu - 100.0 * _EPS * (st.tn + hu)
     if (t - tp) * (t - st.tn) > 0.0:
         return -2
+    _nordsieck(st, t, yh, dky)
+    return 0
+
+
+def _crosses(d, h):
+    """d = t + h - tcrit lies beyond tcrit in h's direction; unlike
+    d * h > 0.0, the signs cannot underflow (1e-157 * -1e-154 == -0.0)."""
+    return d > 0.0 if h > 0.0 else d < 0.0
+
+
+def _nordsieck(st, t, yh, dky):
+    """The step's Nordsieck polynomial at t, with no range check."""
     s = _div(t - st.tn, st.h)
     n, nyh = st.n, st.nyh
     for i in range(n):
@@ -656,7 +670,6 @@ def _intdy(st, t, yh, dky):
         c = st.nq - jb
         for i in range(n):
             dky[i] = yh[i + c * nyh] + s * dky[i]
-    return 0
 
 
 # Ported from ODEPACK LSODA (public domain) / SciPy 1.18.1 (BSD-3):
@@ -736,18 +749,27 @@ def _finish(st, t, istate):
     return t, istate
 
 
-def _admit_workspace(n, dense):
+def _admit_workspace(n, dense, reserved=0):
     # The fixed workspace limit is independent of available host memory.
-    # The Adams lists hold 13*n history slots and three n-vectors. Dense
-    # factorization adds n*n+2 slots and n pivots, only upon a BDF switch.
-    slots = 16*n + 13
+    # The Adams lists hold 13*n history slots, three n-vectors and the work
+    # vector y. Dense factorization adds n*n+2 slots and n pivots, only upon
+    # a BDF switch. reserved is the bytes of odeint's outputs, admitted
+    # together with the workspace (design/odeint-runtime-core.md, open item 2).
+    slots = 17*n + 13
     if dense:
         slots += n*n + n + 2
-    need = 8*slots
+    need = 8*slots + reserved
     if need > _WORKSPACE_LIMIT:
         from _memguard import memory_guard
-        raise memory_guard("LSODA dense workspace" if dense else "LSODA Adams workspace",
+        what = "LSODA dense workspace" if dense else "LSODA Adams workspace"
+        raise memory_guard(what + " and odeint's outputs" if reserved else what,
                            need,_WORKSPACE_LIMIT,"solver workspace",fixed=True)
+
+
+def _output_bytes(n, m, full_output):
+    # out is an m x n float64 array; the infodict has four float64 and five
+    # int32 arrays of m-1 entries each.
+    return 8*m*n + (52*max(m - 1, 0) if full_output else 0)
 
 
 # Ported from ODEPACK LSODA (public domain) / SciPy 1.18.1 (BSD-3):
@@ -812,11 +834,19 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
         st.tn = t
         st.tsw = t
         st.maxord = st.mxordn
+        st.h0_short = False
         if itask == 4:
             if (tcrit - tout) * (tout - t) < 0.0:
                 return _mark_error(st, t)
-            if h0 != 0.0 and (t + h0 - tcrit) * h0 > 0.0:
+            if h0 != 0.0 and _crosses(t + h0 - tcrit, h0):
                 h0 = tcrit - t
+                # t + (tcrit - t) can round past tcrit (1 + (0.1 - 1) ==
+                # 0.09999999999999998); then shrink as the in-step clamps do,
+                # and take the first step's outputs up to tcrit from its
+                # polynomial, not from the step's end just short of tcrit.
+                if _crosses(t + h0 - tcrit, h0):
+                    h0 *= 1.0 - 4.0 * _EPS
+                    st.h0_short = True
         st.jstart = 0
         st.nhnil = 0
         st.nst = 0
@@ -890,6 +920,9 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             if (st.tn - tout) * st.h < 0.0:
                 hmx = abs(st.tn) + abs(st.h)
                 if abs(st.tn - tcrit) <= 100.0 * _EPS * hmx:
+                    if st.h0_short and st.nst == 1:
+                        _nordsieck(st, tout, yh, y)
+                        return _finish(st, tout, 2)
                     for i in range(n):
                         y[i] = yh[i]
                     return _finish(st, tcrit, 2)
@@ -950,7 +983,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             st.maxord = st.mxords if st.meth == 2 else st.mxordn
             if st.meth == 2 and not (st.insufr or st.insufi):
                 if len(wm) == 0:
-                    _admit_workspace(n,True)
+                    _admit_workspace(n,True,st.reserved)
                     wm.extend([0.0]*(n*n + 2))
                     ipiv.extend([0]*n)
                 wm[0] = math.sqrt(_EPS)
@@ -969,6 +1002,10 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             return _finish(st, tout, 2)
         hmx = abs(st.tn) + abs(st.h)
         if abs(st.tn - tcrit) <= 100.0 * _EPS * hmx:
+            if st.h0_short and st.nst == 1:
+                # tout lies in (tn, tcrit] here: it may be short of tcrit.
+                _nordsieck(st, tout, yh, y)
+                return _finish(st, tout, 2)
             for i in range(n):
                 y[i] = yh[i]
             return _finish(st, tcrit, 2)
@@ -1008,9 +1045,80 @@ class _State:
         self.hu = self.tn = self.tsw = self.tolsf = 0.0
         self.nst = self.nfe = self.nje = self.nqu = self.mused = 0
         self.imxer = 0
+        self.h0_short = False
         self.hmin = self.hmxi = 0.0
         self.el = [0.0] * 13
         self.snapshot = (0.0, 0.0, 0.0, 0, 0, 0, 0, 0)
+        self.reserved = 0
+
+
+# SciPy 1.18.1 converts an ndarray that func or Dfun returns to float64 by
+# NumPy's 'safe' rule, before any shape check (black-box runs): a complex,
+# object or string array is refused, never cast with a ComplexWarning.
+def _safe_float(r):
+    if isinstance(r, np.ndarray) and r.dtype.kind not in "biuf":
+        raise TypeError("Cannot cast %s from %r to dtype('float64') according to the rule 'safe'"
+                        % ("scalar" if r.ndim == 0 else "array data", r.dtype))
+
+
+def _complex_warning():
+    # (attributed to odeint's frame in scipy.integrate, as SciPy's cast warns
+    # from its odeint wrapper: one location, whatever the RHS's container)
+    level, fr = 2, sys._getframe(1)
+    while fr is not None and fr.f_globals.get("__name__") != "scipy.integrate":
+        level, fr = level + 1, fr.f_back
+    warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
+                  stacklevel=level if fr is not None else 2)
+
+
+def _array_float(r):
+    # (an object's __array__ asked for float64, as NumPy's conversion asks)
+    a = type(r).__array__(r, np.dtype(float), copy=None)
+    return a if isinstance(a, np.ndarray) else np.asarray(a)
+
+
+def _discover(v):
+    # NumPy's discovery, before any conversion: a list or tuple as it is,
+    # another sequence by iterating it (as PySequence_Fast), an array-like
+    # as an array; returns the materialized nesting and whether a NumPy
+    # complex scalar is in it.
+    if isinstance(v, np.complexfloating):
+        return v, True
+    if not isinstance(v, np.ndarray) and hasattr(type(v), "__array__"):
+        return np.asarray(v), False
+    if _is_seq(v):
+        items = [_discover(x) for x in (v if type(v) in (list, tuple) else list(v))]
+        return [x for x, _ in items], any(c for _, c in items)
+    return v, False
+
+
+def _shape_probe(v):
+    if isinstance(v, list):
+        return [_shape_probe(x) for x in v]
+    return np.zeros(v.shape) if isinstance(v, np.ndarray) else 0.0
+
+
+def _is_seq(v):
+    # (a sequence as NumPy discovers one; str and bytes are scalars)
+    t = type(v)
+    return (not isinstance(v, (str, bytes, bytearray, dict, np.ndarray, np.generic))
+            and hasattr(t, "__len__") and hasattr(t, "__getitem__"))
+
+
+def _real_values(v):
+    # Each element in order, as NumPy's float64 conversion: a NumPy complex
+    # scalar by its real part (complex's own, not an overridden .real or
+    # __float__) with ComplexWarning, a Python complex by float() (its
+    # subclass's __float__), anything else by NumPy's conversion, so an
+    # earlier bad element raises before a later warning.
+    if isinstance(v, np.complexfloating):
+        _complex_warning()
+        return complex.real.__get__(v)
+    if isinstance(v, list):
+        return [_real_values(x) for x in v]
+    if isinstance(v, complex):
+        return float(v)
+    return v if isinstance(v, np.ndarray) else np.asarray(v, dtype=float).item()
 
 
 # Ported from SciPy 1.18.1 (BSD-3): scipy/integrate/_odepackmodule.c,
@@ -1019,12 +1127,13 @@ def _rhs_thunk(func, args, n, tfirst):
     def f(tv, yv, out):
         ya = np.array(yv, dtype=float)
         r = func(float(tv), ya, *args) if tfirst else func(ya, float(tv), *args)
-        if isinstance(r, np.ndarray) and r.ndim == 0 and r.dtype.kind not in "biuf":
-            raise TypeError("Cannot cast scalar from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
+        _safe_float(r)
         # The common small-RHS list and scalar cases need no temporary
         # ndarray. Convert each original result after checking its container;
         # the general path retains shape and safe-scalar error behavior.
-        if type(r) is list and len(r) == n:
+        # (not a NumPy complex element: its subclass's __float__ is not its
+        # value)
+        if type(r) is list and len(r) == n and not any(isinstance(v, np.complexfloating) for v in r):
             try:
                 values = [float(v) for v in r]
             except (TypeError, ValueError):
@@ -1036,6 +1145,23 @@ def _rhs_thunk(func, args, n, tfirst):
         if n == 1 and isinstance(r, (float, int)):
             out[0] = float(r)
             return
+        # As SciPy's conversion (NumPy's, without forced casting): an array,
+        # or an object's __array__, is cast safely, so a complex or object
+        # one is refused; NumPy complex scalars, alone or in any sequence,
+        # give their real parts with ComplexWarning (a Python complex stays
+        # refused).
+        # Discovery (shape included) precedes any conversion or warning.
+        if not isinstance(r, np.ndarray) and hasattr(type(r), "__array__"):
+            r = _array_float(r)
+        if isinstance(r, np.ndarray):
+            if r.dtype.kind not in "biuf":
+                raise TypeError("Cannot cast %s from %r to dtype('float64') according to the rule 'safe'"
+                                % ("scalar" if r.ndim == 0 else "array data", r.dtype))
+        else:
+            found, complex_found = _discover(r)
+            if complex_found:
+                np.asarray(_shape_probe(found), dtype=float)
+                r = _real_values(found)
         a = np.asarray(r, dtype=float)
         if a.ndim > 1:
             raise RuntimeError("The array returned by func must be one-dimensional, but got ndim=%d." % a.ndim)
@@ -1053,6 +1179,7 @@ def _jac_thunk(jac, args, n, tfirst, col_deriv):
     def j(tv, yv):
         ya = np.array(yv, dtype=float)
         r = jac(float(tv), ya, *args) if tfirst else jac(ya, float(tv), *args)
+        _safe_float(r)
         a = np.asarray(r, dtype=float)
         if a.ndim > 2:
             raise RuntimeError("The Jacobian array must be two dimensional, but got ndim=%d." % a.ndim)
@@ -1104,9 +1231,11 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
     y = [float(v) for v in y0]
     n, m = len(y), len(tt)
     lrw, liw = _lrw_liw(n, mxordn, mxords)
-    _admit_workspace(n,False)
+    reserved = _output_bytes(n, m, full_output)
+    _admit_workspace(n,False,reserved)
     jac = None if Dfun is None else _jac_thunk(Dfun, args, n, tfirst, col_deriv)
     st = _State(n, rt, at, itol, 2 if Dfun is None else 1, jac, lrw, liw)
+    st.reserved = reserved
     yh, ewt, savf, acor, wm, ipiv = ([0.0]*(13*n), [0.0]*n, [0.0]*n,
                                    [0.0]*n, [], [])
     f = _rhs_thunk(func, args, n, tfirst)

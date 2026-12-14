@@ -14,6 +14,10 @@ import { preparse } from "./sagepre";
 import { magmaToPython } from "./magma";
 import { matlabToPython } from "./matlab";
 import { ipythonSyntax } from "./help-syntax";
+import { analyzeR } from "./r-names";
+
+/** Whether R cells get the names analysis (src/r-names.ts) when analyzeCell isn't told: off, every R cell is opaque. */
+export const R_NAMES_DEFAULT = false;
 import { expandMagics, codeParser } from "./magic-syntax";
 import { isTranslated, type DocumentMode } from "./modes";
 
@@ -124,6 +128,25 @@ export interface CellAnalysis {
    * another cell and never conflict with each other (src/notebook-graph.ts)
    */
   injects?: Set<string>;
+  /**
+   * that what it defines and reads can't be known (ours): every cell below it on the page is its descendant, so it
+   * never leaves one showing a result from before it ran (src/notebook-graph.ts).  An R cell is opaque when its effect
+   * can't be read from its text (src/r-names.ts: library(), eval(), ...).
+   */
+  opaque?: boolean;
+  /**
+   * an R cell's names (ours; src/r-names.ts), page-ordered: R binds them in one environment in the order cells run, so
+   * a name may be defined by several cells.  Not the dataflow's defs and refs (those stay empty for R): the graph
+   * gives them invalidation edges, each to the cells below that use the name, down to the next that defines it
+   * (src/notebook-graph.ts).  fnRefs: the names read inside its function bodies (read when one is called, by the
+   * calling cell).  Absent when the cell is opaque.
+   */
+  ordered?: { defs: Set<string>; refs: Set<string>; deleted: Set<string>; fnRefs: Set<string> };
+  /**
+   * an opaque R cell's kind (src/r-names.ts): "session" binds no name a later cell would read; "dispatch" defines a
+   * method later cells may dispatch to; absent: it may bind any name
+   */
+  opaqueKind?: "session" | "dispatch";
 }
 
 const clone = (x: any): any =>
@@ -503,10 +526,17 @@ class Visitor {
  * Magma cells after translation to Python, as they run.  In Sage, a top-level
  * `var('x y')` (or `function('f')`) defines its names, as running it does.
  */
-export function analyzeCell(source: string, cellId = "c", opts: { mode?: DocumentMode; strict?: boolean } = {}): CellAnalysis {
-  // (R, lib/_rill: no def/use analysis yet, and R is never parsed as Python: the cell defines and reads nothing the
-  // graph sees, so cells run in page order and nothing reruns on its account; an R notebook is not reactive)
-  if (opts.mode === "r") return { defs: new Set(), refs: new Set(), deleted: new Set(), mutations: new Set(), imports: new Map(), unbinds: new Set(), outputs: new Set() };
+export function analyzeCell(source: string, cellId = "c", opts: { mode?: DocumentMode; strict?: boolean; rNames?: boolean } = {}): CellAnalysis {
+  // (R, lib/_rill: never parsed as Python)
+  if (opts.mode === "r") {
+    const none = { defs: new Set<string>(), refs: new Set<string>(), deleted: new Set<string>(), mutations: new Set<string>(), imports: new Map<string, string>(), unbinds: new Set<string>(), outputs: new Set<string>() };
+    // (the R names analysis is OFF by default (R_NAMES_DEFAULT): every R cell is opaque, as #12615 made them, so running
+    // one reruns or stales every cell below it.  On (opts.rNames), its names are page-ordered, opaque only where the
+    // text can't tell; turning it on by default waits on the GNU R probe running clean over the review's findings)
+    if (!(opts.rNames ?? R_NAMES_DEFAULT)) return { ...none, opaque: true };
+    const r = analyzeR(source);
+    return r.opaque ? { ...none, opaque: true, ...(r.kind ? { opaqueKind: r.kind } : {}) } : { ...none, ordered: r.names };
+  }
   // (marimo: some frontends send non-breaking spaces)
   source = source.replaceAll(" ", " ");
   // (IPython's obj? help lines and magics, as the notebook runs them: the
@@ -520,6 +550,8 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   // and its own names (_m, _L, temporaries) start with _, the cell's own)
   else if (opts.mode === "matlab") source = matlabToPython(source, "<cell>", { cell: true }).replace(/^import _matlab as _m\n_m\.begin\([^\n]*\)\n/, "");
   const tree = parse(source, "exec") as Node;
+  // (the visit below reshapes the tree: MATLAB's names passed as text are read first)
+  const mnames = opts.mode === "matlab" ? matlabNames(tree) : null;
   if (ipython) expandMagics(tree, codeParser(opts.mode === "sage"));
   const handlers = exceptNames(tree);
   // (strict: exactly marimo's analysis, without our corrections for Python's
@@ -559,9 +591,17 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   const refs = new Set([...v.refs.keys()].filter((n) => !injectedAt.has(n) || readEarly.has(n)));
   if (opts.mode === "matlab") {
     // (MATLAB's ans is every bare expression's value: no cell's to share; and
-    // the translation's own machinery reads globals(), locals(), BaseException)
+    // the translation's own machinery reads globals(), locals() and, in its handlers, BaseException, a name the
+    // cell reads only when it names it: then the translation looks it up by its text. A variable the cell names
+    // globals or locals is _k_globals, below)
     defs.delete("ans");
-    for (const n of ["ans", "globals", "locals", "BaseException"]) refs.delete(n);
+    for (const n of ["ans", "globals", "locals"]) refs.delete(n);
+    const mn = mnames!;
+    if (!mn.lookups.has("BaseException")) refs.delete("BaseException");
+    // (the names the translation spells another way or passes as text: matlabNames, read before the visit)
+    for (const n of mn.keywordDefs) defs.add(n);
+    // (and read: the translation looks it up by its text, "_k_lambda" in globals())
+    for (const n of mn.lookups) if (n.startsWith(KW)) refs.add(n.slice(KW.length));
   }
   return {
     defs,
@@ -575,6 +615,30 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     mayShow: ipython && tree.body.length > 0 && tree.body[tree.body.length - 1]._type === "Expr",
     ...(injects.size ? { injects } : {}),
   };
+}
+
+// (src/matlab.ts pyName: a MATLAB name that is a Python keyword is spelled _k_ and the name)
+const KW = "_k_";
+// MATLAB's names the translation spells another way or passes as text, not as Python names (audit B1299): a
+// workspace variable named like a Python keyword (_k_lambda), assigned outside the cell's functions; the names a
+// read looks up by their text ("x" in globals()). (clear x is no deletion here: backlog #5472)
+function matlabNames(tree: Node): { lookups: Set<string>; keywordDefs: Set<string> } {
+  const lookups = new Set<string>(), keywordDefs = new Set<string>();
+  const str = (n: any): string | undefined => (n && n._type === "Constant" && typeof n.value === "string" ? n.value : undefined);
+  const scan = (n: any, inFn = false): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach((e) => scan(e, inFn));
+    if (n._type === "FunctionDef") inFn = true;
+    if (!inFn && n._type === "Name" && n.ctx?._type === "Store" && typeof n.id === "string" && n.id.startsWith(KW))
+      keywordDefs.add(n.id.slice(KW.length));
+    if (n._type === "Compare" && n.ops?.length === 1 && n.ops[0]?._type === "In" && n.comparators?.[0]?._type === "Call" && n.comparators[0].func?._type === "Name" && n.comparators[0].func.id === "globals") {
+      const t = str(n.left);
+      if (t !== undefined) lookups.add(t);
+    }
+    for (const k of Object.keys(n)) if (k !== "_type") scan(n[k], inFn);
+  };
+  scan(tree);
+  return { lookups, keywordDefs };
 }
 
 // The names of `except E as x` handlers at a module's top level (through
