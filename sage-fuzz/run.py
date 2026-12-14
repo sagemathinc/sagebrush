@@ -101,21 +101,50 @@ def brush(program, tree=ROOT):
         return rows, [x.split()[1] for x in lines if x.startswith("refused ")]
 
 
+PYCLASS = re.compile(r"<class '([\w.]+)'>")
+# Library classes that behave alike for an operation (same methods and values), checked
+# against Sage 10.10; any other class difference is a parent difference.  (Integer factor's
+# IntegerFactorization is not listed: Sagebrush's Factorization lacks .unit(), #15489 review.)
+EQUIVALENT_CLASSES = {
+    "poly.factor": {frozenset({"sage.structure.factorization.Factorization",
+                               "_sage_poly.PolyFactorization"})},
+}
+
+
+def same_but_class_name(op, a, b):
+    """Both parents are Python classes that this operation's allowlist pairs as equivalent."""
+    x, y = PYCLASS.fullmatch(a), PYCLASS.fullmatch(b)
+    return bool(x and y) and frozenset({x.group(1), y.group(1)}) in EQUIVALENT_CLASSES.get(op, ())
+
+
 def parts(row):
+    """(display, exact components, equality marker, parent) of a value row."""
     value, parent = row.rsplit(" | ", 1)
+    eq = ""
+    if value.endswith(" | equal"):
+        value, eq = value[:-len(" | equal")], "equal"
     display, _, exact = value.partition(" | exact=")
-    return display, exact, parent
+    return display, exact, eq, parent
 
 
-def regression(ref, got, base):
-    """Each previously matching component is an independent gate."""
-    if base is None or got in (ref, base) or "SKIP" in (ref, got, base):
+def regression(ref, got, base, op=None):
+    """Each component that matched the reference at the base (the parent also when the base's
+    parent was an allowlisted equivalent) is an independent gate; a process fault always is."""
+    if base is None or got in (ref, base):
+        return False
+    if got in ("ERR EnginePanic", "ERR Timeout"):
+        return True
+    if "SKIP" in (ref, got, base):
         return False
     if got.startswith("ERR "):
         return True
     if ref.startswith("ERR ") or base.startswith("ERR "):
         return ref == base
-    return any(h != r == b for r, h, b in zip(parts(ref), parts(got), parts(base)))
+    r, h, b = parts(ref), parts(got), parts(base)
+    if any(hc != rc == bc for rc, hc, bc in zip(r[:3], h[:3], b[:3])):
+        return True
+    same = r[3] == b[3] or same_but_class_name(op, r[3], b[3])
+    return same and h[3] != b[3]
 
 
 def compare(seed, run, pin, head=None, area=None):
@@ -123,7 +152,7 @@ def compare(seed, run, pin, head=None, area=None):
     ref = run(program)
     actual, refused = brush(program, head or ROOT)
     master = brush(program)[0] if head else ref
-    diff = [k for k in actual if actual[k] != ref[k] and (not head or regression(ref[k], actual[k], master.get(k)))]
+    diff = [k for k in actual if actual[k] != ref[k] and (not head or regression(ref[k], actual[k], master.get(k), program[k].op))]
     leaks = []
     if diff:
         with oracle(pin) as (_, fresh):

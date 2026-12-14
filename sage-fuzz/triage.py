@@ -13,7 +13,7 @@ from pathlib import Path
 
 from gen import generate, render
 from registry import OPS
-from run import ROOT, brush, checkpoint, oracle, parts, regression
+from run import ROOT, brush, checkpoint, oracle, same_but_class_name, parts, regression
 from shrink import shrink
 
 KNOWN = json.loads(Path(__file__).with_name("known.json").read_text())
@@ -51,7 +51,6 @@ def adjacent(a, b, parent, exact_a="", exact_b=""):
 
 
 LABEL = re.compile(r"v\d+")
-PYCLASS = re.compile(r"<class '([\w.]+)'>")
 
 
 def cascade(s, refs, gots):
@@ -63,23 +62,6 @@ def cascade(s, refs, gots):
             if g.startswith("ERR ") and not r.startswith("ERR "):
                 return True
     return False
-
-
-# Library classes that behave alike for an operation (same methods and values), checked
-# against Sage 10.10; any other class difference is a parent difference (Codex review of #15489:
-# a general rule hid a factorization whose .unit() failed).
-EQUIVALENT_CLASSES = {
-    "exact.factor": {frozenset({"sage.structure.factorization_integer.IntegerFactorization",
-                                "sage_all.Factorization"})},
-    "poly.factor": {frozenset({"sage.structure.factorization.Factorization",
-                               "_sage_poly.PolyFactorization"})},
-}
-
-
-def same_but_class_name(op, a, b):
-    """Both parents are Python classes that this operation's allowlist pairs as equivalent."""
-    x, y = PYCLASS.fullmatch(a), PYCLASS.fullmatch(b)
-    return bool(x and y) and frozenset({x.group(1), y.group(1)}) in EQUIVALENT_CLASSES.get(op, ())
 
 
 def classify(s, ref, got, refused=False, refs=None, gots=None):
@@ -106,8 +88,8 @@ def classify(s, ref, got, refused=False, refs=None, gots=None):
         return "Crash/hang"
     if got.startswith("ERR "):
         return "Error vs value"
-    (a, x, p), (b, y, q) = parts(ref), parts(got)
-    if (a, x) == (b, y):
+    (a, x, e, p), (b, y, f, q) = parts(ref), parts(got)
+    if (a, x, e) == (b, y, f):
         if same_but_class_name(s.op, p, q):
             return "Class name"
         return "Silent wrong (parent)"

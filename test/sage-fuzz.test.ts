@@ -82,8 +82,15 @@ assert classify(uses, "4*x + 1 | ZZ['x']", "ERR AttributeError", False,
 assert not actionable("Cascade", one)
 fac = ("1 | <class 'sage.structure.factorization_integer.IntegerFactorization'>", "1 | <class 'sage_all.Factorization'>")
 efac = Statement("exact.factor", "factor({})", (Value("ZZ", "12"),))
-assert classify(efac, *fac) == "Class name" and not actionable("Class name", fac[0])
-assert classify(s, *fac) == "Silent wrong (parent)"  # only for the operation that lists the pair
+# (integer factor is not allowlisted: Sagebrush's Factorization lacks .unit())
+assert classify(efac, *fac) == "Silent wrong (parent)"
+from run import regression
+F, P, S = ("<class 'sage.structure.factorization.Factorization'>", "<class '_sage_poly.PolyFactorization'>",
+           "<class 'sage_all.Factorization'>")
+assert regression(f"3 | {F}", f"3 | {S}", f"3 | {P}", "poly.factor")  # left the allowlisted class
+assert not regression(f"3 | {F}", f"3 | {P}", f"3 | {P}", "poly.factor")
+assert regression("2 | equal | <class 'int'>", "1 | Integer Ring", "2 | Integer Ring", "fields.hash")
+assert regression("2*x | ZZ", "ERR Timeout", "SKIP", "poly.add")
 pfac = Statement("poly.factor", "({}).factor()", (Value("ZZ['x']", "ZZ['x']([3,0])"),))
 assert classify(pfac, "3 | <class 'sage.structure.factorization.Factorization'>", "3 | <class '_sage_poly.PolyFactorization'>") == "Class name"
 assert classify(pfac, "3 | <class 'sage.structure.factorization.Factorization'>", "3 | <class 'sage_all.Factorization'>") == "Silent wrong (parent)"
