@@ -2070,9 +2070,10 @@ def nsolve(*args, **kwargs):
     # (the point as a 100-bit constant put in place of the variable in the expression's form, then
     # evaluated at 100 bits: substituting an exact Rational made x**10000 an exact power, over 120 s, and
     # a double was folded in doubles at substitution, x - 1e17 at 1/4 was -1e17 (ENGINE review of #12095))
-    # (the engine's own symbol token, whose length is the name's UTF-8 byte count: the character count made
+    # (the engine's own symbol token, from the name stored in the expression (str(x); a symbol renamed after it was
+    # made keeps its old token), its length the UTF-8 byte count: the character count made
     # a non-ASCII name such as symbols(r"α\:3") miss its token, a TypeError (#14215))
-    tok = _E._sym_s(getattr(x, "name", None) or str(x))
+    tok = _E._sym_s(str(x))
     form = f._e._s
 
     def g(t):
