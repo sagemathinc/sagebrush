@@ -1,0 +1,17 @@
+[('legend_label', 'curve')] | [('curve', 'default'), ('curve', 'default'), ('curve', 'default')]
+[('legend_label', ['a', 'b', 'c'])] | [('a', 'default'), ('b', 'default'), ('c', 'default')]
+[('legend_label', ('a', 'b', 'c'))] | [('a', 'default'), ('b', 'default'), ('c', 'default')]
+[('color', 'red'), ('legend_label', 'curve')] | [('curve', 'red'), ('curve', 'red'), ('curve', 'red')]
+[('color', (1, 0, 0)), ('legend_label', 'curve'), ('thickness', 2)] | [('curve', (1, 0, 0)), ('curve', (1, 0, 0)), ('curve', (1, 0, 0))]
+[('color', (1, 0, 0))] | [(None, (1, 0, 0)), (None, (1, 0, 0)), (None, (1, 0, 0))]
+[('color', (1, 0, 0, 1))] | [(None, (1, 0, 0, 1)), (None, (1, 0, 0, 1)), (None, (1, 0, 0, 1))]
+[('color', [1, 0, 0])] | [(None, [1, 0, 0]), (None, [1, 0, 0]), (None, [1, 0, 0])]
+[('color', (0.250000000000000, 0.500000000000000, 0.750000000000000))] | [(None, (0.250000000000000, 0.500000000000000, 0.750000000000000)), (None, (0.250000000000000, 0.500000000000000, 0.750000000000000)), (None, (0.250000000000000, 0.500000000000000, 0.750000000000000))]
+[('color', [(1, 0, 0), (0, 1, 0), (0, 0, 1)])] | [(None, (1, 0, 0)), (None, (0, 1, 0)), (None, (0, 0, 1))]
+[('color', ['red', 'blue', 'green'])] | [(None, 'red'), (None, 'blue'), (None, 'green')]
+[('color', ('red', 'blue', 'green'))] | [(None, 'red'), (None, 'blue'), (None, 'green')]
+[('color', 'red')] | [(None, 'red'), (None, 'red'), (None, 'red')]
+[('color', ['red', (0, 1, 0), 'blue'])] | [(None, 'red'), (None, (0, 1, 0)), (None, 'blue')]
+[('color', ['red'])] | 3 (None, 'red')
+[('color', [(1, 0, 0)])] | 3 (None, (1, 0, 0))
+[('legend_label', ['a'])] | 3 a

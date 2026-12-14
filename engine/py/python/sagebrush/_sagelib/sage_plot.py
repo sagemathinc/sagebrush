@@ -858,11 +858,21 @@ def plot(f, *args, **options):
         g = Graphics()
         colors = options.pop("color", None)
         labels = options.pop("legend_label", None)
+        # (a list of colors is one per function, the rest by default; a tuple or
+        # list of numbers is one RGB(A) color, for all of them, as Sage's)
+        per = isinstance(colors, (list, tuple)) and any(isinstance(c, (str, list, tuple)) for c in colors)
         for i, fi in enumerate(f):
             o = dict(options)
-            o["color"] = colors[i] if isinstance(colors, (list, tuple)) else (colors or TAB10[i % 10])
+            if per:
+                o["color"] = colors[i] if i < len(colors) else TAB10[i % 10]
+            else:
+                o["color"] = colors if colors is not None else TAB10[i % 10]
+            # (a list of labels is one per function; one label is every function's)
             if isinstance(labels, (list, tuple)):
-                o["legend_label"] = labels[i]
+                if i < len(labels):
+                    o["legend_label"] = labels[i]
+            elif labels is not None:
+                o["legend_label"] = labels
             g = g + plot(fi, *args, **o)
         return g
     gopts, p = _split(options)
