@@ -176,6 +176,13 @@
    "upstream": "matplotlib 3.11.1",
    "reason": "Matplotlib 3.11.1's own Axes3D.errorbar signature (inspect.signature): x, y, z, then zerr, yerr, xerr, fmt, barsabove, errorevery, ecolor, elinewidth, capsize, capthick, the x, y and z lolims/uplims, axlim_clip, keyword-only data. The 3-D Axes inherited the 2-D signature, so the recorded one read a fourth positional argument as xerr where matplotlib's is zerr. The 3-D Axes still raises NotImplementedError when errorbar is called (3-D lines aren't drawn yet), as it did before; only the signature a call binds to changes, to matplotlib's (#13379).",
    "pr": 13515
+  },
+  {
+   "name": "numpy.nextafter",
+   "old": "(x1, x2, out=, **kw=)",
+   "new": "(x1, x2, *args=, out=, **kw=)",
+   "reason": "NumPy's ufunc call parses its output positionally and by keyword differently (NumPy 2.5.1): a positional output must be an array or None (np.nextafter(1.0, 2.0, (o,)) is a TypeError, 'return arrays must be of ArrayType', leaving o untouched), a keyword out= may be a tuple of one, both together are refused, and a fourth positional argument is refused; one parameter can't tell a positional tuple from a keyword one. Every call the recorded signature took is still taken with its meaning, except the positional tuple NumPy refuses (Codex review of daedaa16).",
+   "pr": 9980
   }
  ]
 }
