@@ -719,6 +719,65 @@ def test_space_checks():
         shutil.rmtree(d)
 
 
+
+def test_keys_from_before_the_racy_rule_are_never_trusted():
+    # a base written before the racy-clean rule (scan.racy) may hold a key recorded in the same tick as its hash:
+    # opening it writes nothing; its keys aren't given to the scan (known() has none) until settle_keys drops them
+    # all, in the run's final commit; a run that dies before leaves it unsettled, and later opens keep keys recorded
+    # since
+    d = tmp()
+    try:
+        b = St.Base.open(d, *IDENT)
+        assert not b.stale_keys                                        # (a new base starts under the rule)
+        b.record("a", row(7))
+        b.close()
+        c = sqlite3.connect(b.path, isolation_level=None)
+        try:
+            assert c.execute("SELECT v FROM meta WHERE k = 'keys'").fetchone() == ("racy-clean",)
+            c.execute("DELETE FROM meta WHERE k = 'keys'")          # (as master wrote it)
+        finally:
+            c.close()
+        size = os.path.getsize(b.path)
+        b = St.Base.open(d, *IDENT)
+        assert b.stale_keys and b.known() == {"a": ((0, 0, 0, 0, 0), row(7).sha256)} and b.commits == 0
+        assert b.rows_one("a").key == row(7).key                        # (nothing written at open)
+        b.close()                                                      # (a run that dies before settling)
+        b = St.Base.open(d, *IDENT)
+        assert b.stale_keys
+        b.settle_keys()
+        assert b.commits == 0 and not b.stale_keys
+        b.flush()                                                      # (the run's final commit)
+        assert b.commits == 1 and b.rows_one("a").key == (0, 0, 0, 0, 0)
+        b.record("a", row(7))
+        b.close()
+        b = St.Base.open(d, *IDENT)
+        assert not b.stale_keys and b.known()["a"][0] == row(7).key and b.damaged is None and size > 0
+        b.close()
+    finally:
+        shutil.rmtree(d)
+
+
+def test_refresh_keys_is_one_statement_in_the_batch():
+    d = tmp()
+    try:
+        b = St.Base.open(d, *IDENT)
+        for i in range(St.BATCH + 1):
+            b.record("f%d" % i, Row("%064x" % i, fid="f%d" % i))
+        b.flush()
+        n = b.commits
+        b.refresh_keys([("f%d" % i, "%064x" % i, (i, i, i, i + 1, 1)) for i in range(St.BATCH + 1)]
+                       + [("f0", "f" * 64, (9, 9, 9, 9, 9)), ("nowhere", "0" * 64, (1, 1, 1, 1, 1))])
+        assert b.commits == n and b.pending == 0                         # (nothing committed yet: the run's end does)
+        b.flush()
+        assert b.commits == n + 1
+        rows = b.rows()
+        assert rows["f0"].key == (0, 0, 0, 1, 1) and rows["f1000"].key == (1000, 1000, 1000, 1001, 1)
+        assert "nowhere" not in rows                                     # (only rows with that hash, never new ones)
+        b.close()
+    finally:
+        shutil.rmtree(d)
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):

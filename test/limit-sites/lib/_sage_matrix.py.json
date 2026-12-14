@@ -145,7 +145,7 @@
  },
  "lib/_sage_matrix.py :: Matrix.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",
-  "owner": "pcimc quick wins 3 (@sagebrush-sage2)",
+  "owner": "pcimc quick wins 3",
   "reason": "Sage's TypeError messages for products of a GF(q) vector with a rational or a non-ZZ matrix: matched words, no limit"
  },
  "lib/_sage_matrix.py :: Matrix.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #1": {
@@ -190,12 +190,12 @@
  },
  "lib/_sage_matrix.py :: Matrix.eigenmatrix_right :: NotImplementedError: generalized eigenvector decomposition is implemented for RDF and CDF, but not for Rational Field #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "a doctest's expected output (Sage's refusal), not code"
  },
  "lib/_sage_matrix.py :: Matrix.hermite_form :: raise NotImplementedError(\"hermite_form(transformation=True) is implemented over QQ only in sagebrush yet\") #0": {
   "class": "coverage",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "hermite_form(transformation=True) over ZZ: the integer Hermite form's transformation is not computed yet (an unsupported option, not a cap)"
  },
  "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
