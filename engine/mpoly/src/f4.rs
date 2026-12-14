@@ -1354,6 +1354,18 @@ mod tests {
     }
 
     #[test]
+    fn qq_start_width() {
+        // Sage 10.10: [x - y]. Check the cubic with proof enabled: the
+        // original generators still have to reduce in the output packing.
+        for (d, bits) in [(3, 8), (64, 9)] {
+            let fs = [q(2, "1,0:1;0,1:-1"), q(2, &format!("{d},0:1;0,{d}:-1;1,0:1;0,1:-1"))];
+            let g = groebner_q(&fs, Order::DegRevLex).unwrap();
+            assert_eq!(g.iter().map(QPoly::to_text).collect::<Vec<_>>(), ["1,0:1;0,1:-1"]);
+            assert_eq!(bits_range(&fs, Order::DegRevLex).0, bits);
+        }
+    }
+
+    #[test]
     fn lex_one_guard_bit() {
         // Sage 10.10: [a^d + 1]. Seven variables plus h leave eight
         // bits each, enough for d through 127 and the guard.

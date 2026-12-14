@@ -17,7 +17,6 @@
 
 use crate::f4::{F4, P};
 use crate::order::{Order, Packing};
-use crate::sparse::Overflow;
 use sagebrush_arith::spelim::{self, Pivots, Row};
 use sagebrush_bigint::nmod::Modulus;
 use std::cmp::Reverse;
@@ -53,11 +52,18 @@ fn key(o: Order, e: &[u32]) -> Vec<u64> {
     }
 }
 
+/// Only a packing overflow can be retried with wider words.
+#[derive(Debug)]
+pub enum FglmError {
+    Overflow,
+    Ledger(sagebrush_ledger::EngineError),
+}
+
 /// The reduced Groebner basis in order o2 of the ideal whose reduced basis
 /// in o1 is g (monic, terms by decreasing monomial, words in pk), modulo
 /// md.n < 2^31; None if the ideal is not zero-dimensional.  The elements
 /// by decreasing leading monomial in o2.
-pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Result<Option<Vec<EP>>, Overflow> {
+pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Result<Option<Vec<EP>>, FglmError> {
     let n = pk.n;
     let p = md.n;
     if g.iter().any(|f| f[0].0 == 0) {
@@ -76,6 +82,13 @@ pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Resul
         e[i] = 1;
         pk.pack(&e)
     }).collect();
+    // Reserve the dense walk before building the border. At dimension d,
+    // svec and ech each hold d*d u32s; allow the same for the triangular
+    // tr (including growth), plus row headers and the acc, w, comb scratch.
+    // From d to d+1 each square grows by 2*d+1 entries. Keep the credit
+    // for this image until its rows are dropped, including on a retry.
+    let extra = |d: u64| 3 * (4 * (2 * d + 1) + std::mem::size_of::<Vec<u32>>() as u64 + 8);
+    let mut credit = sagebrush_ledger::reserve("FGLM", extra(0)).map_err(FglmError::Ledger)?;
     // the staircase, by breadth from 1
     let mut stair: Vec<u64> = vec![0];
     let mut index: HashMap<u64, usize> = HashMap::from([(0, 0)]);
@@ -86,9 +99,10 @@ pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Resul
         for &u in &unit {
             let c = b + u;
             if c & guard != 0 {
-                return Err(Overflow);
+                return Err(FglmError::Overflow);
             }
             if !index.contains_key(&c) && standard(c) {
+                credit.grow("FGLM", extra(stair.len() as u64)).map_err(FglmError::Ledger)?;
                 index.insert(c, stair.len());
                 stair.push(c);
             }
@@ -108,7 +122,7 @@ pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Resul
     }
     let sym = F4 { pk, o: o1, md, guard, g: g.to_vec(), lead: lead.clone(), active: vec![true; g.len()], sugar: vec![0; g.len()], pairs: vec![], prob: false };
     let mut pivots = HashMap::new();
-    let cols = sym.preprocess(&mut pivots, &mut border.iter().copied())?;
+    let cols = sym.preprocess(&mut pivots, &mut border.iter().copied()).map_err(|_| FglmError::Overflow)?;
     let col: HashMap<u64, u32> = cols.iter().enumerate().map(|(i, &(_, w))| (w, i as u32)).collect();
     let nc = cols.len();
     let store: Vec<Row> = pivots.values().map(|&(m, i)| {
@@ -307,7 +321,8 @@ fn fglm_from(g: &[crate::QPoly], n: usize, o: Order, md: &Modulus) -> Result<Opt
         let pk = Packing { n, bits };
         match fglm_p(pk, Order::DegRevLex, &words_p(g, pk, Order::DegRevLex), o, md) {
             Ok(r) => return Ok(r),
-            Err(Overflow) => {
+            Err(FglmError::Ledger(e)) => return Err(e.to_string()),
+            Err(FglmError::Overflow) => {
                 if bits >= maxb {
                     return Err("exponents too large to pack".into());
                 }

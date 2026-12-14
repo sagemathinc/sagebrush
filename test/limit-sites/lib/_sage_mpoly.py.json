@@ -73,6 +73,16 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: raise NotImplementedError(str(e)) from None #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-ledger"
+   }
+  },
+  "owner": "ideals/varieties",
+  "reason": "Propagates the FGLM ledger refusal while computing an eliminant, before the point count is known."
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: refuse = \"variety over %r of an ideal with more than %d points is not available in sagebrush yet\" % (ring, _VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
