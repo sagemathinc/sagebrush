@@ -1109,6 +1109,70 @@ export function createNotebook(root, opts = {}) {
       if (c && typeof c === "object" && typeof c.name === "string") { delete it.values[c.name]; delete it.setters[c.name]; }
     }
   }
+  // HTMLMath's math: in the text of already sanitized HTML, $$...$$, \[...\] (display) and $...$, \(...\) (inline). A
+  // dollar after an odd number of backslashes (\$) is a dollar, never a delimiter (shown as $ outside math); math may
+  // span lines of one text. Each text node is read on its own: a pair split by an element (<b>, <br>, a paragraph)
+  // is never joined, deliberately (MathJax joins across <br>; here a dollar in one element can't pair with one in
+  // the next and turn the prose between into math). Math in <code> or <pre> stays text. It becomes the elements
+  // web/math.ts typesets (.math[data-tex], their source as text); never markup made from the text.
+  const EVEN = String.raw`(?<=(?:^|[^\\])(?:\\\\)*)`;
+  const MATH_IN_TEXT = new RegExp(String.raw`${EVEN}\$\$((?:\\[\s\S]|[^\\])+?)${EVEN}\$\$|${EVEN}\\\[([\s\S]+?)\\\]|${EVEN}\\\(([\s\S]+?)\\\)|${EVEN}\$((?:\\[\s\S]|[^$\\])+?)\$`, "g");
+  const DOLLAR = new RegExp(String.raw`${EVEN}\\\$`, "g");
+  // (an opening delimiter left open at the end of a text: what closes it, by kind)
+  const CLOSER = { "$$": "$$", "$": "$", "\\[": "\\]", "\\(": "\\)" };
+  const OPENER = new RegExp(String.raw`${EVEN}(\$\$|\$|\\\[|\\\()`, "g");
+  const closerAt = (s, close, from) => {
+    const re = new RegExp(EVEN + close.replace(/[$\\[\]()]/g, (c) => "\\" + c), "g");
+    re.lastIndex = from;
+    const m = re.exec(s);
+    return m ? m.index + close.length : -1;
+  };
+  // (whether text node b follows text node a with only <br>s between them)
+  const brJoined = (a, b) => {
+    if (!a || a.parentNode !== b.parentNode) return false;
+    let n = b.previousSibling;
+    while (n && n !== a) { if (!(n instanceof HTMLBRElement)) return false; n = n.previousSibling; }
+    return n === a;
+  };
+  function markMath(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement?.closest("code, pre, script, style")) texts.push(n);
+    // (which texts follow the one before with only <br>s between: read before any is replaced below)
+    const joined = texts.map((t, i) => i > 0 && brJoined(texts[i - 1], t));
+    let found = false, open = null;
+    for (const [i, node] of texts.entries()) {
+      const s = node.nodeValue;
+      // (a pair cut by a <br> is left as text, deliberately (MathJax would join it): its closer here is text too, never
+      // the opener of new math; cut by any other element, the opener is dropped)
+      let start = 0;
+      if (open && joined[i]) {
+        const k = closerAt(s, open, 0);
+        start = k < 0 ? s.length : k;
+        if (k >= 0) open = null;
+      } else open = null;
+      const list = [];
+      MATH_IN_TEXT.lastIndex = start;
+      for (let m; (m = MATH_IN_TEXT.exec(s)); ) list.push(m);
+      const tail = list.length ? list.at(-1).index + list.at(-1)[0].length : start;
+      if (open === null) { OPENER.lastIndex = tail; const o = OPENER.exec(s); open = o ? CLOSER[o[1]] : null; }
+      if (!list.length && !s.includes("\\$")) continue;
+      found ||= list.length > 0;
+      const frag = document.createDocumentFragment();
+      let pos = 0;
+      for (const m of list) {
+        if (m.index > pos) frag.append(s.slice(pos, m.index).replace(DOLLAR, () => "$"));
+        const display = m[1] !== undefined || m[2] !== undefined;
+        const el = h(display ? "div" : "span", display ? "math display" : "math", { textContent: m[0] });
+        el.dataset.tex = (m[1] ?? m[2] ?? m[3] ?? m[4]).trim();
+        frag.append(el);
+        pos = m.index + m[0].length;
+      }
+      if (pos < s.length) frag.append(s.slice(pos).replace(DOLLAR, () => "$"));
+      node.replaceWith(frag);
+    }
+    return found;
+  }
   // The characters a slider's readout needs at most (its font is monospaced): its values' widest, read at every
   // step (or 2000 of them, evenly, on a finer slider); a range's two and the dash between them.
   function readoutWidth(c, fmt) {
@@ -1142,7 +1206,11 @@ export function createNotebook(root, opts = {}) {
         // (a local kernel's HTML, sanitized, as its other HTML output is; a remote kernel's as text, never markup)
         const d = v.appendChild(h("div", "html"));
         if (it.remote) d.textContent = String(c.value ?? "");
-        else d.innerHTML = safeHtml(String(c.value ?? ""), { remote: false, pixels: null });
+        else {
+          d.innerHTML = safeHtml(String(c.value ?? ""), { remote: false, pixels: null });
+          // (HTMLMath: the math in its text typeset, as a cell's Markdown math is)
+          if (c.math === true && markMath(d)) typesetMath(d);
+        }
         return;
       }
       if (c.kind === "valid") {
