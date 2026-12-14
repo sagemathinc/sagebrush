@@ -1162,6 +1162,12 @@ _GK_GAUSS[1::2] = [0.1294849661688697, 0.27970539148927664, 0.3818300505051189, 
                    0.3818300505051189, 0.27970539148927664, 0.1294849661688697]
 
 
+def _gk_sum(y, w):
+    """each subinterval's weighted sum of its 15 values (axis 1 of y): the products, then their sum in order from 0,
+    as Octave's quadgk sums them (not BLAS's gemv, whose lanes NumPy's dot and tensordot follow)"""
+    return np.cumsum(y * (w if y.ndim == 2 else w[:, None]), axis=1)[:, -1] + 0.0
+
+
 def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=None):
     """Shampine's vectorized global adaptive quadrature (L. F. Shampine,
     "Vectorized adaptive quadrature in MATLAB", J. Comput. Appl. Math. 211,
@@ -1210,8 +1216,8 @@ def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=
             return Q, E
         first = False
         y = y.reshape((len(subs), 15) + y.shape[1:])
-        Qs = np.tensordot(y, _GK_KRONROD, axes=([1], [0])) * (hh if y.ndim == 2 else hh[:, None])
-        Gs = np.tensordot(y, _GK_GAUSS, axes=([1], [0])) * (hh if y.ndim == 2 else hh[:, None])
+        Qs = _gk_sum(y, _GK_KRONROD) * (hh if y.ndim == 2 else hh[:, None])
+        Gs = _gk_sum(y, _GK_GAUSS) * (hh if y.ndim == 2 else hh[:, None])
         # (an array-valued integrand's error estimates are its components',
         # each held to its own tolerance, max(atol, rtol*|Q_k|), as the
         # page's abs(q - Q) <= max(AbsoluteTolerance, RelativeTolerance*abs(q))

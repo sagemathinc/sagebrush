@@ -2,6 +2,7 @@
   "cases": [
     {
       "id": "SNS-scatter-000",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -91,6 +92,7 @@
     },
     {
       "id": "SNS-scatter-001",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -207,6 +209,7 @@
     },
     {
       "id": "SNS-scatter-002",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -371,6 +374,7 @@
     },
     {
       "id": "SNS-scatter-003",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -539,6 +543,7 @@
     },
     {
       "id": "SNS-scatter-004",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -628,6 +633,7 @@
     },
     {
       "id": "SNS-scatter-005",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -752,6 +758,7 @@
     },
     {
       "id": "SNS-scatter-006",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -908,6 +915,7 @@
     },
     {
       "id": "SNS-scatter-007",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -1088,6 +1096,7 @@
     },
     {
       "id": "SNS-scatter-008",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -1177,6 +1186,7 @@
     },
     {
       "id": "SNS-scatter-009",
+      "legend": null,
       "value": {
         "collections": [
           {
@@ -1293,6 +1303,14 @@
     },
     {
       "id": "SNS-scatter-010",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -1471,6 +1489,14 @@
     },
     {
       "id": "SNS-scatter-011",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -1653,6 +1679,7 @@
     },
     {
       "id": "SNS-scatter-012",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -1747,6 +1774,14 @@
     },
     {
       "id": "SNS-scatter-013",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -1893,6 +1928,14 @@
     },
     {
       "id": "SNS-scatter-014",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -2071,6 +2114,14 @@
     },
     {
       "id": "SNS-scatter-015",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -2265,6 +2316,14 @@
     },
     {
       "id": "SNS-scatter-016",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -2427,6 +2486,14 @@
     },
     {
       "id": "SNS-scatter-017",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -2557,6 +2624,14 @@
     },
     {
       "id": "SNS-scatter-018",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -2735,6 +2810,14 @@
     },
     {
       "id": "SNS-scatter-019",
+      "legend": {
+        "labels": [
+          "a",
+          "b"
+        ],
+        "title": "",
+        "visible": true
+      },
       "value": {
         "collections": [
           {
@@ -2921,6 +3004,7 @@
     },
     {
       "id": "SNS-line-000",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3062,6 +3146,7 @@
     },
     {
       "id": "SNS-line-001",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3209,6 +3294,7 @@
     },
     {
       "id": "SNS-line-002",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3354,6 +3440,7 @@
     },
     {
       "id": "SNS-line-003",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3505,6 +3592,7 @@
     },
     {
       "id": "SNS-line-004",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3658,6 +3746,7 @@
     },
     {
       "id": "SNS-line-005",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3809,6 +3898,7 @@
     },
     {
       "id": "SNS-line-006",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -3954,6 +4044,7 @@
     },
     {
       "id": "SNS-line-007",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4113,6 +4204,7 @@
     },
     {
       "id": "SNS-line-008",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4254,6 +4346,7 @@
     },
     {
       "id": "SNS-line-009",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4405,6 +4498,7 @@
     },
     {
       "id": "SNS-line-010",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4554,6 +4648,7 @@
     },
     {
       "id": "SNS-line-011",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4713,6 +4808,7 @@
     },
     {
       "id": "SNS-line-012",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4850,6 +4946,7 @@
     },
     {
       "id": "SNS-line-013",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -4993,6 +5090,7 @@
     },
     {
       "id": "SNS-line-014",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -5134,6 +5232,7 @@
     },
     {
       "id": "SNS-line-015",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -5281,6 +5380,7 @@
     },
     {
       "id": "SNS-line-016",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -5426,6 +5526,7 @@
     },
     {
       "id": "SNS-line-017",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -5577,6 +5678,7 @@
     },
     {
       "id": "SNS-line-018",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -5726,6 +5828,7 @@
     },
     {
       "id": "SNS-line-019",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -5881,6 +5984,7 @@
     },
     {
       "id": "SNS-hist-000",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -6031,6 +6135,7 @@
     },
     {
       "id": "SNS-hist-001",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -6185,6 +6290,7 @@
     },
     {
       "id": "SNS-hist-002",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -6355,6 +6461,7 @@
     },
     {
       "id": "SNS-hist-003",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -6541,6 +6648,7 @@
     },
     {
       "id": "SNS-hist-004",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -6755,6 +6863,7 @@
     },
     {
       "id": "SNS-hist-005",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -6893,6 +7002,7 @@
     },
     {
       "id": "SNS-hist-006",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -7059,6 +7169,7 @@
     },
     {
       "id": "SNS-hist-007",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -7229,6 +7340,7 @@
     },
     {
       "id": "SNS-hist-008",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -7427,6 +7539,7 @@
     },
     {
       "id": "SNS-hist-009",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -7629,6 +7742,7 @@
     },
     {
       "id": "SNS-hist-010",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -7775,6 +7889,7 @@
     },
     {
       "id": "SNS-hist-011",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -7929,6 +8044,7 @@
     },
     {
       "id": "SNS-hist-012",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -8103,6 +8219,7 @@
     },
     {
       "id": "SNS-hist-013",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -8289,6 +8406,7 @@
     },
     {
       "id": "SNS-hist-014",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -8491,6 +8609,7 @@
     },
     {
       "id": "SNS-hist-015",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -8629,6 +8748,7 @@
     },
     {
       "id": "SNS-hist-016",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -8787,6 +8907,7 @@
     },
     {
       "id": "SNS-hist-017",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -8957,6 +9078,7 @@
     },
     {
       "id": "SNS-hist-018",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9139,6 +9261,7 @@
     },
     {
       "id": "SNS-hist-019",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9341,6 +9464,7 @@
     },
     {
       "id": "SNS-bar-000",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9471,6 +9595,7 @@
     },
     {
       "id": "SNS-bar-001",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9601,6 +9726,7 @@
     },
     {
       "id": "SNS-bar-002",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9731,6 +9857,7 @@
     },
     {
       "id": "SNS-bar-003",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9861,6 +9988,7 @@
     },
     {
       "id": "SNS-bar-004",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -9991,6 +10119,7 @@
     },
     {
       "id": "SNS-bar-005",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10121,6 +10250,7 @@
     },
     {
       "id": "SNS-bar-006",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10251,6 +10381,7 @@
     },
     {
       "id": "SNS-bar-007",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10381,6 +10512,7 @@
     },
     {
       "id": "SNS-bar-008",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10511,6 +10643,7 @@
     },
     {
       "id": "SNS-bar-009",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10645,6 +10778,7 @@
     },
     {
       "id": "SNS-bar-010",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10779,6 +10913,7 @@
     },
     {
       "id": "SNS-bar-011",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -10917,6 +11052,7 @@
     },
     {
       "id": "SNS-bar-012",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11055,6 +11191,7 @@
     },
     {
       "id": "SNS-bar-013",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11197,6 +11334,7 @@
     },
     {
       "id": "SNS-bar-014",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11339,6 +11477,7 @@
     },
     {
       "id": "SNS-bar-015",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11465,6 +11604,7 @@
     },
     {
       "id": "SNS-count-000",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11554,6 +11694,7 @@
     },
     {
       "id": "SNS-count-001",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11652,6 +11793,7 @@
     },
     {
       "id": "SNS-count-002",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11766,6 +11908,7 @@
     },
     {
       "id": "SNS-count-003",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -11892,6 +12035,7 @@
     },
     {
       "id": "SNS-count-004",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12034,6 +12178,7 @@
     },
     {
       "id": "SNS-count-005",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12176,6 +12321,7 @@
     },
     {
       "id": "SNS-count-006",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12310,6 +12456,7 @@
     },
     {
       "id": "SNS-count-007",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12399,6 +12546,7 @@
     },
     {
       "id": "SNS-count-008",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12497,6 +12645,7 @@
     },
     {
       "id": "SNS-count-009",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12611,6 +12760,7 @@
     },
     {
       "id": "SNS-count-010",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12737,6 +12887,7 @@
     },
     {
       "id": "SNS-count-011",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -12879,6 +13030,7 @@
     },
     {
       "id": "SNS-box-000",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -13099,6 +13251,14 @@
         ],
         "patches": [
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -13151,6 +13311,14 @@
             ]
           },
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -13275,6 +13443,7 @@
     },
     {
       "id": "SNS-box-001",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -13495,6 +13664,14 @@
         ],
         "patches": [
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -13547,6 +13724,14 @@
             ]
           },
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -13671,6 +13856,7 @@
     },
     {
       "id": "SNS-box-002",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -13891,6 +14077,14 @@
         ],
         "patches": [
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -13943,6 +14137,14 @@
             ]
           },
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -14067,6 +14269,7 @@
     },
     {
       "id": "SNS-box-003",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -14287,6 +14490,14 @@
         ],
         "patches": [
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -14339,6 +14550,14 @@
             ]
           },
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -14463,6 +14682,7 @@
     },
     {
       "id": "SNS-box-004",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -14683,6 +14903,14 @@
         ],
         "patches": [
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -14735,6 +14963,14 @@
             ]
           },
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -14859,6 +15095,7 @@
     },
     {
       "id": "SNS-box-005",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -15071,6 +15308,14 @@
         ],
         "patches": [
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -15123,6 +15368,14 @@
             ]
           },
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -15247,6 +15500,7 @@
     },
     {
       "id": "SNS-box-006",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -15459,6 +15713,14 @@
         ],
         "patches": [
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -15511,6 +15773,14 @@
             ]
           },
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -15635,6 +15905,7 @@
     },
     {
       "id": "SNS-box-007",
+      "legend": null,
       "value": {
         "collections": [],
         "counts": [
@@ -15847,6 +16118,14 @@
         ],
         "patches": [
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -15899,6 +16178,14 @@
             ]
           },
           {
+            "codes": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              79
+            ],
             "path": [
               [
                 {
@@ -16068,7 +16355,7 @@
     "cpu_metadata_omits": [
       "Flags"
     ],
-    "driver_sha256": "901c707cc5cdb865cf074cfeae50672a6e8e742250d786f8c9e180114fc9393a",
+    "driver_sha256": "900a34057ce0ea339cc513a751c617e0d27418c93f5e973574f2a7da440c930e",
     "environment": {
       "OMP_NUM_THREADS": "1",
       "OPENBLAS_NUM_THREADS": "1"
@@ -16084,7 +16371,7 @@
     "pins_sha256": "c80d9a8840ed987fc31ee17493c47e6ef0e000260ca2db94d8e41747aec22ee8",
     "platform": "Linux-7.0.0-1017-gcp-x86_64-with-glibc2.39",
     "python": "3.14.10",
-    "recorded_utc": "2026-12-05T07:45:57.254974+00:00",
+    "recorded_utc": "2026-12-13T18:13:07.994962+00:00",
     "reference_basis": "No public seaborn/catalog pin exists in the target. 0.13.2 is the explicitly chosen current release pin from PyPI metadata, not a target catalog pin. Other exact dependencies are recorded and asserted.",
     "scipy": "1.18.0",
     "system": "seaborn",
