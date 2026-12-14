@@ -5543,7 +5543,9 @@ class Axes:
                 lim = (o[a + "max"], o[a + "min"]) if o.get(a + "invert") else (o[a + "min"], o[a + "max"])
                 for g in self._group(a):
                     if g is not self and g._opts.get("_" + a + "fixed") and g._opts.get("_" + a + "off"):
+                        # (its direction in the limits: no invert flag left to turn them again)
                         g._opts[a + "min"], g._opts[a + "max"] = lim
+                        g._opts.pop(a + "invert", None)
                 if lazy:
                     _hold_view(self._group(a), a, lim, self)
         for a in ("x", "y"):

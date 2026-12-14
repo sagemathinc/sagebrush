@@ -300,3 +300,44 @@ def drawn_inverted(off, axis="x"):
 print("lazy tight other inverted drawn", drawn_inverted("tight"))
 print("lazy tight other inverted drawn y", drawn_inverted("tight", "y"))
 print("lazy off other inverted drawn", drawn_inverted("off"))
+
+
+def tight_after(opt, axis, then, more=""):
+    # (Codex on #7085 at its master merge: a held by axis(opt), b then tightened after inverting (both keep one
+    # direction), or tightened and autoscaling again (new data, by b, a third Axes, after fixed ticks or a log scale,
+    # autoscales the view again); Matplotlib 3.11.1's values)
+    fig = plt.figure()
+    a = fig.add_subplot(3, 1, 1)
+    kw = {"share" + axis: a}
+    b = fig.add_subplot(3, 1, 2, **kw)
+    lim = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+    a.plot([1, 5], [1, 5])
+    a.axis(opt)
+    b.plot([1, 10], [1, 10])
+    if then == "inverted":
+        b.invert_xaxis() if axis == "x" else b.invert_yaxis()
+        b.axis("tight")
+        fig.canvas.draw()
+        out = (r(lim(a)), r(lim(b)))
+    else:
+        b.axis("tight")
+        b.autoscale(True)
+        fig.canvas.draw()
+        if more == "sibling":
+            fig.add_subplot(3, 1, 3, **kw).plot([1, 20], [1, 20])
+        else:
+            if more == "ticks":
+                (b.set_xticks if axis == "x" else b.set_yticks)([1, 8])
+            elif more == "log":
+                (b.set_xscale if axis == "x" else b.set_yscale)("log")
+            b.plot([1, 20], [1, 20])
+        out = (r(lim(b)), r(lim(a)))
+    plt.close(fig)
+    return out
+
+
+for then, more in (("inverted", ""), ("autoscaled", ""), ("autoscaled", "sibling"), ("autoscaled", "ticks"),
+                   ("autoscaled", "log")):
+    for axis in ("x", "y"):
+        res = [tight_after(opt, axis, then, more) for opt in ("tight", "image", "scaled")]
+        print("tight after", then, more or "-", "share" + axis, res[0] if res[1:] == res[:-1] else res)
