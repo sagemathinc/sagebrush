@@ -164,7 +164,7 @@ class TextFile(_Mixin, io.StringIO):
         return super().readline(size)
 
     def _text_pending(self):
-        # (a text appender writes what it holds before a seek, tell, read or truncate, as CPython's TextIOWrapper
+        # (a text appender writes what it holds before a seek, tell or read, as CPython's TextIOWrapper
         # does, so another writer's later rewrite replaces it; its buffer still shows it, and _tw marks how much of it
         # is written. Not for an encoding that begins with a byte-order mark, nor once the file's name names another
         # file (#14541); an unencodable text is left to flush() to report)
@@ -184,6 +184,7 @@ class TextFile(_Mixin, io.StringIO):
             return
         _fs.write(self.name, data, True)
         self._tw += len(tail)
+        self._tw_end = _size(self.name)
 
     def __next__(self):
         line = self.readline()
@@ -218,11 +219,27 @@ class TextFile(_Mixin, io.StringIO):
 
     def truncate(self, size=None):
         self._closed_check()
-        self._text_pending()
+        # (no early write here: CPython's truncate cuts the file itself, which this buffer's cut stands in for until it
+        # is written, #14252. A text appender's cut into what it already wrote is made in the file too, when nothing
+        # else has written to it since (its size is still what this appender's last write left))
+        old = self.getvalue() if self._append else None
         r = super().truncate(size)
         if self._append:
-            self._tw = min(self._tw, len(self.getvalue()))
+            cut = len(self.getvalue())
+            if cut < self._tw and self._tw_end is not None and self._same_text():
+                written = len(old[:self._tw].encode(self.encoding, self.errors))
+                keep = len(old[:cut].encode(self.encoding, self.errors))
+                if _size(self.name) == self._tw_end:
+                    data = _fs.read(self.name)
+                    n = self._tw_end - (written - keep)
+                    _fs.write(self.name, data[:n], False)
+                    self._tw_end = n
+            self._tw = min(self._tw, cut)
         return r
+
+    def _same_text(self):
+        fid = _fileid(self.name)
+        return fid is not None and fid == self._fid
 
     def flush(self):
         self._closed_check()
@@ -243,6 +260,7 @@ class TextFile(_Mixin, io.StringIO):
     def _reset(self):
         io.StringIO.__init__(self, "")
         self._tw = 0
+        self._tw_end = None
         if not hasattr(self, "_fid"):
             self._fid = None
 

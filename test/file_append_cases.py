@@ -267,3 +267,26 @@ def fresh_read():
     h.close()
     return r, t, l, got(p)
 show("append ab+: opened on an empty file, another writer, read(), seek(0, 1), readline()", fresh_read)
+def text_truncate_cuts_file():
+    # (a text appender's truncate after its seek wrote its data cuts the file too; a truncate before any early write
+    # leaves nothing of the cut text)
+    rows = []
+    p = seeded("tc", b"")
+    h = open(p, "a+")
+    h.write("C")
+    w = open(p, "w")
+    h.write("ZZZZZB")
+    h.seek(2)
+    h.write("AAAAAA")
+    h.truncate(2)
+    h.close()
+    w.close()
+    rows.append(got(p))
+    p = seeded("tc2", b"")
+    h = open(p, "a+")
+    h.write("XYZ")
+    h.truncate(0)
+    h.close()
+    rows.append(got(p))
+    return rows
+show("append a+: seek writes, then truncate(2); a write then truncate(0)", text_truncate_cuts_file)
