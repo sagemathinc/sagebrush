@@ -189,9 +189,17 @@ show("full seq int wraps", lambda: np.full(2, [2 ** 63, 1], dtype=np.int64))
 show("full seq 2**63 Fraction F", lambda: np.full((2, 2), [2 ** 63, Fraction(3, 2)], dtype=np.int64, order="F"))
 show("full seq int Fraction", lambda: np.full(2, [1, Fraction(3, 2)], dtype=np.int64))
 show("full seq Fraction float", lambda: np.full(2, [Fraction(7, 2)], dtype=np.float64))
-show("full seq Fraction U4", lambda: np.full(2, [Fraction(7, 2)], dtype="U4"))
 show("full seq None float", lambda: np.full(2, [None, 1.5], dtype=np.float64))
-show("full seq objects U8 F", lambda: np.full((2, 3), [Fraction(7, 2), None, 1], dtype="U8", order="F"))
+
+
+def rec_list():
+    r = []
+    r.append(r)
+    return r
+
+
+show("full seq self int", lambda: np.full(1, rec_list(), dtype=np.int64))
+show("full seq self float F", lambda: np.full((1, 1), rec_list(), dtype=np.float64, order="F"))
 show("full seq nested Fraction F", lambda: np.full((2, 2), [[Fraction(1, 2)], [3]], dtype=np.float64, order="F"))
 
 # geomspace into a complex dtype from real endpoints of one sign

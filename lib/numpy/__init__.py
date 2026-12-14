@@ -809,12 +809,16 @@ def empty(shape, dtype=float, order="C", *, like=None):
     return _ordered(_np.empty, shape, dtype, order)
 
 
-def _holds_object_item(v):
+def _holds_object_item(v, depth=0):
     # (a list or tuple, nested, holding an item NumPy discovers as an object:
-    # no Python or NumPy scalar, string, array or object with __array__)
+    # no Python or NumPy scalar, string, array or object with __array__.
+    # Read to NumPy's 64 dimensions, no deeper: a list that holds itself
+    # is left to asarray's error)
+    if depth >= 64:
+        return False
     for x in v:
         if isinstance(x, (list, tuple)):
-            if _holds_object_item(x):
+            if _holds_object_item(x, depth + 1):
                 return True
         elif not isinstance(x, (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex, _builtins.str,
                                 _builtins.bytes, generic, ndarray)) and not hasattr(x, "__array__"):
@@ -848,17 +852,18 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
         # NumPy's copyto does, then cast; one holding an item NumPy discovers
         # as an object, such as a Fraction or None, is an object array, its
         # items then converted one by one: [2**63, Fraction(3, 2)] into int64
-        # is NumPy's OverflowError, not a float64 array cast)
-        fill_value = asarray(fill_value, dtype=object) if _holds_object_item(fill_value) else asarray(fill_value)
+        # is NumPy's OverflowError, not a float64 array cast. Not into a
+        # string or object dtype: those read the items as they are)
+        held = dtype.kind not in ("U", "S", "O") and _holds_object_item(fill_value)
+        fill_value = asarray(fill_value, dtype=object) if held else asarray(fill_value)
     v = fill_value
     many = isinstance(v, ndarray) and v.ndim > 0
 
     def filled(dims, v):
-        # (an object array cast to another dtype as its list, item by item,
-        # into a string dtype as astype casts it, each item's str; an object
-        # one into object as itself, its items never read again)
+        # (an object array cast to another dtype as its list, item by item;
+        # an object one into object as itself, its items never read again)
         if many and v.dtype == object and dtype != object:
-            v = v.astype(dtype) if dtype.kind in ("U", "S") else v.tolist()
+            v = v.tolist()
         return _np.full(dims, v, dtype)
 
     if not f or 0 in dims:
