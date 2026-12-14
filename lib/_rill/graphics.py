@@ -600,10 +600,11 @@ def plot(sess, call, args):
     """plot(x, y, ...) of numbers: plot.default's points, lines or both."""
     x = _arg(args, "x")
     cls = getattr(x, "attrs", None) and x.attrs.get("class")
-    if cls is not None and not set(cls.data) <= {"Date", "difftime", "AsIs"}:
-        # (an object R dispatches to its own plot method (lm, factor, data.frame, formula, ...): that method's
-        # arguments, not plot.default's, which aren't matched here; dates go on to their refusal below; I(x), class AsIs,
-        # has no plot method and is plot.default's, R 4.5.3: plot(I(1:3)) draws as plot(1:3))
+    if cls is not None and not set(cls.data) <= {"Date", "difftime", "AsIs", "data.frame"}:
+        # (an object R dispatches to its own plot method (lm, factor, formula, ...): that method's arguments, not
+        # plot.default's, which aren't matched here; dates go on to their refusal below; I(x), class AsIs, has no plot
+        # method and is plot.default's, R 4.5.3: plot(I(1:3)) draws as plot(1:3); a data frame goes on to the
+        # xy.coords reading below, which draws its first two columns by name as plot.data.frame does and refuses more)
         raise NotSupported("plot() of an object of class \"%s\"" % cls.data[0])
     args = _plot_default_args(call, args)
     # (the other arguments forced only now, after plot.default's matching: R 4.5.3, plot(1:3, y = stop("y"),
