@@ -338,16 +338,21 @@ export function createNotebook(root, opts = {}) {
   keysDlg.setAttribute("aria-label", "Keyboard shortcuts");
   root.classList.toggle("readonly", !!opts.readOnly);
   // (read-only as asked (setReadOnly), or while an edit lock is held (lockEdits))
-  let wantReadOnly = !!opts.readOnly, editLocks = 0;
+  let wantReadOnly = !!opts.readOnly, editLocks = 0, lockedBefore = false, reopen = false;
   function applyReadOnly() {
-    const ro = wantReadOnly || editLocks > 0, was = !!opts.readOnly;
+    const ro = wantReadOnly || editLocks > 0, held = editLocks > 0;
     opts.readOnly = ro; root.classList.toggle("readonly", ro);
+    // (a Markdown cell being written as blocks, when the first edit lock is taken: its editor closed (the text is in
+    //  the cell's own, now read-only), and opened again once no lock is held and the notebook is editable, so nothing
+    //  can be typed while a reconnect reads or a sign-out runs. setReadOnly alone leaves an open editor as it is,
+    //  read-only (a notebook frozen after a failed close keeps it shown, its keys inert))
+    const close = held && !lockedBefore, open = reopen && !ro;
     for (const c of cells()) {
       c.ta.readOnly = ro;
-      // (a Markdown cell being written as blocks: their editor closed (the text is in the cell's own, now read-only),
-      //  and opened again once editable, so nothing can be typed into a read-only notebook)
-      if (ro && !was) closeBlocks(c); else if (!ro && was) ensureBlocks(c);
+      if (close) closeBlocks(c); else if (open) ensureBlocks(c);
     }
+    if (close) reopen = true; else if (open) reopen = false;
+    lockedBefore = held;
     guard();
   }
 
