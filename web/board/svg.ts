@@ -28,7 +28,7 @@ import { inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
 import type { Item } from "./board";
 import { previewLabel, type Preview } from "./preview";
-import { PixelBudget, imageSize, pictureKey, pictureSize, pictureUrl, svgDataUrl } from "../image-size";
+import { PixelBudget, imageSize, pictureKey, pictureSize, pictureUrl, svgAspect, svgDataUrl, svgText } from "../image-size";
 
 // ---- text: its widths ------------------------------------------------------
 
@@ -526,12 +526,13 @@ function inkOf(l: Line): number {
 const inkHalf = (l: Line) => { const lw = lineWidth(l) - l.indent; return Math.max(lw / 2, inkOf(l) - lw / 2); };
 const noteContent = (it: Item, preview?: Preview) => content({ title: it.title, text: it.text, code: it.code, hideCode: it.hideCode, detail: it.detail, ref: it.ref, img: it.image, preview }, it.w - 2 * notePad(it) - 2);
 // (whether a note's content is cut by its box: too tall or too wide for it, or, a stadium or circle, out past its round
-//  ends (not a picture alone: drawn as the picture, square, board.css's .board-picture); a shape's lines are drawn
-//  centered, without their indent; a stadium or circle too tall for its box not cut when its lines are all ASCII or CJK
-//  code whose glyphs are inside its outline, the rest cut as in a box; or a line's glyphs out past its box's side, where
-//  the SVG clips them)
+//  ends; a shape's lines are drawn centered, without their indent; a stadium or circle too tall for its box not cut when
+//  its lines are all ASCII or CJK code whose glyphs are inside its outline, the rest cut as in a box; or a line's glyphs
+//  out past its box's side, where the SVG clips them. A picture alone never: drawn as the picture filling its box,
+//  whatever its outline, as board.css's .board-picture)
 function noteCut(it: Item, c: { ls: Line[]; pic?: number }): boolean {
-  const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0), round = it.kind === "note" && isRound(it.shape) && !onlyImage(it);
+  if (onlyImage(it)) return false;
+  const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0), round = it.kind === "note" && isRound(it.shape);
   const tall = t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5;
   return (!round && tall) || c.ls.some((l) => lineWidth(l) - (it.shape ? l.indent : 0) > it.w - 2 * sp - 2 + 0.5) || c.ls.some((l) => (it.shape ? it.w / 2 + inkHalf(l) : sp + 1 + l.indent + inkOf(l)) > it.w + 0.5) || (round && roundCut(it, c, sp, tall));
 }
@@ -654,15 +655,21 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
     let ty = it.y + PAD_Y + 1 + (it.shape === "cylinder" ? 10 : 0);
     if (centered) ty = Math.max(ty, it.y + (it.h - h) / 2);
     let body = "";
-    // (the picture itself when its bytes are in the file and within the budget, else a box saying so)
-    const src = it.image?.src;
-    if (c.pic && src !== undefined && picOk(src)) {
-      body += `<image x="${n1(it.x + sp + 1)}" y="${n1(ty)}" width="${n1(it.w - 2 * sp - 2)}" height="${n1(c.pic)}" href="${esc(src)}" preserveAspectRatio="xMidYMid meet"/>`;
-      ty += c.pic + 8;
-    } else if (c.pic) {
+    // (the picture itself when its bytes are in the file and within the budget, else a box saying so; a picture alone
+    //  the whole box, unpadded, as board.css's .board-picture draws it (its <img> at 100% by 100%): a raster one
+    //  stretched to it, an SVG one placed in it by its own root's preserveAspectRatio, as the <img> does, that value
+    //  given to the <image> too (Chromium fits an SVG <image> by the root's, Firefox by the <image>'s: svgAspect))
+    const src = it.image?.src, alone = onlyImage(it), u = src !== undefined ? pictureUrl(src) : null;
+    const fit = !alone ? "xMidYMid meet" : u?.type !== "image/svg+xml" ? "none" : svgAspect(svgText(u.base64) ?? "");
+    const px = alone ? it.x : it.x + sp + 1, pw = alone ? it.w : it.w - 2 * sp - 2, ph = alone ? it.h : c.pic ?? 0;
+    if (alone) ty = it.y;
+    if (ph && src !== undefined && picOk(src)) {
+      body += `<image x="${n1(px)}" y="${n1(ty)}" width="${n1(pw)}" height="${n1(ph)}" href="${esc(src)}" preserveAspectRatio="${fit}"/>`;
+      ty += ph + 8;
+    } else if (ph) {
       left.add("pictures (shown as a box)");
-      body += `<rect x="${n1(it.x + sp + 1)}" y="${n1(ty)}" width="${n1(it.w - 2 * sp - 2)}" height="${n1(c.pic)}" rx="4" fill="#000" fill-opacity=".06"/><text x="${n1(it.x + it.w / 2)}" y="${n1(ty + c.pic / 2 + 4)}" text-anchor="middle" font-size="11" fill="#667">picture</text>`;
-      ty += c.pic + 8;
+      body += `<rect x="${n1(px)}" y="${n1(ty)}" width="${n1(pw)}" height="${n1(ph)}" rx="4" fill="#000" fill-opacity=".06"/><text x="${n1(it.x + it.w / 2)}" y="${n1(ty + ph / 2 + 4)}" text-anchor="middle" font-size="11" fill="#667">picture</text>`;
+      ty += ph + 8;
     }
     body += textBlock(c.ls, it.x + sp + 1, ty, it.w - 2 * sp - 2, centered);
     out.push(outline(it, fill) + `<g clip-path="url(#c${k})" fill="${TEXT}">${body}</g>`);
