@@ -523,5 +523,6 @@
  "dist/test/windows-paths.test.js": 11.2,
  "dist/test/write-all.test.js": 4.4,
  "dist/test/x86-golden.test.js": 3.8,
- "dist/test/zlib-decompressobj.test.js": 17.2
+ "dist/test/zlib-decompressobj.test.js": 17.2,
+ "target/semantics.test.js": 3.9
 }

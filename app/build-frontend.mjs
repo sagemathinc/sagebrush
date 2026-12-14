@@ -115,12 +115,14 @@ for (const f of readdirSync(join(out, "lib"))) {
   } else if (!named.has("lib/" + f)) bad.push(`lib/${f}: in app/dist but not the worker's`);
 }
 // Every file of the page's that its HTML or scripts name (its modules,
-// sagebrush-*.js and *.wasm, and the documentation indexes) in app/dist: one
-// left off the list above failed only where it was used (graph output's
-// sagebrush-graphview.js: astra's PKG-70B-1)
+// sagebrush-*.js and *.wasm, the documentation indexes, and the math frame's
+// output-shell-*.js and .css, web/build.ts's __SB_OUTPUT_MATH__) in app/dist:
+// one left off the list above failed only where it was used (graph output's
+// sagebrush-graphview.js: astra's PKG-70B-1; the math assets, #4884: a remote
+// kernel's math quietly shown as its text)
 const pageFiles = [...readdirSync(out).filter((f) => /\.(html|m?js)$/.test(f)), ...(existsSync(join(out, "board")) ? readdirSync(join(out, "board")).filter((f) => /\.(html|m?js)$/.test(f)).map((f) => join("board", f)) : [])];
 const refs = new Set();
-for (const f of pageFiles) for (const m of readFileSync(join(out, f), "utf8").matchAll(/\b(sagebrush-[a-z0-9-]+\.(?:m?js|wasm)|docs-index(?:-[a-z]+)?\.json)\b/g)) refs.add(m[1]);
+for (const f of pageFiles) for (const m of readFileSync(join(out, f), "utf8").matchAll(/\b(sagebrush-[a-z0-9-]+\.(?:m?js|wasm)|output-shell-[a-z0-9-]+\.(?:js|css)|docs-index(?:-[a-z]+)?\.json)\b/g)) refs.add(m[1]);
 // (the site's only, though the page names them: the notebook page's agent chunk, fetched only by its Agent button, which
 // the page never shows in the app (web/tauri-ipc.ts): a page there is one the agent's program doesn't accept; and an
 // agent's runs of code, which the app refuses (no sandbox there: chat plan PR 4a); and the 3D view's hooks, offered only
@@ -153,6 +155,7 @@ const NOT_IN_APP = new Map([
   ["gh", "a GitHub notebook's address: the site's"],
   ["nb", "the local server's notebook addresses (sagebrush notebook), not the app's"],
   ["tmp", "a path in the interpreter's own file system, not a page"],
+  ["fallback", "the fallback runtimes' frame (?fallback-runtimes, web/fallback/index.html): a website prototype that downloads Pyodide and webR from their CDNs; in the app their cells fail, saying so (web/notebook/fallback-kernel.js)"],
   ["space", "3D view examples (web/workspace/browser.ts): offered only on the site's listed hosts (web/build.ts SPACE_HOSTS), never in the app"],
 ]);
 const goesTo = new Set();

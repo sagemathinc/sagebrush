@@ -40,8 +40,24 @@ def _error_text(message, call, frames=None):
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
     if frames and not (len(frames) == 1 and getattr(call.fn, "name", None) == frames[0]):
-        text += "\nCalls: " + " -> ".join(frames)
+        text += "\nCalls: " + _calls_line(frames)
     return text
+
+
+# R's "Calls:" line is elided past this many bytes (options("showNCalls"), 50 by default)
+SHOW_N_CALLS = 50
+
+
+def _calls_line(frames):
+    """The frames as R's "Calls:" line lists them (R 4.5.3, observed): taken from the innermost outward while the
+    line so far is at most SHOW_N_CALLS bytes; past it, the outermost and " ... " (a -> b -> g -> h -> j -> [<- ->
+    [<-.Date -> .Date -> NextMethod is "a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod")."""
+    line = ""
+    for f in reversed(frames):
+        if len(line.encode("utf-8")) > SHOW_N_CALLS:
+            return frames[0] + " ... " + line
+        line = f + " -> " + line if line else f
+    return line
 
 
 def _warning_lines(warnings, scipen=None):
@@ -119,6 +135,8 @@ def run_cell(src):
     _ERROR[0] = None
     write_err = _keep_error if _HOST_SHOWS_ERRORS[0] else sess.write_err
     sess.shows_figures = _HOST_SHOWS_FIGURES[0]
+    # (a cell's value shown as IRkernel shows it: a notebook's or the Jupyter kernel's cell, never the prompt's)
+    sess.shows_values = _HOST_SHOWS_FIGURES[0] and not _HOST_CONSOLE[0]
     try:
         with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
             status = _run(sess, src, write_err, _ERROR)
@@ -134,6 +152,16 @@ def run_cell(src):
             (show_figure if _HOST_CONSOLE[0] else end_cell)(sess)
     _FAILED[0] = status != 0
     return status
+
+
+def _shown(sess, value):
+    """A notebook's host shows a data frame or a plain list as IRkernel does (lib/_rill/irdisplay.py, loaded only
+    then); True if it did, else the value is printed as before."""
+    from .values import RList
+    if not isinstance(value, RList):
+        return False
+    from .irdisplay import display
+    return display(sess, value)
 
 
 def _keep_error(text):
@@ -256,6 +284,8 @@ def run(src, write_out=None, write_err=None):
     write_err = write_err or sys.stderr.write
     sess = Session(write_out, write_err)
     sess.shows_figures = _HOST_SHOWS_FIGURES[0]
+    # (a program prints its values as R's print() does, whatever its figures)
+    sess.shows_values = False
     try:
         with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
             return _run(sess, src, write_err)
@@ -288,11 +318,12 @@ def _run(sess, src, write_err, error=None):
         sess.warnings = [(None, w) for w in parser.warnings]
         try:
             value = sess.evaluate(expr)
-            if sess.visible:
+            if sess.visible and not (getattr(sess, "shows_values", False) and _shown(sess, value)):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
-            text = _error_text(e.message, e.call, e.frames) + "\n"
+            # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
+            text = (e.top_level() if hasattr(e, "top_level") else _error_text(e.message, e.call, e.frames)) + "\n"
             message = e.message
             if sess.warnings:
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning

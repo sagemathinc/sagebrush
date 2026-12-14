@@ -9,8 +9,8 @@
 import "./engine/shim.mjs";
 import { Engine, withBeamer, withPythontex, installPythontex, once, declaresBeamer } from "./engine/pipeline.mjs";
 import { setKatex, installBeamer } from "./engine/render.mjs";
-import { boundRender, tooLargeProblem } from "./split";
-import { WRAPPER_VERSION, itemKey } from "./engine/sagetex.mjs";
+import { previewResult } from "./preview-result";
+import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
 import { engineInputs, inputsVersion, renderInputs, type Known } from "./inputs";
 import { needsNames, unclassified } from "./engine/packages.mjs";
 
@@ -61,9 +61,6 @@ self.onmessage = async (e: MessageEvent) => {
     // (rendered again with beamer's code: the same text, so not expanded again)
     r = await withBeamer(r, loadBeamer, () => eng.update(text, opts));
     if (r.needPy) r = await withPythontex(r, loadPythontex, () => eng.update(text, opts));
-    // (each piece with its UTF-8 size, b: the page's patch budget charges the same measure as split.ts; a chunk shown
-    //  as a placeholder: latex_check's warning at its place, check.ts; past RENDER_BOUNDS, the document up to there and
-    //  a note where it stops, said to latex_check too)
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
     //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows
     //  once the chunk came, which the editor takes if the source is still the same)
@@ -72,16 +69,13 @@ self.onmessage = async (e: MessageEvent) => {
       if (names) r.problems = names.classify(r.problems, names);
       else { later = r.problems; r.problems = unclassified(r.problems); }
     } else r.problems = unclassified(r.problems || []);   // (a harmless package's note, for the names only: never said)
-    const tooLarge: { kind: string; name: string; at: number }[] = [];
-    const { items, groups, pos, cut } = boundRender(r.chunks, r.chunkPos, text, (g, why, size) => tooLarge.push(tooLargeProblem(why, size, r.chunkPos?.[g])));
-    if (cut) tooLarge.push({ kind: "toolong", name: "the rest of the document", at: cut.at });
-    // (what latex_check reports, check.ts: small, the problems bounded by the renderer)
-    const check = { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: (r.problems || []).concat(tooLarge), frames: r.frames || [], sage: (r.sageItems || []).map((it: any, k: number) => ({ mode: String(it.mode), err: it.err ?? null, at: typeof it.at === "number" ? it.at : -1, ...(r.sageStates?.[k] ? { s: r.sageStates[k].s, msg: r.sageStates[k].msg } : {}),
-        // (and what the editor's Run needs, run-core.mjs: the item's key, its code, a refused one's name; the code
-        //  is the document's own, so all of it is at most the text sent)
-        key: itemKey(it), ...(typeof it.code === "string" && !it.err ? { code: it.code } : {}), ...(it.name ? { name: String(it.name) } : {}) })) };
-    (self as any).postMessage(Object.assign(echo, { ok: true, items, groups, pos, imageRefs: r.imageRefs || [], inputRefs: r.inputRefs || [], stats: r.stats, tooLarge: !!cut, check }));
-    if (later) { const raw = later; loadNames().then((m: any) => (self as any).postMessage({ doc: echo.doc, rev: echo.rev, ok: true, checkOnly: true, check: { ...check, problems: m.classify(raw, m).concat(tooLarge) } })).catch(() => {}); }
+    const reply = previewResult(r, text);
+    (self as any).postMessage(Object.assign(echo, reply));
+    // (the check-only reply: the classified problems, then previewResult's own (a too-large piece, the cut) after them)
+    if (later) {
+      const raw = later, own = reply.check.problems.slice(r.problems.length);
+      loadNames().then((m: any) => (self as any).postMessage({ doc: echo.doc, rev: echo.rev, ok: true, checkOnly: true, check: { ...reply.check, problems: m.classify(raw, m).concat(own) } })).catch(() => {});
+    }
   } catch (err: any) {
     eng = null;
     (self as any).postMessage(Object.assign(echo, { ok: false, error: String((err && err.message) || err).slice(0, 300) }));
