@@ -13,7 +13,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -90,6 +90,9 @@ def double_bracket(sess, call, args):
     x, i = rest
     if x is NULL:
         return NULL
+    if isinstance(x, REnv):
+        from .envs import env_double_bracket
+        return env_double_bracket(sess, x, i, call)
     if isinstance(x, Lang):
         return _call_part(x, i, call)
     if not isinstance(x, (RVector, RList)):
