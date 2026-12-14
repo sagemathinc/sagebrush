@@ -943,7 +943,8 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
     # other than numbers, a Fraction or a Decimal, are computed in object, so any dtype given is a cast)
     s, t = _linspace_kind(start), _linspace_kind(stop)
     computed = result_type(s, t, float(n)) if s is not None and t is not None else _dtype_of(object)
-    view = ((n - 1 if endpoint else n) > 0 or axis != 0) and (dtype is None or _dtype_of(dtype) == computed)
+    # (div, the runtime's num - 1 or num, so endpoint is read no more than NumPy reads it)
+    view = (div > 0 or axis != 0) and (dtype is None or _dtype_of(dtype) == computed)
     # (an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move that leaves the
     # layout as it was, the samples' own axis by another name, keeps an array that is not a view its own)
     if axis != 0:
