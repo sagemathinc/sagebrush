@@ -773,20 +773,6 @@
   },
   {
     "suite": "web",
-    "name": "web/cloud/sync/test-socket-deadline.mjs",
-    "issue": 14353,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      49105983243,
-      49105981966,
-      49073623291,
-      49094283988,
-      49084922264
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/cloud/sync/test-sync.mjs",
     "issue": 14395,
     "since": "2026-12-13",

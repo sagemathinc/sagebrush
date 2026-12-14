@@ -49,6 +49,9 @@ const SUITES = new Set(["node", "rust", "web"]);
 // suite, so none of these suites can be listed until web entries can name one test; a node entry for one flaky test
 // in a protected file may be listed by that test's name, but never the file as a whole.  scripts/test-quarantine.mjs
 // is refused entirely, any entry naming it.
+// (the criterion, ruled Dec 14 after #15217: a suite that guards auth, sessions, revocation, signing
+//  or secrets is protected: a flake in it is fixed, never quarantined whole.  test-socket-deadline.mjs is the session
+//  end and revocation suite; its flake is fixed by #14050.)
 export const PROTECTED = new Set([
   "web/test-app-sri.mjs",
   // (the cloud suites' paths built from CLOUD_ROOT: a path written out in an MIT file trips the license fence,
@@ -56,6 +59,7 @@ export const PROTECTED = new Set([
   CLOUD_ROOT + "keys/test-signer-page.mjs",
   CLOUD_ROOT + "share/test-signer-sessions.mjs",
   CLOUD_ROOT + "lti/test-lti.mjs",
+  CLOUD_ROOT + "sync/test-socket-deadline.mjs",
   "web/share/test-lti-open.mjs",
   "scripts/test-quarantine.mjs",
   "dist/test/security.test.js",

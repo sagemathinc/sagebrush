@@ -63,6 +63,8 @@ const bad = [
   // (the security suites never leave the gate, SEC review of #14357: a web entry for one, or a node entry for
   // security.test.js, fails the list)
   [{ suite: "web", name: CLOUD_ROOT + "keys/test-signer-page.mjs", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] }, /guards security and never leaves the gate/],
+  // (the session-end and revocation suite, ruled Dec 14 after #15217)
+  [{ suite: "web", name: CLOUD_ROOT + "sync/test-socket-deadline.mjs", issue: 14353, since: "2026-12-13", expires: "2026-12-20", evidence: [49105983243] }, /guards security and never leaves the gate/],
   [{ suite: "web", name: "scripts/test-quarantine.mjs", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318] }, /checks the quarantine itself/],
   [{ ...node, name: "dist/test/security.test.js", file: "dist/test/security.test.js" }, /guards security and never leaves the gate whole/],
 ];
