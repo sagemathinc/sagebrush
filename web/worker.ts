@@ -85,6 +85,7 @@ import { ndWarm, ndWarmAsked } from "../src/runtime/nd";
 import { R, onOptionalUse } from "../src/compile";
 import { setStreamClock } from "../src/runtime/builtins";
 import { notebookSession } from "../src/notebook-session";
+import { affectedRoots, type CachedModule } from "../src/notebook-modules";
 import { waitForLine } from "../src/stdin-wait";
 import { LIVE_DEADLINE_MS, LIVE_MAX_BYTES, waitForAnswer, type LiveAnswer } from "../src/live-data";
 import type { LiveRequest } from "../src/notebook-session";
@@ -101,8 +102,9 @@ let reads = new Set<string>(), missing = new Set<string>(), writes = new Set<str
 const mine = (p: string) => !p.startsWith("/$pyjs");
 // Module source is a stale-only dependency. Never treat a search as a data read:
 // putting a Python file in the workspace must not cause code to run.
-const modulePaths = new WeakMap<object, Set<string>>();
-let imports = new Set<string>(), namespaceDirs: string[] = [];
+const moduleDeps = new WeakMap<object, CachedModule>();
+let cacheChanged = false;
+let imports = new Set<string>(), roots = new Set<string>(), namespaceDirs: string[] = [];
 R.loader.search = (base: string, isPackage: boolean) => {
   if (!mine(base)) return;
   if (!isPackage) imports.add(base + ".py");
@@ -110,8 +112,10 @@ R.loader.search = (base: string, isPackage: boolean) => {
   imports.add(base + "/__init__.py");
 };
 function includeModule(m: any) {
-  const paths = modulePaths.get(m);
-  if (paths) for (const p of paths) imports.add(p);
+  const dep = moduleDeps.get(m);
+  if (!dep) return;
+  roots.add(dep.root);
+  for (const p of dep.paths) imports.add(p);
 }
 R.loader.cached = (m: any, name = "") => {
   includeModule(m);
@@ -124,38 +128,50 @@ R.loader.cached = (m: any, name = "") => {
 // Pass them to the enclosing import (or cell), even on an ImportError.
 const loadModule = R.loader.load;
 R.loader.load = (name: string) => {
-  const outer = imports, dirs = namespaceDirs;
+  const outer = imports, outerRoots = roots, dirs = namespaceDirs;
   imports = new Set();
+  roots = new Set();
   namespaceDirs = [];
   try {
     const m = loadModule(name);
     // Only without a regular module can a directory alone supply a
     // namespace package, including a missing parent of a dotted import.
     if (m === null || m.$ns) for (const dir of namespaceDirs) imports.add(dir);
-    if (m && imports.size) modulePaths.set(m, imports);
+    if (m && imports.size) {
+      const root = name.split(".")[0];
+      moduleDeps.set(m, { root, paths: [...imports], uses: [...roots] });
+      cacheChanged = true;
+      outerRoots.add(root);
+    }
     return m;
   } finally {
     for (const p of imports) outer.add(p);
+    for (const root of roots) outerRoots.add(root);
     imports = outer;
+    roots = outerRoots;
     namespaceDirs = dirs;
   }
 };
 
+function cachedModules(): CachedModule[] {
+  const modules: CachedModule[] = [];
+  for (const [name, m] of R.sysModules.$m) {
+    const dep = moduleDeps.get(m);
+    if (typeof name !== "string" || !dep) continue;
+    const root = name.split(".")[0];
+    modules.push(root === dep.root ? dep : { ...dep, root });
+  }
+  return modules;
+}
 const changedModules = new Set<string>();
 function forgetChangedModules() {
   if (!changedModules.size) return;
-  // Drop whole packages, including attributes bound by "from . import child".
-  const roots = new Set<string>();
-  for (const [name, m] of R.sysModules.$m) {
-    const paths = modulePaths.get(m);
-    if (typeof name !== "string" || !paths) continue;
-    for (const p of paths) if (changedModules.has(p)) {
-      roots.add(name.split(".")[0]);
-      break;
+  const stale = affectedRoots(cachedModules(), changedModules);
+  if (stale.size) {
+    cacheChanged = true;
+    for (const name of R.sysModules.$m.keys()) {
+      if (typeof name === "string" && stale.has(name.split(".")[0])) dictDelete(R.sysModules, name);
     }
-  }
-  if (roots.size) for (const name of R.sysModules.$m.keys()) {
-    if (typeof name === "string" && roots.has(name.split(".")[0])) dictDelete(R.sysModules, name);
   }
   changedModules.clear();
 }
@@ -219,6 +235,7 @@ const session = notebookSession((m) => postMessage(m), {
       if (m.mangle) forgetChangedModules();
       else if (m.cell) changedModules.clear();
       imports = new Set();
+      roots = new Set();
       reads = new Set();
       missing = new Set();
       writes = new Set();
@@ -233,10 +250,13 @@ const session = notebookSession((m) => postMessage(m), {
       const files = {
         reads: [...reads], writes: [...writes],
         ...(imports.size ? { imports: [...imports] } : {}),
+        ...(roots.size ? { roots: [...roots] } : {}),
+        ...(cacheChanged ? { moduleCache: cachedModules() } : {}),
         ...(missing.size ? { found: [...reads].filter((p) => !missing.has(p)) } : {}),
         ...(sources.size ? { sources: [...sources] } : {}),
       };
-      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size ? { files } : {}) };
+      cacheChanged = false;
+      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache ? { files } : {}) };
     },
   },
 });

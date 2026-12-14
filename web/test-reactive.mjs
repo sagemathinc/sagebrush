@@ -467,6 +467,42 @@ try {
   await run(2);
   ok((await out(2)) === "46", "running the dependent finds the new namespace package");
 
+  // CPython 3.14.10, fresh Run all. Eviction replaces the entire package,
+  // even the parent and siblings that never imported the edited child.
+  const editFactory = async (path, source, before, after) => {
+    await run([0, 1, 2]);
+    ok((await out(2)) === before, `${path} before the edit (${await out(2)})`);
+    await ev(`sagebrush.workspace.write(${JSON.stringify(path)}, ${JSON.stringify(source)}).then(() => true)`);
+    ok(!(await delivered(path)).some(e => e.ran.length) && (await out(2)) === before, `editing ${path} runs no cells`);
+    await staleCells([0, 1, 2], "both package importers and their dependent are stale");
+    await ev("document.querySelector('#runstale').click(); true");
+    await until("document.querySelector('#runstale').hidden", 5000);
+    ok((await out(2)) === after, `Run stale matches Run all for ${path} (${await out(2)})`);
+    await staleCells([], "Run stale clears the package marks");
+  };
+  await fileNew();
+  await widen();
+  await create("/store/__init__.py", "rate = 1");
+  await create("/store/factory.py", "import store\nprice = store.rate * 42");
+  await set(["import store\nstore.rate = 2", "from store.factory import price", "print(store.rate, price)"]);
+  await editFactory("/store/factory.py", "import store\nprice = store.rate * 43", "2 84", "2 86");
+
+  await fileNew();
+  await widen();
+  await create("/stock/__init__.py", "");
+  await create("/stock/items.py", "class Item:\n    pass");
+  await create("/stock/factory.py", "from .items import Item\nrevision = 1");
+  await set(["from stock.items import Item as Product\nproduct = Product()", "from stock.factory import Item, revision", "print(revision, isinstance(product, Item))"]);
+  await editFactory("/stock/factory.py", "from .items import Item\nrevision = 2", "1 True", "2 True");
+
+  // A cached re-export also retains the old class. An unrelated import
+  // in the same cell must not invalidate the other users of that module.
+  await create("/warehouse.py", "from stock.items import Item");
+  await create("/other_stock.py", "value = 7");
+  await set(["import other_stock\nfrom warehouse import Item as Product\nproduct = Product()", null, null, "from other_stock import value"]);
+  await run(3);
+  await editFactory("/stock/factory.py", "from .items import Item\nrevision = 3", "2 True", "3 True");
+
   // Apply a real confirmed page and install the bytes separately, as sync does. Bundle just the
   // test driver's imports for CDP, without exposing sync internals in the application.
   await fileNew();

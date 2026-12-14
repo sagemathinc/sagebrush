@@ -48,6 +48,7 @@
 //     (x, xʹ2, xʹ3, ...: SCOPE_SEP), so each definition is its own variable
 //     and the graph stays exact; the page shows the code as written.
 import { NotebookGraph, MapView, analysisView, frozenError, type AnalysisView, type CellError, type GraphCell } from "./notebook-graph";
+import { affectedRoots, type CachedModule } from "./notebook-modules";
 import type { CellAnalysis } from "./dataflow";
 import type { WaveDecision, WaveEntryPolicy, WavePolicy, WaveParent } from "./wave-policy";
 
@@ -190,7 +191,7 @@ export interface ExecResult {
   ms: number;
   stopped?: boolean;
   interrupted?: boolean;
-  files?: { reads: string[]; writes: string[]; imports?: string[] };
+  files?: { reads: string[]; writes: string[]; imports?: string[]; roots?: string[]; moduleCache?: CachedModule[] };
   /** whether it showed a value (its last expression's): undefined when the kernel doesn't say (a remote one) */
   shown?: boolean;
   notRun?: "skip" | "wait";
@@ -268,6 +269,7 @@ export class Reactive {
   private scoped = new Map<string, string>();
   /** the files each cell read and wrote in its last run */
   files = new Map<string, NonNullable<ExecResult["files"]>>();
+  private moduleCache: CachedModule[] = [];
   private moduleStale = new Set<string>();
   /** the cells that showed a value in their last run (the output names' edges) */
   shown = new Set<string>();
@@ -426,6 +428,7 @@ export class Reactive {
       this.stale.clear();
       this.outcome.clear();
       this.files.clear();
+      this.moduleCache = [];
       this.moduleStale.clear();
       this.shown.clear();
       this.widgetDriven.clear();
@@ -448,6 +451,7 @@ export class Reactive {
 
   /** The interpreter restarted: every cell is stale. */
   restarted(): void {
+    this.moduleCache = [];
     this.outcome.clear();
     this.widgetDriven.clear();
     this.cancelledBy.clear();
@@ -538,8 +542,9 @@ export class Reactive {
   // its importers for an explicit run, even if the same change also touched
   // data they read. Their descendants keep their last output, marked stale.
   private modulesChanged(changed: Set<string>): string[] {
+    const roots = affectedRoots(this.moduleCache, changed);
     const importers: string[] = [];
-    for (const [id, io] of this.files) if (io.imports?.some((p) => changed.has(p))) {
+    for (const [id, io] of this.files) if (io.imports?.some((p) => changed.has(p)) || io.roots?.some((r) => roots.has(r))) {
       this.moduleStale.add(id);
       importers.push(id);
     }
@@ -1228,8 +1233,15 @@ export class Reactive {
   // Import searches stay out of the graph's writer-to-reader edges.
   private rememberFiles(id: string, io: ExecResult["files"], order: string[], ran: string[], followUp: Set<string>) {
     this.moduleStale.delete(id);
+    // The cache belongs to the interpreter, even if the cell that loaded
+    // a module has since been deleted. Keep only the latest snapshot.
+    if (io?.moduleCache) {
+      const { moduleCache, ...cell } = io;
+      this.moduleCache = moduleCache;
+      io = cell;
+    }
     const prev = this.files.get(id);
-    if (io?.reads.length || io?.writes.length || io?.imports?.length) this.files.set(id, io);
+    if (io?.reads.length || io?.writes.length || io?.imports?.length || io?.roots?.length) this.files.set(id, io);
     else this.files.delete(id);
     if (io?.reads.length || io?.writes.length || prev?.reads.length || prev?.writes.length) this.graph.setFiles(this.files);
     if (!io?.writes.length) return;
