@@ -9,5 +9,15 @@
     "evidence": [
       48805982918
     ]
+  },
+  {
+    "suite": "web",
+    "name": "web/cloud/sync/test-workspace-sync-client.mjs",
+    "issue": 14847,
+    "since": "2026-12-14",
+    "expires": "2026-12-15",
+    "evidence": [
+      49209198350
+    ]
   }
 ]
