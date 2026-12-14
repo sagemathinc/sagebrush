@@ -6,8 +6,12 @@ import io
 import json
 import signal
 
+# The statement wrapper catches Exception. A timeout must end the entire request.
+class ProgramTimeout(BaseException):
+    pass
+
 def expired(*args):
-    raise TimeoutError()
+    raise ProgramTimeout()
 
 signal.signal(signal.SIGALRM, expired)
 pristine = globals().copy()

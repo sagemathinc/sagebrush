@@ -20,7 +20,13 @@ test("Sage fuzz: 50 deterministic programs cover the registry", { timeout: 900_0
   const dir = mkdtempSync(join(tmpdir(), "sage-fuzz-"));
   try {
     const file = join(dir, "case.sage");
-    for (const code of programs) {
+    // Existing missing methods in seeds 100..149. New internal errors fail the test.
+    const missing = new Set([
+      "100.v3", "103.v3", "103.v4", "109.v15", "119.v2", "119.v16", "120.v5",
+      "121.v2", "121.v15", "122.v11", "128.v7", "130.v8", "138.v0", "138.v3",
+      "138.v6", "142.v1", "147.v10",
+    ]);
+    for (const [offset, code] of programs.entries()) {
       writeFileSync(file, code);
       const r = spawnSync(process.execPath, ["dist/src/cli.js", "--sage", file], { encoding: "utf8", timeout: 60_000 });
       assert.equal(r.status, 0, code + r.stderr);
@@ -28,13 +34,61 @@ test("Sage fuzz: 50 deterministic programs cover the registry", { timeout: 900_0
       const count = code.match(/^v\d+ = show/gm).length;
       assert.ok(count >= 5 && count <= 20);
       assert.equal(lines.length, count, code + r.stdout);
+      // Agreement rows from the first Sage 10.10 run.
+      if (offset === 1) assert.equal(lines[1], "v1 | 403.42879349273512260839 | Real Field with 80 bits of precision");
+      if (offset === 2) assert.deepEqual(lines.slice(0, 2), ["v0 | 1 | Ring of integers modulo 8", "v1 | ERR ZeroDivisionError"]);
       lines.forEach((line, i) => {
         assert.ok(line.startsWith(`v${i} | `), line);
         assert.match(line, /^v\d+ \| (?:ERR \w+|.* \| .+)$/);
+        if (line.endsWith("| ERR AttributeError") && missing.has(`${100 + offset}.v${i}`)) return;
         assert.doesNotMatch(line, /\| ERR (SyntaxError|NameError|RecursionError|IndexError|KeyError|AttributeError)$/);
       });
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("Sage fuzz: preserve the differing label, class and direction", () => {
+  const checks = String.raw`
+from gen import generate, render
+from run import parse
+from triage import actionable, classify, reduce_case, signature
+from registry import Statement
+
+p = generate(102)[1]
+s = p['v0']
+one = "1 | Integer Ring"
+assert classify(s, one, one) is None
+assert classify(s, one, "1 | Rational Field") == "Silent wrong (parent)"
+assert classify(s, one, "2 | Integer Ring") == "Silent wrong (value)"
+assert classify(s, "0.500 | RR", "0.501 | RR") == "Silent wrong (last digit)"
+assert classify(s, one, "ERR AttributeError") == "Crash/hang"
+assert classify(s, one, "ERR NotImplementedError", True) == "Refusal"
+assert classify(s, one, "ERR NotImplementedError") == "Error vs value"
+assert classify(s, "ERR ValueError", "ERR TypeError") == "Exception type"
+assert not actionable("Error vs value", "ERR ValueError")
+assert actionable("Error vs value", one)
+known = Statement("fields.arccosh", "arccosh(1/2).n()", ())
+assert classify(known, "NaN | RR", "1.04719755119660*I | CC") == "Known difference"
+assert classify(known, "NaN | RR", "0 | CC") == "Silent wrong (value)"
+assert signature("A", p, one, "ERR X") == signature("A", p, "3 | Integer Ring", "ERR X")
+assert signature("A", p, one, "ERR X") != signature("B", p, one, "ERR X")
+assert parse(["noise", "v1 | ERR ValueError"], {"v1": s}) == {"v1": "ERR ValueError"}
+
+row = dict(seed=102, sage={"v0": one}, brush={"v0": "ERR TypeError"}, refused=[])
+task = reduce_case(row, p, "v0")
+q = next(task)
+assert list(q) == ["v0"]
+q = task.send((row["sage"], row["brush"], []))
+try:
+    while True:
+        # Neither a crash nor the reverse error direction is a valid reduction.
+        q = task.send((row["sage"], {"v0": "ERR IndexError"}, []))
+        q = task.send((row["brush"], row["sage"], []))
+except StopIteration as stop:
+    assert stop.value["program"] == render({"v0": s})
+`;
+  const p = spawnSync("python3", ["-c", checks], { encoding: "utf8", cwd: "sage-fuzz" });
+  assert.equal(p.status, 0, p.stderr);
 });

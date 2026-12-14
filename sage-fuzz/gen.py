@@ -26,7 +26,11 @@ def render(program, cli=False):
     header = HEADER
     if cli:
         # Only the CLI needs to identify refusals. Never export exception messages.
-        header += '''        if (isinstance(e, NotImplementedError) and "not available in sagebrush" in str(e).lower()) or str(e).startswith(("limits: ", "sagebrush limit: ")):
+        header += '''        msg = str(e).lower()
+        limit = ("subfields are computed here only" in msg or "bits of precision is not implemented" in msg
+                 or msg == "nth_root for large moduli" or "is not supported yet (work)" in msg)
+        if (isinstance(e, NotImplementedError) and ("not available in sagebrush" in msg or limit)
+                or msg.startswith(("limits: ", "sagebrush limit: "))):
             print("refused " + label)
 '''
     if any("np." in s.expr for s in program.values()):

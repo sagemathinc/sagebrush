@@ -7,13 +7,14 @@ import select
 import shutil
 import subprocess as sp
 import tempfile
-import time
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
 from gen import ROOT, generate, render
+from registry import OPS
 
 PINS = dict(LC_ALL="C.UTF-8", TZ="UTC", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", SAGE_NUM_THREADS="1")
 END = b"end | None | None\n"
@@ -55,7 +56,8 @@ def oracle(pin=None):
                         stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.DEVNULL)
         try:
             banner, = receive(proc.stdout, b"\n", 90)
-            if not re.fullmatch(r"pin \| SageMath version 10\.10, .* \| 3\.12\.\d+ .*", banner) or pin and banner != pin:
+            valid = re.fullmatch(r"pin \| SageMath version 10\.10, .* \| 3\.12\.\d+ .*", banner)
+            if not valid or (pin and banner != pin):
                 raise RuntimeError("Unexpected oracle version")
 
             def run(program):
@@ -127,16 +129,19 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--count", type=int, default=1000)
     ap.add_argument("--workers", type=int, default=1)
-    ap.add_argument("--area")
+    ap.add_argument("--area", choices=OPS)
     ap.add_argument("--head", type=Path, help="second built checkout for a regression gate")
     ap.add_argument("--commit", help="revision of a staged git archive")
     ap.add_argument("--rate", type=float, default=0, help="spot price in dollars/hour")
+    ap.add_argument("--seen", type=Path, help="previous signature counts (JSON)")
     ap.add_argument("--resume", action="store_true")
     args = ap.parse_args()
     os.environ.update(PINS)
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
     start = time.time()
+    if args.workers < 1 or args.count < 1:
+        ap.error("workers and count must be positive")
     with oracle() as (pin, _):
         info = dict(pin=pin, env=PINS, seed=args.seed, count=args.count, area=args.area,
                     master=args.commit or commit(ROOT), head=commit(args.head) if args.head else None)
@@ -151,10 +156,14 @@ def main():
             json.dump(dict(info, start=start), f, indent=2)
     seeds = range(args.seed, args.seed + args.count)
     results = out / "results.jsonl"
-    done = {json.loads(line)["seed"] for line in results.open()} if args.resume else set()
-    todo = iter(i for i in seeds if i not in done)
+    done = set()
+    if args.resume and results.exists():
+        with results.open() as f:
+            done.update(json.loads(line)["seed"] for line in f)
+    todo = iter([i for i in seeds if i not in done])
 
     lock = threading.Lock()
+
     def worker(_):
         with oracle(pin) as (_, run):
             for seed in todo:
@@ -162,8 +171,9 @@ def main():
                 with lock:
                     stream.write(json.dumps(row) + "\n")
 
-    with results.open("a", buffering=1) as stream, ThreadPoolExecutor(args.workers) as pool:
-        list(pool.map(worker, range(args.workers)))
+    if len(done) < len(seeds):
+        with results.open("a", buffering=1) as stream, ThreadPoolExecutor(args.workers) as pool:
+            list(pool.map(worker, range(min(args.workers, len(seeds) - len(done)))))
     from triage import report
     report(args, info, start)
 
