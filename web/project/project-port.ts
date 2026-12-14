@@ -156,6 +156,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   const limits = { write_bytes: bounds.fileBytes, written_bytes: bounds.sessionBytes, ops: 1_000_000 };
   const used = { ops: 0, written_bytes: 0, read_bytes: 0 };
   let open = true;
+  // (the session's end has begun: no change is accepted from then on, so every write it saves was accepted before)
+  let closing = false;
 
   // Python's path -> the project's
   const proj = (p: string) => (root === "/" ? p : p === "/" ? root : root + p);
@@ -242,9 +244,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // (listGen: invalidate()'s count: a listing asked before it is answered but not kept, as it may predate what the
   // project has now)
   let listGen = 0;
-  async function listing(pp: string): Promise<ListEntry[]> {
+  // (fresh: listed now, the cached listing kept if that fails)
+  async function listing(pp: string, fresh = false): Promise<ListEntry[]> {
     const c = listings.get(pp);
-    if (c && now() - c.at < listMs) return c.entries;
+    if (!fresh && c && now() - c.at < listMs) return c.entries;
     const gen = listGen;
     // (pushes finished when the listing was asked: only a failure from before then can be cleared by its answer)
     const mark = pushesDone;
@@ -268,11 +271,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     const w = pending.get(pp);
     if (w) return { kind: "file", fid: fidOf(pp, "file"), rev: w.rev, size: w.bytes.length, updated: seen.get(`${pp}\0${w.rev}`) ?? 0 };
     // (fresh: the parent listed now, not from the cache: what a change is decided on)
-    if (fresh) listings.delete(parentOf(pp));
     const name = pp.slice(pp.lastIndexOf("/") + 1);
     let entries: ListEntry[];
     try {
-      entries = await listing(parentOf(pp));
+      entries = await listing(parentOf(pp), fresh);
     } catch (e) {
       // (its folder gone: nothing in it is what was there, whatever is made there later)
       if (failureCode(e) === "NOT_FOUND") {
@@ -296,7 +298,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // The checks before any change of `p` (the handler calls it first): the notebook's folder only, never a dot-path or a
   // notebook
   function mutating(p: string, what?: string) {
-    if (!open) throw refuse("EBADF", p, "this session has ended");
+    if (!open || closing) throw refuse("EBADF", p, "this session has ended");
     if (!within(p, writable)) throw refuse("EACCES", p, "Python writes to the project only in the notebook's folder");
     // (the project's path too: a hidden folder as the root Python sees, say)
     if (proj(p).split("/").some((s) => s.startsWith("."))) throw refuse("EACCES", p, "a hidden path: Python doesn't change those in the project");
@@ -577,14 +579,14 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       else if (base === null) {
         if (await stat(p)) throw refuse("EEXIST", p);
         // (a new file's folder must be there, now: else the write would be accepted here and lost at its push; Python's
-        // "/" is the root folder, there too unless it is the project's top)
+        // "/" is the root folder, there too unless it is the project's top: looked up in its parent's listing, fresh,
+        // which isn't held to the bound on listings, as that folder is outside what Python sees (#5597))
         if (parentOf(p) !== "/") {
           const d = await stat(parentOf(p), true);
           if (!d) throw refuse("ENOENT", p);
           if (d.kind !== "folder") throw refuse("ENOTDIR", p);
         } else if (root !== "/") {
-          listings.delete(parentOf(root));
-          const x = (await listing(parentOf(root)).catch((e) => (failureCode(e) === "NOT_FOUND" ? [] : Promise.reject(e)))).find((e) => e.name === root.slice(root.lastIndexOf("/") + 1));
+          const x = (await client.list(parentOf(root)).catch((e) => (failureCode(e) === "NOT_FOUND" ? [] : Promise.reject(e)))).find((e) => e.name === root.slice(root.lastIndexOf("/") + 1));
           if (!x) throw refuse("ENOENT", p);
           if (!x.isDir) throw refuse("ENOTDIR", p);
         }
@@ -601,6 +603,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
         baseSha = sha;
       }
       if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
+      // (the session's end began while this looked its file up: not accepted, as close() saves only what came before)
+      if (closing) throw refuse("EBADF", p, "this session has ended");
       const grow = b.length - (w?.bytes.length ?? 0);
       if (used.written_bytes + Math.max(0, grow) > bounds.sessionBytes) throw new Over("written_bytes");
       used.ops++;
@@ -660,6 +664,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       // folder since the caller looked, is not a folder to remove: ENOTDIR, the file kept, never trashed)
       if (empty) throw refuse("ENOTDIR", p);
       if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
+      if (closing) throw refuse("EBADF", p, "this session has ended");
       await ifStill(p, "removed", e, (v) => client.trash(proj(p), v));
       used.ops++;
       forget(proj(p));
@@ -676,6 +681,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       await barrier(b, "moved", mark);
       const e = await noFolder(a, "moved");
       if (o.cancelled?.()) throw refuse("EIO", a, "stopped");
+      if (closing) throw refuse("EBADF", a, "this session has ended");
       await ifStill(a, "moved", e, (v) => client.rename(proj(a), proj(b), v));
       used.ops++;
       forget(proj(a));
@@ -703,9 +709,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   return Object.assign(port satisfies FilePort, {
     /** every pending write pushed (a cell's end), waiting at most waitMs: a push still paused goes on after */
     settle: () => settleWithin("/"),
-    /** the session's end: what is pending pushed (waiting at most waitMs; a paused one goes on), then every later
-     * operation is EBADF */
+    /** the session's end: no change is accepted from its start (EBADF), what is pending pushed (waiting at most waitMs;
+     * a paused one goes on), then every later operation is EBADF */
     close: async () => {
+      closing = true;
       await settleWithin("/");
       open = false;
     },
