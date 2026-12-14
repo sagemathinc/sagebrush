@@ -143,3 +143,75 @@ array([[0.93820225]])
 "Pipeline(steps=[('f', _SkFitTransformOnly()), ('s', StandardScaler())])"
 == pipeline.set_output fit_transform-only default
 !! ValueError: Unable to configure output for _SkFitTransformOnly() because `set_output` is not available.
+== set_output no-names pipeline None
+!! ValueError: Unable to configure output for _SkTransformer() because `set_output` is not available.
+== set_output no-names None
+!! AttributeError: This '_SkTransformer' has no attribute 'set_output'
+== set_output not-wrapped None
+!! AttributeError: This '_SkNotWrapped' has no attribute 'set_output'
+== set_output named None
+'_SkNamed()'
+== set_output no-names pipeline default
+!! ValueError: Unable to configure output for _SkTransformer() because `set_output` is not available.
+== set_output no-names default
+!! AttributeError: This '_SkTransformer' has no attribute 'set_output'
+== set_output not-wrapped default
+!! AttributeError: This '_SkNotWrapped' has no attribute 'set_output'
+== set_output named default
+'_SkNamed()'
+== set_output no-names pipeline pandas
+!! ValueError: Unable to configure output for _SkTransformer() because `set_output` is not available.
+== set_output no-names pandas
+!! AttributeError: This '_SkTransformer' has no attribute 'set_output'
+== set_output not-wrapped pandas
+!! AttributeError: This '_SkNotWrapped' has no attribute 'set_output'
+== set_output named pandas
+None
+== set_output no-names pipeline bad
+!! ValueError: Unable to configure output for _SkTransformer() because `set_output` is not available.
+== set_output no-names bad
+!! AttributeError: This '_SkTransformer' has no attribute 'set_output'
+== set_output not-wrapped bad
+!! AttributeError: This '_SkNotWrapped' has no attribute 'set_output'
+== set_output named bad
+'_SkNamed()'
+== set_output hasattr
+[False, True, False, True, True]
+== set_output bad returns
+"Pipeline(steps=[('standardscaler', StandardScaler())])"
+== set_output bad fit_transform
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== set_output bad fit
+"Pipeline(steps=[('standardscaler', StandardScaler())])"
+== set_output bad transform
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== set_output bad scaler
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== set_output bad inverse
+[[3.0], [5.0]]
+== set_output bad then default
+[[-1.0], [1.0]]
+== set_output bad then None
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== set_output bad named
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== set_output bad number
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got 3
+== set_output bad clone
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== set_output bad clone pipeline
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== transform_output bad StandardScaler
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== transform_output bad fit_transform StandardScaler
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== transform_output bad _SkTransformer
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== transform_output bad fit_transform _SkTransformer
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== transform_output bad _SkNotWrapped
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== transform_output bad fit_transform _SkNotWrapped
+!! ValueError: output config must be in ['default', 'pandas', 'polars'], got bad
+== transform_output bad overridden
+[[-1.0], [1.0]]
