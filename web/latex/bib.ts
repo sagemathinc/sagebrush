@@ -13,7 +13,8 @@ export const newBib = (): Bib => ({ entries: new Map(), strings: new Map(PLAIN_M
 
 /** One .bib's @string's and entries added to `bib` (its @string's are seen by the files after it, as BibTeX reads them in
  * order; an entry whose key is already there is left out, as BibTeX keeps the first). Text outside an entry is a
- * comment, as in BibTeX; an entry that doesn't parse ends at the next "@". */
+ * comment, as in BibTeX; an entry that doesn't parse ends at the next "@" (and nothing after a command that ends on the
+ * file's last line is read, as BibTeX stops there). */
 export function parseBib(text: string, bib: Bib = newBib()): Bib {
   const n = text.length;
   let i = 0;
@@ -31,13 +32,15 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
     const re = /\n[ \t]*@[A-Za-z]/g; re.lastIndex = at; const m = re.exec(text);
     return m ? m.index : n;
   };
+  // (where an unclosed value broke its command off: the line end before the next entry; -1 for none)
+  let cut = -1;
   const value = (): string => {
     let out = "";
     for (;;) {
       ws();
       const c = text[i];
-      if (c === "{") { const e = balanced(i); out += text.slice(i + 1, e); i = e + 1; }
-      else if (c === '"') { let d = 0, j = i + 1; for (; j < n; j++) { if (text[j] === "{") d++; else if (text[j] === "}") d--; else if (text[j] === '"' && d <= 0) break; else if (nextEntry(j)) break; } out += text.slice(i + 1, j); i = j + 1; }
+      if (c === "{") { const e = balanced(i); if (text[e] !== "}") cut = e; out += text.slice(i + 1, e); i = e + 1; }
+      else if (c === '"') { let d = 0, j = i + 1; for (; j < n; j++) { if (text[j] === "{") d++; else if (text[j] === "}") d--; else if (text[j] === '"' && d <= 0) break; else if (nextEntry(j)) break; } if (text[j] !== '"') cut = j; out += text.slice(i + 1, j); i = j + 1; }
       else if (c !== undefined && /[0-9]/.test(c)) { const re = /[0-9]+/y; re.lastIndex = i; out += re.exec(text)![0]; i = re.lastIndex; }
       else { const id = ident(); if (id === null) break; out += bib.strings.get(id.toLowerCase()) ?? ""; }
       ws();
@@ -46,7 +49,17 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
     }
     return out.replace(/\s+/g, " ").trim();
   };
+  // (BibTeX reads a line at a time and stops once it has read the last: nothing after the command that ends on the
+  //  file's last line is read, so "@string{s="S"} @misc{x,title=s}" there gives no x. A "\r" ends a line as "\n" does;
+  //  a line end that is the file's last character starts no line. A command an unclosed value broke off ends at the line
+  //  end before the next entry (`cut`), so the entry starting the last line after it is read; any other ends where it
+  //  stopped, so "@string{\n=} @misc{x}" stops at its "=" and "@misc{v,t="V"\n @misc{y}" at its second "@")
+  let last = n - 1;
+  while (last > 0 && !"\r\n".includes(text[last - 1])) last--;
   while (i < n) {
+    const end = cut < 0 ? i : cut;
+    cut = -1;
+    if (i && end >= last) break;
     const at = text.indexOf("@", i);
     if (at < 0) break;
     i = at + 1;
@@ -150,12 +163,15 @@ export function bibToBbl(bibs: string[], cited: Cited): string {
 }
 
 /** The .bbl for a document's texts (its own and its included files'), the .bib files its \bibliography names read by
- * `read` (undefined for one not read): null if none is. inputs.ts's engineInputs takes it as its `makeBbl`. */
+ * `read` (undefined for one not read; `crlfEnd`: its bytes end with CRLF, which its text, LF only, doesn't show): null if
+ * none is. inputs.ts's engineInputs takes it as its `makeBbl`. */
 // (allAt: with all (\\nocite{*}), how many of keys come before it; none, all of them)
 export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number };
 /** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), else those the texts show. */
-export function bblFor(texts: string[], read: (name: string) => string | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
-  const bibs = bibNames(texts).map(read).filter((t): t is string => typeof t === "string");
+export function bblFor(texts: string[], read: (name: string) => string | { text: string; crlfEnd?: boolean } | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
+  // (a final CRLF put back: BibTeX reads the LF after the last CR as a line of its own, so the CR's line isn't the last;
+  //  a text alone is what a worker from before #5734 reads, still open when this chunk is fetched after a deploy)
+  const bibs = bibNames(texts).map(read).filter((k) => k !== undefined).map((k) => typeof k === "string" ? k : k.crlfEnd ? k.text.replace(/\n$/, "\r\n") : k.text);
   const c = cited ?? citedKeys(texts);
   return bibs.length ? { bbl: bibToBbl(bibs, c), cited: c } : null;
 }
