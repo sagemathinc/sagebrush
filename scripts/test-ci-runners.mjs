@@ -76,11 +76,16 @@ function runner(expr, ctx) {
   e = e.replace(/vars\.([A-Z0-9_]+)/g, (_, k) => `v[${JSON.stringify(k)}]`).replace(/github\.event\.pull_request\.head\.repo\.full_name\b/g, "c.head_repo")
     .replace(/github\.(event_name|ref|repository|head_ref)\b/g, (_, k) => `c.${k}`).replace(/\bstartsWith\(/g, "sw(");
   if (/\b(?!v\b|c\b|sw\b)[A-Za-z_]\w*\s*[.(]/.test(e.replace(/\bc\.(event_name|ref|repository|head_repo|head_ref)\b/g, ""))) throw new Error(`an expression this evaluator doesn't model: ${expr}`);
+  // (GitHub's ==, != and startsWith compare strings case-insensitively: a head repository differing only in case is the
+  //  same one, SB_CI_Q7_SPOT=ON is on, a BATCH/x head is a batch/ head (Codex's backlog item on #15618).  Every
+  //  comparison here is between plain operands (a variable, a context field or a literal), so each becomes eq()/!eq();
+  //  an operand this doesn't recognise leaves a bare == behind, which throws below)
+  e = e.replace(/([\w.\[\]"]+) (==|!=) ([\w.\[\]"]+)/g, (_, a, op, b) => `${op === "!=" ? "!" : ""}eq(${a}, ${b})`);
+  if (/[!=]=/.test(e.replace(/__S\d+__/g, ""))) throw new Error(`a comparison this evaluator doesn't model: ${expr}`);
   e = e.replace(/__S(\d+)__/g, (_, i) => JSON.stringify(strings[Number(i)]));
   const sw = (a, b) => String(a ?? "").toLowerCase().startsWith(String(b).toLowerCase());
-  // (GitHub's == compares strings case-insensitively: a head repository differing only in case is the same one)
-  e = e.replace(/(c\.head_repo) == (c\.repository)/g, "String($1 ?? '').toLowerCase() == String($2).toLowerCase()");
-  return Function("c", "v", "sw", `return (${e});`)({ repository: "sagemathinc/sagebrush", head_repo: null, head_ref: "", ...ctx }, { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", CI_RUNNER: "", ...ctx.vars }, sw);
+  const eq = (a, b) => String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
+  return Function("c", "v", "sw", "eq", `return (${e});`)({ repository: "sagemathinc/sagebrush", head_repo: null, head_ref: "", ...ctx }, { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", CI_RUNNER: "", ...ctx.vars }, sw, eq);
 }
 const EVENTS = {
   "merge_group": [{ event_name: "merge_group", ref: "refs/heads/gh-readonly-queue/master/pr-1-abc" }, "trusted"],
@@ -114,6 +119,9 @@ const EVENTS = {
 for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
   const text = readFileSync(join(dir, file), "utf8");
   const wf = `.github/workflows/${file}`;
+  // (only ci.yml may name the Q7 switch: checked before any workflow's own branch, app.yml's included, so a copy of the
+  //  Q7 runs-on into another workflow can't move an unlisted job: Codex round 1 on #15618)
+  if (wf !== spec.workflow) assert.ok(!/SB_CI_Q7_SPOT/i.test(text), `${file} doesn't name SB_CI_Q7_SPOT`);
   // (policy v2, batch 2b: a further workflow of spec.workflows routes exactly its listed jobs to SB_CI_RUNNER_APP, a
   //  variable of its own, set once the runner image whose hook admits it is live; only for its events (merge_group, and
   //  this repository's own pull requests under SB_CI_RUNNER_PR, as ci.yml's); its jobs hold no secret, environment,
@@ -199,7 +207,6 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     n += 4;
     continue;
   }
-  if (wf !== spec.workflow) assert.ok(!/SB_CI_Q7_SPOT/i.test(text), `${file} doesn't name SB_CI_Q7_SPOT`);
   if (wf !== spec.workflow) {
     assert.ok(!text.includes("SB_CI_RUNNER"), `${file} doesn't name SB_CI_RUNNER`);
     n++;
@@ -216,12 +223,26 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       assert.ok(!json.includes("secrets.") && job.environment === undefined, `${file} ${name}: holds a secret or an environment`);
       for (const [scope, level] of Object.entries(job.permissions ?? {})) assert.ok(level === "read" && scope !== "id-token", `${file} ${name}: ${scope}: ${level}`);
       assert.equal(on, Q7RULE, `${file} ${name}: its runs-on is the Q7 rule, exactly`);
+      // (a BATCH/x or Batch/x head: Actions' startsWith is case-insensitive, so the switch routes it to the PR pool, where
+      //  the hook's pr_head_prefix check (case-sensitive "batch/") refuses it: it fails closed, never runs on the pool;
+      //  a SageMathInc/Sagebrush head repository is this one, as GitHub compares it)
+      for (const head_ref of ["BATCH/x", "Batch/auto-1"]) for (const head_repo of ["sagemathinc/sagebrush", "SageMathInc/Sagebrush"]) {
+        const ev = { event_name: "pull_request", ref: "refs/pull/1/merge", head_repo, head_ref };
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_Q7_SPOT: "ON" } }), "sagebrush-spot-pr", `${name}, ${head_ref} from ${head_repo}, ON`);
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_Q7_SPOT: "off" } }), "ubuntu-24.04", `${name}, ${head_ref} from ${head_repo}, off`);
+        assert.ok(!spec.pr_head_prefix[name].some((x) => head_ref.startsWith(x)), `${name}: the hook's prefix check refuses ${head_ref} (case-sensitive)`);
+        n += 3;
+      }
+      // (a lookalike repository in other case is still not this one)
+      assert.equal(runner(on, { event_name: "pull_request", ref: "refs/pull/1/merge", head_repo: "SageMathInc/Sagebrush-x", head_ref: "batch/x", vars: { SB_CI_Q7_SPOT: "on" } }), "ubuntu-24.04");
+      n++;
       for (const [label, [ev0, kind]] of Object.entries(EVENTS)) for (const repository of ["sagemathinc/sagebrush", "someone/sagebrush"]) {
         const ev = { ...ev0, repository };
         const train = repository === "sagemathinc/sagebrush" && kind === "train";
         for (const vars of [{}, { CI_RUNNER: "other" }, { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "sagebrush-spot-pr" }, { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "sagebrush-spot-pr", CI_RUNNER: "other" }]) {
-          for (const q7 of ["on", "off", ""]) {
-            const want = train && q7 === "on" ? "sagebrush-spot-pr" : vars.CI_RUNNER || "ubuntu-24.04";
+          // (Actions compares case-insensitively: ON and On are on too)
+          for (const q7 of ["on", "ON", "On", "off", "", "onn"]) {
+            const want = train && q7.toLowerCase() === "on" ? "sagebrush-spot-pr" : vars.CI_RUNNER || "ubuntu-24.04";
             assert.equal(runner(on, { ...ev, vars: { ...vars, SB_CI_Q7_SPOT: q7 } }), want, `${name}, ${label}, ${repository}, ${JSON.stringify(vars)}, SB_CI_Q7_SPOT=${q7}`);
             n++;
           }
