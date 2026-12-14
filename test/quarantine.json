@@ -1034,8 +1034,8 @@
     "suite": "web",
     "name": "web/test-plotly.mjs",
     "issue": 14396,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-14",
+    "expires": "2026-12-21",
     "evidence": [
       49128647215,
       49133559549,
@@ -1192,9 +1192,10 @@
     "suite": "web",
     "name": "web/workspace/test-workspace-upload.mjs",
     "issue": 14392,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-14",
+    "expires": "2026-12-21",
     "evidence": [
+      49214832568,
       48810438703,
       48518863372
     ]
@@ -1207,6 +1208,16 @@
     "expires": "2026-12-20",
     "evidence": [
       49107468217
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/cloud/sync/test-workspace-sync-client.mjs",
+    "issue": 14847,
+    "since": "2026-12-14",
+    "expires": "2026-12-21",
+    "evidence": [
+      49209198350
     ]
   }
 ]
