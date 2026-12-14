@@ -315,3 +315,9 @@ for kw in (dict(alpha=[0.25]), dict()):
     zs = ax.scatter([0], [0], c=np.array("0.25"), **kw)
     fig.canvas.draw()
     print("c 0-d number string", zs.get_array().tolist(), rows(zs.get_facecolors()))
+# a numpy string scalar (np.str_, as iterating a string array gives) is one color spec, a gray level, never mapped
+for shade in np.array(["0.25", "0.75"]):
+    gs = ax.scatter([0], [0], c=shade)
+    fig.canvas.draw()
+    print("c np.str_ gray", gs.get_array(), rows(gs.get_facecolors()))
+print("c np.str_ name, 2 points", rows(ax.scatter([0, 1], [0, 1], c=np.str_("red")).get_facecolors()))

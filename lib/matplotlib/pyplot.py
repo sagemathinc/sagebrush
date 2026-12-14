@@ -1089,7 +1089,8 @@ def _scatter_c(c, n):
     (any shape) are mapped values; else colors, RGBA tuples or names, as many as the points, one, or none (its
     errors otherwise)"""
     import numpy as np
-    if getattr(c, "dtype", None) is not None and c.dtype.kind in "US":
+    if not isinstance(c, str) and getattr(c, "dtype", None) is not None and c.dtype.kind in "US":
+        # (np.str_ is a str, so one color spec: "0.25" a gray level, as matplotlib's, not a 0-d array)
         # (an array of strings is colors, "0.5" a gray level, never numbers to map, as matplotlib's; a 0-d one is
         # one value, matplotlib's count error for more points)
         if c.ndim == 0 and n != 1:
