@@ -296,6 +296,23 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.fill_diagonal",
+    "kind": "function",
+    "signature": "(a, val, wrap=False)",
+    "summary": "Fill the main diagonal in place, repeating flattened values and optionally wrapping tall matrices.",
+    "examples": [
+      {
+        "code": "a = np.zeros((3, 3), dtype=int)\nnp.fill_diagonal(a, 1)\na",
+        "expected": "array([[1, 0, 0],\n       [0, 1, 0],\n       [0, 0, 1]])\n"
+      }
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1",
+    "differs": [
+      "Implemented for the ndarray dtypes and views supported by Sagebrush; array-function dispatch is not supported."
+    ]
+  },
+  {
     "name": "numpy.tri",
     "kind": "function",
     "signature": "(N, M=None, k=0, dtype=float)",
