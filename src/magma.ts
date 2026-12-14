@@ -404,15 +404,18 @@ class Parser {
    * scope depth, never from the code's text (a ":=" in a string literal binds nothing).  One exception keeps the form
    * the code's text gave before (a ":=" in it, a string's too): a chain with a call among its operands, whose
    * flat form would cost the call two Python frames (_chain's and the operand's lambda), so a recursion through
-   * it goes no less deep than before (callsParsed).  At most MAX_OPS operators. */
+   * it goes no less deep than before (callsParsed), unless that nested form alone passes the Python's bound
+   * (MAX_PY_NEST at this indentation, which tooDeep would refuse): then the runs above.  At most MAX_OPS operators. */
   chain(first: string, steps: { nest: (l: string) => string; op: string; r: string; pos: string; w: number }[], mark: ChainMark, depth = 0): string {
     if (steps.length > MAX_OPS) this.refuse(TOO_LONG);
     // (depth: the operands' own bracket depth, which a nested chain adds to: setExpr; one step stays nested, as
     // flat it is no shallower and its lambda costs a recursive function's stack; w: the witnesses parsed before the
     // step's operand)
     const callsText = this.callsParsed > mark.c && (first.includes(":=") || steps.some((s) => s.r.includes(":=")));
-    if (steps.length <= 1 || steps.length + depth <= CHAIN_FLAT || callsText) {
-      return steps.reduce((l, s) => s.nest(l), first);
+    if (steps.length <= 1 || steps.length + depth <= CHAIN_FLAT) return steps.reduce((l, s) => s.nest(l), first);
+    if (callsText) {
+      const nested = steps.reduce((l, s) => s.nest(l), first);
+      if (bracketDepth(nested) <= MAX_PY_NEST - Math.ceil(this.ind.length / 4 / 5)) return nested;
     }
     const binds = (k: number) => this.witnessDepths.slice(steps[k].w, steps[k + 1]?.w).some((d) => d === this.capturing);
     let out = first, run: typeof steps = [];
@@ -785,6 +788,7 @@ class Parser {
   // - a nested rule's or function's own reads don't count in the
   //   enclosing order, but its snapshot of a name imports it ("s").
   private capturing = 0;
+  private genIndex = false; // (postfix(): the next one parses a generator's index, P.i)
   // each func< > being parsed: the name its $$ is bound to, and the depth of named functions it is in ($$ in a
   // function nested in it is that function's own)
   private shortSelf: { name: string; fns: number; used: boolean }[] = [];
@@ -2012,6 +2016,10 @@ class Parser {
   }
 
   postfix(card = false): string {
+    // (a generator's computed index, P.i: its subscripts and calls are its own, a map application or a coercion
+    // after it is the generator's, P.i @ m; only at this level: the flag is taken here)
+    const indexOnly = this.genIndex;
+    this.genIndex = false;
     const head = this.peek(), h0 = this.i;
     let e = this.primary();
     // (the callee just a name, its one token: in a function body its read is a placeholder, or the function's own)
@@ -2096,10 +2104,34 @@ class Parser {
       } else if (this.at(".") && this.peek(1).t === "num") {
         const dot = this.next();
         e = `_m._gen(${e}, ${this.next().v}, (${dot.line}, ${dot.col}))`;
+      } else if (this.at(".") && (this.peek(1).t === "id" || this.peek(1).v === "(" || this.peek(1).v === "#" || this.peek(1).v === "[")) {
+        // (a generator by a computed index, as Magma's: G.n, G.(n + 1), PL.#PL; and a word in the generators,
+        // S.[2, 1], refused in words by _gen_word)
+        const dot = this.next();
+        if (this.eat("[")) {
+          const ws: string[] = [];
+          if (!this.at("]")) {
+            do ws.push(this.expr()); while (this.eat(","));
+          }
+          this.expect("]");
+          e = `_m._gen_word(${e}, [${ws.join(", ")}], (${dot.line}, ${dot.col}))`;
+        } else {
+          // (the index a whole postfix expression, as Magma's: P.I[1], P.f(), P.#L[1] is P.(#(L[1])))
+          const hash = this.eat("#");
+          this.genIndex = true;
+          let i0: string;
+          try {
+            i0 = this.deeper(() => this.postfix());
+          } finally {
+            this.genIndex = false; // (also when the depth bound refuses: the next statement's postfix is whole)
+          }
+          const i = hash ? `_m._card(${i0})` : i0;
+          e = `_m._gen(${e}, ${i}, (${dot.line}, ${dot.col}))`;
+        }
       } else if (this.at("`")) {
         const f = this.field() as { code: string; line: number; col: number };
         e = `_m._getattr(${e}, ${f.code}, (${f.line}, ${f.col}))`;
-      } else if (!card && (this.at("!") || this.at("@") || this.at("@@"))) {
+      } else if (!card && !indexOnly && (this.at("!") || this.at("@") || this.at("@@"))) {
         // (not in #'s operand: there they apply to the cardinality, cardExpr)
         e = this.coerceOrApply(e)!;
       } else return e;
