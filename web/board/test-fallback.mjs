@@ -108,8 +108,43 @@ try {
   await reactive.ev('B.outputs().then(() => click("runpaused"))');
   await reactive.until('!!window.finish');
   await reactive.ev('click("forgetrun"); finish(); B.outputs()');
-  check(await reactive.ev('calls.length === 1 && calls[0][1] === "x = 6"'), "Forget during a run prevents the dependent dispatch");
+  // (run messages only: fix 3's "close" may reach the port before this check, or after)
+  check(await reactive.ev('(() => { const runs = calls.filter(Array.isArray); return runs.length === 1 && runs[0][1] === "x = 6"; })()'), "Forget during a run prevents the dependent dispatch");
   await reactive.close();
+
+  // (an edit and an item's Run in the same moment, before the edit's approval decision has started: the Run reaches the
+  // interpreter, which asks for the board as it is after that decision; changed, unapproved, nothing is sent)
+  const edited = await open("&fallback-runtimes");
+  await edited.ev('B.load({ mode: "cpython", nodes: [{ id: "a", code: "x = 5" }, { id: "b", code: "print(x * 7)" }] })');
+  await edited.ev('B.outputs().then(() => click("runpaused"))');
+  await edited.until('B.outputs().then(() => calls.filter(Array.isArray).length === 2)');
+  await edited.until('!!document.querySelector(".board-code-run")');
+  await edited.ev('calls.length = 0; B.edit(d => { d.nodes[1].code = "print(x * 8)"; }); document.querySelector(".board-code-run").click(); 1');
+  await edited.until('!document.querySelector("[data-sbb=runpaused]").hidden', 10000);
+  await edited.ev("new Promise((r) => setTimeout(r, 500))");
+  check(await edited.ev('!calls.some(Array.isArray)'), "an item's Run right after an edit sends nothing until the changed board is approved: " + await edited.ev("JSON.stringify(calls)"));
+  await edited.close();
+
+  // (Shift+Enter in an unapproved fallback item's own editor neither approves the board nor runs it: only the approval
+  // button does)
+  const viaEditor = await open("&fallback-runtimes");
+  await viaEditor.ev('B.load({ mode: "cpython", nodes: [{ id: "a", code: "print(1)", x: 0, y: 0, w: 320 }] })');
+  await viaEditor.ev("B.outputs()");
+  await viaEditor.until('!document.querySelector("[data-sbb=runpaused]").hidden');
+  // (in Edit, as a person edits: test-inplace's way; the editor must be open on the item, its code focused, before the
+  // key, or the row proves nothing)
+  await viaEditor.ev("(sagebrush.board.editing(true), 1)");
+  await viaEditor.until('!!document.querySelector("[data-code=a] .board-code-src")', 10000);
+  const src = await viaEditor.ev('(() => { const e = document.querySelector("[data-code=a] .board-code-src"); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.left + 12, y: r.top + 8 }; })()');
+  const mouse = (type, clickCount) => viaEditor.send("Input.dispatchMouseEvent", { type, x: src.x, y: src.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount });
+  for (const n of [1, 2]) { await mouse("mousePressed", n); await mouse("mouseReleased", n); }
+  const opened = await viaEditor.until("window.board.editing === 'a' && document.activeElement === document.querySelector('.board-editing .be-code')", 10000).then(() => true, () => false);
+  check(opened, "the unapproved item's editor is open, its code focused (else the next row proves nothing)");
+  await viaEditor.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+  await viaEditor.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+  await viaEditor.ev("new Promise((r) => setTimeout(r, 800))");
+  check(await viaEditor.ev('!calls.some(Array.isArray) && !frames() && !document.querySelector("[data-sbb=runpaused]").hidden'), "Shift+Enter in an unapproved fallback item's editor neither approves nor runs it: " + await viaEditor.ev("JSON.stringify(calls)"));
+  await viaEditor.close();
 
   const switched = await open("&fallback-runtimes");
   await switched.ev('B.load({ nodes: [{ id: "r", code: "print(2^3)" }] })');
