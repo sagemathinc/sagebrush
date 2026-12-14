@@ -332,3 +332,163 @@ show("add(float64, int8, (None, 'b', 'b'))", lambda: np.add(f64, np.array([1, 2]
 show("add(int8, float32, ('d', None, 'd'))", lambda: np.add(np.array([1, 2], np.int8), f32, signature=("d", None, "d")))
 show_class("power(-2**70, uint64, (None, 'l', 'l'))", lambda: np.power(-2**70, np.array([0, 1, 3], np.uint64), signature=(None, "l", "l")))
 show_class("power(uint64, -2**70, ('l', None, 'l'))", lambda: np.power(np.array([0, 1, 3], np.uint64), -2**70, signature=("l", None, "l")))
+
+print("== review of #14674: float16 loops round a float64 once, Python scalars too")
+show("equal(1 + 2**-11 + 2**-30, [1.], 'ee->?')", lambda: np.equal(1 + 2**-11 + 2**-30, [1.], signature="ee->?"))
+show("equal(float64 scalar 1 + 2**-11 + 2**-30, [1.], 'ee->?')", lambda: np.equal(np.float64(1 + 2**-11 + 2**-30), [1.], signature="ee->?"))
+show("isinf(65519.99999, 'e->?')", lambda: np.isinf(65519.99999, signature="e->?"))
+show("equal(1.00048828125001, 1, 'ee->?')", lambda: np.equal(1.00048828125001, 1, signature="ee->?"))
+show("equal(0.5 + 2**-12 + 2**-40, 0.5, 'ee->?')", lambda: np.equal(0.5 + 2**-12 + 2**-40, 0.5, signature="ee->?"))
+
+print("== review of #14674: a one-byte type's byte order")
+show("add int8 dtype '>i1'", lambda: np.add(i8, i8, dtype=">i1"))
+show("add int8 dtype '>u1'", lambda: np.add(i8, i8, dtype=">u1"))
+show("add int8 signature ('>i1', None, None)", lambda: np.add(i8, i8, signature=(">i1", None, None)))
+show("add int8 dtype '>?'", lambda: np.add(i8, i8, dtype=">?"))
+show("add int8 dtype '>int8'", lambda: np.add(i8, i8, dtype=">int8"))
+
+
+class Counted:
+    """an array-like whose __array__ gives a new value each call"""
+    def __init__(self):
+        self.calls = 0
+
+    def __array__(self, dtype=None, copy=None):
+        self.calls += 1
+        return np.array([float(self.calls)], dtype=dtype)
+
+
+print("== review of #14674: an array-like converted once")
+for label, f in (("add(src, 1, dtype=float)", lambda s: np.add(s, 1, dtype=float)),
+                 ("add(src, 1, casting='no')", lambda s: np.add(s, 1, casting="no")),
+                 ("add(src, 1, signature='dd->d')", lambda s: np.add(s, 1, signature="dd->d")),
+                 ("less(src, 2, dtype=bool)", lambda s: np.less(s, 2, dtype=bool))):
+    src = Counted()
+    show(label, lambda: (f(src), src.calls)[0])
+    print("   __array__ calls:", src.calls)
+
+
+def show_raise(label, f, out=None):
+    with np.errstate(all="raise"):
+        show(label, f, out)
+
+
+def show_warns(label, f):
+    """each warning, as many times as it is given"""
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            r = f()
+            res = "ok %r %s" % (r, getattr(r, "dtype", type(r).__name__))
+        except Exception as e:
+            res = "%s: %s" % (type(e).__name__, e)
+    print(label, "->", res, [str(x.message) for x in w])
+
+
+print("== review of #14674: a float16 cast's overflow and underflow, where= lanes")
+show_raise("isinf([1e5, 1.], 'e->?', where=[False, True])", lambda: np.isinf([1e5, 1.], signature="e->?", where=[False, True], out=np.zeros(2, bool)))
+show_raise("isinf([1e5, 1.], 'e->?', where=[True, True])", lambda: np.isinf([1e5, 1.], signature="e->?", where=[True, True], out=np.zeros(2, bool)))
+show_raise("less([1e5, 1.], 2., 'ee->?', where=[False, True])", lambda: np.less([1e5, 1.], 2., signature="ee->?", where=[False, True], out=np.zeros(2, bool)))
+show_raise("equal([1e-9, 1.], 0., 'ee->?', where=[False, True])", lambda: np.equal([1e-9, 1.], 0., signature="ee->?", where=[False, True], out=np.zeros(2, bool)))
+show_raise("equal([1e-9], 0., 'ee->?')", lambda: np.equal([1e-9], 0., signature="ee->?"))
+show_raise("equal([2**-20 + 2**-30], 0., 'ee->?')", lambda: np.equal([2**-20 + 2**-30], 0., signature="ee->?"))
+show_raise("equal([2**-14 - 2**-30], 0., 'ee->?')", lambda: np.equal([2**-14 - 2**-30], 0., signature="ee->?"))
+show_raise("equal(float32 [1e-9], 0., 'ee->?')", lambda: np.equal(np.array([1e-9], np.float32), 0., signature="ee->?"))
+show_raise("isnan([1e-9], 'e->?')", lambda: np.isnan([1e-9], signature="e->?"))
+
+print("== review of #14674: a partial signature's other input beside a Python scalar")
+show("add(int8, 1., ('f', None, None))", lambda: np.add(i8, 1., signature=("f", None, None)))
+show("add(1., int8, (None, 'f', None))", lambda: np.add(1., i8, signature=(None, "f", None)))
+show("less(int8, 1., ('f', None, None))", lambda: np.less(i8, 1., signature=("f", None, None)))
+show("less(int8, 1., ('f', None, '?'))", lambda: np.less(i8, 1., signature=("f", None, "?")))
+
+print("== review of #14674: casting='no' and 'equiv' with Python scalars")
+show("add(int8, True, 'bb->b', casting='no')", lambda: np.add(i8, True, signature="bb->b", casting="no"))
+show("add(int8, True, 'bb->b', casting='equiv')", lambda: np.add(i8, True, signature="bb->b", casting="equiv"))
+show("add(int8, 1, 'bb->b', casting='equiv')", lambda: np.add(i8, 1, signature="bb->b", casting="equiv"))
+show("add(int8, 1, dtype='b', casting='equiv')", lambda: np.add(i8, 1, dtype="b", casting="equiv"))
+show("add(int8, 1.5, 'bb->b', casting='equiv')", lambda: np.add(i8, 1.5, signature="bb->b", casting="equiv"))
+show("add(float32, 1., 'ff->f', casting='equiv')", lambda: np.add(f32, 1., signature="ff->f", casting="equiv"))
+show("add(float64, 1, 'dd->d', casting='equiv')", lambda: np.add(f64, 1, signature="dd->d", casting="equiv"))
+show("less(int8, True, 'bb->?', casting='no')", lambda: np.less(i8, True, signature="bb->?", casting="no"))
+show("add(int8, 1.5, casting='no')", lambda: np.add(i8, 1.5, casting="no"))
+show("add(int8, 1, casting='equiv')", lambda: np.add(i8, 1, casting="equiv"))
+show("add(int8, True, casting='no')", lambda: np.add(i8, True, casting="no"))
+show("add(uint8, 1, casting='equiv')", lambda: np.add(u8, 1, casting="equiv"))
+show("add(bool, 1, casting='no')", lambda: np.add(b, 1, casting="no"))
+show("less(int8, 1.5, casting='no')", lambda: np.less(i8, 1.5, casting="no"))
+show("add(float64, 1j, casting='no')", lambda: np.add(f64, 1j, casting="no"))
+show("add(1, 2., casting='equiv')", lambda: np.add(1, 2., casting="equiv"))
+
+print("== review of #14674: 'q' and 'Q' loops are not 'l' and 'L' ones")
+i64m = np.array([-1, 5])
+u64m = np.array([2, 3], np.uint64)
+show("less(int64, uint64, 'lL->?')", lambda: np.less(i64m, u64m, signature="lL->?"))
+show("less(int64, uint64, 'Ll->?')", lambda: np.less(i64m, u64m, signature="Ll->?"))
+show("less(int64, uint64, (int64, uint64, bool))", lambda: np.less(i64m, u64m, signature=(np.int64, np.uint64, np.bool_)))
+show("less(int64, int64, 'lL->?') unsafe", lambda: np.less(i64m, i64m, signature="lL->?", casting="unsafe"))
+show("less(int64, uint64, ('q', None, None))", lambda: np.less(i64m, u64m, signature=("q", None, None)))
+show("less(int64, uint64, (None, 'Q', None))", lambda: np.less(i64m, u64m, signature=(None, "Q", None)))
+
+print("== review of #14674: a scalar cast into a uint64 loop past 2**53")
+show("greater(int64 -1, [1], 'LL->?') unsafe", lambda: np.greater(np.int64(-1), [1], signature="LL->?", casting="unsafe"))
+show("equal(int8 -1, [1], 'LL->?') unsafe", lambda: np.equal(np.int8(-1), [1], signature="LL->?", casting="unsafe"))
+show("logical_and(int64 -1, [1], 'LL->?') unsafe", lambda: np.logical_and(np.int64(-1), [1], signature="LL->?", casting="unsafe"))
+
+print("== review of #14674: a complex ordering's invalid value only where it compares a NaN")
+show_raise("less([complex(0, nan)], 1, 'DD->?')", lambda: np.less([complex(0, np.nan)], 1, signature="DD->?"))
+show_raise("less([1j], [complex(1, nan)], 'DD->?')", lambda: np.less([1j], [complex(1, np.nan)], signature="DD->?"))
+show_raise("less([complex(1, nan)], [2.], 'DD->?')", lambda: np.less(np.array([complex(1, np.nan)]), np.array([2.]), signature="DD->?"))
+show_raise("less([1j, complex(nan, 0)], 0, 'DD->?', where=[True, False])",
+           lambda: np.less([1j, complex(np.nan, 0)], 0, signature="DD->?", where=[True, False], out=np.zeros(2, bool)))
+
+print("== review of #14674: signature= and dtype= given as None")
+show("add(int8, int8, dtype=None, signature='ff->f')", lambda: np.add(i8, i8, dtype=None, signature="ff->f"))
+show("add(int8, int8, signature=None)", lambda: np.add(i8, i8, signature=None))
+show("add(int8, int8, dtype=float32, signature=None)", lambda: np.add(i8, i8, dtype=np.float32, signature=None))
+show("negative(int8, signature=None)", lambda: np.negative(i8, signature=None))
+
+print("== review of #14674: a type string's character that is no type code")
+show("add(int8, int8, signature='xx->i')", lambda: np.add(i8, i8, signature="xx->i"))
+show("add(1, 2, signature='zz->z')", lambda: np.add(1, 2, signature="zz->z"))
+show("add(int8, int8, signature='b1->b')", lambda: np.add(i8, i8, signature="b1->b"))
+show("negative(int8, signature='x->b')", lambda: np.negative(i8, signature="x->b"))
+
+print("== review of #14674: a Python int past 2**53 into an integer loop of a unary ufunc, a logical one's bool loop")
+show("isfinite(2**53 + 1, dtype=bool)", lambda: np.isfinite(2**53 + 1, dtype=bool))
+show("isnan(2**53 + 1, dtype=bool)", lambda: np.isnan(2**53 + 1, dtype=bool))
+show("logical_not(2**53 + 1, dtype=bool)", lambda: np.logical_not(2**53 + 1, dtype=bool))
+show("isinf(2**64 - 1, dtype=bool)", lambda: np.isinf(2**64 - 1, dtype=bool))
+show("logical_and(uint8, 2**63, dtype=bool)", lambda: np.logical_and(np.array([1], np.uint8), 2**63, dtype=bool))
+show("logical_and(uint8, -2**63 - 1, dtype=bool)", lambda: np.logical_and(np.array([1], np.uint8), -2**63 - 1, dtype=bool))
+show("logical_and(uint8, 2**63 - 1, dtype=bool)", lambda: np.logical_and(np.array([1], np.uint8), 2**63 - 1, dtype=bool))
+
+print("== review of #14674: a Python int out of an explicit integer loop's range, NumPy's message")
+show("add(uint8, 2**63, 'll->l')", lambda: np.add(u8, 2**63, signature="ll->l"))
+show("add(uint8, 2**64, 'LL->L')", lambda: np.add(u8, 2**64, signature="LL->L"))
+show("add(uint8, 2**64, 'hh->h')", lambda: np.add(u8, 2**64, signature="hh->h"))
+show("add(uint8, 2**63, (None, 'l', None))", lambda: np.add(u8, 2**63, signature=(None, "l", None)))
+show("less(uint8, 2**63, 'll->?')", lambda: np.less(u8, 2**63, signature="ll->?"))
+show("add(uint8, 2**63, dtype='l')", lambda: np.add(u8, 2**63, dtype="l"))
+
+print("== review of #14674: a float32 loop's cast overflow and underflow")
+show_raise("add([1.], 1e40, 'ff->f')", lambda: np.add(np.array([1.]), 1e40, signature="ff->f"))
+show_raise("add([1.], 1e40, dtype=float32)", lambda: np.add(np.array([1.]), 1e40, dtype=np.float32))
+show_raise("add([1.], 1e40j, 'FF->F')", lambda: np.add(np.array([1.]), 1e40j, signature="FF->F"))
+show_raise("add([1.], float64 1e40, 'ff->f')", lambda: np.add(np.array([1.]), np.float64(1e40), signature="ff->f"))
+show_raise("add([1.], [1e40], 'ff->f')", lambda: np.add(np.array([1.]), np.array([1e40]), signature="ff->f"))
+show_raise("add([1.], [1e-50], 'ff->f')", lambda: np.add(np.array([1.]), np.array([1e-50]), signature="ff->f"))
+show_raise("add([1e40, 1.], 1., 'ff->f', where=[False, True])",
+           lambda: np.add(np.array([1e40, 1.]), 1., signature="ff->f", where=[False, True], out=np.zeros(2, np.float32)))
+show_warns("add([1.], 1e40, 'ff->f') warns once", lambda: np.add(np.array([1.]), 1e40, signature="ff->f"))
+show_warns("add([1e40, 1e40], [1e40, 1.], 'ff->f') warns once per operand", lambda: np.add(np.array([1e40, 1e40]), np.array([1e40, 1.]), signature="ff->f"))
+show_warns("equal([1e5], 1e5, 'ee->?') warns once per operand", lambda: np.equal(np.array([1e5]), 1e5, signature="ee->?"))
+
+print("== review of #14674: found by its sweep (true_divide's 'q', a Python int past 2**53 into a float or int64 loop)")
+show("true_divide(int8, 1, (None, 'q', None))", lambda: np.true_divide(i8, 1, signature=(None, "q", None)))
+show("true_divide(int8, int8, (None, 'q', None)) unsafe", lambda: np.true_divide(i8, i8, signature=(None, "q", None), casting="unsafe"))
+show("add(float32, 2**53 + 1, ('f', None, None))", lambda: np.add(f32, 2**53 + 1, signature=("f", None, None)))
+show("less(int8, 2**53 + 1, ('f', None, None))", lambda: np.less(i8, 2**53 + 1, signature=("f", None, None)))
+show("isnan(2**53 + 1, 'd->?')", lambda: np.isnan(2**53 + 1, signature="d->?"))
+show("isinf(2**53 + 1, 'l->?')", lambda: np.isinf(2**53 + 1, signature="l->?"))
+show("logical_and(complex128, 2**53 + 1, ('l', None, None))", lambda: np.logical_and(c128, 2**53 + 1, signature=("l", None, None)))
