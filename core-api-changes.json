@@ -16,6 +16,34 @@
    "pr": 801
   },
   {
+   "name": "matplotlib.pyplot.Axes.axis",
+   "old": "(self, arg=, **kw=)",
+   "new": "(self, arg=, /, *, emit=, **kw=)",
+   "reason": "Matplotlib 3.11.1's own Axes.axis signature (inspect.signature: (self, arg=None, /, *, emit=True, **kwargs)): arg is positional-only and emit keyword-only, so axis(arg='off') is refused with matplotlib's TypeError (an unexpected keyword argument 'arg') where the recorded signature took it as the first argument. self becomes positional-only with arg, which no call addresses by name. Every positional call, and every call with emit= or xmin=/xmax=/ymin=/ymax=, keeps its meaning.",
+   "pr": 6835
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.axis",
+   "old": "(self, arg=, **kw=)",
+   "new": "(self, arg=, /, *, emit=, **kw=)",
+   "reason": "Matplotlib 3.11.1's own Axes.axis signature (inspect.signature: (self, arg=None, /, *, emit=True, **kwargs)): arg is positional-only and emit keyword-only, so axis(arg='off') is refused with matplotlib's TypeError (an unexpected keyword argument 'arg') where the recorded signature took it as the first argument. self becomes positional-only with arg, which no call addresses by name. Every positional call, and every call with emit= or xmin=/xmax=/ymin=/ymax=, keeps its meaning.",
+   "pr": 6835
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.axis",
+   "old": "(self, arg=, **kw=)",
+   "new": "(self, arg=, /, *, emit=, **kw=)",
+   "reason": "Matplotlib 3.11.1's own Axes.axis signature (inspect.signature: (self, arg=None, /, *, emit=True, **kwargs)): arg is positional-only and emit keyword-only, so axis(arg='off') is refused with matplotlib's TypeError (an unexpected keyword argument 'arg') where the recorded signature took it as the first argument. self becomes positional-only with arg, which no call addresses by name. Every positional call, and every call with emit= or xmin=/xmax=/ymin=/ymax=, keeps its meaning.",
+   "pr": 6835
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.axis",
+   "old": "(self, arg=, **kw=)",
+   "new": "(self, arg=, /, *, emit=, **kw=)",
+   "reason": "Matplotlib 3.11.1's own Axes.axis signature (inspect.signature: (self, arg=None, /, *, emit=True, **kwargs)): arg is positional-only and emit keyword-only, so axis(arg='off') is refused with matplotlib's TypeError (an unexpected keyword argument 'arg') where the recorded signature took it as the first argument. self becomes positional-only with arg, which no call addresses by name. Every positional call, and every call with emit= or xmin=/xmax=/ymin=/ymax=, keeps its meaning.",
+   "pr": 6835
+  },
+  {
    "name": "pathlib.PureWindowsPath.ntpath",
    "old": "(module)",
    "new": "(absent)",
