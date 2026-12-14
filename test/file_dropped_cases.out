@@ -77,3 +77,4 @@ written CRLF 15000 bytes, read(9000): truncate(), what the file keeps ([9000], 1
 written 10000 bytes, read(8192): truncate(), what the file keeps ([8192], 8192, 8192, b'xxxxxx')
 written 20000 bytes, read(1): truncate(), what the file keeps ([1], 8192, 8192, b'xxxxxx')
 written a+ 'abcdef', read(1): truncate(), what the file keeps ([1], 6, 6, b'abcdef')
+a+: write, seek(0), read(1), truncate(), read() ('X', 6, 'XXXXX', b'XXXXXX')

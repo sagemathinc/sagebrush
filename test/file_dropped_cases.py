@@ -223,6 +223,21 @@ for label, text, ops, mode in (
         ("20000 bytes, read(1)", "x" * 20000, [1], "w+"),
         ("a+ 'abcdef', read(1)", "abcdef", [1], "a+")):
     show("written %s: truncate(), what the file keeps" % label, lambda: ahead_written(text, ops, mode))
+# a text appender's truncate() after a read cuts nothing, and with no write since its seek leaves it where it read to
+# (a write since moves it to the end, as O_APPEND does: CPython's appender reads nothing after it)
+def appender_after_truncate():
+    p = P("ap")
+    open(p, "wb").close()
+    f = open(p, "a+")
+    f.write("X" * 6)
+    f.seek(0)
+    a = f.read(1)
+    t = f.truncate()
+    b = f.read()
+    f.close()
+    with open(p, "rb") as r:
+        return a, t, b, r.read()
+show("a+: write, seek(0), read(1), truncate(), read()", appender_after_truncate)
 # (end in the cases' own folder: a dropped writer is also written when the program ends, by its name, as on master, and
 # "rel.txt" above was opened by a relative name)
 os.chdir(d)

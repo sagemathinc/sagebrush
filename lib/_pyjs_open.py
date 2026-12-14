@@ -113,6 +113,7 @@ class _Mixin:
         self._nlnone = True
         self._src_disk = False
         self._b2c = 0.0
+        self._wrote = False
 
     def flush(self):
         if self._dirty:
@@ -321,11 +322,13 @@ class TextFile(_Mixin, io.StringIO):
         if not self._w():
             raise io.UnsupportedOperation("not writable")
         self._ahead = None
+        self._wrote = True
         return self._write(s)
 
     def seek(self, pos, whence=0):
         self._closed_check()
         self._ahead = None
+        self._wrote = False
         return super().seek(pos, whence)
 
     def tell(self):
@@ -344,7 +347,11 @@ class TextFile(_Mixin, io.StringIO):
             # (an appender after a read: its buffer holds only what it appends, not the file, so where CPython's
             # read-ahead stopped is not known here; nothing is cut (CPython's read-ahead reaches at least as far as
             # what it read), #14313/#14316)
+            # (after a write since its last seek it is then at the end of what it holds, as CPython's appender is
+            # after a write, O_APPEND: a later read reads nothing; with none, where it read to)
             self._ahead = None
+            if self._wrote:
+                super().seek(len(self.getvalue()))
             return len(self.getvalue().encode(self.encoding, self.errors))
         if size is None and self._ahead is not None:
             # (after a read: at the bytes the read-ahead consumed, _read_ahead; past the end, zero bytes are added. Text
