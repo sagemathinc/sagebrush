@@ -26,17 +26,31 @@ for v in (None, float("nan")):
 });
 
 test("ragged rows sharing nested rows are refused at once, each shared row looked at once", () => {
-  const out = run(["-c", `import time
-import matplotlib.pyplot as plt
-deep = [1]
-for _ in range(26):
-    deep = [deep, deep]
+  // (counted, not timed: each row is a list subclass counting the times it is iterated; 15 distinct rows and 2**14
+  // paths to the innermost, so a walk looking at a shared row once per path iterates 2**15 - 1 times, one looking at
+  // each row once, 15)
+  const depth = 14;
+  const out = run(["-c", `import matplotlib.pyplot as plt
+visits = [0]
+class Row(list):
+    def __iter__(self):
+        visits[0] += 1
+        return list.__iter__(self)
+deep = Row([1])
+for _ in range(${depth}):
+    deep = Row([deep, deep])
 for args in (([[], deep],), ([0, 1], [[], deep])):
-    t = time.time()
+    visits[0] = 0
     try:
         plt.plot(*args)
+        print("drawn", visits[0])
     except ValueError:
-        pass
-    print(time.time() - t < 2)`]);
-  assert.equal(out, "True\nTrue\n");
+        print("ValueError", visits[0])`]);
+  const lines = out.trim().split("\n");
+  assert.equal(lines.length, 2, out);
+  for (const line of lines) {
+    const [kind, visits] = line.split(" ");
+    assert.equal(kind, "ValueError", out);
+    assert.ok(Number(visits) <= 4 * depth, `nested rows iterated ${visits} times at depth ${depth}: ${out}`);
+  }
 });
