@@ -683,6 +683,7 @@ class NaNSignPerElement(unittest.TestCase):
     run_case, assert_found = NaNSignWriters.run_case, NaNSignWriters.assert_found
     assert_noise = NaNSignWriters.assert_noise
     NAN, SQUARED = NaNSignWriters.NAN, NaNSignWriters.SQUARED
+    NAN2 = ("build.C", build("float64", [flit(math.nan)]))
 
     def test_extrema_pick_the_nan_source_per_element(self):
         # maximum([nan, 1.] tainted, -[1., nan]) is [nan, -nan]: element 1's sign is -[1., nan]'s.
@@ -710,8 +711,10 @@ class NaNSignPerElement(unittest.TestCase):
             # a finite NumPy scalar first: the tainted second NaN is the result
             stmts = [stmts[1], ("log1p", call("log1p", var("v0"))),
                      (f, call(f, {"k": "nps", "t": "float64", "v": flit(1.)}, var("v1")))]
-            n = [[hex64(1.), hex64(-3.)], [l2, "-nan"], [l2, "-nan"]]
-            self.assert_noise(stmts, n, n[:2] + [[l2, "nan"]], f)
+            one = hex64(1.)
+            top = one if f == "maximum" else l2
+            n = [[one, hex64(-3.)], [l2, "-nan"], [top, "-nan"]]
+            self.assert_noise(stmts, n, n[:2] + [[top, "nan"]], f)
 
     def test_literal_first_nan_keeps_its_sign(self):
         # x = -maximum(nan, square(nan)) is -nan: the literal supplies the sign.
@@ -747,6 +750,34 @@ class NaNSignPerElement(unittest.TestCase):
         n = [["nan", hex64(2.)], ["-nan", hex64(-2.)], array("00", "01", dtype="bool"),
              ["-nan", hex64(4.)], true2, ["-nan", hex64(1.)]]
         self.assert_found(stmts, n, n[:5] + [["nan", hex64(1.)]], "s5.result.bits[0]")
+
+    def test_nested_finite_op_carries_no_taint(self):
+        # Codex round 3, #14763-1: maximum(square([2.]), -[nan], out=a) is -nan; #14784-2:
+        # maximum(square([1.]), -[nan]) is -nan. The nested square is finite: the sign is -[nan]'s.
+        for f in ("maximum", "minimum"):
+            for x, out in ((2., True), (1., False)):
+                kw = {"out": var("v0")} if out else {}
+                stmts = [("build.C", build("float64", [flit(x)])), self.NAN2,
+                         ("negative", call("negative", var("v1"))),
+                         (f, call(f, call("square", var("v0")), var("v2"), **kw))]
+                n = [[hex64(x)], ["nan"], ["-nan"], ["-nan"]]
+                self.assert_found(stmts, n, n[:3] + [["nan"]], "s3.result.bits[0]")
+
+    def test_broadcast_taint_follows_the_element(self):
+        # Codex round 3, #14763-2 and #14784-1: square(x, out=x, where=[True, False]) taints x[0]
+        # only; maximum(a, x) over a 2x2 a takes column 1's -nan from the untouched x[1].
+        for f in ("maximum", "minimum"):
+            for second in (1., 2.):
+                vals = [flit(math.nan), flit(1.), flit(math.nan), flit(second)]
+                stmts = [("build.C", dict(build("float64", vals), sh=[2, 2])),
+                         ("build.C", build("float64", [flit(math.nan), flit(math.nan)])),
+                         ("negative", call("negative", var("v1"))),
+                         ("square", call("square", var("v2"), out=var("v2"),
+                                         where={"k": "list", "v": [lit("bool", True), lit("bool", False)]})),
+                         (f, call(f, var("v0"), var("v2")))]
+                a = ["nan", hex64(1.), "nan", hex64(second)]
+                n = [a, ["nan", "nan"], ["-nan", "-nan"], ["nan", "-nan"], ["nan", "-nan", "nan", "-nan"]]
+                self.assert_found(stmts, n, n[:4] + [["nan"] * 4], "s4.result.bits[1]")
 
     def test_keyword_fill_value_carries_its_taint(self):
         # full_like(x, fill_value=log10(-1.)): the fill's sign is unspecified; a -x fill's is not.
