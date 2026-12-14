@@ -4,6 +4,11 @@ import { join } from 'node:path';
 import { MIME } from '../../web/preview/worker.mjs';
 import { installPreviewNotice } from '../../web/preview/notice.js';
 
+// (the site's framed runtime pages, which web/csp.ts gives a policy of their own (runnerPolicy, framePolicy,
+//  fallbackPolicy) whose script-src takes no /preview-config.js and no inline banner script: published as built, never
+//  given the preview's script and banner; web/test-frame-ancestors.mjs holds this list equal to csp.ts's routes)
+export const UNINJECTED_DIRS = Object.freeze(["engine", "runner", "frame", "fallback"]);
+const UNINJECTED = new RegExp(`^(${UNINJECTED_DIRS.join("|")})/`);
 export const MAX_OBJECTS = 3000;
 export const MAX_BYTES = 200 * 1024 * 1024;
 export const MAX_FILE_BYTES = 16 * 1024 * 1024;
@@ -99,7 +104,7 @@ export function prepare(dir, host, mocks, source = { branch: 'unknown', commit: 
       // (the build's service worker: published with its digests made true of this preview, below, never as read)
       if (path === 'sw.js') { builtWorker = readBounded(join(dir, path), MAX_FILE_BYTES); continue; }
       let bytes = readBounded(join(dir, path), path.endsWith('.html') ? MAX_HTML_BYTES : MAX_FILE_BYTES);
-      if (path.endsWith('.html') && !/^(engine|runner|frame)\//.test(path)) {
+      if (path.endsWith('.html') && !UNINJECTED.test(path)) {
         const html = bytes.toString('utf8');
         if (!/<head\b[^>]*>/i.test(html) || !/<body\b[^>]*>/i.test(html)) throw new Error('Preview page lacks head/body');
         bytes = Buffer.from(html.replace(/<head\b[^>]*>/i, m => m + '<script src="/preview-config.js"></script>')
