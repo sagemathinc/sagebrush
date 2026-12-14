@@ -6,6 +6,8 @@ import re
 import struct
 from pathlib import Path
 
+import gen
+
 ROOT = Path(__file__).resolve().parent
 ABSENT = "<absent>"
 PRIORITY = ("crash", "data loss", "silent wrong", "error vs value",
@@ -202,22 +204,56 @@ def element_values(info, obs):
     return vals
 
 
+def _call_parts(e):
+    """(op name, positional operands, {keyword: node}) of a call-like expression node, or None."""
+    k = e.get("k")
+    if k == "call":
+        return e["f"].removeprefix("np."), e["a"], dict(map(tuple, e.get("kw", [])))
+    if k == "meth":
+        return e["m"], [e["o"]] + e["a"], dict(map(tuple, e.get("kw", [])))
+    if k == "un":
+        return e["op"], [e["x"]], {}
+    if k == "bin":
+        return e["op"], [e["l"], e["r"]], {}
+    return None
+
+
+def _flat(v):
+    if isinstance(v, (list, tuple)):
+        return [y for x in v for y in _flat(x)]
+    return [v]
+
+
+def _fit(xs, size):
+    """xs aligned to size result elements: equal counts are aligned (broadcasting can only add
+    unit axes), a single element broadcasts, anything else is None."""
+    if len(xs) == size:
+        return list(xs)
+    if len(xs) == 1:
+        return xs * size
+    return None
+
+
 def nan_taint(info, n, s):
     """Where a NaN's sign is one NumPy leaves unspecified: {"stmt": {sid: tainted},
-    "elem": {element key: [(sid, tainted after sid)]}, "var": {name: tainted}}.
+    "elem": {element key: [(sid, tainted after sid)]}}.
 
-    A listed op (noise.json, nan-sign-unspecified) passes on the taint of the operands it takes
-    the sign from. Any other op is tainted when either engine saw a NaN in its fields: it may
-    have made the NaN fresh (log(-1)) or carried one through arithmetic, and neither IEEE 754
-    nor NumPy defines that sign. A statement that did not complete in both engines still counts
-    as the writer of its elements, which then hold whatever its variables held: it takes the
-    taint of everything it reads or writes.
+    Taint is computed per element of the statement's result. A listed op (noise.json,
+    nan-sign-unspecified) passes on, element by element, the taint of the operands it takes the
+    sign from; maximum and minimum take the first operand's where NumPy shows it holds a NaN
+    (or cannot tell), else the second's. Operands are evaluated through nested expressions: a
+    literal is untainted, a nested unlisted op is tainted. Any other op taints the elements
+    where either engine shows a NaN after it: it may have made the NaN fresh (log(-1)) or
+    carried one through arithmetic, and neither IEEE 754 nor NumPy defines that sign. A
+    statement that did not complete in both engines still counts as the writer of its
+    elements, which then hold whatever its variables held: it takes the taint of everything it
+    reads or writes.
 
-    Taint is kept per element. An element a statement writes takes that statement's taint and
-    loses its old one; an element it leaves alone (where=False) keeps its old one. A mask the
-    AST does not fix is resolved from NumPy's values: an element that changed was written, and
-    a fresh element has no other writer. An unresolved element is tainted only when both
-    candidate writers are: a missed sign bug costs more than noise.
+    An element a statement writes takes that taint and loses its old one; an element it leaves
+    alone (where=False) keeps its old one. A mask the AST does not fix is resolved from NumPy's
+    values: an element that changed was written, and a fresh element has no other writer. An
+    unresolved element is tainted only when both candidate writers are: a missed sign bug
+    costs more than noise.
     """
     nan_stmts = set()
     for obs in (n, s):
@@ -227,6 +263,7 @@ def nan_taint(info, n, s):
                 nan_stmts.add(int(m[1]))
     model = bool(info) and all("elems" in st for st in info.values())
     vals = element_values(info, n) if model else {}
+    svals = element_values(info, s) if model else {}
     made = {}
     for sid in sorted(info):
         if info[sid]["target"] and info[sid]["target"] not in made:
@@ -245,45 +282,116 @@ def nan_taint(info, n, s):
         seen = [i for i in vals.get(k, {}) if i is not None and i < sid]
         return vals[k][max(seen)] if seen else None
 
-    def nan_free(names, sid):
-        """Every element of these variables is known to NumPy before sid and none is a NaN."""
-        ks = [k for name in names for k in keys(name)]
-        got = [before(k, sid) for k in ks]
-        return bool(ks) and all(g is not None and not set(g) & set(NANS) for g in got)
+    def names(e):
+        found = []
+        gen._walk(e, lambda x, _: found.append(x["n"]) if x.get("k") == "var" else None)
+        return found
+
+    def etaint(e, size, sid, rule=None):
+        """Per-element taint of an expression's value, size elements."""
+        if not isinstance(e, dict):
+            return [False] * size
+        k = e.get("k")
+        if k == "var":
+            ks = keys(e["n"])
+            if not ks:
+                return [var.get(e["n"], False)] * size
+            return _fit([cur.get(x, False) for x in ks], size) or [any(cur.get(x, False) for x in ks)] * size
+        if k in ("lit", "nps", "dt"):
+            return [False] * size
+        parts = _call_parts(e)
+        if parts is None:  # lists, builds and the rest: whatever their variables hold
+            return [any(tainted(v) for v in names(e))] * size
+        op, args, kw = parts
+        rule = rule or NAN_DEFINED.get(op)
+        if rule is None:
+            return [True] * size  # a nested unlisted op: its NaN's sign is unspecified
+        frm = rule["from"]
+        if frm == "none":
+            return [False] * size
+        if frm == "all":
+            got = [etaint(a, size, sid) for a in args]
+            return [any(x) for x in zip(*got)] if got else [False] * size
+        if frm == "x1":
+            return etaint(args[0], size, sid) if args else [False] * size
+        if frm == "x2":
+            fill = args[1] if len(args) > 1 else kw.get("fill_value")
+            return etaint(fill, size, sid)
+        # first_nan: maximum and minimum return the first NaN
+        if len(args) < 2:
+            return etaint(args[0], size, sid) if args else [False] * size
+        t1, t2, first = etaint(args[0], size, sid), etaint(args[1], size, sid), enan(args[0], size, sid)
+        return [a if f is not False else b for a, b, f in zip(t1, t2, first)]
+
+    def enan(e, size, sid):
+        """Per element: True when NumPy's value of the expression is a NaN, None if unknown."""
+        unknown = [None] * size
+        if not isinstance(e, dict):
+            return unknown
+        k = e.get("k")
+        if k == "var":
+            got = [before(x, sid) for x in keys(e["n"])]
+            got = [None if g is None else bool(set(g) & set(NANS)) for g in got]
+            return (_fit(got, size) if got else None) or unknown
+        if k in ("lit", "nps", "list", "tuple"):
+            v = gen.litval(e)
+            if v is None:
+                return unknown
+            flat = [isinstance(x, (float, complex)) and x != x for x in _flat(v)]
+            return _fit(flat, size) or unknown
+        parts = _call_parts(e)
+        if parts and parts[0] in ("array", "asarray", "asanyarray", "astype", "negative", "-x",
+                                  "positive", "+x", "conjugate") and parts[1]:
+            return enan(parts[1][0], size, sid)
+        return unknown
 
     for sid in sorted(info):
         st = info[sid]
         rule = NAN_DEFINED.get(st["op"])
         ops = st.get("operands")
         failed = any(stmt(o, sid).get("status", "ok") != "ok" for o in (n, s))
+        result = info[sid].get("elems", {}).get("", []) if model else []
+        size = max(len(result), 1)
+        node = st.get("node") or {}
+        per = None  # per-element taint of the result, aligned with result
+        undefined = rule is None or ops is None or \
+            (rule.get("real_only") and str(st.get("loop_dt") or "").startswith("complex"))
         if failed:
-            t = sid in nan_stmts or any(tainted(v) for names in ops or [] for v in names) \
+            t = sid in nan_stmts or any(tainted(v) for names_ in ops or [] for v in names_) \
                 or any(tainted(w) for w in st["writes"])
-        elif rule is None or ops is None or \
-                (rule.get("real_only") and str(st.get("loop_dt") or "").startswith("complex")):
+        elif undefined:
             t = sid in nan_stmts
+        elif node.get("s") == "assign":
+            per = etaint(node["e"], size, sid, rule)
+            t = any(per)
         else:
             frm = rule["from"]
-            if frm == "first_nan":
-                # maximum/minimum return the first NaN: the second operand supplies the sign
-                # only where the first has none.
-                frm = "x2" if not ops[:1] or not ops[0] or nan_free(ops[0], sid) else "x1"
-            src = {"all": ops, "x1": ops[:1], "x2": ops[1:2], "none": []}[frm]
-            t = any(tainted(v) for names in src for v in names)
+            src = {"all": ops, "x1": ops[:1], "x2": ops[1:2], "none": []}.get(frm, ops)
+            t = any(tainted(v) for names_ in src for v in names_)
         taint[sid] = t
         if model:
+            index = {k: i for i, k in enumerate(result)}
             wrote = set(st["wrote"])
             for k in dict.fromkeys(st["wrote"] + st["touched"]):
+                after = vals.get(k, {}).get(sid)
+                if per is not None and k in index:
+                    tk = per[index[k]]
+                elif undefined and not failed and after is not None and k in svals:
+                    # only an element that holds a NaN after the op can carry an unspecified sign
+                    safter = svals[k].get(sid)
+                    tk = bool(set(after) & set(NANS)) or safter is None or bool(set(safter) & set(NANS))
+                else:
+                    tk = t
                 if failed:
                     new = cur.get(k, False) or t
                 elif k in wrote:
-                    new = t
+                    new = tk
                 else:
-                    old, after = before(k, sid), vals.get(k, {}).get(sid)
+                    old = before(k, sid)
                     if k not in cur or (old is not None and after is not None and old != after):
-                        new = t
+                        new = tk
                     else:
-                        new = cur[k] and t
+                        new = cur[k] and tk
                 cur[k] = new
                 hist.setdefault(k, []).append((sid, new))
         for w in st["writes"]:

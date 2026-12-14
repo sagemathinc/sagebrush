@@ -2050,7 +2050,8 @@ def stmt_info(ast):
         out[st["id"]] = {"op": st["op"], "target": st["target"], "writes": info["writes"],
                          "tolerance_op": tolerance(st, entry, info["base"]), "elems": info["elems"],
                          "wrote": info["wrote"], "touched": info["touched"],
-                         "operands": operands(st["node"]), "loop_dt": info["loop_dt"]}
+                         "operands": operands(st["node"]), "loop_dt": info["loop_dt"],
+                         "node": st["node"]}
     return out
 
 

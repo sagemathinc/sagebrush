@@ -519,7 +519,7 @@ class NaNSignWriters(unittest.TestCase):
         self.assert_found(stmts, n, s, "s3.result.bits[0][0]")
         # complex input: sign's NaN is unspecified there
         stmts[1] = ("build.C", build("complex128", [clit(math.nan, 0.)]))
-        n = [["nan"], array(["-nan", z], dtype="complex128"), out(z), out("-nan")]
+        n = [["nan"], array(["nan", z], dtype="complex128"), out(z), out("-nan")]
         r, _ = self.run_case(stmts, n, n[:3] + [out("nan")])
         self.assertEqual(r["class"], "noise")
 
@@ -579,6 +579,79 @@ class NaNSignWriters(unittest.TestCase):
             n = [["nan"], [hex64(1.)], ["nan"], ["nan"]]
             r, _ = self.run_case(stmts, n, n[:3] + [["-nan"]])
             self.assertEqual(r["class"], "noise", f)
+
+
+class NaNSignPerElement(unittest.TestCase):
+    """Codex round 2 on #14763 and #14784: the NaN source and the taint are per element."""
+    run_case, assert_found = NaNSignWriters.run_case, NaNSignWriters.assert_found
+    NAN, SQUARED = NaNSignWriters.NAN, NaNSignWriters.SQUARED
+
+    def assert_noise(self, stmts, numpy, sagebrush, msg=None):
+        r, _ = self.run_case(stmts, numpy, sagebrush)
+        self.assertEqual(r["class"], "noise", msg)
+
+    def test_extrema_pick_the_nan_source_per_element(self):
+        # maximum([nan, 1.] tainted, -[1., nan]) is [nan, -nan]: element 1's sign is -[1., nan]'s.
+        for f in ("maximum", "minimum"):
+            stmts = [("build.C", build("float64", [flit(math.nan), flit(1.)])),
+                     ("square", call("square", var("v0"))),
+                     ("build.C", build("float64", [flit(1.), flit(math.nan)])),
+                     ("negative", call("negative", var("v2"))),
+                     (f, call(f, var("v1"), var("v3")))]
+            n = [["nan", hex64(1.)], ["nan", hex64(1.)], [hex64(1.), "nan"], [hex64(-1.), "-nan"],
+                 ["nan", "-nan"]]
+            self.assert_found(stmts, n, n[:4] + [["nan", "nan"]], "s4.result.bits[1]")
+            # #14763 round 2: the same through out= under a computed mask
+            stmts[4] = ("isfinite", call("isfinite", var("v0")))
+            stmts.append((f, call(f, var("v1"), var("v3"), out=var("v0"), where=var("v4"))))
+            n[4] = array("00", "01", dtype="bool")
+            self.assert_found(stmts, n + [["nan", "-nan"]], n + [["nan", "nan"]], "s5.result.bits[1]")
+            # mixed extrema: element 1's NaN comes from the tainted log1p (a false positive before)
+            stmts = [("build.C", build("float64", [flit(math.nan), flit(1.)])),
+                     ("build.C", build("float64", [flit(1.), flit(-3.)])),
+                     ("log1p", call("log1p", var("v1"))), (f, call(f, var("v0"), var("v2")))]
+            l2 = hex64(math.log1p(1.))
+            n = [["nan", hex64(1.)], [hex64(1.), hex64(-3.)], [l2, "-nan"], ["nan", "-nan"]]
+            self.assert_noise(stmts, n, n[:3] + [["nan", "nan"]], f)
+            # a finite NumPy scalar first: the tainted second NaN is the result
+            stmts = [stmts[1], ("log1p", call("log1p", var("v0"))),
+                     (f, call(f, {"k": "nps", "t": "float64", "v": flit(1.)}, var("v1")))]
+            n = [[hex64(1.), hex64(-3.)], [l2, "-nan"], [l2, "-nan"]]
+            self.assert_noise(stmts, n, n[:2] + [[l2, "nan"]], f)
+
+    def test_literal_first_nan_keeps_its_sign(self):
+        # x = -maximum(nan, square(nan)) is -nan: the literal supplies the sign.
+        stmts = [self.NAN, self.SQUARED,
+                 ("-x", {"k": "un", "op": "-x", "x": call("maximum", flit(math.nan), var("v1"))}),
+                 ("sign", call("sign", var("v2")))]
+        n = [["nan"], ["nan"], ["-nan"], ["-nan"]]
+        self.assert_found(stmts, n, n[:3] + [["nan"]], "s3.result.bits[0]")
+
+    def test_partial_masked_write_keeps_other_signs(self):
+        # negative([nan, 2.]) then square(out=, where=[False, True]) writes only 4.; sign shows
+        # the untouched -nan, a defined sign.
+        for mask in ({"k": "list", "v": [lit("bool", False), lit("bool", True)]}, var("v2")):
+            stmts = [("build.C", build("float64", [flit(math.nan), flit(2.)])),
+                     ("negative", call("negative", var("v0"))),
+                     ("isfinite", call("isfinite", var("v1"))),
+                     ("square", call("square", var("v1"), out=var("v1"), where=mask)),
+                     ("sign", call("sign", var("v1")))]
+            n = [["nan", hex64(2.)], ["-nan", hex64(-2.)], array("00", "01", dtype="bool"),
+                 ["-nan", hex64(4.)], ["-nan", hex64(1.)]]
+            self.assert_found(stmts, n, n[:4] + [["nan", hex64(1.)]], "s4.result.bits[0]")
+
+    def test_keyword_fill_value_carries_its_taint(self):
+        # full_like(x, fill_value=log10(-1.)): the fill's sign is unspecified; a -x fill's is not.
+        for fill, numpy, expect in [(("log10", call("log10", var("v0"))), "nan", "noise"),
+                                    (("-x", {"k": "un", "op": "-x", "x": flit(math.nan)}), "-nan", "found")]:
+            stmts = [("build.C", build("float64", [flit(-1.)])), fill,
+                     ("full_like", call("full_like", var("v0"), fill_value=var("v1")))]
+            n = [[NEG], [numpy], [numpy]]
+            other = "-nan" if numpy == "nan" else "nan"
+            if expect == "noise":
+                self.assert_noise(stmts, n, n[:2] + [[other]])
+            else:
+                self.assert_found(stmts, n, n[:2] + [[other]], "s2.result.bits[0]")
 
 
 class Algorithms(unittest.TestCase):
