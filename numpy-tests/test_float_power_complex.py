@@ -68,3 +68,40 @@ show("float_power(2d complex64, column)", lambda: np.float_power(np.array([[1j, 
 print("== errors")
 show("float_power(complex [3], [2, 3])", lambda: np.float_power(np.array([1j, 2, 3]), np.array([2, 3])))
 show("float_power(int8 [2], 10**400)", lambda: np.float_power(np.array([2], np.int8), 10 ** 400))
+print("== a Python int past 2**53 goes to the float64 or complex128 loop as float() converts it, not through int64")
+for xl, x, yl, y in [("2**53+1", 2 ** 53 + 1, "[1j]", np.array([1j])), ("[1.]", np.array([1.0]), "2**53+1", 2 ** 53 + 1),
+                     ("[2.]", np.array([2.0]), "2**64", 2 ** 64), ("2**64", 2 ** 64, "[0.5]", np.array([0.5])),
+                     ("-2**63-1", -2 ** 63 - 1, "[1j]", np.array([1j])), ("2**64", 2 ** 64, "1j", 1j),
+                     ("2**53+1", 2 ** 53 + 1, "2**64", 2 ** 64), ("2**1024", 2 ** 1024, "[1j]", np.array([1j]))]:
+    show("float_power(%s, %s)" % (xl, yl), lambda: np.float_power(x, y))
+
+
+class Reading:
+    """an array-like whose every conversion reads the next value: converted once, it is the first"""
+    def __init__(self, values):
+        self.values = iter(values)
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array([next(self.values)], dtype=dtype)
+
+
+class I(int):
+    pass
+
+
+class F(float):
+    pass
+
+
+class C(complex):
+    pass
+
+
+print("== an array-like is converted once; a subclass of int, float or complex is strong, as an array of it")
+show("float_power(Reading, 2)", lambda: np.float_power(Reading([2.0, 3.0]), 2))
+show("float_power(2, Reading)", lambda: np.float_power(2, Reading([3.0, 5.0])))
+show("float_power(Reading complex, 2)", lambda: np.float_power(Reading([1j, 2j]), 2))
+show("float_power(I(2), 3)", lambda: np.float_power(I(2), 3))
+show("float_power(float32 [2], F(0.5))", lambda: np.float_power(np.array([2.0], np.float32), F(0.5)))
+show("float_power(C(1j), 2)", lambda: np.float_power(C(1j), 2))
+show("float_power(complex64 [1j], C(2))", lambda: np.float_power(np.array([1j], np.complex64), C(2)))

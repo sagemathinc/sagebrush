@@ -1534,6 +1534,33 @@ def _default_loop(op, name, args, uniform=False):
     return loop
 
 
+def _default_operands(args):
+    """The operands of a call whose loop _default_loop selects, each converted once, before the selection reads it
+    and the loop computes it (an object whose __array__ gives a new value at each call gives one): an exact Python
+    bool, int, float or complex kept, weak (NEP 50); an ndarray or NumPy scalar as it is; anything else an array,
+    strong, a subclass of int, float or complex among them (an IntEnum is an int64, not weak), as NumPy takes it
+    (#14703, #14704)"""
+    return tuple(x if type(x) in (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex)
+                 or isinstance(x, (ndarray, generic)) else asarray(x) for x in args)
+
+
+def _default_admit(name, args, dt):
+    """_default_operands' operands admitted to the loop of dtype dt (_admit, same_kind casting) as (array, dtype)
+    pairs; a Python int going to a float or complex loop converted as float() or complex() converts it, never
+    through int64, so one past 2**53 is the float nearest it and one past float64's range float()'s OverflowError,
+    as NumPy's; a finite one past float32's range going to a float32 loop NumPy's overflow in cast, under np.errstate
+    (#14703, #14704)"""
+    if dt.kind in "fc":
+        conv = _builtins.float if dt.kind == "f" else _builtins.complex
+        args = tuple(conv(x) if type(x) is _builtins.int else x for x in args)
+    pairs = ufunc(name, 2)._admit(args, [dt, dt], "same_kind")
+    if dt == _dtype_of("float32"):
+        _fp_report("cast", over=_builtins.any(type(x) is _builtins.float and _math.isfinite(x)
+                                              and _math.isinf(_builtins.float(asarray(a).astype(dt)))
+                                              for x, (a, _) in zip(args, pairs)))
+    return pairs
+
+
 def _round_half(a):
     """a's values rounded to float16's, ties to even (an overflow inf, a subnormal kept), held in float32, which holds
     each exactly: a float16 loop's inputs where its output isn't float16; and whether a finite value overflowed"""
@@ -2390,11 +2417,12 @@ def float_power(x, y):
     """x ** y elementwise in the loop NumPy selects, float64 or complex128 (#14617): an operand of a complex dtype
     or a Python complex computes in complex128 (float_power(1j, 1j) is exp(-pi/2), float_power([2+0j], 0.5) a
     complex128 array), anything else in float64; operands that are all 0-d give a NumPy scalar"""
+    x, y = _default_operands((x, y))
     loop = _default_loop("float_power", "float_power", (x, y))
     if loop is None:
         return power(_floats(x), y)  # (an object or string operand: as before)
     dt = _dtype_of(_LOOP_NAMES[loop[2]])
-    pairs = ufunc("float_power", 2)._admit((x, y), [dt, dt], "same_kind")
+    pairs = _default_admit("float_power", (x, y), dt)
     r = asarray(power(*[asarray(a).astype(t) for a, t in pairs]))
     return r[()] if r.ndim == 0 else r
 
