@@ -99,6 +99,61 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
  },
+ "engine/poly/src/l2.rs :: a_work_refusal_states_a_true_inequality :: assert!(e.need > e.remaining, \"limit {limit}: {e}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (a work refusal states a true inequality); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_refusal_states_a_true_inequality :: assert!(e.remaining <= limit, \"limit {limit}: {e}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (a work refusal states a true inequality); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_refusal_states_a_true_inequality :: assert_eq!(e.what, \"l2 work\", \"limit {limit}: {e}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (a work refusal states a true inequality); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_refusal_states_a_true_inequality :: for limit in (0..60_000u64).step_by(97) { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (a work refusal states a true inequality); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_refusal_states_a_true_inequality :: let _state = b.reserve(l2_bytes(3, 4, cap)).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (a work refusal states a true inequality); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_refusal_states_a_true_inequality :: let b = Budget::new(Limits { work: 10_000, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (a work refusal states a true inequality); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_refusal_states_a_true_inequality :: let b = Budget::new(Limits { work: limit, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (a work refusal states a true inequality); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_refusal_states_a_true_inequality :: let cap = 363; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (a work refusal states a true inequality); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_refusal_states_a_true_inequality :: let e = l2_budgeted(&b, m.clone(), cap).unwrap_err(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (a work refusal states a true inequality); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_refusal_states_a_true_inequality :: match l2_budgeted(&b, m.clone(), bits) { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (a work refusal states a true inequality); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_refusal_states_a_true_inequality :: use crate::budget::{Budget, Limits}; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (a work refusal states a true inequality); refuses nothing itself"
+ },
  "engine/poly/src/l2.rs :: approx_row_ :: let mb = w.max_bits(); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
@@ -758,6 +813,16 @@
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: rung_step :: if let Some(b) = m.budget { #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the work limit of l2_budgeted's run, refused before a rung runs: the caller's Budget's work left (unlimited by default; finite only by an explicit Limits); the refusal records what the rung needed against what was left"
  },
  "engine/poly/src/l2.rs :: rung_step :: s.work_limit = m.left; #0": {
   "class": "3",

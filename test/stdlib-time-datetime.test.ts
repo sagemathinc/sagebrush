@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { assertNodeSees } from "./node-env";
 
@@ -21,8 +21,21 @@ function same(file: string, tz: string) {
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${file} under TZ=${tz}, line ${i + 1}`);
 }
 
-for (const file of ["time_cases.py", "strftime_cases.py", "datetime_cases.py", "datetime_c_cases.py", "time_payload_cases.py"])
+for (const file of ["time_cases.py", "datetime_cases.py", "datetime_c_cases.py", "time_payload_cases.py"])
   test(`${file}: CPython's output under TZ=UTC`, () => same(file, "UTC"));
+
+// (strftime_cases.py against its recorded output, not the host's python3: CPython's strftime is the host C
+//  library's, so the host's glibc version changed the reference (a pretest worker's differed from GitHub's runner
+//  while Sagebrush's output was the same). test/strftime_cases.golden holds each date's line with the crc32 of all
+//  its 5,472 formats' results, as CPython 3.14 writes them on glibc 2.39 and 2.43 in the C locale (identical); every
+//  result line is covered by its date's crc. Regenerate with: TZ=UTC LC_ALL=C python3 test/strftime_cases.py | grep '^('
+//  on CPython 3.14 with glibc 2.39 or later, and check the change by hand)
+test("strftime_cases.py: CPython's recorded output under TZ=UTC", () => {
+  const want = readFileSync(TEST + "strftime_cases.golden", "utf8").split(/\r?\n/).filter((l) => l !== "");
+  const got = sagebrush("strftime_cases.py", "UTC", { LC_ALL: "C" }).filter((l) => l.startsWith("("));
+  assert.equal(got.length, want.length, "one crc line per date");
+  for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `strftime_cases.py, date ${i + 1}`);
+});
 
 // (on any host zone, as glibc reads it (lib/_tzrules.py): the local times,
 // tm_isdst and tm_zone, tzname, timezone, altzone and daylight, mktime with
@@ -174,3 +187,22 @@ for (const tz of ["ABC5DEF", "ABC5DEF,M3.2.0", "EST5EDT,M13.1.0,M11.1.0", "ABC5 
     assert.equal(local.length, 19);
     for (const l of local) assert.ok(l.includes(" raises NotImplementedError time: the host's time zone (TZ=" + JSON.stringify(tz).replace(/"/g, "'") + ")"), l);
   });
+
+// (the B2013 audit: %s with a 0 flag, struct_time's dict, mktime's C-int
+// month, %z's C-int offset and the ISO year past 2**31 - 1 under UTC; a TZ
+// rule whose 1970 start falls before 1970; a TZif file's time before its
+// first transition and a file with no transitions but a footer)
+test("time_b2013_cases.py: CPython's output under TZ=UTC", () => same("time_b2013_cases.py", "UTC"));
+for (const tz of ["XST0XDT,0/-1,1/0", "XST0XDT,0/-25,1/0", "XST0XDT,0/-100,0/100", "XST0XDT,M1.1.4/-5,M1.1.4/5",
+                  "XST0XDT,M1.1.3/-145,1/0", "XST3XDT,M12.5.0/30,M1.1.0", "XST-2XDT,M1.2.1/-40,J3/-10"])
+  test(`time_b2013_zone_cases.py: CPython's output under TZ=${tz}`, () => same("time_b2013_zone_cases.py", tz));
+test("time_b2013_zone_cases.py under TZif files it writes: CPython's output", () => {
+  const dir = mkdtempSync(tmpdir() + "/sb-b2013-");
+  try {
+    run("python3", [TEST + "time_b2013_zone_cases.py", "--write", dir], "UTC");
+    for (const name of ["before-first", "before-first-order", "all-dst", "footer-only", "footer-only-order", "footer-only-name"])
+      same("time_b2013_zone_cases.py", dir + "/" + name);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

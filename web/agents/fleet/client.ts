@@ -34,6 +34,9 @@ export interface Source {
   /** A host's state report (unverified); null when there is none. */
   state(host: string): Promise<unknown>;
   ops(host: string): Promise<OpRow[] | null>;
+  /** A host's newest signed candidates list (sb.host-candidates.v1), its exact bytes for the page to verify; null when
+   *  the service holds none for it (no way in published, or one that ran out). */
+  candidates(host: string): Promise<Uint8Array | null>;
   /** The clock the page reads lifetimes and ages by. */
   now(): number;
   /** The audience this page's fleet objects name: the site's own origin (fixtures: their `aud`). */
@@ -44,6 +47,9 @@ export interface Source {
    *  it only if the session it resolves for this very request is that account at that re-authentication (refused
    *  otherwise). The seq it took, or a ServiceError. */
   postEntry(bytes: Uint8Array, expect: Expect): Promise<{ seq: number }>;
+  /** Fixtures only: the end of this browser's binding as the loopback test page states it (`binding: { not_after_ms }`),
+   *  standing in for the one a verified chain holds for the site key; absent on the service, which never has it. */
+  fixtureBinding?(): Promise<{ not_after_ms: number } | null>;
 }
 
 /** The service refused or failed: its reason code (§5.4), or "unavailable" when it didn't answer in its shape. */
@@ -70,6 +76,7 @@ export const ROUTES = {
   grants: (host: string, before: number | null) => `/api/fleet/v1/hosts/${encodeURIComponent(host)}/grants` + (before === null ? "" : `?before=${before}`),
   state: (host: string) => `/api/fleet/v1/hosts/${encodeURIComponent(host)}/state`,
   ops: (host: string) => `/api/fleet/v1/hosts/${encodeURIComponent(host)}/ops`,
+  candidates: (host: string) => `/api/fleet/v1/hosts/${encodeURIComponent(host)}/candidates`,
 } as const;
 
 /**
@@ -78,9 +85,14 @@ export const ROUTES = {
  * is FLEET_HOSTS_BYTES (reads r4); /fleet, /state and
  * /ops get caps of their own, well above what their shapes need.
  */
-export const CAPS = { fleet: 4096, chain: 1_048_576, hosts: 1_048_576, grants: 2_000_066, state: 262_144, ops: 65_536, fixtures: 8_388_608, posted: 4096, session: 4096 } as const;
-/** At most this many hosts in a fleet, grants in a page and ops in a list (reads r4): more is refused, never cut. */
-export const HOSTS_MAX = 64, GRANTS_MAX = 16, OPS_MAX = 64;
+export const CAPS = { candidates: 524_288, fleet: 4096, chain: 1_048_576, hosts: 1_048_576, grants: 2_000_066, state: 262_144, ops: 65_536, fixtures: 8_388_608, posted: 4096, session: 4096 } as const;
+/**
+ * At most this many host rows in a fleet's /hosts list, grants in a page and ops in a list (reads r4): more is refused,
+ * never cut. The list is every row the service keeps, revoked and expired ones too, so its cap is the service's row cap
+ * (writers.ts HOST_ROWS_MAX, 256; its 64 is on live hosts only): a fleet at 64 live hosts with an expired one is listed
+ * whole (#5732). 256 rows of the largest valid size fit under CAPS.hosts (test-fleet-person.mjs P-7b).
+ */
+export const HOST_ROWS_MAX = 256, GRANTS_MAX = 16, OPS_MAX = 64;
 
 /** At most this many chain pages are read (256 entries each): a chain longer than this is refused, never looped on. */
 export const CHAIN_PAGES_MAX = 64;
@@ -145,10 +157,10 @@ const refusal = (status: number, bytes: Uint8Array) => {
 const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown) => typeof v === "string" && v.length > 0;
 const strOrNull = (v: unknown) => v === null || str(v);
-/** A hosts list in its agreed shape, or null; more than HOSTS_MAX hosts is refused (limit). */
+/** A hosts list in its agreed shape, or null; more than HOST_ROWS_MAX rows is refused (limit). */
 function hostsOf(v: unknown): HostRow[] | null {
   if (!isRec(v) || !Array.isArray(v.hosts)) return null;
-  if (v.hosts.length > HOSTS_MAX) throw new ServiceError("limit", 200);
+  if (v.hosts.length > HOST_ROWS_MAX) throw new ServiceError("limit", 200);
   const rows = v.hosts;
   const gen = (v: unknown) => v === null || (typeof v === "number" && Number.isSafeInteger(v) && v > 0);
   const ms = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
@@ -206,6 +218,14 @@ export function serviceSource(readPage: (bytes: Uint8Array, after: number) => Ch
       const p = grantsOf(json(r.bytes));
       if (!p) throw new ServiceError("unavailable", r.status);
       return p;
+    },
+    async candidates(host) {
+      const r = await get(f, ROUTES.candidates(host), CAPS.candidates);
+      if (r.status === 404) return null;
+      if (r.status !== 200) throw refusal(r.status, r.bytes);
+      const v = json(r.bytes) as { list?: unknown } | null;
+      if (!v || typeof v.list !== "string") throw new ServiceError("unavailable", r.status);
+      return new TextEncoder().encode(v.list);
     },
     async state(host) {
       const r = await get(f, ROUTES.state(host), CAPS.state);
@@ -274,6 +294,7 @@ export function fixtureSource(f: Fetch = (i, o) => fetch(i, o)): Source {
     },
     async state(host) { const v = await load(); return isRec(v.state) && Object.hasOwn(v.state, host) ? v.state[host] : null; },
     async ops(host) { const v = await load(); return isRec(v.ops) && Object.hasOwn(v.ops, host) ? opsOf(v.ops[host]) : null; },
+    async candidates(host) { const v = await load(); return isRec(v.candidates) && Object.hasOwn(v.candidates, host) && str(v.candidates[host]) ? new TextEncoder().encode(v.candidates[host] as string) : null; },
     now: () => (clockFn ? clockFn() : now > 0 ? now : Date.now()),
     async audience() { const v = await load(); return str(v.aud) ? v.aud : ""; },
     // (a loopback test may change the session meanwhile (window.__fleetSession), refuse its read
@@ -289,6 +310,7 @@ export function fixtureSource(f: Fetch = (i, o) => fetch(i, o)): Source {
       if (!s) throw new ServiceError("unavailable", 200);
       return s;
     },
+    async fixtureBinding() { const v = await load(); return isRec(v.binding) && typeof v.binding.not_after_ms === "number" ? { not_after_ms: v.binding.not_after_ms } : null; },
     // (the fixtures take a post only to show what the page sent: window.__fleetPosted, on the loopback test page)
     async postEntry(bytes, expect) {
       const w = window as unknown as { __fleetPosted?: Uint8Array[]; __fleetPostedFor?: Expect[]; __fleetPostAnswer?: { status: number; body: unknown } };
