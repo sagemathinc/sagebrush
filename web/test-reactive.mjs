@@ -780,8 +780,10 @@ try {
   await until("sagebrush.kernel?.ready", 30000);
   await set(["import time\ntime.sleep(2)\nslow = 1", "1 +"]);
   void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)").catch(() => {});
-  await until("!!sagebrush.notebook.reactive?.busy", 10000).catch(() => {});
-  const busy = await ev("!!sagebrush.notebook.reactive?.busy");
+  // (the first cell running, not only queued: reactive.busy is set as soon as its run is queued, so a Run issued then
+  //  could find nothing running and miss a dropped-while-running bug; Codex on #13772)
+  await until(`sagebrush.notebook.cells()[0].el.classList.contains("running")`, 10000).catch(() => {});
+  const busy = await ev(`sagebrush.notebook.cells()[0].el.classList.contains("running")`);
   const syn = await Promise.race([run(1), sleep(30000).then(() => "hung")]);
   const said = (i, re) => until(`${re}.test(sagebrush.notebook.cells()[${i}].out.textContent) && !sagebrush.notebook.cells()[${i}].el.classList.contains("queued")`, 30000).catch(() => false);
   ok(busy && syn !== "hung" && (await said(1, /SyntaxError/)) && (await has(1, "error")),
