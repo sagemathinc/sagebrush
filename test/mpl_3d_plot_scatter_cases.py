@@ -447,3 +447,34 @@ def lengths(i):
 
 case("set_data_3d lengths z", lambda: lengths(2))
 case("set_data_3d lengths y", lambda: lengths(1))
+
+
+# review round 2: lists of colors (grey levels, names, hex strings) via color= and c=, and clip_on
+def color_lists():
+    out = []
+    for kw in ({"color": ["0.2", "0.5", "0.9"]}, {"color": ["red", "green", "blue"]},
+               {"color": ["#ff0000", "#00ff0080", "#0000ff"]}, {"c": ["0.2", "0.5", "0.9"]},
+               {"c": ["red", "green", "blue"]}, {"color": (0.2, 0.5, 0.9)}, {"color": [0.2, 0.5, 0.9, 0.5]}):
+        ax = new()
+        sc = ax.scatter(X, Y, Z, **kw)
+        pre = r6(sc.get_facecolor())
+        ax.figure.canvas.draw()
+        out.append((sorted(kw.items()), pre, r6(sc.get_facecolor())))
+    return out
+
+
+case("color lists", color_lists)
+
+
+def clip_on():
+    ax = new()
+    a = ax.scatter([2], [0], [0], color="red", clip_on=False)
+    b = ax.scatter([2], [0], [0])
+    b.set_clip_on(False)
+    ln = ax.plot([-3, 3], [0, 0], [0, 0], clip_on=False)[0]
+    ln.set_data_3d([-3, 3], [1, 1], [0, 0])
+    m = ax.plot([0, 1], [0, 1], [0, 1])[0]
+    return a.get_clip_on(), b.get_clip_on(), ln.get_clip_on(), m.get_clip_on(), ax.scatter([0], [0], [0]).get_clip_on()
+
+
+case("clip_on", clip_on)

@@ -534,9 +534,10 @@ def _project_points(ax, xs, ys, zs, axlim_clip=False):
     return tx, ty, tz, vis
 
 
-def _clipped(svg, P):
-    """what an artist draws, clipped to the Axes' box, as Matplotlib clips a line or a collection (clip_on)"""
-    if not svg:
+def _clipped(svg, P, on=True):
+    """what an artist draws, clipped to the Axes' box, as Matplotlib clips a line or a collection; unclipped with
+    clip_on=False"""
+    if not svg or not on:
         return svg
     from _graphics import _fmt, _next_id
     cid = "sbclip%d" % _next_id()
@@ -600,6 +601,13 @@ class Line3D(Line2D):
     def get_visible(self):
         return not self._prim.options.get("hidden")
 
+    def get_clip_on(self):
+        return self.__dict__.get("_clip_on", True)
+
+    def set_clip_on(self, b):
+        """clipped to the Axes' box when drawn (True by default), as Matplotlib's"""
+        self._clip_on = bool(b)
+
     def get_zorder(self):
         # (a line's, 2, or as given; computed_zorder doesn't change it, as Matplotlib's)
         z = self.__dict__.get("_zorder_given")
@@ -615,7 +623,7 @@ class Line3D(Line2D):
         if p.options.get("hidden"):
             return ""
         self._project(ax)
-        return _clipped(p.svg(P), P)
+        return _clipped(p.svg(P), P, self.get_clip_on())
 
     def _project(self, ax=None):
         """Matplotlib's Line3D.draw before the 2-D drawing: the data projected in the view as it is now, set as the
@@ -734,6 +742,13 @@ class Path3DCollection:
     def get_visible(self):
         return not self._prim.options.get("hidden")
 
+    def get_clip_on(self):
+        return self.__dict__.get("_clip_on", True)
+
+    def set_clip_on(self, b):
+        """clipped to the Axes' box when drawn (True by default), as Matplotlib's"""
+        self._clip_on = bool(b)
+
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
 
@@ -842,7 +857,7 @@ class Path3DCollection:
         q.options["sizes"] = [math.sqrt(float(v)) * PT / 2 for v in sizes] if len(sizes) > 1 else None
         if len(sizes) == 1:
             q.options["size"] = math.sqrt(float(sizes[0])) * PT / 2
-        return _clipped(q.svg(P), P)
+        return _clipped(q.svg(P), P, self.get_clip_on())
 
     def _describe(self):
         label = self._label

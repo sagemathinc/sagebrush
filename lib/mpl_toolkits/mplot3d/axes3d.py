@@ -616,6 +616,8 @@ class Axes3D(Axes):
             line._zorder_given = kwargs.get("zorder")
             if "visible" in kwargs:
                 line.set_visible(bool(kwargs["visible"]))
+            if "clip_on" in kwargs:
+                line.set_clip_on(kwargs["clip_on"])
             self._add3d(line)
         self.auto_scale_xyz(*juggle_axes(xs, ys, zs, zdir), had_data)
         return lines
@@ -641,14 +643,17 @@ class Axes3D(Axes):
         # (copies: an array changed later doesn't move the points, as Matplotlib's)
         xs, ys, zs = (a.ravel().copy() for a in np.broadcast_arrays(np.asarray(xs), np.asarray(ys), np.asarray(zs)))
         s = np.asarray(s).ravel()
+        color = kwargs.get("color")
+        # (a color per point: names, grey levels ('0.5'), hex strings, or rows of RGB(A); one color is a string or
+        # a sequence of 3 or 4 numbers, as Matplotlib's to_rgba_array tells them apart. The points' colors, as
+        # Matplotlib's facecolors: the 2-D scatter takes them as c)
+        if color is not None and not isinstance(color, str) and np.ndim(color) >= 1 and not (
+                np.ndim(color) == 1 and all(isinstance(v, (int, float, np.number)) and not isinstance(v, bool)
+                                            for v in list(color))):
+            c = kwargs.pop("color")
         xs, ys, zs, s, c, color = _delete_masked(xs, ys, zs, s, c, kwargs.get("color"))
         if kwargs.get("color") is not None:
             kwargs["color"] = color
-            # (a color per point (names, or rows of RGB(A)): the points' colors, as Matplotlib's facecolors; the 2-D
-            # scatter takes them as c)
-            if not isinstance(color, str) and np.ndim(color) >= 1 and not (
-                    np.ndim(color) == 1 and all(isinstance(v, (int, float, np.number)) for v in list(color))):
-                c = kwargs.pop("color")
         if depthshade is None:
             depthshade = rcParams["axes3d.depthshade"]
         if depthshade_minalpha is None:
@@ -669,6 +674,8 @@ class Axes3D(Axes):
         col._zorder_given = kwargs.get("zorder")
         if "visible" in kwargs:
             col.set_visible(bool(kwargs["visible"]))
+        if "clip_on" in kwargs:
+            col.set_clip_on(kwargs["clip_on"])
         self._add3d(col)
         if self._margin["z"] < 0.05 and xs.size > 0:
             self._margin["z"] = 0.05
@@ -1003,10 +1010,12 @@ def _delete_masked(*args):
     import numpy as np
     n = len(args[0])
     seq = [not isinstance(x, str) and x is not None and np.ndim(x) >= 1 and len(x) == n for x in args]
-    margs = [np.asarray(x) if q else x for x, q in zip(args, seq)]
+    # (a list of strings, colors, kept a list: its items are colors (a grey level '0.5' too), never numbers)
+    strs = [q and isinstance(x, (list, tuple)) and all(isinstance(v, str) for v in x) for x, q in zip(args, seq)]
+    margs = [list(x) if t else np.asarray(x) if q else x for x, q, t in zip(args, seq, strs)]
     good = None
-    for x, q in zip(margs, seq):
-        if not q or x.ndim > 1:
+    for x, q, t in zip(margs, seq, strs):
+        if not q or t or x.ndim > 1:
             continue
         try:
             m = np.isfinite(x)
@@ -1016,7 +1025,8 @@ def _delete_masked(*args):
             good = m if good is None else good & m
     if good is not None and not bool(np.all(good)):
         keep = np.nonzero(good)[0]
-        margs = [x[keep] if q else x for x, q in zip(margs, seq)]
+        kept = keep.tolist()
+        margs = [[x[i] for i in kept] if t else x[keep] if q else x for x, q, t in zip(margs, seq, strs)]
     return margs
 
 
