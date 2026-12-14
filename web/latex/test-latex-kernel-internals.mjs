@@ -202,6 +202,14 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   const c = ex("article", 2, "section", "\\section{S}\\appendix\\section{A}\\exercise{One}\\label{a} Ref \\ref{a}.");
   check(/A\.1 ?One/.test(c) && /Ref A\.1\./.test(c), "after \\appendix: A.1", c);
 }
+// ---- a link's text sized once, as every span's (#9144): \large around \hyperlink or \hypertarget not applied again
+//      inside it; a \small inside a \large link is 0.9 of the text, its size relative to the span's
+{
+  const L = (b) => doc("\\usepackage{hyperref}", b);
+  check(/<span class="sz-large"><a class="ref" href="#ht-t">text<\/a><\/span>/.test(L("{\\large \\hyperlink{t}{text}}")), "{\\large \\hyperlink{t}{text}}: sized once", L("{\\large \\hyperlink{t}{text}}"));
+  check(/<span class="sz-large"><span id="ht-u"><\/span>text<\/span>/.test(L("{\\large \\hypertarget{u}{text}}")), "{\\large \\hypertarget{u}{text}}: sized once", L("{\\large \\hypertarget{u}{text}}"));
+  check(/<a class="ref" href="#ht-t"><span style="font-size:0\.7500em">text<\/span><\/a>/.test(L("{\\large \\hyperlink{t}{\\small text}}")), "{\\large \\hyperlink{t}{\\small text}}: 0.75 of \\large, 0.9 of the text", L("{\\large \\hyperlink{t}{\\small text}}"));
+}
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the kernel's internals in a preamble, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
