@@ -2530,8 +2530,10 @@ def _engine_try(R, op, *args):
         r = _mp(op, *[a if isinstance(a, str) else a._bytes() for a in args])
     except ValueError as e:
         m = str(e)
+        # The dense FGLM rows may not fit even for a sparse basis.
+        # Let the caller try Buchberger just as for a packing failure.
         if m.startswith("FGLM:") and "do not fit" in m:
-            raise MemoryError(m) from None
+            return None
         if "too large to pack" in m or "not in the engine" in m or "unsupported term order" in m or "no lucky" in m:
             return None
         raise
@@ -4651,15 +4653,7 @@ class MPolynomialIdeal:
         gens = list(I._gens)
         for i in range(R2._n):
             others = [R2.gen(j) for j in range(R2._n) if j != i]
-            try:
-                eliminants = I.elimination_ideal(others)._gens
-            except MemoryError as e:
-                # Elimination can exhaust the FGLM allowance before we
-                # know the point count. Keep the actual refusal reason.
-                if not str(e).startswith("FGLM:"):
-                    raise
-                raise NotImplementedError(str(e)) from None
-            for g in eliminants:
+            for g in I.elimination_ideal(others)._gens:
                 if not g._d or g.is_constant():
                     continue
                 if g.degree(R2.gen(i)) > _VARIETY_MAX_ELIMINANT:
