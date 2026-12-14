@@ -187,10 +187,13 @@ test("#15566: tsc 7 reads an iterator's, generator's and iterable's TReturn and 
       ["iterU", "Iterator<string, void, unknown>", "opaque"], ["ioV", "IteratorObject<string, void>", "opaque"], ["aitU", "AsyncIterator<string, void, unknown>", "opaque"],
       ["itBuf", "Iterator<string, void, Uint8Array>", "store"], ["itAny", "Iterator<string, void, any>", "opaque"],
       // (a stateful iterator class is its members: private state makes it no lib iterator)
-      ["counter", "Counter", "clean"], ["counterBuf", "CounterBuf", "clean"],
+      ["counter", "Counter", "clean"], ["counterBuf", "CounterBuf", "clean"], ["nextOnly", "NextOnly", "clean"],
+      // (an IteratorObject with an any argument is opaque, as a builtin iterator isn't)
+      ["ioAny", "IteratorObject<string, any, any>", "opaque"], ["ioUAny", "IteratorObject<string, undefined, any>", "opaque"],
     ];
     let src = "declare function mk<T>(): T;\nexport class OwnIt { n = 1; [Symbol.iterator](): IterableIterator<string> { return mk<IterableIterator<string>>(); } }\n";
     src += "export class Counter { private n = 0; next(): IteratorResult<number> { return { done: false, value: this.n++ }; } }\n";
+    src += "export class NextOnly { next(): IteratorResult<number> { return { done: true, value: undefined }; } }\n";
     src += "export class CounterBuf { private n = 0; next(): IteratorResult<Uint8Array, void> { return { done: false, value: mk<Uint8Array>() }; } }\n";
     for (const [n, t] of cases) src += `export function ${n}(): ${t} { return mk<${t}>(); }\n`;
     src += `export function uses() { return [${cases.map(([n]) => `${n}()`).join(", ")}, (function* () { yield "a"; })()]; }\n`;
