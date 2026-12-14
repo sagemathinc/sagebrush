@@ -82,12 +82,13 @@ pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Resul
         e[i] = 1;
         pk.pack(&e)
     }).collect();
-    // Reserve the dense walk before building the border. At dimension d,
-    // svec and ech each hold d*d u32s; allow the same for the triangular
-    // tr (including growth), plus row headers and the acc, w, comb scratch.
-    // From d to d+1 each square grows by 2*d+1 entries. Keep the credit
-    // for this image until its rows are dropped, including on a retry.
-    let extra = |d: u64| 3 * (4 * (2 * d + 1) + std::mem::size_of::<Vec<u32>>() as u64 + 8);
+    // Grow the reservation before extending the staircase. From d to d+1
+    // each of svec and ech gains 2*d+1 entries and tr gains one row of
+    // d+1 entries (allocated with room for its pivot). Include three row
+    // headers and the acc, w and comb scratch. Hold through the target walk.
+    let extra = |d: u64| {
+        4 * (2 * (2 * d + 1) + d + 1) + 3 * (std::mem::size_of::<Vec<u32>>() as u64 + 8)
+    };
     let mut credit = sagebrush_ledger::reserve("FGLM", extra(0)).map_err(FglmError::Ledger)?;
     // the staircase, by breadth from 1
     let mut stair: Vec<u64> = vec![0];
@@ -257,7 +258,8 @@ pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Resul
                 // standard: a new echelon row, monic at pv
                 let inv = md.inv(w[pv]).unwrap();
                 let e: Vec<u32> = w.iter().map(|&x| md.mul(x, inv) as u32).collect();
-                let mut t: Vec<u32> = comb.iter().map(|&x| md.mul(x, inv) as u32).collect();
+                let mut t = Vec::with_capacity(comb.len() + 1);
+                t.extend(comb.iter().map(|&x| md.mul(x, inv) as u32));
                 t.push(inv as u32);
                 add_standard(m, v, e, pv, t, &mut heap, &mut smon, &mut svec, &mut ech, &mut piv, &mut tr);
             }

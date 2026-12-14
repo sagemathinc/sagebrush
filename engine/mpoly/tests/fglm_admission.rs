@@ -10,6 +10,8 @@ fn lex(d: u32) -> Result<Vec<String>, String> {
 
 #[test]
 fn fglm_rows_use_the_ledger() {
+    // Measure one image at a time: QQ can run two primes concurrently.
+    std::env::set_var("SAGEBRUSH_THREADS", "1");
     // Fail safely even with admission removed: first try the smaller
     // quotient under a total too low for its dense rows.
     for (total, d) in [(1 << 20, 100), (1 << 30, 1_000_000)] {
@@ -18,7 +20,10 @@ fn fglm_rows_use_the_ledger() {
         assert!(e.starts_with("FGLM:") && e.contains("do not fit"), "{e}");
         assert_eq!(sagebrush_ledger::outstanding_bytes(), 0);
     }
-    // Sage 10.10: [x^100 - 1, y]. The same small quotient now fits.
+    // At 1,260,000 bytes the ledger allows 120,000: enough for two
+    // squares and triangular tr with scratch and headers, but not three
+    // squares with that overhead. Sage 10.10: [x^100 - 1, y].
+    sagebrush_ledger::hooks::set_fake_rows(Some(vec![(1_260_000, 0, None)]));
     assert_eq!(lex(100).unwrap(), ["100,0:1;0,0:-1", "0,1:1"]);
     assert_eq!(sagebrush_ledger::outstanding_bytes(), 0);
 }
