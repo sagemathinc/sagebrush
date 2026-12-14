@@ -10267,7 +10267,17 @@ def DefiningPolynomial(F, sub=None):
     """The defining polynomial of F over GF(p): its Conway polynomial, and
     X - 1 for GF(p) itself ($.1 + (p - 1), as Magma's, whose generator
     there is 1); with sub, a subfield of F (Magma's error otherwise), the
-    minimal polynomial of F.1 over sub."""
+    minimal polynomial of F.1 over sub.  A number field's is its defining
+    polynomial in the ring it was given in (a quadratic field's in the
+    session's ring over the integers).  NumberField of a linear polynomial
+    gives the rational field, with defining polynomial X - 1 (Magma 2.18-5)."""
+    if isinstance(F, _MNumberField) and sub is None:
+        if F.degree() == 1 and not isinstance(F, _MCycField):
+            return _zq_ring(_sp.QQ)([-1, 1])
+        # (the ring: the session's one ring over the integers for a quadratic field (_fring "ZZ", named as it prints
+        # now), else the ring the polynomial was given in; the polynomial as the field holds it, _uf)
+        R = _zz_poly_ring_named() if isinstance(F._fring, str) else (F._fring if F._fring is not None else PolynomialRing(_ZZ))
+        return R(list(F._uf))
     if not isinstance(F, _MFinField) or (sub is not None and not isinstance(sub, _MFinField)):
         raise _fferr("DefiningPolynomial of this argument is not supported yet", "DefiningPolynomial")
     P = _sff.GF(F.p)
