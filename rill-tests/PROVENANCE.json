@@ -334,10 +334,10 @@
    "r_sha256": "6d0c7b6097125b08e5251ac0a7656000a4047882742203e813e9f6059b43a7a3"
   },
   "rill-tests/dplyr/test_5.R": {
-   "cases": 6,
+   "cases": 7,
    "glibc": "glibc 2.43",
    "locale": "C.UTF-8",
-   "out_sha256": "6cf0df03137b0e4ed1a38cf36e8f794257f1d11be1d5b2839a6fca3f4cd672dc",
+   "out_sha256": "d45d0d419d54bb5da6c3297712858482f06cce794c4f507f87e4ce0b78db0bb8",
    "packages": {
     "dplyr": "1.2.1",
     "pillar": "1.11.1",
@@ -347,7 +347,7 @@
     "tidyverse": "2.0.0",
     "vctrs": "0.7.3"
    },
-   "r_sha256": "2950213732b70c06a2276dba2acd071f95f32699e02b6c4430fd077e24916d66"
+   "r_sha256": "b45a936d8852e9ee9b6585f74577b16b162a5c9928a615c5cd27502434399c19"
   },
   "rill-tests/env/test_1.R": {
    "cases": 30,
@@ -977,7 +977,7 @@
    "timezone": "UTC"
   },
   "rscript": "Rscript (local)",
-  "run_py_sha256": "b77060b5e0817fd7964d5ee44ed3e1221468775a59556ac2d03bdbeb01024322"
+  "run_py_sha256": "1c95ca8c28336b7017edd93151887248ee289c0723f2a5a8d39255750afde72f"
  },
  "v": 1
 }

@@ -35,6 +35,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "data-frame-of-a-result-keeps-integer-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 2\n2 1\n  x y\n1 2 2\n2 1 1\n  x\n1 2\n2 1\ninteger : 2 1 \ninteger : 2 1 \ninteger : 2 1 \ninteger : 2 1 \ninteger : 3 1 \ncharacter : p q \ncharacter : u v \ninteger : 3 1 \ncharacter : u v \n  x y\n2 2 3\n1 1 4\n"
   }
  ],
  "file": "rill-tests/dplyr/test_5.R",

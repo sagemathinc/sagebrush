@@ -39,7 +39,8 @@ def like(df, cols, n, rows=None, auto=False):
     elif rows is not None and not _is_auto_rows(rn) and rn.type == "character":
         row_names = RVector("character", [rn.data[r] for r in rows])
     elif rows is None and not _is_auto_rows(rn) and len(rn.data) == n:
-        row_names = RVector(rn.type, list(rn.data))
+        # (shared, never copied: no new buffer to reserve)
+        row_names = rn
     else:
         row_names = _auto_rows(n)
     out = make_df([c for _, c in cols], names, row_names)

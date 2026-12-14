@@ -4457,6 +4457,50 @@ print(json.dumps(r))
   }
 });
 
+// (#14728, Codex) select() and mutate() keep a frame's row names, integer or character, by sharing them: no copy of
+// 150,000 row names under a 64 KiB allowance, and data.frame() of such a frame shares them too
+test("dplyr: select() and mutate() share a frame's row names, never copying them past the allowance", () => {
+  // (on the host's CPython, whose tracemalloc counts every allocation)
+  const src = `
+import json, io, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+out = io.StringIO()
+s = Session(out.write, out.write)
+for src in ("library(dplyr, warn.conflicts = FALSE)",
+            "ch <- data.frame(x = 1:150000, row.names = as.character(150000:1))",
+            "it <- data.frame(x = 1:150000)[150000:1, , drop = FALSE]"):
+    s.evaluate(parse(src)[0])
+real = mem._allowance
+r = {}
+for src, cap in (("select(ch, x)", 64 << 10), ("select(it, x)", 64 << 10), ("mutate(ch, y = TRUE)", 3 << 19),
+                 ("mutate(it, y = TRUE)", 3 << 19), ("data.frame(it)", 32 << 20)):
+    mem._allowance = lambda: (cap - mem.open_bytes(), None)
+    tracemalloc.start()
+    try:
+        v = s.evaluate(parse(src)[0])
+        name = src.split("(")[-1].split(",")[0].rstrip(")")
+        res = [len(v.attrs["row.names"].data), v.attrs["row.names"] is s.globals[name].attrs["row.names"]]
+    except Exception as e:
+        res = type(e).__name__
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    mem._allowance = real
+    r[src] = [res, peak < cap, mem.open_bytes()]
+print(json.dumps(r))
+`;
+  const run = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(run.status, 0, run.stderr);
+  const got = JSON.parse(run.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got, {
+    "select(ch, x)": [[150000, true], true, 0], "select(it, x)": [[150000, true], true, 0],
+    "mutate(ch, y = TRUE)": [[150000, true], true, 0], "mutate(it, y = TRUE)": [[150000, true], true, 0],
+    "data.frame(it)": [[150000, true], true, 0],
+  });
+});
+
 test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {
   const got = py(`
 import json, io
