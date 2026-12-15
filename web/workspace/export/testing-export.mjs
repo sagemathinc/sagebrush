@@ -20,7 +20,8 @@ const zip = await import("./zip.ts");
  */
 export async function exportNow(ws, { quota = 2 ** 34, noOpfs = false, hooks = {}, maxFileBytes = 200 * 2 ** 20, onRoot } = {}) {
   const root = mkdtempSync(join(tmpdir(), "sb-export-opfs-"));
-  onRoot?.(root);
+  // (an observer that throws still leaves no directory behind)
+  try { onRoot?.(root); } catch (e) { rmSync(root, { recursive: true, force: true }); throw e; }
   installOpfs(root, { quota });
   process.env.SB_TEST_OPFS_ROOT = root;
   process.env.SB_TEST_OPFS_QUOTA = String(quota);

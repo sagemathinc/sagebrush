@@ -208,12 +208,12 @@ async function exportOnce(file, { refuseAtReady = false, picked = false, keep = 
 
 /** The data files' bytes as the setup seeds them (base64), computed here, outside the page: a member is compared with
  * what was put in, never with a read through the same code that captured it (a K7 mutant: corrupting readNow, which
- * read and readLocked share, slipped through a comparison with the workspace's own read). blob.xyz varies, so a chunk
+ * read and readLocked share, slipped through a comparison with the workspace's own read). blob.xyz is an LCG's bytes, so a chunk
  * shifted or dropped shows (K4). */
 const SEEDED = {
   "/data/primes.csv": Buffer.from("n,p\n1,2\n2,3\n3,5\n".repeat(200)),
   "/data/pic.png": Buffer.from(new Uint8Array(4096).map((_, i) => (i * 7919) & 255)),
-  "/data/blob.xyz": Buffer.from(new Uint8Array(100000).map((_, i) => (i + (i >> 8) * 37) & 255)),
+  "/data/blob.xyz": Buffer.from((() => { let x = 1; return new Uint8Array(100000).map(() => (x = (Math.imul(x, 1103515245) + 12345) >>> 0) >>> 24); })()),
   "/Ünïcode/naïve résumé.txt": Buffer.from("accents"),
   "/names/caf\u00e9.txt": Buffer.from("nfc"),
   "/names2/cafe\u0301.txt": Buffer.from("nfd"),
@@ -265,7 +265,7 @@ try {
     await w.create("/Plan.board.json");
     await w.create("/data/primes.csv", { content: "n,p\\n1,2\\n2,3\\n3,5\\n".repeat(200) });
     await w.create("/data/pic.png", { content: new Uint8Array(4096).map((_, i) => (i * 7919) & 255) });
-    await w.create("/data/blob.xyz", { content: new Uint8Array(100000).map((_, i) => (i + (i >> 8) * 37) & 255) });
+    await w.create("/data/blob.xyz", { content: (() => { let x = 1; return new Uint8Array(100000).map(() => (x = (Math.imul(x, 1103515245) + 12345) >>> 0) >>> 24); })() });
     await w.mkdir("/empty/inner");
     await w.create("/Ünïcode/naïve résumé.txt", { content: "accents" });
     await w.create("/names/caf\\u00e9.txt", { content: "nfc" });
