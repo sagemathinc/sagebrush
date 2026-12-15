@@ -56,11 +56,13 @@ _pos = [0, 0]
 
 
 def _here(line, col):
+    global _cat_credit
     _pos[0], _pos[1] = line, col
     # (each top-level statement starts outside any permutation group's context: one an interrupt (Ctrl-C, not an
     # Exception, so not _report's) left during the last statement doesn't make a later bare (1, 2) a cycle)
     del _CYCLE_CTX[:]
     del _UNIVS[:]
+    _cat_credit = None
 
 
 _src = ["<magma>", [], None]  # name, lines, mode
@@ -1534,8 +1536,11 @@ _HEAP_CHECK_BYTES = 1 << 20
 
 
 def _heap_admit(need, what):
-    """need bytes admitted against the heap free now (_capacity's figure less what is in use; where the host can't
-    say what is in use, the collection allowance alone decides): a refusal in words rather than the host's abort."""
+    """Admit need against the heap free now and return the measured free
+    bytes. Where the host can't say, return None: the collection allowance
+    alone decides. A refusal in words rather than the host's abort."""
+    global _cat_credit
+    _cat_credit = None  # a new reading, including one for cyclic classes, supersedes the old one
     import _capacity
     f = getattr(_sys, "_sagebrush_heap_used", None)
     try:
@@ -1549,6 +1554,7 @@ def _heap_admit(need, what):
         e = _memory_error(_memguard.memory_guard(what, need, free, "one collection"))
         e.capacity = _capacity.capacity()
         raise e
+    return free
 
 
 def _collect_refusal():
@@ -1761,6 +1767,13 @@ def _own(v, name=None, depth=0):
         v._magma_assigned(name)
     if _is_copied(v) and depth >= _NEST_MAX:
         raise MagmaError("a value nested more than %d deep is not supported yet" % _NEST_MAX)
+    if type(v) is MSeq and isinstance(v.universe, _MFinField):
+        # A declared field's elements and holes are immutable. Only the
+        # slots need copying, in particular on each assignment of a cat.
+        t = MSeq((), v.universe, v.sample)
+        t.extend(v)
+        _keep_inf(t, v, v[0] if len(v) else _UNDEF)
+        return t
     if depth == 0 and _is_copied(v) and any(_is_copied(x) for x in _copied_parts(v)):
         # (a value with containers in it: the size of its copy first)
         if _own_size(v, {}) > _OWN_CONTAINERS_MAX:
@@ -5149,9 +5162,11 @@ def _card(s, pos=None):
 # references. Allow for the operand lists, their concatenation and the
 # result (8 bytes a slot on Node), with room for list growth and GC.
 _CAT_SLOT_BYTES = 48
+_cat_credit = None
 
 
-def _admit_field_cat(n):
+def _admit_field_cat(n, replacing=0):
+    global _cat_credit
     need = n * _CAT_SLOT_BYTES
     allow = _COLLECT_MAX * _COLLECT_COST
     what = "A concatenation of %d finite field entries" % n
@@ -5160,15 +5175,41 @@ def _admit_field_cat(n):
         e = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
         e.capacity = _capacity.capacity()
         raise e
-    if need >= _HEAP_CHECK_BYTES:
-        _heap_admit(need, what)
+    if need < _HEAP_CHECK_BYTES:
+        return
+    # A heap reading forces two full collections. Within one top-level
+    # statement, charge each copy against the last reading, refreshing
+    # when the need more than doubles or the remaining space runs out.
+    # In a growing cat:= the previous result is replaced: keep its peak
+    # reserved and charge the new elements, not all the old slots again.
+    if _cat_credit is not None:
+        twice, left, last = _cat_credit
+        growth = replacing and replacing == last and n > last
+        extra = (n - last) * _COLLECT_COST if growth else 0
+        if need <= twice and need + extra <= left:
+            _cat_credit = twice, left - (extra if growth else need), n if replacing else 0
+            return
+    free = _heap_admit(need, what)
+    if free is not None:
+        _cat_credit = 2 * need, free - need, n if replacing else 0
 
 
-def _cat(a, b, pos=None):
+def _cat(a, b, pos=None, replacing=False):
     if isinstance(a, str) and isinstance(b, str):
         return a + b
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
-        U = _cat_field(a, b, pos)
+        old = len(a) if replacing and isinstance(a, MSeq) else 0
+        # S cat:= [F!i] needs no coercions or scan of S: its declared
+        # universe is enforced on every write. Keep the operands intact.
+        if isinstance(a, MSeq) and isinstance(a.universe, _MFinField) and isinstance(b, MSeq):
+            if b.universe is a.universe or (b.universe is None and len(b) == 1 and _is_ff(b[0])
+                                            and b[0].parent() is a.universe.K):
+                _admit_field_cat(len(a) + len(b), old)
+                t = MSeq((), a.universe, a[0] if a else b[0] if b else None)
+                t.extend(a)
+                t.extend(b)
+                return _carry(t, a, b)
+        U = _cat_field(a, b, pos, old)
         if U is not None:
             # (the entries made here, integers and other fields' elements
             # going into U, refused as a comprehension's are, before any is
@@ -5208,7 +5249,7 @@ def _cat(a, b, pos=None):
     raise _bad_types("cat", (a, b), pos)
 
 
-def _cat_field(a, b, pos):
+def _cat_field(a, b, pos, old=0):
     """The finite field a cat b is over, as Magma 2.18-5's: the smallest
     field containing both sides' fields (a side's universe, or its
     elements'), the integers going in ([GF(4) | ] cat [1, 2] is [ 1, 0 ],
@@ -5260,7 +5301,7 @@ def _cat_field(a, b, pos):
             raise MagmaError(str(e), "'cat'", True, pos)
     elif not declared and all(F.q == U.q for F in fields) and all(x is _UNDEF or _is_ff(x) for s in (a, b) for x in s):
         # (an inferred field takes the ordinary sequence path, with the same copies)
-        _admit_field_cat(len(a) + len(b))
+        _admit_field_cat(len(a) + len(b), old)
         return None
     return U
 
@@ -5341,6 +5382,8 @@ def _opassign(f, a, b, pos, name):
     says it: "Runtime error in 'div:=': Division by zero"; a bad argument
     with no types listed, as for x +:= y (_bad_types)."""
     try:
+        if f is _cat:
+            return _cat(a, b, pos, replacing=True)
         return f(a, b, pos)
     except MagmaError as e:
         if e.where == "'%s'" % name[:-2]:

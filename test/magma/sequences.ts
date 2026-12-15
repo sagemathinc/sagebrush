@@ -1,5 +1,5 @@
 // Magma rows: sequences (cat over finite fields).
-import { test, assert, WALL, CLI } from "./_shared";
+import { test, assert, WALL, CLI, magmaToPython } from "./_shared";
 
 test("cat into a finite field of more entries than one collection holds is refused in words, and the session continues", () => {
   const { spawnSync } = require("node:child_process");
@@ -26,6 +26,8 @@ test("cat of two sequences already over one finite field is not counted against 
     "F := GF(4);",
     // Inferred field, as in Magma's test_stdin_cat_finite_fields transcript.
     "S := [GF(4).1] cat [GF(4).1]; print Universe(S), S;",
+    // A copy has its own slots, including the holes. Both operands can be the same sequence.
+    "A := [F|1]; A[3] := F!1; B := A; C := B cat B; B[1] := F!0; print A, B, C;",
     "S := [F | 1 : i in [1..600000]]; T := S cat S; print #T, Universe(T) eq F;",
     '"continued";',
   ].join("\n") + "\n";
@@ -33,7 +35,7 @@ test("cat of two sequences already over one finite field is not counted against 
   const out = r.stdout.replace(/\s+/g, " ");
   assert.equal(r.signal, null, out.slice(-400) + r.stderr.slice(-400));
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(out.trim(), "Finite field of size 2^2 [ F.1, F.1 ] 1200000 true continued");
+  assert.equal(out.trim(), "Finite field of size 2^2 [ F.1, F.1 ] [ 1, undef, 1 ] [ 0, undef, 1 ] [ 1, undef, 1, 1, undef, 1 ] 1200000 true continued");
   // Start below the load-heap budget's 20000-element floor. The first four
   // doublings fit comfortably. The last two must fit or refuse in words.
   const dbl = [
@@ -75,4 +77,68 @@ test("finite field cat checks both the collection allowance and the free heap be
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const what = "A concatenation of 32768 finite field entries";
   assert.equal(r.stdout, `32768 True True\n${what} ${need} ${need - 1}\n${what} ${need} ${need - 1024}\n`.repeat(2));
+});
+
+test("growing a finite field sequence with cat:= reads the live heap only logarithmically", () => {
+  const { spawnSync } = require("node:child_process");
+  // Count only after import. Each real read forces two full collections.
+  // A regression still counts every call, without waiting for 76000 GCs.
+  const py = [
+    "import sys, _magma",
+    "read = sys._sagebrush_heap_used",
+    "reads = 0",
+    "def counted():",
+    "    global reads",
+    "    reads += 1",
+    "    if reads <= 40:",
+    "        return read()",
+    "sys._sagebrush_heap_used = counted",
+    magmaToPython([
+      "F := GF(4); S := [F|];",
+      "for i in [1..60000] do S cat:= [F!i]; end for;",
+      "print #S, Universe(S) eq F, S[1], S[#S];",
+    ].join("\n")),
+    "print(reads)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=512", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  const [result, count] = r.stdout.trim().split("\n");
+  assert.equal(result, "60000 true 1 0", r.stdout);
+  assert.ok(Number(count) >= 2 && Number(count) <= 40, r.stdout);
+});
+
+test("finite field cat spends measured space and refreshes before refusing a copy", () => {
+  const { spawnSync } = require("node:child_process");
+  // Three copies fit the reading. The fourth needs a fresh one. A smaller
+  // collection allowance must refuse even with credit for another copy.
+  const py = [
+    "import sys, _capacity, _magma as m",
+    "n = 32768",
+    "need = n * 48",
+    "free = 3 * need",
+    "sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
+    "def attempt(size=n, old=0):",
+    "    try:",
+    "        m._admit_field_cat(size, old)",
+    "        print('ok')",
+    "    except m.MagmaError as e:",
+    "        print(e.need_bytes, e.limit_bytes)",
+    "attempt()",
+    "free = need - 1",
+    "m._COLLECT_MAX = 1535",
+    "attempt()",
+    "m._COLLECT_MAX = 1536",
+    "attempt(); attempt(); attempt()",
+    "free = need",
+    "attempt()",
+    // A growing cat:= still needs headroom for the next copy and new element.
+    "m._COLLECT_MAX = 4096",
+    "free = 2 * need + 48 + 1023",
+    "attempt(n, n - 1)",
+    "free = need + 47",
+    "attempt(n + 1, n)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, "ok\n1572864 1571840\nok\nok\n1572864 1572863\nok\nok\n1572912 1572911\n");
 });
