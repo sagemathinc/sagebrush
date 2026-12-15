@@ -814,6 +814,86 @@ for (const latest of ["refused", "queued", "readOnly"]) {
   }
   t.store.close();
 }
+// #15980: the sign-in lapses before the write rejects. A later edit is refused, then the disk changes.
+async function archivedConflict(reconnect) {
+  const t = await open(undefined, { writes: true });
+  t.p.fail.write = [{ err: Object.assign(new Error("archived"), { code: "ARCHIVED" }) }];
+  const old = docOf("x = 2");
+  t.store.markEdited();
+  const first = t.store.save(old).catch((e) => e.code);
+  t.s.emit("authLapse");
+  const error = await first;
+  t.store.markEdited();
+  const refused = await t.store.save(docOf("x = 3")).catch((e) => e.refused);
+  t.p.edit(nb("outside"));
+  t.s.caps.write = reconnect === "writable";
+  t.s.emit("reconnected"); await t.c.advance(0);
+  if (error !== "ARCHIVED" || refused !== true || t.store.state !== "diskChanged") throw new Error("expected an archived conflict");
+  if (reconnect === "restored") {
+    t.s.emit("authLapse"); t.s.caps.write = true;
+    t.s.emit("reconnected"); await t.c.advance(0);
+  }
+  return { ...t, old };
+}
+for (const choice of ["overwrite", "saveAsCopy"]) {
+  const t = await archivedConflict("readOnly");
+  const calls = t.p.calls.length;
+  const error = await t.store[choice](docOf("x = 3")).catch((e) => e);
+  await t.c.advance(MIN_GAP);
+  const signOut = await t.store.clearOrigin().catch((e) => e.code);
+  ok(error?.refused === true && error.message === "not saved: read-only here" && t.p.calls.length === calls &&
+    t.p.count("write") === 1 && !t.p.count("create") && t.p.text === nb("outside") && t.store.asking === "diskChanged" &&
+    signOut === "UNSYNCED" && (await t.store.load()).cells[0].code === "x = 3",
+    `#15980: read-only ${choice} sends nothing and keeps x = 3 for sign-out`);
+  t.store.close();
+}
+// Write access can also return with the question still open. An older stamped snapshot must lose to
+// the kept edit, and a fresh editor snapshot can be newer still (before the next autosave).
+for (const which of ["writable", "restored", "typing"]) {
+  const t = await archivedConflict(which === "typing" ? "restored" : which);
+  const code = which === "typing" ? "x = 4" : "x = 3";
+  const result = await pending(t.c, t.store.overwrite(which === "restored" ? t.old : docOf(code)));
+  await t.c.advance(MIN_GAP);
+  ok(result === "saved" && t.p.count("write") === 2 && t.p.writes.length === 1 &&
+    JSON.parse(t.p.text).cells[0].source.join("") === code && !t.store.unsynced(),
+    `#15980: Overwrite (${which}) saves ${code} exactly once after ARCHIVED`);
+  t.store.close();
+}
+{
+  const t = await archivedConflict("restored");
+  const answer = t.store.overwrite(docOf("x = 3"));
+  // The verification read is still out when the session reconnects read-only again.
+  t.s.emit("authLapse"); t.s.caps.write = false; t.s.emit("reconnected");
+  const error = await pending(t.c, answer).catch((e) => e);
+  await t.c.advance(MIN_GAP);
+  ok(error?.refused === true && error.message === "not saved: read-only here" && t.p.count("write") === 1 &&
+    t.p.text === nb("outside") && t.store.unsynced() && t.store.newestOwn().cells[0].code === "x = 3",
+    "#15980: Overwrite loses write access during verification and keeps the edit");
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: true });
+  t.p.files.create = async () => {
+    t.p.calls.push("create");
+    t.s.caps.write = false;
+    throw Object.assign(new Error("taken"), { code: "EEXIST" });
+  };
+  const error = await t.store.saveAsCopy(t.doc).catch((e) => e);
+  ok(error?.refused === true && error.message === "not saved: read-only here" && t.p.count("create") === 1,
+    "#15980: Save as copy loses write access before retrying a taken name");
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: true, write: false });
+  t.s.caps.write = true;
+  const calls = t.p.calls.length;
+  for (const choice of ["overwrite", "saveAsCopy"]) {
+    const e = await t.store[choice](t.doc).catch((e) => e);
+    ok(t.store.state === "readOnly" && e?.refused === true && e.message === "not saved: read-only here" &&
+      t.p.calls.length === calls, `#15980: the readOnly state alone blocks ${choice}`);
+  }
+  t.store.close();
+}
 // (#6279 with #13994) a "Can't open" placeholder saved in the refused state after a refused real edit, with an ARCHIVED
 // write pending: kept as the refused document, but never the newest own one, so the reconnect's resumed write is the
 // real edit and the placeholder is never written over the file

@@ -39,6 +39,8 @@ const notFound = () => Object.assign(new Error("the file was deleted or renamed 
 // (one marker per page, so a real notebook's cell named "cocalc-refused" saves normally)
 const placeholderId = "cocalc-refused-" + Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 const placeholderRefused = () => Object.assign(new Error("not saved: this file couldn't be opened here"), { refused: true });
+const isReadOnly = (store) => store.state === "readOnly" || store.session?.caps?.write === false;
+const readOnlyRefused = () => Object.assign(new Error("not saved: read-only here"), { refused: true });
 const versionKey = (v) => (v && !v.missing ? `${v.size}:${v.mtime_ns}:${v.ino}` : null);
 const decode = (bytes) => (typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes));
 
@@ -263,12 +265,12 @@ export class CocalcProjectStore {
     if (st < this.newestStamp) return this.older(st);
     this.newestStamp = st;
     // (a session that can't write refuses every save, whatever the state: paused by a lapse or offline too, never "saved")
-    const readOnly = this.state === "readOnly" || this.session?.caps?.write === false;
+    const readOnly = isReadOnly(this);
     // (the edit refused is still unsaved: kept here, so sign-out never drops it unasked (discardUnsaved does, when chosen))
     if (this.state === "refused" || readOnly) {
       this.refusedDoc = doc; this.refusedStamp = st;
       if (!readOnly && this.pending && this.lastError?.code === "ARCHIVED") this.keepDraft(doc);
-      return Promise.reject(Object.assign(new Error(readOnly ? "not saved: read-only here" : this.problem ?? "not saved"), { refused: true }));
+      return Promise.reject(readOnly ? readOnlyRefused() : Object.assign(new Error(this.problem ?? "not saved"), { refused: true }));
     }
     // (the queued document's save is here, or a newer one's: it isn't held apart any more)
     if (this.queuedDoc != null && this.queuedStamp <= st) this.queuedDoc = null;
@@ -278,6 +280,8 @@ export class CocalcProjectStore {
     //  saves one after another, so edits made while a write was out are counted before their document is asked for)
     if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) return Promise.resolve("saved");
     this.keepDraft(doc);
+    // A writable save of this stamp or a newer one supersedes any edit refused while the question was open.
+    this.refusedDoc = null;
     this.pending = { doc, text, gen: this.editGen };
     // (already asking or held: the edit is kept, and the answer is at once the same question; the file gone: kept, and
     //  said at once, never a save left waiting)
@@ -368,7 +372,7 @@ export class CocalcProjectStore {
     if (this.state === "missing" && this.unsynced()) throw notFound();
     // A refused write cannot start again before reconnect. Don't enqueue an unreachable waiter.
     if (this.pending && this.lastError?.code === "ARCHIVED" && (this.paused || this.state === "refused")) throw this.lastError;
-    if (this.pending && this.state === "readOnly") throw this.lastError ?? Object.assign(new Error("not saved: read-only here"), { refused: true });
+    if (this.pending && this.state === "readOnly") throw this.lastError ?? readOnlyRefused();
     if (this.pending) { this.env.clearTimeout(this.writeTimer); this.writeTimer = null; this.lastWrite = -Infinity; }
     const p = this.pending || this.inflight ? new Promise((resolve, reject) => this.waiters.push({ resolve, reject, gen: this.editGen })) : null;
     if (p) { this.pump(true); const r = await p; if (r && typeof r === "object" && r.policy === "ask") throw conflict(); }
@@ -428,6 +432,14 @@ export class CocalcProjectStore {
       let r;
       try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen, answers); }
       if (this.closed) return;
+      // Write access can change while Overwrite verifies the file after a reconnect.
+      if (isReadOnly(this)) {
+        this.inflight = null;
+        if (this.answers !== answers) return this.pump();
+        this.requeue(text, gen);
+        this.restoreState();
+        return this.rejectWaiters(readOnlyRefused());
+      }
       this.observed(r.sha256, false, at, this.epoch, moves);
       if (this.movedSince(at, moves)) { this.inflight = null; return this.notVerified(text, gen); }
       const disk = decode(r.bytes);
@@ -567,9 +579,14 @@ export class CocalcProjectStore {
   /** Overwrite: write `doc` over the disk version just read (a CAS against it, so a third change asks again).  The
    *  kept document is a new unsaved generation, so it's written even from a clean tab (a plan review finding). */
   overwrite(doc) {
+    // Refuse before adopting the outside version or pumping an older ARCHIVED write (#15980).
+    if (isReadOnly(this)) return Promise.reject(readOnlyRefused());
     if (this.isPlaceholder(doc)) return Promise.reject(placeholderRefused());
+    // The dialog takes a fresh snapshot. For a retry of an older snapshot use the newest kept edit.
+    const stamp = this.docStamps.get(doc);
+    if (stamp !== undefined && stamp < this.newestStamp) doc = this.newestOwn();
     const d = this.diskSeen();
-    if (!d) return Promise.reject(new Error("nothing to overwrite"));
+    if (!d || !doc) return Promise.reject(new Error("nothing to overwrite"));
     if (d.missing) return Promise.reject(notFound()); // (the file is gone: nothing to write over; Save as copy remains)
     // (I2: never over a version not read since this file was shown again)
     if (d.unknown) return Promise.reject(Object.assign(new Error("the file is being checked again: try in a moment"), { code: "CHECKING" }));
@@ -609,6 +626,7 @@ export class CocalcProjectStore {
    *  exclusive create (an existing file is never replaced; a taken name gets " 2", " 3" ...).  Resolves the new path;
    *  the page then opens it (the original file is left as it is on disk). */
   async saveAsCopy(doc, date = new Date(this.env.now())) {
+    if (isReadOnly(this)) throw readOnlyRefused();
     if (this.isPlaceholder(doc)) throw placeholderRefused();
     const dir = this.path.includes("/") ? this.path.slice(0, this.path.lastIndexOf("/") + 1) : "";
     const base = this.name.replace(/\.ipynb$/i, "");
@@ -619,6 +637,7 @@ export class CocalcProjectStore {
       const path = `${dir}${base} (my copy ${stamp}${i > 1 ? ` ${i}` : ""}).ipynb`;
       const bytes = new TextEncoder().encode(this.stampHistory(text, path));
       try { await this.files.create(path, bytes); return path; } catch (e) { if (e?.code !== "EEXIST") throw e; }
+      if (isReadOnly(this)) throw readOnlyRefused();
     }
     throw Object.assign(new Error("no free name for the copy"), { code: "EEXIST" });
   }
