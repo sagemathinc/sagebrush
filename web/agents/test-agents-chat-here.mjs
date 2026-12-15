@@ -18,7 +18,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, normalize } from "node:path";
-import { waitFor } from "../test-deadline.mjs";
+import { TestTimeout, waitFor } from "../test-deadline.mjs";
 import { devtoolsPort } from "../test-port.mjs";
 import { BAR_CLEAR } from "../workspace/agent-bar-check.mjs";
 
@@ -155,7 +155,10 @@ try {
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); sock.send(JSON.stringify({ id, method, params })); });
   const ev = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; };
-  const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
+  // (a poll that keeps its deadline: each evaluation races what is left of it (test-deadline.mjs waitFor), so one still
+  // pending at the deadline doesn't stretch the wait (#16192: a 15 s poll passed after 16 s); false at the deadline, an
+  // evaluation that throws counts as false, any other failure throws)
+  const until = (expr, ms = 15000) => waitFor("Chat here until", expr, () => ev(expr).catch(() => false), ms).then(() => true, (e) => { if (e instanceof TestTimeout) return false; throw e; });
   await send("Runtime.enable");
   await send("Log.enable");
   await send("Page.enable");
