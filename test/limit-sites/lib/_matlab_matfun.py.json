@@ -37,12 +37,7 @@
  "lib/_matlab_matfun.py :: _parlett_checked :: F, Z, ok, trusted = _parlett(np.array(T), deriv, close, tol_tay, maxterms) #0": {
   "class": "none",
   "owner": "MATLAB front end",
-  "reason": "refuses nothing: the census matches 'tol' in funm's Taylor tolerance (TolTay) passed to the perturbed recomputation that checks a result over the forward error bound; no computation is capped"
- },
- "lib/_matlab_matfun.py :: _parlett_checked :: Fp, Zp, _c, _t = _parlett(np.array(T) * (1 + 8 * _EPS * pat), deriv, close, tol_tay, maxterms) #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "refuses nothing: the census matches 'tol' in funm's Taylor tolerance (TolTay) passed to the perturbed recomputation that checks a result over the forward error bound; no computation is capped"
+  "reason": "refuses nothing: the census matches 'tol' in funm's Taylor tolerance (TolTay), passed through as given; no computation is capped"
  },
  "lib/_matlab_matfun.py :: _parlett_checked :: def _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms): #0": {
   "class": "none",

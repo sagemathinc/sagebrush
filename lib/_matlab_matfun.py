@@ -497,22 +497,14 @@ def _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms):
     rather than returning an inaccurate result as a success (Codex rounds 2-5 on #16548).  No retry with a
     wider TolBlk: merging blocks can cross a branch cut of f (sign(real(x)) on eigenvalues either side of 0, Codex
     round 6), so a result the estimates don't trust is returned flagged, as with MATLAB's fixed TolBlk (ruling).
-    The forward error bound is pessimistic, so a result over it is recomputed from T perturbed by a fixed pattern
-    of 8 ulps (same blocking): one that moves by more than 8 sqrt(eps) relative amplifies rounding errors by over
-    1/sqrt(eps), half its digits lost, and is flagged; one that doesn't is kept (on 1,245 scalar-path cases
-    this flagged every result off by 1e-6 and none accurate to 1e-8)"""
+    A result over the first-order forward error bound is flagged too: the bound is pessimistic, so some accurate
+    results get exitflag 1, but no other check is sound (a recomputation on a perturbed T agreed with a result
+    1809 off, the error stable under the perturbation, Codex round 7; ruling: false flag 1s are acceptable,
+    false flag 0s are not)"""
     Q, T = _triangular_form(A)
     close = lambda a, b, t=tol_blk: abs(a - b) <= t
     F, Z, ok, trusted = _parlett(np.array(T), deriv, close, tol_tay, maxterms)
-    if ok and not trusted:
-        n = T.shape[0]
-        full = lambda F, Z: F if Z is None else Z @ F @ np.conj(Z.T)
-        G = full(F, Z)
-        top = float(np.max(np.abs(G)))
-        pat = (np.arange(n * n).reshape((n, n)) * 0.6180339887498949) % 1.0 - 0.5
-        with np.errstate(all="ignore"):
-            Fp, Zp, _c, _t = _parlett(np.array(T) * (1 + 8 * _EPS * pat), deriv, close, tol_tay, maxterms)
-            ok = _math.isfinite(top) and float(np.max(np.abs(full(Fp, Zp) - G))) <= 8 * _math.sqrt(_EPS) * max(top, _TINY)
+    ok = ok and trusted
     return Q, F, Z, ok
 
 
