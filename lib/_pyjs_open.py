@@ -525,6 +525,10 @@ class TextFile(_Mixin, io.StringIO):
             self._ahead = [max(len(src), self._pos_b(src, super().tell())), 0]
         elif size:
             self._read_ahead(len(r), None, size)
+            if len(r) < size:
+                # (short of size, the read reached the end: CPython's last chunk read nothing, so its bytes per character
+                # is 0 and the next read's first chunk is the smallest, 8192 bytes)
+                self._b2c = 0.0
             if not r:
                 # (at or past the end: the read consumed nothing; the position is where the seek put it)
                 src = self._src()
@@ -537,6 +541,9 @@ class TextFile(_Mixin, io.StringIO):
         if not self._w():
             return r
         self._read_ahead(len(r), 8192)
+        if not r.endswith(("\n", "\r")) and (size is None or size < 0 or len(r) < size):
+            # (a line without its end, not cut by size, reached the end of the file: as a short read)
+            self._b2c = 0.0
         if not r:
             src = self._src()
             self._ahead = [max(self._ahead[0], self._pos_b(src, super().tell())), 0]

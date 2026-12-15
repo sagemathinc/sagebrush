@@ -590,3 +590,22 @@ def rewind_then_read(mode):
     return r, len(open(p, "rb").read())
 for mode in ("w+", "r+", "a+"):
     show("%s utf-8: write, seek(0), readline, seek(0), read(10000), truncate()" % mode, lambda: rewind_then_read(mode))
+# (a read that reaches the end before its size, or lines read to the end, leave CPython's bytes per character at 0:
+# its last chunk read nothing; a rewind then read(10000) starts from the smallest chunk, and truncate() cuts there.
+# A read its size satisfies does not; Codex at 073c0a0d)
+def eof_then_rewind(mode, first):
+    p = P("er")
+    if mode != "w+":
+        open(p, "w").close()
+    with open(p, mode, encoding="utf-8") as f:
+        f.write("é\n" * 12000); f.seek(0)
+        if first == "lines":
+            while f.readline():
+                pass
+        else:
+            f.read(first)
+        f.seek(0); f.read(10000); r = f.truncate()
+    return r, len(open(p, "rb").read())
+for mode in ("w+", "r+", "a+"):
+    for first in (65536, 24000, "lines"):
+        show("%s utf-8: read(%s) from 0, seek(0), read(10000), truncate()" % (mode, first), lambda: eof_then_rewind(mode, first))
