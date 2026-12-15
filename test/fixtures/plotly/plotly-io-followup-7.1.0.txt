@@ -1,0 +1,17 @@
+ValueError Invalid value of type 'builtins.float' received for the 'opacity' property of scatter3d.marker
+old
+ValueError Invalid value of type 'builtins.float' received for the 'opacity' property of scatter3d.marker
+old
+ValueError Invalid element(s) received for the 'size' property of scatter3d.marker
+old
+ValueError Invalid value of type 'builtins.int' received for the 'width' property of scatter3d.line
+old
+'abc' 'abc'
+5 '5'
+1.5 '1.5'
+True 'True'
+cleared False False
+['type', 'opacity', 'uid']
+{'size': [5, 'a', -3]} Invalid element(s) received for the 'size' property of scatter3d.marker Invalid elements include: ['a']
+{'opacity': [0.5, 2]} Invalid value of type 'builtins.list' received for the 'opacity' property of scatter3d.marker Received value: [0.5, 2]
+{'color': ['red', 'nocolor']} Invalid element(s) received for the 'color' property of scatter3d.marker Invalid elements include: ['nocolor']

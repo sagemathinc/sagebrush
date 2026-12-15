@@ -37,3 +37,8 @@ test("write_json of an invalid figure dict (opacity 1.5, an unknown property): p
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io-write.py")], { encoding: "utf8" });
   assert.equal(out, readFileSync(join(fixtures, "plotly-io-write-7.1.0.txt"), "utf8"));
 });
+
+test("update_traces(uid=None) clears a uid; a figure dict's marker and line checked a sub-property at a time, per-point arrays an element at a time (Invalid element(s), wrong types first), an invalid one refused before write_json opens the file, as plotly 7.1.0's", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-io-followup.py")], { encoding: "utf8" });
+  assert.equal(out, readFileSync(join(fixtures, "plotly-io-followup-7.1.0.txt"), "utf8"));
+});
