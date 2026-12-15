@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 test("Baker zero certificates, principal branches and normal forms", () => {
   const output = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage",
@@ -40,4 +41,55 @@ qb._roots = wider
 print(forms._side(a))
 `], { encoding: "utf8" });
   assert.equal(output, "True\nFalse\n1\n");
+});
+
+test("seed 1215 logarithm differential against Sage 10.10", async t => {
+  // Each line pins both Sage zero tests followed by their common input.
+  const root = __dirname + "/../../";
+  const rows = readFileSync(root + "test/sage-logforms-1215.txt", "utf8").trim().split("\n").map(line => {
+    const [sage, input] = line.split(" ");
+    assert.match(sage, /^(True|False)$/);
+    return { input, sage };
+  });
+  assert.equal(rows.length, 324);
+  assert.equal(rows.filter(r => r.sage === "True").length, 11);
+  const fallback = ["log(2)*log(3)", "log(1+sqrt(2))-10^100*log(1+sqrt(3))"];
+  const inputs = [...rows.map(r => r.input), ...fallback];
+  const src = `import _sage_logforms as forms
+def probe(e):
+    print(forms.decide(e), e.is_zero(), bool(e == 0))
+` + inputs.map(s => "probe(SR(" + s + "))").join("\n");
+  const answers = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src],
+    { encoding: "utf8" }).trim().split("\n");
+  assert.equal(answers.length, inputs.length);
+
+  await t.test("no Sage True becomes False", () => {
+    rows.forEach(({ sage, input }, i) => {
+      if (sage === "True") assert.equal(answers[i], "True True True", input);
+    });
+  });
+
+  await t.test("every changed answer has a certificate and an exact table row", () => {
+    const expected: string[][] = [];
+    rows.forEach(({ input, sage }, i) => {
+      const [proof, zero, equal] = answers[i].split(" ");
+      assert.match(proof, /^(True|False)$/, input);
+      assert.equal(zero, proof, input);
+      assert.equal(equal, proof, input);
+      if (zero !== sage) expected.push([input, sage, zero]);
+    });
+    assert.equal(expected.length, 156);
+    fallback.forEach((input, i) => {
+      assert.equal(answers[rows.length + i], "None False False", input);
+      expected.push([input, "False", "False"]);
+    });
+    const doc = readFileSync(root + "design/sage-deviations.md", "utf8");
+    const table = doc.split("| Input | Sage 10.10 | Sagebrush | why |")[1].split("\n\n")[0];
+    const actual = table.trim().split("\n").slice(1).map(line => {
+      const match = /^\| `([^`]+)` \| (True|False) \| (True|False) \| .+ \|$/.exec(line);
+      assert.ok(match, line);
+      return match.slice(1);
+    });
+    assert.deepEqual(actual, expected);
+  });
 });
