@@ -380,37 +380,30 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
     return F, Q, ok
 
 
-def _risky_gap(lam, nu, tol):
-    """the largest eigenvalue gap between two of the blocks the tolerance tol makes whose block Parlett
-    recurrence is ill-conditioned (None if none is): its error grows like (1 + nu/g)^(m_i + m_j - 1) for blocks
-    of sizes m_i, m_j a gap g apart, nu the size of the strictly upper part, and a pair is risky when that
-    factor passes 1/sqrt(eps)"""
-    n = len(lam)
-    grp = list(range(n))
-    def find(i):
-        while grp[i] != i:
-            grp[i] = grp[grp[i]]
-            i = grp[i]
-        return i
-    for a in range(n):
-        for b in range(a + 1, n):
-            if abs(lam[a] - lam[b]) <= tol:
-                ra, rb = find(a), find(b)
-                if ra != rb:
-                    grp[max(ra, rb)] = min(ra, rb)
-    groups = {}
-    for a in range(n):
-        groups.setdefault(find(a), []).append(lam[a])
-    gs = list(groups.values())
+def _risky_gap(T, tol):
+    """the largest eigenvalue gap between two of the blocks the tolerance tol makes (after the reordering that
+    makes them contiguous) whose block Parlett recurrence is ill-conditioned, or None. The Sylvester equation
+    between blocks i and j, a gap g apart, has sensitivity about (1 + nu_i/g)^(m_i-1) (1 + nu_j/g)^(m_j-1), nu the
+    size of a block's own strictly upper part and m its size; a pair is risky when that passes 1/sqrt(eps). A
+    block with no internal coupling (a zero block next to an eigenvalue 50) is never risky, whatever its size"""
+    Tr = np.array(T, dtype=np.complex128)
+    blocks, _ = _blocks(Tr, None, lambda a, b: abs(a - b) <= tol)
+    lam = np.diag(Tr)
+    info = []
+    for (i0, i1) in blocks:
+        nu = _norm1(np.triu(Tr[i0:i1, i0:i1], 1))
+        info.append((lam[i0:i1], i1 - i0, nu))
     worst = None
-    limit = 1 / _math.sqrt(_EPS)
-    for x in range(len(gs)):
-        for y in range(x + 1, len(gs)):
-            g = min(abs(a - b) for a in gs[x] for b in gs[y])
+    limit = _math.log(1 / _math.sqrt(_EPS))
+    for x in range(len(info)):
+        for y in range(x + 1, len(info)):
+            lx, mx, nx = info[x]
+            ly, my, ny = info[y]
+            g = float(np.min(np.abs(lx[:, None] - ly[None, :])))
             if g == 0:
                 continue
-            e = len(gs[x]) + len(gs[y]) - 1
-            if e * _math.log1p(nu / g) > _math.log(limit):
+            growth = (mx - 1) * _math.log1p(nx / g) + (my - 1) * _math.log1p(ny / g)
+            if growth > limit:
                 worst = g if worst is None else max(worst, g)
     return worst
 
@@ -418,15 +411,13 @@ def _risky_gap(lam, nu, tol):
 def _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms):
     """f(A)'s triangular-form pieces (Q, F, Z, ok) by _parlett, with blocks merged where the block Parlett
     recurrence between them would be ill-conditioned (_risky_gap): interleaved eigenvalues 1 and 1.1 with
-    couplings of 3 and TolBlk 0.1 made two blocks whose recurrence lost the result entirely (Codex final round
-    on #16548); merged, the block is evaluated by its Taylor series. The tolerance only grows past TolBlk
-    when a pair is risky"""
+    couplings of 3 and TolBlk 0.1 made two non-normal blocks whose recurrence lost the result entirely (Codex
+    final round on #16548); merged, the block is evaluated by its Taylor series. The tolerance only grows past
+    TolBlk when a pair is risky"""
     Q, T = _triangular_form(A)
-    lam = [complex(z) for z in np.diag(T)]
-    nu = _norm1(np.triu(T, 1))
     tol = tol_blk
     for _ in range(64):
-        g = _risky_gap(lam, nu, tol)
+        g = _risky_gap(T, tol)
         if g is None:
             break
         tol = g * (1 + 1e-12)

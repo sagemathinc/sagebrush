@@ -44,12 +44,12 @@
   "owner": "MATLAB front end",
   "reason": "refuses nothing: the census matches 'limit'/'tol' in funm's Schur-Parlett blocking (block tolerance and the ill-conditioning limit that merges blocks); no computation is capped"
  },
- "lib/_matlab_matfun.py :: _risky_gap :: if e * _math.log1p(nu / g) > _math.log(limit): #0": {
+ "lib/_matlab_matfun.py :: _risky_gap :: if growth > limit: #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "refuses nothing: the census matches 'limit'/'tol' in funm's Schur-Parlett blocking (block tolerance and the ill-conditioning limit that merges blocks); no computation is capped"
  },
- "lib/_matlab_matfun.py :: _risky_gap :: limit = 1 / _math.sqrt(_EPS) #0": {
+ "lib/_matlab_matfun.py :: _risky_gap :: limit = _math.log(1 / _math.sqrt(_EPS)) #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "refuses nothing: the census matches 'limit'/'tol' in funm's Schur-Parlett blocking (block tolerance and the ill-conditioning limit that merges blocks); no computation is capped"
