@@ -400,3 +400,27 @@ for ax in ("y", "x"):
     for ticks in ("b.set_Aticks([0, 1], labels=['off', 'on'])", "b.set_Aticks([0, 1])", None):
         for read in ("b.get_Aticklabels()", "b.get_Aticks(minor=True)", "b.get_Aticklabels(minor=True)"):
             print("fixed ticks read", ax, ticks, read, fixed_ticks_read(ticks, read, ax))
+
+
+# (#7082 tests4 s0255: a shared axis autoscaled with no finite data from a view never set is -0.055 to 0.055 on
+# every Axes sharing it, one set apart with emit=False too, as matplotlib's autoscale_view of the group)
+def no_data_never_set(share, reads):
+    fig, (a, b) = plt.subplots(1, 2, **{share: True})
+    x = share == "sharex"
+    (a.set_ylim if x else a.set_xlim)(1, 21)
+    if reads:
+        (a.get_xticks if x else a.get_yticks)(); (b.get_xlim if x else b.get_ylim)()
+        (b.get_xticklabels if x else b.get_yticklabels)()
+    (b.set_xlim if x else b.set_ylim)(4, 14, emit=False)
+    if reads:
+        (a.get_xticks if x else a.get_yticks)()
+    a.autoscale(True, axis="both" if reads else ("x" if x else "y"))
+    g = (lambda q: q.get_xlim()) if x else (lambda q: q.get_ylim())
+    out = (r(g(a)), r(g(b)))
+    plt.close(fig)
+    return out
+
+
+for share in ("sharex", "sharey"):
+    for reads in (True, False):
+        print("no data never set", share, reads, no_data_never_set(share, reads))

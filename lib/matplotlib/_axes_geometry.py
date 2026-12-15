@@ -680,13 +680,28 @@ def _autoscale_now(ax, a):
     lo, hi = ax._opts.get(a + "min"), ax._opts.get(a + "max")
     inverted = lo is not None and hi is not None and hi < lo
     if not ax._has_data(a):
-        # (no finite data in the group: matplotlib's autoscale_view returns early, the view as it is, the others'
-        # limits too; this Axes autoscaling it again holds it)
+        # (no finite data in the group: matplotlib's autoscale_view returns early when this Axes' view was set
+        # (mutated), the view as it is, the others' limits too; this Axes autoscaling it again holds it)
         if lo is not None and hi is not None:
             ax._opts.pop(a + "min", None)
             ax._opts.pop(a + "max", None)
             ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
             ax._opts[a + "invert"] = inverted
+            return
+        view = ax._opts.get("_" + a + "view")
+        if view is not None and not ax._opts.get("_" + a + "view_auto") and tuple(view) != (0.0, 1.0):
+            return
+        # (never set (the initial 0 to 1, as autoscale's own test): autoscaled from nothing finite, -0.05 to 0.05 and the margins, set with emit=True on every
+        # Axes sharing the axis, as matplotlib's)
+        from _graphics import _mpl_autoscale
+        m = ax._opts.get(a + "margin")
+        v = _mpl_autoscale(None, None, ax._opts.get("margins", 0.05) if m is None else m, (), True)
+        for g in ax._group(a):
+            for k in (a + "min", a + "max", a + "invert"):
+                g._opts.pop(k, None)
+            g._opts["_" + a + "view"] = (min(v), max(v))
+            g._opts["_" + a + "view_auto"] = True
+        ax._sync(a)
         return
     for g in ax._group(a):
         for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "view_auto"):
