@@ -10494,21 +10494,19 @@ def Log(x, b=None):
         except ValueError:
             return -1  # as Magma: Log(w^2, w) is -1 in GF(9)
     if b is not None:
-        # Log(b, x): the logarithm of x to the base b (Magma's order), with
-        # guard digits before the one rounding
+        # Log(b, x): different precisions meet in the default field, even
+        # for the test that the base is 1.
         base, y = MReal.of(x), MReal.of(b)
+        if base.prec != y.prec:
+            base, y = MReal.of(base, 30), MReal.of(y, 30)
         if base.m <= 0:
             raise _arg_error("Log", "Argument 1 is not positive")
         if y.m <= 0:
             raise _arg_error("Log", "Argument 2 is not positive")
         if base.frac() == 1:
             raise _arg_error("Log", "Base for logarithm should not be 1")
-        # (two reals of different precisions meet in the default field, as
-        # Magma's Log(b, x) does: Log(RealField(10)!2, RealField(40)!32) has
-        # 30 digits)
-        p = base.prec if base.prec == y.prec else 30
-        g = p + min(10, _REAL_PREC_MAX - p)
-        return MReal.of(Log(MReal.of(y, g)) / Log(MReal.of(base, g)), p)
+        # Magma rounds each logarithm in that field before dividing there.
+        return Log(y) / Log(base)
     x = MReal.of(x)
     p = x.prec
     f = x.frac()
