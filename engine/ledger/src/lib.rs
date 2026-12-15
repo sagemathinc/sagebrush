@@ -40,7 +40,7 @@ use std::sync::Mutex;
 mod measure;
 pub use measure::{Measure, MeasureKind, Reading, Row};
 
-#[cfg(any(target_arch = "wasm32", feature = "test-hooks"))]
+#[cfg(any(test, target_arch = "wasm32", feature = "test-hooks"))]
 pub mod live;
 
 mod growth;

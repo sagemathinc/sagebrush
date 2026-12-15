@@ -5,7 +5,7 @@
 use super::*;
 use std::sync::{Arc, Barrier};
 
-static SERIAL: Mutex<()> = Mutex::new(());
+pub(super) static SERIAL: Mutex<()> = Mutex::new(());
 
 fn fresh(total_bytes: u64) -> std::sync::MutexGuard<'static, ()> {
     let g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
