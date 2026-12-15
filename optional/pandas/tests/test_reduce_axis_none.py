@@ -127,6 +127,70 @@ for pos in (0, 1, 2):
     case("order.object-T-replaced-%d.sum" % pos, lambda f=replaced_at: typed(f().sum(axis=None)))
     case("order.object-T-replaced-%d-iloc.sum" % pos, lambda f=replaced_at: typed(f().iloc[:2].sum(axis=None)))
 
+# a deep copy, head or tail consolidates: a row-contiguous block of the first columns and single columns of its
+# dtype added after it merge into one block whose rows are contiguous (row after row); a replaced column before
+# the last splits the block, and the merge then reorders it (column after column).  (A replaced last column: pandas
+# merges the rest of the block with it row after row, 'adXbeYcfZ'; the shared rule clears the block on any
+# replacement, so those copies aren't rows here yet)
+def t_then(change, rows=3, cols=3, dtype=object):
+    d = pd.DataFrame([[chr(97 + i * cols + j) for j in range(cols)] for i in range(rows)], dtype=dtype).T
+    change(d)
+    return d
+
+
+def set_col(label, values):
+    def change(d):
+        d[label] = pd.Series(values, dtype=object)
+    return change
+
+
+for name, change in [("replaced-last", set_col(2, list("XYZ"))), ("appended", set_col(5, list("XYZ"))),
+                     ("appended-two", lambda d: (set_col(5, list("XYZ"))(d), set_col(6, list("UVW"))(d))),
+                     ("replaced-first", set_col(0, list("XYZ"))), ("replaced-middle", set_col(1, list("XYZ")))]:
+    case("merge.object-T-%s.sum" % name, lambda change=change: typed(t_then(change).sum(axis=None)))
+    case("merge.object-T-%s-shallow.sum" % name, lambda change=change: typed(t_then(change).copy(deep=False).sum(axis=None)))
+    if name == "replaced-last":
+        continue
+    case("merge.object-T-%s-copy.sum" % name, lambda change=change: typed(t_then(change).copy().sum(axis=None)))
+    case("merge.object-T-%s-head.sum" % name, lambda change=change: typed(t_then(change).head(2).sum(axis=None)))
+    case("merge.object-T-%s-tail.sum" % name, lambda change=change: typed(t_then(change).tail(2).sum(axis=None)))
+    case("merge.object-T-%s-copy.min" % name, lambda change=change: typed(t_then(change).copy().min(axis=None)))
+num_t = pd.DataFrame({"x": [1e16, 1.0, 1.0], "y": [-1e16, 1.0, 1.0]}).T
+def num_set(label):
+    def f(d):
+        d[label] = [1e16, -1e16]
+        return d
+    return f
+
+
+for name, f in [("appended", num_set(3)), ("replaced-last", num_set(2))]:
+    case("merge.num-T-%s.sum" % name, lambda f=f: typed(f(num_t.copy()).sum(axis=None)))
+    if name == "replaced-last":
+        continue
+    case("merge.num-T-%s-copy.sum" % name, lambda f=f: typed(f(num_t.copy()).copy().sum(axis=None)))
+    case("merge.num-T-%s-copy.mean" % name, lambda f=f: typed(f(num_t.copy()).copy().mean(axis=None)))
+    case("merge.num-T-%s-head.sum" % name, lambda f=f: typed(f(num_t.copy()).head(2).sum(axis=None)))
+
+
+# 8 and more columns, no missing values: a long transposed frame with a column added, then copied
+def wide(cols, value, extra, nan_at=None):
+    rows = [[value] * 200 for _ in range(cols)]
+    if nan_at is not None:
+        rows[0][nan_at] = float("nan")
+    d = pd.DataFrame(rows).T
+    d[cols] = [extra] * 200
+    return d
+
+
+for name, f in [("9-spread", lambda: (lambda d: (d.__setitem__(9, spread(200, 3, 7)), d)[1])(
+                    pd.DataFrame([spread(200, k, k + 1) for k in range(9)]).T)),
+                ("10-0.8", lambda: wide(10, 0.8, 0.8)), ("15-80.1-nan", lambda: wide(15, 80.1, 80.1, nan_at=3)),
+                ("15-80.1", lambda: wide(15, 80.1, 80.1))]:
+    case("merge.wide-%s.sum" % name, lambda f=f: typed(f().sum(axis=None)))
+    case("merge.wide-%s-copy.sum" % name, lambda f=f: typed(f().copy().sum(axis=None)))
+    case("merge.wide-%s-copy.mean" % name, lambda f=f: typed(f().copy().mean(axis=None)))
+    case("merge.wide-%s-head.mean" % name, lambda f=f: typed(f().head(150).mean(axis=None)))
+
 # the long transposed sum, bit for bit (NumPy's pairwise sum of the rows' values)
 long_t = pd.DataFrame([spread(1000, 0, 1), spread(1000, 1, 2), spread(1000, 2, 3)]).T
 case("order.long-T.sum", lambda: typed(long_t.sum(axis=None)))
