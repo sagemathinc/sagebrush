@@ -89,12 +89,16 @@ function statementsOfSql(src) {
 
 const AUD = "https://dev.sagebrush.space", SITE = AUD, SIGNER = "https://keys-dev.sagebrush.space", EVIL = "https://evil.test";
 const TUNNEL = "planb-e2e.trycloudflare.com", NAME = "planb-e2e", ACCOUNT = "acct-e2e2";
-const AGENT = { version: "0.8.19-dev.fae1e97", sha256: "4447183021cb90367009f3fc54f5ed11c0ed7c7f4b9caf073b38ab27565ae1ca" };
+// (the pin, in its own data file: ci.yml reads it too, for the cache's key (#16090), and a workflow may name a data file
+//  but not this test, whose header says how CI runs it)
+const AGENT = JSON.parse(readFileSync(new URL("./e2e2-agent-pin.json", import.meta.url), "utf8"));
+if (typeof AGENT.version !== "string" || !/^[0-9A-Za-z.+-]{1,64}$/.test(AGENT.version) || typeof AGENT.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(AGENT.sha256)) throw new Error("e2e2-agent-pin.json: expected {version, sha256 (64 hex)}");
 const AGENT_URL = `https://github.com/sagemathinc/sagebrush-agent/releases/download/v${AGENT.version}/sagebrush-agent-${AGENT.version}.tgz`;
 // (#16090: the release download is GitHub's, and a 403 (rate limit), a 429 or a 5xx from it, or a network error, is
 //  GitHub's moment, not this test's: tried again, 5 times in all, waiting 2, 4, 8 and 16 s between, before the run
 //  fails, saying so.  Only a real hash mismatch, below, fails it at once.  CI keeps the checked copy between runs
-//  (ci.yml's cache of the test cache folder, keyed by this file), so a download is needed only when the pin moves.
+//  (ci.yml's cache of the test cache folder, keyed by e2e2-agent-pin.json's sha256), so a download is needed only when
+//  the pin moves.
 //  E2E2_FAIL_DOWNLOADS=n: the first n attempts answer 403, this retry's own test.)
 const TRANSIENT = (status) => status === 403 || status === 408 || status === 429 || status >= 500;
 async function fetchPinned(url, tries = 5) {
