@@ -49,7 +49,7 @@ const EMOJI = /\p{Emoji_Presentation}|\uFE0F/u;
 //  whether it is known, ASCII or CJK (an emoji's font differs from system to system); another character a cell each, as before)
 //  (an emoji asked for as text, U+FE0E, or a syllable of conjoining jamo: drawn by the monospace font, a cell each, as
 //  before; skin tones not after an emoji they modify: each one an emoji of its own)
-//  (a conjoining-jamo syllable after a precomposed Hangul syllable in the same run, though: the syllable has already
+//  (a conjoining-jamo syllable after a precomposed Hangul syllable on the same line, though: the syllable has already
 //  put the run in the Korean fallback font, which composes the jamo into one syllable of 0.92 em, as Chrome draws
 //  "한글: " and three such syllables on one line where three cells a syllable wrapped them early, #13963; on their
 //  own the jamo stay a cell each, three to a line in a detail, as before. Its width is still not known for the cut
@@ -64,10 +64,10 @@ function monoGlyph(g: string, hangul = false): { w: number; known: boolean } {
   const c = g.codePointAt(0)!, cs = [...g];
   if (EMOJI.test(g) && !g.includes("\uFE0E")) return { w: 1248 * Math.max(1, cs.filter((x, k) => MODIFIER.test(x) && !(k && MODIFIED.test(cs[k - 1]))).length + (MODIFIER.test(cs[0]) ? 0 : 1)), known: false };
   if (hangul && composedJamo(g)) return { w: 920, known: false };
-  if (wide(c) && !emoji(c) && !(c <= 0x115f && cs.length > 1)) return { w: hangulSyllable(c) ? 920 : 1000, known: true };
+  if (wide(c) && !emoji(c) && !jamoLead(c)) return { w: hangulSyllable(c) ? 920 : 1000, known: true };
   return { w: MONO * [...g].length, known: /^[\x20-\x7e]$/.test(g) };
 }
-// (a run's `h`: a precomposed Hangul syllable came before it in its run, so its conjoining jamo compose, above)
+// (a run's `h`: a precomposed Hangul syllable came before it on this line, so its conjoining jamo compose, above)
 interface Run { t: string; b?: boolean; i?: boolean; m?: boolean; h?: boolean; math?: MathSvg }
 /** Math typeset as SVG (src/board-math.ts): its viewBox and inside, and its
  * width, height and depth below the baseline, in pixels. */
@@ -91,13 +91,16 @@ function width(r: Run, size: number): number {
     for (const g of graphemes(r.t)) { w += monoGlyph(g, hangul).w; hangul ||= hasHangul(g); }
     return (w * size) / 1000;
   }
-  // (text: a conjoining-jamo syllable is one syllable, as its precomposed form is a full em here: the text font has
-  //  no jamo of its own, so its Korean fallback composes them, mixed with precomposed syllables or on their own)
-  let w = 0, prev = -1;
+  // (text: a cell a jamo too, unless a precomposed syllable earlier on this line puts them in the
+  //  Korean fallback font, above; a composed syllable a full em here)
+  let w = 0, hangul = !!r.h, composing = false;
   for (const ch of r.t) {
     const c = ch.codePointAt(0)!;
-    if (!(jamoRest(c) && (jamoLead(prev) || jamoRest(prev)))) w += c >= 32 && c <= 126 ? (r.b ? BOLD : REG)[c - 32] : wide(c) ? 1000 : r.b ? 700 : 640;
-    prev = c;
+    if (jamoRest(c) && composing) continue;
+    composing = hangul && jamoLead(c);
+    if (jamoLead(c) || jamoRest(c)) w += composing ? 1000 : MONO;
+    else w += c >= 32 && c <= 126 ? (r.b ? BOLD : REG)[c - 32] : wide(c) ? 1000 : r.b ? 700 : 640;
+    hangul ||= hangulSyllable(c);
   }
   return (w * size) / 1000;
 }
@@ -214,8 +217,7 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
     // out as each column wants more)
     const longest = (rs: Run[]) => Math.max(0, ...rs.flatMap((r) => {
       if (r.math) return [r.math.w];
-      let hangul = !!r.h;
-      return r.t.split(/\s+/).map((p) => { const w = width({ ...r, t: p, ...(hangul ? { h: true } : {}) }, size); hangul ||= hasHangul(p); return w; });
+      return r.t.split(/\s+/).map((t) => width({ ...r, t }, size));
     }));
     const most = Array.from({ length: n }, (_, k) => Math.max(...rows.map((r) => natural(r[k]))) + 2 * CELL_X);
     const least = Array.from({ length: n }, (_, k) => Math.max(...rows.map((r) => longest(r[k]))) + 2 * CELL_X);
@@ -236,13 +238,13 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
   };
   // (runs wrapped into lines at width ww: at spaces, a word longer than a line at a character)
   const flow = (runs: Run[], ww: number, s: number, indent: number, gap: number, box?: "code", into: Line[] = out) => {
-    let line: Run[] = [], used = 0, first = true;
+    let line: Run[] = [], used = 0, first = true, hangul = false;
     const end = () => {
       // (math taller than the text: the line as tall as it, its baseline lower)
       const ms = line.filter((r) => r.math).map((r) => r.math!);
       const above = Math.max(s * LH * 0.74, ...ms.map((m) => m.h - m.d + 3)), below = Math.max(s * LH * 0.26, ...ms.map((m) => m.d + 3));
       into.push({ runs: line, size: s, lh: ms.length ? above + below : s * LH, indent, gap: first ? gap : 0, color, ...(box ? { box } : {}), ...(ms.length ? { base: above } : {}) });
-      line = []; used = 0; first = false;
+      line = []; used = 0; first = false; hangul = false;
     };
     for (const r of runs) {
       if (r.t === "\n") { end(); continue; }
@@ -252,13 +254,13 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
         if (used && (display || used + r.math.w > ww)) { while (line.length && /^ $/.test(line[line.length - 1].t)) { used -= width(line.pop()!, s); } end(); }
         line.push(r);
         used += r.math.w;
+        hangul = false; // (a formula ends the SVG text element)
         if (display) end();
         continue;
       }
       // (code: broken at its spaces only, as pre-wrap does; an ideographic space, U+3000, a character of its own)
-      // (a precomposed Hangul syllable earlier in the run composes its later conjoining jamo, monoGlyph: carried
-      //  across the run's pieces, and across a long word's break, on the piece run's `h`)
-      let hangul = !!r.h;
+      // (a precomposed syllable puts the rest of this line in the Korean fallback font, even across
+      //  spaces; a word moved to a line of its own measured afresh, its conjoining jamo a cell each)
       for (const piece of r.t.split(box === "code" ? /( +)/ : /(\s+)/)) {
         if (!piece) continue;
         const space = box === "code" ? /^ +$/.test(piece) : /^\s+$/.test(piece);
@@ -267,9 +269,12 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
         // (code keeps its spaces as they are, at a line's start too: its indentation)
         const p: Run = { ...r, t: space && box !== "code" ? " " : piece, ...(hangul ? { h: true } : {}) };
         let pw = width(p, s);
-        hangul ||= hasHangul(piece);
         if (space) { if ((used || box === "code") && used + pw <= ww) { line.push(p); used += pw; } continue; }
-        if (used + pw > ww && used && !glued) { while (line.length && /^ $/.test(line[line.length - 1].t)) { used -= width(line.pop()!, s); } end(); }
+        if (used + pw > ww && used && !glued) {
+          while (line.length && /^ $/.test(line[line.length - 1].t)) { used -= width(line.pop()!, s); }
+          end();
+          if (p.h) { delete p.h; pw = width(p, s); }
+        }
         // (a word wider than the line: broken, between graphemes)
         let gs = graphemes(p.t);
         while (pw > ww && gs.length > 1) {
@@ -278,12 +283,13 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
           const head = gs.slice(0, k).join("");
           line.push({ ...p, t: head });
           end();
-          if (hasHangul(head)) p.h = true;
+          delete p.h;
           gs = gs.slice(k);
           p.t = gs.join("");
           pw = width(p, s);
         }
         line.push(p);
+        hangul ||= hasHangul(p.t);
         used += pw;
       }
     }

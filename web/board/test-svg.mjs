@@ -284,8 +284,19 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
     { id: "code", shape: "stadium", w: 147, h: 62, text: "```\n" + mixedHangul + "\n```" },
     { id: "text", shape: "stadium", w: 147, h: 62, text: mixedHangul },
   ] });
-  const mhd = [...mh.svg.matchAll(/<text[^>]*>(.*?)<\/text>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
+  const drawnLines = (svg) => [...svg.matchAll(/<text[^>]*>(.*?)<\/text>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
+  const mhd = drawnLines(mh.svg);
   check(JSON.stringify(mhd) === JSON.stringify([mixedHangul, mixedHangul]) && !mh.overflow.length, "mixed precomposed and conjoining-jamo Hangul on one line, not said to be cut: " + JSON.stringify({ mhd, overflow: mh.overflow }));
+
+  // (without a precomposed syllable on their line, a cell a jamo in text too; the filename, once wrapped
+  //  away from "파일: ", needs two lines of its own for the extension to show)
+  const korean = "한국어입니다".normalize("NFD"), filename = "졸업증명서.pdf".normalize("NFD");
+  const plain = boardSvg({ nodes: [{ id: "plain", shape: "stadium", w: 130, h: 85, text: korean }] });
+  const words = drawnLines(plain.svg);
+  check(words.length > 1 && words.join("") === korean && !plain.overflow.length, "jamo alone wrap in text: " + JSON.stringify({ words, overflow: plain.overflow }));
+  const file = boardSvg({ nodes: [{ id: "file", shape: "stadium", w: 147, h: 85, text: "```\n파일: " + filename + "\n```" }] });
+  const parts = drawnLines(file.svg);
+  check(parts.length > 2 && parts[0] === "파일:" && parts.slice(1).join("") === filename && parts.at(-1).endsWith(".pdf") && !file.overflow.length, "wrapped jamo filename keeps its extension: " + JSON.stringify({ parts, overflow: file.overflow }));
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------
