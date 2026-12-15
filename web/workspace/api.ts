@@ -30,7 +30,7 @@ import { TERM_KEPT_KEY, keepable, termKeptOf, type TermKept } from "./term-kept"
 import { inTx, req, hex, openWorkspaceDb, WS_DB, type JournalState, type OpenInfo } from "./db";
 import { best, decide, newer, placeOf, readLocal, readOpfs, resolveReset, writeLocal, writeOpfs, type Held, type Place, type ResetKind, type State, type Witness } from "./witness";
 import { TRASH, PathError, freePath, join, kindOf, nameOf, normPath, parentOf, splitExt, within, type Kind } from "./paths";
-import { IdbStore, bytesHash, openDb as openMainDb, openHistoryDb, openBoardHistoryDb, FENCE, deleteNotebookRecord } from "../notebook/stores.js";
+import { IdbStore, bytesHash, openDb as openMainDb, openHistoryDb, openBoardHistoryDb, FENCE, deleteNotebookRecord, tellAcked } from "../notebook/stores.js";
 import { dropRows } from "../notebook/journal-rows.js";
 import { SYNC_NB } from "../notebook/sync-rows.js";
 import { isBoard } from "../board/doc";
@@ -2606,6 +2606,14 @@ export class Workspace {
   /** The contents and histories of entries removed for good (emptying Trash; a forget from the server, C3), after
    * their entries' transaction: a failure part way leaves contents without entries, never the reverse. */
   async dropContents(gone: Entry[]) {
+    const dropHistory = async (db: IDBDatabase, id: string, range: IDBKeyRange) => {
+      const released = await inTx(db, "history", "readwrite", async (tx) => {
+        const st = tx.objectStore("history");
+        st.delete(range);
+        return dropRows(st, id);
+      });
+      if (released) await tellAcked(null, db.name);
+    };
     const hdb = gone.some((e) => e.kind === "notebook") ? await openHistoryDb() : null;
     const bdb = gone.some((e) => e.kind === "board") ? await openBoardHistoryDb() : null;
     const fids = new Set(gone.filter((e) => e.kind === "file" && e.fid).map((e) => e.fid!));
@@ -2618,13 +2626,13 @@ export class Workspace {
           // Its versions' keys are [id, patch id], a string: [id, -Infinity] up to [id, []] takes every key of its whose
           // second part is a number, a date, a string or binary (they sort in that order, below every array); no
           // array is ever written there)
-          if (hdb) await inTx(hdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([e.ref, -Infinity], [e.ref, []])); await dropRows(st, e.ref!); });
+          if (hdb) await dropHistory(hdb, e.ref!, IDBKeyRange.bound([e.ref, -Infinity], [e.ref, []]));
         } else if (e.kind === "board") {
           await inTx(this.ws, withBoard(), "readwrite", async (tx) => { await boardRowWrite(tx, e.ref!, null, 0); });
           // (its TimeTravel: by the board's source, "board:local:<id>", with its name in this browser after it)
           const pre = "board:local:" + e.ref;
           // (and its journal's rows, keyed by the same name, the board journal's store's id)
-          if (bdb) await inTx(bdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([pre, -Infinity], [pre + ":\uffff", Infinity])); await dropRows(st, pre); });
+          if (bdb) await dropHistory(bdb, pre, IDBKeyRange.bound([pre, -Infinity], [pre + ":\uffff", Infinity]));
           // (and what the board page keeps of it in localStorage: the copy
           // from before the workspace, its mark as written here, a closed
           // page's changes; none of them bring it back, or vouch for a

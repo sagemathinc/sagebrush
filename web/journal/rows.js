@@ -9,7 +9,6 @@
 // A document's rows: its registry row (its handle h), its j row (jseq), and its saves' intents ("p" + j, each
 // {srev, value}); each charged (F8): the registry and j rows to the metadata budget (at most 4 KiB a document, 4 MiB in
 // all), the intents to the 32 MiB pending budget, in the same transaction as the row.  What doesn't fit is refused, said, and nothing of it written.
-import { tellAcked } from "../notebook/stores.js";
 import { SYNC_NB, SYNC_KEY_BOUNDS, handleOf, registryKey, rowCharge, rowKey, seqKey } from "../notebook/sync-rows.js";
 
 /** The namespace of a device's local journal (the account's namespaces are the sender's, 2c-2). */
@@ -293,7 +292,8 @@ export async function pruneIntents(st, id, upTo) {
   return rows.length;
 }
 
-/** A dropped document's journal rows deleted, in the drop's transaction, and their charges released. */
+/** A dropped document's journal rows deleted, in the drop's transaction, and their charges released.
+ * A truthy result asks the caller to notify writers once that transaction commits. */
 export async function dropRows(st, id) {
   // (an id no journal row can have: none to drop)
   let reg;
@@ -309,12 +309,11 @@ export async function dropRows(st, id) {
   if (slot?.debt?.count) {
     const ns = (await rq(st.get(DEBT)))?.v ?? { count: 0, bytes: 0 };
     st.put(rowOf(DEBT, { count: Math.max(0, ns.count - slot.debt.count), bytes: Math.max(0, ns.bytes - slot.debt.bytes) }));
-    // (a drop frees the same shared room as an ack, only once the deletion commits)
-    st.transaction.addEventListener("complete", () => tellAcked(null, st.transaction.db.name));
   }
   await charge(st, META, -reg.meta, Infinity, "");
   st.delete(IDBKeyRange.bound([SYNC_NB + reg.h, ""], [SYNC_NB + reg.h, "\uffff"]));
   st.delete(reg.key);
+  return !!slot?.debt?.count;
 }
 
 /** The document's journal as the history database has it: {J, intents: [{j, srev, value}] in increasing j, jOf:

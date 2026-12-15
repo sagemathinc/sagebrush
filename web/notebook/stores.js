@@ -601,10 +601,13 @@ export class IdbStore {
 // IndexedDB, and passed to the other tabs that have the notebook open.
 let historyChannel = null;
 const historySubs = new Set();
+// (the page and the journal may each bundle these stores. Wait for releases across both copies in this
+// page, ignoring their later BroadcastChannel echoes. Patches and clears still travel as before)
+const releases = globalThis[Symbol.for("sagebrush.historyReleases")] ??= { from: tabId, subs: new Set() };
 function getHistoryChannel() {
   if (!historyChannel && typeof BroadcastChannel === "function") {
     historyChannel = new BroadcastChannel("sagebrush-history");
-    historyChannel.onmessage = (ev) => { if (ev.data?.from !== tabId) for (const f of historySubs) f(ev.data); };
+    historyChannel.onmessage = (ev) => { if (ev.data?.from !== (ev.data?.acked ? releases.from : tabId)) for (const f of historySubs) f(ev.data); };
   }
   return historyChannel;
 }
@@ -617,10 +620,10 @@ export function tellHistory(id, env) {
 }
 /** Debt released by an ack of history `id` (a drop: null): told to every writer sharing the budget, in every
  * tab.  No `env`: never a patch to the history's subscribers.  Wait for this tab's writers. */
-export function tellAcked(id, db = "sagebrush-history") {
-  const m = { from: tabId, id, db, acked: true }, waiting = [];
+export function tellAcked(id, db = "sagebrush-history", sender = null) {
+  const m = { from: releases.from, id, db, acked: true }, waiting = [];
   getHistoryChannel()?.postMessage(m);
-  for (const f of historySubs) try { const p = f(m); if (p) waiting.push(p); } catch (e) { console.warn("history:", e); }
+  for (const f of releases.subs) try { const p = f(m, sender); if (p) waiting.push(p); } catch (e) { console.warn("history:", e); }
   return Promise.all(waiting);
 }
 export class IdbPatchStore {
@@ -812,10 +815,12 @@ export class IdbPatchStore {
   }
   /** Called on a release in this database (tellAcked), with whether it was this history's own ack. */
   onAcked(f) {
-    const g = (m) => { if (m.acked && (m.db ?? "sagebrush-history") === this.db?.name) return f(m.id === this.id); };
+    // (ackedUpTo already resumed the sending store directly)
+    const g = (m, sender) => { if (sender !== this && m.acked && (m.db ?? "sagebrush-history") === this.db?.name) return f(m.id === this.id); };
     getHistoryChannel();
     historySubs.add(g);
-    return () => historySubs.delete(g);
+    releases.subs.add(g);
+    return () => { historySubs.delete(g); releases.subs.delete(g); };
   }
   /** Called when another tab clears this notebook's history. */
   onClear(f) {
@@ -847,9 +852,12 @@ export class IdbPatchStore {
     const turn = this.queue(async () => {
       if (d?.ctl.signal.aborted) return;
       if (notWriter()) throw new Error(NOT);
-      this.dropping = dropping;
-      try { await this.deleteAllowed(opts, d ?? false); } finally { this.dropping = false; }
+      const released = await this.deleteAllowed(opts, d ?? false, dropping);
       if (tell) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, clear: true });
+      return released;
+    }).then(async (released) => {
+      // (after commit, outside the lock and the queue: a rebuilding history can itself await the queue)
+      if (released) await tellAcked(null, this.db.name);
     });
     if (!d) return turn;
     const expired = new Promise((_, no) => d.ctl.signal.addEventListener("abort", () => no(new Error(`not done: ${BUSY_DELETE}`)), { once: true }));
@@ -858,17 +866,18 @@ export class IdbPatchStore {
     return Promise.race([turn, expired]).finally(() => clearTimeout(d.timer));
   }
   // (asked first, without the lock; then the workspace's word again and the deletion, in one hold of it)
-  async deleteAllowed(opts, wait) {
+  async deleteAllowed(opts, wait, dropping) {
     await this.allowed();
-    await underLock(opts.lockHeld || !this.owned, async () => {
+    return underLock(opts.lockHeld || !this.owned, async () => {
       const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
       if (why) throw new Error(`not done: ${why}`);
-      await this.deleteChecked();
+      return this.deleteChecked(dropping);
     }, wait).catch((e) => { throw e?.busy ? new Error(`not done: ${BUSY_DELETE}`) : e; });
   }
   // (the rows deleted only if the fence, read in the same transaction, still allows it)
-  async deleteChecked() {
+  async deleteChecked(dropping) {
     if (!this.db) return;
+    let released = false;
     const why = await new Promise((ok, no) => {
       const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), f = st.get([FENCE, ""]);
       let refused = null;
@@ -878,7 +887,10 @@ export class IdbPatchStore {
         st.delete(this.range());
         // (a journal store's drop takes the document's journal rows with it, charges and all, or nothing goes; a clear
         // keeps them: its jseq only ever rises)
-        if (this.journal && this.dropping) this.journal.drop(st).catch((e) => { refused = `its journal's rows couldn't be dropped (${e?.message ?? e})`; try { tx.abort(); } catch {} });
+        if (this.journal && dropping) this.journal.drop(st).then((freed) => { released = freed; }, (e) => {
+          refused = `its journal's rows couldn't be dropped (${e?.message ?? e})`;
+          try { tx.abort(); } catch {}
+        });
       };
       tx.oncomplete = () => ok(refused);
       // (stopped: nothing of it done, said (daybreak3's CORR-208-DAYBREAK3-3))
@@ -886,5 +898,6 @@ export class IdbPatchStore {
       tx.onerror = () => {};
     });
     if (why) throw new Error(`not done: ${why}`);
+    return released;
   }
 }

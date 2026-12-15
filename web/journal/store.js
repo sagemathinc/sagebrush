@@ -246,19 +246,24 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
   // with this device's value, once, after the burst)
   watchRemote(client) {
     this.unwatchRemote?.();
-    const off = this.patches.subscribe((env) => {
+    this.unwatchRemote = this.patches.subscribe((env) => {
       if (typeof env?.time !== "string" || env.time.slice(12) === client) return;
       clearTimeout(this.remoteTimer);
       // (`remoteHold`, tests only: a promise the merge waits for, holding open the window in which the history has
       // another device's patch and the page doesn't (test-doc-sync.mjs, the lagging device's case))
       this.remoteTimer = setTimeout(() => { void Promise.resolve(this.remoteHold).then(() => this.remoteArrived()).catch((e) => console.warn("sync: a remote change not merged:", e)); }, 50);
     });
-    // (an ack frees room for this document and for every writer waiting on the namespace's debt)
-    const offAcked = this.patches.onAcked((own) => {
-      if (this.history.paused && this.writer && this.ready && !this.released)
-        return this.history.resumeAfterAck(own).catch((e) => console.warn("sync: a paused history not resumed:", e));
-    });
-    this.unwatchRemote = () => { off(); offAcked(); };
+    // (a handover stops merging patches while it quiesces, but may be cancelled: keep hearing releases
+    // until the writer actually lets go)
+    this.unwatchAcked ??= this.patches.onAcked((own) => this.resumeAfterAck(own));
+  }
+  async resumeAfterAck(own) {
+    if (!this.writer || this.released) return;
+    if (!this.ready) {
+      if (this.recovering) this.releaseDuringRecovery = true;
+      return;
+    }
+    if (this.history.paused) await this.history.resumeAfterAck(own).catch((e) => console.warn("sync: a paused history not resumed:", e));
   }
   async remoteArrived() {
     if (!this.writer || !this.ready || this.released) return;
@@ -364,7 +369,10 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
    * released, in the history's queue; a history paused for want of room then resumes (astra's pin 3 on 2c-2). */
   async ackedUpTo(which) {
     const r = await this.patches.queue(() => this.patches.journalTx(async (st) => ({ j: 0, n: await acked(st, this.id, which) })));
-    if (r?.n) await tellAcked(this.patches.id, this.hdb.name);
+    if (r?.n) {
+      await this.resumeAfterAck(true);
+      await tellAcked(this.patches.id, this.hdb.name, this.patches);
+    }
     return r;
   }
   /** This document's client's l rows up to cseq `upTo`, marked sent with fence generation `fgen` (2c-3, before a send). */
@@ -393,6 +401,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     await this.settle();
     if (!this.released) return;
     this.unwatchRemote?.(); this.unwatchRemote = null; clearTimeout(this.remoteTimer);
+    this.unwatchAcked?.(); this.unwatchAcked = null;
     this.history.close();
     return this.letGo();
   }
@@ -436,6 +445,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
         if (client && !this.released) this.watchRemote(client);
         return false;
       }
+      this.unwatchAcked?.(); this.unwatchAcked = null;
       await this.letGo();
       if (!this.released) this.enqueue();
       return true;
@@ -656,7 +666,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // again, as the writer left it; not ready again until this load's recovery is done, even if an earlier load was:
     // a load or recovery that fails writes nothing more, no save, no version, until a load succeeds (astra's
     // CORR-215-5); the page then lets the lock go)
-    this.recovering = true; this.ready = false;
+    this.recovering = true; this.ready = false; this.releaseDuringRecovery = false;
     this.loading = (async () => {
       // (not while a clear or a drop runs (astra's CORR-229-2): recovery's T2 would unmark the record it marked before
       // deleting; not ready now, so its turn refuses it if it hasn't deleted yet, and the mark stays until the proof
@@ -692,12 +702,14 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
         this.startRefused = { message: String(e?.message ?? e), tooLarge: !!r?.tooLarge, room: !!r && roomRefused(r) };
         console.warn(`sync: a ${this.kind.noun}'s synced history not started:`, e);
       });
-      return this.recovered.doc;
+      const doc = this.seen(this.recovered.doc);
+      this.ready = true;
+      // (room freed while a catch-up was being refused: finish its rebuild before the first edit)
+      if (this.releaseDuringRecovery) await this.resumeAfterAck(false);
+      return doc;
     })();
     try {
-      const doc = this.seen(await this.loading);
-      this.ready = true;
-      return doc;
+      return await this.loading;
     } finally {
       this.recovering = false;
     }
