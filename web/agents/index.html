@@ -491,10 +491,10 @@
   .merge-slot .incomplete { margin: 8px 0; }
 </style>
 <style id="tex-host-layout">
-  #artifacts .pane-body:has(> .pane-host:not([hidden]) .tex-host) { display: flex; flex-direction: column; }
-  #artifacts .pane-body > .pane-host:not([hidden]):has(.tex-host) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  #artifacts .file-body:has(> .tex-host) { flex: 1; min-height: 0; }
-  #artifacts .tex-host { height: 100%; }
+  #artifacts .pane-body:has(> .pane-host:not([hidden]) :is(.tex-host, .board-host)) { display: flex; flex-direction: column; }
+  #artifacts .pane-body > .pane-host:not([hidden]):has(:is(.tex-host, .board-host)) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #artifacts .file-body:has(> :is(.tex-host, .board-host)) { flex: 1; min-height: 0; }
+  #artifacts :is(.tex-host, .board-host) { height: 100%; }
 </style>
 </head>
 <body class="agents-host">
