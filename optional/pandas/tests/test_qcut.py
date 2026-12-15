@@ -335,7 +335,7 @@ case("object-series-retbins", lambda: pd.qcut(pd.Series([False, 1, 2, 3]), 2, re
 case("object-ints-retbins", lambda: pd.qcut(pd.Series([1, 2, 3], dtype=object), 2, retbins=True)[1])
 # (the edges' dtype is x's, whatever container the labels come in)
 case("object-ints-retbins-list-labels", lambda: pd.qcut(pd.Series([1, 2, 3], dtype=object), 2, labels=["x", "y"], retbins=True)[1])
-case("list-retbins-array-labels", lambda: pd.qcut([1, 2, 3], 2, labels=np.array(["x", "y"]), retbins=True)[1])
+case("list-retbins-array-labels", lambda: pd.qcut([1, 2, 3], 2, labels=np.array([7, 8]), retbins=True)[1])
 case("object-bools", lambda: pd.qcut(pd.Series([True, False, True, False], dtype=object), 2, retbins=True))
 case("object-array", lambda: pd.qcut(np.array([False, 1, 2.5, 3], dtype=object), 2, retbins=True))
 case("object-index", lambda: pd.qcut(pd.Index([False, 1, 2, 3], dtype=object), 2, retbins=True))
