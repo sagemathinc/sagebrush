@@ -111,6 +111,7 @@ export class HistoryRecorder {
     this.reset();
     this.finalPatches = [...this.history.patches()];
     const s = this.store;
+    let sealTimer;
     try {
       if (s?.pending || s?.inflight) {
         await new Promise((resolve) => {
@@ -119,8 +120,13 @@ export class HistoryRecorder {
           const off = s.onState?.(() => { if ((!s.pending && !s.inflight) || !this.writable()) finish(); });
         });
       }
-      if (this.writable() && !s?.pending && !s?.inflight) await this.seal();
-    } finally { this.close(); }
+      if (this.writable() && !s?.pending && !s?.inflight) {
+        const deadline = new Promise((resolve) => {
+          sealTimer = this.env.setTimeout(resolve, this.env.historySealMs ?? 10_000);
+        });
+        await Promise.race([this.seal(), deadline]);
+      }
+    } finally { this.env.clearTimeout(sealTimer); this.close(); }
   }
 
   // Recheck priority after asynchronous compression and before any project write.
@@ -176,8 +182,15 @@ export class HistoryRecorder {
     let entries;
     try { entries = await this.files.list(dir); }
     catch (e) { if (e?.code !== "NOT_FOUND") throw e; entries = []; }
-    const paths = entries.filter((e) => !e.isDir && !e.isSymlink && /^(seg|open)-[^/]+\.json\.gz$/.test(e.name))
-      .map((e) => `${dir}/${e.name}`);
+    const candidates = entries.filter((e) => !e.isDir && !e.isSymlink && /^(seg|open)-[^/]+\.json\.gz$/.test(e.name));
+    // Bound version requests even in an overfull folder. Open files have no
+    // timestamp in their names, so keep them ahead of dated segments.
+    if (candidates.length > 4 * MAX_FILES) {
+      const first = (e) => e.name.startsWith("open-") ? Infinity : parseInt(e.name.slice(4), 10) || 0;
+      candidates.sort((a, b) => first(b) - first(a));
+      candidates.length = 4 * MAX_FILES;
+    }
+    const paths = candidates.map((e) => `${dir}/${e.name}`);
     const versions = [];
     for (let i = 0; i < paths.length; i += 64) {
       if (!this.available()) throw { code: "PAUSED" };
