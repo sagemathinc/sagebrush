@@ -80,8 +80,9 @@ const FORMAT_SPEC: [string, string, string][] = [
   [`f"{':=' + str(type(1.5) is float)}"`, `f"{':=' + str(type(RealNumber('1.5')) is float)}"`,
     `f"{':=' + str(type(RealNumber('1.5')) is float)}"`],
   [`f"{'abc[':=>8.3}"`, `f"{'abc[':=>8.3}"`, `f"{'abc[':=>8.3}"`],
+  // (a '''-string keeps Sage's ' before 3.12 too; Sage leaves the 2r after the comment, design/sage-deviations.md)
   ["f'''{1.5 # := comment\n + 2r}'''", "f'''{RealNumber('1.5') # := comment\n + 2}'''",
-    `f'''{RealNumber("1.5") # := comment\n + 2}'''`],
+    "f'''{RealNumber('1.5') # := comment\n + 2}'''"],
   [`f'{"}":>3}'`, `f'{"}":>3}'`, `f'{"}":>3}'`],
   // (in a spec a { always starts a nested field, {{ too: {{ and }} are escapes only in the literal text)
   ["f'{1r:=>{{8r}.pop()}}'", "f'{1:=>{{8}.pop()}}'", "f'{1:=>{{8}.pop()}}'"],
