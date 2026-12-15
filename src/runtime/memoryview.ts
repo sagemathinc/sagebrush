@@ -210,7 +210,10 @@ M("__hash__", (m: PyMemoryView) => {
   // A read-only view of a mutable, unhashable exporter is still unhashable
   // (array.array named as CPython's tp_name has it).
   if (m.obj instanceof PyArray && typeOf(m.obj) === (T as any).$arrayType) raise(T.TypeError, "unhashable type: 'array.array'");
-  O.hashExact(m.obj);
+  // (the exporter hashed first, as CPython's memory_hash: a read-only view of a bytearray is unhashable as it is;
+  // an exact bytes always hashes, so a view of one skips it: rehashing a large exporter for each small view was quadratic)
+  const o = m.obj;
+  if (o !== null && o !== undefined && !(o instanceof PyBytes && typeOf(o) === T.bytes)) O.hashExact(o);
   return (m.hash = O.hashAny(new PyBytes(m.bytes())));
 });
 M("__repr__", (m: PyMemoryView) => `<${m.released ? "released " : ""}memory at 0x${O.id(m).toString(16)}>`);

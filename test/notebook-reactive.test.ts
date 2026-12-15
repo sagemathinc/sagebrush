@@ -1228,7 +1228,7 @@ function rNotebook(codes: string[], manual: number[] = [], opts: { ms?: Record<n
   const states = new Map<string, CellState>();
   const r = new Reactive({
     cells: () => cells,
-    analyze: async (code) => analyzeCell(code, "c", { mode: "r" }),
+    analyze: async (code) => analyzeCell(code, "c", { mode: "r", rNames: false }),
     execute: async (id, code) => {
       log.push(id);
       const bind = /^\s*(\w+)\s*<-\s*(\S+)\s*$/.exec(code);
@@ -1299,6 +1299,30 @@ test("R: running a cell doesn't run a stale manual cell above it (the cells abov
   const all = await failing.r.run(["c0"]);
   assert.deepEqual(all.ran, ["c0", "c1", "c2"]);
   assert.equal(failing.shown.get("c2"), "[1] 2");
+});
+
+test("R: a person's Run all stops at a cell that fails, as Jupyter's does: the cells below it wait, stale, with what they showed; verify()'s recompute doesn't stop", async () => {
+  const nb = rNotebook(["y <- 2", "y", "z <- 3", "z"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  assert.equal(nb.shown.get("c1"), "[1] 2");
+  // (the first cell now fails: Run all runs it, and nothing after it; a Run of it alone runs the cells below all the same)
+  nb.set(0, "undefined_name");
+  nb.log.length = 0;
+  const all = await nb.r.runAll({ stopAtFailure: true });
+  assert.deepEqual(nb.log, ["c0"]);
+  assert.deepEqual(all.ran, ["c0"]);
+  assert.deepEqual(all.failed, ["c0"]);
+  assert.deepEqual([...all.stale].sort(), ["c1", "c2", "c3"]);
+  for (const id of ["c1", "c2", "c3"]) assert.deepEqual(nb.states.get(id), { state: "stale", why: "raised" }, id);
+  assert.equal(nb.shown.get("c1"), "[1] 2");
+  nb.log.length = 0;
+  const one = await nb.r.run(["c0"]);
+  assert.deepEqual(one.ran, ["c0", "c1", "c2", "c3"]);
+  // (and a recompute of every cell (verify()'s, runAll without stopAtFailure) runs them all, past the failure)
+  const every = await nb.r.runAll();
+  assert.deepEqual(every.ran, ["c0", "c1", "c2", "c3"]);
 });
 
 test("R: a cell left stale by the budget keeps the cells below it stale too (they would read its old values), and an R action is never a wave", async () => {
@@ -1390,9 +1414,9 @@ test("R's opaque cells leave Python notebooks as they were: a cell no other read
   assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1"]);
   assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0", "c2"]);
   assert.equal(analyzeCell("a = 1").opaque, undefined);
-  assert.equal(analyzeCell("v <- 5", "c", { mode: "r" }).opaque, true);
+  assert.equal(analyzeCell("v <- 5", "c", { mode: "r", rNames: false }).opaque, true);
   // (and the flag crosses from the analyzer worker to the page)
-  assert.equal(analysisFromWire(analysisToWire(analyzeCell("v <- 5", "c", { mode: "r" }))).opaque, true);
+  assert.equal(analysisFromWire(analysisToWire(analyzeCell("v <- 5", "c", { mode: "r", rNames: false }))).opaque, true);
   assert.equal(analysisFromWire(analysisToWire(analyzeCell("a = 1"))).opaque, undefined);
 });
 
