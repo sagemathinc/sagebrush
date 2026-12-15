@@ -147,6 +147,61 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
   };
 }
 
+// Only the cloud suite wraps the volume. Observe the pipe's rejections here too: workerd and Node are separate processes.
+const cloudEntry = `
+import { SyncVolume as Volume } from "./entry.mjs";
+export { default } from "./entry.mjs";
+export * from "./entry.mjs";
+let unhandled = 0;
+addEventListener("unhandledrejection", () => unhandled++);
+export class SyncVolume extends Volume {
+  async testUnhandled() { return unhandled; }
+  async testFailCopy() { this.failCopy = true; }
+  bucket() {
+    const b = super.bucket();
+    return {
+      head: async (...a) => {
+        // (a create held at its HEAD check, its first await, when a test holds "create-check")
+        if (String(a[0]).endsWith("/HEAD") && this.gates.has("create-check") && !this.waitingAt.has("create-check")) await this.gate("create-check");
+        return b.head(...a);
+      },
+      get: (...a) => b.get(...a), list: (...a) => b.list(...a),
+      put: async (key, value, options) => {
+        if (this.failCopy && value instanceof ReadableStream) {
+          this.failCopy = false;
+          await value.cancel(new Error("copy cancelled"));
+          throw new Error("copy failed");
+        }
+        if (key.endsWith("/HEAD") && !this.waitingAt.has("create")) await this.gate("create");
+        return b.put(key, value, options);
+      },
+    };
+  }
+  // Signal arrival at a held gate and receipt of a second commit, independently of when it begins work.
+  started = 0;
+  swaps = 0;
+  async testHold(a) {
+    this.reached = Promise.withResolvers();
+    this.second = Promise.withResolvers();
+    this.started = this.swaps = 0;
+    return super.testHold(a);
+  }
+  async gate(name) {
+    if (name === "swap") this.swaps++;
+    if (this.gates.has(name)) this.reached.resolve();
+    return super.gate(name);
+  }
+  async commit(a) {
+    if (this.waitingAt.has("swap")) this.second.resolve();
+    return super.commit(a);
+  }
+  async commitNow(a) { this.started++; return super.commitNow(a); }
+  async testReached() { await this.reached.promise; }
+  async testSecond() { await this.second.promise; return { started: this.started, swaps: this.swaps }; }
+  async testSwaps() { return this.swaps; }
+}
+`;
+
 /**
  * One sync Worker for tests from outside this file (sync-client's two-device cases): `accounts` allowlisted, each with
  * a plan of `storage_bytes` (default 16 MiB), given by the test entry's plan seam (its test_plans table, share/test-plans.ts). Listens on 127.0.0.1 (`port`, default any free one).
@@ -169,8 +224,10 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0,
     port,
     workers: [
       {
-        modules: true,
-        script: buildEntry(),
+        ...(cloud ? { modules: [
+          { type: "ESModule", path: "cloud.mjs", contents: cloudEntry },
+          { type: "ESModule", path: "entry.mjs", contents: buildEntry() },
+        ] } : { modules: true, script: buildEntry() }),
         compatibilityDate: "2026-10-01",
         d1Databases: ["SHARE_DB"],
         r2Buckets: cloud ? ["SHARE_BUCKET", "CLOUD_BUCKET"] : ["SHARE_BUCKET"],

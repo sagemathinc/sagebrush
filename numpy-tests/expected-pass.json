@@ -35,6 +35,7 @@
   "test_float_int_cast_positions.py",
   "test_float_int_cast_warn.py",
   "test_genfromtxt.py",
+  "test_imatmul_inplace.py",
   "test_indexing.py",
   "test_int_dtype_reduce.py",
   "test_int_negzero.py",
