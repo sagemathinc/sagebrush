@@ -59,6 +59,34 @@ def _frozen(c):
     return c
 
 
+def _default_lw():
+    from matplotlib.pyplot import _patch_lw
+    return _patch_lw()
+
+
+def _rc_face_default():
+    """rcParams['patch.facecolor'] as a patch's default face: RGBA, or 'none' (a 'C<n>' whose cycle entry is
+    'none' too), transparent under any alpha, as matplotlib's"""
+    from matplotlib import rcParams
+    from matplotlib.colors import to_rgba, _cycle_colors
+    import re
+    fd = rcParams["patch.facecolor"]
+    if isinstance(fd, str) and re.fullmatch(r"C[0-9]+", fd):
+        cyc = _cycle_colors()
+        e = cyc[int(fd[1:]) % len(cyc)] if cyc else None
+        if isinstance(e, str) and e.lower() == "none":
+            return "none"
+    if isinstance(fd, str) and fd.lower() == "none":
+        return "none"
+    try:
+        return to_rgba(fd)
+    except ValueError:
+        if not (isinstance(fd, str) and "," in fd):
+            raise
+        # (an rc color written "r, g, b", as matplotlib's rc files and rcParams take it)
+        return to_rgba(tuple(float(v) for v in fd.split(",")))
+
+
 class Patch:
     """A shape on an Axes (the common options of matplotlib's patches)."""
 
@@ -76,10 +104,13 @@ class Patch:
         _check_color(edge)
         _check_alpha(alpha)
         self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
-        self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
+        self._alpha, self._label = alpha, label
+        # (no width given: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
+        self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
         # (the outline's linestyle, as drawn: 'none' no outline, '--' dashed, as matplotlib's)
         self._ls = linestyle if linestyle is not None else ls
-        self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
+        self._face_default = None
+        self._rc_face()
         self.axes = None
         # (rcParams' patch defaults as the patch is made, matplotlib's: a plain Patch's legend swatch takes them)
         from matplotlib import rcParams as _rc
@@ -112,6 +143,20 @@ class Patch:
         # to None, as matplotlib's set_linewidth)
         from matplotlib import rcParams
         self._lw_rc = float(rcParams["patch.linewidth"])
+
+    def _rc_face(self):
+        # (matplotlib's patch.facecolor, read as RGBA when the patch is made without a face, and again when its face
+        # is reset to None or its alpha or fill set, as matplotlib's: its default 'C0' from the color cycle then;
+        # 'none' kept, transparent under any alpha; a face given reads none of it)
+        # (one Sagebrush can't read (an xkcd name) refused when the patch is made; read again later, the default it
+        # had kept, as before patch.facecolor was read)
+        if self._face is not None:
+            return
+        try:
+            self._face_default = _rc_face_default()
+        except NotImplementedError:
+            if self._face_default is None:
+                raise
 
     def __repr__(self):
         # (matplotlib's: str() is the readable form, repr() the object's)
@@ -162,7 +207,10 @@ class Patch:
 
     def set_facecolor(self, c):
         _check_color(c, self._alpha)
+        if c is None and self._face_default is None:
+            self._face_default = _rc_face_default()  # (refused before anything changes)
         self._face = _frozen(c)
+        self._rc_face()
         self._restyle()
 
     def set_edgecolor(self, c):
@@ -183,19 +231,21 @@ class Patch:
         _check_color(self._edge, a)
         self._alpha = a
         self._edge_rc_now()
+        self._rc_face()
         self._restyle()
 
     def set_fill(self, b):
         self._fill = bool(b)
         self._edge_rc_now()
+        self._rc_face()
         self._restyle()
 
     def get_fill(self):
         return self._fill
 
     def set_linewidth(self, w):
-        # (None: matplotlib's default width, 1)
-        self._lw = None if w is None else float(w)
+        # (None: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
+        self._lw = _default_lw() if w is None else float(w)
         self._lw_rc_now()
         self._restyle()
 
@@ -208,8 +258,6 @@ class Patch:
         f = self._face if self._face is not None else getattr(self, "_face_default", "#1f77b4")
         # (an RGBA tuple as stored, as matplotlib keeps the one it made when the color was set)
         c = f if isinstance(f, tuple) and len(f) == 4 and self._alpha is None else to_rgba(f, self._alpha)
-        if self._face is None and self._alpha is None and c[3] == 1:
-            c = c[:3] + (1,)  # (the default, 'C0', as matplotlib reads it: an int 1)
         return c[:3] + (0,) if not self._fill else c  # (an int 0, as matplotlib's)
 
     def get_edgecolor(self):
@@ -546,3 +594,12 @@ try:
     __import__("_not_yet").install(__name__)
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
     pass
+
+
+class Wedge:
+    """matplotlib.patches.Wedge: what Axes.pie draws, each with its center, r, theta1 and theta2 (degrees) and its
+    label. Axes.pie makes them; made directly, not supported by Sagebrush's matplotlib yet."""
+
+    def __init__(self, center, r, theta1, theta2, *, width=None, **kwargs):
+        raise NotImplementedError("matplotlib.patches.Wedge(...) is not implemented in Sagebrush yet (Axes.pie makes "
+                                  "its wedges)")

@@ -6,7 +6,7 @@
 // most, no delete route, and the volume_head notice on the account's sockets.
 //
 //   node web/cloud/sync/test-cloud.mjs
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { startCloud } from "./test-harness.mjs";
 
 const A = "c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101", B = "c1c1c1c1-0002-4c1c-8c1c-c1c1c1c1c102";
@@ -51,7 +51,7 @@ try {
   const A1 = (m, p, o) => call(cA1, tA1, m, p, o), A2 = (m, p, o) => call(cA2, tA2, m, p, o), Bc = (m, p, o) => call(cB, tB, m, p, o);
 
   // ---- the token: same-origin and the cookie open only it; every other route needs this session's own token
-  ok(typeof tA1 === "string" && /^\d+\.[0-9a-f]{64}$/.test(tA1), "a token: " + tA1);
+  ok(typeof tA1 === "string" && /^\d+\.[0-9a-f]{64}$/.test(tA1), "a token");
   ok((await h.fetchAt(h.url, "/api/cloud/v1/token", { headers: { cookie: cA1, origin: "https://elsewhere.example" } })).status === 403, "the token from another origin: 403");
   ok((await call(cA1, null, "POST", "volumes", { json: {} })).status === 401, "no token: 401");
   ok((await call(cA1, tA2, "POST", "volumes", { json: {} })).status === 401, "another session's token: 401");
@@ -59,11 +59,65 @@ try {
   const cross = await call(cA1, tA1, "POST", "volumes", { json: {}, headers: { origin: "https://elsewhere.example" } });
   ok(cross.status === 403 && cross.headers.get("access-control-allow-origin") === null, "a request from another origin: 403, no CORS headers");
 
+  const vol = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync");
+  const volume = (id) => vol.get(vol.idFromName("vol:" + id));
+  const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
+  const stored = async (id) => (await bucket.get(`v/${id}/HEAD`)).text();
+  const beforeResult = (signal, request) => Promise.race([
+    signal,
+    request.then(() => { throw new Error("request finished before its gate"); }),
+  ]);
+
+  // ---- hold a creator after its config write, just before its HEAD write; another create of the same id (another
+  // config) meanwhile is refused and writes nothing; HEAD and config are then both the first creator's
+  {
+    const id = "a".repeat(26), v = volume(id);
+    const create = (sealed_meta) => v.create({ vid: id, owner: sha(A), device: "one", sealed_meta, config: b64("config " + sealed_meta), key_commitment: "kc" });
+    const config = async () => (await bucket.get(`v/${id}/config`))?.text();
+    await v.testHold({ name: "create" });
+    const held = create("first");
+    await beforeResult(v.testReached(), held);
+    const racing = await create("racing");
+    ok(racing.error?.status === 409 && (await config()) === "config first" && (await bucket.head(`v/${id}/HEAD`)) === null, "a racing create while one is in progress: 409, nothing of it written");
+    await v.testOpen({ name: "create" });
+    const won = await held, before = await stored(id);
+    ok(won.ok?.generation === 0 && JSON.parse(before).sealed_meta === "first" && (await config()) === "config first", "…the first create completes: its HEAD and its config");
+    ok((await create("again")).error?.status === 409 && (await stored(id)) === before && (await config()) === "config first", "a repeated create: 409, HEAD and config unchanged");
+  }
+  // ---- a create held at its first await (its HEAD check): another create of the same id meanwhile is refused and writes
+  // nothing, so the lock is taken before that await
+  {
+    const id = "e".repeat(26), v = volume(id);
+    await v.testHold({ name: "create-check" });
+    const held = v.create({ vid: id, owner: sha(A), device: "one", sealed_meta: "held", config: b64("config held"), key_commitment: "kc" });
+    await beforeResult(v.testReached(), held);
+    const other = await v.create({ vid: id, owner: sha(A), device: "one", sealed_meta: "other", config: b64("config other"), key_commitment: "kc" });
+    const objects = (await bucket.list({ prefix: `v/${id}/` })).objects.length;
+    ok(other.error?.status === 409 && objects === 0, "a create held at its HEAD check: another create of the id meanwhile is 409, nothing written: " + JSON.stringify({ other: other.error?.status ?? "ok", objects }));
+    await v.testOpen({ name: "create-check" });
+    const won = await held;
+    ok(won.ok?.generation === 0 && JSON.parse(await stored(id)).sealed_meta === "held" && (await (await bucket.get(`v/${id}/config`)).text()) === "config held", "…the held create then completes: its HEAD and config");
+  }
+  // ---- creates of one id all at once, none held: before any of them reaches its HEAD check. One wins, and HEAD and
+  // config are both its own (the lock is taken before the first await, so no other create writes anything)
+  {
+    const id = "b".repeat(26), v = volume(id);
+    const results = await Promise.all(Array.from({ length: 16 }, (_, i) => v.create({ vid: id, owner: sha(A), device: "one", sealed_meta: "m" + i, config: b64("config " + i), key_commitment: "kc" })));
+    const won = results.map((r, i) => (r.ok ? i : -1)).filter((i) => i >= 0);
+    const head = JSON.parse(await stored(id)), cfg = await (await bucket.get(`v/${id}/config`)).text();
+    ok(won.length === 1 && results.every((r) => r.ok || r.error?.status === 409) && head.sealed_meta === "m" + won[0] && cfg === "config " + won[0],
+      "16 creates of one id at once: one wins; HEAD and config are both its own: " + JSON.stringify({ won, head: head.sealed_meta, cfg }));
+  }
+
   // ---- a volume: created with its config; HEAD at generation 0
   const config = "restic-config-bytes";
   let r = await A1("POST", "volumes", { json: { sealed_meta: "sealed", config: b64(config), key_commitment: "kc" } });
   const { vid } = await r.json();
   ok(r.status === 201 && /^[a-z2-7]{26}$/.test(vid ?? ""), "a volume made: " + r.status + " " + vid);
+  const V = volume(vid);
+  const cookie = cA1.slice(cA1.indexOf("=") + 1), session = sha(cookie);
+  const device = createHmac("sha256", "cloud-url-key").update("cloud-device\n" + session).digest("hex").slice(0, 32);
+  ok(JSON.parse(await stored(vid)).device === device && !cookie.startsWith(device) && !session.startsWith(device), "initial HEAD: the session's cloud HMAC");
   r = await A1("GET", `volumes/${vid}/head`);
   let head = await r.json();
   ok(r.status === 200 && head.generation === 0 && head.snapshot === null, "HEAD at generation 0: " + JSON.stringify(head));
@@ -74,12 +128,66 @@ try {
   // ---- ownership on every call: another account sees nothing of it
   ok((await Bc("GET", `volumes/${vid}/head`)).status === 403, "another account's HEAD read: 403");
   ok((await Bc("GET", `volumes/${vid}/objects/config`)).status === 403, "another account's object read: 403");
+
+  // ---- the key file: at most one, at creation, at keys/<its SHA-256>; listed and read by the owner only
+  {
+    ok(JSON.stringify((await (await A1("GET", `volumes/${vid}/keys`)).json()).keys) === "[]", "a volume made without a key file: no keys listed");
+    const keyFile = Buffer.from('{"kdf":"scrypt","N":32768,"r":8,"p":1,"salt":"c2FsdA==","data":"c2VhbGVk"}');
+    let rk = await A1("POST", "volumes", { json: { sealed_meta: "sealed", config: b64("cfg"), key_commitment: "kc", key: keyFile.toString("base64") } });
+    const made = await rk.json();
+    ok(rk.status === 201 && made.key === sha(keyFile), "a volume made with its key file: the key's id is its SHA-256: " + JSON.stringify(made));
+    rk = await A1("GET", `volumes/${made.vid}/keys`);
+    ok(rk.status === 200 && JSON.stringify((await rk.json()).keys) === JSON.stringify([sha(keyFile)]), "its keys listed: that one id");
+    rk = await A1("GET", `volumes/${made.vid}/objects/keys/${sha(keyFile)}`);
+    ok(rk.status === 200 && Buffer.from(await rk.arrayBuffer()).equals(keyFile) && rk.headers.get("content-disposition") === "attachment", "the key file read back: its bytes, as an attachment");
+    ok((await Bc("GET", `volumes/${made.vid}/keys`)).status === 403, "another account's key list: 403");
+    ok((await Bc("GET", `volumes/${made.vid}/objects/keys/${sha(keyFile)}`)).status === 403, "another account's key read: 403");
+    for (const [what, key] of [["empty", ""], ["not base64", "%%%"], ["over 16 KiB", Buffer.alloc(16 * 1024 + 1, 1).toString("base64")], ["not a string", 7]]) {
+      rk = await A1("POST", "volumes", { json: { sealed_meta: "sealed", config: b64("cfg"), key_commitment: "kc", key } });
+      ok(rk.status === 400, `a key file ${what}: 400: ` + rk.status);
+    }
+    // (a create whose key or HEAD write fails: nothing of it left behind, and the same id created again works)
+    const objectsOf = async (id) => (await bucket.list({ prefix: `v/${id}/` })).objects.map((o) => o.key).sort();
+    for (const [what, suffix] of [["key", "/keys/" + sha(keyFile)], ["HEAD", "/HEAD"]]) {
+      const id = (what === "key" ? "k" : "h").repeat(26), v = volume(id);
+      const args = { vid: id, owner: sha(A), device: "one", sealed_meta: "s", config: b64("cfg " + what), key_commitment: "kc", key: keyFile.toString("base64") };
+      await v.testFailPut({ suffix });
+      const failed = await v.create(args).then(() => "created", (e) => "threw: " + e.message);
+      ok(/^threw/.test(failed) && JSON.stringify(await objectsOf(id)) === "[]", `a create whose ${what} write fails: it fails, and nothing of it is left: ` + JSON.stringify({ failed, left: await objectsOf(id) }));
+      const again = await v.create(args);
+      ok(again.ok?.key === sha(keyFile) && JSON.stringify((await v.keyIds({ owner: sha(A) })).ok?.keys) === JSON.stringify([sha(keyFile)]) && (await v.head({ owner: sha(A) })).ok?.generation === 0, `…the same id created again: its HEAD, config and key`);
+    }
+    // (the key's checksum: bytes altered on the way to the bucket are refused by it, and the create leaves nothing)
+    {
+      const id = "c".repeat(26), v = volume(id);
+      await v.testCorruptPut({ suffix: "/keys/" + sha(keyFile) });
+      const bad = await v.create({ vid: id, owner: sha(A), device: "one", sealed_meta: "s", config: b64("cfg"), key_commitment: "kc", key: keyFile.toString("base64") }).then(() => "created", (e) => "threw");
+      ok(bad === "threw" && JSON.stringify(await objectsOf(id)) === "[]", "a key file altered on its way to the bucket: refused by its SHA-256, nothing left: " + JSON.stringify({ bad, left: await objectsOf(id) }));
+    }
+    // (the key list: at most 100 ids, however many key files the prefix holds)
+    {
+      for (let i = 0; i < 105; i++) await bucket.put(`v/${made.vid}/keys/${sha("extra key " + i)}`, "k");
+      const listed = (await (await A1("GET", `volumes/${made.vid}/keys`)).json()).keys;
+      ok(listed.length === 100 && listed.every((x) => /^[0-9a-f]{64}$/.test(x)), "106 key files: 100 ids listed: " + listed.length);
+    }
+  }
   ok((await Bc("POST", `volumes/${vid}/pushes`, { json: { base_generation: 0 } })).status === 403, "another account's push: 403");
 
   // ---- a push, and its staging PUTs
   r = await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 0 } });
   const { push_id } = await r.json();
   ok(r.status === 201 && /^[a-z2-7]{26}$/.test(push_id ?? ""), "a push: " + push_id);
+  const renew = `volumes/${vid}/pushes/${push_id}/renew`;
+  for (const path of ["volumes", `volumes/${vid}/pushes`, renew, `volumes/${vid}/commit`]) {
+    const res = await h.fetchAt(h.url, "/api/cloud/v1/" + path, {
+      method: "POST", headers: { cookie: cA1, origin: h.url, authorization: "Bearer " + tA1, "content-type": "application/json" },
+      body: new ReadableStream({ start(c) { c.enqueue(Buffer.from("{}")); c.close(); } }), duplex: "half" });
+    ok(res.status === 411, `chunked JSON without a length on ${path}: 411`);
+  }
+  ok((await A1("POST", renew, { json: {} })).status === 200, "a renewal with a length");
+  ok((await A1("POST", renew, { body: "" })).status === 200, "a zero-length renewal");
+  ok((await A1("POST", renew, { body: "{" })).status === 400, "malformed renewal JSON refused");
+  ok((await A1("POST", renew, { json: { pad: "a".repeat(256 * 1024) } })).status === 400, "oversized JSON refused");
   const pack = Buffer.from("a pack's sealed bytes"), idx = Buffer.from("an index file"), snap = Buffer.from("a snapshot file");
   const put = (who, bytes, name = sha(bytes), pid = push_id, extra = {}) => who("PUT", `volumes/${vid}/pushes/${pid}/objects/${name}`, { body: bytes, ...extra });
   ok((await put(A1, pack, sha(Buffer.from("other")))).status === 400, "a PUT whose bytes aren't its name: 400");
@@ -123,24 +231,45 @@ try {
   }
   ok((await (await A1("GET", `volumes/${vid}/head`)).json()).generation === 0, "…HEAD unchanged by all of them");
 
+  // ---- a copy's put cancels the stream and fails; the same push can be retried
+  {
+    let unhandled = 0;
+    const rejected = () => unhandled++;
+    process.on("unhandledRejection", rejected);
+    try {
+      await V.testFailCopy();
+      const failed = await commit(A1, {});
+      ok(failed.status === 503 && (await failed.json()).error?.code === "unavailable", "a failed copy: 503 JSON");
+      ok(JSON.parse(await stored(vid)).generation === 0, "a failed copy keeps HEAD");
+      ok((await V.testUnhandled()) === 0 && unhandled === 0, "a cancelled copy: no unhandled rejection in the Worker or Node");
+    } finally {
+      process.off("unhandledRejection", rejected);
+    }
+  }
+
   // ---- another device's socket hears the commit
   ok((await h.enable(cA1)).status === 200, "(sync on for the account, so its sockets open)");
   const s2 = await h.socket(cA2);
   ok(s2.status === 101, "(the other device's account socket: " + s2.status + ")");
   s2.send({ t: "hello", v: 3, device: "cloud-device-two", name: "two", index_after: 0 });
   await s2.next((m) => m.t === "welcome" || m.t === "error");
-  r = await commit(A1, {});
+  const fresh = await tokenOf(cA1);
+  r = await commit((m, p, o) => call(cA1, fresh, m, p, o), {});
   j = await r.json();
   ok(r.status === 200 && j.generation === 1, "the commit: generation 1: " + JSON.stringify(j));
   const note = await s2.next((m) => m.t === "volume_head");
-  ok(note?.vid === vid && note.generation === 1 && note.snapshot === sha(snap), "the account's other socket is told: volume_head: " + JSON.stringify(note));
+  ok(note?.vid === vid && note.generation === 1 && note.snapshot === sha(snap), "the account's other socket is told: volume_head");
+  ok(fresh !== tA1 && note?.device === device && JSON.parse(await stored(vid)).device === device, "a new token for the same session: one device in the notice and HEAD");
+  ok((await Bc("GET", `volumes/${vid}/head`)).status === 403, "another account's committed HEAD: 403");
   head = await (await A1("GET", `volumes/${vid}/head`)).json();
   ok(head.generation === 1 && head.snapshot === sha(snap) && JSON.stringify(head.index) === JSON.stringify([sha(idx)]), "HEAD names the snapshot and its index: " + JSON.stringify(head));
   for (const [kind, x] of [["data", pack], ["index", idx], ["snapshots", snap]]) {
+    ok((await Bc("GET", `volumes/${vid}/objects/${kind}/${sha(x)}`)).status === 403, `another account's ${kind} read: 403`);
     r = await A1("GET", `volumes/${vid}/objects/${kind}/${sha(x)}`);
     ok(r.status === 200 && Buffer.from(await r.arrayBuffer()).equals(x), `the ${kind} object, canonical now: its bytes`);
   }
-  r = await A1("GET", `volumes/${vid}/objects/data/${sha(pack)}`, { headers: { range: "bytes=2-5" } });
+  const rangeOf = (range) => A1("GET", `volumes/${vid}/objects/data/${sha(pack)}`, { headers: { range } });
+  r = await rangeOf("bytes=2-5");
   ok(r.status === 206 && (await r.text()) === pack.subarray(2, 6).toString() && r.headers.get("content-range") === `bytes 2-5/${pack.length}`, "a range read: 206, those bytes");
   ok((await A1("GET", `volumes/${vid}/objects/data/${sha(pack)}`, { headers: { range: "bytes=0-1,4-5" } })).status === 416, "two ranges: 416");
   for (const range of [`bytes=${pack.length}-`, `bytes=${pack.length + 2}-${pack.length + 3}`, "bytes=-0"]) {
@@ -153,25 +282,34 @@ try {
   ok(r.status === 206 && r.headers.get("content-range") === `bytes ${pack.length - 1}-${pack.length - 1}/${pack.length}`, "an end past the object: clamped to its last byte: 206");
   r = await A1("GET", `volumes/${vid}/objects/data/${sha(pack)}`, { headers: { range: "bytes=-3" } });
   ok(r.status === 206 && (await r.text()) === pack.subarray(-3).toString(), "a suffix range: its last bytes");
+  for (const range of ["bytes=0-1,4-5", "bytes=3-2", "bytes=-"]) {
+    r = await rangeOf(range);
+    ok(r.status === 416 && !r.headers.has("content-range"), `${range}: invalid syntax, 416 without a size`);
+  }
+  for (const range of [`bytes=${pack.length}-`, "bytes=999-1000", "bytes=-0"]) {
+    r = await rangeOf(range);
+    ok(r.status === 416 && r.headers.get("content-range") === `bytes */${pack.length}`, `${range}: 416 with size`);
+  }
+  const last = pack.length - 1;
+  for (const range of [`bytes=${last}-`, "bytes=-1"]) {
+    r = await rangeOf(range);
+    ok(r.status === 206 && r.headers.get("content-range") === `bytes ${last}-${last}/${pack.length}` && (await r.text()) === pack.subarray(last).toString(), `${range}: 206, the last byte`);
+  }
   ok((await put(A1, pack)).status === 410, "a PUT under a committed push: 410 (its lease ended with the commit)");
 
   // ---- the swap itself: a commit held just before it, HEAD moved under it (as a second writer would): 409, HEAD kept
   {
-    const vol = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync");
-    const V = vol.get(vol.idFromName("vol:" + vid));
-    const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
     const p = (await (await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 1 } })).json()).push_id;
     const sb = Buffer.from("snapshot held at the swap");
     ok((await put(A1, sb, undefined, p)).status === 200, "(staged)");
     await V.testHold({ name: "swap" });
     const held = commit(A1, { push_id: p, base_generation: 1, snapshot: sha(sb), index: [] });
-    let waiting = false;
-    for (let i = 0; i < 200 && !waiting; i++) waiting = await V.testWaiting({ name: "swap" });
-    const cur = JSON.parse(await (await bucket.get(`v/${vid}/HEAD`)).text());
+    await beforeResult(V.testReached(), held);
+    const cur = JSON.parse(await stored(vid));
     await bucket.put(`v/${vid}/HEAD`, JSON.stringify({ ...cur, generation: 7 }));
     await V.testOpen({ name: "swap" });
     const rh = await held, jh = await rh.json();
-    ok(waiting && rh.status === 409 && jh.head?.generation === 7, "HEAD moved between the read and the swap: 409, HEAD as it now is: " + rh.status + " " + JSON.stringify(jh));
+    ok(rh.status === 409 && jh.head?.generation === 7, "HEAD moved between the read and the swap: 409, HEAD as it now is: " + rh.status + " " + JSON.stringify(jh));
     // (put back as it was, for the rows after)
     await bucket.put(`v/${vid}/HEAD`, JSON.stringify(cur));
   }
@@ -206,14 +344,19 @@ try {
   const [p1, p2] = [await pushOf(), await pushOf()];
   const s1b = Buffer.from("snapshot one"), s2b = Buffer.from("snapshot two");
   ok((await put(A1, s1b, undefined, p1)).status === 200 && (await put(A1, s2b, undefined, p2)).status === 200, "(two pushes staged)");
-  const [r1, r2] = await Promise.all([
-    commit(A1, { push_id: p1, base_generation: 1, snapshot: sha(s1b), index: [] }),
-    commit(A1, { push_id: p2, base_generation: 1, snapshot: sha(s2b), index: [] }),
-  ]);
-  const st = [r1.status, r2.status].sort();
-  ok(st[0] === 200 && st[1] === 409, "two commits on one base at once: one 200, one 409: " + st);
+  await V.testHold({ name: "swap" });
+  const first = commit(A1, { push_id: p1, base_generation: 1, snapshot: sha(s1b), index: [] });
+  await beforeResult(V.testReached(), first);
+  const second = commit(A1, { push_id: p2, base_generation: 1, snapshot: sha(s2b), index: [] });
+  const during = await beforeResult(V.testSecond(), second);
+  ok(during.started === 1 && during.swaps === 1, "the second commit arrived but waits behind the held swap");
+  await V.testOpen({ name: "swap" });
+  const [r1, r2] = await Promise.all([first, second]);
+  const conflict = await r2.json();
+  ok(r1.status === 200 && r2.status === 409 && conflict.head?.generation === 2 && conflict.head.snapshot === sha(s1b), "the first wins; the second gets 409 with the new HEAD");
+  ok((await V.testSwaps()) === 1, "only the winner reached the swap");
   head = await (await A1("GET", `volumes/${vid}/head`)).json();
-  ok(head.generation === 2 && [sha(s1b), sha(s2b)].includes(head.snapshot), "HEAD at generation 2, the winner's snapshot: " + JSON.stringify(head));
+  ok(head.generation === 2 && head.snapshot === sha(s1b), "HEAD at generation 2, the winner's snapshot: " + JSON.stringify(head));
   // ---- two tabs committing large packs at once (~60 MiB each, from one base): both finish, one 200, one 409; the
   // volume's object still answers after (commits run one at a time, each pack streamed, never held whole)
   {

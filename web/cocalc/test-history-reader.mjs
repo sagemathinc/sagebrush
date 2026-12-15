@@ -250,6 +250,9 @@ const cannotShow = [
     input([[0, "insertLineBreak", "a", 1], [0, "historyUndo", "a", 0], [0, "insertFromYank", "a", 4]], { t0: 81000 })] } }]);
   const s = summarize(await f.read());
   check([s.counts.typed, s.counts.deleted, s.counts.pasted, s.activeSeconds], [4, 5, 4, 80], "word deletion, cut, line break, undo, yank");
+  // (a paste as a quotation is a paste, never typing)
+  const q = summarize(await (await fixture([{ data: { envs: [input([[0, "insertFromPasteAsQuotation", "a", 6]])] } }])).read());
+  check([q.counts.pasted, q.counts.typed, q.largestPastes.length], [6, 0, 1], "insertFromPasteAsQuotation counted as a paste");
 }
 {
   // (5) equal host times after compaction, in either log order: the same verdict

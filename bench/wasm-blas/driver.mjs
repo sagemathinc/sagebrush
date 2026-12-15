@@ -16,6 +16,11 @@
 //   node driver.mjs --kill-naming DIR SKIP_PID
 // which reads each /proc/PID/cmdline split at its NUL argument boundaries (a newline inside one argument is part
 // of that argument, never a boundary: astra, #645 DRIVER645-ARGV-1).
+// One scan is not enough: a crash handler Chrome forked just before G was killed may still be on its way to the
+// exec that gives it those arguments (a forked child shows its parent's, and mid-exec /proc/PID/cmdline reads
+// empty), so it names nothing at that instant and is missed for good once G, the watchdog included, is gone.
+// Dec 14, master CI: SIGTERM's cleanup left the crash-handler stand-in running. So both scan again and again for
+// SETTLE_MS after G is killed: nothing new can start then, and a handler that finishes its exec is caught.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -48,14 +53,29 @@ function killNamingProfile(dir, skip = []) {
     } catch {}
   }
 }
-//   node driver.mjs --kill-naming DIR SKIP_PID   (the watchdog's scan)
+// (killNamingProfile every SCAN_MS until a scan that began SETTLE_MS or more after the first one, synchronously, so
+// signal handlers can use it too. The last scan begins at or after the deadline, never just before it: a handler
+// whose exec lands while a scan straddles the deadline is caught by the next one (Codex review of #15850). Test
+// hook: SBWR_TEST_SCAN_MS makes each scan that long, as a slow /proc walk on a loaded machine would)
+const SETTLE_MS = 400, SCAN_MS = 40;
+function killNamingProfileSettled(dir, skip = []) {
+  const t0 = Date.now(), cell = new Int32Array(new SharedArrayBuffer(4)), slow = Number(process.env.SBWR_TEST_SCAN_MS ?? 0);
+  for (;;) {
+    const began = Date.now();
+    killNamingProfile(dir, skip);
+    if (slow > 0) Atomics.wait(cell, 0, 0, slow);
+    if (began - t0 >= SETTLE_MS) return;
+    Atomics.wait(cell, 0, 0, SCAN_MS);
+  }
+}
+//   node driver.mjs --kill-naming DIR SKIP_PID   (the watchdog's scans)
 //   node driver.mjs --classify DIR < CMDLINE      (the same test, pure: prints "names" or "spares", sends no signal)
 if (process.argv[2] === "--kill-naming" || process.argv[2] === "--classify") {
   const [dir, skip] = process.argv.slice(3);
   // (only ever a profile dir this driver makes: an absolute .../sbwr-udd-XXXXXX path)
   if (!/^\/.*\/sbwr-udd-[^/]+$/.test(dir ?? "")) process.exit(2);
   if (process.argv[2] === "--classify") console.log(cmdlineNamesProfile(readFileSync(0, "utf8"), dir) ? "names" : "spares");
-  else killNamingProfile(dir, [Number(skip)]);
+  else killNamingProfileSettled(dir, [Number(skip)]);
   process.exit(0);
 }
 
@@ -82,11 +102,11 @@ const cleanup = () => {
   cleaned = true;
   // (the watchdog is G's leader: -chrome.pid is all of G (watchdog, Chrome and every Chrome child); none before the spawn)
   if (chrome) try { process.kill(-chrome.pid, "SIGKILL"); } catch {}
+  // (the scans also give the killed processes SETTLE_MS to be gone; then the profile is removed, once before as
+  // well, in case the wait is cut short)
   killNamingProfile(udd);
-  // (synchronous, so signal handlers get it too: give the killed processes 300 ms to be gone, then remove the
-  // profile; once before as well, in case the wait is cut short)
   try { rmSync(udd, { recursive: true, force: true }); } catch {}
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+  killNamingProfileSettled(udd);
   try { rmSync(udd, { recursive: true, force: true }); } catch {}
 };
 process.on("exit", cleanup);
