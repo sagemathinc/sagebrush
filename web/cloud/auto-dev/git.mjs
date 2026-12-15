@@ -1,7 +1,7 @@
 // Read-only git on a full clone of sagebrush, for the cycle's decision and the deploy's checks (since the hosted
 // service moved into sagebrush, one repository: what was cloud and core is one commit).
 //   gitOps(dir) -> { has(rev), isAncestor(a, b), isFirstParentAncestor(a, b), firstParents(rev, max), show(rev, path),
-//                    revParse(spec), diffNames(a, b, paths), migrations(rev) }
+//                    revParse(spec), lsTree(rev, path), diffNames(a, b, paths), migrations(rev) }
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
@@ -27,6 +27,9 @@ export function gitOps(dir) {
     show: (rev, path) => git("show", `${rev}:${path}`),
     // (an object id, or "-" when absent: as core's sourceIds reads them)
     revParse: (spec) => { try { return git("rev-parse", "--verify", "--quiet", spec).trim(); } catch { return "-"; } },
+    // (a tree's listing as core's sourceIds reads it for wasm-source v2: NUL-delimited, full names, so its bytes don't
+    //  depend on core.quotePath)
+    lsTree: (rev, path) => git("ls-tree", "-z", "--full-name", rev, `${path}/`),
     // (--no-renames: a rename lists both its paths, so a file moved out of a gated path is still seen)
     diffNames: (a, b, paths) => git("diff", "--no-renames", "--name-only", "-z", a, b, "--", ...paths).split("\0").filter(Boolean),
     // (the tracked migrations at a commit, each by its full, directory-qualified path: the share database's, a name in

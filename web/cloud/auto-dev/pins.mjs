@@ -3,14 +3,18 @@
 // A pending core's engine would be its JavaScript with another source's WebAssembly (the pins name the modules
 // cloud's build fetches), an engine core never publishes; so a bump never selects one, and a release build refuses
 // one (scripts/core-wasm.mjs --release).  Core's rule is read as DATA at that commit, never run here (the plan holds
-// the bump App's token): its SOURCE_PATHS literal and its "wasm-source v1" tag.  A rule this can't read is pending,
-// with the reason, so a change of core's rule stops the bump rather than passing it.  So is a commit with no
-// wasm/pins.json, as core's own pinsState has it (it reads the file): every commit since the pins has one.
+// the bump App's token): its SOURCE_PATHS literal, its tag, and for "wasm-source v2" (#13115) its SOURCE_EXCLUDED
+// literal (paths one level below a SOURCE_PATHS entry, each with the files directly in it that stay in the source).
+// A rule this can't read is pending, with the reason, so a change of core's rule stops the bump rather than passing
+// it.  So is a commit with no wasm/pins.json, as core's own pinsState has it (it reads the file): every commit since
+// the pins has one.  test-pins-core.mjs holds this reader to core's own sourceOf on real commits (#16029: v2 had made
+// every master commit pending here).
 //   pinsStateAt(git, rev) -> { state: "current" | "pending", reason? }
-//   git: { show(rev, path) (throws when absent), revParse(spec) ("-" when absent) }
+//   git: { show(rev, path) (throws when absent), revParse(spec) ("-" when absent),
+//          lsTree(rev, path) (v2 only: `git ls-tree -z --full-name <rev> <path>/`, its raw output) }
 import { createHash } from "node:crypto";
 
-const TAG = "wasm-source v1";
+const V1 = "wasm-source v1", V2 = "wasm-source v2";
 
 // SOURCE_PATHS at rev, from core's wasm-modules.mjs text: the one `export const SOURCE_PATHS = [ ... ];` of plain
 // string literals, or null
@@ -26,6 +30,61 @@ export function sourcePathsOf(text) {
     paths.push(q[1]);
   }
   return paths.length ? paths : null;
+}
+
+// SOURCE_EXCLUDED at rev (v2), from core's wasm-modules.mjs text: the one `export const SOURCE_EXCLUDED = [ ... ];` of
+// `{ path: "...", keep: ["...", ...] }` objects with string literals only, each path one level below one of `paths` and
+// each kept name a plain file name; or null (an empty list is [])
+export function sourceExcludedOf(text, paths) {
+  const m = /export const SOURCE_EXCLUDED = (\[[^\n]*\]);/.exec(String(text));
+  if (!m) return null;
+  let list;
+  try {
+    // (the literal as JSON: its two keys quoted, nothing else changed; anything but strings, arrays and those objects
+    //  fails to parse or the checks below)
+    list = JSON.parse(m[1].replace(/([{,]\s*)(path|keep)\s*:/g, '$1"$2":'));
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(list)) return null;
+  const plain = (v) => typeof v === "string" && /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(v);
+  for (const x of list) {
+    if (!x || typeof x !== "object" || Array.isArray(x) || Object.keys(x).sort().join() !== "keep,path") return null;
+    if (!plain(x.path) || !Array.isArray(x.keep) || !x.keep.every((k) => plain(k) && !k.includes("/"))) return null;
+    const parent = x.path.slice(0, x.path.lastIndexOf("/"));
+    if (!x.path.includes("/") || !paths.includes(parent)) return null;
+  }
+  return list;
+}
+
+// One source path's id at rev, as core's sourceIds has it: its object id ("-" absent); for a path with exclusions
+// directly under it (v2), "less-excluded:" and the sha256 of its listing without them, plus a line per kept file.
+function sourceId(git, rev, p, excluded) {
+  const mine = excluded.filter((x) => x.path.slice(0, x.path.lastIndexOf("/")) === p);
+  const id = git.revParse(`${rev}:${p}`);
+  if (!mine.length || id === "-") return id;
+  const drop = new Set(mine.map((x) => x.path));
+  const lines = String(git.lsTree(rev, p)).split("\0").filter((l) => l && !drop.has(l.slice(l.indexOf("\t") + 1)));
+  for (const x of mine) for (const k of x.keep) lines.push(`kept ${x.path}/${k} ${git.revParse(`${rev}:${x.path}/${k}`)}`);
+  return "less-excluded:" + createHash("sha256").update(lines.join("\n")).digest("hex");
+}
+
+// The source at rev as core's sourceOf computes it there (its rule at rev, read as data): { source } or { reason }.
+export function sourceAt(git, rev) {
+  let rule;
+  try {
+    rule = git.show(rev, "scripts/wasm-modules.mjs");
+  } catch {
+    return { reason: "no scripts/wasm-modules.mjs: core's pin rule can't be read" };
+  }
+  const paths = sourcePathsOf(rule);
+  // (exactly one tag; v2 also needs its exclusions and core's listing form, else this can't say what core computes)
+  const v1 = rule.includes(`"${V1}\\n"`), v2 = rule.includes(`"${V2}\\n"`);
+  const excluded = v2 && !v1 ? sourceExcludedOf(rule, paths ?? []) : v1 && !v2 ? [] : null;
+  if (!paths || !excluded || (v2 && !rule.includes('"less-excluded:"'))) return { reason: `core's wasm source rule isn't one this cloud reads (SOURCE_PATHS with "${V1}", or with "${V2}" and SOURCE_EXCLUDED)` };
+  const h = createHash("sha256").update(`${v2 ? V2 : V1}\n`);
+  for (const p of paths) h.update(`${p} ${sourceId(git, rev, p, excluded)}\n`);
+  return { source: h.digest("hex") };
 }
 
 export function pinsStateAt(git, rev) {
@@ -45,17 +104,9 @@ export function pinsStateAt(git, rev) {
     return { state: "pending", reason: `wasm/pins.json isn't JSON: ${e.message}` };
   }
   if (typeof recorded !== "string" || !/^[0-9a-f]{64}$/.test(recorded)) return { state: "pending", reason: "wasm/pins.json records no source" };
-  let rule;
-  try {
-    rule = git.show(rev, "scripts/wasm-modules.mjs");
-  } catch {
-    return { state: "pending", reason: "no scripts/wasm-modules.mjs: core's pin rule can't be read" };
-  }
-  const paths = sourcePathsOf(rule);
-  if (!paths || !rule.includes(`"${TAG}\\n"`)) return { state: "pending", reason: "core's wasm source rule isn't the one this cloud reads (SOURCE_PATHS and \"wasm-source v1\")" };
-  const h = createHash("sha256").update(`${TAG}\n`);
-  for (const p of paths) h.update(`${p} ${git.revParse(`${rev}:${p}`)}\n`);
-  const source = h.digest("hex");
+  const at = sourceAt(git, rev);
+  if (!at.source) return { state: "pending", reason: at.reason };
+  const source = at.source;
   return source === recorded
     ? { state: "current" }
     : { state: "pending", reason: `its wasm/pins.json records another source's build (${recorded.slice(0, 12)}, not ${source.slice(0, 12)}): master's pin is pending` };

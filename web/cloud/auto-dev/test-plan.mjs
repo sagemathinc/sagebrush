@@ -13,6 +13,8 @@ import { fileURLToPath } from "node:url";
 import { makeGitHub } from "./github.mjs";
 import { planCycle, inputsFrom, versionFromLog, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS, QUEUE_PREFIX } from "./plan.mjs";
 import { FLAG } from "./flag.mjs";
+import { pinsStateAt, sourceAt, sourceExcludedOf } from "./pins.mjs";
+import { gitOps } from "./git.mjs";
 
 const REPO = "sagemathinc/sagebrush";
 const S = (c) => c.repeat(40);
@@ -570,4 +572,66 @@ test("master's own push run carries every required job: ci-paths' DEV deploy gat
   const out = Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
   assert.equal(out.deploy_gate, "true");
   assert.deepEqual(JSON.parse(out.web_sync_shards).map((s) => `web-sync (${s})`).sort(), [...REQUIRED_JOBS].sort());
+});
+
+// (#16029: core's "wasm-source v2" (#13115): a path with exclusions under it is its listing without them, plus a line
+//  per kept file; v1 alone had made every master commit since pending here, and DEV stuck)
+const V2_RULE = 'export const SOURCE_PATHS = [\n  "engine",\n  "Cargo.lock",\n];\nexport const SOURCE_EXCLUDED = [{ path: "engine/py", keep: ["Cargo.toml"] }];\nreturn "less-excluded:" + x;\nh.update("wasm-source v2\\n");\n';
+const v2Git = ({ rule = V2_RULE, listing, pyToml = "c".repeat(40), recorded } = {}) => {
+  const list = listing ?? `040000 tree ${"a".repeat(40)}\tengine/py\x00100644 blob ${"b".repeat(40)}\tengine/Cargo.toml\x00040000 tree ${"d".repeat(40)}\tengine/src\x00`;
+  const ids = { "engine": "e".repeat(40), "Cargo.lock": "f".repeat(40), "engine/py/Cargo.toml": pyToml };
+  // (the expected source, computed here from core's v2 definition, not by pins.mjs)
+  const kept = list.split("\x00").filter((l) => l && !l.endsWith("\tengine/py"));
+  kept.push(`kept engine/py/Cargo.toml ${pyToml}`);
+  const own = createHash("sha256").update("wasm-source v2\n").update(`engine less-excluded:${createHash("sha256").update(kept.join("\n")).digest("hex")}\n`).update(`Cargo.lock ${"f".repeat(40)}\n`).digest("hex");
+  return {
+    own,
+    git: {
+      revParse: (spec) => (spec === `${M}^{commit}` ? M : ids[spec.slice(spec.indexOf(":") + 1)] ?? "-"),
+      show: (_rev, path) => (path === "wasm/pins.json" ? JSON.stringify({ v: 1, source: recorded ?? own, modules: {} }) : path === "scripts/wasm-modules.mjs" ? rule : ""),
+      lsTree: (_rev, path) => { assert.equal(path, "engine"); return list; },
+    },
+  };
+};
+
+test("pins (#16029): a v2 core whose pins are its own source's build is current; a v1 core still reads as before", () => {
+  const { git: g } = v2Git();
+  assert.deepEqual(pinsStateAt(g, M), { state: "current" });
+  assert.deepEqual(pinsStateAt(git(), M), { state: "current" }, "the v1 rule, as every commit before #13115 has it");
+});
+
+test("pins (#16029): v2's exclusion: a change inside engine/py leaves the pins current; its kept Cargo.toml, or anything else under engine, makes them pending", () => {
+  const base = v2Git();
+  // (engine/py's own tree id differs; the recorded source is the base's: still current, since that entry is left out)
+  const pyOnly = v2Git({ listing: `040000 tree ${"9".repeat(40)}\tengine/py\x00100644 blob ${"b".repeat(40)}\tengine/Cargo.toml\x00040000 tree ${"d".repeat(40)}\tengine/src\x00`, recorded: base.own });
+  assert.deepEqual(pinsStateAt(pyOnly.git, M), { state: "current" });
+  const toml = v2Git({ pyToml: "1".repeat(40), recorded: base.own });
+  assert.equal(pinsStateAt(toml.git, M).state, "pending");
+  const src = v2Git({ listing: `040000 tree ${"a".repeat(40)}\tengine/py\x00100644 blob ${"b".repeat(40)}\tengine/Cargo.toml\x00040000 tree ${"2".repeat(40)}\tengine/src\x00`, recorded: base.own });
+  assert.match(pinsStateAt(src.git, M).reason, /records another source's build/);
+});
+
+test("pins (#16029): a v2 rule this can't read exactly is pending, with the reason: no exclusions, a malformed one, both tags, no listing form", () => {
+  const unread = /isn't one this cloud reads/;
+  for (const rule of [
+    V2_RULE.replace(/export const SOURCE_EXCLUDED[^\n]*\n/, ""),
+    V2_RULE.replace('keep: ["Cargo.toml"]', "keep: [CARGO]"),
+    V2_RULE.replace('path: "engine/py"', 'path: "elsewhere/py"'),
+    V2_RULE.replace('keep: ["Cargo.toml"]', 'keep: ["sub/Cargo.toml"]'),
+    V2_RULE.replace('{ path: "engine/py", keep: ["Cargo.toml"] }', '{ path: "engine/py", keep: ["Cargo.toml"], more: 1 }'),
+    V2_RULE + 'h.update("wasm-source v1\\n");\n',
+    V2_RULE.replace('"less-excluded:"', '"other:"'),
+  ]) assert.match(pinsStateAt(v2Git({ rule }).git, M).reason, unread, rule);
+  assert.deepEqual(sourceExcludedOf('export const SOURCE_EXCLUDED = [];', ["engine"]), []);
+});
+
+test("pins (#16029): this reader and core's own sourceOf agree on this checkout's real commit (so the two can't drift apart silently)", async () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+  const core = await import(join(root, "scripts", "wasm-modules.mjs"));
+  const got = sourceAt(gitOps(root), "HEAD");
+  assert.ok(got.source, got.reason);
+  assert.equal(got.source, core.sourceOf(root, "HEAD"));
+  // (and its parent's, where the clone has it: a shallow checkout has only HEAD)
+  const ops = gitOps(root), parent = ops.revParse("HEAD^1^{commit}");
+  if (/^[0-9a-f]{40}$/.test(parent) && ops.show("HEAD", "scripts/wasm-modules.mjs") === ops.show(parent, "scripts/wasm-modules.mjs")) assert.equal(sourceAt(ops, parent).source, core.sourceOf(root, parent));
 });
