@@ -1534,9 +1534,12 @@ const flagQuery = new URLSearchParams(location.search).has("reactive") ? "?react
 // Its analyzer (web/analyze-worker.ts): a worker of its own, started on first use.
 let analyzeWorker = null, analyzeId = 0;
 const analyzeWaiting = new Map();
+// (?rnames=0: R's names analysis off for this page, every R cell opaque (#12615's rule, the default); ?rnames=1: on, for
+// testing it before it is the default (src/dataflow.ts, R_NAMES_DEFAULT); not kept)
+const R_NAMES_FLAG = new URLSearchParams(location.search).get("rnames");
 const analyzer = {
   analyze(code, mode) {
-    return this.ask({ code, mode });
+    return this.ask({ code, mode, ...(R_NAMES_FLAG === "0" ? { rNames: false } : R_NAMES_FLAG === "1" ? { rNames: true } : {}) });
   },
   // the fix of a name defined by several cells (web/analyze-worker.ts): new sources, or null
   rename(request) {
@@ -2226,7 +2229,7 @@ function ttRefresh(toEnd) {
 }
 function ttShowVersion() {
   const vs = nbHistory?.versions() ?? [], v = vs[+ttSlider.value];
-  $("#ttrevert").disabled = !v || v.index === vs.length - 1 || !pageMay().history;
+  $("#ttrevert").disabled = !v || v.index === vs.length - 1 || !pageMay().history || nb.runOnly;
   $("#ttprev").disabled = !v || v.index === 0;
   $("#ttnext").disabled = !v || v.index === vs.length - 1;
   if (!v) { $("#ttinfo").textContent = ttUnavailable || (nbHistory ? "No versions yet." : "Loading the history…"); ttView?.load({ mode: nb.mode, cells: [] }); return; }
@@ -5260,7 +5263,7 @@ $("#docinsert").onclick = () => {
   // (each with the imports it needs, its setup: it runs in a fresh notebook, CORR-012-1)
   const code = docOpen ? entryExamples(docOpen) : "";
   docDlg.close();
-  if (!code || docOpen.lang !== nb.mode) return;
+  if (!code || docOpen.lang !== nb.mode || nb.runOnly) return;
   const cell = nb.addCell(code, null, true);
   cell.el.scrollIntoView({ block: "center" });
   announce(`Inserted the examples of ${docOpen.name} into a new cell`);
@@ -5821,9 +5824,15 @@ function showWriter(store, id) {
   $("#ttclear").disabled = !c.history;
   if (!c.history) $("#ttrevert").disabled = true;
   nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload);
+  // (a store that can't write here, the CoCalc entry's in M1 (its runOnly): its edits locked, the page's ones below
+  //  too, its cells still running as ever (Run, input(), the prompts), so nothing is offered and then refused, #6276)
+  const runOnly = !!store?.runOnly;
+  nb.setRunOnly(runOnly);
+  for (const b of [$("#add"), $("#addmd")]) b.disabled = runOnly;
+  if (runOnly) $("#ttrevert").disabled = true;
   // (the page's own controls too: the name (and with it the workspace file's), the language, reproducibility)
-  nbName.readOnly = !c.name;
-  modeEl.disabled = !c.mode;
+  nbName.readOnly = !c.name || runOnly;
+  modeEl.disabled = !c.mode || runOnly;
   $("#ttrepro").disabled = !c.repro;
   if (c.readOnly && store.onTakeover) store.onTakeover(() => takeOver(store, id));
 }
@@ -6473,7 +6482,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     };
     e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
       // (with ENTRY_WRITES on: the notebook whose edits and runs reach the store; the dialog and offers go by the bar)
-      notebook: nb,
+      notebook: nb, historyAfter: ttBtn,
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a
       //  rejection is something not saved, and sign-out offers Download and discard)
       flushEdits: () => nb.saved(),

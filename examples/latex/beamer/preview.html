@@ -265,6 +265,29 @@ html.tex-print .page.tex-preview { contain: none; overflow: visible; }
 .tex-page .slide-head .cur, .tex-page .slide-side .cur { opacity: 1; font-weight: bold; }
 .tex-page .slide.sbar { padding-left: 21%; }
 .tex-page .slide > .slide-side { position: absolute; inset: 0 auto 0 0; width: 20%; box-sizing: border-box; padding: .5em .4em; background: #e6e6f2; color: #2d2da0; font-size: calc(var(--sfs) * .6cqw); }
+.tex-page .slide.th-metro { background: #fafafa; color: #23373b; }
+.tex-page .th-metro > .slide-title { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; min-height: 2.5em; padding: .2em 1em; font-size: calc(var(--sfs) * 1.1cqw); font-weight: bold; background: #23373b; color: #fafafa; }
+.tex-page .slide > .mprog { flex-shrink: 0; height: .15cqw; }
+.tex-page .mprog > div { height: 100%; }
+.tex-page .slide > .mfoot { position: absolute; right: 1.9cqw; bottom: 2.2cqw; font-size: calc(var(--sfs) * .75cqw); }
+.tex-page .th-metro .alert { color: #eb811b; }
+.tex-page .th-metro .lbl { font-family: Arial, "Helvetica Neue", sans-serif; }
+.tex-page .th-metro .bblock { box-shadow: none; border-radius: 0; }
+.tex-page .th-metro .bblock-title, .tex-page .th-metro .bblock-body { background: none; color: inherit; padding: 0; }
+.tex-page .th-metro .bblock-title { font-weight: bold; }
+.tex-page .th-metro .bblock.alertblock .bblock-title { background: none; color: #eb811b; }
+.tex-page .th-metro .bblock.exampleblock .bblock-title { background: none; color: #14b03d; }
+.tex-page .slide.th-metro.mstand { background: #23373b; color: #fafafa; }
+.tex-page .mstand .slide-body { align-items: center; text-align: center; }
+.tex-page .mstand .slide-body .p { text-align: center; }
+.tex-page .th-metro.titlesl .slide-body { padding: 0 6.25cqw; }
+.tex-page .th-metro .titleblock { text-align: left; }
+.tex-page .th-metro .titleblock .title { color: inherit; font-weight: bold; font-size: 1.44em; }
+.tex-page .th-metro .titleblock .subtitle { margin-top: .9em; }
+.tex-page .th-metro .titleblock .auth { margin: 0; }
+.tex-page .th-metro .titleblock .mrule { height: .15cqw; margin: 1.9em 0 2.2em; }
+.tex-page .th-metro .titleblock .author, .tex-page .th-metro .titleblock .date { font-size: .8em; margin-top: .5em; }
+.tex-page .slide .titleblock .subtitle { font-size: .9em; }
 </style>
 <style>
 body { margin: 0; background: #eef0f2; }
@@ -281,7 +304,7 @@ body { margin: 0; background: #eef0f2; }
 </style>
 </head>
 <body><div class="tex-page sb-standalone"><div class="page tex-preview beamer">
-<section class="slide" data-frame="1" id="frame-1" style="aspect-ratio:128/96;--sfs:3.032;--spx:0.1984" data-steps="1"><div class="slide-body"><div class="titleblock"><div class="title">A Short Talk</div><div class="author"><span class="auth">A. Speaker</span></div><div class="date">October 2026</div></div></div><div class="slide-foot"><div><span class="auth">A. Speaker</span></div><div>A Short Talk</div><div>October 2026 <span class="fno">1 / 5</span></div></div></section>
+<section class="slide" data-frame="1" id="frame-1" style="aspect-ratio:128/96;--sfs:3.032;--spx:0.1984" data-steps="1"><div class="slide-body"><div class="titleblock"><div class="title">A Short Talk</div><div class="subtitle">Slides with beamer</div><div class="author"><span class="auth">A. Speaker</span></div><div class="date">October 2026</div></div></div><div class="slide-foot"><div><span class="auth">A. Speaker</span></div><div>A Short Talk</div><div>October 2026 <span class="fno">1 / 5</span></div></div></section>
 <section class="slide" data-frame="2" id="frame-2" style="aspect-ratio:128/96;--sfs:3.032;--spx:0.1984" data-steps="1"><header class="slide-title">In this preview</header><div class="slide-body"><div class="p">The preview shows each frame as a slide, with its title and the theme’s headline and footline (not its colors). Every <span class="tt">\pause</span> and <span class="tt">&lt;2-&gt;</span> step is shown at once here; Present steps through them. A full LaTeX run makes the PDF slides.</div></div><div class="slide-foot"><div><span class="auth">A. Speaker</span></div><div>A Short Talk</div><div>October 2026 <span class="fno">2 / 5</span></div></div></section>
 <section class="slide" data-frame="3" id="frame-3" style="aspect-ratio:128/96;--sfs:3.032;--spx:0.1984" data-steps="3"><header class="slide-title">Overlays</header><div class="slide-body"><ul class="list item d1"><li id="it-1" class="ov" data-ov="1-" data-ovm="uncover"><span class="lbl">•</span><div class="p">First, the question.</div></li><li id="it-2" class="ov" data-ov="2-" data-ovm="uncover"><span class="lbl">•</span><div class="p">Then, an idea.</div></li><li id="it-3" class="ov" data-ov="3-" data-ovm="uncover"><span class="lbl">•</span><div class="p">Finally, the answer.</div></li></ul><div class="p"><span class="ovpause" data-pause="1"></span>Revealed last.</div></div><div class="slide-foot"><div><span class="auth">A. Speaker</span></div><div>A Short Talk</div><div>October 2026 <span class="fno">3 / 5</span></div></div></section>
 <section class="slide" data-frame="4" id="frame-4" style="aspect-ratio:128/96;--sfs:3.032;--spx:0.1984" data-steps="1"><header class="slide-title">Two columns</header><div class="slide-body"><div class="bcols"><div class="minipage col-c" style="width:50.00%"><div class="p">Left: words.</div></div><div class="minipage col-c" style="width:50.00%"><div class="p">Right: <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>e</mi><mrow><mi>i</mi><mi>π</mi></mrow></msup><mo>+</mo><mn>1</mn><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">e^{i\pi } + 1 = 0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.908em;vertical-align:-0.0833em;"></span><span class="mord"><span class="mord mathnormal">e</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8247em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.0359em;">iπ</span></span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">1</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">0</span></span></span></span>.</div></div></div></div><div class="slide-foot"><div><span class="auth">A. Speaker</span></div><div>A Short Talk</div><div>October 2026 <span class="fno">4 / 5</span></div></div></section>

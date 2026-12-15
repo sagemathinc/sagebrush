@@ -169,14 +169,14 @@ export class Drafts {
 
   /** This tab's unsaved edits, as of now (refused, SIGNED_OUT, once sign-out has begun). */
   writeDraft(doc, baseSha, editGen) {
-    return this.run(() => this.guardedPut(this.key, { kind: "draft", doc, baseSha, editGen, time: this.now() }));
+    return this.run(() => this.guardedPut(this.key, { kind: "draft", path: this.path, doc, baseSha, editGen, time: this.now() }));
   }
 
   /** A save holding generation `gen` landed: a recovery copy of what was saved is kept (never deleted here), and this
    *  tab's draft is dropped if it holds nothing newer. */
   saved(doc, savedSha, placement, gen = Infinity, savedAt = this.now()) {
     return this.run(async () => {
-      await this.guardedPut(this.recoveryKey, { kind: "recovery", doc, savedSha, savedAt, placementAtSave: placement, placementChangedAt: null, confirmations: [] });
+      await this.guardedPut(this.recoveryKey, { kind: "recovery", path: this.path, doc, savedSha, savedAt, placementAtSave: placement, placementChangedAt: null, confirmations: [] });
       await update(this.kv, this.key, (e) => (e?.kind === "draft" && e.editGen <= gen ? null : undefined));
     });
   }
@@ -195,7 +195,7 @@ export class Drafts {
       for (const key of await this.kv.keys(pathPrefix(this.project, this.path, this.account))) {
         let offer = null;
         await update(this.kv, key, (e) => {
-          if (e?.kind !== "recovery") return undefined;
+          if (e?.kind !== "recovery" || !this.mine(e)) return undefined;
           // (not matching: offered, unless an action on it was taken already; still kept, listed by kept())
           if (!sha || e.savedSha !== sha || current() !== placement) { if (!e.handled) offer = { key, entry: e }; return undefined; }
           const n = { ...e, confirmations: [...(e.confirmations ?? []), { placement, at: this.now() }] };
@@ -207,11 +207,26 @@ export class Drafts {
     });
   }
 
+  /** When a read matching `sha` can next confirm one of this path's recovery copies of it (24 h after the save of the
+   *  oldest one not yet that old, as `confirmed` counts), or null if there is none: a notebook reopened before then
+   *  reads its unchanged file again at that time, and after that read at the next copy's time (#5651). */
+  async confirmDue(sha) {
+    if (!sha) return null;
+    let due = null;
+    const now = this.now();
+    for (const key of await this.kv.keys(pathPrefix(this.project, this.path, this.account))) {
+      const e = await this.kv.get(key);
+      const at = e?.kind === "recovery" && this.mine(e) && e.savedSha === sha ? e.savedAt + RECOVERY_KEEP_MS + 1 : null;
+      if (at !== null && at > now) due = Math.min(due ?? Infinity, at);
+    }
+    return due;
+  }
+
   /** The placement changed: confirmations from before it no longer count (recorded on every copy of this path). */
   placementChanged(placement) {
     return this.run(async () => {
       for (const key of await this.kv.keys(pathPrefix(this.project, this.path, this.account))) {
-        await update(this.kv, key, (e) => (e?.kind === "recovery" ? { ...e, placementChangedAt: this.now(), lastPlacement: placement } : undefined));
+        await update(this.kv, key, (e) => (e?.kind === "recovery" && this.mine(e) ? { ...e, placementChangedAt: this.now(), lastPlacement: placement } : undefined));
       }
     });
   }
@@ -229,19 +244,24 @@ export class Drafts {
   /** On open: the unsaved drafts of this path from tabs that aren't live (any age up to the expiry), and the
    *  recovery copies (handled by observedRead).  Expired drafts are dropped. */
   async offers(isLive = async () => false) {
+    // (a draft holding a "Can't open" placeholder, from this version or an earlier one, is never offered: its text isn't
+    //  the user's, and accepting it would write the placeholder over the notebook (a SEC review))
+    const placeholder = (e) => Array.isArray(e?.doc?.cells) && e.doc.cells.some((c) => typeof c?.id === "string" && /^cocalc-refused(-[0-9a-f]{32})?$/.test(c.id));
     const out = [];
     for (const key of await this.kv.keys(pathPrefix(this.project, this.path, this.account))) {
       if (key === this.key) continue;
       const e = await this.kv.get(key);
-      if (!e || e.kind !== "draft" || e.handled) continue;
+      if (!e || e.kind !== "draft" || !this.mine(e) || e.handled) continue;
       if (this.expired(e)) { await update(this.kv, key, (x) => (x?.kind === "draft" && this.expired(x) ? null : undefined)); continue; }
       if (await isLive(tabOfKey(key))) continue;
+      if (placeholder(e)) continue;
       out.push({ key, entry: e });
     }
     // (an earlier version's entries for this path: its writer unknown, so offered as such, never confirmed or migrated)
     for (const key of await this.legacyKeys()) {
       const e = await this.kv.get(key);
       if (!e || e.handled || (e.kind !== "draft" && e.kind !== "recovery")) continue;
+      if (placeholder(e)) continue;
       out.push({ key, entry: e, legacy: true });
     }
     return out;
@@ -286,6 +306,11 @@ export class Drafts {
 
   /** Drop one draft (a draft whose content equals the file). */
   drop(key) { return this.kv.del(key); }
+
+  // (an entry of this path: a key under this path's prefix may be another path's that begins with it and ":"
+  //  ("a.ipynb:b.ipynb"), and a tab id may hold ":", so the key can't tell; each entry records its path (one kept
+  //  before it did counts as this path's, as the prefix did): #5651, a Codex review)
+  mine(e) { return e.path === undefined || e.path === this.path; }
 
   expired(e) { return e.kind === "draft" && this.now() - e.time > DRAFT_EXPIRY_MS; }
   // (what sign-out must not clear: a draft not yet expired, or a recovery copy not yet confirmed whose work isn't saved
