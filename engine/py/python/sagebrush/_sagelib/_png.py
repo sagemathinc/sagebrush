@@ -30,11 +30,18 @@ def check_size(width_in, height_in, dpi):
     return width_in, height_in, dpi
 
 
-def figure_png(svg, width_in, height_in, dpi, background, text):
+# (a notebook's figure display, lib/_graphics.py _plan_of: a PNG with a glyph the font lacks can't be drawn
+# faithfully, so it raises as before and the figure is shown as its SVG; a savefig of the user's warns, as
+# matplotlib's does. Set while a figure's _sagebrush_png_ draws it)
+_STRICT = [False]
+
+
+def figure_png(svg, width_in, height_in, dpi, background, text, strict=None):
     """The figure's SVG (100 units per inch) as PNG bytes: int(width * dpi)
     by int(height * dpi) pixels, as matplotlib's Agg canvas, on `background`
     (a CSS color, or None for transparent), with the PNG text chunks in
-    `text` [(key, value)]."""
+    `text` [(key, value)]. A glyph the font lacks warns as matplotlib's does,
+    or with `strict` (default: _STRICT) raises NotImplementedError."""
     import _sbraster
     width_in, height_in, dpi = check_size(width_in, height_in, dpi)
     w, h = int(width_in * dpi), int(height_in * dpi)
@@ -42,11 +49,52 @@ def figure_png(svg, width_in, height_in, dpi, background, text):
         raise ValueError("a PNG of %d x %d pixels: Sagebrush writes at most %d on a side and %d in all"
                          % (w, h, MAX_AXIS, MAX_PIXELS))
     png, missing = _sbraster.render(svg, dpi / 100.0, w, h, background, float(dpi), text)
-    if missing:
+    if missing and (_STRICT[0] if strict is None else strict):
         chars = ", ".join("%r (U+%04X)" % (c, ord(c)) for c in missing)
         raise NotImplementedError("savefig: PNG output in Sagebrush supports Latin-1, Greek and common math symbols, "
                                   "and this figure has %s; save it as SVG (a .svg file name) to keep them" % chars)
+    if missing:
+        import sys
+        import warnings
+        # (attributed to the first caller outside matplotlib and Sagebrush's
+        # plotting modules, as matplotlib's warning is: plt.savefig's too)
+        level = 2
+        try:
+            frame = sys._getframe(1)
+            while frame.f_back is not None and _internal(frame.f_globals.get("__name__", "")):
+                level, frame = level + 1, frame.f_back
+        except (AttributeError, RuntimeError):
+            # (where the runtime can't verify the stack, as on JavaScriptCore:
+            # warnings.warn attributes it to <sys> there, as lib/warnings.py does)
+            level = 2
+        for c in missing:
+            warnings.warn("Glyph %d (%s) missing from font(s) DejaVu Sans." % (ord(c), _glyph_name(c)), UserWarning, stacklevel=level)
     return png
+
+
+def _internal(module):
+    """Whether a frame of `module` is matplotlib's or Sagebrush's plotting code."""
+    return module in ("_png", "_graphics") or module == "matplotlib" or module.startswith("matplotlib.")
+
+
+# The CJK unified and compatibility ideographs (Unicode 16.0), whose names
+# are algorithmic: "CJK UNIFIED IDEOGRAPH-" or "CJK COMPATIBILITY IDEOGRAPH-"
+# and the code point.
+_CJK_UNIFIED = ((0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0x20000, 0x2A6DF), (0x2A700, 0x2B739), (0x2B740, 0x2B81D),
+                (0x2B820, 0x2CEA1), (0x2CEB0, 0x2EBE0), (0x2EBF0, 0x2EE5D), (0x30000, 0x3134A), (0x31350, 0x323AF))
+_CJK_COMPATIBILITY = ((0xF900, 0xFA6D), (0xFA70, 0xFAD9), (0x2F800, 0x2FA1D))
+
+
+def _glyph_name(c):
+    """How matplotlib's missing-glyph warning names a character
+    (c.encode("ascii", "namereplace")): \\N{...} for a CJK ideograph (whose name is
+    algorithmic), else the \\x, \\u or \\U escape (Sagebrush has no table of
+    the other characters' names)."""
+    o = ord(c)
+    for kind, ranges in (("UNIFIED", _CJK_UNIFIED), ("COMPATIBILITY", _CJK_COMPATIBILITY)):
+        if any(lo <= o <= hi for lo, hi in ranges):
+            return "\\N{CJK %s IDEOGRAPH-%04X}" % (kind, o)
+    return "\\x%02x" % o if o < 0x100 else "\\u%04x" % o if o < 0x10000 else "\\U%08x" % o
 
 
 def _url_scheme(s):

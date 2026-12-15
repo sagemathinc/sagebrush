@@ -6828,6 +6828,16 @@ class Figure:
         return _InlineFigure._repr_png_(self)
 
     def _sagebrush_png_(self, scale):
+        # (for the notebook's display: a glyph the font lacks raises, and the figure is shown as its SVG
+        # (lib/_graphics.py _plan_of), where a savefig of the user's warns, lib/_png.py _STRICT)
+        import _png
+        old_strict, _png._STRICT[0] = _png._STRICT[0], True
+        try:
+            return self._sagebrush_png_drawn(scale)
+        finally:
+            _png._STRICT[0] = old_strict
+
+    def _sagebrush_png_drawn(self, scale):
         import io
         b = io.BytesIO()
         # (rcParams["savefig.bbox"] "tight": the figure cut to what it draws, a legend outside it included, as

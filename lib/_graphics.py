@@ -3965,7 +3965,7 @@ def svg_size(svg):
     return m.group(1), m.group(2)
 
 
-def svg_png(svg, dpi=None, transparent=False):
+def svg_png(svg, dpi=None, transparent=False, strict=None):
     """An SVG drawn as PNG bytes by Sagebrush's PNG module (lib/_png.py): dpi pixels per inch, 100 SVG units to the
     inch, default 100, on white unless transparent."""
     import _png
@@ -3978,7 +3978,7 @@ def svg_png(svg, dpi=None, transparent=False):
     # module's drawing needs)
     svg = svg.replace('<rect width="100%" height="100%"', '<rect width="%s" height="%s"' % (sw, sh), 1)
     # (_png checks the size and dpi, finite and within its limits, first)
-    return _png.figure_png(svg, w, h, 100 if dpi is None else dpi, None if transparent else "white", [])
+    return _png.figure_png(svg, w, h, 100 if dpi is None else dpi, None if transparent else "white", [], strict)
 
 
 def _mb(n):
@@ -4026,7 +4026,8 @@ class InlineFigure:
     def _sagebrush_png_(self, scale):
         svg = self._sagebrush_svg_()
         w, h = svg_size(svg)
-        return svg_png(svg, 100 * scale), (float(w), float(h))
+        # (strict: a glyph the font lacks raises, and the display shows the SVG, _plan_of)
+        return svg_png(svg, 100 * scale, strict=True), (float(w), float(h))
 
 
 def _plan_of(self):
