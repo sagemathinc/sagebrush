@@ -33,7 +33,7 @@ function files(web) {
 }
 
 // ---- the caps themselves, as approved (a change to them is a ruling: this line changes with it)
-check(LATEX_CAPS.raw === 349342 && LATEX_CAPS.gzip === 120044, "the caps are 349,342 B raw and 120,044 B gzip (2026-12-14, a control sequence KaTeX doesn't know in math said at its line merged with master's beamer metropolis theme: 349,278 / 119,980 measured + 64; 348,416 / 119,633 before)");
+check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceiling is 400,000 B raw and 140,000 B gzip (#14607: a long-term ceiling; each change's growth is checked by the size gate's latex/group rows, 1% of the base)");
 
 // (and each lazy chunk's, as approved: comments 16/6, comments-doc 40/16, agent 47,645 / 16,403 B (2026-11-10, for the
 //  grant's "May run code"; 45,952 / 16,000 for the grant's id and hold, 44/15.5 on 2026-11-04, before), tools
@@ -162,7 +162,9 @@ else if (mode.ok) {
   for (const c of lazyRows) check(c.present && c.ok, `this build's ${c.label} within ${c.cap.raw} B raw and ${c.cap.gzip} B gzip`, c.present ? { raw: c.raw, gzip: c.gzip, room: { raw: c.cap.raw - c.raw, gzip: c.cap.gzip - c.gzip } } : { missing: c.name });
   check(g.ok, `this build's LaTeX group within ${LATEX_CAPS.raw} B raw and ${LATEX_CAPS.gzip} B gzip (scripts/latex-group.mjs)`,
     { files: g.js, raw: g.raw, gzip: g.gzip, room: { raw: LATEX_CAPS.raw - g.raw, gzip: LATEX_CAPS.gzip - g.gzip }, node: process.version, zlib: process.versions.zlib });
-  latexReport = { group: { ...g, cap: LATEX_CAPS }, lazy: lazyRows };
+  // (the group's growth is the size gate's (latex/group rows), so the advice table covers the lazy chunks only: the
+  //  ceiling is not a measurement + 64)
+  latexReport = { group: { raw: g.raw, gzip: g.gzip }, lazy: lazyRows };
   // (KaTeX's layout tree, a private export the sizes of TikZ nodes' text are read from: a KaTeX without it would give
   //  estimated sizes, silently)
   const math = join(web, "dist", "sagebrush-math.js");
