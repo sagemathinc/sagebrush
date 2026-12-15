@@ -428,6 +428,9 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
     blocks, Q = _blocks(T, Q, close)
     F = np.zeros((n, n), dtype=np.complex128)
     ok = True
+    # (the diagonal f(t_ii) directly, also in the blocks, where the series sums it with rounding errors)
+    idx = np.arange(n)
+    fd = np.asarray(deriv(np.array(T[idx, idx]), 0), dtype=np.complex128).reshape(-1)
     for (i0, i1) in blocks:
         # (a diagonal block's f is its diagonal f(t_ii), set below: no derivatives, so that a callback of
         # one input serves diag([1 1.01]))
@@ -435,9 +438,16 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
             Fb, conv = _taylor(np.array(T[i0:i1, i0:i1]), deriv, tol, maxterms)
             F[i0:i1, i0:i1] = Fb
             ok = ok and conv
-    # (the diagonal f(t_ii) directly, also in the blocks, where the series sums it with rounding errors)
-    idx = np.arange(n)
-    F[idx, idx] = np.asarray(deriv(np.array(T[idx, idx]), 0), dtype=np.complex128).reshape(-1)
+            # (the series about the block's mean assumes f analytic across the block: one that doesn't give
+            # f(t_ii) on its own diagonal, as a callback of sign(real(x)) across 0 doesn't, is not f there, and
+            # the result is flagged; A = [-0.01 1; 0 0.02] gave F(1,2) = 1 for 1/3 with flag 0, master's
+            # divided difference being right, Codex round 8 on #16548)
+            with np.errstate(all="ignore"):
+                gap = float(np.max(np.abs(np.diag(Fb) - fd[i0:i1])))
+                top = float(np.max(np.abs(Fb)))
+            if _math.isfinite(top) and np.all(np.isfinite(fd[i0:i1])) and not (gap <= _math.sqrt(_EPS) * max(top, _TINY)):
+                ok = False
+    F[idx, idx] = fd
     nb = len(blocks)
     with np.errstate(all="ignore"):
         if nb == n:

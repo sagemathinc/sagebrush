@@ -167,13 +167,21 @@ test("B2074 final round: funm never returns a silently wrong result on close, st
     "A = 4*diag(ones(13, 1), 1); A(14, 14) = 0.125; h = 1e-4; f = @(x, k) h^k*cos(h*x + k*pi/2);",
     "g = @(x, k) h^k*((mod(k, 2) == 0)*cosh(h*x) + (mod(k, 2) == 1)*sinh(h*x)); [F, k] = funm(A, f); [G, j] = funm(A, g);",
     "fprintf('%d %d %d\\n', abs(F(1, 14) + 9.622359e-61) < 1e-66 || k == 1, abs(G(1, 14) - 9.622359e-61) < 1e-66 || j == 1, k + j);",
+    // (sign-type callbacks, analytic on each half-plane, on 2-by-2 matrices: eigenvalues straddling 0 within the
+    // default TolBlk make one Taylor block about their mean, whose series isn't f at either eigenvalue; that gave
+    // F(1,2) = 1 for 1/3 with flag 0, master's divided difference being right.  Now the 6 straddling cases are
+    // flagged, and the other 12 exact with flag 0, Codex round 8)
+    "fa = @(x, k) sign(real(x)).*((k == 0)*x + (k == 1)); fs = @(x, k) (k == 0)*sign(real(x)) + 0*x;",
+    "P = [-0.01 0.02; -0.04 0.05; 0.03 -0.02; -0.2 0.3; 0.01 0.05; -0.05 -0.01; 1 1.05; -1 1; 0.5 0.52]; good = true; nf = 0; nx = 0;",
+    "for r = 1:9, a = P(r, 1); b = P(r, 2); for c = {fa, fs}, f = c{1}; [F, k] = funm([a 1; 0 b], f); e = (f(b, 0) - f(a, 0))/(b - a); ok = abs(F(1, 2) - e) <= 1e-12*max(1, abs(e)); good = good && (ok || k == 1); nf = nf + k; nx = nx + (ok && k == 0); end, end",
+    "fprintf('%d %d %d\\n', good, nf, nx);",
     // (well-separated eigenvalues stay in their own blocks: a zero block next to 50, A^2 = 50 A, so sin(A) and
     // cos(A) have the entries sin(50) and cos(50)-1, exactly and unflagged, Codex round 3)
     "ok = true; for n = 8:12, A = zeros(n); A(:, n) = 50; [F, k] = funm(A, @sin); [G, j] = funm(A, @cos); ok = ok && abs(F(1, n) - sin(50)) < 1e-13 && abs(G(1, n) - (cos(50) - 1)) < 1e-13 && k == 0 && j == 0; end; fprintf('%d\\n', ok);",
     // (a strongly coupled, well separated matrix whose error bound is pessimistic stays unflagged and accurate)
     "C = diag(1:20) + 10*triu(ones(20), 1); [F, k] = funm(C, @exp); fprintf('%d %d\\n', norm(F - expm(C), 1) / norm(F, 1) < 1e-10, k);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1", "1 0"]);
+  assert.deepEqual(lines(out), ["1 1", "1", "1 1 2", "1 1 2", "1 1 2", "1 1 2", "1 1", "1 1", "1 1 2", "1 6 12", "1", "1 0"]);
 });
 
 test("B2074 round 5: the adjoint Sylvester solve against the dense Kronecker system (Codex round 5 on #16548)", () => {
