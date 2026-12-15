@@ -23,7 +23,7 @@ import { analyzeR } from "./r-names";
  * the GNU R probes run clean (#14516's review).
  */
 export const R_NAMES_DEFAULT = false;
-import { expandMagics, codeParser } from "./magic-syntax";
+import { expandMagics, codeParser, assignedMagicLines } from "./magic-syntax";
 import { isTranslated, type DocumentMode } from "./modes";
 
 type Node = { _type: string; [field: string]: any };
@@ -678,7 +678,11 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   // (IPython's obj? help lines and magics, as the notebook runs them: the
   // code %time and %timeit run is in the tree, %timeit's in its own function)
   const ipython = !isTranslated(opts.mode);
-  if (ipython) source = ipythonSyntax(ipythonCleanup(source), opts.mode === "sage");
+  // (the cell as IPython cleans it, whitespace-only lines made empty: the assigned magics' lines are read from the same
+  // text the cell's tree is parsed from)
+  if (ipython) source = ipythonCleanup(source);
+  const marks = ipython ? assignedMagicLines(source, opts.mode === "sage") : undefined;
+  if (ipython) source = ipythonSyntax(source, opts.mode === "sage");
   if (opts.mode === "sage") source = preparse(source);
   // (the translation's `from _magma import *` brings Magma's functions, not the notebook's names)
   else if (opts.mode === "magma") source = magmaToPython(source, "<cell>").replace(/^from _magma import \*\n/, "");
@@ -688,7 +692,7 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   const tree = parse(source, "exec") as Node;
   // (the visit below reshapes the tree: MATLAB's names passed as text are read first)
   const mnames = opts.mode === "matlab" ? matlabNames(tree) : null;
-  if (ipython) expandMagics(tree, codeParser(opts.mode === "sage"));
+  if (ipython) expandMagics(tree, codeParser(opts.mode === "sage"), opts.mode === "sage", marks);
   const handlers = exceptNames(tree);
   // (strict: exactly marimo's analysis, without our corrections for Python's
   // scoping: class scopes, defaults, `x += 1`, `del` in a class body)
