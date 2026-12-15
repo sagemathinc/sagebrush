@@ -120,7 +120,7 @@ class Matrix(object):
         entries = a.dtype.kind == "O"
         for i, r in enumerate(self._m):
             for j, x in enumerate(r):
-                a[i, j] = x if entries or not isinstance(x, int) else int(x)
+                a[i, j] = x if entries or not isinstance(x, (int, _s.Integer)) else int(x)
         return a
 
     def _entry(self, x, latex):
