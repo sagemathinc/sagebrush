@@ -18,7 +18,7 @@ test("scatter facecolors as matplotlib's (test/mpl_scatter_facecolors_cases.py)"
   assert.equal(got, oracle["mpl_scatter_facecolors_cases.py"]);
 });
 
-test("scatter facecolors are drawn: markers filled red with blue edges, 'none' unfilled, no default blue", () => {
+test("scatter facecolors are drawn: filled or hollow with visible edges (aliases, rcParams), alpha over a color's own, 'none' in a list, (color, alpha) pairs", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-scatter-fc-"));
   try {
     const f = join(dir, "t.py");
@@ -34,9 +34,24 @@ test("scatter facecolors are drawn: markers filled red with blue edges, 'none' u
       "print(s.count('fill=\"#ff0000\"'), s.count('stroke=\"blue\"'), s.count('#1f77b4'))",
       "s = svg(facecolors='none', edgecolors='k')",
       "print(s.count('#1f77b4'))",
+      "import matplotlib",
+      "for kw in (dict(edgecolor='blue'), dict(ec='blue')):",
+      "    s = svg(facecolors='none', **kw)",
+      "    print(s.count('fill=\"none\" stroke=\"blue\"'))",
+      "with matplotlib.rc_context({'scatter.edgecolors': 'blue'}):",
+      "    s = svg(facecolors='none')",
+      "print(s.count('fill=\"none\" stroke=\"blue\"'))",
+      "s = svg(facecolors='none', color=(0, 0, 1, 0), alpha=1)",
+      "print(s.count('stroke=\"#0000ff\"'))",
+      "s = svg(facecolors=['none'], alpha=0.5)",
+      "print(s.count('fill=\"#000000\"'), 'fill-opacity=\"0.501961\"' in s)",
+      "s = svg(facecolors='red', color=('blue', 0.5))",
+      "print(s.count('stroke=\"rgba(0, 0, 255, 0.5)\"'))",
+      "s = svg(facecolors=('r', 0.5))",
+      "print(s.count('fill=\"rgba(255, 0, 0, 0.5)\"'))",
     ].join("\n"));
     const got = execFileSync(process.execPath, [CLI, f], { encoding: "utf8" });
-    assert.equal(got, "3 3 0\n0\n");
+    assert.equal(got, "3 3 0\n0\n3\n3\n3\n3\n3 True\n3\n3\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

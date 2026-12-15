@@ -14,7 +14,12 @@ def rows(a):
     return [[round(float(v), 6) for v in r] for r in np.asarray(a).tolist()]
 
 
-def show(label, f):
+def show(label, f, rc=None):
+    with matplotlib.rc_context(rc or {}):
+        show_in(label, f)
+
+
+def show_in(label, f):
     fig, ax = plt.subplots()
     try:
         with warnings.catch_warnings(record=True) as w:
@@ -52,3 +57,26 @@ show("facecolors too few", lambda ax: ax.scatter(x, y, facecolors=["r", "g"]))
 show("facecolors not a color", lambda ax: ax.scatter(x, y, facecolors="notacolor"))
 show("facecolors out of range", lambda ax: ax.scatter(x, y, facecolors=(2, 0, 0)))
 show("pyplot facecolors", lambda ax: plt.scatter(x, y, facecolors="green"))
+# (round 1 of the review: edges given by alias or rcParams, alpha over a color's own, 'none' in a list, (color, alpha)
+# pairs, colors one by one from strings, c with color, an invalid color, names in data=, the check before warnings)
+show("facecolors none, edgecolor", lambda ax: ax.scatter(x, y, facecolors="none", edgecolor="blue"))
+show("facecolors none, ec", lambda ax: ax.scatter(x, y, facecolors="none", ec="blue"))
+show("fc", lambda ax: ax.scatter(x, y, fc="red"))
+show("ec, marker x", lambda ax: ax.scatter(x, y, facecolors="red", ec="blue", marker="x"))
+show("rc scatter.edgecolors", lambda ax: ax.scatter(x, y, facecolors="none"), {"scatter.edgecolors": "blue"})
+show("alpha over a transparent color", lambda ax: ax.scatter(x, y, facecolors="none", color=(0, 0, 1, 0), alpha=1))
+show("none in a list, alpha", lambda ax: ax.scatter(x, y, facecolors=["none"], alpha=0.5))
+show("facecolors (color, alpha)", lambda ax: ax.scatter(x, y, facecolors=("r", 0.5)))
+show("color (color, alpha)", lambda ax: ax.scatter(x, y, facecolors="red", color=("blue", 0.5)))
+show("color one-item list", lambda ax: ax.scatter(x, y, facecolors="none", color=["r"]))
+show("gray strings array", lambda ax: ax.scatter(x, y, facecolors=np.array(["0.1", "0.2", "0.3"])))
+show("one gray string array", lambda ax: ax.scatter(x, y, facecolors=np.array([".5"])))
+show("facecolors, c and color", lambda ax: ax.scatter(x, y, facecolors="r", c="g", color="b"))
+show("c and color", lambda ax: ax.scatter(x, y, c="g", color="b"))
+show("invalid color sequence", lambda ax: ax.scatter(x, y, facecolors="r", color=["k", 1]))
+show("facecolors from data", lambda ax: ax.scatter(x, y, facecolors="fills", data={"fills": ["r", "g", "b"]}))
+show("bad facecolors before marker warning", lambda ax: ax.scatter(x, y, facecolors="bad", marker="x", edgecolors="green"))
+for kw in (dict(ec="b", edgecolor="r"), dict(edgecolor="r", ec="b"), dict(fc="r", facecolor="b"),
+           dict(facecolor="b", facecolors="r"), dict(fc="r", facecolors="b"), dict(edgecolors="r", ec="b"),
+           dict(edgecolors="r", edgecolor="b")):
+    show("aliases " + ",".join(kw), lambda ax: ax.scatter(x, y, **kw))
