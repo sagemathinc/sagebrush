@@ -80,8 +80,10 @@ def _layout_widths(vals, digits=None, scipen=None):
         e, ns = _significant(x, digits)
         # (the integer part's width counts each value's own sign: c(1.25, 2147483647, -2) is fixed, R 4.5.3)
         # Fixed formatting rounds at the units place or finer. A carry from
-        # rounding to tens or coarser does not widen its integer field.
-        fixed_e = e - 1 if e > digits and abs(x) < float("1e%d" % e) else e
+        # rounding to tens or coarser does not widen its integer field, below
+        # 1e28: from there R 4.5.3 widens it (9.999999999999997e28 prints
+        # " 99999999999999973840964812800", 10^27 - 10^18 at 7 digits doesn't).
+        fixed_e = e - 1 if digits < e < 28 and abs(x) < float("1e%d" % e) else e
         left = max(left, (1 if x < 0 else 0) + max(1, fixed_e + 1))
         right = max(right, ns - e - 1)
         sig = max(sig, ns)
@@ -340,7 +342,19 @@ def deparse_symbol(name):
     return name if syntactic(name) else "`" + name.replace("\\", "\\\\").replace("`", "\\`") + "`"
 
 
+# (the running session's options, which eval.Session and _rill._run register: scipen reaches every number turned into
+# text, as.character, paste, deparse, names and factor levels alike, R 4.5.3; without a session it is 0)
+SESSION_OPTIONS = [None]
+
+
+def session_scipen():
+    o = SESSION_OPTIONS[0]
+    return o.get("scipen", 0) if o else 0
+
+
 def deparse_number(x, integer=False, scipen=None):
+    """A double as text at 15 significant digits and the session's scipen, padded to its layout's width as R pads it:
+    at options(scipen = 20) 1e23 is " 99999999999999991611392", its width counted from 1e23's 24 digits."""
     if x is None:
         return "NA_integer_" if integer else "NA_real_"
     if integer:
@@ -348,7 +362,7 @@ def deparse_number(x, integer=False, scipen=None):
     s = _special(x)
     if s is not None:
         return s
-    return format_real1(x, real_layout([x], 15, scipen))
+    return format_real([x], 15, session_scipen() if scipen is None else scipen)[0]
 
 
 def deparse_constant(v, scipen=None):

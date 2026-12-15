@@ -301,6 +301,8 @@ def run(src, write_out=None, write_err=None):
 
 def _run(sess, src, write_err, error=None):
     """error: a one-item list the error is put in, [message, R's text of it], before its text is written."""
+    from . import fmt
+    fmt.SESSION_OPTIONS[0] = sess.options
     def fail(message, text):
         if error is not None:
             error[0] = [message, text]
