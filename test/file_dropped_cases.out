@@ -188,3 +188,15 @@ r+ utf-8: read(lines) from 0, seek(0), read(10000), truncate() (18192, 18192)
 a+ utf-8: read(65536) from 0, seek(0), read(10000), truncate() (18192, 18192)
 a+ utf-8: read(24000) from 0, seek(0), read(10000), truncate() (15000, 15000)
 a+ utf-8: read(lines) from 0, seek(0), read(10000), truncate() (18192, 18192)
+r+ utf-8 newline=None: tell()s to the end, back in falling order, read(5000), truncate() [11, 4, 14, 9, 12, 9, 8231]
+r+ utf-8 newline='': tell()s to the end, back in falling order, read(5000), truncate() [12, 5, 15, 10, 13, 10, 8231]
+r+ utf-16 newline=None: tell()s to the end, back in falling order, read(5000), truncate() [11, 4, 14, 9, 12, 9, 10861]
+r+ utf-16 newline='': tell()s to the end, back in falling order, read(5000), truncate() [12, 5, 15, 10, 13, 10, 10076]
+r+ utf-32 newline=None: tell()s to the end, back in falling order, read(5000), truncate() [11, 4, 14, 9, 12, 9, 21751]
+r+ utf-32 newline='': tell()s to the end, back in falling order, read(5000), truncate() [12, 5, 15, 10, 13, 10, 20148]
+r+ utf-8-sig newline=None: tell()s to the end, back in falling order, read(5000), truncate() [11, 4, 14, 9, 12, 9, 8234]
+r+ utf-8-sig newline='': tell()s to the end, back in falling order, read(5000), truncate() [12, 5, 15, 10, 13, 10, 8234]
+r+ latin-1 newline=None: tell()s to the end, back in falling order, read(5000), truncate() [11, 4, 14, 9, 12, 9, 8228]
+r+ latin-1 newline='': tell()s to the end, back in falling order, read(5000), truncate() [12, 5, 15, 10, 13, 10, 8228]
+r+ utf-8: read on, seek back, write, seek, read(4000), truncate() (8198, 8198, b'c\xc3\xa9\nab')
+r+ utf-16: read on, seek back, write, seek, read(4000), truncate() (8204, 8204, b'\xe9\x00\n\x00a\x00')

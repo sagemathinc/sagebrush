@@ -609,3 +609,36 @@ def eof_then_rewind(mode, first):
 for mode in ("w+", "r+", "a+"):
     for first in (65536, 24000, "lines"):
         show("%s utf-8: read(%s) from 0, seek(0), read(10000), truncate()" % (mode, first), lambda: eof_then_rewind(mode, first))
+# (positions through the index of a file's characters (2 KiB steps): saved tell()s gone back to in falling order,
+# each read on then cut there by truncate() in turn on a copy, across encodings, CRLF and a write between; TESTS at
+# 972e0718. The reads and truncate()'s result: an r+ handle that writes nothing does not cut its file, as on master)
+def index_positions(enc, nl, body):
+    out = []
+    p = P("ix")
+    with open(p, "w", encoding=enc, newline="") as w:
+        w.write(body)
+    f = open(p, "r+", encoding=enc, newline=nl)
+    tells = []
+    for i in range(0, 600, 37):
+        tells.append(f.tell()); f.readline()
+        if i % 74 == 0:
+            f.read(i % 9 + 1)
+    for x in reversed(tells[-6:]):
+        f.seek(x); out.append(len(f.readline()))
+    f.seek(tells[3]); f.read(5000); out.append(f.truncate())
+    f.close()
+    return out
+for enc in ("utf-8", "utf-16", "utf-32", "utf-8-sig", "latin-1"):
+    for nl in (None, ""):
+        body = "".join("ligne %d %s\r\n" % (i, "é" * (i % 5)) for i in range(900))
+        show("r+ %s newline=%r: tell()s to the end, back in falling order, read(5000), truncate()" % (enc, nl), lambda: index_positions(enc, nl, body))
+def index_after_write(enc):
+    p = P("iw")
+    with open(p, "w", encoding=enc) as w:
+        w.write("abcé\n" * 3000)
+    f = open(p, "r+", encoding=enc)
+    f.readline(); t = f.tell(); f.read(9000); f.seek(t); f.write("ZZ\n"); f.seek(t); f.read(4000); r = f.truncate(); f.close()
+    b = open(p, "rb").read()
+    return r, len(b), b[-6:]
+for enc in ("utf-8", "utf-16"):
+    show("r+ %s: read on, seek back, write, seek, read(4000), truncate()" % enc, lambda: index_after_write(enc))

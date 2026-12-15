@@ -338,6 +338,10 @@ class TextFile(_Mixin, io.StringIO):
             rest = self.encoding
         elif e in ("utf-16", "utf16"):
             rest = "utf-16-be" if bytes(src[:2]) == b"\xfe\xff" else "utf-16-le"
+        elif e in ("utf-32-le", "utf-32le", "utf-32-be", "utf-32be"):
+            rest = self.encoding
+        elif e in ("utf-32", "utf32"):
+            rest = "utf-32-be" if bytes(src[:4]) == b"\x00\x00\xfe\xff" else "utf-32-le"
         else:
             return lambda b: f._chars(src, b)
 
@@ -354,8 +358,22 @@ class TextFile(_Mixin, io.StringIO):
         def at(b):
             if st["slow"] or (sig and b <= 3):
                 return f._chars(src, b)
+            # (after a seek, from the index's nearest point at or before b, back or forward, not from the start)
+            m = getattr(f, "_idx_memo", None)
+            if m is not None and m[0] is src and m[1] == (f.encoding, f._nlnone, f._nlempty, _IDX_STEP) and m[2]:
+                pts = m[2][1]
+                lo, hi = 0, len(pts) - 1
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    if pts[mid][0] <= b:
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                b0, c0 = pts[lo]
+                if b0 > 0 and b0 <= b and (b < st["b"] or b0 > st["b"]):
+                    st.update(b=b0, carry=b"", first=False, n=c0, crlf=0, last="")
             if b < st["b"]:
-                # (a position before the last one, after a seek back: counted again from the start, once, then on)
+                # (a position before the last one, with no point to resume from: counted again from the start)
                 start()
             final = b >= len(src)
             try:
@@ -393,8 +411,10 @@ class TextFile(_Mixin, io.StringIO):
             # (the first point after a byte-order mark: from there the stateless encoding counts as _chars does)
             e = str(self.encoding).lower().replace("_", "-")
             head = bytes(src[:3])
-            bom = 3 if e in ("utf-8-sig", "utf8-sig") and head == b"\xef\xbb\xbf" else \
-                2 if e in ("utf-16", "utf16") and head[:2] in (b"\xff\xfe", b"\xfe\xff") else 0
+            head = bytes(src[:4])
+            bom = 3 if e in ("utf-8-sig", "utf8-sig") and head[:3] == b"\xef\xbb\xbf" else \
+                2 if e in ("utf-16", "utf16") and head[:2] in (b"\xff\xfe", b"\xfe\xff") else \
+                4 if e in ("utf-32", "utf32") and head in (b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff") else 0
             pts = [(bom, 0)] if bom <= len(src) else [(0, 0)]
             b = _IDX_STEP
             while b < len(src):
@@ -470,7 +490,43 @@ class TextFile(_Mixin, io.StringIO):
         if p <= 0:
             return 0
         text = self.getvalue()
-        return len(_enc(self, text[:p])) + max(0, p - len(text))
+        if p >= len(text):
+            # (src is the buffer encoded, _src: its length, not the text encoded again)
+            return len(src) + (p - len(text))
+        cum = self._text_index(text)
+        if cum is None:
+            return len(_enc(self, text[:p]))
+        k = p // _IDX_STEP
+        rest = cum[0]
+        return cum[1][k] + len(text[k * _IDX_STEP:p].encode(rest, self.errors))
+
+    def _text_index(self, text):
+        # (the encoded length of the buffer's text at every _IDX_STEP characters, built once per text: a position's
+        # file offset is then one step encoded. Point k is the bytes of text[:k * step], the mark counted for any
+        # text; None for an encoding not listed, or text it can't hold)
+        key = (self.encoding, self.errors, _IDX_STEP)
+        m = getattr(self, "_tidx_memo", None)
+        if m is not None and m[0] is text and m[1] == key:
+            return m[2]
+        e = str(self.encoding).lower().replace("_", "-")
+        rest = {"utf-8-sig": "utf-8", "utf8-sig": "utf-8", "utf-16": "utf-16-le", "utf16": "utf-16-le",
+                "utf-32": "utf-32-le", "utf32": "utf-32-le"}.get(e, self.encoding)
+        cum = None
+        if text and e in ("utf-8", "utf8", "utf-8-sig", "utf8-sig", "latin-1", "latin1", "iso-8859-1", "iso8859-1",
+                          "ascii", "us-ascii", "cp1252", "windows-1252", "utf-16", "utf16", "utf-16-le", "utf-16le",
+                          "utf-16-be", "utf-16be", "utf-32", "utf32", "utf-32-le", "utf-32le", "utf-32-be",
+                          "utf-32be"):
+            try:
+                total = len(text[:1].encode(self.encoding, self.errors)) - len(text[:1].encode(rest, self.errors))
+                pts = [total]
+                for i in range(0, len(text), _IDX_STEP):
+                    total += len(text[i:i + _IDX_STEP].encode(rest, self.errors))
+                    pts.append(total)
+                cum = (rest, pts)
+            except (UnicodeError, LookupError):
+                cum = None
+        self._tidx_memo = (text, key, cum)
+        return cum
 
     def _buf_at(self, src, n):
         # (the buffer position of file offset n, within the file)
@@ -478,10 +534,22 @@ class TextFile(_Mixin, io.StringIO):
             return self._chars(src, n)
         return len(bytes(src[:n]).decode(self.encoding, "ignore"))
 
+    def _ahead_off(self, src):
+        # (a file the counter cannot count piece by piece (an encoding not listed, or a byte it cannot decode) keeps
+        # no read-ahead, as master: each read would decode the file from its start. A truncate() then cuts at the
+        # text's position)
+        if self._src_disk and (getattr(self, "_off_src", None) is src or self._index(src) is None):
+            self._off_src = src
+            self._ahead = None
+            return True
+        return False
+
     def _read_ahead(self, got, chunk=None, want=None):
         # (got characters were returned: CPython's chunked reads to deliver them, counted as CPython reads them, newlines
         # translated)
         src = self._src()
+        if self._ahead_off(src):
+            return
         p = super().tell()
         st = self._ahead or [self._pos_b(src, p - got), 0]
         need = got
@@ -495,6 +563,8 @@ class TextFile(_Mixin, io.StringIO):
         st[1] -= take
         chars = None
         if need > 0 and st[0] < len(src):
+            # (the index the counter resumes from after a seek, for a written buffer's bytes too)
+            self._index(src)
             # (one counter per source, kept: reading on continues from where the last read-ahead stopped)
             c = getattr(self, "_chars_memo", None)
             if c is None or c[0] is not src or c[1] != (self.encoding, self._nlnone, self._nlempty):
@@ -522,14 +592,15 @@ class TextFile(_Mixin, io.StringIO):
         if size is None or size < 0:
             # (to the end: everything consumed, or the position if a seek put it past the end)
             src = self._src()
-            self._ahead = [max(len(src), self._pos_b(src, super().tell())), 0]
+            if not self._ahead_off(src):
+                self._ahead = [max(len(src), self._pos_b(src, super().tell())), 0]
         elif size:
             self._read_ahead(len(r), None, size)
             if len(r) < size:
                 # (short of size, the read reached the end: CPython's last chunk read nothing, so its bytes per character
                 # is 0 and the next read's first chunk is the smallest, 8192 bytes)
                 self._b2c = 0.0
-            if not r:
+            if not r and self._ahead is not None:
                 # (at or past the end: the read consumed nothing; the position is where the seek put it)
                 src = self._src()
                 self._ahead = [max(self._ahead[0], self._pos_b(src, super().tell())), 0]
@@ -544,7 +615,7 @@ class TextFile(_Mixin, io.StringIO):
         if not r.endswith(("\n", "\r")) and (size is None or size < 0 or len(r) < size):
             # (a line without its end, not cut by size, reached the end of the file: as a short read)
             self._b2c = 0.0
-        if not r:
+        if not r and self._ahead is not None:
             src = self._src()
             self._ahead = [max(self._ahead[0], self._pos_b(src, super().tell())), 0]
         return r
