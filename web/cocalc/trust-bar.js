@@ -240,6 +240,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     //  "discarded" discarded every stored draft)
     let ended = false, stage = "start";
     try {
+      // Save any history still in memory before the confirmed discard.
+      if (store?.historyReady && !session.lapsed && session.caps?.write !== false) await store.sealHistory();
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
       //  an autosave already queued, so the one scan after it finds every draft there is; nothing after the session
       //  goes touches this computer's storage, so a done sign-out is never reported as not done)
