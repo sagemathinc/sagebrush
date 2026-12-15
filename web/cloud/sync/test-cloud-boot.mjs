@@ -14,7 +14,7 @@ for (const search of ["", "?other=new", "?cloud=", "?cloud=bad"]) {
 // A file in the drive's place: leave it alone and say why sync couldn't start.
 for (const search of ["?cloud=new", "?cloud=" + "a".repeat(26)]) {
   const mount = {};
-  const ws = { async mkdir(path) { throw new Error(path + " is a file, not a folder"); } };
+  const ws = { mkdir: async (p) => { throw new Error(p + " is a file, not a folder"); } };
   await assert.rejects(bootCloud(ws, { search, device, mount }), /\/Cloud is a file/);
   assert.equal(mount.textContent, "Cloud: couldn't sync: /Cloud is a file, not a folder");
 }
