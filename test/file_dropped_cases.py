@@ -738,3 +738,49 @@ for enc in ("utf-8", "utf-16", "cp1252"):
                 # its decoder's state; a position here is characters, design/python-deviations.md)
                 continue
             show("r+ %s errors='replace' newline=%r lines ending %r, an undecodable byte at %d" % (enc, nl, end, at), lambda: bad_byte(enc, nl, end, at))
+# (the bad byte the last of the source after a cut: truncate() at 8192 with the byte at 8191, then a read from
+# there, whose strict decode can't hold the byte back as a cut character; and the position saved at the file's
+# end, a whole file one line (CR lines with newline='\n'), sought on a fresh handle. TESTS at a7dcc7ff: the
+# byte located a byte late recursed; a position at the text's end must be the file's length)
+def bad_at_cut(enc, err):
+    bad = {"utf-8": b"\xff", "utf-16": b"\x00\xd8", "cp1252": b"\x81"}[enc]
+    raw = "".join("ligne %d é\r\n" % i for i in range(1500)).encode(enc)
+    raw = raw[:8191 - (1 if enc == "utf-16" else 0)] + bad + raw[8191 - (1 if enc == "utf-16" else 0):]
+    p = P("bc")
+    with open(p, "wb") as w:
+        w.write(raw)
+    out = []
+    with open(p, "r+", encoding=enc, errors=err, newline="\n") as f:
+        out.append(len(f.readline())); out.append(len(f.readline())); out.append(f.truncate())
+        out.append(len(f.read(1))); out.append(len(f.readline())); out.append(f.truncate())
+    return out
+for enc in ("cp1252", "utf-8", "utf-16"):
+    for err in ("replace", "surrogateescape", "ignore"):
+        if enc == "utf-16" and err != "replace":
+            continue
+        show("r+ %s errors=%r newline='\\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate()" % (enc, err), lambda: bad_at_cut(enc, err))
+def end_position(enc, end, at):
+    bad = {"utf-8": b"\xff", "utf-16": b"\x00\xd8", "cp1252": b"\x81"}[enc]
+    raw = "".join("row %d é%s" % (i, end) for i in range(3000)).encode(enc)
+    cut = at + (at % 2 if enc == "utf-16" else 0)
+    raw = raw[:cut] + bad + raw[cut:]
+    p = P("ep")
+    with open(p, "wb") as w:
+        w.write(raw)
+    tells = []
+    with open(p, encoding=enc, errors="replace", newline="\n") as r:
+        while True:
+            tells.append(r.tell())
+            if not r.readline():
+                break
+    out = [len(tells)]
+    for t in (tells[-1], tells[-2]):
+        with open(p, "wb") as w:
+            w.write(raw)
+        with open(p, "r+", encoding=enc, errors="replace", newline="\n") as f:
+            f.seek(t); out.append((len(f.readline()), f.truncate()))
+    return out
+for enc in ("utf-16", "utf-8", "cp1252"):
+    for end in ("\r", "\n"):
+        for at in (30, 12000):
+            show("r+ %s errors='replace' newline='\\n' lines ending %r, a bad byte at %d: the position saved at the end, seek, readline(), truncate()" % (enc, end, at), lambda: end_position(enc, end, at))

@@ -255,3 +255,22 @@ r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte a
 r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 2048 ([8192, 8192, 8192, 16392, 23890], 38, '135ebbeec5d867b8')
 r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 8190 ([8192, 8192, 8192, 16392, 23890], 37, 'd4d6db1241e7be99')
 r+ cp1252 errors='replace' newline='' lines ending '\r\n', an undecodable byte at 12000 ([8192, 8192, 8192, 16392, 23890], 38, '9c5e9e580e1b9a09')
+r+ cp1252 errors='replace' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ cp1252 errors='surrogateescape' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ cp1252 errors='ignore' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ utf-8 errors='replace' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ utf-8 errors='surrogateescape' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ utf-8 errors='ignore' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ utf-16 errors='replace' newline='\n': a bad byte just before 8192: readline() twice, truncate(), read(1), readline(), truncate() [11, 11, 8192, 1, 10, 8192]
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [2, (0, 63784), (31891, 63784)]
+r+ utf-16 errors='replace' newline='\n' lines ending '\r', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [2, (0, 63784), (31891, 63784)]
+r+ utf-16 errors='replace' newline='\n' lines ending '\n', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [3001, (0, 63784), (11, 63784)]
+r+ utf-16 errors='replace' newline='\n' lines ending '\n', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [3001, (0, 63784), (11, 63784)]
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [2, (0, 34891), (31891, 34891)]
+r+ utf-8 errors='replace' newline='\n' lines ending '\r', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [2, (0, 34891), (31891, 34891)]
+r+ utf-8 errors='replace' newline='\n' lines ending '\n', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [3001, (0, 34891), (11, 34891)]
+r+ utf-8 errors='replace' newline='\n' lines ending '\n', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [3001, (0, 34891), (11, 34891)]
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [2, (0, 31891), (31891, 31891)]
+r+ cp1252 errors='replace' newline='\n' lines ending '\r', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [2, (0, 31891), (31891, 31891)]
+r+ cp1252 errors='replace' newline='\n' lines ending '\n', a bad byte at 30: the position saved at the end, seek, readline(), truncate() [3001, (0, 31891), (11, 31891)]
+r+ cp1252 errors='replace' newline='\n' lines ending '\n', a bad byte at 12000: the position saved at the end, seek, readline(), truncate() [3001, (0, 31891), (11, 31891)]
