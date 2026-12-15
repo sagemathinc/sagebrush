@@ -546,6 +546,19 @@ for (const poll of [false, true]) {
 }
 // AUTH_LAPSED during a write: paused, the edit kept; on reconnect it's written
 {
+  const t = await open();
+  t.p.fail.write = [{ err: Object.assign(new Error("auth"), { code: "AUTH_LAPSED" }) }];
+  t.store.markEdited();
+  const p = t.store.save(docOf("later"));
+  await t.c.settle();
+  ok(t.last().state === "paused" && t.store.unsynced(), "auth lapse mid-write: paused, still unsynced");
+  t.s.emit("reconnected");
+  await t.c.advance(0);
+  ok((await p) === "saved" && /later/.test(t.p.text), "reconnected: the kept edit is written");
+  t.store.close();
+}
+// Also with history stamps and a concurrent push: both callers must settle.
+{
   const t = await open(undefined, { writes: true });
   t.p.fail.write = [{ err: Object.assign(new Error("auth"), { code: "AUTH_LAPSED" }) }];
   t.store.markEdited();
@@ -863,28 +876,34 @@ for (const during of ["ARCHIVED", "verification"]) {
 }
 // #15981: let a poll, dialog answer or reconnect pass a single outstanding reply.
 // The file service acts immediately. Only delivery of its result is delayed.
-function delayReply(p, method) {
+function delayReply(p, method, code) {
   const g = gated(), send = p.files[method];
   p.files[method] = async (...args) => {
     p.files[method] = send;
-    try { return await send(...args); } finally { await g.gate; }
+    try {
+      if (!code) return await send(...args);
+      p.calls.push(method === "read" ? "read" : "write");
+      throw Object.assign(new Error(code), { code, retryMs: 8000 });
+    } finally { await g.gate; }
   };
   return g.release;
 }
-const writableStore = (text) => openWithDrafts(memKv(), "t1", text, { writes: true });
+// Exercise confirmation both with an unchanged version (#15981) and after a touch (#15980).
+const writableStore = async (text) => ({ ...await openWithDrafts(memKv(), "t1", text, { writes: true }), confirmUnchanged: true });
 const reconnect = (s, write) => { s.caps.write = write; s.emit("reconnected"); };
 const refusedPair = async (c, calls) => {
   const results = await pending(c, calls);
   return Array.isArray(results) && results.length === 2 && results.every(readOnlyRefusal);
 };
-async function cleanAfterSave({ store, c, drafts, kv }) {
+async function cleanAfterSave({ store, c, drafts, kv, p, confirmUnchanged }) {
   await drafts.queue;
-  if (store.unsynced() || store.state !== "clean" || store.waiters.length || await kv.get(drafts.key)) return false;
-  if (await pending(c, store.push().then(() => true, () => false)) !== true) return false;
+  if (store.unsynced() || store.state !== "clean" || store.savedGen !== store.editGen || store.waiters.length || await kv.get(drafts.key)) return false;
+  if (await pending(c, store.push()).catch(() => false) !== undefined) return false;
   // A recovery copy, unlike an unsaved edit, needs a confirming read after 24 h.
   c.now += 25 * H;
+  if (!confirmUnchanged) p.touch();
   await store.check(); await drafts.queue;
-  return store.clearOrigin().then(() => true, () => false);
+  return store.state === "clean" && await store.clearOrigin().then(() => true, () => false);
 }
 for (const [method, answer] of [["read", "Reload"], ["read", "Overwrite"], ["read", "Copy"], ["read", "Cancel"],
     ["AUTH_LAPSED", "Reload"], ["ARCHIVED", "Cancel"], ["success", "Copy"], ["success", "Reload"], ["success", "Overwrite"]]) {
@@ -1110,6 +1129,309 @@ for (const latest of ["refused", "queued", "readOnly"]) {
     ok(!t.store.unsynced() && t.p.writes.length === 1 && t.p.text.includes(code) && back.cells[0].code === code, `reconnect writes only the latest ${latest} edit`);
   }
   t.store.close();
+}
+// #15980: the sign-in lapses before the write rejects. A later edit is refused, then the disk changes.
+async function archivedConflict(reconnect) {
+  const t = await open(undefined, { writes: true });
+  t.p.fail.write = [{ err: Object.assign(new Error("archived"), { code: "ARCHIVED" }) }];
+  const old = docOf("x = 2");
+  t.store.markEdited();
+  const first = t.store.save(old).catch((e) => e.code);
+  t.s.emit("authLapse");
+  const error = await first;
+  t.store.markEdited();
+  const refused = await t.store.save(docOf("x = 3")).catch((e) => e.refused);
+  t.p.edit(nb("outside"));
+  t.s.caps.write = reconnect === "writable";
+  t.s.emit("reconnected"); await t.c.advance(0);
+  if (error !== "ARCHIVED" || refused !== true || t.store.state !== "diskChanged") throw new Error("expected an archived conflict");
+  if (reconnect === "restored") {
+    t.s.emit("authLapse"); t.s.caps.write = true;
+    t.s.emit("reconnected"); await t.c.advance(0);
+  }
+  return { ...t, old };
+}
+for (const choice of ["overwrite", "saveAsCopy"]) {
+  const t = await archivedConflict("readOnly");
+  const calls = t.p.calls.length;
+  const error = await t.store[choice](docOf("x = 3")).catch((e) => e);
+  await t.c.advance(MIN_GAP);
+  const signOut = await t.store.clearOrigin().catch((e) => e.code);
+  ok(error?.refused === true && error.message === "not saved: read-only here" && t.p.calls.length === calls &&
+    t.p.count("write") === 1 && !t.p.count("create") && t.p.text === nb("outside") && t.store.asking === "diskChanged" &&
+    signOut === "UNSYNCED" && (await t.store.load()).cells[0].code === "x = 3",
+    `#15980: read-only ${choice} sends nothing and keeps x = 3 for sign-out`);
+  t.store.close();
+}
+// Write access can also return with the question still open. An older stamped snapshot must lose to
+// the kept edit, and a fresh editor snapshot can be newer still (before the next autosave).
+for (const which of ["writable", "restored", "typing"]) {
+  const t = await archivedConflict(which === "typing" ? "restored" : which);
+  const code = which === "typing" ? "x = 4" : "x = 3";
+  const result = await pending(t.c, t.store.overwrite(which === "restored" ? t.old : docOf(code)));
+  await t.c.advance(MIN_GAP);
+  ok(result === "saved" && t.p.count("write") === 2 && t.p.writes.length === 1 &&
+    JSON.parse(t.p.text).cells[0].source.join("") === code && !t.store.unsynced(),
+    `#15980: Overwrite (${which}) saves ${code} exactly once after ARCHIVED`);
+  t.store.close();
+}
+{
+  const t = await archivedConflict("restored");
+  const answer = t.store.overwrite(docOf("x = 3"));
+  // The verification read is still out when the session reconnects read-only again.
+  t.s.emit("authLapse"); t.s.caps.write = false; t.s.emit("reconnected");
+  const error = await pending(t.c, answer).catch((e) => e);
+  await t.c.advance(MIN_GAP);
+  ok(error?.refused === true && error.message === "not saved: read-only here" && t.p.count("write") === 1 &&
+    t.p.text === nb("outside") && t.store.unsynced() && t.store.newestOwn().cells[0].code === "x = 3",
+    "#15980: Overwrite loses write access during verification and keeps the edit");
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: true });
+  t.p.files.create = async () => {
+    t.p.calls.push("create");
+    t.s.caps.write = false;
+    throw Object.assign(new Error("taken"), { code: "EEXIST" });
+  };
+  const error = await t.store.saveAsCopy(t.doc).catch((e) => e);
+  ok(error?.refused === true && error.message === "not saved: read-only here" && t.p.count("create") === 1,
+    "#15980: Save as copy loses write access before retrying a taken name");
+  t.store.close();
+}
+{
+  const t = await open(undefined, { writes: true, write: false });
+  t.s.caps.write = true;
+  const calls = t.p.calls.length;
+  for (const choice of ["overwrite", "saveAsCopy"]) {
+    const e = await t.store[choice](t.doc).catch((e) => e);
+    ok(t.store.state === "readOnly" && e?.refused === true && e.message === "not saved: read-only here" &&
+      t.p.calls.length === calls, `#15980: the readOnly state alone blocks ${choice}`);
+  }
+  t.store.close();
+}
+// The reconnect's poll sees outside while the resumed x = 3 is verifying. Save as copy
+// follows the entry's unchanged-editor path (create the copy, then reload the original).
+for (const choice of ["Overwrite", "DISK_FULL", "read-only", "Reload", "Save as copy", "Cancel"]) {
+  const t = await openWithDrafts(memKv(), "t1", undefined, { writes: true });
+  t.p.fail.write = [{ err: { code: "ARCHIVED" } }];
+  t.store.markEdited(); await t.store.save(docOf("x = 2")).catch(() => {});
+  t.store.markEdited(); await t.store.save(docOf("x = 3")).catch(() => {});
+  t.s.emit("authLapse");
+  if (choice !== "Cancel") t.p.edit(nb("outside"));
+  const release = delayReply(t.p, "read");
+  t.s.emit("reconnected");
+  if (choice === "Cancel") t.p.edit(nb("outside")); // the held read saw the original base
+  await t.c.advance(0);
+  const asking = t.store.asking === "diskChanged" && t.store.inflight?.text.includes("x = 3");
+  const doc = docOf("x = 4");
+  let answer, copied, reloaded;
+  if (choice === "Cancel") t.store.hold();
+  else if (choice === "Reload" || choice === "Save as copy") {
+    if (choice === "Save as copy") {
+      t.p.files.create = async (_, bytes) => { copied = new TextDecoder().decode(bytes); };
+      await t.store.saveAsCopy(doc);
+    }
+    reloaded = t.store.reload();
+  } else {
+    if (choice === "DISK_FULL") {
+      const write = t.p.files.writeIfUnchanged;
+      t.p.files.writeIfUnchanged = (...args) => {
+        if (new TextDecoder().decode(args[1]).includes("x = 4")) t.p.fail.write = [{ err: { code: "DISK_FULL" } }];
+        return write(...args);
+      };
+    }
+    answer = t.store.overwrite(doc).catch((e) => e.refused ? "refused" : e.code);
+    if (choice === "read-only") { t.s.caps.write = false; t.s.emit("reconnected"); }
+  }
+  release(); await t.c.settle(); await t.c.advance(2 * MIN_GAP);
+  const result = await pending(t.c, answer);
+  const untouched = t.p.text === nb("outside") && !t.p.writes.length;
+  const final = choice === "Overwrite" ? result === "saved" && t.p.writes.length === 1 && t.p.text.includes("x = 4") && await cleanAfterSave(t)
+    : choice === "read-only" ? result === "refused" && untouched && t.store.asking && t.store.newestOwn().cells[0].code === "x = 4"
+    : choice === "DISK_FULL" ? result === "DISK_FULL" && untouched && t.store.asking && t.store.savedGen < t.store.editGen
+    : choice === "Cancel" ? untouched && t.p.count("write") === 1 && t.store.state === "held" && t.store.newestOwn().cells[0].code === "x = 3"
+    : untouched && reloaded?.cells[0].code === "outside" && !t.store.unsynced() && (choice !== "Save as copy" || copied?.includes("x = 4"));
+  ok(asking && !t.store.waiters.length && final, `#15980 verification: ${choice} supersedes the archived edit`);
+  t.store.close();
+}
+// An earlier write can also answer after the poll and the choice. A success landed
+// before the outside change. A service delay still applies to the new Overwrite.
+for (const [choice, code] of [["Overwrite", null], ["Cancel", null], ["Reload", "AUTH_LAPSED"], ["Cancel", "OFFLINE"],
+    ["Cancel", "ARCHIVED"], ["Overwrite", "RATE_LIMITED"], ["Overwrite", "PROJECT_MOVING"]]) {
+  const t = await openWithDrafts(memKv(), "t1", undefined, { writes: true });
+  const release = delayReply(t.p, "writeIfUnchanged", code);
+  t.store.markEdited(); const first = t.store.save(docOf("x = 2")); await t.c.settle();
+  t.p.edit(nb("outside")); t.s.emit("authLapse"); t.s.emit("reconnected"); await t.c.advance(0);
+  let answer;
+  if (choice === "Reload") t.store.reload();
+  else if (choice === "Cancel") t.store.hold();
+  else answer = t.store.overwrite(docOf("x = 4")).catch((e) => e.code);
+  release(); await t.c.settle();
+  await t.c.advance(7999);
+  const waited = !code || t.p.count("write") === 1;
+  await t.c.advance(1);
+  const final = choice === "Overwrite" ? await pending(t.c, answer) === "saved" && t.p.text.includes("x = 4") && await cleanAfterSave(t)
+    : t.p.text === nb("outside") && (choice === "Reload" ? !t.store.unsynced() : t.store.state === "held" && t.store.unsynced());
+  ok((await pending(t.c, first))?.policy === "ask" && waited && final && !t.store.waiters.length,
+    `#15980 write: ${choice} survives late ${code ?? "success"} after reconnect`);
+  t.store.close();
+}
+// Both a silent capability change and a reconnect can revoke access during the wait.
+for (const code of ["RATE_LIMITED", "PROJECT_MOVING"]) for (const reconnect of [false, true]) {
+  const t = await openWithDrafts(memKv(), "t1", undefined, { writes: true });
+  t.store.markEdited(); t.p.edit(nb("outside")); await t.store.check();
+  t.p.fail.write = [{ err: { code, retryMs: 6000 } }];
+  const answer = t.store.overwrite(docOf("x = 4")).catch((e) => e);
+  await t.c.settle();
+  t.s.caps.write = false;
+  if (reconnect) t.s.emit("reconnected");
+  await t.c.advance(6000);
+  const refused = (await pending(t.c, answer))?.refused === true && !t.store.waiters.length && t.store.asking === "diskChanged" &&
+    t.p.count("write") === 1 && t.p.text === nb("outside") && t.store.savedGen < t.store.editGen && t.store.newestOwn().cells[0].code === "x = 4";
+  t.s.caps.write = true;
+  const retry = t.store.overwrite(docOf("x = 4")).catch(() => false);
+  await t.c.advance(MIN_GAP);
+  ok(refused && await pending(t.c, retry) === "saved" && t.p.count("write") === 2 && await cleanAfterSave(t),
+    `#15980 retry: ${code}, ${reconnect ? "read-only reconnect" : "caps only"} refuses, then access returns`);
+  t.store.close();
+}
+// Read-only reconnect while verifying the choice. The dialog and a concurrent push
+// must both be released, even if the old session's reply fails or arrives much later.
+const delays = ["RATE_LIMITED", "PROJECT_MOVING"];
+for (const conflict of [false, true]) for (const code of conflict ? delays : [null, "OFFLINE", "AUTH_LAPSED", "ARCHIVED", ...delays]) {
+  const t = await openWithDrafts(memKv(), "t1", undefined, { writes: true });
+  t.store.markEdited(); t.p.edit(nb("outside"));
+  if (conflict) { await t.store.check(); t.p.fail.write = [{ err: { code: "CONFLICT" } }]; }
+  else { t.s.emit("reconnected"); await t.c.advance(0); }
+  const release = delayReply(t.p, "read", code);
+  const answer = t.store.overwrite(docOf("x = 4")).catch((e) => e);
+  const push = t.store.push().catch((e) => e);
+  await t.c.settle();
+  const sent = conflict ? 1 : 0;
+  t.s.emit("authLapse"); t.s.caps.write = false; t.s.emit("reconnected"); await t.c.advance(0);
+  const refused = (await pending(t.c, answer))?.refused === true && (await pending(t.c, push))?.refused === true;
+  release(); await t.c.settle();
+  const kept = t.store.state === "diskChanged" && !t.store.paused && !t.store.waiters.length && t.p.count("write") === sent &&
+    t.p.text === nb("outside") && t.store.savedGen < t.store.editGen && (await t.kv.get(t.drafts.key))?.doc.cells[0].code === "x = 4";
+  t.s.caps.write = true;
+  const retry = t.store.overwrite(docOf("x = 4")).catch(() => false);
+  await t.c.advance(7999);
+  const waited = !delays.includes(code) || t.p.count("write") === sent;
+  await t.c.advance(1);
+  ok(refused && kept && waited && await pending(t.c, retry) === "saved" && t.p.count("write") === sent + 1 && t.p.text.includes("x = 4") && await cleanAfterSave(t),
+    `#15980 read-only: late ${conflict ? "conflict read" : "verification"} ${code ?? "success"} leaves Overwrite usable`);
+  t.store.close();
+}
+// A change event can precede its snapshot. Resuming the last document must not
+// credit that later edit or leave push waiting for a generation nobody submitted.
+for (const kept of ["refused", "queued"]) {
+  const t = await openWithDrafts(memKv());
+  t.p.fail.write = [{ err: { code: "ARCHIVED" } }];
+  t.store.markEdited(); await t.store.save(docOf("x = 2")).catch(() => {});
+  t.store.markEdited();
+  if (kept === "queued") t.store.noteQueued(docOf("x = 3"));
+  else await t.store.save(docOf("x = 3")).catch(() => {});
+  const gen = t.store.editGen;
+  t.store.markEdited();
+  t.s.emit("reconnected");
+  const push = t.store.push().catch((e) => e.code);
+  await t.c.advance(MIN_GAP);
+  const dirty = t.p.text.includes("x = 3") && t.store.savedGen === gen && t.store.unsynced() &&
+    await pending(t.c, push) === "UNSYNCED" && !t.store.waiters.length;
+  const save = t.store.save(docOf("x = 4"));
+  await t.c.advance(MIN_GAP);
+  ok(dirty && await pending(t.c, save) === "saved" && t.p.text.includes("x = 4") && await cleanAfterSave(t),
+    `#15980 resumed ${kept} snapshot covers only its own generation`);
+  t.store.close();
+}
+// Even a retry of the same stamped snapshot and a push during Reload must
+// finish without reviving the discarded document when the old reply arrives.
+{
+  const t = await openWithDrafts(memKv());
+  const release = delayReply(t.p, "writeIfUnchanged", "OFFLINE");
+  const old = docOf("x = 2");
+  t.store.markEdited(); const first = t.store.save(old);
+  t.p.edit(nb("outside")); await t.store.check(); t.store.reload();
+  const again = t.store.save(old), push = t.store.push().catch((e) => e.code);
+  release(); await t.c.settle(); await t.c.advance(2 * MIN_GAP);
+  ok((await pending(t.c, first))?.policy === "ask" && await pending(t.c, again) === "saved" &&
+    await pending(t.c, push) !== "pending" && !t.store.waiters.length && !t.store.unsynced() && t.p.count("write") === 1 &&
+    t.p.text === nb("outside"), "#15980 Reload: a retry and push cannot rejoin discarded work");
+  t.store.close();
+}
+// The saving notification runs synchronously, before the service call.
+{
+  const t = await openWithDrafts(memKv());
+  t.store.markEdited(); t.p.edit(nb("outside")); await t.store.check();
+  t.store.onState(({ state }) => { if (state === "saving") t.s.caps.write = false; });
+  const result = await pending(t.c, t.store.overwrite(docOf("x = 4"))).catch((e) => e);
+  ok(result?.refused === true && !t.store.waiters.length && t.store.asking === "diskChanged" && !t.p.count("write") &&
+    t.p.text === nb("outside"), "#15980 Overwrite: access lost on saving, before dispatch");
+  t.store.close();
+}
+// An old session's refusal cannot pause a writable reconnect.
+for (const code of ["AUTH_LAPSED", "ARCHIVED"]) {
+  const t = await openWithDrafts(memKv());
+  t.store.markEdited(); t.p.edit(nb("outside")); t.s.emit("reconnected"); await t.c.advance(0);
+  const release = delayReply(t.p, "read", code);
+  const answer = t.store.overwrite(docOf("x = 4")).catch(() => false);
+  t.s.emit("authLapse"); t.s.emit("reconnected"); await t.c.advance(0);
+  release(); await t.c.settle(); await t.c.advance(MIN_GAP);
+  ok(await pending(t.c, answer) === "saved" && t.p.count("write") === 1 && t.p.text.includes("x = 4") &&
+    await cleanAfterSave(t), `#15980 writable: late verification ${code} retries on the new session`);
+  t.store.close();
+}
+// The session opens read-only and later becomes writable, without browser drafts.
+{
+  const { store, p, s, c } = await open(undefined, { writes: true, write: false });
+  reconnect(s, true);
+  const old = docOf("A");
+  store.markEdited(); await store.save(old); await c.advance(MIN_GAP);
+  store.markEdited(); store.noteQueued(docOf("B"));
+  p.edit(nb("outside")); await store.check();
+  const answer = store.overwrite(old); await c.advance(MIN_GAP);
+  ok(await pending(c, answer) === "saved" && p.text.includes('"B"') && !store.unsynced(),
+    "Overwrite uses the newest queued snapshot after opening read-only");
+  store.close();
+}
+// Retry Overwrite with A after B was submitted. A later change has no snapshot yet.
+for (const during of ["write", "read-only"]) {
+  const { store, p, s, c } = await writableStore();
+  const old = docOf("A");
+  store.markEdited(); await store.save(old); await c.advance(MIN_GAP);
+  const release = during === "write" ? delayReply(p, "writeIfUnchanged") : null;
+  s.caps.write = during === "write";
+  const next = docOf("B");
+  store.markEdited(); const b = store.save(next).catch((e) => e.refused);
+  await c.settle();
+  if (release) next.cells[0].code = "C"; // The write owns the serialized B.
+  const gen = store.editGen;
+  store.markEdited(); p.edit(nb("outside")); await store.check();
+  s.caps.write = true;
+  const answer = store.overwrite(old);
+  release?.(); await c.settle(); await c.advance(MIN_GAP);
+  const result = await pending(c, b);
+  ok((release ? result?.policy === "ask" : result === true) && await pending(c, answer) === "saved" &&
+    p.text.includes('"B"') && store.savedGen === gen && store.unsynced() && !store.waiters.length,
+    `Overwrite during ${during} uses B without crediting a later unsent change`);
+  store.close();
+}
+// A poll reads an intermediate version before the conflict read offers the latest one.
+{
+  const t = await writableStore(), { store, p, c } = t;
+  p.edit(nb("first"));
+  const reply = delayReply(p, "writeIfUnchanged", "CONFLICT");
+  store.markEdited(); const save = store.save(docOf("mine")); await store.check();
+  p.edit(nb("intermediate"));
+  const read = delayReply(p, "read"), poll = store.check(); await c.settle();
+  p.edit(nb("latest")); reply(); await c.settle();
+  const chosen = store.reload();
+  read(); await poll;
+  ok((await pending(c, save))?.policy === "ask" && chosen?.cells[0].code === "latest" &&
+    !t.docs.length && store.diskText === p.text && !store.unsynced(),
+    "Reload keeps the latest conflict read when an older poll returns");
+  store.close();
 }
 // (#6279 with #13994) a "Can't open" placeholder saved in the refused state after a refused real edit, with an ARCHIVED
 // write pending: kept as the refused document, but never the newest own one, so the reconnect's resumed write is the

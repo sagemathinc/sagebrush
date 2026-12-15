@@ -117,6 +117,20 @@ async function conflicted(t) {
   await click(t.root, "Reload");
   ok(t.applied.at(-1)?.d.cells[0].code === "theirs" && t.root.children.length === 0, "15: and Reload still gives the disk version");
 }
+// #15980: a refusal must release the dialog's busy flag, even if the old read fails.
+for (const code of ["RATE_LIMITED", "AUTH_LAPSED"]) {
+  const t = setup(); await conflicted(t);
+  t.emit("reconnected");
+  let fail;
+  t.files.read = () => new Promise((_, reject) => { fail = reject; });
+  const answer = click(t.root, "Overwrite");
+  t.store.session.caps.write = false; t.emit("reconnected");
+  fail({ code, retryMs: 8000 });
+  await Promise.race([answer, new Promise((resolve) => setTimeout(resolve, 0))]);
+  await click(t.root, "Cancel");
+  ok(t.store.state === "held" && !t.store.waiters.length && t.text === nb("theirs") && t.root.children.length === 1,
+    `#15980: Cancel works after Overwrite loses access and verification returns ${code}`);
+}
 // a Codex review, 9: held, the disk becomes invalid JSON: Reload is disabled, and does nothing if pressed
 {
   const t = setup(); await conflicted(t);
