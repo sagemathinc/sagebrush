@@ -180,9 +180,11 @@ def _square(M, name):
 @_bi("sqrtm")
 def sqrtm_(nargout, x):
     """X = sqrtm(A), the principal square root, and [X, residual] = sqrtm(A), residual
-    norm(A - X^2, 'fro') / norm(A, 'fro'): by the complex Schur form A = Q T Q^H (exactly
-    T = A for a triangular A) and the Bjorck-Hammarling recurrence on T, or by A's
-    eigenvectors when they are a well-conditioned basis of a real A.  One output warns
+    norm(A - X^2, 1) / norm(A, 1) (computed in range): by the complex Schur form A = Q T Q^H
+    (exactly T = A for a triangular A or a permutation of one) and the Bjorck-Hammarling
+    recurrence on T, T's zero eigenvalues made contiguous first (a semisimple zero eigenvalue
+    then has a finite root), or by A's eigenvectors when they are a well-conditioned basis of
+    a real A.  One output warns
     when A is exactly singular (a zero eigenvalue), as the page says"""
     from _matlab_matfun import sqrtm
     return sqrtm(nargout, x)
@@ -207,13 +209,14 @@ def funm_(nargout, x, f, options=None):
     Schur-Parlett method (Davies and Higham): the complex Schur form A = Q T Q^H (exactly
     T = A for a triangular A), T's eigenvalues within TolBlk (0.1) of each other in blocks,
     f of each block by f's Taylor series at the mean of its eigenvalues (fun(x, k), the k-th
-    derivative, k = 0 for f itself), summed until two terms are below TolTay (eps) relative,
-    at most MaxTerms (250), then the block Parlett recurrence between the blocks.  The named
+    derivative, k = 0 for f itself), summed until Davies and Higham's bound on the remainder
+    is below TolTay (eps) relative, at most MaxTerms (250), then the block Parlett recurrence between the blocks.  The named
     built-ins @sin, @cos, @sinh and @cosh have their own derivatives; @exp is expm, @log
     logm (without its warning) and @sqrt sqrtm.  A real A whose
     eigenvectors are a well-conditioned basis is evaluated through them, fun(x, 0) at its
     eigenvalues.  Sagebrush's own: a callback of one input is called with x alone (no
-    derivatives: a block of close eigenvalues of size over 1 is then refused); options' Ord is
+    derivatives: a block of close eigenvalues of size over 1 that is not diagonal is then
+    refused); options' Ord is
     not supported (MaxSqrt and Display are accepted, Display ignored).  exitflag is 1 when a
     Taylor series did not converge (with one output, a warning)"""
     from _matlab_matfun import funm

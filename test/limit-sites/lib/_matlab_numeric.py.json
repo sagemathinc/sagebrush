@@ -19,7 +19,7 @@
   "owner": "MATLAB interpolation",
   "row": "inv-21"
  },
- "lib/_matlab_numeric.py :: funm_ :: at most MaxTerms (250), then the block Parlett recurrence between the blocks. The named #0": {
+ "lib/_matlab_numeric.py :: funm_ :: is below TolTay (eps) relative, at most MaxTerms (250), then the block Parlett recurrence between the blocks. The named #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"

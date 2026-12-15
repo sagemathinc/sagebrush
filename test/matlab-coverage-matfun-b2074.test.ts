@@ -80,3 +80,48 @@ test("B2074 P2: second outputs, funm's options and the documented warnings", () 
   ].join("\n"));
   assert.deepEqual(lines(out), ["0 0 1 0 1 0", "1", "MATLAB:logm:nonPosRealEig 3.14159", "MATLAB:sqrtm:SingularMatrix", "[] 0"]);
 });
+
+// Codex round 1 on #16548: each row failed before its fix.
+test("B2074 round 1: logm with opposite eigenvalues, and a Schur form that keeps a large coupling", () => {
+  const out = run([
+    // (#1: (log 1 - log(-1)) / (1 - (-1)) has b + a = 0 in the atanh form)
+    "lastwarn(''); L = logm(diag([-1 1])); [~, id] = lastwarn; fprintf('%d %s\\n', isequal(L, diag([pi*1i 0])), id);",
+    "fprintf('%d\\n', isequal(funm(diag([-1 1]), @log), diag([pi*1i 0])));",
+    "L = logm([1i 1; 0 -1i]); fprintf('%d\\n', norm(L - [pi*1i/2 pi/2; 0 -pi*1i/2], 1) < 1e-15);",
+    // (#3: 1e-16 against 1e16 is not negligible: (A + I)/sqrt(5) is A's root, A^2 = 3 A - I)
+    "A = [1 1e16; 1e-16 2]; X = sqrtm(A); E = (A + eye(2))/sqrt(5); fprintf('%d\\n', max(max(abs(X - E)./abs(E))) < 1e-12);",
+    // (log(I + N) with N^2 = -I: log(sqrt(2)) I + (pi/4) N)
+    "L = logm([1 1e16; -1e-16 1]); fprintf('%d\\n', abs(L(1, 2) - pi*1e16/4) < 1e16*1e-12);",
+    // (#13: a permutation of a triangular matrix, (A - I)^3 = 0)
+    "A = [1 0 0; 0 1 1; 1e16 0 1]; E = expm(A); F = funm(A, @exp);",
+    "fprintf('%d %d %d\\n', abs(E(3, 1) - exp(1)*1e16) <= 1e16*4*eps, abs(E(1, 1) - exp(1)) <= 4*eps, norm(F - E, 1) <= 1e16*1e-14);",
+  ].join("\n"));
+  assert.deepEqual(lines(out), ["1 MATLAB:logm:nonPosRealEig", "1", "1", "1", "1", "1 1 1"]);
+});
+
+test("B2074 round 1: funm's unary callbacks, Taylor termination and complex results", () => {
+  const out = run([
+    // (#4: a diagonal matrix needs no derivatives, also with close eigenvalues)
+    "fprintf('%d\\n', isequal(funm(diag([1 1.01]), @(x) x.^2), diag([1 1.01].^2)));",
+    // (#6: f(0) = f'(0) = f''(0) = 0 does not end the series: J^3)
+    "J = diag(ones(3, 1), 1); f = @(x, k) (k == 0)*x.^3 + 3*(k == 1)*x.^2 + 6*(k == 2)*x + 6*(k == 3);",
+    "[F, k] = funm(J, f); fprintf('%d %d %g\\n', isequal(F, J^3), F(1, 4), k);",
+    // (#7: a complex f's tiny imaginary part is its value, not rounding)
+    "[F, k] = funm([0 1; 0 0], @(x, k) 1e-20i*exp(x)); fprintf('%d %g\\n', isequal(F, 1e-20i*[1 1; 0 1]), k);",
+  ].join("\n"));
+  assert.deepEqual(lines(out), ["1", "1 1 0", "1 0"]);
+});
+
+test("B2074 round 1: sqrtm's 1-norm residual in range, and a singular matrix's finite root", () => {
+  const out = run([
+    // (#8: norm(A - X^2, 1)/norm(A, 1) with the returned X)
+    "A = diag([2 1]); [X, r] = sqrtm(A); fprintf('%d\\n', r == norm(A - X^2, 1)/norm(A, 1));",
+    "[X, r] = sqrtm(3e200); fprintf('%d %d\\n', isfinite(r), r == abs(3e200 - X^2)/3e200);",
+    // (#12: A^2 = 2 A, a semisimple zero eigenvalue: the principal root A/sqrt(2))
+    "A = [0 1 1; 0 2 2; 0 0 0]; [X, r] = sqrtm(A); fprintf('%d %d\\n', norm(X - A/sqrt(2), 1) < 1e-15, r < 1e-15);",
+    "lastwarn(''); X = sqrtm(A); [~, id] = lastwarn; fprintf('%d %s\\n', all(isfinite(X(:))), id);",
+    // (a Jordan block of 0 has no square root: Inf, and the warning)
+    "lastwarn(''); X = sqrtm([0 1; 0 0]); [~, id] = lastwarn; fprintf('%d %s\\n', isinf(X(1, 2)), id);",
+  ].join("\n"));
+  assert.deepEqual(lines(out), ["1", "1 1", "1 1", "1 MATLAB:sqrtm:SingularMatrix", "1 MATLAB:sqrtm:SingularMatrix"]);
+});

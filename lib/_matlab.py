@@ -8562,17 +8562,17 @@ def null_(x):
 @_bs("expm")
 def expm_(x):
     """exp(A) by scaling and squaring: the Taylor series of A / 2^s (norm at most 1/2), squared s times;
-    a triangular A (upper, or lower through its reversal J A J) with the diagonal and first superdiagonal of
-    each square recomputed exactly (lib/_matlab_matfun._expm_tri)"""
+    a triangular A (upper, or a permutation of one, lower through its reversal J A J: lib/_matlab_matfun._tri_perm)
+    with the diagonal and first superdiagonal of each square recomputed exactly (lib/_matlab_matfun._expm_tri)"""
     M = _mat(x)
     n = M.shape[0]
     import _matlab_matfun as mn
     if n and M.shape[1] == n and np.all(np.isfinite(M)):
-        kind = mn._triangular(M)
-        if kind == "upper":
-            return _unmat(mn._expm_tri(M))
-        if kind == "lower":
-            return _unmat(np.array(mn._expm_tri(np.array(M[::-1, ::-1]))[::-1, ::-1]))
+        p = mn._tri_perm(M)
+        if p is not None:
+            if np.array_equal(p, np.arange(n)):
+                return _unmat(mn._expm_tri(M))
+            return _unmat(mn._unperm(mn._expm_tri(np.array(np.array(M[p])[:, p])), p))
     nrm = float(np.max(np.sum(np.abs(M), axis=0))) if n else 0.0
     s = max(0, int(_math.ceil(_math.log2(nrm))) + 1) if nrm > 0.5 else 0
     # (2^s itself may be out of range, A / 2^s not)
