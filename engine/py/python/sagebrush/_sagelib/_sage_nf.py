@@ -734,7 +734,8 @@ class NumberField_absolute:
         """Apply the proof policy once, including on cache hits (see lib/_erh.py)."""
         if not _proof_required(proof):
             return self._bnf_conditional()
-        order = self._nfdata().get("assumes", [])
+        # (a probable prime the maximal order assumes is proven by Miller's test under ERH where it can be: _erh.unproven)
+        order = _unproven(self._nfdata().get("assumes", []))
         if order:
             raise NotImplementedError("%s with proof=True needs more than ERH.\nThe maximal order assumes %s" % (what, "; ".join(order)))
         if unconditional:
@@ -894,7 +895,7 @@ class NumberField_absolute:
             # proof mode, without the class group, whose relation search a
             # low nf.relation_rounds stops; only the maximal order's own
             # assumptions still apply to a proof)
-            order = self._nfdata().get("assumes", [])
+            order = _unproven(self._nfdata().get("assumes", []))
             if _proof_required(proof) and order:
                 raise NotImplementedError("regulator with proof=True needs more than ERH.\nThe maximal order assumes %s" % "; ".join(order))
             return _sa().RR(1)

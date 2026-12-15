@@ -29,9 +29,70 @@ from the following separate results (natural logarithms).
   multiple h*R* is strictly below twice that lower bound.
 """
 
+import math
+import re
+
 PROVEN_HYPOTHESES = frozenset({"GRH"})
+
+# (the engine's wording for a maximal order's probable prime above 2^64, engine/web/src/lib.rs assumes_with)
+_PROBABLE_PRIME = re.compile(r"(\d+) is prime \(Baillie-PSW\)")
+_MILLER_PROVEN = {}
+# (unproven() runs Miller's test on probable primes below this: about 16000 bases at the limit, a fraction of a second;
+# a larger one stays an assumption, the engine's own primality proofs being the way past it)
+MILLER_DISCHARGE_LIMIT = 2 ** 128
+
+
+def miller_proves_prime(n):
+    """Whether Miller's test proves n prime under ERH: no witness among the
+    bases 2 through 2 ln(n)^2 (Bach, Math. Comp. 55 (1990), Theorem 3; see
+    ERH_THEOREM). The bound is taken one past its float floor, so a rounding
+    error can only add a base. A composite n gives False.
+
+    EXAMPLES::
+
+        sage: import _erh
+        sage: _erh.miller_proves_prime(50261106447997346213579545740119923), _erh.miller_proves_prime(2^64 + 1)
+        (True, False)
+    """
+    n = int(n)
+    if n < 2:
+        return False
+    if n < 4:
+        return True
+    if n % 2 == 0:
+        return False
+    r = _MILLER_PROVEN.get(n)
+    if r is None:
+        d, s = n - 1, 0
+        while d % 2 == 0:
+            d //= 2
+            s += 1
+        r = True
+        for a in range(2, min(int(2 * math.log(n) ** 2) + 1, n - 1) + 1):
+            x = pow(a, d, n)
+            if x == 1 or x == n - 1:
+                continue
+            for _ in range(s - 1):
+                x = x * x % n
+                if x == n - 1:
+                    break
+            else:
+                r = False
+                break
+        _MILLER_PROVEN[n] = r
+    return r
 
 
 def unproven(assumes):
-    """Return the outstanding assumptions in engine order."""
-    return [a for a in assumes if a not in PROVEN_HYPOTHESES]
+    """Return the outstanding assumptions in engine order: not those ERH
+    proves, GRH itself and a probable prime below MILLER_DISCHARGE_LIMIT that
+    Miller's test to Bach's bound proves prime (miller_proves_prime)."""
+    out = []
+    for a in assumes:
+        if a in PROVEN_HYPOTHESES:
+            continue
+        m = _PROBABLE_PRIME.fullmatch(a)
+        if m and int(m.group(1)) < MILLER_DISCHARGE_LIMIT and miller_proves_prime(int(m.group(1))):
+            continue
+        out.append(a)
+    return out
