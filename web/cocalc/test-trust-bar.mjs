@@ -6,6 +6,7 @@
 // in its click.
 //   bun web/cocalc/test-trust-bar.mjs
 import { deleteLocalHistory, isCocalcEntry, lapseFor, LOCAL_HISTORY_DBS, LOCAL_HISTORY_WAIT_MS, trustBar, trustText } from "./trust-bar.js";
+import { CocalcProjectStore } from "./store.js";
 import { fakeSession } from "./fake-session.js";
 import { Drafts, DRAFT_EXPIRY_MS, draftKey, SESSION_MARKER } from "./drafts.js";
 import { readdirSync, readFileSync } from "node:fs";
@@ -183,6 +184,18 @@ const originDrafts = (kv) => new Drafts({ kv, project: "p", path: "", tab: "", n
   bar.destroy();
   ok(h.listeners.authLapse.size === 0 && h.listeners.reconnected.size === 0 && root.children.length === 0, "destroy: its listeners off, the bar removed");
 }
+{
+  // (#6276: a file that can't be written here has its edits locked, so an ended sign-in says only running goes on)
+  const texts = [];
+  for (const store of [{ runOnly: true }, { runOnly: false }]) {
+    const doc = fakeDoc(), root = doc.createElement("div"), h = session();
+    const bar = trustBar({ session: h.s, store, root, doc });
+    h.emit("authLapse", { reason: "SID_DEAD" });
+    texts.push(all(bar.el).find((e) => e.className === "sb-trust-lapse").textContent);
+    bar.destroy();
+  }
+  ok(/Running goes on here\.$/.test(texts[0]) && !/Editing/.test(texts[0]) && /Editing and running go on here\.$/.test(texts[1]), `an ended sign-in: run-only says running goes on, never editing; writable says both (${JSON.stringify(texts)})`);
+}
 
 // SEC C2 (#5926's review): the entry's origin, where the page token lives in sessionStorage, runs nothing a user wrote
 // as its own: every frame the notebook page makes is sandboxed to an opaque origin (allow-scripts, never
@@ -335,6 +348,38 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   ok(calls.at(-1) === "signOut" && /^Signed out of Sagebrush/.test(all(root).find((e) => e.className === "sb-trust-status").textContent), "onSignedOut throwing: the bar still says signed out");
 }
 
+for (const code of ["DISK_FULL", "OFFLINE"]) {
+  const f = fakeSession(), doc = fakeDoc(), root = doc.createElement("div");
+  const st = new CocalcProjectStore({ ...f, path: "a.ipynb", writes: true });
+  let cleared = 0;
+  trustBar({ session: f.session, store: st, root, doc, clearLocal: async () => { cleared++; } });
+  st.attachHistory(Promise.resolve({ on: () => () => {}, patches: () => [{ time: "a", wall: 1 }] }));
+  await settle(); await st.recorder.flush();
+  f.fail(code, { verbs: ["create"] });
+  const button = byText(root, "Sign out of Sagebrush");
+  await button.onclick();
+  const status = all(root).find((e) => e.className === "sb-trust-status").textContent;
+  ok(!f.signedOut && !cleared && !st.closed && !button.disabled && /Not signed out: .*history.*Nothing was cleared/.test(status)
+    && ![...f.disk.keys()].some((p) => p.includes("/seg-")), code + " sealing at sign-out: keep local history and explain the refusal");
+  await button.onclick();
+  ok(f.signedOut && cleared === 1 && [...f.disk.keys()].filter((p) => p.includes("/seg-")).length === 1,
+    code + " sealing at sign-out: retry seals before clearing");
+  st.close();
+}
+{
+  const f = fakeSession(), doc = fakeDoc(), root = doc.createElement("div");
+  const drafts = new Drafts({ kv: memKv(), project: f.session.projectId, path: "a.ipynb", tab: "t" });
+  const st = new CocalcProjectStore({ ...f, drafts, path: "a.ipynb", writes: true });
+  trustBar({ session: f.session, store: st, root, doc, clearLocal: async () => {} });
+  st.attachHistory(new Promise(() => {}));
+  f.lapse("EXAM_MODE");
+  const discard = byText(root, "Sign out and discard what isn't saved");
+  await discard.onclick();
+  const done = discard.onclick();
+  await Promise.race([done, new Promise((r) => setTimeout(r, 100))]);
+  ok(f.signedOut && st.closed, "confirmed discard after EXAM_MODE skips unresolved TimeTravel");
+  st.close();
+}
 // the final review's findings (Codex at a2be02df)
 {
   // (1) a second tab keeps a draft while the local history is being deleted: refused, the draft and session kept
