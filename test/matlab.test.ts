@@ -3086,6 +3086,81 @@ test("axis image and axis tight: automatic tight limits that follow the data; ax
   }
 });
 
+// (MathWorks: axis manual, and xlim/ylim manual or XLimMode 'manual', freeze
+// the limits at their current values, the tight ones after axis tight or axis
+// image (axis tight manual is the documented way to keep them as data is
+// added); a replacing plot (hold off) resets the axes, the plot box's aspect
+// ratio among them. #15800 review)
+test("axis tight manual, xlim/ylim manual after axis tight or image freeze the shown limits; a new plot resets axis square (#15800)", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "sb-axman-"));
+  try {
+    const modes = "disp([get(gca,'XLimMode') ' ' get(gca,'YLimMode')]);";
+    const code = [
+      `plot([0 4],[0 1]); axis tight manual; hold on; plot([4 8],[1 2]); disp(mat2str(axis)); ${modes}`,
+      `figure; imagesc([1 3],[10 12],[1 2 3;4 5 6]); axis image manual; hold on; plot([1 3],[14 16]); disp(mat2str(axis)); ${modes}`,
+      "figure; plot([10 20],[3 7]); axis tight; xlim manual; disp(mat2str(xlim)); saveas(gcf,'xman.svg');",
+      "figure; plot([10 20],[3 7]); axis tight; set(gca,'XLimMode','manual'); disp(mat2str(xlim));",
+      "figure; plot([10 20],[3 7]); axis tight; xlim('manual'); hold on; plot([0 30],[0 9]); disp(mat2str(axis));",
+      "figure; imagesc([1 3],[10 12],[1 2 3;4 5 6]); axis image; ylim manual; disp(mat2str(ylim)); saveas(gcf,'yman.svg');",
+      "figure; plot(1:10); saveas(gcf,'plain.svg');",
+      "figure; plot(1:3); axis square; plot(1:10); disp(get(gca,'PlotBoxAspectRatioMode')); saveas(gcf,'after.svg');",
+      // (the review's own inputs)
+      `figure; plot([2 6],[3 5]); axis tight manual; hold on; plot([6 9],[5 8]); disp(mat2str(axis)); ${modes}`,
+      "figure; plot([2 6],[3 5]); axis tight; xlim manual; disp(mat2str(axis)); saveas(gcf,'line.svg');",
+      "figure('Position',[50 50 600 400]); axes('Position',[.1 .1 .8 .8]); plot(1:4); saveas(gcf,'pos0.svg'); axis square; plot(1:4); disp(get(gca,'PlotBoxAspectRatioMode')); saveas(gcf,'pos.svg');",
+      "figure; plot([0 4],[0 1]); axis tight; disp(get(gca,'ZLimitMethod')); axis image; disp(get(gca,'ZLimitMethod'));",
+    ].join("\n");
+    writeFileSync(join(dir, "t.m"), code + "\n");
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "t.m"], { cwd: dir, encoding: "utf8" });
+    const out = r.stdout.split("\n").map((s: string) => s.trim()).filter((s: string) => s && !/^(Saved|\(figures|Figure|Plot)/.test(s));
+    assert.deepEqual(out, [
+      "[0 4 0 1]", "manual manual",
+      "[0.5 3.5 9 13]", "manual manual",
+      "[10 20]",
+      "[10 20]",
+      "[10 20 0 9]",
+      "[9 13]",
+      "auto",
+      "[2 6 3 5]", "manual manual",
+      "[2 6 3 5]",
+      "auto",
+      "tight", "tight",
+    ], r.stdout + r.stderr);
+    const svg = (name: string) => {
+      const t = readFileSync(join(dir, name), "utf8");
+      const m = /data-xr="([^ ]+) ([^"]+)" data-yr="([^ ]+) ([^"]+)" data-box="([^"]+)"/.exec(t);
+      assert.ok(m, name);
+      const im = /<image [^>]*?x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/.exec(t);
+      return { x: [Number(m![1]), Number(m![2])], y: [Number(m![3]), Number(m![4])], box: m![5].split(" ").map(Number),
+        image: im ? im.slice(1, 5).map(Number) : null };
+    };
+    // (frozen at the line's own range, the line drawn; the image's frozen limits drawn, the image over the panel)
+    const xm = svg("xman.svg");
+    assert.deepEqual(xm.x, [10, 20]);
+    const ym = svg("yman.svg");
+    assert.deepEqual(ym.y, [-13, -9]);
+    assert.ok(ym.image && ym.image.every((v, k) => Math.abs(v - ym.box[k]) <= 0.02), `image ${ym.image} box ${ym.box}`);
+    // (the frozen limits the line's own, the line drawn inside them)
+    const ln = readFileSync(join(dir, "line.svg"), "utf8");
+    assert.deepEqual(svg("line.svg").x, [2, 6]);
+    assert.deepEqual(svg("line.svg").y, [3, 5]);
+    assert.ok(/<polyline|<path/.test(ln), "line drawn");
+    // (the 600x400 figure's 0.8 by 0.8 axes: the replacing plot's box as before axis square, 480 by 320 wide, not square)
+    const p0 = svg("pos0.svg"), p1 = svg("pos.svg");
+    assert.deepEqual(p1.box, p0.box);
+    assert.ok(Math.abs(p1.box[2] / p1.box[3] - 1.5) < 0.01, `box ${p1.box}`);
+    // (the replacing plot's box the ordinary one, not axis square's)
+    assert.deepEqual(svg("after.svg").box, svg("plain.svg").box);
+    assert.ok(Math.abs(svg("after.svg").box[2] - svg("after.svg").box[3]) > 50);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("x = save, x = clear and x = clearvars refuse before they run: no matlab.mat is written and no variable is cleared", () => {
   const { execFileSync } = require("node:child_process");
   const { mkdtempSync, readdirSync, rmSync } = require("node:fs");

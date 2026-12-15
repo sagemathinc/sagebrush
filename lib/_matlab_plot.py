@@ -408,6 +408,10 @@ class Axes(GObj):
             self.touch()
             return
         if k in ("XLimMode", "YLimMode", "ZLimMode"):
+            if (_m._istext(value) and _m._text(value) == "manual" and _m._text(self.props[k]) == "auto"):
+                # (automatic to manual: the limits frozen at their current value, the one the axes shows (tight to the
+                # data under axis tight or image), not the stored default, MathWorks' xlim manual)
+                self.props[k[:4]] = self.auto_limits(k[0])
             self.props[k] = value
             # (automatic limits on a linked axes: the axes it is linked to go automatic too, and all take the limits
             # of their data together, Codex train review on #12733)
@@ -466,6 +470,9 @@ class Axes(GObj):
                 self.props[k] = _m.Char("auto")
             for k in ("XLimitMethod", "YLimitMethod", "ZLimitMethod"):
                 self.props[k] = _m.Char("tickaligned")
+            # (and the plot box's shape, as axis square left it, to its default, as DataAspectRatioMode is)
+            self.props["PlotBoxAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
+            self.props["PlotBoxAspectRatioMode"] = _m.Char("auto")
             self.props["XScale"] = _m.Char("linear")
             self.props["YScale"] = _m.Char("linear")
             self.props["XDir"] = _m.Char("normal")
@@ -2906,7 +2913,8 @@ _FUNCS["box"] = _onoff("box")
 def _axis_tight(ax):
     """axis tight: the x and y limits automatic, with the limit method 'tight' (MathWorks' XLimitMethod): the data's
     extent as it is when they are read or drawn (an image's to its pixels' outer edges), not a snapshot of it"""
-    for k in ("XLim", "YLim"):
+    # (z too: MathWorks' axis tight and axis image set all three limit methods)
+    for k in ("XLim", "YLim", "ZLim"):
         for b in [ax] + _linked(ax, k):
             b.props[k[0] + "LimitMethod"] = _m.Char("tight")
         ax.set_prop(k + "Mode", _m.Char("auto"))
@@ -2940,6 +2948,11 @@ def axis_(nargout, args):
                 ax.props["PlotBoxAspectRatioMode"] = _m.Char("manual")
             elif t == "tight":
                 _axis_tight(ax)
+            elif t == "manual":
+                # (MathWorks: axis manual freezes the limits at their current values (axis tight manual: the tight
+                # ones), so data added later leaves them)
+                for k in ("XLimMode", "YLimMode") + (("ZLimMode",) if ax.is3d() else ()):
+                    ax.set_prop(k, _m.Char("manual"))
             elif t in ("auto", "normal", "fill"):
                 for k in ("XLim", "YLim"):
                     ax.props[k[0] + "LimitMethod"] = _m.Char("tickaligned")
