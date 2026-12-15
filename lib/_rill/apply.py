@@ -198,32 +198,44 @@ def vapply(sess, call, args):
     return Callback(_iterate(sess, call, args, "vapply"))
 
 
-# (the builtins that use their arguments' names as R does, so an NA name passed as "NA" reaches them as in R)
-_NA_TAG_BUILTINS = frozenset(("c", "list"))
+# (the builtins that take their arguments' names as R does, so an NA name, passed as "NA", reaches them as in R)
+_NA_TAG_BUILTINS = frozenset(("c", "list", "data.frame", "rbind", "cbind", "table"))
 
 
-def _keeps_na_tag(sess, target):
-    """Whether an NA name in a list of arguments is passed as the argument name "NA": to a closure, c() or list(), as R
-    4.5.3 names it (do.call(c, setNames(list("x"), NA)) is named "NA"); to any other builtin it is no name, as before,
-    since R's own ignore it there (do.call("cumsum", setNames(list(1:3), NA)) is 1 3 6) and Rill's check their names."""
-    if isinstance(target, RBuiltin):
-        return target.name in _NA_TAG_BUILTINS
+def _has_na_name(v):
+    names = names_of(v)
+    return names is not None and any(nm is None for nm in names.data)
+
+
+def _na_tag_target(sess, target, frame, what):
+    """For a list of arguments with an NA name: the NA name is passed as the argument name "NA", as R 4.5.3 passes it
+    (do.call(c, setNames(list("x"), NA)) is named "NA"), when the function is a closure or a builtin that takes its
+    arguments' names as R does (_NA_TAG_BUILTINS). Another builtin's own matching of such a name (ignored, matched by
+    position, or warned about, by the function) isn't Rill's yet, so that is refused rather than guessed. A name is
+    resolved as do.call() resolves it: the frames from `frame` out (a parameter, a promise forced), then the attached
+    packages."""
     if isinstance(target, Sym):
-        frame = sess.frame
-        while True:
-            bound, owner = sess._binding(target.name, frame)
-            if isinstance(bound, RClosure):
-                return True
+        name = target.name
+        resolved = sess._data_function(name)
+        while resolved is None:
+            bound, owner = sess._binding(name, frame)
+            if isinstance(bound, _Promise):
+                bound = yield bound
+            if isinstance(bound, (RClosure, RBuiltin)):
+                resolved = bound
+                break
             if owner is None:
                 break
             frame = owner.parent
-        return target.name in _NA_TAG_BUILTINS
+        target = resolved or sess.attached_function(name) or RBuiltin(name)
+    if isinstance(target, RBuiltin) and target.name not in _NA_TAG_BUILTINS:
+        raise NotSupported("%s with an argument named NA to %s()" % (what, target.name))
     return True
 
 
 def _tagged(v, keep_na=False):
     """A list's elements as call arguments: an empty name is none; an NA name is the argument name "NA" where the
-    target keeps it (_keeps_na_tag), else none."""
+    target takes it (_na_tag_target)."""
     names = names_of(v)
     if names is None:
         return [(None, val) for val in v.data]
@@ -264,7 +276,7 @@ def _multi(sess, call, args, map_only):
     first = vectors[0][1]
     names = None
     with mem.reserve(n, "list"):
-        extra = _tagged(more, _keeps_na_tag(sess, target))
+        extra = _tagged(more, (yield from _na_tag_target(sess, target, sess.frame, "mapply()")) if _has_na_name(more) else False)
         data = []
         for i in range(n):
             arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
@@ -322,7 +334,10 @@ def _do_call(sess, call, vals):
         # (a break or next forced in envir must not reach a loop outside do.call; Rill can't scope that yet)
         raise NotSupported("break or next in do.call()'s arguments with an envir")
     with mem.reserve(len(arguments), "list"):
-        tagged = _tagged(arguments, _keeps_na_tag(sess, target))
+        keep = False
+        if _has_na_name(arguments):
+            keep = yield from _na_tag_target(sess, target, env.frame if env is not None else sess.frame, "do.call()")
+        tagged = _tagged(arguments, keep)
         invocation = Callback.call(target, tagged)
         if not quote:
             for i, (tag, v) in enumerate(tagged):
