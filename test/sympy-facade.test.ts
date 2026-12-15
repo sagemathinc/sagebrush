@@ -1108,3 +1108,26 @@ for f, x0 in [(1/x, 0), (x - Rational(1, 10**330), 1), (x - 2, 10**309), (x*x + 
     "NotImplementedError",
   ].join("\n") + "\n");
 });
+
+test("sympy: N and evalf print SymPy 1.14's digits and refuse unsupported options and operations (#16006)", () => {
+  const out = py(`
+from sympy import N, Rational, pi, sqrt, symbols
+x = symbols("x")
+print(N(sqrt(2)), N(Rational(1, 3), 5), N(pi*2), (x**2 + 1).n(subs={x: Rational(3, 2)}))
+print(N(Rational(13, 4), 1), N(Rational(1, 3*10**6), 1), N(Rational(10**20, 3), 20))
+v = N(Rational(1, 3), 20)
+for f in (lambda: N(10**400), lambda: N(x**2 + 1), lambda: v + 1, lambda: 1 * v,
+          lambda: v.subs(x, 1), lambda: x.evalf(strict=True), lambda: N(1, quad="osc"),
+          lambda: N(1, chop=True), lambda: N(1, maxn=20), lambda: N(1, verbose=True)):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+`);
+  assert.equal(out, [
+    "1.41421356237310 0.33333 6.28318530717959 3.25000000000000",
+    "3.0 3.e-7 33333333333333333333.",
+    ...Array(10).fill("NotImplementedError"),
+    "",
+  ].join("\n"));
+});
