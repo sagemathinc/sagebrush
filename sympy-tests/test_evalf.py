@@ -158,3 +158,19 @@ for q in (Float("1.2", 3), Float(1.2345, 3), Float("1.234567890123456789", 25),
         print(N(q), float(N(q)).hex(), q.evalf(30))
     except Exception as e:
         print(type(e).__name__, str(e))
+
+# A rational to a rational power is SymPy's canonical form before it is
+# evaluated: (2/3)**(1/3) is 2**(1/3)*3**(2/3)/3 and 4**(1/3) is 2**(2/3), and
+# that product rounds differently from the direct power (TESTS on #16063).
+q = Rational(1, 3)
+r = N(Rational(2, 3)**q, 2)
+print(r, float(r), r < 0.8735)
+print(N(Rational(132, 5)**q))
+for e in (Rational(1, 3), Rational(2, 3), Rational(-1, 3), Rational(4, 3), Rational(1, 5), Rational(3, 4)):
+    for a, b in ((2, 3), (132, 5), (4, 1), (16, 1), (24, 1), (1, 3), (4, 9), (8, 27), (12, 35), (100, 7), (72, 5)):
+        for n in (2, 3, 5, 15):
+            try:
+                r = N(Rational(a, b)**e, n)
+                print(e, a, b, n, r, float(r).hex())
+            except Exception as ex:
+                print(type(ex).__name__, str(ex))
