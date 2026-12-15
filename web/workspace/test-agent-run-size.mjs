@@ -129,7 +129,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  63,913 measured on the shipped build (+542 / +139 over 174,337 / 63,774), + 64)
 // (177,165 / 64,517: Dec 15 2026, the TeX Live class names a \documentclass is checked against merged with master (after
 //  the parser change and notebook HTML's integer attributes above): 177,101 / 64,453 measured on the shipped build, + 64)
-const AGG_RAW = 177165, AGG_GZIP = 64517;
+// (177,210 / 64,541: Dec 15 2026, the TeX Live class names a \documentclass is checked against merged with master after
+//  the .bib stop after its last line (#5734): 177,146 / 64,477 measured on the shipped build, + 64)
+const AGG_RAW = 177210, AGG_GZIP = 64541;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
