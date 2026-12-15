@@ -7,7 +7,7 @@ src = open(f"{wt}/scripts/ci-local.py").read()
 names = {"module_shas", "pin_shas", "fetch_pinned", "unpinned", "restore_modules"}
 tree = ast.parse(src)
 body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
-mods_node = [n for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "MODULES"]
+mods_node = [n for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("MODULES", "UNREADABLE")]
 MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"]
 sha = lambda b: hashlib.sha256(b).hexdigest()
 results = []
@@ -184,7 +184,22 @@ def r10(p, pins, g):
     return failed and untouched and not leftover and len(staged) == len(MODULES), \
         f"failure reported {failed}, nothing replaced {untouched}, staged {len(staged)}, parts left {leftover}"
 
-for n, f in [("a module edited after the staging", r8), ("a rename that fails partway", r9), ("a pin changed after the staging", r10), ("a module edited during the fetch", r7), ("a local build of another module before the run", r5), ("a missing module before the run", r6), ("a module changed by someone else after the build", r1), ("an ordinary run", r2),
+def r11(p, pins, g):
+    # pending pins omitting a module just added (#16210): the run's build of it stays, named; the pinned five are
+    # fetched (only they) and restored
+    new = MODULES[-1]
+    (p / "wasm" / "pins.json").write_text(json.dumps({"v": 1, "modules": {m: pins[m] for m in MODULES if m != new}}))
+    start = g["module_shas"](); build_all(p); built = g["module_shas"]()
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        failed = g["restore_modules"]({"built": built}, start)
+    now = g["module_shas"]()
+    restored = all(now[m] == pins[m]["sha256"] for m in MODULES if m != new)
+    kept = now[new] == built[new]
+    named = f"wasm/{new} has no pin yet" in out.getvalue()
+    return (not failed) and restored and kept and named, f"failure {failed}, the pinned five restored {restored}, its build kept {kept}, named {named}"
+
+for n, f in [("pins omitting a module just added", r11), ("a module edited after the staging", r8), ("a rename that fails partway", r9), ("a pin changed after the staging", r10), ("a module edited during the fetch", r7), ("a local build of another module before the run", r5), ("a missing module before the run", r6), ("a module changed by someone else after the build", r1), ("an ordinary run", r2),
              ("a change with no build of this run's", r3), ("the engine edited after the build", r4)]:
     row(n, f)
 print("\n".join(results))
