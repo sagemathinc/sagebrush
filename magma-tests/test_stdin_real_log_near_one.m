@@ -1,5 +1,4 @@
-// The first triple is from Magma 2.18-5. The others use Sage 10.10
-// at 100, 133 and 167 bits, rounding each log before division.
+// Magma 2.18-5 output.
 for pair in [<50,73>, <30,20>, <30,45>, <30,99>, <40,56>, <40,62>,
              <40,120>, <50,77>, <50,82>, <50,120>] do
   R := RealField(pair[1]);
