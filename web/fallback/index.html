@@ -764,10 +764,12 @@ def forget(names):
   // R's own completion (utils), given only a simple name, namespace or $ chain, and, for argument names, the enclosing
   // call: its function's name, the names of the arguments before (each argument's value only NULL) and whether the
   // token follows name =. No argument expression reaches utils.
-  // (Completing a $ chain is R's own: as in R and RStudio, completing x$ may run the session's own $ and .DollarNames
-  //  methods, and the root name's active binding or delayed assignment. It runs in this tab's own runtime, under a
-  //  1 s time limit, so a method that loops can't keep R busy. A completion that errors or reaches the limit answers
-  //  "unavailable" (Tab indents).)
+  // What completing may run: the session's own $ and .DollarNames methods (as in R and RStudio), never a binding R
+  // would have to compute to read (an active binding, or a delayedAssign promise not yet forced: forcing it would
+  // change later results), whether it is the root of a $ chain or the function whose arguments are completed.
+  // Bounded by R's interrupt, never by setTimeLimit (it would replace the person's own limit, and a method can catch
+  // its error with try() and keep going): an interrupt 1 s on, again every 250 ms while it runs, caught by the
+  // completion alone. A completion that errors or is interrupted answers "unavailable" (Tab indents).
   function enclosingCall(before) {
     const open = [];
     let quote = null;
@@ -808,8 +810,18 @@ def forget(names):
     const call = enclosingCall(line.slice(0, line.length - token.length));
     const fn = call && name.test(call.fn) ? call.fn : "";
     const shelter = await new R.Shelter();
+    let going = true, interrupted = false, timer;
+    const poke = () => {
+      if (!going) return;
+      interrupted = true;
+      try { R.interrupt(); } catch { /* (no interrupt on this channel) */ }
+      timer = setTimeout(poke, 250);
+    };
     try {
-      const result = await shelter.evalR(`base::local({
+      timer = setTimeout(poke, 1000);
+      let result;
+      try {
+        result = await shelter.evalR(`base::local({
           computed <- function(name) {
             if (!base::nzchar(name) || base::grepl("::", name, fixed = TRUE)) return(FALSE)
             env <- base::globalenv()
@@ -819,7 +831,8 @@ def forget(names):
             if (base::identical(env, base::emptyenv()) || base::identical(env, base::baseenv()) || (base::is.character(where) && base::startsWith(where, "package:"))) return(FALSE)
             if (base::bindingIsActive(name, env)) return(TRUE)
             # substitute gives a promise's code without forcing it, but leaves the global environment's own names
-            # alone: read from a shallow copy of the bindings, attached and detached at once.
+            # alone: read from a shallow copy of the bindings, attached and detached at once. A value that is
+            # code itself (a promise's, or a quoted call) is never evaluated.
             copy <- base::suspendInterrupts({
               base::attach(env, name = "completion", warn.conflicts = FALSE)
               base::detach(pos = 2L)
@@ -827,10 +840,8 @@ def forget(names):
             base::is.language(base::do.call(base::substitute, base::list(base::as.name(name), copy)))
           }
           answer <- function() {
-            # (bounded: a looping $ or .DollarNames method is stopped after 1 s)
-            base::setTimeLimit(elapsed = 1, transient = TRUE)
-            base::on.exit(base::setTimeLimit(elapsed = Inf), add = TRUE)
             if (computed(fn)) fn <- ""
+            if (dollar && computed(root)) return(base::c(token, token))
             input <- if (base::nzchar(fn)) base::paste0(fn, "(", lead, token) else token
             if (!base::nzchar(input)) return(base::c("", ""))
             utils:::.assignLinebuffer(input)
@@ -843,13 +854,20 @@ def forget(names):
             for (w in words) while (!base::startsWith(w, common)) common <- base::substr(common, 1L, base::nchar(common) - 1L)
             base::c(prefix, common, utils::head(words, 500L))
           }
-          base::tryCatch(answer(), error = function(e) base::character())
-        })`, { env: { token, fn, lead: call?.lead ?? "" } });
+          base::tryCatch(answer(), error = function(e) base::character(), interrupt = function(e) base::character())
+        })`, { env: { token, root, dollar: fields.length > 0, fn, lead: call?.lead ?? "" } });
+      } finally {
+        going = false;
+        clearTimeout(timer);
+      }
       const out = await result.toArray();
       if (out.length < 2) throw new Error("unavailable");
       const [prefix, common, ...matches] = out;
       return [prefix, matches, common];
     } finally {
+      // (an interrupt sent as the completion ended is still pending in webR: taken here, inside a handler, never by
+      //  the next run)
+      if (interrupted) await R.evalRVoid("base::tryCatch({ for (i in 1:20000) NULL; NULL }, interrupt = function(e) NULL)").catch(() => {});
       await shelter.purge();
     }
   }

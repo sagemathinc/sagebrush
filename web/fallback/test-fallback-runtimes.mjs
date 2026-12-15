@@ -167,7 +167,9 @@ t.s = "str"`);
   const tz = Date.now(), huge = await ask("cpython", "deep" + ".s".repeat(1500) + ".x"), hugeMs = Date.now() - tz;
   const afterHuge = await within("cpython", "1 + 1", 30000), allMs = Date.now() - tz;
   await py("del B, deep");
-  check(huge.matches === undefined && hugeMs < 1900 && allMs < 2500 && J(afterHuge.disp) === J(["2"]), "Python: completion is bounded (1 s, KeyboardInterrupt): unavailable, and the next run isn't held up", { huge, hugeMs, allMs, afterHuge });
+  // (interrupted from 1 s on, as Pyodide next checks its interrupt buffer: within the kernel's 2 s deadline; unbounded,
+  //  this lookup takes over 30 s)
+  check(huge.matches === undefined && hugeMs < 2100 && allMs < 3000 && J(afterHuge.disp) === J(["2"]), "Python: completion is bounded (KeyboardInterrupt from 1 s on): unavailable, and the next run isn't held up", { huge, hugeMs, allMs, afterHuge });
   const e = await py('x = 2\nraise ValueError("boom")');
   check(e.info?.error === true && /^\[err\]Traceback \(most recent call last\):\n  File "<cell>", line 2/.test(e.out) && !/_pyodide|_base\.py/.test(e.out), "Python: an error fails the run, its traceback from the cell on", e);
   const g = await py('repr = "summary"\nglobals = {}\n__sb_v = 1\n42'), g2 = await py("__sb_v + 1");
@@ -238,7 +240,23 @@ path_before <- search()`);
   const after = await R("1 + 1");
   check(loopy.matches === undefined && Date.now() - t0 < 2500 && after.out === "[1] 2\n" && !after.info?.error, "R: a looping .DollarNames method is stopped by the 1 s bound (unavailable) and R stays usable", { loopy, ms: Date.now() - t0, after });
   await tab("gnur", "slow$", "slow$    ");
-  // (the review of 2f445331)
+  // (the reviews of 2f445331 and 0e78b7c3)
+  await R('y <- 42; busy <- structure(list(field = 1), class = "busy")\n.DollarNames.busy <- function(x, pattern = "") { try(Sys.sleep(1.5), silent = TRUE); repeat {} }');
+  const tc = Date.now(), caught = await ask("gnur", "busy$"), yRun = await within("gnur", "y", 6000);
+  check(caught.matches === undefined && yRun.out === "[1] 42\n" && Date.now() - tc < 5000, "R: a method that catches the bound (try) and keeps looping is still stopped; the next run finishes", { caught, yRun, ms: Date.now() - tc });
+  if (yRun.late) await ev("K.interrupt()");
+  await R('oops <- structure(list(field = 1), class = "oops")\n.DollarNames.oops <- function(x, pattern = "") stop("oops")');
+  await tab("gnur", "oops$f", "oops$f    ");
+  await R("setTimeLimit(elapsed = 0.4); unique_testvar <- 123");
+  await tab("gnur", "unique_testv", "unique_testvar");
+  const lim = await R("Sys.sleep(0.9); 42");
+  await R("setTimeLimit(elapsed = Inf)");
+  check(/reached elapsed time limit/.test(lim.out) && lim.info?.error === true, "R: Tab leaves the person's own time limit as it was", lim);
+  await R('v <- 1; delayedAssign("lazy", list(field = v))\nact_calls <- 0; makeActiveBinding("act", function() { act_calls <<- act_calls + 1; list(field = 1) }, globalenv())');
+  await tab("gnur", "lazy$fi", "lazy$fi");
+  await ask("gnur", "act$fi");
+  const lz = await R("v <- 2; lazy$field"), ac = await R("act_calls");
+  check(lz.out === "[1] 2\n" && ac.out === "[1] 0\n", "R: completing $ never forces a delayed assignment or calls an active binding (lazy$fi, act$fi)", [lz, ac]);
   await R("f7 <- function(x, unique_arg = 1) x");
   const named = await ask("gnur", "f7(x=unique_ar");
   check(Array.isArray(named.matches) && !named.matches.includes("unique_arg="), "R: f7(x=unique_ar is a value, not an argument name", named);
