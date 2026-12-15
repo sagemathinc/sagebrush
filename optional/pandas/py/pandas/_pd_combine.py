@@ -153,14 +153,25 @@ def keep_positions(index, labels, errors):
     """The positions drop keeps: all but those of labels (a label or a list
     of them; every position of a repeated one). A label the index hasn't
     raises pandas' KeyError unless errors='ignore'."""
+    from ._pd_index import DatetimeIndex
     labs = list(labels) if X.is_list_like(labels) else [labels]
+    # (a repeated DatetimeIndex drops by pandas' isin, which never matches a string to a time, while
+    # its missing-label check parses the string: such a label is found, yet drops no row. Strings mixed with other
+    # labels are compared as objects there, so they are missing)
+    by_isin = isinstance(index, DatetimeIndex) and not index.is_unique
+    mixed = by_isin and any(isinstance(lab, str) for lab in labs) and not all(isinstance(lab, str) for lab in labs)
     gone = set()
     missing = []
     for lab in labs:
+        if mixed and isinstance(lab, str):
+            missing.append(lab)
+            continue
         try:
             p = index._pd_positions(lab)
         except KeyError:
             missing.append(lab)
+            continue
+        if by_isin and isinstance(lab, str):
             continue
         gone.update(p if isinstance(p, list) else [p])
     if missing and errors != "ignore":
