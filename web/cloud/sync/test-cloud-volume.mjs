@@ -4,13 +4,15 @@
 // passphrase; files written on one device appear on the other; changes on both sides merge; the same file changed on
 // both keeps both (the remote's under the name, ours as "name (conflict, <device>).ext"); a remote removal goes to
 // Trash; two devices pushing at once both land. And what it never does: a volume that answers 404 is "volume-missing"
-// with every local file kept; an unreadable HEAD or a corrupted object applies nothing and deletes nothing.
+// with every local file kept; an unreadable HEAD or a corrupted object never triggers removals.
 //
 //   node web/cloud/sync/test-cloud-volume.mjs
 import { buildEntry, startCloud } from "./test-harness.mjs";
 
 const M = await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-volume-entry.ts")));
 const { VolumeSync, CloudClient, CoreError, mockCore, conflictName, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY } = M;
+
+const { workspaceFiles } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-volume-ws.ts")));
 
 const A = "c1c1c1c1-0005-4c1c-8c1c-c1c1c1c1c105", B = "c1c1c1c1-0006-4c1c-8c1c-c1c1c1c1c106";
 let count = 0, failures = 0;
@@ -81,6 +83,18 @@ function memFiles() {
     },
   };
   return f;
+}
+// (the workspace adapter's view of a folder, including files whose bytes aren't here yet)
+function memWorkspace() {
+  const entries = new Map();
+  return {
+    entries, identity: { workspace: "one", generation: 1 },
+    async stat(path) { return entries.get(path); },
+    async list(root) { return [...entries.values()].filter((e) => e.path.startsWith(root + "/")); },
+    async putFile(path, bytes) { entries.set(path, { path, kind: "file", bytes, sha256: await sha256(bytes) }); },
+    async contents(e) { if (e.remote) throw new Error("not downloaded"); return e.bytes; },
+    watch() { return () => {}; },
+  };
 }
 const memStore = () => {
   const m = new Map();
@@ -342,6 +356,100 @@ try {
       "each volume its own folder: B's file stays in B's, A's folder gets only A's files: " + JSON.stringify(wanted));
   }
 
+  // ---- the mounted folder: a missing root isn't an empty listing, and a different folder gets a fresh base
+  {
+    const v = await VolumeSync.create(client1, mockCore, pass);
+    const opts = { vid: v, client: client1, repo: await VolumeSync.open(client1, mockCore, v, pass), device: "dev-w", store: memStore() };
+    const ws = memWorkspace(), { entries } = ws;
+    const folder = (path) => entries.set(path, { path, kind: "folder" });
+    folder("/drive");
+    await ws.putFile("/drive/keep", enc.encode("here"));
+    const files = workspaceFiles(ws, "/drive/");
+    const sync = new VolumeSync(files, opts);
+    ok((await sync.sync()).generation === 1 && new VolumeSync(workspaceFiles(ws, "/drive"), opts).hasBase(),
+      "the same workspace and folder, reopened: its base kept");
+    entries.clear();
+    for (const kind of ["missing", "file"]) {
+      if (kind === "file") await ws.putFile("/drive", enc.encode("in the way"));
+      const s = await sync.sync();
+      ok(s.state === "error" && /folder/.test(s.message) && (await client1.head(v)).generation === 1,
+        "drive root " + kind + ": error, no deletion pushed: " + JSON.stringify(s));
+    }
+
+    folder("/other");
+    const fresh = new VolumeSync(workspaceFiles(ws, "/other"), opts);
+    ok(!fresh.hasBase() && (await fresh.sync()).generation === 1 && dec.decode(entries.get("/other/keep")?.bytes) === "here",
+      "an empty folder elsewhere on the same device: first pull, no push");
+    for (const identity of [{ workspace: "two", generation: 1 }, { workspace: "one", generation: 2 }]) {
+      ws.identity = identity;
+      let asked;
+      const mounted = await mountCloud(v, { ...opts, core: mockCore, askPassphrase: async () => pass, files: workspaceFiles(ws, "/other"),
+        confirmFirstSync: async (o) => (asked = o, false) });
+      if (mounted) await mounted.sync.sync();
+      ok(!mounted && asked?.files === 1 && (await client1.head(v)).generation === 1,
+        "a different workspace or reset at the same path: asked before uploading, declined");
+    }
+  }
+
+  // ---- files known to the workspace but still to be fetched: never a local removal
+  {
+    const v = await VolumeSync.create(client1, mockCore, pass);
+    const opts = { vid: v, client: client1, repo: await VolumeSync.open(client1, mockCore, v, pass), device: "dev-w", store: memStore() };
+    const ws = memWorkspace();
+    ws.entries.set("/drive", { path: "/drive", kind: "folder" });
+    await ws.putFile("/drive/p", enc.encode("pending"));
+    await ws.putFile("/drive/q", enc.encode("delete later"));
+    const entry = ws.entries.get("/drive/p"), hash = entry.sha256;
+    const files = workspaceFiles(ws, "/drive"), sync = new VolumeSync(files, opts);
+    await sync.sync();
+    entry.remote = true;
+    ok((await files.list()).get("p") === hash && (await files.sha("p")) === hash && (await sync.sync()).generation === 1,
+      "a pending file: listed and rechecked by its SHA without reading the bytes");
+    delete entry.sha256;
+    const s = await sync.sync();
+    ok(s.state === "idle" && s.generation === 1 && (await client1.head(v)).generation === 1,
+      "a pending file without a SHA: skipped, never a deletion: " + JSON.stringify(s));
+    ws.entries.delete("/drive/q");
+    await sync.sync();
+    const other = memFiles();
+    const pulled = await new VolumeSync(other, { ...opts, store: memStore() }).sync();
+    ok(pulled.generation === 2 && other.names() === "p" && other.text("p") === "pending",
+      "only a real deletion beside a pending file is pushed");
+  }
+
+  // ---- even a successful HEAD can't lose a snapshot
+  {
+    const v = await VolumeSync.create(client1, mockCore, pass);
+    const fs = memFiles(), client = Object.create(client1), store = memStore();
+    const sync = new VolumeSync(fs, { vid: v, client, repo: await VolumeSync.open(client1, mockCore, v, pass), device: "dev-a", store });
+    fs.put("keep", "original");
+    await sync.sync();
+    const head = await client1.head(v), key = `sagebrush-cloud-volume:${v}:dev-a`, base = store.get(key);
+    client.head = async () => { const { snapshot, ...rest } = head; return rest; };
+    fs.put("other", "local");
+    const s = await sync.sync();
+    ok(s.state === "error" && /snapshot/.test(s.message) && base && store.get(key) === base && fs.text("keep") === "original" && fs.text("other") === "local" &&
+      (await client1.head(v)).snapshot === head.snapshot, "generation 1 without a snapshot: error, neither side nor base changed: " + JSON.stringify(s));
+  }
+
+  // ---- ordinary files even when their names are properties of Object.prototype
+  {
+    const v = await VolumeSync.create(client1, mockCore, pass);
+    const a = memFiles(), b = memFiles();
+    const sa = new VolumeSync(a, { vid: v, client: client1, repo: await VolumeSync.open(client1, mockCore, v, pass), device: "dev-a", store: memStore() });
+    const sb = new VolumeSync(b, { vid: v, client: client2, repo: await VolumeSync.open(client2, mockCore, v, pass), device: "dev-b", store: memStore() });
+    a.put("__proto__", "one");
+    a.put("constructor", "two");
+    await sa.sync();
+    await sb.sync();
+    ok(b.text("__proto__") === "one" && b.text("constructor") === "two" && (await sa.sync()).generation === 1 && (await sb.sync()).generation === 1,
+      "__proto__ and constructor: both arrive, neither device pushes again");
+    a.files.clear();
+    await sa.sync();
+    const s = await sb.sync();
+    ok(s.generation === 2 && !b.files.size && b.trash.length === 2, "both deletions reach Trash: " + b.names());
+  }
+
   // ---- a pull that fails partway (one pack corrupted): no removal applied, every local file kept, the base not moved
   {
     const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
@@ -350,12 +458,15 @@ try {
     const sa = new VolumeSync(fa, { vid: va, client: client1, repo: await VolumeSync.open(client1, mockCore, va, pass), device: "dev-a", store: memStore() });
     const storeB = memStore();
     const sb = new VolumeSync(fb, { vid: va, client: client2, repo: await VolumeSync.open(client2, mockCore, va, pass), device: "dev-b", store: storeB });
+    fa.put("ab-good.txt", "old");
+    fa.put("bad.txt", "old");
     fa.put("aa-gone.txt", "removed on a later");
     await sa.sync();
     await sb.sync();
     ok(fb.text("aa-gone.txt") === "removed on a later", "(b has the file a will remove)");
     const baseBefore = storeB.get(`sagebrush-cloud-volume:${va}:dev-b`);
     const before = new Set((await bucket.list({ prefix: `v/${va}/data/` })).objects.map((o) => o.key));
+    fa.put("ab-good.txt", "verified");
     fa.put("bad.txt", "this pack gets corrupted");
     fa.files.delete("aa-gone.txt");
     await sa.sync();
@@ -368,6 +479,7 @@ try {
     await bucket.put(bad, "not the bytes its name says");
     for (let i = 1; i <= 2; i++) {
       const rb = await sb.sync();
+      ok(fb.text("ab-good.txt") === "verified" && fb.text("bad.txt") === "old", "only the edit whose pack verified was applied");
       ok(rb.state === "error" && /CorruptBlob/.test(rb.message) && fb.text("aa-gone.txt") === "removed on a later" && fb.trash.length === 0 && storeB.get(`sagebrush-cloud-volume:${va}:dev-b`) === baseBefore,
         `pull ${i} fails partway: error, the remote removal NOT applied, nothing to Trash, the base unchanged: ` + JSON.stringify(rb) + " " + fb.names());
     }
@@ -379,6 +491,13 @@ try {
   ok(conflictName("Makefile", "dev-a", none) === "Makefile (conflict, dev-a)", "no extension: the suffix at the end");
   ok(conflictName(".env", "dev-a", none) === ".env (conflict, dev-a)", "a dotfile keeps its leading dot in the name");
   ok(conflictName("x.tar.gz", "d", (p) => p === "x.tar (conflict, d).gz") === "x.tar (conflict, d 2).gz", "a taken name: numbered");
+  const long = "dir/" + "a".repeat(251) + ".txt";
+  ok(conflictName(long, "d", none) === "dir/" + "a".repeat(237) + " (conflict, d).txt", "255 bytes: only the stem shortened");
+  const wide = "😀".repeat(62) + ".txt", first = "😀".repeat(59) + " (conflict, d).txt";
+  ok(conflictName(wide, "d", (p) => p === first) === "😀".repeat(58) + " (conflict, d 2).txt",
+    "a taken name: room for the number too, counted in UTF-8, whole characters only");
+  const tooLong = await refused(Promise.resolve().then(() => conflictName("a." + "x".repeat(253), "d", none)));
+  ok(/extension/.test(tooLong?.message), "the extension and conflict suffix alone exceed 255 bytes: refused");
 } finally {
   await h.stop();
 }

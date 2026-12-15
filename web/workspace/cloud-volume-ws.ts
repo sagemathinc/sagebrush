@@ -7,8 +7,9 @@ import { sha256 } from "./cloud-volume.ts";
 
 const join = (folder: string, rel: string) => (folder === "/" ? "/" : folder + "/") + rel;
 
-export function workspaceFiles(ws: Workspace, folder: string): Files {
+export function workspaceFiles(ws: Workspace, folder: string, fid?: string): Files {
   const root = folder.replace(/\/+$/, "") || "/";
+  const { workspace, generation } = ws.identity;
   const prefix = root === "/" ? "/" : root + "/";
   const relOf = (p: string) => (p.startsWith(prefix) ? p.slice(prefix.length) : null);
   const bytesOf = async (e: Entry): Promise<Uint8Array> => {
@@ -30,18 +31,32 @@ export function workspaceFiles(ws: Workspace, folder: string): Files {
     }
   };
   return {
-    async list() {
+    scope: JSON.stringify([workspace, generation, root, fid]),
+    async list(skipped) {
       const out = new Map<string, string>();
-      for (const e of await ws.list(root, { recursive: true })) {
+      const entries = await ws.list(root, { recursive: true });
+      // (list gives an empty subtree for a missing folder too; only the workspace root is always there)
+      if (root !== "/") {
+        const dir = await ws.stat(root);
+        if (!dir || dir.kind !== "folder" || (fid !== undefined && dir.fid !== fid))
+          throw new Error(`the drive's folder is missing or has been replaced: ${root}`);
+      }
+      if (ws.identity.workspace !== workspace || ws.identity.generation !== generation)
+        throw new Error("the drive's workspace has changed");
+      for (const e of entries) {
         const rel = relOf(e.path);
-        if (rel === null || e.kind !== "file" || e.remote) continue;
+        if (rel === null || e.kind !== "file") continue;
+        if (e.remote && !e.sha256) {
+          skipped?.add(rel);
+          continue;
+        }
         out.set(rel, await shaOf(e));
       }
       return out;
     },
     async sha(rel) {
       const e = await ws.stat(join(root, rel));
-      return e && e.kind === "file" && !e.remote ? shaOf(e) : null;
+      return e && e.kind === "file" ? shaOf(e) : null;
     },
     async read(rel) {
       const e = await ws.stat(join(root, rel));

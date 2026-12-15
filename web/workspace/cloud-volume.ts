@@ -19,12 +19,15 @@
 // Trash (Files.remove), never deletes it outright; a remote write over a file changed since it was listed keeps both.
 
 import { CloudClient, CloudError } from "./cloud-client.ts";
+import { MAX_NAME, PathError } from "./paths.ts";
 import { CoreError, MAX_FILE_BYTES, MAX_INDEX_FILES, type Bytes, type Change, type Core, type Fetch, type Repo, type Snapshot, type Staged } from "./cloud-core.ts";
 
 /** The folder being synced, by paths relative to it ("a/b.txt", no leading "/"). */
 export interface Files {
-  /** every file under the folder, with its SHA-256 (hex) */
-  list(): Promise<Map<string, string>>;
+  /** which folder on this device the base belongs to */
+  readonly scope?: string;
+  /** every file under the folder, with its SHA-256 (hex); paths still awaiting a hash go in skipped */
+  list(skipped?: Set<string>): Promise<Map<string, string>>;
   /** one file's SHA-256 now, or null if it isn't there */
   sha(path: string): Promise<string | null>;
   read(path: string): Promise<Bytes>;
@@ -70,8 +73,14 @@ export function conflictName(path: string, device: string, taken: (p: string) =>
   const dir = path.slice(0, slash + 1), name = path.slice(slash + 1);
   const dot = name.lastIndexOf(".");
   const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  const enc = new TextEncoder();
   for (let n = 1; ; n++) {
-    const p = `${dir}${stem} (conflict, ${device}${n > 1 ? ` ${n}` : ""})${ext}`;
+    const tail = ` (conflict, ${device}${n > 1 ? ` ${n}` : ""})${ext}`;
+    const room = MAX_NAME - enc.encode(tail).length;
+    if (room < 0) throw new PathError("the conflict suffix and extension are too long for a file name");
+    // (encodeInto reads only whole characters that fit, including when the number gets longer)
+    const { read } = enc.encodeInto(stem, new Uint8Array(room));
+    const p = dir + stem.slice(0, read) + tail;
     if (!taken(p)) return p;
   }
 }
@@ -165,20 +174,24 @@ export class VolumeSync {
     return s;
   }
 
-  /** Whether this device has synced this volume before (a base is kept for it). */
+  /** Whether this device has synced this folder with this volume before. */
   hasBase(): boolean {
     return this.loadBase() !== null;
   }
 
   private baseKey() {
-    return `sagebrush-cloud-volume:${this.vid}:${this.o.device}`;
+    const key = `sagebrush-cloud-volume:${this.vid}:${this.o.device}`;
+    return this.files.scope === undefined ? key : `sagebrush-cloud-folder:${JSON.stringify([this.vid, this.o.device, this.files.scope])}`;
   }
   private loadBase(): Base | null {
     const t = this.store?.get(this.baseKey());
     if (!t) return null;
     try {
       const b = JSON.parse(t) as Base;
-      return typeof b.generation === "number" && b.files && typeof b.files === "object" ? b : null;
+      if (typeof b.generation !== "number" || !b.files || typeof b.files !== "object") return null;
+      // (JSON gives the table a prototype again: every path, even "__proto__", is just a file)
+      b.files = Object.assign(Object.create(null), b.files);
+      return b;
     } catch {
       return null;
     }
@@ -240,24 +253,26 @@ export class VolumeSync {
     this.tell({ state: "pulling" });
     // (any error from here on removes nothing and leaves the base where it was: it propagates to once())
     const head = await client.head(this.vid);
+    if (head.generation > 0 && !head.snapshot) throw new CoreError("CorruptBlob", "the volume HEAD has no snapshot");
     await repo.loadIndex(head.index, this.fetch);
     const headSnap: Snapshot | null = head.snapshot ? await repo.snapshot(head.snapshot, this.fetch) : null;
     const base = this.loadBase();
-    const baseFiles: Record<string, string> = { ...(base?.files ?? {}) };
-    const local = await this.files.list();
+    const baseFiles: Record<string, string> = base?.files ?? Object.create(null);
+    const skipped = new Set<string>();
+    const local = await this.files.list(skipped);
 
     // (our changes since the base: written, made or removed)
     const ours = new Map<string, string | null>();
     for (const [p, sha] of local) if (baseFiles[p] !== sha) ours.set(p, sha);
-    for (const p of Object.keys(baseFiles)) if (!local.has(p)) ours.set(p, null);
+    for (const p of Object.keys(baseFiles)) if (!local.has(p) && !skipped.has(p)) ours.set(p, null);
 
     // (theirs, applied: what HEAD has that the base didn't)
     const conflicts: string[] = [];
-    const agreed: Record<string, string> = { ...baseFiles };
+    const agreed: Record<string, string> = Object.assign(Object.create(null), baseFiles);
     if (headSnap && base?.snapshot !== head.snapshot) {
       const baseSnap = base?.snapshot ? await repo.snapshot(base.snapshot, this.fetch) : null;
       const diff = await repo.diff(baseSnap, headSnap, this.fetch);
-      const taken = (p: string) => local.has(p) || ours.has(p);
+      const taken = (p: string) => local.has(p) || skipped.has(p) || ours.has(p);
       // (written and changed files first, each once its own bytes are read and checked; removals only after all of
       // them: a pull that fails partway has written only correct files, removed nothing, and not moved the base)
       const ordered = [...diff.filter((d) => d.kind !== "removed"), ...diff.filter((d) => d.kind === "removed")];
@@ -266,7 +281,7 @@ export class VolumeSync {
         if (d.kind === "removed") {
           delete agreed[p];
           if (ours.has(p)) continue; // (changed here, removed there: ours is pushed again)
-          if ((await this.files.sha(p)) === local.get(p) && local.has(p)) await this.files.remove(p);
+          if (local.has(p) && (await this.files.sha(p)) === local.get(p)) await this.files.remove(p);
           continue;
         }
         const bytes = await repo.read(headSnap, p, this.fetch);
@@ -305,7 +320,7 @@ export class VolumeSync {
 
     // (ours, pushed on HEAD; a file over the core's per-file limit is kept here and named, never sent)
     const changes: Change[] = [];
-    const pushed: Record<string, string | null> = {};
+    const pushed: Record<string, string | null> = Object.create(null);
     const tooLarge: string[] = [];
     for (const [p] of ours) {
       const sha = await this.files.sha(p);

@@ -98,6 +98,12 @@ export function cloudFolder(vid: string): string {
   return "/Cloud/" + vid.slice(0, 8);
 }
 
+/** A folder made again at the same path gets a fresh base too. */
+export async function cloudFiles(ws: Workspace, vid: string) {
+  const dir = await ws.mkdir(cloudFolder(vid));
+  return workspaceFiles(ws, dir.path, dir.fid);
+}
+
 const confirmFirstSync: NonNullable<MountHost["confirmFirstSync"]> = async ({ vid, files }) =>
   confirm(`${files} file${files === 1 ? "" : "s"} already in ${cloudFolder(vid)} would be uploaded to this drive. Continue?`);
 
@@ -111,11 +117,7 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
     const mounted = await mountCloud(param, {
       core: CORE, device: o.device ?? deviceName(), askPassphrase, onState, confirmFirstSync,
       // (each volume its own folder under /Cloud)
-      async files(vid) {
-        const dir = cloudFolder(vid);
-        await ws.mkdir(dir);
-        return workspaceFiles(ws, dir);
-      },
+      files: (vid) => cloudFiles(ws, vid),
       setVolumeInUrl(vid) {
         const url = new URL(location.href);
         url.searchParams.set("cloud", vid);

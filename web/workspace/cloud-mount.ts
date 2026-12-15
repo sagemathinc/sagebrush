@@ -30,7 +30,7 @@ export type MountHost = {
   /** the folder the volume is mounted on (made if missing), as Files; or, per volume, the folder for a volume id (each
    *  volume its own, so one volume's files never reach another) */
   files: Files | ((vid: string) => Promise<Files>);
-  /** asked before the first sync of a volume this device didn't just make and hasn't synced before, when its folder
+  /** asked before the first sync of this folder with a volume this device didn't just make, when the folder
    *  already holds files: they would all go up to it. False (or no answer) and nothing is mounted. */
   confirmFirstSync?(o: { vid: string; files: number }): Promise<boolean>;
   /** this device's name in conflict copies */
@@ -72,10 +72,11 @@ export async function mountCloud(param: "new" | string, host: MountHost): Promis
       const repo = await VolumeSync.open(client, host.core, vid, pass);
       const files = typeof host.files === "function" ? await host.files(vid) : host.files;
       const sync = new VolumeSync(files, { vid, client, repo, device: host.device, ...(host.store ? { store: host.store } : {}) });
-      // (a volume opened here for the first time: whatever its folder already holds would be uploaded to it, so say how
+      // (a volume opened on this folder for the first time: whatever it already holds would be uploaded to it, so say how
       // much and ask first; a volume this device just made starts from its own folder)
       if (!creating && !sync.hasBase()) {
-        const n = (await files.list()).size;
+        const skipped = new Set<string>();
+        const n = (await files.list(skipped)).size + skipped.size;
         if (n > 0 && !(await host.confirmFirstSync?.({ vid, files: n }))) return null;
       }
       if (host.onState) sync.onState(host.onState);

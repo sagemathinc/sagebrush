@@ -29,4 +29,22 @@ for (const search of ["?cloud=new", "?cloud=" + "a".repeat(26)]) {
   assert.match(c, /^browser-[0-9a-f]{6}$/);
 }
 assert.equal(M.cloudFolder("abcdefghijklmnopqrstuvwxyz"), "/Cloud/abcdefgh");
+// Reopening makes a missing folder again. Its old base mustn't turn that into a deletion of every file.
+{
+  const vid = "abcdefghijklmnopqrstuvwxyz";
+  let fid = "first";
+  const ws = {
+    identity: { workspace: "one", generation: 1 },
+    async mkdir(path) { return { path, kind: "folder", fid }; },
+    async stat(path) { return { path, kind: "folder", fid }; },
+    async list() { return []; },
+  };
+  const files = await M.cloudFiles(ws, vid);
+  assert.equal((await M.cloudFiles(ws, vid)).scope, files.scope);
+  fid = "replacement";
+  await assert.rejects(files.list(), /folder/);
+  const fresh = await M.cloudFiles(ws, vid);
+  assert.notEqual(fresh.scope, files.scope);
+  assert.equal((await fresh.list()).size, 0);
+}
 console.log("cloud boot: each volume's folder is /Cloud/<first 8 of its id>; absent and invalid addresses do nothing; both mount paths report a blocked folder; a browser's name is made once and kept");
