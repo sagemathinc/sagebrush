@@ -3252,10 +3252,11 @@ method(list, "sort", (a: any[], key: any = null, reverse: any = false) => {
 // Subclass instances of list/tuple are plain arrays with an own $cls.
 list.$jsBase = ListLayout;
 tupleType.$jsBase = TupleLayout;
+// (CPython's list___init___impl: the list cleared first, then list_extend, which iterates a subclass with its own
+// __iter__ and keeps the items appended before an error)
 method(list, "__init__", (a: any[], it: any = undefined) => {
-  const items = it === undefined ? [] : O.toArray(it);
   a.length = 0;
-  for (const v of items) a.push(v);
+  if (it !== undefined) O.listExtend(a, it);
   return null;
 });
 allocator(tupleType, (cls: PyType, it: any = undefined) => {

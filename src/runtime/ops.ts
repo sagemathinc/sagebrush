@@ -2467,6 +2467,23 @@ export function forEach(x: any, f: (v: any) => void) {
   }
 }
 
+// forEach as CPython's PyObject_GetIter loops: a list or tuple subclass's own __iter__ is called (math.fsum,
+// statistics.fmean). (forEach itself now does too, for a subclass with its own __iter__; callers that read stored
+// items as CPython's PySequence_Fast or PySequence_GetItem do, math.dist's tuples and __all__, read them directly)
+export function forEachIterated(x: any, f: (v: any) => void) {
+  if (Array.isArray(x) && (x as any).$cls !== undefined && !layoutPlain((x as any).$cls)) {
+    const it = iter(x);
+    for (let i = 1; ; i++) {
+      if ((i & 1023) === 0) pollInterrupt();
+      const v = next(it, ITER_DONE);
+      if (v === ITER_DONE) return;
+      f(v);
+    }
+  }
+  forEach(x, f);
+}
+const ITER_DONE = {};
+
 export function pollInterrupt() {
   if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
@@ -3074,7 +3091,14 @@ function byteValue(v: any): number {
 }
 
 function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
-  const src: Uint8Array = bufferOf(v)?.slice() ?? Uint8Array.from(toArray(v).map(byteValue));
+  // (otherwise bytearray(v), as CPython's: each item converted as the iteration yields it, so a bad item raises
+  // before the iterator's later error)
+  let src: Uint8Array | undefined = bufferOf(v)?.slice();
+  if (src === undefined) {
+    const out: number[] = [];
+    forEach(v, (x) => void out.push(byteValue(x)));
+    src = Uint8Array.from(out);
+  }
   const [start, step, n] = sliceIndices(k, o.n);
   if (step === 1) {
     if (src.length !== n) checkResizable(o);
