@@ -1212,7 +1212,17 @@ def _scatter_edge(edgecolors, alpha):
     """scatter's one edge color as drawn (None: the faces'); an alpha given replaces the color's own, as matplotlib's"""
     if edgecolors is None or (isinstance(edgecolors, str) and edgecolors.lower() in ("none", "face")):
         return None
-    css = to_color(edgecolors) if isinstance(edgecolors, str) else _css_own_alpha(edgecolors)
+    if isinstance(edgecolors, str):
+        css = to_color(edgecolors)
+    else:
+        # (one color however given: an RGB(A) sequence, (color, alpha), a list or array of one color or of the same one
+        # repeated; several different ones, an edge per point, aren't drawn yet)
+        rows = _rgba_list(edgecolors.tolist() if hasattr(edgecolors, "tolist") else edgecolors)
+        if len(set(rows)) > 1:
+            raise NotImplementedError("scatter(): an edge color for each point isn't drawn by Sagebrush yet")
+        if not rows:
+            return None
+        css = _css_own_alpha(rows[0])
     return _opaque(css) if alpha is not None else css
 
 
@@ -3439,15 +3449,13 @@ class Axes:
                         raise ValueError("'color' kwarg must be a color or sequence of color specs.  For a sequence of "
                                          "values to be color-mapped, use the 'c' argument instead.") from err
                     if edgecolors is None:
-                        if len(set(edge_rows)) > 1:
-                            raise NotImplementedError("scatter(): an edge color for each point (color= with facecolors=) "
-                                                      "isn't drawn by Sagebrush yet")
-                        edgecolors = color[0] if edge_rows and isinstance(color, list) else color
+                        edgecolors = color
                     color = None
                 c, c_mappable = facecolors, False
                 # (checked now, before the marker's warnings, as matplotlib parses the colors first)
                 _scatter_c(c, n, False)
-        if edgecolors is None and rcParams.get("scatter.edgecolors", "face") != "face":
+        # (the configured edges only when no color is given: matplotlib's color= is the edges' color first)
+        if edgecolors is None and color is None and rcParams.get("scatter.edgecolors", "face") != "face":
             edgecolors = rcParams["scatter.edgecolors"]
         if marker is None:
             marker = rcParams["scatter.marker"]

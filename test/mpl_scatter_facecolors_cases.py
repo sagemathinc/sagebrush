@@ -80,3 +80,15 @@ for kw in (dict(ec="b", edgecolor="r"), dict(edgecolor="r", ec="b"), dict(fc="r"
            dict(facecolor="b", facecolors="r"), dict(fc="r", facecolors="b"), dict(edgecolors="r", ec="b"),
            dict(edgecolors="r", edgecolor="b")):
     show("aliases " + ",".join(kw), lambda ax: ax.scatter(x, y, **kw))
+# (round 2: the configured edges only without color=, color= the edges' color first; one edge color however given)
+show("rc edges, color", lambda ax: ax.scatter(x, y, color="red"), {"scatter.edgecolors": "black"})
+show("rc edges, color none", lambda ax: ax.scatter(x, y, color="none"), {"scatter.edgecolors": "black"})
+show("rc edges, c", lambda ax: ax.scatter(x, y, c="red"), {"scatter.edgecolors": "black"})
+show("rc edges, facecolors", lambda ax: ax.scatter(x, y, facecolors="red"), {"scatter.edgecolors": "black"})
+show("rc edges, facecolors and color", lambda ax: ax.scatter(x, y, facecolors="red", color="g"), {"scatter.edgecolors": "black"})
+show("rc edges, default", lambda ax: ax.scatter(x, y), {"scatter.edgecolors": "black"})
+show("color RGB list as edges", lambda ax: ax.scatter(x, y, facecolors="none", color=[0, 0, 1]))
+show("color one-item tuple as edges", lambda ax: ax.scatter(x, y, facecolors="none", color=("red",)))
+show("color string array as edges", lambda ax: ax.scatter(x, y, facecolors="none", color=np.array(["red"])))
+show("color repeated as edges", lambda ax: ax.scatter(x, y, facecolors="none", color=["red"] * 3))
+show("edgecolors one-item list", lambda ax: ax.scatter(x, y, facecolors="none", edgecolors=["red"]))

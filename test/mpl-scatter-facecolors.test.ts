@@ -49,9 +49,18 @@ test("scatter facecolors are drawn: filled or hollow with visible edges (aliases
       "print(s.count('stroke=\"rgba(0, 0, 255, 0.5)\"'))",
       "s = svg(facecolors=('r', 0.5))",
       "print(s.count('fill=\"rgba(255, 0, 0, 0.5)\"'))",
+      "with matplotlib.rc_context({'scatter.edgecolors': 'black'}):",
+      "    s = svg(color='red')",
+      "    print(s.count('stroke=\"#000000\"'), s.count('stroke=\"black\"'))",
+      "    s = svg(color='none')",
+      "    print(s.count('stroke=\"#000000\"'), s.count('stroke=\"black\"'))",
+      "    s = svg(facecolors='red')",
+      "    print(s.count('stroke=\"black\"') + s.count('stroke=\"#000000\"'))",
+      "s = svg(facecolors='none', color=[0, 0, 1])",
+      "print(s.count('stroke=\"rgba(0, 0, 255, 1)\"') + s.count('stroke=\"#0000ff\"'))",
     ].join("\n"));
     const got = execFileSync(process.execPath, [CLI, f], { encoding: "utf8" });
-    assert.equal(got, "3 3 0\n0\n3\n3\n3\n3\n3 True\n3\n3\n");
+    assert.equal(got, "3 3 0\n0\n3\n3\n3\n3\n3 True\n3\n3\n0 0\n0 0\n3\n3\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
