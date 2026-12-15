@@ -9,7 +9,7 @@ import { headers } from "./web-tests.mjs";
 import { BUILD_INPUT_PATHS } from "./build-inputs.mjs";
 import { listExamples, select as selectExamples, shardCount } from "./examples-lib.mjs";
 import { onTrack, runRefs } from "./pin-policy.mjs";
-import { ROOT, sourceOf } from "./wasm-modules.mjs";
+import { MODULES, ROOT, pinsTextState, sourceOf } from "./wasm-modules.mjs";
 
 const event = process.env.GITHUB_EVENT_NAME ?? "local";
 const ref = process.env.GITHUB_REF ?? "";
@@ -71,13 +71,12 @@ function changedFiles() {
 }
 
 // (tests replay a file list through the classifier: one path a line)
-// The pins' state at `rev` in this checkout ("pending" when anything can't be read: then the run builds)
+// The pins' state at `rev` in this checkout ("pending" when anything can't be read: then the run builds).  Pins that
+// omit a module of MODULES are pending, always (design/wasm-artifacts.md section 13 "Adding a module", readPins)
 function pinsStateOf(rev) {
   try {
     const at = execFileSync("git", ["-C", ROOT, "show", `${rev}:wasm/pins.json`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    const recorded = JSON.parse(at).source ?? null;
-    const source = sourceOf(ROOT, rev);
-    return recorded !== null && source !== null && recorded === source ? "current" : "pending";
+    return pinsTextState(at, sourceOf(ROOT, rev), MODULES);
   } catch {
     return "pending";
   }
@@ -283,10 +282,12 @@ const enginePaths = [
   /^scripts\/build-engine\.mjs$/, /^scripts\/build-nd\.mjs$/, /^scripts\/build-raster\.mjs$/, /^scripts\/build-mp\.mjs$/, /^scripts\/build-skltree\.mjs$/,
 ];
 // What the modules' bytes, their pins and their handling depend on (design/wasm-artifacts.md section 4): a change
-// here builds the five modules once (the wasm-modules job), and every job that reads wasm/ installs that run's
+// here builds the six modules once (the wasm-modules job), and every job that reads wasm/ installs that run's
 // artifact instead of fetching the published modules, whose pins this change may not have published yet.
 const wasmBuildPaths = [
   ...enginePaths,
+  // (the browser cloud core's module: it is built and pinned with the others, but only its own job tests it, cloud_core)
+  /^cloud-core\//, /^scripts\/build-cloud-core\.mjs$/,
   /^scripts\/wasm-(?:modules|fetch|pins|artifact|publish)\.mjs$/, /^scripts\/install-engine-wasm\.mjs$/,
   /^\.github\/actions\/wasm-modules\//, /^\.github\/workflows\/ci\.yml$/,
 ];
@@ -676,6 +677,14 @@ outputs.node_tests_shards = JSON.stringify(prFast && !matches(RILL_SHARD_PATHS) 
 // engine-clippy's own flag: engine-cpython's selection, but never under PR CI light (light keeps engine-cpython for
 // its tests, #5267's lesson; clippy's lint passes stay with the master push, as before)
 outputs.engine_clippy = outputs.engine_cpython === true && !prLight && !prFast;
+// The browser cloud core (cloud-core/, a wasm32 crate outside engine/ and outside the pinned modules): ci.yml's
+// cloud-core job runs its native tests (round trips against rustic_core), builds its .wasm and runs the interface
+// checks on both cores.  A pull request changing the core, its wrapper, its interface or their tests runs it, light
+// or fast too (a few minutes, and nothing else tests the real core); the full tier always; never a queue-tested head
+// or a pin (sagebrush#14525)
+const cloudCorePaths = [/^cloud-core\//, /^scripts\/build-cloud-core\.mjs$/, /^web\/workspace\/cloud-core[^/]*$/,
+  /^web\/workspace\/test-cloud-core[^/]*$/];
+outputs.cloud_core = !queueTested && !pinCommitPush && !pinGroup && (outputs.full === true || matches(cloudCorePaths));
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge
 // group always builds it, on all three, and gates the merge.  Every other run builds it as before.  (CI job cuts, cut
@@ -705,7 +714,7 @@ export const SHADOW_MAP = [
 ];
 export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-base", "size-gate", "web-sync", "web-export",
   "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
-  "mpmath-suite", "engine-rust", "engine-nd-neon", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
+  "mpmath-suite", "engine-rust", "engine-nd-neon", "cloud-core", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
   "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census"];
 export function shadowPlan(ev, list) {
   if (ev !== "pull_request") return { mapped: false, why: `not a pull request (${ev})` };
