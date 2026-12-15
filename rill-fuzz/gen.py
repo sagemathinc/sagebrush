@@ -409,8 +409,12 @@ def units(body):
 READ_ONLY_FILE_OPS = {"file.exists", "list.files", "readLines", "read.csv", "readRDS"}
 # R calls that can create or change a file, matched in the rendered statement
 # (templated blocks carry their code as text, so the AST alone can miss them).
+# file() alone only makes a connection object: it writes only when opened for
+# writing or appending, file("x", "w") / file("x", open = "a") or open(con, "w") (#15184).
 WRITER = re.compile(r"(?<![\w.])(?:writeLines|writeBin|write\.csv|write\.table|saveRDS|save|sink|"
-                    r"file\.copy|file\.rename|file\.create|file\.append|dir\.create|file)\s*\(|"
+                    r"file\.copy|file\.rename|file\.create|file\.append|dir\.create)\s*\(|"
+                    r"(?<![\w.])file\s*\([^()]*,\s*(?:open\s*=\s*)?\"[wa]|"
+                    r"(?<![\w.])open\s*\(\s*[\w.]+\s*,\s*(?:open\s*=\s*)?\"[wa]|"
                     r"(?<![\w.])cat\s*\(.*\bfile\s*=")
 LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
 

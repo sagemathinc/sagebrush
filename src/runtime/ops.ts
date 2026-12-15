@@ -443,7 +443,13 @@ function seqRepeat(seq: any, n: any): any {
   return repeatBytes(seq, c);
 }
 export function binaryDunder(a: any, b: any, op: string): any {
-  const [name, rname, sym] = OPS[op];
+  const [name, rname, bsym] = OPS[op];
+  // (an in-place operator's fallback names its own symbol, "+=" or "**=", as
+  // CPython's binary_iop: taken here, for these operands, before any method
+  // runs, so that an operator a method runs names its own, #3473)
+  // (Object.is: a NaN operand is the same operand, #8790)
+  const sym = iopOp === op && Object.is(iopA, a) && Object.is(iopB, b) ? (op === "pow" ? "**" : bsym) + "=" : bsym;
+  iopOp = iopA = iopB = undefined;
   const ta = typeOf(a), tb = typeOf(b);
   const r = binaryNumeric(a, b, op);
   if (r !== NotImplemented) return r;
@@ -522,14 +528,25 @@ function numPrim(x: any): boolean {
   const t = typeof x;
   return t === "number" || t === "bigint" || t === "boolean";
 }
+// The in-place operator whose binary fallback is running, and its operands,
+// for binaryDunder's message (#3473)
+let iopOp: string | undefined, iopA: any, iopB: any;
 function inplace(a: any, b: any, op: string, iname: string): any {
-  if (numPrim(a) && numPrim(b)) return BIN[op](a, b);
-  const f = special(a, iname);
-  if (f !== undefined) {
-    const r = f(a, b);
-    if (r !== NotImplemented) return r;
+  if (!(numPrim(a) && numPrim(b))) {
+    const f = special(a, iname);
+    if (f !== undefined) {
+      const r = f(a, b);
+      if (r !== NotImplemented) return r;
+    }
   }
-  return BIN[op](a, b);
+  iopOp = op;
+  iopA = a;
+  iopB = b;
+  try {
+    return BIN[op](a, b);
+  } finally {
+    iopOp = iopA = iopB = undefined;
+  }
 }
 
 // ------------------------------------------------------------------ arithmetic
@@ -930,7 +947,8 @@ function powSlow(a: any, b: any): any {
   }
   if (isPyInt(a) && isPyInt(b)) {
     if (big(b) >= 0n) return normBig(big(a) ** big(b));
-    if (big(a) === 0n) raise(T.ZeroDivisionError, "0.0 cannot be raised to a negative power");
+    // (both converted to float first, as CPython's int power: an operand past
+    // float's range is its OverflowError, before zero's ZeroDivisionError)
     return floatPow(fv(a)!, fv(b)!);
   }
   const [x, y] = fv2(a, b);
@@ -1787,28 +1805,47 @@ const hashLane = (v: any): bigint => BigInt.asUintN(64, BigInt(hashExact(v)));
 const M64 = (1n << 64n) - 1n;
 // CPython's tuplehash (xxHash-based) on 64-bit lanes.
 function hashTupleExact(a: any[]): bigint {
+  return mixLanes(a.map(hashLane), true);
+}
+// The tuplehash mix of the items' lanes (withLen false: without the length term, as slice_hash)
+function mixLanes(lanes: bigint[], withLen: boolean): bigint {
   const P1 = 11400714785074694791n, P2 = 14029467366897019727n, P5 = 2870177450012600261n;
   let acc = P5;
-  for (const v of a) {
-    acc = (acc + hashLane(v) * P2) & M64;
+  for (const l of lanes) {
+    acc = (acc + l * P2) & M64;
     acc = ((acc << 31n) | (acc >> 33n)) & M64;
     acc = (acc * P1) & M64;
   }
-  acc = (acc + (BigInt(a.length) ^ (P5 ^ 3527539n))) & M64;
+  if (withLen) acc = (acc + (BigInt(lanes.length) ^ (P5 ^ 3527539n))) & M64;
   if (acc === M64) return 1546275796n;
   return BigInt.asIntN(64, acc);
 }
-// CPython's slice_hash (3.12+): tuplehash's lanes over (start, stop, step), without its length term
+// CPython's slice_hash (3.12+): tuplehash's lanes over (start, stop, step), without its length term. A slice nested
+// in a slice is hashed on an explicit stack, not by recursion, so a deep chain (slice(1, s, 3) thousands deep) still
+// hashes, as in CPython
 export function hashSliceOf(a: any[]): any {
   const P1 = 11400714785074694791n, P2 = 14029467366897019727n, P5 = 2870177450012600261n;
-  let acc = P5;
-  for (const v of a) {
-    acc = (acc + hashLane(v) * P2) & M64;
+  const mix = (acc: bigint, lane: bigint): bigint => {
+    acc = (acc + lane * P2) & M64;
     acc = ((acc << 31n) | (acc >> 33n)) & M64;
-    acc = (acc * P1) & M64;
+    return (acc * P1) & M64;
+  };
+  const stack: { items: any[]; acc: bigint; i: number }[] = [{ items: a, acc: P5, i: 0 }];
+  for (;;) {
+    const f = stack[stack.length - 1];
+    if (f.i < f.items.length) {
+      const v = f.items[f.i];
+      if (v instanceof PySlice) stack.push({ items: [v.start, v.stop, v.step], acc: P5, i: 0 });
+      else { f.acc = mix(f.acc, hashLane(v)); f.i++; }
+      continue;
+    }
+    const h = f.acc === M64 ? 1546275796 : normBig(BigInt.asIntN(64, f.acc));
+    stack.pop();
+    if (stack.length === 0) return h;
+    const p = stack[stack.length - 1];
+    p.acc = mix(p.acc, BigInt.asUintN(64, BigInt(h)));
+    p.i++;
   }
-  if (acc === M64) return 1546275796;
-  return normBig(BigInt.asIntN(64, acc));
 }
 // CPython's frozenset_hash on 64-bit lanes: each element's hash shuffled and xored (order-free), then the size
 // factored in and the bits dispersed

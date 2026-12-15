@@ -584,6 +584,37 @@ def _ffmat():
     return _sage_ffmat
 
 
+# (engine-bypass audit #1: the multiply-adds from which a QQ product takes the
+# engine's integer product, the report's crossovers)
+_QQ_MATMUL_MIN, _QQ_MATVEC_MIN = 512, 64
+
+
+def _qq_engine_product(M, rows, work, threshold, other_base):
+    """M's rows times `rows` by sagebrush.linalg.matmul_qq, when M is over QQ
+    or ZZ, the other operand's ring (other_base: None for a vector whose
+    ring its entries decide) is QQ, ZZ or None, every entry is an int or a
+    rational, some entry is not an integer (ZZ by ZZ keeps its own route),
+    the product has at least `threshold` multiply-adds and its text fits a
+    quarter of the heap figure; else None, and the caller multiplies entry by
+    entry."""
+    sa = _sa()
+    if work < threshold or M._base not in (sa.QQ, sa.ZZ) or other_base not in (sa.QQ, sa.ZZ, None):
+        return None
+    from _sagebrush_lib import linalg
+    kind, frac = linalg._kind, False
+    for r in (M._rows, rows):
+        for row in r:
+            for x in row:
+                k = kind(type(x))
+                if k == 2:
+                    return None
+                frac = frac or k == 1
+    if not frac:
+        return None
+    import _capacity
+    return linalg.matmul_qq(M._rows, rows, _capacity.heap_figure() // 4)
+
+
 def _over_qq(r, *operands):
     """The vector r, with QQ as its ring when an operand is a vector over
     QQ or a rational number and r's entries are rational (Sage keeps QQ:
@@ -1827,6 +1858,12 @@ class Matrix:
             if self._base is _sa().ZZ and other._base is _sa().ZZ and self.nrows() * self.ncols() * other.ncols() > 4096:
                 from _sagebrush_lib import linalg
                 return Matrix(_sa().ZZ, linalg.matmul(self._rows, other._rows))
+            # (over QQ, from 512 multiply-adds: the engine's integer product
+            # of the rows and columns with their denominators cleared, 7.7x at
+            # 8 x 8 and 110x at 96 x 96, engine-bypass audit #1)
+            c = _qq_engine_product(self, other._rows, self.nrows() * self.ncols() * other.ncols(), _QQ_MATMUL_MIN, other._base)
+            if c is not None:
+                return Matrix(self._same(other), c, other.ncols())
             cols = other._raw_columns()
             return Matrix(self._same(other), [[sum((a * b for a, b in zip(r, c)), 0) for c in cols] for r in self._rows], other.ncols())
         if isinstance(other, SeriesVector):
@@ -1844,7 +1881,13 @@ class Matrix:
                 # (the product was taken over the shorter of the two: Sage's TypeError)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), other.parent()))
             ov = _raw_entries(other)
-            v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in self._rows)
+            # (over QQ, from 64 multiply-adds: the vector as a column, as the
+            # matrix product above)
+            c = _qq_engine_product(self, [[x] for x in ov], self.nrows() * self.ncols(), _QQ_MATVEC_MIN, other._ring)
+            if c is not None:
+                v = Vector(_norm(r[0]) for r in c)
+            else:
+                v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in self._rows)
             return _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
         if isinstance(other, (list, tuple)):
             # (Sage multiplies no sequence by a matrix; this was a list
@@ -4239,21 +4282,67 @@ def block_matrix(*args, **kwds):
                 raise ValueError("must specify the number of rows or columns")
             grid = [L[i * k:(i + 1) * k] for i in range(k)]
     is_m = lambda b: isinstance(b, Matrix)
+    for r in grid if base is None else ():
+        for b in r:
+            if isinstance(b, (str, bytes)):
+                # (a string is converted only into a ring given explicitly)
+                raise ValueError("a block must be a matrix or a ring element, not %r" % (b,))
     heights = [next((b.nrows() for b in r if is_m(b)), None) for r in grid]
-    widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]))]
-    for i, h in enumerate(heights):
-        if h is None:
-            heights[i] = widths[i] if i < len(widths) and widths[i] is not None else 1
-    for j, w in enumerate(widths):
-        if w is None:
-            widths[j] = heights[j] if j < len(heights) else 1
+    ragged = any(len(r) != len(grid[0]) for r in grid)
+    if ragged and subdivide:
+        # (rows of different numbers of blocks have no common columns to subdivide)
+        raise ValueError("list of rows is not valid (rows are wrong types or lengths)")
+    if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
+        raise ValueError("incompatible submatrix heights")
+    if ragged:
+        # Without subdivisions (as Sage) each block row is built by itself.
+        # In a row of known height a nonzero scalar is c times the square
+        # identity and a zero is the rest of its row's width (one per row),
+        # which the rows made only of known widths decide.  The scalars of a
+        # row of scalars alone are square blocks of one size, together as wide
+        # as the other rows, and a zero among them leaves the size unknown (as
+        # Sage, refused); an empty row is 0 high.
+        row_widths = [[b.ncols() if is_m(b) else heights[i] if heights[i] is not None and b != 0 else None
+                       for b in r] for i, r in enumerate(grid)]
+        known = {sum(w) for w in row_widths if None not in w}
+        if len(known) != 1:
+            raise ValueError("incompatible submatrix widths" if known else "insufficient information to determine submatrix widths")
+        total = known.pop()
+        for i, w in enumerate(row_widths):
+            if not w:
+                heights[i] = 0
+            elif heights[i] is None:
+                if any(b == 0 for b in grid[i]):
+                    # (a zero says nothing of its row's height: [[A, A], [0]] is refused, as Sage refuses it)
+                    raise ValueError("insufficient information to determine submatrix heights")
+                if total % len(w):
+                    raise ValueError("incompatible submatrix widths")
+                heights[i] = total // len(w)
+                row_widths[i] = [heights[i] for _ in w]
+            elif None in w:
+                if w.count(None) > 1:
+                    raise ValueError("insufficient information to determine submatrix widths")
+                rest = total - sum(x for x in w if x is not None)
+                if rest < 0:
+                    raise ValueError("incompatible submatrix widths")
+                w[w.index(None)] = rest
+        widths = [total]
+    else:
+        row_widths = None
+        widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]))]
+        for i, h in enumerate(heights):
+            if h is None:
+                heights[i] = widths[i] if i < len(widths) and widths[i] is not None else 1
+        for j, w in enumerate(widths):
+            if w is None:
+                widths[j] = heights[j] if j < len(heights) else 1
     _shape(sum(heights), sum(widths))
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
             not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
     rows = []
     for i, r in enumerate(grid):
-        bs = [_block(b, heights[i], widths[j], base) for j, b in enumerate(r)]
+        bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
         for t in range(heights[i]):
             rows.append([x for b in bs for x in b._rows[t]])
     m = Matrix(base, rows, sum(widths))
