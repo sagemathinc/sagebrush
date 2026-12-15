@@ -928,6 +928,7 @@ SHIM_NAMES = {
     'crystal_morphism': '_sage_crystals',
     'curl': '_sage_manifolds',
     'describe_svg': 'sage_plot',
+    'dict_coeffs': '_sage_poly',
     'digits_to_prec': '_sage_real',
     'dimension_cusp_forms': '_sage_modular',
     'dimension_eis': '_sage_modular',
